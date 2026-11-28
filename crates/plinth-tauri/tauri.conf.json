@@ -27,7 +27,8 @@
     "homepage": "https://github.com/thenullstackdeveloper/plinth",
     "resources": {
       "../../LICENSE": "LICENSE",
-      "../../THIRD-PARTY-NOTICES.md": "THIRD-PARTY-NOTICES.md"
+      "../../THIRD-PARTY-NOTICES.md": "THIRD-PARTY-NOTICES.md",
+      "bundled-templates/": "templates/"
     },
     "icon": [
       "icons/32x32.png",

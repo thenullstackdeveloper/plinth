@@ -76,8 +76,8 @@ the sidebar up to 5 buttons (`5·44 + 4·8 + 16 = 268`; six need 320). This appl
 `theme`.
 
 A template that does not fit shows as `(invalid)` in the tray's `Templates` menu and is not
-picked at startup. The panel does not print the reason; it is the error the template loader
-returns, for example:
+picked at startup. Picking it in the tray shows the reason on the panel: the error the template
+loader returns, for example:
 
 ```
 the theme does not fit the panel: sidebar height needs 320px but only 300px are available

@@ -84,14 +84,30 @@ fn the_installer_ships_the_licence_and_the_notices() {
         tauri_conf()["bundle"]["resources"],
         json!({
             "../../LICENSE": "LICENSE",
-            "../../THIRD-PARTY-NOTICES.md": "THIRD-PARTY-NOTICES.md"
+            "../../THIRD-PARTY-NOTICES.md": "THIRD-PARTY-NOTICES.md",
+            "bundled-templates/": "templates/"
         }),
-        "a map, not a list, so both files land next to the executable"
+        "a map, not a list, so every entry lands next to the executable"
     );
     assert!(repo_file("LICENSE").is_some(), "LICENSE exists");
     assert!(
         repo_file("THIRD-PARTY-NOTICES.md").is_some(),
         "THIRD-PARTY-NOTICES.md exists"
+    );
+}
+
+#[test]
+fn the_installer_ships_the_builtin_templates() {
+    assert_eq!(
+        tauri_conf()["bundle"]["resources"]["bundled-templates/"],
+        json!("templates/"),
+        "the built-in templates go to `templates` next to the executable"
+    );
+    assert!(
+        Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("bundled-templates")
+            .is_dir(),
+        "crates/plinth-tauri/bundled-templates exists"
     );
 }
 

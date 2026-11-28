@@ -1,10 +1,10 @@
-//! The folder of user templates: `dirs::config_dir()/plinth/templates`
-//! (`%APPDATA%\plinth\templates` on Windows).
+//! A folder of templates: the user's, `dirs::config_dir()/plinth/templates`
+//! (`%APPDATA%\plinth\templates` on Windows), or the built-in one installed
+//! next to the executable.
 //!
-//! It is seeded once with the templates bundled in the binary and never
-//! written again, so whatever the user edits there stays. A template is a
-//! plain `.yaml` file of the folder (`x.yaml`) or a folder of its own with a
-//! `template.yaml` inside (`x/`); only a folder can bring images.
+//! Plinth only reads it, so whatever the user edits there stays. A template
+//! is a plain `.yaml` file of the folder (`x.yaml`) or a folder of its own
+//! with a `template.yaml` inside (`x/`); only a folder can bring images.
 
 use std::ffi::OsStr;
 use std::io::Read;
@@ -133,20 +133,6 @@ impl TemplateDir {
         std::fs::create_dir_all(&self.root).map_err(|e| io_err(&self.root, e))
     }
 
-    /// Writes `bundled` (`(file name, yaml)`) into the folder if it does not
-    /// exist yet, and reports whether it did. An existing folder is left alone.
-    pub fn seed(&self, bundled: &[(&str, &str)]) -> Result<bool, TemplateError> {
-        if self.root.exists() {
-            return Ok(false);
-        }
-        std::fs::create_dir_all(&self.root).map_err(|e| io_err(&self.root, e))?;
-        for (name, yaml) in bundled {
-            let path = self.file_path_of(name)?;
-            std::fs::write(&path, yaml).map_err(|e| io_err(&path, e))?;
-        }
-        Ok(true)
-    }
-
     /// The templates in the folder, sorted: `x.yaml` for a file, `x/` for a
     /// folder. A folder counts only if it is a real directory (not a link)
     /// with a regular `template.yaml` file (not a link) inside. A missing
@@ -258,27 +244,13 @@ mod tests {
         root
     }
 
-    const BUNDLED: &[(&str, &str)] = &[("b.yaml", "b: 1\n"), ("a.yaml", "a: 1\n")];
-
-    #[test]
-    fn seed_writes_into_a_missing_dir() {
-        let root = temp_root("seed-missing");
-        let dir = TemplateDir::new(root.clone());
-        assert!(dir.seed(BUNDLED).unwrap());
-        assert_eq!(dir.list().unwrap(), vec!["a.yaml", "b.yaml"]);
-        let _ = std::fs::remove_dir_all(root);
-    }
-
-    #[test]
-    fn seed_leaves_an_existing_dir_alone() {
-        let root = temp_root("seed-existing");
+    /// A folder of its own with `a.yaml` and `b.yaml` in it.
+    fn two_templates(test: &str) -> (PathBuf, TemplateDir) {
+        let root = temp_root(test);
         std::fs::create_dir_all(&root).unwrap();
-        std::fs::write(root.join("a.yaml"), "edited: true\n").unwrap();
-        let dir = TemplateDir::new(root.clone());
-        assert!(!dir.seed(BUNDLED).unwrap());
-        assert_eq!(dir.read("a.yaml").unwrap().yaml, "edited: true\n");
-        assert_eq!(dir.list().unwrap(), vec!["a.yaml"]);
-        let _ = std::fs::remove_dir_all(root);
+        std::fs::write(root.join("b.yaml"), "b: 1\n").unwrap();
+        std::fs::write(root.join("a.yaml"), "a: 1\n").unwrap();
+        (root.clone(), TemplateDir::new(root))
     }
 
     #[test]
@@ -318,9 +290,7 @@ mod tests {
 
     #[test]
     fn read_returns_the_file() {
-        let root = temp_root("read");
-        let dir = TemplateDir::new(root.clone());
-        dir.seed(BUNDLED).unwrap();
+        let (root, dir) = two_templates("read");
         assert_eq!(
             dir.read("b.yaml").unwrap(),
             TemplatePackage::single_file("b: 1\n")
@@ -330,9 +300,7 @@ mod tests {
 
     #[test]
     fn read_rejects_paths() {
-        let root = temp_root("read-paths");
-        let dir = TemplateDir::new(root.clone());
-        dir.seed(BUNDLED).unwrap();
+        let (root, dir) = two_templates("read-paths");
         for name in [
             "../x.yaml",
             "a/b.yaml",

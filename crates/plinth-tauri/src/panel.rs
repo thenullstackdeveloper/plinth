@@ -24,10 +24,11 @@ use crate::data_uri;
 pub const WOW_PHASE1_TEMPLATE: &str = include_str!("../templates/wow-phase1.yaml");
 
 /// The phase 2 demo: three pages of semantic WoW actions.
-pub const WOW_DEMO_TEMPLATE: &str = include_str!("../templates/wow-demo.yaml");
+pub const WOW_DEMO_TEMPLATE: &str = include_str!("../bundled-templates/wow-demo.yaml");
 
 /// The template the app starts with: WoW's default keys as literal keys.
-pub const WOW_DEFAULT_KEYS_TEMPLATE: &str = include_str!("../templates/wow-default-keys.yaml");
+pub const WOW_DEFAULT_KEYS_TEMPLATE: &str =
+    include_str!("../bundled-templates/wow-default-keys.yaml");
 
 /// The size of the panel window. Every template must fit it.
 pub const PANEL_SIZE: PanelSize = PanelSize {
@@ -230,13 +231,14 @@ where
         })
     }
 
-    /// Names the template the panel was opened with (its file name).
+    /// Names the template the panel was opened with (its key, see
+    /// `templates::parse_template_key`).
     pub fn named(mut self, name: Option<String>) -> Self {
         self.template_name = name;
         self
     }
 
-    /// The file name of the template on screen, if it came from the folder.
+    /// The key of the template on screen, if it came from a templates folder.
     pub fn template_name(&self) -> Option<&str> {
         self.template_name.as_deref()
     }

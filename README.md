@@ -54,9 +54,15 @@ Display Mode → Windowed (Fullscreen)*), which is how Plinth is tested.
   - **Switch side** moves the sidebar to the other edge. Plinth remembers the side.
   - **Quit** closes Plinth (not while locked).
 - **Tray icon.** Plinth has an icon in the Windows notification area:
-  - **Templates** lists the templates in your folder. Pick one to switch the panel to it; the
-    active one has a check mark, and Plinth opens with it next time. A template that does not
-    load is shown greyed out as `name (invalid)`.
+  - **Templates** lists the templates that come with Plinth under **Built-in** and yours under
+    **My templates**. Pick one to switch the panel to it; the active one has a check mark, and
+    Plinth opens with it next time. A template that does not load is listed as
+    `name (invalid)`: pick it and the panel shows a card with the reason, while it keeps the
+    template it had. **Close** dismisses the card.
+  - **Reload templates**, in the same submenu, reads both folders again, so a template you have
+    just added or fixed is listed without restarting Plinth.
+  - **Open templates folder** opens your templates folder in the Explorer, and creates it if it
+    does not exist yet.
   - **Quit** always closes Plinth, even while the panel is locked.
 
 With the game in *Windowed (Fullscreen)* the taskbar is hidden, so picking a template from the
@@ -64,20 +70,26 @@ tray means leaving the game for a moment. The panel itself never takes focus.
 
 ## Templates
 
-Templates are YAML files in **`%APPDATA%\plinth\templates`** (paste that into the Explorer
-address bar to open it). The first time Plinth starts, it creates the folder with two templates:
+Templates are YAML files, read from two folders:
 
-- **`wow-default-keys`** uses World of Warcraft's default keys: the action bar keys `1` to `6`,
-  the world map, character, bags, spellbook, quest log and talents, the action bar page
-  switches `Shift+2` and `Shift+1`, and one button that opens the character window and the bags
-  at once.
-- **`wow-demo`** opens the same game windows through Plinth's named World of Warcraft actions.
+- **Built-in**: the templates that come with Plinth, in the `templates` folder next to the
+  program. Every new version of Plinth replaces them, so do not edit them there.
+  - **`wow-default-keys`** uses World of Warcraft's default keys: the action bar keys `1` to
+    `6`, the world map, character, bags, spellbook, quest log and talents, the action bar page
+    switches `Shift+2` and `Shift+1`, and one button that opens the character window and the
+    bags at once.
+  - **`wow-demo`** opens the same game windows through Plinth's named World of Warcraft actions.
+- **My templates**: yours, in **`%APPDATA%\plinth\templates`**. The tray's **Open templates
+  folder** opens it, and creates it if it does not exist yet. Plinth never writes to it, so your
+  edits are safe.
 
-Plinth never writes to that folder again, so your edits are safe. To get the original two
-back, delete the folder and start Plinth.
+Plinth opens with the template you chose last, or with the built-in `wow-default-keys`. Earlier
+versions copied the two built-in templates into your folder; those copies stay there, under
+**My templates**, and a choice saved by an earlier version still opens your copy.
 
-To write your own, copy a template, give it a new name ending in `.yaml`, edit it in any text
-editor and restart Plinth so the tray lists it. A small one:
+To write your own, copy a built-in template into your folder, give it a new name ending in
+`.yaml`, edit it in any text editor and pick **Reload templates** in the tray so it is listed. A
+small one:
 
 ```yaml
 schema_version: "1"
@@ -122,8 +134,9 @@ field, its limits and the format version are explained in
 [The template format](docs/templates.md), and checked against the
 [template schema](schema/plinth.template.schema.json).
 
-A template that breaks a rule shows as `(invalid)` in the tray and the panel keeps working with
-another one. Choosing a template re-reads its file; after fixing an invalid one, restart Plinth.
+A template that breaks a rule shows as `(invalid)` in the tray; pick it and the panel shows why,
+while it keeps working with the template it had. Choosing a template re-reads its file; after
+fixing an invalid one, pick **Reload templates** so the tray checks it again.
 
 ## What Plinth never does
 

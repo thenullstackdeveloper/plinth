@@ -85,10 +85,12 @@ boundary and **only sends intent, never keys**.
 - `window` — the borderless, always-on-top panel window that is never activated
   (`WS_EX_NOACTIVATE` on Windows).
 - `commands` — `render_state`, `press` and `navigate`, the only calls the UI can make.
-- `templates` + `tray` — seed `%APPDATA%\plinth\templates` once, pick the startup template and
-  switch templates from the tray's `Templates` submenu.
-- Packaged as an NSIS installer (`pnpm --dir ui release`), with `LICENSE` and
-  `THIRD-PARTY-NOTICES.md` next to the executable.
+- `templates` + `tray` — read the built-in templates installed next to the executable and the
+  user's in `%APPDATA%\plinth\templates` (never written), pick the startup template, and list
+  both groups in the tray's `Templates` submenu, which switches templates, reads both folders
+  again and opens the user's.
+- Packaged as an NSIS installer (`pnpm --dir ui release`), with `LICENSE`,
+  `THIRD-PARTY-NOTICES.md` and the built-in templates (`templates`) next to the executable.
 
 ## Three action categories
 

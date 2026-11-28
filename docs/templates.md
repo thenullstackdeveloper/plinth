@@ -10,7 +10,18 @@ Format 1.0 is frozen: a template written for it keeps loading in every later Pli
 
 ## A template is a file or a folder
 
-Templates live in **`%APPDATA%\plinth\templates`** on Windows. Each one is either:
+Plinth reads templates from two folders, listed in two groups of the tray's `Templates` menu:
+
+- **Built-in**: the templates that come with Plinth, in the `templates` folder next to the
+  program. Every new version replaces them; to change one, copy it into your folder.
+- **My templates**: yours, in **`%APPDATA%\plinth\templates`** on Windows. Plinth never writes
+  to it. The tray's `Open templates folder` opens it, and creates it if it does not exist yet.
+
+The menu is read when Plinth starts. After adding, renaming or fixing a template, pick
+`Reload templates` in the same menu to read both folders again; the panel keeps the template it
+shows.
+
+In either folder, each template is either:
 
 - **a single YAML file**, `x.yaml`. It is listed as `x.yaml` and cannot reference images;
 - **a folder with a `template.yaml` file inside**, `x/template.yaml`. It is listed as `x/`, with
@@ -27,7 +38,7 @@ A folder counts as a template only if:
 
 ```text
 %APPDATA%\plinth\templates\
-  wow-default-keys.yaml        listed as wow-default-keys.yaml
+  my-keys.yaml                 listed as my-keys.yaml
   my-mage\                     listed as my-mage/
     template.yaml
     images\
@@ -298,8 +309,12 @@ symbolic link or a junction, that it stays inside the folder, and that it is a r
 ## When a template is refused
 
 A template that breaks any rule shows as `(invalid)` in the tray's `Templates` menu, and the panel
-keeps working with another one. The checks run in this order, and the first problem is the one
-reported:
+keeps working with another one. Pick it and the panel shows a card, `` `name` did not load ``, with
+the message of the first problem found; `Close` dismisses it, and the panel keeps the template it
+had. The same card appears if a template that was listed as valid fails when it is picked. After
+fixing it, pick `Reload templates`.
+
+The checks run in this order, and the first problem is the one reported:
 
 1. the YAML itself, and no key written twice;
 2. the format version;

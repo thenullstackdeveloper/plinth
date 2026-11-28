@@ -58,6 +58,16 @@ describe("docs", () => {
     expect(readme).toContain("not accepting code contributions");
   });
 
+  it("the docs explain built-in and user templates", () => {
+    for (const path of ["README.md", "docs/templates.md"]) {
+      const doc = read(path);
+      expect(doc, path).toContain("%APPDATA%\\plinth\\templates");
+      expect(doc, path).toContain("Reload templates");
+      expect(doc, path).toContain("Open templates folder");
+      expect(doc, path).not.toContain("greyed out");
+    }
+  });
+
   it("the architecture doc no longer calls plinth-tauri a later phase", () => {
     const architecture = read("docs/architecture.md");
     expect(architecture).not.toContain("does not exist yet");

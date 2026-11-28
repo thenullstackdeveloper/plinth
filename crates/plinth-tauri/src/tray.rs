@@ -1,7 +1,8 @@
-//! The system tray icon. Its `Templates` submenu picks the template the panel
-//! shows, reads the templates folder again (`Reload templates`) and opens it
-//! (`Open templates folder`). Its `Quit` always closes the panel: it is the
-//! way out that never depends on the panel window or on the lock.
+//! The system tray icon. Its `Templates` submenu lists the built-in templates
+//! and the user's own in two groups, picks the one the panel shows, reads both
+//! folders again (`Reload templates`) and opens the user's folder (`Open
+//! templates folder`). Its `Quit` always closes the panel: it is the way out
+//! that never depends on the panel window or on the lock.
 
 use std::path::Path;
 use std::process::Command;
@@ -15,7 +16,9 @@ use tauri::{AppHandle, Emitter, Manager, Runtime};
 
 use crate::commands::{AppPanel, TemplateErrorPayload, PANEL_CHANGED_EVENT, TEMPLATE_ERROR_EVENT};
 use crate::panel::Panel;
-use crate::templates::{check_with_wow_catalog, loads_with_wow_catalog};
+use crate::templates::{
+    check_with_wow_catalog, loads_with_wow_catalog, TemplateFolders, BUILTIN_PREFIX,
+};
 
 /// Id of the tray icon, to find it again when the menu is rebuilt.
 pub const TRAY_ID: &str = "plinth";
@@ -29,8 +32,8 @@ pub const TRAY_RELOAD_ID: &str = "reload-templates";
 /// Id of the item that opens the templates folder in the file manager.
 pub const TRAY_OPEN_FOLDER_ID: &str = "open-templates-folder";
 
-/// Prefix of a template item's id; the rest is the template's name in the
-/// folder (`x.yaml` or `x/`).
+/// Prefix of a template item's id; the rest is the template's key
+/// (`builtin:x.yaml` for a built-in one, `x.yaml` or `x/` for the user's).
 pub const TEMPLATE_ID_PREFIX: &str = "template:";
 
 /// One template in the `Templates` submenu.
@@ -42,13 +45,15 @@ pub struct TemplateMenuEntry {
     pub checked: bool,
 }
 
-/// A template's label in the menu: its name in the folder without `.yaml`.
-fn template_label(name: &str) -> &str {
+/// A template's label in the menu: its name in the folder, from its key,
+/// without `.yaml`. The group it is listed in says where it comes from.
+fn template_label(key: &str) -> &str {
+    let name = key.strip_prefix(BUILTIN_PREFIX).unwrap_or(key);
     name.strip_suffix(".yaml").unwrap_or(name)
 }
 
-/// The submenu entries for the templates in the folder. `name_loads` gets a
-/// file name and says whether that template reads and loads; one that does
+/// The submenu entries for the templates `names` (their keys). `name_loads`
+/// gets a key and says whether that template reads and loads; one that does
 /// not is marked `(invalid)` but stays enabled, so picking it shows why on
 /// the panel. The active one is checked.
 pub fn template_menu_entries(
@@ -89,10 +94,26 @@ pub enum MenuLine {
     },
 }
 
-/// The `Templates` submenu: the template entries, a separator, then
-/// `Reload templates` and `Open templates folder`.
-pub fn templates_menu_model(entries: Vec<TemplateMenuEntry>) -> Vec<MenuLine> {
-    let mut lines: Vec<MenuLine> = entries.into_iter().map(MenuLine::Template).collect();
+/// The `Templates` submenu: the `Built-in` group, a separator, the `My
+/// templates` group (a disabled `(none)` when the user has none), a
+/// separator, then `Reload templates` and `Open templates folder`.
+pub fn templates_menu_model(
+    builtin: Vec<TemplateMenuEntry>,
+    user: Vec<TemplateMenuEntry>,
+) -> Vec<MenuLine> {
+    let mut lines = vec![MenuLine::Header("Built-in".into())];
+    lines.extend(builtin.into_iter().map(MenuLine::Template));
+    lines.push(MenuLine::Separator);
+    lines.push(MenuLine::Header("My templates".into()));
+    if user.is_empty() {
+        lines.push(MenuLine::Template(TemplateMenuEntry {
+            id: "none".into(),
+            label: "(none)".into(),
+            enabled: false,
+            checked: false,
+        }));
+    }
+    lines.extend(user.into_iter().map(MenuLine::Template));
     lines.push(MenuLine::Separator);
     lines.push(MenuLine::Action {
         id: TRAY_RELOAD_ID.into(),
@@ -103,6 +124,20 @@ pub fn templates_menu_model(entries: Vec<TemplateMenuEntry>) -> Vec<MenuLine> {
         label: "Open templates folder".into(),
     });
     lines
+}
+
+/// The `Templates` submenu for what is in `folders` now, with the template
+/// whose key is `active` checked.
+pub fn templates_menu_for(folders: &TemplateFolders, active: Option<&str>) -> Vec<MenuLine> {
+    templates_menu_model(
+        template_entries(
+            &folders.builtin,
+            BUILTIN_PREFIX,
+            loads_with_wow_catalog,
+            active,
+        ),
+        template_entries(&folders.user, "", loads_with_wow_catalog, active),
+    )
 }
 
 /// The entries for the templates in `dir`, read again on every call. Each
@@ -149,7 +184,7 @@ pub fn open_folder_command(path: &Path) -> Command {
     command
 }
 
-/// The template file name a menu id points to, if it is a template item.
+/// The template key a menu id points to, if it is a template item.
 pub fn template_name_from_menu_id(id: &str) -> Option<&str> {
     id.strip_prefix(TEMPLATE_ID_PREFIX)
 }
@@ -202,13 +237,14 @@ fn build_menu<R: Runtime, M: Manager<R>>(
     Ok((menu, items))
 }
 
-/// Builds the tray icon with its menu for `entries`, and manages the
-/// template items as [`TrayTemplateItems`].
+/// Builds the tray icon with its menu for `lines` (see
+/// [`templates_menu_for`]), and manages the template items as
+/// [`TrayTemplateItems`].
 pub fn build_tray<R: Runtime, M: Manager<R>>(
     manager: &M,
-    entries: Vec<TemplateMenuEntry>,
+    lines: Vec<MenuLine>,
 ) -> tauri::Result<TrayIcon<R>> {
-    let (menu, items) = build_menu(manager, &templates_menu_model(entries))?;
+    let (menu, items) = build_menu(manager, &lines)?;
     manager.manage(TrayTemplateItems(Mutex::new(items)));
 
     let mut builder = TrayIconBuilder::with_id(TRAY_ID)
@@ -226,14 +262,14 @@ pub fn build_tray<R: Runtime, M: Manager<R>>(
                 reload_templates(app);
             } else if id == TRAY_OPEN_FOLDER_ID {
                 open_templates_folder(app);
-            } else if let Some(name) = template_name_from_menu_id(id) {
-                choose_template(app, name);
+            } else if let Some(key) = template_name_from_menu_id(id) {
+                choose_template(app, key);
             }
         })
         .build(manager)
 }
 
-/// Reads the templates folder again and puts a new menu on the tray icon,
+/// Reads both templates folders again and puts a new menu on the tray icon,
 /// with the panel's template still checked. The panel does not change.
 fn reload_templates<R: Runtime>(app: &AppHandle<R>) {
     let active = match app.state::<Mutex<AppPanel>>().lock() {
@@ -243,9 +279,9 @@ fn reload_templates<R: Runtime>(app: &AppHandle<R>) {
             return;
         }
     };
-    let dir = app.state::<TemplateDir>();
-    let entries = template_entries(&dir, "", loads_with_wow_catalog, active.as_deref());
-    let (menu, items) = match build_menu(app, &templates_menu_model(entries)) {
+    let folders = app.state::<TemplateFolders>();
+    let lines = templates_menu_for(&folders, active.as_deref());
+    let (menu, items) = match build_menu(app, &lines) {
         Ok(built) => built,
         Err(e) => {
             eprintln!("plinth: could not rebuild the templates menu: {e}");
@@ -266,10 +302,10 @@ fn reload_templates<R: Runtime>(app: &AppHandle<R>) {
     }
 }
 
-/// Creates the templates folder if it is missing and opens it in the file
-/// manager. A failure only goes to the log.
+/// Creates the user's templates folder if it is missing and opens it in the
+/// file manager. A failure only goes to the log.
 fn open_templates_folder<R: Runtime>(app: &AppHandle<R>) {
-    let dir = app.state::<TemplateDir>();
+    let dir = &app.state::<TemplateFolders>().user;
     if let Err(e) = dir.ensure_exists() {
         eprintln!("plinth: could not create the templates folder: {e}");
         return;
@@ -285,14 +321,14 @@ fn open_templates_folder<R: Runtime>(app: &AppHandle<R>) {
     }
 }
 
-/// Switches `panel` to the template `name` from `dir` if it reads, loads
+/// Switches `panel` to the template `key` from `folders` if it reads, loads
 /// against the WoW catalog and fits the panel. Otherwise it gives the reason
 /// for the error card, named by the template's menu label, and the panel
 /// keeps its template.
 fn switch_or_explain<I, P, C, S>(
-    dir: &TemplateDir,
+    folders: &TemplateFolders,
     panel: &mut Panel<I, P, C, S>,
-    name: &str,
+    key: &str,
 ) -> Result<(), TemplateErrorPayload>
 where
     I: InputSender,
@@ -301,28 +337,27 @@ where
     S: ConfigStore,
 {
     let explain = |message: String| TemplateErrorPayload {
-        name: template_label(name).to_string(),
+        name: template_label(key).to_string(),
         message,
     };
-    let package = dir.read(name).map_err(|e| explain(e.0))?;
+    let package = folders.read(key).map_err(|e| explain(e.0))?;
     check_with_wow_catalog(&package).map_err(explain)?;
     panel
-        .switch_template(name, &package)
+        .switch_template(key, &package)
         .map_err(|e| explain(e.to_string()))
 }
 
-/// Switches the panel to the template `name` from the folder and tells the
-/// UI to redraw, or, if it does not load, to show why. Then it re-checks
+/// Switches the panel to the template `key` and tells the UI to redraw, or, if it does not load, to show why. Then it re-checks
 /// every item against the active template (a click flips a check item on its
 /// own, whatever happened).
-fn choose_template<R: Runtime>(app: &AppHandle<R>, name: &str) {
-    let dir = app.state::<TemplateDir>();
+fn choose_template<R: Runtime>(app: &AppHandle<R>, key: &str) {
+    let folders = app.state::<TemplateFolders>();
     let panel_state = app.state::<Mutex<AppPanel>>();
     let Ok(mut panel) = panel_state.lock() else {
         eprintln!("plinth: the panel state is poisoned");
         return;
     };
-    match switch_or_explain(&dir, &mut panel, name) {
+    match switch_or_explain(&folders, &mut panel, key) {
         Ok(()) => {
             if let Err(e) = app.emit(PANEL_CHANGED_EVENT, ()) {
                 eprintln!("plinth: could not tell the UI the panel changed: {e}");
@@ -331,7 +366,7 @@ fn choose_template<R: Runtime>(app: &AppHandle<R>, name: &str) {
         Err(payload) => {
             if let Err(e) = app.emit(TEMPLATE_ERROR_EVENT, &payload) {
                 eprintln!(
-                    "plinth: could not tell the UI why `{name}` did not load ({}): {e}",
+                    "plinth: could not tell the UI why `{key}` did not load ({}): {e}",
                     payload.message
                 );
             }
@@ -387,15 +422,37 @@ mod tests {
         (root.clone(), TemplateDir::new(root))
     }
 
+    /// Both templates folders of their own: `builtin/` with `builtin_files`
+    /// and `user/` with `user_files` (`(name, yaml)`).
+    fn folders(
+        test: &str,
+        builtin_files: &[(&str, &str)],
+        user_files: &[(&str, &str)],
+    ) -> (PathBuf, TemplateFolders) {
+        let (root, _) = folder(test, &[]);
+        let (builtin, user) = (root.join("builtin"), root.join("user"));
+        for (dir, files) in [(&builtin, builtin_files), (&user, user_files)] {
+            std::fs::create_dir_all(dir).unwrap();
+            for (name, yaml) in files {
+                std::fs::write(dir.join(name), yaml).unwrap();
+            }
+        }
+        let folders = TemplateFolders {
+            builtin: TemplateDir::new(builtin),
+            user: TemplateDir::new(user),
+        };
+        (root, folders)
+    }
+
     /// Two buttons `a` and `b` in the same cell of the only page.
     const SHARED_CELL: &str = "schema_version: \"1\"\nmetadata: { game: WoW, version: \"1\", author: dev }\npages:\n  - components:\n      - { id: a, position: { row: 0, col: 0 }, keys: \"m\", label: \"A\" }\n      - { id: b, position: { row: 0, col: 0 }, keys: \"m\", label: \"B\" }\nsidebar: { default_side: right, components: [] }\n";
 
     #[test]
     fn choosing_a_template_that_does_not_load_explains_why_and_keeps_the_active_one() {
-        let (root, dir) = folder("does-not-load", &[("broken.yaml", SHARED_CELL)]);
+        let (root, folders) = folders("does-not-load", &[], &[("broken.yaml", SHARED_CELL)]);
         let mut panel = demo_panel();
         assert_eq!(
-            switch_or_explain(&dir, &mut panel, "broken.yaml"),
+            switch_or_explain(&folders, &mut panel, "broken.yaml"),
             Err(TemplateErrorPayload {
                 name: "broken".into(),
                 message: "components `a` and `b` share a cell on page 0".into(),
@@ -407,11 +464,11 @@ mod tests {
 
     #[test]
     fn choosing_a_template_that_cannot_be_read_explains_why() {
-        let (root, dir) = folder("cannot-be-read", &[]);
+        let (root, folders) = folders("cannot-be-read", &[], &[]);
         let mut panel = demo_panel();
-        let read_error = dir.read("gone.yaml").unwrap_err().0;
+        let read_error = folders.user.read("gone.yaml").unwrap_err().0;
         assert_eq!(
-            switch_or_explain(&dir, &mut panel, "gone.yaml"),
+            switch_or_explain(&folders, &mut panel, "gone.yaml"),
             Err(TemplateErrorPayload {
                 name: "gone".into(),
                 message: read_error,
@@ -423,9 +480,9 @@ mod tests {
 
     #[test]
     fn choosing_a_template_that_loads_switches_to_it() {
-        let (root, dir) = folder("loads", &[("keys.yaml", WOW_DEFAULT_KEYS_TEMPLATE)]);
+        let (root, folders) = folders("loads", &[], &[("keys.yaml", WOW_DEFAULT_KEYS_TEMPLATE)]);
         let mut panel = demo_panel();
-        assert_eq!(switch_or_explain(&dir, &mut panel, "keys.yaml"), Ok(()));
+        assert_eq!(switch_or_explain(&folders, &mut panel, "keys.yaml"), Ok(()));
         assert_eq!(panel.template_name(), Some("keys.yaml"));
         let _ = std::fs::remove_dir_all(root);
     }
@@ -484,12 +541,10 @@ mod tests {
 
     #[test]
     fn the_menu_ends_with_reload_and_open_folder() {
-        let model = templates_menu_model(vec![entry("a.yaml"), entry("b.yaml")]);
+        let model = templates_menu_model(vec![entry("a.yaml")], vec![entry("b.yaml")]);
         assert_eq!(
-            model,
-            vec![
-                MenuLine::Template(entry("a.yaml")),
-                MenuLine::Template(entry("b.yaml")),
+            model[model.len() - 3..],
+            [
                 MenuLine::Separator,
                 MenuLine::Action {
                     id: "reload-templates".into(),
@@ -501,6 +556,74 @@ mod tests {
                 },
             ]
         );
+    }
+
+    fn template_line(id: &str, label: &str, enabled: bool, checked: bool) -> MenuLine {
+        MenuLine::Template(TemplateMenuEntry {
+            id: id.into(),
+            label: label.into(),
+            enabled,
+            checked,
+        })
+    }
+
+    #[test]
+    fn the_menu_groups_builtin_then_mine() {
+        let (root, folders) = folders(
+            "groups",
+            &[
+                ("wow-default-keys.yaml", WOW_DEFAULT_KEYS_TEMPLATE),
+                ("wow-demo.yaml", WOW_DEMO_TEMPLATE),
+            ],
+            &[
+                ("broken.yaml", SHARED_CELL),
+                ("wow-demo.yaml", WOW_DEMO_TEMPLATE),
+            ],
+        );
+        let tail = [
+            MenuLine::Separator,
+            MenuLine::Action {
+                id: TRAY_RELOAD_ID.into(),
+                label: "Reload templates".into(),
+            },
+            MenuLine::Action {
+                id: TRAY_OPEN_FOLDER_ID.into(),
+                label: "Open templates folder".into(),
+            },
+        ];
+        let mut expected = vec![
+            MenuLine::Header("Built-in".into()),
+            template_line(
+                "template:builtin:wow-default-keys.yaml",
+                "wow-default-keys",
+                true,
+                false,
+            ),
+            template_line("template:builtin:wow-demo.yaml", "wow-demo", true, true),
+            MenuLine::Separator,
+            MenuLine::Header("My templates".into()),
+            template_line("template:broken.yaml", "broken (invalid)", true, false),
+            template_line("template:wow-demo.yaml", "wow-demo", true, false),
+        ];
+        expected.extend(tail.clone());
+        assert_eq!(
+            templates_menu_for(&folders, Some("builtin:wow-demo.yaml")),
+            expected
+        );
+
+        let mut without_mine = vec![
+            MenuLine::Header("Built-in".into()),
+            MenuLine::Template(entry("builtin:wow-demo.yaml")),
+            MenuLine::Separator,
+            MenuLine::Header("My templates".into()),
+            template_line("none", "(none)", false, false),
+        ];
+        without_mine.extend(tail);
+        assert_eq!(
+            templates_menu_model(vec![entry("builtin:wow-demo.yaml")], Vec::new()),
+            without_mine
+        );
+        let _ = std::fs::remove_dir_all(root);
     }
 
     #[test]

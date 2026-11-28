@@ -20,18 +20,21 @@ pub mod tray;
 pub mod window;
 
 use panel::Panel;
-use templates::{loads_with_wow_catalog, pick_startup_template, BUNDLED_TEMPLATES};
+use templates::{loads_with_wow_catalog, pick_startup_template, TemplateFolders};
 
 pub fn run() {
     tauri::Builder::default()
         .setup(|app| {
-            let dir = TemplateDir::at_default_location()?;
-            if let Err(e) = dir.seed(BUNDLED_TEMPLATES) {
-                eprintln!("plinth: could not seed the templates folder: {e}");
-            }
+            // The built-in templates are installed next to the executable
+            // and renewed with every version; the user's own are never
+            // written by Plinth.
+            let folders = TemplateFolders {
+                builtin: TemplateDir::new(app.path().resource_dir()?.join("templates")),
+                user: TemplateDir::at_default_location()?,
+            };
             let config = FsConfigStore::at_default_location()?;
             let last = config.load().ok().and_then(|prefs| prefs.last_template);
-            let startup = pick_startup_template(&dir, last.as_deref(), loads_with_wow_catalog);
+            let startup = pick_startup_template(&folders, last.as_deref(), loads_with_wow_catalog);
             let panel: commands::AppPanel = Panel::new(
                 &startup.package,
                 StaticKeybindProvider::wow_defaults(),
@@ -40,12 +43,11 @@ pub fn run() {
                 config,
             )?
             .named(startup.name);
-            let entries =
-                tray::template_entries(&dir, "", loads_with_wow_catalog, panel.template_name());
+            let menu = tray::templates_menu_for(&folders, panel.template_name());
             app.manage(Mutex::new(panel));
-            app.manage(dir);
+            app.manage(folders);
             window::build_panel_window(app)?;
-            tray::build_tray(app, entries)?;
+            tray::build_tray(app, menu)?;
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
