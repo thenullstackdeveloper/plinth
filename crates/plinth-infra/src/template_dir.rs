@@ -122,6 +122,17 @@ impl TemplateDir {
         Ok(Self::new(dir.join("plinth").join("templates")))
     }
 
+    /// The folder itself.
+    pub fn root(&self) -> &Path {
+        &self.root
+    }
+
+    /// Creates the folder, and its parents, if it does not exist yet. An
+    /// existing folder and what is in it are left alone.
+    pub fn ensure_exists(&self) -> Result<(), TemplateError> {
+        std::fs::create_dir_all(&self.root).map_err(|e| io_err(&self.root, e))
+    }
+
     /// Writes `bundled` (`(file name, yaml)`) into the folder if it does not
     /// exist yet, and reports whether it did. An existing folder is left alone.
     pub fn seed(&self, bundled: &[(&str, &str)]) -> Result<bool, TemplateError> {
@@ -268,6 +279,23 @@ mod tests {
         assert_eq!(dir.read("a.yaml").unwrap().yaml, "edited: true\n");
         assert_eq!(dir.list().unwrap(), vec!["a.yaml"]);
         let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn ensure_exists_creates_the_folder_and_keeps_an_existing_one() {
+        let base = temp_root("ensure-exists");
+        let root = base.join("t").join("plinth").join("templates");
+        let dir = TemplateDir::new(root.clone());
+        dir.ensure_exists().unwrap();
+        assert!(root.is_dir());
+        assert_eq!(dir.root(), root.as_path());
+        std::fs::write(root.join("kept.yaml"), "kept: 1\n").unwrap();
+        dir.ensure_exists().unwrap();
+        assert_eq!(
+            std::fs::read_to_string(root.join("kept.yaml")).unwrap(),
+            "kept: 1\n"
+        );
+        let _ = std::fs::remove_dir_all(base);
     }
 
     #[test]

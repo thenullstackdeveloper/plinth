@@ -1,21 +1,33 @@
 //! The system tray icon. Its `Templates` submenu picks the template the panel
-//! shows, and its `Quit` always closes the panel: it is the way out that
-//! never depends on the panel window or on the lock.
+//! shows, reads the templates folder again (`Reload templates`) and opens it
+//! (`Open templates folder`). Its `Quit` always closes the panel: it is the
+//! way out that never depends on the panel window or on the lock.
 
+use std::path::Path;
+use std::process::Command;
 use std::sync::Mutex;
 
 use plinth_application::{Clock, ConfigStore, GameKeybindProvider, InputSender};
-use plinth_infra::template_dir::TemplateDir;
-use tauri::menu::{CheckMenuItem, Menu, MenuItem, Submenu};
+use plinth_infra::template_dir::{TemplateDir, TemplatePackage};
+use tauri::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem, Submenu};
 use tauri::tray::{TrayIcon, TrayIconBuilder};
 use tauri::{AppHandle, Emitter, Manager, Runtime};
 
 use crate::commands::{AppPanel, TemplateErrorPayload, PANEL_CHANGED_EVENT, TEMPLATE_ERROR_EVENT};
 use crate::panel::Panel;
-use crate::templates::check_with_wow_catalog;
+use crate::templates::{check_with_wow_catalog, loads_with_wow_catalog};
+
+/// Id of the tray icon, to find it again when the menu is rebuilt.
+pub const TRAY_ID: &str = "plinth";
 
 /// Id of the tray menu's quit item.
 pub const TRAY_QUIT_ID: &str = "quit";
+
+/// Id of the item that reads the templates folder again and rebuilds the menu.
+pub const TRAY_RELOAD_ID: &str = "reload-templates";
+
+/// Id of the item that opens the templates folder in the file manager.
+pub const TRAY_OPEN_FOLDER_ID: &str = "open-templates-folder";
 
 /// Prefix of a template item's id; the rest is the template's name in the
 /// folder (`x.yaml` or `x/`).
@@ -63,38 +75,145 @@ pub fn template_menu_entries(
         .collect()
 }
 
+/// One line of the `Templates` submenu, in the order it is shown.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum MenuLine {
+    /// A disabled title over a group of templates.
+    Header(String),
+    Template(TemplateMenuEntry),
+    Separator,
+    /// A plain item that does something when clicked.
+    Action {
+        id: String,
+        label: String,
+    },
+}
+
+/// The `Templates` submenu: the template entries, a separator, then
+/// `Reload templates` and `Open templates folder`.
+pub fn templates_menu_model(entries: Vec<TemplateMenuEntry>) -> Vec<MenuLine> {
+    let mut lines: Vec<MenuLine> = entries.into_iter().map(MenuLine::Template).collect();
+    lines.push(MenuLine::Separator);
+    lines.push(MenuLine::Action {
+        id: TRAY_RELOAD_ID.into(),
+        label: "Reload templates".into(),
+    });
+    lines.push(MenuLine::Action {
+        id: TRAY_OPEN_FOLDER_ID.into(),
+        label: "Open templates folder".into(),
+    });
+    lines
+}
+
+/// The entries for the templates in `dir`, read again on every call. Each
+/// one's key is `key_prefix` plus its name in the folder; `check` says
+/// whether a template that reads loads, and the entry whose key is `active`
+/// is checked. A folder that cannot be listed has none.
+pub fn template_entries(
+    dir: &TemplateDir,
+    key_prefix: &str,
+    check: impl Fn(&TemplatePackage) -> bool,
+    active: Option<&str>,
+) -> Vec<TemplateMenuEntry> {
+    let names = dir.list().unwrap_or_else(|e| {
+        eprintln!("plinth: could not list the templates folder: {e}");
+        Vec::new()
+    });
+    let keys: Vec<String> = names
+        .iter()
+        .map(|name| format!("{key_prefix}{name}"))
+        .collect();
+    template_menu_entries(
+        &keys,
+        |key| {
+            key.strip_prefix(key_prefix)
+                .and_then(|name| dir.read(name).ok())
+                .is_some_and(|package| check(&package))
+        },
+        active,
+    )
+}
+
+/// The command that opens `path` in the system's file manager. It is only
+/// built here; whoever runs it does not look at its exit code, because
+/// `explorer` exits with 1 even when it opens the folder.
+pub fn open_folder_command(path: &Path) -> Command {
+    #[cfg(windows)]
+    let program = "explorer";
+    #[cfg(target_os = "macos")]
+    let program = "open";
+    #[cfg(not(any(windows, target_os = "macos")))]
+    let program = "xdg-open";
+    let mut command = Command::new(program);
+    command.arg(path);
+    command
+}
+
 /// The template file name a menu id points to, if it is a template item.
 pub fn template_name_from_menu_id(id: &str) -> Option<&str> {
     id.strip_prefix(TEMPLATE_ID_PREFIX)
 }
 
-pub fn build_tray<R: Runtime, M: Manager<R>>(
+/// The `Templates` items that can be checked in the menu shown now. The menu
+/// is rebuilt on reload, so the click handler reads them from here, never
+/// from the menu first built.
+pub struct TrayTemplateItems<R: Runtime>(pub Mutex<Vec<CheckMenuItem<R>>>);
+
+/// The tray menu for `lines` (the `Templates` submenu, then `Quit`), and the
+/// template items in it.
+fn build_menu<R: Runtime, M: Manager<R>>(
     manager: &M,
-    entries: &[TemplateMenuEntry],
-) -> tauri::Result<TrayIcon<R>> {
-    let items = entries
-        .iter()
-        .map(|entry| {
-            CheckMenuItem::with_id(
+    lines: &[MenuLine],
+) -> tauri::Result<(Menu<R>, Vec<CheckMenuItem<R>>)> {
+    let templates = Submenu::with_id(manager, "templates", "Templates", true)?;
+    let mut items = Vec::new();
+    for line in lines {
+        match line {
+            MenuLine::Header(label) => templates.append(&MenuItem::new(
                 manager,
-                entry.id.as_str(),
-                entry.label.as_str(),
-                entry.enabled,
-                entry.checked,
+                label.as_str(),
+                false,
                 None::<&str>,
-            )
-        })
-        .collect::<tauri::Result<Vec<_>>>()?;
-    let item_refs: Vec<&dyn tauri::menu::IsMenuItem<R>> = items
-        .iter()
-        .map(|item| item as &dyn tauri::menu::IsMenuItem<R>)
-        .collect();
-    let templates =
-        Submenu::with_id_and_items(manager, "templates", "Templates", true, &item_refs)?;
+            )?)?,
+            MenuLine::Template(entry) => {
+                let item = CheckMenuItem::with_id(
+                    manager,
+                    entry.id.as_str(),
+                    entry.label.as_str(),
+                    entry.enabled,
+                    entry.checked,
+                    None::<&str>,
+                )?;
+                templates.append(&item)?;
+                items.push(item);
+            }
+            MenuLine::Separator => templates.append(&PredefinedMenuItem::separator(manager)?)?,
+            MenuLine::Action { id, label } => templates.append(&MenuItem::with_id(
+                manager,
+                id.as_str(),
+                label.as_str(),
+                true,
+                None::<&str>,
+            )?)?,
+        }
+    }
     let quit = MenuItem::with_id(manager, TRAY_QUIT_ID, "Quit", true, None::<&str>)?;
     let menu = Menu::with_items(manager, &[&templates, &quit])?;
+    Ok((menu, items))
+}
 
-    let mut builder = TrayIconBuilder::new().tooltip("Plinth").menu(&menu);
+/// Builds the tray icon with its menu for `entries`, and manages the
+/// template items as [`TrayTemplateItems`].
+pub fn build_tray<R: Runtime, M: Manager<R>>(
+    manager: &M,
+    entries: Vec<TemplateMenuEntry>,
+) -> tauri::Result<TrayIcon<R>> {
+    let (menu, items) = build_menu(manager, &templates_menu_model(entries))?;
+    manager.manage(TrayTemplateItems(Mutex::new(items)));
+
+    let mut builder = TrayIconBuilder::with_id(TRAY_ID)
+        .tooltip("Plinth")
+        .menu(&menu);
     if let Some(icon) = manager.app_handle().default_window_icon().cloned() {
         builder = builder.icon(icon);
     }
@@ -103,11 +222,67 @@ pub fn build_tray<R: Runtime, M: Manager<R>>(
             let id = event.id().as_ref();
             if id == TRAY_QUIT_ID {
                 app.exit(0);
+            } else if id == TRAY_RELOAD_ID {
+                reload_templates(app);
+            } else if id == TRAY_OPEN_FOLDER_ID {
+                open_templates_folder(app);
             } else if let Some(name) = template_name_from_menu_id(id) {
-                choose_template(app, name, &items);
+                choose_template(app, name);
             }
         })
         .build(manager)
+}
+
+/// Reads the templates folder again and puts a new menu on the tray icon,
+/// with the panel's template still checked. The panel does not change.
+fn reload_templates<R: Runtime>(app: &AppHandle<R>) {
+    let active = match app.state::<Mutex<AppPanel>>().lock() {
+        Ok(panel) => panel.template_name().map(str::to_string),
+        Err(_) => {
+            eprintln!("plinth: the panel state is poisoned");
+            return;
+        }
+    };
+    let dir = app.state::<TemplateDir>();
+    let entries = template_entries(&dir, "", loads_with_wow_catalog, active.as_deref());
+    let (menu, items) = match build_menu(app, &templates_menu_model(entries)) {
+        Ok(built) => built,
+        Err(e) => {
+            eprintln!("plinth: could not rebuild the templates menu: {e}");
+            return;
+        }
+    };
+    let Some(tray) = app.tray_by_id(TRAY_ID) else {
+        eprintln!("plinth: the tray icon is gone");
+        return;
+    };
+    if let Err(e) = tray.set_menu(Some(menu)) {
+        eprintln!("plinth: could not put the new templates menu on the tray: {e}");
+        return;
+    }
+    match app.state::<TrayTemplateItems<R>>().0.lock() {
+        Ok(mut current) => *current = items,
+        Err(_) => eprintln!("plinth: the templates menu state is poisoned"),
+    }
+}
+
+/// Creates the templates folder if it is missing and opens it in the file
+/// manager. A failure only goes to the log.
+fn open_templates_folder<R: Runtime>(app: &AppHandle<R>) {
+    let dir = app.state::<TemplateDir>();
+    if let Err(e) = dir.ensure_exists() {
+        eprintln!("plinth: could not create the templates folder: {e}");
+        return;
+    }
+    match open_folder_command(dir.root()).spawn() {
+        // Reap it when it ends, without looking at how.
+        Ok(mut child) => {
+            std::thread::spawn(move || {
+                let _ = child.wait();
+            });
+        }
+        Err(e) => eprintln!("plinth: could not open the templates folder: {e}"),
+    }
 }
 
 /// Switches `panel` to the template `name` from `dir` if it reads, loads
@@ -140,7 +315,7 @@ where
 /// UI to redraw, or, if it does not load, to show why. Then it re-checks
 /// every item against the active template (a click flips a check item on its
 /// own, whatever happened).
-fn choose_template<R: Runtime>(app: &AppHandle<R>, name: &str, items: &[CheckMenuItem<R>]) {
+fn choose_template<R: Runtime>(app: &AppHandle<R>, name: &str) {
     let dir = app.state::<TemplateDir>();
     let panel_state = app.state::<Mutex<AppPanel>>();
     let Ok(mut panel) = panel_state.lock() else {
@@ -165,7 +340,12 @@ fn choose_template<R: Runtime>(app: &AppHandle<R>, name: &str, items: &[CheckMen
     let active = panel
         .template_name()
         .map(|n| format!("{TEMPLATE_ID_PREFIX}{n}"));
-    for item in items {
+    let items_state = app.state::<TrayTemplateItems<R>>();
+    let Ok(items) = items_state.0.lock() else {
+        eprintln!("plinth: the templates menu state is poisoned");
+        return;
+    };
+    for item in items.iter() {
         let checked = active.as_deref() == Some(item.id().as_ref());
         if let Err(e) = item.set_checked(checked) {
             eprintln!("plinth: could not update the templates menu: {e}");
@@ -179,7 +359,6 @@ mod tests {
     use crate::panel::{WOW_DEFAULT_KEYS_TEMPLATE, WOW_DEMO_TEMPLATE};
     use plinth_application::testing::{FakeClock, FakeInputSender, InMemoryConfigStore};
     use plinth_infra::keybinds_static::StaticKeybindProvider;
-    use plinth_infra::template_dir::TemplatePackage;
     use std::path::PathBuf;
 
     type TestPanel = Panel<FakeInputSender, StaticKeybindProvider, FakeClock, InMemoryConfigStore>;
@@ -292,6 +471,107 @@ mod tests {
     fn entries_label_drops_the_extension() {
         let entries = template_menu_entries(&names(&["wow-default-keys.yaml"]), |_| true, None);
         assert_eq!(entries[0].label, "wow-default-keys");
+    }
+
+    fn entry(name: &str) -> TemplateMenuEntry {
+        TemplateMenuEntry {
+            id: format!("{TEMPLATE_ID_PREFIX}{name}"),
+            label: template_label(name).to_string(),
+            enabled: true,
+            checked: false,
+        }
+    }
+
+    #[test]
+    fn the_menu_ends_with_reload_and_open_folder() {
+        let model = templates_menu_model(vec![entry("a.yaml"), entry("b.yaml")]);
+        assert_eq!(
+            model,
+            vec![
+                MenuLine::Template(entry("a.yaml")),
+                MenuLine::Template(entry("b.yaml")),
+                MenuLine::Separator,
+                MenuLine::Action {
+                    id: "reload-templates".into(),
+                    label: "Reload templates".into(),
+                },
+                MenuLine::Action {
+                    id: "open-templates-folder".into(),
+                    label: "Open templates folder".into(),
+                },
+            ]
+        );
+    }
+
+    #[test]
+    fn reloading_sees_a_template_added_to_the_folder() {
+        let (root, dir) = folder("reload", &[("a.yaml", WOW_DEFAULT_KEYS_TEMPLATE)]);
+        let loads = |package: &TemplatePackage| check_with_wow_catalog(package).is_ok();
+        let summary = |entries: Vec<TemplateMenuEntry>| -> Vec<(String, String, bool)> {
+            entries
+                .into_iter()
+                .map(|e| (e.id, e.label, e.checked))
+                .collect()
+        };
+        assert_eq!(
+            summary(template_entries(&dir, "", loads, Some("a.yaml"))),
+            vec![("template:a.yaml".into(), "a".into(), true)]
+        );
+        std::fs::write(root.join("b.yaml"), WOW_DEMO_TEMPLATE).unwrap();
+        assert_eq!(
+            summary(template_entries(&dir, "", loads, Some("a.yaml"))),
+            vec![
+                ("template:a.yaml".into(), "a".into(), true),
+                ("template:b.yaml".into(), "b".into(), false),
+            ]
+        );
+        std::fs::write(root.join("c.yaml"), SHARED_CELL).unwrap();
+        assert_eq!(
+            summary(template_entries(&dir, "", loads, Some("a.yaml")))[2],
+            ("template:c.yaml".into(), "c (invalid)".into(), false)
+        );
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    /// The program and the arguments of `command`, without running it.
+    fn program_and_args(command: &Command) -> (String, Vec<String>) {
+        (
+            command.get_program().to_string_lossy().into_owned(),
+            command
+                .get_args()
+                .map(|a| a.to_string_lossy().into_owned())
+                .collect(),
+        )
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn open_folder_command_uses_explorer_on_windows() {
+        let path = Path::new(r"C:\plinth\templates");
+        assert_eq!(
+            program_and_args(&open_folder_command(path)),
+            ("explorer".into(), vec![r"C:\plinth\templates".into()])
+        );
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn open_folder_command_uses_open_on_macos() {
+        let path = Path::new("/tmp/plinth/templates");
+        assert_eq!(
+            program_and_args(&open_folder_command(path)),
+            ("open".into(), vec!["/tmp/plinth/templates".into()])
+        );
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn open_folder_command_uses_xdg_open_on_linux() {
+        let path = Path::new("/tmp/plinth/templates");
+        assert_eq!(
+            program_and_args(&open_folder_command(path)),
+            ("xdg-open".into(), vec!["/tmp/plinth/templates".into()])
+        );
     }
 
     #[test]
