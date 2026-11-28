@@ -48,3 +48,21 @@ test("press keeps the view the backend returns", async () => {
   expect(invokeMock).toHaveBeenCalledWith("press", { componentId: "a" });
   expect(usePanelStore.getState().view).toEqual(after);
 });
+
+test("showTemplateError keeps the error and dismissTemplateError clears it", () => {
+  const view = viewWith([[component("a")]]);
+  usePanelStore.setState({ view });
+  const error = { name: "broken", message: "components `a` and `b` share a cell on page 0" };
+
+  usePanelStore.getState().showTemplateError(error);
+
+  expect(usePanelStore.getState().templateError).toEqual(error);
+  // The panel keeps its template.
+  expect(usePanelStore.getState().view).toBe(view);
+  expect(invokeMock).not.toHaveBeenCalled();
+
+  usePanelStore.getState().dismissTemplateError();
+
+  expect(usePanelStore.getState().templateError).toBeNull();
+  expect(usePanelStore.getState().view).toBe(view);
+});

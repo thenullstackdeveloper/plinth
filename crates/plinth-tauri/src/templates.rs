@@ -25,16 +25,20 @@ pub struct StartupTemplate {
     pub package: TemplatePackage,
 }
 
+/// Why `package` does not load as a template against the WoW catalog, images
+/// included, or does not fit the panel window: the loader's message or
+/// `check_fit`'s, as the error card shows it.
+pub fn check_with_wow_catalog(package: &TemplatePackage) -> Result<(), String> {
+    let source =
+        FsTemplateSource::new(StaticKeybindProvider::wow_defaults().catalog()).map_err(|e| e.0)?;
+    let template = source.load_package(package).map_err(|e| e.0)?;
+    template.check_fit(PANEL_SIZE).map_err(|e| e.to_string())
+}
+
 /// Whether `package` loads as a template against the WoW catalog, images
 /// included, and fits the panel window.
 pub fn loads_with_wow_catalog(package: &TemplatePackage) -> bool {
-    FsTemplateSource::new(StaticKeybindProvider::wow_defaults().catalog())
-        .map(|source| {
-            source
-                .load_package(package)
-                .is_ok_and(|template| template.check_fit(PANEL_SIZE).is_ok())
-        })
-        .unwrap_or(false)
+    check_with_wow_catalog(package).is_ok()
 }
 
 /// Tries the last chosen template, then the default one, from the folder; the
@@ -183,20 +187,64 @@ mod tests {
         }
     }
 
+    /// A template of one page with `buttons` (component lines) and an empty
+    /// sidebar.
+    fn one_page_template(buttons: &str) -> String {
+        format!(
+            "schema_version: \"1\"\nmetadata: {{ game: WoW, version: \"1\", author: dev }}\npages:\n  - components:\n{buttons}sidebar: {{ default_side: right, components: [] }}\n"
+        )
+    }
+
+    /// A button with the id `id` in the cell `row`, `col`.
+    fn button(id: &str, row: u32, col: u32) -> String {
+        format!(
+            "      - {{ id: {id}, position: {{ row: {row}, col: {col} }}, keys: \"m\", label: \"B\" }}\n"
+        )
+    }
+
+    /// Eleven buttons in a row: 11·64 + 10·8 + 2·12 = 808px, wider than the
+    /// 772px the page has next to the sidebar. It loads, but does not fit.
+    fn wide_template() -> String {
+        let buttons: String = (0..11)
+            .map(|col| button(&format!("b{col}"), 0, col))
+            .collect();
+        one_page_template(&buttons)
+    }
+
+    #[test]
+    fn check_with_wow_catalog_gives_the_validation_message() {
+        let shared = one_page_template(&(button("a", 0, 0) + &button("b", 0, 0)));
+        assert_eq!(
+            check_with_wow_catalog(&TemplatePackage::single_file(shared)),
+            Err("components `a` and `b` share a cell on page 0".to_string())
+        );
+        assert_eq!(
+            check_with_wow_catalog(&TemplatePackage::single_file(WOW_DEFAULT_KEYS_TEMPLATE)),
+            Ok(())
+        );
+    }
+
+    #[test]
+    fn check_with_wow_catalog_reports_a_template_that_does_not_fit() {
+        let wide = wide_template();
+        let source =
+            FsTemplateSource::new(StaticKeybindProvider::wow_defaults().catalog()).unwrap();
+        let fit_error = source
+            .load_str(&wide)
+            .expect("the wide template loads")
+            .check_fit(PANEL_SIZE)
+            .expect_err("the wide template does not fit")
+            .to_string();
+        assert!(fit_error.contains("does not fit the panel"), "{fit_error}");
+        assert_eq!(
+            check_with_wow_catalog(&TemplatePackage::single_file(wide)),
+            Err(fit_error)
+        );
+    }
+
     #[test]
     fn a_template_that_does_not_fit_is_not_picked_at_startup() {
-        // Eleven buttons in a row: 11·64 + 10·8 + 2·12 = 808px, wider than the
-        // 772px the page has next to the sidebar. It loads, but does not fit.
-        let buttons: String = (0..11)
-            .map(|col| {
-                format!(
-                    "      - {{ id: b{col}, position: {{ row: 0, col: {col} }}, keys: \"m\", label: \"B\" }}\n"
-                )
-            })
-            .collect();
-        let wide = format!(
-            "schema_version: \"1\"\nmetadata: {{ game: WoW, version: \"1\", author: dev }}\npages:\n  - components:\n{buttons}sidebar: {{ default_side: right, components: [] }}\n"
-        );
+        let wide = wide_template();
         let source =
             FsTemplateSource::new(StaticKeybindProvider::wow_defaults().catalog()).unwrap();
         assert!(

@@ -8,6 +8,7 @@ use plinth_application::ActionOutcome;
 use plinth_infra::clock::SystemClock;
 use plinth_infra::config_fs::FsConfigStore;
 use plinth_infra::keybinds_static::StaticKeybindProvider;
+use serde::Serialize;
 use tauri::{AppHandle, State};
 
 use crate::panel::{NavDirectionDto, Panel, PanelError, RenderView};
@@ -33,6 +34,19 @@ pub fn platform_sender() -> Sender {
 /// picked in the tray), so it asks for the view again. Same name in
 /// `ui/src/adapters/panelApi.ts`.
 pub const PANEL_CHANGED_EVENT: &str = "panel-changed";
+
+/// Event telling the UI a template picked in the tray did not load, so it
+/// shows why on the error card. The panel keeps its template. Same name in
+/// `ui/src/adapters/panelApi.ts`.
+pub const TEMPLATE_ERROR_EVENT: &str = "template-error";
+
+/// What [`TEMPLATE_ERROR_EVENT`] carries: the template's label in the tray
+/// menu, without `(invalid)`, and the reason it did not load.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct TemplateErrorPayload {
+    pub name: String,
+    pub message: String,
+}
 
 /// The panel as the app manages it. The same type is used in `manage` and in
 /// every `State`.
@@ -85,5 +99,22 @@ pub async fn navigate(
     match panel.navigate(direction) {
         Ok(()) | Err(PanelError::Blocked(_)) => Ok(panel.render()),
         Err(e) => Err(e.to_string()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn template_error_payload_serializes_name_and_message() {
+        let payload = TemplateErrorPayload {
+            name: "broken".into(),
+            message: "boom".into(),
+        };
+        assert_eq!(
+            serde_json::to_string(&payload).unwrap(),
+            r#"{"name":"broken","message":"boom"}"#
+        );
     }
 }

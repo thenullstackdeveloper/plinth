@@ -44,7 +44,10 @@ export const ReloadsOnPanelChanged: Story = {
   play: async ({ canvas }) => {
     await canvas.findByRole("button", { name: "World map" });
     await waitFor(() => expect(listen).toHaveBeenCalledWith("panel-changed", expect.any(Function)));
-    const handler = mocked(listen).mock.calls[0][1] as () => void;
+    // Found by its event, not by its position: the app listens to more than one.
+    const call = mocked(listen).mock.calls.find(([event]) => event === "panel-changed");
+    if (!call) throw new Error("no panel-changed listener");
+    const handler = call[1] as () => void;
 
     mocked(invoke).mockResolvedValue(viewWith([[component("action_1", "Action 1")]]));
     handler();

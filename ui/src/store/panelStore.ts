@@ -1,7 +1,7 @@
 import { create } from "zustand";
 
 import * as panelApi from "../adapters/panelApi";
-import type { NavDirection, RenderView, TemplateImages } from "../adapters/panelApi";
+import type { NavDirection, RenderView, TemplateError, TemplateImages } from "../adapters/panelApi";
 import { safeImageSrc } from "../image";
 
 type PanelState = {
@@ -12,9 +12,13 @@ type PanelState = {
   error: string | null;
   /** Direction of the last page change, for the page animation. */
   lastDirection: NavDirection | null;
+  /** The template picked in the tray that did not load, shown on the error card until it is closed. */
+  templateError: TemplateError | null;
   load(): Promise<void>;
   press(componentId: string): Promise<void>;
   navigate(direction: NavDirection): Promise<void>;
+  showTemplateError(e: TemplateError): void;
+  dismissTemplateError(): void;
 };
 
 /**
@@ -41,6 +45,7 @@ export const usePanelStore = create<PanelState>()((set, get) => ({
   images: {},
   error: null,
   lastDirection: null,
+  templateError: null,
 
   // The images first, so the view never names an image the table does not have yet.
   load: async () => {
@@ -69,4 +74,9 @@ export const usePanelStore = create<PanelState>()((set, get) => ({
       set({ error: String(reason) });
     }
   },
+
+  // Only the card changes: the view stays the one of the template on screen.
+  showTemplateError: (e) => set({ templateError: e }),
+
+  dismissTemplateError: () => set({ templateError: null }),
 }));

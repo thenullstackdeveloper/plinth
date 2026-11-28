@@ -1,6 +1,13 @@
 import type { Page } from "@playwright/test";
 
-import type { ComponentDto, Effects, PageDto, TemplateImages, ThemeVars } from "../src/adapters/panelApi";
+import type {
+  ComponentDto,
+  Effects,
+  PageDto,
+  TemplateError,
+  TemplateImages,
+  ThemeVars,
+} from "../src/adapters/panelApi";
 import defaultTheme from "../src/testing/fixtures/default-theme.json" with { type: "json" };
 
 /** A game button in the cell `row`, `col`. */
@@ -93,9 +100,10 @@ export type FakeCall = { cmd: string; args: unknown };
  * default), a lock and a sidebar, like `Panel` in crates/plinth-tauri/src/panel.rs: a refused swipe
  * or press answers with the unchanged view. The pages, the sidebar and the
  * theme are built here, in Node, and handed to the page as an argument.
- * `template_images` answers with `options.images`. The `panel-changed`
- * listeners are kept, so `emitPanelChanged` can change the template and
- * fire the event as the tray does.
+ * `template_images` answers with `options.images`. Every listener is kept
+ * with its event, so `emitPanelChanged` can change the template and fire
+ * `panel-changed`, and `emitTemplateError` fire `template-error`, as the
+ * tray does.
  */
 export async function installFakeBackend(page: Page, options: FakeOptions = {}): Promise<void> {
   type Injected = Pick<FakeOptions, "sidebarSide" | "failPress"> & { data: TemplateData };
@@ -118,8 +126,15 @@ export async function installFakeBackend(page: Page, options: FakeOptions = {}):
 
     const callbacks = new Map<number, (payload: unknown) => void>();
     let nextId = 1;
-    /** Callback ids of the `panel-changed` listeners still registered. */
-    const listeners = new Set<number>();
+    /** Callback id → event name of the listeners still registered. */
+    const listeners = new Map<number, string>();
+
+    /** Fires `event` with `payload` at its listeners, and only at them. */
+    const emit = (event: string, payload: unknown) => {
+      for (const [id, name] of listeners) {
+        if (name === event) callbacks.get(id)?.({ event, id, payload });
+      }
+    };
 
     const internals = {
       transformCallback(callback: (payload: unknown) => void) {
@@ -155,8 +170,8 @@ export async function installFakeBackend(page: Page, options: FakeOptions = {}):
           }
           // The event id is the handler's callback id, as `mockIPC` does.
           case "plugin:event|listen": {
-            const handler = (args as { handler: number }).handler;
-            listeners.add(handler);
+            const { event, handler } = args as { event: string; handler: number };
+            listeners.set(handler, event);
             return handler;
           }
           case "plugin:event|unlisten":
@@ -182,8 +197,10 @@ export async function installFakeBackend(page: Page, options: FakeOptions = {}):
       data = next;
       state.currentPage = 0;
       state.locked = false;
-      for (const id of listeners) callbacks.get(id)?.({ event: "panel-changed", id, payload: null });
+      emit("panel-changed", null);
     };
+    /** A template picked in the tray that did not load: the backend keeps its own. */
+    w.__plinthTemplateError = (error: unknown) => emit("template-error", error);
   }, {
     sidebarSide: options.sidebarSide,
     failPress: options.failPress,
@@ -200,6 +217,17 @@ export async function emitPanelChanged(page: Page, next: FakeOptions = {}): Prom
   await page.evaluate(
     (data) => (window as unknown as { __plinthChangeTemplate: (d: TemplateData) => void }).__plinthChangeTemplate(data),
     templateData(next),
+  );
+}
+
+/**
+ * Fires `template-error` with `error`, as picking a template in the tray that
+ * does not load does. The backend keeps its template.
+ */
+export async function emitTemplateError(page: Page, error: TemplateError): Promise<void> {
+  await page.evaluate(
+    (payload) => (window as unknown as { __plinthTemplateError: (e: TemplateError) => void }).__plinthTemplateError(payload),
+    error,
   );
 }
 

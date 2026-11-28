@@ -87,3 +87,14 @@ export const PANEL_CHANGED_EVENT = "panel-changed";
 export function onPanelChanged(handler: () => void): Promise<() => void> {
   return listen(PANEL_CHANGED_EVENT, () => handler());
 }
+
+/** Sent by Rust when a template picked in the tray does not load; the panel keeps its template. */
+export const TEMPLATE_ERROR_EVENT = "template-error";
+
+/** Why a template did not load: its label in the tray menu and the validator's message. */
+export type TemplateError = { name: string; message: string };
+
+/** Calls `handler` with every template that did not load; resolves to the function that stops listening. */
+export function onTemplateError(handler: (e: TemplateError) => void): Promise<() => void> {
+  return listen<TemplateError>(TEMPLATE_ERROR_EVENT, (event) => handler(event.payload));
+}

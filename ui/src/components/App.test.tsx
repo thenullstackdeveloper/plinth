@@ -15,9 +15,15 @@ vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn() }));
 const invokeMock = vi.mocked(invoke);
 const listenMock = vi.mocked(listen);
 
-/** The `unlisten` of the last subscription, and its handler. */
+/** The `unlisten` every subscription resolves to. */
 let unlisten = vi.fn();
-let panelChanged: (() => void) | null = null;
+/** The handler of each event the app listens to, by event name. */
+let handlers: Record<string, (event: { event: string; id: number; payload: unknown }) => void> = {};
+
+/** Fires `event` with `payload` at its handler, as Rust does. */
+function emit(event: string, payload: unknown = null) {
+  handlers[event]?.({ event, id: 1, payload });
+}
 
 const worldMap = component("world_map", "World map");
 
@@ -34,9 +40,9 @@ beforeEach(() => {
   invokeMock.mockReset();
   listenMock.mockReset();
   unlisten = vi.fn();
-  panelChanged = null;
-  listenMock.mockImplementation((_event, handler) => {
-    panelChanged = () => handler({ event: "panel-changed", id: 1, payload: null });
+  handlers = {};
+  listenMock.mockImplementation((event, handler) => {
+    handlers[event] = handler as (typeof handlers)[string];
     return Promise.resolve(unlisten);
   });
   usePanelStore.setState(usePanelStore.getInitialState(), true);
@@ -82,29 +88,51 @@ test("reloads the view when the panel changes", async () => {
   expect(listenMock).toHaveBeenCalledWith("panel-changed", expect.any(Function));
 
   backend(viewWith([[component("action_1", "Action 1")]]));
-  await act(async () => panelChanged?.());
+  await act(async () => emit("panel-changed"));
 
   expect(await screen.findByRole("button", { name: "Action 1" })).toBeTruthy();
   expect(invokeMock.mock.calls.filter(([command]) => command === "render_state")).toHaveLength(2);
 });
 
+test("shows why a template did not load, over the panel, until Close", async () => {
+  backend(viewWith([[worldMap]]));
+  render(<App />);
+  await screen.findByRole("button", { name: "World map" });
+  expect(listenMock).toHaveBeenCalledWith("template-error", expect.any(Function));
+
+  const message = "components `a` and `b` share a cell on page 0";
+  await act(async () => emit("template-error", { name: "broken", message }));
+
+  const alert = await screen.findByRole("alert");
+  expect(alert.textContent).toContain("`broken` did not load");
+  expect(alert.textContent).toContain(message);
+  // The panel keeps its template, and is not asked for it again.
+  expect(screen.getByRole("button", { name: "World map" })).toBeTruthy();
+  expect(invokeMock.mock.calls.filter(([command]) => command === "render_state")).toHaveLength(1);
+
+  await userEvent.click(screen.getByRole("button", { name: "Close" }));
+  expect(screen.queryByRole("alert")).toBeNull();
+});
+
+// Two subscriptions: `panel-changed` and `template-error`.
 test("stops listening on unmount", async () => {
   backend(viewWith([[worldMap]]));
   const { unmount } = render(<App />);
   await screen.findByRole("button", { name: "World map" });
   unmount();
-  expect(unlisten).toHaveBeenCalledTimes(1);
+  expect(unlisten).toHaveBeenCalledTimes(2);
 });
 
 test("stops listening when unmounted before listen resolves", async () => {
   backend(viewWith([[worldMap]]));
-  let resolveListen: (fn: () => void) => void = () => {};
+  const resolvers: ((fn: () => void) => void)[] = [];
   listenMock.mockImplementation(
-    () => new Promise((resolve) => (resolveListen = resolve as (fn: () => void) => void)),
+    () => new Promise((resolve) => resolvers.push(resolve as (fn: () => void) => void)),
   );
   const { unmount } = render(<App />);
   unmount();
   expect(unlisten).not.toHaveBeenCalled();
-  await act(async () => resolveListen(unlisten));
-  expect(unlisten).toHaveBeenCalledTimes(1);
+  expect(resolvers).toHaveLength(2);
+  await act(async () => resolvers.forEach((resolve) => resolve(unlisten)));
+  expect(unlisten).toHaveBeenCalledTimes(2);
 });

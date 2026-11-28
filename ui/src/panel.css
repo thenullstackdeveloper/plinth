@@ -233,3 +233,61 @@ body {
   white-space: nowrap;
   text-overflow: ellipsis;
 }
+
+/* The layer of the template error card, over the pages and the sidebar. It
+   lets touches through around the card, so the panel stays usable while the
+   card is shown; App sets the template's tokens on it, as on .panel. */
+.template-error-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  box-sizing: border-box;
+  padding: var(--plinth-space-page-padding);
+  pointer-events: none;
+}
+
+/* The card: the sidebar's colours and the labels' type, so it reads like the
+   rest of the panel (`color.button.text` on `color.sidebar.background` is
+   14.0:1). A long message scrolls inside it, never out of the window. */
+.template-error-card {
+  pointer-events: auto;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: var(--plinth-space-sidebar-gap);
+  max-width: 100%;
+  max-height: 100%;
+  width: 560px;
+  padding: var(--plinth-space-sidebar-padding) var(--plinth-space-page-padding);
+  background-color: var(--plinth-color-sidebar-background);
+  color: var(--plinth-color-button-text);
+  border: var(--plinth-size-button-border-width) solid var(--plinth-color-button-border);
+  border-radius: var(--plinth-radius-button);
+  font-family: var(--plinth-font-family-label);
+  font-size: var(--plinth-font-size-label);
+  line-height: var(--plinth-font-line-height-label);
+}
+
+.template-error-card__title {
+  margin: 0;
+  font-weight: var(--plinth-font-weight-label);
+}
+
+/* The validator's message as it came, wrapped wherever it has to be. */
+.template-error-card__message {
+  margin: 0;
+  min-height: 0;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.template-error-card__close {
+  align-self: flex-end;
+  min-height: var(--plinth-size-touch-min);
+  min-width: var(--plinth-size-touch-min);
+  padding: 0 var(--plinth-space-page-padding);
+}
