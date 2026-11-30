@@ -27,9 +27,14 @@ pub const WOW_PHASE1_TEMPLATE: &str = include_str!("../templates/wow-phase1.yaml
 /// The phase 2 demo: three pages of semantic WoW actions.
 pub const WOW_DEMO_TEMPLATE: &str = include_str!("../bundled-templates/wow-demo.yaml");
 
-/// The template the app starts with: WoW's default keys as literal keys.
+/// One of the built-in templates: WoW's default keys as literal keys.
 pub const WOW_DEFAULT_KEYS_TEMPLATE: &str =
     include_str!("../bundled-templates/wow-default-keys.yaml");
+
+/// The template the panel opens with when no template of the folders reads
+/// and loads: the built-in `desktop/` without its icons, since a template of
+/// a single file cannot bring images.
+pub const DESKTOP_FALLBACK_TEMPLATE: &str = include_str!("../templates/desktop-fallback.yaml");
 
 /// The size of the panel as a window, and with no display chosen. It is
 /// also the reference size: the templates Plinth ships and the format's

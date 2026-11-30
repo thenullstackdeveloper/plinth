@@ -1,0 +1,35 @@
+# The built-in `desktop/` template without its icons: the panel opens it
+# only when no template of the folders loads, and a template of a single file
+# cannot bring images. Keep its buttons the same as desktop/template.yaml.
+schema_version: "1"
+metadata:
+  game: "Windows"
+  version: "desktop"
+  author: "thenullstackdeveloper"
+pages:
+  - components:
+      - { id: copy, position: { row: 0, col: 0 }, keys: "ctrl+c", label: "Copy" }
+      - { id: cut, position: { row: 0, col: 1 }, keys: "ctrl+x", label: "Cut" }
+      - { id: paste, position: { row: 0, col: 2 }, keys: "ctrl+v", label: "Paste" }
+      - { id: undo, position: { row: 0, col: 3 }, keys: "ctrl+z", label: "Undo" }
+      - { id: redo, position: { row: 0, col: 4 }, keys: "ctrl+y", label: "Redo" }
+      - { id: select_all, position: { row: 1, col: 0 }, keys: "ctrl+a", label: "Select all" }
+      - { id: find, position: { row: 1, col: 1 }, keys: "ctrl+f", label: "Find" }
+      - { id: task_manager, position: { row: 1, col: 2 }, keys: "ctrl+shift+esc", label: "Task Manager" }
+  - components:
+      - { id: new_tab, position: { row: 0, col: 0 }, keys: "ctrl+t", label: "New tab" }
+      - { id: close_tab, position: { row: 0, col: 1 }, keys: "ctrl+w", label: "Close tab" }
+      - { id: reopen_tab, position: { row: 0, col: 2 }, keys: "ctrl+shift+t", label: "Reopen tab" }
+      - { id: previous_tab, position: { row: 0, col: 3 }, keys: "ctrl+shift+tab", label: "Previous tab" }
+      - { id: next_tab, position: { row: 0, col: 4 }, keys: "ctrl+tab", label: "Next tab" }
+      - { id: reload, position: { row: 1, col: 0 }, keys: "f5", label: "Reload" }
+      - { id: full_screen, position: { row: 1, col: 1 }, keys: "f11", label: "Full screen" }
+      - { id: address_bar, position: { row: 1, col: 2 }, keys: "ctrl+l", label: "Address bar" }
+      - { id: history, position: { row: 1, col: 3 }, keys: "ctrl+h", label: "History" }
+      - { id: downloads, position: { row: 1, col: 4 }, keys: "ctrl+j", label: "Downloads" }
+sidebar:
+  default_side: right
+  components:
+    - { id: lock, position: { row: 0, col: 0 }, action: "app.toggle_lock", label: "Lock" }
+    - { id: switch_side, position: { row: 1, col: 0 }, action: "app.switch_sidebar", label: "Switch side" }
+    - { id: quit, position: { row: 2, col: 0 }, action: "app.quit", label: "Quit" }

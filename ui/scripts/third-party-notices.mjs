@@ -1,5 +1,5 @@
-// Builds THIRD-PARTY-NOTICES.md from the cargo-about JSON of the Windows build
-// and the production JavaScript packages. scripts/third-party-notices.sh runs it:
+// Builds THIRD-PARTY-NOTICES.md from the cargo-about JSON of the Windows build,
+// the production JavaScript packages and the assets copied from other projects. scripts/third-party-notices.sh runs it:
 //
 //   node ui/scripts/third-party-notices.mjs <cargo-about.json>
 //
@@ -58,8 +58,29 @@ export function jsPackageNotice({ name, version, path }) {
   };
 }
 
+/**
+ * Files copied into the repository from another project, such as icons, read from their folder:
+ * `SOURCE.md` gives `version:`, `url:` and `license:` on lines of their own, and `LICENSE` is the
+ * text to reproduce.
+ */
+export function assetNotice(name, dir) {
+  const source = readFileSync(join(dir, "SOURCE.md"), "utf8");
+  const field = (key) => {
+    const match = source.match(new RegExp(`^${key}: *(.+?) *\r?$`, "m"));
+    if (!match) throw new Error(`${join(dir, "SOURCE.md")} has no ${key}`);
+    return match[1];
+  };
+  return {
+    name,
+    version: field("version"),
+    url: field("url"),
+    license: field("license"),
+    text: readFileSync(join(dir, "LICENSE"), "utf8"),
+  };
+}
+
 /** The Markdown of THIRD-PARTY-NOTICES.md. */
-export function renderNotices({ crates, js }) {
+export function renderNotices({ crates, js, assets = [] }) {
   const sortedCrates = [...crates].sort(byNameThenVersion);
   const sortedJs = [...js].sort(byNameThenVersion);
 
@@ -95,8 +116,24 @@ export function renderNotices({ crates, js }) {
     "",
     ...table("Package", sortedJs, (p) => `https://www.npmjs.com/package/${p.name}/v/${p.version}`),
     "",
-    "## Licence texts",
   ];
+  // Files copied from other projects carry their own notice, in a section of their own.
+  if (assets.length > 0) {
+    const sortedAssets = [...assets].sort(byNameThenVersion);
+    lines.push(
+      "## Icons and other assets",
+      "",
+      "Files copied from other projects, each with its licence text.",
+      "",
+      ...table("Asset", sortedAssets, (a) => a.url),
+    );
+    for (const asset of sortedAssets) {
+      const text = asset.text.replace(/\r\n?/g, "\n");
+      lines.push("", `### ${asset.name} ${asset.version}`, "", "````text", text, "````");
+    }
+    lines.push("");
+  }
+  lines.push("## Licence texts");
   let number = 0;
   for (const [text, users] of texts) {
     number += 1;
@@ -114,7 +151,8 @@ function main([aboutPath]) {
     shell: process.platform === "win32",
   });
   const js = jsPackagesFrom(JSON.parse(list)).map(jsPackageNotice);
-  process.stdout.write(renderNotices({ crates: cratesFrom(about), js }));
+  const assets = [assetNotice("Lucide", join(ui, "..", "assets", "icons", "lucide"))];
+  process.stdout.write(renderNotices({ crates: cratesFrom(about), js, assets }));
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

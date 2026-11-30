@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 
 import { afterEach, describe, expect, it } from "vitest";
 
-import { cratesFrom, jsPackageNotice, jsPackagesFrom, renderNotices } from "./third-party-notices.mjs";
+import { assetNotice, cratesFrom, jsPackageNotice, jsPackagesFrom, renderNotices } from "./third-party-notices.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const repo = join(here, "..", "..");
@@ -128,6 +128,32 @@ describe("third-party notices", () => {
     expect(notices.indexOf("Used by: foo 1.10.0")).toBeLessThan(notices.indexOf("Used by: alpha 1.0.0"));
   });
 
+  it("renders the icons and other assets", () => {
+    const asset = assetNotice("Fixture icons", join(here, "fixtures", "asset"));
+    expect(asset).toMatchObject({
+      name: "Fixture icons",
+      version: "2.3.4",
+      url: "https://example.com/fixture-icons",
+      license: "ISC AND MIT",
+    });
+    const text = "ISC License\n\nCopyright (c) Fixture Icons\n\nThe MIT License (MIT) (for the icons listed above)\n";
+    const crates = cratesFrom(fixture("cargo-about.json"));
+    const notices = renderNotices({ crates, js: [], assets: [asset] });
+
+    expect(occurrences(notices, "## Icons and other assets\n")).toBe(1);
+    expect(notices).toContain(
+      "| Fixture icons | 2.3.4 | ISC AND MIT | https://example.com/fixture-icons |\n",
+    );
+    expect(occurrences(notices, text)).toBe(1);
+    expect(notices).toContain(`### Fixture icons 2.3.4\n\n\`\`\`\`text\n${text}\n\`\`\`\``);
+    expect(notices).not.toContain("\r");
+    // Its text is not one of the licence texts of the crates and packages.
+    expect(occurrences(notices, "### Licence text ")).toBe(3);
+    expect(notices.indexOf("## Icons and other assets")).toBeLessThan(notices.indexOf("## Licence texts"));
+    // Without assets, there is no section for them.
+    expect(renderNotices({ crates, js: [] })).not.toContain("## Icons and other assets");
+  });
+
   it("walks the whole pnpm dependency tree without duplicates", () => {
     const packages = jsPackagesFrom(fixture("pnpm-list.json"));
 
@@ -151,6 +177,7 @@ describe("third-party notices", () => {
     expect(Object.keys(dependencies).length).toBeGreaterThan(0);
     for (const name of Object.keys(dependencies)) expect(notices).toContain(`| ${name} |`);
     for (const name of ["tauri", "wry", "windows"]) expect(notices).toContain(`| ${name} |`);
+    expect(notices).toContain("| Lucide | 1.84.0 | ISC AND MIT | https://github.com/lucide-icons/lucide |");
     expect(tableRows(notices, "Rust crates").length).toBeGreaterThanOrEqual(200);
   });
 });

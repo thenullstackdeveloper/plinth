@@ -9,7 +9,7 @@ use plinth_infra::keybinds_static::StaticKeybindProvider;
 use plinth_infra::template_dir::{TemplateDir, TemplatePackage};
 use plinth_infra::template_fs::FsTemplateSource;
 
-use crate::panel::{PANEL_SIZE, WOW_DEFAULT_KEYS_TEMPLATE};
+use crate::panel::{DESKTOP_FALLBACK_TEMPLATE, PANEL_SIZE};
 use crate::window::{panel_size, MonitorInfo};
 
 /// Starts the key of a built-in template; the key of a user template is its
@@ -17,7 +17,7 @@ use crate::window::{panel_size, MonitorInfo};
 pub const BUILTIN_PREFIX: &str = "builtin:";
 
 /// The template to open when the user has not chosen one, or theirs fails.
-pub const DEFAULT_TEMPLATE_KEY: &str = "builtin:wow-default-keys.yaml";
+pub const DEFAULT_TEMPLATE_KEY: &str = "builtin:desktop/";
 
 /// Which folder a template key points to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -88,8 +88,8 @@ pub fn loads_with_wow_catalog(package: &TemplatePackage, size: PanelSize, key: K
 }
 
 /// Tries the last chosen template, then the default built-in one; the
-/// first one that reads and loads wins. If none does, the embedded default
-/// opens, so the panel always starts.
+/// first one that reads and loads wins. If none does, the embedded
+/// [`DESKTOP_FALLBACK_TEMPLATE`] opens, so the panel always starts.
 pub fn pick_startup_template(
     folders: &TemplateFolders,
     last: Option<&str>,
@@ -110,7 +110,7 @@ pub fn pick_startup_template(
     }
     StartupTemplate {
         name: None,
-        package: TemplatePackage::single_file(WOW_DEFAULT_KEYS_TEMPLATE),
+        package: TemplatePackage::single_file(DESKTOP_FALLBACK_TEMPLATE),
     }
 }
 
@@ -170,7 +170,9 @@ pub(crate) fn columns_template(cols: u16) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::panel::{WOW_DEMO_TEMPLATE, WOW_PHASE1_TEMPLATE};
+    use crate::panel::{WOW_DEFAULT_KEYS_TEMPLATE, WOW_DEMO_TEMPLATE, WOW_PHASE1_TEMPLATE};
+    use plinth_domain::{Action, ComponentId, ComponentPosition, Template};
+    use plinth_infra::template_dir::TemplateAssets;
     use std::path::{Path, PathBuf};
 
     fn temp_root(test: &str) -> PathBuf {
@@ -185,8 +187,30 @@ mod tests {
         TemplateDir::new(Path::new(env!("CARGO_MANIFEST_DIR")).join("bundled-templates"))
     }
 
-    /// Two folders of their own: `builtin/`, with the two built-in templates,
-    /// and `user/`, with `user_files` (`(name, yaml)`).
+    /// The shipped `desktop/` folder, `template.yaml` and its icons.
+    fn shipped_desktop() -> PathBuf {
+        Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("bundled-templates")
+            .join("desktop")
+    }
+
+    /// Copies the folder `from`, and every folder below it, to `to`.
+    fn copy_dir(from: &Path, to: &Path) {
+        std::fs::create_dir_all(to).unwrap();
+        for entry in std::fs::read_dir(from).unwrap() {
+            let entry = entry.unwrap();
+            let target = to.join(entry.file_name());
+            if entry.file_type().unwrap().is_dir() {
+                copy_dir(&entry.path(), &target);
+            } else {
+                std::fs::copy(entry.path(), target).unwrap();
+            }
+        }
+    }
+
+    /// Two folders of their own: `builtin/`, with the built-in templates
+    /// (`desktop/` and the two WoW ones), and `user/`, with `user_files`
+    /// (`(name, yaml)`).
     fn folders(test: &str, user_files: &[(&str, &str)]) -> (PathBuf, TemplateFolders) {
         let root = temp_root(test);
         let builtin = root.join("builtin");
@@ -199,6 +223,7 @@ mod tests {
         )
         .unwrap();
         std::fs::write(builtin.join("wow-demo.yaml"), WOW_DEMO_TEMPLATE).unwrap();
+        copy_dir(&shipped_desktop(), &builtin.join("desktop"));
         for (name, yaml) in user_files {
             std::fs::write(user.join(name), yaml).unwrap();
         }
@@ -253,13 +278,10 @@ mod tests {
             loads_with_wow_catalog(package, PANEL_SIZE, KeySize::Small)
         });
         assert_eq!(picked.name.as_deref(), Some(DEFAULT_TEMPLATE_KEY));
+        assert_eq!(picked.name.as_deref(), Some("builtin:desktop/"));
         assert_eq!(
-            picked.name.as_deref(),
-            Some("builtin:wow-default-keys.yaml")
-        );
-        assert_eq!(
-            picked.package,
-            TemplatePackage::single_file(WOW_DEFAULT_KEYS_TEMPLATE)
+            picked.package.assets,
+            TemplateAssets::Folder(root.join("builtin").join("desktop"))
         );
         let _ = std::fs::remove_dir_all(root);
     }
@@ -270,10 +292,7 @@ mod tests {
         let picked = pick_startup_template(&folders, Some("broken.yaml"), |package| {
             loads_with_wow_catalog(package, PANEL_SIZE, KeySize::Small)
         });
-        assert_eq!(
-            picked.name.as_deref(),
-            Some("builtin:wow-default-keys.yaml")
-        );
+        assert_eq!(picked.name.as_deref(), Some("builtin:desktop/"));
         let _ = std::fs::remove_dir_all(root);
     }
 
@@ -283,10 +302,7 @@ mod tests {
         let picked = pick_startup_template(&folders, None, |package| {
             loads_with_wow_catalog(package, PANEL_SIZE, KeySize::Small)
         });
-        assert_eq!(
-            picked.name.as_deref(),
-            Some("builtin:wow-default-keys.yaml")
-        );
+        assert_eq!(picked.name.as_deref(), Some("builtin:desktop/"));
         let _ = std::fs::remove_dir_all(root);
     }
 
@@ -304,17 +320,17 @@ mod tests {
         assert_eq!(picked.name, None);
         assert_eq!(
             picked.package,
-            TemplatePackage::single_file(WOW_DEFAULT_KEYS_TEMPLATE)
+            TemplatePackage::single_file(DESKTOP_FALLBACK_TEMPLATE)
         );
         let _ = std::fs::remove_dir_all(root);
     }
 
     #[test]
-    fn the_embedded_default_is_the_shipped_file() {
+    fn the_bundled_folder_holds_desktop_and_wow() {
         let dir = shipped_dir();
         assert_eq!(
             dir.list().unwrap(),
-            vec!["wow-default-keys.yaml", "wow-demo.yaml"]
+            vec!["desktop/", "wow-default-keys.yaml", "wow-demo.yaml"]
         );
         assert_eq!(
             dir.read("wow-default-keys.yaml").unwrap().yaml.as_bytes(),
@@ -564,10 +580,7 @@ mod tests {
         let picked = pick_startup_template(&folders, Some("wide.yaml"), |package| {
             loads_with_wow_catalog(package, PANEL_SIZE, KeySize::Small)
         });
-        assert_eq!(
-            picked.name.as_deref(),
-            Some("builtin:wow-default-keys.yaml")
-        );
+        assert_eq!(picked.name.as_deref(), Some("builtin:desktop/"));
         let _ = std::fs::remove_dir_all(root);
     }
 
@@ -606,5 +619,120 @@ mod tests {
         assert_eq!(open(KeySize::Small).as_deref(), Some("nine.yaml"));
         assert_eq!(open(KeySize::Medium).as_deref(), Some(DEFAULT_TEMPLATE_KEY));
         let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn the_default_is_the_desktop_template() {
+        assert_eq!(DEFAULT_TEMPLATE_KEY, "builtin:desktop/");
+        let (root, folders) = folders("default-desktop", &[]);
+        let picked = pick_startup_template(&folders, None, |package| {
+            loads_with_wow_catalog(package, PANEL_SIZE, KeySize::Medium)
+        });
+        assert_eq!(picked.name.as_deref(), Some("builtin:desktop/"));
+        let desktop = root.join("builtin").join("desktop");
+        assert_eq!(
+            picked.package,
+            TemplatePackage {
+                yaml: std::fs::read_to_string(desktop.join("template.yaml")).unwrap(),
+                assets: TemplateAssets::Folder(desktop),
+            }
+        );
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    fn load_desktop() -> Template {
+        let package = shipped_dir().read("desktop/").unwrap();
+        let source =
+            FsTemplateSource::new(StaticKeybindProvider::wow_defaults().catalog()).unwrap();
+        match source.load_package(&package) {
+            Ok(template) => template,
+            Err(error) => panic!("`desktop/` must load with its icons: {}", error.0),
+        }
+    }
+
+    /// The file names, without their extension, of the files of `dir` that
+    /// end in `.{extension}`, sorted.
+    fn stems(dir: &Path, extension: &str) -> Vec<String> {
+        let mut stems: Vec<String> = std::fs::read_dir(dir)
+            .unwrap()
+            .map(|entry| entry.unwrap().path())
+            .filter(|path| path.extension().is_some_and(|e| e == extension))
+            .map(|path| path.file_stem().unwrap().to_string_lossy().into_owned())
+            .collect();
+        stems.sort();
+        stems
+    }
+
+    #[test]
+    fn the_desktop_template_fits_every_key_size_in_the_window() {
+        let template = load_desktop();
+        let images = template.images();
+        assert_eq!(images.len(), 20, "one image per icon");
+        for image in images {
+            assert_eq!(
+                (image.width, image.height),
+                (128, 128),
+                "{}",
+                image.path.as_str()
+            );
+        }
+        // One PNG per Lucide SVG copied into the repository, and no other.
+        let lucide = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/icons/lucide");
+        let svgs = stems(&lucide, "svg");
+        assert_eq!(svgs.len(), 20);
+        assert_eq!(stems(&shipped_desktop().join("icons"), "png"), svgs);
+        for key in [KeySize::Small, KeySize::Medium, KeySize::Large] {
+            if let Err(error) = template.check_fit_keys(PANEL_SIZE, key.px()) {
+                panic!("`desktop/` must fit the window with {key:?} keys: {error}");
+            }
+        }
+    }
+
+    /// What a button does and where it is, without how it looks.
+    type ButtonPlan = (ComponentId, ComponentPosition, Action, Option<String>);
+
+    /// The buttons of each page, then those of the sidebar.
+    fn button_plans(template: &Template) -> Vec<Vec<ButtonPlan>> {
+        let plan = |components: &[plinth_domain::Component]| -> Vec<ButtonPlan> {
+            components
+                .iter()
+                .map(|c| {
+                    (
+                        c.id.clone(),
+                        c.position,
+                        c.action.clone(),
+                        c.visual.label.clone(),
+                    )
+                })
+                .collect()
+        };
+        template
+            .pages()
+            .iter()
+            .map(|page| plan(page.components()))
+            .chain(std::iter::once(plan(&template.sidebar().components)))
+            .collect()
+    }
+
+    #[test]
+    fn the_fallback_is_the_desktop_without_icons() {
+        let source =
+            FsTemplateSource::new(StaticKeybindProvider::wow_defaults().catalog()).unwrap();
+        let fallback = match source.load_str(DESKTOP_FALLBACK_TEMPLATE) {
+            Ok(template) => template,
+            Err(error) => panic!("the fallback must load as a single file: {}", error.0),
+        };
+        let desktop = load_desktop();
+        assert_eq!(button_plans(&fallback), button_plans(&desktop));
+        assert_eq!(fallback.metadata().game, desktop.metadata().game);
+        assert!(fallback.images().is_empty());
+        let components = fallback
+            .pages()
+            .iter()
+            .flat_map(|page| page.components())
+            .chain(&fallback.sidebar().components);
+        for component in components {
+            assert_eq!(component.visual.icon, None, "{}", component.id.as_str());
+        }
     }
 }

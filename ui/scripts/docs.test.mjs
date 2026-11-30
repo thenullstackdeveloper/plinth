@@ -96,6 +96,25 @@ describe("docs", () => {
     }
   });
 
+  it("the docs name the desktop template as the default", () => {
+    const readme = prose(read("README.md"));
+    const templates = readme.split(/^## /m).find((section) => section.startsWith("Templates\n"));
+    expect(templates).toBeDefined();
+    // The built-in templates, the default one first.
+    const builtIn = ["**`desktop/`**", "**`wow-default-keys`**", "**`wow-demo`**"].map((name) =>
+      templates.indexOf(name),
+    );
+    expect(builtIn.every((index) => index >= 0), builtIn.join(", ")).toBe(true);
+    expect([...builtIn].sort((a, b) => a - b)).toEqual(builtIn);
+    expect(templates).toContain("Plinth opens with the template you chose last, or with the built-in `desktop/`");
+    expect(readme).toContain("Lucide");
+    expect(readme).not.toContain("or with the built-in `wow-default-keys`");
+
+    const guide = read("docs/templates.md");
+    expect(guide).toContain("`desktop/` is the template Plinth opens");
+    expect(guide).toContain("`wow-default-keys.yaml` and `wow-demo.yaml`, stay in **Built-in**");
+  });
+
   it("the architecture doc no longer calls plinth-tauri a later phase", () => {
     const architecture = read("docs/architecture.md");
     expect(architecture).not.toContain("does not exist yet");

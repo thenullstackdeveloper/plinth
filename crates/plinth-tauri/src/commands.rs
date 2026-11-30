@@ -209,7 +209,7 @@ pub fn display_settings(panel: State<'_, Mutex<AppPanel>>) -> Result<DisplaySett
 /// embedded default), does not fit the panel with it, for `error`'s reason.
 /// `what` is what was refused: `"display"` or `"key size"`.
 pub fn does_not_fit_message(template: Option<&str>, error: &PanelError, what: &str) -> String {
-    let name = template.map_or("wow-default-keys", template_label);
+    let name = template.map_or("desktop", template_label);
     let reason = match error {
         PanelError::Template(reason) | PanelError::Action(reason) | PanelError::Blocked(reason) => {
             reason
@@ -345,7 +345,7 @@ mod tests {
         );
         assert_eq!(
             does_not_fit_message(None, &error, "display"),
-            "`wow-default-keys` does not fit this display: the theme does not fit the panel: page grid width needs 736px but only 725px are available"
+            "`desktop` does not fit this display: the theme does not fit the panel: page grid width needs 736px but only 725px are available"
         );
         assert_eq!(
             does_not_fit_message(Some("builtin:wow-demo.yaml"), &error, "key size"),

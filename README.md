@@ -93,6 +93,12 @@ Templates are YAML files, read from two folders:
 
 - **Built-in**: the templates that come with Plinth, in the `templates` folder next to the
   program. Every new version of Plinth replaces them, so do not edit them there.
+  - **`desktop/`** holds everyday Windows shortcuts on two pages, each key with an icon from
+    [Lucide](https://lucide.dev). The first page edits: `Copy`, `Cut`, `Paste`, `Undo`, `Redo`,
+    `Select all`, `Find` and `Task Manager`. The second drives the browser, with the shortcuts of
+    Microsoft Edge: `New tab`, `Close tab`, `Reopen tab`, `Previous tab`, `Next tab`, `Reload`,
+    `Full screen`, `Address bar`, `History` and `Downloads`. It fits the 900×300 window with
+    every key size.
   - **`wow-default-keys`** uses World of Warcraft's default keys: the action bar keys `1` to
     `6`, the world map, character, bags, spellbook, quest log and talents, the action bar page
     switches `Shift+2` and `Shift+1`, and one button that opens the character window and the
@@ -102,8 +108,9 @@ Templates are YAML files, read from two folders:
   folder** opens it, and creates it if it does not exist yet. Plinth never writes to it, so your
   edits are safe.
 
-Plinth opens with the template you chose last, or with the built-in `wow-default-keys`. Earlier
-versions copied the two built-in templates into your folder; those copies stay there, under
+Plinth opens with the template you chose last, or with the built-in `desktop/` the first time.
+The World of Warcraft ones stay in **Built-in**, one pick away in the `Templates` menu. Earlier
+versions copied the two World of Warcraft templates into your folder; those copies stay there, under
 **My templates**, and a choice saved by an earlier version still opens your copy.
 
 To write your own, copy a built-in template into your folder, give it a new name ending in
@@ -226,7 +233,15 @@ scripts/third-party-notices.sh           # regenerates it
 ```
 
 The script needs [cargo-about](https://github.com/EmbarkStudios/cargo-about)
-(`cargo install cargo-about --locked`), Node and pnpm.
+(`cargo install cargo-about --locked`), Node and pnpm. It also lists the Lucide icons copied into
+`assets/icons/lucide/`, with their licence.
+
+The icons of the built-in `desktop/` template are PNG files rendered from those SVG files with
+the Chromium Playwright installs, and committed. After changing an icon, render them again:
+
+```bash
+pnpm --dir ui icons   # assets/icons/lucide/*.svg -> crates/plinth-tauri/bundled-templates/desktop/icons/*.png
+```
 
 Commits follow [Conventional Commits](https://www.conventionalcommits.org/). Enable the local
 hook that checks them, once per clone:

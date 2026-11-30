@@ -17,6 +17,13 @@ Plinth reads templates from two folders, listed in two groups of the tray's `Tem
 - **My templates**: yours, in **`%APPDATA%\plinth\templates`** on Windows. Plinth never writes
   to it. The tray's `Open templates folder` opens it, and creates it if it does not exist yet.
 
+`desktop/` is the template Plinth opens when none has been chosen yet: a folder template of two
+pages of Windows and Microsoft Edge shortcuts, each key with a PNG icon rendered from
+[Lucide](https://lucide.dev). It is a good example of a folder template with icons. The two World
+of Warcraft templates, `wow-default-keys.yaml` and `wow-demo.yaml`, stay in **Built-in**. If no
+template of either folder loads, Plinth opens the same `desktop` buttons without their icons, a
+copy built into the program, so the panel always starts.
+
 The menu is read when Plinth starts. After adding, renaming or fixing a template, pick
 `Reload templates` in the same menu to read both folders again; the panel keeps the template it
 shows.
@@ -362,8 +369,8 @@ The reference templates of format 1 are in
 (`crates/plinth-tauri/tests/templates_v1.rs`) loads every one of them and checks that it fits the
 900×300 window, the reference size whatever display the panel is on:
 
-- `wow-default-keys.yaml` and `wow-demo.yaml`, the two templates Plinth installs, as they were
-  when 1.0 was frozen;
+- `wow-default-keys.yaml` and `wow-demo.yaml`, the two templates Plinth installed when 1.0 was
+  frozen, as they were then;
 - `minimal.yaml`, the smallest template that loads;
 - `full/`, a folder template that uses every field of 1.0: a button image, a WebP icon,
   `hide_label`, a default and a page background, a `style`, spans and non-default `effects`.
