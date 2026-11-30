@@ -10,10 +10,11 @@ use plinth_infra::clock::SystemClock;
 use plinth_infra::config_fs::FsConfigStore;
 use plinth_infra::keybinds_static::StaticKeybindProvider;
 use serde::Serialize;
-use tauri::{AppHandle, Manager, Runtime, State};
+use tauri::{AppHandle, Emitter, Manager, Runtime, State};
 
 use crate::panel::{NavDirectionDto, Panel, PanelError, RenderView};
-use crate::window::{apply_placement, monitor_infos, placement, MonitorInfo};
+use crate::tray::{rebuild_templates_menu, template_label};
+use crate::window::{apply_placement, monitor_infos, panel_size, placement, MonitorInfo};
 
 /// The input adapter of the running platform. Only Windows sends real keys;
 /// elsewhere the panel logs them.
@@ -145,7 +146,7 @@ pub fn display_label(m: &MonitorInfo, index: usize) -> String {
 }
 
 /// The system's displays, as [`monitor_infos`] reads them.
-fn system_monitors<R: Runtime>(app: &AppHandle<R>) -> Result<Vec<MonitorInfo>, String> {
+pub(crate) fn system_monitors<R: Runtime>(app: &AppHandle<R>) -> Result<Vec<MonitorInfo>, String> {
     let monitors = app.available_monitors().map_err(|e| e.to_string())?;
     let primary = app.primary_monitor().map_err(|e| e.to_string())?;
     Ok(monitor_infos(&monitors, primary.as_ref()))
@@ -172,8 +173,24 @@ pub fn display_settings(panel: State<'_, Mutex<AppPanel>>) -> Result<DisplaySett
     Ok(panel.display().into())
 }
 
+/// Why a display was refused: the template on screen, named by its label
+/// in the tray menu (`template`'s key, or `None` for the embedded default),
+/// does not fit the size the panel would have there, for `error`'s reason.
+pub fn does_not_fit_message(template: Option<&str>, error: &PanelError) -> String {
+    let name = template.map_or("wow-default-keys", template_label);
+    let reason = match error {
+        PanelError::Template(reason) | PanelError::Action(reason) | PanelError::Blocked(reason) => {
+            reason
+        }
+    };
+    format!("`{name}` does not fit this display: {reason}")
+}
+
 /// Saves the user's choice of display and moves the panel window there at
-/// once. Answers with the settings as saved.
+/// once, if the template on screen fits the size the panel has there. Then
+/// the templates menu is checked against that size and the UI redraws.
+/// Answers with the settings as saved. If the template does not fit, it
+/// answers why, and nothing moves or is saved.
 ///
 /// The displays are read and the window is moved without the panel's lock:
 /// both wait for the main thread, which may itself be waiting for that lock
@@ -189,18 +206,26 @@ pub async fn set_display_settings(
         .get_webview_window("main")
         .ok_or_else(|| "the panel window is gone".to_string())?;
     let monitors = system_monitors(&app)?;
+    let choice = DisplayPrefs {
+        monitor,
+        full_screen,
+    };
     let (target, saved) = {
         let mut panel = panel.lock().map_err(|e| e.to_string())?;
-        panel.set_display(DisplayPrefs {
-            monitor,
-            full_screen,
-        });
+        if let Err(e) = panel.set_size(panel_size(&choice, &monitors)) {
+            return Err(does_not_fit_message(panel.template_name(), &e));
+        }
+        panel.set_display(choice);
+        rebuild_templates_menu(&app, &panel);
         (
             placement(panel.display(), &monitors),
             DisplaySettingsDto::from(panel.display()),
         )
     };
     apply_placement(&window, &target).map_err(|e| e.to_string())?;
+    if let Err(e) = app.emit(PANEL_CHANGED_EVENT, ()) {
+        eprintln!("plinth: could not tell the UI the panel changed: {e}");
+    }
     Ok(saved)
 }
 
@@ -245,6 +270,21 @@ mod tests {
         assert_eq!(
             display_label(&monitor(None, 800, 600, false), 2),
             "Display 3 · 800×600"
+        );
+    }
+
+    #[test]
+    fn a_refused_display_names_the_template_and_the_reason() {
+        let error = PanelError::Template(
+            "the theme does not fit the panel: page grid width needs 736px but only 725px are available".into(),
+        );
+        assert_eq!(
+            does_not_fit_message(Some("builtin:wow-demo.yaml"), &error),
+            "`wow-demo` does not fit this display: the theme does not fit the panel: page grid width needs 736px but only 725px are available"
+        );
+        assert_eq!(
+            does_not_fit_message(None, &error),
+            "`wow-default-keys` does not fit this display: the theme does not fit the panel: page grid width needs 736px but only 725px are available"
         );
     }
 

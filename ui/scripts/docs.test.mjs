@@ -68,6 +68,13 @@ describe("docs", () => {
     }
   });
 
+  it("the docs explain the display settings", () => {
+    const readme = read("README.md");
+    expect(readme).toContain("Plinth settings");
+    expect(readme).toContain("Full screen");
+    expect(read("docs/templates.md")).toContain("checked against the size of the panel");
+  });
+
   it("the architecture doc no longer calls plinth-tauri a later phase", () => {
     const architecture = read("docs/architecture.md");
     expect(architecture).not.toContain("does not exist yet");

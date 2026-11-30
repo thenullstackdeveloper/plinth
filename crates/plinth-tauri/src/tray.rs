@@ -10,6 +10,7 @@ use std::process::Command;
 use std::sync::Mutex;
 
 use plinth_application::{Clock, ConfigStore, GameKeybindProvider, InputSender};
+use plinth_domain::PanelSize;
 use plinth_infra::template_dir::{TemplateDir, TemplatePackage};
 use tauri::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem, Submenu};
 use tauri::tray::{TrayIcon, TrayIconBuilder};
@@ -52,7 +53,7 @@ pub struct TemplateMenuEntry {
 
 /// A template's label in the menu: its name in the folder, from its key,
 /// without `.yaml`. The group it is listed in says where it comes from.
-fn template_label(key: &str) -> &str {
+pub(crate) fn template_label(key: &str) -> &str {
     let name = key.strip_prefix(BUILTIN_PREFIX).unwrap_or(key);
     name.strip_suffix(".yaml").unwrap_or(name)
 }
@@ -131,17 +132,18 @@ pub fn templates_menu_model(
     lines
 }
 
-/// The `Templates` submenu for what is in `folders` now, with the template
-/// whose key is `active` checked.
-pub fn templates_menu_for(folders: &TemplateFolders, active: Option<&str>) -> Vec<MenuLine> {
+/// The `Templates` submenu for what is in `folders` now, each template
+/// checked against a panel of `size`, with the one whose key is `active`
+/// checked.
+pub fn templates_menu_for(
+    folders: &TemplateFolders,
+    active: Option<&str>,
+    size: PanelSize,
+) -> Vec<MenuLine> {
+    let loads = |package: &TemplatePackage| loads_with_wow_catalog(package, size);
     templates_menu_model(
-        template_entries(
-            &folders.builtin,
-            BUILTIN_PREFIX,
-            loads_with_wow_catalog,
-            active,
-        ),
-        template_entries(&folders.user, "", loads_with_wow_catalog, active),
+        template_entries(&folders.builtin, BUILTIN_PREFIX, loads, active),
+        template_entries(&folders.user, "", loads, active),
     )
 }
 
@@ -269,9 +271,7 @@ pub fn build_tray<R: Runtime, M: Manager<R>>(
             } else if id == TRAY_OPEN_FOLDER_ID {
                 open_templates_folder(app);
             } else if id == TRAY_SETTINGS_ID {
-                if let Err(e) = build_settings_window(app) {
-                    eprintln!("plinth: could not open the settings window: {e}");
-                }
+                open_settings_window(app);
             } else if let Some(key) = template_name_from_menu_id(id) {
                 choose_template(app, key);
             }
@@ -279,19 +279,46 @@ pub fn build_tray<R: Runtime, M: Manager<R>>(
         .build(manager)
 }
 
+/// Opens the settings window, on a thread of its own: on Windows, building
+/// a window inside an event handler of the main thread can deadlock (the
+/// known issue of `WebviewWindowBuilder::new`), and the build waits for the
+/// main thread, so the handler returns first.
+fn open_settings_window<R: Runtime>(app: &AppHandle<R>) {
+    let app = app.clone();
+    std::thread::spawn(move || {
+        if let Err(e) = build_settings_window(&app) {
+            eprintln!("plinth: could not open the settings window: {e}");
+        }
+    });
+}
+
 /// Reads both templates folders again and puts a new menu on the tray icon,
 /// with the panel's template still checked. The panel does not change.
 fn reload_templates<R: Runtime>(app: &AppHandle<R>) {
-    let active = match app.state::<Mutex<AppPanel>>().lock() {
-        Ok(panel) => panel.template_name().map(str::to_string),
-        Err(_) => {
-            eprintln!("plinth: the panel state is poisoned");
-            return;
-        }
-    };
+    match app.state::<Mutex<AppPanel>>().lock() {
+        Ok(panel) => rebuild_templates_menu(app, &panel),
+        Err(_) => eprintln!("plinth: the panel state is poisoned"),
+    }
+}
+
+/// Reads both templates folders again and puts a new `Templates` menu on
+/// the tray icon, each template checked against `panel`'s size and its
+/// template checked. The caller holds the panel's lock, so the menu is put
+/// on the main thread without waiting for it: the main thread may itself be
+/// waiting for that lock (a pick in the tray).
+pub(crate) fn rebuild_templates_menu<R: Runtime>(app: &AppHandle<R>, panel: &AppPanel) {
     let folders = app.state::<TemplateFolders>();
-    let lines = templates_menu_for(&folders, active.as_deref());
-    let (menu, items) = match build_menu(app, &lines) {
+    let lines = templates_menu_for(&folders, panel.template_name(), panel.size());
+    let handle = app.clone();
+    if let Err(e) = app.run_on_main_thread(move || put_templates_menu(&handle, &lines)) {
+        eprintln!("plinth: could not rebuild the templates menu: {e}");
+    }
+}
+
+/// Puts the tray menu for `lines` on the tray icon, and its template items
+/// in [`TrayTemplateItems`].
+fn put_templates_menu<R: Runtime>(app: &AppHandle<R>, lines: &[MenuLine]) {
+    let (menu, items) = match build_menu(app, lines) {
         Ok(built) => built,
         Err(e) => {
             eprintln!("plinth: could not rebuild the templates menu: {e}");
@@ -332,7 +359,7 @@ fn open_templates_folder<R: Runtime>(app: &AppHandle<R>) {
 }
 
 /// Switches `panel` to the template `key` from `folders` if it reads, loads
-/// against the WoW catalog and fits the panel. Otherwise it gives the reason
+/// against the WoW catalog and fits the panel's size. Otherwise it gives the reason
 /// for the error card, named by the template's menu label, and the panel
 /// keeps its template.
 fn switch_or_explain<I, P, C, S>(
@@ -351,7 +378,7 @@ where
         message,
     };
     let package = folders.read(key).map_err(|e| explain(e.0))?;
-    check_with_wow_catalog(&package).map_err(explain)?;
+    check_with_wow_catalog(&package, panel.size()).map_err(explain)?;
     panel
         .switch_template(key, &package)
         .map_err(|e| explain(e.to_string()))
@@ -401,7 +428,8 @@ fn choose_template<R: Runtime>(app: &AppHandle<R>, key: &str) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::panel::{WOW_DEFAULT_KEYS_TEMPLATE, WOW_DEMO_TEMPLATE};
+    use crate::panel::{PANEL_SIZE, WOW_DEFAULT_KEYS_TEMPLATE, WOW_DEMO_TEMPLATE};
+    use crate::templates::ten_columns_template;
     use plinth_application::testing::{FakeClock, FakeInputSender, InMemoryConfigStore};
     use plinth_infra::keybinds_static::StaticKeybindProvider;
     use std::path::PathBuf;
@@ -416,6 +444,7 @@ mod tests {
             FakeInputSender::new(),
             FakeClock::new(),
             InMemoryConfigStore::default(),
+            PANEL_SIZE,
         )
         .expect("the demo loads")
         .named(Some("wow-demo.yaml".into()))
@@ -494,6 +523,50 @@ mod tests {
         let mut panel = demo_panel();
         assert_eq!(switch_or_explain(&folders, &mut panel, "keys.yaml"), Ok(()));
         assert_eq!(panel.template_name(), Some("keys.yaml"));
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    /// A display of 1280×720 at 150 %, in logical pixels.
+    const SMALL_DISPLAY: PanelSize = PanelSize {
+        width: 853,
+        height: 480,
+    };
+
+    #[test]
+    fn choosing_a_template_too_wide_for_the_panel_explains_why() {
+        let ten = ten_columns_template();
+        let (root, folders) = folders("too-wide", &[], &[("ten.yaml", &ten)]);
+        let mut panel = demo_panel();
+        panel.set_size(SMALL_DISPLAY).unwrap();
+        let reason =
+            check_with_wow_catalog(&TemplatePackage::single_file(ten), SMALL_DISPLAY).unwrap_err();
+        assert_eq!(
+            switch_or_explain(&folders, &mut panel, "ten.yaml"),
+            Err(TemplateErrorPayload {
+                name: "ten".into(),
+                message: reason,
+            })
+        );
+        assert_eq!(panel.template_name(), Some("wow-demo.yaml"));
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn the_menu_checks_each_template_against_the_panel_size() {
+        let ten = ten_columns_template();
+        let (root, folders) = folders("menu-size", &[], &[("ten.yaml", &ten)]);
+        let label = |size| {
+            templates_menu_for(&folders, None, size)
+                .into_iter()
+                .find_map(|line| match line {
+                    MenuLine::Template(entry) if entry.id == "template:ten.yaml" => {
+                        Some(entry.label)
+                    }
+                    _ => None,
+                })
+        };
+        assert_eq!(label(PANEL_SIZE).as_deref(), Some("ten"));
+        assert_eq!(label(SMALL_DISPLAY).as_deref(), Some("ten (invalid)"));
         let _ = std::fs::remove_dir_all(root);
     }
 
@@ -617,7 +690,7 @@ mod tests {
         ];
         expected.extend(tail.clone());
         assert_eq!(
-            templates_menu_for(&folders, Some("builtin:wow-demo.yaml")),
+            templates_menu_for(&folders, Some("builtin:wow-demo.yaml"), PANEL_SIZE),
             expected
         );
 
@@ -639,7 +712,7 @@ mod tests {
     #[test]
     fn reloading_sees_a_template_added_to_the_folder() {
         let (root, dir) = folder("reload", &[("a.yaml", WOW_DEFAULT_KEYS_TEMPLATE)]);
-        let loads = |package: &TemplatePackage| check_with_wow_catalog(package).is_ok();
+        let loads = |package: &TemplatePackage| check_with_wow_catalog(package, PANEL_SIZE).is_ok();
         let summary = |entries: Vec<TemplateMenuEntry>| -> Vec<(String, String, bool)> {
             entries
                 .into_iter()

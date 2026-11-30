@@ -14,8 +14,9 @@ built for gaming:
   middle of a fight never changes the page.
 - **Templates** decide what every button does: a single key, a chord such as `Shift+1`, or a
   short sequence of keys. A template is a plain text file you can write and share.
-- **It never steals focus.** The panel is a borderless 900×300 window that stays on top and is
-  never activated, so the game keeps the keyboard while you tap.
+- **It never steals focus.** The panel is a borderless window that stays on top and is never
+  activated, so the game keeps the keyboard while you tap. It can fill a whole display, such as a
+  small touch screen next to the main one.
 
 The first game is **World of Warcraft**; Star Citizen comes next. Plinth runs on **Windows** and
 is free for non-commercial use.
@@ -39,9 +40,10 @@ gone.
 
 ## Using the panel
 
-The panel opens near the top-left corner of the main display; choosing where it opens is not
-supported yet. Run the game in a borderless mode (in World of Warcraft: *System → Graphics →
-Display Mode → Windowed (Fullscreen)*), which is how Plinth is tested.
+The panel opens as a 900×300 window near the top-left corner of the main display, until you
+choose another place in **Plinth settings**. Run the game in a borderless mode (in World of
+Warcraft: *System → Graphics → Display Mode → Windowed (Fullscreen)*), which is how Plinth is
+tested.
 
 - **Buttons.** A tap sends the button's keys to the window that has the keyboard, which is the
   game. One tap is one finite sequence of keys: nothing repeats and nothing fires on its own.
@@ -63,7 +65,19 @@ Display Mode → Windowed (Fullscreen)*), which is how Plinth is tested.
     just added or fixed is listed without restarting Plinth.
   - **Open templates folder** opens your templates folder in the Explorer, and creates it if it
     does not exist yet.
+  - **Settings…** opens **Plinth settings**, an ordinary window.
   - **Quit** always closes Plinth, even while the panel is locked.
+- **Plinth settings.** **Display** lists the connected displays, such as `DISPLAY2 · 2560×1440`,
+  and **Window on the primary display**, which is how Plinth starts the first time. Pick a display
+  to put the panel there as the 900×300 window, and tick **Full screen** to make it fill that
+  display, the way a touch screen is used. A change applies at once and Plinth opens there next
+  time. If that display is not connected when Plinth opens, or none of your templates fits it,
+  the panel opens as the window on the primary display, and your choice is kept for next time.
+- **The panel's size.** A template has to fit the panel as it is: 900×300 as a window, or the
+  size of the display in full screen, counted in the display's scaled pixels (2560×1440 at 150 %
+  is 1706×960). The `Templates` menu checks each template against that size, so one that only
+  fits a larger panel is listed as `name (invalid)`. A display on which the template on screen
+  does not fit is refused, with the reason, and the panel stays where it was.
 
 With the game in *Windowed (Fullscreen)* the taskbar is hidden, so picking a template from the
 tray means leaving the game for a moment. The panel itself never takes focus.
@@ -122,8 +136,9 @@ sidebar:
   `app.go_to_page:0` for the first page, `app.toggle_lock`, `app.switch_sidebar`, `app.quit`)
   or a named World of Warcraft action (`wow.world_map`, `wow.character`, `wow.bags`,
   `wow.spellbook`, `wow.quest_log`, `wow.talents`), sent with the game's default keys.
-- **It has to fit.** With the default sizes a page holds up to 3 rows and 10 columns, and the
-  sidebar up to 5 buttons. A template that does not fit the 900×300 panel is rejected, not cut.
+- **It has to fit.** With the default sizes, the 900×300 window holds a page of up to 3 rows
+  and 10 columns, and a sidebar of up to 5 buttons; a full-screen panel holds more. A template
+  that does not fit the panel is rejected, not cut.
 - **Colours and sizes** can be changed with an optional `theme` block: see
   [Theming a template](docs/theming.md).
 

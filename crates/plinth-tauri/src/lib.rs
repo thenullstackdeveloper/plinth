@@ -21,24 +21,17 @@ pub mod tray;
 pub mod window;
 
 use panel::Panel;
-use templates::{loads_with_wow_catalog, pick_startup_template, TemplateFolders};
+use templates::{startup_display, TemplateFolders};
 
-/// Puts the panel window where the saved `display` says. A failure only goes
-/// to the log: the panel stays where it was built, the window on the primary
-/// display.
+/// Puts the panel window where `display` says among `monitors`. A failure
+/// only goes to the log: the panel stays where it was built, the window on
+/// the primary display.
 fn place_panel<R: Runtime>(
-    app: &tauri::App<R>,
     window: &tauri::WebviewWindow<R>,
     display: &DisplayPrefs,
+    monitors: &[window::MonitorInfo],
 ) {
-    let monitors = match (app.available_monitors(), app.primary_monitor()) {
-        (Ok(monitors), Ok(primary)) => window::monitor_infos(&monitors, primary.as_ref()),
-        (Err(e), _) | (_, Err(e)) => {
-            eprintln!("plinth: could not read the displays: {e}");
-            return;
-        }
-    };
-    let target = window::placement(display, &monitors);
+    let target = window::placement(display, monitors);
     if let Err(e) = window::apply_placement(window, &target) {
         eprintln!("plinth: could not place the panel: {e}");
     }
@@ -55,22 +48,38 @@ pub fn run() {
                 user: TemplateDir::at_default_location()?,
             };
             let config = FsConfigStore::at_default_location()?;
-            let last = config.load().ok().and_then(|prefs| prefs.last_template);
-            let startup = pick_startup_template(&folders, last.as_deref(), loads_with_wow_catalog);
+            let saved = config.load().ok();
+            let last = saved.as_ref().and_then(|prefs| prefs.last_template.clone());
+            let saved_display = saved.map(|prefs| prefs.display).unwrap_or_default();
+            // Without the displays the panel is the window on the primary
+            // one, where it is built.
+            let monitors = commands::system_monitors(app.handle())
+                .inspect_err(|e| eprintln!("plinth: could not read the displays: {e}"))
+                .ok();
+            // The saved display is used only if a template fits it; the
+            // panel keeps it saved either way.
+            let (display, size, startup) = startup_display(
+                &saved_display,
+                monitors.as_deref().unwrap_or_default(),
+                &folders,
+                last.as_deref(),
+            );
             let panel: commands::AppPanel = Panel::new(
                 &startup.package,
                 StaticKeybindProvider::wow_defaults(),
                 commands::platform_sender(),
                 SystemClock::new(),
                 config,
+                size,
             )?
             .named(startup.name);
-            let menu = tray::templates_menu_for(&folders, panel.template_name());
-            let display = panel.display().clone();
+            let menu = tray::templates_menu_for(&folders, panel.template_name(), panel.size());
             app.manage(Mutex::new(panel));
             app.manage(folders);
             let main = window::build_panel_window(app)?;
-            place_panel(app, &main, &display);
+            if let Some(monitors) = &monitors {
+                place_panel(&main, &display, monitors);
+            }
             tray::build_tray(app, menu)?;
             Ok(())
         })

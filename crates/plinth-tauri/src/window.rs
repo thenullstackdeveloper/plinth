@@ -6,6 +6,7 @@
 //! and opens the settings window where they choose it.
 
 use plinth_application::ports::DisplayPrefs;
+use plinth_domain::PanelSize;
 use tauri::{
     Manager, Monitor, PhysicalPosition, PhysicalSize, Runtime, WebviewUrl, WebviewWindow,
     WebviewWindowBuilder,
@@ -113,11 +114,7 @@ pub struct Placement {
 /// - with no display chosen, or one that is not connected, that window on the
 ///   primary display (or on the first one, when none is the primary).
 pub fn placement(choice: &DisplayPrefs, monitors: &[MonitorInfo]) -> Placement {
-    let chosen = choice
-        .monitor
-        .as_deref()
-        .and_then(|id| monitors.iter().find(|m| m.id.as_deref() == Some(id)));
-    match chosen {
+    match chosen_monitor(choice, monitors) {
         Some(monitor) if choice.full_screen => Placement {
             monitor: monitor.id.clone(),
             x: monitor.x,
@@ -162,6 +159,41 @@ fn window_on(monitor: &MonitorInfo) -> Placement {
         width: physical(spec.width).round() as u32,
         height: physical(spec.height).round() as u32,
     }
+}
+
+/// `width`×`height` physical pixels in logical ones at `scale`: divided and
+/// rounded down, so the panel never counts on a pixel it does not have, and
+/// capped at `u16::MAX` (a cast from a float saturates).
+pub fn logical_size(width: u32, height: u32, scale: f64) -> PanelSize {
+    let logical = |physical: u32| (f64::from(physical) / scale).floor() as u16;
+    PanelSize {
+        width: logical(width),
+        height: logical(height),
+    }
+}
+
+/// The size the panel has for `choice` among `monitors`, in logical pixels,
+/// which is what every template is checked against: the whole chosen
+/// display in full screen, and otherwise the 900×300 window (also when the
+/// chosen display is not connected, as [`placement`] does).
+pub fn panel_size(choice: &DisplayPrefs, monitors: &[MonitorInfo]) -> PanelSize {
+    match chosen_monitor(choice, monitors) {
+        Some(monitor) if choice.full_screen => {
+            logical_size(monitor.width, monitor.height, monitor.scale)
+        }
+        _ => PANEL_SIZE,
+    }
+}
+
+/// The display `choice` names, if it is among `monitors`.
+fn chosen_monitor<'a>(
+    choice: &DisplayPrefs,
+    monitors: &'a [MonitorInfo],
+) -> Option<&'a MonitorInfo> {
+    choice
+        .monitor
+        .as_deref()
+        .and_then(|id| monitors.iter().find(|m| m.id.as_deref() == Some(id)))
 }
 
 /// Moves and resizes `window` to `p`. Windows can rescale a window that
@@ -297,6 +329,44 @@ mod tests {
             &[display2(), display1()],
         );
         assert_eq!(p, at(None, 100, 100, 900, 300));
+    }
+
+    #[test]
+    fn without_a_primary_the_first_monitor_is_used() {
+        let not_primary = MonitorInfo {
+            primary: false,
+            ..display1()
+        };
+        let p = placement(&choice(None, false), &[display2(), not_primary]);
+        assert_eq!(p, at(None, 2070, 150, 1350, 450));
+    }
+
+    #[test]
+    fn logical_size_divides_by_the_scale_and_rounds_down() {
+        let size = |width, height| PanelSize { width, height };
+        assert_eq!(logical_size(2560, 1440, 1.5), size(1706, 960));
+        assert_eq!(logical_size(1280, 720, 1.5), size(853, 480));
+        assert_eq!(logical_size(1920, 1080, 1.0), size(1920, 1080));
+        assert_eq!(logical_size(100_000, 70_000, 1.0), size(u16::MAX, u16::MAX));
+    }
+
+    #[test]
+    fn the_panel_size_is_the_monitor_only_in_full_screen() {
+        let monitors = [display1(), display2()];
+        let size = |width, height| PanelSize { width, height };
+        assert_eq!(
+            panel_size(&choice(Some(DISPLAY2), true), &monitors),
+            size(1706, 960)
+        );
+        assert_eq!(
+            panel_size(&choice(Some(DISPLAY2), false), &monitors),
+            size(900, 300)
+        );
+        assert_eq!(
+            panel_size(&choice(Some(r"\\.\DISPLAY9"), true), &monitors),
+            size(900, 300)
+        );
+        assert_eq!(panel_size(&choice(None, true), &monitors), size(900, 300));
     }
 
     #[test]

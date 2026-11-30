@@ -31,7 +31,10 @@ pub const WOW_DEMO_TEMPLATE: &str = include_str!("../bundled-templates/wow-demo.
 pub const WOW_DEFAULT_KEYS_TEMPLATE: &str =
     include_str!("../bundled-templates/wow-default-keys.yaml");
 
-/// The size of the panel window. Every template must fit it.
+/// The size of the panel as a window, and with no display chosen. It is
+/// also the reference size: the templates Plinth ships and the format's
+/// reference templates must fit it. A template is checked against the size
+/// the panel has (see `window::panel_size`).
 pub const PANEL_SIZE: PanelSize = PanelSize {
     width: 900,
     height: 300,
@@ -175,6 +178,9 @@ where
     last_template: Option<String>,
     /// Where the panel goes, as the user chose it in the settings.
     display: DisplayPrefs,
+    /// The size the panel has, in logical pixels. The template on screen
+    /// always fits it.
+    size: PanelSize,
     state: RuntimeState,
     /// How many templates the panel has loaded, the first one included. It
     /// is part of every image id, so an id never outlives its template.
@@ -201,6 +207,7 @@ where
         input: I,
         clock: C,
         config: S,
+        size: PanelSize,
     ) -> Result<Self, PanelError> {
         let source = FsTemplateSource::new(provider.catalog())
             .map_err(|e| PanelError::Template(e.to_string()))?;
@@ -208,7 +215,7 @@ where
             .load_package(package)
             .map_err(|e| PanelError::Template(e.to_string()))?;
         template
-            .check_fit(PANEL_SIZE)
+            .check_fit(size)
             .map_err(|e| PanelError::Template(e.to_string()))?;
         // Saved preferences win over the template; none yet means first launch.
         let saved = config.load().ok();
@@ -229,6 +236,7 @@ where
             template_name: None,
             last_template,
             display,
+            size,
             state,
             generation,
             images,
@@ -254,7 +262,7 @@ where
     /// Replaces the template with `package`, chosen by the user as `name`.
     /// On success the panel starts over on page 0, unlocked, on the same
     /// side, with new image ids, and the choice is saved; a template that
-    /// does not load or does not fit the panel changes nothing.
+    /// does not load or does not fit the panel's size changes nothing.
     pub fn switch_template(
         &mut self,
         name: &str,
@@ -266,7 +274,7 @@ where
             .load_package(package)
             .map_err(|e| PanelError::Template(format!("`{name}`: {e}")))?;
         template
-            .check_fit(PANEL_SIZE)
+            .check_fit(self.size)
             .map_err(|e| PanelError::Template(format!("`{name}`: {e}")))?;
         self.generation += 1;
         self.images = encode_images(&template, self.generation);
@@ -281,6 +289,22 @@ where
     /// Where the panel goes, as last chosen.
     pub fn display(&self) -> &DisplayPrefs {
         &self.display
+    }
+
+    /// The size the panel has, which every template is checked against.
+    pub fn size(&self) -> PanelSize {
+        self.size
+    }
+
+    /// Takes `size` as the panel's size if the template on screen fits it.
+    /// If it does not, it gives `check_fit`'s reason and the size stays as
+    /// it was.
+    pub fn set_size(&mut self, size: PanelSize) -> Result<(), PanelError> {
+        self.template
+            .check_fit(size)
+            .map_err(|e| PanelError::Template(e.to_string()))?;
+        self.size = size;
+        Ok(())
     }
 
     /// Takes the user's choice of display and saves it with the other
@@ -440,6 +464,7 @@ fn app_action_name(action: &AppAction) -> &'static str {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::templates::ten_columns_template;
     use plinth_application::testing::{FakeClock, FakeInputSender, InMemoryConfigStore};
     use plinth_application::{ConfigError, KeyEvent};
     use plinth_domain::ScanCode;
@@ -466,6 +491,7 @@ mod tests {
             FakeInputSender::new(),
             FakeClock::new(),
             config,
+            PANEL_SIZE,
         )
         .expect("the template loads")
     }
@@ -979,6 +1005,7 @@ mod tests {
             FakeInputSender::new(),
             FakeClock::new(),
             InMemoryConfigStore::default(),
+            PANEL_SIZE,
         );
         match result {
             Err(PanelError::Template(message)) => assert_eq!(
@@ -1009,6 +1036,63 @@ mod tests {
         assert_eq!(panel.render().current_page, 1);
         assert_eq!(panel.render().sidebar.len(), 3);
         assert_eq!(panel.config().load().unwrap().last_template, None);
+    }
+
+    const SMALL_DISPLAY: PanelSize = PanelSize {
+        width: 853,
+        height: 480,
+    };
+
+    const LARGE_DISPLAY: PanelSize = PanelSize {
+        width: 1706,
+        height: 960,
+    };
+
+    fn template_error(result: Result<(), PanelError>) -> String {
+        match result {
+            Err(PanelError::Template(message)) => message,
+            other => panic!("expected a template error, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn panel_new_checks_the_template_against_its_size() {
+        let result = Panel::new(
+            &single(&ten_columns_template()),
+            StaticKeybindProvider::wow_defaults(),
+            FakeInputSender::new(),
+            FakeClock::new(),
+            InMemoryConfigStore::default(),
+            SMALL_DISPLAY,
+        );
+        let message = template_error(result.map(|_| ()));
+        assert!(message.contains("page grid width"), "{message}");
+    }
+
+    #[test]
+    fn switching_checks_against_the_current_size() {
+        let mut panel =
+            panel_with(WOW_DEFAULT_KEYS_TEMPLATE).named(Some("wow-default-keys.yaml".into()));
+        panel.set_size(SMALL_DISPLAY).unwrap();
+
+        let message =
+            template_error(panel.switch_template("ten.yaml", &single(&ten_columns_template())));
+
+        assert!(message.contains("page grid width"), "{message}");
+        assert_eq!(panel.template_name(), Some("wow-default-keys.yaml"));
+        assert_eq!(panel.render().pages[0].cols, 3);
+    }
+
+    #[test]
+    fn set_size_reports_an_active_template_that_no_longer_fits() {
+        let mut panel = panel_with(&ten_columns_template());
+
+        let message = template_error(panel.set_size(SMALL_DISPLAY));
+
+        assert!(message.contains("page grid width"), "{message}");
+        assert_eq!(panel.size(), PANEL_SIZE);
+        assert!(panel.set_size(LARGE_DISPLAY).is_ok());
+        assert_eq!(panel.size(), LARGE_DISPLAY);
     }
 
     #[test]

@@ -115,9 +115,13 @@ otherwise keep the last one without a word.
 - Two buttons of a page cannot cover the same cell:
   `` components `a` and `b` share a cell on page 0 `` (pages count from 0 too).
 - A page's grid is as large as its farthest button: the largest `row + row_span` rows and
-  `col + col_span` columns. With the default sizes a page holds 3 rows and 10 columns; a
-  template that does not fit the 900×300 panel is **rejected, not cut** (the exact sums are in
-  [Theming a template](theming.md#the-template-has-to-fit-the-panel)).
+  `col + col_span` columns. With the default sizes a page of the 900×300 window holds 3 rows and
+  10 columns; a template that does not fit the panel is **rejected, not cut** (the exact sums are
+  in [Theming a template](theming.md#the-template-has-to-fit-the-panel)).
+- A template is checked against the size of the panel as it is: 900×300 as a window, or the
+  chosen display in full screen, in its scaled pixels (see **Plinth settings** in the
+  [README](../README.md#using-the-panel)). The same template can fit a full-screen display and
+  not the window, so 900×300 is the size to aim for when a template is meant to be shared.
 
 ### `keys` and `action`
 
@@ -321,7 +325,7 @@ The checks run in this order, and the first problem is the one reported:
 3. an unquoted colour in `theme`, which gets a hint to quote it;
 4. the shape, against the schema: ``the template does not satisfy the schema at `<where>` `` …;
 5. the actions, the keys, the theme, the images and the rules above;
-6. whether it fits the panel.
+6. whether it fits the panel, at the size it has now.
 
 ## Compatibility
 
@@ -346,7 +350,7 @@ line, or point it to an image in the template's folder.
 The reference templates of format 1 are in
 [`crates/plinth-tauri/tests/templates-v1/`](../crates/plinth-tauri/tests/templates-v1/), and a test
 (`crates/plinth-tauri/tests/templates_v1.rs`) loads every one of them and checks that it fits the
-panel:
+900×300 window, the reference size whatever display the panel is on:
 
 - `wow-default-keys.yaml` and `wow-demo.yaml`, the two templates Plinth installs, as they were
   when 1.0 was frozen;

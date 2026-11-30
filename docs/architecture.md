@@ -58,7 +58,9 @@ core.
   - `TemplateSource` — loads an already-validated template.
   - `Clock` — waits between sequence steps (testable timing).
   - `ConfigStore` — preferences (sidebar side, last template).
-  - `WindowPlacement` — window placement (no-op on Linux; real code on Win/Mac, future).
+  - `WindowPlacement` — window placement; only a no-op (Linux) exists. The panel is placed on
+    the display the user chose by `plinth-tauri`'s `window` module, which needs Tauri's view of
+    the displays.
 - **DTOs** (`RenderState`) for the UI, and reusable **fakes** behind the `testing` feature.
 - **`theme_css`**: the one CSS spelling of each token value and its custom property name
   (`--plinth-<path with dashes>`), written from the parsed numbers.
@@ -83,12 +85,18 @@ Composition root: wires the concrete adapters into the use cases and exposes thi
 `#[tauri::command]` handlers (deserialize → use case → serialize). The React UI lives beyond the
 boundary and **only sends intent, never keys**.
 - `window` — the borderless, always-on-top panel window that is never activated
-  (`WS_EX_NOACTIVATE` on Windows).
-- `commands` — `render_state`, `press` and `navigate`, the only calls the UI can make.
+  (`WS_EX_NOACTIVATE` on Windows); where it goes on the chosen display, as the 900×300 window or
+  the whole display, in physical pixels (`placement`); the size the panel has there in logical
+  pixels, which every template is checked against (`panel_size`); and the `Plinth settings`
+  window, the same UI on `#settings`.
+- `commands` — `render_state`, `template_images`, `press` and `navigate` for the panel, and
+  `list_displays`, `display_settings` and `set_display_settings` for the settings: the only calls
+  the UI can make. `set_display_settings` refuses a display the template on screen does not fit.
 - `templates` + `tray` — read the built-in templates installed next to the executable and the
   user's in `%APPDATA%\plinth\templates` (never written), pick the startup template, and list
   both groups in the tray's `Templates` submenu, which switches templates, reads both folders
-  again and opens the user's.
+  again and opens the user's. Templates are checked against the panel's size; at start, a saved
+  display on which no template fits gives way to the window on the primary display.
 - Packaged as an NSIS installer (`pnpm --dir ui release`), with `LICENSE`,
   `THIRD-PARTY-NOTICES.md` and the built-in templates (`templates`) next to the executable.
 
