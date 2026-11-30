@@ -1,0 +1,35 @@
+import { expect, test } from "@playwright/test";
+
+import { calls, type FakeCall, installFakeBackend } from "./fakeBackend";
+
+test.beforeEach(async ({ page }) => {
+  await installFakeBackend(page);
+});
+
+/** The arguments of the last `set_display_settings` the UI sent. */
+async function lastSet(page: Parameters<typeof calls>[0]): Promise<FakeCall["args"]> {
+  const sets = (await calls(page)).filter((c) => c.cmd === "set_display_settings");
+  return sets.at(-1)?.args;
+}
+
+test("the settings view lists the displays and saves a choice", async ({ page }) => {
+  await page.goto("/#settings");
+  const primaryWindow = page.getByRole("radio", { name: "Window on the primary display" });
+  const display2 = page.getByRole("radio", { name: "DISPLAY2 · 2560×1440" });
+  const fullScreen = page.getByRole("checkbox", { name: "Full screen" });
+  await expect(primaryWindow).toBeChecked();
+  await expect(page.getByRole("radio", { name: "DISPLAY1 · 1920×1080 (primary)" })).toBeVisible();
+  await expect(display2).toBeVisible();
+  // The panel is not drawn in the settings window.
+  await expect(page.getByRole("button")).toHaveCount(0);
+
+  await display2.check();
+  await expect(fullScreen).toBeEnabled();
+  await fullScreen.check();
+  await expect.poll(() => lastSet(page)).toEqual({ monitor: "\\\\.\\DISPLAY2", fullScreen: true });
+
+  await primaryWindow.check();
+  await expect.poll(() => lastSet(page)).toEqual({ monitor: null, fullScreen: false });
+  await expect(fullScreen).toBeDisabled();
+  await expect(fullScreen).not.toBeChecked();
+});

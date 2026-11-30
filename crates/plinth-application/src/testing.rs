@@ -7,8 +7,8 @@ use std::time::Duration;
 use plinth_domain::{ActionCatalog, GameAction, KeyBinding, SidebarSide, Template};
 
 use crate::ports::{
-    Clock, ConfigError, ConfigStore, GameKeybindProvider, InputError, InputSender, KeyEvent,
-    PlacementError, Prefs, ProviderError, ResolveError, TemplateError, TemplateSource,
+    Clock, ConfigError, ConfigStore, DisplayPrefs, GameKeybindProvider, InputError, InputSender,
+    KeyEvent, PlacementError, Prefs, ProviderError, ResolveError, TemplateError, TemplateSource,
     WindowPlacement,
 };
 
@@ -136,6 +136,7 @@ impl Default for InMemoryConfigStore {
         Self::new(Prefs {
             sidebar_side: SidebarSide::Right,
             last_template: None,
+            display: DisplayPrefs::default(),
         })
     }
 }

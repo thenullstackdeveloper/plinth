@@ -4,14 +4,16 @@
 use std::collections::BTreeMap;
 use std::sync::Mutex;
 
+use plinth_application::ports::DisplayPrefs;
 use plinth_application::ActionOutcome;
 use plinth_infra::clock::SystemClock;
 use plinth_infra::config_fs::FsConfigStore;
 use plinth_infra::keybinds_static::StaticKeybindProvider;
 use serde::Serialize;
-use tauri::{AppHandle, State};
+use tauri::{AppHandle, Manager, Runtime, State};
 
 use crate::panel::{NavDirectionDto, Panel, PanelError, RenderView};
+use crate::window::{apply_placement, monitor_infos, placement, MonitorInfo};
 
 /// The input adapter of the running platform. Only Windows sends real keys;
 /// elsewhere the panel logs them.
@@ -102,6 +104,106 @@ pub async fn navigate(
     }
 }
 
+/// A display the settings list, and choose by its `id`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct DisplayDto {
+    /// The system's name (`\\.\DISPLAY2`), or `None` when it has none: such
+    /// a display cannot be saved, so the settings show it disabled.
+    pub id: Option<String>,
+    pub label: String,
+    pub primary: bool,
+}
+
+/// The display settings as the UI reads and sends them.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DisplaySettingsDto {
+    pub monitor: Option<String>,
+    pub full_screen: bool,
+}
+
+impl From<&DisplayPrefs> for DisplaySettingsDto {
+    fn from(prefs: &DisplayPrefs) -> Self {
+        Self {
+            monitor: prefs.monitor.clone(),
+            full_screen: prefs.full_screen,
+        }
+    }
+}
+
+/// How the settings name the display `m`, the `index`-th of the list:
+/// `DISPLAY2 · 2560×1440`, its name without the `\\.\` of Windows and its
+/// physical resolution, with ` (primary)` for the primary one. One without a
+/// name is `Display <n>`, counting from 1.
+pub fn display_label(m: &MonitorInfo, index: usize) -> String {
+    let name = match m.id.as_deref() {
+        Some(id) => id.strip_prefix(r"\\.\").unwrap_or(id).to_string(),
+        None => format!("Display {}", index + 1),
+    };
+    let primary = if m.primary { " (primary)" } else { "" };
+    format!("{name} · {}×{}{primary}", m.width, m.height)
+}
+
+/// The system's displays, as [`monitor_infos`] reads them.
+fn system_monitors<R: Runtime>(app: &AppHandle<R>) -> Result<Vec<MonitorInfo>, String> {
+    let monitors = app.available_monitors().map_err(|e| e.to_string())?;
+    let primary = app.primary_monitor().map_err(|e| e.to_string())?;
+    Ok(monitor_infos(&monitors, primary.as_ref()))
+}
+
+/// The displays connected now, in the system's order.
+#[tauri::command]
+pub async fn list_displays(app: AppHandle) -> Result<Vec<DisplayDto>, String> {
+    Ok(system_monitors(&app)?
+        .iter()
+        .enumerate()
+        .map(|(index, m)| DisplayDto {
+            id: m.id.clone(),
+            label: display_label(m, index),
+            primary: m.primary,
+        })
+        .collect())
+}
+
+/// The display the panel goes on, as saved.
+#[tauri::command]
+pub fn display_settings(panel: State<'_, Mutex<AppPanel>>) -> Result<DisplaySettingsDto, String> {
+    let panel = panel.lock().map_err(|e| e.to_string())?;
+    Ok(panel.display().into())
+}
+
+/// Saves the user's choice of display and moves the panel window there at
+/// once. Answers with the settings as saved.
+///
+/// The displays are read and the window is moved without the panel's lock:
+/// both wait for the main thread, which may itself be waiting for that lock
+/// (a pick in the tray).
+#[tauri::command]
+pub async fn set_display_settings(
+    monitor: Option<String>,
+    full_screen: bool,
+    panel: State<'_, Mutex<AppPanel>>,
+    app: AppHandle,
+) -> Result<DisplaySettingsDto, String> {
+    let window = app
+        .get_webview_window("main")
+        .ok_or_else(|| "the panel window is gone".to_string())?;
+    let monitors = system_monitors(&app)?;
+    let (target, saved) = {
+        let mut panel = panel.lock().map_err(|e| e.to_string())?;
+        panel.set_display(DisplayPrefs {
+            monitor,
+            full_screen,
+        });
+        (
+            placement(panel.display(), &monitors),
+            DisplaySettingsDto::from(panel.display()),
+        )
+    };
+    apply_placement(&window, &target).map_err(|e| e.to_string())?;
+    Ok(saved)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -115,6 +217,46 @@ mod tests {
         assert_eq!(
             serde_json::to_string(&payload).unwrap(),
             r#"{"name":"broken","message":"boom"}"#
+        );
+    }
+
+    fn monitor(id: Option<&str>, width: u32, height: u32, primary: bool) -> MonitorInfo {
+        MonitorInfo {
+            id: id.map(str::to_string),
+            x: 0,
+            y: 0,
+            width,
+            height,
+            scale: 1.0,
+            primary,
+        }
+    }
+
+    #[test]
+    fn display_labels_drop_the_prefix_and_mark_the_primary() {
+        assert_eq!(
+            display_label(&monitor(Some(r"\\.\DISPLAY1"), 1920, 1080, true), 0),
+            "DISPLAY1 · 1920×1080 (primary)"
+        );
+        assert_eq!(
+            display_label(&monitor(Some(r"\\.\DISPLAY2"), 2560, 1440, false), 1),
+            "DISPLAY2 · 2560×1440"
+        );
+        assert_eq!(
+            display_label(&monitor(None, 800, 600, false), 2),
+            "Display 3 · 800×600"
+        );
+    }
+
+    #[test]
+    fn display_settings_serialize_in_camel_case() {
+        let settings = DisplaySettingsDto {
+            monitor: Some(r"\\.\DISPLAY2".into()),
+            full_screen: true,
+        };
+        assert_eq!(
+            serde_json::to_string(&settings).unwrap(),
+            r#"{"monitor":"\\\\.\\DISPLAY2","fullScreen":true}"#
         );
     }
 }

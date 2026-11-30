@@ -2,7 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { beforeEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import type { RenderView } from "../adapters/panelApi";
 import { usePanelStore } from "../store/panelStore";
@@ -46,6 +46,10 @@ beforeEach(() => {
     return Promise.resolve(unlisten);
   });
   usePanelStore.setState(usePanelStore.getInitialState(), true);
+});
+
+afterEach(() => {
+  window.location.hash = "";
 });
 
 test("renders the buttons of the current page", async () => {
@@ -135,4 +139,21 @@ test("stops listening when unmounted before listen resolves", async () => {
   expect(resolvers).toHaveLength(2);
   await act(async () => resolvers.forEach((resolve) => resolve(unlisten)));
   expect(unlisten).toHaveBeenCalledTimes(2);
+});
+
+test("renders the settings view on #settings and not the panel", async () => {
+  invokeMock.mockImplementation((command: string) => {
+    if (command === "render_state") return Promise.resolve(viewWith([[worldMap]]));
+    if (command === "list_displays") {
+      return Promise.resolve([{ id: "\\\\.\\DISPLAY1", label: "DISPLAY1 · 1920×1080 (primary)", primary: true }]);
+    }
+    if (command === "display_settings") return Promise.resolve({ monitor: null, fullScreen: false });
+    return Promise.reject(new Error(`unexpected command ${command}`));
+  });
+  window.location.hash = "#settings";
+  render(<App />);
+  expect(await screen.findByRole("group", { name: "Display" })).toBeTruthy();
+  expect(screen.queryAllByRole("button")).toHaveLength(0);
+  // It listens to no event: the settings window has no permission to.
+  expect(listenMock).not.toHaveBeenCalled();
 });

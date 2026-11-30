@@ -98,3 +98,24 @@ export type TemplateError = { name: string; message: string };
 export function onTemplateError(handler: (e: TemplateError) => void): Promise<() => void> {
   return listen<TemplateError>(TEMPLATE_ERROR_EVENT, (event) => handler(event.payload));
 }
+
+/** A display the panel can go on. `id` is the system's name (`\\.\DISPLAY2`), or null when it has none: then it cannot be chosen. */
+export type Display = { id: string | null; label: string; primary: boolean };
+
+/** Where the panel goes: a display by its `id`, or null for the window on the primary one, and whether it covers it. */
+export type DisplaySettings = { monitor: string | null; fullScreen: boolean };
+
+/** The displays connected now, in the system's order. */
+export function listDisplays(): Promise<Display[]> {
+  return invoke<Display[]>("list_displays");
+}
+
+/** The display settings as saved. */
+export function displaySettings(): Promise<DisplaySettings> {
+  return invoke<DisplaySettings>("display_settings");
+}
+
+/** Saves `s` and moves the panel at once; resolves to the settings as saved, or rejects with the reason in text. */
+export function setDisplaySettings(s: DisplaySettings): Promise<DisplaySettings> {
+  return invoke<DisplaySettings>("set_display_settings", { monitor: s.monitor, fullScreen: s.fullScreen });
+}

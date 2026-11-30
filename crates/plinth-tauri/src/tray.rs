@@ -1,8 +1,9 @@
 //! The system tray icon. Its `Templates` submenu lists the built-in templates
 //! and the user's own in two groups, picks the one the panel shows, reads both
 //! folders again (`Reload templates`) and opens the user's folder (`Open
-//! templates folder`). Its `Quit` always closes the panel: it is the way out
-//! that never depends on the panel window or on the lock.
+//! templates folder`). `Settings…` opens the settings window. Its `Quit`
+//! always closes the panel: it is the way out that never depends on the panel
+//! window or on the lock.
 
 use std::path::Path;
 use std::process::Command;
@@ -19,9 +20,13 @@ use crate::panel::Panel;
 use crate::templates::{
     check_with_wow_catalog, loads_with_wow_catalog, TemplateFolders, BUILTIN_PREFIX,
 };
+use crate::window::build_settings_window;
 
 /// Id of the tray icon, to find it again when the menu is rebuilt.
 pub const TRAY_ID: &str = "plinth";
+
+/// Id of the item that opens the settings window.
+pub const TRAY_SETTINGS_ID: &str = "settings";
 
 /// Id of the tray menu's quit item.
 pub const TRAY_QUIT_ID: &str = "quit";
@@ -232,8 +237,9 @@ fn build_menu<R: Runtime, M: Manager<R>>(
             )?)?,
         }
     }
+    let settings = MenuItem::with_id(manager, TRAY_SETTINGS_ID, "Settings…", true, None::<&str>)?;
     let quit = MenuItem::with_id(manager, TRAY_QUIT_ID, "Quit", true, None::<&str>)?;
-    let menu = Menu::with_items(manager, &[&templates, &quit])?;
+    let menu = Menu::with_items(manager, &[&templates, &settings, &quit])?;
     Ok((menu, items))
 }
 
@@ -262,6 +268,10 @@ pub fn build_tray<R: Runtime, M: Manager<R>>(
                 reload_templates(app);
             } else if id == TRAY_OPEN_FOLDER_ID {
                 open_templates_folder(app);
+            } else if id == TRAY_SETTINGS_ID {
+                if let Err(e) = build_settings_window(app) {
+                    eprintln!("plinth: could not open the settings window: {e}");
+                }
             } else if let Some(key) = template_name_from_menu_id(id) {
                 choose_template(app, key);
             }

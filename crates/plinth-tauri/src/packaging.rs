@@ -144,3 +144,16 @@ fn the_window_has_a_csp_that_blocks_the_network() {
          'unsafe-inline' that Motion's runtime <style> needs"
     );
 }
+
+#[test]
+fn only_the_panel_window_gets_the_core_permissions() {
+    let text = repo_file("crates/plinth-tauri/capabilities/default.json")
+        .expect("capabilities/default.json exists");
+    let capability: Value = serde_json::from_str(&text).expect("it is valid JSON");
+    assert_eq!(
+        capability["windows"],
+        json!(["main"]),
+        "the settings window listens to no event, so it needs no permission"
+    );
+    assert_eq!(capability["permissions"], json!(["core:default"]));
+}

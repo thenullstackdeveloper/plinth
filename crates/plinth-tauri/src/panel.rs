@@ -5,6 +5,7 @@
 
 use std::collections::BTreeMap;
 
+use plinth_application::ports::DisplayPrefs;
 use plinth_application::usecases::image_id;
 use plinth_application::{
     execute_action, navigate, query_render_state, ActionKind, ActionOutcome, AppError, Clock,
@@ -172,6 +173,8 @@ where
     /// The template the user last chose, as saved in the prefs. It only
     /// changes on a switch, so a fallback at startup never overwrites it.
     last_template: Option<String>,
+    /// Where the panel goes, as the user chose it in the settings.
+    display: DisplayPrefs,
     state: RuntimeState,
     /// How many templates the panel has loaded, the first one included. It
     /// is part of every image id, so an id never outlives its template.
@@ -213,6 +216,10 @@ where
             .as_ref()
             .map(|prefs| prefs.sidebar_side)
             .unwrap_or(template.sidebar().default_side);
+        let display = saved
+            .as_ref()
+            .map(|prefs| prefs.display.clone())
+            .unwrap_or_default();
         let last_template = saved.and_then(|prefs| prefs.last_template);
         let state = RuntimeState::new(side);
         let generation = 1;
@@ -221,6 +228,7 @@ where
             template,
             template_name: None,
             last_template,
+            display,
             state,
             generation,
             images,
@@ -270,6 +278,18 @@ where
         Ok(())
     }
 
+    /// Where the panel goes, as last chosen.
+    pub fn display(&self) -> &DisplayPrefs {
+        &self.display
+    }
+
+    /// Takes the user's choice of display and saves it with the other
+    /// preferences.
+    pub fn set_display(&mut self, display: DisplayPrefs) {
+        self.display = display;
+        self.save_prefs();
+    }
+
     pub fn press(&mut self, component_id: &str) -> Result<ActionOutcome, PanelError> {
         let side_before = self.state.sidebar_side();
         let outcome = execute_action(
@@ -287,13 +307,14 @@ where
         Ok(outcome)
     }
 
-    /// Saves the sidebar side and the template the user chose. A failure only
-    /// means they are not remembered on the next launch, so it is logged and
-    /// the panel keeps working.
+    /// Saves the sidebar side, the template and the display the user chose.
+    /// A failure only means they are not remembered on the next launch, so it
+    /// is logged and the panel keeps working.
     fn save_prefs(&self) {
         let prefs = Prefs {
             sidebar_side: self.state.sidebar_side(),
             last_template: self.last_template.clone(),
+            display: self.display.clone(),
         };
         if let Err(e) = self.config.save(&prefs) {
             eprintln!("plinth: could not save the preferences: {e}");
@@ -563,6 +584,7 @@ mod tests {
         let config = InMemoryConfigStore::new(Prefs {
             sidebar_side: SidebarSide::Left,
             last_template: None,
+            display: DisplayPrefs::default(),
         });
         let panel = panel_with_config(WOW_DEMO_TEMPLATE, config);
         assert_eq!(panel.render().sidebar_side, "left");
@@ -716,6 +738,7 @@ mod tests {
         Prefs {
             sidebar_side: side,
             last_template: last.map(str::to_string),
+            display: DisplayPrefs::default(),
         }
     }
 
@@ -774,6 +797,53 @@ mod tests {
             panel.config().load().unwrap(),
             prefs(SidebarSide::Left, Some("mine.yaml"))
         );
+    }
+
+    fn display2_full_screen() -> DisplayPrefs {
+        DisplayPrefs {
+            monitor: Some(r"\\.\DISPLAY2".into()),
+            full_screen: true,
+        }
+    }
+
+    #[test]
+    fn set_display_is_saved_with_the_other_prefs() {
+        let config = InMemoryConfigStore::new(prefs(SidebarSide::Left, Some("mine.yaml")));
+        let mut panel = panel_with_config(WOW_DEFAULT_KEYS_TEMPLATE, config);
+
+        panel.set_display(display2_full_screen());
+
+        assert_eq!(panel.display(), &display2_full_screen());
+        assert_eq!(
+            panel.config().load().unwrap(),
+            Prefs {
+                sidebar_side: SidebarSide::Left,
+                last_template: Some("mine.yaml".into()),
+                display: display2_full_screen(),
+            }
+        );
+    }
+
+    #[test]
+    fn the_saved_display_is_loaded_at_start() {
+        let config = InMemoryConfigStore::new(Prefs {
+            display: display2_full_screen(),
+            ..prefs(SidebarSide::Right, None)
+        });
+        let panel = panel_with_config(WOW_DEFAULT_KEYS_TEMPLATE, config);
+        assert_eq!(panel.display(), &display2_full_screen());
+    }
+
+    #[test]
+    fn switching_side_keeps_the_display_prefs() {
+        let mut panel = panel_with(WOW_DEFAULT_KEYS_TEMPLATE);
+        panel.set_display(display2_full_screen());
+
+        panel.press("switch_side").unwrap();
+
+        let saved = panel.config().load().unwrap();
+        assert_eq!(saved.sidebar_side, SidebarSide::Left);
+        assert_eq!(saved.display, display2_full_screen());
     }
 
     #[test]

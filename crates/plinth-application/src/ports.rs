@@ -96,11 +96,21 @@ pub trait Clock {
     fn sleep(&self, dur: Duration);
 }
 
+/// Where the panel goes: the display the user chose, by its system name, and
+/// whether it covers that display. The default, no display, is the 900×300
+/// window on the primary one.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct DisplayPrefs {
+    pub monitor: Option<String>,
+    pub full_screen: bool,
+}
+
 /// Persisted user preferences.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Prefs {
     pub sidebar_side: plinth_domain::SidebarSide,
     pub last_template: Option<String>,
+    pub display: DisplayPrefs,
 }
 
 /// Preferences store. *(Lightweight; collapsible to a direct infra call.)*

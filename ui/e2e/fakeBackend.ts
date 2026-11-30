@@ -2,6 +2,8 @@ import type { Page } from "@playwright/test";
 
 import type {
   ComponentDto,
+  Display,
+  DisplaySettings,
   Effects,
   PageDto,
   TemplateError,
@@ -68,7 +70,15 @@ export type FakeOptions = {
   backgrounds?: (string | undefined)[];
   /** The template's effects; each one absent is its default, `slide` and `lighten`, as Rust resolves it. */
   effects?: Partial<Effects>;
+  /** What `list_displays` answers; DISPLAY1, the primary, and DISPLAY2 when absent. */
+  displays?: Display[];
 };
+
+/** Two displays, as `list_displays` names them on Windows. */
+const DEFAULT_DISPLAYS: Display[] = [
+  { id: "\\\\.\\DISPLAY1", label: "DISPLAY1 · 1920×1080 (primary)", primary: true },
+  { id: "\\\\.\\DISPLAY2", label: "DISPLAY2 · 2560×1440", primary: false },
+];
 
 /** What the backend holds of its template, and changes on `emitPanelChanged`. */
 type TemplateData = {
@@ -100,17 +110,20 @@ export type FakeCall = { cmd: string; args: unknown };
  * default), a lock and a sidebar, like `Panel` in crates/plinth-tauri/src/panel.rs: a refused swipe
  * or press answers with the unchanged view. The pages, the sidebar and the
  * theme are built here, in Node, and handed to the page as an argument.
- * `template_images` answers with `options.images`. Every listener is kept
+ * `template_images` answers with `options.images`. `list_displays` answers
+ * with `options.displays`, and `set_display_settings` keeps what it gets and
+ * answers with it, as `display_settings` does after. Every listener is kept
  * with its event, so `emitPanelChanged` can change the template and fire
  * `panel-changed`, and `emitTemplateError` fire `template-error`, as the
  * tray does.
  */
 export async function installFakeBackend(page: Page, options: FakeOptions = {}): Promise<void> {
-  type Injected = Pick<FakeOptions, "sidebarSide" | "failPress"> & { data: TemplateData };
+  type Injected = Pick<FakeOptions, "sidebarSide" | "failPress"> & { data: TemplateData; displays: Display[] };
   await page.addInitScript((opts: Injected) => {
     let data = opts.data;
     const state = { currentPage: 0, locked: false, sidebarSide: opts.sidebarSide ?? "right" };
     const calls: { cmd: string; args: unknown }[] = [];
+    let displaySettings: DisplaySettings = { monitor: null, fullScreen: false };
 
     const view = () => ({
       pages: data.pages,
@@ -168,6 +181,15 @@ export async function installFakeBackend(page: Page, options: FakeOptions = {}):
             }
             return view();
           }
+          case "list_displays":
+            return opts.displays;
+          case "display_settings":
+            return displaySettings;
+          case "set_display_settings": {
+            const { monitor, fullScreen } = args as DisplaySettings;
+            displaySettings = { monitor, fullScreen };
+            return displaySettings;
+          }
           // The event id is the handler's callback id, as `mockIPC` does.
           case "plugin:event|listen": {
             const { event, handler } = args as { event: string; handler: number };
@@ -205,6 +227,7 @@ export async function installFakeBackend(page: Page, options: FakeOptions = {}):
     sidebarSide: options.sidebarSide,
     failPress: options.failPress,
     data: templateData(options),
+    displays: options.displays ?? DEFAULT_DISPLAYS,
   } satisfies Injected);
 }
 

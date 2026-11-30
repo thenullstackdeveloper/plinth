@@ -1,9 +1,10 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 
-import { onPanelChanged, onTemplateError } from "../adapters/panelApi";
+import { onPanelChanged, onTemplateError, renderState, type ThemeVars } from "../adapters/panelApi";
 import { usePanelStore } from "../store/panelStore";
 import { themeStyle } from "../theme";
 import { Panel } from "./Panel";
+import { SettingsView } from "./SettingsView";
 import { TemplateErrorCard } from "./TemplateErrorCard";
 
 /**
@@ -23,7 +24,37 @@ function subscription(subscribe: Promise<() => void>): () => void {
   };
 }
 
+/**
+ * The settings window loads the same page on `#settings`; the panel window
+ * loads it with no hash. Each view has its own hooks.
+ */
 export function App() {
+  return window.location.hash === "#settings" ? <SettingsApp /> : <PanelApp />;
+}
+
+/**
+ * The settings window, on the panel's theme. It asks for the view once, only
+ * for its tokens, and listens to no event: that window has no permission to.
+ */
+function SettingsApp() {
+  const [theme, setTheme] = useState<ThemeVars>({});
+
+  useEffect(() => {
+    // Without the theme the settings still work, on the browser's colours.
+    renderState().then(
+      (view) => setTheme(view.theme),
+      () => {},
+    );
+  }, []);
+
+  return (
+    <main className="settings" style={themeStyle(theme)}>
+      <SettingsView />
+    </main>
+  );
+}
+
+function PanelApp() {
   const error = usePanelStore((s) => s.error);
   const load = usePanelStore((s) => s.load);
   const theme = usePanelStore((s) => s.view?.theme);

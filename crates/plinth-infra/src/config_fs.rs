@@ -4,6 +4,7 @@
 
 use std::path::PathBuf;
 
+use plinth_application::ports::DisplayPrefs;
 use plinth_application::{ConfigError, ConfigStore, Prefs};
 use plinth_domain::SidebarSide;
 use serde::{Deserialize, Serialize};
@@ -14,6 +15,12 @@ use serde::{Deserialize, Serialize};
 struct PrefsDto {
     sidebar_side: String,
     last_template: Option<String>,
+    /// Missing in a `prefs.json` from before the display settings: the
+    /// default, the window on the primary display.
+    #[serde(default)]
+    monitor: Option<String>,
+    #[serde(default)]
+    full_screen: bool,
 }
 
 pub struct FsConfigStore {
@@ -55,6 +62,10 @@ impl ConfigStore for FsConfigStore {
         Ok(Prefs {
             sidebar_side: side_from_str(&dto.sidebar_side)?,
             last_template: dto.last_template,
+            display: DisplayPrefs {
+                monitor: dto.monitor,
+                full_screen: dto.full_screen,
+            },
         })
     }
 
@@ -65,6 +76,8 @@ impl ConfigStore for FsConfigStore {
         let dto = PrefsDto {
             sidebar_side: side_to_str(prefs.sidebar_side).to_string(),
             last_template: prefs.last_template.clone(),
+            monitor: prefs.display.monitor.clone(),
+            full_screen: prefs.display.full_screen,
         };
         let data = serde_json::to_string_pretty(&dto).map_err(|e| ConfigError(e.to_string()))?;
         std::fs::write(&self.path, data).map_err(|e| ConfigError(e.to_string()))?;
@@ -86,11 +99,59 @@ mod tests {
         let prefs = Prefs {
             sidebar_side: SidebarSide::Left,
             last_template: Some("sc_combat.yaml".into()),
+            display: DisplayPrefs::default(),
         };
         store.save(&prefs).unwrap();
         let loaded = store.load().unwrap();
         assert_eq!(loaded, prefs);
 
         let _ = std::fs::remove_dir_all(path.parent().unwrap());
+    }
+
+    /// A store on `prefs.json` in a folder of its own for `test`.
+    fn store_for(test: &str) -> (PathBuf, FsConfigStore) {
+        let dir = std::env::temp_dir().join(format!("plinth-{test}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let store = FsConfigStore::new(dir.join("prefs.json"));
+        (dir, store)
+    }
+
+    #[test]
+    fn display_prefs_roundtrip() {
+        let (dir, store) = store_for("display-roundtrip");
+        let prefs = Prefs {
+            sidebar_side: SidebarSide::Right,
+            last_template: Some("mine.yaml".into()),
+            display: DisplayPrefs {
+                monitor: Some(r"\\.\DISPLAY2".into()),
+                full_screen: true,
+            },
+        };
+
+        store.save(&prefs).unwrap();
+
+        assert_eq!(store.load().ok(), Some(prefs));
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn old_prefs_without_display_load_with_defaults() {
+        let (dir, store) = store_for("old-prefs");
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(
+            dir.join("prefs.json"),
+            r#"{ "sidebar_side": "left", "last_template": "mine.yaml" }"#,
+        )
+        .unwrap();
+
+        assert_eq!(
+            store.load().ok(),
+            Some(Prefs {
+                sidebar_side: SidebarSide::Left,
+                last_template: Some("mine.yaml".into()),
+                display: DisplayPrefs::default(),
+            })
+        );
+        let _ = std::fs::remove_dir_all(dir);
     }
 }

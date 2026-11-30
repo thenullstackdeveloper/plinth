@@ -291,3 +291,56 @@ body {
   min-width: var(--plinth-size-touch-min);
   padding: 0 var(--plinth-space-page-padding);
 }
+
+/* The settings window: the same page on `#settings`, on the panel's tokens,
+   which SettingsApp sets on it. It scrolls if the window is made smaller
+   than its content. */
+.settings {
+  box-sizing: border-box;
+  overflow: auto;
+  padding: var(--plinth-space-page-padding);
+  background-color: var(--plinth-color-panel-background);
+  color: var(--plinth-color-button-text);
+  font-family: var(--plinth-font-family-label);
+  font-size: var(--plinth-font-size-label);
+  line-height: var(--plinth-font-line-height-label);
+}
+
+.settings-view {
+  display: flex;
+  flex-direction: column;
+  gap: var(--plinth-space-page-gap);
+}
+
+.settings-view__group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--plinth-space-sidebar-gap);
+  margin: 0;
+  padding: var(--plinth-space-sidebar-padding) var(--plinth-space-page-padding);
+  border: var(--plinth-size-button-border-width) solid var(--plinth-color-button-border);
+  border-radius: var(--plinth-radius-button);
+}
+
+.settings-view__group > legend {
+  padding: 0 var(--plinth-space-sidebar-padding);
+  font-weight: var(--plinth-font-weight-label);
+}
+
+/* Each choice is a whole line a finger can hit. */
+.settings-view__option {
+  display: flex;
+  align-items: center;
+  gap: var(--plinth-space-sidebar-gap);
+  min-height: var(--plinth-size-touch-min);
+}
+
+.settings-view__option:has(input:disabled) {
+  opacity: 0.6;
+}
+
+.settings-view__error {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
