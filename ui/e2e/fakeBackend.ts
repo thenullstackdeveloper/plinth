@@ -6,6 +6,7 @@ import type {
   DisplaySettings,
   Effects,
   KeyGrid,
+  KeySize,
   PageDto,
   TemplateError,
   TemplateImages,
@@ -117,8 +118,9 @@ export type FakeCall = { cmd: string; args: unknown };
  * or press answers with the unchanged view. The pages, the sidebar and the
  * theme are built here, in Node, and handed to the page as an argument.
  * `template_images` answers with `options.images`. `list_displays` answers
- * with `options.displays`, and `set_display_settings` keeps what it gets and
- * answers with it, as `display_settings` does after. Every listener is kept
+ * with `options.displays`; `set_display_settings` and `set_key_size` keep what
+ * they get and answer with all the settings, `Medium` keys at first, as
+ * `display_settings` does after. Every listener is kept
  * with its event, so `emitPanelChanged` can change the template and fire
  * `panel-changed`, and `emitTemplateError` fire `template-error`, as the
  * tray does.
@@ -129,7 +131,7 @@ export async function installFakeBackend(page: Page, options: FakeOptions = {}):
     let data = opts.data;
     const state = { currentPage: 0, locked: false, sidebarSide: opts.sidebarSide ?? "right" };
     const calls: { cmd: string; args: unknown }[] = [];
-    let displaySettings: DisplaySettings = { monitor: null, fullScreen: false };
+    let displaySettings: DisplaySettings = { monitor: null, fullScreen: false, keySize: "medium" };
 
     const view = () => ({
       pages: data.pages,
@@ -193,10 +195,13 @@ export async function installFakeBackend(page: Page, options: FakeOptions = {}):
           case "display_settings":
             return displaySettings;
           case "set_display_settings": {
-            const { monitor, fullScreen } = args as DisplaySettings;
-            displaySettings = { monitor, fullScreen };
+            const { monitor, fullScreen } = args as Pick<DisplaySettings, "monitor" | "fullScreen">;
+            displaySettings = { ...displaySettings, monitor, fullScreen };
             return displaySettings;
           }
+          case "set_key_size":
+            displaySettings = { ...displaySettings, keySize: (args as { keySize: KeySize }).keySize };
+            return displaySettings;
           // The event id is the handler's callback id, as `mockIPC` does.
           case "plugin:event|listen": {
             const { event, handler } = args as { event: string; handler: number };

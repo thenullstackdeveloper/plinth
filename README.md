@@ -73,11 +73,16 @@ tested.
   display, the way a touch screen is used. A change applies at once and Plinth opens there next
   time. If that display is not connected when Plinth opens, or none of your templates fits it,
   the panel opens as the window on the primary display, and your choice is kept for next time.
+- **Key size.** Also in **Plinth settings**: the side of every key on a page, **Small** (64
+  pixels), **Medium** (80, the default) or **Large** (96). Bigger keys are easier to hit with a
+  finger, smaller ones let more of them fit. A change applies at once and is kept for next time.
+  A template whose theme asks for bigger keys keeps them. A key size with which the template on
+  screen no longer fits is refused, with the reason, and the keys stay as they were.
 - **The panel's size.** A template has to fit the panel as it is: 900×300 as a window, or the
   size of the display in full screen, counted in the display's scaled pixels (2560×1440 at 150 %
-  is 1706×960). The `Templates` menu checks each template against that size, so one that only
-  fits a larger panel is listed as `name (invalid)`. A display on which the template on screen
-  does not fit is refused, with the reason, and the panel stays where it was.
+  is 1706×960). The `Templates` menu checks each template against that size and the key size, so
+  one that only fits a larger panel is listed as `name (invalid)`. A display on which the template
+  on screen does not fit is refused, with the reason, and the panel stays where it was.
 
 With the game in *Windowed (Fullscreen)* the taskbar is hidden, so picking a template from the
 tray means leaving the game for a moment. The panel itself never takes focus.

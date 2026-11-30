@@ -107,8 +107,14 @@ export function onTemplateError(handler: (e: TemplateError) => void): Promise<()
 /** A display the panel can go on. `id` is the system's name (`\\.\DISPLAY2`), or null when it has none: then it cannot be chosen. */
 export type Display = { id: string | null; label: string; primary: boolean };
 
-/** Where the panel goes: a display by its `id`, or null for the window on the primary one, and whether it covers it. */
-export type DisplaySettings = { monitor: string | null; fullScreen: boolean };
+/** The side of a page key the user chose: 64, 80 or 96 px, or the theme's `size.button.min` when larger. */
+export type KeySize = "small" | "medium" | "large";
+
+/**
+ * Where the panel goes: a display by its `id`, or null for the window on the
+ * primary one, and whether it covers it; and the side of its keys.
+ */
+export type DisplaySettings = { monitor: string | null; fullScreen: boolean; keySize: KeySize };
 
 /** The displays connected now, in the system's order. */
 export function listDisplays(): Promise<Display[]> {
@@ -123,4 +129,9 @@ export function displaySettings(): Promise<DisplaySettings> {
 /** Saves `s` and moves the panel at once; resolves to the settings as saved, or rejects with the reason in text. */
 export function setDisplaySettings(s: DisplaySettings): Promise<DisplaySettings> {
   return invoke<DisplaySettings>("set_display_settings", { monitor: s.monitor, fullScreen: s.fullScreen });
+}
+
+/** Saves the key size and redraws the panel at once; resolves to the settings as saved, or rejects with the reason in text. */
+export function setKeySize(size: KeySize): Promise<DisplaySettings> {
+  return invoke<DisplaySettings>("set_key_size", { keySize: size });
 }

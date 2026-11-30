@@ -335,6 +335,19 @@ where
         Ok(())
     }
 
+    /// Takes `key` as the side of a page key if the template on screen fits
+    /// the panel's size with it, and saves it with the other preferences. If
+    /// it does not fit, it gives `check_fit_keys`'s reason and nothing
+    /// changes or is saved.
+    pub fn set_key_size(&mut self, key: KeySize) -> Result<(), PanelError> {
+        self.template
+            .check_fit_keys(self.size, key.px())
+            .map_err(|e| PanelError::Template(e.to_string()))?;
+        self.key_size = key;
+        self.save_prefs();
+        Ok(())
+    }
+
     /// Takes the user's choice of display and saves it with the other
     /// preferences.
     pub fn set_display(&mut self, display: DisplayPrefs) {
@@ -1224,6 +1237,54 @@ mod tests {
         // The key size the panel opened with is saved with the rest.
         panel.set_display(DisplayPrefs::default());
         assert_eq!(panel.config().load().unwrap().key_size, KeySize::Medium);
+    }
+
+    /// A template of one page with `rows` buttons in a column and an empty
+    /// sidebar.
+    fn rows_template(rows: u16) -> String {
+        let buttons: String = (0..rows)
+            .map(|row| {
+                format!(
+                    "      - {{ id: b{row}, position: {{ row: {row}, col: 0 }}, keys: \"m\", label: \"B\" }}\n"
+                )
+            })
+            .collect();
+        format!(
+            "schema_version: \"1\"\nmetadata: {{ game: WoW, version: \"1\", author: dev }}\npages:\n  - components:\n{buttons}sidebar: {{ default_side: right, components: [] }}\n"
+        )
+    }
+
+    #[test]
+    fn a_key_size_the_template_does_not_fit_is_refused() {
+        // Three rows of 96px need 3·96 + 2·8 + 2·12 = 328px, taller than the
+        // 300px of the window; of 80px, 280px.
+        let mut panel = panel_with_config(&rows_template(3), medium_keys());
+
+        let message = template_error(panel.set_key_size(KeySize::Large));
+
+        assert!(message.contains("page grid height"), "{message}");
+        assert!(message.contains("328px"), "{message}");
+        assert_eq!(panel.key_size(), KeySize::Medium);
+        assert_eq!(panel.render().grid.key_size, 80);
+        assert_eq!(panel.config().load().unwrap().key_size, KeySize::Medium);
+    }
+
+    #[test]
+    fn a_key_size_the_template_fits_is_saved_and_redraws_the_keys() {
+        let mut panel = panel_with_config(&rows_template(3), medium_keys());
+
+        panel.set_key_size(KeySize::Small).unwrap();
+
+        assert_eq!(panel.key_size(), KeySize::Small);
+        assert_eq!(
+            panel.render().grid,
+            GridDto {
+                cols: 10,
+                rows: 3,
+                key_size: 64
+            }
+        );
+        assert_eq!(panel.config().load().unwrap().key_size, KeySize::Small);
     }
 
     #[test]

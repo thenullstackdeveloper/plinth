@@ -85,6 +85,17 @@ describe("docs", () => {
     expect(read("README.md")).not.toContain("10 columns");
   });
 
+  it("the readme explains the key size", () => {
+    const using = prose(read("README.md"))
+      .split(/^## /m)
+      .find((section) => section.startsWith("Using the panel\n"));
+    expect(using).toBeDefined();
+    // In bold, as the settings name them; a bullet's own name ends with a period.
+    for (const name of ["Key size", "Small", "Medium", "Large"]) {
+      expect(using, name).toMatch(new RegExp(`\\*\\*${name}\\.?\\*\\*`));
+    }
+  });
+
   it("the architecture doc no longer calls plinth-tauri a later phase", () => {
     const architecture = read("docs/architecture.md");
     expect(architecture).not.toContain("does not exist yet");

@@ -33,3 +33,20 @@ test("the settings view lists the displays and saves a choice", async ({ page })
   await expect(fullScreen).toBeDisabled();
   await expect(fullScreen).not.toBeChecked();
 });
+
+test("the settings view changes the key size", async ({ page }) => {
+  await page.goto("/#settings");
+  const small = page.getByRole("radio", { name: "Small", exact: true });
+  const medium = page.getByRole("radio", { name: "Medium", exact: true });
+  await expect(page.getByRole("group", { name: "Key size" })).toBeVisible();
+  await expect(medium).toBeChecked();
+  await expect(small).not.toBeChecked();
+
+  await small.click();
+  await expect
+    .poll(async () => (await calls(page)).filter((c) => c.cmd === "set_key_size").at(-1)?.args)
+    .toEqual({ keySize: "small" });
+  await expect(small).toBeChecked();
+  await expect(medium).not.toBeChecked();
+  await expect(page.getByRole("alert")).toHaveCount(0);
+});

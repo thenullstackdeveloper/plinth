@@ -4,8 +4,8 @@
 use std::collections::BTreeMap;
 use std::sync::Mutex;
 
-use plinth_application::ports::DisplayPrefs;
-use plinth_application::ActionOutcome;
+use plinth_application::ports::{DisplayPrefs, KeySize};
+use plinth_application::{ActionOutcome, Clock, ConfigStore, GameKeybindProvider, InputSender};
 use plinth_infra::clock::SystemClock;
 use plinth_infra::config_fs::FsConfigStore;
 use plinth_infra::keybinds_static::StaticKeybindProvider;
@@ -115,20 +115,51 @@ pub struct DisplayDto {
     pub primary: bool,
 }
 
-/// The display settings as the UI reads and sends them.
+/// The display settings as the UI reads them: where the panel goes and the
+/// side of its keys.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DisplaySettingsDto {
     pub monitor: Option<String>,
     pub full_screen: bool,
+    /// `"small"`, `"medium"` or `"large"`, as [`key_size_name`] names it.
+    pub key_size: &'static str,
 }
 
-impl From<&DisplayPrefs> for DisplaySettingsDto {
-    fn from(prefs: &DisplayPrefs) -> Self {
+impl DisplaySettingsDto {
+    /// The settings `panel` has now.
+    pub fn of<I, P, C, S>(panel: &Panel<I, P, C, S>) -> Self
+    where
+        I: InputSender,
+        P: GameKeybindProvider,
+        C: Clock,
+        S: ConfigStore,
+    {
+        let display = panel.display();
         Self {
-            monitor: prefs.monitor.clone(),
-            full_screen: prefs.full_screen,
+            monitor: display.monitor.clone(),
+            full_screen: display.full_screen,
+            key_size: key_size_name(panel.key_size()),
         }
+    }
+}
+
+/// How the UI names a key size.
+pub fn key_size_name(key: KeySize) -> &'static str {
+    match key {
+        KeySize::Small => "small",
+        KeySize::Medium => "medium",
+        KeySize::Large => "large",
+    }
+}
+
+/// The key size the UI names `name`, or `None` for a name it never sends.
+pub fn parse_key_size(name: &str) -> Option<KeySize> {
+    match name {
+        "small" => Some(KeySize::Small),
+        "medium" => Some(KeySize::Medium),
+        "large" => Some(KeySize::Large),
+        _ => None,
     }
 }
 
@@ -170,20 +201,21 @@ pub async fn list_displays(app: AppHandle) -> Result<Vec<DisplayDto>, String> {
 #[tauri::command]
 pub fn display_settings(panel: State<'_, Mutex<AppPanel>>) -> Result<DisplaySettingsDto, String> {
     let panel = panel.lock().map_err(|e| e.to_string())?;
-    Ok(panel.display().into())
+    Ok(DisplaySettingsDto::of(&panel))
 }
 
-/// Why a display was refused: the template on screen, named by its label
-/// in the tray menu (`template`'s key, or `None` for the embedded default),
-/// does not fit the size the panel would have there, for `error`'s reason.
-pub fn does_not_fit_message(template: Option<&str>, error: &PanelError) -> String {
+/// Why a display or a key size was refused: the template on screen, named
+/// by its label in the tray menu (`template`'s key, or `None` for the
+/// embedded default), does not fit the panel with it, for `error`'s reason.
+/// `what` is what was refused: `"display"` or `"key size"`.
+pub fn does_not_fit_message(template: Option<&str>, error: &PanelError, what: &str) -> String {
     let name = template.map_or("wow-default-keys", template_label);
     let reason = match error {
         PanelError::Template(reason) | PanelError::Action(reason) | PanelError::Blocked(reason) => {
             reason
         }
     };
-    format!("`{name}` does not fit this display: {reason}")
+    format!("`{name}` does not fit this {what}: {reason}")
 }
 
 /// Saves the user's choice of display and moves the panel window there at
@@ -213,13 +245,13 @@ pub async fn set_display_settings(
     let (target, saved) = {
         let mut panel = panel.lock().map_err(|e| e.to_string())?;
         if let Err(e) = panel.set_size(panel_size(&choice, &monitors)) {
-            return Err(does_not_fit_message(panel.template_name(), &e));
+            return Err(does_not_fit_message(panel.template_name(), &e, "display"));
         }
         panel.set_display(choice);
         rebuild_templates_menu(&app, &panel);
         (
             placement(panel.display(), &monitors),
-            DisplaySettingsDto::from(panel.display()),
+            DisplaySettingsDto::of(&panel),
         )
     };
     apply_placement(&window, &target).map_err(|e| e.to_string())?;
@@ -229,9 +261,38 @@ pub async fn set_display_settings(
     Ok(saved)
 }
 
+/// Takes the key size the user chose, `"small"`, `"medium"` or `"large"`,
+/// if the template on screen fits the panel with it: it is saved, the
+/// templates menu is checked against it and the UI redraws. Answers with the
+/// settings as saved. If the template does not fit, it answers why, and
+/// nothing changes or is saved.
+#[tauri::command]
+pub async fn set_key_size(
+    key_size: String,
+    panel: State<'_, Mutex<AppPanel>>,
+    app: AppHandle,
+) -> Result<DisplaySettingsDto, String> {
+    let key = parse_key_size(&key_size).ok_or_else(|| format!("unknown key size `{key_size}`"))?;
+    let saved = {
+        let mut panel = panel.lock().map_err(|e| e.to_string())?;
+        if let Err(e) = panel.set_key_size(key) {
+            return Err(does_not_fit_message(panel.template_name(), &e, "key size"));
+        }
+        rebuild_templates_menu(&app, &panel);
+        DisplaySettingsDto::of(&panel)
+    };
+    if let Err(e) = app.emit(PANEL_CHANGED_EVENT, ()) {
+        eprintln!("plinth: could not tell the UI the panel changed: {e}");
+    }
+    Ok(saved)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::panel::{PANEL_SIZE, WOW_DEFAULT_KEYS_TEMPLATE};
+    use plinth_application::testing::{FakeClock, FakeInputSender, InMemoryConfigStore};
+    use plinth_infra::template_dir::TemplatePackage;
 
     #[test]
     fn template_error_payload_serializes_name_and_message() {
@@ -279,12 +340,16 @@ mod tests {
             "the theme does not fit the panel: page grid width needs 736px but only 725px are available".into(),
         );
         assert_eq!(
-            does_not_fit_message(Some("builtin:wow-demo.yaml"), &error),
+            does_not_fit_message(Some("builtin:wow-demo.yaml"), &error, "display"),
             "`wow-demo` does not fit this display: the theme does not fit the panel: page grid width needs 736px but only 725px are available"
         );
         assert_eq!(
-            does_not_fit_message(None, &error),
+            does_not_fit_message(None, &error, "display"),
             "`wow-default-keys` does not fit this display: the theme does not fit the panel: page grid width needs 736px but only 725px are available"
+        );
+        assert_eq!(
+            does_not_fit_message(Some("builtin:wow-demo.yaml"), &error, "key size"),
+            "`wow-demo` does not fit this key size: the theme does not fit the panel: page grid width needs 736px but only 725px are available"
         );
     }
 
@@ -293,10 +358,43 @@ mod tests {
         let settings = DisplaySettingsDto {
             monitor: Some(r"\\.\DISPLAY2".into()),
             full_screen: true,
+            key_size: "large",
         };
         assert_eq!(
             serde_json::to_string(&settings).unwrap(),
-            r#"{"monitor":"\\\\.\\DISPLAY2","fullScreen":true}"#
+            r#"{"monitor":"\\\\.\\DISPLAY2","fullScreen":true,"keySize":"large"}"#
         );
+    }
+
+    #[test]
+    fn display_settings_carry_the_key_size() {
+        let mut panel = Panel::new(
+            &TemplatePackage::single_file(WOW_DEFAULT_KEYS_TEMPLATE),
+            StaticKeybindProvider::wow_defaults(),
+            FakeInputSender::new(),
+            FakeClock::new(),
+            InMemoryConfigStore::default(),
+            PANEL_SIZE,
+        )
+        .expect("the template loads");
+        assert_eq!(
+            serde_json::to_string(&DisplaySettingsDto::of(&panel)).unwrap(),
+            r#"{"monitor":null,"fullScreen":false,"keySize":"medium"}"#
+        );
+        panel.set_key_size(KeySize::Small).unwrap();
+        assert_eq!(DisplaySettingsDto::of(&panel).key_size, "small");
+    }
+
+    #[test]
+    fn key_sizes_are_named_as_the_ui_sends_them() {
+        for (key, name) in [
+            (KeySize::Small, "small"),
+            (KeySize::Medium, "medium"),
+            (KeySize::Large, "large"),
+        ] {
+            assert_eq!(key_size_name(key), name);
+            assert_eq!(parse_key_size(name), Some(key));
+        }
+        assert_eq!(parse_key_size("huge"), None);
     }
 }
