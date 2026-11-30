@@ -28,6 +28,7 @@ export function Panel() {
         components={page.components}
         rows={page.rows}
         cols={page.cols}
+        grid={view.grid}
         pageIndex={view.currentPage}
         direction={lastDirection}
         locked={view.locked}

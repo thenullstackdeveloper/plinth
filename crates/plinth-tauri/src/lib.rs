@@ -50,6 +50,10 @@ pub fn run() {
             let config = FsConfigStore::at_default_location()?;
             let saved = config.load().ok();
             let last = saved.as_ref().and_then(|prefs| prefs.last_template.clone());
+            let key_size = saved
+                .as_ref()
+                .map(|prefs| prefs.key_size)
+                .unwrap_or_default();
             let saved_display = saved.map(|prefs| prefs.display).unwrap_or_default();
             // Without the displays the panel is the window on the primary
             // one, where it is built.
@@ -63,6 +67,7 @@ pub fn run() {
                 monitors.as_deref().unwrap_or_default(),
                 &folders,
                 last.as_deref(),
+                key_size,
             );
             let panel: commands::AppPanel = Panel::new(
                 &startup.package,
@@ -73,7 +78,12 @@ pub fn run() {
                 size,
             )?
             .named(startup.name);
-            let menu = tray::templates_menu_for(&folders, panel.template_name(), panel.size());
+            let menu = tray::templates_menu_for(
+                &folders,
+                panel.template_name(),
+                panel.size(),
+                panel.key_size(),
+            );
             app.manage(Mutex::new(panel));
             app.manage(folders);
             let main = window::build_panel_window(app)?;

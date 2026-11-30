@@ -136,9 +136,9 @@ sidebar:
   `app.go_to_page:0` for the first page, `app.toggle_lock`, `app.switch_sidebar`, `app.quit`)
   or a named World of Warcraft action (`wow.world_map`, `wow.character`, `wow.bags`,
   `wow.spellbook`, `wow.quest_log`, `wow.talents`), sent with the game's default keys.
-- **It has to fit.** With the default sizes, the 900×300 window holds a page of up to 3 rows
-  and 10 columns, and a sidebar of up to 5 buttons; a full-screen panel holds more. A template
-  that does not fit the panel is rejected, not cut.
+- **It has to fit.** A page is a grid of square keys of one size: as many fit as the display
+  and the `Key size` allow, and a full-screen panel holds more than the 900×300 window. The
+  sidebar holds up to 5 buttons. A template that does not fit the panel is rejected, not cut.
 - **Colours and sizes** can be changed with an optional `theme` block: see
   [Theming a template](docs/theming.md).
 

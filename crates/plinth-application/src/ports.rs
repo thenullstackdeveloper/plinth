@@ -105,12 +105,34 @@ pub struct DisplayPrefs {
     pub full_screen: bool,
 }
 
+/// The side of a page key the user chose. A template's
+/// `size.button.min` larger than it still wins (`Template::key_px`).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum KeySize {
+    Small,
+    #[default]
+    Medium,
+    Large,
+}
+
+impl KeySize {
+    /// The side of the key, in logical pixels.
+    pub fn px(self) -> u16 {
+        match self {
+            Self::Small => 64,
+            Self::Medium => 80,
+            Self::Large => 96,
+        }
+    }
+}
+
 /// Persisted user preferences.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Prefs {
     pub sidebar_side: plinth_domain::SidebarSide,
     pub last_template: Option<String>,
     pub display: DisplayPrefs,
+    pub key_size: KeySize,
 }
 
 /// Preferences store. *(Lightweight; collapsible to a direct infra call.)*
@@ -124,4 +146,17 @@ pub trait ConfigStore {
 /// real code (future).
 pub trait WindowPlacement {
     fn place(&self) -> Result<(), PlacementError>;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn key_sizes_in_pixels() {
+        assert_eq!(KeySize::Small.px(), 64);
+        assert_eq!(KeySize::Medium.px(), 80);
+        assert_eq!(KeySize::Large.px(), 96);
+        assert_eq!(KeySize::default(), KeySize::Medium);
+    }
 }

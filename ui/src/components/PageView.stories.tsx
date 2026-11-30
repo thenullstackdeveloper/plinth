@@ -18,7 +18,17 @@ function surface(canvasElement: HTMLElement): HTMLElement {
 
 const meta = {
   component: PageView,
-  args: { components: [worldMap], rows: 1, cols: 1, pageIndex: 0, direction: null, locked: false, transitionMs: 200 },
+  args: {
+    components: [worldMap],
+    rows: 1,
+    cols: 1,
+    // `Medium` keys, 80px, in the 900×300 window.
+    grid: { cols: 8, rows: 3, keySize: 80 },
+    pageIndex: 0,
+    direction: null,
+    locked: false,
+    transitionMs: 200,
+  },
   beforeEach: () => {
     usePanelStore.setState(usePanelStore.getInitialState(), true);
     mocked(invoke).mockResolvedValue(viewWith([[worldMap]]));
@@ -53,6 +63,33 @@ export const Locked: Story = {
 export const Unlocked: Story = {
   play: async ({ canvasElement }) => {
     await expect(surface(canvasElement).style.touchAction).toBe("pan-y");
+  },
+};
+
+export const FixedKeysWithSlots: Story = {
+  args: { components: inRow([worldMap, component("bags", "Bags")]), rows: 1, cols: 2 },
+  play: async ({ canvas, canvasElement }) => {
+    // Two buttons, each a square key of 80px, side by side.
+    const buttons = canvas.getAllByRole("button");
+    await expect(buttons).toHaveLength(2);
+    for (const button of buttons) {
+      const key = button.getBoundingClientRect();
+      await expect(key.width).toBeCloseTo(80, 1);
+      await expect(key.height).toBeCloseTo(80, 1);
+    }
+    // The other 22 keys of the 8×3 grid are empty slots, the size of a key,
+    // with a dashed outline and no role.
+    const slots = [...canvasElement.querySelectorAll<HTMLElement>(".plinth-slot")];
+    await expect(slots).toHaveLength(22);
+    const slot = slots[0].getBoundingClientRect();
+    await expect(slot.width).toBeCloseTo(80, 1);
+    await expect(slot.height).toBeCloseTo(80, 1);
+    const style = getComputedStyle(slots[0]);
+    await expect(style.borderTopStyle).toBe("dashed");
+    await expect(style.borderTopLeftRadius).toBe("10px");
+    // `color.button.border` #626a90 (98/255, 106/255, 144/255) at 40 %, as
+    // Chromium writes a `color-mix` in sRGB.
+    await expect(style.borderTopColor).toBe("color(srgb 0.384314 0.415686 0.564706 / 0.4)");
   },
 };
 
@@ -283,12 +320,17 @@ export const IconAndLabel: Story = {
     await waitFor(() => expect(icon.naturalWidth).toBe(4));
     const label = partOf(button, ".plinth-button__label");
     await expect(label).toBeVisible();
-    // The icon to the left of the label, on the same line, both inside the button.
+    // On a page key the icon is above the label, both centred and inside the
+    // button, the icon at 45 % of the key's 80px.
     const [face, iconBox, text] = [button, icon, label].map((el) => el.getBoundingClientRect());
-    await expect(iconBox.width).toBeGreaterThan(0);
-    await expect(iconBox.right).toBeLessThanOrEqual(text.left);
-    await expect(centreY(iconBox)).toBeCloseTo(centreY(text), 0);
-    await expect(iconBox.left).toBeGreaterThanOrEqual(face.left);
+    await expect(iconBox.width).toBeCloseTo(36, 0);
+    await expect(iconBox.height).toBeCloseTo(36, 0);
+    await expect(iconBox.bottom).toBeLessThanOrEqual(text.top);
+    await expect(centreX(iconBox)).toBeCloseTo(centreX(face), 0);
+    await expect(centreX(text)).toBeCloseTo(centreX(face), 0);
+    await expect(iconBox.top).toBeGreaterThanOrEqual(face.top);
+    await expect(text.bottom).toBeLessThanOrEqual(face.bottom);
+    await expect(text.left).toBeGreaterThanOrEqual(face.left);
     await expect(text.right).toBeLessThanOrEqual(face.right);
   },
 };

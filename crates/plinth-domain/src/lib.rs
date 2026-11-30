@@ -559,6 +559,60 @@ mod tests {
     }
 
     #[test]
+    fn key_capacity_fills_the_page_area() {
+        // (900 − 128 − 24 + 8) / (key + 8) columns and (300 − 24 + 8) / (key + 8) rows.
+        let template = laid_out(row_of(1), vec![], &[]);
+        assert_eq!(
+            template.key_capacity(PANEL, 64),
+            GridSize { rows: 3, cols: 10 }
+        );
+        assert_eq!(
+            template.key_capacity(PANEL, 80),
+            GridSize { rows: 3, cols: 8 }
+        );
+        assert_eq!(
+            template.key_capacity(PANEL, 96),
+            GridSize { rows: 2, cols: 7 }
+        );
+        // At the exact width: 8·80 + 7·8 + 2·12 = 720 = 848 − 128.
+        let exact = |width| PanelSize { width, height: 300 };
+        assert_eq!(template.key_capacity(exact(848), 80).cols, 8);
+        assert_eq!(template.key_capacity(exact(847), 80).cols, 7);
+        // What fits is what `check_fit_keys` accepts.
+        assert_eq!(
+            laid_out(row_of(8), vec![], &[]).check_fit_keys(exact(848), 80),
+            Ok(())
+        );
+        assert!(laid_out(row_of(8), vec![], &[])
+            .check_fit_keys(exact(847), 80)
+            .is_err());
+    }
+
+    #[test]
+    fn the_key_is_never_below_the_theme_minimum() {
+        let big = laid_out(row_of(1), vec![], &[("size.button.min", 96)]);
+        assert_eq!(big.key_px(80), 96);
+        assert_eq!(big.key_capacity(PANEL, 80), GridSize { rows: 2, cols: 7 });
+        // Above the theme's minimum, the key size wins.
+        assert_eq!(laid_out(row_of(1), vec![], &[]).key_px(80), 80);
+    }
+
+    #[test]
+    fn check_fit_keys_rejects_a_page_wider_than_the_keys_allow() {
+        // 9·64 + 8·8 + 2·12 = 664 and 9·80 + 8·8 + 2·12 = 808, against 900 − 128 = 772.
+        let nine = laid_out(row_of(9), vec![], &[]);
+        assert_eq!(nine.check_fit_keys(PANEL, 64), Ok(()));
+        assert_eq!(
+            nine.check_fit_keys(PANEL, 80),
+            Err(DomainError::ThemeDoesNotFit {
+                area: "page grid width",
+                needed: 808,
+                available: 772,
+            })
+        );
+    }
+
+    #[test]
     fn check_fit_requires_the_layout_tokens() {
         for missing in LAYOUT_TOKENS {
             let theme = layout_catalog_without(missing).defaults();

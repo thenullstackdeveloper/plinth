@@ -149,7 +149,8 @@ test("a template theme colours the page buttons", async ({ page }) => {
 });
 
 test("buttons sit in the cell their row and col give", async ({ page }) => {
-  // A 2×3 grid: `a` and `b` in the first row, `c` in the last cell.
+  // `a` and `b` in the first row, `c` in the second row and third column,
+  // on the 8×3 keys of 80px the backend sends by default.
   await installFakeBackend(page, {
     pages: [[game("a", "A", 0, 0), game("b", "B", 0, 1), game("c", "C", 1, 2)]],
   });
@@ -161,18 +162,58 @@ test("buttons sit in the cell their row and col give", async ({ page }) => {
   // `space.page.padding` 12 and `space.page.gap` 8 in default-theme.json.
   const padding = 12;
   const gap = 8;
-  expect(a.x).toBeCloseTo(area.x + padding, 1);
-  expect(a.y).toBeCloseTo(area.y + padding, 1);
+  const key = 80;
+  // The grid of 8×3 keys is centred inside the page's padding, so its first
+  // cell starts half the room left over in from the padding.
+  const gridWidth = 8 * key + 7 * gap;
+  const gridHeight = 3 * key + 2 * gap;
+  const left = area.x + padding + (area.width - 2 * padding - gridWidth) / 2;
+  const top = area.y + padding + (area.height - 2 * padding - gridHeight) / 2;
+  expect(a.x).toBeCloseTo(left, 1);
+  expect(a.y).toBeCloseTo(top, 1);
   expect(b.y).toBeCloseTo(a.y, 1);
-  expect(b.x).toBeCloseTo(a.x + a.width + gap, 1);
-  expect(c.y).toBeCloseTo(a.y + a.height + gap, 1);
-  expect(c.x).toBeCloseTo(b.x + b.width + gap, 1);
-  // `1fr` rows and columns: every cell the same size, and the grid fills the
-  // page up to its padding.
-  expect(c.width).toBeCloseTo(a.width, 1);
-  expect(c.height).toBeCloseTo(a.height, 1);
-  expect(c.x + c.width).toBeCloseTo(area.x + area.width - padding, 1);
-  expect(c.y + c.height).toBeCloseTo(area.y + area.height - padding, 1);
+  expect(b.x).toBeCloseTo(a.x + key + gap, 1);
+  expect(c.y).toBeCloseTo(a.y + key + gap, 1);
+  expect(c.x).toBeCloseTo(a.x + 2 * (key + gap), 1);
+  // Every cell is a key of the same size.
+  for (const button of [a, b, c]) {
+    expect(button.width).toBeCloseTo(key, 1);
+    expect(button.height).toBeCloseTo(key, 1);
+  }
+});
+
+test("keys are squares of the key size", async ({ page }) => {
+  // A page of buttons in both rows, and a wider key size.
+  await installFakeBackend(page, {
+    pages: [[game("a", "A", 0, 0), game("b", "B", 0, 1), game("c", "C", 1, 0), game("d", "D", 1, 6)]],
+    grid: { cols: 7, rows: 2, keySize: 96 },
+  });
+  await page.goto("/");
+  await expect(page.getByRole("button", { name: "A", exact: true })).toBeVisible();
+
+  const buttons = page.getByRole("region", { name: "Page" }).getByRole("button");
+  await expect(buttons).toHaveCount(4);
+  for (const button of await buttons.all()) {
+    const b = await box(button);
+    expect(Math.abs(b.width - b.height)).toBeLessThan(1);
+    expect(b.width).toBeCloseTo(96, 1);
+  }
+});
+
+test("empty slots are not buttons", async ({ page }) => {
+  // The default backend: two buttons on each page, on 8×3 keys.
+  await page.goto("/");
+  const region = page.getByRole("region", { name: "Page" });
+  await expect(region.getByRole("button", { name: "World map" })).toBeVisible();
+
+  await expect(region.locator(".plinth-slot")).toHaveCount(22);
+  await expect(region.getByRole("button")).toHaveCount(2);
+  // A slot is seen, the size of a key, and a tap on it presses nothing.
+  const slot = await box(region.locator(".plinth-slot").last());
+  expect(slot.width).toBeCloseTo(80, 1);
+  expect(slot.height).toBeCloseTo(80, 1);
+  await page.mouse.click(slot.x + slot.width / 2, slot.y + slot.height / 2);
+  expect((await calls(page)).filter((call) => call.cmd === "press")).toEqual([]);
 });
 
 test("a 2x1 button covers two cells", async ({ page }) => {

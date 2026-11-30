@@ -75,6 +75,16 @@ describe("docs", () => {
     expect(read("docs/templates.md")).toContain("checked against the size of the panel");
   });
 
+  it("the docs describe fixed square keys", () => {
+    const templates = read("docs/templates.md");
+    expect(templates).toContain("square keys");
+    expect(templates).toContain("size.button.min");
+    expect(templates).toContain("the icon above the text");
+    expect(templates).not.toContain("the icon to the left of the text");
+    expect(read("docs/theming.md")).toContain("square keys");
+    expect(read("README.md")).not.toContain("10 columns");
+  });
+
   it("the architecture doc no longer calls plinth-tauri a later phase", () => {
     const architecture = read("docs/architecture.md");
     expect(architecture).not.toContain("does not exist yet");

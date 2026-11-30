@@ -1,7 +1,7 @@
 import { AnimatePresence, motion } from "motion/react";
 import { type CSSProperties, useMemo, useRef } from "react";
 
-import type { ComponentDto, NavDirection, TemplateImages } from "../adapters/panelApi";
+import type { ComponentDto, KeyGrid, NavDirection, TemplateImages } from "../adapters/panelApi";
 import { createDragGuard } from "../dragGuard";
 import { safeImageSrc } from "../image";
 import { type PageTransitionKind, pageTransition, pageVariantsFor, snapBack } from "../motion";
@@ -9,9 +9,29 @@ import { usePanelStore } from "../store/panelStore";
 import { handleSwipeEnd } from "../swipe";
 import { themeStyle } from "../theme";
 
-/** `n` grid tracks, each at least a button's minimum size, sharing the rest. */
-function tracks(n: number): string {
-  return `repeat(${n}, minmax(var(--plinth-size-button-min), 1fr))`;
+/** `n` grid tracks of `size` pixels each: the square keys. */
+function tracks(n: number, size: number): string {
+  return `repeat(${n}, ${size}px)`;
+}
+
+/**
+ * The cells of a `rows` × `cols` grid that no button covers, as the grid
+ * lines of an empty slot, in reading order.
+ */
+function emptyCells(components: ComponentDto[], rows: number, cols: number): { row: number; col: number }[] {
+  const covered = new Set<string>();
+  for (const c of components) {
+    for (let row = c.row; row < c.row + (c.rowSpan ?? 1); row++) {
+      for (let col = c.col; col < c.col + (c.colSpan ?? 1); col++) covered.add(`${row},${col}`);
+    }
+  }
+  const cells: { row: number; col: number }[] = [];
+  for (let row = 0; row < rows; row++) {
+    for (let col = 0; col < cols; col++) {
+      if (!covered.has(`${row},${col}`)) cells.push({ row, col });
+    }
+  }
+  return cells;
 }
 
 /** The grid lines a button covers: from one more than its `row` and `col`, over its spans (1 when absent). */
@@ -92,6 +112,8 @@ export function PageView(props: {
   /** The size of the page's grid. */
   rows: number;
   cols: number;
+  /** The square keys that fit the page area; the grid has at least the page's rows and columns. */
+  grid: KeyGrid;
   pageIndex: number;
   direction: NavDirection | null;
   locked: boolean;
@@ -109,6 +131,16 @@ export function PageView(props: {
   const dir = props.direction === "prev" ? -1 : 1;
   const kind = props.transition ?? "slide";
   const variants = useMemo(() => pageVariantsFor(kind), [kind]);
+  const rows = Math.max(props.grid.rows, props.rows);
+  const cols = Math.max(props.grid.cols, props.cols);
+  const keySize = props.grid.keySize;
+  const surfaceStyle = {
+    gridTemplateRows: tracks(rows, keySize),
+    gridTemplateColumns: tracks(cols, keySize),
+    justifyContent: "center",
+    alignContent: "center",
+    "--plinth-key-size": `${keySize}px`,
+  } as CSSProperties;
 
   const slide = (
     <motion.div
@@ -125,7 +157,7 @@ export function PageView(props: {
     >
       <motion.div
         className="page-surface"
-        style={{ gridTemplateRows: tracks(props.rows), gridTemplateColumns: tracks(props.cols) }}
+        style={surfaceStyle}
         drag={props.locked ? false : "x"}
         dragConstraints={{ left: 0, right: 0 }}
         dragElastic={0.2}
@@ -138,6 +170,14 @@ export function PageView(props: {
           handleSwipeEnd(info, sectionRef.current?.getBoundingClientRect().width ?? 0, props.locked, (d) => void navigate(d));
         }}
       >
+        {emptyCells(props.components, rows, cols).map(({ row, col }) => (
+          <div
+            key={`slot-${row}-${col}`}
+            className="plinth-slot"
+            aria-hidden="true"
+            style={{ gridRow: `${row + 1} / span 1`, gridColumn: `${col + 1} / span 1` }}
+          />
+        ))}
         {props.components.map((component) => (
           <PanelButton
             key={component.id}

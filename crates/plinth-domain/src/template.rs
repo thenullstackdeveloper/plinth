@@ -314,9 +314,46 @@ impl Template {
         &self.images
     }
 
+    /// The side of a page key, in pixels: `key` or the theme's
+    /// `size.button.min`, whichever is larger.
+    pub fn key_px(&self, key: u16) -> u32 {
+        let min = self.theme.px("size.button.min").unwrap_or(0);
+        u32::from(key.max(min))
+    }
+
+    /// How many keys of side [`Template::key_px`] fit the page area of
+    /// `panel`, in rows and columns: the same sums as
+    /// [`Template::check_fit_keys`], solved for the count. A layout token the
+    /// theme lacks counts as 0.
+    pub fn key_capacity(&self, panel: PanelSize, key: u16) -> GridSize {
+        let token = |path: &str| u32::from(self.theme.px(path).unwrap_or(0));
+        let (sidebar_width, gap, pad) = (
+            token("size.sidebar.width"),
+            token("space.page.gap"),
+            token("space.page.padding"),
+        );
+        let step = self.key_px(key).saturating_add(gap).max(1);
+        let count = |length: u32| {
+            length
+                .saturating_sub(pad.saturating_mul(2))
+                .saturating_add(gap)
+                / step
+        };
+        GridSize {
+            rows: count(u32::from(panel.height)),
+            cols: count(u32::from(panel.width).saturating_sub(sidebar_width)),
+        }
+    }
+
     /// Whether every page's grid and the sidebar fit `panel` with the theme's
     /// layout tokens. A template that does not fit is rejected, never cropped.
     pub fn check_fit(&self, panel: PanelSize) -> Result<(), DomainError> {
+        self.check_fit_keys(panel, 0)
+    }
+
+    /// Like [`Template::check_fit`], with every page key of side
+    /// [`Template::key_px`]: `key` or `size.button.min`, whichever is larger.
+    pub fn check_fit_keys(&self, panel: PanelSize, key: u16) -> Result<(), DomainError> {
         let mut px = [0u32; LAYOUT_TOKENS.len()];
         for (value, path) in px.iter_mut().zip(LAYOUT_TOKENS) {
             *value = self
@@ -326,6 +363,7 @@ impl Template {
                 .ok_or_else(|| DomainError::UnknownToken(path.to_string()))?;
         }
         let [touch, button, sidebar_width, gap, pad, sidebar_gap, sidebar_pad] = px;
+        let button = button.max(u32::from(key));
         let (width, height) = (u32::from(panel.width), u32::from(panel.height));
 
         for page in &self.pages {

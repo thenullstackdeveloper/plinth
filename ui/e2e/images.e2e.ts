@@ -127,7 +127,8 @@ test("icon_with_label_icon_alone_and_hidden_label", async ({ page }) => {
   });
   const clip = (el: Locator) => el.evaluate((node) => getComputedStyle(node).clip);
 
-  // An icon with its label: the icon to the left, on the same line, both inside the button.
+  // An icon with its label on a page key: the icon above the label, both
+  // centred and inside the button.
   const fireball = page.getByRole("button", { name: "Fireball" });
   const withLabel = fireball.locator("img");
   await expect.poll(() => withLabel.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(8);
@@ -137,9 +138,12 @@ test("icon_with_label_icon_alone_and_hidden_label", async ({ page }) => {
   expect(await clip(label)).toBe("auto");
   const [face, iconBox, text] = [await box(fireball), await box(withLabel), await box(label)];
   expect(iconBox.width).toBeGreaterThan(0);
-  expect(iconBox.x + iconBox.width).toBeLessThanOrEqual(text.x);
-  expect(centre(iconBox).y).toBeCloseTo(centre(text).y, 0);
-  expect(iconBox.x).toBeGreaterThanOrEqual(face.x);
+  expect(iconBox.y + iconBox.height).toBeLessThanOrEqual(text.y);
+  expect(centre(iconBox).x).toBeCloseTo(centre(face).x, 0);
+  expect(centre(text).x).toBeCloseTo(centre(face).x, 0);
+  expect(iconBox.y).toBeGreaterThanOrEqual(face.y);
+  expect(text.y + text.height).toBeLessThanOrEqual(face.y + face.height);
+  expect(text.x).toBeGreaterThanOrEqual(face.x);
   expect(text.x + text.width).toBeLessThanOrEqual(face.x + face.width);
 
   // An icon alone: in the middle of the button, which keeps its name.

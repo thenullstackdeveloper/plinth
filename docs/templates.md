@@ -114,10 +114,20 @@ otherwise keep the last one without a word.
   there; both are 1 when absent. Spans are only for page buttons.
 - Two buttons of a page cannot cover the same cell:
   `` components `a` and `b` share a cell on page 0 `` (pages count from 0 too).
+- The page is a grid of **square keys** of one size, as many as fit the panel, centred on the
+  page; a cell with no button shows as an empty slot, seen but not a button. The key's side is
+  the `Key size` chosen in **Plinth settings** (`Small` 64px, `Medium` 80px, the default, or
+  `Large` 96px), or the theme's `size.button.min` if that is larger: `size.button.min` is the
+  floor, so a template that asks for bigger buttons keeps them.
+- How many keys fit: `⌊(width − size.sidebar.width − 2·space.page.padding + space.page.gap) /
+  (key + space.page.gap)⌋` columns and `⌊(height − 2·space.page.padding + space.page.gap) /
+  (key + space.page.gap)⌋` rows. In the 900×300 window with the default sizes that is 10×3
+  `Small` keys, 8×3 `Medium` keys and 7×2 `Large` keys.
 - A page's grid is as large as its farthest button: the largest `row + row_span` rows and
-  `col + col_span` columns. With the default sizes a page of the 900×300 window holds 3 rows and
-  10 columns; a template that does not fit the panel is **rejected, not cut** (the exact sums are
-  in [Theming a template](theming.md#the-template-has-to-fit-the-panel)).
+  `col + col_span` columns. A page that needs more rows or columns than fit is **rejected, not
+  cut**, and shows as `(invalid)` with its reason (the exact sums are in
+  [Theming a template](theming.md#the-template-has-to-fit-the-panel)). The template format does
+  not change with the key size: a template that fits `Medium` keys fits `Small` ones too.
 - A template is checked against the size of the panel as it is: 900×300 as a window, or the
   chosen display in full screen, in its scaled pixels (see **Plinth settings** in the
   [README](../README.md#using-the-panel)). The same template can fit a full-screen display and
@@ -148,7 +158,7 @@ A button shows a label, an icon, an image, or a combination:
 | you write | the button shows |
 |---|---|
 | `label` | the text |
-| `label` + `icon` | the icon to the left of the text, centred together |
+| `label` + `icon` | on a page key, the icon above the text, both centred, the icon at 45 % of the key's side and the text on one line; in the sidebar, the icon next to the text |
 | `label` + `icon` + `hide_label: true` | the icon alone, larger, in the middle |
 | `label` + `image` | the image over the whole face, and the text on a dark strip at the bottom (`color.button.background` at 75 %) so it reads on any picture |
 | `label` + `image` + `hide_label: true` | the image alone |

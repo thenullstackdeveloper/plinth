@@ -59,7 +59,12 @@ export type RenderView = {
   /** How long the change of page takes, from `motion.page-transition`. */
   pageTransitionMs: number;
   effects: Effects;
+  /** The square keys of the page area at the panel's size: `cols` × `rows` keys of `keySize` px, the user's key size or the theme's `size.button.min`, whichever is larger. */
+  grid: KeyGrid;
 };
+
+/** As many square keys as fit the page area, and their side in pixels. */
+export type KeyGrid = { cols: number; rows: number; keySize: number };
 
 export type NavDirection = "next" | "prev";
 

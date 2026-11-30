@@ -5,6 +5,7 @@ import type {
   Display,
   DisplaySettings,
   Effects,
+  KeyGrid,
   PageDto,
   TemplateError,
   TemplateImages,
@@ -72,7 +73,12 @@ export type FakeOptions = {
   effects?: Partial<Effects>;
   /** What `list_displays` answers; DISPLAY1, the primary, and DISPLAY2 when absent. */
   displays?: Display[];
+  /** The square keys of the page area; `Medium` keys in the 900×300 window, 8×3 of 80px, when absent. */
+  grid?: KeyGrid;
 };
+
+/** What Rust sends for `Medium` keys, 80px, in the 900×300 window. */
+const DEFAULT_GRID: KeyGrid = { cols: 8, rows: 3, keySize: 80 };
 
 /** Two displays, as `list_displays` names them on Windows. */
 const DEFAULT_DISPLAYS: Display[] = [
@@ -118,7 +124,7 @@ export type FakeCall = { cmd: string; args: unknown };
  * tray does.
  */
 export async function installFakeBackend(page: Page, options: FakeOptions = {}): Promise<void> {
-  type Injected = Pick<FakeOptions, "sidebarSide" | "failPress"> & { data: TemplateData; displays: Display[] };
+  type Injected = Pick<FakeOptions, "sidebarSide" | "failPress"> & { data: TemplateData; displays: Display[]; grid: KeyGrid };
   await page.addInitScript((opts: Injected) => {
     let data = opts.data;
     const state = { currentPage: 0, locked: false, sidebarSide: opts.sidebarSide ?? "right" };
@@ -135,6 +141,7 @@ export async function installFakeBackend(page: Page, options: FakeOptions = {}):
       // `motion.page-transition` of the default theme.
       pageTransitionMs: 200,
       effects: data.effects,
+      grid: opts.grid,
     });
 
     const callbacks = new Map<number, (payload: unknown) => void>();
@@ -228,6 +235,7 @@ export async function installFakeBackend(page: Page, options: FakeOptions = {}):
     failPress: options.failPress,
     data: templateData(options),
     displays: options.displays ?? DEFAULT_DISPLAYS,
+    grid: options.grid ?? DEFAULT_GRID,
   } satisfies Injected);
 }
 

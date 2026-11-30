@@ -5,7 +5,7 @@
 
 use std::collections::BTreeMap;
 
-use plinth_application::ports::DisplayPrefs;
+use plinth_application::ports::{DisplayPrefs, KeySize};
 use plinth_application::usecases::image_id;
 use plinth_application::{
     execute_action, navigate, query_render_state, ActionKind, ActionOutcome, AppError, Clock,
@@ -85,6 +85,20 @@ pub struct RenderView {
     pub page_transition_ms: u16,
     /// The template's change of page and press feedback.
     pub effects: EffectsDto,
+    /// The square keys the page area holds at the panel's size.
+    pub grid: GridDto,
+}
+
+/// The keys of a page: as many square keys of side `key_size` as fit the
+/// page area, in `cols` columns and `rows` rows.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GridDto {
+    pub cols: u32,
+    pub rows: u32,
+    /// The side of a key, in logical pixels: the user's key size or the
+    /// theme's `size.button.min`, whichever is larger.
+    pub key_size: u16,
 }
 
 /// The template's effects, by their name in the catalogue.
@@ -178,6 +192,9 @@ where
     last_template: Option<String>,
     /// Where the panel goes, as the user chose it in the settings.
     display: DisplayPrefs,
+    /// The side of a page key the user chose. The template on screen always
+    /// fits it.
+    key_size: KeySize,
     /// The size the panel has, in logical pixels. The template on screen
     /// always fits it.
     size: PanelSize,
@@ -214,11 +231,15 @@ where
         let template = source
             .load_package(package)
             .map_err(|e| PanelError::Template(e.to_string()))?;
-        template
-            .check_fit(size)
-            .map_err(|e| PanelError::Template(e.to_string()))?;
         // Saved preferences win over the template; none yet means first launch.
         let saved = config.load().ok();
+        let key_size = saved
+            .as_ref()
+            .map(|prefs| prefs.key_size)
+            .unwrap_or_default();
+        template
+            .check_fit_keys(size, key_size.px())
+            .map_err(|e| PanelError::Template(e.to_string()))?;
         let side = saved
             .as_ref()
             .map(|prefs| prefs.sidebar_side)
@@ -236,6 +257,7 @@ where
             template_name: None,
             last_template,
             display,
+            key_size,
             size,
             state,
             generation,
@@ -274,7 +296,7 @@ where
             .load_package(package)
             .map_err(|e| PanelError::Template(format!("`{name}`: {e}")))?;
         template
-            .check_fit(self.size)
+            .check_fit_keys(self.size, self.key_size.px())
             .map_err(|e| PanelError::Template(format!("`{name}`: {e}")))?;
         self.generation += 1;
         self.images = encode_images(&template, self.generation);
@@ -296,12 +318,18 @@ where
         self.size
     }
 
-    /// Takes `size` as the panel's size if the template on screen fits it.
-    /// If it does not, it gives `check_fit`'s reason and the size stays as
-    /// it was.
+    /// The side of a page key, as last chosen, which every template is
+    /// checked against too.
+    pub fn key_size(&self) -> KeySize {
+        self.key_size
+    }
+
+    /// Takes `size` as the panel's size if the template on screen fits it
+    /// with the panel's key size. If it does not, it gives `check_fit_keys`'s
+    /// reason and the size stays as it was.
     pub fn set_size(&mut self, size: PanelSize) -> Result<(), PanelError> {
         self.template
-            .check_fit(size)
+            .check_fit_keys(size, self.key_size.px())
             .map_err(|e| PanelError::Template(e.to_string()))?;
         self.size = size;
         Ok(())
@@ -331,7 +359,8 @@ where
         Ok(outcome)
     }
 
-    /// Saves the sidebar side, the template and the display the user chose.
+    /// Saves the sidebar side, the template, the display and the key size the
+    /// user chose.
     /// A failure only means they are not remembered on the next launch, so it
     /// is logged and the panel keeps working.
     fn save_prefs(&self) {
@@ -339,6 +368,7 @@ where
             sidebar_side: self.state.sidebar_side(),
             last_template: self.last_template.clone(),
             display: self.display.clone(),
+            key_size: self.key_size,
         };
         if let Err(e) = self.config.save(&prefs) {
             eprintln!("plinth: could not save the preferences: {e}");
@@ -387,6 +417,18 @@ where
                 .collect(),
             page_transition_ms: state.page_transition_ms,
             effects: state.effects.into(),
+            grid: self.grid(),
+        }
+    }
+
+    /// The square keys the page area holds at the panel's size and key size.
+    fn grid(&self) -> GridDto {
+        let key = self.key_size.px();
+        let capacity = self.template.key_capacity(self.size, key);
+        GridDto {
+            cols: capacity.cols,
+            rows: capacity.rows,
+            key_size: u16::try_from(self.template.key_px(key)).unwrap_or(u16::MAX),
         }
     }
 
@@ -464,7 +506,7 @@ fn app_action_name(action: &AppAction) -> &'static str {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::templates::ten_columns_template;
+    use crate::templates::{columns_template, ten_columns_template};
     use plinth_application::testing::{FakeClock, FakeInputSender, InMemoryConfigStore};
     use plinth_application::{ConfigError, KeyEvent};
     use plinth_domain::ScanCode;
@@ -472,12 +514,18 @@ mod tests {
 
     type TestPanel<S> = Panel<FakeInputSender, StaticKeybindProvider, FakeClock, S>;
 
+    /// A first launch with `Small` keys, 64px, the size `size.button.min`
+    /// gives every key by default: the sizes the tests here were written for.
+    fn small_keys() -> InMemoryConfigStore {
+        InMemoryConfigStore::new(prefs(SidebarSide::Right, None))
+    }
+
     fn panel() -> TestPanel<InMemoryConfigStore> {
         panel_with(WOW_PHASE1_TEMPLATE)
     }
 
     fn panel_with(template: &str) -> TestPanel<InMemoryConfigStore> {
-        panel_with_config(template, InMemoryConfigStore::default())
+        panel_with_config(template, small_keys())
     }
 
     fn panel_with_config<S: ConfigStore>(template: &str, config: S) -> TestPanel<S> {
@@ -611,6 +659,7 @@ mod tests {
             sidebar_side: SidebarSide::Left,
             last_template: None,
             display: DisplayPrefs::default(),
+            key_size: KeySize::Small,
         });
         let panel = panel_with_config(WOW_DEMO_TEMPLATE, config);
         assert_eq!(panel.render().sidebar_side, "left");
@@ -765,6 +814,7 @@ mod tests {
             sidebar_side: side,
             last_template: last.map(str::to_string),
             display: DisplayPrefs::default(),
+            key_size: KeySize::Small,
         }
     }
 
@@ -846,6 +896,7 @@ mod tests {
                 sidebar_side: SidebarSide::Left,
                 last_template: Some("mine.yaml".into()),
                 display: display2_full_screen(),
+                key_size: KeySize::Small,
             }
         );
     }
@@ -1004,7 +1055,7 @@ mod tests {
             StaticKeybindProvider::wow_defaults(),
             FakeInputSender::new(),
             FakeClock::new(),
-            InMemoryConfigStore::default(),
+            small_keys(),
             PANEL_SIZE,
         );
         match result {
@@ -1062,7 +1113,7 @@ mod tests {
             StaticKeybindProvider::wow_defaults(),
             FakeInputSender::new(),
             FakeClock::new(),
-            InMemoryConfigStore::default(),
+            small_keys(),
             SMALL_DISPLAY,
         );
         let message = template_error(result.map(|_| ()));
@@ -1093,6 +1144,86 @@ mod tests {
         assert_eq!(panel.size(), PANEL_SIZE);
         assert!(panel.set_size(LARGE_DISPLAY).is_ok());
         assert_eq!(panel.size(), LARGE_DISPLAY);
+    }
+
+    /// A first launch with the key size the user has not changed: `Medium`.
+    fn medium_keys() -> InMemoryConfigStore {
+        InMemoryConfigStore::new(Prefs {
+            key_size: KeySize::Medium,
+            ..prefs(SidebarSide::Right, None)
+        })
+    }
+
+    #[test]
+    fn render_view_carries_the_key_grid() {
+        let panel = panel_with_config(WOW_DEFAULT_KEYS_TEMPLATE, medium_keys());
+        assert_eq!(panel.key_size(), KeySize::Medium);
+        let json = serde_json::to_value(panel.render()).unwrap();
+        assert_eq!(
+            json["grid"],
+            serde_json::json!({ "cols": 8, "rows": 3, "keySize": 80 })
+        );
+        // `Small` keys hold more of them.
+        let small = serde_json::to_value(panel_with(WOW_DEFAULT_KEYS_TEMPLATE).render()).unwrap();
+        assert_eq!(
+            small["grid"],
+            serde_json::json!({ "cols": 10, "rows": 3, "keySize": 64 })
+        );
+        // A theme whose `size.button.min`, 96px, is larger than the key size
+        // keeps its keys, with its own gap, padding and sidebar:
+        // (900 − 240 − 48 + 16) / 112 columns and (300 − 48 + 16) / 112 rows.
+        let themed = format!("{WOW_DEFAULT_KEYS_TEMPLATE}{MAX_THEME_BLOCK}");
+        let big = serde_json::to_value(panel_with_config(&themed, medium_keys()).render()).unwrap();
+        assert_eq!(
+            big["grid"],
+            serde_json::json!({ "cols": 5, "rows": 2, "keySize": 96 })
+        );
+    }
+
+    #[test]
+    fn switching_checks_against_the_key_size() {
+        // 9·80 + 8·8 + 2·12 = 808px, wider than the 772px next to the sidebar.
+        let nine = columns_template(9);
+        let mut panel = panel_with_config(WOW_DEFAULT_KEYS_TEMPLATE, medium_keys())
+            .named(Some("wow-default-keys.yaml".into()));
+
+        let message = template_error(panel.switch_template("nine.yaml", &single(&nine)));
+
+        assert!(message.contains("page grid width"), "{message}");
+        assert!(message.contains("808px"), "{message}");
+        assert_eq!(panel.template_name(), Some("wow-default-keys.yaml"));
+        // With `Small` keys, 664px, it fits.
+        let mut small = panel_with(WOW_DEFAULT_KEYS_TEMPLATE);
+        assert!(small.switch_template("nine.yaml", &single(&nine)).is_ok());
+    }
+
+    #[test]
+    fn the_saved_key_size_is_checked_at_start_and_on_resize() {
+        let nine = columns_template(9);
+        let opened = Panel::new(
+            &single(&nine),
+            StaticKeybindProvider::wow_defaults(),
+            FakeInputSender::new(),
+            FakeClock::new(),
+            medium_keys(),
+            PANEL_SIZE,
+        );
+        let message = template_error(opened.map(|_| ()));
+        assert!(message.contains("page grid width"), "{message}");
+
+        // Eight columns of 80px need 720px: the window has 772px next to the
+        // sidebar, a panel 800px wide only 672px.
+        let narrow = PanelSize {
+            width: 800,
+            height: 300,
+        };
+        let mut panel = panel_with_config(&columns_template(8), medium_keys());
+        let message = template_error(panel.set_size(narrow));
+        assert!(message.contains("page grid width"), "{message}");
+        assert_eq!(panel.size(), PANEL_SIZE);
+        // The key size the panel opened with is saved with the rest.
+        panel.set_display(DisplayPrefs::default());
+        assert_eq!(panel.config().load().unwrap().key_size, KeySize::Medium);
     }
 
     #[test]
@@ -1198,10 +1329,7 @@ mod tests {
     fn the_same_file_twice_is_one_image() {
         let folder = image_folder("same-file", &[("img/a.png", png_header(2, 2, 1))]);
         let yaml = image_template(&[("one", "img/a.png"), ("two", "img/a.png")]);
-        let panel = panel_of(
-            &folder_package(&folder, yaml),
-            InMemoryConfigStore::default(),
-        );
+        let panel = panel_of(&folder_package(&folder, yaml), small_keys());
 
         assert_eq!(
             image_ids(&panel.render()),
@@ -1216,10 +1344,7 @@ mod tests {
     fn render_view_carries_ids_not_data() {
         let folder = image_folder("ids-not-data", &[("a.png", png_header(2, 2, 1))]);
         let yaml = image_template(&[("one", "a.png")]);
-        let panel = panel_of(
-            &folder_package(&folder, yaml),
-            InMemoryConfigStore::default(),
-        );
+        let panel = panel_of(&folder_package(&folder, yaml), small_keys());
 
         let json = serde_json::to_value(panel.render()).unwrap();
         assert_eq!(json["pages"][0]["components"][0]["imageId"], "t1i0");
@@ -1240,7 +1365,7 @@ mod tests {
             &folder,
             image_template(&[("one", "a.png"), ("two", "img/b.png")]),
         );
-        let mut panel = panel_of(&package, InMemoryConfigStore::default());
+        let mut panel = panel_of(&package, small_keys());
 
         let uri = |bytes: &[u8]| format!("data:image/png;base64,{}", data_uri::base64(bytes));
         let expected: BTreeMap<String, String> =
@@ -1278,10 +1403,7 @@ mod tests {
             ],
         );
         let yaml = "schema_version: \"1\"\nmetadata: { game: WoW, version: \"1\", author: dev }\npages:\n  - components:\n      - { id: fire, position: { row: 0, col: 0 }, keys: \"m\", label: \"Fire\", icon: \"icon.png\", hide_label: true }\n      - { id: face, position: { row: 0, col: 1 }, keys: \"m\", image: \"face.png\" }\nsidebar:\n  default_side: right\n  components:\n    - { id: lock, position: { row: 0, col: 0 }, action: \"app.toggle_lock\", icon: \"icon.png\" }\n";
-        let panel = panel_of(
-            &folder_package(&folder, yaml.to_string()),
-            InMemoryConfigStore::default(),
-        );
+        let panel = panel_of(&folder_package(&folder, yaml.to_string()), small_keys());
 
         let json = serde_json::to_value(panel.render()).unwrap();
         let fire = &json["pages"][0]["components"][0];
@@ -1315,10 +1437,7 @@ mod tests {
             ],
         );
         let yaml = "schema_version: \"1\"\nmetadata: { game: WoW, version: \"1\", author: dev }\nbackground: { image: \"root.png\" }\npages:\n  - components:\n      - { id: a, position: { row: 0, col: 0 }, keys: \"m\", image: \"own.png\" }\n  - background: { image: \"own.png\" }\n    components:\n      - { id: b, position: { row: 0, col: 0 }, keys: \"m\" }\nsidebar: { default_side: right, components: [] }\n";
-        let panel = panel_of(
-            &folder_package(&folder, yaml.to_string()),
-            InMemoryConfigStore::default(),
-        );
+        let panel = panel_of(&folder_package(&folder, yaml.to_string()), small_keys());
 
         let json = serde_json::to_value(panel.render()).unwrap();
         // The first page takes the default; the second, its own, by the

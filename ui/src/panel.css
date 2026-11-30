@@ -19,8 +19,11 @@ body {
 }
 
 /* The panel above any error message: the panel takes the height the message
-   leaves, so the message is never pushed out of the window. */
-#root > main {
+   leaves, so the message is never pushed out of the window. The keys have a
+   fixed size, so without this the page would be as tall as its grid. The
+   second selector is the same <main> inside the panel frame of a story. */
+#root > main,
+main:has(> .panel) {
   display: flex;
   flex-direction: column;
 }
@@ -90,15 +93,28 @@ body {
   background-repeat: no-repeat;
 }
 
-/* The buttons in a grid of `row`/`col` cells (the tracks are set by PageView
-   from the page's size), with the page's gap and padding from the design
-   tokens. `border-box` keeps the padding inside the surface, so its box is
-   still the page's box; no `transform` here, Motion's drag owns it. */
+/* The buttons in a grid of square keys (the tracks are set by PageView: as
+   many keys of the key size as fit the page, centred in it), with the page's
+   gap and padding from the design tokens. `border-box` keeps the padding
+   inside the surface, so its box is still the page's box; no `transform`
+   here, Motion's drag owns it. */
 .page-surface {
   display: grid;
   box-sizing: border-box;
   padding: var(--plinth-space-page-padding);
   gap: var(--plinth-space-page-gap);
+}
+
+/* A key of the page with no button: an empty place, seen but quiet, a dashed
+   outline of `color.button.border` at 40 % with the buttons' radius. It is
+   not a button and takes no touch: a press there is on the page, so a swipe
+   can start from it. */
+.plinth-slot {
+  box-sizing: border-box;
+  border: max(1px, var(--plinth-size-button-border-width)) dashed
+    color-mix(in srgb, var(--plinth-color-button-border) 40%, transparent);
+  border-radius: var(--plinth-radius-button);
+  pointer-events: none;
 }
 
 /* Every panel button, on a page or in the sidebar, styled from the design
@@ -208,6 +224,29 @@ body {
 /* Next to an icon the label may shrink, so its ellipsis still cuts it. */
 .plinth-button--icon > .plinth-button__label {
   min-width: 0;
+}
+
+/* On a page key the icon goes above the label, as on a hardware key deck: the
+   icon at 45 % of the key's side (`--plinth-key-size`, set by PageView), the
+   label under it on one line, cut with an ellipsis. Alone, the icon is
+   larger. The sidebar keeps the icon next to its label. */
+.page-slide .plinth-button--icon {
+  flex-direction: column;
+  gap: 0.25em;
+}
+
+.page-slide .plinth-button__icon {
+  width: calc(var(--plinth-key-size) * 0.45);
+  height: calc(var(--plinth-key-size) * 0.45);
+}
+
+.page-slide .plinth-button__icon:has(+ .plinth-visually-hidden) {
+  width: calc(var(--plinth-key-size) * 0.6);
+  height: calc(var(--plinth-key-size) * 0.6);
+}
+
+.page-slide .plinth-button--icon > .plinth-button__label {
+  max-width: 100%;
 }
 
 /* Text kept for the button's name but not seen: `hide_label`. It is still

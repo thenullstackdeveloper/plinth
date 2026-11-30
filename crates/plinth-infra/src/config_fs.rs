@@ -4,7 +4,7 @@
 
 use std::path::PathBuf;
 
-use plinth_application::ports::DisplayPrefs;
+use plinth_application::ports::{DisplayPrefs, KeySize};
 use plinth_application::{ConfigError, ConfigStore, Prefs};
 use plinth_domain::SidebarSide;
 use serde::{Deserialize, Serialize};
@@ -21,6 +21,10 @@ struct PrefsDto {
     monitor: Option<String>,
     #[serde(default)]
     full_screen: bool,
+    /// `"small"`, `"medium"` or `"large"`. Missing in a `prefs.json` from
+    /// before the key size, or unknown: `"medium"`, the default.
+    #[serde(default)]
+    key_size: String,
 }
 
 pub struct FsConfigStore {
@@ -47,6 +51,24 @@ fn side_to_str(side: SidebarSide) -> &'static str {
     }
 }
 
+fn key_size_to_str(key: KeySize) -> &'static str {
+    match key {
+        KeySize::Small => "small",
+        KeySize::Medium => "medium",
+        KeySize::Large => "large",
+    }
+}
+
+/// An unknown name is the default, so a newer or edited `prefs.json` still
+/// opens the panel.
+fn key_size_from_str(s: &str) -> KeySize {
+    match s {
+        "small" => KeySize::Small,
+        "large" => KeySize::Large,
+        _ => KeySize::Medium,
+    }
+}
+
 fn side_from_str(s: &str) -> Result<SidebarSide, ConfigError> {
     match s {
         "left" => Ok(SidebarSide::Left),
@@ -66,6 +88,7 @@ impl ConfigStore for FsConfigStore {
                 monitor: dto.monitor,
                 full_screen: dto.full_screen,
             },
+            key_size: key_size_from_str(&dto.key_size),
         })
     }
 
@@ -78,6 +101,7 @@ impl ConfigStore for FsConfigStore {
             last_template: prefs.last_template.clone(),
             monitor: prefs.display.monitor.clone(),
             full_screen: prefs.display.full_screen,
+            key_size: key_size_to_str(prefs.key_size).to_string(),
         };
         let data = serde_json::to_string_pretty(&dto).map_err(|e| ConfigError(e.to_string()))?;
         std::fs::write(&self.path, data).map_err(|e| ConfigError(e.to_string()))?;
@@ -100,6 +124,7 @@ mod tests {
             sidebar_side: SidebarSide::Left,
             last_template: Some("sc_combat.yaml".into()),
             display: DisplayPrefs::default(),
+            key_size: KeySize::default(),
         };
         store.save(&prefs).unwrap();
         let loaded = store.load().unwrap();
@@ -126,6 +151,7 @@ mod tests {
                 monitor: Some(r"\\.\DISPLAY2".into()),
                 full_screen: true,
             },
+            key_size: KeySize::default(),
         };
 
         store.save(&prefs).unwrap();
@@ -150,8 +176,59 @@ mod tests {
                 sidebar_side: SidebarSide::Left,
                 last_template: Some("mine.yaml".into()),
                 display: DisplayPrefs::default(),
+                key_size: KeySize::default(),
             })
         );
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn key_size_roundtrip() {
+        let (dir, store) = store_for("key-size-roundtrip");
+        let prefs = Prefs {
+            sidebar_side: SidebarSide::Right,
+            last_template: None,
+            display: DisplayPrefs::default(),
+            key_size: KeySize::Large,
+        };
+
+        store.save(&prefs).unwrap();
+
+        assert_eq!(store.load().ok(), Some(prefs));
+        let saved = std::fs::read_to_string(dir.join("prefs.json")).unwrap();
+        assert!(saved.contains(r#""key_size": "large""#), "{saved}");
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn old_prefs_without_key_size_load_as_medium() {
+        let (dir, store) = store_for("old-key-size");
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("prefs.json");
+        std::fs::write(
+            &path,
+            r#"{ "sidebar_side": "left", "last_template": null }"#,
+        )
+        .unwrap();
+        assert_eq!(store.load().unwrap().key_size, KeySize::Medium);
+        // One this version does not know is the default too.
+        std::fs::write(
+            &path,
+            r#"{ "sidebar_side": "left", "last_template": null, "key_size": "huge" }"#,
+        )
+        .unwrap();
+        assert_eq!(store.load().unwrap().key_size, KeySize::Medium);
+        // The ones it knows.
+        for (name, key) in [("small", KeySize::Small), ("medium", KeySize::Medium)] {
+            std::fs::write(
+                &path,
+                format!(
+                    r#"{{ "sidebar_side": "left", "last_template": null, "key_size": "{name}" }}"#
+                ),
+            )
+            .unwrap();
+            assert_eq!(store.load().unwrap().key_size, key, "{name}");
+        }
         let _ = std::fs::remove_dir_all(dir);
     }
 }

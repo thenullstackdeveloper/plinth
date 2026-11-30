@@ -62,18 +62,27 @@ No template can change these; a theme that mentions one is rejected:
 ### The template has to fit the panel
 
 The panel window is 900×300 px. With the theme applied, every page grid and the sidebar must fit
-it; a template that does not fit is **rejected, not clipped**:
+it; a template that does not fit is **rejected, not clipped**.
 
-- page grid height: `rows·size.button.min + (rows−1)·space.page.gap + 2·space.page.padding ≤ 300`;
-- page grid width: `cols·size.button.min + (cols−1)·space.page.gap + 2·space.page.padding ≤ 900 − size.sidebar.width`;
+The page is a grid of **square keys**, all of one size: `key`, the larger of the key size chosen
+in **Plinth settings** (`Key size`: `Small` 64px, `Medium` 80px by default, `Large` 96px) and
+the theme's `size.button.min`. So `size.button.min` is a floor: a theme that asks for bigger
+buttons keeps them at any key size. The sums are:
+
+- page grid height: `rows·key + (rows−1)·space.page.gap + 2·space.page.padding ≤ 300`;
+- page grid width: `cols·key + (cols−1)·space.page.gap + 2·space.page.padding ≤ 900 − size.sidebar.width`;
 - sidebar height, with `n` buttons: `n·size.touch.min + (n−1)·space.sidebar.gap + 2·space.sidebar.padding ≤ 300`;
 - sidebar width: `size.sidebar.width − 2·space.sidebar.padding ≥ size.touch.min`.
 
 `rows` and `cols` are the largest `row + row_span` and `col + col_span` of the page, where its
-farthest button ends. With the defaults, a page
-holds up to 3 rows (`3·64 + 2·8 + 24 = 232`) and 10 columns (`10·64 + 9·8 + 24 = 736 ≤ 772`), and
-the sidebar up to 5 buttons (`5·44 + 4·8 + 16 = 268`; six need 320). This applies even without a
-`theme`.
+farthest button ends. Solved for the count, the page holds
+`⌊(900 − size.sidebar.width − 2·space.page.padding + space.page.gap) / (key + space.page.gap)⌋`
+columns and `⌊(300 − 2·space.page.padding + space.page.gap) / (key + space.page.gap)⌋` rows of
+keys; the panel shows all of them, the ones without a button as empty slots. With the default
+tokens that is 10×3 `Small` keys (`10·64 + 9·8 + 24 = 736 ≤ 772`), 8×3 `Medium` keys
+(`8·80 + 7·8 + 24 = 720`) and 7×2 `Large` keys (`7·96 + 6·8 + 24 = 744`; three rows need 328).
+The sidebar holds up to 5 buttons (`5·44 + 4·8 + 16 = 268`; six need 320). This applies even
+without a `theme`.
 
 A template that does not fit shows as `(invalid)` in the tray's `Templates` menu and is not
 picked at startup. Picking it in the tray shows the reason on the panel: the error the template
