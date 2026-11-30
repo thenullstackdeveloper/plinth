@@ -26,6 +26,10 @@ pub struct PanelWindowSpec {
     pub focusable: bool,
     pub focused: bool,
     pub skip_taskbar: bool,
+    /// Tauri's window shadow. On Windows an undecorated window with a
+    /// shadow keeps an invisible resize frame around the page.
+    pub shadow: bool,
+    pub resizable: bool,
 }
 
 pub fn panel_window_spec() -> PanelWindowSpec {
@@ -43,6 +47,10 @@ pub fn panel_window_spec() -> PanelWindowSpec {
         focusable: false,
         focused: false,
         skip_taskbar: true,
+        // Without a shadow the page fills the whole window: full screen
+        // covers the display exactly, with no border or rounded corners.
+        shadow: false,
+        resizable: false,
     }
 }
 
@@ -60,6 +68,8 @@ pub fn build_panel_window<R: Runtime, M: Manager<R>>(
         .focusable(spec.focusable)
         .focused(spec.focused)
         .skip_taskbar(spec.skip_taskbar)
+        .shadow(spec.shadow)
+        .resizable(spec.resizable)
         .build()
 }
 
@@ -212,9 +222,33 @@ pub fn apply_placement<R: Runtime>(window: &WebviewWindow<R>, p: &Placement) -> 
 /// Label of the settings window.
 pub const SETTINGS_WINDOW_LABEL: &str = "settings";
 
-/// Opens the settings window: a normal window, with a title bar, that takes
-/// the focus and is not always on top. The UI shows the settings on
-/// `#settings`. If it is already open, it is shown and focused.
+/// How the settings window is built: a normal window, with a title bar,
+/// that takes the focus.
+pub struct SettingsWindowSpec {
+    pub title: &'static str,
+    pub width: f64,
+    pub height: f64,
+    pub decorations: bool,
+    pub always_on_top: bool,
+    pub centered: bool,
+}
+
+pub fn settings_window_spec() -> SettingsWindowSpec {
+    SettingsWindowSpec {
+        title: "Plinth settings",
+        width: 480.0,
+        height: 360.0,
+        decorations: true,
+        // The panel is always on top; this window opens after it and takes
+        // the focus, so it stays above it.
+        always_on_top: true,
+        centered: true,
+    }
+}
+
+/// Opens the settings window as [`settings_window_spec`] says: centred and
+/// above the panel. The UI shows the settings on `#settings`. If it is
+/// already open, it is shown and focused.
 pub fn build_settings_window<R: Runtime, M: Manager<R>>(
     manager: &M,
 ) -> tauri::Result<WebviewWindow<R>> {
@@ -223,16 +257,20 @@ pub fn build_settings_window<R: Runtime, M: Manager<R>>(
         window.set_focus()?;
         return Ok(window);
     }
-    WebviewWindowBuilder::new(
+    let spec = settings_window_spec();
+    let mut builder = WebviewWindowBuilder::new(
         manager,
         SETTINGS_WINDOW_LABEL,
         WebviewUrl::App("index.html#settings".into()),
     )
-    .title("Plinth settings")
-    .inner_size(480.0, 360.0)
-    .decorations(true)
-    .always_on_top(false)
-    .build()
+    .title(spec.title)
+    .inner_size(spec.width, spec.height)
+    .decorations(spec.decorations)
+    .always_on_top(spec.always_on_top);
+    if spec.centered {
+        builder = builder.center();
+    }
+    builder.build()
 }
 
 #[cfg(test)]
@@ -249,6 +287,27 @@ mod tests {
         assert!(spec.skip_taskbar);
         assert_eq!(spec.label, "main");
         assert_eq!(spec.title, "Plinth");
+    }
+
+    #[test]
+    fn panel_window_has_no_invisible_frame() {
+        // On Windows an undecorated window with a shadow keeps an invisible
+        // resize frame that insets the page, so full screen came 8px off.
+        let spec = panel_window_spec();
+        assert!(!spec.shadow);
+        assert!(!spec.resizable);
+    }
+
+    #[test]
+    fn settings_window_stays_above_the_panel() {
+        // The panel is always on top: the settings window has to be too, and
+        // centred, or it opens under the panel where it cannot be reached.
+        let spec = settings_window_spec();
+        assert!(spec.always_on_top);
+        assert!(spec.centered);
+        assert!(spec.decorations);
+        assert_eq!(spec.title, "Plinth settings");
+        assert_eq!((spec.width, spec.height), (480.0, 360.0));
     }
 
     #[test]

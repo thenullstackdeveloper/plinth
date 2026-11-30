@@ -96,3 +96,18 @@ export const ShowsTheError: Story = {
     await expect(canvas.getByRole("radio", { name: "Window on the primary display" })).toBeChecked();
   },
 };
+
+export const ASavedDisplayThatIsNotConnected: Story = {
+  beforeEach: () => {
+    backend(twoDisplays, { monitor: "\\\\.\\DISPLAY6", fullScreen: true });
+  },
+  play: async ({ canvas }) => {
+    // The saved display is kept, shown as such, and cannot be chosen again.
+    const saved = await canvas.findByRole("radio", { name: "DISPLAY6 · not connected" });
+    await expect(saved).toBeChecked();
+    await expect(saved).toBeDisabled();
+    await expect(canvas.getByRole("radio", { name: "Window on the primary display" })).not.toBeChecked();
+    // Full screen does not apply while that display is missing.
+    await expect(canvas.getByRole("checkbox", { name: "Full screen" })).toBeDisabled();
+  },
+};
