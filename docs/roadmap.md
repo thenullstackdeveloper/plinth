@@ -263,6 +263,15 @@ What each phase proves:
       keeps reading the previous one.
   - **Still to settle:** where the freeze goes among the phases. It comes after phase 4 and
     before the store opens; it is settled when it is planned.
+- **Pick the template when an application starts → OPEN (raised 2026-11-29).**
+  - **The idea.** When a known application or game starts, the panel switches to the template
+    meant for it on its own, the way a Stream Deck profile follows the active application.
+  - **To settle before planning it:**
+    - how a template says which application it belongs to;
+    - what Plinth watches: processes starting, or the window in the foreground;
+    - what happens when that application closes, and when two matching ones run at once;
+    - that the watching stays inside the non-negotiable rules: reading which program runs is
+      allowed, reading its memory never is.
 - **Domain and trademark.** Verify availability of `plinth` (`.gg` / `.app` / `.io`) and
   trademark registration (USPTO / EUIPO) for software. No apparent conflict with control
   software, but the check is pending.
