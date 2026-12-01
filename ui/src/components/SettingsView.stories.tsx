@@ -227,3 +227,23 @@ export const ALongRefusalIsReadWithoutScrolling: Story = {
     await expect(canvas.getByRole("radio", { name: "Small" })).toBeChecked();
   },
 };
+
+export const PickingTheCheckedChoiceDismissesTheRefusal: Story = {
+  beforeEach: () => {
+    backend(
+      twoDisplays,
+      { monitor: null, fullScreen: false, keySize: "small", layout: "fill" },
+      "`full/` does not fit this key size: page grid height needs 328px",
+    );
+  },
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(await canvas.findByRole("radio", { name: "Large" }));
+    await expect(await canvas.findByRole("alert")).toBeVisible();
+    // Keeping the saved size is an answer to the refusal: the message goes,
+    // and nothing is sent, since nothing changes.
+    await userEvent.click(canvas.getByRole("radio", { name: "Small" }));
+    await waitFor(() => expect(canvas.queryByRole("alert")).toBeNull());
+    await expect(invoke).not.toHaveBeenCalledWith("set_key_size", { keySize: "small" });
+    await expect(canvas.getByRole("radio", { name: "Small" })).toBeChecked();
+  },
+};

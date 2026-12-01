@@ -39,8 +39,9 @@ function displayName(id: string): string {
  * The display settings: the window on the primary display or one display of
  * the list, and `Full screen` on a chosen one. Every change is sent at once,
  * and what Rust answers is what is shown; a change it refuses shows why, and
- * the saved choice stays. A display without a name cannot be saved, so it is
- * disabled. A saved display that is not connected is kept and shown checked
+ * the saved choice stays. The reason goes when any choice is picked, the
+ * checked one included, which sends nothing. A display without a name cannot
+ * be saved, so it is disabled. A saved display that is not connected is kept and shown checked
  * but disabled, and `Full screen` does not apply while it is missing.
  * `Layout` chooses how the page lays out its keys, `Fill screen` or `Fixed
  * keys`; it is never refused. `Key size` sets the side of the panel's keys,
@@ -75,6 +76,11 @@ export function SettingsView() {
   const send = (next: DisplaySettings) => answer(setDisplaySettings(next));
   const sendKeySize = (size: KeySize) => answer(setKeySize(size));
   const sendLayout = (layout: LayoutMode) => answer(setLayout(layout));
+  /**
+   * Any choice picked answers a refusal, the checked one too, which sends
+   * nothing; a new change that is refused shows its own reason.
+   */
+  const dismiss = () => setError(null);
 
   const missing =
     settings !== null &&
@@ -91,6 +97,7 @@ export function SettingsView() {
             <label className="settings-view__option">
               <input
                 type="radio"
+                onClick={dismiss}
                 name="display"
                 checked={settings.monitor === null}
                 onChange={() => send(primaryWindow(settings))}
@@ -101,6 +108,7 @@ export function SettingsView() {
               <label className="settings-view__option" key={display.id ?? `unnamed-${index}`}>
                 <input
                   type="radio"
+                  onClick={dismiss}
                   name="display"
                   disabled={display.id === null}
                   checked={display.id !== null && settings.monitor === display.id}
@@ -135,6 +143,7 @@ export function SettingsView() {
               <label className="settings-view__option" key={layout}>
                 <input
                   type="radio"
+                  onClick={dismiss}
                   name="layout"
                   checked={settings.layout === layout}
                   onChange={() => sendLayout(layout)}
@@ -149,6 +158,7 @@ export function SettingsView() {
               <label className="settings-view__option" key={size}>
                 <input
                   type="radio"
+                  onClick={dismiss}
                   name="key-size"
                   checked={settings.keySize === size}
                   onChange={() => sendKeySize(size)}
