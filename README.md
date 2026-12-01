@@ -193,10 +193,11 @@ Plinth behaves like a hardware macro keypad, never like a bot:
 
 ## Status
 
-Version 0.7.0: the minimum viable product, World of Warcraft on Windows, with the template
-format frozen as version 1 ([`docs/templates.md`](docs/templates.md)), templates you can
-add, reload and debug from the tray, and the panel on the display of your choice, full
-screen or as a window. The panel,
+Version 0.8.0: the minimum viable product on Windows, with the Desktop template by default
+and the World of Warcraft ones built in, the template format frozen as version 1
+([`docs/templates.md`](docs/templates.md)), templates you can add, reload and debug from the
+tray, the panel on the display of your choice, full screen or as a window, and keys that fill
+the screen or keep a fixed size. The panel,
 its pages, the sidebar, the lock and the templates have been tested on Windows against World of
 Warcraft with the mouse; touch with a finger is still to be confirmed. Next come Star Citizen
 and then Linux.
