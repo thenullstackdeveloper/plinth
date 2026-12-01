@@ -115,7 +115,7 @@ The whole core is platform-agnostic and compiles and tests unchanged on macOS:
 | Port | Linux | Windows | macOS |
 |---|---|---|---|
 | `InputSender` | `input_uinput` (uinput/evdev) | **`input_windows` (`SendInput`)** | not implemented (`CGEventPost` would need Accessibility permission) |
-| `WindowPlacement` | no-op + Hyprland rules | not implemented yet | not implemented |
+| `WindowPlacement` | no-op + Hyprland rules | **`window_placement` (`ShowWindow(SW_SHOWNOACTIVATE)`: restores the panel without activating it)** | not implemented (no-op) |
 | `DisplayWatcher` | not implemented (no-op) | **`display_watch` (`WM_DISPLAYCHANGE` on a hidden top-level window)** | not implemented (no-op) |
 
 Adding Windows support meant **one new adapter file** and no change to domain or

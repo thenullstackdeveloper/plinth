@@ -161,11 +161,11 @@ pub trait ConfigStore {
     fn save(&self, prefs: &Prefs) -> Result<(), ConfigError>;
 }
 
-/// Placement of the panel window. *A designed seam, not built out*: on Linux it
-/// is a no-op (the window is managed by Hyprland rules); on Win/Mac it will be
-/// real code (future).
+/// Shows the panel window at its most recent position and size, restored
+/// if the system minimized it, without activating it: the panel never
+/// takes the focus.
 pub trait WindowPlacement {
-    fn place(&self) -> Result<(), PlacementError>;
+    fn show_without_focus(&self) -> Result<(), PlacementError>;
 }
 
 /// Tells when the system's displays change: one connected or removed, or

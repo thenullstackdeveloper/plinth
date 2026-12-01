@@ -58,9 +58,11 @@ core.
   - `TemplateSource` — loads an already-validated template.
   - `Clock` — waits between sequence steps (testable timing).
   - `ConfigStore` — preferences (sidebar side, last template).
-  - `WindowPlacement` — window placement; only a no-op (Linux) exists. The panel is placed on
-    the display the user chose by `plinth-tauri`'s `window` module, which needs Tauri's view of
-    the displays.
+  - `WindowPlacement` — shows the panel window without activating it, restored if the system
+    minimized it (as it does when the panel's display is removed): the panel never takes the
+    focus. On Windows, `window_placement` calls `ShowWindow(SW_SHOWNOACTIVATE)`; on Linux it is a
+    no-op (Hyprland rules). Moving and sizing the panel on the display the user chose stays with
+    `plinth-tauri`'s `window` module, which needs Tauri's view of the displays.
   - `DisplayWatcher` — tells when the system's displays change (one connected or removed, or a
     resolution changed), without saying what changed. On Windows, `display_watch` keeps a hidden
     top-level window that gets `WM_DISPLAYCHANGE`; elsewhere a no-op never calls. On each change

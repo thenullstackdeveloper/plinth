@@ -6,8 +6,8 @@
 
 use std::sync::Mutex;
 
-use plinth_application::DisplayWatcher;
-use tauri::{AppHandle, Emitter, Manager, Runtime};
+use plinth_application::{DisplayWatcher, WindowPlacement};
+use tauri::{AppHandle, Emitter, Manager, Runtime, WebviewWindow};
 
 use crate::commands::{system_monitors, AppPanel, PANEL_CHANGED_EVENT};
 use crate::templates::{follow_displays, TemplateFolders};
@@ -31,10 +31,45 @@ pub fn platform_display_watcher() -> DisplayWatcherImpl {
     plinth_infra::display_watch::NoopDisplayWatcher::new()
 }
 
+/// The window placement of the running platform, for the panel `window`.
+/// On Windows it restores the panel without activating it; if its `HWND`
+/// cannot be had, and on the other systems, it does nothing.
+#[cfg(target_os = "windows")]
+pub fn platform_window_placement<R: Runtime>(
+    window: &WebviewWindow<R>,
+) -> Box<dyn WindowPlacement> {
+    match panel_hwnd(window) {
+        Some(hwnd) => Box::new(plinth_infra::window_placement::WindowsWindowPlacement::new(
+            hwnd,
+        )),
+        None => Box::new(plinth_infra::window_placement::LinuxWindowPlacement::new()),
+    }
+}
+
+#[cfg(not(target_os = "windows"))]
+pub fn platform_window_placement<R: Runtime>(
+    _window: &WebviewWindow<R>,
+) -> Box<dyn WindowPlacement> {
+    Box::new(plinth_infra::window_placement::LinuxWindowPlacement::new())
+}
+
+/// The panel window's `HWND` as an integer, so that `plinth-infra` needs
+/// nothing from Tauri.
+#[cfg(target_os = "windows")]
+fn panel_hwnd<R: Runtime>(window: &WebviewWindow<R>) -> Option<isize> {
+    match window.hwnd() {
+        Ok(hwnd) => Some(hwnd.0 as isize),
+        Err(e) => {
+            eprintln!("plinth: could not get the panel window handle: {e}");
+            None
+        }
+    }
+}
+
 /// Makes the panel follow the displays connected now: its size, its
-/// template and its window, then the templates menu and the UI. If the
-/// template it gives does not fit, nothing moves: the template on screen
-/// always fits the panel's size.
+/// template and its window, shown again if the system minimized it, then
+/// the templates menu and the UI. If the template it gives does not fit,
+/// nothing moves: the template on screen always fits the panel's size.
 ///
 /// The displays are read and the window is moved without the panel's lock,
 /// as `commands::set_display_settings` does: both wait for the main thread,
@@ -78,6 +113,11 @@ pub(crate) fn on_displays_changed<R: Runtime>(app: &AppHandle<R>) {
         eprintln!("plinth: the panel window is gone");
         return;
     };
+    // The system minimizes the panel when its display is removed: show it
+    // again, without the focus, before moving it.
+    if let Err(e) = platform_window_placement(&window).show_without_focus() {
+        eprintln!("plinth: could not show the panel: {e}");
+    }
     if let Err(e) = apply_placement(&window, &target) {
         eprintln!("plinth: could not place the panel: {e}");
     }

@@ -168,7 +168,7 @@ impl ConfigStore for InMemoryConfigStore {
 pub struct NoopWindowPlacement;
 
 impl WindowPlacement for NoopWindowPlacement {
-    fn place(&self) -> Result<(), PlacementError> {
+    fn show_without_focus(&self) -> Result<(), PlacementError> {
         Ok(())
     }
 }
