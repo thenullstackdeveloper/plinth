@@ -61,6 +61,11 @@ core.
   - `WindowPlacement` — window placement; only a no-op (Linux) exists. The panel is placed on
     the display the user chose by `plinth-tauri`'s `window` module, which needs Tauri's view of
     the displays.
+  - `DisplayWatcher` — tells when the system's displays change (one connected or removed, or a
+    resolution changed), without saying what changed. On Windows, `display_watch` keeps a hidden
+    top-level window that gets `WM_DISPLAYCHANGE`; elsewhere a no-op never calls. On each change
+    `plinth-tauri`'s `displays` module makes the startup decision again with what is saved and
+    the displays connected now, and moves the panel; nothing is saved.
 - **DTOs** (`RenderState`) for the UI, and reusable **fakes** behind the `testing` feature.
 - **`theme_css`**: the one CSS spelling of each token value and its custom property name
   (`--plinth-<path with dashes>`), written from the parsed numbers.

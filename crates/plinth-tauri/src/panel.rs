@@ -319,14 +319,56 @@ where
         template
             .check_fit_keys(self.size, self.key_size.px())
             .map_err(|e| PanelError::Template(format!("`{name}`: {e}")))?;
+        self.put_template(template, Some(name));
+        self.last_template = Some(name.to_string());
+        self.save_prefs();
+        Ok(())
+    }
+
+    /// The template the user last chose, as saved in the prefs. It can
+    /// differ from the one on screen (see [`Panel::show_for_display`]).
+    pub fn last_template(&self) -> Option<&str> {
+        self.last_template.as_deref()
+    }
+
+    /// Takes `size` and the template `name` for the displays connected now,
+    /// without saving anything. With the template on screen, it only checks
+    /// that it fits `size` and keeps the page and the lock. With another
+    /// one, it loads `package` and puts it on screen as a switch would: page
+    /// 0, unlocked, new image ids; but the template the user chose stays the
+    /// saved one, so it comes back when its display does. A template that
+    /// does not load or does not fit `size` gives `Err` and changes nothing.
+    pub fn show_for_display(
+        &mut self,
+        size: PanelSize,
+        name: Option<&str>,
+        package: &TemplatePackage,
+    ) -> Result<(), PanelError> {
+        if name == self.template_name() {
+            return self.set_size(size);
+        }
+        let label = name.unwrap_or("the embedded template");
+        let source = FsTemplateSource::new(self.provider.catalog())
+            .map_err(|e| PanelError::Template(e.to_string()))?;
+        let template = source
+            .load_package(package)
+            .map_err(|e| PanelError::Template(format!("`{label}`: {e}")))?;
+        template
+            .check_fit_keys(size, self.key_size.px())
+            .map_err(|e| PanelError::Template(format!("`{label}`: {e}")))?;
+        self.put_template(template, name);
+        self.size = size;
+        Ok(())
+    }
+
+    /// Puts `template`, named `name`, on screen: page 0, unlocked, on the
+    /// same side, with new image ids.
+    fn put_template(&mut self, template: Template, name: Option<&str>) {
         self.generation += 1;
         self.images = encode_images(&template, self.generation);
         self.template = template;
         self.state = RuntimeState::new(self.state.sidebar_side());
-        self.template_name = Some(name.to_string());
-        self.last_template = Some(name.to_string());
-        self.save_prefs();
-        Ok(())
+        self.template_name = name.map(str::to_string);
     }
 
     /// Where the panel goes, as last chosen.
@@ -1622,5 +1664,92 @@ mod tests {
         let plain = &json["pages"][0]["components"][1];
         assert!(plain.get("style").is_none(), "{plain}");
         assert_eq!(json["theme"]["--plinth-color-button-background"], "#1e1e2e");
+    }
+
+    // --- Following the displays ---
+
+    #[test]
+    fn show_for_display_keeps_the_saved_template() {
+        let store = InMemoryConfigStore::new(prefs(SidebarSide::Right, Some("a")));
+        let mut panel = panel_with_config(WOW_PHASE1_TEMPLATE, store);
+
+        panel
+            .show_for_display(
+                PANEL_SIZE,
+                Some("builtin:desktop/"),
+                &single(&columns_template(3)),
+            )
+            .unwrap();
+
+        assert_eq!(panel.template_name(), Some("builtin:desktop/"));
+        assert_eq!(panel.last_template(), Some("a"));
+        assert_eq!(panel.render().current_page, 0);
+        assert_eq!(panel.render().pages[0].components.len(), 3);
+        assert_eq!(panel.config().saves(), 0);
+        // The store does count: a choice the user makes is saved.
+        panel.set_layout(Layout::FixedKeys);
+        assert_eq!(panel.config().saves(), 1);
+    }
+
+    #[test]
+    fn show_for_display_with_the_same_template_keeps_the_page() {
+        let mut panel = panel_with(WOW_DEFAULT_KEYS_TEMPLATE).named(Some("a".into()));
+        panel.navigate(NavDirectionDto::Next).unwrap();
+        assert_eq!(panel.render().current_page, 1);
+        let larger = PanelSize {
+            width: 1200,
+            height: 400,
+        };
+
+        panel
+            .show_for_display(larger, Some("a"), &single(WOW_DEFAULT_KEYS_TEMPLATE))
+            .unwrap();
+
+        assert_eq!(panel.render().current_page, 1);
+        assert_eq!(panel.size(), larger);
+        assert_eq!(panel.config().saves(), 0);
+    }
+
+    #[test]
+    fn show_for_display_with_another_template_takes_the_size() {
+        // Twenty columns need 1456px: they fit a display of 2560×1440, not
+        // the 900×300 the panel has now.
+        let mut panel = panel_with(WOW_PHASE1_TEMPLATE).named(Some("a".into()));
+        let display = PanelSize {
+            width: 2560,
+            height: 1440,
+        };
+
+        panel
+            .show_for_display(display, Some("big.yaml"), &single(&columns_template(20)))
+            .unwrap();
+
+        assert_eq!(panel.template_name(), Some("big.yaml"));
+        assert_eq!(panel.size(), display);
+        assert_eq!(panel.config().saves(), 0);
+    }
+
+    #[test]
+    fn show_for_display_refuses_a_template_that_does_not_fit() {
+        let mut panel = panel_with(WOW_DEFAULT_KEYS_TEMPLATE).named(Some("a".into()));
+        panel.navigate(NavDirectionDto::Next).unwrap();
+        let before = serde_json::to_value(panel.render()).unwrap();
+        let big = single(&columns_template(20));
+
+        let result = panel.show_for_display(PANEL_SIZE, Some("big.yaml"), &big);
+        // Nor at a size that is not the panel's: 1456px do not fit 1200.
+        let larger = PanelSize {
+            width: 1200,
+            height: 400,
+        };
+        let again = panel.show_for_display(larger, Some("big.yaml"), &big);
+
+        assert!(matches!(result, Err(PanelError::Template(_))));
+        assert!(matches!(again, Err(PanelError::Template(_))));
+        assert_eq!(panel.template_name(), Some("a"));
+        assert_eq!(panel.size(), PANEL_SIZE);
+        assert_eq!(panel.render().current_page, 1);
+        assert_eq!(serde_json::to_value(panel.render()).unwrap(), before);
+        assert_eq!(panel.config().saves(), 0);
     }
 }

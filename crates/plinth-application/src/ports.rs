@@ -67,6 +67,10 @@ pub struct ConfigError(pub String);
 #[error("window placement error: {0}")]
 pub struct PlacementError(pub String);
 
+#[derive(Debug, thiserror::Error)]
+#[error("display watch error: {0}")]
+pub struct WatchError(pub String);
+
 /// Emits input events to the system. *(Real architectural weight: per-OS
 /// portability; the concrete impl depends on the operating system.)*
 pub trait InputSender {
@@ -164,6 +168,15 @@ pub trait WindowPlacement {
     fn place(&self) -> Result<(), PlacementError>;
 }
 
+/// Tells when the system's displays change: one connected or removed, or
+/// a resolution changed. Says nothing of what changed.
+pub trait DisplayWatcher {
+    /// Starts watching; `on_change` is called, from any thread, after
+    /// every change. Returns once watching has started. Called once per
+    /// process.
+    fn watch(&self, on_change: Box<dyn Fn() + Send + 'static>) -> Result<(), WatchError>;
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -174,5 +187,26 @@ mod tests {
         assert_eq!(KeySize::Medium.px(), 80);
         assert_eq!(KeySize::Large.px(), 96);
         assert_eq!(KeySize::default(), KeySize::Small);
+    }
+
+    #[test]
+    fn display_watcher_is_object_safe() {
+        use crate::testing::FakeDisplayWatcher;
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        use std::sync::Arc;
+
+        let fake = FakeDisplayWatcher::default();
+        let watcher: &dyn DisplayWatcher = &fake;
+        let calls = Arc::new(AtomicUsize::new(0));
+        let counter = Arc::clone(&calls);
+        watcher
+            .watch(Box::new(move || {
+                counter.fetch_add(1, Ordering::SeqCst);
+            }))
+            .unwrap();
+
+        fake.fire();
+
+        assert_eq!(calls.load(Ordering::SeqCst), 1);
     }
 }

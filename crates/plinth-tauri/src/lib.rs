@@ -13,6 +13,7 @@ use tauri::{Manager, Runtime};
 
 pub mod commands;
 pub mod data_uri;
+pub mod displays;
 #[cfg(test)]
 mod packaging;
 pub mod panel;
@@ -91,6 +92,8 @@ pub fn run() {
                 place_panel(&main, &display, monitors);
             }
             tray::build_tray(app, menu)?;
+            // Placed and with its tray, the panel follows the displays.
+            displays::watch_displays(app.handle());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![

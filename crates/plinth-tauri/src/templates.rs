@@ -10,7 +10,7 @@ use plinth_infra::template_dir::{TemplateDir, TemplatePackage};
 use plinth_infra::template_fs::FsTemplateSource;
 
 use crate::panel::{DESKTOP_FALLBACK_TEMPLATE, PANEL_SIZE};
-use crate::window::{panel_size, MonitorInfo};
+use crate::window::{panel_size, placement, MonitorInfo, Placement};
 
 /// Starts the key of a built-in template; the key of a user template is its
 /// bare name in the folder. A name never holds `:`, so the two never clash.
@@ -140,6 +140,35 @@ pub fn startup_display(
         loads_with_wow_catalog(package, PANEL_SIZE, key)
     });
     (DisplayPrefs::default(), PANEL_SIZE, startup)
+}
+
+/// What the panel becomes when the displays change: its size, its template
+/// and where its window goes.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Follow {
+    pub size: PanelSize,
+    pub template: StartupTemplate,
+    pub placement: Placement,
+}
+
+/// The startup decision, made again for the displays connected now: what
+/// [`startup_display`] gives for the `saved` display among `monitors`, and
+/// the window placed for the display it gives back, which is the window on
+/// the primary display when no template fits the saved one. What is saved
+/// does not change: when its display comes back, the next call gives it.
+pub fn follow_displays(
+    saved: &DisplayPrefs,
+    monitors: &[MonitorInfo],
+    folders: &TemplateFolders,
+    last: Option<&str>,
+    key: KeySize,
+) -> Follow {
+    let (display, size, template) = startup_display(saved, monitors, folders, last, key);
+    Follow {
+        size,
+        template,
+        placement: placement(&display, monitors),
+    }
 }
 
 /// A template of one page with ten buttons in a row, for the tests: 10·64 +
@@ -734,5 +763,143 @@ mod tests {
         for component in components {
             assert_eq!(component.visual.icon, None, "{}", component.id.as_str());
         }
+    }
+
+    // --- Following the displays while Plinth runs ---
+
+    const DISPLAY1: &str = r"\\.\DISPLAY1";
+    const DISPLAY2: &str = r"\\.\DISPLAY2";
+
+    #[test]
+    fn a_missing_display_gives_the_window_on_the_primary() {
+        let (root, folders) = folders("follow-missing", &[]);
+        let monitors = [monitor(DISPLAY1, 0, 1920, 1080, 1.0, true)];
+
+        let follow = follow_displays(
+            &full_screen_on(DISPLAY2),
+            &monitors,
+            &folders,
+            None,
+            KeySize::Small,
+        );
+
+        assert_eq!(follow.size, PANEL_SIZE);
+        assert_eq!(
+            follow.placement,
+            placement(&DisplayPrefs::default(), &monitors)
+        );
+        assert_eq!(
+            follow.placement,
+            Placement {
+                monitor: None,
+                x: 100,
+                y: 100,
+                width: 900,
+                height: 300,
+            }
+        );
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn a_display_that_returns_gives_its_saved_mode() {
+        let (root, folders) = folders("follow-returns", &[]);
+        let monitors = [
+            monitor(DISPLAY1, 0, 1920, 1080, 1.0, true),
+            monitor(DISPLAY2, 1920, 2560, 1440, 1.0, false),
+        ];
+
+        let follow = follow_displays(
+            &full_screen_on(DISPLAY2),
+            &monitors,
+            &folders,
+            None,
+            KeySize::Small,
+        );
+
+        assert_eq!(
+            follow.placement,
+            Placement {
+                monitor: Some(DISPLAY2.to_string()),
+                x: 1920,
+                y: 0,
+                width: 2560,
+                height: 1440,
+            }
+        );
+        assert_eq!(
+            follow.size,
+            PanelSize {
+                width: 2560,
+                height: 1440
+            }
+        );
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn a_saved_template_too_big_for_the_window_gives_the_desktop() {
+        // Twenty columns: 20·64 + 19·8 + 2·12 = 1456px with `Small` keys,
+        // which fit DISPLAY2 in full screen and not the 900×300 window.
+        let big = columns_template(20);
+        let (root, folders) = folders("follow-big", &[("big.yaml", &big)]);
+        let primary = monitor(DISPLAY1, 0, 1920, 1080, 1.0, true);
+        let second = monitor(DISPLAY2, 1920, 2560, 1440, 1.0, false);
+        let follow = |monitors: &[MonitorInfo]| {
+            follow_displays(
+                &full_screen_on(DISPLAY2),
+                monitors,
+                &folders,
+                Some("big.yaml"),
+                KeySize::Small,
+            )
+        };
+
+        let without = follow(std::slice::from_ref(&primary));
+        let with = follow(&[primary.clone(), second]);
+
+        assert_eq!(without.template.name.as_deref(), Some("builtin:desktop/"));
+        assert_eq!(with.template.name.as_deref(), Some("big.yaml"));
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn nothing_fits_the_saved_display_gives_the_window() {
+        // As in `the_panel_always_starts`: the only template there is needs
+        // 736px of width, and DISPLAY2 in full screen has 725px for it.
+        let ten = ten_columns_template();
+        let root = temp_root("follow-nothing-fits");
+        let (builtin, user) = (root.join("builtin"), root.join("user"));
+        std::fs::create_dir_all(&builtin).unwrap();
+        std::fs::create_dir_all(&user).unwrap();
+        std::fs::write(builtin.join("wow-default-keys.yaml"), &ten).unwrap();
+        std::fs::write(user.join("ten.yaml"), &ten).unwrap();
+        let folders = TemplateFolders {
+            builtin: TemplateDir::new(builtin),
+            user: TemplateDir::new(user),
+        };
+        let monitors = [
+            monitor(DISPLAY1, 0, 1920, 1080, 1.0, true),
+            monitor(DISPLAY2, 1920, 1280, 720, 1.5, false),
+        ];
+
+        let follow = follow_displays(
+            &full_screen_on(DISPLAY2),
+            &monitors,
+            &folders,
+            Some("ten.yaml"),
+            KeySize::Small,
+        );
+
+        // The display `startup_display` gives back, not the saved one.
+        assert_eq!(
+            follow.placement,
+            placement(&DisplayPrefs::default(), &monitors)
+        );
+        assert_ne!(
+            follow.placement,
+            placement(&full_screen_on(DISPLAY2), &monitors)
+        );
+        let _ = std::fs::remove_dir_all(root);
     }
 }

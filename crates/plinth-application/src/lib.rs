@@ -14,9 +14,9 @@ pub mod testing;
 
 pub use dto::{ActionKind, ComponentView, PageView, RenderState, ThemeVar};
 pub use ports::{
-    Clock, ConfigError, ConfigStore, GameKeybindProvider, InputError, InputSender, KeyEvent,
-    KeyValue, PlacementError, Prefs, ProviderError, ResolveError, TemplateError, TemplateSource,
-    WindowPlacement,
+    Clock, ConfigError, ConfigStore, DisplayWatcher, GameKeybindProvider, InputError, InputSender,
+    KeyEvent, KeyValue, PlacementError, Prefs, ProviderError, ResolveError, TemplateError,
+    TemplateSource, WatchError, WindowPlacement,
 };
 pub use usecases::{
     execute_action, go_to_page, load_template, navigate, query_render_state, refresh_keybinds,

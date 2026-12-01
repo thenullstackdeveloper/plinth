@@ -1,15 +1,16 @@
 //! Reusable fakes for the application and infra tests. Behind the `testing`
 //! feature so they are not compiled into production builds.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
+use std::sync::Mutex;
 use std::time::Duration;
 
 use plinth_domain::{ActionCatalog, GameAction, KeyBinding, SidebarSide, Template};
 
 use crate::ports::{
-    Clock, ConfigError, ConfigStore, DisplayPrefs, GameKeybindProvider, InputError, InputSender,
-    KeyEvent, KeySize, Layout, PlacementError, Prefs, ProviderError, ResolveError, TemplateError,
-    TemplateSource, WindowPlacement,
+    Clock, ConfigError, ConfigStore, DisplayPrefs, DisplayWatcher, GameKeybindProvider, InputError,
+    InputSender, KeyEvent, KeySize, Layout, PlacementError, Prefs, ProviderError, ResolveError,
+    TemplateError, TemplateSource, WatchError, WindowPlacement,
 };
 
 /// An `InputSender` that records emitted events in order, without touching the OS.
@@ -118,16 +119,23 @@ impl TemplateSource for InMemoryTemplateSource {
     }
 }
 
-/// An in-memory `ConfigStore`.
+/// An in-memory `ConfigStore` that counts its saves.
 pub struct InMemoryConfigStore {
     prefs: RefCell<Prefs>,
+    saves: Cell<usize>,
 }
 
 impl InMemoryConfigStore {
     pub fn new(prefs: Prefs) -> Self {
         Self {
             prefs: RefCell::new(prefs),
+            saves: Cell::new(0),
         }
+    }
+
+    /// How many times `save` was called.
+    pub fn saves(&self) -> usize {
+        self.saves.get()
     }
 }
 
@@ -150,6 +158,7 @@ impl ConfigStore for InMemoryConfigStore {
 
     fn save(&self, prefs: &Prefs) -> Result<(), ConfigError> {
         *self.prefs.borrow_mut() = prefs.clone();
+        self.saves.set(self.saves.get() + 1);
         Ok(())
     }
 }
@@ -160,6 +169,29 @@ pub struct NoopWindowPlacement;
 
 impl WindowPlacement for NoopWindowPlacement {
     fn place(&self) -> Result<(), PlacementError> {
+        Ok(())
+    }
+}
+
+/// A `DisplayWatcher` the test fires by hand: it keeps the last `on_change`
+/// and calls it on [`FakeDisplayWatcher::fire`].
+#[derive(Default)]
+pub struct FakeDisplayWatcher {
+    on_change: Mutex<Option<Box<dyn Fn() + Send>>>,
+}
+
+impl FakeDisplayWatcher {
+    /// Tells the watcher the displays changed, as the system would.
+    pub fn fire(&self) {
+        if let Some(on_change) = self.on_change.lock().unwrap().as_ref() {
+            on_change();
+        }
+    }
+}
+
+impl DisplayWatcher for FakeDisplayWatcher {
+    fn watch(&self, on_change: Box<dyn Fn() + Send + 'static>) -> Result<(), WatchError> {
+        *self.on_change.lock().unwrap() = Some(on_change);
         Ok(())
     }
 }
