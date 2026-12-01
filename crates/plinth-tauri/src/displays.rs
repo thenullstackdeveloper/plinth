@@ -66,6 +66,18 @@ fn panel_hwnd<R: Runtime>(window: &WebviewWindow<R>) -> Option<isize> {
     }
 }
 
+/// Held for the whole of [`on_displays_changed`], so the changes are
+/// followed one at a time and the last one always wins. The main thread
+/// never takes it.
+static FOLLOWING: Mutex<()> = Mutex::new(());
+
+/// Runs `work` while holding `gate`: one call at a time. A call that
+/// panicked does not stop the next ones.
+fn one_at_a_time<T>(gate: &Mutex<()>, work: impl FnOnce() -> T) -> T {
+    let _turn = gate.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    work()
+}
+
 /// Makes the panel follow the displays connected now: its size, its
 /// template and its window, shown again if the system minimized it, then
 /// the templates menu and the UI. If the template it gives does not fit,
@@ -73,8 +85,14 @@ fn panel_hwnd<R: Runtime>(window: &WebviewWindow<R>) -> Option<isize> {
 ///
 /// The displays are read and the window is moved without the panel's lock,
 /// as `commands::set_display_settings` does: both wait for the main thread,
-/// which may itself be waiting for that lock.
+/// which may itself be waiting for that lock. Changes are followed one at a
+/// time ([`FOLLOWING`]): two in a row cannot end in the older one's place.
 pub(crate) fn on_displays_changed<R: Runtime>(app: &AppHandle<R>) {
+    one_at_a_time(&FOLLOWING, || follow_now(app));
+}
+
+/// [`on_displays_changed`]'s work, with its turn already taken.
+fn follow_now<R: Runtime>(app: &AppHandle<R>) {
     let monitors = match system_monitors(app) {
         Ok(monitors) => monitors,
         Err(e) => {
@@ -137,5 +155,45 @@ pub(crate) fn watch_displays<R: Runtime>(app: &AppHandle<R>) {
     });
     if let Err(e) = platform_display_watcher().watch(on_change) {
         eprintln!("plinth: the panel will not follow the displays: {e}");
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::Arc;
+    use std::time::Duration;
+
+    #[test]
+    fn changes_are_followed_one_at_a_time() {
+        let gate = Arc::new(Mutex::new(()));
+        let inside = Arc::new(AtomicUsize::new(0));
+        let most = Arc::new(AtomicUsize::new(0));
+        let threads: Vec<_> = (0..4)
+            .map(|_| {
+                let (gate, inside, most) = (gate.clone(), inside.clone(), most.clone());
+                std::thread::spawn(move || {
+                    one_at_a_time(&gate, || {
+                        let now = inside.fetch_add(1, Ordering::SeqCst) + 1;
+                        most.fetch_max(now, Ordering::SeqCst);
+                        std::thread::sleep(Duration::from_millis(30));
+                        inside.fetch_sub(1, Ordering::SeqCst);
+                    })
+                })
+            })
+            .collect();
+        for thread in threads {
+            thread.join().unwrap();
+        }
+        assert_eq!(most.load(Ordering::SeqCst), 1);
+    }
+
+    #[test]
+    fn a_change_that_panicked_does_not_stop_the_next() {
+        let gate = Mutex::new(());
+        let panicked = std::panic::catch_unwind(|| one_at_a_time(&gate, || panic!("boom")));
+        assert!(panicked.is_err());
+        assert_eq!(one_at_a_time(&gate, || 7), 7);
     }
 }

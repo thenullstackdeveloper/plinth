@@ -10,7 +10,7 @@ following a test guide kept outside this repository.
 
 | Area | State |
 |---|---|
-| Hexagonal core (`plinth-domain`, `plinth-application`, `plinth-infra`) | **Done**, fitness test passing (workspace: 358 Rust tests green on macOS, 361 on Windows) |
+| Hexagonal core (`plinth-domain`, `plinth-application`, `plinth-infra`) | **Done**, fitness test passing (workspace: 371 Rust tests green on macOS) |
 | Template contract (`schema/plinth.template.schema.json`) | Done. Phase 3: a component carries `action` or `keys` (literal keys: `"m"`, `"shift+1"`, or a list of up to 16 steps). Design system: an optional `theme` block, and a repeated key anywhere rejects the template. Template format v1: `schema_version` frozen at `1.x`, see [`templates.md`](templates.md) |
 | **Design system** (`design/tokens.json`) | **Done**, on `main`. Tested on Windows with the mouse on 2026-11-25: **PASS**; still to confirm with the finger, against real WoW, and the `…` on a long label. 25 DTCG 2025.10 tokens (colours, sizes, spacing, type, motion), embedded in the binary; a template's `theme` overrides the 21 themeable ones within their ranges, and `Quit`'s colours, the 44px touch floor and the font are fixed. A template whose grid or sidebar does not fit 900×300 is rejected, and two buttons sharing a cell too. How to write a theme and every token's range: [`theming.md`](theming.md), kept in step with the tokens by a test |
 | SC keybind adapter (`keybinds_sc`) | Done for single-key bindings; chords/joystick unsupported (known limitation) |
@@ -118,8 +118,8 @@ The whole core is platform-agnostic and compiles and tests unchanged on macOS:
 | `WindowPlacement` | no-op + Hyprland rules | **`window_placement` (`ShowWindow(SW_SHOWNOACTIVATE)`: restores the panel without activating it)** | not implemented (no-op) |
 | `DisplayWatcher` | not implemented (no-op) | **`display_watch` (`WM_DISPLAYCHANGE` on a hidden top-level window)** | not implemented (no-op) |
 
-Adding Windows support meant **one new adapter file** and no change to domain or
-application code.
+Each Windows adapter is a file of its own behind a port; following the displays added one port
+(`DisplayWatcher`) to the application layer and no change to the domain.
 
 **Scancode note:** the domain carries evdev scancodes. For the main key block (letters,
 digits, F1–F12, left-hand modifiers) evdev codes and Windows Set-1 scancodes are numerically
