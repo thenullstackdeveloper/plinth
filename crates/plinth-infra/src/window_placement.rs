@@ -134,6 +134,11 @@ mod win {
                 "the window is minimized"
             );
             ACTIVATED.store(false, Ordering::SeqCst);
+            // Which window is in the foreground depends on how the tests
+            // were started (from a console of its own or not): what matters
+            // is that showing the panel does not change it.
+            // SAFETY: takes no arguments.
+            let before = unsafe { GetForegroundWindow() };
 
             WindowsWindowPlacement::new(hwnd.0 as isize)
                 .show_without_focus()
@@ -149,7 +154,7 @@ mod win {
 
             assert!(!iconic, "the window is restored");
             assert!(!activated, "the window was not activated");
-            assert_ne!(foreground, hwnd, "the window is not the foreground one");
+            assert_eq!(foreground, before, "the foreground window did not change");
         }
     }
 }
