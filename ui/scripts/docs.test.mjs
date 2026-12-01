@@ -104,6 +104,20 @@ describe("docs", () => {
     }
   });
 
+  it("the readme explains both layouts", () => {
+    const using = prose(read("README.md"))
+      .split(/^## /m)
+      .find((section) => section.startsWith("Using the panel\n"));
+    expect(using).toBeDefined();
+    // A bullet of its own, with the choices in bold as the settings name them.
+    expect(using).toContain("**Layout.**");
+    for (const name of ["Fill screen", "Fixed keys", "Key size"]) {
+      expect(using, name).toContain(`**${name}**`);
+    }
+    // The desktop shortcuts are those of Windows in English.
+    expect(using).toContain("Windows in English");
+  });
+
   it("the docs name the desktop template as the default", () => {
     const readme = prose(read("README.md"));
     const templates = readme.split(/^## /m).find((section) => section.startsWith("Templates\n"));

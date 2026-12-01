@@ -50,3 +50,21 @@ test("the settings view changes the key size", async ({ page }) => {
   await expect(medium).not.toBeChecked();
   await expect(page.getByRole("alert")).toHaveCount(0);
 });
+
+test("the settings view changes the layout", async ({ page }) => {
+  await page.goto("/#settings");
+  const fill = page.getByRole("radio", { name: "Fill screen" });
+  const fixed = page.getByRole("radio", { name: "Fixed keys" });
+  await expect(page.getByRole("group", { name: "Layout" })).toBeVisible();
+  await expect(fill).toBeChecked();
+  await expect(fixed).not.toBeChecked();
+
+  await fixed.click();
+  await expect
+    .poll(async () => (await calls(page)).filter((c) => c.cmd === "set_layout").at(-1)?.args)
+    .toEqual({ layout: "fixed" });
+  await expect(fixed).toBeChecked();
+  await expect(fill).not.toBeChecked();
+  await expect(page.getByText("The size of every key")).toBeVisible();
+  await expect(page.getByRole("alert")).toHaveCount(0);
+});

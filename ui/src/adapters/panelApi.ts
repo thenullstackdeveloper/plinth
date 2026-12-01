@@ -120,9 +120,10 @@ export type KeySize = "small" | "medium" | "large";
 
 /**
  * Where the panel goes: a display by its `id`, or null for the window on the
- * primary one, and whether it covers it; and the side of its keys.
+ * primary one, and whether it covers it; the side of its keys; and how the
+ * page lays them out.
  */
-export type DisplaySettings = { monitor: string | null; fullScreen: boolean; keySize: KeySize };
+export type DisplaySettings = { monitor: string | null; fullScreen: boolean; keySize: KeySize; layout: LayoutMode };
 
 /** The displays connected now, in the system's order. */
 export function listDisplays(): Promise<Display[]> {
@@ -142,4 +143,9 @@ export function setDisplaySettings(s: DisplaySettings): Promise<DisplaySettings>
 /** Saves the key size and redraws the panel at once; resolves to the settings as saved, or rejects with the reason in text. */
 export function setKeySize(size: KeySize): Promise<DisplaySettings> {
   return invoke<DisplaySettings>("set_key_size", { keySize: size });
+}
+
+/** Saves the layout and redraws the panel at once; resolves to the settings as saved, or rejects with the reason in text. */
+export function setLayout(layout: LayoutMode): Promise<DisplaySettings> {
+  return invoke<DisplaySettings>("set_layout", { layout });
 }

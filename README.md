@@ -47,6 +47,8 @@ tested.
 
 - **Buttons.** A tap sends the button's keys to the window that has the keyboard, which is the
   game. One tap is one finite sequence of keys: nothing repeats and nothing fires on its own.
+  The shortcuts of the built-in `desktop/` template are those of Windows in English; an app
+  whose shortcuts are translated, such as Notepad in Spanish, may use others.
 - **Pages.** Swipe left or right, with a finger or by dragging with the mouse, to change page.
   A swipe can start anywhere on the page, even on a button, without pressing it. At the first
   or last page the panel springs back.
@@ -73,6 +75,12 @@ tested.
   display, the way a touch screen is used. A change applies at once and Plinth opens there next
   time. If that display is not connected when Plinth opens, or none of your templates fits it,
   the panel opens as the window on the primary display, and your choice is kept for next time.
+- **Layout.** Also in **Plinth settings**: **Fill screen**, the default, stretches the buttons
+  of the page until they cover the whole panel, and their icon and text grow with them;
+  **Fixed keys** draws every button as a square key of one size, centred, with the empty keys
+  showing. A line under **Key size** says what the key size means in the layout chosen. A
+  change applies at once and is kept for next time. It is never refused: both layouts check a
+  template against the same key size.
 - **Key size.** Also in **Plinth settings**: **Small** (64 pixels, the default), **Medium** (80)
   or **Large** (96). With **Fill screen**, the default layout, the buttons stretch to fill the
   page and the key size is the smallest a key can get; with **Fixed keys** it is the side of

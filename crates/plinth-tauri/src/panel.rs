@@ -94,6 +94,14 @@ pub struct RenderView {
     pub grid: GridDto,
 }
 
+/// How the UI names a layout, in `GridDto.mode` and in the settings.
+pub fn layout_name(layout: Layout) -> &'static str {
+    match layout {
+        Layout::Fill => "fill",
+        Layout::FixedKeys => "fixed",
+    }
+}
+
 /// The keys of a page: as many square keys of side `key_size` as fit the
 /// page area, in `cols` columns and `rows` rows. With `mode` `"fixed"` the UI
 /// draws them all; with `"fill"` it stretches the page's own grid over the
@@ -366,6 +374,14 @@ where
         Ok(())
     }
 
+    /// Takes `layout` as how the page lays out its buttons and saves it with
+    /// the other preferences. It is never refused: the key size the template
+    /// on screen is checked against is the same in both layouts.
+    pub fn set_layout(&mut self, layout: Layout) {
+        self.layout = layout;
+        self.save_prefs();
+    }
+
     /// Takes the user's choice of display and saves it with the other
     /// preferences.
     pub fn set_display(&mut self, display: DisplayPrefs) {
@@ -461,10 +477,7 @@ where
             cols: capacity.cols,
             rows: capacity.rows,
             key_size: u16::try_from(self.template.key_px(key)).unwrap_or(u16::MAX),
-            mode: match self.layout {
-                Layout::Fill => "fill",
-                Layout::FixedKeys => "fixed",
-            },
+            mode: layout_name(self.layout),
         }
     }
 
@@ -1240,6 +1253,30 @@ mod tests {
         let mut fixed = fixed;
         fixed.set_display(DisplayPrefs::default());
         assert_eq!(fixed.config().load().unwrap().layout, Layout::FixedKeys);
+    }
+
+    #[test]
+    fn set_layout_is_saved_with_the_other_prefs() {
+        let display = DisplayPrefs {
+            monitor: Some(r"\\.\DISPLAY2".into()),
+            full_screen: true,
+        };
+        let mut panel = panel_with_config(
+            WOW_DEFAULT_KEYS_TEMPLATE,
+            InMemoryConfigStore::new(Prefs {
+                display: display.clone(),
+                ..medium_keys().load().unwrap()
+            }),
+        );
+
+        panel.set_layout(Layout::FixedKeys);
+
+        assert_eq!(panel.layout(), Layout::FixedKeys);
+        assert_eq!(panel.render().grid.mode, "fixed");
+        let saved = panel.config().load().unwrap();
+        assert_eq!(saved.layout, Layout::FixedKeys);
+        assert_eq!(saved.key_size, KeySize::Medium);
+        assert_eq!(saved.display, display);
     }
 
     #[test]

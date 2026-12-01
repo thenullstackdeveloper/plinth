@@ -101,7 +101,8 @@ pub fn run() {
             commands::list_displays,
             commands::display_settings,
             commands::set_display_settings,
-            commands::set_key_size
+            commands::set_key_size,
+            commands::set_layout
         ])
         .run(tauri::generate_context!())
         .expect("error while running the Plinth panel");

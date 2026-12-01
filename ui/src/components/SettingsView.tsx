@@ -4,15 +4,17 @@ import {
   type Display,
   type DisplaySettings,
   type KeySize,
+  type LayoutMode,
   displaySettings,
   listDisplays,
   setDisplaySettings,
   setKeySize,
+  setLayout,
 } from "../adapters/panelApi";
 
-/** Where the panel goes when no display is chosen, with the key size `keySize` the view has. */
-function primaryWindow(keySize: KeySize): DisplaySettings {
-  return { monitor: null, fullScreen: false, keySize };
+/** Where the panel goes when no display is chosen, with the key size and layout of `settings`. */
+function primaryWindow(settings: DisplaySettings): DisplaySettings {
+  return { monitor: null, fullScreen: false, keySize: settings.keySize, layout: settings.layout };
 }
 
 /** The key sizes, smallest first, as the settings name them. */
@@ -20,6 +22,12 @@ const KEY_SIZES: { size: KeySize; label: string }[] = [
   { size: "small", label: "Small" },
   { size: "medium", label: "Medium" },
   { size: "large", label: "Large" },
+];
+
+/** The layouts, the default first, as the settings name them, with what `Key size` means in each. */
+const LAYOUTS: { layout: LayoutMode; label: string; keySizeHint: string }[] = [
+  { layout: "fill", label: "Fill screen", keySizeHint: "The smallest a key can get" },
+  { layout: "fixed", label: "Fixed keys", keySizeHint: "The size of every key" },
 ];
 
 /** `\\.\DISPLAY6` as the settings name it: `DISPLAY6`. */
@@ -34,8 +42,10 @@ function displayName(id: string): string {
  * the saved choice stays. A display without a name cannot be saved, so it is
  * disabled. A saved display that is not connected is kept and shown checked
  * but disabled, and `Full screen` does not apply while it is missing.
- * `Key size` sets the side of the panel's keys, refused in the same way when
- * the template on screen does not fit with it.
+ * `Layout` chooses how the page lays out its keys, `Fill screen` or `Fixed
+ * keys`; it is never refused. `Key size` sets the side of the panel's keys,
+ * refused in the same way when the template on screen does not fit with it,
+ * and a line under it says what that side means in the layout chosen.
  */
 export function SettingsView() {
   const [displays, setDisplays] = useState<Display[] | null>(null);
@@ -64,6 +74,7 @@ export function SettingsView() {
   };
   const send = (next: DisplaySettings) => answer(setDisplaySettings(next));
   const sendKeySize = (size: KeySize) => answer(setKeySize(size));
+  const sendLayout = (layout: LayoutMode) => answer(setLayout(layout));
 
   const missing =
     settings !== null &&
@@ -82,7 +93,7 @@ export function SettingsView() {
                 type="radio"
                 name="display"
                 checked={settings.monitor === null}
-                onChange={() => send(primaryWindow(settings.keySize))}
+                onChange={() => send(primaryWindow(settings))}
               />
               Window on the primary display
             </label>
@@ -94,7 +105,7 @@ export function SettingsView() {
                   disabled={display.id === null}
                   checked={display.id !== null && settings.monitor === display.id}
                   onChange={() =>
-                    send({ monitor: display.id, fullScreen: settings.fullScreen, keySize: settings.keySize })
+                    send({ ...settings, monitor: display.id })
                   }
                 />
                 {display.label}
@@ -113,12 +124,26 @@ export function SettingsView() {
               disabled={settings.monitor === null || missing}
               checked={settings.monitor !== null && settings.fullScreen}
               onChange={(event) =>
-                send({ monitor: settings.monitor, fullScreen: event.target.checked, keySize: settings.keySize })
+                send({ ...settings, fullScreen: event.target.checked })
               }
             />
             Full screen
           </label>
           <fieldset className="settings-view__group">
+            <legend>Layout</legend>
+            {LAYOUTS.map(({ layout, label }) => (
+              <label className="settings-view__option" key={layout}>
+                <input
+                  type="radio"
+                  name="layout"
+                  checked={settings.layout === layout}
+                  onChange={() => sendLayout(layout)}
+                />
+                {label}
+              </label>
+            ))}
+          </fieldset>
+          <fieldset className="settings-view__group" aria-describedby="key-size-hint">
             <legend>Key size</legend>
             {KEY_SIZES.map(({ size, label }) => (
               <label className="settings-view__option" key={size}>
@@ -131,6 +156,9 @@ export function SettingsView() {
                 {label}
               </label>
             ))}
+            <span className="settings-view__hint" id="key-size-hint">
+              {LAYOUTS.find(({ layout }) => layout === settings.layout)?.keySizeHint}
+            </span>
           </fieldset>
         </>
       )}
