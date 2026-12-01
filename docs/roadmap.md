@@ -272,6 +272,19 @@ What each phase proves:
     - what happens when that application closes, and when two matching ones run at once;
     - that the watching stays inside the non-negotiable rules: reading which program runs is
       allowed, reading its memory never is.
+- **Launch programs from a key → OPEN (raised 2026-11-30).**
+  - **The idea.** A key opens a program or a shortcut (`.lnk`/`.exe`) and shows that program's
+    own icon, as a Stream Deck does.
+  - **The tension.** It breaks non-negotiable rule 4 ("Arbitrary commands or programs are
+    unrepresentable"), which exists so that a community template can never run anything on the
+    machine of whoever imports it.
+  - **A way to keep that guarantee:** launchers never live in templates. The user picks a program
+    in the settings window and Plinth adds it as a key of a page of their own; an imported
+    template still cannot launch anything. The icon would come from the executable itself
+    (`SHGetFileInfo` / `ExtractIconEx`).
+  - **To settle before planning it:** whether rule 4 is rewritten to "templates never launch
+    programs; the user's own launchers may", where those keys live, and how they look next to a
+    template's pages.
 - **Domain and trademark.** Verify availability of `plinth` (`.gg` / `.app` / `.io`) and
   trademark registration (USPTO / EUIPO) for software. No apparent conflict with control
   software, but the check is pending.
