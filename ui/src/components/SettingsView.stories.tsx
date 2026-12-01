@@ -202,3 +202,28 @@ export const EverythingFitsTheWindow: Story = {
     await expect(frame!.scrollHeight).toBeLessThanOrEqual(frame!.clientHeight);
   },
 };
+
+export const ALongRefusalIsReadWithoutScrolling: Story = {
+  beforeEach: () => {
+    // The refusal as Windows showed it, under a window that is already full.
+    backend(
+      twoDisplays,
+      { monitor: null, fullScreen: false, keySize: "small", layout: "fill" },
+      "`full/` does not fit this key size: the theme does not fit the panel: page grid height needs 328px but only 300px are available",
+    );
+  },
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    await userEvent.click(await canvas.findByRole("radio", { name: "Large" }));
+    const alert = await canvas.findByRole("alert");
+    await expect(alert).toHaveTextContent("only 300px are available");
+    // The whole message is inside the window as it opens, without scrolling.
+    const frame = canvasElement.querySelector<HTMLElement>("main.settings")!;
+    await expect(frame.scrollTop).toBe(0);
+    const inside = frame.getBoundingClientRect();
+    const message = alert.getBoundingClientRect();
+    await expect(message.top).toBeGreaterThanOrEqual(inside.top);
+    await expect(message.bottom).toBeLessThanOrEqual(inside.bottom);
+    // The choices are still there to pick another size.
+    await expect(canvas.getByRole("radio", { name: "Small" })).toBeChecked();
+  },
+};

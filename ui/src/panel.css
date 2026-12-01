@@ -453,8 +453,16 @@ main:has(> .panel) {
   opacity: 0.6;
 }
 
+/* Why a change was refused stays at the foot of the window while the
+   content above it is taller than the window, so it is read as soon as it
+   shows; scrolled to the end, it is back in its place under the groups. */
 .settings-view__error {
+  position: sticky;
+  bottom: 0;
   margin: 0;
+  padding: var(--plinth-space-sidebar-padding) 0;
+  border-top: var(--plinth-size-button-border-width) solid var(--plinth-color-button-border);
+  background-color: var(--plinth-color-panel-background);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
