@@ -33,7 +33,7 @@ fn place_panel<R: Runtime>(
     monitors: &[window::MonitorInfo],
 ) {
     let target = window::placement(display, monitors);
-    if let Err(e) = window::apply_placement(window, &target) {
+    if let Err(e) = displays::place_panel_at(window, &target) {
         eprintln!("plinth: could not place the panel: {e}");
     }
 }
@@ -87,6 +87,7 @@ pub fn run() {
             );
             app.manage(Mutex::new(panel));
             app.manage(folders);
+            app.manage(Mutex::new(displays::PanelPlace::default()));
             let main = window::build_panel_window(app)?;
             if let Some(monitors) = &monitors {
                 place_panel(&main, &display, monitors);
@@ -95,6 +96,18 @@ pub fn run() {
             // Placed and with its tray, the panel follows the displays.
             displays::watch_displays(app.handle());
             Ok(())
+        })
+        // The panel is only ever moved by Plinth: if the system moves it,
+        // it is put back.
+        .on_window_event(|window, event| {
+            if window.label() == "main"
+                && matches!(
+                    event,
+                    tauri::WindowEvent::Moved(_) | tauri::WindowEvent::Resized(_)
+                )
+            {
+                displays::on_panel_moved(window.app_handle());
+            }
         })
         .invoke_handler(tauri::generate_handler![
             commands::render_state,

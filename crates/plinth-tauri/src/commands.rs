@@ -12,9 +12,10 @@ use plinth_infra::keybinds_static::StaticKeybindProvider;
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, Runtime, State};
 
+use crate::displays::place_panel_at;
 use crate::panel::{layout_name, NavDirectionDto, Panel, PanelError, RenderView};
 use crate::tray::{rebuild_templates_menu, template_label};
-use crate::window::{apply_placement, monitor_infos, panel_size, placement, MonitorInfo};
+use crate::window::{monitor_infos, panel_size, placement, MonitorInfo};
 
 /// The input adapter of the running platform. Only Windows sends real keys;
 /// elsewhere the panel logs them.
@@ -266,7 +267,7 @@ pub async fn set_display_settings(
             DisplaySettingsDto::of(&panel),
         )
     };
-    apply_placement(&window, &target).map_err(|e| e.to_string())?;
+    place_panel_at(&window, &target).map_err(|e| e.to_string())?;
     if let Err(e) = app.emit(PANEL_CHANGED_EVENT, ()) {
         eprintln!("plinth: could not tell the UI the panel changed: {e}");
     }

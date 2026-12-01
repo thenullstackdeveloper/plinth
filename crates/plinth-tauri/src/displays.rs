@@ -12,7 +12,7 @@ use tauri::{AppHandle, Emitter, Manager, Runtime, WebviewWindow};
 use crate::commands::{system_monitors, AppPanel, PANEL_CHANGED_EVENT};
 use crate::templates::{follow_displays, TemplateFolders};
 use crate::tray::rebuild_templates_menu;
-use crate::window::apply_placement;
+use crate::window::{apply_placement, Placement};
 
 /// The display watcher of the running platform. Only Windows has a real
 /// one; elsewhere the panel does not follow the displays.
@@ -62,6 +62,109 @@ fn panel_hwnd<R: Runtime>(window: &WebviewWindow<R>) -> Option<isize> {
         Err(e) => {
             eprintln!("plinth: could not get the panel window handle: {e}");
             None
+        }
+    }
+}
+
+/// A window's rectangle now, in physical pixels.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct WindowRect {
+    pub x: i32,
+    pub y: i32,
+    pub width: u32,
+    pub height: u32,
+}
+
+/// How many times the panel is put back after one placement before Plinth
+/// stops insisting.
+pub const MAX_PUT_BACKS: u32 = 3;
+
+/// Where Plinth last put the panel, and how many times since then it had to
+/// put it back. The user cannot move or resize the panel (no title bar, not
+/// resizable), so any other place is the system's doing: on Windows, putting
+/// windows back where they were when a display is connected again.
+#[derive(Debug, Default)]
+pub struct PanelPlace {
+    target: Option<Placement>,
+    put_backs: u32,
+}
+
+impl PanelPlace {
+    /// Takes `target` as where the panel goes from now on.
+    pub fn set(&mut self, target: Placement) {
+        self.target = Some(target);
+        self.put_backs = 0;
+    }
+
+    /// The placement to apply again when the panel is at `now` and that is
+    /// not where Plinth put it; none when it is, when Plinth has not placed
+    /// it, or after [`MAX_PUT_BACKS`] since the last [`PanelPlace::set`].
+    pub fn put_back(&mut self, now: WindowRect) -> Option<Placement> {
+        let target = self.target.as_ref()?;
+        let there = rect_of(target);
+        if now == there || self.put_backs >= MAX_PUT_BACKS {
+            return None;
+        }
+        self.put_backs += 1;
+        Some(target.clone())
+    }
+}
+
+fn rect_of(p: &Placement) -> WindowRect {
+    WindowRect {
+        x: p.x,
+        y: p.y,
+        width: p.width,
+        height: p.height,
+    }
+}
+
+/// Puts the panel `window` at `target` and remembers it there, so that it
+/// is put back if the system moves it ([`PanelPlace`]).
+pub(crate) fn place_panel_at<R: Runtime>(
+    window: &WebviewWindow<R>,
+    target: &Placement,
+) -> tauri::Result<()> {
+    match window.state::<Mutex<PanelPlace>>().lock() {
+        Ok(mut place) => place.set(target.clone()),
+        Err(e) => eprintln!("plinth: could not remember the panel's place: {e}"),
+    }
+    apply_placement(window, target)
+}
+
+/// The panel window moved or was resized. Plinth never moves it but through
+/// [`place_panel_at`], so if it is not where Plinth put it, it is put back.
+/// It runs on a thread of its own, in turn with the display changes, and
+/// leaves a minimized panel alone: that is a display going away, which
+/// [`on_displays_changed`] follows.
+pub(crate) fn on_panel_moved<R: Runtime>(app: &AppHandle<R>) {
+    let app = app.clone();
+    std::thread::spawn(move || one_at_a_time(&FOLLOWING, || put_panel_back(&app)));
+}
+
+fn put_panel_back<R: Runtime>(app: &AppHandle<R>) {
+    let Some(window) = app.get_webview_window("main") else {
+        return;
+    };
+    if window.is_minimized().unwrap_or(false) {
+        return;
+    }
+    let (Ok(position), Ok(size)) = (window.outer_position(), window.outer_size()) else {
+        return;
+    };
+    let now = WindowRect {
+        x: position.x,
+        y: position.y,
+        width: size.width,
+        height: size.height,
+    };
+    let target = match window.state::<Mutex<PanelPlace>>().lock() {
+        Ok(mut place) => place.put_back(now),
+        Err(_) => None,
+    };
+    if let Some(target) = target {
+        if let Err(e) = apply_placement(&window, &target) {
+            eprintln!("plinth: could not put the panel back: {e}");
         }
     }
 }
@@ -136,7 +239,7 @@ fn follow_now<R: Runtime>(app: &AppHandle<R>) {
     if let Err(e) = platform_window_placement(&window).show_without_focus() {
         eprintln!("plinth: could not show the panel: {e}");
     }
-    if let Err(e) = apply_placement(&window, &target) {
+    if let Err(e) = place_panel_at(&window, &target) {
         eprintln!("plinth: could not place the panel: {e}");
     }
     if let Err(e) = app.emit(PANEL_CHANGED_EVENT, ()) {
@@ -164,6 +267,68 @@ mod tests {
     use std::sync::atomic::{AtomicUsize, Ordering};
     use std::sync::Arc;
     use std::time::Duration;
+
+    fn full_screen_on_display6() -> Placement {
+        Placement {
+            monitor: Some(r"\\.\DISPLAY6".to_string()),
+            x: 0,
+            y: -1080,
+            width: 1920,
+            height: 1080,
+        }
+    }
+
+    fn rect(x: i32, y: i32, width: u32, height: u32) -> WindowRect {
+        WindowRect {
+            x,
+            y,
+            width,
+            height,
+        }
+    }
+
+    #[test]
+    fn a_panel_where_plinth_put_it_stays() {
+        let mut place = PanelPlace::default();
+        place.set(full_screen_on_display6());
+        assert_eq!(place.put_back(rect(0, -1080, 1920, 1080)), None);
+    }
+
+    #[test]
+    fn a_panel_the_system_moved_is_put_back() {
+        // Where Windows left it in the test of 2026-12-01: 8px off each side.
+        let mut place = PanelPlace::default();
+        place.set(full_screen_on_display6());
+        assert_eq!(
+            place.put_back(rect(-8, -1088, 1936, 1096)),
+            Some(full_screen_on_display6())
+        );
+        // Moved, or only resized.
+        assert_eq!(
+            place.put_back(rect(0, -1080, 1936, 1096)),
+            Some(full_screen_on_display6())
+        );
+    }
+
+    #[test]
+    fn plinth_stops_putting_it_back_after_three_times() {
+        let mut place = PanelPlace::default();
+        place.set(full_screen_on_display6());
+        let moved = rect(-8, -1088, 1936, 1096);
+        for _ in 0..MAX_PUT_BACKS {
+            assert!(place.put_back(moved).is_some());
+        }
+        assert_eq!(place.put_back(moved), None);
+        // A new placement starts counting again.
+        place.set(full_screen_on_display6());
+        assert!(place.put_back(moved).is_some());
+    }
+
+    #[test]
+    fn nothing_is_put_back_before_plinth_places_the_panel() {
+        let mut place = PanelPlace::default();
+        assert_eq!(place.put_back(rect(-8, -1088, 1936, 1096)), None);
+    }
 
     #[test]
     fn changes_are_followed_one_at_a_time() {
