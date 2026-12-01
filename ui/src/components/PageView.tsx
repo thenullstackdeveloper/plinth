@@ -14,6 +14,33 @@ function tracks(n: number, size: number): string {
   return `repeat(${n}, ${size}px)`;
 }
 
+/** `n` grid tracks that share the page area, none smaller than `min` pixels. */
+function stretchedTracks(n: number, min: number): string {
+  return `repeat(${n}, minmax(${min}px, 1fr))`;
+}
+
+/**
+ * The page's grid. With `fill`, the page's own rows and columns stretch over
+ * the whole page area, each at least the key size. With `fixed`, as many
+ * square keys as fit (the page's rows and columns at least), centred, with
+ * the key's side for the icon in it.
+ */
+function surfaceStyleOf(grid: KeyGrid, rows: number, cols: number): CSSProperties {
+  if (grid.mode === "fill") {
+    return {
+      gridTemplateRows: stretchedTracks(rows, grid.keySize),
+      gridTemplateColumns: stretchedTracks(cols, grid.keySize),
+    };
+  }
+  return {
+    gridTemplateRows: tracks(Math.max(grid.rows, rows), grid.keySize),
+    gridTemplateColumns: tracks(Math.max(grid.cols, cols), grid.keySize),
+    justifyContent: "center",
+    alignContent: "center",
+    "--plinth-key-size": `${grid.keySize}px`,
+  } as CSSProperties;
+}
+
 /**
  * The cells of a `rows` × `cols` grid that no button covers, as the grid
  * lines of an empty slot, in reading order.
@@ -112,7 +139,11 @@ export function PageView(props: {
   /** The size of the page's grid. */
   rows: number;
   cols: number;
-  /** The square keys that fit the page area; the grid has at least the page's rows and columns. */
+  /**
+   * The square keys that fit the page area and the layout: with `fixed`, the
+   * grid has those keys, at least the page's rows and columns; with `fill`,
+   * the page's rows and columns, each at least the key's side.
+   */
   grid: KeyGrid;
   pageIndex: number;
   direction: NavDirection | null;
@@ -131,16 +162,11 @@ export function PageView(props: {
   const dir = props.direction === "prev" ? -1 : 1;
   const kind = props.transition ?? "slide";
   const variants = useMemo(() => pageVariantsFor(kind), [kind]);
-  const rows = Math.max(props.grid.rows, props.rows);
-  const cols = Math.max(props.grid.cols, props.cols);
-  const keySize = props.grid.keySize;
-  const surfaceStyle = {
-    gridTemplateRows: tracks(rows, keySize),
-    gridTemplateColumns: tracks(cols, keySize),
-    justifyContent: "center",
-    alignContent: "center",
-    "--plinth-key-size": `${keySize}px`,
-  } as CSSProperties;
+  // Only fixed keys show the cells without a button, on all the keys.
+  const slots =
+    props.grid.mode === "fixed"
+      ? emptyCells(props.components, Math.max(props.grid.rows, props.rows), Math.max(props.grid.cols, props.cols))
+      : [];
 
   const slide = (
     <motion.div
@@ -157,7 +183,8 @@ export function PageView(props: {
     >
       <motion.div
         className="page-surface"
-        style={surfaceStyle}
+        data-mode={props.grid.mode}
+        style={surfaceStyleOf(props.grid, props.rows, props.cols)}
         drag={props.locked ? false : "x"}
         dragConstraints={{ left: 0, right: 0 }}
         dragElastic={0.2}
@@ -170,7 +197,7 @@ export function PageView(props: {
           handleSwipeEnd(info, sectionRef.current?.getBoundingClientRect().width ?? 0, props.locked, (d) => void navigate(d));
         }}
       >
-        {emptyCells(props.components, rows, cols).map(({ row, col }) => (
+        {slots.map(({ row, col }) => (
           <div
             key={`slot-${row}-${col}`}
             className="plinth-slot"

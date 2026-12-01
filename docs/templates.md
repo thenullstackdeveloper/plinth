@@ -121,12 +121,20 @@ otherwise keep the last one without a word.
   there; both are 1 when absent. Spans are only for page buttons.
 - Two buttons of a page cannot cover the same cell:
   `` components `a` and `b` share a cell on page 0 `` (pages count from 0 too).
-- The page is a grid of **square keys** of one size, as many as fit the panel, centred on the
-  page; a cell with no button shows as an empty slot, seen but not a button. The key's side is
-  the `Key size` chosen in **Plinth settings** (`Small` 64px, `Medium` 80px, the default, or
-  `Large` 96px), or the theme's `size.button.min` if that is larger: `size.button.min` is the
-  floor, so a template that asks for bigger buttons keeps them.
-- How many keys fit: `⌊(width − size.sidebar.width − 2·space.page.padding + space.page.gap) /
+- The page is laid out in one of two ways, chosen in **Plinth settings**:
+  - **Fill screen**, the default: the page's own rows and columns stretch over the whole page
+    area, with no empty cells, and the icon and the text grow with the button. The key size is
+    the smallest a key can get.
+  - **Fixed keys**: a grid of **square keys** of one size, as many as fit the panel, centred on
+    the page; a cell with no button shows as an empty slot, seen but not a button. The key size
+    is the side of every key.
+
+  The key size is the `Key size` chosen in **Plinth settings** (`Small` 64px, the default,
+  `Medium` 80px or `Large` 96px), or the theme's `size.button.min` if that is larger:
+  `size.button.min` is the floor, so a template that asks for bigger buttons keeps them. A
+  template is checked the same way in both layouts.
+- How many keys fit, which is what a page can use in either layout:
+  `⌊(width − size.sidebar.width − 2·space.page.padding + space.page.gap) /
   (key + space.page.gap)⌋` columns and `⌊(height − 2·space.page.padding + space.page.gap) /
   (key + space.page.gap)⌋` rows. In the 900×300 window with the default sizes that is 10×3
   `Small` keys, 8×3 `Medium` keys and 7×2 `Large` keys.
@@ -165,7 +173,7 @@ A button shows a label, an icon, an image, or a combination:
 | you write | the button shows |
 |---|---|
 | `label` | the text |
-| `label` + `icon` | on a page key, the icon above the text, both centred, the icon at 45 % of the key's side and the text on one line; in the sidebar, the icon next to the text |
+| `label` + `icon` | on a page key with **Fixed keys**, the icon above the text, both centred, the icon at 45 % of the key's side and the text on one line; with **Fill screen**, the icon above the text, or the icon beside the text on a button at least 1.5 times as wide as it is tall, both growing with the button (the icon up to 160px, the text up to 48px on two lines); in the sidebar, the icon next to the text |
 | `label` + `icon` + `hide_label: true` | the icon alone, larger, in the middle |
 | `label` + `image` | the image over the whole face, and the text on a dark strip at the bottom (`color.button.background` at 75 %) so it reads on any picture |
 | `label` + `image` + `hide_label: true` | the image alone |

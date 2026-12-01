@@ -63,8 +63,8 @@ export function viewWith(pages: ComponentDto[][], overrides: Partial<RenderView>
     pageTransitionMs: 200,
     // What Rust sends for a template without `effects`.
     effects: { pageTransition: "slide", press: "lighten" },
-    // `Medium` keys, 80px, in the 900×300 window.
-    grid: { cols: 8, rows: 3, keySize: 80 },
+    // `Medium` keys, 80px, in the 900×300 window, filling the page area.
+    grid: { cols: 8, rows: 3, keySize: 80, mode: "fill" },
     ...overrides,
   };
 }

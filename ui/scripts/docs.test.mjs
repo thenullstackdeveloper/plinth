@@ -79,10 +79,18 @@ describe("docs", () => {
     const templates = read("docs/templates.md");
     expect(templates).toContain("square keys");
     expect(templates).toContain("size.button.min");
+    // Both layouts, and the key size as the smallest a key can get in the default one.
+    for (const doc of ["docs/templates.md", "docs/theming.md", "README.md"]) {
+      expect(read(doc), doc).toContain("Fill screen");
+      expect(read(doc), doc).toContain("Fixed keys");
+    }
+    expect(templates).toContain("the smallest a key can get");
+    // Where the icon goes depends on the layout and the button's shape.
     expect(templates).toContain("the icon above the text");
-    expect(templates).not.toContain("the icon to the left of the text");
+    expect(templates).toContain("the icon beside the text");
     expect(read("docs/theming.md")).toContain("square keys");
     expect(read("README.md")).not.toContain("10 columns");
+    expect(read("README.md")).not.toContain("(80, the default)");
   });
 
   it("the readme explains the key size", () => {

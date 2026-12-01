@@ -4,7 +4,7 @@ import { type ComponentProps, useState } from "react";
 import { expect, mocked, waitFor } from "storybook/test";
 
 import { usePanelStore } from "../store/panelStore";
-import { component, hidingLabel, inRow, viewWith, withIcon, withImage } from "../testing/views";
+import { component, hidingLabel, inRow, spanning, viewWith, withIcon, withImage } from "../testing/views";
 import { PageView } from "./PageView";
 
 const worldMap = component("world_map", "World map");
@@ -22,8 +22,8 @@ const meta = {
     components: [worldMap],
     rows: 1,
     cols: 1,
-    // `Medium` keys, 80px, in the 900×300 window.
-    grid: { cols: 8, rows: 3, keySize: 80 },
+    // `Medium` keys, 80px, in the 900×300 window, with `Fixed keys`.
+    grid: { cols: 8, rows: 3, keySize: 80, mode: "fixed" },
     pageIndex: 0,
     direction: null,
     locked: false,
@@ -444,5 +444,87 @@ export const StyledButton: Story = {
     await expect(plain.backgroundColor).toBe("rgb(38, 42, 59)");
     await expect(plain.color).toBe("rgb(230, 232, 240)");
     await expect(plain.borderTopColor).toBe("rgb(98, 106, 144)");
+  },
+};
+
+/** `Small` keys, 64px, with `Fill screen`: the page's grid stretched over its area. */
+const FILL_GRID = { cols: 10, rows: 3, keySize: 64, mode: "fill" } as const;
+
+/** The page in a frame of `width` × `height`, as the panel window would hold it. */
+function framed(width: number, height: number) {
+  return function Framed(args: ComponentProps<typeof PageView>) {
+    return (
+      <div style={{ display: "flex", width, height }}>
+        <PageView {...args} />
+      </div>
+    );
+  };
+}
+
+export const FillWithScalingContent: Story = {
+  // A tall button: one cell of a 2×2 page, in a frame taller than wide.
+  args: {
+    components: [
+      withIcon(worldMap, "t1i0"),
+      component("bags", "Bags", { row: 0, col: 1 }),
+      component("map", "Map", { row: 1, col: 0 }),
+      component("quest", "Quest", { row: 1, col: 1 }),
+    ],
+    rows: 2,
+    cols: 2,
+    grid: FILL_GRID,
+  },
+  beforeEach: () => {
+    usePanelStore.setState({ images: { t1i0: drawnPng() } });
+  },
+  render: framed(300, 480),
+  play: async ({ canvas }) => {
+    const button = canvas.getByRole("button", { name: "World map" });
+    const icon = partOf<HTMLImageElement>(button, "img.plinth-button__icon");
+    await waitFor(() => expect(icon.naturalWidth).toBe(4));
+    const label = partOf(button, ".plinth-button__label");
+    const [face, iconBox, text] = [button, icon, label].map((el) => el.getBoundingClientRect());
+    // The button is taller than wide, and fills its cell of the stretched grid.
+    await expect(face.height).toBeGreaterThan(face.width);
+    await expect(face.width).toBeGreaterThan(64);
+    // The icon grows with it, past the 36px of a fixed `Medium` key…
+    await expect(iconBox.width).toBeGreaterThan(36);
+    await expect(iconBox.height).toBeCloseTo(iconBox.width, 0);
+    // …above the label, both centred and inside the button.
+    await expect(iconBox.bottom).toBeLessThanOrEqual(text.top);
+    await expect(centreX(iconBox)).toBeCloseTo(centreX(face), 0);
+    await expect(centreX(text)).toBeCloseTo(centreX(face), 0);
+    await expect(iconBox.top).toBeGreaterThanOrEqual(face.top);
+    await expect(text.bottom).toBeLessThanOrEqual(face.bottom);
+    // The label grows too, from the 16px of `font.size.label`.
+    await expect(parseFloat(getComputedStyle(label).fontSize)).toBeGreaterThan(16);
+  },
+};
+
+export const WideButtonPutsTheIconBeside: Story = {
+  // A button of 1 row by 3 columns, much wider than tall.
+  args: {
+    components: [spanning(withIcon(worldMap, "t1i0"), 1, 3)],
+    rows: 1,
+    cols: 3,
+    grid: FILL_GRID,
+  },
+  beforeEach: () => {
+    usePanelStore.setState({ images: { t1i0: drawnPng() } });
+  },
+  play: async ({ canvas }) => {
+    const button = canvas.getByRole("button", { name: "World map" });
+    const icon = partOf<HTMLImageElement>(button, "img.plinth-button__icon");
+    await waitFor(() => expect(icon.naturalWidth).toBe(4));
+    const label = partOf(button, ".plinth-button__label");
+    const [face, iconBox, text] = [button, icon, label].map((el) => el.getBoundingClientRect());
+    await expect(face.width).toBeGreaterThan(1.5 * face.height);
+    // The icon to the left of the label, on the same line, both inside the button.
+    await expect(iconBox.right).toBeLessThanOrEqual(text.left);
+    await expect(centreY(iconBox)).toBeCloseTo(centreY(text), 0);
+    await expect(iconBox.left).toBeGreaterThanOrEqual(face.left);
+    await expect(text.right).toBeLessThanOrEqual(face.right);
+    await expect(iconBox.top).toBeGreaterThanOrEqual(face.top);
+    await expect(iconBox.bottom).toBeLessThanOrEqual(face.bottom);
   },
 };

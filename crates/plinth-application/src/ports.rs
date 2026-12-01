@@ -109,8 +109,10 @@ pub struct DisplayPrefs {
 /// `size.button.min` larger than it still wins (`Template::key_px`).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum KeySize {
-    Small,
+    /// 64px, the default `size.button.min`: a template fits as it did
+    /// before the key size existed.
     #[default]
+    Small,
     Medium,
     Large,
 }
@@ -126,6 +128,19 @@ impl KeySize {
     }
 }
 
+/// How a page lays out its buttons. Both take the template's grid; the key
+/// size is checked the same way in both (`Template::check_fit_keys`).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum Layout {
+    /// The page's grid stretches over the whole page area, every key at
+    /// least the key size, and the icon and label grow with the button.
+    #[default]
+    Fill,
+    /// Square keys of exactly the key size, as many as fit, centred, the
+    /// cells without a button shown as empty slots.
+    FixedKeys,
+}
+
 /// Persisted user preferences.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Prefs {
@@ -133,6 +148,7 @@ pub struct Prefs {
     pub last_template: Option<String>,
     pub display: DisplayPrefs,
     pub key_size: KeySize,
+    pub layout: Layout,
 }
 
 /// Preferences store. *(Lightweight; collapsible to a direct infra call.)*
@@ -157,6 +173,6 @@ mod tests {
         assert_eq!(KeySize::Small.px(), 64);
         assert_eq!(KeySize::Medium.px(), 80);
         assert_eq!(KeySize::Large.px(), 96);
-        assert_eq!(KeySize::default(), KeySize::Medium);
+        assert_eq!(KeySize::default(), KeySize::Small);
     }
 }

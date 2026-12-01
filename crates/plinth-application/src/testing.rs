@@ -8,7 +8,7 @@ use plinth_domain::{ActionCatalog, GameAction, KeyBinding, SidebarSide, Template
 
 use crate::ports::{
     Clock, ConfigError, ConfigStore, DisplayPrefs, GameKeybindProvider, InputError, InputSender,
-    KeyEvent, KeySize, PlacementError, Prefs, ProviderError, ResolveError, TemplateError,
+    KeyEvent, KeySize, Layout, PlacementError, Prefs, ProviderError, ResolveError, TemplateError,
     TemplateSource, WindowPlacement,
 };
 
@@ -138,6 +138,7 @@ impl Default for InMemoryConfigStore {
             last_template: None,
             display: DisplayPrefs::default(),
             key_size: KeySize::default(),
+            layout: Layout::default(),
         })
     }
 }

@@ -73,11 +73,13 @@ tested.
   display, the way a touch screen is used. A change applies at once and Plinth opens there next
   time. If that display is not connected when Plinth opens, or none of your templates fits it,
   the panel opens as the window on the primary display, and your choice is kept for next time.
-- **Key size.** Also in **Plinth settings**: the side of every key on a page, **Small** (64
-  pixels), **Medium** (80, the default) or **Large** (96). Bigger keys are easier to hit with a
-  finger, smaller ones let more of them fit. A change applies at once and is kept for next time.
-  A template whose theme asks for bigger keys keeps them. A key size with which the template on
-  screen no longer fits is refused, with the reason, and the keys stay as they were.
+- **Key size.** Also in **Plinth settings**: **Small** (64 pixels, the default), **Medium** (80)
+  or **Large** (96). With **Fill screen**, the default layout, the buttons stretch to fill the
+  page and the key size is the smallest a key can get; with **Fixed keys** it is the side of
+  every key. Bigger keys are easier to hit with a finger, smaller ones let more of them fit. A
+  change applies at once and is kept for next time. A template whose theme asks for bigger keys
+  keeps them. A key size with which the template on screen no longer fits is refused, with the
+  reason, and the keys stay as they were.
 - **The panel's size.** A template has to fit the panel as it is: 900×300 as a window, or the
   size of the display in full screen, counted in the display's scaled pixels (2560×1440 at 150 %
   is 1706×960). The `Templates` menu checks each template against that size and the key size, so
@@ -148,9 +150,11 @@ sidebar:
   `app.go_to_page:0` for the first page, `app.toggle_lock`, `app.switch_sidebar`, `app.quit`)
   or a named World of Warcraft action (`wow.world_map`, `wow.character`, `wow.bags`,
   `wow.spellbook`, `wow.quest_log`, `wow.talents`), sent with the game's default keys.
-- **It has to fit.** A page is a grid of square keys of one size: as many fit as the display
-  and the `Key size` allow, and a full-screen panel holds more than the 900×300 window. The
-  sidebar holds up to 5 buttons. A template that does not fit the panel is rejected, not cut.
+- **It has to fit.** A page is checked as a grid of square keys of one size: as many fit as the
+  display and the `Key size` allow, and a full-screen panel holds more than the 900×300 window.
+  With **Fill screen** the page's buttons then stretch to fill the page; with **Fixed keys**
+  they stay square keys of that size. The sidebar holds up to 5 buttons. A template that does
+  not fit the panel is rejected, not cut.
 - **Colours and sizes** can be changed with an optional `theme` block: see
   [Theming a template](docs/theming.md).
 

@@ -5,7 +5,7 @@
 
 use std::collections::BTreeMap;
 
-use plinth_application::ports::{DisplayPrefs, KeySize};
+use plinth_application::ports::{DisplayPrefs, KeySize, Layout};
 use plinth_application::usecases::image_id;
 use plinth_application::{
     execute_action, navigate, query_render_state, ActionKind, ActionOutcome, AppError, Clock,
@@ -95,7 +95,9 @@ pub struct RenderView {
 }
 
 /// The keys of a page: as many square keys of side `key_size` as fit the
-/// page area, in `cols` columns and `rows` rows.
+/// page area, in `cols` columns and `rows` rows. With `mode` `"fixed"` the UI
+/// draws them all; with `"fill"` it stretches the page's own grid over the
+/// area, and `key_size` is the smallest a key can get.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct GridDto {
@@ -104,6 +106,8 @@ pub struct GridDto {
     /// The side of a key, in logical pixels: the user's key size or the
     /// theme's `size.button.min`, whichever is larger.
     pub key_size: u16,
+    /// How the page lays its buttons out: `"fill"` or `"fixed"`.
+    pub mode: &'static str,
 }
 
 /// The template's effects, by their name in the catalogue.
@@ -200,6 +204,8 @@ where
     /// The side of a page key the user chose. The template on screen always
     /// fits it.
     key_size: KeySize,
+    /// How the page lays out its buttons, as the user chose it.
+    layout: Layout,
     /// The size the panel has, in logical pixels. The template on screen
     /// always fits it.
     size: PanelSize,
@@ -245,6 +251,7 @@ where
         template
             .check_fit_keys(size, key_size.px())
             .map_err(|e| PanelError::Template(e.to_string()))?;
+        let layout = saved.as_ref().map(|prefs| prefs.layout).unwrap_or_default();
         let side = saved
             .as_ref()
             .map(|prefs| prefs.sidebar_side)
@@ -263,6 +270,7 @@ where
             last_template,
             display,
             key_size,
+            layout,
             size,
             state,
             generation,
@@ -329,6 +337,11 @@ where
         self.key_size
     }
 
+    /// How the page lays out its buttons, as last chosen.
+    pub fn layout(&self) -> Layout {
+        self.layout
+    }
+
     /// Takes `size` as the panel's size if the template on screen fits it
     /// with the panel's key size. If it does not, it gives `check_fit_keys`'s
     /// reason and the size stays as it was.
@@ -377,8 +390,8 @@ where
         Ok(outcome)
     }
 
-    /// Saves the sidebar side, the template, the display and the key size the
-    /// user chose.
+    /// Saves the sidebar side, the template, the display, the key size and
+    /// the layout the user chose.
     /// A failure only means they are not remembered on the next launch, so it
     /// is logged and the panel keeps working.
     fn save_prefs(&self) {
@@ -387,6 +400,7 @@ where
             last_template: self.last_template.clone(),
             display: self.display.clone(),
             key_size: self.key_size,
+            layout: self.layout,
         };
         if let Err(e) = self.config.save(&prefs) {
             eprintln!("plinth: could not save the preferences: {e}");
@@ -447,6 +461,10 @@ where
             cols: capacity.cols,
             rows: capacity.rows,
             key_size: u16::try_from(self.template.key_px(key)).unwrap_or(u16::MAX),
+            mode: match self.layout {
+                Layout::Fill => "fill",
+                Layout::FixedKeys => "fixed",
+            },
         }
     }
 
@@ -678,6 +696,7 @@ mod tests {
             last_template: None,
             display: DisplayPrefs::default(),
             key_size: KeySize::Small,
+            layout: Layout::default(),
         });
         let panel = panel_with_config(WOW_DEMO_TEMPLATE, config);
         assert_eq!(panel.render().sidebar_side, "left");
@@ -833,6 +852,7 @@ mod tests {
             last_template: last.map(str::to_string),
             display: DisplayPrefs::default(),
             key_size: KeySize::Small,
+            layout: Layout::default(),
         }
     }
 
@@ -915,6 +935,7 @@ mod tests {
                 last_template: Some("mine.yaml".into()),
                 display: display2_full_screen(),
                 key_size: KeySize::Small,
+                layout: Layout::default(),
             }
         );
     }
@@ -1164,7 +1185,7 @@ mod tests {
         assert_eq!(panel.size(), LARGE_DISPLAY);
     }
 
-    /// A first launch with the key size the user has not changed: `Medium`.
+    /// A panel whose saved key size is `Medium`, 80px.
     fn medium_keys() -> InMemoryConfigStore {
         InMemoryConfigStore::new(Prefs {
             key_size: KeySize::Medium,
@@ -1179,13 +1200,13 @@ mod tests {
         let json = serde_json::to_value(panel.render()).unwrap();
         assert_eq!(
             json["grid"],
-            serde_json::json!({ "cols": 8, "rows": 3, "keySize": 80 })
+            serde_json::json!({ "cols": 8, "rows": 3, "keySize": 80, "mode": "fill" })
         );
         // `Small` keys hold more of them.
         let small = serde_json::to_value(panel_with(WOW_DEFAULT_KEYS_TEMPLATE).render()).unwrap();
         assert_eq!(
             small["grid"],
-            serde_json::json!({ "cols": 10, "rows": 3, "keySize": 64 })
+            serde_json::json!({ "cols": 10, "rows": 3, "keySize": 64, "mode": "fill" })
         );
         // A theme whose `size.button.min`, 96px, is larger than the key size
         // keeps its keys, with its own gap, padding and sidebar:
@@ -1194,8 +1215,31 @@ mod tests {
         let big = serde_json::to_value(panel_with_config(&themed, medium_keys()).render()).unwrap();
         assert_eq!(
             big["grid"],
-            serde_json::json!({ "cols": 5, "rows": 2, "keySize": 96 })
+            serde_json::json!({ "cols": 5, "rows": 2, "keySize": 96, "mode": "fill" })
         );
+    }
+
+    #[test]
+    fn render_view_carries_the_layout_mode() {
+        // `Fill`, the default, stretches the page's grid over the page area.
+        let fill = panel_with(WOW_DEFAULT_KEYS_TEMPLATE);
+        assert_eq!(fill.layout(), Layout::Fill);
+        assert_eq!(fill.render().grid.mode, "fill");
+        // `FixedKeys`, saved, lays it out on square keys.
+        let fixed = panel_with_config(
+            WOW_DEFAULT_KEYS_TEMPLATE,
+            InMemoryConfigStore::new(Prefs {
+                layout: Layout::FixedKeys,
+                ..prefs(SidebarSide::Right, None)
+            }),
+        );
+        assert_eq!(fixed.layout(), Layout::FixedKeys);
+        let json = serde_json::to_value(fixed.render()).unwrap();
+        assert_eq!(json["grid"]["mode"], "fixed");
+        // And it is saved again with the other preferences.
+        let mut fixed = fixed;
+        fixed.set_display(DisplayPrefs::default());
+        assert_eq!(fixed.config().load().unwrap().layout, Layout::FixedKeys);
     }
 
     #[test]
@@ -1286,7 +1330,8 @@ mod tests {
             GridDto {
                 cols: 10,
                 rows: 3,
-                key_size: 64
+                key_size: 64,
+                mode: "fill"
             }
         );
         assert_eq!(panel.config().load().unwrap().key_size, KeySize::Small);

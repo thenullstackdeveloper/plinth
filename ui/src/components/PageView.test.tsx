@@ -1,7 +1,7 @@
 import { render, screen } from "@testing-library/react";
 import { beforeEach, expect, test, vi } from "vitest";
 
-import type { ComponentDto } from "../adapters/panelApi";
+import type { ComponentDto, KeyGrid } from "../adapters/panelApi";
 import { usePanelStore } from "../store/panelStore";
 import { component, inRow, spanning } from "../testing/views";
 import { PageView } from "./PageView";
@@ -12,8 +12,8 @@ beforeEach(() => {
   usePanelStore.setState(usePanelStore.getInitialState(), true);
 });
 
-/** The keys the backend says fit the page area: `Medium` keys in the 900×300 window. */
-const MEDIUM_GRID = { cols: 8, rows: 3, keySize: 80 };
+/** The keys the backend says fit the page area: `Medium` keys in the 900×300 window, with `Fixed keys`. */
+const MEDIUM_GRID: KeyGrid = { cols: 8, rows: 3, keySize: 80, mode: "fixed" };
 
 function showing(components: ComponentDto[], rows: number, cols: number, grid = MEDIUM_GRID) {
   return render(
@@ -115,4 +115,32 @@ test("a spanning button leaves no slot under any of its cells", () => {
     expect(cells).not.toContain(`${row} / span 1|${col} / span 1`);
   }
   expect(cells).toContain("1 / span 1|4 / span 1");
+});
+
+/** `Small` keys, 64px, in the 900×300 window, with `Fill screen`. */
+const FILL_GRID: KeyGrid = { cols: 10, rows: 3, keySize: 64, mode: "fill" };
+
+/** A page of 3 columns and 2 rows: `a`, `b` and `c` in the first row, `d` under `c`. */
+const THREE_BY_TWO = [...inRow([component("a"), component("b"), component("c")]), component("d", "d", { row: 1, col: 2 })];
+
+test("fill mode stretches the page grid", () => {
+  const { container } = showing(THREE_BY_TWO, 2, 3, FILL_GRID);
+  const surface = container.querySelector<HTMLElement>(".page-surface");
+  // The page's own rows and columns, never less than a key and sharing the rest.
+  expect(surface?.style.gridTemplateColumns).toBe("repeat(3, minmax(64px, 1fr))");
+  expect(surface?.style.gridTemplateRows).toBe("repeat(2, minmax(64px, 1fr))");
+  expect(surface?.dataset.mode).toBe("fill");
+  // Not centred, and with no key size for the fixed icon.
+  expect(surface?.style.justifyContent).toBe("");
+  expect(surface?.style.alignContent).toBe("");
+  expect(surface?.style.getPropertyValue("--plinth-key-size")).toBe("");
+  // The buttons keep their cells.
+  expect(cellOf("d")).toEqual(["2 / span 1", "3 / span 1"]);
+});
+
+test("fill mode has no empty slots", () => {
+  const { container } = showing(THREE_BY_TWO, 2, 3, FILL_GRID);
+  // Two cells of the page and all the keys around it have no button.
+  expect(container.querySelectorAll(".plinth-slot")).toHaveLength(0);
+  expect(screen.getAllByRole("button")).toHaveLength(4);
 });

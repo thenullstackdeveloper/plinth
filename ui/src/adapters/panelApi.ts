@@ -63,8 +63,16 @@ export type RenderView = {
   grid: KeyGrid;
 };
 
-/** As many square keys as fit the page area, and their side in pixels. */
-export type KeyGrid = { cols: number; rows: number; keySize: number };
+/**
+ * As many square keys as fit the page area, their side in pixels, and how the
+ * page lays out its buttons: `fill` stretches the page's own grid over the
+ * area, every key at least `keySize`; `fixed` draws the square keys, centred,
+ * with empty slots.
+ */
+export type KeyGrid = { cols: number; rows: number; keySize: number; mode: LayoutMode };
+
+/** How a page lays out its buttons, as Rust names it (`GridDto.mode`). */
+export type LayoutMode = "fill" | "fixed";
 
 export type NavDirection = "next" | "prev";
 

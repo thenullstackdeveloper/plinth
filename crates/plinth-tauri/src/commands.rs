@@ -379,10 +379,10 @@ mod tests {
         .expect("the template loads");
         assert_eq!(
             serde_json::to_string(&DisplaySettingsDto::of(&panel)).unwrap(),
-            r#"{"monitor":null,"fullScreen":false,"keySize":"medium"}"#
+            r#"{"monitor":null,"fullScreen":false,"keySize":"small"}"#
         );
-        panel.set_key_size(KeySize::Small).unwrap();
-        assert_eq!(DisplaySettingsDto::of(&panel).key_size, "small");
+        panel.set_key_size(KeySize::Medium).unwrap();
+        assert_eq!(DisplaySettingsDto::of(&panel).key_size, "medium");
     }
 
     #[test]

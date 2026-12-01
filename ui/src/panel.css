@@ -93,11 +93,12 @@ main:has(> .panel) {
   background-repeat: no-repeat;
 }
 
-/* The buttons in a grid of square keys (the tracks are set by PageView: as
-   many keys of the key size as fit the page, centred in it), with the page's
-   gap and padding from the design tokens. `border-box` keeps the padding
-   inside the surface, so its box is still the page's box; no `transform`
-   here, Motion's drag owns it. */
+/* The buttons in a grid, with the page's gap and padding from the design
+   tokens. PageView sets the tracks and `data-mode`: with `fill`, the page's
+   rows and columns stretched over the page, none smaller than the key size;
+   with `fixed`, as many square keys of the key size as fit the page, centred
+   in it. `border-box` keeps the padding inside the surface, so its box is
+   still the page's box; no `transform` here, Motion's drag owns it. */
 .page-surface {
   display: grid;
   box-sizing: border-box;
@@ -226,10 +227,11 @@ main:has(> .panel) {
   min-width: 0;
 }
 
-/* On a page key the icon goes above the label, as on a hardware key deck: the
-   icon at 45 % of the key's side (`--plinth-key-size`, set by PageView), the
-   label under it on one line, cut with an ellipsis. Alone, the icon is
-   larger. The sidebar keeps the icon next to its label. */
+/* On a fixed page key the icon goes above the label, as on a hardware key
+   deck: the icon at 45 % of the key's side (`--plinth-key-size`, set by
+   PageView), the label under it on one line, cut with an ellipsis. Alone, the
+   icon is larger. The sidebar keeps the icon next to its label. `fill`
+   replaces these below. */
 .page-slide .plinth-button--icon {
   flex-direction: column;
   gap: 0.25em;
@@ -247,6 +249,79 @@ main:has(> .panel) {
 
 .page-slide .plinth-button--icon > .plinth-button__label {
   max-width: 100%;
+}
+
+/* With `fill` the icon and the label grow with the button. Each key is a size
+   container, so its children can be sized from it (`cqmin`, a percent of its
+   shorter side), and a grid of its icon and label. A container query only
+   changes the container's descendants, so the layout is switched on the
+   children: the icon above the label, or beside it once the key is half as
+   wide again as it is tall. The key keeps `stretch`: with `container-type:
+   size` its content no longer sizes it, so anything else would shrink it to
+   its padding. Fixed keys and the sidebar are left as they are. */
+.page-slide [data-mode="fill"] > .plinth-button {
+  container-type: size;
+  display: grid;
+  align-content: center;
+  justify-content: center;
+  justify-items: center;
+  align-items: center;
+  align-self: stretch;
+  justify-self: stretch;
+  gap: 0;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.page-slide [data-mode="fill"] .plinth-button__icon {
+  grid-row: 1;
+  grid-column: 1;
+  width: min(45cqmin, 160px);
+  height: min(45cqmin, 160px);
+  margin: 0 0 4cqmin;
+}
+
+.page-slide [data-mode="fill"] .plinth-button__icon:has(+ .plinth-visually-hidden) {
+  width: min(60cqmin, 200px);
+  height: min(60cqmin, 200px);
+  margin: 0;
+}
+
+/* Up to two lines, from `font.size.label` up to 48px, cut with an ellipsis
+   after the second. */
+.page-slide [data-mode="fill"] .plinth-button__label {
+  font-size: clamp(var(--plinth-font-size-label), 14cqmin, 48px);
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.page-slide [data-mode="fill"] .plinth-button--icon > .plinth-button__label {
+  grid-row: 2;
+  grid-column: 1;
+}
+
+@container (aspect-ratio >= 3/2) {
+  .page-slide [data-mode="fill"] .plinth-button__icon {
+    grid-row: 1;
+    grid-column: 1;
+    margin: 0 4cqmin 0 0;
+  }
+
+  .page-slide [data-mode="fill"] .plinth-button__icon:has(+ .plinth-visually-hidden) {
+    margin: 0;
+  }
+
+  .page-slide [data-mode="fill"] .plinth-button--icon > .plinth-button__label {
+    grid-row: 1;
+    grid-column: 2;
+    text-align: start;
+  }
 }
 
 /* Text kept for the button's name but not seen: `hide_label`. It is still

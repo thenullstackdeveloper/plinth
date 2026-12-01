@@ -74,12 +74,12 @@ export type FakeOptions = {
   effects?: Partial<Effects>;
   /** What `list_displays` answers; DISPLAY1, the primary, and DISPLAY2 when absent. */
   displays?: Display[];
-  /** The square keys of the page area; `Medium` keys in the 900×300 window, 8×3 of 80px, when absent. */
+  /** The square keys of the page area; `Medium` keys in the 900×300 window, 8×3 of 80px, filling the page area, when absent. */
   grid?: KeyGrid;
 };
 
-/** What Rust sends for `Medium` keys, 80px, in the 900×300 window. */
-const DEFAULT_GRID: KeyGrid = { cols: 8, rows: 3, keySize: 80 };
+/** What Rust sends for `Medium` keys, 80px, in the 900×300 window, with `Fill screen`. */
+export const DEFAULT_GRID: KeyGrid = { cols: 8, rows: 3, keySize: 80, mode: "fill" };
 
 /** Two displays, as `list_displays` names them on Windows. */
 const DEFAULT_DISPLAYS: Display[] = [

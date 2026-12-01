@@ -3,7 +3,7 @@ import { expect, test, type Locator } from "@playwright/test";
 import defaultTheme from "../src/testing/fixtures/default-theme.json" with { type: "json" };
 import maxTheme from "../src/testing/fixtures/max-theme.json" with { type: "json" };
 import sliceTheme from "../src/testing/fixtures/slice-theme.json" with { type: "json" };
-import { app, calls, game, installFakeBackend, spanning } from "./fakeBackend";
+import { app, calls, DEFAULT_GRID, game, installFakeBackend, spanning } from "./fakeBackend";
 import { blankPoint, box, swipe } from "./gestures";
 
 const SWIPE_LEFT = -400;
@@ -148,11 +148,37 @@ test("a template theme colours the page buttons", async ({ page }) => {
   expect(await backgroundOf(worldMap)).toBe("rgb(30, 30, 46)");
 });
 
+/** The default keys, 8×3 of 80px, laid out as `Fixed keys`. */
+const FIXED_GRID = { ...DEFAULT_GRID, mode: "fixed" } as const;
+
+test("in fill mode the buttons cover the page area", async ({ page }) => {
+  // The default backend: two buttons side by side on each page, with `Fill screen`.
+  await page.goto("/");
+  const region = page.getByRole("region", { name: "Page" });
+  await expect(region.getByRole("button", { name: "World map" })).toBeVisible();
+  await expect(region.locator(".plinth-slot")).toHaveCount(0);
+
+  const area = await box(region);
+  const [worldMap, character] = [
+    await box(region.getByRole("button", { name: "World map" })),
+    await box(region.getByRole("button", { name: "Character" })),
+  ];
+  // `space.page.padding` 12 on each side and `space.page.gap` 8 in default-theme.json.
+  const padding = 12;
+  const gap = 8;
+  expect(Math.abs(worldMap.width + gap + character.width - (area.width - 2 * padding))).toBeLessThanOrEqual(1);
+  // From the padding on the left to the padding on the right, and as tall as the page.
+  expect(worldMap.x).toBeCloseTo(area.x + padding, 0);
+  expect(character.x + character.width).toBeCloseTo(area.x + area.width - padding, 0);
+  expect(worldMap.height).toBeCloseTo(area.height - 2 * padding, 0);
+});
+
 test("buttons sit in the cell their row and col give", async ({ page }) => {
   // `a` and `b` in the first row, `c` in the second row and third column,
-  // on the 8×3 keys of 80px the backend sends by default.
+  // on the 8×3 keys of 80px the backend sends by default, as fixed keys.
   await installFakeBackend(page, {
     pages: [[game("a", "A", 0, 0), game("b", "B", 0, 1), game("c", "C", 1, 2)]],
+    grid: FIXED_GRID,
   });
   await page.goto("/");
   await expect(page.getByRole("button", { name: "A", exact: true })).toBeVisible();
@@ -186,7 +212,7 @@ test("keys are squares of the key size", async ({ page }) => {
   // A page of buttons in both rows, and a wider key size.
   await installFakeBackend(page, {
     pages: [[game("a", "A", 0, 0), game("b", "B", 0, 1), game("c", "C", 1, 0), game("d", "D", 1, 6)]],
-    grid: { cols: 7, rows: 2, keySize: 96 },
+    grid: { cols: 7, rows: 2, keySize: 96, mode: "fixed" },
   });
   await page.goto("/");
   await expect(page.getByRole("button", { name: "A", exact: true })).toBeVisible();
@@ -201,7 +227,8 @@ test("keys are squares of the key size", async ({ page }) => {
 });
 
 test("empty slots are not buttons", async ({ page }) => {
-  // The default backend: two buttons on each page, on 8×3 keys.
+  // The default backend: two buttons on each page, on 8×3 fixed keys.
+  await installFakeBackend(page, { grid: FIXED_GRID });
   await page.goto("/");
   const region = page.getByRole("region", { name: "Page" });
   await expect(region.getByRole("button", { name: "World map" })).toBeVisible();

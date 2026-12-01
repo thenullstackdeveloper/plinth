@@ -64,10 +64,12 @@ No template can change these; a theme that mentions one is rejected:
 The panel window is 900×300 px. With the theme applied, every page grid and the sidebar must fit
 it; a template that does not fit is **rejected, not clipped**.
 
-The page is a grid of **square keys**, all of one size: `key`, the larger of the key size chosen
-in **Plinth settings** (`Key size`: `Small` 64px, `Medium` 80px by default, `Large` 96px) and
-the theme's `size.button.min`. So `size.button.min` is a floor: a theme that asks for bigger
-buttons keeps them at any key size. The sums are:
+The page is checked as a grid of **square keys**, all of one size: `key`, the larger of the key
+size chosen in **Plinth settings** (`Key size`: `Small` 64px by default, `Medium` 80px, `Large`
+96px) and the theme's `size.button.min`. So `size.button.min` is a floor: a theme that asks for
+bigger buttons keeps them at any key size. The same check holds for both layouts: with
+**Fill screen**, the default, the buttons stretch over the page and `key` is the smallest they
+get; with **Fixed keys**, every key is exactly `key`. The sums are:
 
 - page grid height: `rows·key + (rows−1)·space.page.gap + 2·space.page.padding ≤ 300`;
 - page grid width: `cols·key + (cols−1)·space.page.gap + 2·space.page.padding ≤ 900 − size.sidebar.width`;
@@ -78,11 +80,18 @@ buttons keeps them at any key size. The sums are:
 farthest button ends. Solved for the count, the page holds
 `⌊(900 − size.sidebar.width − 2·space.page.padding + space.page.gap) / (key + space.page.gap)⌋`
 columns and `⌊(300 − 2·space.page.padding + space.page.gap) / (key + space.page.gap)⌋` rows of
-keys; the panel shows all of them, the ones without a button as empty slots. With the default
+keys; with **Fixed keys** the panel shows all of them, the ones without a button as empty
+slots, and with **Fill screen** only the page's own rows and columns, stretched. With the default
 tokens that is 10×3 `Small` keys (`10·64 + 9·8 + 24 = 736 ≤ 772`), 8×3 `Medium` keys
 (`8·80 + 7·8 + 24 = 720`) and 7×2 `Large` keys (`7·96 + 6·8 + 24 = 744`; three rows need 328).
 The sidebar holds up to 5 buttons (`5·44 + 4·8 + 16 = 268`; six need 320). This applies even
 without a `theme`.
+
+The layout also sets where a page button's icon goes and how large its text is. With
+**Fixed keys** the icon sits above the text at 45 % of `key`, and the text is
+`font.size.label` on one line. With **Fill screen** both grow with the button: the icon up to
+160px, above the text, or beside it on a button at least 1.5 times as wide as it is tall, and
+the text from `font.size.label` up to 48px, on up to two lines.
 
 A template that does not fit shows as `(invalid)` in the tray's `Templates` menu and is not
 picked at startup. Picking it in the tray shows the reason on the panel: the error the template

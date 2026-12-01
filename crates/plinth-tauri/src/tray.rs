@@ -458,6 +458,7 @@ mod tests {
                 last_template: None,
                 display: Default::default(),
                 key_size: KeySize::Small,
+                layout: Default::default(),
             }),
             PANEL_SIZE,
         )
@@ -614,7 +615,13 @@ mod tests {
             StaticKeybindProvider::wow_defaults(),
             FakeInputSender::new(),
             FakeClock::new(),
-            InMemoryConfigStore::default(),
+            InMemoryConfigStore::new(Prefs {
+                sidebar_side: SidebarSide::Right,
+                last_template: None,
+                display: Default::default(),
+                key_size: KeySize::Medium,
+                layout: Default::default(),
+            }),
             PANEL_SIZE,
         )
         .expect("the demo loads")

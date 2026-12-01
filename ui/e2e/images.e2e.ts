@@ -1,6 +1,6 @@
 import { expect, type Locator, type Page, test } from "@playwright/test";
 
-import { app, calls, emitPanelChanged, game, installFakeBackend } from "./fakeBackend";
+import { app, calls, DEFAULT_GRID, emitPanelChanged, game, installFakeBackend } from "./fakeBackend";
 import { blankPoint, box, swipe } from "./gestures";
 
 /**
@@ -119,6 +119,8 @@ test("icon_with_label_icon_alone_and_hidden_label", async ({ page }) => {
       app("quit", "Quit", "quit", 2),
     ],
     images: { t1i0: icon },
+    // On fixed keys: the icon at 45 % of the key's side.
+    grid: { ...DEFAULT_GRID, mode: "fixed" },
   });
   await page.goto("/");
   const centre = (b: { x: number; y: number; width: number; height: number }) => ({
@@ -168,6 +170,40 @@ test("icon_with_label_icon_alone_and_hidden_label", async ({ page }) => {
   expect(await clip(lock.getByText("Lock"))).toBe("rect(0px, 0px, 0px, 0px)");
   await lock.click();
   await expect(page.getByRole("button", { name: "Unlock" })).toHaveAttribute("aria-pressed", "true");
+});
+
+test("icon and label grow with the button", async ({ page }) => {
+  const icon = await drawnPng(page, 8);
+  await installFakeBackend(page, {
+    pages: [
+      [
+        { ...game("fireball", "Fireball", 0, 0), iconId: "t1i0" },
+        { ...game("frostbolt", "Frostbolt", 0, 1), iconId: "t1i0" },
+      ],
+    ],
+    images: { t1i0: icon },
+  });
+  const fireball = page.getByRole("button", { name: "Fireball" });
+  const image = fireball.locator("img");
+  const label = fireball.getByText("Fireball");
+  /** The icon's side and the label's font size, with the window at `width` × `height`. */
+  const measured = async (width: number, height: number) => {
+    await page.setViewportSize({ width, height });
+    await page.goto("/");
+    await expect.poll(() => image.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(8);
+    return {
+      icon: (await box(image)).width,
+      font: await label.evaluate((el) => parseFloat(getComputedStyle(el).fontSize)),
+    };
+  };
+
+  const small = await measured(900, 300);
+  const large = await measured(1800, 600);
+  expect(large.icon).toBeGreaterThan(small.icon);
+  expect(large.font).toBeGreaterThan(small.font);
+  // Both larger than on a fixed `Medium` key: 36px and `font.size.label` 16px.
+  expect(small.icon).toBeGreaterThan(36);
+  expect(small.font).toBeGreaterThan(16);
 });
 
 test("each page shows its effective background", async ({ page }) => {
