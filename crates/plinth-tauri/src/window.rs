@@ -249,8 +249,9 @@ pub fn settings_window_spec() -> SettingsWindowSpec {
 }
 
 /// Opens the settings window as [`settings_window_spec`] says: centred and
-/// above the panel. The UI shows the settings on `#settings`. If it is
-/// already open, it is shown and focused.
+/// above the panel. The UI shows the settings on `#settings`. A new window
+/// asks for the focus as soon as it is built; if it is already open, it is
+/// shown and focused.
 pub fn build_settings_window<R: Runtime, M: Manager<R>>(
     manager: &M,
 ) -> tauri::Result<WebviewWindow<R>> {
@@ -272,7 +273,12 @@ pub fn build_settings_window<R: Runtime, M: Manager<R>>(
     if spec.centered {
         builder = builder.center();
     }
-    builder.build()
+    let window = builder.build()?;
+    // Only this window takes the focus; the panel never does.
+    if let Err(e) = window.set_focus() {
+        eprintln!("plinth: could not focus the settings window: {e}");
+    }
+    Ok(window)
 }
 
 #[cfg(test)]
