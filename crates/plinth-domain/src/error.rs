@@ -4,20 +4,43 @@
 
 use crate::action::ActionId;
 use crate::image::ImageUse;
+use crate::template::ComponentId;
 use crate::theme::TokenKind;
 
-/// Everything that can go wrong inside the game-agnostic core.
+/// The run-time errors the user sees: an action with no key bound to it,
+/// or a component the template does not have. What is wrong with a template
+/// when it is built is a `TemplateInvalid`, and a request the panel refuses
+/// is a `Refusal`.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum DomainError {
+    /// The game action exists in the catalog but the user has not bound any key
+    /// to it. Distinct from `InvalidCode::UnknownAction`.
+    #[error("action `{0}` has no key bound to it")]
+    ActionNotBound(ActionId),
+
+    /// A component that does not exist in the template was referenced.
+    #[error("unknown component: `{0}`")]
+    UnknownComponent(String),
+}
+
+/// Where in a template a problem is: the place its 1.0 message names.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Location {
+    /// The template as a whole, or a part its message does not place.
+    Template,
+    /// A page, by its position in `pages`, from 0.
+    Page(usize),
+    /// A component, by its id.
+    Component(ComponentId),
+}
+
+/// What is wrong with a template, without where.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum InvalidCode {
     /// An action string belongs neither to the game catalog nor to the closed
     /// set of app actions. An `Action` cannot be constructed.
     #[error("unknown action: `{0}` (not in the catalog)")]
     UnknownAction(String),
-
-    /// The game action exists in the catalog but the user has not bound any key
-    /// to it. Distinct from `UnknownAction`.
-    #[error("action `{0}` has no key bound to it")]
-    ActionNotBound(ActionId),
 
     /// A template with no pages is not representable.
     #[error("the template has no pages")]
@@ -38,10 +61,6 @@ pub enum DomainError {
     /// A key code appears twice in one chord (`shift+shift+1`).
     #[error("key {code} appears twice in a chord")]
     InvalidChord { code: u16 },
-
-    /// A component that does not exist in the template was referenced.
-    #[error("unknown component: `{0}`")]
-    UnknownComponent(String),
 
     /// A `GoToPage` action points to an index the template does not have.
     #[error("invalid page reference: {0}")]
@@ -82,9 +101,9 @@ pub enum DomainError {
     InvalidFontFamily(String),
 
     /// Two components of the same page cover at least one same cell of its
-    /// grid; `a` is the one the page lists first.
-    #[error("components `{a}` and `{b}` share a cell on page {page}")]
-    CellsOverlap { page: usize, a: String, b: String },
+    /// grid; `a` is the one the page lists first. The page is in `at`.
+    #[error("components `{a}` and `{b}` share a cell")]
+    CellsOverlap { a: String, b: String },
 
     /// The grid or the sidebar needs more room than the panel has.
     #[error(
@@ -119,9 +138,9 @@ pub enum DomainError {
     UnknownImage(usize),
 
     /// A button with both an `icon` and an `image`: it shows one or the
-    /// other.
-    #[error("`{component}` has both an icon and an image; a button shows one or the other")]
-    IconWithImage { component: String },
+    /// other. The button is in `at`.
+    #[error("a button has both an icon and an image; a button shows one or the other")]
+    IconWithImage,
 
     /// The quit button with a look of its own (`icon`, `image`, `style`,
     /// `hide_label`), which could disguise it.
@@ -135,12 +154,10 @@ pub enum DomainError {
     )]
     StyleTokenNotAllowed { token: String },
 
-    /// A sidebar button with something only a page button may have.
-    #[error("`{component}` is in the sidebar, which does not allow `{field}`")]
-    NotAllowedInSidebar {
-        field: &'static str,
-        component: String,
-    },
+    /// A sidebar button with something only a page button may have. The
+    /// button is in `at`.
+    #[error("a sidebar button does not allow `{field}`")]
+    NotAllowedInSidebar { field: &'static str },
 
     /// A template written for a later minor of format 1 than this Plinth
     /// reads (`SUPPORTED_MINOR`).
@@ -155,6 +172,46 @@ pub enum DomainError {
     #[error("format {0} is not supported")]
     UnsupportedFormat(String),
 }
+
+/// A template that cannot be built: what is wrong and where. Its text is
+/// the 1.0 message, word for word.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TemplateInvalid {
+    pub at: Location,
+    pub code: InvalidCode,
+}
+
+impl From<InvalidCode> for TemplateInvalid {
+    fn from(code: InvalidCode) -> Self {
+        Self {
+            at: Location::Template,
+            code,
+        }
+    }
+}
+
+impl std::fmt::Display for TemplateInvalid {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match (&self.code, &self.at) {
+            (InvalidCode::CellsOverlap { a, b }, Location::Page(page)) => {
+                write!(f, "components `{a}` and `{b}` share a cell on page {page}")
+            }
+            (InvalidCode::IconWithImage, Location::Component(id)) => write!(
+                f,
+                "`{}` has both an icon and an image; a button shows one or the other",
+                id.as_str()
+            ),
+            (InvalidCode::NotAllowedInSidebar { field }, Location::Component(id)) => write!(
+                f,
+                "`{}` is in the sidebar, which does not allow `{field}`",
+                id.as_str()
+            ),
+            (code, _) => std::fmt::Display::fmt(code, f),
+        }
+    }
+}
+
+impl std::error::Error for TemplateInvalid {}
 
 /// A request the panel refuses at run time. Not an error for the user:
 /// the host answers with the view unchanged. It reaches the host as
@@ -178,4 +235,51 @@ pub enum Refusal {
     /// The page an action names is not in the template.
     #[error("the page is not available")]
     NotAvailable,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_page_completes_an_overlap() {
+        let err = TemplateInvalid {
+            at: Location::Page(1),
+            code: InvalidCode::CellsOverlap {
+                a: "c".into(),
+                b: "d".into(),
+            },
+        };
+        assert_eq!(
+            err.to_string(),
+            "components `c` and `d` share a cell on page 1"
+        );
+    }
+
+    #[test]
+    fn a_component_names_the_button() {
+        let icon = TemplateInvalid {
+            at: Location::Component(ComponentId::new("both")),
+            code: InvalidCode::IconWithImage,
+        };
+        assert_eq!(
+            icon.to_string(),
+            "`both` has both an icon and an image; a button shows one or the other"
+        );
+        let sidebar = TemplateInvalid {
+            at: Location::Component(ComponentId::new("lock")),
+            code: InvalidCode::NotAllowedInSidebar { field: "image" },
+        };
+        assert_eq!(
+            sidebar.to_string(),
+            "`lock` is in the sidebar, which does not allow `image`"
+        );
+    }
+
+    #[test]
+    fn a_code_alone_is_on_the_template() {
+        let err = TemplateInvalid::from(InvalidCode::MacroTooLong { len: 17, max: 16 });
+        assert_eq!(err.at, Location::Template);
+        assert_eq!(err.to_string(), "macro too long: 17 steps, max 16");
+    }
 }

@@ -6,7 +6,7 @@
 //! not in infra. An invalid `Template` cannot be constructed.
 
 use crate::action::{Action, AppAction};
-use crate::error::DomainError;
+use crate::error::{InvalidCode, Location, TemplateInvalid};
 use crate::image::{ImageAsset, ImageRef};
 use crate::key::{ComponentPosition, SchemaVersion, SidebarSide, VisualProps};
 use crate::theme::{GridSize, PanelSize, Theme, ThemeOverrides, LAYOUT_TOKENS};
@@ -247,7 +247,7 @@ impl TemplateBuilder {
     /// The declared version needs no check: a `SchemaVersion` is always
     /// one this Plinth reads. The check that a template uses nothing newer
     /// than its version will come first, with the first addition after 1.0.
-    pub fn build(self) -> Result<Template, DomainError> {
+    pub fn build(self) -> Result<Template, TemplateInvalid> {
         self.check_pages()?;
         self.check_ids()?;
         self.check_overlaps()?;
@@ -266,29 +266,29 @@ impl TemplateBuilder {
         })
     }
 
-    fn check_pages(&self) -> Result<(), DomainError> {
+    fn check_pages(&self) -> Result<(), TemplateInvalid> {
         if self.pages.is_empty() {
-            return Err(DomainError::EmptyTemplate);
+            return Err(InvalidCode::EmptyTemplate.into());
         }
         Ok(())
     }
 
     /// Component IDs unique across the whole template (pages + sidebar).
-    fn check_ids(&self) -> Result<(), DomainError> {
+    fn check_ids(&self) -> Result<(), TemplateInvalid> {
         let mut seen = std::collections::BTreeSet::new();
         for component in containers(&self.pages, &self.sidebar).flat_map(|c| c.components().iter())
         {
             if !seen.insert(component.id.clone()) {
-                return Err(DomainError::DuplicateComponentId(
-                    component.id.as_str().to_string(),
-                ));
+                return Err(
+                    InvalidCode::DuplicateComponentId(component.id.as_str().to_string()).into(),
+                );
             }
         }
         Ok(())
     }
 
     /// No cell of a page under two buttons.
-    fn check_overlaps(&self) -> Result<(), DomainError> {
+    fn check_overlaps(&self) -> Result<(), TemplateInvalid> {
         for container in containers(&self.pages, &self.sidebar) {
             match container {
                 Container::Page { index, page } => {
@@ -298,10 +298,12 @@ impl TemplateBuilder {
                             .iter()
                             .find(|a| overlap(&a.position, &b.position))
                         {
-                            return Err(DomainError::CellsOverlap {
-                                page: index,
-                                a: a.id.as_str().to_string(),
-                                b: b.id.as_str().to_string(),
+                            return Err(TemplateInvalid {
+                                at: Location::Page(index),
+                                code: InvalidCode::CellsOverlap {
+                                    a: a.id.as_str().to_string(),
+                                    b: b.id.as_str().to_string(),
+                                },
                             });
                         }
                     }
@@ -317,7 +319,7 @@ impl TemplateBuilder {
     /// Where each look is allowed: the quit button has none of its own,
     /// so no template can disguise it, and a sidebar button neither an
     /// image, a style nor more than one cell.
-    fn check_looks_all(&self) -> Result<(), DomainError> {
+    fn check_looks_all(&self) -> Result<(), TemplateInvalid> {
         for component in containers(&self.pages, &self.sidebar).flat_map(|c| c.components().iter())
         {
             check_looks(component)?;
@@ -334,9 +336,9 @@ impl TemplateBuilder {
                             ("col_span", component.position.col_span != 1),
                         ] {
                             if used {
-                                return Err(DomainError::NotAllowedInSidebar {
-                                    field,
-                                    component: component.id.as_str().to_string(),
+                                return Err(TemplateInvalid {
+                                    at: Location::Component(component.id.clone()),
+                                    code: InvalidCode::NotAllowedInSidebar { field },
                                 });
                             }
                         }
@@ -348,13 +350,13 @@ impl TemplateBuilder {
     }
 
     /// GoToPage references within range.
-    fn check_page_references(&self) -> Result<(), DomainError> {
+    fn check_page_references(&self) -> Result<(), TemplateInvalid> {
         let page_count = self.pages.len();
         for component in containers(&self.pages, &self.sidebar).flat_map(|c| c.components().iter())
         {
             if let Action::App(AppAction::GoToPage(idx)) = &component.action {
                 if *idx >= page_count {
-                    return Err(DomainError::InvalidPageReference(*idx));
+                    return Err(InvalidCode::InvalidPageReference(*idx).into());
                 }
             }
         }
@@ -363,7 +365,7 @@ impl TemplateBuilder {
 
     /// Every image a component or a background points to is one of
     /// `images`.
-    fn check_images(&self) -> Result<(), DomainError> {
+    fn check_images(&self) -> Result<(), TemplateInvalid> {
         let refs = containers(&self.pages, &self.sidebar)
             .flat_map(|c| c.components().iter())
             .flat_map(|c| [c.visual.image, c.visual.icon])
@@ -372,7 +374,7 @@ impl TemplateBuilder {
             .flatten();
         for image in refs {
             if image.0 >= self.images.len() {
-                return Err(DomainError::UnknownImage(image.0));
+                return Err(InvalidCode::UnknownImage(image.0).into());
             }
         }
         Ok(())
@@ -451,20 +453,18 @@ impl Template {
 
     /// Whether every page's grid and the sidebar fit `panel` with the theme's
     /// layout tokens. A template that does not fit is rejected, never cropped.
-    pub fn check_fit(&self, panel: PanelSize) -> Result<(), DomainError> {
+    pub fn check_fit(&self, panel: PanelSize) -> Result<(), TemplateInvalid> {
         self.check_fit_keys(panel, 0)
     }
 
     /// Like [`Template::check_fit`], with every page key of side
     /// [`Template::key_px`]: `key` or `size.button.min`, whichever is larger.
-    pub fn check_fit_keys(&self, panel: PanelSize, key: u16) -> Result<(), DomainError> {
+    pub fn check_fit_keys(&self, panel: PanelSize, key: u16) -> Result<(), TemplateInvalid> {
         let mut px = [0u32; LAYOUT_TOKENS.len()];
         for (value, path) in px.iter_mut().zip(LAYOUT_TOKENS) {
-            *value = self
-                .theme
-                .px(path)
-                .map(u32::from)
-                .ok_or_else(|| DomainError::UnknownToken(path.to_string()))?;
+            *value = self.theme.px(path).map(u32::from).ok_or_else(|| {
+                TemplateInvalid::from(InvalidCode::UnknownToken(path.to_string()))
+            })?;
         }
         let [touch, button, sidebar_width, gap, pad, sidebar_gap, sidebar_pad] = px;
         let button = button.max(u32::from(key));
@@ -543,12 +543,12 @@ impl Template {
 
 /// Page constructor with validation (non-empty).
 impl Page {
-    pub fn new(components: Vec<Component>) -> Result<Self, DomainError> {
+    pub fn new(components: Vec<Component>) -> Result<Self, TemplateInvalid> {
         if components.is_empty() {
             // An empty page makes no sense; we reuse EmptyTemplate at the
             // template level, but a standalone empty page is rejected by its
             // own constructor.
-            return Err(DomainError::EmptyTemplate);
+            return Err(InvalidCode::EmptyTemplate.into());
         }
         Ok(Self {
             components,
@@ -559,7 +559,7 @@ impl Page {
 
 /// A button shows an icon or an image, not both; the quit button shows
 /// neither, no colours of its own, and always its label.
-fn check_looks(component: &Component) -> Result<(), DomainError> {
+fn check_looks(component: &Component) -> Result<(), TemplateInvalid> {
     let visual = &component.visual;
     if matches!(component.action, Action::App(AppAction::Quit)) {
         for (field, used) in [
@@ -569,13 +569,14 @@ fn check_looks(component: &Component) -> Result<(), DomainError> {
             ("hide_label", visual.hide_label),
         ] {
             if used {
-                return Err(DomainError::NotAllowedOnQuit { field });
+                return Err(InvalidCode::NotAllowedOnQuit { field }.into());
             }
         }
     }
     if visual.icon.is_some() && visual.image.is_some() {
-        return Err(DomainError::IconWithImage {
-            component: component.id.as_str().to_string(),
+        return Err(TemplateInvalid {
+            at: Location::Component(component.id.clone()),
+            code: InvalidCode::IconWithImage,
         });
     }
     Ok(())
@@ -600,15 +601,16 @@ fn span(count: u32, size: u32, gap: u32, pad: u32) -> u32 {
         .saturating_add(pad.saturating_mul(2))
 }
 
-fn fits(area: &'static str, needed: u32, available: u32) -> Result<(), DomainError> {
+fn fits(area: &'static str, needed: u32, available: u32) -> Result<(), TemplateInvalid> {
     if needed <= available {
         Ok(())
     } else {
-        Err(DomainError::ThemeDoesNotFit {
+        Err(InvalidCode::ThemeDoesNotFit {
             area,
             needed,
             available,
-        })
+        }
+        .into())
     }
 }
 
@@ -642,7 +644,7 @@ mod tests {
             .background(Some(ImageRef(5)))
             .build();
 
-        assert_eq!(built, Err(DomainError::UnknownImage(5)));
+        assert_eq!(built, Err(InvalidCode::UnknownImage(5).into()));
     }
 
     #[test]
@@ -689,17 +691,20 @@ mod tests {
         };
 
         let expected = [
-            DomainError::DuplicateComponentId("a".into()),
-            DomainError::CellsOverlap {
-                page: 0,
-                a: "a".into(),
-                b: "b".into(),
+            InvalidCode::DuplicateComponentId("a".into()).into(),
+            TemplateInvalid {
+                at: Location::Page(0),
+                code: InvalidCode::CellsOverlap {
+                    a: "a".into(),
+                    b: "b".into(),
+                },
             },
-            DomainError::NotAllowedOnQuit {
+            InvalidCode::NotAllowedOnQuit {
                 field: "hide_label",
-            },
-            DomainError::InvalidPageReference(5),
-            DomainError::UnknownImage(0),
+            }
+            .into(),
+            InvalidCode::InvalidPageReference(5).into(),
+            InvalidCode::UnknownImage(0).into(),
         ];
         for (fixed, error) in expected.into_iter().enumerate() {
             assert_eq!(attempt(fixed).err(), Some(error), "attempt({fixed})");
@@ -718,7 +723,7 @@ mod tests {
                 components: vec![lock(), lock()],
             })
             .build();
-        assert_eq!(empty, Err(DomainError::EmptyTemplate));
+        assert_eq!(empty, Err(InvalidCode::EmptyTemplate.into()));
     }
 
     #[test]
@@ -778,7 +783,7 @@ mod tests {
             .images(Vec::new())
             .build();
 
-        assert_eq!(built, Err(DomainError::UnknownImage(0)));
+        assert_eq!(built, Err(InvalidCode::UnknownImage(0).into()));
     }
 
     #[test]
@@ -791,12 +796,12 @@ mod tests {
             .background(Some(ImageRef(0)))
             .images(Vec::new())
             .build();
-        assert_eq!(default, Err(DomainError::UnknownImage(0)));
+        assert_eq!(default, Err(InvalidCode::UnknownImage(0).into()));
         let own = TemplateFixture::new()
             .page_with_background(button(), ImageRef(1))
             .builder()
             .images(Vec::new())
             .build();
-        assert_eq!(own, Err(DomainError::UnknownImage(1)));
+        assert_eq!(own, Err(InvalidCode::UnknownImage(1).into()));
     }
 }

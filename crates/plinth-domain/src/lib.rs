@@ -17,7 +17,7 @@ pub mod theme;
 
 pub use action::{Action, ActionId, AppAction, GameAction};
 pub use catalog::ActionCatalog;
-pub use error::{DomainError, Refusal};
+pub use error::{DomainError, InvalidCode, Location, Refusal, TemplateInvalid};
 pub use image::{ImageAsset, ImageKind, ImageLimits, ImagePath, ImageRef, ImageUse};
 pub use key::{
     ComponentPosition, KeyBinding, KeyChord, KeyMacro, KeySequence, KeyStep, KeyStepKind, ScanCode,
@@ -75,14 +75,14 @@ mod tests {
     #[test]
     fn resolve_unknown_action_dies() {
         let err = catalog().resolve("rm -rf /").unwrap_err();
-        assert!(matches!(err, DomainError::UnknownAction(_)));
+        assert!(matches!(err.code, InvalidCode::UnknownAction(_)));
     }
 
     #[test]
     fn empty_key_sequence_is_unconstructable() {
         assert_eq!(
             KeySequence::new(vec![]).unwrap_err(),
-            DomainError::EmptyKeySequence
+            InvalidCode::EmptyKeySequence.into()
         );
     }
 
@@ -106,7 +106,7 @@ mod tests {
     fn key_macro_rejects_empty() {
         assert_eq!(
             KeyMacro::new(vec![]).unwrap_err(),
-            DomainError::EmptyKeySequence
+            InvalidCode::EmptyKeySequence.into()
         );
     }
 
@@ -114,7 +114,7 @@ mod tests {
     fn key_macro_rejects_seventeen_steps() {
         assert_eq!(
             KeyMacro::new(chords(17)).unwrap_err(),
-            DomainError::MacroTooLong { len: 17, max: 16 }
+            InvalidCode::MacroTooLong { len: 17, max: 16 }.into()
         );
     }
 
@@ -129,7 +129,7 @@ mod tests {
         let shift = ScanCode::new(42);
         assert_eq!(
             KeyChord::new(vec![shift, shift], ScanCode::new(2)).unwrap_err(),
-            DomainError::InvalidChord { code: 42 }
+            InvalidCode::InvalidChord { code: 42 }.into()
         );
     }
 
@@ -138,7 +138,7 @@ mod tests {
         let shift = ScanCode::new(42);
         assert_eq!(
             KeyChord::new(vec![shift], shift).unwrap_err(),
-            DomainError::InvalidChord { code: 42 }
+            InvalidCode::InvalidChord { code: 42 }.into()
         );
     }
 
@@ -220,7 +220,7 @@ mod tests {
     fn template_rejects_empty() {
         assert_eq!(
             TemplateFixture::new().try_build().unwrap_err(),
-            DomainError::EmptyTemplate
+            InvalidCode::EmptyTemplate.into()
         );
     }
 
@@ -233,8 +233,9 @@ mod tests {
                     component("dup", Action::App(AppAction::NextPage)),
                 ])
                 .try_build()
-                .unwrap_err(),
-            DomainError::DuplicateComponentId(_)
+                .unwrap_err()
+                .code,
+            InvalidCode::DuplicateComponentId(_)
         ));
     }
 
@@ -267,7 +268,7 @@ mod tests {
             .try_build();
         assert_eq!(
             across_pages.err(),
-            Some(DomainError::DuplicateComponentId("twin".into()))
+            Some(InvalidCode::DuplicateComponentId("twin".into()).into())
         );
 
         let page_and_sidebar = TemplateFixture::new()
@@ -276,7 +277,7 @@ mod tests {
             .try_build();
         assert_eq!(
             page_and_sidebar.err(),
-            Some(DomainError::DuplicateComponentId("lock".into()))
+            Some(InvalidCode::DuplicateComponentId("lock".into()).into())
         );
     }
 
@@ -288,7 +289,7 @@ mod tests {
                 .image(ImageRef(0))
                 .build()])
             .try_build();
-        assert_eq!(template.err(), Some(DomainError::UnknownImage(0)));
+        assert_eq!(template.err(), Some(InvalidCode::UnknownImage(0).into()));
     }
 
     #[test]
@@ -297,8 +298,9 @@ mod tests {
             TemplateFixture::new()
                 .page(vec![component("jump", Action::App(AppAction::GoToPage(5)))])
                 .try_build()
-                .unwrap_err(),
-            DomainError::InvalidPageReference(5)
+                .unwrap_err()
+                .code,
+            InvalidCode::InvalidPageReference(5)
         ));
     }
 
@@ -333,7 +335,7 @@ mod tests {
 
         assert_eq!(
             template.clone().images(vec![image("a.png")]).build(),
-            Err(DomainError::UnknownImage(1))
+            Err(InvalidCode::UnknownImage(1).into())
         );
         let with = template
             .images(vec![image("a.png"), image("b.png")])
@@ -482,11 +484,12 @@ mod tests {
         ];
         assert_eq!(
             laid_out(column(4), vec![], &over).check_fit(PANEL),
-            Err(DomainError::ThemeDoesNotFit {
+            Err(InvalidCode::ThemeDoesNotFit {
                 area: "page grid height",
                 needed: 302,
                 available: 300,
-            })
+            }
+            .into())
         );
     }
 
@@ -498,11 +501,12 @@ mod tests {
             .unwrap_err();
         assert_eq!(
             err,
-            DomainError::ThemeDoesNotFit {
+            InvalidCode::ThemeDoesNotFit {
                 area: "page grid width",
                 needed: 808,
                 available: 772,
             }
+            .into()
         );
         assert_eq!(
             err.to_string(),
@@ -519,11 +523,12 @@ mod tests {
             .unwrap_err();
         assert_eq!(
             err,
-            DomainError::ThemeDoesNotFit {
+            InvalidCode::ThemeDoesNotFit {
                 area: "page grid height",
                 needed: 4_320_088,
                 available: 300,
             }
+            .into()
         );
     }
 
@@ -532,11 +537,12 @@ mod tests {
         // 6·44 + 5·8 + 2·8 = 320.
         assert_eq!(
             laid_out(row_of(1), sidebar_of(6), &[]).check_fit(PANEL),
-            Err(DomainError::ThemeDoesNotFit {
+            Err(InvalidCode::ThemeDoesNotFit {
                 area: "sidebar height",
                 needed: 320,
                 available: 300,
-            })
+            }
+            .into())
         );
     }
 
@@ -554,11 +560,12 @@ mod tests {
         };
         assert_eq!(
             laid_out(row_of(1), sidebar_of(5), &[]).check_fit(short),
-            Err(DomainError::ThemeDoesNotFit {
+            Err(InvalidCode::ThemeDoesNotFit {
                 area: "sidebar height",
                 needed: 268,
                 available: 267,
-            })
+            }
+            .into())
         );
     }
 
@@ -575,11 +582,12 @@ mod tests {
         let narrow = [("size.sidebar.width", 59)];
         assert_eq!(
             laid_out(row_of(1), vec![], &narrow).check_fit(PANEL),
-            Err(DomainError::ThemeDoesNotFit {
+            Err(InvalidCode::ThemeDoesNotFit {
                 area: "sidebar width",
                 needed: 44,
                 available: 43,
-            })
+            }
+            .into())
         );
         let enough = [("size.sidebar.width", 60)];
         assert_eq!(
@@ -634,11 +642,12 @@ mod tests {
         assert_eq!(nine.check_fit_keys(PANEL, 64), Ok(()));
         assert_eq!(
             nine.check_fit_keys(PANEL, 80),
-            Err(DomainError::ThemeDoesNotFit {
+            Err(InvalidCode::ThemeDoesNotFit {
                 area: "page grid width",
                 needed: 808,
                 available: 772,
-            })
+            }
+            .into())
         );
     }
 
@@ -654,13 +663,13 @@ mod tests {
                 .unwrap();
             assert_eq!(
                 template.check_fit(PANEL),
-                Err(DomainError::UnknownToken(missing.to_string())),
+                Err(InvalidCode::UnknownToken(missing.to_string()).into()),
                 "`{missing}` must be required"
             );
         }
         assert_eq!(
             one_page_template().check_fit(PANEL),
-            Err(DomainError::UnknownToken(LAYOUT_TOKENS[0].to_string()))
+            Err(InvalidCode::UnknownToken(LAYOUT_TOKENS[0].to_string()).into())
         );
     }
 
@@ -673,10 +682,12 @@ mod tests {
             .unwrap_err();
         assert_eq!(
             err,
-            DomainError::CellsOverlap {
-                page: 1,
-                a: "c".into(),
-                b: "d".into(),
+            TemplateInvalid {
+                at: Location::Page(1),
+                code: InvalidCode::CellsOverlap {
+                    a: "c".into(),
+                    b: "d".into(),
+                },
             }
         );
         assert_eq!(
@@ -690,10 +701,12 @@ mod tests {
         let overlap =
             |a: Component, b: Component| TemplateFixture::new().page(vec![a, b]).try_build().err();
         let cells = |a: &str, b: &str| {
-            Some(DomainError::CellsOverlap {
-                page: 0,
-                a: a.into(),
-                b: b.into(),
+            Some(TemplateInvalid {
+                at: Location::Page(0),
+                code: InvalidCode::CellsOverlap {
+                    a: a.into(),
+                    b: b.into(),
+                },
             })
         };
         // A 2×3 button from (1, 1) covers rows 1–2 and columns 1–3.
@@ -755,11 +768,12 @@ mod tests {
         );
         assert_eq!(
             laid_out(vec![spanning("a", 0, 9, 1, 2)], vec![], &[]).check_fit(PANEL),
-            Err(DomainError::ThemeDoesNotFit {
+            Err(InvalidCode::ThemeDoesNotFit {
                 area: "page grid width",
                 needed: 808,
                 available: 772,
-            })
+            }
+            .into())
         );
         // Four rows fit the tight theme of `fits_at_the_exact_height`; a
         // button at row 1 spanning four needs five.
@@ -774,11 +788,12 @@ mod tests {
         );
         assert_eq!(
             laid_out(vec![spanning("a", 1, 0, 4, 1)], vec![], &tight).check_fit(PANEL),
-            Err(DomainError::ThemeDoesNotFit {
+            Err(InvalidCode::ThemeDoesNotFit {
                 area: "page grid height",
                 needed: 376,
                 available: 300,
-            })
+            }
+            .into())
         );
     }
 
@@ -799,9 +814,9 @@ mod tests {
             let err = in_sidebar(button);
             assert_eq!(
                 err,
-                Some(DomainError::NotAllowedInSidebar {
-                    field,
-                    component: "lock".into(),
+                Some(TemplateInvalid {
+                    at: Location::Component(ComponentId::new("lock")),
+                    code: InvalidCode::NotAllowedInSidebar { field },
                 })
             );
             assert_eq!(
@@ -810,6 +825,20 @@ mod tests {
             );
         }
         assert_eq!(in_sidebar(spanning("lock", 1, 0, 1, 1)), None);
+    }
+
+    #[test]
+    fn an_icon_with_an_image_is_on_its_button() {
+        let mut both = ComponentBuilder::button("both").icon(ImageRef(0)).build();
+        both.visual.image = Some(ImageRef(0));
+        // Without images: looks are checked before images.
+        assert_eq!(
+            TemplateFixture::new().page(vec![both]).try_build(),
+            Err(TemplateInvalid {
+                at: Location::Component(ComponentId::new("both")),
+                code: InvalidCode::IconWithImage,
+            })
+        );
     }
 
     #[test]
@@ -829,7 +858,7 @@ mod tests {
                 .page(vec![at("dup", 0, 0), at("dup", 0, 0)])
                 .try_build()
                 .unwrap_err(),
-            DomainError::DuplicateComponentId("dup".into())
+            InvalidCode::DuplicateComponentId("dup".into()).into()
         );
     }
 
@@ -842,8 +871,9 @@ mod tests {
                     at("b", 0, 0),
                 ])
                 .try_build()
-                .unwrap_err(),
-            DomainError::CellsOverlap { .. }
+                .unwrap_err()
+                .code,
+            InvalidCode::CellsOverlap { .. }
         ));
     }
 }

@@ -9,7 +9,7 @@
 
 use std::time::Duration;
 
-use crate::error::DomainError;
+use crate::error::{InvalidCode, TemplateInvalid};
 use crate::image::ImageRef;
 
 /// A physical scancode (e.g. the "A" key == 30). An opaque newtype: the domain
@@ -75,9 +75,9 @@ impl KeyStep {
 pub struct KeySequence(Vec<KeyStep>);
 
 impl KeySequence {
-    pub fn new(steps: Vec<KeyStep>) -> Result<Self, DomainError> {
+    pub fn new(steps: Vec<KeyStep>) -> Result<Self, TemplateInvalid> {
         if steps.is_empty() {
-            return Err(DomainError::EmptyKeySequence);
+            return Err(InvalidCode::EmptyKeySequence.into());
         }
         Ok(Self(steps))
     }
@@ -103,11 +103,11 @@ pub struct KeyChord {
 
 impl KeyChord {
     /// Builds a chord. A modifier repeated, or equal to the key, is rejected.
-    pub fn new(modifiers: Vec<ScanCode>, key: ScanCode) -> Result<Self, DomainError> {
+    pub fn new(modifiers: Vec<ScanCode>, key: ScanCode) -> Result<Self, TemplateInvalid> {
         let mut seen = std::collections::HashSet::new();
         for code in modifiers.iter().chain(std::iter::once(&key)) {
             if !seen.insert(*code) {
-                return Err(DomainError::InvalidChord { code: code.get() });
+                return Err(InvalidCode::InvalidChord { code: code.get() }.into());
             }
         }
         Ok(Self { modifiers, key })
@@ -141,15 +141,16 @@ impl KeyMacro {
     /// The longest macro a single tap may fire.
     pub const MAX_STEPS: usize = 16;
 
-    pub fn new(steps: Vec<KeyChord>) -> Result<Self, DomainError> {
+    pub fn new(steps: Vec<KeyChord>) -> Result<Self, TemplateInvalid> {
         if steps.is_empty() {
-            return Err(DomainError::EmptyKeySequence);
+            return Err(InvalidCode::EmptyKeySequence.into());
         }
         if steps.len() > Self::MAX_STEPS {
-            return Err(DomainError::MacroTooLong {
+            return Err(InvalidCode::MacroTooLong {
                 len: steps.len(),
                 max: Self::MAX_STEPS,
-            });
+            }
+            .into());
         }
         Ok(Self(steps))
     }
@@ -197,8 +198,8 @@ impl SchemaVersion {
 
     /// `1` or `1.<minor>`, with the minor written without leading zeros and
     /// in at most 4 digits, and no later than `SUPPORTED_MINOR`.
-    pub fn parse(raw: &str) -> Result<Self, DomainError> {
-        let unsupported = || DomainError::UnsupportedFormat(raw.to_string());
+    pub fn parse(raw: &str) -> Result<Self, TemplateInvalid> {
+        let unsupported = || TemplateInvalid::from(InvalidCode::UnsupportedFormat(raw.to_string()));
         let minor = match raw.strip_prefix('1') {
             Some("") => 0,
             Some(rest) => {
@@ -215,7 +216,7 @@ impl SchemaVersion {
             None => return Err(unsupported()),
         };
         if minor > SUPPORTED_MINOR {
-            return Err(DomainError::NeedsNewerPlinth { minor });
+            return Err(InvalidCode::NeedsNewerPlinth { minor }.into());
         }
         Ok(Self { minor })
     }
@@ -286,7 +287,7 @@ mod tests {
         for raw in ["1.01", "1.00", "1.12345", "1.", "1.0.0", "01", "1.a"] {
             assert_eq!(
                 SchemaVersion::parse(raw),
-                Err(DomainError::UnsupportedFormat(raw.to_string())),
+                Err(InvalidCode::UnsupportedFormat(raw.to_string()).into()),
                 "{raw}"
             );
         }

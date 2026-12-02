@@ -9,7 +9,7 @@ use std::borrow::Borrow;
 use std::collections::BTreeMap;
 use std::fmt;
 
-use crate::error::DomainError;
+use crate::error::{InvalidCode, TemplateInvalid};
 
 /// The dotted name of a token, like `color.button.background`: 2 to 4
 /// segments, each `[a-z][a-z0-9-]*`.
@@ -20,13 +20,13 @@ impl TokenPath {
     pub const MIN_SEGMENTS: usize = 2;
     pub const MAX_SEGMENTS: usize = 4;
 
-    pub fn new(raw: &str) -> Result<Self, DomainError> {
+    pub fn new(raw: &str) -> Result<Self, TemplateInvalid> {
         let segments: Vec<&str> = raw.split('.').collect();
         let count_ok = (Self::MIN_SEGMENTS..=Self::MAX_SEGMENTS).contains(&segments.len());
         if count_ok && segments.iter().all(|s| is_segment(s)) {
             Ok(Self(raw.to_string()))
         } else {
-            Err(DomainError::InvalidTokenPath(raw.to_string()))
+            Err(InvalidCode::InvalidTokenPath(raw.to_string()).into())
         }
     }
 
@@ -280,11 +280,11 @@ pub struct ThemeCatalog {
 }
 
 impl ThemeCatalog {
-    pub fn new(specs: Vec<TokenSpec>) -> Result<Self, DomainError> {
+    pub fn new(specs: Vec<TokenSpec>) -> Result<Self, TemplateInvalid> {
         let mut seen = std::collections::BTreeSet::new();
         for spec in &specs {
             if !seen.insert(spec.path.as_str()) {
-                return Err(DomainError::DuplicateToken(spec.path.to_string()));
+                return Err(InvalidCode::DuplicateToken(spec.path.to_string()).into());
             }
             check_value(spec.path.as_str(), spec.rule, &spec.default)?;
         }
@@ -312,7 +312,7 @@ impl ThemeCatalog {
     /// The defaults with a template's overrides applied. Each override must be
     /// the only one for its token, name a token of the catalog that a template
     /// may change, hold a value of its kind and keep to its rule.
-    pub fn resolve(&self, overrides: Vec<(String, TokenValue)>) -> Result<Theme, DomainError> {
+    pub fn resolve(&self, overrides: Vec<(String, TokenValue)>) -> Result<Theme, TemplateInvalid> {
         let mut theme = self.defaults();
         for (path, value) in self.check_overrides(overrides)? {
             theme.0.insert(path, value);
@@ -327,15 +327,16 @@ impl ThemeCatalog {
     pub fn resolve_partial(
         &self,
         overrides: Vec<(String, TokenValue)>,
-    ) -> Result<ThemeOverrides, DomainError> {
+    ) -> Result<ThemeOverrides, TemplateInvalid> {
         let checked = self.check_overrides(overrides)?;
         if let Some((path, _)) = checked
             .iter()
             .find(|(path, _)| !STYLE_TOKENS.contains(&path.as_str()))
         {
-            return Err(DomainError::StyleTokenNotAllowed {
+            return Err(InvalidCode::StyleTokenNotAllowed {
                 token: path.to_string(),
-            });
+            }
+            .into());
         }
         Ok(ThemeOverrides(checked))
     }
@@ -346,25 +347,26 @@ impl ThemeCatalog {
     fn check_overrides(
         &self,
         overrides: Vec<(String, TokenValue)>,
-    ) -> Result<Vec<(TokenPath, TokenValue)>, DomainError> {
+    ) -> Result<Vec<(TokenPath, TokenValue)>, TemplateInvalid> {
         let mut seen = std::collections::BTreeSet::new();
         let mut checked = Vec::with_capacity(overrides.len());
         for (name, value) in overrides {
             if !seen.insert(name.clone()) {
-                return Err(DomainError::DuplicateToken(name));
+                return Err(InvalidCode::DuplicateToken(name).into());
             }
             let spec = self
                 .spec(&name)
-                .ok_or_else(|| DomainError::UnknownToken(name.clone()))?;
+                .ok_or_else(|| TemplateInvalid::from(InvalidCode::UnknownToken(name.clone())))?;
             if !spec.themeable {
-                return Err(DomainError::TokenNotThemeable(name));
+                return Err(InvalidCode::TokenNotThemeable(name).into());
             }
             let expected = spec.default.kind();
             if value.kind() != expected {
-                return Err(DomainError::TokenKindMismatch {
+                return Err(InvalidCode::TokenKindMismatch {
                     token: name,
                     expected,
-                });
+                }
+                .into());
             }
             check_value(&name, spec.rule, &value)?;
             checked.push((spec.path.clone(), value));
@@ -374,21 +376,22 @@ impl ThemeCatalog {
 }
 
 /// A value keeps to its token's rule, and a font family list is plain names.
-fn check_value(token: &str, rule: TokenRule, value: &TokenValue) -> Result<(), DomainError> {
+fn check_value(token: &str, rule: TokenRule, value: &TokenValue) -> Result<(), TemplateInvalid> {
     if let TokenValue::FontFamily(names) = value {
         if names.is_empty() || !names.iter().all(|n| is_font_name(n)) {
-            return Err(DomainError::InvalidFontFamily(token.to_string()));
+            return Err(InvalidCode::InvalidFontFamily(token.to_string()).into());
         }
     }
     if let TokenRule::Range { min, max } = rule {
         let inside = value.magnitude().is_some_and(|n| (min..=max).contains(&n));
         if !inside {
-            return Err(DomainError::TokenOutOfRange {
+            return Err(InvalidCode::TokenOutOfRange {
                 token: token.to_string(),
                 value: value.to_string(),
                 min: value.in_unit(min),
                 max: value.in_unit(max),
-            });
+            }
+            .into());
         }
     }
     Ok(())
@@ -440,7 +443,7 @@ mod tests {
         ] {
             assert_eq!(
                 TokenPath::new(raw).unwrap_err(),
-                DomainError::InvalidTokenPath(raw.to_string()),
+                InvalidCode::InvalidTokenPath(raw.to_string()).into(),
                 "`{raw}` must be rejected"
             );
         }
@@ -453,7 +456,10 @@ mod tests {
             spec(BUTTON_BACKGROUND, colour(4, 5, 6)),
         ])
         .unwrap_err();
-        assert_eq!(err, DomainError::DuplicateToken(BUTTON_BACKGROUND.into()));
+        assert_eq!(
+            err,
+            InvalidCode::DuplicateToken(BUTTON_BACKGROUND.into()).into()
+        );
     }
 
     #[test]
@@ -485,7 +491,10 @@ mod tests {
         let err = catalog()
             .resolve(vec![("color.button.nope".into(), colour(30, 30, 46))])
             .unwrap_err();
-        assert_eq!(err, DomainError::UnknownToken("color.button.nope".into()));
+        assert_eq!(
+            err,
+            InvalidCode::UnknownToken("color.button.nope".into()).into()
+        );
         assert_eq!(err.to_string(), "unknown theme token `color.button.nope`");
     }
 
@@ -531,7 +540,7 @@ mod tests {
         .unwrap()
     }
 
-    fn resolve_err(overrides: Vec<(&str, TokenValue)>) -> DomainError {
+    fn resolve_err(overrides: Vec<(&str, TokenValue)>) -> TemplateInvalid {
         full_catalog()
             .resolve(
                 overrides
@@ -545,13 +554,19 @@ mod tests {
     #[test]
     fn resolve_rejects_non_themeable_token() {
         let err = resolve_err(vec![(QUIT_BACKGROUND, colour(38, 42, 59))]);
-        assert_eq!(err, DomainError::TokenNotThemeable(QUIT_BACKGROUND.into()));
+        assert_eq!(
+            err,
+            InvalidCode::TokenNotThemeable(QUIT_BACKGROUND.into()).into()
+        );
         assert_eq!(
             err.to_string(),
             "theme token `color.quit.background` is fixed and cannot be changed by a template"
         );
         let err = resolve_err(vec![(LABEL_FAMILY, family(&["Arial"]))]);
-        assert_eq!(err, DomainError::TokenNotThemeable(LABEL_FAMILY.into()));
+        assert_eq!(
+            err,
+            InvalidCode::TokenNotThemeable(LABEL_FAMILY.into()).into()
+        );
     }
 
     #[test]
@@ -559,10 +574,11 @@ mod tests {
         let err = resolve_err(vec![(BUTTON_BACKGROUND, TokenValue::Px(64))]);
         assert_eq!(
             err,
-            DomainError::TokenKindMismatch {
+            InvalidCode::TokenKindMismatch {
                 token: BUTTON_BACKGROUND.into(),
                 expected: TokenKind::Color,
             }
+            .into()
         );
         let err = resolve_err(vec![(BUTTON_MIN, TokenValue::Ms(64))]);
         assert_eq!(
@@ -576,12 +592,13 @@ mod tests {
         let err = resolve_err(vec![(BUTTON_MIN, TokenValue::Px(30))]);
         assert_eq!(
             err,
-            DomainError::TokenOutOfRange {
+            InvalidCode::TokenOutOfRange {
                 token: BUTTON_MIN.into(),
                 value: "30px".into(),
                 min: "44px".into(),
                 max: "96px".into(),
             }
+            .into()
         );
         assert_eq!(
             err.to_string(),
@@ -618,7 +635,7 @@ mod tests {
             (BUTTON_MIN, TokenValue::Px(72)),
             (BUTTON_MIN, TokenValue::Px(80)),
         ]);
-        assert_eq!(err, DomainError::DuplicateToken(BUTTON_MIN.into()));
+        assert_eq!(err, InvalidCode::DuplicateToken(BUTTON_MIN.into()).into());
     }
 
     #[test]
@@ -652,12 +669,13 @@ mod tests {
             ThemeCatalog::new(vec![ranged(BUTTON_MIN, TokenValue::Px(40), 44, 96)]).unwrap_err();
         assert_eq!(
             err,
-            DomainError::TokenOutOfRange {
+            InvalidCode::TokenOutOfRange {
                 token: BUTTON_MIN.into(),
                 value: "40px".into(),
                 min: "44px".into(),
                 max: "96px".into(),
             }
+            .into()
         );
     }
 
@@ -667,12 +685,12 @@ mod tests {
             let err = ThemeCatalog::new(vec![fixed(LABEL_FAMILY, family(names))]).unwrap_err();
             assert_eq!(
                 err,
-                DomainError::InvalidFontFamily(LABEL_FAMILY.into()),
+                InvalidCode::InvalidFontFamily(LABEL_FAMILY.into()).into(),
                 "{names:?} must be rejected"
             );
         }
         assert_eq!(
-            DomainError::InvalidFontFamily(LABEL_FAMILY.into()).to_string(),
+            TemplateInvalid::from(InvalidCode::InvalidFontFamily(LABEL_FAMILY.into())).to_string(),
             "theme token `font.family.label` needs a non-empty list of plain font names"
         );
     }
@@ -716,38 +734,41 @@ mod tests {
             (
                 "color.button.nope",
                 colour(1, 2, 3),
-                DomainError::UnknownToken("color.button.nope".into()),
+                InvalidCode::UnknownToken("color.button.nope".into()).into(),
             ),
             (
                 QUIT_BACKGROUND,
                 colour(1, 2, 3),
-                DomainError::TokenNotThemeable(QUIT_BACKGROUND.into()),
+                InvalidCode::TokenNotThemeable(QUIT_BACKGROUND.into()).into(),
             ),
             (
                 BUTTON_BACKGROUND,
                 TokenValue::Px(64),
-                DomainError::TokenKindMismatch {
+                InvalidCode::TokenKindMismatch {
                     token: BUTTON_BACKGROUND.into(),
                     expected: TokenKind::Color,
-                },
+                }
+                .into(),
             ),
             (
                 BUTTON_MIN,
                 TokenValue::Px(40),
-                DomainError::TokenOutOfRange {
+                InvalidCode::TokenOutOfRange {
                     token: BUTTON_MIN.into(),
                     value: "40px".into(),
                     min: "44px".into(),
                     max: "96px".into(),
-                },
+                }
+                .into(),
             ),
             // Only then, a valid token outside the four.
             (
                 BUTTON_MIN,
                 TokenValue::Px(64),
-                DomainError::StyleTokenNotAllowed {
+                InvalidCode::StyleTokenNotAllowed {
                     token: BUTTON_MIN.into(),
-                },
+                }
+                .into(),
             ),
         ] {
             assert_eq!(partial(name, value.clone()), Err(err), "{name}: {value}");
@@ -758,7 +779,7 @@ mod tests {
         ]);
         assert_eq!(
             twice,
-            Err(DomainError::DuplicateToken(BUTTON_BACKGROUND.into()))
+            Err(InvalidCode::DuplicateToken(BUTTON_BACKGROUND.into()).into())
         );
     }
 

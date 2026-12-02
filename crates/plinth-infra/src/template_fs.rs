@@ -26,10 +26,10 @@ use std::path::{Path, PathBuf};
 
 use plinth_application::{TemplateError, TemplateSource};
 use plinth_domain::{
-    Action, ActionCatalog, Component, ComponentId, ComponentPosition, DomainError, Effects,
-    ImageAsset, ImagePath, ImageRef, ImageUse, KeyMacro, Page, PageTransition, PressEffect,
-    SchemaVersion, Sidebar, SidebarSide, Template, TemplateBuilder, TemplateMetadata, Theme,
-    ThemeCatalog, ThemeOverrides, TokenKind, TokenValue, VisualProps,
+    Action, ActionCatalog, Component, ComponentId, ComponentPosition, Effects, ImageAsset,
+    ImagePath, ImageRef, ImageUse, InvalidCode, KeyMacro, Location, Page, PageTransition,
+    PressEffect, SchemaVersion, Sidebar, SidebarSide, Template, TemplateBuilder, TemplateInvalid,
+    TemplateMetadata, Theme, ThemeCatalog, ThemeOverrides, TokenKind, TokenValue, VisualProps,
 };
 use serde_json::Value;
 
@@ -203,22 +203,23 @@ impl FsTemplateSource {
     fn parse_overrides(
         &self,
         entries: &serde_json::Map<String, Value>,
-    ) -> Result<Vec<(String, TokenValue)>, DomainError> {
+    ) -> Result<Vec<(String, TokenValue)>, TemplateInvalid> {
         let mut overrides = Vec::with_capacity(entries.len());
         for (name, raw) in entries {
             let spec = self
                 .theme_catalog
                 .spec(name)
-                .ok_or_else(|| DomainError::UnknownToken(name.clone()))?;
+                .ok_or_else(|| TemplateInvalid::from(InvalidCode::UnknownToken(name.clone())))?;
             if !spec.themeable {
-                return Err(DomainError::TokenNotThemeable(name.clone()));
+                return Err(InvalidCode::TokenNotThemeable(name.clone()).into());
             }
             let expected = spec.default.kind();
-            let value =
-                parse_scalar(expected, raw).ok_or_else(|| DomainError::TokenKindMismatch {
+            let value = parse_scalar(expected, raw).ok_or_else(|| {
+                TemplateInvalid::from(InvalidCode::TokenKindMismatch {
                     token: name.clone(),
                     expected,
-                })?;
+                })
+            })?;
             overrides.push((name.clone(), value));
         }
         Ok(overrides)
@@ -378,10 +379,13 @@ impl<'a> ImageLoader<'a> {
             .bytes
             .saturating_add(u64::try_from(asset.bytes.len()).unwrap_or(u64::MAX));
         if files > MAX_TEMPLATE_IMAGES || total > MAX_TEMPLATE_IMAGE_BYTES {
-            return Err(domain_err(DomainError::TemplateAssetsTooLarge {
-                files,
-                bytes: total,
-            }));
+            return Err(domain_err(
+                InvalidCode::TemplateAssetsTooLarge {
+                    files,
+                    bytes: total,
+                }
+                .into(),
+            ));
         }
         let index = self.images.len();
         self.images.push(asset);
@@ -462,9 +466,9 @@ fn reject_sidebar_spans(nodes: &[Value]) -> Result<(), TemplateError> {
         let position = node.get("position");
         for field in ["row_span", "col_span"] {
             if position.and_then(|p| p.get(field)).is_some() {
-                return Err(domain_err(DomainError::NotAllowedInSidebar {
-                    field,
-                    component: str_field(node, "id")?,
+                return Err(domain_err(TemplateInvalid {
+                    at: Location::Component(ComponentId::new(str_field(node, "id")?)),
+                    code: InvalidCode::NotAllowedInSidebar { field },
                 }));
             }
         }
@@ -511,11 +515,11 @@ fn schema_version(doc: &Value) -> Result<Option<SchemaVersion>, TemplateError> {
     SchemaVersion::parse(raw).map(Some).map_err(domain_err)
 }
 
-fn domain_err(e: DomainError) -> TemplateError {
+fn domain_err(e: TemplateInvalid) -> TemplateError {
     TemplateError(e.to_string())
 }
 
-fn theme_err(e: DomainError) -> TemplateError {
+fn theme_err(e: TemplateInvalid) -> TemplateError {
     TemplateError(format!("invalid theme: {e}"))
 }
 

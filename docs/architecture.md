@@ -55,6 +55,12 @@ core.
 - **`testing`** (behind the `testing` feature, which `plinth-application/testing` turns on):
   fixture builders, `ComponentBuilder` and `TemplateFixture`, so a new field is written once and
   not in every test.
+- **Errors** (`error.rs`): a template that cannot be built is a `TemplateInvalid { at, code }`:
+  `code` (`InvalidCode`) says what is wrong and `at` (`Location`: the template, a page or a
+  component) says where, and its text is the 1.0 message word for word. A request the panel
+  refuses at run time is a `Refusal`. `DomainError` keeps only the run-time errors the user
+  sees, `ActionNotBound` and `UnknownComponent`. Infra still hands the host a `TemplateError`
+  with the text.
 
 ### `plinth-application` — use cases + ports
 - **Use cases**: `execute_action`, `query_render_state`, `navigate`, `go_to_page`,
@@ -133,8 +139,9 @@ Three checks, three places:
 1. **Shape (schema)** → infra, in the loader. A versioned JSON Schema is the contract; clear
    errors.
 2. **Catalog membership** → domain authority, enforced in the infra mapper: when converting a
-   string into an `Action`, an unknown action dies with `UnknownAction`. Because `Action` is a
-   closed enum, **an unknown action cannot be constructed** → it cannot reach `execute_action`.
+   string into an `Action`, an unknown action is refused with the code
+   `InvalidCode::UnknownAction`. Because `Action` is a closed enum, **an unknown action cannot
+   be constructed** → it cannot reach `execute_action`.
 3. **Business invariants** → domain (page references, lock, sequences).
 
 ## Design tokens and template themes

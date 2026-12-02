@@ -4,7 +4,7 @@
 //! feature, never in a production build.
 
 use crate::action::{Action, AppAction};
-use crate::error::DomainError;
+use crate::error::TemplateInvalid;
 use crate::image::ImageRef;
 use crate::key::{ComponentPosition, SchemaVersion, SidebarSide, VisualProps};
 use crate::template::{
@@ -142,7 +142,7 @@ impl TemplateFixture {
     }
 
     /// The template, or the invariant it breaks.
-    pub fn try_build(self) -> Result<Template, DomainError> {
+    pub fn try_build(self) -> Result<Template, TemplateInvalid> {
         self.builder().build()
     }
 

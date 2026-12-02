@@ -5,7 +5,7 @@
 
 use std::sync::Arc;
 
-use crate::error::DomainError;
+use crate::error::{InvalidCode, TemplateInvalid};
 
 /// The image formats a template may use. Both are static raster formats that
 /// cannot carry scripts.
@@ -44,10 +44,13 @@ const RESERVED: &[&str] = &[
 pub struct ImagePath(String);
 
 impl ImagePath {
-    pub fn parse(raw: &str) -> Result<Self, DomainError> {
-        let invalid = |reason: &'static str| DomainError::InvalidImagePath {
-            path: raw.to_string(),
-            reason,
+    pub fn parse(raw: &str) -> Result<Self, TemplateInvalid> {
+        let invalid = |reason: &'static str| -> TemplateInvalid {
+            InvalidCode::InvalidImagePath {
+                path: raw.to_string(),
+                reason,
+            }
+            .into()
         };
         if raw.contains("..") {
             return Err(invalid("`..` is not allowed"));
@@ -167,13 +170,16 @@ pub struct ImageAsset {
 impl ImageAsset {
     /// Whether the image fits the limits of `use_`, by its header and by its
     /// size.
-    pub fn check(&self, use_: ImageUse) -> Result<(), DomainError> {
+    pub fn check(&self, use_: ImageUse) -> Result<(), TemplateInvalid> {
         let limits = use_.limits();
-        let too_large = |measured: String, limit: String| DomainError::ImageTooLarge {
-            path: self.path.as_str().to_string(),
-            use_,
-            measured,
-            limit,
+        let too_large = |measured: String, limit: String| -> TemplateInvalid {
+            InvalidCode::ImageTooLarge {
+                path: self.path.as_str().to_string(),
+                use_,
+                measured,
+                limit,
+            }
+            .into()
         };
         if self.width > limits.max_width || self.height > limits.max_height {
             return Err(too_large(
@@ -242,10 +248,11 @@ mod tests {
         ] {
             assert_eq!(
                 ImagePath::parse(raw),
-                Err(DomainError::InvalidImagePath {
+                Err(InvalidCode::InvalidImagePath {
                     path: raw.to_string(),
                     reason,
-                }),
+                }
+                .into()),
                 "`{raw}`"
             );
         }

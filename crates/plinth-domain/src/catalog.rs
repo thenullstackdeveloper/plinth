@@ -11,7 +11,7 @@
 use std::collections::BTreeSet;
 
 use crate::action::{Action, ActionId, AppAction, GameAction};
-use crate::error::DomainError;
+use crate::error::{InvalidCode, TemplateInvalid};
 
 /// Closed set of legal game actions. App actions are intrinsic (a closed enum)
 /// and need not be listed here.
@@ -42,23 +42,23 @@ impl ActionCatalog {
     /// 1. Reserved app action (`app.*`) → `Action::App`.
     /// 2. `app.go_to_page:<n>` → `Action::App(GoToPage)`.
     /// 3. ID present in the game catalog → `Action::Game`.
-    /// 4. Otherwise → [`DomainError::UnknownAction`].
+    /// 4. Otherwise → [`InvalidCode::UnknownAction`].
     ///
     /// This is the security boundary: what doesn't fit isn't constructed.
-    pub fn resolve(&self, raw: &str) -> Result<Action, DomainError> {
+    pub fn resolve(&self, raw: &str) -> Result<Action, TemplateInvalid> {
         if let Some(app) = AppAction::from_reserved(raw) {
             return Ok(Action::App(app));
         }
         if let Some(rest) = raw.strip_prefix("app.go_to_page:") {
             let n = rest
                 .parse::<usize>()
-                .map_err(|_| DomainError::UnknownAction(raw.to_string()))?;
+                .map_err(|_| TemplateInvalid::from(InvalidCode::UnknownAction(raw.to_string())))?;
             return Ok(Action::App(AppAction::GoToPage(n)));
         }
         let id = ActionId::new(raw);
         if self.contains(&id) {
             return Ok(Action::Game(GameAction(id)));
         }
-        Err(DomainError::UnknownAction(raw.to_string()))
+        Err(InvalidCode::UnknownAction(raw.to_string()).into())
     }
 }
