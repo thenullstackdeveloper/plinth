@@ -38,7 +38,9 @@ core.
   (the pages in order, then the sidebar); a rule that depends on the kind of container matches
   on it exhaustively.
 - **`RuntimeState`**: the only **mutable** entity (current page, lock, toggles). Invariant:
-  navigation is blocked while the lock is engaged; the page index stays in range.
+  navigation is blocked while the lock is engaged; the page index stays in range. A refused
+  change is a `Refusal` (`LockEngaged`, `Edge`, `NotAvailable`, …); the host answers it with
+  the view unchanged.
 - **`ScanCode` / `KeySequence` / `KeyStep`** (press/hold/toggle + `Duration`): the keystroke
   model, decoupled from any OS subsystem (the values are evdev key codes, but the name and type
   belong to the domain).

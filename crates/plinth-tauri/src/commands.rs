@@ -224,9 +224,8 @@ pub fn display_settings(panel: State<'_, Mutex<AppPanel>>) -> Result<DisplaySett
 pub fn does_not_fit_message(template: Option<&str>, error: &PanelError, what: &str) -> String {
     let name = template.map_or("desktop", template_label);
     let reason = match error {
-        PanelError::Template(reason) | PanelError::Action(reason) | PanelError::Blocked(reason) => {
-            reason
-        }
+        PanelError::Template(reason) | PanelError::Action(reason) => reason.clone(),
+        PanelError::Blocked(refusal) => refusal.to_string(),
     };
     format!("`{name}` does not fit this {what}: {reason}")
 }

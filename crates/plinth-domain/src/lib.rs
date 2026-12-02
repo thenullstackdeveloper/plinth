@@ -17,7 +17,7 @@ pub mod theme;
 
 pub use action::{Action, ActionId, AppAction, GameAction};
 pub use catalog::ActionCatalog;
-pub use error::DomainError;
+pub use error::{DomainError, Refusal};
 pub use image::{ImageAsset, ImageKind, ImageLimits, ImagePath, ImageRef, ImageUse};
 pub use key::{
     ComponentPosition, KeyBinding, KeyChord, KeyMacro, KeySequence, KeyStep, KeyStepKind, ScanCode,
@@ -157,7 +157,7 @@ mod tests {
         assert!(state.is_locked());
         assert_eq!(
             state.navigate(NavDirection::Next, 3).unwrap_err(),
-            DomainError::LockEngaged
+            Refusal::LockEngaged
         );
     }
 
@@ -166,19 +166,33 @@ mod tests {
         let mut state = RuntimeState::new(SidebarSide::Left);
         state.go_to(2, 3).unwrap();
         assert_eq!(state.current_page(), 2);
-        assert!(matches!(
-            state.go_to(3, 3).unwrap_err(),
-            DomainError::PageOutOfRange {
-                requested: 3,
-                max: 2
-            }
-        ));
-        // Prev from page 0 is also out of range.
-        let mut at_zero = RuntimeState::new(SidebarSide::Left);
-        assert!(matches!(
-            at_zero.navigate(NavDirection::Prev, 3).unwrap_err(),
-            DomainError::PageOutOfRange { .. }
-        ));
+        assert_eq!(state.go_to(3, 3), Err(Refusal::NotAvailable));
+    }
+
+    #[test]
+    fn prev_on_the_first_page_is_an_edge() {
+        let mut state = RuntimeState::new(SidebarSide::Left);
+        assert_eq!(state.navigate(NavDirection::Prev, 3), Err(Refusal::Edge));
+        assert_eq!(state.current_page(), 0);
+    }
+
+    #[test]
+    fn next_on_the_last_page_is_an_edge() {
+        let mut state = RuntimeState::new(SidebarSide::Left);
+        state.go_to(2, 3).unwrap();
+        assert_eq!(state.navigate(NavDirection::Next, 3), Err(Refusal::Edge));
+        assert_eq!(state.current_page(), 2);
+    }
+
+    #[test]
+    fn the_lock_is_checked_before_the_range() {
+        let mut state = RuntimeState::new(SidebarSide::Left);
+        state.toggle_lock();
+        assert_eq!(state.go_to(5, 3), Err(Refusal::LockEngaged));
+        assert_eq!(
+            state.navigate(NavDirection::Prev, 3),
+            Err(Refusal::LockEngaged)
+        );
     }
 
     #[test]

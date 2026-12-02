@@ -30,8 +30,8 @@ mod tests {
     use plinth_domain::testing::{ComponentBuilder, TemplateFixture};
     use plinth_domain::{
         Action, ActionCatalog, ActionId, AppAction, Component, ComponentId, DomainError,
-        GameAction, KeyChord, KeyMacro, KeySequence, KeyStep, RuntimeState, ScanCode, SidebarSide,
-        Srgb8, Template, ThemeCatalog, TokenPath, TokenRule, TokenSpec, TokenValue,
+        GameAction, KeyChord, KeyMacro, KeySequence, KeyStep, Refusal, RuntimeState, ScanCode,
+        SidebarSide, Srgb8, Template, ThemeCatalog, TokenPath, TokenRule, TokenSpec, TokenValue,
     };
     use std::time::Duration;
 
@@ -234,7 +234,27 @@ mod tests {
             &clock,
         )
         .unwrap_err();
-        assert!(matches!(err, AppError::Domain(DomainError::LockEngaged)));
+        assert!(matches!(err, AppError::Refused(Refusal::LockEngaged)));
+    }
+
+    #[test]
+    fn next_button_on_the_last_page_is_an_edge() {
+        let template = template();
+        let mut state = RuntimeState::new(SidebarSide::Right);
+        let input = FakeInputSender::new();
+        go_to_page(&mut state, &template, 1).unwrap();
+        let err = execute_action(
+            &ComponentId::new("next"),
+            &template,
+            &mut state,
+            &input,
+            &provider(),
+            &FakeClock::new(),
+        )
+        .unwrap_err();
+        assert!(matches!(err, AppError::Refused(Refusal::Edge)));
+        assert_eq!(state.current_page(), 1);
+        assert!(input.recorded().is_empty());
     }
 
     #[test]
@@ -242,10 +262,7 @@ mod tests {
         let template = template();
         let mut state = RuntimeState::new(SidebarSide::Right);
         let err = go_to_page(&mut state, &template, 9).unwrap_err();
-        assert!(matches!(
-            err,
-            AppError::Domain(DomainError::PageOutOfRange { .. })
-        ));
+        assert!(matches!(err, AppError::Refused(Refusal::NotAvailable)));
     }
 
     #[test]
@@ -360,7 +377,7 @@ mod tests {
             &FakeClock::new(),
         )
         .unwrap_err();
-        assert!(matches!(err, AppError::Domain(DomainError::LockEngaged)));
+        assert!(matches!(err, AppError::Refused(Refusal::LockEngaged)));
     }
 
     #[test]

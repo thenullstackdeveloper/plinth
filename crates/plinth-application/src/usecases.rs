@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use plinth_domain::{
     Action, AppAction, Component, ComponentId, Container, DomainError, GameAction, ImageRef,
-    KeyMacro, KeySequence, KeyStepKind, NavDirection, RuntimeState, Template,
+    KeyMacro, KeySequence, KeyStepKind, NavDirection, Refusal, RuntimeState, Template,
 };
 
 use crate::dto::{ActionKind, ComponentView, PageView, RenderState};
@@ -21,6 +21,8 @@ use crate::theme_css::{override_vars, theme_vars};
 pub enum AppError {
     #[error(transparent)]
     Domain(#[from] DomainError),
+    #[error(transparent)]
+    Refused(#[from] Refusal),
     #[error(transparent)]
     Resolve(#[from] ResolveError),
     #[error(transparent)]
@@ -108,7 +110,7 @@ where
     match &component.action {
         // Quitting is guarded by the lock, like page changes, so a tap in the
         // middle of a fight cannot close the panel.
-        Action::App(AppAction::Quit) if state.is_locked() => Err(DomainError::LockEngaged.into()),
+        Action::App(AppAction::Quit) if state.is_locked() => Err(Refusal::LockEngaged.into()),
         Action::App(AppAction::Quit) => Ok(ActionOutcome::Quit),
         Action::App(app) => {
             apply_app_action(app, template, state)?;
@@ -130,7 +132,7 @@ fn apply_app_action(
     app: &AppAction,
     template: &Template,
     state: &mut RuntimeState,
-) -> Result<(), DomainError> {
+) -> Result<(), Refusal> {
     match app {
         AppAction::NextPage => state.navigate(NavDirection::Next, template.page_count()),
         AppAction::PrevPage => state.navigate(NavDirection::Prev, template.page_count()),

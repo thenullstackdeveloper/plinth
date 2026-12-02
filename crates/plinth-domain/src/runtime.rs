@@ -3,7 +3,7 @@
 
 use std::collections::HashMap;
 
-use crate::error::DomainError;
+use crate::error::Refusal;
 use crate::key::SidebarSide;
 use crate::template::ComponentId;
 
@@ -49,37 +49,35 @@ impl RuntimeState {
         self.toggles.get(id).copied().unwrap_or(false)
     }
 
-    /// Navigates one page. **Invariant:** rejected while the lock is engaged, and
-    /// never leaves the range `[0, page_count)`.
-    pub fn navigate(&mut self, dir: NavDirection, page_count: usize) -> Result<(), DomainError> {
+    /// Navigates one page. **Invariant:** rejected while the lock is engaged
+    /// (checked first), and never leaves the range `[0, page_count)`: a step
+    /// before the first page or past the last one is an `Edge`.
+    pub fn navigate(&mut self, dir: NavDirection, page_count: usize) -> Result<(), Refusal> {
         if self.locked {
-            return Err(DomainError::LockEngaged);
+            return Err(Refusal::LockEngaged);
         }
-        let target = match dir {
-            NavDirection::Next => self.current_page + 1,
+        match dir {
+            NavDirection::Prev if self.current_page == 0 => Err(Refusal::Edge),
+            NavDirection::Next if self.current_page + 1 >= page_count => Err(Refusal::Edge),
             NavDirection::Prev => {
-                if self.current_page == 0 {
-                    return Err(DomainError::PageOutOfRange {
-                        requested: 0,
-                        max: page_count.saturating_sub(1),
-                    });
-                }
-                self.current_page - 1
+                self.current_page -= 1;
+                Ok(())
             }
-        };
-        self.go_to(target, page_count)
+            NavDirection::Next => {
+                self.current_page += 1;
+                Ok(())
+            }
+        }
     }
 
-    /// Jumps to a specific page. Same lock and range invariant.
-    pub fn go_to(&mut self, idx: usize, page_count: usize) -> Result<(), DomainError> {
+    /// Jumps to a specific page. The lock is checked first; a page the
+    /// template does not have is `NotAvailable`.
+    pub fn go_to(&mut self, idx: usize, page_count: usize) -> Result<(), Refusal> {
         if self.locked {
-            return Err(DomainError::LockEngaged);
+            return Err(Refusal::LockEngaged);
         }
         if idx >= page_count {
-            return Err(DomainError::PageOutOfRange {
-                requested: idx,
-                max: page_count.saturating_sub(1),
-            });
+            return Err(Refusal::NotAvailable);
         }
         self.current_page = idx;
         Ok(())

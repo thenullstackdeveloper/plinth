@@ -19,14 +19,6 @@ pub enum DomainError {
     #[error("action `{0}` has no key bound to it")]
     ActionNotBound(ActionId),
 
-    /// Attempt to go to a page out of range.
-    #[error("page out of range: requested {requested}, max {max}")]
-    PageOutOfRange { requested: usize, max: usize },
-
-    /// Navigation rejected because the lock is engaged.
-    #[error("lock engaged: navigation blocked")]
-    LockEngaged,
-
     /// A template with no pages is not representable.
     #[error("the template has no pages")]
     EmptyTemplate,
@@ -162,4 +154,28 @@ pub enum DomainError {
     /// version, or a minor written with leading zeros or more than 4 digits.
     #[error("format {0} is not supported")]
     UnsupportedFormat(String),
+}
+
+/// A request the panel refuses at run time. Not an error for the user:
+/// the host answers with the view unchanged. It reaches the host as
+/// `PanelError::Blocked` through one mapping.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+pub enum Refusal {
+    /// The lock is engaged: no change of page and no quit.
+    #[error("lock engaged: navigation blocked")]
+    LockEngaged,
+    /// A step before the first page or past the last one.
+    #[error("no page beyond this one")]
+    Edge,
+    /// The pressed component is not in the view on screen. Nothing
+    /// produces it yet.
+    #[error("the component is not on screen")]
+    NotVisible,
+    /// The press was made on a view that is no longer on screen. Nothing
+    /// produces it yet.
+    #[error("the view on screen has changed")]
+    StaleView,
+    /// The page an action names is not in the template.
+    #[error("the page is not available")]
+    NotAvailable,
 }

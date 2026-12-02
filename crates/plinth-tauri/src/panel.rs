@@ -12,8 +12,8 @@ use plinth_application::{
     ComponentView, ConfigStore, GameKeybindProvider, InputSender, Prefs,
 };
 use plinth_domain::{
-    Action, AppAction, ComponentId, DomainError, Effects, ImageRef, NavDirection, PageTransition,
-    PanelSize, PressEffect, RuntimeState, SidebarSide, Template,
+    Action, AppAction, ComponentId, Effects, ImageRef, NavDirection, PageTransition, PanelSize,
+    PressEffect, Refusal, RuntimeState, SidebarSide, Template,
 };
 use plinth_infra::template_dir::TemplatePackage;
 use plinth_infra::template_fs::FsTemplateSource;
@@ -61,14 +61,12 @@ pub enum PanelError {
     Action(String),
     /// The lock or a page edge refused the request. Not an error for the user.
     #[error("blocked: {0}")]
-    Blocked(String),
+    Blocked(Refusal),
 }
 
 fn map_app_error(e: AppError) -> PanelError {
     match e {
-        AppError::Domain(DomainError::LockEngaged | DomainError::PageOutOfRange { .. }) => {
-            PanelError::Blocked(e.to_string())
-        }
+        AppError::Refused(refusal) => PanelError::Blocked(refusal),
         other => PanelError::Action(other.to_string()),
     }
 }
@@ -600,7 +598,7 @@ mod tests {
     use crate::templates::{columns_template, ten_columns_template};
     use plinth_application::testing::{FakeClock, FakeInputSender, InMemoryConfigStore};
     use plinth_application::{ConfigError, KeyEvent};
-    use plinth_domain::ScanCode;
+    use plinth_domain::{ActionId, DomainError, ScanCode};
     use plinth_infra::keybinds_static::StaticKeybindProvider;
 
     type TestPanel<S> = Panel<FakeInputSender, StaticKeybindProvider, FakeClock, S>;
@@ -717,7 +715,7 @@ mod tests {
         panel.navigate(NavDirectionDto::Next).unwrap();
         assert!(matches!(
             panel.navigate(NavDirectionDto::Next),
-            Err(PanelError::Blocked(_))
+            Err(PanelError::Blocked(Refusal::Edge))
         ));
         assert_eq!(panel.render().current_page, 2);
     }
@@ -776,7 +774,52 @@ mod tests {
         panel.press("lock").unwrap();
         assert!(matches!(
             panel.navigate(NavDirectionDto::Next),
-            Err(PanelError::Blocked(_))
+            Err(PanelError::Blocked(Refusal::LockEngaged))
+        ));
+        assert_eq!(panel.render().current_page, 0);
+    }
+
+    #[test]
+    fn every_refusal_maps_to_blocked() {
+        use Refusal::*;
+        const REFUSALS: [Refusal; 5] = [LockEngaged, Edge, NotVisible, StaleView, NotAvailable];
+        for (i, r) in REFUSALS.into_iter().enumerate() {
+            // A new Refusal does not compile here until it has its place in REFUSALS.
+            let place = match r {
+                LockEngaged => 0,
+                Edge => 1,
+                NotVisible => 2,
+                StaleView => 3,
+                NotAvailable => 4,
+            };
+            assert_eq!(place, i, "{r:?}");
+            assert!(
+                matches!(
+                    map_app_error(AppError::Refused(r)),
+                    PanelError::Blocked(got) if got == r
+                ),
+                "{r:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn an_unbound_action_stays_an_action_error() {
+        let error = map_app_error(AppError::Domain(DomainError::ActionNotBound(
+            ActionId::new("wow.x"),
+        )));
+        assert!(
+            matches!(&error, PanelError::Action(m) if m == "action `wow.x` has no key bound to it"),
+            "{error:?}"
+        );
+    }
+
+    #[test]
+    fn swiping_back_on_the_first_page_is_an_edge() {
+        let mut panel = panel_with(WOW_DEMO_TEMPLATE);
+        assert!(matches!(
+            panel.navigate(NavDirectionDto::Prev),
+            Err(PanelError::Blocked(Refusal::Edge))
         ));
         assert_eq!(panel.render().current_page, 0);
     }
@@ -791,7 +834,10 @@ mod tests {
     fn quit_press_is_blocked_when_locked() {
         let mut panel = panel_with(WOW_DEMO_TEMPLATE);
         panel.press("lock").unwrap();
-        assert!(matches!(panel.press("quit"), Err(PanelError::Blocked(_))));
+        assert!(matches!(
+            panel.press("quit"),
+            Err(PanelError::Blocked(Refusal::LockEngaged))
+        ));
     }
     // --- The default-keys template (literal keys) ---
 
