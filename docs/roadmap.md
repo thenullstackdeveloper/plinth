@@ -11,8 +11,9 @@
 
 A desktop app that turns a **small ultrawide touchscreen (~12") under the monitor** into a
 control panel for PC games: a **touch peripheral**, in the same family as a macro keypad (Razer
-Tartarus) or a macro mouse, built to make playing more enjoyable. Similar in spirit to a Stream
-Deck, but **built for gaming and deliberately differentiated** (not a clone).
+Tartarus) or a macro mouse, built to make playing more enjoyable. It takes Stream Deck's
+interaction model (folders, multi actions, states, gestures, profiles) as its reference, and
+differs in form factor, game awareness and declarative templates.
 
 Games: **World of Warcraft first**, **Star Citizen second**.
 
@@ -21,7 +22,8 @@ Differentiators versus the competition (GameGlass, Touch Portal, Macro Deck…):
 - **Ultrawide-under-the-monitor** form factor.
 - **Game-aware**: templates bind to game actions resolved from the game's keybinds, or to
   literal keys and macros.
-- **Tablet-style multi-page** navigation (swipe), not a fixed grid + folders.
+- **Tablet-style multi-page** navigation (swipe), plus folders that open on top and close with
+  back/home.
 - **Configurable sidebar** for right-/left-handed use, with a **lock** against accidental
   page changes.
 - **Declarative, community-authored** templates.
@@ -39,9 +41,9 @@ Differentiators versus the competition (GameGlass, Touch Portal, Macro Deck…):
 | **Second game** | **Star Citizen** (a passionate community, tons of keybinds, official live data). Its keybind adapter already exists. |
 | **Stack** | **Rust + Tauri**. Frontend in **React + TypeScript** with **Framer Motion** for animations. Systems core in **Rust**. |
 | **Template format** | **YAML** as the authoring format, **with a JSON Schema as the contract/source of truth**. |
-| **Template bindings** | A button binds to a **semantic game action** (resolved from the game's real keybinds) **or to a literal key or macro** (a finite key sequence). Only keystrokes are representable — never commands or programs. |
+| **Template bindings** | A button binds to a **semantic game action** (resolved from the game's real keybinds) **or to a literal key or macro** (a finite key sequence). A binding is a finite, bounded plan of steps: keys, game actions, panel actions and waits. Templates never run commands or programs. |
 | **Game detection (MVP)** | **Manual selection**. Auto-detection is deferred. |
-| **Security** | One tap fires one finite key sequence; nothing fires without a human tap. Official game data may be read and shown, never acted on. Never touch the game's memory, never write its files. See [Non-negotiable rules](#non-negotiable-rules). |
+| **Security** | A human gesture on the panel fires one finite, bounded plan; nothing fires without one. Data the game exposes may be read and shown, never acted on. Never touch the game's memory, never write its files. See [Non-negotiable rules](#non-negotiable-rules). |
 | **"Store" v0** | A GitHub repository with Pull Requests. Zero backend. |
 
 ### Why this stack (rationale, in brief)
@@ -84,20 +86,22 @@ The line is the same for every game: Plinth behaves like a hardware macro device
 
 ## Non-negotiable rules
 
-1. **No key without a tap.** Every keystroke comes from a human tap on the panel. One tap fires
-   one finite key or key sequence: no loops, no auto-repeat, nothing triggered by game state.
-2. **Read and show, never act on readings.** The panel may show data the game itself officially
-   exposes (Star Citizen's `Game.log`, official telemetry such as that of Forza or space sims,
-   official APIs): shield state, landing gear, tyre wear. A reading may change what the panel
-   displays; it never fires an action.
+1. **No key without a human gesture.** Every keystroke comes from a human gesture on the panel
+   (tap, long press, double tap, touch-and-hold). A gesture fires one finite plan whose steps,
+   waits and holds are bounded by type. A held key is released at most `max` after it went down.
+   No loops, no auto-repeat, nothing fired by game state.
+2. **Read and show, never act on readings.** The panel may show data the game exposes,
+   including what an addon the user installed writes through the game's own addon API (logs,
+   saved variables). A reading may choose what a key shows, including which action the next
+   human gesture fires; it never fires one.
 3. **Never touch the game's memory or write its files.** Plinth only injects input. Settings the
    user changes themself — Star Citizen's `USER.cfg`, WoW's display mode — are setup steps, not
    something Plinth does. Reading the game's own keybind configuration read-only is allowed (that
    is how semantic actions are resolved).
-4. **Closed catalog: keystrokes only.** Templates may only describe app actions, semantic game
-   actions from the catalog, or literal keys and macros. Arbitrary commands or programs are
-   unrepresentable. Schema validation is fully offline — the HTTP `$ref` resolvers are disabled
-   so a community template can never trigger a network request.
+4. **Closed catalog for templates.** Templates may only describe panel actions, catalog game
+   actions, literal keys and sequences of these. Templates never launch programs; the user's own
+   launchers, added in the settings, may. Schema validation stays fully offline — the HTTP `$ref`
+   resolvers are disabled so a community template can never trigger a network request.
 
 ---
 
@@ -208,7 +212,6 @@ What each phase proves:
 
 > Where the months go to die. Documented so it isn't lost, but **not** MVP.
 
-- **Game auto-detection** (by process/window → load the matching template).
 - **Visual template editor** (GameGlass "Forge" style).
 - **In-app template browser / marketplace**.
 - **Semantic binding for WoW**: resolving WoW actions from its keybind files (format unverified).
@@ -263,27 +266,29 @@ What each phase proves:
       keeps reading the previous one.
   - **Still to settle:** where the freeze goes among the phases. It comes after phase 4 and
     before the store opens; it is settled when it is planned.
-- **Pick the template when an application starts → OPEN (raised 2026-11-29).**
+- **Pick the template when an application starts → PLANNED FOR LATER (2026-12-02), as smart
+  profiles.**
   - **The idea.** When a known application or game starts, the panel switches to the template
     meant for it on its own, the way a Stream Deck profile follows the active application.
+  - **It replaces the parked game auto-detection** (by process or window → load the matching
+    template).
   - **To settle before planning it:**
     - how a template says which application it belongs to;
     - what Plinth watches: processes starting, or the window in the foreground;
     - what happens when that application closes, and when two matching ones run at once;
     - that the watching stays inside the non-negotiable rules: reading which program runs is
       allowed, reading its memory never is.
-- **Launch programs from a key → OPEN (raised 2026-11-30).**
+- **Launch programs from a key → RULE DECIDED (2026-12-02); whether to build it is still open.**
   - **The idea.** A key opens a program or a shortcut (`.lnk`/`.exe`) and shows that program's
     own icon, as a Stream Deck does.
-  - **The tension.** It breaks non-negotiable rule 4 ("Arbitrary commands or programs are
-    unrepresentable"), which exists so that a community template can never run anything on the
-    machine of whoever imports it.
-  - **A way to keep that guarantee:** launchers never live in templates. The user picks a program
-    in the settings window and Plinth adds it as a key of a page of their own; an imported
-    template still cannot launch anything. The icon would come from the executable itself
-    (`SHGetFileInfo` / `ExtractIconEx`).
-  - **To settle before planning it:** whether rule 4 is rewritten to "templates never launch
-    programs; the user's own launchers may", where those keys live, and how they look next to a
+  - **The rule.** Non-negotiable rule 4 now says that templates never launch programs and that
+    the user's own launchers, added in the settings, may. A community template still can never
+    run anything on the machine of whoever imports it.
+  - **How it would keep that guarantee:** launchers never live in templates. The user picks a
+    program in the settings window and Plinth adds it as a key of a page of their own; an
+    imported template still cannot launch anything. The icon would come from the executable
+    itself (`SHGetFileInfo` / `ExtractIconEx`).
+  - **To settle before planning it:** where those keys live, and how they look next to a
     template's pages.
 - **Domain and trademark.** Verify availability of `plinth` (`.gg` / `.app` / `.io`) and
   trademark registration (USPTO / EUIPO) for software. No apparent conflict with control

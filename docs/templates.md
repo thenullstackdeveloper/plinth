@@ -160,7 +160,7 @@ otherwise keep the last one without a word.
     page; a page the template does not have is refused);
   - `app.toggle_lock` (the lock: while it is on, the page cannot change);
   - `app.switch_sidebar` (moves the sidebar to the other side);
-  - `app.quit` (closes Plinth, even while the panel is locked);
+  - `app.quit` (closes Plinth; refused while the panel is locked);
   - a World of Warcraft action: `wow.world_map`, `wow.character`, `wow.bags`, `wow.spellbook`,
     `wow.quest_log` or `wow.talents`, sent with the game's default keys.
 
@@ -356,9 +356,11 @@ The checks run in this order, and the first problem is the one reported:
 
 The rule that keeps a template working:
 
-- **Within format 1 only something optional is added**, and each addition raises the minor:
-  1.1, 1.2, … A template of 1.0 never needs to change, and loads in every Plinth that reads
-  1.0 or later.
+- **Within format 1 only something optional is added**, and the release that adds it raises
+  the minor: 1.1, 1.2, … A template of 1.0 never needs to change, and loads in every Plinth that
+  reads 1.0 or later.
+- A minor gathers every addition released together and freezes with that release; a template
+  declaring 1.N that uses a later feature is told which format it needs.
 - **Anything that would break an existing template is format 2.** Plinth will keep reading
   format 1 next to it.
 - A template that needs a newer Plinth says so, instead of failing on a field it does not know.

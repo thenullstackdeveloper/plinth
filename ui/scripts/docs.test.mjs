@@ -11,6 +11,14 @@ const read = (path) => readFileSync(join(repo, path), "utf8");
 // Fenced code blocks hold shell comments and examples, not headings or links.
 const prose = (markdown) => markdown.replace(/^```[^\n]*\n[\s\S]*?^```[^\n]*$/gm, "");
 
+// Markdown as one line of plain text: no bold markers, every run of whitespace one space, so a
+// sentence matches wherever the file wraps it.
+const plain = (markdown) => markdown.replace(/\*\*/g, "").replace(/\s+/g, " ");
+
+// The `## ` section of `markdown` whose heading is `heading`, or undefined.
+const section = (markdown, heading) =>
+  markdown.split(/^## /m).find((part) => part.startsWith(`${heading}\n`));
+
 const README_SECTIONS = [
   "What it is",
   "Install (Windows)",
@@ -141,5 +149,74 @@ describe("docs", () => {
     const architecture = read("docs/architecture.md");
     expect(architecture).not.toContain("does not exist yet");
     expect(architecture).not.toContain("later phase");
+  });
+
+  it("the roadmap states the vision and the rules as rewritten", () => {
+    const roadmap = plain(read("docs/roadmap.md"));
+    for (const text of [
+      "takes Stream Deck's interaction model (folders, multi actions, states, gestures, profiles) as its reference, and differs in form factor, game awareness and declarative templates.",
+      "Tablet-style multi-page navigation (swipe), plus folders that open on top and close with back/home.",
+      "A binding is a finite, bounded plan of steps: keys, game actions, panel actions and waits. Templates never run commands or programs.",
+      "A human gesture on the panel fires one finite, bounded plan; nothing fires without one.",
+      "No key without a human gesture. Every keystroke comes from a human gesture on the panel (tap, long press, double tap, touch-and-hold). A gesture fires one finite plan whose steps, waits and holds are bounded by type. A held key is released at most `max` after it went down. No loops, no auto-repeat, nothing fired by game state.",
+      "The panel may show data the game exposes, including what an addon the user installed writes through the game's own addon API (logs, saved variables). A reading may choose what a key shows, including which action the next human gesture fires; it never fires one.",
+      // Rule 3 stays as it was.
+      "Never touch the game's memory or write its files.",
+      "Closed catalog for templates. Templates may only describe panel actions, catalog game actions, literal keys and sequences of these. Templates never launch programs; the user's own launchers, added in the settings, may. Schema validation stays fully offline",
+    ]) {
+      expect(roadmap, text).toContain(text);
+    }
+    for (const text of [
+      "deliberately differentiated",
+      "not a fixed grid + folders",
+      "Only keystrokes are representable",
+      "One tap fires one finite key",
+      "nothing fires without a human tap",
+      "A reading may change what the panel displays",
+      "Arbitrary commands or programs are unrepresentable",
+      "keystrokes only",
+    ]) {
+      expect(roadmap, text).not.toContain(text);
+    }
+  });
+
+  it("the roadmap plans auto-detection as smart profiles and settles the launcher rule", () => {
+    const roadmap = read("docs/roadmap.md");
+    const parked = section(roadmap, "Parked / future");
+    const open = section(roadmap, "Open decisions");
+    expect(parked).toBeDefined();
+    expect(open).toBeDefined();
+    expect(plain(parked)).not.toContain("auto-detection");
+    for (const text of [
+      "Pick the template when an application starts → PLANNED FOR LATER (2026-12-02), as smart profiles.",
+      "It replaces the parked game auto-detection",
+      "Launch programs from a key → RULE DECIDED (2026-12-02); whether to build it is still open.",
+      "To settle before planning it: where those keys live, and how they look next to a template's pages.",
+    ]) {
+      expect(plain(open), text).toContain(text);
+    }
+    for (const text of ["→ OPEN (raised 2026-11-29)", "→ OPEN (raised 2026-11-30)"]) {
+      expect(plain(open), text).not.toContain(text);
+    }
+  });
+
+  it("the architecture doc puts the split by kind at the step", () => {
+    const architecture = plain(read("docs/architecture.md"));
+    expect(architecture).toContain(
+      "Each step does exactly one thing: a panel step never reaches the input layer, a key step never touches state. A button may combine both kinds of step.",
+    );
+    expect(architecture).not.toContain("an app button never injects keys");
+  });
+
+  it("the template guide refuses app.quit while locked and states how a minor freezes", () => {
+    const guide = read("docs/templates.md");
+    expect(plain(guide)).toContain("`app.quit` (closes Plinth; refused while the panel is locked)");
+    expect(plain(guide)).not.toContain("even while the panel is locked");
+    const compatibility = section(guide, "Compatibility");
+    expect(compatibility).toBeDefined();
+    expect(plain(compatibility)).toContain(
+      "A minor gathers every addition released together and freezes with that release; a template declaring 1.N that uses a later feature is told which format it needs.",
+    );
+    expect(plain(compatibility)).not.toContain("each addition raises the minor");
   });
 });

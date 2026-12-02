@@ -76,8 +76,9 @@ core.
   (`--plinth-<path with dashes>`), written from the parsed numbers.
 
 The heart is `execute_action`: if the action is `App` → it mutates `RuntimeState`; if it is
-`Game` → it resolves via `GameKeybindProvider` and emits via `InputSender`. The split by type
-guarantees that an app button **never** injects keys and a game button **never** mutates state.
+`Game` → it resolves via `GameKeybindProvider` and emits via `InputSender`. Each step does
+exactly one thing: a panel step never reaches the input layer, a key step never touches state. A
+button may combine both kinds of step.
 
 ### `plinth-infra` — adapters (the only code that touches the world)
 - `input_uinput` — `evdev::uinput::VirtualDevice` → `InputSender` impl.
