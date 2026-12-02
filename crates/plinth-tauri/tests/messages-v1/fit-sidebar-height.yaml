@@ -1,0 +1,14 @@
+schema_version: "1.0"
+metadata: { game: "World of Warcraft", version: "1.0", author: "plinth" }
+pages:
+  - components:
+      - { id: map, position: { row: 0, col: 0 }, keys: "m", label: "Map" }
+sidebar:
+  default_side: right
+  components:
+    - { id: s0, position: { row: 0, col: 0 }, keys: "0" }
+    - { id: s1, position: { row: 1, col: 0 }, keys: "1" }
+    - { id: s2, position: { row: 2, col: 0 }, keys: "2" }
+    - { id: s3, position: { row: 3, col: 0 }, keys: "3" }
+    - { id: s4, position: { row: 4, col: 0 }, keys: "4" }
+    - { id: s5, position: { row: 5, col: 0 }, keys: "5" }

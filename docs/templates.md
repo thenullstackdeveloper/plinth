@@ -388,3 +388,12 @@ The reference templates of format 1 are in
 a new `.yaml` file or a new folder with a `template.yaml` in `templates-v1/`: the test picks it
 up by itself. When a minor adds a field, a new reference template that uses it goes next to the
 old ones, and the old ones have to keep loading as they are.
+
+The messages a template of format 1.0 is refused with are kept the same way: each one has an
+invalid template in
+[`crates/plinth-tauri/tests/messages-v1/`](../crates/plinth-tauri/tests/messages-v1/), and a test
+(`crates/plinth-tauri/tests/messages_v1.rs`) checks that it is refused with exactly that message;
+for a message of the schema, with the same beginning and path
+(`the template does not satisfy the schema at` and the path), while the validator's own wording
+after it may change. Those templates are never edited or removed, and a later Plinth refuses each
+one with the same message.

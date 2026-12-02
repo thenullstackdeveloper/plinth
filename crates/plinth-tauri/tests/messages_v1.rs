@@ -1,0 +1,497 @@
+//! The messages a template of format 1.0 is refused with, as the error card shows them: word for
+//! word, except that a schema message is frozen only up to its path, not jsonschema's own wording.
+//! Each invalid template in `tests/messages-v1/` breaks one rule and has one row in `GOLDEN`.
+//! The fixtures are never edited or removed.
+
+use std::path::{Path, PathBuf};
+
+use plinth_application::ports::KeySize;
+use plinth_infra::template_dir::{TemplateDir, TemplatePackage};
+use plinth_tauri_lib::panel::PANEL_SIZE;
+use plinth_tauri_lib::templates::check_with_wow_catalog;
+
+const GOLDEN: &[(&str, &str)] = &[
+    (
+        "action-page-out-of-range.yaml",
+        r##"invalid page reference: 5"##,
+    ),
+    (
+        "action-unknown.yaml",
+        r##"unknown action: `wow.nope` (not in the catalog)"##,
+    ),
+    (
+        "cells-overlap.yaml",
+        r##"components `map` and `other` share a cell on page 0"##,
+    ),
+    (
+        "duplicate-id.yaml",
+        r##"duplicate component identifier: `map`"##,
+    ),
+    (
+        "fit-page-height.yaml",
+        r##"the theme does not fit the panel: page grid height needs 304px but only 300px are available"##,
+    ),
+    (
+        "fit-page-width.yaml",
+        r##"the theme does not fit the panel: page grid width needs 808px but only 772px are available"##,
+    ),
+    (
+        "fit-sidebar-height.yaml",
+        r##"the theme does not fit the panel: sidebar height needs 320px but only 300px are available"##,
+    ),
+    (
+        "image-background-too-large/",
+        r##"`images/big.png` is too large for a background: 2049x2049 > 2048x2048"##,
+    ),
+    (
+        "image-button-too-large/",
+        r##"`images/big.png` is too large for a button image: 1025x1025 > 1024x1024"##,
+    ),
+    (
+        "image-icon-too-large/",
+        r##"`images/big.png` is too large for an icon: 512x512 > 256x256"##,
+    ),
+    (
+        "image-in-single-file.yaml",
+        r##"a single-file template cannot reference images; put it in a folder with template.yaml"##,
+    ),
+    (
+        "image-not-an-image/",
+        r##"`images/text.png` is not a png file"##,
+    ),
+    (
+        "image-path-bad-part.yaml",
+        r##"`images/my image.png` is not a valid image path: each part must start with a letter or a digit and hold only letters, digits, `.`, `_` and `-`, up to 64 characters"##,
+    ),
+    (
+        "image-path-extension.yaml",
+        r##"`fire` is not a valid image path: it must end in `.png` or `.webp`, in lower case"##,
+    ),
+    (
+        "image-path-parent.yaml",
+        r##"`images/../x.png` is not a valid image path: `..` is not allowed"##,
+    ),
+    (
+        "image-path-reserved-name.yaml",
+        r##"`images/con.png` is not a valid image path: it uses a name Windows reserves for a device"##,
+    ),
+    (
+        "image-path-too-many-parts.yaml",
+        r##"`a/b/c/d/e.png` is not a valid image path: it has more than 4 parts"##,
+    ),
+    (
+        "image-png-animated/",
+        r##"`images/x.png` is not supported: animated"##,
+    ),
+    (
+        "image-png-first-chunk/",
+        r##"`images/x.png` is not supported: the first chunk is not IHDR"##,
+    ),
+    (
+        "image-png-named-webp/",
+        r##"`images/stone.webp` is not a webp file"##,
+    ),
+    (
+        "image-png-truncated/",
+        r##"`images/x.png` is not supported: truncated"##,
+    ),
+    (
+        "image-png-zero-size/",
+        r##"`images/x.png` is not supported: zero size"##,
+    ),
+    (
+        "image-webp-animated/",
+        r##"`images/x.webp` is not supported: animated"##,
+    ),
+    (
+        "image-webp-first-chunk/",
+        r##"`images/x.webp` is not supported: the first chunk is not VP8, VP8L or VP8X"##,
+    ),
+    (
+        "image-webp-riff-size/",
+        r##"`images/x.webp` is not supported: the RIFF size does not match the file"##,
+    ),
+    (
+        "image-webp-vp8-not-key-frame/",
+        r##"`images/x.webp` is not supported: the VP8 frame is not a key frame"##,
+    ),
+    (
+        "image-webp-vp8l-no-signature/",
+        r##"`images/x.webp` is not supported: the VP8L signature is missing"##,
+    ),
+    (
+        "keys-modifier-twice.yaml",
+        r##"`shift+shift+1`: key 42 appears twice in a chord"##,
+    ),
+    (
+        "keys-not-a-modifier.yaml",
+        r##"`a` in `a+b` is not a modifier (shift, ctrl, alt)"##,
+    ),
+    (
+        "keys-unknown-name.yaml",
+        r##"unknown key name `f13` in `f13`"##,
+    ),
+    (
+        "position-col-too-large.yaml",
+        r##"invalid numeric field `col`"##,
+    ),
+    (
+        "position-row-too-large.yaml",
+        r##"invalid numeric field `row`"##,
+    ),
+    (
+        "quit-hide-label.yaml",
+        r##"the quit button cannot have `hide_label`, so it always looks the same"##,
+    ),
+    (
+        "quit-icon/",
+        r##"the quit button cannot have `icon`, so it always looks the same"##,
+    ),
+    (
+        "quit-image/",
+        r##"the quit button cannot have `image`, so it always looks the same"##,
+    ),
+    (
+        "quit-style.yaml",
+        r##"the quit button cannot have `style`, so it always looks the same"##,
+    ),
+    (
+        "schema-empty-style.yaml",
+        r##"the template does not satisfy the schema at `/pages/0/components/0/style`: "##,
+    ),
+    (
+        "schema-icon-with-image.yaml",
+        r##"the template does not satisfy the schema at `/pages/0/components/0`: "##,
+    ),
+    (
+        "schema-keys-and-action.yaml",
+        r##"the template does not satisfy the schema at `/pages/0/components/0`: "##,
+    ),
+    (
+        "schema-missing-position.yaml",
+        r##"the template does not satisfy the schema at `/pages/0/components/0`: "##,
+    ),
+    (
+        "schema-missing-version.yaml",
+        r##"the template does not satisfy the schema at ``: "##,
+    ),
+    (
+        "schema-theme-value-shape.yaml",
+        r##"the template does not satisfy the schema at `/theme/color.button.background`: "##,
+    ),
+    (
+        "schema-unknown-field.yaml",
+        r##"the template does not satisfy the schema at ``: "##,
+    ),
+    (
+        "sidebar-col-span.yaml",
+        r##"`lock` is in the sidebar, which does not allow `col_span`"##,
+    ),
+    (
+        "sidebar-image/",
+        r##"`lock` is in the sidebar, which does not allow `image`"##,
+    ),
+    (
+        "sidebar-row-span.yaml",
+        r##"`lock` is in the sidebar, which does not allow `row_span`"##,
+    ),
+    (
+        "sidebar-style.yaml",
+        r##"`lock` is in the sidebar, which does not allow `style`"##,
+    ),
+    (
+        "style-fixed-token.yaml",
+        r##"invalid style on `map`: theme token `color.quit.background` is fixed and cannot be changed by a template"##,
+    ),
+    (
+        "style-kind-colour.yaml",
+        r##"invalid style on `map`: theme token `color.button.background` expects a colour like "#1e1e2e""##,
+    ),
+    (
+        "style-token-not-allowed.yaml",
+        r##"invalid style on `map`: theme token `size.button.min` cannot be set on one button; its `style` only takes `color.button.background`, `color.button.text`, `color.button.border` and `color.button.pressed-background`"##,
+    ),
+    (
+        "style-unknown-token.yaml",
+        r##"invalid style on `map`: unknown theme token `color.button.nope`"##,
+    ),
+    (
+        "theme-fixed-token.yaml",
+        r##"invalid theme: theme token `color.quit.background` is fixed and cannot be changed by a template"##,
+    ),
+    (
+        "theme-kind-colour.yaml",
+        r##"invalid theme: theme token `color.button.background` expects a colour like "#1e1e2e""##,
+    ),
+    (
+        "theme-kind-dimension.yaml",
+        r##"invalid theme: theme token `size.button.min` expects a dimension in whole pixels, like "64px""##,
+    ),
+    (
+        "theme-kind-duration.yaml",
+        r##"invalid theme: theme token `motion.page-transition` expects a duration in whole milliseconds, like "200ms""##,
+    ),
+    (
+        "theme-kind-font-weight.yaml",
+        r##"invalid theme: theme token `font.weight.label` expects a font weight from 1 to 1000 or a name like "bold""##,
+    ),
+    (
+        "theme-kind-number.yaml",
+        r##"invalid theme: theme token `font.line-height.label` expects a number with at most two decimals, like 1.2"##,
+    ),
+    (
+        "theme-range-dimension.yaml",
+        r##"invalid theme: theme token `size.button.min`: 40px is outside the allowed range 44px to 96px"##,
+    ),
+    (
+        "theme-range-duration.yaml",
+        r##"invalid theme: theme token `motion.page-transition`: 500ms is outside the allowed range 0ms to 400ms"##,
+    ),
+    (
+        "theme-range-font-weight.yaml",
+        r##"invalid theme: theme token `font.weight.label`: 200 is outside the allowed range 300 to 900"##,
+    ),
+    (
+        "theme-range-number.yaml",
+        r##"invalid theme: theme token `font.line-height.label`: 1.8 is outside the allowed range 1 to 1.6"##,
+    ),
+    (
+        "theme-unknown-token.yaml",
+        r##"invalid theme: unknown theme token `color.button.nope`"##,
+    ),
+    (
+        "theme-unquoted-colour.yaml",
+        r##"invalid theme: `color.button.background` has no value; a colour must be quoted, like "#1e1e2e", because an unquoted # starts a YAML comment"##,
+    ),
+    (
+        "version-leading-zero.yaml",
+        r##"format 1.01 is not supported"##,
+    ),
+    ("version-major-2.yaml", r##"format 2 is not supported"##),
+    (
+        "version-newer-minor.yaml",
+        r##"this template needs a newer Plinth (format 1.1; this one reads up to 1.0)"##,
+    ),
+    (
+        "version-unquoted.yaml",
+        r##"`schema_version` must be quoted, like "1.0""##,
+    ),
+    (
+        "yaml-duplicate-key.yaml",
+        r##"invalid YAML: pages[0].components[0]: duplicate key `label` at line 5 column 9"##,
+    ),
+    (
+        "yaml-syntax.yaml",
+        r##"invalid YAML: did not find expected ',' or '}' at line 6 column 1, while parsing a flow mapping at line 5 column 9"##,
+    ),
+];
+
+/// Whether the row is a schema message, frozen only up to its path.
+fn is_schema_row(name: &str) -> bool {
+    name.starts_with("schema-")
+}
+
+fn corpus() -> TemplateDir {
+    TemplateDir::new(
+        PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("tests")
+            .join("messages-v1"),
+    )
+}
+
+/// What the error card shows for `package`.
+fn refusal(package: &TemplatePackage) -> Result<(), String> {
+    check_with_wow_catalog(package, PANEL_SIZE, KeySize::Small)
+}
+
+/// The template every fixture starts from, with its fifth line (the page's only button)
+/// replaced by `page` and `extra` added at the end.
+fn base(page: &str, extra: &str) -> String {
+    format!(
+        concat!(
+            "schema_version: \"1.0\"\n",
+            "metadata: {{ game: \"World of Warcraft\", version: \"1.0\", author: \"plinth\" }}\n",
+            "pages:\n",
+            "  - components:\n",
+            "{page}",
+            "sidebar:\n",
+            "  default_side: right\n",
+            "  components:\n",
+            "    - {{ id: lock, position: {{ row: 0, col: 0 }}, action: \"app.toggle_lock\", label: \"Lock\" }}\n",
+            "{extra}",
+        ),
+        page = page,
+        extra = extra,
+    )
+}
+
+/// A fresh folder for `test` under the system temp dir, with a template folder `case/` (its
+/// `template.yaml` is `base(page, extra)` and its `images/` is empty) inside.
+fn built_dir(test: &str, page: &str, extra: &str) -> PathBuf {
+    let root =
+        std::env::temp_dir().join(format!("plinth-messages-v1-{}-{test}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    std::fs::create_dir_all(root.join("case").join("images")).unwrap();
+    std::fs::write(root.join("case").join("template.yaml"), base(page, extra)).unwrap();
+    root
+}
+
+fn read_case(root: &Path) -> TemplatePackage {
+    TemplateDir::new(root.to_path_buf()).read("case/").unwrap()
+}
+
+/// The 33 bytes of a PNG signature and IHDR chunk for a `width`×`height` image. The CRC is left
+/// at zero: the image check does not read it.
+fn png(width: u32, height: u32) -> Vec<u8> {
+    let mut bytes = b"\x89PNG\r\n\x1a\n".to_vec();
+    bytes.extend_from_slice(&13u32.to_be_bytes());
+    bytes.extend_from_slice(b"IHDR");
+    bytes.extend_from_slice(&width.to_be_bytes());
+    bytes.extend_from_slice(&height.to_be_bytes());
+    bytes.extend_from_slice(&[8, 2, 0, 0, 0]);
+    bytes.extend_from_slice(&[0, 0, 0, 0]);
+    bytes
+}
+
+/// The page's only button, `map` at (0, 0), with `rest` after its position.
+fn button(rest: &str) -> String {
+    format!("      - {{ id: map, position: {{ row: 0, col: 0 }}, {rest} }}\n")
+}
+
+#[test]
+fn every_v1_message_fixture_gives_its_exact_message() {
+    let dir = corpus();
+    for (name, expected) in GOLDEN {
+        let package = dir
+            .read(name)
+            .unwrap_or_else(|e| panic!("{name} cannot be read: {}", e.0));
+        if is_schema_row(name) {
+            let Err(got) = refusal(&package) else {
+                panic!("{name} was not refused")
+            };
+            assert!(got.starts_with(expected), "{name}: {got}");
+        } else {
+            assert_eq!(refusal(&package), Err(expected.to_string()), "{name}");
+        }
+    }
+}
+
+#[test]
+fn every_v1_message_fixture_is_in_the_table() {
+    let names: Vec<&str> = GOLDEN.iter().map(|(name, _)| *name).collect();
+    for pair in names.windows(2) {
+        assert!(pair[0] < pair[1], "{} is not before {}", pair[0], pair[1]);
+    }
+    assert_eq!(corpus().list().unwrap(), names);
+}
+
+#[cfg(unix)]
+#[test]
+fn a_linked_image_leaves_the_template_folder() {
+    let root = built_dir(
+        "linked",
+        &button(r#"keys: "m", image: "images/linked.png""#),
+        "",
+    );
+    std::fs::write(root.join("outside.png"), png(1, 1)).unwrap();
+    std::os::unix::fs::symlink(
+        root.join("outside.png"),
+        root.join("case").join("images").join("linked.png"),
+    )
+    .unwrap();
+    assert_eq!(
+        refusal(&read_case(&root)),
+        Err("`images/linked.png` leaves the template folder".to_string())
+    );
+}
+
+#[test]
+fn a_folder_named_like_an_image_is_not_a_regular_file() {
+    let root = built_dir(
+        "folder",
+        &button(r#"keys: "m", image: "images/folder.png""#),
+        "",
+    );
+    std::fs::create_dir(root.join("case").join("images").join("folder.png")).unwrap();
+    assert_eq!(
+        refusal(&read_case(&root)),
+        Err("`images/folder.png` is not a regular file".to_string())
+    );
+}
+
+#[test]
+fn a_missing_image_could_not_be_read() {
+    let root = built_dir(
+        "missing",
+        &button(r#"keys: "m", image: "images/missing.png""#),
+        "",
+    );
+    assert_eq!(
+        refusal(&read_case(&root)),
+        Err(format!(
+            "`images/missing.png` could not be read: {}",
+            std::io::Error::from_raw_os_error(2)
+        ))
+    );
+}
+
+#[test]
+fn an_image_file_over_its_limit_is_too_large() {
+    let root = built_dir(
+        "heavy",
+        &button(r#"keys: "m", icon: "images/heavy.png""#),
+        "",
+    );
+    std::fs::write(
+        root.join("case").join("images").join("heavy.png"),
+        vec![0u8; 262_145],
+    )
+    .unwrap();
+    assert_eq!(
+        refusal(&read_case(&root)),
+        Err("`images/heavy.png` is too large: 262145 bytes > 262144 bytes".to_string())
+    );
+}
+
+#[test]
+fn an_image_reused_where_it_is_too_heavy_is_too_large_for_that_use() {
+    let root = built_dir(
+        "reused",
+        &button(r#"keys: "m", icon: "images/heavy.png""#),
+        "background: { image: \"images/heavy.png\" }\n",
+    );
+    let mut bytes = png(1, 1);
+    bytes.extend_from_slice(&299_955u32.to_be_bytes());
+    bytes.extend_from_slice(b"zzZz");
+    bytes.extend_from_slice(&vec![0u8; 299_955]);
+    bytes.extend_from_slice(&[0, 0, 0, 0]);
+    assert_eq!(bytes.len(), 300_000);
+    std::fs::write(root.join("case").join("images").join("heavy.png"), bytes).unwrap();
+    assert_eq!(
+        refusal(&read_case(&root)),
+        Err("`images/heavy.png` is too large for an icon: 300000 bytes > 262144 bytes".to_string())
+    );
+}
+
+#[test]
+fn more_than_64_images_exceed_the_template_limit() {
+    let page: String = (0..=64)
+        .map(|i| {
+            format!(
+                "      - {{ id: b{i}, position: {{ row: 0, col: {i} }}, keys: \"m\", icon: \"images/p{i}.png\" }}\n"
+            )
+        })
+        .collect();
+    let root = built_dir("many", &page, "");
+    for i in 0..=64 {
+        std::fs::write(
+            root.join("case").join("images").join(format!("p{i}.png")),
+            png(1, 1),
+        )
+        .unwrap();
+    }
+    assert_eq!(
+        refusal(&read_case(&root)),
+        Err("the template's images exceed 64 files or 16 MiB".to_string())
+    );
+}
