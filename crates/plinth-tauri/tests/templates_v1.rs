@@ -61,6 +61,35 @@ fn every_v1_reference_template_loads_and_fits() {
 }
 
 #[test]
+fn the_containers_hold_every_v1_component_in_order() {
+    let dir = corpus();
+    let source = source();
+    for name in &dir.list().unwrap() {
+        let package = dir
+            .read(name)
+            .unwrap_or_else(|e| panic!("{name} cannot be read: {}", e.0));
+        let template = source
+            .load_package(&package)
+            .unwrap_or_else(|e| panic!("{name} no longer loads: {}", e.0));
+        // The walk as it always was, written out here as the oracle.
+        let expected: Vec<&str> = template
+            .pages()
+            .iter()
+            .flat_map(|p| p.components())
+            .chain(template.sidebar().components.iter())
+            .map(|c| c.id.as_str())
+            .collect();
+        let walked: Vec<&str> = template.components().map(|c| c.id.as_str()).collect();
+        assert_eq!(walked, expected, "{name}: the components are not in order");
+        assert_eq!(
+            template.containers().count(),
+            template.page_count() + 1,
+            "{name}: not one container per page plus the sidebar"
+        );
+    }
+}
+
+#[test]
 fn the_full_reference_template_uses_every_v1_feature() {
     let package = corpus().read("full/").unwrap();
     let template = source().load_package(&package).unwrap();

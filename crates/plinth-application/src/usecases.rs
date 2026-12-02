@@ -5,8 +5,8 @@
 use std::time::Duration;
 
 use plinth_domain::{
-    Action, AppAction, Component, ComponentId, DomainError, GameAction, ImageRef, KeyMacro,
-    KeySequence, KeyStepKind, NavDirection, RuntimeState, Template,
+    Action, AppAction, Component, ComponentId, Container, DomainError, GameAction, ImageRef,
+    KeyMacro, KeySequence, KeyStepKind, NavDirection, RuntimeState, Template,
 };
 
 use crate::dto::{ActionKind, ComponentView, PageView, RenderState};
@@ -253,28 +253,30 @@ pub fn query_render_state(
         toggled: state.toggle_state(&c.id),
     };
 
-    let pages = template
-        .pages()
-        .iter()
-        .enumerate()
-        .map(|(index, p)| {
-            let grid = p.grid_size();
-            PageView {
-                components: p.components().iter().map(to_view).collect(),
-                rows: grid.rows,
-                cols: grid.cols,
-                background_id: template
-                    .page_background(index)
-                    .map(|background| image_id(generation, background)),
+    let mut pages = Vec::new();
+    let mut sidebar: Vec<ComponentView> = Vec::new();
+    for container in template.containers() {
+        match container {
+            Container::Page { index, page } => {
+                let grid = page.grid_size();
+                pages.push(PageView {
+                    components: page.components().iter().map(to_view).collect(),
+                    rows: grid.rows,
+                    cols: grid.cols,
+                    background_id: template
+                        .page_background(index)
+                        .map(|background| image_id(generation, background)),
+                });
             }
-        })
-        .collect();
-
-    // The sidebar is one column, shown top to bottom by `row` (then `col`),
-    // whatever order the template lists its buttons in. The sort is stable.
-    let mut sidebar: Vec<ComponentView> =
-        template.sidebar().components.iter().map(to_view).collect();
-    sidebar.sort_by_key(|c| (c.row, c.col));
+            Container::Sidebar(bar) => {
+                // The sidebar is one column, shown top to bottom by `row`
+                // (then `col`), whatever order the template lists its
+                // buttons in. The sort is stable.
+                sidebar = bar.components.iter().map(to_view).collect();
+                sidebar.sort_by_key(|c| (c.row, c.col));
+            }
+        }
+    }
 
     RenderState {
         pages,

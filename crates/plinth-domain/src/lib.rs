@@ -25,8 +25,8 @@ pub use key::{
 };
 pub use runtime::{NavDirection, RuntimeState};
 pub use template::{
-    Component, ComponentId, Effects, Page, PageTransition, PressEffect, Sidebar, Template,
-    TemplateBuilder, TemplateMetadata,
+    Component, ComponentId, Container, Effects, Page, PageTransition, PressEffect, Sidebar,
+    Template, TemplateBuilder, TemplateMetadata,
 };
 pub use theme::{
     GridSize, Hundredths, PanelSize, Srgb8, Theme, ThemeCatalog, ThemeOverrides, TokenKind,
@@ -222,6 +222,59 @@ mod tests {
                 .unwrap_err(),
             DomainError::DuplicateComponentId(_)
         ));
+    }
+
+    #[test]
+    fn containers_are_the_pages_in_order_then_the_sidebar() {
+        let template = TemplateFixture::new()
+            .page(vec![at("a", 0, 0), at("b", 0, 1)])
+            .page(vec![at("c", 0, 0)])
+            .sidebar(vec![at("lock", 0, 0)])
+            .build();
+
+        let kinds: Vec<Option<usize>> = template
+            .containers()
+            .map(|container| match container {
+                Container::Page { index, .. } => Some(index),
+                Container::Sidebar(_) => None,
+            })
+            .collect();
+        assert_eq!(kinds, vec![Some(0), Some(1), None]);
+        let ids: Vec<&str> = template.components().map(|c| c.id.as_str()).collect();
+        assert_eq!(ids, vec!["a", "b", "c", "lock"]);
+    }
+
+    #[test]
+    fn duplicate_ids_across_containers_are_rejected() {
+        let across_pages = TemplateFixture::new()
+            .page(vec![at("a", 0, 0)])
+            .page(vec![at("twin", 0, 0)])
+            .page(vec![at("twin", 0, 0)])
+            .try_build();
+        assert_eq!(
+            across_pages.err(),
+            Some(DomainError::DuplicateComponentId("twin".into()))
+        );
+
+        let page_and_sidebar = TemplateFixture::new()
+            .page(vec![at("a", 0, 0), at("lock", 0, 1)])
+            .sidebar(vec![at("lock", 0, 0)])
+            .try_build();
+        assert_eq!(
+            page_and_sidebar.err(),
+            Some(DomainError::DuplicateComponentId("lock".into()))
+        );
+    }
+
+    #[test]
+    fn an_image_on_a_later_page_must_exist() {
+        let template = TemplateFixture::new()
+            .page(vec![at("a", 0, 0)])
+            .page(vec![ComponentBuilder::button("b")
+                .image(ImageRef(0))
+                .build()])
+            .try_build();
+        assert_eq!(template.err(), Some(DomainError::UnknownImage(0)));
     }
 
     #[test]

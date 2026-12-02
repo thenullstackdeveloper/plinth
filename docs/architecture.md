@@ -34,7 +34,9 @@ core.
   modifiers held around it; a macro is 1 to 16 chords fired on one tap.
 - **`Template`**: an **immutable** aggregate root (pages, components, sidebar) with its
   invariants (unique IDs, valid page references). An invalid `Template` is unconstructable
-  (smart constructors).
+  (smart constructors). Every check that covers all components walks `Template::containers()`
+  (the pages in order, then the sidebar); a rule that depends on the kind of container matches
+  on it exhaustively.
 - **`RuntimeState`**: the only **mutable** entity (current page, lock, toggles). Invariant:
   navigation is blocked while the lock is engaged; the page index stays in range.
 - **`ScanCode` / `KeySequence` / `KeyStep`** (press/hold/toggle + `Duration`): the keystroke

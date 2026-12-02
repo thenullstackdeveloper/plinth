@@ -92,6 +92,39 @@ pub struct Sidebar {
     pub components: Vec<Component>,
 }
 
+/// A group of components with its own layout rules: a page of the grid or
+/// the sidebar column.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Container<'a> {
+    /// A page of the grid, by its index in the template.
+    Page { index: usize, page: &'a Page },
+    /// The sidebar column.
+    Sidebar(&'a Sidebar),
+}
+
+impl<'a> Container<'a> {
+    /// The components the container holds, in template order.
+    pub fn components(&self) -> &'a [Component] {
+        match self {
+            Container::Page { page, .. } => &page.components,
+            Container::Sidebar(sidebar) => &sidebar.components,
+        }
+    }
+}
+
+/// The containers of `pages` and `sidebar`: the pages in order, then the
+/// sidebar. The one walk every check over all components goes through.
+pub(crate) fn containers<'a>(
+    pages: &'a [Page],
+    sidebar: &'a Sidebar,
+) -> impl Iterator<Item = Container<'a>> + 'a {
+    pages
+        .iter()
+        .enumerate()
+        .map(|(index, page)| Container::Page { index, page })
+        .chain(std::iter::once(Container::Sidebar(sidebar)))
+}
+
 /// How the panel changes from one page to another, from the template's
 /// closed catalogue.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -243,11 +276,7 @@ impl TemplateBuilder {
     /// Component IDs unique across the whole template (pages + sidebar).
     fn check_ids(&self) -> Result<(), DomainError> {
         let mut seen = std::collections::BTreeSet::new();
-        for component in self
-            .pages
-            .iter()
-            .flat_map(|p| p.components())
-            .chain(self.sidebar.components.iter())
+        for component in containers(&self.pages, &self.sidebar).flat_map(|c| c.components().iter())
         {
             if !seen.insert(component.id.clone()) {
                 return Err(DomainError::DuplicateComponentId(
@@ -258,22 +287,28 @@ impl TemplateBuilder {
         Ok(())
     }
 
-    /// No cell of a page under two buttons. The sidebar is a column
-    /// ordered by `row`, so it is not checked.
+    /// No cell of a page under two buttons.
     fn check_overlaps(&self) -> Result<(), DomainError> {
-        for (index, page) in self.pages.iter().enumerate() {
-            let components = page.components();
-            for (later, b) in components.iter().enumerate() {
-                if let Some(a) = components[..later]
-                    .iter()
-                    .find(|a| overlap(&a.position, &b.position))
-                {
-                    return Err(DomainError::CellsOverlap {
-                        page: index,
-                        a: a.id.as_str().to_string(),
-                        b: b.id.as_str().to_string(),
-                    });
+        for container in containers(&self.pages, &self.sidebar) {
+            match container {
+                Container::Page { index, page } => {
+                    let components = page.components();
+                    for (later, b) in components.iter().enumerate() {
+                        if let Some(a) = components[..later]
+                            .iter()
+                            .find(|a| overlap(&a.position, &b.position))
+                        {
+                            return Err(DomainError::CellsOverlap {
+                                page: index,
+                                a: a.id.as_str().to_string(),
+                                b: b.id.as_str().to_string(),
+                            });
+                        }
+                    }
                 }
+                // The sidebar is a column ordered by `row`, so it is not
+                // checked.
+                Container::Sidebar(_) => {}
             }
         }
         Ok(())
@@ -283,26 +318,29 @@ impl TemplateBuilder {
     /// so no template can disguise it, and a sidebar button neither an
     /// image, a style nor more than one cell.
     fn check_looks_all(&self) -> Result<(), DomainError> {
-        for component in self
-            .pages
-            .iter()
-            .flat_map(|p| p.components())
-            .chain(self.sidebar.components.iter())
+        for component in containers(&self.pages, &self.sidebar).flat_map(|c| c.components().iter())
         {
             check_looks(component)?;
         }
-        for component in &self.sidebar.components {
-            for (field, used) in [
-                ("image", component.visual.image.is_some()),
-                ("style", !component.style.is_empty()),
-                ("row_span", component.position.row_span != 1),
-                ("col_span", component.position.col_span != 1),
-            ] {
-                if used {
-                    return Err(DomainError::NotAllowedInSidebar {
-                        field,
-                        component: component.id.as_str().to_string(),
-                    });
+        for container in containers(&self.pages, &self.sidebar) {
+            match container {
+                Container::Page { .. } => {}
+                Container::Sidebar(bar) => {
+                    for component in &bar.components {
+                        for (field, used) in [
+                            ("image", component.visual.image.is_some()),
+                            ("style", !component.style.is_empty()),
+                            ("row_span", component.position.row_span != 1),
+                            ("col_span", component.position.col_span != 1),
+                        ] {
+                            if used {
+                                return Err(DomainError::NotAllowedInSidebar {
+                                    field,
+                                    component: component.id.as_str().to_string(),
+                                });
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -312,11 +350,7 @@ impl TemplateBuilder {
     /// GoToPage references within range.
     fn check_page_references(&self) -> Result<(), DomainError> {
         let page_count = self.pages.len();
-        for component in self
-            .pages
-            .iter()
-            .flat_map(|p| p.components())
-            .chain(self.sidebar.components.iter())
+        for component in containers(&self.pages, &self.sidebar).flat_map(|c| c.components().iter())
         {
             if let Action::App(AppAction::GoToPage(idx)) = &component.action {
                 if *idx >= page_count {
@@ -330,11 +364,8 @@ impl TemplateBuilder {
     /// Every image a component or a background points to is one of
     /// `images`.
     fn check_images(&self) -> Result<(), DomainError> {
-        let refs = self
-            .pages
-            .iter()
-            .flat_map(|p| p.components())
-            .chain(self.sidebar.components.iter())
+        let refs = containers(&self.pages, &self.sidebar)
+            .flat_map(|c| c.components().iter())
             .flat_map(|c| [c.visual.image, c.visual.icon])
             .chain(self.pages.iter().map(|p| p.background))
             .chain([self.background])
@@ -439,26 +470,32 @@ impl Template {
         let button = button.max(u32::from(key));
         let (width, height) = (u32::from(panel.width), u32::from(panel.height));
 
-        for page in &self.pages {
-            let grid = page.grid_size();
-            fits(
-                "page grid height",
-                span(grid.rows, button, gap, pad),
-                height,
-            )?;
-            fits(
-                "page grid width",
-                span(grid.cols, button, gap, pad),
-                width.saturating_sub(sidebar_width),
-            )?;
-        }
-        let buttons = u32::try_from(self.sidebar.components.len()).unwrap_or(u32::MAX);
-        if buttons > 0 {
-            fits(
-                "sidebar height",
-                span(buttons, touch, sidebar_gap, sidebar_pad),
-                height,
-            )?;
+        for container in self.containers() {
+            match container {
+                Container::Page { page, .. } => {
+                    let grid = page.grid_size();
+                    fits(
+                        "page grid height",
+                        span(grid.rows, button, gap, pad),
+                        height,
+                    )?;
+                    fits(
+                        "page grid width",
+                        span(grid.cols, button, gap, pad),
+                        width.saturating_sub(sidebar_width),
+                    )?;
+                }
+                Container::Sidebar(bar) => {
+                    let buttons = u32::try_from(bar.components.len()).unwrap_or(u32::MAX);
+                    if buttons > 0 {
+                        fits(
+                            "sidebar height",
+                            span(buttons, touch, sidebar_gap, sidebar_pad),
+                            height,
+                        )?;
+                    }
+                }
+            }
         }
         fits(
             "sidebar width",
@@ -488,13 +525,19 @@ impl Template {
         &self.sidebar
     }
 
+    /// Every container of the template: its pages in order, then the sidebar.
+    pub fn containers(&self) -> impl Iterator<Item = Container<'_>> + '_ {
+        containers(&self.pages, &self.sidebar)
+    }
+
+    /// Every component of every container, in the order of `containers`.
+    pub fn components(&self) -> impl Iterator<Item = &Component> + '_ {
+        self.containers().flat_map(|c| c.components().iter())
+    }
+
     /// Finds a component by id on any page or in the sidebar.
     pub fn find_component(&self, id: &ComponentId) -> Option<&Component> {
-        self.pages
-            .iter()
-            .flat_map(|p| p.components())
-            .chain(self.sidebar.components.iter())
-            .find(|c| &c.id == id)
+        self.components().find(|c| &c.id == id)
     }
 }
 
