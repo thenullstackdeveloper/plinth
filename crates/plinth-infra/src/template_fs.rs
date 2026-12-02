@@ -285,6 +285,22 @@ impl FsTemplateSource {
     }
 }
 
+#[cfg(test)]
+impl FsTemplateSource {
+    /// The mapping `load_package` does after the shape check, without the
+    /// schema: what the drift test needs to see a field the mapper ignores.
+    fn map_unchecked(
+        &self,
+        doc: &Value,
+        assets: &TemplateAssets,
+    ) -> Result<Template, TemplateError> {
+        let version =
+            schema_version(doc)?.ok_or_else(|| TemplateError("missing `schema_version`".into()))?;
+        let mut images = ImageLoader::new(assets);
+        self.map_template(doc, version, &mut images)
+    }
+}
+
 impl TemplateSource for FsTemplateSource {
     fn load(&self, reference: &str) -> Result<Template, TemplateError> {
         let yaml = std::fs::read_to_string(Path::new(reference))
@@ -1930,5 +1946,138 @@ sidebar: {{ default_side: right, components: [] }}
             let template = src.load_str(&with_version(line, "")).unwrap();
             assert_eq!(template.schema_version(), SchemaVersion::V1_0, "{line}");
         }
+    }
+
+    use crate::schema_walk::{property_pointers, property_sites, since_annotations, SINCE};
+
+    fn real_schema() -> Value {
+        serde_json::from_str(SCHEMA_SRC).unwrap()
+    }
+
+    #[test]
+    fn the_validator_ignores_since_annotations() {
+        let plain = real_schema();
+        let mut annotated = plain.clone();
+        for property in [
+            "/properties/effects/properties/press",
+            "/$defs/component/properties/label",
+        ] {
+            annotated
+                .pointer_mut(property)
+                .and_then(Value::as_object_mut)
+                .unwrap()
+                .insert(SINCE.into(), Value::from("1.1"));
+        }
+        assert!(
+            jsonschema::validator_for(&plain).is_ok(),
+            "the schema compiles"
+        );
+        assert!(
+            jsonschema::validator_for(&annotated).is_ok(),
+            "the annotated schema compiles"
+        );
+        let plain = jsonschema::validator_for(&plain).unwrap();
+        let annotated = jsonschema::validator_for(&annotated).unwrap();
+
+        let valid = strict_yaml::from_str(VALID).unwrap();
+        assert!(plain.is_valid(&valid));
+        assert!(annotated.is_valid(&valid));
+
+        let invalid =
+            strict_yaml::from_str(&format!("{VALID}effects: {{ press: zoom }}\n")).unwrap();
+        let plain_error = plain.validate(&invalid).unwrap_err();
+        let annotated_error = annotated.validate(&invalid).unwrap_err();
+        assert_eq!(annotated_error.to_string(), plain_error.to_string());
+        assert_eq!(
+            annotated_error.instance_path().to_string(),
+            "/effects/press"
+        );
+        assert_eq!(plain_error.instance_path().to_string(), "/effects/press");
+    }
+
+    #[test]
+    fn since_annotations_are_well_formed_and_on_properties() {
+        let schema = real_schema();
+        let map = since_annotations(&schema).expect("every x-plinth-since is well formed");
+        let properties = property_pointers(&schema);
+        let supported = plinth_domain::key::SUPPORTED_MINOR;
+        let mut problems = Vec::new();
+        for (pointer, minor) in &map {
+            if *minor > supported {
+                problems.push(format!(
+                    "`{pointer}` declares x-plinth-since 1.{minor}, but this Plinth reads up to 1.{supported}"
+                ));
+            }
+            if !properties.contains(pointer) {
+                problems.push(format!(
+                    "`{pointer}` has x-plinth-since but is not a property"
+                ));
+            }
+        }
+        assert!(problems.is_empty(), "{problems:#?}");
+    }
+
+    /// The full reference templates, by folder below `plinth-tauri/tests`
+    /// and name. A minor that adds a full reference template (in
+    /// `templates-v1/`) adds its row here.
+    const REFERENCE_FULL_TEMPLATES: &[(&str, &str)] = &[("templates-v1", "full/")];
+
+    #[test]
+    fn removing_any_schema_property_changes_the_mapping() {
+        use crate::keybinds_static::StaticKeybindProvider;
+        use crate::template_dir::TemplateDir;
+        use plinth_application::GameKeybindProvider;
+
+        let schema = real_schema();
+        let src = FsTemplateSource::new(StaticKeybindProvider::wow_defaults().catalog()).unwrap();
+        let tests = Path::new(env!("CARGO_MANIFEST_DIR")).join("../plinth-tauri/tests");
+
+        let mut references = Vec::new();
+        for (dir, name) in REFERENCE_FULL_TEMPLATES {
+            let package = TemplateDir::new(tests.join(dir)).read(name).unwrap();
+            let doc = strict_yaml::from_str(&package.yaml).unwrap();
+            let baseline = src.load_package(&package).unwrap();
+            assert_eq!(
+                src.map_unchecked(&doc, &package.assets)
+                    .expect("the reference template maps"),
+                baseline,
+                "{dir}/{name}"
+            );
+            let sites = property_sites(&schema, &doc);
+            references.push((dir, name, package, doc, baseline, sites));
+        }
+
+        let pointers = property_pointers(&schema);
+        assert!(pointers.len() >= 30, "{} properties", pointers.len());
+
+        let mut problems = Vec::new();
+        for pointer in &pointers {
+            let first = references.iter().find_map(|reference| {
+                let (_, _, _, _, _, sites) = reference;
+                sites
+                    .iter()
+                    .find(|(property, _)| property == pointer)
+                    .map(|(_, instance)| (reference, instance))
+            });
+            let Some(((dir, name, package, doc, baseline, _), instance)) = first else {
+                problems.push(format!("`{pointer}` is used by no full reference template"));
+                continue;
+            };
+            let (parent, key) = instance.rsplit_once('/').unwrap();
+            let key = key.replace("~1", "/").replace("~0", "~");
+            let mut without = doc.clone();
+            without
+                .pointer_mut(parent)
+                .and_then(Value::as_object_mut)
+                .unwrap()
+                .remove(&key);
+            let mapped = src.map_unchecked(&without, &package.assets);
+            if matches!(mapped, Ok(ref t) if t == baseline) {
+                problems.push(format!(
+                    "`{pointer}` (at `{instance}` in {dir}/{name}): removing it does not change the mapped template"
+                ));
+            }
+        }
+        assert!(problems.is_empty(), "{problems:#?}");
     }
 }

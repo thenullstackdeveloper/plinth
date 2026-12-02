@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://plinth.dev/schema/plinth.template.schema.json",
   "title": "Plinth template",
-  "description": "Declarative contract for a panel template. Source of truth for the shape; actions are validated against the domain's closed catalog.",
+  "description": "Declarative contract for a panel template. Source of truth for the shape; actions are validated against the domain's closed catalog. A property added after format 1.0 carries x-plinth-since, the minor that brought it, as \"1.<minor>\"; validation ignores it.",
   "type": "object",
   "required": ["schema_version", "metadata", "pages", "sidebar"],
   "additionalProperties": false,

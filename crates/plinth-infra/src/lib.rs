@@ -14,6 +14,8 @@ pub mod input_windows;
 pub mod key_names;
 pub mod keybinds_sc;
 pub mod keybinds_static;
+#[cfg(test)]
+mod schema_walk;
 pub mod strict_yaml;
 pub mod template_dir;
 pub mod template_fs;

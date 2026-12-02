@@ -365,6 +365,15 @@ The rule that keeps a template working:
   format 1 next to it.
 - A template that needs a newer Plinth says so, instead of failing on a field it does not know.
 
+### How a minor is frozen
+
+- The reference templates a minor adds go into `crates/plinth-tauri/tests/templates-v1/`, next
+  to the older ones (see [The reference templates](#the-reference-templates)), and freeze with
+  the release that publishes that minor.
+- An addition made after a release goes into the next minor that has not been released yet.
+- In the schema (`schema/plinth.template.schema.json`), every property added after 1.0 carries
+  `"x-plinth-since": "1.N"`, the minor that brought it. Validation ignores it.
+
 ### A change made before freezing: `icon`
 
 Before format 1.0 was frozen, `icon` was free text that Plinth ignored. In 1.0 it is the path of
