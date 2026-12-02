@@ -183,12 +183,18 @@ impl SidebarSide {
 /// only adds optional fields, so a template of an older minor still loads.
 pub const SUPPORTED_MINOR: u16 = 0;
 
-/// The template format a template was written for. Once parsed it holds the
-/// version as `1.<minor>`: `"1"` and `"1.0"` are the same version.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct SchemaVersion(pub String);
+/// The template format a template was written for: format 1 and its
+/// minor. `"1"` and `"1.0"` parse to the same version, and a version is
+/// never later than `SUPPORTED_MINOR`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SchemaVersion {
+    minor: u16,
+}
 
 impl SchemaVersion {
+    /// Format 1.0, the first frozen minor.
+    pub const V1_0: SchemaVersion = SchemaVersion { minor: 0 };
+
     /// `1` or `1.<minor>`, with the minor written without leading zeros and
     /// in at most 4 digits, and no later than `SUPPORTED_MINOR`.
     pub fn parse(raw: &str) -> Result<Self, DomainError> {
@@ -211,7 +217,19 @@ impl SchemaVersion {
         if minor > SUPPORTED_MINOR {
             return Err(DomainError::NeedsNewerPlinth { minor });
         }
-        Ok(Self(format!("1.{minor}")))
+        Ok(Self { minor })
+    }
+
+    /// The minor of format 1 this version names.
+    pub fn minor(self) -> u16 {
+        self.minor
+    }
+}
+
+/// Writes `1.<minor>`: `1.0` for `"1"` and for `"1.0"`.
+impl std::fmt::Display for SchemaVersion {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "1.{}", self.minor)
     }
 }
 
@@ -247,10 +265,20 @@ mod tests {
     #[test]
     fn version_1_and_1_0_are_the_same() {
         assert_eq!(SchemaVersion::parse("1"), SchemaVersion::parse("1.0"));
-        assert_eq!(
-            SchemaVersion::parse("1"),
-            Ok(SchemaVersion("1.0".to_string()))
-        );
+        assert_eq!(SchemaVersion::parse("1"), Ok(SchemaVersion::V1_0));
+    }
+
+    #[test]
+    fn the_version_keeps_its_minor_as_a_number() {
+        assert_eq!(SchemaVersion::parse("1").map(SchemaVersion::minor), Ok(0));
+        assert_eq!(SchemaVersion::parse("1.0").map(SchemaVersion::minor), Ok(0));
+        assert_eq!(SchemaVersion::V1_0.minor(), 0);
+    }
+
+    #[test]
+    fn the_version_is_written_as_1_dot_minor() {
+        assert_eq!(SchemaVersion::V1_0.to_string(), "1.0");
+        assert_eq!(SchemaVersion::parse("1").unwrap().to_string(), "1.0");
     }
 
     #[test]

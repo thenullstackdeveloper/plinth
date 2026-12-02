@@ -125,7 +125,7 @@ impl TemplateFixture {
             game: "TestGame".into(),
             version: "4.0".into(),
             author: "dev".into(),
-            schema_version: SchemaVersion("1".into()),
+            schema_version: SchemaVersion::V1_0,
         };
         let sidebar = Sidebar {
             default_side: SidebarSide::Right,

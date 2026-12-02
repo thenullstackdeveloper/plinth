@@ -1932,7 +1932,7 @@ sidebar: {{ default_side: right, components: [] }}
             let template = src.load_str(&with_version(line, "")).unwrap();
             assert_eq!(
                 template.metadata().schema_version,
-                SchemaVersion("1.0".to_string()),
+                SchemaVersion::V1_0,
                 "{line}"
             );
         }
