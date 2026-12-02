@@ -6,9 +6,10 @@ publish.workspace = true
 license.workspace = true
 
 [features]
-# Activa los fakes reutilizables (FakeInputSender, FakeClock, …) para que tanto
-# los tests de esta crate como los de plinth-infra los compartan.
-testing = []
+# Turns on the reusable fakes of this crate (FakeInputSender, FakeClock, …) and
+# the fixture builders of plinth-domain, so the tests of this crate and of the
+# crates that use it share them.
+testing = ["plinth-domain/testing"]
 
 [dependencies]
 plinth-domain.workspace = true

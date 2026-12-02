@@ -46,6 +46,9 @@ core.
   template's overrides. Values are integers and fixed point (`Hundredths`), so `Template` stays
   `Eq`. `Template::check_fit(PanelSize)` rejects a template whose page grids or sidebar do not fit
   the window, and `Template::from_parts` rejects two components in one cell.
+- **`testing`** (behind the `testing` feature, which `plinth-application/testing` turns on):
+  fixture builders, `ComponentBuilder` and `TemplateFixture`, so a new field is written once and
+  not in every test.
 
 ### `plinth-application` — use cases + ports
 - **Use cases**: `execute_action`, `query_render_state`, `navigate`, `go_to_page`,

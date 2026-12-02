@@ -11,6 +11,8 @@ pub mod image;
 pub mod key;
 pub mod runtime;
 pub mod template;
+#[cfg(any(test, feature = "testing"))]
+pub mod testing;
 pub mod theme;
 
 pub use action::{Action, ActionId, AppAction, GameAction};
@@ -34,6 +36,7 @@ pub use theme::{
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::testing::{ComponentBuilder, TemplateFixture};
     use std::time::Duration;
 
     fn catalog() -> ActionCatalog {
@@ -196,83 +199,51 @@ mod tests {
     }
 
     fn component(id: &str, action: Action) -> Component {
-        Component {
-            id: ComponentId::new(id),
-            position: ComponentPosition {
-                row: 0,
-                col: 0,
-                row_span: 1,
-                col_span: 1,
-            },
-            visual: VisualProps::default(),
-            style: Default::default(),
-            action,
-        }
-    }
-
-    fn meta() -> TemplateMetadata {
-        TemplateMetadata {
-            game: "TestGame".into(),
-            version: "4.0".into(),
-            author: "dev".into(),
-            schema_version: SchemaVersion("1".into()),
-        }
+        ComponentBuilder::button(id).tap(action).build()
     }
 
     #[test]
     fn template_rejects_empty() {
-        let sidebar = Sidebar {
-            default_side: SidebarSide::Right,
-            components: vec![],
-        };
         assert_eq!(
-            Template::new(meta(), vec![], sidebar).unwrap_err(),
+            TemplateFixture::new().try_build().unwrap_err(),
             DomainError::EmptyTemplate
         );
     }
 
     #[test]
     fn template_rejects_duplicate_ids() {
-        let page = Page::new(vec![
-            component("dup", Action::App(AppAction::ToggleLock)),
-            component("dup", Action::App(AppAction::NextPage)),
-        ])
-        .unwrap();
-        let sidebar = Sidebar {
-            default_side: SidebarSide::Right,
-            components: vec![],
-        };
         assert!(matches!(
-            Template::new(meta(), vec![page], sidebar).unwrap_err(),
+            TemplateFixture::new()
+                .page(vec![
+                    component("dup", Action::App(AppAction::ToggleLock)),
+                    component("dup", Action::App(AppAction::NextPage)),
+                ])
+                .try_build()
+                .unwrap_err(),
             DomainError::DuplicateComponentId(_)
         ));
     }
 
     #[test]
     fn template_rejects_out_of_range_goto() {
-        let page = Page::new(vec![component("jump", Action::App(AppAction::GoToPage(5)))]).unwrap();
-        let sidebar = Sidebar {
-            default_side: SidebarSide::Right,
-            components: vec![],
-        };
         assert!(matches!(
-            Template::new(meta(), vec![page], sidebar).unwrap_err(),
+            TemplateFixture::new()
+                .page(vec![component("jump", Action::App(AppAction::GoToPage(5)))])
+                .try_build()
+                .unwrap_err(),
             DomainError::InvalidPageReference(5)
         ));
     }
 
     #[test]
     fn template_finds_components() {
-        let page = Page::new(vec![component(
-            "btn",
-            Action::Game(GameAction(ActionId::new("v_eject"))),
-        )])
-        .unwrap();
-        let sidebar = Sidebar {
-            default_side: SidebarSide::Right,
-            components: vec![component("lock", Action::App(AppAction::ToggleLock))],
-        };
-        let template = Template::new(meta(), vec![page], sidebar).unwrap();
+        let template = TemplateFixture::new()
+            .page(vec![component(
+                "btn",
+                Action::Game(GameAction(ActionId::new("v_eject"))),
+            )])
+            .sidebar(vec![component("lock", Action::App(AppAction::ToggleLock))])
+            .build();
         assert!(template.find_component(&ComponentId::new("btn")).is_some());
         assert!(template.find_component(&ComponentId::new("lock")).is_some());
         assert!(template.find_component(&ComponentId::new("nope")).is_none());
@@ -290,14 +261,8 @@ mod tests {
 
     #[test]
     fn with_images_rejects_a_reference_to_no_image() {
-        let mut button = component("btn", Action::App(AppAction::NextPage));
-        button.visual.image = Some(ImageRef(1));
-        let page = Page::new(vec![button]).unwrap();
-        let sidebar = Sidebar {
-            default_side: SidebarSide::Right,
-            components: vec![],
-        };
-        let template = Template::new(meta(), vec![page], sidebar).unwrap();
+        let button = ComponentBuilder::button("btn").image(ImageRef(1)).build();
+        let template = TemplateFixture::new().page(vec![button]).build();
 
         assert_eq!(
             template.clone().with_images(vec![image("a.png")]),
@@ -311,12 +276,9 @@ mod tests {
     }
 
     fn one_page_template() -> Template {
-        let page = Page::new(vec![component("btn", Action::App(AppAction::NextPage))]).unwrap();
-        let sidebar = Sidebar {
-            default_side: SidebarSide::Right,
-            components: vec![],
-        };
-        Template::new(meta(), vec![page], sidebar).unwrap()
+        TemplateFixture::new()
+            .page(vec![component("btn", Action::App(AppAction::NextPage))])
+            .build()
     }
 
     #[test]
@@ -356,15 +318,10 @@ mod tests {
 
     /// A button from `row`, `col` over `row_span` rows and `col_span` columns.
     fn spanning(id: &str, row: u16, col: u16, row_span: u16, col_span: u16) -> Component {
-        Component {
-            position: ComponentPosition {
-                row,
-                col,
-                row_span,
-                col_span,
-            },
-            ..component(id, Action::App(AppAction::NextPage))
-        }
+        ComponentBuilder::button(id)
+            .at(row, col)
+            .span(row_span, col_span)
+            .build()
     }
 
     /// The layout tokens with the defaults of `design/tokens.json`.
@@ -407,12 +364,10 @@ mod tests {
                     .collect(),
             )
             .unwrap();
-        let sidebar = Sidebar {
-            default_side: SidebarSide::Right,
-            components: sidebar,
-        };
-        Template::new(meta(), vec![Page::new(page).unwrap()], sidebar)
-            .unwrap()
+        TemplateFixture::new()
+            .page(page)
+            .sidebar(sidebar)
+            .build()
             .with_theme(theme)
     }
 
@@ -631,13 +586,11 @@ mod tests {
 
     #[test]
     fn rejects_two_components_in_the_same_cell() {
-        let first = Page::new(vec![at("a", 0, 0)]).unwrap();
-        let second = Page::new(vec![at("b", 0, 0), at("c", 1, 2), at("d", 1, 2)]).unwrap();
-        let sidebar = Sidebar {
-            default_side: SidebarSide::Right,
-            components: vec![],
-        };
-        let err = Template::new(meta(), vec![first, second], sidebar).unwrap_err();
+        let err = TemplateFixture::new()
+            .page(vec![at("a", 0, 0)])
+            .page(vec![at("b", 0, 0), at("c", 1, 2), at("d", 1, 2)])
+            .try_build()
+            .unwrap_err();
         assert_eq!(
             err,
             DomainError::CellsOverlap {
@@ -654,13 +607,8 @@ mod tests {
 
     #[test]
     fn two_buttons_sharing_a_cell_overlap() {
-        let sidebar = || Sidebar {
-            default_side: SidebarSide::Right,
-            components: vec![],
-        };
-        let overlap = |a: Component, b: Component| {
-            Template::new(meta(), vec![Page::new(vec![a, b]).unwrap()], sidebar()).err()
-        };
+        let overlap =
+            |a: Component, b: Component| TemplateFixture::new().page(vec![a, b]).try_build().err();
         let cells = |a: &str, b: &str| {
             Some(DomainError::CellsOverlap {
                 page: 0,
@@ -756,13 +704,12 @@ mod tests {
 
     #[test]
     fn a_sidebar_button_spanning_cells_is_rejected() {
-        let page = || Page::new(vec![at("a", 0, 0)]).unwrap();
         let in_sidebar = |button: Component| {
-            let sidebar = Sidebar {
-                default_side: SidebarSide::Right,
-                components: vec![at("first", 0, 0), button],
-            };
-            Template::new(meta(), vec![page()], sidebar).err()
+            TemplateFixture::new()
+                .page(vec![at("a", 0, 0)])
+                .sidebar(vec![at("first", 0, 0), button])
+                .try_build()
+                .err()
         };
         for (button, field) in [
             (spanning("lock", 1, 0, 2, 1), "row_span"),
@@ -788,40 +735,34 @@ mod tests {
     #[test]
     fn sidebar_buttons_may_share_a_cell() {
         // The sidebar is a column ordered by `row`, not a grid.
-        let page = Page::new(vec![at("a", 0, 0)]).unwrap();
-        let sidebar = Sidebar {
-            default_side: SidebarSide::Right,
-            components: vec![at("s0", 0, 0), at("s1", 0, 0)],
-        };
-        assert!(Template::new(meta(), vec![page], sidebar).is_ok());
+        assert!(TemplateFixture::new()
+            .page(vec![at("a", 0, 0)])
+            .sidebar(vec![at("s0", 0, 0), at("s1", 0, 0)])
+            .try_build()
+            .is_ok());
     }
 
     #[test]
     fn duplicate_ids_are_checked_before_cells() {
-        let page = Page::new(vec![at("dup", 0, 0), at("dup", 0, 0)]).unwrap();
-        let sidebar = Sidebar {
-            default_side: SidebarSide::Right,
-            components: vec![],
-        };
         assert_eq!(
-            Template::new(meta(), vec![page], sidebar).unwrap_err(),
+            TemplateFixture::new()
+                .page(vec![at("dup", 0, 0), at("dup", 0, 0)])
+                .try_build()
+                .unwrap_err(),
             DomainError::DuplicateComponentId("dup".into())
         );
     }
 
     #[test]
     fn cells_are_checked_before_page_references() {
-        let page = Page::new(vec![
-            component("jump", Action::App(AppAction::GoToPage(5))),
-            at("b", 0, 0),
-        ])
-        .unwrap();
-        let sidebar = Sidebar {
-            default_side: SidebarSide::Right,
-            components: vec![],
-        };
         assert!(matches!(
-            Template::new(meta(), vec![page], sidebar).unwrap_err(),
+            TemplateFixture::new()
+                .page(vec![
+                    component("jump", Action::App(AppAction::GoToPage(5))),
+                    at("b", 0, 0),
+                ])
+                .try_build()
+                .unwrap_err(),
             DomainError::CellsOverlap { .. }
         ));
     }

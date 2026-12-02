@@ -495,36 +495,16 @@ fn fits(area: &'static str, needed: u32, available: u32) -> Result<(), DomainErr
 mod tests {
     use super::*;
     use crate::image::ImageRef;
+    use crate::testing::{ComponentBuilder, TemplateFixture};
 
     #[test]
     fn with_images_rejects_an_icon_with_no_image() {
-        let button = |id: &str, icon: Option<ImageRef>| Component {
-            id: ComponentId::new(id),
-            position: ComponentPosition {
-                row: 0,
-                col: 0,
-                row_span: 1,
-                col_span: 1,
-            },
-            visual: VisualProps {
-                icon,
-                ..VisualProps::default()
-            },
-            style: ThemeOverrides::default(),
-            action: Action::App(AppAction::NextPage),
-        };
-        let metadata = TemplateMetadata {
-            game: "TestGame".into(),
-            version: "1".into(),
-            author: "dev".into(),
-            schema_version: SchemaVersion("1".into()),
-        };
-        let page = Page::new(vec![button("btn", None)]).unwrap();
-        let sidebar = Sidebar {
-            default_side: SidebarSide::Right,
-            components: vec![button("lock", Some(ImageRef(0)))],
-        };
-        let template = Template::new(metadata, vec![page], sidebar).unwrap();
+        let template = TemplateFixture::new()
+            .page(vec![ComponentBuilder::button("btn").build()])
+            .sidebar(vec![ComponentBuilder::button("lock")
+                .icon(ImageRef(0))
+                .build()])
+            .build();
 
         assert_eq!(
             template.with_images(Vec::new()),
@@ -534,41 +514,19 @@ mod tests {
 
     #[test]
     fn with_images_rejects_a_background_with_no_image() {
-        let metadata = TemplateMetadata {
-            game: "TestGame".into(),
-            version: "1".into(),
-            author: "dev".into(),
-            schema_version: SchemaVersion("1".into()),
-        };
-        let page = || {
-            Page::new(vec![Component {
-                id: ComponentId::new("btn"),
-                position: ComponentPosition {
-                    row: 0,
-                    col: 0,
-                    row_span: 1,
-                    col_span: 1,
-                },
-                visual: VisualProps::default(),
-                style: ThemeOverrides::default(),
-                action: Action::App(AppAction::NextPage),
-            }])
-            .unwrap()
-        };
-        let template = |page: Page| {
-            let sidebar = Sidebar {
-                default_side: SidebarSide::Right,
-                components: Vec::new(),
-            };
-            Template::new(metadata.clone(), vec![page], sidebar).unwrap()
-        };
+        let button = || vec![ComponentBuilder::button("btn").build()];
 
-        let default = template(page()).with_background(Some(ImageRef(0)));
+        let default = TemplateFixture::new()
+            .page(button())
+            .build()
+            .with_background(Some(ImageRef(0)));
         assert_eq!(
             default.with_images(Vec::new()),
             Err(DomainError::UnknownImage(0))
         );
-        let own = template(page().with_background(Some(ImageRef(1))));
+        let own = TemplateFixture::new()
+            .page_with_background(button(), ImageRef(1))
+            .build();
         assert_eq!(
             own.with_images(Vec::new()),
             Err(DomainError::UnknownImage(1))

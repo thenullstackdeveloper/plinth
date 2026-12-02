@@ -27,45 +27,24 @@ pub use usecases::{
 mod tests {
     use super::*;
     use crate::testing::*;
+    use plinth_domain::testing::{ComponentBuilder, TemplateFixture};
     use plinth_domain::{
-        Action, ActionCatalog, ActionId, AppAction, Component, ComponentId, ComponentPosition,
-        DomainError, GameAction, KeyChord, KeyMacro, KeySequence, KeyStep, Page, RuntimeState,
-        ScanCode, SchemaVersion, Sidebar, SidebarSide, Srgb8, Template, TemplateMetadata,
-        ThemeCatalog, TokenPath, TokenRule, TokenSpec, TokenValue, VisualProps,
+        Action, ActionCatalog, ActionId, AppAction, Component, ComponentId, DomainError,
+        GameAction, KeyChord, KeyMacro, KeySequence, KeyStep, RuntimeState, ScanCode, SidebarSide,
+        Srgb8, Template, ThemeCatalog, TokenPath, TokenRule, TokenSpec, TokenValue,
     };
     use std::time::Duration;
 
     const KEY_T: ScanCode = ScanCode(20); // KEY_T
     const KEY_SHIFT: ScanCode = ScanCode(42); // KEY_LEFTSHIFT
 
-    fn meta() -> TemplateMetadata {
-        TemplateMetadata {
-            game: "TestGame".into(),
-            version: "4.0".into(),
-            author: "dev".into(),
-            schema_version: SchemaVersion("1".into()),
-        }
-    }
-
     /// A component in column `col` of row 0: each page button has its own cell.
     fn comp(id: &str, col: u16, action: Action) -> Component {
-        Component {
-            id: ComponentId::new(id),
-            position: ComponentPosition {
-                row: 0,
-                col,
-                row_span: 1,
-                col_span: 1,
-            },
-            visual: VisualProps {
-                label: Some(id.to_string()),
-                icon: None,
-                image: None,
-                hide_label: false,
-            },
-            style: Default::default(),
-            action,
-        }
+        ComponentBuilder::button(id)
+            .at(0, col)
+            .label(id)
+            .tap(action)
+            .build()
     }
 
     fn target_lock() -> GameAction {
@@ -75,21 +54,18 @@ mod tests {
     /// A 2-page template: page0 with a game button and a game toggle; page1 with
     /// an app button (next/lock). Sidebar with a lock.
     fn template() -> Template {
-        let page0 = Page::new(vec![
-            comp("lock_target", 0, Action::Game(target_lock())),
-            comp(
-                "shield",
-                1,
-                Action::Game(GameAction(ActionId::new("v_toggle_shield"))),
-            ),
-        ])
-        .unwrap();
-        let page1 = Page::new(vec![comp("next", 0, Action::App(AppAction::NextPage))]).unwrap();
-        let sidebar = Sidebar {
-            default_side: SidebarSide::Right,
-            components: vec![comp("lock", 0, Action::App(AppAction::ToggleLock))],
-        };
-        Template::new(meta(), vec![page0, page1], sidebar).unwrap()
+        TemplateFixture::new()
+            .page(vec![
+                comp("lock_target", 0, Action::Game(target_lock())),
+                comp(
+                    "shield",
+                    1,
+                    Action::Game(GameAction(ActionId::new("v_toggle_shield"))),
+                ),
+            ])
+            .page(vec![comp("next", 0, Action::App(AppAction::NextPage))])
+            .sidebar(vec![comp("lock", 0, Action::App(AppAction::ToggleLock))])
+            .build()
     }
 
     fn provider() -> FakeKeybindProvider {
@@ -174,21 +150,13 @@ mod tests {
         let provider = provider();
 
         // Build a template with a button pointing at v_unbound.
-        let page = Page::new(vec![comp(
-            "eject",
-            0,
-            Action::Game(GameAction(ActionId::new("v_unbound"))),
-        )])
-        .unwrap();
-        let tmpl = Template::new(
-            meta(),
-            vec![page],
-            Sidebar {
-                default_side: SidebarSide::Right,
-                components: vec![],
-            },
-        )
-        .unwrap();
+        let tmpl = TemplateFixture::new()
+            .page(vec![comp(
+                "eject",
+                0,
+                Action::Game(GameAction(ActionId::new("v_unbound"))),
+            )])
+            .build();
         let _ = template; // silence unused in this case
 
         let err = execute_action(
@@ -347,15 +315,13 @@ mod tests {
 
     /// The 2-page template with a quit button in the sidebar.
     fn template_with_quit() -> Template {
-        let page = Page::new(vec![comp("lock_target", 0, Action::Game(target_lock()))]).unwrap();
-        let sidebar = Sidebar {
-            default_side: SidebarSide::Right,
-            components: vec![
+        TemplateFixture::new()
+            .page(vec![comp("lock_target", 0, Action::Game(target_lock()))])
+            .sidebar(vec![
                 comp("lock", 0, Action::App(AppAction::ToggleLock)),
                 comp("quit", 0, Action::App(AppAction::Quit)),
-            ],
-        };
-        Template::new(meta(), vec![page], sidebar).unwrap()
+            ])
+            .build()
     }
 
     #[test]
@@ -420,27 +386,24 @@ mod tests {
 
     /// One page with three literal-key buttons.
     fn keys_template() -> Template {
-        let page = Page::new(vec![
-            comp("map", 0, keys(vec![KeyChord::single(KEY_M)])),
-            comp(
-                "chord",
-                1,
-                keys(vec![
-                    KeyChord::new(vec![KEY_CTRL, KEY_SHIFT], KEY_1).unwrap()
-                ]),
-            ),
-            comp(
-                "sequence",
-                2,
-                keys(vec![KeyChord::single(KEY_C), KeyChord::single(KEY_B)]),
-            ),
-        ])
-        .unwrap();
-        let sidebar = Sidebar {
-            default_side: SidebarSide::Right,
-            components: vec![comp("lock", 0, Action::App(AppAction::ToggleLock))],
-        };
-        Template::new(meta(), vec![page], sidebar).unwrap()
+        TemplateFixture::new()
+            .page(vec![
+                comp("map", 0, keys(vec![KeyChord::single(KEY_M)])),
+                comp(
+                    "chord",
+                    1,
+                    keys(vec![
+                        KeyChord::new(vec![KEY_CTRL, KEY_SHIFT], KEY_1).unwrap()
+                    ]),
+                ),
+                comp(
+                    "sequence",
+                    2,
+                    keys(vec![KeyChord::single(KEY_C), KeyChord::single(KEY_B)]),
+                ),
+            ])
+            .sidebar(vec![comp("lock", 0, Action::App(AppAction::ToggleLock))])
+            .build()
     }
 
     fn press_keys(
@@ -597,21 +560,12 @@ mod tests {
 
     #[test]
     fn render_state_carries_rows_and_cols() {
-        let at = |id: &str, row: u16, col: u16| Component {
-            position: ComponentPosition {
-                row,
-                col,
-                row_span: 1,
-                col_span: 1,
-            },
-            ..comp(id, 0, Action::App(AppAction::NextPage))
+        let at = |id: &str, row: u16, col: u16| {
+            ComponentBuilder::button(id).at(row, col).label(id).build()
         };
-        let page = Page::new(vec![at("a", 0, 0), at("b", 2, 1), at("c", 1, 3)]).unwrap();
-        let sidebar = Sidebar {
-            default_side: SidebarSide::Right,
-            components: vec![],
-        };
-        let template = Template::new(meta(), vec![page], sidebar).unwrap();
+        let template = TemplateFixture::new()
+            .page(vec![at("a", 0, 0), at("b", 2, 1), at("c", 1, 3)])
+            .build();
 
         let render = query_render_state(&template, &RuntimeState::new(SidebarSide::Right), 1);
 
@@ -623,27 +577,19 @@ mod tests {
 
     #[test]
     fn sidebar_is_ordered_by_row() {
-        let at = |id: &str, row: u16, col: u16| Component {
-            position: ComponentPosition {
-                row,
-                col,
-                row_span: 1,
-                col_span: 1,
-            },
-            ..comp(id, 0, Action::App(AppAction::NextPage))
+        let at = |id: &str, row: u16, col: u16| {
+            ComponentBuilder::button(id).at(row, col).label(id).build()
         };
-        let page = Page::new(vec![at("next", 0, 0)]).unwrap();
-        // Written out of order: the column shows them by `row`, then `col`.
-        let sidebar = Sidebar {
-            default_side: SidebarSide::Right,
-            components: vec![
+        let template = TemplateFixture::new()
+            .page(vec![at("next", 0, 0)])
+            // Written out of order: the column shows them by `row`, then `col`.
+            .sidebar(vec![
                 at("quit", 2, 0),
                 at("lock", 0, 1),
                 at("switch", 1, 0),
                 at("first", 0, 0),
-            ],
-        };
-        let template = Template::new(meta(), vec![page], sidebar).unwrap();
+            ])
+            .build();
 
         let render = query_render_state(&template, &RuntimeState::new(SidebarSide::Right), 1);
 

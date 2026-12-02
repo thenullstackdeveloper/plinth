@@ -1,0 +1,142 @@
+//! Fixture builders for tests: a component or a template in one line, so a
+//! new field of `Component` or a new part of `Template` is written here once
+//! and not in every test. Only for tests: behind `cfg(test)` or the `testing`
+//! feature, never in a production build.
+
+use crate::action::{Action, AppAction};
+use crate::error::DomainError;
+use crate::image::ImageRef;
+use crate::key::{ComponentPosition, SchemaVersion, SidebarSide, VisualProps};
+use crate::template::{Component, ComponentId, Page, Sidebar, Template, TemplateMetadata};
+use crate::theme::ThemeOverrides;
+
+/// A component built step by step. `button(id)` starts at row 0, column 0,
+/// one cell, with no label, icon or image, no style of its own, and
+/// `app.next_page` as its tap action.
+#[derive(Debug, Clone)]
+pub struct ComponentBuilder {
+    component: Component,
+}
+
+impl ComponentBuilder {
+    pub fn button(id: &str) -> Self {
+        Self {
+            component: Component {
+                id: ComponentId::new(id),
+                position: ComponentPosition {
+                    row: 0,
+                    col: 0,
+                    row_span: 1,
+                    col_span: 1,
+                },
+                visual: VisualProps::default(),
+                style: ThemeOverrides::default(),
+                action: Action::App(AppAction::NextPage),
+            },
+        }
+    }
+
+    /// Its first cell.
+    pub fn at(mut self, row: u16, col: u16) -> Self {
+        self.component.position.row = row;
+        self.component.position.col = col;
+        self
+    }
+
+    /// How many rows and columns it covers from its first cell.
+    pub fn span(mut self, row_span: u16, col_span: u16) -> Self {
+        self.component.position.row_span = row_span;
+        self.component.position.col_span = col_span;
+        self
+    }
+
+    /// The action a tap fires.
+    pub fn tap(mut self, action: Action) -> Self {
+        self.component.action = action;
+        self
+    }
+
+    /// The text it shows.
+    pub fn label(mut self, label: &str) -> Self {
+        self.component.visual.label = Some(label.to_string());
+        self
+    }
+
+    /// A small image next to its label.
+    pub fn icon(mut self, icon: ImageRef) -> Self {
+        self.component.visual.icon = Some(icon);
+        self
+    }
+
+    /// An image that fills its face.
+    pub fn image(mut self, image: ImageRef) -> Self {
+        self.component.visual.image = Some(image);
+        self
+    }
+
+    pub fn build(self) -> Component {
+        self.component
+    }
+}
+
+/// A template built step by step: its pages in order and its sidebar, on
+/// the right. Its metadata is always the same test game.
+#[derive(Debug, Default)]
+pub struct TemplateFixture {
+    pages: Vec<Page>,
+    sidebar: Vec<Component>,
+}
+
+impl TemplateFixture {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Adds a page with `components`, which cannot be empty.
+    pub fn page(mut self, components: Vec<Component>) -> Self {
+        self.pages
+            .push(Page::new(components).expect("a fixture page needs a component"));
+        self
+    }
+
+    /// Adds a page with `components` and its own background.
+    pub fn page_with_background(
+        mut self,
+        components: Vec<Component>,
+        background: ImageRef,
+    ) -> Self {
+        self.pages.push(
+            Page::new(components)
+                .expect("a fixture page needs a component")
+                .with_background(Some(background)),
+        );
+        self
+    }
+
+    /// The components of its sidebar, in the order given.
+    pub fn sidebar(mut self, components: Vec<Component>) -> Self {
+        self.sidebar = components;
+        self
+    }
+
+    /// The template, or the invariant it breaks.
+    pub fn try_build(self) -> Result<Template, DomainError> {
+        let metadata = TemplateMetadata {
+            game: "TestGame".into(),
+            version: "4.0".into(),
+            author: "dev".into(),
+            schema_version: SchemaVersion("1".into()),
+        };
+        let sidebar = Sidebar {
+            default_side: SidebarSide::Right,
+            components: self.sidebar,
+        };
+        Template::new(metadata, self.pages, sidebar)
+    }
+
+    /// The template; panics if it breaks an invariant.
+    pub fn build(self) -> Template {
+        self.try_build()
+            .unwrap_or_else(|err| panic!("the fixture template is invalid: {err}"))
+    }
+}
