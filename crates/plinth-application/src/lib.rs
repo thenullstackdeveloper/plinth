@@ -54,6 +54,11 @@ mod tests {
     /// A 2-page template: page0 with a game button and a game toggle; page1 with
     /// an app button (next/lock). Sidebar with a lock.
     fn template() -> Template {
+        template_fixture().build()
+    }
+
+    /// The parts of [`template`], to add more before building.
+    fn template_fixture() -> TemplateFixture {
         TemplateFixture::new()
             .page(vec![
                 comp("lock_target", 0, Action::Game(target_lock())),
@@ -65,7 +70,6 @@ mod tests {
             ])
             .page(vec![comp("next", 0, Action::App(AppAction::NextPage))])
             .sidebar(vec![comp("lock", 0, Action::App(AppAction::ToggleLock))])
-            .build()
     }
 
     fn provider() -> FakeKeybindProvider {
@@ -545,7 +549,7 @@ mod tests {
                 }),
             )])
             .unwrap();
-        let template = template().with_theme(theme);
+        let template = template_fixture().builder().theme(theme).build().unwrap();
 
         let render = query_render_state(&template, &RuntimeState::new(SidebarSide::Right), 1);
 

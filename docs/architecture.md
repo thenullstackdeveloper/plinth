@@ -45,7 +45,9 @@ core.
   defaults, ranges and whether a template may change them, and the theme resolved from a
   template's overrides. Values are integers and fixed point (`Hundredths`), so `Template` stays
   `Eq`. `Template::check_fit(PanelSize)` rejects a template whose page grids or sidebar do not fit
-  the window, and `Template::from_parts` rejects two components in one cell.
+  the window. `TemplateBuilder::build` is the only way to a `Template`: it takes the declared
+  version as a required part and checks pages, ids, overlapping cells, looks, page references and
+  images, in that order.
 - **`testing`** (behind the `testing` feature, which `plinth-application/testing` turns on):
   fixture builders, `ComponentBuilder` and `TemplateFixture`, so a new field is written once and
   not in every test.

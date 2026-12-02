@@ -7,7 +7,9 @@ use crate::action::{Action, AppAction};
 use crate::error::DomainError;
 use crate::image::ImageRef;
 use crate::key::{ComponentPosition, SchemaVersion, SidebarSide, VisualProps};
-use crate::template::{Component, ComponentId, Page, Sidebar, Template, TemplateMetadata};
+use crate::template::{
+    Component, ComponentId, Page, Sidebar, Template, TemplateBuilder, TemplateMetadata,
+};
 use crate::theme::ThemeOverrides;
 
 /// A component built step by step. `button(id)` starts at row 0, column 0,
@@ -119,19 +121,29 @@ impl TemplateFixture {
         self
     }
 
-    /// The template, or the invariant it breaks.
-    pub fn try_build(self) -> Result<Template, DomainError> {
-        let metadata = TemplateMetadata {
+    /// The fixed metadata of the test game.
+    pub fn metadata() -> TemplateMetadata {
+        TemplateMetadata {
             game: "TestGame".into(),
             version: "4.0".into(),
             author: "dev".into(),
-            schema_version: SchemaVersion::V1_0,
-        };
-        let sidebar = Sidebar {
-            default_side: SidebarSide::Right,
-            components: self.sidebar,
-        };
-        Template::new(metadata, self.pages, sidebar)
+        }
+    }
+
+    /// A builder with its pages and sidebar, declared for 1.0, to give it
+    /// a theme, images, a background or effects before building.
+    pub fn builder(self) -> TemplateBuilder {
+        TemplateBuilder::new(SchemaVersion::V1_0, Self::metadata())
+            .pages(self.pages)
+            .sidebar(Sidebar {
+                default_side: SidebarSide::Right,
+                components: self.sidebar,
+            })
+    }
+
+    /// The template, or the invariant it breaks.
+    pub fn try_build(self) -> Result<Template, DomainError> {
+        self.builder().build()
     }
 
     /// The template; panics if it breaks an invariant.

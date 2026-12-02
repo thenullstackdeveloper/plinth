@@ -1,8 +1,9 @@
 //! The template: root of the first aggregate. Immutable once built.
 //!
-//! Smart constructors: an invalid `Template` is unconstructable. Business
-//! invariants (non-empty pages, unique IDs, in-range `GoToPage` references) are
-//! checked here, not in infra.
+//! `TemplateBuilder::build` is the only way to a `Template`: it takes every
+//! part by name and checks every business invariant (pages, unique ids,
+//! cells, looks, page references, images) in one documented order, here and
+//! not in infra. An invalid `Template` cannot be constructed.
 
 use crate::action::{Action, AppAction};
 use crate::error::DomainError;
@@ -30,7 +31,6 @@ pub struct TemplateMetadata {
     pub game: String,
     pub version: String,
     pub author: String,
-    pub schema_version: SchemaVersion,
 }
 
 /// An actionable panel component.
@@ -136,48 +136,118 @@ impl Default for Effects {
     }
 }
 
-/// The full template. Immutable.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Template {
+/// The only way to a `Template`. Every part is named; `build` checks them
+/// all, so no part can be set after the checks.
+#[derive(Debug, Clone)]
+#[must_use]
+pub struct TemplateBuilder {
+    version: SchemaVersion,
     metadata: TemplateMetadata,
     pages: Vec<Page>,
     sidebar: Sidebar,
-    /// The resolved theme. Empty until `with_theme` gives it one.
     theme: Theme,
-    /// The images the components point to, by `ImageRef`. None until
-    /// `with_images` gives them.
     images: Vec<ImageAsset>,
-    /// The background of every page that has none of its own.
     background: Option<ImageRef>,
-    /// The change of page and the press feedback of the whole panel.
     effects: Effects,
 }
 
-impl Template {
-    /// Builds a template, validating all business invariants.
-    pub fn new(
-        metadata: TemplateMetadata,
-        pages: Vec<Page>,
-        sidebar: Sidebar,
-    ) -> Result<Self, DomainError> {
-        Self::from_parts(metadata, pages, sidebar)
+impl TemplateBuilder {
+    /// A template declared for `version`. Until a part is given it has no
+    /// pages, a right sidebar with no buttons, an empty theme, no images,
+    /// no default background and `Effects::default()`.
+    pub fn new(version: SchemaVersion, metadata: TemplateMetadata) -> Self {
+        Self {
+            version,
+            metadata,
+            pages: Vec::new(),
+            sidebar: Sidebar {
+                default_side: SidebarSide::Right,
+                components: Vec::new(),
+            },
+            theme: Theme::default(),
+            images: Vec::new(),
+            background: None,
+            effects: Effects::default(),
+        }
     }
 
-    fn from_parts(
-        metadata: TemplateMetadata,
-        pages: Vec<Page>,
-        sidebar: Sidebar,
-    ) -> Result<Self, DomainError> {
-        if pages.is_empty() {
+    pub fn pages(mut self, pages: Vec<Page>) -> Self {
+        self.pages = pages;
+        self
+    }
+
+    pub fn sidebar(mut self, sidebar: Sidebar) -> Self {
+        self.sidebar = sidebar;
+        self
+    }
+
+    pub fn theme(mut self, theme: Theme) -> Self {
+        self.theme = theme;
+        self
+    }
+
+    pub fn images(mut self, images: Vec<ImageAsset>) -> Self {
+        self.images = images;
+        self
+    }
+
+    /// The background of every page that has none of its own.
+    pub fn background(mut self, background: Option<ImageRef>) -> Self {
+        self.background = background;
+        self
+    }
+
+    pub fn effects(mut self, effects: Effects) -> Self {
+        self.effects = effects;
+        self
+    }
+
+    /// Checks, in this order, and stops at the first that fails:
+    /// 1. there is at least one page;
+    /// 2. component ids are unique across pages and sidebar;
+    /// 3. no cell of a page is under two buttons;
+    /// 4. looks: the quit button, icon with image, what the sidebar allows;
+    /// 5. every `GoToPage` points to a page;
+    /// 6. every `ImageRef` (button image and icon, page and default
+    ///    backgrounds) points to one of `images`.
+    ///
+    /// The declared version needs no check: a `SchemaVersion` is always
+    /// one this Plinth reads. The check that a template uses nothing newer
+    /// than its version will come first, with the first addition after 1.0.
+    pub fn build(self) -> Result<Template, DomainError> {
+        self.check_pages()?;
+        self.check_ids()?;
+        self.check_overlaps()?;
+        self.check_looks_all()?;
+        self.check_page_references()?;
+        self.check_images()?;
+        Ok(Template {
+            schema_version: self.version,
+            metadata: self.metadata,
+            pages: self.pages,
+            sidebar: self.sidebar,
+            theme: self.theme,
+            images: self.images,
+            background: self.background,
+            effects: self.effects,
+        })
+    }
+
+    fn check_pages(&self) -> Result<(), DomainError> {
+        if self.pages.is_empty() {
             return Err(DomainError::EmptyTemplate);
         }
+        Ok(())
+    }
 
-        // Component IDs unique across the whole template (pages + sidebar).
+    /// Component IDs unique across the whole template (pages + sidebar).
+    fn check_ids(&self) -> Result<(), DomainError> {
         let mut seen = std::collections::BTreeSet::new();
-        for component in pages
+        for component in self
+            .pages
             .iter()
             .flat_map(|p| p.components())
-            .chain(sidebar.components.iter())
+            .chain(self.sidebar.components.iter())
         {
             if !seen.insert(component.id.clone()) {
                 return Err(DomainError::DuplicateComponentId(
@@ -185,10 +255,13 @@ impl Template {
                 ));
             }
         }
+        Ok(())
+    }
 
-        // No cell of a page under two buttons. The sidebar is a column
-        // ordered by `row`, so it is not checked.
-        for (index, page) in pages.iter().enumerate() {
+    /// No cell of a page under two buttons. The sidebar is a column
+    /// ordered by `row`, so it is not checked.
+    fn check_overlaps(&self) -> Result<(), DomainError> {
+        for (index, page) in self.pages.iter().enumerate() {
             let components = page.components();
             for (later, b) in components.iter().enumerate() {
                 if let Some(a) = components[..later]
@@ -203,18 +276,22 @@ impl Template {
                 }
             }
         }
+        Ok(())
+    }
 
-        // Where each look is allowed: the quit button has none of its own,
-        // so no template can disguise it, and a sidebar button neither an
-        // image, a style nor more than one cell.
-        for component in pages
+    /// Where each look is allowed: the quit button has none of its own,
+    /// so no template can disguise it, and a sidebar button neither an
+    /// image, a style nor more than one cell.
+    fn check_looks_all(&self) -> Result<(), DomainError> {
+        for component in self
+            .pages
             .iter()
             .flat_map(|p| p.components())
-            .chain(sidebar.components.iter())
+            .chain(self.sidebar.components.iter())
         {
             check_looks(component)?;
         }
-        for component in &sidebar.components {
+        for component in &self.sidebar.components {
             for (field, used) in [
                 ("image", component.visual.image.is_some()),
                 ("style", !component.style.is_empty()),
@@ -229,13 +306,17 @@ impl Template {
                 }
             }
         }
+        Ok(())
+    }
 
-        // GoToPage references within range.
-        let page_count = pages.len();
-        for component in pages
+    /// GoToPage references within range.
+    fn check_page_references(&self) -> Result<(), DomainError> {
+        let page_count = self.pages.len();
+        for component in self
+            .pages
             .iter()
             .flat_map(|p| p.components())
-            .chain(sidebar.components.iter())
+            .chain(self.sidebar.components.iter())
         {
             if let Action::App(AppAction::GoToPage(idx)) = &component.action {
                 if *idx >= page_count {
@@ -243,38 +324,51 @@ impl Template {
                 }
             }
         }
-
-        Ok(Self {
-            metadata,
-            pages,
-            sidebar,
-            theme: Theme::default(),
-            images: Vec::new(),
-            background: None,
-            effects: Effects::default(),
-        })
+        Ok(())
     }
 
-    /// The same template with its resolved theme.
-    pub fn with_theme(mut self, theme: Theme) -> Self {
-        self.theme = theme;
-        self
+    /// Every image a component or a background points to is one of
+    /// `images`.
+    fn check_images(&self) -> Result<(), DomainError> {
+        let refs = self
+            .pages
+            .iter()
+            .flat_map(|p| p.components())
+            .chain(self.sidebar.components.iter())
+            .flat_map(|c| [c.visual.image, c.visual.icon])
+            .chain(self.pages.iter().map(|p| p.background))
+            .chain([self.background])
+            .flatten();
+        for image in refs {
+            if image.0 >= self.images.len() {
+                return Err(DomainError::UnknownImage(image.0));
+            }
+        }
+        Ok(())
     }
+}
 
+/// The full template. Immutable.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Template {
+    schema_version: SchemaVersion,
+    metadata: TemplateMetadata,
+    pages: Vec<Page>,
+    sidebar: Sidebar,
+    /// The resolved theme. Empty unless the builder was given one.
+    theme: Theme,
+    /// The images the components point to, by `ImageRef`. None unless the
+    /// builder was given them.
+    images: Vec<ImageAsset>,
+    /// The background of every page that has none of its own.
+    background: Option<ImageRef>,
+    /// The change of page and the press feedback of the whole panel.
+    effects: Effects,
+}
+
+impl Template {
     pub fn theme(&self) -> &Theme {
         &self.theme
-    }
-
-    /// The same template with the default background of its pages, or none.
-    pub fn with_background(mut self, background: Option<ImageRef>) -> Self {
-        self.background = background;
-        self
-    }
-
-    /// The same template with its effects.
-    pub fn with_effects(mut self, effects: Effects) -> Self {
-        self.effects = effects;
-        self
     }
 
     pub fn effects(&self) -> Effects {
@@ -286,27 +380,6 @@ impl Template {
     pub fn page_background(&self, index: usize) -> Option<ImageRef> {
         let page = self.pages.get(index)?;
         page.background.or(self.background)
-    }
-
-    /// The same template with the images its components and backgrounds
-    /// point to. An `ImageRef` with no image in `images` is rejected.
-    pub fn with_images(mut self, images: Vec<ImageAsset>) -> Result<Self, DomainError> {
-        let refs = self
-            .pages
-            .iter()
-            .flat_map(|p| p.components())
-            .chain(self.sidebar.components.iter())
-            .flat_map(|c| [c.visual.image, c.visual.icon])
-            .chain(self.pages.iter().map(|p| p.background))
-            .chain([self.background])
-            .flatten();
-        for image in refs {
-            if image.0 >= images.len() {
-                return Err(DomainError::UnknownImage(image.0));
-            }
-        }
-        self.images = images;
-        Ok(self)
     }
 
     /// The template's images, in the order `ImageRef` counts them.
@@ -392,6 +465,11 @@ impl Template {
             touch,
             sidebar_width.saturating_sub(sidebar_pad.saturating_mul(2)),
         )
+    }
+
+    /// The format version the template declares.
+    pub fn schema_version(&self) -> SchemaVersion {
+        self.schema_version
     }
 
     pub fn metadata(&self) -> &TemplateMetadata {
@@ -495,41 +573,187 @@ fn fits(area: &'static str, needed: u32, available: u32) -> Result<(), DomainErr
 mod tests {
     use super::*;
     use crate::image::ImageRef;
+    use crate::image::{ImageKind, ImagePath};
     use crate::testing::{ComponentBuilder, TemplateFixture};
+    use crate::theme::{Srgb8, ThemeCatalog, TokenPath, TokenRule, TokenSpec, TokenValue};
+
+    fn image(path: &str) -> ImageAsset {
+        ImageAsset {
+            path: ImagePath::parse(path).unwrap(),
+            kind: ImageKind::Png,
+            width: 1,
+            height: 1,
+            bytes: vec![1u8, 2, 3].into(),
+        }
+    }
+
+    fn one_page(id: &str) -> Vec<Page> {
+        vec![Page::new(vec![ComponentBuilder::button(id).build()]).unwrap()]
+    }
 
     #[test]
-    fn with_images_rejects_an_icon_with_no_image() {
-        let template = TemplateFixture::new()
+    fn build_refuses_a_background_given_after_the_images() {
+        let built = TemplateBuilder::new(SchemaVersion::V1_0, TemplateFixture::metadata())
+            .pages(one_page("btn"))
+            .images(Vec::new())
+            .background(Some(ImageRef(5)))
+            .build();
+
+        assert_eq!(built, Err(DomainError::UnknownImage(5)));
+    }
+
+    #[test]
+    fn build_checks_in_the_documented_order() {
+        // One failure of each kind; `attempt(fixed)` mends the first `fixed`.
+        let attempt = |fixed: usize| {
+            let page = Page::new(vec![
+                ComponentBuilder::button("a").build(),
+                ComponentBuilder::button("b")
+                    .at(0, if fixed >= 2 { 2 } else { 0 })
+                    .build(),
+                ComponentBuilder::button("jump")
+                    .at(0, 1)
+                    .tap(Action::App(AppAction::GoToPage(if fixed >= 4 {
+                        0
+                    } else {
+                        5
+                    })))
+                    .build(),
+            ])
+            .unwrap();
+            let mut quit = ComponentBuilder::button("quit")
+                .at(1, 0)
+                .tap(Action::App(AppAction::Quit))
+                .build();
+            quit.visual.hide_label = fixed < 3;
+            let lock = ComponentBuilder::button(if fixed >= 1 { "lock" } else { "a" })
+                .tap(Action::App(AppAction::ToggleLock))
+                .build();
+            let images = if fixed >= 5 {
+                vec![image("a.png")]
+            } else {
+                Vec::new()
+            };
+            TemplateBuilder::new(SchemaVersion::V1_0, TemplateFixture::metadata())
+                .pages(vec![page])
+                .sidebar(Sidebar {
+                    default_side: SidebarSide::Right,
+                    components: vec![lock, quit],
+                })
+                .background(Some(ImageRef(0)))
+                .images(images)
+                .build()
+        };
+
+        let expected = [
+            DomainError::DuplicateComponentId("a".into()),
+            DomainError::CellsOverlap {
+                page: 0,
+                a: "a".into(),
+                b: "b".into(),
+            },
+            DomainError::NotAllowedOnQuit {
+                field: "hide_label",
+            },
+            DomainError::InvalidPageReference(5),
+            DomainError::UnknownImage(0),
+        ];
+        for (fixed, error) in expected.into_iter().enumerate() {
+            assert_eq!(attempt(fixed).err(), Some(error), "attempt({fixed})");
+        }
+        assert!(attempt(5).is_ok(), "attempt(5): {:?}", attempt(5).err());
+
+        // No pages is found before two buttons with one id.
+        let lock = || {
+            ComponentBuilder::button("lock")
+                .tap(Action::App(AppAction::ToggleLock))
+                .build()
+        };
+        let empty = TemplateBuilder::new(SchemaVersion::V1_0, TemplateFixture::metadata())
+            .sidebar(Sidebar {
+                default_side: SidebarSide::Right,
+                components: vec![lock(), lock()],
+            })
+            .build();
+        assert_eq!(empty, Err(DomainError::EmptyTemplate));
+    }
+
+    #[test]
+    fn build_takes_every_part_by_name() {
+        let catalog = ThemeCatalog::new(vec![TokenSpec {
+            path: TokenPath::new("color.button.background").unwrap(),
+            default: TokenValue::Color(Srgb8 {
+                r: 38,
+                g: 42,
+                b: 59,
+            }),
+            themeable: true,
+            rule: TokenRule::Any,
+        }])
+        .unwrap();
+        let theme = catalog.defaults();
+        let effects = Effects {
+            page_transition: PageTransition::Fade,
+            press: PressEffect::Sink,
+        };
+
+        let full = TemplateBuilder::new(SchemaVersion::V1_0, TemplateFixture::metadata())
+            .pages(one_page("btn"))
+            .theme(theme.clone())
+            .effects(effects)
+            .images(vec![image("a.png")])
+            .background(Some(ImageRef(0)))
+            .build()
+            .unwrap();
+        assert_eq!(full.theme(), &theme);
+        assert_eq!(full.effects(), effects);
+        let paths: Vec<&str> = full.images().iter().map(|i| i.path.as_str()).collect();
+        assert_eq!(paths, vec!["a.png"]);
+        assert_eq!(full.page_background(0), Some(ImageRef(0)));
+        assert_eq!(full.schema_version(), SchemaVersion::V1_0);
+
+        let bare = TemplateBuilder::new(SchemaVersion::V1_0, TemplateFixture::metadata())
+            .pages(one_page("btn"))
+            .build()
+            .unwrap();
+        assert_eq!(bare.theme().iter().count(), 0);
+        assert_eq!(bare.effects(), Effects::default());
+        assert!(bare.images().is_empty());
+        assert_eq!(bare.page_background(0), None);
+        assert_eq!(bare.sidebar().default_side, SidebarSide::Right);
+        assert!(bare.sidebar().components.is_empty());
+    }
+
+    #[test]
+    fn build_rejects_an_icon_with_no_image() {
+        let built = TemplateFixture::new()
             .page(vec![ComponentBuilder::button("btn").build()])
             .sidebar(vec![ComponentBuilder::button("lock")
                 .icon(ImageRef(0))
                 .build()])
+            .builder()
+            .images(Vec::new())
             .build();
 
-        assert_eq!(
-            template.with_images(Vec::new()),
-            Err(DomainError::UnknownImage(0))
-        );
+        assert_eq!(built, Err(DomainError::UnknownImage(0)));
     }
 
     #[test]
-    fn with_images_rejects_a_background_with_no_image() {
+    fn build_rejects_a_background_with_no_image() {
         let button = || vec![ComponentBuilder::button("btn").build()];
 
         let default = TemplateFixture::new()
             .page(button())
-            .build()
-            .with_background(Some(ImageRef(0)));
-        assert_eq!(
-            default.with_images(Vec::new()),
-            Err(DomainError::UnknownImage(0))
-        );
+            .builder()
+            .background(Some(ImageRef(0)))
+            .images(Vec::new())
+            .build();
+        assert_eq!(default, Err(DomainError::UnknownImage(0)));
         let own = TemplateFixture::new()
             .page_with_background(button(), ImageRef(1))
+            .builder()
+            .images(Vec::new())
             .build();
-        assert_eq!(
-            own.with_images(Vec::new()),
-            Err(DomainError::UnknownImage(1))
-        );
+        assert_eq!(own, Err(DomainError::UnknownImage(1)));
     }
 }

@@ -26,7 +26,7 @@ pub use key::{
 pub use runtime::{NavDirection, RuntimeState};
 pub use template::{
     Component, ComponentId, Effects, Page, PageTransition, PressEffect, Sidebar, Template,
-    TemplateMetadata,
+    TemplateBuilder, TemplateMetadata,
 };
 pub use theme::{
     GridSize, Hundredths, PanelSize, Srgb8, Theme, ThemeCatalog, ThemeOverrides, TokenKind,
@@ -260,16 +260,17 @@ mod tests {
     }
 
     #[test]
-    fn with_images_rejects_a_reference_to_no_image() {
+    fn build_rejects_a_reference_to_no_image() {
         let button = ComponentBuilder::button("btn").image(ImageRef(1)).build();
-        let template = TemplateFixture::new().page(vec![button]).build();
+        let template = TemplateFixture::new().page(vec![button]).builder();
 
         assert_eq!(
-            template.clone().with_images(vec![image("a.png")]),
+            template.clone().images(vec![image("a.png")]).build(),
             Err(DomainError::UnknownImage(1))
         );
         let with = template
-            .with_images(vec![image("a.png"), image("b.png")])
+            .images(vec![image("a.png"), image("b.png")])
+            .build()
             .unwrap();
         let paths: Vec<&str> = with.images().iter().map(|i| i.path.as_str()).collect();
         assert_eq!(paths, vec!["a.png", "b.png"]);
@@ -282,12 +283,12 @@ mod tests {
     }
 
     #[test]
-    fn template_new_has_an_empty_theme() {
+    fn a_template_built_without_a_theme_has_an_empty_one() {
         assert_eq!(one_page_template().theme().iter().count(), 0);
     }
 
     #[test]
-    fn with_theme_carries_the_theme() {
+    fn build_carries_the_theme() {
         let catalog = ThemeCatalog::new(vec![TokenSpec {
             path: TokenPath::new("color.button.background").unwrap(),
             default: TokenValue::Color(Srgb8 {
@@ -300,7 +301,12 @@ mod tests {
         }])
         .unwrap();
         let theme = catalog.defaults();
-        let template = one_page_template().with_theme(theme.clone());
+        let template = TemplateFixture::new()
+            .page(vec![component("btn", Action::App(AppAction::NextPage))])
+            .builder()
+            .theme(theme.clone())
+            .build()
+            .unwrap();
         assert_eq!(template.theme(), &theme);
         assert_eq!(template.theme().iter().count(), 1);
     }
@@ -367,8 +373,10 @@ mod tests {
         TemplateFixture::new()
             .page(page)
             .sidebar(sidebar)
+            .builder()
+            .theme(theme)
             .build()
-            .with_theme(theme)
+            .unwrap()
     }
 
     fn column(rows: u16) -> Vec<Component> {
@@ -571,7 +579,12 @@ mod tests {
     fn check_fit_requires_the_layout_tokens() {
         for missing in LAYOUT_TOKENS {
             let theme = layout_catalog_without(missing).defaults();
-            let template = one_page_template().with_theme(theme);
+            let template = TemplateFixture::new()
+                .page(vec![component("btn", Action::App(AppAction::NextPage))])
+                .builder()
+                .theme(theme)
+                .build()
+                .unwrap();
             assert_eq!(
                 template.check_fit(PANEL),
                 Err(DomainError::UnknownToken(missing.to_string())),

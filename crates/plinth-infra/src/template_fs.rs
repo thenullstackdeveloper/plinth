@@ -5,7 +5,7 @@
 //! 1. *Shape* → here, against the versioned JSON Schema (clear errors).
 //! 2. *Catalog membership* → here, but the **authority is the domain**: every
 //!    action string goes through `ActionCatalog::resolve`.
-//! 3. *Business invariants* → in the domain constructors (`Template`).
+//! 3. *Business invariants* → in `TemplateBuilder::build`.
 //!
 //! The optional `theme` follows the same path: the schema checks its shape,
 //! each value is parsed to the kind its token has in the `ThemeCatalog`, and
@@ -28,8 +28,8 @@ use plinth_application::{TemplateError, TemplateSource};
 use plinth_domain::{
     Action, ActionCatalog, Component, ComponentId, ComponentPosition, DomainError, Effects,
     ImageAsset, ImagePath, ImageRef, ImageUse, KeyMacro, Page, PageTransition, PressEffect,
-    SchemaVersion, Sidebar, SidebarSide, Template, TemplateMetadata, Theme, ThemeCatalog,
-    ThemeOverrides, TokenKind, TokenValue, VisualProps,
+    SchemaVersion, Sidebar, SidebarSide, Template, TemplateBuilder, TemplateMetadata, Theme,
+    ThemeCatalog, ThemeOverrides, TokenKind, TokenValue, VisualProps,
 };
 use serde_json::Value;
 
@@ -113,7 +113,6 @@ impl FsTemplateSource {
             game: str_field(meta_node, "game")?,
             version: str_field(meta_node, "version")?,
             author: str_field(meta_node, "author")?,
-            schema_version,
         };
 
         // The default background first, then each page's own: the images
@@ -160,14 +159,14 @@ impl FsTemplateSource {
 
         let theme = self.map_theme(doc.get("theme"))?;
         let effects = map_effects(doc.get("effects"))?;
-        Template::new(metadata, pages, sidebar)
-            .and_then(|template| {
-                template
-                    .with_theme(theme)
-                    .with_effects(effects)
-                    .with_background(background)
-                    .with_images(images.finish())
-            })
+        TemplateBuilder::new(schema_version, metadata)
+            .pages(pages)
+            .sidebar(sidebar)
+            .theme(theme)
+            .effects(effects)
+            .background(background)
+            .images(images.finish())
+            .build()
             .map_err(domain_err)
     }
 
@@ -1263,12 +1262,11 @@ sidebar: {{ default_side: right, components: [] }}
         let mut both = alone.pages()[0].components()[0].clone();
         assert_eq!(both.visual.icon, Some(ImageRef(0)));
         both.visual.image = both.visual.icon;
-        let err = Template::new(
-            alone.metadata().clone(),
-            vec![Page::new(vec![both]).unwrap()],
-            alone.sidebar().clone(),
-        )
-        .expect_err("the domain lets an icon and an image through");
+        let err = TemplateBuilder::new(alone.schema_version(), alone.metadata().clone())
+            .pages(vec![Page::new(vec![both]).unwrap()])
+            .sidebar(alone.sidebar().clone())
+            .build()
+            .expect_err("the domain lets an icon and an image through");
         assert_eq!(
             err.to_string(),
             "`btn` has both an icon and an image; a button shows one or the other"
@@ -1930,11 +1928,7 @@ sidebar: {{ default_side: right, components: [] }}
         // Quoted, both spellings load and read as 1.0.
         for line in ["schema_version: \"1.0\"", "schema_version: '1'"] {
             let template = src.load_str(&with_version(line, "")).unwrap();
-            assert_eq!(
-                template.metadata().schema_version,
-                SchemaVersion::V1_0,
-                "{line}"
-            );
+            assert_eq!(template.schema_version(), SchemaVersion::V1_0, "{line}");
         }
     }
 }
