@@ -121,6 +121,50 @@ impl<'a> Container<'a> {
     }
 }
 
+/// What one view shows: a page of its deck and the sidebar. The one
+/// answer to "what is on screen" for the fit check and for a press.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Visible<'a> {
+    key: ViewKey,
+    index: usize,
+    page: &'a Page,
+    sidebar: &'a Sidebar,
+}
+
+impl<'a> Visible<'a> {
+    pub fn key(&self) -> &ViewKey {
+        &self.key
+    }
+
+    pub fn page(&self) -> &'a Page {
+        self.page
+    }
+
+    pub fn sidebar(&self) -> &'a Sidebar {
+        self.sidebar
+    }
+
+    /// The page, then the sidebar, as `Template::containers` names them.
+    pub fn containers(&self) -> [Container<'a>; 2] {
+        [
+            Container::Page {
+                index: self.index,
+                page: self.page,
+            },
+            Container::Sidebar(self.sidebar),
+        ]
+    }
+
+    /// The component `id` if it is on screen in this view: on its page or
+    /// in the sidebar.
+    pub fn find(&self, id: &ComponentId) -> Option<&'a Component> {
+        self.containers()
+            .into_iter()
+            .flat_map(|c| c.components().iter())
+            .find(|c| &c.id == id)
+    }
+}
+
 /// The containers of `pages` and `sidebar`: the pages in order, then the
 /// sidebar. The one walk every check over all components goes through.
 pub(crate) fn containers<'a>(
@@ -493,31 +537,31 @@ impl Template {
         let button = button.max(u32::from(key));
         let (width, height) = (u32::from(panel.width), u32::from(panel.height));
 
-        for container in self.containers() {
-            match container {
-                Container::Page { page, .. } => {
-                    let grid = page.grid_size();
-                    fits(
-                        "page grid height",
-                        span(grid.rows, button, gap, pad),
-                        height,
-                    )?;
-                    fits(
-                        "page grid width",
-                        span(grid.cols, button, gap, pad),
-                        width.saturating_sub(sidebar_width),
-                    )?;
-                }
-                Container::Sidebar(bar) => {
-                    let buttons = u32::try_from(bar.components.len()).unwrap_or(u32::MAX);
-                    if buttons > 0 {
-                        fits(
-                            "sidebar height",
-                            span(buttons, touch, sidebar_gap, sidebar_pad),
-                            height,
-                        )?;
-                    }
-                }
+        let views: Vec<Visible<'_>> = self.views().collect();
+        // Every page first, then every sidebar: the 1.0 order, which decides
+        // the error of a template with several.
+        for view in &views {
+            let grid = view.page().grid_size();
+            fits(
+                "page grid height",
+                span(grid.rows, button, gap, pad),
+                height,
+            )?;
+            fits(
+                "page grid width",
+                span(grid.cols, button, gap, pad),
+                width.saturating_sub(sidebar_width),
+            )?;
+        }
+        for view in &views {
+            let bar = view.sidebar();
+            let buttons = u32::try_from(bar.components.len()).unwrap_or(u32::MAX);
+            if buttons > 0 {
+                fits(
+                    "sidebar height",
+                    span(buttons, touch, sidebar_gap, sidebar_pad),
+                    height,
+                )?;
             }
         }
         fits(
@@ -567,6 +611,35 @@ impl Template {
     pub fn home(&self) -> &PageId {
         // `build` refuses a template with no pages.
         self.pages[0].id()
+    }
+
+    /// What `key` shows, or `None` if the template has no such view.
+    pub fn visible(&self, key: &ViewKey) -> Option<Visible<'_>> {
+        match key.deck() {
+            DeckId::Root => self
+                .pages
+                .iter()
+                .enumerate()
+                .find(|(_, page)| page.id() == key.page())
+                .map(|(index, page)| Visible {
+                    key: key.clone(),
+                    index,
+                    page,
+                    sidebar: &self.sidebar,
+                }),
+            // A template has no folders yet.
+            DeckId::Folder(_) => None,
+        }
+    }
+
+    /// Every view the template can show, in order: the root's pages.
+    pub fn views(&self) -> impl Iterator<Item = Visible<'_>> + '_ {
+        self.pages.iter().enumerate().map(|(index, page)| Visible {
+            key: ViewKey::root(page.id().clone()),
+            index,
+            page,
+            sidebar: &self.sidebar,
+        })
     }
 }
 
@@ -802,6 +875,64 @@ mod tests {
         let folder = DeckId::Folder(FolderId::new("a").unwrap());
         assert_eq!(DeckIndex::page_count(&template, &folder), 0);
         assert_eq!(template.home(), &PageId::implicit(0));
+    }
+
+    /// Pages `a`, `b` and `c`, one button each at (0, 0), and a `lock` in
+    /// the sidebar.
+    fn three_pages_and_a_lock() -> Template {
+        TemplateFixture::new()
+            .page(vec![ComponentBuilder::button("a").build()])
+            .page(vec![ComponentBuilder::button("b").build()])
+            .page(vec![ComponentBuilder::button("c").build()])
+            .sidebar(vec![ComponentBuilder::button("lock")
+                .tap(Action::App(AppAction::ToggleLock))
+                .build()])
+            .build()
+    }
+
+    #[test]
+    fn every_view_is_visible_by_its_key() {
+        let template = three_pages_and_a_lock();
+
+        let views: Vec<Visible<'_>> = template.views().collect();
+        let keys: Vec<ViewKey> = views.iter().map(|v| v.key().clone()).collect();
+        assert_eq!(
+            keys,
+            vec![
+                ViewKey::root(PageId::implicit(0)),
+                ViewKey::root(PageId::implicit(1)),
+                ViewKey::root(PageId::implicit(2)),
+            ]
+        );
+        for view in &views {
+            assert_eq!(template.visible(view.key()), Some(view.clone()));
+        }
+        assert_eq!(template.visible(&ViewKey::root(PageId::implicit(3))), None);
+        let raid = FolderId::new("raid").unwrap();
+        assert_eq!(
+            template.visible(&ViewKey::new(DeckId::Folder(raid), PageId::implicit(0))),
+            None
+        );
+    }
+
+    #[test]
+    fn a_view_shows_its_page_and_the_sidebar() {
+        let template = three_pages_and_a_lock();
+        let id = ComponentId::new;
+
+        let second = template
+            .visible(&ViewKey::root(PageId::implicit(1)))
+            .expect("page #1 is a view");
+        assert!(second.find(&id("b")).is_some());
+        assert_eq!(second.find(&id("a")), None);
+        assert_eq!(second.find(&id("c")), None);
+        assert!(second.find(&id("lock")).is_some());
+        for position in 0..3 {
+            let view = template
+                .visible(&ViewKey::root(PageId::implicit(position)))
+                .expect("every page is a view");
+            assert!(view.find(&id("lock")).is_some(), "lock on #{position}");
+        }
     }
 
     #[test]

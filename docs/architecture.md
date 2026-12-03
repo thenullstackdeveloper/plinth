@@ -36,7 +36,9 @@ core.
   invariants (unique IDs, valid references). An invalid `Template` is unconstructable
   (smart constructors). Every check that covers all components walks `Template::containers()`
   (the pages in order, then the sidebar); a rule that depends on the kind of container matches
-  on it exhaustively.
+  on it exhaustively. `Template::visible(&ViewKey)` is the one place that says what a view
+  shows: its page and the sidebar. The fit check walks `Template::views()`, and a press is
+  checked against it.
 - **`RuntimeState`**: the only **mutable** entity: a `NavState` (the page of the root deck and
   the folders open over it, none twice), the lock, the sidebar side and, until the key model
   changes, toggles. Every app action goes through `RuntimeState::apply`, whose first step,

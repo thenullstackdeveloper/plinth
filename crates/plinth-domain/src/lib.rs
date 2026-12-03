@@ -29,7 +29,7 @@ pub use nav::{DeckIndex, NavIntent, NavState, NavTransition};
 pub use runtime::RuntimeState;
 pub use template::{
     Component, ComponentId, Container, Effects, Page, PageTransition, PressEffect, Sidebar,
-    Template, TemplateBuilder, TemplateMetadata,
+    Template, TemplateBuilder, TemplateMetadata, Visible,
 };
 pub use theme::{
     GridSize, Hundredths, PanelSize, Srgb8, Theme, ThemeCatalog, ThemeOverrides, TokenKind,
@@ -596,25 +596,46 @@ mod tests {
         .unwrap()
     }
 
-    /// A one-page template with the default layout tokens and `overrides`.
-    fn laid_out(
-        page: Vec<Component>,
-        sidebar: Vec<Component>,
-        overrides: &[(&str, u16)],
-    ) -> Template {
-        let theme = layout_catalog_without("")
+    /// The default layout tokens with `overrides`.
+    fn layout_theme(overrides: &[(&str, u16)]) -> Theme {
+        layout_catalog_without("")
             .resolve(
                 overrides
                     .iter()
                     .map(|(path, px)| (path.to_string(), TokenValue::Px(*px)))
                     .collect(),
             )
-            .unwrap();
+            .unwrap()
+    }
+
+    /// A one-page template with the default layout tokens and `overrides`.
+    fn laid_out(
+        page: Vec<Component>,
+        sidebar: Vec<Component>,
+        overrides: &[(&str, u16)],
+    ) -> Template {
         TemplateFixture::new()
             .page(page)
             .sidebar(sidebar)
             .builder()
-            .theme(theme)
+            .theme(layout_theme(overrides))
+            .build()
+            .unwrap()
+    }
+
+    /// A two-page template with the default layout tokens and `overrides`.
+    fn two_pages_laid_out(
+        first: Vec<Component>,
+        second: Vec<Component>,
+        sidebar: Vec<Component>,
+        overrides: &[(&str, u16)],
+    ) -> Template {
+        TemplateFixture::new()
+            .page(first)
+            .page(second)
+            .sidebar(sidebar)
+            .builder()
+            .theme(layout_theme(overrides))
             .build()
             .unwrap()
     }
@@ -714,6 +735,42 @@ mod tests {
                 available: 300,
             }
             .into())
+        );
+    }
+
+    #[test]
+    fn the_fit_check_covers_every_view() {
+        // Only the second page is too wide: 11·64 + 10·8 + 2·12 = 808 > 772.
+        assert_eq!(
+            two_pages_laid_out(vec![at("a", 0, 0)], row_of(11), vec![], &[]).check_fit(PANEL),
+            Err(InvalidCode::ThemeDoesNotFit {
+                area: "page grid width",
+                needed: 808,
+                available: 772,
+            }
+            .into())
+        );
+    }
+
+    #[test]
+    fn the_fit_check_reports_every_page_before_the_sidebar() {
+        // The second page (5·64 + 4·8 + 2·12 = 376) and the sidebar
+        // (6·44 + 5·8 + 2·8 = 320) are both too tall: the page is reported.
+        let page_too_tall = Err(InvalidCode::ThemeDoesNotFit {
+            area: "page grid height",
+            needed: 376,
+            available: 300,
+        }
+        .into());
+        assert_eq!(
+            two_pages_laid_out(row_of(1), column(5), sidebar_of(6), &[]).check_fit(PANEL),
+            page_too_tall
+        );
+        // The same page and a sidebar 43px wide for a 44px finger.
+        let narrow = [("size.sidebar.width", 59)];
+        assert_eq!(
+            two_pages_laid_out(row_of(1), column(5), vec![], &narrow).check_fit(PANEL),
+            page_too_tall
         );
     }
 
