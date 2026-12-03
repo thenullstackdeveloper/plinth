@@ -70,6 +70,35 @@ test("a press sends the key of the view it was seen on", async ({ page }) => {
     .toEqual([{ cmd: "press", args: { componentId: "bags", viewKey: "root/#1" } }]);
 });
 
+test("the leaving page cannot be pressed during a change", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.getByRole("button", { name: "World map" })).toBeVisible();
+  await swipe(page, await blankPoint(page), SWIPE_LEFT);
+
+  // As soon as the new page comes in, the centre of World map on the page
+  // leaving; and from then on, every click with how many pages were on screen.
+  const target = await page.evaluate(async () => {
+    while (document.querySelectorAll(".page-slide").length < 2) {
+      await new Promise((resolve) => requestAnimationFrame(resolve));
+    }
+    const w = window as unknown as { clickSlides: number[] };
+    w.clickSlides = [];
+    document.addEventListener("click", () => w.clickSlides.push(document.querySelectorAll(".page-slide").length), {
+      capture: true,
+    });
+    const button = [...document.querySelectorAll(".page-slide button")].find((b) => b.textContent === "World map");
+    if (!button) throw new Error("no World map on the page leaving");
+    const r = button.getBoundingClientRect();
+    return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+  });
+  await page.mouse.click(target.x, target.y);
+
+  await expect(page.locator(".page-slide")).toHaveCount(1);
+  // The click came while both pages were on screen, and pressed nothing.
+  expect(await page.evaluate(() => (window as unknown as { clickSlides: number[] }).clickSlides)).toEqual([2]);
+  expect((await calls(page)).filter((c) => c.cmd === "press")).toEqual([]);
+});
+
 test("with the lock on, a swipe does not change page", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("button", { name: "Lock" }).click();

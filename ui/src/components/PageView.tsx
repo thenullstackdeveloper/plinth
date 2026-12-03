@@ -1,5 +1,5 @@
-import { AnimatePresence, motion } from "motion/react";
-import { type CSSProperties, useMemo, useRef } from "react";
+import { AnimatePresence, motion, useIsPresent } from "motion/react";
+import { type ComponentProps, type CSSProperties, type Ref, useMemo, useRef } from "react";
 
 import type { ComponentDto, KeyGrid, NavTransition, PageDto, TemplateImages, ViewKey } from "../adapters/panelApi";
 import { createDragGuard } from "../dragGuard";
@@ -123,6 +123,16 @@ export function PanelButton(props: {
 }
 
 /**
+ * The outer, animated layer of a page. While `AnimatePresence` takes a page
+ * out it stays on screen but is inert: no click, no focus, out of the
+ * accessibility tree. The `ref` reaches the element, which `popLayout` measures.
+ */
+function PageSlide(props: ComponentProps<typeof motion.div> & { ref?: Ref<HTMLDivElement> }) {
+  const present = useIsPresent();
+  return <motion.div {...props} inert={!present} />;
+}
+
+/**
  * The page of the view on screen. The outer element animates the change of
  * view with a transform string, and carries the page's background, so it
  * slides with the page; the inner one is the draggable surface, because
@@ -175,7 +185,7 @@ export function PageView(props: {
       : [];
 
   const slide = (
-    <motion.div
+    <PageSlide
       key={animationKey(props.generation, props.viewKey)}
       className="page-slide"
       custom={move}
@@ -227,7 +237,7 @@ export function PageView(props: {
           />
         ))}
       </motion.div>
-    </motion.div>
+    </PageSlide>
   );
 
   return (

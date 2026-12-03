@@ -380,6 +380,29 @@ export const ANewTemplateNeverMoves: Story = {
   },
 };
 
+export const TheLeavingPageIsInert: Story = {
+  // While the change runs, the page leaving is still on screen, but nothing on it can be pressed.
+  args: { change: "next" },
+  render: (args) => <Changing {...args} />,
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    await userEvent.click(canvas.getByRole("button", { name: "Change view" }));
+    await waitFor(() => expect(canvasElement.querySelectorAll(".page-slide")).toHaveLength(2));
+    const leaving = slideWith(canvasElement, "World map");
+    await expect(leaving).toHaveAttribute("inert");
+    await expect(slideWith(canvasElement, "Bags")).not.toHaveAttribute("inert");
+    // A tap on its button: what the browser finds at the button's centre gets
+    // the click. (`click()` on the button itself would still reach it: `inert`
+    // keeps the pointer out, not a script.)
+    const r = partOf(leaving, "button").getBoundingClientRect();
+    const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+    await expect(leaving.contains(hit)).toBe(false);
+    if (hit instanceof HTMLElement) hit.click();
+    await expect(mocked(invoke).mock.calls.filter(([cmd]) => cmd === "press")).toEqual([]);
+    await settled(canvasElement);
+    await expect(partOf(canvasElement, ".page-slide")).not.toHaveAttribute("inert");
+  },
+};
+
 /** A 4×4 PNG drawn in the story's own browser, as the backend would send it. */
 function drawnPng(): string {
   const canvas = document.createElement("canvas");
