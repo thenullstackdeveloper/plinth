@@ -33,8 +33,8 @@ mod tests {
     use plinth_domain::testing::{ComponentBuilder, TemplateFixture};
     use plinth_domain::{
         Action, ActionCatalog, ActionId, AppAction, Component, ComponentId, DomainError,
-        GameAction, KeyChord, KeyMacro, KeySequence, KeyStep, NavIntent, NavTransition, PageId,
-        Refusal, RuntimeState, ScanCode, SidebarSide, Srgb8, Template, ThemeCatalog, TokenPath,
+        GameAction, KeyBinding, KeyChord, KeyMacro, NavIntent, NavTransition, PageId, Refusal,
+        RuntimeState, ScanCode, SidebarSide, Srgb8, Stroke, Template, ThemeCatalog, TokenPath,
         TokenRule, TokenSpec, TokenValue, ViewKey,
     };
     use std::time::Duration;
@@ -89,15 +89,15 @@ mod tests {
         let bindings = vec![
             (
                 target_lock(),
-                KeySequence::new(vec![
-                    KeyStep::hold(KEY_SHIFT, Duration::from_millis(80)),
-                    KeyStep::press(KEY_T),
+                KeyBinding::new(vec![
+                    Stroke::held(KeyChord::single(KEY_SHIFT), Duration::from_millis(80)),
+                    Stroke::tap(KeyChord::single(KEY_T)),
                 ])
                 .unwrap(),
             ),
             (
                 GameAction(ActionId::new("v_toggle_shield")),
-                KeySequence::new(vec![KeyStep::press(KEY_T)]).unwrap(),
+                KeyBinding::new(vec![Stroke::tap(KeyChord::single(KEY_T))]).unwrap(),
             ),
         ];
         FakeKeybindProvider::new(bindings, catalog)
@@ -158,7 +158,7 @@ mod tests {
         )
         .unwrap();
 
-        // Hold(shift): down, [sleep], up ; then Press(t): down, up.
+        // Held shift: down, [sleep], up ; then a tap of t: down, up.
         assert_eq!(
             input.recorded(),
             vec![
@@ -451,7 +451,7 @@ mod tests {
         // code ever leaks into the DTO, forcing a conscious decision.
         let dump = format!("{render:?}");
         assert!(
-            !dump.contains("ScanCode") && !dump.contains("KeyEvent") && !dump.contains("KeyStep"),
+            !dump.contains("ScanCode") && !dump.contains("KeyEvent") && !dump.contains("Stroke"),
             "RenderState must not expose resolved key codes: {dump}"
         );
     }

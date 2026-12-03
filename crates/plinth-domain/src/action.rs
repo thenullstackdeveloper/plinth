@@ -84,7 +84,8 @@ pub enum Action {
     /// A semantic game action, resolved to keys by the game's provider.
     Game(GameAction),
     /// Literal keys written in the template (`shift+1`, `[c, b]`): sent as
-    /// they are, without a catalog or a provider. Still nothing but key codes.
+    /// they are, without a catalog or a provider, through
+    /// `KeyBinding::from_macro`. Still nothing but key codes.
     Keys(KeyMacro),
 }
 

@@ -1,4 +1,4 @@
-//! Value objects related to keys and sequences.
+//! Value objects related to keys and bindings.
 //!
 //! The domain reasons in terms of **physical scancodes** (the key in the
 //! top-left row, not the letter it produces): the compositor applies the layout
@@ -12,6 +12,14 @@ use std::time::Duration;
 use crate::error::{InvalidCode, TemplateInvalid};
 use crate::image::ImageRef;
 
+/// The bounds of a key binding, one table for every source; the 1.0 values.
+pub mod limits {
+    /// Most strokes a binding holds, a template's `keys:` list too.
+    pub const MAX_STROKES: usize = 16;
+    /// The pause between two strokes of a template's `keys:`, so the game reads each one.
+    pub const MACRO_STROKE_GAP: std::time::Duration = std::time::Duration::from_millis(30);
+}
+
 /// A physical scancode (e.g. the "A" key == 30). An opaque newtype: the domain
 /// does not interpret the value, it only carries it to the input layer.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -24,61 +32,6 @@ impl ScanCode {
 
     pub const fn get(self) -> u16 {
         self.0
-    }
-}
-
-/// How a key is actuated within a sequence.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum KeyStepKind {
-    /// Press and release immediately.
-    Press,
-    /// Hold down for a duration and release.
-    Hold(Duration),
-}
-
-/// A step of a sequence: a key with its actuation mode.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct KeyStep {
-    pub code: ScanCode,
-    pub kind: KeyStepKind,
-}
-
-impl KeyStep {
-    pub const fn press(code: ScanCode) -> Self {
-        Self {
-            code,
-            kind: KeyStepKind::Press,
-        }
-    }
-
-    pub const fn hold(code: ScanCode, dur: Duration) -> Self {
-        Self {
-            code,
-            kind: KeyStepKind::Hold(dur),
-        }
-    }
-}
-
-/// A non-empty key sequence. Smart constructor: an empty sequence is
-/// unconstructable.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct KeySequence(Vec<KeyStep>);
-
-impl KeySequence {
-    pub fn new(steps: Vec<KeyStep>) -> Result<Self, TemplateInvalid> {
-        if steps.is_empty() {
-            return Err(InvalidCode::EmptyKeySequence.into());
-        }
-        Ok(Self(steps))
-    }
-
-    /// Shortcut for the single-press sequence (the most common case).
-    pub fn single_press(code: ScanCode) -> Self {
-        Self(vec![KeyStep::press(code)])
-    }
-
-    pub fn steps(&self) -> &[KeyStep] {
-        &self.0
     }
 }
 
@@ -123,13 +76,15 @@ impl KeyChord {
 
 /// The literal keys a template binds to a button: a non-empty, bounded list
 /// of chords fired one after the other on a single tap. It never resolves
-/// through a game provider, and it holds nothing but key codes.
+/// through a game provider, and it holds nothing but key codes. It is the
+/// form a 1.0 template writes; [`KeyBinding::from_macro`] turns it into the
+/// binding a press sends.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct KeyMacro(Vec<KeyChord>);
 
 impl KeyMacro {
-    /// The longest macro a single tap may fire.
-    pub const MAX_STEPS: usize = 16;
+    /// The longest macro a single tap may fire: [`limits::MAX_STROKES`].
+    pub const MAX_STEPS: usize = limits::MAX_STROKES;
 
     pub fn new(steps: Vec<KeyChord>) -> Result<Self, TemplateInvalid> {
         if steps.is_empty() {
@@ -150,9 +105,90 @@ impl KeyMacro {
     }
 }
 
-/// A key resolved from the game's real configuration: the result of
-/// `GameKeybindProvider::resolve`. It is a `KeySequence` already ready to emit.
-pub type KeyBinding = KeySequence;
+/// One key gesture: a chord pressed, held for `hold`, then released.
+/// A `hold` of zero is a tap.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Stroke {
+    chord: KeyChord,
+    hold: Duration,
+}
+
+impl Stroke {
+    /// The chord pressed and released at once.
+    pub fn tap(chord: KeyChord) -> Self {
+        Self {
+            chord,
+            hold: Duration::ZERO,
+        }
+    }
+
+    /// The chord pressed, held for `hold`, then released.
+    pub fn held(chord: KeyChord, hold: Duration) -> Self {
+        Self { chord, hold }
+    }
+
+    pub fn chord(&self) -> &KeyChord {
+        &self.chord
+    }
+
+    pub fn hold(&self) -> Duration {
+        self.hold
+    }
+}
+
+/// What a key is bound to: strokes in order, with `gap` before every stroke
+/// but the first. Game providers and a template's `keys:` both give one, so a
+/// single runner turns any of them into batches and waits.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct KeyBinding {
+    strokes: Vec<Stroke>,
+    gap: Duration,
+}
+
+impl KeyBinding {
+    /// 1 to `limits::MAX_STROKES` strokes, none between them: what a game's
+    /// keybinds give.
+    pub fn new(strokes: Vec<Stroke>) -> Result<Self, TemplateInvalid> {
+        if strokes.is_empty() {
+            return Err(InvalidCode::EmptyKeySequence.into());
+        }
+        if strokes.len() > limits::MAX_STROKES {
+            return Err(InvalidCode::MacroTooLong {
+                len: strokes.len(),
+                max: limits::MAX_STROKES,
+            }
+            .into());
+        }
+        Ok(Self {
+            strokes,
+            gap: Duration::ZERO,
+        })
+    }
+
+    /// One tap of one key.
+    pub fn single_press(code: ScanCode) -> Self {
+        Self {
+            strokes: vec![Stroke::tap(KeyChord::single(code))],
+            gap: Duration::ZERO,
+        }
+    }
+
+    /// A template's `keys:`: each chord a tap, `limits::MACRO_STROKE_GAP` apart.
+    pub fn from_macro(keys: &KeyMacro) -> Self {
+        Self {
+            strokes: keys.steps().iter().cloned().map(Stroke::tap).collect(),
+            gap: limits::MACRO_STROKE_GAP,
+        }
+    }
+
+    pub fn strokes(&self) -> &[Stroke] {
+        &self.strokes
+    }
+
+    pub fn gap(&self) -> Duration {
+        self.gap
+    }
+}
 
 /// The side the sidebar lives on. For right-/left-handed use.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

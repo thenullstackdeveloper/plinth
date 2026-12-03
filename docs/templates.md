@@ -151,7 +151,7 @@ otherwise keep the last one without a word.
 ### `keys` and `action`
 
 - **`keys`** is what the button presses, as literal keys: one step (`"m"`), a chord with `shift`,
-  `ctrl` or `alt` (`"shift+1"`), or a list of up to 16 steps sent in order
+  `ctrl` or `alt` (`"shift+1"`), or a list of up to 16 steps sent in order, 30 ms apart
   (`["c", "b"]`). Keys are letters, digits, `f1` to `f12`, `space`, `enter`, `esc`, `tab`,
   `backspace` and the punctuation keys of the main block. A modifier written twice in a chord is
   refused.

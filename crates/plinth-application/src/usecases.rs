@@ -6,8 +6,7 @@ use std::time::Duration;
 
 use plinth_domain::{
     Action, AppAction, Component, ComponentId, DeckIndex, DomainError, GameAction, ImageRef,
-    KeyMacro, KeySequence, KeyStepKind, NavIntent, NavTransition, Refusal, RuntimeState, Template,
-    ViewKey,
+    KeyBinding, NavIntent, NavTransition, Refusal, RuntimeState, Template, ViewKey,
 };
 
 use crate::dto::{ActionKind, ComponentView, CurrentView, PageView, RenderState};
@@ -35,8 +34,9 @@ pub enum AppError {
 }
 
 /// The pause between two steps of a literal macro, so the game reads each one.
-/// None before the first step or after the last.
-pub const MACRO_STEP_GAP: Duration = Duration::from_millis(30);
+/// None before the first step or after the last. The domain's
+/// [`plinth_domain::limits::MACRO_STROKE_GAP`], under its 1.0 name.
+pub const MACRO_STEP_GAP: Duration = plinth_domain::limits::MACRO_STROKE_GAP;
 
 /// LoadTemplate — loads an already-validated template from a `TemplateSource`.
 pub fn load_template<S: TemplateSource>(source: &S, reference: &str) -> Result<Template, AppError> {
@@ -121,15 +121,14 @@ where
             quit: matches!(app, AppAction::Quit),
         }),
         Action::Game(game) => {
-            let binding = resolve_binding(provider, game)?;
-            run_sequence(&binding, input, clock)?;
+            run_binding(&resolve_binding(provider, game)?, input, clock)?;
             Ok(Outcome {
                 transition: NavTransition::None,
                 quit: false,
             })
         }
         Action::Keys(keys) => {
-            run_macro(keys, input, clock)?;
+            run_binding(&KeyBinding::from_macro(keys), input, clock)?;
             Ok(Outcome {
                 transition: NavTransition::None,
                 quit: false,
@@ -141,62 +140,44 @@ where
 fn resolve_binding<P: GameKeybindProvider>(
     provider: &P,
     game: &GameAction,
-) -> Result<KeySequence, AppError> {
+) -> Result<KeyBinding, AppError> {
     provider.resolve(game).map_err(|e| match e {
         ResolveError::NotBound(g) => AppError::Domain(DomainError::ActionNotBound(g.0)),
         other => AppError::Resolve(other),
     })
 }
 
-/// Expands a `KeySequence` into input events, interleaving `Clock::sleep` on
-/// `Hold` steps. It never reads or writes the runtime state.
-fn run_sequence<I: InputSender, C: Clock>(
-    sequence: &KeySequence,
+/// Sends a binding: `gap` before every stroke but the first, and each stroke
+/// as its batches. A tap is one batch (modifiers down in order, key down, key
+/// up, modifiers up in reverse); a held stroke is two, the downs and the ups,
+/// `hold` apart. A wait of zero is never asked of the clock. It never reads or
+/// writes the runtime state.
+fn run_binding<I: InputSender, C: Clock>(
+    binding: &KeyBinding,
     input: &I,
     clock: &C,
 ) -> Result<(), AppError> {
-    for step in sequence.steps() {
-        match step.kind {
-            KeyStepKind::Press => {
-                input.emit(&[KeyEvent::down(step.code), KeyEvent::up(step.code)])?;
-            }
-            KeyStepKind::Hold(dur) => {
-                input.emit(&[KeyEvent::down(step.code)])?;
-                clock.sleep(dur);
-                input.emit(&[KeyEvent::up(step.code)])?;
-            }
+    for (i, stroke) in binding.strokes().iter().enumerate() {
+        if i > 0 && !binding.gap().is_zero() {
+            clock.sleep(binding.gap());
         }
-    }
-    Ok(())
-}
-
-/// Fires a literal macro: each chord in one batch (modifiers down in order,
-/// key down, key up, modifiers up in reverse), with [`MACRO_STEP_GAP`]
-/// between chords. It never reads or writes the runtime state.
-fn run_macro<I: InputSender, C: Clock>(
-    keys: &KeyMacro,
-    input: &I,
-    clock: &C,
-) -> Result<(), AppError> {
-    for (i, chord) in keys.steps().iter().enumerate() {
-        if i > 0 {
-            clock.sleep(MACRO_STEP_GAP);
-        }
-        let mut events: Vec<KeyEvent> = chord
+        let chord = stroke.chord();
+        let downs = chord
             .modifiers()
             .iter()
-            .map(|&code| KeyEvent::down(code))
-            .collect();
-        events.push(KeyEvent::down(chord.key()));
-        events.push(KeyEvent::up(chord.key()));
-        events.extend(
-            chord
-                .modifiers()
-                .iter()
-                .rev()
-                .map(|&code| KeyEvent::up(code)),
-        );
-        input.emit(&events)?;
+            .copied()
+            .chain(std::iter::once(chord.key()))
+            .map(KeyEvent::down);
+        let ups = std::iter::once(chord.key())
+            .chain(chord.modifiers().iter().rev().copied())
+            .map(KeyEvent::up);
+        if stroke.hold().is_zero() {
+            input.emit(&downs.chain(ups).collect::<Vec<_>>())?;
+        } else {
+            input.emit(&downs.collect::<Vec<_>>())?;
+            clock.sleep(stroke.hold());
+            input.emit(&ups.collect::<Vec<_>>())?;
+        }
     }
     Ok(())
 }

@@ -14,9 +14,9 @@ pub enum KeyValue {
 }
 
 /// An atomic input event the application layer hands to `InputSender`. It is
-/// deliberately low-level: timing (holds) is orchestrated by the
-/// `SequenceRunner` using the `Clock`, not by the adapter, so it is testable
-/// with a fake clock.
+/// deliberately low-level: timing (holds and gaps) is orchestrated by the
+/// runner of a `KeyBinding` using the `Clock`, not by the adapter, so it is
+/// testable with a fake clock.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct KeyEvent {
     pub code: ScanCode,
@@ -81,6 +81,7 @@ pub trait InputSender {
 /// *(Real weight: everything SC-specific lives here. Game #2 = a new impl; the
 /// core does not change.)*
 pub trait GameKeybindProvider {
+    /// The keys bound to `action`, with no gap between strokes.
     fn resolve(&self, action: &GameAction) -> Result<KeyBinding, ResolveError>;
     fn refresh(&mut self) -> Result<(), ProviderError>;
     /// The catalog of known actions. Feeds the domain's authority at the

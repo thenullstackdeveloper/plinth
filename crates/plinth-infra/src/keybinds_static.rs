@@ -1,11 +1,11 @@
 //! `GameKeybindProvider` backed by a fixed table: each action maps to a known
-//! key sequence. It lets a game be driven through `press` before its
+//! key binding. It lets a game be driven through `press` before its
 //! real keybind configuration is read (WoW in phase 1).
 
 use std::collections::HashMap;
 
 use plinth_application::{GameKeybindProvider, ProviderError, ResolveError};
-use plinth_domain::{ActionCatalog, ActionId, GameAction, KeyBinding, KeySequence, ScanCode};
+use plinth_domain::{ActionCatalog, ActionId, GameAction, KeyBinding, ScanCode};
 
 // World of Warcraft's default keys (evdev codes).
 /// World map: `M`.
@@ -22,11 +22,11 @@ const WOW_KEY_L: ScanCode = ScanCode(38);
 const WOW_KEY_N: ScanCode = ScanCode(49);
 
 pub struct StaticKeybindProvider {
-    bindings: HashMap<ActionId, KeySequence>,
+    bindings: HashMap<ActionId, KeyBinding>,
 }
 
 impl StaticKeybindProvider {
-    pub fn new(bindings: Vec<(ActionId, KeySequence)>) -> Self {
+    pub fn new(bindings: Vec<(ActionId, KeyBinding)>) -> Self {
         Self {
             bindings: bindings.into_iter().collect(),
         }
@@ -44,7 +44,7 @@ impl StaticKeybindProvider {
                 ("wow.talents", WOW_KEY_N),
             ]
             .into_iter()
-            .map(|(id, key)| (ActionId::new(id), KeySequence::single_press(key)))
+            .map(|(id, key)| (ActionId::new(id), KeyBinding::single_press(key)))
             .collect(),
         )
     }
@@ -80,7 +80,7 @@ mod tests {
         let provider = StaticKeybindProvider::wow_defaults();
         assert_eq!(
             provider.resolve(&action("wow.world_map")).unwrap(),
-            KeySequence::single_press(ScanCode(50))
+            KeyBinding::single_press(ScanCode(50))
         );
     }
 
@@ -106,7 +106,7 @@ mod tests {
         ] {
             assert_eq!(
                 provider.resolve(&action(id)).unwrap(),
-                KeySequence::single_press(ScanCode(code)),
+                KeyBinding::single_press(ScanCode(code)),
                 "{id}"
             );
         }

@@ -9,14 +9,13 @@
 //! (`kb1_<key>`) are mapped. Modifier chords (`kb1_lshift+t`) and joystick/mouse
 //! entries (`js1_*`, `mo1_*`) are registered in the catalog (the action is
 //! "known") but produce no emittable binding → resolution returns `NotBound`.
-//! The domain's `KeySequence` model does not express simultaneous presses;
-//! supporting chords is a later improvement.
+//! Reading SC's chords into the domain's `KeyChord` is a later improvement.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 
 use plinth_application::{GameKeybindProvider, ProviderError, ResolveError};
-use plinth_domain::{ActionCatalog, ActionId, GameAction, KeyBinding, KeySequence, ScanCode};
+use plinth_domain::{ActionCatalog, ActionId, GameAction, KeyBinding, ScanCode};
 use serde::Deserialize;
 
 /// Parse error of the SC XML.
@@ -92,15 +91,15 @@ pub fn parse_export(xml: &str) -> Result<ParsedKeybinds, ScParseError> {
     })
 }
 
-/// Converts SC's `input` attribute into an emittable `KeySequence`, or `None` if
+/// Converts SC's `input` attribute into an emittable `KeyBinding`, or `None` if
 /// it is not a single keyboard key we know how to map.
-fn input_to_sequence(input: &str) -> Option<KeySequence> {
+fn input_to_sequence(input: &str) -> Option<KeyBinding> {
     let token = input.strip_prefix("kb1_")?; // keyboard only
     if token.is_empty() || token.contains('+') {
         return None; // modifier chords: not supported in the MVP
     }
     let code = token_to_keycode(token)?;
-    Some(KeySequence::single_press(ScanCode::new(code)))
+    Some(KeyBinding::single_press(ScanCode::new(code)))
 }
 
 /// SC token → evdev key code table (constants from
@@ -298,10 +297,10 @@ mod tests {
             .bindings
             .get(&ActionId::new("v_target_lock_selected"))
             .unwrap();
-        assert_eq!(seq.steps()[0].code, ScanCode::new(20));
+        assert_eq!(seq.strokes()[0].chord().key(), ScanCode::new(20));
         // np_enter == 96
         let eject = parsed.bindings.get(&ActionId::new("v_eject")).unwrap();
-        assert_eq!(eject.steps()[0].code, ScanCode::new(96));
+        assert_eq!(eject.strokes()[0].chord().key(), ScanCode::new(96));
     }
 
     #[test]

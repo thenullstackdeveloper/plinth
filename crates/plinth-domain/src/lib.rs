@@ -22,8 +22,8 @@ pub use catalog::ActionCatalog;
 pub use error::{DomainError, InvalidCode, Location, Refusal, TemplateInvalid};
 pub use image::{ImageAsset, ImageKind, ImageLimits, ImagePath, ImageRef, ImageUse};
 pub use key::{
-    ComponentPosition, KeyBinding, KeyChord, KeyMacro, KeySequence, KeyStep, KeyStepKind, ScanCode,
-    SchemaVersion, SidebarSide, VisualProps,
+    limits, ComponentPosition, KeyBinding, KeyChord, KeyMacro, ScanCode, SchemaVersion,
+    SidebarSide, Stroke, VisualProps,
 };
 pub use nav::{DeckIndex, NavIntent, NavState, NavTransition};
 pub use runtime::RuntimeState;
@@ -116,21 +116,86 @@ mod tests {
     }
 
     #[test]
-    fn empty_key_sequence_is_unconstructable() {
+    fn an_empty_binding_is_unconstructable() {
         assert_eq!(
-            KeySequence::new(vec![]).unwrap_err(),
+            KeyBinding::new(vec![]).unwrap_err(),
             InvalidCode::EmptyKeySequence.into()
         );
     }
 
     #[test]
-    fn key_sequence_carries_steps() {
-        let seq = KeySequence::new(vec![
-            KeyStep::press(ScanCode::new(30)),
-            KeyStep::hold(ScanCode::new(42), Duration::from_millis(50)),
-        ])
-        .unwrap();
-        assert_eq!(seq.steps().len(), 2);
+    fn a_binding_carries_its_strokes() {
+        let strokes = vec![
+            Stroke::tap(KeyChord::single(ScanCode::new(30))),
+            Stroke::held(
+                KeyChord::single(ScanCode::new(42)),
+                Duration::from_millis(50),
+            ),
+        ];
+        let binding = KeyBinding::new(strokes.clone()).unwrap();
+        assert_eq!(binding.strokes(), strokes.as_slice());
+        assert_eq!(binding.gap(), Duration::ZERO);
+    }
+
+    fn ctrl_1() -> KeyChord {
+        KeyChord::new(vec![ScanCode::new(29)], ScanCode::new(2)).unwrap()
+    }
+
+    fn taps(n: usize) -> Vec<Stroke> {
+        (0..n)
+            .map(|_| Stroke::tap(KeyChord::single(ScanCode::new(30))))
+            .collect()
+    }
+
+    #[test]
+    fn a_tap_and_a_hold_are_strokes() {
+        let tap = Stroke::tap(ctrl_1());
+        assert_eq!(tap.chord(), &ctrl_1());
+        assert_eq!(tap.hold(), Duration::ZERO);
+
+        let held = Stroke::held(ctrl_1(), Duration::from_millis(50));
+        assert_eq!(held.chord(), &ctrl_1());
+        assert_eq!(held.hold(), Duration::from_millis(50));
+    }
+
+    #[test]
+    fn a_binding_takes_one_to_sixteen_strokes() {
+        assert_eq!(
+            KeyBinding::new(taps(0)).unwrap_err(),
+            InvalidCode::EmptyKeySequence.into()
+        );
+        assert_eq!(KeyBinding::new(taps(1)).unwrap().strokes().len(), 1);
+        assert_eq!(KeyBinding::new(taps(16)).unwrap().strokes().len(), 16);
+        assert_eq!(
+            KeyBinding::new(taps(17)).unwrap_err(),
+            InvalidCode::MacroTooLong { len: 17, max: 16 }.into()
+        );
+    }
+
+    #[test]
+    fn a_macro_becomes_a_binding_with_30_ms_gaps() {
+        let one = KeyChord::single(ScanCode::new(2));
+        let keys = KeyMacro::new(vec![one.clone(), ctrl_1()]).unwrap();
+        let binding = KeyBinding::from_macro(&keys);
+        assert_eq!(
+            binding.strokes(),
+            &[Stroke::tap(one), Stroke::tap(ctrl_1())]
+        );
+        assert_eq!(binding.gap(), Duration::from_millis(30));
+
+        let press = KeyBinding::single_press(ScanCode::new(50));
+        assert_eq!(
+            press.strokes(),
+            &[Stroke::tap(KeyChord::single(ScanCode::new(50)))]
+        );
+        assert_eq!(press.gap(), Duration::ZERO);
+    }
+
+    #[test]
+    fn the_limits_hold_the_1_0_values() {
+        assert_eq!(limits::MAX_STROKES, 16);
+        assert_eq!(limits::MACRO_STROKE_GAP, Duration::from_millis(30));
+        assert_eq!(KeyMacro::MAX_STEPS, limits::MAX_STROKES);
     }
 
     fn chords(n: usize) -> Vec<KeyChord> {

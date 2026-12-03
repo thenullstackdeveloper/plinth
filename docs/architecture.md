@@ -31,7 +31,8 @@ core.
   `Action::Keys(KeyMacro)`. There is no `Raw(String)` variant → running an arbitrary command is
   **unrepresentable** by construction. This is the security boundary expressed as a type.
 - **`KeyMacro` / `KeyChord`**: the literal keys a template writes. A chord is a key with the
-  modifiers held around it; a macro is 1 to 16 chords fired on one tap.
+  modifiers held around it; a macro is 1 to 16 chords fired on one tap. A macro is the 1.0
+  authoring form: `KeyBinding::from_macro` turns it into the binding a press sends.
 - **`Template`**: an **immutable** aggregate root (pages, components, sidebar) with its
   invariants (unique IDs, valid references). An invalid `Template` is unconstructable
   (smart constructors). Every check that covers all components walks `Template::containers()`
@@ -51,9 +52,12 @@ core.
   `ViewKey` (a `DeckId` and a `PageId`). `Display` is for people and keeps the 1.0 wording
   (`page 0`); `to_wire()`/`FromStr` is the transport form (`root/#1`), used only by DTOs and
   commands. `app.go_to_page:<n>` names the page `#n`.
-- **`ScanCode` / `KeySequence` / `KeyStep`** (press/hold/toggle + `Duration`): the keystroke
-  model, decoupled from any OS subsystem (the values are evdev key codes, but the name and type
-  belong to the domain).
+- **`ScanCode` / `Stroke` / `KeyBinding`**: the one keystroke model, decoupled from any OS
+  subsystem (the values are evdev key codes, but the name and type belong to the domain). A
+  `Stroke` is a chord pressed, held for a `Duration` (zero is a tap), then released; a
+  `KeyBinding` is 1 to 16 strokes in order with a `gap` before every stroke but the first. A
+  game's keybind provider gives a gap of zero; a template's `keys:` gives 30 ms. The bounds live
+  in one table, `limits` (`MAX_STROKES`, `MACRO_STROKE_GAP`), with the 1.0 values.
 - **`ActionCatalog`**: the authority on which actions are legal.
 - **`ThemeCatalog` / `Theme`** (`theme.rs`): the closed set of design tokens with their kinds,
   defaults, ranges and whether a template may change them, and the theme resolved from a
@@ -140,8 +144,8 @@ boundary and **only sends intent, never keys**.
 - **Game actions** → a semantic action resolved to keys by the game's keybind provider; they emit
   keys to the game through the OS input layer.
 - **Literal keys** → a key, a chord (`shift+1`) or a macro of up to 16 steps written in the
-  template (`keys`). They emit exactly those keys, without the catalog or a provider, and hold
-  nothing but key codes.
+  template (`keys`), sent in order with 30 ms between two steps. They emit exactly those keys,
+  without the catalog or a provider, and hold nothing but key codes.
 - **App actions** → navigate, toggle the lock, switch the sidebar side, quit. They **never touch
   the game**; they live in the runtime and are safe by definition.
 

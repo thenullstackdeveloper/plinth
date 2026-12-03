@@ -7,9 +7,9 @@ use std::time::Duration;
 
 use plinth_domain::testing::{ComponentBuilder, TemplateFixture};
 use plinth_domain::{
-    Action, ActionCatalog, ActionId, AppAction, ComponentId, DomainError, GameAction, KeyChord,
-    KeyMacro, KeySequence, KeyStep, NavIntent, PageId, Refusal, RuntimeState, ScanCode,
-    SidebarSide, Template, ViewKey,
+    Action, ActionCatalog, ActionId, AppAction, ComponentId, DomainError, GameAction, KeyBinding,
+    KeyChord, KeyMacro, NavIntent, PageId, Refusal, RuntimeState, ScanCode, SidebarSide, Stroke,
+    Template, ViewKey,
 };
 
 use crate::ports::KeyEvent;
@@ -105,6 +105,7 @@ fn template() -> Template {
                 ),
             ),
             button("next", 1, 3, app(AppAction::Navigate(NavIntent::NextPage))),
+            button("held_chord", 2, 0, game("v_held_chord")),
         ])
         .page(vec![button(
             "back",
@@ -121,26 +122,33 @@ fn template() -> Template {
 }
 
 /// `v_map` is a press of M; `v_hold` holds shift for 80 ms, then presses
-/// T; `v_unbound` is in the catalog with no key.
+/// T; `v_held_chord` holds ctrl+1 for 50 ms; `v_unbound` is in the catalog
+/// with no key.
 fn provider() -> FakeKeybindProvider {
     let catalog = ActionCatalog::from_actions([
         ActionId::new("v_map"),
         ActionId::new("v_hold"),
+        ActionId::new("v_held_chord"),
         ActionId::new("v_unbound"),
     ]);
+    let ctrl_1 = KeyChord::new(vec![ScanCode(CTRL)], ScanCode(ONE)).unwrap();
     FakeKeybindProvider::new(
         vec![
             (
                 GameAction(ActionId::new("v_map")),
-                KeySequence::single_press(ScanCode(M)),
+                KeyBinding::new(vec![Stroke::tap(KeyChord::single(ScanCode(M)))]).unwrap(),
             ),
             (
                 GameAction(ActionId::new("v_hold")),
-                KeySequence::new(vec![
-                    KeyStep::hold(ScanCode(SHIFT), Duration::from_millis(80)),
-                    KeyStep::press(ScanCode(T)),
+                KeyBinding::new(vec![
+                    Stroke::held(KeyChord::single(ScanCode(SHIFT)), Duration::from_millis(80)),
+                    Stroke::tap(KeyChord::single(ScanCode(T))),
                 ])
                 .unwrap(),
+            ),
+            (
+                GameAction(ActionId::new("v_held_chord")),
+                KeyBinding::new(vec![Stroke::held(ctrl_1, Duration::from_millis(50))]).unwrap(),
             ),
         ],
         catalog,
@@ -196,6 +204,19 @@ fn a_game_hold_waits_between_down_and_up() {
             sleep_ms(80),
             emit(&[up(SHIFT)]),
             emit(&[down(T), up(T)]),
+        ]
+    );
+}
+
+#[test]
+fn a_held_chord_holds_its_modifiers_too() {
+    // New: no producer makes a held chord yet.
+    assert_eq!(
+        press_ok("held_chord"),
+        vec![
+            emit(&[down(CTRL), down(ONE)]),
+            sleep_ms(50),
+            emit(&[up(ONE), up(CTRL)]),
         ]
     );
 }
