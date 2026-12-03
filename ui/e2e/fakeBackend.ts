@@ -32,13 +32,17 @@ export function app(id: string, label: string, appAction: string, row: number): 
   return { id, row, col: 0, label, actionKind: "app", appAction, enabled: true };
 }
 
-/** Three pages of two buttons side by side. */
+/**
+ * Three pages of two buttons side by side: a copy, by hand, of the pages of
+ * `crates/plinth-tauri/tests/fixtures/view-contract.yaml`, the template of the contract.
+ */
 const DEFAULT_PAGES: ComponentDto[][] = [
   [game("world_map", "World map", 0, 0), game("character", "Character", 0, 1)],
   [game("bags", "Bags", 0, 0), game("spellbook", "Spellbook", 0, 1)],
   [game("quest_log", "Quest log", 0, 0), game("talents", "Talents", 0, 1)],
 ];
 
+/** The sidebar of `crates/plinth-tauri/tests/fixtures/view-contract.yaml`, copied by hand. */
 const SIDEBAR: ComponentDto[] = [
   app("lock", "Lock", "toggle_lock", 0),
   app("switch_side", "Switch side", "switch_sidebar", 1),

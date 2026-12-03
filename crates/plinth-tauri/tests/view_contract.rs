@@ -1,6 +1,7 @@
 //! What the panel commands answer the UI, recorded. Each sequence calls the same functions the
-//! `render_state`, `press` and `navigate` commands call, on the demo template with `Medium` keys,
-//! and the answers are compared with `ui/src/testing/fixtures/view-contract.json`. A unit test of
+//! `render_state`, `press` and `navigate` commands call, on the template of this contract
+//! (`tests/fixtures/view-contract.yaml`, not a bundled one) with `Medium` keys, and the answers
+//! are compared with `ui/src/testing/fixtures/view-contract.json`. A unit test of
 //! the UI replays that file against the e2e fake backend, so the fake answers as Rust does.
 //!
 //! The file is only rewritten with `PLINTH_UPDATE_FIXTURES=1`; any other run compares and never
@@ -15,11 +16,14 @@ use plinth_domain::SidebarSide;
 use plinth_infra::keybinds_static::StaticKeybindProvider;
 use plinth_infra::template_dir::TemplatePackage;
 use plinth_tauri_lib::commands::key_size_name;
-use plinth_tauri_lib::panel::{NavIntentDto, Panel, PANEL_SIZE, WOW_DEMO_TEMPLATE};
+use plinth_tauri_lib::panel::{NavIntentDto, Panel, PANEL_SIZE};
 use serde_json::{json, Value};
 
 /// The recorded answers, relative to this crate.
 const FIXTURE: &str = "../../ui/src/testing/fixtures/view-contract.json";
+
+/// The template every sequence runs on, a copy of the demo the e2e fake mirrors by hand.
+const CONTRACT_TEMPLATE: &str = include_str!("fixtures/view-contract.yaml");
 
 /// Set it to rewrite [`FIXTURE`] with what the code answers now.
 const UPDATE_VAR: &str = "PLINTH_UPDATE_FIXTURES";
@@ -51,7 +55,7 @@ const DEMO_QUIT: &str =
 
 /// The demo with a Prev and a Next button in the sidebar, in rows 3 and 4.
 fn page_buttons_template() -> String {
-    let yaml = WOW_DEMO_TEMPLATE.replace(
+    let yaml = CONTRACT_TEMPLATE.replace(
         DEMO_QUIT,
         &format!(
             "{}{}{DEMO_QUIT}",
@@ -59,14 +63,14 @@ fn page_buttons_template() -> String {
             "    - { id: next_page, position: { row: 4, col: 0 }, action: \"app.next_page\", label: \"Next\" }\n",
         ),
     );
-    assert_ne!(yaml, WOW_DEMO_TEMPLATE, "the demo's quit button moved");
+    assert_ne!(yaml, CONTRACT_TEMPLATE, "the demo's quit button moved");
     yaml
 }
 
 /// The template of a sequence, by its name in the file.
 fn template(name: &str) -> String {
     match name {
-        "demo" => WOW_DEMO_TEMPLATE.to_string(),
+        "demo" => CONTRACT_TEMPLATE.to_string(),
         "page-buttons" => page_buttons_template(),
         other => panic!("no template `{other}`"),
     }
@@ -188,7 +192,7 @@ fn record_step(panel: &mut TestPanel, yaml: &str, step: &Step) -> Value {
         Step::Navigate(kind) => ("navigate", json!({ "intent": { "kind": kind } })),
         Step::TemplateChanged => {
             panel
-                .switch_template("wow-demo.yaml", &TemplatePackage::single_file(yaml))
+                .switch_template("view-contract.yaml", &TemplatePackage::single_file(yaml))
                 .expect("the same template loads again");
             return json!({ "event": "templateChanged" });
         }
