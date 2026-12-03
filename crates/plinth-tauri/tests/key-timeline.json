@@ -1,0 +1,1615 @@
+{
+  "templates": [
+    {
+      "component": "copy",
+      "page": "root/#0",
+      "template": "bundled/desktop/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              29,
+              "down"
+            ],
+            [
+              46,
+              "down"
+            ],
+            [
+              46,
+              "up"
+            ],
+            [
+              29,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "cut",
+      "page": "root/#0",
+      "template": "bundled/desktop/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              29,
+              "down"
+            ],
+            [
+              45,
+              "down"
+            ],
+            [
+              45,
+              "up"
+            ],
+            [
+              29,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "paste",
+      "page": "root/#0",
+      "template": "bundled/desktop/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              29,
+              "down"
+            ],
+            [
+              47,
+              "down"
+            ],
+            [
+              47,
+              "up"
+            ],
+            [
+              29,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "undo",
+      "page": "root/#0",
+      "template": "bundled/desktop/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              29,
+              "down"
+            ],
+            [
+              44,
+              "down"
+            ],
+            [
+              44,
+              "up"
+            ],
+            [
+              29,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "redo",
+      "page": "root/#0",
+      "template": "bundled/desktop/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              29,
+              "down"
+            ],
+            [
+              21,
+              "down"
+            ],
+            [
+              21,
+              "up"
+            ],
+            [
+              29,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "select_all",
+      "page": "root/#0",
+      "template": "bundled/desktop/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              29,
+              "down"
+            ],
+            [
+              30,
+              "down"
+            ],
+            [
+              30,
+              "up"
+            ],
+            [
+              29,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "find",
+      "page": "root/#0",
+      "template": "bundled/desktop/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              29,
+              "down"
+            ],
+            [
+              33,
+              "down"
+            ],
+            [
+              33,
+              "up"
+            ],
+            [
+              29,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "task_manager",
+      "page": "root/#0",
+      "template": "bundled/desktop/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              29,
+              "down"
+            ],
+            [
+              42,
+              "down"
+            ],
+            [
+              1,
+              "down"
+            ],
+            [
+              1,
+              "up"
+            ],
+            [
+              42,
+              "up"
+            ],
+            [
+              29,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "new_tab",
+      "page": "root/#1",
+      "template": "bundled/desktop/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              29,
+              "down"
+            ],
+            [
+              20,
+              "down"
+            ],
+            [
+              20,
+              "up"
+            ],
+            [
+              29,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "close_tab",
+      "page": "root/#1",
+      "template": "bundled/desktop/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              29,
+              "down"
+            ],
+            [
+              17,
+              "down"
+            ],
+            [
+              17,
+              "up"
+            ],
+            [
+              29,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "reopen_tab",
+      "page": "root/#1",
+      "template": "bundled/desktop/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              29,
+              "down"
+            ],
+            [
+              42,
+              "down"
+            ],
+            [
+              20,
+              "down"
+            ],
+            [
+              20,
+              "up"
+            ],
+            [
+              42,
+              "up"
+            ],
+            [
+              29,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "previous_tab",
+      "page": "root/#1",
+      "template": "bundled/desktop/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              29,
+              "down"
+            ],
+            [
+              42,
+              "down"
+            ],
+            [
+              15,
+              "down"
+            ],
+            [
+              15,
+              "up"
+            ],
+            [
+              42,
+              "up"
+            ],
+            [
+              29,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "next_tab",
+      "page": "root/#1",
+      "template": "bundled/desktop/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              29,
+              "down"
+            ],
+            [
+              15,
+              "down"
+            ],
+            [
+              15,
+              "up"
+            ],
+            [
+              29,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "reload",
+      "page": "root/#1",
+      "template": "bundled/desktop/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              63,
+              "down"
+            ],
+            [
+              63,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "full_screen",
+      "page": "root/#1",
+      "template": "bundled/desktop/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              87,
+              "down"
+            ],
+            [
+              87,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "address_bar",
+      "page": "root/#1",
+      "template": "bundled/desktop/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              29,
+              "down"
+            ],
+            [
+              38,
+              "down"
+            ],
+            [
+              38,
+              "up"
+            ],
+            [
+              29,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "history",
+      "page": "root/#1",
+      "template": "bundled/desktop/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              29,
+              "down"
+            ],
+            [
+              35,
+              "down"
+            ],
+            [
+              35,
+              "up"
+            ],
+            [
+              29,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "downloads",
+      "page": "root/#1",
+      "template": "bundled/desktop/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              29,
+              "down"
+            ],
+            [
+              36,
+              "down"
+            ],
+            [
+              36,
+              "up"
+            ],
+            [
+              29,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "lock",
+      "page": "sidebar",
+      "template": "bundled/desktop/",
+      "timeline": []
+    },
+    {
+      "component": "switch_side",
+      "page": "sidebar",
+      "template": "bundled/desktop/",
+      "timeline": []
+    },
+    {
+      "component": "quit",
+      "page": "sidebar",
+      "template": "bundled/desktop/",
+      "timeline": []
+    },
+    {
+      "component": "world_map",
+      "page": "root/#0",
+      "template": "bundled/wow-demo.yaml",
+      "timeline": [
+        {
+          "emit": [
+            [
+              50,
+              "down"
+            ],
+            [
+              50,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "character",
+      "page": "root/#0",
+      "template": "bundled/wow-demo.yaml",
+      "timeline": [
+        {
+          "emit": [
+            [
+              46,
+              "down"
+            ],
+            [
+              46,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "bags",
+      "page": "root/#1",
+      "template": "bundled/wow-demo.yaml",
+      "timeline": [
+        {
+          "emit": [
+            [
+              48,
+              "down"
+            ],
+            [
+              48,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "spellbook",
+      "page": "root/#1",
+      "template": "bundled/wow-demo.yaml",
+      "timeline": [
+        {
+          "emit": [
+            [
+              25,
+              "down"
+            ],
+            [
+              25,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "quest_log",
+      "page": "root/#2",
+      "template": "bundled/wow-demo.yaml",
+      "timeline": [
+        {
+          "emit": [
+            [
+              38,
+              "down"
+            ],
+            [
+              38,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "talents",
+      "page": "root/#2",
+      "template": "bundled/wow-demo.yaml",
+      "timeline": [
+        {
+          "emit": [
+            [
+              49,
+              "down"
+            ],
+            [
+              49,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "lock",
+      "page": "sidebar",
+      "template": "bundled/wow-demo.yaml",
+      "timeline": []
+    },
+    {
+      "component": "switch_side",
+      "page": "sidebar",
+      "template": "bundled/wow-demo.yaml",
+      "timeline": []
+    },
+    {
+      "component": "quit",
+      "page": "sidebar",
+      "template": "bundled/wow-demo.yaml",
+      "timeline": []
+    },
+    {
+      "component": "action_1",
+      "page": "root/#0",
+      "template": "bundled/wow-default-keys.yaml",
+      "timeline": [
+        {
+          "emit": [
+            [
+              2,
+              "down"
+            ],
+            [
+              2,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "action_2",
+      "page": "root/#0",
+      "template": "bundled/wow-default-keys.yaml",
+      "timeline": [
+        {
+          "emit": [
+            [
+              3,
+              "down"
+            ],
+            [
+              3,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "action_3",
+      "page": "root/#0",
+      "template": "bundled/wow-default-keys.yaml",
+      "timeline": [
+        {
+          "emit": [
+            [
+              4,
+              "down"
+            ],
+            [
+              4,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "action_4",
+      "page": "root/#0",
+      "template": "bundled/wow-default-keys.yaml",
+      "timeline": [
+        {
+          "emit": [
+            [
+              5,
+              "down"
+            ],
+            [
+              5,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "action_5",
+      "page": "root/#0",
+      "template": "bundled/wow-default-keys.yaml",
+      "timeline": [
+        {
+          "emit": [
+            [
+              6,
+              "down"
+            ],
+            [
+              6,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "action_6",
+      "page": "root/#0",
+      "template": "bundled/wow-default-keys.yaml",
+      "timeline": [
+        {
+          "emit": [
+            [
+              7,
+              "down"
+            ],
+            [
+              7,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "world_map",
+      "page": "root/#1",
+      "template": "bundled/wow-default-keys.yaml",
+      "timeline": [
+        {
+          "emit": [
+            [
+              50,
+              "down"
+            ],
+            [
+              50,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "character",
+      "page": "root/#1",
+      "template": "bundled/wow-default-keys.yaml",
+      "timeline": [
+        {
+          "emit": [
+            [
+              46,
+              "down"
+            ],
+            [
+              46,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "bags",
+      "page": "root/#1",
+      "template": "bundled/wow-default-keys.yaml",
+      "timeline": [
+        {
+          "emit": [
+            [
+              48,
+              "down"
+            ],
+            [
+              48,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "spellbook",
+      "page": "root/#1",
+      "template": "bundled/wow-default-keys.yaml",
+      "timeline": [
+        {
+          "emit": [
+            [
+              25,
+              "down"
+            ],
+            [
+              25,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "quest_log",
+      "page": "root/#1",
+      "template": "bundled/wow-default-keys.yaml",
+      "timeline": [
+        {
+          "emit": [
+            [
+              38,
+              "down"
+            ],
+            [
+              38,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "talents",
+      "page": "root/#1",
+      "template": "bundled/wow-default-keys.yaml",
+      "timeline": [
+        {
+          "emit": [
+            [
+              49,
+              "down"
+            ],
+            [
+              49,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "bar_page_2",
+      "page": "root/#2",
+      "template": "bundled/wow-default-keys.yaml",
+      "timeline": [
+        {
+          "emit": [
+            [
+              42,
+              "down"
+            ],
+            [
+              3,
+              "down"
+            ],
+            [
+              3,
+              "up"
+            ],
+            [
+              42,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "bar_page_1",
+      "page": "root/#2",
+      "template": "bundled/wow-default-keys.yaml",
+      "timeline": [
+        {
+          "emit": [
+            [
+              42,
+              "down"
+            ],
+            [
+              2,
+              "down"
+            ],
+            [
+              2,
+              "up"
+            ],
+            [
+              42,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "char_and_bags",
+      "page": "root/#2",
+      "template": "bundled/wow-default-keys.yaml",
+      "timeline": [
+        {
+          "emit": [
+            [
+              46,
+              "down"
+            ],
+            [
+              46,
+              "up"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 30
+        },
+        {
+          "emit": [
+            [
+              48,
+              "down"
+            ],
+            [
+              48,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "lock",
+      "page": "sidebar",
+      "template": "bundled/wow-default-keys.yaml",
+      "timeline": []
+    },
+    {
+      "component": "switch_side",
+      "page": "sidebar",
+      "template": "bundled/wow-default-keys.yaml",
+      "timeline": []
+    },
+    {
+      "component": "quit",
+      "page": "sidebar",
+      "template": "bundled/wow-default-keys.yaml",
+      "timeline": []
+    },
+    {
+      "component": "fireball",
+      "page": "root/#0",
+      "template": "templates-v1/full/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              2,
+              "down"
+            ],
+            [
+              2,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "frost_nova",
+      "page": "root/#0",
+      "template": "templates-v1/full/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              3,
+              "down"
+            ],
+            [
+              3,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "cooldown",
+      "page": "root/#0",
+      "template": "templates-v1/full/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              42,
+              "down"
+            ],
+            [
+              2,
+              "down"
+            ],
+            [
+              2,
+              "up"
+            ],
+            [
+              42,
+              "up"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 30
+        },
+        {
+          "emit": [
+            [
+              4,
+              "down"
+            ],
+            [
+              4,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "next",
+      "page": "root/#0",
+      "template": "templates-v1/full/",
+      "timeline": []
+    },
+    {
+      "component": "world_map",
+      "page": "root/#1",
+      "template": "templates-v1/full/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              50,
+              "down"
+            ],
+            [
+              50,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "bags",
+      "page": "root/#1",
+      "template": "templates-v1/full/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              48,
+              "down"
+            ],
+            [
+              48,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "back",
+      "page": "root/#1",
+      "template": "templates-v1/full/",
+      "timeline": []
+    },
+    {
+      "component": "lock",
+      "page": "sidebar",
+      "template": "templates-v1/full/",
+      "timeline": []
+    },
+    {
+      "component": "switch_side",
+      "page": "sidebar",
+      "template": "templates-v1/full/",
+      "timeline": []
+    },
+    {
+      "component": "quit",
+      "page": "sidebar",
+      "template": "templates-v1/full/",
+      "timeline": []
+    },
+    {
+      "component": "map",
+      "page": "root/#0",
+      "template": "templates-v1/minimal.yaml",
+      "timeline": [
+        {
+          "emit": [
+            [
+              50,
+              "down"
+            ],
+            [
+              50,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "action_1",
+      "page": "root/#0",
+      "template": "templates-v1/wow-default-keys.yaml",
+      "timeline": [
+        {
+          "emit": [
+            [
+              2,
+              "down"
+            ],
+            [
+              2,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "action_2",
+      "page": "root/#0",
+      "template": "templates-v1/wow-default-keys.yaml",
+      "timeline": [
+        {
+          "emit": [
+            [
+              3,
+              "down"
+            ],
+            [
+              3,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "action_3",
+      "page": "root/#0",
+      "template": "templates-v1/wow-default-keys.yaml",
+      "timeline": [
+        {
+          "emit": [
+            [
+              4,
+              "down"
+            ],
+            [
+              4,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "action_4",
+      "page": "root/#0",
+      "template": "templates-v1/wow-default-keys.yaml",
+      "timeline": [
+        {
+          "emit": [
+            [
+              5,
+              "down"
+            ],
+            [
+              5,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "action_5",
+      "page": "root/#0",
+      "template": "templates-v1/wow-default-keys.yaml",
+      "timeline": [
+        {
+          "emit": [
+            [
+              6,
+              "down"
+            ],
+            [
+              6,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "action_6",
+      "page": "root/#0",
+      "template": "templates-v1/wow-default-keys.yaml",
+      "timeline": [
+        {
+          "emit": [
+            [
+              7,
+              "down"
+            ],
+            [
+              7,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "world_map",
+      "page": "root/#1",
+      "template": "templates-v1/wow-default-keys.yaml",
+      "timeline": [
+        {
+          "emit": [
+            [
+              50,
+              "down"
+            ],
+            [
+              50,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "character",
+      "page": "root/#1",
+      "template": "templates-v1/wow-default-keys.yaml",
+      "timeline": [
+        {
+          "emit": [
+            [
+              46,
+              "down"
+            ],
+            [
+              46,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "bags",
+      "page": "root/#1",
+      "template": "templates-v1/wow-default-keys.yaml",
+      "timeline": [
+        {
+          "emit": [
+            [
+              48,
+              "down"
+            ],
+            [
+              48,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "spellbook",
+      "page": "root/#1",
+      "template": "templates-v1/wow-default-keys.yaml",
+      "timeline": [
+        {
+          "emit": [
+            [
+              25,
+              "down"
+            ],
+            [
+              25,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "quest_log",
+      "page": "root/#1",
+      "template": "templates-v1/wow-default-keys.yaml",
+      "timeline": [
+        {
+          "emit": [
+            [
+              38,
+              "down"
+            ],
+            [
+              38,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "talents",
+      "page": "root/#1",
+      "template": "templates-v1/wow-default-keys.yaml",
+      "timeline": [
+        {
+          "emit": [
+            [
+              49,
+              "down"
+            ],
+            [
+              49,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "bar_page_2",
+      "page": "root/#2",
+      "template": "templates-v1/wow-default-keys.yaml",
+      "timeline": [
+        {
+          "emit": [
+            [
+              42,
+              "down"
+            ],
+            [
+              3,
+              "down"
+            ],
+            [
+              3,
+              "up"
+            ],
+            [
+              42,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "bar_page_1",
+      "page": "root/#2",
+      "template": "templates-v1/wow-default-keys.yaml",
+      "timeline": [
+        {
+          "emit": [
+            [
+              42,
+              "down"
+            ],
+            [
+              2,
+              "down"
+            ],
+            [
+              2,
+              "up"
+            ],
+            [
+              42,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "char_and_bags",
+      "page": "root/#2",
+      "template": "templates-v1/wow-default-keys.yaml",
+      "timeline": [
+        {
+          "emit": [
+            [
+              46,
+              "down"
+            ],
+            [
+              46,
+              "up"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 30
+        },
+        {
+          "emit": [
+            [
+              48,
+              "down"
+            ],
+            [
+              48,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "lock",
+      "page": "sidebar",
+      "template": "templates-v1/wow-default-keys.yaml",
+      "timeline": []
+    },
+    {
+      "component": "switch_side",
+      "page": "sidebar",
+      "template": "templates-v1/wow-default-keys.yaml",
+      "timeline": []
+    },
+    {
+      "component": "quit",
+      "page": "sidebar",
+      "template": "templates-v1/wow-default-keys.yaml",
+      "timeline": []
+    },
+    {
+      "component": "world_map",
+      "page": "root/#0",
+      "template": "templates-v1/wow-demo.yaml",
+      "timeline": [
+        {
+          "emit": [
+            [
+              50,
+              "down"
+            ],
+            [
+              50,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "character",
+      "page": "root/#0",
+      "template": "templates-v1/wow-demo.yaml",
+      "timeline": [
+        {
+          "emit": [
+            [
+              46,
+              "down"
+            ],
+            [
+              46,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "bags",
+      "page": "root/#1",
+      "template": "templates-v1/wow-demo.yaml",
+      "timeline": [
+        {
+          "emit": [
+            [
+              48,
+              "down"
+            ],
+            [
+              48,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "spellbook",
+      "page": "root/#1",
+      "template": "templates-v1/wow-demo.yaml",
+      "timeline": [
+        {
+          "emit": [
+            [
+              25,
+              "down"
+            ],
+            [
+              25,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "quest_log",
+      "page": "root/#2",
+      "template": "templates-v1/wow-demo.yaml",
+      "timeline": [
+        {
+          "emit": [
+            [
+              38,
+              "down"
+            ],
+            [
+              38,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "talents",
+      "page": "root/#2",
+      "template": "templates-v1/wow-demo.yaml",
+      "timeline": [
+        {
+          "emit": [
+            [
+              49,
+              "down"
+            ],
+            [
+              49,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "lock",
+      "page": "sidebar",
+      "template": "templates-v1/wow-demo.yaml",
+      "timeline": []
+    },
+    {
+      "component": "switch_side",
+      "page": "sidebar",
+      "template": "templates-v1/wow-demo.yaml",
+      "timeline": []
+    },
+    {
+      "component": "quit",
+      "page": "sidebar",
+      "template": "templates-v1/wow-demo.yaml",
+      "timeline": []
+    }
+  ]
+}

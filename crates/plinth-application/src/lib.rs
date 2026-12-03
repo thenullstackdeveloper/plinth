@@ -12,6 +12,9 @@ pub mod usecases;
 #[cfg(feature = "testing")]
 pub mod testing;
 
+#[cfg(all(test, feature = "testing"))]
+mod press_golden;
+
 pub use dto::{ActionKind, ComponentView, CurrentView, PageView, RenderState, ThemeVar};
 pub use ports::{
     Clock, ConfigError, ConfigStore, DisplayWatcher, GameKeybindProvider, InputError, InputSender,
