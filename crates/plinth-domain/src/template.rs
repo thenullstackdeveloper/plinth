@@ -302,8 +302,7 @@ impl TemplateBuilder {
     ///    backgrounds) points to one of `images`.
     ///
     /// The declared version needs no check: a `SchemaVersion` is always
-    /// one this Plinth reads. The check that a template uses nothing newer
-    /// than its version will come first, with the first addition after 1.0.
+    /// one this Plinth reads.
     pub fn build(mut self) -> Result<Template, TemplateInvalid> {
         for (position, page) in self.pages.iter_mut().enumerate() {
             page.id = PageId::implicit(position);

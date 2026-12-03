@@ -265,7 +265,8 @@ What each phase proves:
     - a change that would break an existing template needs a new schema version, and the loader
       keeps reading the previous one.
   - **Still to settle:** where the freeze goes among the phases. It comes after phase 4 and
-    before the store opens; it is settled when it is planned.
+    before the store opens; it is settled when it is planned. Until then the format is in
+    development: see [Format status](templates.md#format-status).
 - **Pick the template when an application starts → PLANNED FOR LATER (2026-12-02), as smart
   profiles.**
   - **The idea.** When a known application or game starts, the panel switches to the template

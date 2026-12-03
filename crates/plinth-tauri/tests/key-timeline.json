@@ -981,7 +981,7 @@
     {
       "component": "fireball",
       "page": "root/#0",
-      "template": "templates-v1/full/",
+      "template": "reference/full/",
       "timeline": [
         {
           "emit": [
@@ -1000,7 +1000,7 @@
     {
       "component": "frost_nova",
       "page": "root/#0",
-      "template": "templates-v1/full/",
+      "template": "reference/full/",
       "timeline": [
         {
           "emit": [
@@ -1019,7 +1019,7 @@
     {
       "component": "cooldown",
       "page": "root/#0",
-      "template": "templates-v1/full/",
+      "template": "reference/full/",
       "timeline": [
         {
           "emit": [
@@ -1061,13 +1061,13 @@
     {
       "component": "next",
       "page": "root/#0",
-      "template": "templates-v1/full/",
+      "template": "reference/full/",
       "timeline": []
     },
     {
       "component": "world_map",
       "page": "root/#1",
-      "template": "templates-v1/full/",
+      "template": "reference/full/",
       "timeline": [
         {
           "emit": [
@@ -1086,7 +1086,7 @@
     {
       "component": "bags",
       "page": "root/#1",
-      "template": "templates-v1/full/",
+      "template": "reference/full/",
       "timeline": [
         {
           "emit": [
@@ -1105,31 +1105,31 @@
     {
       "component": "back",
       "page": "root/#1",
-      "template": "templates-v1/full/",
+      "template": "reference/full/",
       "timeline": []
     },
     {
       "component": "lock",
       "page": "sidebar",
-      "template": "templates-v1/full/",
+      "template": "reference/full/",
       "timeline": []
     },
     {
       "component": "switch_side",
       "page": "sidebar",
-      "template": "templates-v1/full/",
+      "template": "reference/full/",
       "timeline": []
     },
     {
       "component": "quit",
       "page": "sidebar",
-      "template": "templates-v1/full/",
+      "template": "reference/full/",
       "timeline": []
     },
     {
       "component": "map",
       "page": "root/#0",
-      "template": "templates-v1/minimal.yaml",
+      "template": "reference/minimal.yaml",
       "timeline": [
         {
           "emit": [
@@ -1144,472 +1144,6 @@
           ]
         }
       ]
-    },
-    {
-      "component": "action_1",
-      "page": "root/#0",
-      "template": "templates-v1/wow-default-keys.yaml",
-      "timeline": [
-        {
-          "emit": [
-            [
-              2,
-              "down"
-            ],
-            [
-              2,
-              "up"
-            ]
-          ]
-        }
-      ]
-    },
-    {
-      "component": "action_2",
-      "page": "root/#0",
-      "template": "templates-v1/wow-default-keys.yaml",
-      "timeline": [
-        {
-          "emit": [
-            [
-              3,
-              "down"
-            ],
-            [
-              3,
-              "up"
-            ]
-          ]
-        }
-      ]
-    },
-    {
-      "component": "action_3",
-      "page": "root/#0",
-      "template": "templates-v1/wow-default-keys.yaml",
-      "timeline": [
-        {
-          "emit": [
-            [
-              4,
-              "down"
-            ],
-            [
-              4,
-              "up"
-            ]
-          ]
-        }
-      ]
-    },
-    {
-      "component": "action_4",
-      "page": "root/#0",
-      "template": "templates-v1/wow-default-keys.yaml",
-      "timeline": [
-        {
-          "emit": [
-            [
-              5,
-              "down"
-            ],
-            [
-              5,
-              "up"
-            ]
-          ]
-        }
-      ]
-    },
-    {
-      "component": "action_5",
-      "page": "root/#0",
-      "template": "templates-v1/wow-default-keys.yaml",
-      "timeline": [
-        {
-          "emit": [
-            [
-              6,
-              "down"
-            ],
-            [
-              6,
-              "up"
-            ]
-          ]
-        }
-      ]
-    },
-    {
-      "component": "action_6",
-      "page": "root/#0",
-      "template": "templates-v1/wow-default-keys.yaml",
-      "timeline": [
-        {
-          "emit": [
-            [
-              7,
-              "down"
-            ],
-            [
-              7,
-              "up"
-            ]
-          ]
-        }
-      ]
-    },
-    {
-      "component": "world_map",
-      "page": "root/#1",
-      "template": "templates-v1/wow-default-keys.yaml",
-      "timeline": [
-        {
-          "emit": [
-            [
-              50,
-              "down"
-            ],
-            [
-              50,
-              "up"
-            ]
-          ]
-        }
-      ]
-    },
-    {
-      "component": "character",
-      "page": "root/#1",
-      "template": "templates-v1/wow-default-keys.yaml",
-      "timeline": [
-        {
-          "emit": [
-            [
-              46,
-              "down"
-            ],
-            [
-              46,
-              "up"
-            ]
-          ]
-        }
-      ]
-    },
-    {
-      "component": "bags",
-      "page": "root/#1",
-      "template": "templates-v1/wow-default-keys.yaml",
-      "timeline": [
-        {
-          "emit": [
-            [
-              48,
-              "down"
-            ],
-            [
-              48,
-              "up"
-            ]
-          ]
-        }
-      ]
-    },
-    {
-      "component": "spellbook",
-      "page": "root/#1",
-      "template": "templates-v1/wow-default-keys.yaml",
-      "timeline": [
-        {
-          "emit": [
-            [
-              25,
-              "down"
-            ],
-            [
-              25,
-              "up"
-            ]
-          ]
-        }
-      ]
-    },
-    {
-      "component": "quest_log",
-      "page": "root/#1",
-      "template": "templates-v1/wow-default-keys.yaml",
-      "timeline": [
-        {
-          "emit": [
-            [
-              38,
-              "down"
-            ],
-            [
-              38,
-              "up"
-            ]
-          ]
-        }
-      ]
-    },
-    {
-      "component": "talents",
-      "page": "root/#1",
-      "template": "templates-v1/wow-default-keys.yaml",
-      "timeline": [
-        {
-          "emit": [
-            [
-              49,
-              "down"
-            ],
-            [
-              49,
-              "up"
-            ]
-          ]
-        }
-      ]
-    },
-    {
-      "component": "bar_page_2",
-      "page": "root/#2",
-      "template": "templates-v1/wow-default-keys.yaml",
-      "timeline": [
-        {
-          "emit": [
-            [
-              42,
-              "down"
-            ],
-            [
-              3,
-              "down"
-            ],
-            [
-              3,
-              "up"
-            ],
-            [
-              42,
-              "up"
-            ]
-          ]
-        }
-      ]
-    },
-    {
-      "component": "bar_page_1",
-      "page": "root/#2",
-      "template": "templates-v1/wow-default-keys.yaml",
-      "timeline": [
-        {
-          "emit": [
-            [
-              42,
-              "down"
-            ],
-            [
-              2,
-              "down"
-            ],
-            [
-              2,
-              "up"
-            ],
-            [
-              42,
-              "up"
-            ]
-          ]
-        }
-      ]
-    },
-    {
-      "component": "char_and_bags",
-      "page": "root/#2",
-      "template": "templates-v1/wow-default-keys.yaml",
-      "timeline": [
-        {
-          "emit": [
-            [
-              46,
-              "down"
-            ],
-            [
-              46,
-              "up"
-            ]
-          ]
-        },
-        {
-          "sleep_ms": 30
-        },
-        {
-          "emit": [
-            [
-              48,
-              "down"
-            ],
-            [
-              48,
-              "up"
-            ]
-          ]
-        }
-      ]
-    },
-    {
-      "component": "lock",
-      "page": "sidebar",
-      "template": "templates-v1/wow-default-keys.yaml",
-      "timeline": []
-    },
-    {
-      "component": "switch_side",
-      "page": "sidebar",
-      "template": "templates-v1/wow-default-keys.yaml",
-      "timeline": []
-    },
-    {
-      "component": "quit",
-      "page": "sidebar",
-      "template": "templates-v1/wow-default-keys.yaml",
-      "timeline": []
-    },
-    {
-      "component": "world_map",
-      "page": "root/#0",
-      "template": "templates-v1/wow-demo.yaml",
-      "timeline": [
-        {
-          "emit": [
-            [
-              50,
-              "down"
-            ],
-            [
-              50,
-              "up"
-            ]
-          ]
-        }
-      ]
-    },
-    {
-      "component": "character",
-      "page": "root/#0",
-      "template": "templates-v1/wow-demo.yaml",
-      "timeline": [
-        {
-          "emit": [
-            [
-              46,
-              "down"
-            ],
-            [
-              46,
-              "up"
-            ]
-          ]
-        }
-      ]
-    },
-    {
-      "component": "bags",
-      "page": "root/#1",
-      "template": "templates-v1/wow-demo.yaml",
-      "timeline": [
-        {
-          "emit": [
-            [
-              48,
-              "down"
-            ],
-            [
-              48,
-              "up"
-            ]
-          ]
-        }
-      ]
-    },
-    {
-      "component": "spellbook",
-      "page": "root/#1",
-      "template": "templates-v1/wow-demo.yaml",
-      "timeline": [
-        {
-          "emit": [
-            [
-              25,
-              "down"
-            ],
-            [
-              25,
-              "up"
-            ]
-          ]
-        }
-      ]
-    },
-    {
-      "component": "quest_log",
-      "page": "root/#2",
-      "template": "templates-v1/wow-demo.yaml",
-      "timeline": [
-        {
-          "emit": [
-            [
-              38,
-              "down"
-            ],
-            [
-              38,
-              "up"
-            ]
-          ]
-        }
-      ]
-    },
-    {
-      "component": "talents",
-      "page": "root/#2",
-      "template": "templates-v1/wow-demo.yaml",
-      "timeline": [
-        {
-          "emit": [
-            [
-              49,
-              "down"
-            ],
-            [
-              49,
-              "up"
-            ]
-          ]
-        }
-      ]
-    },
-    {
-      "component": "lock",
-      "page": "sidebar",
-      "template": "templates-v1/wow-demo.yaml",
-      "timeline": []
-    },
-    {
-      "component": "switch_side",
-      "page": "sidebar",
-      "template": "templates-v1/wow-demo.yaml",
-      "timeline": []
-    },
-    {
-      "component": "quit",
-      "page": "sidebar",
-      "template": "templates-v1/wow-demo.yaml",
-      "timeline": []
     }
   ]
 }

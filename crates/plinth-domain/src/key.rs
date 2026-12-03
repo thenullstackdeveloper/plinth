@@ -206,57 +206,21 @@ impl SidebarSide {
     }
 }
 
-/// The highest minor of template format 1 this Plinth reads. Every minor
-/// only adds optional fields, so a template of an older minor still loads.
-pub const SUPPORTED_MINOR: u16 = 0;
-
-/// The template format a template was written for: format 1 and its
-/// minor. `"1"` and `"1.0"` parse to the same version, and a version is
-/// never later than `SUPPORTED_MINOR`.
+/// The template format a template was written for. While the format is in
+/// development there is only one: format 1, written `"1"` or `"1.0"`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct SchemaVersion {
-    minor: u16,
-}
+pub struct SchemaVersion;
 
 impl SchemaVersion {
-    /// Format 1.0, the first frozen minor.
-    pub const V1_0: SchemaVersion = SchemaVersion { minor: 0 };
+    /// Format 1.0, the only version while the format is in development.
+    pub const V1_0: SchemaVersion = SchemaVersion;
 
-    /// `1` or `1.<minor>`, with the minor written without leading zeros and
-    /// in at most 4 digits, and no later than `SUPPORTED_MINOR`.
+    /// `1` or `1.0`; anything else is an unsupported format.
     pub fn parse(raw: &str) -> Result<Self, TemplateInvalid> {
-        let unsupported = || TemplateInvalid::from(InvalidCode::UnsupportedFormat(raw.to_string()));
-        let minor = match raw.strip_prefix('1') {
-            Some("") => 0,
-            Some(rest) => {
-                let digits = rest.strip_prefix('.').ok_or_else(unsupported)?;
-                let plain = digits == "0"
-                    || (matches!(digits.len(), 1..=4)
-                        && !digits.starts_with('0')
-                        && digits.bytes().all(|b| b.is_ascii_digit()));
-                if !plain {
-                    return Err(unsupported());
-                }
-                digits.parse::<u16>().map_err(|_| unsupported())?
-            }
-            None => return Err(unsupported()),
-        };
-        if minor > SUPPORTED_MINOR {
-            return Err(InvalidCode::NeedsNewerPlinth { minor }.into());
+        match raw {
+            "1" | "1.0" => Ok(Self::V1_0),
+            _ => Err(InvalidCode::UnsupportedFormat(raw.to_string()).into()),
         }
-        Ok(Self { minor })
-    }
-
-    /// The minor of format 1 this version names.
-    pub fn minor(self) -> u16 {
-        self.minor
-    }
-}
-
-/// Writes `1.<minor>`: `1.0` for `"1"` and for `"1.0"`.
-impl std::fmt::Display for SchemaVersion {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "1.{}", self.minor)
     }
 }
 
@@ -296,26 +260,18 @@ mod tests {
     }
 
     #[test]
-    fn the_version_keeps_its_minor_as_a_number() {
-        assert_eq!(SchemaVersion::parse("1").map(SchemaVersion::minor), Ok(0));
-        assert_eq!(SchemaVersion::parse("1.0").map(SchemaVersion::minor), Ok(0));
-        assert_eq!(SchemaVersion::V1_0.minor(), 0);
-    }
-
-    #[test]
-    fn the_version_is_written_as_1_dot_minor() {
-        assert_eq!(SchemaVersion::V1_0.to_string(), "1.0");
-        assert_eq!(SchemaVersion::parse("1").unwrap().to_string(), "1.0");
-    }
-
-    #[test]
-    fn leading_zeros_and_long_minors_are_rejected() {
-        for raw in ["1.01", "1.00", "1.12345", "1.", "1.0.0", "01", "1.a"] {
+    fn only_1_and_1_0_are_accepted() {
+        for raw in [
+            "1.1", "1.9999", "1.01", "1.00", "1.12345", "1.", "1.0.0", "01", "1.a",
+        ] {
             assert_eq!(
                 SchemaVersion::parse(raw),
                 Err(InvalidCode::UnsupportedFormat(raw.to_string()).into()),
                 "{raw}"
             );
+        }
+        for raw in ["1", "1.0"] {
+            assert_eq!(SchemaVersion::parse(raw), Ok(SchemaVersion::V1_0), "{raw}");
         }
     }
 }

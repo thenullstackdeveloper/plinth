@@ -208,15 +208,15 @@ describe("docs", () => {
     expect(architecture).not.toContain("an app button never injects keys");
   });
 
-  it("the template guide refuses app.quit while locked and states how a minor freezes", () => {
+  it("the template guide refuses app.quit while locked and states that the format is in development", () => {
     const guide = read("docs/templates.md");
     expect(plain(guide)).toContain("`app.quit` (closes Plinth; refused while the panel is locked)");
     expect(plain(guide)).not.toContain("even while the panel is locked");
-    const compatibility = section(guide, "Compatibility");
-    expect(compatibility).toBeDefined();
-    expect(plain(compatibility)).toContain(
-      "A minor gathers every addition released together and freezes with that release; a template declaring 1.N that uses a later feature is told which format it needs.",
+    const status = section(guide, "Format status");
+    expect(status).toBeDefined();
+    expect(plain(status)).toContain("The template format is in development.");
+    expect(plain(status)).toContain(
+      "It freezes with the release that announces a stable format, before community templates open.",
     );
-    expect(plain(compatibility)).not.toContain("each addition raises the minor");
   });
 });

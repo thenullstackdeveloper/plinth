@@ -1,4 +1,4 @@
-//! What every button of the bundled templates and of the 1.0 reference templates sends, recorded:
+//! What every button of the bundled templates and of the reference templates sends, recorded:
 //! its keys, its batches and its waits, in the order they happen. Each press is made on a panel of
 //! its own, with the WoW default keybinds, and compared with `tests/key-timeline.json`.
 //!
@@ -31,18 +31,12 @@ const FALLBACK_KEY_SIZE: KeySize = KeySize::Small;
 
 /// Every template recorded, in order: its prefix in the file, its folder in this crate and its
 /// name in that folder.
-const TEMPLATES: [(&str, &str, &str); 7] = [
+const TEMPLATES: [(&str, &str, &str); 5] = [
     ("bundled", "bundled-templates", "desktop/"),
     ("bundled", "bundled-templates", "wow-demo.yaml"),
     ("bundled", "bundled-templates", "wow-default-keys.yaml"),
-    ("templates-v1", "tests/templates-v1", "full/"),
-    ("templates-v1", "tests/templates-v1", "minimal.yaml"),
-    (
-        "templates-v1",
-        "tests/templates-v1",
-        "wow-default-keys.yaml",
-    ),
-    ("templates-v1", "tests/templates-v1", "wow-demo.yaml"),
+    ("reference", "tests/reference", "full/"),
+    ("reference", "tests/reference", "minimal.yaml"),
 ];
 
 type TestPanel = Panel<Timeline, StaticKeybindProvider, Timeline, InMemoryConfigStore>;

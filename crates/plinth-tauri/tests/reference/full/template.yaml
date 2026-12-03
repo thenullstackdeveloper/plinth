@@ -1,5 +1,3 @@
-# Reference template of format 1.0. It uses every field the format has, so
-# it is never edited: a later minor adds a new reference template instead.
 schema_version: "1.0"
 metadata:
   game: "World of Warcraft"

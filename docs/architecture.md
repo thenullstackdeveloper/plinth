@@ -198,7 +198,7 @@ second game = a new implementation of the port, without touching the core.
   of batches and waits in the order they happen, `InMemoryTemplateSource`) → the whole dispatch
   logic, from the compiled `Plan` to what it sends, is tested **without uinput, without SC,
   without root** (CI-safe). `Timeline` also records what every button of the built-in and the
-  1.0 reference templates sends (`crates/plinth-tauri/tests/key-timeline.json`).
+  reference templates sends (`crates/plinth-tauri/tests/key-timeline.json`).
 - **Infra**: the real uinput adapter is covered by an `#[ignore]` integration test (needs
   `/dev/uinput`), run on the developer's machine, not in CI.
 - **UI** (`ui/`), three layers, none of them using the network:

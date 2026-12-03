@@ -1902,19 +1902,19 @@ sidebar: {{ default_side: right, components: [] }}
     }
 
     #[test]
-    fn a_newer_minor_says_it_needs_a_newer_plinth() {
+    fn a_minor_other_than_0_is_unsupported() {
         let src = FsTemplateSource::new(catalog()).unwrap();
-        // The field 1.1 would add is unknown to 1.0: the version speaks
-        // before the schema does.
-        let newer = with_version("schema_version: \"1.1\"", "glow: true\n");
+        // The field is unknown to the schema: the version speaks before the
+        // schema does.
+        let minor = with_version("schema_version: \"1.1\"", "glow: true\n");
         assert_eq!(
-            src.load_str(&newer).unwrap_err().0,
-            "this template needs a newer Plinth (format 1.1; this one reads up to 1.0)"
+            src.load_str(&minor).unwrap_err().0,
+            "format 1.1 is not supported"
         );
-        let much_newer = with_version("schema_version: \"1.9999\"", "");
+        let long_minor = with_version("schema_version: \"1.9999\"", "");
         assert_eq!(
-            src.load_str(&much_newer).unwrap_err().0,
-            "this template needs a newer Plinth (format 1.9999; this one reads up to 1.0)"
+            src.load_str(&long_minor).unwrap_err().0,
+            "format 1.9999 is not supported"
         );
     }
 
@@ -1952,79 +1952,16 @@ sidebar: {{ default_side: right, components: [] }}
         }
     }
 
-    use crate::schema_walk::{property_pointers, property_sites, since_annotations, SINCE};
+    use crate::schema_walk::{property_pointers, property_sites};
 
     fn real_schema() -> Value {
         serde_json::from_str(SCHEMA_SRC).unwrap()
     }
 
-    #[test]
-    fn the_validator_ignores_since_annotations() {
-        let plain = real_schema();
-        let mut annotated = plain.clone();
-        for property in [
-            "/properties/effects/properties/press",
-            "/$defs/component/properties/label",
-        ] {
-            annotated
-                .pointer_mut(property)
-                .and_then(Value::as_object_mut)
-                .unwrap()
-                .insert(SINCE.into(), Value::from("1.1"));
-        }
-        assert!(
-            jsonschema::validator_for(&plain).is_ok(),
-            "the schema compiles"
-        );
-        assert!(
-            jsonschema::validator_for(&annotated).is_ok(),
-            "the annotated schema compiles"
-        );
-        let plain = jsonschema::validator_for(&plain).unwrap();
-        let annotated = jsonschema::validator_for(&annotated).unwrap();
-
-        let valid = strict_yaml::from_str(VALID).unwrap();
-        assert!(plain.is_valid(&valid));
-        assert!(annotated.is_valid(&valid));
-
-        let invalid =
-            strict_yaml::from_str(&format!("{VALID}effects: {{ press: zoom }}\n")).unwrap();
-        let plain_error = plain.validate(&invalid).unwrap_err();
-        let annotated_error = annotated.validate(&invalid).unwrap_err();
-        assert_eq!(annotated_error.to_string(), plain_error.to_string());
-        assert_eq!(
-            annotated_error.instance_path().to_string(),
-            "/effects/press"
-        );
-        assert_eq!(plain_error.instance_path().to_string(), "/effects/press");
-    }
-
-    #[test]
-    fn since_annotations_are_well_formed_and_on_properties() {
-        let schema = real_schema();
-        let map = since_annotations(&schema).expect("every x-plinth-since is well formed");
-        let properties = property_pointers(&schema);
-        let supported = plinth_domain::key::SUPPORTED_MINOR;
-        let mut problems = Vec::new();
-        for (pointer, minor) in &map {
-            if *minor > supported {
-                problems.push(format!(
-                    "`{pointer}` declares x-plinth-since 1.{minor}, but this Plinth reads up to 1.{supported}"
-                ));
-            }
-            if !properties.contains(pointer) {
-                problems.push(format!(
-                    "`{pointer}` has x-plinth-since but is not a property"
-                ));
-            }
-        }
-        assert!(problems.is_empty(), "{problems:#?}");
-    }
-
     /// The full reference templates, by folder below `plinth-tauri/tests`
-    /// and name. A minor that adds a full reference template (in
-    /// `templates-v1/`) adds its row here.
-    const REFERENCE_FULL_TEMPLATES: &[(&str, &str)] = &[("templates-v1", "full/")];
+    /// and name. A new full reference template (in `reference/`) adds its
+    /// row here.
+    const REFERENCE_FULL_TEMPLATES: &[(&str, &str)] = &[("reference", "full/")];
 
     #[test]
     fn removing_any_schema_property_changes_the_mapping() {

@@ -1,8 +1,7 @@
-//! The reference templates of format 1.0, in `tests/templates-v1/`. Every
-//! one of them has to keep loading and fitting the panel in every later
-//! Plinth: within format 1 a change only adds optional fields. They are
-//! never edited; a new minor of the format adds new ones next to them (see
-//! `docs/templates.md`).
+//! The reference templates, in `tests/reference/`: the living reference of
+//! the template format. Every one of them has to load and fit the panel.
+//! While the format is in development they are rewritten whenever the format
+//! changes on purpose (see `docs/templates.md`).
 
 use std::path::PathBuf;
 
@@ -18,7 +17,7 @@ fn corpus() -> TemplateDir {
     TemplateDir::new(
         PathBuf::from(env!("CARGO_MANIFEST_DIR"))
             .join("tests")
-            .join("templates-v1"),
+            .join("reference"),
     )
 }
 
@@ -27,20 +26,15 @@ fn source() -> FsTemplateSource {
 }
 
 #[test]
-fn every_v1_reference_template_loads_and_fits() {
+fn every_reference_template_loads_and_fits() {
     let dir = corpus();
     let names = dir.list().unwrap();
     assert!(
-        names.len() >= 4,
+        names.len() >= 2,
         "the corpus has {} templates: {names:?}",
         names.len()
     );
-    for expected in [
-        "full/",
-        "minimal.yaml",
-        "wow-default-keys.yaml",
-        "wow-demo.yaml",
-    ] {
+    for expected in ["full/", "minimal.yaml"] {
         assert!(
             names.iter().any(|name| name == expected),
             "{expected} is not in {names:?}"
@@ -61,7 +55,7 @@ fn every_v1_reference_template_loads_and_fits() {
 }
 
 #[test]
-fn the_containers_hold_every_v1_component_in_order() {
+fn the_containers_hold_every_reference_component_in_order() {
     let dir = corpus();
     let source = source();
     for name in &dir.list().unwrap() {
@@ -90,7 +84,7 @@ fn the_containers_hold_every_v1_component_in_order() {
 }
 
 #[test]
-fn the_full_reference_template_uses_every_v1_feature() {
+fn the_full_reference_template_uses_every_feature() {
     let package = corpus().read("full/").unwrap();
     let template = source().load_package(&package).unwrap();
     let components: Vec<&Component> = template

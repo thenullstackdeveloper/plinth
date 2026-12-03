@@ -1,7 +1,7 @@
-//! The messages a template of format 1.0 is refused with, as the error card shows them: word for
-//! word, except that a schema message is frozen only up to its path, not jsonschema's own wording.
-//! Each invalid template in `tests/messages-v1/` breaks one rule and has one row in `GOLDEN`.
-//! The fixtures are never edited or removed.
+//! The exact message of each invalid template, as the error card shows it: word for word, except
+//! that a schema message is compared only up to its path, not jsonschema's own wording. Each
+//! invalid template in `tests/messages/` breaks one rule and has one row in `GOLDEN`. A row
+//! changes only on purpose, saying which premise changed.
 
 use std::path::{Path, PathBuf};
 
@@ -270,7 +270,7 @@ const GOLDEN: &[(&str, &str)] = &[
     ("version-major-2.yaml", r##"format 2 is not supported"##),
     (
         "version-newer-minor.yaml",
-        r##"this template needs a newer Plinth (format 1.1; this one reads up to 1.0)"##,
+        r##"format 1.1 is not supported"##,
     ),
     (
         "version-unquoted.yaml",
@@ -286,7 +286,7 @@ const GOLDEN: &[(&str, &str)] = &[
     ),
 ];
 
-/// Whether the row is a schema message, frozen only up to its path.
+/// Whether the row is a schema message, compared only up to its path.
 fn is_schema_row(name: &str) -> bool {
     name.starts_with("schema-")
 }
@@ -295,7 +295,7 @@ fn corpus() -> TemplateDir {
     TemplateDir::new(
         PathBuf::from(env!("CARGO_MANIFEST_DIR"))
             .join("tests")
-            .join("messages-v1"),
+            .join("messages"),
     )
 }
 
@@ -328,8 +328,7 @@ fn base(page: &str, extra: &str) -> String {
 /// A fresh folder for `test` under the system temp dir, with a template folder `case/` (its
 /// `template.yaml` is `base(page, extra)` and its `images/` is empty) inside.
 fn built_dir(test: &str, page: &str, extra: &str) -> PathBuf {
-    let root =
-        std::env::temp_dir().join(format!("plinth-messages-v1-{}-{test}", std::process::id()));
+    let root = std::env::temp_dir().join(format!("plinth-messages-{}-{test}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
     std::fs::create_dir_all(root.join("case").join("images")).unwrap();
     std::fs::write(root.join("case").join("template.yaml"), base(page, extra)).unwrap();
@@ -359,7 +358,7 @@ fn button(rest: &str) -> String {
 }
 
 #[test]
-fn every_v1_message_fixture_gives_its_exact_message() {
+fn every_message_fixture_gives_its_exact_message() {
     let dir = corpus();
     for (name, expected) in GOLDEN {
         let package = dir
@@ -377,7 +376,7 @@ fn every_v1_message_fixture_gives_its_exact_message() {
 }
 
 #[test]
-fn every_v1_message_fixture_is_in_the_table() {
+fn every_message_fixture_is_in_the_table() {
     let names: Vec<&str> = GOLDEN.iter().map(|(name, _)| *name).collect();
     for pair in names.windows(2) {
         assert!(pair[0] < pair[1], "{} is not before {}", pair[0], pair[1]);

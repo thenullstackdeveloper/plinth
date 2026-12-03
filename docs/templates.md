@@ -1,12 +1,12 @@
 # The template format
 
-A template describes a panel: its pages of buttons, its sidebar, and how it looks. This is the
-**template format 1.0**, field by field. The [template schema](../schema/plinth.template.schema.json)
-is the source of truth for the shape; this page explains it, gives the rules the schema cannot
-express, and says what will and will not change in later versions.
+A template describes a panel: its pages of buttons, its sidebar, and how it looks. This is
+**template format 1**, field by field. The [template schema](../schema/plinth.template.schema.json)
+is the source of truth for the shape; this page explains it and gives the rules the schema cannot
+express.
 
-Format 1.0 is frozen: a template written for it keeps loading in every later Plinth (see
-[Compatibility](#compatibility)).
+Format 1 is in development: it can still change, and a template may have to be rewritten when it
+does (see [Format status](#format-status)).
 
 ## A template is a file or a folder
 
@@ -61,16 +61,14 @@ Every template starts with `schema_version`, **quoted**:
 schema_version: "1.0"
 ```
 
-- It is `"1.<minor>"`, and `"1"` is the same as `"1.0"`, for good. The minor has no leading
-  zeros and at most four digits: `"1.01"` and `"1.12345"` are refused.
-- This Plinth reads up to **1.0**. A template of a later minor is refused before its fields are
-  looked at, so it asks for a newer Plinth instead of failing on a field this one does not know.
-- It has to be quoted: unquoted, YAML reads `1.0` as a number (and `1.10` as `1.1`).
+- It is `"1"` or `"1.0"`, the same version written two ways, and the only one while format 1 is
+  in development. Any other value is refused before the template's fields are looked at.
+- It has to be quoted: unquoted, YAML reads `1.0` as a number.
 
 | `schema_version` | result |
 |---|---|
-| `"1"`, `"1.0"` | loads, as format 1.0 |
-| `"1.1"` | `this template needs a newer Plinth (format 1.1; this one reads up to 1.0)` |
+| `"1"`, `"1.0"` | loads, as format 1 |
+| `"1.1"` | `format 1.1 is not supported` |
 | `"2"` | `format 2 is not supported` |
 | `"1.01"` | `format 1.01 is not supported` |
 | `1.0` (unquoted) | `` `schema_version` must be quoted, like "1.0" `` |
@@ -352,59 +350,44 @@ The checks run in this order, and the first problem is the one reported:
 5. the actions, the keys, the theme, the images and the rules above;
 6. whether it fits the panel, at the size it has now.
 
-## Compatibility
+## Format status
 
-The rule that keeps a template working:
+The template format is in development. It freezes with the release that announces a stable format,
+before community templates open.
 
-- **Within format 1 only something optional is added**, and the release that adds it raises
-  the minor: 1.1, 1.2, … A template of 1.0 never needs to change, and loads in every Plinth that
-  reads 1.0 or later.
-- A minor gathers every addition released together and freezes with that release; a template
-  declaring 1.N that uses a later feature is told which format it needs.
-- **Anything that would break an existing template is format 2.** Plinth will keep reading
-  format 1 next to it.
-- A template that needs a newer Plinth says so, instead of failing on a field it does not know.
+Until then:
 
-### How a minor is frozen
+- **A change that breaks existing templates is made when there is a design reason for it,** and
+  the templates it affects (the built-in ones, the reference templates and the message fixtures)
+  are rewritten in the same change.
+- The version stays `"1"` (or `"1.0"`): there are no minors.
 
-- The reference templates a minor adds go into `crates/plinth-tauri/tests/templates-v1/`, next
-  to the older ones (see [The reference templates](#the-reference-templates)), and freeze with
-  the release that publishes that minor.
-- An addition made after a release goes into the next minor that has not been released yet.
-- In the schema (`schema/plinth.template.schema.json`), every property added after 1.0 carries
-  `"x-plinth-since": "1.N"`, the minor that brought it. Validation ignores it.
+The day the format freezes:
 
-### A change made before freezing: `icon`
-
-Before format 1.0 was frozen, `icon` was free text that Plinth ignored. In 1.0 it is the path of
-an image, so a template with `icon: "fire"` (no `.png` or `.webp`) no longer loads:
-`` `fire` is not a valid image path: it must end in `.png` or `.webp`, in lower case ``. Remove the
-line, or point it to an image in the template's folder.
+- the reference templates and the messages freeze with it, and from then on a later Plinth keeps
+  loading the first and refusing the second with the same message;
+- minors come back: within format 1 a release only adds optional fields and raises the minor, and
+  anything that would break an existing template is format 2.
 
 ## The reference templates
 
-The reference templates of format 1 are in
-[`crates/plinth-tauri/tests/templates-v1/`](../crates/plinth-tauri/tests/templates-v1/), and a test
-(`crates/plinth-tauri/tests/templates_v1.rs`) loads every one of them and checks that it fits the
-900×300 window, the reference size whatever display the panel is on:
+The reference templates are in
+[`crates/plinth-tauri/tests/reference/`](../crates/plinth-tauri/tests/reference/), and a test
+(`crates/plinth-tauri/tests/reference_templates.rs`) loads every one of them and checks that it
+fits the 900×300 window, the reference size whatever display the panel is on:
 
-- `wow-default-keys.yaml` and `wow-demo.yaml`, the two templates Plinth installed when 1.0 was
-  frozen, as they were then;
 - `minimal.yaml`, the smallest template that loads;
-- `full/`, a folder template that uses every field of 1.0: a button image, a WebP icon,
+- `full/`, a folder template that uses every field of the format: a button image, a WebP icon,
   `hide_label`, a default and a page background, a `style`, spans and non-default `effects`.
   It is also the most complete example of the format.
 
-**They are never edited and never removed**; that is what makes them a promise. To add one, put
-a new `.yaml` file or a new folder with a `template.yaml` in `templates-v1/`: the test picks it
-up by itself. When a minor adds a field, a new reference template that uses it goes next to the
-old ones, and the old ones have to keep loading as they are.
+They are a regression net that can be edited: when the format changes on purpose they are
+rewritten with it, and the change says which premise changed. To add one, put a new `.yaml` file
+or a new folder with a `template.yaml` in `reference/`: the test picks it up by itself.
 
-The messages a template of format 1.0 is refused with are kept the same way: each one has an
-invalid template in
-[`crates/plinth-tauri/tests/messages-v1/`](../crates/plinth-tauri/tests/messages-v1/), and a test
-(`crates/plinth-tauri/tests/messages_v1.rs`) checks that it is refused with exactly that message;
+The messages a template is refused with are kept the same way: each one has an invalid template
+in [`crates/plinth-tauri/tests/messages/`](../crates/plinth-tauri/tests/messages/), and a test
+(`crates/plinth-tauri/tests/messages.rs`) checks that it is refused with exactly that message;
 for a message of the schema, with the same beginning and path
 (`the template does not satisfy the schema at` and the path), while the validator's own wording
-after it may change. Those templates are never edited or removed, and a later Plinth refuses each
-one with the same message.
+after it may change. A row of that table changes only on purpose, saying which premise changed.

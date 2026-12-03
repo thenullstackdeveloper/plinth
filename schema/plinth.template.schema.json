@@ -2,15 +2,15 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://plinth.dev/schema/plinth.template.schema.json",
   "title": "Plinth template",
-  "description": "Declarative contract for a panel template. Source of truth for the shape; actions are validated against the domain's closed catalog. A property added after format 1.0 carries x-plinth-since, the minor that brought it, as \"1.<minor>\"; validation ignores it.",
+  "description": "Declarative contract for a panel template. Source of truth for the shape; actions are validated against the domain's closed catalog.",
   "type": "object",
   "required": ["schema_version", "metadata", "pages", "sidebar"],
   "additionalProperties": false,
   "properties": {
     "schema_version": {
       "type": "string",
-      "pattern": "^1(\\.(0|[1-9][0-9]{0,3}))?$",
-      "description": "The template format the template is written for, quoted: \"1.<minor>\", where \"1\" is the same as \"1.0\". Within format 1 a minor only adds optional fields, so a template of any earlier minor keeps loading. This Plinth reads up to 1.0; a later minor is refused with a request for a newer Plinth, and another major version is not supported."
+      "pattern": "^1(\\.0)?$",
+      "description": "The template format the template is written for, quoted: \"1\" or \"1.0\", the only version while the format is in development."
     },
     "metadata": {
       "type": "object",
