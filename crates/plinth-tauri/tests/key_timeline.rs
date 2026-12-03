@@ -270,7 +270,7 @@ fn the_timeline_fixture_is_written_only_when_asked() {
     assert!(path.exists());
 
     let before = std::fs::read(&path).unwrap();
-    let other = json!({ "templates": [{ "template": "bundled/x.yaml", "page": "root/#0",
+    let other = json!({ "templates": [{ "template": "bundled/x.yaml", "page": "root/p0",
         "component": "a", "timeline": [] }] });
     let differs = check_or_update(&path, &other, false);
     assert!(differs.is_err(), "{differs:?}");

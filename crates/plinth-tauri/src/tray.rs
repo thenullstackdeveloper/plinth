@@ -500,7 +500,7 @@ mod tests {
     }
 
     /// Two buttons `a` and `b` in the same cell of the only page.
-    const SHARED_CELL: &str = "schema_version: \"1\"\nmetadata: { game: WoW, version: \"1\", author: dev }\npages:\n  - components:\n      - { id: a, position: { row: 0, col: 0 }, keys: \"m\", label: \"A\" }\n      - { id: b, position: { row: 0, col: 0 }, keys: \"m\", label: \"B\" }\nsidebar: { default_side: right, components: [] }\n";
+    const SHARED_CELL: &str = "schema_version: \"1\"\nmetadata: { game: WoW, version: \"1\", author: dev }\npages:\n  - id: main\n    components:\n      - { id: a, position: { row: 0, col: 0 }, keys: \"m\", label: \"A\" }\n      - { id: b, position: { row: 0, col: 0 }, keys: \"m\", label: \"B\" }\nsidebar: { default_side: right, components: [] }\n";
 
     #[test]
     fn choosing_a_template_that_does_not_load_explains_why_and_keeps_the_active_one() {
@@ -510,7 +510,7 @@ mod tests {
             switch_or_explain(&folders, &mut panel, "broken.yaml"),
             Err(TemplateErrorPayload {
                 name: "broken".into(),
-                message: "components `a` and `b` share a cell on page 0".into(),
+                message: "components `a` and `b` share a cell on page main".into(),
             })
         );
         assert_eq!(panel.template_name(), Some("wow-demo.yaml"));

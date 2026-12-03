@@ -51,6 +51,14 @@ pub enum InvalidCode {
     #[error("duplicate component identifier: `{0}`")]
     DuplicateComponentId(String),
 
+    /// A page id a template may not use: see `PageId::declared`.
+    #[error("`{id}` is not a valid page id: {reason}")]
+    InvalidPageId { id: String, reason: &'static str },
+
+    /// Two pages of one deck share an identifier.
+    #[error("duplicate page identifier: `{0}`")]
+    DuplicatePageId(PageId),
+
     /// An empty key sequence makes no sense.
     #[error("empty key sequence")]
     EmptyKeySequence,
@@ -251,7 +259,7 @@ mod tests {
     #[test]
     fn a_page_completes_an_overlap() {
         let err = TemplateInvalid {
-            at: Location::View(ViewKey::root(PageId::implicit(1))),
+            at: Location::View(ViewKey::root(PageId::declared("p1").unwrap())),
             code: InvalidCode::CellsOverlap {
                 a: "c".into(),
                 b: "d".into(),
@@ -259,7 +267,7 @@ mod tests {
         };
         assert_eq!(
             err.to_string(),
-            "components `c` and `d` share a cell on page 1"
+            "components `c` and `d` share a cell on page p1"
         );
     }
 
@@ -294,8 +302,8 @@ mod tests {
     fn a_reference_is_written_as_the_template_writes_it() {
         for (code, text) in [
             (
-                InvalidCode::InvalidPageReference(PageId::implicit(5)),
-                "invalid page reference: 5",
+                InvalidCode::InvalidPageReference(PageId::declared("p5").unwrap()),
+                "invalid page reference: p5",
             ),
             (
                 InvalidCode::InvalidPageReference(PageId::declared("boss").unwrap()),

@@ -67,7 +67,7 @@ test("a press sends the key of the view it was seen on", async ({ page }) => {
 
   await expect
     .poll(async () => (await calls(page)).filter((c) => c.cmd === "press"))
-    .toEqual([{ cmd: "press", args: { componentId: "bags", viewKey: "root/#1" } }]);
+    .toEqual([{ cmd: "press", args: { componentId: "bags", viewKey: "root/gear" } }]);
 });
 
 test("the leaving page cannot be pressed during a change", async ({ page }) => {

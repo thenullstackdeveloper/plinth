@@ -215,7 +215,9 @@ mod tests {
         let mut state = RuntimeState::new(SidebarSide::Right, template.home().clone());
         state
             .apply(
-                &AppAction::Navigate(NavIntent::GoToPage(PageId::implicit(n))),
+                &AppAction::Navigate(NavIntent::GoToPage(
+                    PageId::declared(&format!("p{n}")).unwrap(),
+                )),
                 &template,
             )
             .unwrap();

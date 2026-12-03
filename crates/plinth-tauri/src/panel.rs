@@ -143,7 +143,7 @@ pub struct LocationDto {
     pub page_count: usize,
 }
 
-/// The view on screen: its key in transport form (`root/#1`), where it sits
+/// The view on screen: its key in transport form (`root/main`), where it sits
 /// and its page. The UI only sends the key back.
 #[derive(Debug, Serialize)]
 pub struct ViewDto {
@@ -975,7 +975,7 @@ mod tests {
         for (raw, name) in [
             ("app.next_page", "next_page"),
             ("app.prev_page", "prev_page"),
-            ("app.go_to_page:0", "go_to_page"),
+            ("app.go_to_page:world", "go_to_page"),
             ("app.toggle_lock", "toggle_lock"),
             ("app.switch_sidebar", "switch_sidebar"),
             ("app.quit", "quit"),
@@ -1066,7 +1066,7 @@ mod tests {
     fn the_view_names_its_key_place_and_page() {
         let json = json(panel_with(WOW_DEMO_TEMPLATE).render());
         assert_eq!(json["generation"], 1);
-        assert_eq!(json["view"]["key"], "root/#0");
+        assert_eq!(json["view"]["key"], "root/world");
         assert_eq!(
             json["view"]["location"],
             serde_json::json!({ "deck": "root", "pageIndex": 0, "pageCount": 3 })
@@ -1085,15 +1085,15 @@ mod tests {
     fn a_navigation_answers_with_its_transition() {
         let mut panel = panel_with(WOW_DEMO_TEMPLATE);
         let mut go = |intent: NavIntentDto| moved(panel.answer_navigate(&intent).unwrap());
-        assert_eq!(go(NavIntentDto::NextPage), wire("next", "root/#1"));
-        assert_eq!(go(NavIntentDto::PrevPage), wire("prev", "root/#0"));
+        assert_eq!(go(NavIntentDto::NextPage), wire("next", "root/gear"));
+        assert_eq!(go(NavIntentDto::PrevPage), wire("prev", "root/world"));
         // At the edge nothing moves.
-        assert_eq!(go(NavIntentDto::PrevPage), wire("none", "root/#0"));
+        assert_eq!(go(NavIntentDto::PrevPage), wire("none", "root/world"));
 
         // Nor with the lock on.
         press_here(&mut panel, "lock").unwrap();
         let view = panel.answer_navigate(&NavIntentDto::NextPage).unwrap();
-        assert_eq!(moved(view), wire("none", "root/#0"));
+        assert_eq!(moved(view), wire("none", "root/world"));
     }
 
     /// The demo's last sidebar button; the page buttons go before it.
@@ -1118,10 +1118,10 @@ mod tests {
     #[test]
     fn a_page_button_answers_with_its_transition() {
         let mut panel = panel_with(&page_buttons_template());
-        let answer = panel.answer_press("next_page", "root/#0").unwrap();
-        assert_eq!(moved(answer.view), wire("next", "root/#1"));
-        let answer = panel.answer_press("prev_page", "root/#1").unwrap();
-        assert_eq!(moved(answer.view), wire("prev", "root/#0"));
+        let answer = panel.answer_press("next_page", "root/world").unwrap();
+        assert_eq!(moved(answer.view), wire("next", "root/gear"));
+        let answer = panel.answer_press("prev_page", "root/gear").unwrap();
+        assert_eq!(moved(answer.view), wire("prev", "root/world"));
     }
 
     /// Whether the key `id` of the view on screen or of the sidebar is
@@ -1154,12 +1154,12 @@ mod tests {
         }
 
         let mut panel = panel_with(&page_buttons_template());
-        assert_eq!(panel.render().view.key, "root/#0");
+        assert_eq!(panel.render().view.key, "root/world");
         assert!(!enabled(&panel, "prev_page"), "prev_page on the first page");
         assert!(enabled(&panel, "next_page"), "next_page on the first page");
         panel.navigate(&NavIntentDto::NextPage).unwrap();
         panel.navigate(&NavIntentDto::NextPage).unwrap();
-        assert_eq!(panel.render().view.key, "root/#2");
+        assert_eq!(panel.render().view.key, "root/progress");
         assert!(!enabled(&panel, "next_page"), "next_page on the last page");
     }
 
@@ -1169,7 +1169,7 @@ mod tests {
         panel.navigate(&NavIntentDto::NextPage).unwrap();
 
         // `world_map` was on the view the press was seen on, not on this one.
-        let result = panel.press("world_map", "root/#0");
+        let result = panel.press("world_map", "root/world");
         assert!(
             matches!(result, Err(PanelError::Blocked(Refusal::StaleView))),
             "{result:?}"
@@ -1177,7 +1177,7 @@ mod tests {
         assert!(panel.input().recorded().is_empty());
 
         // Seen on the view on screen, which does not have it.
-        let result = panel.press("world_map", "root/#1");
+        let result = panel.press("world_map", "root/gear");
         assert!(
             matches!(result, Err(PanelError::Blocked(Refusal::NotVisible))),
             "{result:?}"
@@ -1185,14 +1185,14 @@ mod tests {
         assert!(panel.input().recorded().is_empty());
 
         // The sidebar goes stale too.
-        let result = panel.press("lock", "root/#0");
+        let result = panel.press("lock", "root/world");
         assert!(
             matches!(result, Err(PanelError::Blocked(Refusal::StaleView))),
             "{result:?}"
         );
         assert_eq!(json(panel.render())["locked"], false);
 
-        panel.press("bags", "root/#1").unwrap();
+        panel.press("bags", "root/gear").unwrap();
         assert!(!panel.input().recorded().is_empty());
 
         let result = panel.press("bags", "nonsense");
@@ -1204,7 +1204,7 @@ mod tests {
         let intents = [
             NavIntent::NextPage,
             NavIntent::PrevPage,
-            NavIntent::GoToPage(PageId::implicit(2)),
+            NavIntent::GoToPage(PageId::declared("p2").unwrap()),
             NavIntent::OpenFolder(FolderId::new("raid").unwrap()),
             NavIntent::Back,
             NavIntent::Home,
@@ -1214,7 +1214,7 @@ mod tests {
             let form = match &intent {
                 NavIntent::NextPage => serde_json::json!({ "kind": "nextPage" }),
                 NavIntent::PrevPage => serde_json::json!({ "kind": "prevPage" }),
-                NavIntent::GoToPage(_) => serde_json::json!({ "kind": "goToPage", "page": "#2" }),
+                NavIntent::GoToPage(_) => serde_json::json!({ "kind": "goToPage", "page": "p2" }),
                 NavIntent::OpenFolder(_) => {
                     serde_json::json!({ "kind": "openFolder", "folder": "raid" })
                 }
@@ -1279,7 +1279,7 @@ mod tests {
             .unwrap();
         let switched = json(panel.render());
         assert_eq!(switched["generation"], 2);
-        assert_eq!(switched["view"]["key"], "root/#0");
+        assert_eq!(switched["view"]["key"], "root/world");
         assert_eq!(switched["transition"], "none");
 
         // The same template for a display is not a new one.
@@ -1416,7 +1416,7 @@ mod tests {
     #[test]
     fn render_carries_spans() {
         // A 2×1 button over rows 0–1 of column 0, and two of one cell.
-        let yaml = "schema_version: \"1\"\nmetadata: { game: WoW, version: \"1\", author: dev }\npages:\n  - components:\n      - { id: tall, position: { row: 0, col: 0, row_span: 2 }, keys: \"m\" }\n      - { id: wide, position: { row: 0, col: 1, col_span: 3 }, keys: \"m\" }\n      - { id: one, position: { row: 1, col: 1 }, keys: \"m\" }\nsidebar:\n  default_side: right\n  components:\n    - { id: lock, position: { row: 0, col: 0 }, action: \"app.toggle_lock\" }\n";
+        let yaml = "schema_version: \"1\"\nmetadata: { game: WoW, version: \"1\", author: dev }\npages:\n  - id: main\n    components:\n      - { id: tall, position: { row: 0, col: 0, row_span: 2 }, keys: \"m\" }\n      - { id: wide, position: { row: 0, col: 1, col_span: 3 }, keys: \"m\" }\n      - { id: one, position: { row: 1, col: 1 }, keys: \"m\" }\nsidebar:\n  default_side: right\n  components:\n    - { id: lock, position: { row: 0, col: 0 }, action: \"app.toggle_lock\" }\n";
         let view = panel_with(yaml).render();
         let page = &view.view.page;
         assert_eq!((page.rows, page.cols), (2, 4));
@@ -1928,7 +1928,7 @@ mod tests {
             })
             .collect();
         format!(
-            "schema_version: \"1\"\nmetadata: {{ game: WoW, version: \"1\", author: dev }}\npages:\n  - components:\n{buttons}sidebar: {{ default_side: right, components: [] }}\n"
+            "schema_version: \"1\"\nmetadata: {{ game: WoW, version: \"1\", author: dev }}\npages:\n  - id: main\n    components:\n{buttons}sidebar: {{ default_side: right, components: [] }}\n"
         )
     }
 
@@ -2046,7 +2046,7 @@ mod tests {
             })
             .collect();
         format!(
-            "schema_version: \"1\"\nmetadata: {{ game: WoW, version: \"1\", author: dev }}\npages:\n  - components:\n{components}      - {{ id: plain, position: {{ row: 1, col: 0 }}, keys: \"m\" }}\nsidebar: {{ default_side: right, components: [] }}\n"
+            "schema_version: \"1\"\nmetadata: {{ game: WoW, version: \"1\", author: dev }}\npages:\n  - id: main\n    components:\n{components}      - {{ id: plain, position: {{ row: 1, col: 0 }}, keys: \"m\" }}\nsidebar: {{ default_side: right, components: [] }}\n"
         )
     }
 
@@ -2143,7 +2143,7 @@ mod tests {
                 ("face.png", png_header(3, 1, 2)),
             ],
         );
-        let yaml = "schema_version: \"1\"\nmetadata: { game: WoW, version: \"1\", author: dev }\npages:\n  - components:\n      - { id: fire, position: { row: 0, col: 0 }, keys: \"m\", label: \"Fire\", icon: \"icon.png\", hide_label: true }\n      - { id: face, position: { row: 0, col: 1 }, keys: \"m\", image: \"face.png\" }\nsidebar:\n  default_side: right\n  components:\n    - { id: lock, position: { row: 0, col: 0 }, action: \"app.toggle_lock\", icon: \"icon.png\" }\n";
+        let yaml = "schema_version: \"1\"\nmetadata: { game: WoW, version: \"1\", author: dev }\npages:\n  - id: main\n    components:\n      - { id: fire, position: { row: 0, col: 0 }, keys: \"m\", label: \"Fire\", icon: \"icon.png\", hide_label: true }\n      - { id: face, position: { row: 0, col: 1 }, keys: \"m\", image: \"face.png\" }\nsidebar:\n  default_side: right\n  components:\n    - { id: lock, position: { row: 0, col: 0 }, action: \"app.toggle_lock\", icon: \"icon.png\" }\n";
         let panel = panel_of(&folder_package(&folder, yaml.to_string()), small_keys());
 
         let json = serde_json::to_value(panel.render()).unwrap();
@@ -2177,7 +2177,7 @@ mod tests {
                 ("own.png", png_header(5, 5, 2)),
             ],
         );
-        let yaml = "schema_version: \"1\"\nmetadata: { game: WoW, version: \"1\", author: dev }\nbackground: { image: \"root.png\" }\npages:\n  - components:\n      - { id: a, position: { row: 0, col: 0 }, keys: \"m\", image: \"own.png\" }\n  - background: { image: \"own.png\" }\n    components:\n      - { id: b, position: { row: 0, col: 0 }, keys: \"m\" }\nsidebar: { default_side: right, components: [] }\n";
+        let yaml = "schema_version: \"1\"\nmetadata: { game: WoW, version: \"1\", author: dev }\nbackground: { image: \"root.png\" }\npages:\n  - id: main\n    components:\n      - { id: a, position: { row: 0, col: 0 }, keys: \"m\", image: \"own.png\" }\n  - id: page_2\n    background: { image: \"own.png\" }\n    components:\n      - { id: b, position: { row: 0, col: 0 }, keys: \"m\" }\nsidebar: { default_side: right, components: [] }\n";
         let mut panel = panel_of(&folder_package(&folder, yaml.to_string()), small_keys());
 
         let first = serde_json::to_value(panel.render()).unwrap();
@@ -2203,7 +2203,7 @@ mod tests {
 
     #[test]
     fn the_view_carries_a_button_style() {
-        let yaml = "schema_version: \"1\"\nmetadata: { game: WoW, version: \"1\", author: dev }\npages:\n  - components:\n      - { id: styled, position: { row: 0, col: 0 }, keys: \"m\", style: { color.button.background: \"#7A1F2B\", color.button.text: \"#ffffff\" } }\n      - { id: plain, position: { row: 0, col: 1 }, keys: \"m\" }\nsidebar: { default_side: right, components: [] }\ntheme:\n  color.button.background: \"#1e1e2e\"\n";
+        let yaml = "schema_version: \"1\"\nmetadata: { game: WoW, version: \"1\", author: dev }\npages:\n  - id: main\n    components:\n      - { id: styled, position: { row: 0, col: 0 }, keys: \"m\", style: { color.button.background: \"#7A1F2B\", color.button.text: \"#ffffff\" } }\n      - { id: plain, position: { row: 0, col: 1 }, keys: \"m\" }\nsidebar: { default_side: right, components: [] }\ntheme:\n  color.button.background: \"#1e1e2e\"\n";
         let json = serde_json::to_value(panel_with(yaml).render()).unwrap();
 
         // Only the tokens the style gives, written as CSS like the theme.

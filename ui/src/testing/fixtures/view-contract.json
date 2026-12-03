@@ -78,7 +78,7 @@
             },
             "transition": "none",
             "view": {
-              "key": "root/#0",
+              "key": "root/world",
               "location": {
                 "deck": "root",
                 "pageCount": 3,
@@ -187,7 +187,7 @@
             },
             "transition": "next",
             "view": {
-              "key": "root/#1",
+              "key": "root/gear",
               "location": {
                 "deck": "root",
                 "pageCount": 3,
@@ -300,7 +300,7 @@
             },
             "transition": "next",
             "view": {
-              "key": "root/#2",
+              "key": "root/progress",
               "location": {
                 "deck": "root",
                 "pageCount": 3,
@@ -413,7 +413,7 @@
             },
             "transition": "none",
             "view": {
-              "key": "root/#2",
+              "key": "root/progress",
               "location": {
                 "deck": "root",
                 "pageCount": 3,
@@ -526,7 +526,7 @@
             },
             "transition": "prev",
             "view": {
-              "key": "root/#1",
+              "key": "root/gear",
               "location": {
                 "deck": "root",
                 "pageCount": 3,
@@ -639,7 +639,7 @@
             },
             "transition": "prev",
             "view": {
-              "key": "root/#0",
+              "key": "root/world",
               "location": {
                 "deck": "root",
                 "pageCount": 3,
@@ -752,7 +752,7 @@
             },
             "transition": "none",
             "view": {
-              "key": "root/#0",
+              "key": "root/world",
               "location": {
                 "deck": "root",
                 "pageCount": 3,
@@ -871,7 +871,7 @@
             },
             "transition": "none",
             "view": {
-              "key": "root/#0",
+              "key": "root/world",
               "location": {
                 "deck": "root",
                 "pageCount": 3,
@@ -980,7 +980,7 @@
             },
             "transition": "none",
             "view": {
-              "key": "root/#0",
+              "key": "root/world",
               "location": {
                 "deck": "root",
                 "pageCount": 3,
@@ -1014,7 +1014,7 @@
           },
           "args": {
             "componentId": "lock",
-            "viewKey": "root/#0"
+            "viewKey": "root/world"
           },
           "call": "press"
         },
@@ -1092,7 +1092,7 @@
             },
             "transition": "none",
             "view": {
-              "key": "root/#0",
+              "key": "root/world",
               "location": {
                 "deck": "root",
                 "pageCount": 3,
@@ -1205,7 +1205,7 @@
             },
             "transition": "none",
             "view": {
-              "key": "root/#0",
+              "key": "root/world",
               "location": {
                 "deck": "root",
                 "pageCount": 3,
@@ -1239,7 +1239,7 @@
           },
           "args": {
             "componentId": "quit",
-            "viewKey": "root/#0"
+            "viewKey": "root/world"
           },
           "call": "press"
         },
@@ -1317,7 +1317,7 @@
             },
             "transition": "none",
             "view": {
-              "key": "root/#0",
+              "key": "root/world",
               "location": {
                 "deck": "root",
                 "pageCount": 3,
@@ -1351,7 +1351,7 @@
           },
           "args": {
             "componentId": "lock",
-            "viewKey": "root/#0"
+            "viewKey": "root/world"
           },
           "call": "press"
         },
@@ -1429,7 +1429,7 @@
             },
             "transition": "next",
             "view": {
-              "key": "root/#1",
+              "key": "root/gear",
               "location": {
                 "deck": "root",
                 "pageCount": 3,
@@ -1548,7 +1548,7 @@
             },
             "transition": "none",
             "view": {
-              "key": "root/#0",
+              "key": "root/world",
               "location": {
                 "deck": "root",
                 "pageCount": 3,
@@ -1657,7 +1657,7 @@
             },
             "transition": "none",
             "view": {
-              "key": "root/#0",
+              "key": "root/world",
               "location": {
                 "deck": "root",
                 "pageCount": 3,
@@ -1691,7 +1691,7 @@
           },
           "args": {
             "componentId": "switch_side",
-            "viewKey": "root/#0"
+            "viewKey": "root/world"
           },
           "call": "press"
         },
@@ -1769,7 +1769,7 @@
             },
             "transition": "none",
             "view": {
-              "key": "root/#0",
+              "key": "root/world",
               "location": {
                 "deck": "root",
                 "pageCount": 3,
@@ -1803,7 +1803,7 @@
           },
           "args": {
             "componentId": "switch_side",
-            "viewKey": "root/#0"
+            "viewKey": "root/world"
           },
           "call": "press"
         }
@@ -1887,7 +1887,7 @@
             },
             "transition": "none",
             "view": {
-              "key": "root/#0",
+              "key": "root/world",
               "location": {
                 "deck": "root",
                 "pageCount": 3,
@@ -1996,7 +1996,7 @@
             },
             "transition": "none",
             "view": {
-              "key": "root/#0",
+              "key": "root/world",
               "location": {
                 "deck": "root",
                 "pageCount": 3,
@@ -2030,7 +2030,7 @@
           },
           "args": {
             "componentId": "world_map",
-            "viewKey": "root/#0"
+            "viewKey": "root/world"
           },
           "call": "press"
         }
@@ -2114,7 +2114,7 @@
             },
             "transition": "none",
             "view": {
-              "key": "root/#0",
+              "key": "root/world",
               "location": {
                 "deck": "root",
                 "pageCount": 3,
@@ -2223,7 +2223,7 @@
             },
             "transition": "next",
             "view": {
-              "key": "root/#1",
+              "key": "root/gear",
               "location": {
                 "deck": "root",
                 "pageCount": 3,
@@ -2336,7 +2336,7 @@
             },
             "transition": "none",
             "view": {
-              "key": "root/#1",
+              "key": "root/gear",
               "location": {
                 "deck": "root",
                 "pageCount": 3,
@@ -2370,7 +2370,7 @@
           },
           "args": {
             "componentId": "lock",
-            "viewKey": "root/#1"
+            "viewKey": "root/gear"
           },
           "call": "press"
         },
@@ -2451,7 +2451,7 @@
             },
             "transition": "none",
             "view": {
-              "key": "root/#0",
+              "key": "root/world",
               "location": {
                 "deck": "root",
                 "pageCount": 3,
@@ -2584,7 +2584,7 @@
             },
             "transition": "none",
             "view": {
-              "key": "root/#0",
+              "key": "root/world",
               "location": {
                 "deck": "root",
                 "pageCount": 3,
@@ -2711,7 +2711,7 @@
             },
             "transition": "none",
             "view": {
-              "key": "root/#0",
+              "key": "root/world",
               "location": {
                 "deck": "root",
                 "pageCount": 3,
@@ -2745,7 +2745,7 @@
           },
           "args": {
             "componentId": "prev_page",
-            "viewKey": "root/#0"
+            "viewKey": "root/world"
           },
           "call": "press"
         },
@@ -2841,7 +2841,7 @@
             },
             "transition": "next",
             "view": {
-              "key": "root/#1",
+              "key": "root/gear",
               "location": {
                 "deck": "root",
                 "pageCount": 3,
@@ -2875,7 +2875,7 @@
           },
           "args": {
             "componentId": "next_page",
-            "viewKey": "root/#0"
+            "viewKey": "root/world"
           },
           "call": "press"
         },
@@ -2971,7 +2971,7 @@
             },
             "transition": "next",
             "view": {
-              "key": "root/#2",
+              "key": "root/progress",
               "location": {
                 "deck": "root",
                 "pageCount": 3,
@@ -3005,7 +3005,7 @@
           },
           "args": {
             "componentId": "next_page",
-            "viewKey": "root/#1"
+            "viewKey": "root/gear"
           },
           "call": "press"
         },
@@ -3101,7 +3101,7 @@
             },
             "transition": "none",
             "view": {
-              "key": "root/#2",
+              "key": "root/progress",
               "location": {
                 "deck": "root",
                 "pageCount": 3,
@@ -3135,7 +3135,7 @@
           },
           "args": {
             "componentId": "next_page",
-            "viewKey": "root/#2"
+            "viewKey": "root/progress"
           },
           "call": "press"
         },
@@ -3231,7 +3231,7 @@
             },
             "transition": "prev",
             "view": {
-              "key": "root/#1",
+              "key": "root/gear",
               "location": {
                 "deck": "root",
                 "pageCount": 3,
@@ -3265,7 +3265,7 @@
           },
           "args": {
             "componentId": "prev_page",
-            "viewKey": "root/#2"
+            "viewKey": "root/progress"
           },
           "call": "press"
         },
@@ -3361,7 +3361,7 @@
             },
             "transition": "none",
             "view": {
-              "key": "root/#1",
+              "key": "root/gear",
               "location": {
                 "deck": "root",
                 "pageCount": 3,
@@ -3395,7 +3395,7 @@
           },
           "args": {
             "componentId": "lock",
-            "viewKey": "root/#1"
+            "viewKey": "root/gear"
           },
           "call": "press"
         },
@@ -3491,7 +3491,7 @@
             },
             "transition": "none",
             "view": {
-              "key": "root/#1",
+              "key": "root/gear",
               "location": {
                 "deck": "root",
                 "pageCount": 3,
@@ -3525,7 +3525,7 @@
           },
           "args": {
             "componentId": "next_page",
-            "viewKey": "root/#1"
+            "viewKey": "root/gear"
           },
           "call": "press"
         }
@@ -3609,7 +3609,7 @@
             },
             "transition": "none",
             "view": {
-              "key": "root/#0",
+              "key": "root/world",
               "location": {
                 "deck": "root",
                 "pageCount": 3,
@@ -3718,7 +3718,7 @@
             },
             "transition": "none",
             "view": {
-              "key": "root/#0",
+              "key": "root/world",
               "location": {
                 "deck": "root",
                 "pageCount": 3,
@@ -3752,7 +3752,7 @@
           },
           "args": {
             "componentId": "world_map",
-            "viewKey": "root/#0"
+            "viewKey": "root/world"
           },
           "call": "press"
         },
@@ -3830,7 +3830,7 @@
             },
             "transition": "next",
             "view": {
-              "key": "root/#1",
+              "key": "root/gear",
               "location": {
                 "deck": "root",
                 "pageCount": 3,
@@ -3943,7 +3943,7 @@
             },
             "transition": "none",
             "view": {
-              "key": "root/#1",
+              "key": "root/gear",
               "location": {
                 "deck": "root",
                 "pageCount": 3,
@@ -3977,7 +3977,7 @@
           },
           "args": {
             "componentId": "world_map",
-            "viewKey": "root/#0"
+            "viewKey": "root/world"
           },
           "call": "press"
         },
@@ -4055,7 +4055,7 @@
             },
             "transition": "none",
             "view": {
-              "key": "root/#1",
+              "key": "root/gear",
               "location": {
                 "deck": "root",
                 "pageCount": 3,
@@ -4089,7 +4089,7 @@
           },
           "args": {
             "componentId": "lock",
-            "viewKey": "root/#0"
+            "viewKey": "root/world"
           },
           "call": "press"
         },
@@ -4167,7 +4167,7 @@
             },
             "transition": "none",
             "view": {
-              "key": "root/#1",
+              "key": "root/gear",
               "location": {
                 "deck": "root",
                 "pageCount": 3,
@@ -4201,7 +4201,7 @@
           },
           "args": {
             "componentId": "world_map",
-            "viewKey": "root/#1"
+            "viewKey": "root/gear"
           },
           "call": "press"
         },
@@ -4279,7 +4279,7 @@
             },
             "transition": "none",
             "view": {
-              "key": "root/#1",
+              "key": "root/gear",
               "location": {
                 "deck": "root",
                 "pageCount": 3,
@@ -4313,7 +4313,7 @@
           },
           "args": {
             "componentId": "bags",
-            "viewKey": "root/#1"
+            "viewKey": "root/gear"
           },
           "call": "press"
         }

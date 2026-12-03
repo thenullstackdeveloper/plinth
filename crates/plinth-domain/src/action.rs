@@ -128,13 +128,13 @@ mod tests {
     #[test]
     fn references_name_what_each_action_points_to() {
         let raid = FolderId::new("raid").unwrap();
-        let page = PageId::implicit(2);
+        let page = PageId::declared("p2").unwrap();
         let navigate = |intent: NavIntent| Action::App(AppAction::Navigate(intent));
         let rows: Vec<(Action, Vec<Ref<'_>>)> = vec![
             (navigate(NavIntent::NextPage), vec![]),
             (navigate(NavIntent::PrevPage), vec![]),
             (
-                navigate(NavIntent::GoToPage(PageId::implicit(2))),
+                navigate(NavIntent::GoToPage(PageId::declared("p2").unwrap())),
                 vec![Ref::Page(&page)],
             ),
             (

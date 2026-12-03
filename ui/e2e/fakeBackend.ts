@@ -42,6 +42,9 @@ const DEFAULT_PAGES: ComponentDto[][] = [
   [game("quest_log", "Quest log", 0, 0), game("talents", "Talents", 0, 1)],
 ];
 
+/** The ids of `DEFAULT_PAGES`, as `crates/plinth-tauri/tests/fixtures/view-contract.yaml` declares them. */
+const DEFAULT_PAGE_IDS: string[] = ["world", "gear", "progress"];
+
 /** The sidebar of `crates/plinth-tauri/tests/fixtures/view-contract.yaml`, copied by hand. */
 const SIDEBAR: ComponentDto[] = [
   app("lock", "Lock", "toggle_lock", 0),
@@ -67,6 +70,11 @@ export type FakeOptions = {
   sidebarSide?: "left" | "right";
   /** The pages the backend sends, one list of components per page; three pages of two when absent. */
   pages?: ComponentDto[][];
+  /**
+   * The id of each page, by index, which the view key carries (`root/<id>`). When absent, `world`,
+   * `gear` and `progress` for the default pages, and `p0`, `p1`… for the spec's own `pages`.
+   */
+  pageIds?: string[];
   /** The sidebar buttons, in the order the backend sends them; Lock, Switch side and Quit when absent. */
   sidebar?: ComponentDto[];
   /** The resolved theme the backend sends; the default theme when absent. */
@@ -97,6 +105,8 @@ const DEFAULT_DISPLAYS: Display[] = [
 /** What the backend holds of its template, and changes on `emitPanelChanged`. */
 type TemplateData = {
   pages: PageDto[];
+  /** The id of each page, by index. */
+  pageIds: string[];
   sidebar: ComponentDto[];
   theme: ThemeVars;
   images: TemplateImages;
@@ -107,6 +117,7 @@ type TemplateData = {
 function templateData(options: FakeOptions): TemplateData {
   return {
     pages: (options.pages ?? DEFAULT_PAGES).map((components, i) => withGrid(components, options.backgrounds?.[i])),
+    pageIds: options.pageIds ?? options.pages?.map((_, i) => `p${i}`) ?? DEFAULT_PAGE_IDS,
     sidebar: options.sidebar ?? SIDEBAR,
     theme: options.theme ?? defaultTheme,
     images: options.images ?? {},
@@ -179,8 +190,11 @@ export function fakeWindow(
     layout: "fill",
   };
 
-  /** The key of the view on screen: always a page of the root deck. */
-  const key = () => `root/#${state.page}`;
+  /** The key of the view on screen: always a page of the root deck, named by its id. */
+  const key = () => {
+    const ids = data.pageIds;
+    return `root/${ids[state.page]}`;
+  };
 
   /**
    * Whether a press on `c` now would do what it says, as Rust's gate decides:

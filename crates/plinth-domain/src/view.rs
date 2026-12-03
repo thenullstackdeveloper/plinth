@@ -1,12 +1,11 @@
 //! Views: what is on screen, named by a key and never by an index.
 //!
-//! A page is named by a [`PageId`], declared or implicit (`#n`, its position
-//! in its deck), a folder by a [`FolderId`], and what is on screen by a
-//! [`ViewKey`]: a [`DeckId`] and a [`PageId`]. Each has two written forms:
-//! `Display`, for people, which keeps the 1.0 wording (`page 0`), and the
-//! transport form (`as_str`, `to_wire`, `FromStr`: `root/#1`), which only
-//! DTOs and commands use. The transport form is plain text of its own, not
-//! serialization.
+//! A page is named by the [`PageId`] its template declares, a folder by a
+//! [`FolderId`], and what is on screen by a [`ViewKey`]: a [`DeckId`] and a
+//! [`PageId`]. Each has two written forms: `Display`, for people (`page
+//! main`), and the transport form (`as_str`, `to_wire`, `FromStr`:
+//! `root/main`), which only DTOs and commands use. The transport form is
+//! plain text of its own, not serialization.
 
 use std::fmt;
 use std::str::FromStr;
@@ -57,27 +56,20 @@ fn check_name(name: &str) -> Result<(), InvalidViewId> {
     Ok(())
 }
 
-/// The id of a page, unique within its deck. Declared (`[a-z][a-z0-9_]*`,
-/// up to 64 characters, never `root`) or implicit (`#n`, the page's
-/// position in its deck, from 0). Every 1.0 page is implicit.
-/// `Display` is how a template writes it (`5`, `main`); `as_str` is the
-/// transport form (`#5`, `main`).
+/// The id of a page, unique within its deck: the name its template
+/// declares (`[a-z][a-z0-9_]*`, up to 64 characters, never `root`).
+/// `Display` and `as_str` both give it as written: `main`.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct PageId(String);
 
 impl PageId {
-    /// `#position`. Says nothing about whether the deck has that page.
-    pub fn implicit(position: usize) -> Self {
-        Self(format!("#{position}"))
-    }
-
     /// A name a template declares; see the rules above.
     pub fn declared(name: &str) -> Result<Self, InvalidViewId> {
         check_name(name)?;
         Ok(Self(name.to_string()))
     }
 
-    /// The transport form: `#3` or `main`.
+    /// The transport form: the id as declared, `main`.
     pub fn as_str(&self) -> &str {
         &self.0
     }
@@ -86,32 +78,20 @@ impl PageId {
 impl FromStr for PageId {
     type Err = InvalidViewId;
 
-    /// `#` and canonical digits (`#0`, `#17`), or a declared name.
+    /// A declared name, and nothing else.
     fn from_str(s: &str) -> Result<Self, Self::Err> {
-        let Some(digits) = s.strip_prefix('#') else {
-            return Self::declared(s);
-        };
-        let canonical = digits == "0"
-            || (digits.starts_with(|c: char| ('1'..='9').contains(&c))
-                && digits.bytes().all(|b| b.is_ascii_digit()));
-        match digits.parse::<usize>() {
-            Ok(position) if canonical => Ok(Self::implicit(position)),
-            _ => Err(InvalidViewId::new(
-                s,
-                "a page number is `#` and digits, without leading zeros",
-            )),
-        }
+        Self::declared(s)
     }
 }
 
 impl fmt::Display for PageId {
-    /// Implicit: `3`; declared: `main`.
+    /// The id as declared: `main`.
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(self.0.strip_prefix('#').unwrap_or(&self.0))
+        f.write_str(&self.0)
     }
 }
 
-/// The id of a folder: the rules of a declared page id.
+/// The id of a folder: the rules of a page id.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct FolderId(String);
 
@@ -204,7 +184,7 @@ impl ViewKey {
         &self.parts.page
     }
 
-    /// The transport form, `<deck>/<page>`: `root/#1`, `raid/#0`, `root/main`.
+    /// The transport form, `<deck>/<page>`: `root/main`, `raid/boss`.
     /// Only DTOs and commands use it.
     pub fn to_wire(&self) -> String {
         format!("{}/{}", self.deck().as_str(), self.page().as_str())
@@ -223,8 +203,8 @@ impl FromStr for ViewKey {
     }
 }
 
-/// For people, in the 1.0 wording: `page 0`, `page main`, `page 0 of
-/// folder raid`. Never the transport form: that is `to_wire`.
+/// For people: `page main`, `page boss of folder raid`. Never the
+/// transport form: that is `to_wire`.
 impl fmt::Display for ViewKey {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let page = self.page();
@@ -249,18 +229,19 @@ mod tests {
 
     #[test]
     fn a_view_key_goes_through_the_wire_and_back() {
+        let longest = format!("a{}", "b".repeat(63));
         let keys = [
-            ViewKey::new(DeckId::Root, PageId::implicit(0)),
-            ViewKey::new(DeckId::Root, PageId::implicit(17)),
-            ViewKey::new(DeckId::Root, PageId::implicit(usize::MAX)),
+            ViewKey::new(DeckId::Root, declared("p0")),
+            ViewKey::new(DeckId::Root, declared("p17")),
+            ViewKey::new(DeckId::Root, declared(&longest)),
             ViewKey::new(DeckId::Root, declared("main")),
-            ViewKey::new(folder("raid"), PageId::implicit(0)),
+            ViewKey::new(folder("raid"), declared("p0")),
             ViewKey::new(folder("raid"), declared("boss_2")),
         ];
         for key in keys {
             assert_eq!(key.to_wire().parse::<ViewKey>(), Ok(key.clone()), "{key:?}");
         }
-        for wire in ["root/#0", "root/#17", "root/main", "raid/#0", "raid/boss_2"] {
+        for wire in ["root/p0", "root/p17", "root/main", "raid/p0", "raid/boss_2"] {
             let key: ViewKey = wire.parse().unwrap();
             assert_eq!(key.to_wire(), wire);
         }
@@ -274,27 +255,28 @@ mod tests {
             "#0",
             "/#0",
             "root/",
-            "root/#",
-            "root/#01",
-            "root/#+1",
-            "root/# 1",
-            "root/#-1",
-            "root/#18446744073709551616",
-            "root/#0/x",
+            "a/#",
+            "a/#01",
+            "a/#+1",
+            "a/# 1",
+            "a/#-1",
+            "a/#18446744073709551616",
+            "a/#0/x",
             "Root/#0",
             "root/Main",
             "root/root",
             "root/1",
             "raid/_a",
             "ra-id/#0",
+            "a/#0",
         ] {
             assert!(wire.parse::<ViewKey>().is_err(), "`{wire}` must be refused");
         }
         assert_eq!(
-            "root/#01".parse::<ViewKey>(),
+            "a/#01".parse::<ViewKey>(),
             Err(InvalidViewId {
                 raw: "#01".into(),
-                reason: "a page number is `#` and digits, without leading zeros",
+                reason: "it must start with a lower-case letter",
             })
         );
     }
@@ -335,19 +317,19 @@ mod tests {
     }
 
     #[test]
-    fn a_view_key_reads_like_1_0() {
-        assert_eq!(ViewKey::root(PageId::implicit(0)).to_string(), "page 0");
-        assert_eq!(ViewKey::root(PageId::implicit(12)).to_string(), "page 12");
+    fn a_view_key_reads_as_its_page_id() {
+        assert_eq!(ViewKey::root(declared("p0")).to_string(), "page p0");
+        assert_eq!(ViewKey::root(declared("p12")).to_string(), "page p12");
         assert_eq!(ViewKey::root(declared("main")).to_string(), "page main");
         assert_eq!(
-            ViewKey::new(folder("raid"), PageId::implicit(0)).to_string(),
-            "page 0 of folder raid"
+            ViewKey::new(folder("raid"), declared("p0")).to_string(),
+            "page p0 of folder raid"
         );
-        assert_eq!(PageId::implicit(5).to_string(), "5");
-        assert_eq!(PageId::implicit(5).as_str(), "#5");
+        assert_eq!(declared("p5").to_string(), "p5");
+        assert_eq!(declared("p5").as_str(), "p5");
         assert_eq!(
-            "root/#01".parse::<ViewKey>().unwrap_err().to_string(),
-            "`#01` is not a valid view id: a page number is `#` and digits, without leading zeros"
+            "a/#01".parse::<ViewKey>().unwrap_err().to_string(),
+            "`#01` is not a valid view id: it must start with a lower-case letter"
         );
     }
 
@@ -373,7 +355,7 @@ mod tests {
         }
         assert_eq!(seen, 597_871);
         assert!(accepted >= 20_000, "only {accepted} strings were accepted");
-        for wire in ["a/#10", "root/a"] {
+        for wire in ["a/b_1", "root/a"] {
             assert!(wire.parse::<ViewKey>().is_ok(), "`{wire}` must be accepted");
         }
     }

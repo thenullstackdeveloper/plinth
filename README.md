@@ -134,11 +134,13 @@ metadata:
   version: "1"
   author: "you"
 pages:
-  - components:
+  - id: main
+    components:
       - { id: map, position: { row: 0, col: 0 }, keys: "m", label: "Map" }
       - { id: bar_2, position: { row: 0, col: 1 }, keys: "shift+2", label: "Bar 2" }
       - { id: char_bags, position: { row: 1, col: 0 }, keys: ["c", "b"], label: "Char + bags" }
-  - components:
+  - id: more
+    components:
       - { id: talents, position: { row: 0, col: 0 }, action: "wow.talents", label: "Talents" }
 sidebar:
   default_side: right
@@ -148,6 +150,8 @@ sidebar:
     - { id: quit, position: { row: 2, col: 0 }, action: "app.quit", label: "Quit" }
 ```
 
+- **A page** has an `id` of its own (lower-case letters, digits and `_`, starting with a letter)
+  and its `components`.
 - **A button** has an `id`, a grid `position` and either `keys` or `action`, plus an optional
   `label`.
 - **`keys`** is one key (`"m"`), a chord with `shift`, `ctrl` or `alt` (`"shift+1"`), or a list
@@ -155,7 +159,7 @@ sidebar:
   `esc`, `tab`, `backspace` and the punctuation keys of the main block; arrows and the numpad
   are not supported yet.
 - **`action`** is one of the panel's own actions (`app.next_page`, `app.prev_page`,
-  `app.go_to_page:0` for the first page, `app.toggle_lock`, `app.switch_sidebar`, `app.quit`)
+  `app.go_to_page:<id>` for the page with that `id`, `app.toggle_lock`, `app.switch_sidebar`, `app.quit`)
   or a named World of Warcraft action (`wow.world_map`, `wow.character`, `wow.bags`,
   `wow.spellbook`, `wow.quest_log`, `wow.talents`), sent with the game's default keys.
 - **It has to fit.** A page is checked as a grid of square keys of one size: as many fit as the

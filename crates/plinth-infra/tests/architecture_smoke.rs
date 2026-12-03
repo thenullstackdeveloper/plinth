@@ -86,11 +86,11 @@ fn app_button_navigates_without_input() {
     let input = FakeInputSender::new();
     let clock = FakeClock::new();
 
-    // Advance to page 1 by manipulating state, then "back" (app.prev_page).
+    // Advance to page `more` by manipulating state, then "back" (app.prev_page).
     plinth_application::navigate(
         &mut state,
         &template,
-        &NavIntent::GoToPage(PageId::implicit(1)),
+        &NavIntent::GoToPage(PageId::declared("more").unwrap()),
     )
     .unwrap();
     press(
@@ -104,6 +104,9 @@ fn app_button_navigates_without_input() {
     )
     .unwrap();
 
-    assert_eq!(state.nav().current(), ViewKey::root(PageId::implicit(0)));
+    assert_eq!(
+        state.nav().current(),
+        ViewKey::root(PageId::declared("controls").unwrap())
+    );
     assert!(input.recorded().is_empty(), "an app button emits no keys");
 }

@@ -61,7 +61,7 @@ export function viewWith(pages: ComponentDto[][], overrides: Partial<RenderView>
   return {
     generation: 1,
     view: {
-      key: `root/#${at}`,
+      key: `root/p${at}`,
       location: { deck: "root", pageIndex: at, pageCount: Math.max(all.length, 1) },
       page: all[at] ?? { components: [], rows: 0, cols: 0 },
     },

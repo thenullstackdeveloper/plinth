@@ -14,7 +14,7 @@ const quit = appComponent("quit", "Quit", "quit");
 
 const meta = {
   component: Sidebar,
-  args: { components: [lock, switchSide, quit], locked: false, viewKey: "root/#0" },
+  args: { components: [lock, switchSide, quit], locked: false, viewKey: "root/p0" },
   beforeEach: () => {
     // A press needs the view it was made on.
     const view = viewWith([], { sidebar: [lock, switchSide, quit] });
@@ -36,7 +36,7 @@ export const Unlocked: Story = {
 
     await userEvent.click(button);
 
-    await expect(invoke).toHaveBeenCalledWith("press", { componentId: "lock", viewKey: "root/#0" });
+    await expect(invoke).toHaveBeenCalledWith("press", { componentId: "lock", viewKey: "root/p0" });
     await expect(usePanelStore.getState().view?.locked).toBe(true);
   },
 };
@@ -52,14 +52,14 @@ export const Locked: Story = {
 export const SwitchSidePresses: Story = {
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(canvas.getByRole("button", { name: "Switch side" }));
-    await expect(invoke).toHaveBeenCalledWith("press", { componentId: "switch_side", viewKey: "root/#0" });
+    await expect(invoke).toHaveBeenCalledWith("press", { componentId: "switch_side", viewKey: "root/p0" });
   },
 };
 
 export const QuitPresses: Story = {
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(canvas.getByRole("button", { name: "Quit" }));
-    await expect(invoke).toHaveBeenCalledWith("press", { componentId: "quit", viewKey: "root/#0" });
+    await expect(invoke).toHaveBeenCalledWith("press", { componentId: "quit", viewKey: "root/p0" });
   },
 };
 

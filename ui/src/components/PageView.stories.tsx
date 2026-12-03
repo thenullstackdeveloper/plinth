@@ -27,7 +27,7 @@ const meta = {
   component: PageView,
   args: {
     page: pageOf([worldMap]),
-    viewKey: "root/#0",
+    viewKey: "root/p0",
     generation: 1,
     change: "none",
     // `Medium` keys, 80px, in the 900×300 window, with `Fixed keys`.
@@ -52,7 +52,7 @@ export const PressSendsTheComponent: Story = {
   },
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(canvas.getByRole("button", { name: "World map" }));
-    await expect(invoke).toHaveBeenCalledWith("press", { componentId: "world_map", viewKey: "root/#0" });
+    await expect(invoke).toHaveBeenCalledWith("press", { componentId: "world_map", viewKey: "root/p0" });
   },
 };
 
@@ -208,12 +208,12 @@ function Changing(props: ComponentProps<typeof PageView> & { change: NavTransiti
         <PageView
           {...rest}
           page={pageOf([bags])}
-          viewKey="root/#1"
+          viewKey="root/p1"
           change={change}
           generation={nextGeneration ?? props.generation}
         />
       ) : (
-        <PageView {...rest} page={pageOf([worldMap])} viewKey="root/#0" change="none" />
+        <PageView {...rest} page={pageOf([worldMap])} viewKey="root/p0" change="none" />
       )}
     </>
   );
@@ -618,7 +618,7 @@ export const AnUnavailableKeyLooksAndPressesTheSame: Story = {
     }
     // And it presses the same: Rust, not the UI, decides what a press does.
     await userEvent.click(unavailable);
-    await expect(invoke).toHaveBeenCalledWith("press", { componentId: "bags", viewKey: "root/#0" });
+    await expect(invoke).toHaveBeenCalledWith("press", { componentId: "bags", viewKey: "root/p0" });
   },
 };
 

@@ -155,12 +155,18 @@ fn provider() -> FakeKeybindProvider {
     )
 }
 
+/// The id `p<n>`, which `TemplateFixture::page` gives the page at `n`.
+fn page_id(n: usize) -> PageId {
+    PageId::declared(&format!("p{n}")).unwrap()
+}
+
+/// The root view of page `page`: `root/p<page>`.
 fn view(page: usize) -> ViewKey {
-    ViewKey::root(PageId::implicit(page))
+    ViewKey::root(page_id(page))
 }
 
 fn on_page_0() -> RuntimeState {
-    RuntimeState::new(SidebarSide::Right, PageId::implicit(0))
+    RuntimeState::new(SidebarSide::Right, page_id(0))
 }
 
 /// A press on `id`, seen on page `seen`, from `state`: its result and

@@ -57,8 +57,7 @@ pub struct Page {
 }
 
 impl Page {
-    /// The page's id. An implicit id is the page's position, which only
-    /// `TemplateBuilder::build` knows: until then it is `#0`.
+    /// The page's id, as its template declares it.
     pub fn id(&self) -> &PageId {
         &self.id
     }
@@ -288,11 +287,8 @@ impl TemplateBuilder {
         self
     }
 
-    /// Before the checks, every page gets its implicit id, `#n`, its
-    /// position in `pages`.
-    ///
     /// Checks, in this order, and stops at the first that fails:
-    /// 1. there is at least one page;
+    /// 1. there is at least one page, and no two pages share an id;
     /// 2. component ids are unique across pages and sidebar;
     /// 3. no cell of a page is under two buttons;
     /// 4. looks: the quit button, icon with image, what the sidebar allows;
@@ -303,10 +299,7 @@ impl TemplateBuilder {
     ///
     /// The declared version needs no check: a `SchemaVersion` is always
     /// one this Plinth reads.
-    pub fn build(mut self) -> Result<Template, TemplateInvalid> {
-        for (position, page) in self.pages.iter_mut().enumerate() {
-            page.id = PageId::implicit(position);
-        }
+    pub fn build(self) -> Result<Template, TemplateInvalid> {
         self.check_pages()?;
         self.check_ids()?;
         self.check_overlaps()?;
@@ -325,9 +318,16 @@ impl TemplateBuilder {
         })
     }
 
+    /// At least one page, and page ids unique within the deck.
     fn check_pages(&self) -> Result<(), TemplateInvalid> {
         if self.pages.is_empty() {
             return Err(InvalidCode::EmptyTemplate.into());
+        }
+        let mut seen = std::collections::HashSet::new();
+        for page in &self.pages {
+            if !seen.insert(page.id()) {
+                return Err(InvalidCode::DuplicatePageId(page.id().clone()).into());
+            }
         }
         Ok(())
     }
@@ -661,7 +661,7 @@ impl DeckIndex for Template {
 
 /// Page constructor with validation (non-empty).
 impl Page {
-    pub fn new(components: Vec<Component>) -> Result<Self, TemplateInvalid> {
+    pub fn new(id: PageId, components: Vec<Component>) -> Result<Self, TemplateInvalid> {
         if components.is_empty() {
             // An empty page makes no sense; we reuse EmptyTemplate at the
             // template level, but a standalone empty page is rejected by its
@@ -669,7 +669,7 @@ impl Page {
             return Err(InvalidCode::EmptyTemplate.into());
         }
         Ok(Self {
-            id: PageId::implicit(0),
+            id,
             components,
             background: None,
         })
@@ -754,8 +754,13 @@ mod tests {
         }
     }
 
+    /// The id `p<n>`, which `TemplateFixture::page` gives the page at `n`.
+    fn page_id(n: usize) -> PageId {
+        PageId::declared(&format!("p{n}")).unwrap()
+    }
+
     fn one_page(id: &str) -> Vec<Page> {
-        vec![Page::new(vec![ComponentBuilder::button(id).build()]).unwrap()]
+        vec![Page::new(page_id(0), vec![ComponentBuilder::button(id).build()]).unwrap()]
     }
 
     #[test]
@@ -773,18 +778,21 @@ mod tests {
     fn build_checks_in_the_documented_order() {
         // One failure of each kind; `attempt(fixed)` mends the first `fixed`.
         let attempt = |fixed: usize| {
-            let page = Page::new(vec![
-                ComponentBuilder::button("a").build(),
-                ComponentBuilder::button("b")
-                    .at(0, if fixed >= 2 { 2 } else { 0 })
-                    .build(),
-                ComponentBuilder::button("jump")
-                    .at(0, 1)
-                    .tap(Action::App(AppAction::Navigate(NavIntent::GoToPage(
-                        PageId::implicit(if fixed >= 4 { 0 } else { 5 }),
-                    ))))
-                    .build(),
-            ])
+            let page = Page::new(
+                page_id(0),
+                vec![
+                    ComponentBuilder::button("a").build(),
+                    ComponentBuilder::button("b")
+                        .at(0, if fixed >= 2 { 2 } else { 0 })
+                        .build(),
+                    ComponentBuilder::button("jump")
+                        .at(0, 1)
+                        .tap(Action::App(AppAction::Navigate(NavIntent::GoToPage(
+                            page_id(if fixed >= 4 { 0 } else { 5 }),
+                        ))))
+                        .build(),
+                ],
+            )
             .unwrap();
             let mut quit = ComponentBuilder::button("quit")
                 .at(1, 0)
@@ -813,7 +821,7 @@ mod tests {
         let expected = [
             InvalidCode::DuplicateComponentId("a".into()).into(),
             TemplateInvalid {
-                at: Location::View(ViewKey::root(PageId::implicit(0))),
+                at: Location::View(ViewKey::root(page_id(0))),
                 code: InvalidCode::CellsOverlap {
                     a: "a".into(),
                     b: "b".into(),
@@ -823,7 +831,7 @@ mod tests {
                 field: "hide_label",
             }
             .into(),
-            InvalidCode::InvalidPageReference(PageId::implicit(5)).into(),
+            InvalidCode::InvalidPageReference(page_id(5)).into(),
             InvalidCode::UnknownImage(0).into(),
         ];
         for (fixed, error) in expected.into_iter().enumerate() {
@@ -847,15 +855,49 @@ mod tests {
     }
 
     #[test]
-    fn build_numbers_every_page_by_its_position() {
+    fn build_keeps_each_declared_page_id() {
         let template = TemplateFixture::new()
-            .page(vec![ComponentBuilder::button("a").build()])
-            .page(vec![ComponentBuilder::button("b").build()])
-            .page(vec![ComponentBuilder::button("c").build()])
+            .page_with_id("a", vec![ComponentBuilder::button("x").build()])
+            .page_with_id("b", vec![ComponentBuilder::button("y").build()])
+            .page_with_id("c", vec![ComponentBuilder::button("z").build()])
             .build();
 
         let ids: Vec<&str> = template.pages().iter().map(|p| p.id().as_str()).collect();
-        assert_eq!(ids, vec!["#0", "#1", "#2"]);
+        assert_eq!(ids, vec!["a", "b", "c"]);
+    }
+
+    #[test]
+    fn two_pages_cannot_share_an_id() {
+        let built = TemplateFixture::new()
+            .page_with_id("main", vec![ComponentBuilder::button("a").build()])
+            .page_with_id("main", vec![ComponentBuilder::button("b").build()])
+            .try_build();
+
+        let err = built.unwrap_err();
+        assert_eq!(
+            err,
+            InvalidCode::DuplicatePageId(PageId::declared("main").unwrap()).into()
+        );
+        assert_eq!(err.to_string(), "duplicate page identifier: `main`");
+    }
+
+    #[test]
+    fn a_go_to_page_to_a_missing_id_is_an_invalid_reference() {
+        let catalog = crate::catalog::ActionCatalog::default();
+        let jump = catalog.resolve("app.go_to_page:boss").unwrap();
+        let built = TemplateFixture::new()
+            .page_with_id(
+                "main",
+                vec![ComponentBuilder::button("jump").tap(jump).build()],
+            )
+            .try_build();
+
+        let err = built.unwrap_err();
+        assert_eq!(
+            err,
+            InvalidCode::InvalidPageReference(PageId::declared("boss").unwrap()).into()
+        );
+        assert_eq!(err.to_string(), "invalid page reference: boss");
     }
 
     #[test]
@@ -867,14 +909,11 @@ mod tests {
             .build();
 
         assert_eq!(DeckIndex::page_count(&template, &DeckId::Root), 3);
-        assert_eq!(
-            template.page_at(&DeckId::Root, 1),
-            Some(&PageId::implicit(1))
-        );
+        assert_eq!(template.page_at(&DeckId::Root, 1), Some(&page_id(1)));
         assert_eq!(template.page_at(&DeckId::Root, 3), None);
         let folder = DeckId::Folder(FolderId::new("a").unwrap());
         assert_eq!(DeckIndex::page_count(&template, &folder), 0);
-        assert_eq!(template.home(), &PageId::implicit(0));
+        assert_eq!(template.home(), &page_id(0));
     }
 
     /// Pages `a`, `b` and `c`, one button each at (0, 0), and a `lock` in
@@ -899,18 +938,18 @@ mod tests {
         assert_eq!(
             keys,
             vec![
-                ViewKey::root(PageId::implicit(0)),
-                ViewKey::root(PageId::implicit(1)),
-                ViewKey::root(PageId::implicit(2)),
+                ViewKey::root(page_id(0)),
+                ViewKey::root(page_id(1)),
+                ViewKey::root(page_id(2)),
             ]
         );
         for view in &views {
             assert_eq!(template.visible(view.key()), Some(view.clone()));
         }
-        assert_eq!(template.visible(&ViewKey::root(PageId::implicit(3))), None);
+        assert_eq!(template.visible(&ViewKey::root(page_id(3))), None);
         let raid = FolderId::new("raid").unwrap();
         assert_eq!(
-            template.visible(&ViewKey::new(DeckId::Folder(raid), PageId::implicit(0))),
+            template.visible(&ViewKey::new(DeckId::Folder(raid), page_id(0))),
             None
         );
     }
@@ -921,17 +960,17 @@ mod tests {
         let id = ComponentId::new;
 
         let second = template
-            .visible(&ViewKey::root(PageId::implicit(1)))
-            .expect("page #1 is a view");
+            .visible(&ViewKey::root(page_id(1)))
+            .expect("page p1 is a view");
         assert!(second.find(&id("b")).is_some());
         assert_eq!(second.find(&id("a")), None);
         assert_eq!(second.find(&id("c")), None);
         assert!(second.find(&id("lock")).is_some());
         for position in 0..3 {
             let view = template
-                .visible(&ViewKey::root(PageId::implicit(position)))
+                .visible(&ViewKey::root(page_id(position)))
                 .expect("every page is a view");
-            assert!(view.find(&id("lock")).is_some(), "lock on #{position}");
+            assert!(view.find(&id("lock")).is_some(), "lock on p{position}");
         }
     }
 

@@ -24,7 +24,7 @@ test("pageMotion maps every backend transition", () => {
 });
 
 test("animationKey is the generation and the view's key", () => {
-  expect(animationKey(2, "root/#1")).toBe("2:root/#1");
+  expect(animationKey(2, "root/p1")).toBe("2:root/p1");
 });
 
 test("pageVariantsFor gives no movement for fade, no duration for none, and the still page without animate", () => {

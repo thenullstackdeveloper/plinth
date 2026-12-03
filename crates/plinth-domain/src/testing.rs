@@ -12,6 +12,7 @@ use crate::template::{
     Component, ComponentId, Page, Sidebar, Template, TemplateBuilder, TemplateMetadata,
 };
 use crate::theme::ThemeOverrides;
+use crate::view::PageId;
 
 /// A component built step by step. `button(id)` starts at row 0, column 0,
 /// one cell, with no label, icon or image, no style of its own, and
@@ -95,25 +96,41 @@ impl TemplateFixture {
         Self::default()
     }
 
-    /// Adds a page with `components`, which cannot be empty.
-    pub fn page(mut self, components: Vec<Component>) -> Self {
+    /// Adds a page with `components`, which cannot be empty. Its id is
+    /// `p` and its position: `p0`, `p1`…
+    pub fn page(self, components: Vec<Component>) -> Self {
+        let id = self.next_id();
+        self.page_with_id(&id, components)
+    }
+
+    /// Adds a page with `components` and the id `id`, which must be a valid
+    /// page id.
+    pub fn page_with_id(mut self, id: &str, components: Vec<Component>) -> Self {
+        let id = PageId::declared(id).expect("a fixture page needs a valid id");
         self.pages
-            .push(Page::new(components).expect("a fixture page needs a component"));
+            .push(Page::new(id, components).expect("a fixture page needs a component"));
         self
     }
 
-    /// Adds a page with `components` and its own background.
+    /// Adds a page with `components` and its own background. Its id is `p`
+    /// and its position, as with `page`.
     pub fn page_with_background(
         mut self,
         components: Vec<Component>,
         background: ImageRef,
     ) -> Self {
+        let id = PageId::declared(&self.next_id()).expect("`p<n>` is a valid page id");
         self.pages.push(
-            Page::new(components)
+            Page::new(id, components)
                 .expect("a fixture page needs a component")
                 .with_background(Some(background)),
         );
         self
+    }
+
+    /// The id `page` gives the next page: `p` and its position.
+    fn next_id(&self) -> String {
+        format!("p{}", self.pages.len())
     }
 
     /// The components of its sidebar, in the order given.

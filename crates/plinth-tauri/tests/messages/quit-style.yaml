@@ -1,7 +1,8 @@
 schema_version: "1.0"
 metadata: { game: "World of Warcraft", version: "1.0", author: "plinth" }
 pages:
-  - components:
+  - id: main
+    components:
       - { id: quit, position: { row: 0, col: 0 }, action: "app.quit", style: { color.button.background: "#7a1f2b" } }
 sidebar:
   default_side: right

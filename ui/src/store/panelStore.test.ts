@@ -32,7 +32,7 @@ test("a failed press keeps the view and records the error", async () => {
   usePanelStore.setState({ view });
   invokeMock.mockRejectedValue("action: unknown");
 
-  await usePanelStore.getState().press("a", "root/#0");
+  await usePanelStore.getState().press("a", "root/p0");
 
   expect(usePanelStore.getState().view).toBe(view);
   expect(usePanelStore.getState().error).toBe("action: unknown");
@@ -44,9 +44,9 @@ test("press keeps the view the backend returns", async () => {
   usePanelStore.setState({ view: before });
   invokeMock.mockResolvedValue(after);
 
-  await usePanelStore.getState().press("a", "root/#0");
+  await usePanelStore.getState().press("a", "root/p0");
 
-  expect(invokeMock).toHaveBeenCalledWith("press", { componentId: "a", viewKey: "root/#0" });
+  expect(invokeMock).toHaveBeenCalledWith("press", { componentId: "a", viewKey: "root/p0" });
   expect(usePanelStore.getState().view).toEqual(after);
 });
 

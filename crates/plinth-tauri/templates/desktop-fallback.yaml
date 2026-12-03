@@ -7,7 +7,8 @@ metadata:
   version: "desktop"
   author: "thenullstackdeveloper"
 pages:
-  - components:
+  - id: editing
+    components:
       - { id: copy, position: { row: 0, col: 0 }, keys: "ctrl+c", label: "Copy" }
       - { id: cut, position: { row: 0, col: 1 }, keys: "ctrl+x", label: "Cut" }
       - { id: paste, position: { row: 0, col: 2 }, keys: "ctrl+v", label: "Paste" }
@@ -16,7 +17,8 @@ pages:
       - { id: select_all, position: { row: 1, col: 0 }, keys: "ctrl+a", label: "Select all" }
       - { id: find, position: { row: 1, col: 1 }, keys: "ctrl+f", label: "Find" }
       - { id: task_manager, position: { row: 1, col: 2 }, keys: "ctrl+shift+esc", label: "Task Manager" }
-  - components:
+  - id: browser
+    components:
       - { id: new_tab, position: { row: 0, col: 0 }, keys: "ctrl+t", label: "New tab" }
       - { id: close_tab, position: { row: 0, col: 1 }, keys: "ctrl+w", label: "Close tab" }
       - { id: reopen_tab, position: { row: 0, col: 2 }, keys: "ctrl+shift+t", label: "Reopen tab" }

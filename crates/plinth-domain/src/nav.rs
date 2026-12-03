@@ -281,21 +281,21 @@ mod tests {
     }
 
     impl FakeDecks {
-        /// Root `[#0, #1, #2]`, folder `a` `[#0, #1]`, folder `b` `[solo]`.
+        /// Root `[p0, p1, p2]`, folder `a` `[p0, p1]`, folder `b` `[solo]`.
         fn two_folders() -> Self {
             Self {
-                root: (0..3).map(PageId::implicit).collect(),
+                root: (0..3).map(page).collect(),
                 folders: vec![
-                    (folder("a"), (0..2).map(PageId::implicit).collect()),
+                    (folder("a"), (0..2).map(page).collect()),
                     (folder("b"), vec![PageId::declared("solo").unwrap()]),
                 ],
             }
         }
 
-        /// Only a root of `n` implicit pages.
+        /// Only a root of `n` pages, `p0` to `p<n-1>`.
         fn root_only(n: usize) -> Self {
             Self {
-                root: (0..n).map(PageId::implicit).collect(),
+                root: (0..n).map(page).collect(),
                 folders: Vec::new(),
             }
         }
@@ -328,14 +328,14 @@ mod tests {
     }
 
     fn page(n: usize) -> PageId {
-        PageId::implicit(n)
+        PageId::declared(&format!("p{n}")).unwrap()
     }
 
     fn open(name: &str) -> NavIntent {
         NavIntent::OpenFolder(folder(name))
     }
 
-    /// A row of the table: the path from `#0` of the root, the intent, what
+    /// A row of the table: the path from `p0` of the root, the intent, what
     /// it gives, the view after it (transport form) and the depth after it.
     type Row = (
         Vec<NavIntent>,
@@ -352,30 +352,30 @@ mod tests {
         let decks = FakeDecks::two_folders();
         #[rustfmt::skip]
         let rows: Vec<Row> = vec![
-            (vec![], NextPage, Ok(T::Next), "root/#1", 0),
-            (vec![NextPage, NextPage], NextPage, Err(Refusal::Edge), "root/#2", 0),
-            (vec![], PrevPage, Err(Refusal::Edge), "root/#0", 0),
-            (vec![NextPage], PrevPage, Ok(T::Prev), "root/#0", 0),
-            (vec![NextPage], open("a"), Ok(T::Push), "a/#0", 1),
-            (vec![NextPage, open("a")], Back, Ok(T::Pop), "root/#1", 0),
-            (vec![open("a")], PrevPage, Ok(T::Pop), "root/#0", 0),
-            (vec![open("a"), NextPage], PrevPage, Ok(T::Prev), "a/#0", 1),
-            (vec![open("a"), NextPage], NextPage, Err(Refusal::Edge), "a/#1", 1),
-            (vec![open("a"), NextPage, open("b")], Back, Ok(T::Pop), "a/#1", 1),
-            (vec![open("a"), open("b")], open("a"), Ok(T::Pop), "a/#0", 1),
+            (vec![], NextPage, Ok(T::Next), "root/p1", 0),
+            (vec![NextPage, NextPage], NextPage, Err(Refusal::Edge), "root/p2", 0),
+            (vec![], PrevPage, Err(Refusal::Edge), "root/p0", 0),
+            (vec![NextPage], PrevPage, Ok(T::Prev), "root/p0", 0),
+            (vec![NextPage], open("a"), Ok(T::Push), "a/p0", 1),
+            (vec![NextPage, open("a")], Back, Ok(T::Pop), "root/p1", 0),
+            (vec![open("a")], PrevPage, Ok(T::Pop), "root/p0", 0),
+            (vec![open("a"), NextPage], PrevPage, Ok(T::Prev), "a/p0", 1),
+            (vec![open("a"), NextPage], NextPage, Err(Refusal::Edge), "a/p1", 1),
+            (vec![open("a"), NextPage, open("b")], Back, Ok(T::Pop), "a/p1", 1),
+            (vec![open("a"), open("b")], open("a"), Ok(T::Pop), "a/p0", 1),
             (vec![open("a"), open("b")], open("b"), Ok(T::None), "b/solo", 2),
-            (vec![open("a"), open("b")], Home, Ok(T::Pop), "root/#0", 0),
+            (vec![open("a"), open("b")], Home, Ok(T::Pop), "root/p0", 0),
             (vec![open("b")], NextPage, Err(Refusal::Edge), "b/solo", 1),
-            (vec![open("b")], PrevPage, Ok(T::Pop), "root/#0", 0),
-            (vec![], Home, Err(Refusal::Edge), "root/#0", 0),
-            (vec![], Back, Err(Refusal::Edge), "root/#0", 0),
-            (vec![], open("z"), Err(Refusal::NotAvailable), "root/#0", 0),
-            (vec![], GoToPage(page(0)), Ok(T::None), "root/#0", 0),
-            (vec![], GoToPage(page(2)), Ok(T::Next), "root/#2", 0),
-            (vec![NextPage, NextPage], GoToPage(page(0)), Ok(T::Prev), "root/#0", 0),
-            (vec![], GoToPage(page(9)), Err(Refusal::NotAvailable), "root/#0", 0),
-            (vec![open("a")], GoToPage(page(2)), Ok(T::Replace), "root/#2", 0),
-            (vec![open("a")], GoToPage(page(0)), Ok(T::Replace), "root/#0", 0),
+            (vec![open("b")], PrevPage, Ok(T::Pop), "root/p0", 0),
+            (vec![], Home, Err(Refusal::Edge), "root/p0", 0),
+            (vec![], Back, Err(Refusal::Edge), "root/p0", 0),
+            (vec![], open("z"), Err(Refusal::NotAvailable), "root/p0", 0),
+            (vec![], GoToPage(page(0)), Ok(T::None), "root/p0", 0),
+            (vec![], GoToPage(page(2)), Ok(T::Next), "root/p2", 0),
+            (vec![NextPage, NextPage], GoToPage(page(0)), Ok(T::Prev), "root/p0", 0),
+            (vec![], GoToPage(page(9)), Err(Refusal::NotAvailable), "root/p0", 0),
+            (vec![open("a")], GoToPage(page(2)), Ok(T::Replace), "root/p2", 0),
+            (vec![open("a")], GoToPage(page(0)), Ok(T::Replace), "root/p0", 0),
         ];
 
         for (path, intent, expected, view, depth) in rows {
@@ -561,8 +561,8 @@ mod tests {
 
     #[test]
     fn a_new_state_shows_the_home_page() {
-        let state = RuntimeState::new(SidebarSide::Left, PageId::implicit(0));
-        assert_eq!(state.nav().current(), ViewKey::root(PageId::implicit(0)));
+        let state = RuntimeState::new(SidebarSide::Left, page(0));
+        assert_eq!(state.nav().current(), ViewKey::root(page(0)));
         assert_eq!(state.nav().depth(), 0);
         assert!(!state.is_locked());
         assert_eq!(state.sidebar_side(), SidebarSide::Left);

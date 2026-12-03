@@ -28,9 +28,9 @@ use plinth_application::{TemplateError, TemplateSource};
 use plinth_domain::{
     Action, ActionCatalog, Component, ComponentId, ComponentPosition, Effects, ImageAsset,
     ImageFacts, ImagePath, ImagePolicy, ImageRef, ImageUse, InvalidCode, KeyMacro, Location, Page,
-    PageTransition, PressEffect, SchemaVersion, Sidebar, SidebarSide, Template, TemplateBuilder,
-    TemplateInvalid, TemplateMetadata, Theme, ThemeCatalog, ThemeOverrides, TokenKind, TokenValue,
-    VisualProps,
+    PageId, PageTransition, PressEffect, SchemaVersion, Sidebar, SidebarSide, Template,
+    TemplateBuilder, TemplateInvalid, TemplateMetadata, Theme, ThemeCatalog, ThemeOverrides,
+    TokenKind, TokenValue, VisualProps,
 };
 use serde_json::Value;
 
@@ -125,6 +125,7 @@ impl FsTemplateSource {
             .ok_or_else(|| TemplateError("missing `pages`".into()))?;
         let mut pages = Vec::with_capacity(pages_node.len());
         for page_node in pages_node {
+            let id = map_page_id(page_node)?;
             let own = map_background(page_node, images)?;
             let comps = page_node
                 .get("components")
@@ -132,7 +133,7 @@ impl FsTemplateSource {
                 .ok_or_else(|| TemplateError("a page has no `components`".into()))?;
             let components = self.map_components(comps, images)?;
             pages.push(
-                Page::new(components)
+                Page::new(id, components)
                     .map_err(domain_err)?
                     .with_background(own),
             );
@@ -519,6 +520,21 @@ fn schema_version(doc: &Value) -> Result<Option<SchemaVersion>, TemplateError> {
     SchemaVersion::parse(raw).map(Some).map_err(domain_err)
 }
 
+/// The page's `id`, which the schema requires: a declared page id, or the
+/// domain's reason why it is not one.
+fn map_page_id(page: &Value) -> Result<PageId, TemplateError> {
+    let raw = str_field(page, "id")?;
+    PageId::declared(&raw).map_err(|e| {
+        domain_err(
+            InvalidCode::InvalidPageId {
+                id: e.raw,
+                reason: e.reason,
+            }
+            .into(),
+        )
+    })
+}
+
 fn domain_err(e: TemplateInvalid) -> TemplateError {
     TemplateError(e.to_string())
 }
@@ -595,7 +611,8 @@ metadata:
   version: "4.0"
   author: "dev"
 pages:
-  - components:
+  - id: main
+    components:
       - id: eject
         position: { row: 0, col: 0 }
         action: "v_eject"
@@ -617,6 +634,47 @@ sidebar:
     }
 
     #[test]
+    fn a_page_needs_a_declared_id() {
+        let src = FsTemplateSource::new(catalog()).unwrap();
+        let page = |id_line: &str, button: &str| {
+            format!(
+                "  - {id_line}components:\n      - {{ id: {button}, position: {{ row: 0, col: 0 }}, action: \"v_eject\" }}\n"
+            )
+        };
+        let template = |pages: &str| {
+            format!(
+                "schema_version: \"1\"\nmetadata: {{ game: SC, version: \"4.0\", author: dev }}\npages:\n{pages}sidebar: {{ default_side: right, components: [] }}\n"
+            )
+        };
+
+        let missing = src.load_str(&template(&page("", "a"))).unwrap_err();
+        assert!(
+            missing
+                .0
+                .starts_with("the template does not satisfy the schema at `/pages/0`: "),
+            "{}",
+            missing.0
+        );
+
+        let invalid = src
+            .load_str(&template(&page("id: Main\n    ", "a")))
+            .unwrap_err();
+        assert_eq!(
+            invalid.0,
+            "`Main` is not a valid page id: it must start with a lower-case letter"
+        );
+
+        let two = format!(
+            "{}{}",
+            page("id: main\n    ", "a"),
+            page("id: other\n    ", "b")
+        );
+        let loaded = src.load_str(&template(&two)).unwrap();
+        let ids: Vec<&str> = loaded.pages().iter().map(|p| p.id().as_str()).collect();
+        assert_eq!(ids, vec!["main", "other"]);
+    }
+
+    #[test]
     fn rejects_unknown_action_via_catalog() {
         let bad = VALID.replace("v_eject", "rm_rf_slash");
         let src = FsTemplateSource::new(catalog()).unwrap();
@@ -635,7 +693,8 @@ sidebar:
 schema_version: "1"
 metadata: { game: SC, version: "4.0", author: dev }
 pages:
-  - components:
+  - id: main
+    components:
       - id: eject
         action: "v_eject"
 sidebar: { default_side: right, components: [] }
@@ -651,7 +710,8 @@ sidebar: { default_side: right, components: [] }
 schema_version: "1"
 metadata: {{ game: WoW, version: "1", author: dev }}
 pages:
-  - components:
+  - id: main
+    components:
       - id: btn
         position: {{ row: 0, col: 0 }}
         {component_body}
@@ -1124,7 +1184,7 @@ sidebar: {{ default_side: right, components: [] }}
             })
             .collect();
         format!(
-            "schema_version: \"1\"\nmetadata: {{ game: WoW, version: \"1\", author: dev }}\npages:\n  - components:\n{components}sidebar: {{ default_side: right, components: [] }}\n"
+            "schema_version: \"1\"\nmetadata: {{ game: WoW, version: \"1\", author: dev }}\npages:\n  - id: main\n    components:\n{components}sidebar: {{ default_side: right, components: [] }}\n"
         )
     }
 
@@ -1287,7 +1347,11 @@ sidebar: {{ default_side: right, components: [] }}
         assert_eq!(both.visual.icon, Some(ImageRef(0)));
         both.visual.image = both.visual.icon;
         let err = TemplateBuilder::new(alone.schema_version(), alone.metadata().clone())
-            .pages(vec![Page::new(vec![both]).unwrap()])
+            .pages(vec![Page::new(
+                PageId::declared("main").unwrap(),
+                vec![both],
+            )
+            .unwrap()])
             .sidebar(alone.sidebar().clone())
             .build()
             .expect_err("the domain lets an icon and an image through");
@@ -1347,7 +1411,7 @@ sidebar: {{ default_side: right, components: [] }}
         };
         let template = |buttons: String| {
             format!(
-                "schema_version: \"1\"\nmetadata: {{ game: WoW, version: \"1\", author: dev }}\npages:\n  - components:\n{buttons}sidebar: {{ default_side: right, components: [] }}\n"
+                "schema_version: \"1\"\nmetadata: {{ game: WoW, version: \"1\", author: dev }}\npages:\n  - id: main\n    components:\n{buttons}sidebar: {{ default_side: right, components: [] }}\n"
             )
         };
 
@@ -1446,9 +1510,10 @@ sidebar: {{ default_side: right, components: [] }}
             .iter()
             .enumerate()
             .map(|(i, path)| {
+                let id = if i == 0 { "main".to_string() } else { format!("page_{}", i + 1) };
                 let first = path.map(|p| background(p) + "\n    ").unwrap_or_default();
                 format!(
-                    "  - {first}components:\n      - {{ id: b{i}, position: {{ row: 0, col: 0 }}, keys: \"m\"{extra} }}\n"
+                    "  - id: {id}\n    {first}components:\n      - {{ id: b{i}, position: {{ row: 0, col: 0 }}, keys: \"m\"{extra} }}\n"
                 )
             })
             .collect();
@@ -1606,7 +1671,7 @@ sidebar: {{ default_side: right, components: [] }}
     /// and its neighbour `plain`, without one.
     fn with_style(entries: &[&str]) -> String {
         format!(
-            "schema_version: \"1\"\nmetadata: {{ game: WoW, version: \"1\", author: dev }}\npages:\n  - components:\n      - {{ id: styled, position: {{ row: 0, col: 0 }}, keys: \"m\", style: {{ {} }} }}\n      - {{ id: plain, position: {{ row: 0, col: 1 }}, keys: \"m\" }}\nsidebar: {{ default_side: right, components: [] }}\ntheme:\n  color.button.background: \"#1e1e2e\"\n",
+            "schema_version: \"1\"\nmetadata: {{ game: WoW, version: \"1\", author: dev }}\npages:\n  - id: main\n    components:\n      - {{ id: styled, position: {{ row: 0, col: 0 }}, keys: \"m\", style: {{ {} }} }}\n      - {{ id: plain, position: {{ row: 0, col: 1 }}, keys: \"m\" }}\nsidebar: {{ default_side: right, components: [] }}\ntheme:\n  color.button.background: \"#1e1e2e\"\n",
             entries.join(", ")
         )
     }
@@ -1754,7 +1819,7 @@ sidebar: {{ default_side: right, components: [] }}
     /// `a_extra` / `b_extra` inside its `position`.
     fn with_positions(a_extra: &str, b_extra: &str) -> String {
         format!(
-            "schema_version: \"1\"\nmetadata: {{ game: WoW, version: \"1\", author: dev }}\npages:\n  - components:\n      - {{ id: a, position: {{ row: 0, col: 0{a_extra} }}, keys: \"m\" }}\n      - {{ id: b, position: {{ row: 0, col: 2{b_extra} }}, keys: \"m\" }}\nsidebar: {{ default_side: right, components: [] }}\n"
+            "schema_version: \"1\"\nmetadata: {{ game: WoW, version: \"1\", author: dev }}\npages:\n  - id: main\n    components:\n      - {{ id: a, position: {{ row: 0, col: 0{a_extra} }}, keys: \"m\" }}\n      - {{ id: b, position: {{ row: 0, col: 2{b_extra} }}, keys: \"m\" }}\nsidebar: {{ default_side: right, components: [] }}\n"
         )
     }
 
@@ -1803,7 +1868,7 @@ sidebar: {{ default_side: right, components: [] }}
                 .err()
                 .map(|e| e.0)
                 .as_deref(),
-            Some("components `a` and `b` share a cell on page 0")
+            Some("components `a` and `b` share a cell on page main")
         );
         assert!(src.load_str(&with_positions(", col_span: 2", "")).is_ok());
     }

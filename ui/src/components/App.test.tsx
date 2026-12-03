@@ -62,7 +62,7 @@ test("pressing a button calls press with its id", async () => {
   backend(viewWith([[worldMap]]));
   render(<App />);
   await userEvent.click(await screen.findByRole("button", { name: "World map" }));
-  expect(invokeMock).toHaveBeenCalledWith("press", { componentId: "world_map", viewKey: "root/#0" });
+  expect(invokeMock).toHaveBeenCalledWith("press", { componentId: "world_map", viewKey: "root/p0" });
 });
 
 test("falls back to the id when there is no label", async () => {

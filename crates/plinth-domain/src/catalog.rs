@@ -42,8 +42,9 @@ impl ActionCatalog {
     ///
     /// Resolution order:
     /// 1. Reserved app action (`app.*`) → `Action::App`.
-    /// 2. `app.go_to_page:<n>` → `Action::App(Navigate(GoToPage))` naming the page
-    ///    `#n`, whether or not the template has it: `build()` checks that.
+    /// 2. `app.go_to_page:<id>`, with a valid page id →
+    ///    `Action::App(Navigate(GoToPage))` naming that page, whether or not
+    ///    the template has it: `build()` checks that.
     /// 3. ID present in the game catalog → `Action::Game`.
     /// 4. Otherwise → [`InvalidCode::UnknownAction`].
     ///
@@ -53,12 +54,9 @@ impl ActionCatalog {
             return Ok(Action::App(app));
         }
         if let Some(rest) = raw.strip_prefix("app.go_to_page:") {
-            let n = rest
-                .parse::<usize>()
+            let page = PageId::declared(rest)
                 .map_err(|_| TemplateInvalid::from(InvalidCode::UnknownAction(raw.to_string())))?;
-            return Ok(Action::App(AppAction::Navigate(NavIntent::GoToPage(
-                PageId::implicit(n),
-            ))));
+            return Ok(Action::App(AppAction::Navigate(NavIntent::GoToPage(page))));
         }
         let id = ActionId::new(raw);
         if self.contains(&id) {

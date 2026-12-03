@@ -19,7 +19,7 @@ function showing(components: ComponentDto[], rows: number, cols: number, grid = 
   return render(
     <PageView
       page={{ components, rows, cols }}
-      viewKey="root/#0"
+      viewKey="root/p0"
       generation={1}
       change="none"
       grid={grid}

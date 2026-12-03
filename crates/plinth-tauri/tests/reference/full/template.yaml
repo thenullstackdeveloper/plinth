@@ -13,7 +13,8 @@ theme:
   radius.button: "12px"
   motion.page-transition: "200ms"
 pages:
-  - components:
+  - id: spells
+    components:
       - id: fireball
         position: { row: 0, col: 0, row_span: 2, col_span: 2 }
         keys: "1"
@@ -39,12 +40,13 @@ pages:
         position: { row: 2, col: 0, col_span: 3 }
         action: "app.next_page"
         label: "More"
-  - background:
+  - id: travel
+    background:
       image: "images/glow.webp"
     components:
       - { id: world_map, position: { row: 0, col: 0 }, action: "wow.world_map", label: "World map" }
       - { id: bags, position: { row: 0, col: 1 }, keys: "b", label: "Bags" }
-      - { id: back, position: { row: 1, col: 0 }, action: "app.go_to_page:0", label: "Back" }
+      - { id: back, position: { row: 1, col: 0 }, action: "app.go_to_page:spells", label: "Back" }
 sidebar:
   default_side: left
   components:

@@ -85,9 +85,10 @@
     },
     "page": {
       "type": "object",
-      "required": ["components"],
+      "required": ["id", "components"],
       "additionalProperties": false,
       "properties": {
+        "id": { "type": "string", "minLength": 1 },
         "background": { "$ref": "#/$defs/background" },
         "components": {
           "type": "array",

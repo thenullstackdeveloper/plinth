@@ -122,7 +122,8 @@ to that button only:
 
 ```yaml
 pages:
-  - components:
+  - id: main
+    components:
       - id: big_cooldown
         position: { row: 0, col: 0 }
         keys: "1"

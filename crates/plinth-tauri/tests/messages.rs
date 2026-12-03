@@ -12,8 +12,8 @@ use plinth_tauri_lib::templates::check_with_wow_catalog;
 
 const GOLDEN: &[(&str, &str)] = &[
     (
-        "action-page-out-of-range.yaml",
-        r##"invalid page reference: 5"##,
+        "action-page-unknown.yaml",
+        r##"invalid page reference: boss"##,
     ),
     (
         "action-unknown.yaml",
@@ -21,7 +21,7 @@ const GOLDEN: &[(&str, &str)] = &[
     ),
     (
         "cells-overlap.yaml",
-        r##"components `map` and `other` share a cell on page 0"##,
+        r##"components `map` and `other` share a cell on page main"##,
     ),
     (
         "duplicate-id.yaml",
@@ -132,6 +132,14 @@ const GOLDEN: &[(&str, &str)] = &[
         r##"unknown key name `f13` in `f13`"##,
     ),
     (
+        "page-id-duplicate.yaml",
+        r##"duplicate page identifier: `main`"##,
+    ),
+    (
+        "page-id-invalid.yaml",
+        r##"`Main` is not a valid page id: it must start with a lower-case letter"##,
+    ),
+    (
         "position-col-too-large.yaml",
         r##"invalid numeric field `col`"##,
     ),
@@ -166,6 +174,10 @@ const GOLDEN: &[(&str, &str)] = &[
     (
         "schema-keys-and-action.yaml",
         r##"the template does not satisfy the schema at `/pages/0/components/0`: "##,
+    ),
+    (
+        "schema-missing-page-id.yaml",
+        r##"the template does not satisfy the schema at `/pages/0`: "##,
     ),
     (
         "schema-missing-position.yaml",
@@ -304,7 +316,7 @@ fn refusal(package: &TemplatePackage) -> Result<(), String> {
     check_with_wow_catalog(package, PANEL_SIZE, KeySize::Small)
 }
 
-/// The template every fixture starts from, with its fifth line (the page's only button)
+/// The template every fixture starts from, with its sixth line (the page's only button)
 /// replaced by `page` and `extra` added at the end.
 fn base(page: &str, extra: &str) -> String {
     format!(
@@ -312,7 +324,8 @@ fn base(page: &str, extra: &str) -> String {
             "schema_version: \"1.0\"\n",
             "metadata: {{ game: \"World of Warcraft\", version: \"1.0\", author: \"plinth\" }}\n",
             "pages:\n",
-            "  - components:\n",
+            "  - id: main\n",
+            "    components:\n",
             "{page}",
             "sidebar:\n",
             "  default_side: right\n",

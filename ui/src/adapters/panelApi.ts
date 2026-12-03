@@ -51,7 +51,7 @@ export type Effects = {
   press: "lighten" | "sink" | "none";
 };
 
-/** A view's key in transport form (`root/#0`): the UI only sends it back. */
+/** A view's key in transport form (`root/main`): the UI only sends it back. */
 export type ViewKey = string;
 /** Where the view sits: its deck and its page's place in it, from 0. */
 export type Location = { deck: string; pageIndex: number; pageCount: number };

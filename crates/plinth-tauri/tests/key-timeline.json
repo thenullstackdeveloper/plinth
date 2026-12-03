@@ -2,7 +2,7 @@
   "templates": [
     {
       "component": "copy",
-      "page": "root/#0",
+      "page": "root/editing",
       "template": "bundled/desktop/",
       "timeline": [
         {
@@ -29,7 +29,7 @@
     },
     {
       "component": "cut",
-      "page": "root/#0",
+      "page": "root/editing",
       "template": "bundled/desktop/",
       "timeline": [
         {
@@ -56,7 +56,7 @@
     },
     {
       "component": "paste",
-      "page": "root/#0",
+      "page": "root/editing",
       "template": "bundled/desktop/",
       "timeline": [
         {
@@ -83,7 +83,7 @@
     },
     {
       "component": "undo",
-      "page": "root/#0",
+      "page": "root/editing",
       "template": "bundled/desktop/",
       "timeline": [
         {
@@ -110,7 +110,7 @@
     },
     {
       "component": "redo",
-      "page": "root/#0",
+      "page": "root/editing",
       "template": "bundled/desktop/",
       "timeline": [
         {
@@ -137,7 +137,7 @@
     },
     {
       "component": "select_all",
-      "page": "root/#0",
+      "page": "root/editing",
       "template": "bundled/desktop/",
       "timeline": [
         {
@@ -164,7 +164,7 @@
     },
     {
       "component": "find",
-      "page": "root/#0",
+      "page": "root/editing",
       "template": "bundled/desktop/",
       "timeline": [
         {
@@ -191,7 +191,7 @@
     },
     {
       "component": "task_manager",
-      "page": "root/#0",
+      "page": "root/editing",
       "template": "bundled/desktop/",
       "timeline": [
         {
@@ -226,7 +226,7 @@
     },
     {
       "component": "new_tab",
-      "page": "root/#1",
+      "page": "root/browser",
       "template": "bundled/desktop/",
       "timeline": [
         {
@@ -253,7 +253,7 @@
     },
     {
       "component": "close_tab",
-      "page": "root/#1",
+      "page": "root/browser",
       "template": "bundled/desktop/",
       "timeline": [
         {
@@ -280,7 +280,7 @@
     },
     {
       "component": "reopen_tab",
-      "page": "root/#1",
+      "page": "root/browser",
       "template": "bundled/desktop/",
       "timeline": [
         {
@@ -315,7 +315,7 @@
     },
     {
       "component": "previous_tab",
-      "page": "root/#1",
+      "page": "root/browser",
       "template": "bundled/desktop/",
       "timeline": [
         {
@@ -350,7 +350,7 @@
     },
     {
       "component": "next_tab",
-      "page": "root/#1",
+      "page": "root/browser",
       "template": "bundled/desktop/",
       "timeline": [
         {
@@ -377,7 +377,7 @@
     },
     {
       "component": "reload",
-      "page": "root/#1",
+      "page": "root/browser",
       "template": "bundled/desktop/",
       "timeline": [
         {
@@ -396,7 +396,7 @@
     },
     {
       "component": "full_screen",
-      "page": "root/#1",
+      "page": "root/browser",
       "template": "bundled/desktop/",
       "timeline": [
         {
@@ -415,7 +415,7 @@
     },
     {
       "component": "address_bar",
-      "page": "root/#1",
+      "page": "root/browser",
       "template": "bundled/desktop/",
       "timeline": [
         {
@@ -442,7 +442,7 @@
     },
     {
       "component": "history",
-      "page": "root/#1",
+      "page": "root/browser",
       "template": "bundled/desktop/",
       "timeline": [
         {
@@ -469,7 +469,7 @@
     },
     {
       "component": "downloads",
-      "page": "root/#1",
+      "page": "root/browser",
       "template": "bundled/desktop/",
       "timeline": [
         {
@@ -514,7 +514,7 @@
     },
     {
       "component": "world_map",
-      "page": "root/#0",
+      "page": "root/world",
       "template": "bundled/wow-demo.yaml",
       "timeline": [
         {
@@ -533,7 +533,7 @@
     },
     {
       "component": "character",
-      "page": "root/#0",
+      "page": "root/world",
       "template": "bundled/wow-demo.yaml",
       "timeline": [
         {
@@ -552,7 +552,7 @@
     },
     {
       "component": "bags",
-      "page": "root/#1",
+      "page": "root/gear",
       "template": "bundled/wow-demo.yaml",
       "timeline": [
         {
@@ -571,7 +571,7 @@
     },
     {
       "component": "spellbook",
-      "page": "root/#1",
+      "page": "root/gear",
       "template": "bundled/wow-demo.yaml",
       "timeline": [
         {
@@ -590,7 +590,7 @@
     },
     {
       "component": "quest_log",
-      "page": "root/#2",
+      "page": "root/progress",
       "template": "bundled/wow-demo.yaml",
       "timeline": [
         {
@@ -609,7 +609,7 @@
     },
     {
       "component": "talents",
-      "page": "root/#2",
+      "page": "root/progress",
       "template": "bundled/wow-demo.yaml",
       "timeline": [
         {
@@ -646,7 +646,7 @@
     },
     {
       "component": "action_1",
-      "page": "root/#0",
+      "page": "root/action_bar",
       "template": "bundled/wow-default-keys.yaml",
       "timeline": [
         {
@@ -665,7 +665,7 @@
     },
     {
       "component": "action_2",
-      "page": "root/#0",
+      "page": "root/action_bar",
       "template": "bundled/wow-default-keys.yaml",
       "timeline": [
         {
@@ -684,7 +684,7 @@
     },
     {
       "component": "action_3",
-      "page": "root/#0",
+      "page": "root/action_bar",
       "template": "bundled/wow-default-keys.yaml",
       "timeline": [
         {
@@ -703,7 +703,7 @@
     },
     {
       "component": "action_4",
-      "page": "root/#0",
+      "page": "root/action_bar",
       "template": "bundled/wow-default-keys.yaml",
       "timeline": [
         {
@@ -722,7 +722,7 @@
     },
     {
       "component": "action_5",
-      "page": "root/#0",
+      "page": "root/action_bar",
       "template": "bundled/wow-default-keys.yaml",
       "timeline": [
         {
@@ -741,7 +741,7 @@
     },
     {
       "component": "action_6",
-      "page": "root/#0",
+      "page": "root/action_bar",
       "template": "bundled/wow-default-keys.yaml",
       "timeline": [
         {
@@ -760,7 +760,7 @@
     },
     {
       "component": "world_map",
-      "page": "root/#1",
+      "page": "root/windows",
       "template": "bundled/wow-default-keys.yaml",
       "timeline": [
         {
@@ -779,7 +779,7 @@
     },
     {
       "component": "character",
-      "page": "root/#1",
+      "page": "root/windows",
       "template": "bundled/wow-default-keys.yaml",
       "timeline": [
         {
@@ -798,7 +798,7 @@
     },
     {
       "component": "bags",
-      "page": "root/#1",
+      "page": "root/windows",
       "template": "bundled/wow-default-keys.yaml",
       "timeline": [
         {
@@ -817,7 +817,7 @@
     },
     {
       "component": "spellbook",
-      "page": "root/#1",
+      "page": "root/windows",
       "template": "bundled/wow-default-keys.yaml",
       "timeline": [
         {
@@ -836,7 +836,7 @@
     },
     {
       "component": "quest_log",
-      "page": "root/#1",
+      "page": "root/windows",
       "template": "bundled/wow-default-keys.yaml",
       "timeline": [
         {
@@ -855,7 +855,7 @@
     },
     {
       "component": "talents",
-      "page": "root/#1",
+      "page": "root/windows",
       "template": "bundled/wow-default-keys.yaml",
       "timeline": [
         {
@@ -874,7 +874,7 @@
     },
     {
       "component": "bar_page_2",
-      "page": "root/#2",
+      "page": "root/shortcuts",
       "template": "bundled/wow-default-keys.yaml",
       "timeline": [
         {
@@ -901,7 +901,7 @@
     },
     {
       "component": "bar_page_1",
-      "page": "root/#2",
+      "page": "root/shortcuts",
       "template": "bundled/wow-default-keys.yaml",
       "timeline": [
         {
@@ -928,7 +928,7 @@
     },
     {
       "component": "char_and_bags",
-      "page": "root/#2",
+      "page": "root/shortcuts",
       "template": "bundled/wow-default-keys.yaml",
       "timeline": [
         {
@@ -980,7 +980,7 @@
     },
     {
       "component": "fireball",
-      "page": "root/#0",
+      "page": "root/spells",
       "template": "reference/full/",
       "timeline": [
         {
@@ -999,7 +999,7 @@
     },
     {
       "component": "frost_nova",
-      "page": "root/#0",
+      "page": "root/spells",
       "template": "reference/full/",
       "timeline": [
         {
@@ -1018,7 +1018,7 @@
     },
     {
       "component": "cooldown",
-      "page": "root/#0",
+      "page": "root/spells",
       "template": "reference/full/",
       "timeline": [
         {
@@ -1060,13 +1060,13 @@
     },
     {
       "component": "next",
-      "page": "root/#0",
+      "page": "root/spells",
       "template": "reference/full/",
       "timeline": []
     },
     {
       "component": "world_map",
-      "page": "root/#1",
+      "page": "root/travel",
       "template": "reference/full/",
       "timeline": [
         {
@@ -1085,7 +1085,7 @@
     },
     {
       "component": "bags",
-      "page": "root/#1",
+      "page": "root/travel",
       "template": "reference/full/",
       "timeline": [
         {
@@ -1104,7 +1104,7 @@
     },
     {
       "component": "back",
-      "page": "root/#1",
+      "page": "root/travel",
       "template": "reference/full/",
       "timeline": []
     },
@@ -1128,7 +1128,7 @@
     },
     {
       "component": "map",
-      "page": "root/#0",
+      "page": "root/main",
       "template": "reference/minimal.yaml",
       "timeline": [
         {

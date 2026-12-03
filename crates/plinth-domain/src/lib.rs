@@ -46,6 +46,11 @@ mod tests {
     use crate::testing::{ComponentBuilder, TemplateFixture};
     use std::time::Duration;
 
+    /// The id `p<n>`, which `TemplateFixture::page` gives the page at `n`.
+    fn page_id(n: usize) -> PageId {
+        PageId::declared(&format!("p{n}")).unwrap()
+    }
+
     fn catalog() -> ActionCatalog {
         ActionCatalog::from_actions([ActionId::new("v_target_lock"), ActionId::new("v_eject")])
     }
@@ -66,25 +71,20 @@ mod tests {
             Action::App(AppAction::ToggleLock)
         );
         assert_eq!(
-            catalog().resolve("app.go_to_page:3").unwrap(),
-            Action::App(AppAction::Navigate(NavIntent::GoToPage(PageId::implicit(
-                3
-            ))))
+            catalog().resolve("app.go_to_page:p3").unwrap(),
+            Action::App(AppAction::Navigate(NavIntent::GoToPage(page_id(3))))
         );
     }
 
     #[test]
-    fn go_to_page_names_an_implicit_page() {
-        for raw in ["app.go_to_page:3", "app.go_to_page:03", "app.go_to_page:+3"] {
-            assert_eq!(
-                catalog().resolve(raw),
-                Ok(Action::App(AppAction::Navigate(NavIntent::GoToPage(
-                    PageId::implicit(3)
-                )))),
-                "`{raw}`"
-            );
-        }
-        for raw in ["app.go_to_page:x", "app.go_to_page:-1", "app.go_to_page:"] {
+    fn go_to_page_names_a_declared_page() {
+        assert_eq!(
+            catalog().resolve("app.go_to_page:main"),
+            Ok(Action::App(AppAction::Navigate(NavIntent::GoToPage(
+                PageId::declared("main").unwrap()
+            ))))
+        );
+        for raw in ["app.go_to_page:3", "app.go_to_page:Main", "app.go_to_page:"] {
             assert_eq!(
                 catalog().resolve(raw),
                 Err(InvalidCode::UnknownAction(raw.to_string()).into()),
@@ -269,12 +269,12 @@ mod tests {
     }
 
     fn root(n: usize) -> ViewKey {
-        ViewKey::root(PageId::implicit(n))
+        ViewKey::root(page_id(n))
     }
 
     #[test]
     fn lock_blocks_navigation() {
-        let mut state = RuntimeState::new(SidebarSide::Right, PageId::implicit(0));
+        let mut state = RuntimeState::new(SidebarSide::Right, page_id(0));
         state.toggle_lock();
         assert!(state.is_locked());
         assert_eq!(
@@ -288,20 +288,20 @@ mod tests {
     #[test]
     fn navigation_respects_bounds() {
         let pages = three_pages();
-        let mut state = RuntimeState::new(SidebarSide::Left, PageId::implicit(0));
+        let mut state = RuntimeState::new(SidebarSide::Left, page_id(0));
         state
-            .apply(&go(NavIntent::GoToPage(PageId::implicit(2))), &pages)
+            .apply(&go(NavIntent::GoToPage(page_id(2))), &pages)
             .unwrap();
         assert_eq!(state.nav().current(), root(2));
         assert_eq!(
-            state.apply(&go(NavIntent::GoToPage(PageId::implicit(3))), &pages),
+            state.apply(&go(NavIntent::GoToPage(page_id(3))), &pages),
             Err(Refusal::NotAvailable)
         );
     }
 
     #[test]
     fn prev_on_the_first_page_is_an_edge() {
-        let mut state = RuntimeState::new(SidebarSide::Left, PageId::implicit(0));
+        let mut state = RuntimeState::new(SidebarSide::Left, page_id(0));
         assert_eq!(
             state.apply(&go(NavIntent::PrevPage), &three_pages()),
             Err(Refusal::Edge)
@@ -312,9 +312,9 @@ mod tests {
     #[test]
     fn next_on_the_last_page_is_an_edge() {
         let pages = three_pages();
-        let mut state = RuntimeState::new(SidebarSide::Left, PageId::implicit(0));
+        let mut state = RuntimeState::new(SidebarSide::Left, page_id(0));
         state
-            .apply(&go(NavIntent::GoToPage(PageId::implicit(2))), &pages)
+            .apply(&go(NavIntent::GoToPage(page_id(2))), &pages)
             .unwrap();
         assert_eq!(
             state.apply(&go(NavIntent::NextPage), &pages),
@@ -326,10 +326,10 @@ mod tests {
     #[test]
     fn the_lock_is_checked_before_the_range() {
         let pages = three_pages();
-        let mut state = RuntimeState::new(SidebarSide::Left, PageId::implicit(0));
+        let mut state = RuntimeState::new(SidebarSide::Left, page_id(0));
         state.toggle_lock();
         assert_eq!(
-            state.apply(&go(NavIntent::GoToPage(PageId::implicit(5))), &pages),
+            state.apply(&go(NavIntent::GoToPage(page_id(5))), &pages),
             Err(Refusal::LockEngaged)
         );
         assert_eq!(
@@ -343,7 +343,7 @@ mod tests {
         let actions = [
             go(NavIntent::NextPage),
             go(NavIntent::PrevPage),
-            go(NavIntent::GoToPage(PageId::implicit(0))),
+            go(NavIntent::GoToPage(page_id(0))),
             go(NavIntent::OpenFolder(FolderId::new("a").unwrap())),
             go(NavIntent::Back),
             go(NavIntent::Home),
@@ -351,7 +351,7 @@ mod tests {
             AppAction::SwitchSidebarSide,
             AppAction::Quit,
         ];
-        let open = RuntimeState::new(SidebarSide::Right, PageId::implicit(0));
+        let open = RuntimeState::new(SidebarSide::Right, page_id(0));
         let mut locked = open.clone();
         locked.toggle_lock();
 
@@ -368,7 +368,7 @@ mod tests {
 
     #[test]
     fn switch_sidebar_flips_side() {
-        let mut state = RuntimeState::new(SidebarSide::Left, PageId::implicit(0));
+        let mut state = RuntimeState::new(SidebarSide::Left, page_id(0));
         state.switch_sidebar();
         assert_eq!(state.sidebar_side(), SidebarSide::Right);
     }
@@ -457,11 +457,11 @@ mod tests {
     fn template_rejects_out_of_range_goto() {
         assert!(matches!(
             TemplateFixture::new()
-                .page(vec![component("jump", Action::App(AppAction::Navigate(NavIntent::GoToPage(PageId::implicit(5)))))])
+                .page(vec![component("jump", Action::App(AppAction::Navigate(NavIntent::GoToPage(page_id(5)))))])
                 .try_build()
                 .unwrap_err()
                 .code,
-            InvalidCode::InvalidPageReference(ref page) if *page == PageId::implicit(5)
+            InvalidCode::InvalidPageReference(ref page) if *page == page_id(5)
         ));
     }
 
@@ -497,10 +497,10 @@ mod tests {
                 .try_build()
         };
         assert_eq!(
-            with_jump_to(PageId::implicit(1)).err(),
-            Some(InvalidCode::InvalidPageReference(PageId::implicit(1)).into())
+            with_jump_to(page_id(1)).err(),
+            Some(InvalidCode::InvalidPageReference(page_id(1)).into())
         );
-        assert!(with_jump_to(PageId::implicit(0)).is_ok());
+        assert!(with_jump_to(page_id(0)).is_ok());
     }
 
     #[test]
@@ -515,16 +515,16 @@ mod tests {
                 .try_build()
         };
 
-        let err = jump_to(PageId::implicit(2)).unwrap_err();
+        let err = jump_to(page_id(2)).unwrap_err();
         assert_eq!(
             err,
             TemplateInvalid {
                 at: Location::Template,
-                code: InvalidCode::InvalidPageReference(PageId::implicit(2)),
+                code: InvalidCode::InvalidPageReference(page_id(2)),
             }
         );
-        assert_eq!(err.to_string(), "invalid page reference: 2");
-        assert!(jump_to(PageId::implicit(1)).is_ok());
+        assert_eq!(err.to_string(), "invalid page reference: p2");
+        assert!(jump_to(page_id(1)).is_ok());
     }
 
     #[test]
@@ -713,9 +713,13 @@ mod tests {
 
     #[test]
     fn grid_size_is_max_plus_one() {
-        let page = Page::new(vec![at("a", 0, 0), at("b", 2, 1), at("c", 1, 4)]).unwrap();
+        let page = Page::new(
+            page_id(0),
+            vec![at("a", 0, 0), at("b", 2, 1), at("c", 1, 4)],
+        )
+        .unwrap();
         assert_eq!(page.grid_size(), GridSize { rows: 3, cols: 5 });
-        let single = Page::new(vec![at("a", 0, 0)]).unwrap();
+        let single = Page::new(page_id(0), vec![at("a", 0, 0)]).unwrap();
         assert_eq!(single.grid_size(), GridSize { rows: 1, cols: 1 });
     }
 
@@ -973,7 +977,7 @@ mod tests {
         assert_eq!(
             err,
             TemplateInvalid {
-                at: Location::View(ViewKey::root(PageId::implicit(1))),
+                at: Location::View(ViewKey::root(page_id(1))),
                 code: InvalidCode::CellsOverlap {
                     a: "c".into(),
                     b: "d".into(),
@@ -982,7 +986,7 @@ mod tests {
         );
         assert_eq!(
             err.to_string(),
-            "components `c` and `d` share a cell on page 1"
+            "components `c` and `d` share a cell on page p1"
         );
     }
 
@@ -992,7 +996,7 @@ mod tests {
             |a: Component, b: Component| TemplateFixture::new().page(vec![a, b]).try_build().err();
         let cells = |a: &str, b: &str| {
             Some(TemplateInvalid {
-                at: Location::View(ViewKey::root(PageId::implicit(0))),
+                at: Location::View(ViewKey::root(page_id(0))),
                 code: InvalidCode::CellsOverlap {
                     a: a.into(),
                     b: b.into(),
@@ -1044,9 +1048,9 @@ mod tests {
 
     #[test]
     fn a_span_counts_for_the_grid_size_and_the_fit() {
-        let page = Page::new(vec![spanning("a", 0, 0, 2, 3), at("b", 0, 3)]).unwrap();
+        let page = Page::new(page_id(0), vec![spanning("a", 0, 0, 2, 3), at("b", 0, 3)]).unwrap();
         assert_eq!(page.grid_size(), GridSize { rows: 2, cols: 4 });
-        let tall = Page::new(vec![spanning("a", 1, 0, 4, 1)]).unwrap();
+        let tall = Page::new(page_id(0), vec![spanning("a", 1, 0, 4, 1)]).unwrap();
         assert_eq!(tall.grid_size(), GridSize { rows: 5, cols: 1 });
 
         // Ten columns fit next to the sidebar, eleven do not (as in
@@ -1159,9 +1163,7 @@ mod tests {
                 .page(vec![
                     component(
                         "jump",
-                        Action::App(AppAction::Navigate(NavIntent::GoToPage(PageId::implicit(
-                            5
-                        ))))
+                        Action::App(AppAction::Navigate(NavIntent::GoToPage(page_id(5))))
                     ),
                     at("b", 0, 0),
                 ])

@@ -90,8 +90,24 @@ otherwise keep the last one without a word.
 
 ## Pages and buttons
 
-`pages` is a list; each page has `components`, its buttons (at least one), and may have its own
-`background`. A button:
+`pages` is a list; each page has an `id`, `components`, its buttons (at least one), and may have
+its own `background`:
+
+```yaml
+pages:
+  - id: spells
+    components: [ … ]
+  - id: travel
+    components: [ … ]
+```
+
+- `id` is required: the page's name, which `app.go_to_page:<id>` points to. It starts with a
+  lower-case letter and holds only lower-case letters, digits and `_`, up to 64 characters, and
+  is never `root`: `` `Main` is not a valid page id: it must start with a lower-case letter ``.
+- No two pages share an `id`: `` duplicate page identifier: `main` ``.
+- The pages are shown in the order they are listed; the first is where the panel opens.
+
+A button:
 
 ```yaml
 - id: fireball
@@ -118,7 +134,7 @@ otherwise keep the last one without a word.
 - `row_span` (1 to 4) and `col_span` (1 to 10) are how many rows and columns it covers from
   there; both are 1 when absent. Spans are only for page buttons.
 - Two buttons of a page cannot cover the same cell:
-  `` components `a` and `b` share a cell on page 0 `` (pages count from 0 too).
+  `` components `a` and `b` share a cell on page main ``, naming the page by its `id`.
 - The page is laid out in one of two ways, chosen in **Plinth settings**:
   - **Fill screen**, the default: the page's own rows and columns stretch over the whole page
     area, with no empty cells, and the icon and the text grow with the button. The key size is
@@ -154,8 +170,9 @@ otherwise keep the last one without a word.
   `backspace` and the punctuation keys of the main block. A modifier written twice in a chord is
   refused.
 - **`action`** is one of the panel's own actions or a named game action:
-  - `app.next_page`, `app.prev_page` and `app.go_to_page:<n>` (`app.go_to_page:0` is the first
-    page; a page the template does not have is refused);
+  - `app.next_page`, `app.prev_page` and `app.go_to_page:<id>`, which goes to the page with that
+    `id` (`app.go_to_page:spells`; a page the template does not have is refused:
+    `invalid page reference: boss`);
   - `app.toggle_lock` (the lock: while it is on, the page cannot change);
   - `app.switch_sidebar` (moves the sidebar to the other side);
   - `app.quit` (closes Plinth; refused while the panel is locked);
@@ -242,8 +259,10 @@ out. It takes **no `icon`, `image`, `style` or `hide_label`**, on a page or in t
 background:
   image: "images/stone.png"      # the default of every page
 pages:
-  - components: [ … ]            # shows stone.png
-  - background:
+  - id: spells
+    components: [ … ]            # shows stone.png
+  - id: travel
+    background:
       image: "images/glow.webp"  # this page's own, instead of the default
     components: [ … ]
 ```

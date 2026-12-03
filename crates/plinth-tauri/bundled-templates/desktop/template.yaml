@@ -4,7 +4,8 @@ metadata:
   version: "desktop"
   author: "thenullstackdeveloper"
 pages:
-  - components:
+  - id: editing
+    components:
       - { id: copy, position: { row: 0, col: 0 }, keys: "ctrl+c", label: "Copy", icon: "icons/copy.png" }
       - { id: cut, position: { row: 0, col: 1 }, keys: "ctrl+x", label: "Cut", icon: "icons/scissors.png" }
       - { id: paste, position: { row: 0, col: 2 }, keys: "ctrl+v", label: "Paste", icon: "icons/clipboard-paste.png" }
@@ -13,7 +14,8 @@ pages:
       - { id: select_all, position: { row: 1, col: 0 }, keys: "ctrl+a", label: "Select all", icon: "icons/square-dashed.png" }
       - { id: find, position: { row: 1, col: 1 }, keys: "ctrl+f", label: "Find", icon: "icons/search.png" }
       - { id: task_manager, position: { row: 1, col: 2 }, keys: "ctrl+shift+esc", label: "Task Manager", icon: "icons/activity.png" }
-  - components:
+  - id: browser
+    components:
       - { id: new_tab, position: { row: 0, col: 0 }, keys: "ctrl+t", label: "New tab", icon: "icons/plus.png" }
       - { id: close_tab, position: { row: 0, col: 1 }, keys: "ctrl+w", label: "Close tab", icon: "icons/x.png" }
       - { id: reopen_tab, position: { row: 0, col: 2 }, keys: "ctrl+shift+t", label: "Reopen tab", icon: "icons/rotate-ccw.png" }

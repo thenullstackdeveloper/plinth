@@ -1,8 +1,12 @@
 schema_version: "1.0"
 metadata: { game: "World of Warcraft", version: "1.0", author: "plinth" }
 pages:
-  - components:
-      - { id: map, position: { row: 0, col: 0 }, action: "app.go_to_page:5" }
+  - id: main
+    components:
+      - { id: map, position: { row: 0, col: 0 }, keys: "m", label: "Map" }
+  - id: main
+    components:
+      - { id: other, position: { row: 0, col: 0 }, keys: "n", label: "Other" }
 sidebar:
   default_side: right
   components:

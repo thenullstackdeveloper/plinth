@@ -192,7 +192,7 @@ pub(crate) fn columns_template(cols: u16) -> String {
         })
         .collect();
     format!(
-        "schema_version: \"1\"\nmetadata: {{ game: WoW, version: \"1\", author: dev }}\npages:\n  - components:\n{buttons}sidebar: {{ default_side: right, components: [] }}\n"
+        "schema_version: \"1\"\nmetadata: {{ game: WoW, version: \"1\", author: dev }}\npages:\n  - id: main\n    components:\n{buttons}sidebar: {{ default_side: right, components: [] }}\n"
     )
 }
 
@@ -425,7 +425,7 @@ mod tests {
     /// sidebar.
     fn one_page_template(buttons: &str) -> String {
         format!(
-            "schema_version: \"1\"\nmetadata: {{ game: WoW, version: \"1\", author: dev }}\npages:\n  - components:\n{buttons}sidebar: {{ default_side: right, components: [] }}\n"
+            "schema_version: \"1\"\nmetadata: {{ game: WoW, version: \"1\", author: dev }}\npages:\n  - id: main\n    components:\n{buttons}sidebar: {{ default_side: right, components: [] }}\n"
         )
     }
 
@@ -454,7 +454,7 @@ mod tests {
                 PANEL_SIZE,
                 KeySize::Small
             ),
-            Err("components `a` and `b` share a cell on page 0".to_string())
+            Err("components `a` and `b` share a cell on page main".to_string())
         );
         assert_eq!(
             check_with_wow_catalog(
