@@ -1,21 +1,12 @@
 //! What an image file really is, read from its header: the format, the
-//! size its header declares, and whether it is animated. Nothing is decoded:
-//! the header is enough to refuse what a template may not use, and the
+//! size its header declares, how many bytes it has and whether it is
+//! animated. Nothing is decoded, and nothing is decided here: the domain's
+//! `ImagePolicy` decides from these facts what a template may use, and the
 //! webview decodes the rest.
 
-use plinth_domain::ImageKind;
+use plinth_domain::{ImageFacts, ImageKind};
 
-/// What the header of an image says.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct ImageInfo {
-    pub kind: ImageKind,
-    pub width: u32,
-    pub height: u32,
-    /// Whether the file holds an animation. `inspect` refuses animated
-    /// images, so an `ImageInfo` it returns always says `false`.
-    pub animated: bool,
-}
-
+/// Bytes that cannot be described.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
 pub enum ImageError {
     /// The bytes are not in any format Plinth reads.
@@ -28,24 +19,37 @@ pub enum ImageError {
 
 const PNG_SIGNATURE: &[u8] = b"\x89PNG\r\n\x1a\n";
 
-/// Reads the format and the size of an image from its header.
+/// Reads the format, the size and the animation of an image from its header,
+/// and its length from `bytes`.
 ///
-/// A PNG must start with `IHDR`, declare a size other than zero and carry
-/// no `acTL` chunk (an animated PNG).
+/// A PNG must start with `IHDR` and declare a size other than zero. An
+/// `acTL` chunk before the image data makes it animated (an APNG), and the
+/// reading stops there.
 ///
 /// A WebP is a `RIFF` whose size is that of the file less 8, of form
 /// `WEBP`, whose first chunk is `VP8 ` (lossy), `VP8L` (lossless) or `VP8X`
 /// (extended). An extended file with its animation flag, or any file with
-/// an `ANIM` or `ANMF` chunk, is animated.
-pub fn inspect(bytes: &[u8]) -> Result<ImageInfo, ImageError> {
-    if let Some(chunks) = bytes.strip_prefix(PNG_SIGNATURE) {
-        return inspect_png(chunks);
-    }
-    if bytes.len() >= 12 && &bytes[..4] == b"RIFF" && &bytes[8..12] == b"WEBP" {
-        return inspect_webp(bytes);
-    }
-    Err(ImageError::NotAnImage)
+/// an `ANIM` or `ANMF` chunk, is animated, and the reading stops at the
+/// first of them.
+pub fn describe(bytes: &[u8]) -> Result<ImageFacts, ImageError> {
+    let (kind, width, height, animated) = if let Some(chunks) = bytes.strip_prefix(PNG_SIGNATURE) {
+        describe_png(chunks)?
+    } else if bytes.len() >= 12 && &bytes[..4] == b"RIFF" && &bytes[8..12] == b"WEBP" {
+        describe_webp(bytes)?
+    } else {
+        return Err(ImageError::NotAnImage);
+    };
+    Ok(ImageFacts {
+        kind,
+        width,
+        height,
+        byte_len: u64::try_from(bytes.len()).unwrap_or(u64::MAX),
+        animated,
+    })
 }
+
+/// The format, the width, the height and whether it is animated.
+type Header = (ImageKind, u32, u32, bool);
 
 /// One PNG chunk: its type and its data, without the length and the CRC.
 struct Chunk<'a> {
@@ -82,7 +86,7 @@ fn png_chunks(mut rest: &[u8]) -> impl Iterator<Item = Result<Chunk<'_>, ImageEr
     })
 }
 
-fn inspect_png(chunks: &[u8]) -> Result<ImageInfo, ImageError> {
+fn describe_png(chunks: &[u8]) -> Result<Header, ImageError> {
     let mut chunks = png_chunks(chunks);
     let first = chunks
         .next()
@@ -99,17 +103,12 @@ fn inspect_png(chunks: &[u8]) -> Result<ImageInfo, ImageError> {
     for chunk in chunks {
         let chunk = chunk?;
         match chunk.kind {
-            b"acTL" => return Err(ImageError::Malformed("animated")),
+            b"acTL" => return Ok((ImageKind::Png, width, height, true)),
             b"IDAT" | b"IEND" => break,
             _ => {}
         }
     }
-    Ok(ImageInfo {
-        kind: ImageKind::Png,
-        width,
-        height,
-        animated: false,
-    })
+    Ok((ImageKind::Png, width, height, false))
 }
 
 /// The `VP8X` flag of an animated file.
@@ -154,7 +153,7 @@ fn webp_chunks(mut rest: &[u8]) -> impl Iterator<Item = Result<Chunk<'_>, ImageE
     })
 }
 
-fn inspect_webp(bytes: &[u8]) -> Result<ImageInfo, ImageError> {
+fn describe_webp(bytes: &[u8]) -> Result<Header, ImageError> {
     let declared = u32::from_le_bytes([bytes[4], bytes[5], bytes[6], bytes[7]]);
     if usize::try_from(declared).ok() != Some(bytes.len() - 8) {
         return Err(ImageError::Malformed(
@@ -189,10 +188,11 @@ fn inspect_webp(bytes: &[u8]) -> Result<ImageInfo, ImageError> {
             // The flags, three reserved bytes, then the size less one in 24
             // bits each.
             let data = first.data.get(..10).ok_or(truncated)?;
+            let size = (le24(&data[4..7]) + 1, le24(&data[7..10]) + 1);
             if data[0] & VP8X_ANIMATION != 0 {
-                return Err(ImageError::Malformed("animated"));
+                return Ok((ImageKind::Webp, size.0, size.1, true));
             }
-            (le24(&data[4..7]) + 1, le24(&data[7..10]) + 1)
+            size
         }
         _ => {
             return Err(ImageError::Malformed(
@@ -205,15 +205,10 @@ fn inspect_webp(bytes: &[u8]) -> Result<ImageInfo, ImageError> {
     }
     for chunk in chunks {
         if matches!(chunk?.kind, b"ANIM" | b"ANMF") {
-            return Err(ImageError::Malformed("animated"));
+            return Ok((ImageKind::Webp, width, height, true));
         }
     }
-    Ok(ImageInfo {
-        kind: ImageKind::Webp,
-        width,
-        height,
-        animated: false,
-    })
+    Ok((ImageKind::Webp, width, height, false))
 }
 
 /// Small, valid images built byte by byte, for the tests of this crate.
@@ -349,41 +344,47 @@ mod tests {
     use super::*;
 
     #[test]
-    fn inspect_reads_png_dimensions() {
+    fn describe_reads_png_dimensions() {
+        let bytes = png(3, 2);
         assert_eq!(
-            inspect(&png(3, 2)),
-            Ok(ImageInfo {
+            describe(&bytes),
+            Ok(ImageFacts {
                 kind: ImageKind::Png,
                 width: 3,
                 height: 2,
+                byte_len: bytes.len() as u64,
                 animated: false,
             })
         );
     }
 
     #[test]
-    fn inspect_rejects_an_apng() {
+    fn describe_reports_an_animated_png() {
         // `acTL`: two frames, played forever.
         let actl = chunk(b"acTL", &[0, 0, 0, 2, 0, 0, 0, 0]);
-        let apng = png_from(&[ihdr(3, 2), actl, idat(3, 2), chunk(b"IEND", &[])]);
-        assert_eq!(inspect(&apng), Err(ImageError::Malformed("animated")));
+        let apng = png_from(&[ihdr(3, 2), actl.clone(), idat(3, 2), chunk(b"IEND", &[])]);
+        assert_eq!(describe(&apng), animated(ImageKind::Png, &apng));
+        // The reading stops at `acTL`: a chunk cut short after it is not read.
+        let mut cut = png_from(&[ihdr(3, 2), actl]);
+        cut.extend_from_slice(&idat(3, 2)[..5]);
+        assert_eq!(describe(&cut), animated(ImageKind::Png, &cut));
     }
 
     #[test]
-    fn inspect_rejects_a_png_whose_first_chunk_is_not_ihdr() {
+    fn describe_rejects_a_png_whose_first_chunk_is_not_ihdr() {
         let text = chunk(b"tEXt", b"Comment\0first");
         let bytes = png_from(&[text, ihdr(3, 2), idat(3, 2), chunk(b"IEND", &[])]);
         assert_eq!(
-            inspect(&bytes),
+            describe(&bytes),
             Err(ImageError::Malformed("the first chunk is not IHDR"))
         );
     }
 
     #[test]
-    fn inspect_rejects_zero_size() {
+    fn describe_rejects_zero_size() {
         for (width, height) in [(0, 2), (3, 0)] {
             assert_eq!(
-                inspect(&png_from(&[ihdr(width, height), chunk(b"IEND", &[])])),
+                describe(&png_from(&[ihdr(width, height), chunk(b"IEND", &[])])),
                 Err(ImageError::Malformed("zero size")),
                 "{width}x{height}"
             );
@@ -391,7 +392,7 @@ mod tests {
         // Only a lossy WebP writes its size without the minus one.
         for (width, height) in [(0, 2), (3, 0)] {
             assert_eq!(
-                inspect(&webp(&[(b"VP8 ", vp8(width, height))])),
+                describe(&webp(&[(b"VP8 ", vp8(width, height))])),
                 Err(ImageError::Malformed("zero size")),
                 "webp {width}x{height}"
             );
@@ -399,18 +400,18 @@ mod tests {
     }
 
     #[test]
-    fn inspect_rejects_bytes_that_are_not_an_image() {
+    fn describe_rejects_bytes_that_are_not_an_image() {
         for bytes in [
             &b""[..],
             b"GIF89a\x01\x00\x01\x00",
             b"<svg xmlns=\"http://www.w3.org/2000/svg\"/>",
             &PNG_SIGNATURE[..7],
         ] {
-            assert_eq!(inspect(bytes), Err(ImageError::NotAnImage), "{bytes:?}");
+            assert_eq!(describe(bytes), Err(ImageError::NotAnImage), "{bytes:?}");
         }
         // A PNG cut inside its header is a broken PNG, not another format.
         let cut = &png(3, 2)[..20];
-        assert_eq!(inspect(cut), Err(ImageError::Malformed("truncated")));
+        assert_eq!(describe(cut), Err(ImageError::Malformed("truncated")));
         // So is a WebP whose first chunk holds no image or breaks its header.
         let mut no_key_frame = vp8(3, 2);
         no_key_frame[0] |= 1;
@@ -441,19 +442,33 @@ mod tests {
             ),
         ] {
             assert_eq!(
-                inspect(&bytes),
+                describe(&bytes),
                 Err(ImageError::Malformed(reason)),
                 "{reason}"
             );
         }
     }
 
-    fn still(kind: ImageKind, width: u32, height: u32) -> Result<ImageInfo, ImageError> {
-        Ok(ImageInfo {
+    fn still(
+        bytes: &[u8],
+        kind: ImageKind,
+        width: u32,
+        height: u32,
+    ) -> Result<ImageFacts, ImageError> {
+        Ok(ImageFacts {
             kind,
             width,
             height,
+            byte_len: bytes.len() as u64,
             animated: false,
+        })
+    }
+
+    /// A 3 × 2 animation of `kind`, as long as `bytes`.
+    fn animated(kind: ImageKind, bytes: &[u8]) -> Result<ImageFacts, ImageError> {
+        Ok(ImageFacts {
+            animated: true,
+            ..still(bytes, kind, 3, 2)?
         })
     }
 
@@ -469,54 +484,78 @@ mod tests {
     }
 
     #[test]
-    fn inspect_reads_webp_lossy_lossless_and_extended_dimensions() {
+    fn describe_reads_webp_lossy_lossless_and_extended_dimensions() {
         let lossy = webp(&[(b"VP8 ", vp8(300, 200))]);
         // In a simple lossy file the size sits in bytes 26 to 29.
         assert_eq!(&lossy[26..30], &[0x2c, 0x41, 0xc8, 0x80]);
-        assert_eq!(inspect(&lossy), still(ImageKind::Webp, 300, 200));
+        assert_eq!(describe(&lossy), still(&lossy, ImageKind::Webp, 300, 200));
 
         let lossless = webp(&[(b"VP8L", vp8l(1000, 16384))]);
-        assert_eq!(inspect(&lossless), still(ImageKind::Webp, 1000, 16384));
+        assert_eq!(
+            describe(&lossless),
+            still(&lossless, ImageKind::Webp, 1000, 16384)
+        );
 
         let extended = webp(&[(b"VP8X", vp8x(0x10, 70000, 2)), (b"VP8L", vp8l(3, 2))]);
-        assert_eq!(inspect(&extended), still(ImageKind::Webp, 70000, 2));
+        assert_eq!(
+            describe(&extended),
+            still(&extended, ImageKind::Webp, 70000, 2)
+        );
 
         // As Chromium writes it: `VP8X`, an `ICCP` profile and a `VP8L` image.
         let chromium = include_bytes!("fixtures/lossless-3x2.webp");
-        assert_eq!(inspect(chromium), still(ImageKind::Webp, 3, 2));
+        assert_eq!(describe(chromium), still(chromium, ImageKind::Webp, 3, 2));
     }
 
     #[test]
-    fn inspect_rejects_an_animated_webp_by_flag_and_by_anim_chunk() {
-        let animated = Err(ImageError::Malformed("animated"));
+    fn describe_reports_an_animated_webp_by_flag_and_by_anim_chunk() {
         // `VP8X` with its animation flag.
         let flagged = webp(&[(b"VP8X", vp8x(0x02, 3, 2)), (b"VP8L", vp8l(3, 2))]);
-        assert_eq!(inspect(&flagged), animated, "flag");
+        assert_eq!(
+            describe(&flagged),
+            animated(ImageKind::Webp, &flagged),
+            "flag"
+        );
+        // The reading stops at the flag: a chunk cut short after it, one that
+        // declares more bytes than the file has, is not read.
+        let mut cut = webp(&[(b"VP8X", vp8x(0x02, 3, 2)), (b"VP8L", vec![])]);
+        let len = cut.len();
+        cut[len - 4..].fill(0xff);
+        assert_eq!(describe(&cut), animated(ImageKind::Webp, &cut), "flag, cut");
         // Without the flag, but with the chunks of an animation.
         let anim = webp(&[
             (b"VP8X", vp8x(0, 3, 2)),
             (b"ANIM", vec![0; 6]),
             (b"VP8L", vp8l(3, 2)),
         ]);
-        assert_eq!(inspect(&anim), animated, "ANIM");
+        assert_eq!(describe(&anim), animated(ImageKind::Webp, &anim), "ANIM");
+        // The reading stops at the first `ANIM` too.
+        let mut cut = webp(&[
+            (b"VP8X", vp8x(0, 3, 2)),
+            (b"ANIM", vec![0; 6]),
+            (b"VP8L", vec![]),
+        ]);
+        let len = cut.len();
+        cut[len - 4..].fill(0xff);
+        assert_eq!(describe(&cut), animated(ImageKind::Webp, &cut), "ANIM, cut");
         let anmf = webp(&[
             (b"VP8X", vp8x(0, 3, 2)),
             (b"VP8L", vp8l(3, 2)),
             (b"ANMF", vec![0; 16]),
         ]);
-        assert_eq!(inspect(&anmf), animated, "ANMF");
+        assert_eq!(describe(&anmf), animated(ImageKind::Webp, &anmf), "ANMF");
     }
 
     #[test]
-    fn inspect_rejects_a_webp_whose_riff_size_does_not_match() {
+    fn describe_rejects_a_webp_whose_riff_size_does_not_match() {
         let good = webp_image(3, 2);
-        assert_eq!(inspect(&good), still(ImageKind::Webp, 3, 2));
+        assert_eq!(describe(&good), still(&good, ImageKind::Webp, 3, 2));
         let declared = u32::from_le_bytes([good[4], good[5], good[6], good[7]]);
         for size in [declared + 2, declared - 2, u32::MAX] {
             let mut bytes = good.clone();
             bytes[4..8].copy_from_slice(&size.to_le_bytes());
             assert_eq!(
-                inspect(&bytes),
+                describe(&bytes),
                 Err(ImageError::Malformed(
                     "the RIFF size does not match the file"
                 )),
@@ -527,7 +566,7 @@ mod tests {
         let mut longer = good.clone();
         longer.extend_from_slice(b"ANIM\0\0\0\0");
         assert_eq!(
-            inspect(&longer),
+            describe(&longer),
             Err(ImageError::Malformed(
                 "the RIFF size does not match the file"
             ))

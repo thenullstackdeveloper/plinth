@@ -16,10 +16,10 @@
 //! from a closed catalogue; the schema lists every name it allows.
 //!
 //! An `image`, an `icon` or a page `background` is read from the template's
-//! folder with the safe read of `TemplateAssets`, checked by its header
-//! (`image_check`) against its extension and the limits of its use, and kept
-//! once per file. A template brings at most 64 distinct image files and
-//! 16 MiB between them.
+//! folder with the safe read of `TemplateAssets`, described by its header
+//! (`image_check::describe`), judged by the domain's `ImagePolicy` against
+//! its extension and the limits of its use, and kept once per file. A
+//! template brings at most 64 distinct image files and 16 MiB between them.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -27,14 +27,15 @@ use std::path::{Path, PathBuf};
 use plinth_application::{TemplateError, TemplateSource};
 use plinth_domain::{
     Action, ActionCatalog, Component, ComponentId, ComponentPosition, Effects, ImageAsset,
-    ImagePath, ImageRef, ImageUse, InvalidCode, KeyMacro, Location, Page, PageTransition,
-    PressEffect, SchemaVersion, Sidebar, SidebarSide, Template, TemplateBuilder, TemplateInvalid,
-    TemplateMetadata, Theme, ThemeCatalog, ThemeOverrides, TokenKind, TokenValue, VisualProps,
+    ImageFacts, ImagePath, ImagePolicy, ImageRef, ImageUse, InvalidCode, KeyMacro, Location, Page,
+    PageTransition, PressEffect, SchemaVersion, Sidebar, SidebarSide, Template, TemplateBuilder,
+    TemplateInvalid, TemplateMetadata, Theme, ThemeCatalog, ThemeOverrides, TokenKind, TokenValue,
+    VisualProps,
 };
 use serde_json::Value;
 
 use crate::design_tokens::embedded_catalog;
-use crate::image_check::{inspect, ImageError};
+use crate::image_check::{describe, ImageError};
 use crate::key_names::parse_chord;
 use crate::strict_yaml;
 use crate::template_dir::{TemplateAssets, TemplatePackage};
@@ -339,9 +340,9 @@ impl<'a> ImageLoader<'a> {
         }
     }
 
-    /// The image at `raw` for `use_`: read, checked against its extension
-    /// and the limits of `use_`, or the one already read for that file,
-    /// checked against the limits of `use_` too.
+    /// The image at `raw` for `use_`: read, described and judged by
+    /// `ImagePolicy` for `use_`, or the one already read for that file,
+    /// judged again for `use_`.
     fn load(&mut self, raw: &str, use_: ImageUse) -> Result<ImageRef, TemplateError> {
         let path = ImagePath::parse(raw).map_err(domain_err)?;
         if let Some(&index) = self.by_path.get(&path) {
@@ -355,25 +356,29 @@ impl<'a> ImageLoader<'a> {
             self.by_path.insert(path, index);
             return self.reuse(index, use_);
         }
-        let shown = path.as_str();
-        let info = inspect(&bytes).map_err(|e| match e {
-            // Bytes in no format Plinth reads are not what the extension says.
-            ImageError::NotAnImage => format_mismatch(&path),
-            ImageError::Malformed(reason) => {
-                TemplateError(format!("`{shown}` is not supported: {reason}"))
-            }
+        let facts = describe(&bytes).map_err(|e| {
+            let code = match e {
+                // Bytes in no format Plinth reads are not what the extension says.
+                ImageError::NotAnImage => InvalidCode::ImageFormatMismatch {
+                    path: path.as_str().to_string(),
+                    kind: path.kind(),
+                },
+                ImageError::Malformed(reason) => InvalidCode::ImageNotSupported {
+                    path: path.as_str().to_string(),
+                    reason,
+                },
+            };
+            domain_err(code.into())
         })?;
-        if info.kind != path.kind() {
-            return Err(format_mismatch(&path));
-        }
+        check(&path, &facts, use_)?;
         let asset = ImageAsset {
             path: path.clone(),
-            kind: info.kind,
-            width: info.width,
-            height: info.height,
+            kind: facts.kind,
+            width: facts.width,
+            height: facts.height,
+            animated: facts.animated,
             bytes: bytes.into(),
         };
-        asset.check(use_).map_err(domain_err)?;
         let files = self.images.len() + 1;
         let total = self
             .bytes
@@ -397,7 +402,8 @@ impl<'a> ImageLoader<'a> {
 
     /// An image already read, used again: it has to fit `use_` as well.
     fn reuse(&self, index: usize, use_: ImageUse) -> Result<ImageRef, TemplateError> {
-        self.images[index].check(use_).map_err(domain_err)?;
+        let image = &self.images[index];
+        check(&image.path, &image.facts(), use_)?;
         Ok(ImageRef(index))
     }
 
@@ -476,12 +482,10 @@ fn reject_sidebar_spans(nodes: &[Value]) -> Result<(), TemplateError> {
     Ok(())
 }
 
-fn format_mismatch(path: &ImagePath) -> TemplateError {
-    TemplateError(format!(
-        "`{}` is not a {} file",
-        path.as_str(),
-        path.kind().name()
-    ))
+/// Whether `ImagePolicy` lets the image at `path` serve `use_`.
+fn check(path: &ImagePath, facts: &ImageFacts, use_: ImageUse) -> Result<(), TemplateError> {
+    ImagePolicy::check(path, facts, use_)
+        .map_err(|problem| domain_err(problem.into_code(path, use_).into()))
 }
 
 /// `keys` is one step (a text) or a list of steps; the schema has already

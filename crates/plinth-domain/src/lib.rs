@@ -20,7 +20,10 @@ pub mod view;
 pub use action::{Action, ActionId, AppAction, GameAction, Ref};
 pub use catalog::ActionCatalog;
 pub use error::{DomainError, InvalidCode, Location, Refusal, TemplateInvalid};
-pub use image::{ImageAsset, ImageKind, ImageLimits, ImagePath, ImageRef, ImageUse};
+pub use image::{
+    ImageAsset, ImageFacts, ImageKind, ImageLimits, ImagePath, ImagePolicy, ImageProblem, ImageRef,
+    ImageUse,
+};
 pub use key::{
     limits, ComponentPosition, KeyBinding, KeyChord, KeyMacro, ScanCode, SchemaVersion,
     SidebarSide, Stroke, VisualProps,
@@ -544,6 +547,7 @@ mod tests {
             kind: ImageKind::Png,
             width: 1,
             height: 1,
+            animated: false,
             bytes: vec![1u8, 2, 3].into(),
         }
     }

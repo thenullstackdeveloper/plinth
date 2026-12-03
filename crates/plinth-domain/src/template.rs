@@ -749,6 +749,7 @@ mod tests {
             kind: ImageKind::Png,
             width: 1,
             height: 1,
+            animated: false,
             bytes: vec![1u8, 2, 3].into(),
         }
     }

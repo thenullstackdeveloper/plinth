@@ -1,7 +1,8 @@
 //! Images a template brings in its folder: where they are (`ImagePath`), what
 //! they are (`ImageKind`), what they are used for (`ImageUse`) and the bytes
 //! the loader read (`ImageAsset`). The domain never reads a file: it only
-//! decides which paths and sizes a template may use.
+//! decides, from what the loader tells it (`ImageFacts`), which paths and
+//! images a template may use (`ImagePolicy`).
 
 use std::sync::Arc;
 
@@ -155,46 +156,107 @@ impl std::fmt::Display for ImageUse {
     }
 }
 
-/// An image the loader read from the template's folder and found to be a
-/// well-formed static image of `kind`, `width` × `height` pixels. Only data:
-/// whoever needs the bytes encodes them.
+/// What the loader learned about an image file: the format and the size its
+/// header declares, how many bytes it has, and whether it is animated. Only
+/// facts: `ImagePolicy` decides whether a template may use it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ImageFacts {
+    pub kind: ImageKind,
+    pub width: u32,
+    pub height: u32,
+    pub byte_len: u64,
+    pub animated: bool,
+}
+
+/// Why `ImagePolicy` refuses an image, without the path or the use.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ImageProblem {
+    /// The file holds an animation.
+    Animated,
+    /// The file is not in the format its extension promises.
+    FormatMismatch { expected: ImageKind },
+    /// The file is larger than its use allows, by its header (`WxH`) or by
+    /// its size (`N bytes`).
+    TooLarge { measured: String, limit: String },
+}
+
+impl ImageProblem {
+    /// The problem as the code a template's message is written from.
+    pub fn into_code(self, path: &ImagePath, use_: ImageUse) -> InvalidCode {
+        let path = path.as_str().to_string();
+        match self {
+            ImageProblem::Animated => InvalidCode::ImageNotSupported {
+                path,
+                reason: "animated",
+            },
+            ImageProblem::FormatMismatch { expected } => InvalidCode::ImageFormatMismatch {
+                path,
+                kind: expected,
+            },
+            ImageProblem::TooLarge { measured, limit } => InvalidCode::ImageTooLarge {
+                path,
+                use_,
+                measured,
+                limit,
+            },
+        }
+    }
+}
+
+/// Which images a template may use, decided from their facts alone.
+pub struct ImagePolicy;
+
+impl ImagePolicy {
+    /// Animated, then format against the path's extension, then dimensions,
+    /// then bytes.
+    pub fn check(path: &ImagePath, facts: &ImageFacts, use_: ImageUse) -> Result<(), ImageProblem> {
+        if facts.animated {
+            return Err(ImageProblem::Animated);
+        }
+        let expected = path.kind();
+        if facts.kind != expected {
+            return Err(ImageProblem::FormatMismatch { expected });
+        }
+        let limits = use_.limits();
+        if facts.width > limits.max_width || facts.height > limits.max_height {
+            return Err(ImageProblem::TooLarge {
+                measured: format!("{}x{}", facts.width, facts.height),
+                limit: format!("{}x{}", limits.max_width, limits.max_height),
+            });
+        }
+        if facts.byte_len > limits.max_bytes {
+            return Err(ImageProblem::TooLarge {
+                measured: format!("{} bytes", facts.byte_len),
+                limit: format!("{} bytes", limits.max_bytes),
+            });
+        }
+        Ok(())
+    }
+}
+
+/// An image the loader read from the template's folder and the policy
+/// accepted: a well-formed image of `kind`, `width` × `height` pixels. Only
+/// data: whoever needs the bytes encodes them.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ImageAsset {
     pub path: ImagePath,
     pub kind: ImageKind,
     pub width: u32,
     pub height: u32,
+    pub animated: bool,
     pub bytes: Arc<[u8]>,
 }
 
 impl ImageAsset {
-    /// Whether the image fits the limits of `use_`, by its header and by its
-    /// size.
-    pub fn check(&self, use_: ImageUse) -> Result<(), TemplateInvalid> {
-        let limits = use_.limits();
-        let too_large = |measured: String, limit: String| -> TemplateInvalid {
-            InvalidCode::ImageTooLarge {
-                path: self.path.as_str().to_string(),
-                use_,
-                measured,
-                limit,
-            }
-            .into()
-        };
-        if self.width > limits.max_width || self.height > limits.max_height {
-            return Err(too_large(
-                format!("{}x{}", self.width, self.height),
-                format!("{}x{}", limits.max_width, limits.max_height),
-            ));
+    /// What the policy decides this image by.
+    pub fn facts(&self) -> ImageFacts {
+        ImageFacts {
+            kind: self.kind,
+            width: self.width,
+            height: self.height,
+            byte_len: u64::try_from(self.bytes.len()).unwrap_or(u64::MAX),
+            animated: self.animated,
         }
-        let bytes = u64::try_from(self.bytes.len()).unwrap_or(u64::MAX);
-        if bytes > limits.max_bytes {
-            return Err(too_large(
-                format!("{bytes} bytes"),
-                format!("{} bytes", limits.max_bytes),
-            ));
-        }
-        Ok(())
     }
 }
 
@@ -262,40 +324,180 @@ mod tests {
         );
     }
 
-    fn asset(width: u32, height: u32, bytes: usize) -> ImageAsset {
-        ImageAsset {
-            path: ImagePath::parse("img/big.png").unwrap(),
+    fn path() -> ImagePath {
+        ImagePath::parse("img/big.png").unwrap()
+    }
+
+    /// A still PNG of `width` × `height` pixels and `byte_len` bytes.
+    fn facts(width: u32, height: u32, byte_len: u64) -> ImageFacts {
+        ImageFacts {
             kind: ImageKind::Png,
             width,
             height,
-            bytes: vec![0u8; bytes].into(),
+            byte_len,
+            animated: false,
         }
+    }
+
+    fn check(facts: ImageFacts) -> Result<(), ImageProblem> {
+        ImagePolicy::check(&path(), &facts, ImageUse::ButtonImage)
+    }
+
+    #[test]
+    fn the_policy_checks_animation_first() {
+        let mib = 1024 * 1024;
+        let animated = ImageFacts {
+            animated: true,
+            ..facts(1, 1, 10)
+        };
+        let webp = ImageFacts {
+            kind: ImageKind::Webp,
+            ..animated
+        };
+        for (case, facts) in [
+            ("alone", animated),
+            ("and another format", webp),
+            (
+                "and too wide",
+                ImageFacts {
+                    width: 1025,
+                    ..animated
+                },
+            ),
+            (
+                "and too heavy",
+                ImageFacts {
+                    byte_len: mib + 1,
+                    ..animated
+                },
+            ),
+            (
+                "and everything",
+                ImageFacts {
+                    width: 1025,
+                    height: 1025,
+                    byte_len: mib + 1,
+                    ..webp
+                },
+            ),
+        ] {
+            assert_eq!(check(facts), Err(ImageProblem::Animated), "animated {case}");
+        }
+    }
+
+    #[test]
+    fn the_policy_checks_the_format_before_the_size() {
+        let mib = 1024 * 1024;
+        let webp = ImageFacts {
+            kind: ImageKind::Webp,
+            ..facts(1, 1, 10)
+        };
+        let expected = Err(ImageProblem::FormatMismatch {
+            expected: ImageKind::Png,
+        });
+        for (case, facts) in [
+            ("alone", webp),
+            (
+                "and too wide",
+                ImageFacts {
+                    width: 1025,
+                    ..webp
+                },
+            ),
+            (
+                "and too heavy",
+                ImageFacts {
+                    byte_len: mib + 1,
+                    ..webp
+                },
+            ),
+        ] {
+            assert_eq!(check(facts), expected, "another format {case}");
+        }
+        // The format the path promises is the one expected.
+        let as_webp = ImagePath::parse("img/big.webp").unwrap();
+        assert_eq!(
+            ImagePolicy::check(&as_webp, &facts(1, 1, 10), ImageUse::ButtonImage),
+            Err(ImageProblem::FormatMismatch {
+                expected: ImageKind::Webp
+            })
+        );
+    }
+
+    #[test]
+    fn the_policy_checks_dimensions_before_bytes() {
+        let mib = 1024 * 1024;
+        assert_eq!(
+            check(facts(1025, 2, mib + 1)),
+            Err(ImageProblem::TooLarge {
+                measured: "1025x2".into(),
+                limit: "1024x1024".into(),
+            })
+        );
     }
 
     #[test]
     fn a_button_image_over_its_limits_is_rejected() {
         let mib = 1024 * 1024;
-        assert_eq!(asset(1024, 1024, mib).check(ImageUse::ButtonImage), Ok(()));
-        assert_eq!(
-            asset(1025, 1, 10)
-                .check(ImageUse::ButtonImage)
+        let message = |facts: ImageFacts| {
+            check(facts)
                 .unwrap_err()
-                .to_string(),
+                .into_code(&path(), ImageUse::ButtonImage)
+                .to_string()
+        };
+        assert_eq!(check(facts(1024, 1024, mib)), Ok(()));
+        assert_eq!(
+            message(facts(1025, 1, 10)),
             "`img/big.png` is too large for a button image: 1025x1 > 1024x1024"
         );
         assert_eq!(
-            asset(1, 1025, 10)
-                .check(ImageUse::ButtonImage)
-                .unwrap_err()
-                .to_string(),
+            message(facts(1, 1025, 10)),
             "`img/big.png` is too large for a button image: 1x1025 > 1024x1024"
         );
         assert_eq!(
-            asset(1, 1, mib + 1)
-                .check(ImageUse::ButtonImage)
-                .unwrap_err()
-                .to_string(),
+            message(facts(1, 1, mib + 1)),
             "`img/big.png` is too large for a button image: 1048577 bytes > 1048576 bytes"
+        );
+    }
+
+    #[test]
+    fn each_problem_keeps_its_message() {
+        let webp = ImagePath::parse("img/big.webp").unwrap();
+        assert_eq!(
+            ImageProblem::Animated
+                .into_code(&path(), ImageUse::Icon)
+                .to_string(),
+            "`img/big.png` is not supported: animated"
+        );
+        assert_eq!(
+            ImageProblem::FormatMismatch {
+                expected: ImageKind::Webp
+            }
+            .into_code(&webp, ImageUse::Icon)
+            .to_string(),
+            "`img/big.webp` is not a webp file"
+        );
+    }
+
+    #[test]
+    fn an_asset_gives_its_facts() {
+        let asset = ImageAsset {
+            path: path(),
+            kind: ImageKind::Webp,
+            width: 3,
+            height: 2,
+            animated: true,
+            bytes: vec![0u8; 7].into(),
+        };
+        assert_eq!(
+            asset.facts(),
+            ImageFacts {
+                kind: ImageKind::Webp,
+                width: 3,
+                height: 2,
+                byte_len: 7,
+                animated: true,
+            }
         );
     }
 }

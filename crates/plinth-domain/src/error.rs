@@ -3,7 +3,7 @@
 //! name are those a template writes, relative to its own folder.
 
 use crate::action::ActionId;
-use crate::image::ImageUse;
+use crate::image::{ImageKind, ImageUse};
 use crate::template::ComponentId;
 use crate::theme::TokenKind;
 use crate::view::{FolderId, PageId, ViewKey};
@@ -132,6 +132,16 @@ pub enum InvalidCode {
         measured: String,
         limit: String,
     },
+
+    /// An image file Plinth reads but a template may not use: animated, or
+    /// breaking the rules of its format. `reason` says which.
+    #[error("`{path}` is not supported: {reason}")]
+    ImageNotSupported { path: String, reason: &'static str },
+
+    /// An image file that is not in the format its extension promises, or in
+    /// no format Plinth reads.
+    #[error("`{path}` is not a {} file", .kind.name())]
+    ImageFormatMismatch { path: String, kind: ImageKind },
 
     /// A template whose distinct image files are more than 64, or more than
     /// 16 MiB between them. `files` and `bytes` are what it reached.

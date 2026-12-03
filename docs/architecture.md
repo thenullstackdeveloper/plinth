@@ -66,6 +66,13 @@ core.
   the window. `TemplateBuilder::build` is the only way to a `Template`: it takes the declared
   version as a required part and checks pages, ids, overlapping cells, looks, references and
   images, in that order.
+- **Images** (`image.rs`): an `ImagePath` is a safe path inside the template's folder, and its
+  extension promises an `ImageKind`. The domain never reads a file: the loader gives it the
+  `ImageFacts` of each one (format, width, height, length, whether it is animated), and
+  `ImagePolicy::check` decides whether it may serve its `ImageUse` (a button image, an icon or a
+  background), in this order: animated, a format other than the extension's, then the width and
+  height, then the bytes, against the limits of that use. Each `ImageProblem` becomes the
+  `InvalidCode` its message is written from.
 - **`testing`** (behind the `testing` feature, which `plinth-application/testing` turns on):
   fixture builders, `ComponentBuilder` and `TemplateFixture`, so a new field is written once and
   not in every test.
@@ -123,6 +130,10 @@ step never touches state. A button may combine both kinds of step.
 - `template_fs` — loads YAML (with a strict reader that rejects a repeated key anywhere) +
   validates against a **JSON Schema** + a mapper that applies the action catalog and the theme
   catalog.
+- `image_check` — `describe` reads an image's `ImageFacts` from its header without decoding it,
+  and refuses only bytes it cannot describe (in no format Plinth reads, or breaking its format's
+  rules). `template_fs` reads each image with the safe read of `TemplateAssets`, describes it and
+  asks `ImagePolicy` for every use of it.
 - `design_tokens` — embeds `design/tokens.json` and reads its DTCG subset into the
   `ThemeCatalog`; `theme_scalars` parses a template's theme values, one strict format per kind.
 - `config_fs`, `clock`, `window_placement` (no-op on Linux).
