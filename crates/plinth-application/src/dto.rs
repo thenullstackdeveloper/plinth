@@ -43,6 +43,10 @@ pub struct ComponentView {
     pub action_kind: ActionKind,
     /// Toggle state (if applicable). The UI uses it for highlighting.
     pub toggled: bool,
+    /// Whether a press now would do what the key says: false when the lock or
+    /// the view would refuse it. Data only for now: the UI draws every key the
+    /// same.
+    pub enabled: bool,
 }
 
 /// A page ready to render.

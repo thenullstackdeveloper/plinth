@@ -448,6 +448,39 @@ export const StyledButton: Story = {
   },
 };
 
+/** The computed look `AnUnavailableKeyLooksAndPressesTheSame` compares. */
+function lookOf(button: HTMLElement) {
+  const style = getComputedStyle(button);
+  return {
+    backgroundColor: style.backgroundColor,
+    color: style.color,
+    borderTopColor: style.borderTopColor,
+    opacity: style.opacity,
+    cursor: style.cursor,
+  };
+}
+
+export const AnUnavailableKeyLooksAndPressesTheSame: Story = {
+  args: {
+    components: inRow([worldMap, { ...component("bags", "Bags"), enabled: false }]),
+    rows: 1,
+    cols: 2,
+  },
+  play: async ({ canvas, userEvent }) => {
+    const available = canvas.getByRole("button", { name: "World map" });
+    const unavailable = canvas.getByRole("button", { name: "Bags" });
+    // `enabled` is data only: the key that a press would not move looks the same.
+    await expect(lookOf(unavailable)).toEqual(lookOf(available));
+    for (const button of [available, unavailable]) {
+      await expect(button).not.toHaveAttribute("disabled");
+      await expect(button).not.toHaveAttribute("aria-disabled");
+    }
+    // And it presses the same: Rust, not the UI, decides what a press does.
+    await userEvent.click(unavailable);
+    await expect(invoke).toHaveBeenCalledWith("press", { componentId: "bags", viewKey: "root/#0" });
+  },
+};
+
 /** `Small` keys, 64px, with `Fill screen`: the page's grid stretched over its area. */
 const FILL_GRID = { cols: 10, rows: 3, keySize: 64, mode: "fill" } as const;
 

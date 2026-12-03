@@ -19,7 +19,7 @@ import defaultTheme from "../src/testing/fixtures/default-theme.json" with { typ
 
 /** A game button in the cell `row`, `col`. */
 export function game(id: string, label: string, row: number, col: number): ComponentDto {
-  return { id, row, col, label, actionKind: "game", appAction: null };
+  return { id, row, col, label, actionKind: "game", appAction: null, enabled: true };
 }
 
 /** `component` over `rowSpan` rows and `colSpan` columns from its cell, sent only when more than 1, as Rust does. */
@@ -29,7 +29,7 @@ export function spanning(component: ComponentDto, rowSpan: number, colSpan: numb
 
 /** An app button (a sidebar one) in `row` of its column. */
 export function app(id: string, label: string, appAction: string, row: number): ComponentDto {
-  return { id, row, col: 0, label, actionKind: "app", appAction };
+  return { id, row, col: 0, label, actionKind: "app", appAction, enabled: true };
 }
 
 /** Three pages of two buttons side by side. */
@@ -178,18 +178,40 @@ export function fakeWindow(
   /** The key of the view on screen: always a page of the root deck. */
   const key = () => `root/#${state.currentPage}`;
 
+  /**
+   * Whether a press on `c` now would do what it says, as Rust's gate decides:
+   * quitting and going to a page need the lock off, a page forward or back
+   * also a page there; the rest is always available.
+   */
+  const available = (c: ComponentDto): boolean => {
+    switch (c.appAction) {
+      case "quit":
+      case "go_to_page":
+        return !state.locked;
+      case "next_page":
+        return !state.locked && state.currentPage < data.pages.length - 1;
+      case "prev_page":
+        return !state.locked && state.currentPage > 0;
+      default:
+        return true;
+    }
+  };
+  /** `components` with `enabled` as the state on screen gives it. */
+  const gated = (components: ComponentDto[]) => components.map((c) => ({ ...c, enabled: available(c) }));
+  const gatedPage = (page: PageDto) => ({ ...page, components: gated(page.components) });
+
   const view = (transition: NavTransition = "none") => ({
     generation: state.generation,
     view: {
       key: key(),
       location: { deck: "root", pageIndex: state.currentPage, pageCount: data.pages.length },
-      page: data.pages[state.currentPage],
+      page: gatedPage(data.pages[state.currentPage]),
     },
     transition,
-    pages: data.pages,
+    pages: data.pages.map(gatedPage),
     currentPage: state.currentPage,
     locked: state.locked,
-    sidebar: data.sidebar,
+    sidebar: gated(data.sidebar),
     sidebarSide: state.sidebarSide,
     theme: data.theme,
     // `motion.page-transition` of the default theme.

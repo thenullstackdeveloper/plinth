@@ -7,7 +7,7 @@ export function component(
   label: string | null = id,
   at: { row: number; col: number } = { row: 0, col: 0 },
 ): ComponentDto {
-  return { id, row: at.row, col: at.col, label, actionKind: "game", appAction: null };
+  return { id, row: at.row, col: at.col, label, actionKind: "game", appAction: null, enabled: true };
 }
 
 /** `component` over `rowSpan` rows and `colSpan` columns from its cell, sent only when more than 1, as Rust does. */
@@ -32,7 +32,7 @@ export function hidingLabel(component: ComponentDto): ComponentDto {
 
 /** An app component (sidebar button) for tests, in `row` of the sidebar. */
 export function appComponent(id: string, label: string, appAction: string, row = 0): ComponentDto {
-  return { id, row, col: 0, label, actionKind: "app", appAction };
+  return { id, row, col: 0, label, actionKind: "app", appAction, enabled: true };
 }
 
 /** The components side by side in one row: `row` fixed and `col` 0, 1, 2… in order. */

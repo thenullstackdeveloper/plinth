@@ -261,6 +261,9 @@ pub struct ComponentDto {
     /// with only the tokens its `style` gives. Left out when it has none.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub style: BTreeMap<String, String>,
+    /// Whether a press now would do what the key says: false when the lock
+    /// or the view would refuse it. Always present.
+    pub enabled: bool,
 }
 
 pub struct Panel<I, P, C, S>
@@ -682,6 +685,7 @@ where
                 .into_iter()
                 .map(|var| (var.name, var.value))
                 .collect(),
+            enabled: view.enabled,
         }
     }
 }
@@ -1094,6 +1098,45 @@ mod tests {
         assert_eq!(moved(answer.view), wire("next", "root/#1"));
         let answer = panel.answer_press("prev_page", "root/#1").unwrap();
         assert_eq!(moved(answer.view), wire("prev", "root/#0"));
+    }
+
+    /// Whether the key `id` of the view on screen or of the sidebar is
+    /// available, as the answer says.
+    fn enabled(panel: &TestPanel<InMemoryConfigStore>, id: &str) -> bool {
+        let json = json(panel.render());
+        let keys = json["view"]["page"]["components"].as_array().unwrap();
+        let sidebar = json["sidebar"].as_array().unwrap();
+        let key = keys
+            .iter()
+            .chain(sidebar)
+            .find(|c| c["id"] == id)
+            .unwrap_or_else(|| panic!("no key {id}"));
+        key["enabled"]
+            .as_bool()
+            .expect("`enabled` is always present")
+    }
+
+    #[test]
+    fn the_view_says_which_keys_are_available() {
+        let mut panel = panel_with(WOW_DEMO_TEMPLATE);
+        for id in ["world_map", "character", "lock", "switch_side", "quit"] {
+            assert!(enabled(&panel, id), "{id} at the start");
+        }
+
+        press_here(&mut panel, "lock").unwrap();
+        assert!(!enabled(&panel, "quit"), "quit with the lock on");
+        for id in ["lock", "switch_side", "world_map"] {
+            assert!(enabled(&panel, id), "{id} with the lock on");
+        }
+
+        let mut panel = panel_with(&page_buttons_template());
+        assert_eq!(panel.render().view.key, "root/#0");
+        assert!(!enabled(&panel, "prev_page"), "prev_page on the first page");
+        assert!(enabled(&panel, "next_page"), "next_page on the first page");
+        panel.navigate(&NavIntentDto::NextPage).unwrap();
+        panel.navigate(&NavIntentDto::NextPage).unwrap();
+        assert_eq!(panel.render().view.key, "root/#2");
+        assert!(!enabled(&panel, "next_page"), "next_page on the last page");
     }
 
     #[test]

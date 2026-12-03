@@ -217,6 +217,16 @@ pub fn image_id(generation: u64, image: ImageRef) -> String {
     format!("t{generation}i{}", image.0)
 }
 
+/// Whether a press on a key with `action` now would do what it says: an app
+/// action through the same gate as `apply`, the lock and the edges; a game or
+/// key action is never refused by either.
+pub(crate) fn is_available(action: &Action, state: &RuntimeState, template: &Template) -> bool {
+    match action {
+        Action::App(a) => state.can(a, template),
+        Action::Game(_) | Action::Keys(_) => true,
+    }
+}
+
 /// QueryRenderState — projects the current state into a DTO for the UI.
 /// `generation` is the host's count of loaded templates, for the image ids.
 pub fn query_render_state(
@@ -241,6 +251,7 @@ pub fn query_render_state(
             Action::Keys(_) => ActionKind::Keys,
         },
         toggled: state.toggle_state(&c.id),
+        enabled: is_available(&c.action, state, template),
     };
 
     let mut pages = Vec::new();

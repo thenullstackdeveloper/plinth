@@ -1067,4 +1067,65 @@ mod tests {
             }
         );
     }
+
+    // --- Availability ---
+
+    #[test]
+    fn availability_is_what_a_press_would_not_refuse() {
+        let nav = |intent: NavIntent| Action::App(AppAction::Navigate(intent));
+        let template = TemplateFixture::new()
+            .page(vec![
+                comp("next0", 0, nav(NavIntent::NextPage)),
+                comp("prev0", 1, nav(NavIntent::PrevPage)),
+                comp("go1", 2, nav(NavIntent::GoToPage(PageId::implicit(1)))),
+                comp("k0", 3, keys(vec![KeyChord::single(KEY_M)])),
+            ])
+            .page(vec![
+                comp("next1", 0, nav(NavIntent::NextPage)),
+                comp("prev1", 1, nav(NavIntent::PrevPage)),
+                comp("go0", 2, nav(NavIntent::GoToPage(PageId::implicit(0)))),
+            ])
+            .sidebar(vec![
+                comp("lock", 0, Action::App(AppAction::ToggleLock)),
+                comp("quit", 0, Action::App(AppAction::Quit)),
+                comp("side", 0, Action::App(AppAction::SwitchSidebarSide)),
+            ])
+            .build();
+
+        let mut seen = Vec::new();
+        for n in 0..2 {
+            for locked in [false, true] {
+                let mut state = RuntimeState::new(SidebarSide::Right, PageId::implicit(0));
+                navigate(
+                    &mut state,
+                    &template,
+                    &NavIntent::GoToPage(PageId::implicit(n)),
+                )
+                .unwrap();
+                if locked {
+                    state.toggle_lock();
+                }
+                let render = query_render_state(&template, &state, 1);
+                for c in render.view.page.components.iter().chain(&render.sidebar) {
+                    let result = press(
+                        &ComponentId::new(&c.id),
+                        &state.nav().current(),
+                        &template,
+                        &mut state.clone(),
+                        &FakeInputSender::new(),
+                        &provider(),
+                        &FakeClock::new(),
+                    );
+                    let refused = matches!(result, Err(AppError::Refused(_)));
+                    assert_eq!(
+                        c.enabled, !refused,
+                        "`{}` on page {n}, locked {locked}: {result:?}",
+                        c.id
+                    );
+                    seen.push(c.enabled);
+                }
+            }
+        }
+        assert!(seen.contains(&true) && seen.contains(&false), "{seen:?}");
+    }
 }

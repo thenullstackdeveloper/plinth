@@ -22,6 +22,8 @@ export type ComponentDto = {
   hideLabel?: boolean;
   /** The button's own colours, like `RenderView.theme` but with only the tokens its `style` gives. Absent when it has none. */
   style?: ThemeVars;
+  /** Whether a press now would do what the key says: false when the lock or the view would refuse it. Data only for now: every key looks and presses the same. */
+  enabled: boolean;
 };
 
 /** Image id (`"t1i0"`) → `data:` URI, for the template on screen. */
