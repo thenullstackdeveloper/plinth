@@ -6,7 +6,6 @@
       "steps": [
         {
           "answer": {
-            "currentPage": 0,
             "effects": {
               "pageTransition": "slide",
               "press": "lighten"
@@ -20,80 +19,6 @@
             },
             "locked": false,
             "pageTransitionMs": 200,
-            "pages": [
-              {
-                "cols": 2,
-                "components": [
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 0,
-                    "enabled": true,
-                    "id": "world_map",
-                    "label": "World map",
-                    "row": 0
-                  },
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 1,
-                    "enabled": true,
-                    "id": "character",
-                    "label": "Character",
-                    "row": 0
-                  }
-                ],
-                "rows": 1
-              },
-              {
-                "cols": 2,
-                "components": [
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 0,
-                    "enabled": true,
-                    "id": "bags",
-                    "label": "Bags",
-                    "row": 0
-                  },
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 1,
-                    "enabled": true,
-                    "id": "spellbook",
-                    "label": "Spellbook",
-                    "row": 0
-                  }
-                ],
-                "rows": 1
-              },
-              {
-                "cols": 2,
-                "components": [
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 0,
-                    "enabled": true,
-                    "id": "quest_log",
-                    "label": "Quest log",
-                    "row": 0
-                  },
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 1,
-                    "enabled": true,
-                    "id": "talents",
-                    "label": "Talents",
-                    "row": 0
-                  }
-                ],
-                "rows": 1
-              }
-            ],
             "sidebar": [
               {
                 "actionKind": "app",
@@ -190,7 +115,6 @@
         },
         {
           "answer": {
-            "currentPage": 1,
             "effects": {
               "pageTransition": "slide",
               "press": "lighten"
@@ -204,80 +128,6 @@
             },
             "locked": false,
             "pageTransitionMs": 200,
-            "pages": [
-              {
-                "cols": 2,
-                "components": [
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 0,
-                    "enabled": true,
-                    "id": "world_map",
-                    "label": "World map",
-                    "row": 0
-                  },
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 1,
-                    "enabled": true,
-                    "id": "character",
-                    "label": "Character",
-                    "row": 0
-                  }
-                ],
-                "rows": 1
-              },
-              {
-                "cols": 2,
-                "components": [
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 0,
-                    "enabled": true,
-                    "id": "bags",
-                    "label": "Bags",
-                    "row": 0
-                  },
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 1,
-                    "enabled": true,
-                    "id": "spellbook",
-                    "label": "Spellbook",
-                    "row": 0
-                  }
-                ],
-                "rows": 1
-              },
-              {
-                "cols": 2,
-                "components": [
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 0,
-                    "enabled": true,
-                    "id": "quest_log",
-                    "label": "Quest log",
-                    "row": 0
-                  },
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 1,
-                    "enabled": true,
-                    "id": "talents",
-                    "label": "Talents",
-                    "row": 0
-                  }
-                ],
-                "rows": 1
-              }
-            ],
             "sidebar": [
               {
                 "actionKind": "app",
@@ -378,7 +228,6 @@
         },
         {
           "answer": {
-            "currentPage": 2,
             "effects": {
               "pageTransition": "slide",
               "press": "lighten"
@@ -392,80 +241,6 @@
             },
             "locked": false,
             "pageTransitionMs": 200,
-            "pages": [
-              {
-                "cols": 2,
-                "components": [
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 0,
-                    "enabled": true,
-                    "id": "world_map",
-                    "label": "World map",
-                    "row": 0
-                  },
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 1,
-                    "enabled": true,
-                    "id": "character",
-                    "label": "Character",
-                    "row": 0
-                  }
-                ],
-                "rows": 1
-              },
-              {
-                "cols": 2,
-                "components": [
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 0,
-                    "enabled": true,
-                    "id": "bags",
-                    "label": "Bags",
-                    "row": 0
-                  },
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 1,
-                    "enabled": true,
-                    "id": "spellbook",
-                    "label": "Spellbook",
-                    "row": 0
-                  }
-                ],
-                "rows": 1
-              },
-              {
-                "cols": 2,
-                "components": [
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 0,
-                    "enabled": true,
-                    "id": "quest_log",
-                    "label": "Quest log",
-                    "row": 0
-                  },
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 1,
-                    "enabled": true,
-                    "id": "talents",
-                    "label": "Talents",
-                    "row": 0
-                  }
-                ],
-                "rows": 1
-              }
-            ],
             "sidebar": [
               {
                 "actionKind": "app",
@@ -566,7 +341,6 @@
         },
         {
           "answer": {
-            "currentPage": 2,
             "effects": {
               "pageTransition": "slide",
               "press": "lighten"
@@ -580,80 +354,6 @@
             },
             "locked": false,
             "pageTransitionMs": 200,
-            "pages": [
-              {
-                "cols": 2,
-                "components": [
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 0,
-                    "enabled": true,
-                    "id": "world_map",
-                    "label": "World map",
-                    "row": 0
-                  },
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 1,
-                    "enabled": true,
-                    "id": "character",
-                    "label": "Character",
-                    "row": 0
-                  }
-                ],
-                "rows": 1
-              },
-              {
-                "cols": 2,
-                "components": [
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 0,
-                    "enabled": true,
-                    "id": "bags",
-                    "label": "Bags",
-                    "row": 0
-                  },
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 1,
-                    "enabled": true,
-                    "id": "spellbook",
-                    "label": "Spellbook",
-                    "row": 0
-                  }
-                ],
-                "rows": 1
-              },
-              {
-                "cols": 2,
-                "components": [
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 0,
-                    "enabled": true,
-                    "id": "quest_log",
-                    "label": "Quest log",
-                    "row": 0
-                  },
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 1,
-                    "enabled": true,
-                    "id": "talents",
-                    "label": "Talents",
-                    "row": 0
-                  }
-                ],
-                "rows": 1
-              }
-            ],
             "sidebar": [
               {
                 "actionKind": "app",
@@ -754,7 +454,6 @@
         },
         {
           "answer": {
-            "currentPage": 1,
             "effects": {
               "pageTransition": "slide",
               "press": "lighten"
@@ -768,80 +467,6 @@
             },
             "locked": false,
             "pageTransitionMs": 200,
-            "pages": [
-              {
-                "cols": 2,
-                "components": [
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 0,
-                    "enabled": true,
-                    "id": "world_map",
-                    "label": "World map",
-                    "row": 0
-                  },
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 1,
-                    "enabled": true,
-                    "id": "character",
-                    "label": "Character",
-                    "row": 0
-                  }
-                ],
-                "rows": 1
-              },
-              {
-                "cols": 2,
-                "components": [
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 0,
-                    "enabled": true,
-                    "id": "bags",
-                    "label": "Bags",
-                    "row": 0
-                  },
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 1,
-                    "enabled": true,
-                    "id": "spellbook",
-                    "label": "Spellbook",
-                    "row": 0
-                  }
-                ],
-                "rows": 1
-              },
-              {
-                "cols": 2,
-                "components": [
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 0,
-                    "enabled": true,
-                    "id": "quest_log",
-                    "label": "Quest log",
-                    "row": 0
-                  },
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 1,
-                    "enabled": true,
-                    "id": "talents",
-                    "label": "Talents",
-                    "row": 0
-                  }
-                ],
-                "rows": 1
-              }
-            ],
             "sidebar": [
               {
                 "actionKind": "app",
@@ -942,7 +567,6 @@
         },
         {
           "answer": {
-            "currentPage": 0,
             "effects": {
               "pageTransition": "slide",
               "press": "lighten"
@@ -956,80 +580,6 @@
             },
             "locked": false,
             "pageTransitionMs": 200,
-            "pages": [
-              {
-                "cols": 2,
-                "components": [
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 0,
-                    "enabled": true,
-                    "id": "world_map",
-                    "label": "World map",
-                    "row": 0
-                  },
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 1,
-                    "enabled": true,
-                    "id": "character",
-                    "label": "Character",
-                    "row": 0
-                  }
-                ],
-                "rows": 1
-              },
-              {
-                "cols": 2,
-                "components": [
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 0,
-                    "enabled": true,
-                    "id": "bags",
-                    "label": "Bags",
-                    "row": 0
-                  },
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 1,
-                    "enabled": true,
-                    "id": "spellbook",
-                    "label": "Spellbook",
-                    "row": 0
-                  }
-                ],
-                "rows": 1
-              },
-              {
-                "cols": 2,
-                "components": [
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 0,
-                    "enabled": true,
-                    "id": "quest_log",
-                    "label": "Quest log",
-                    "row": 0
-                  },
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 1,
-                    "enabled": true,
-                    "id": "talents",
-                    "label": "Talents",
-                    "row": 0
-                  }
-                ],
-                "rows": 1
-              }
-            ],
             "sidebar": [
               {
                 "actionKind": "app",
@@ -1130,7 +680,6 @@
         },
         {
           "answer": {
-            "currentPage": 0,
             "effects": {
               "pageTransition": "slide",
               "press": "lighten"
@@ -1144,80 +693,6 @@
             },
             "locked": false,
             "pageTransitionMs": 200,
-            "pages": [
-              {
-                "cols": 2,
-                "components": [
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 0,
-                    "enabled": true,
-                    "id": "world_map",
-                    "label": "World map",
-                    "row": 0
-                  },
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 1,
-                    "enabled": true,
-                    "id": "character",
-                    "label": "Character",
-                    "row": 0
-                  }
-                ],
-                "rows": 1
-              },
-              {
-                "cols": 2,
-                "components": [
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 0,
-                    "enabled": true,
-                    "id": "bags",
-                    "label": "Bags",
-                    "row": 0
-                  },
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 1,
-                    "enabled": true,
-                    "id": "spellbook",
-                    "label": "Spellbook",
-                    "row": 0
-                  }
-                ],
-                "rows": 1
-              },
-              {
-                "cols": 2,
-                "components": [
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 0,
-                    "enabled": true,
-                    "id": "quest_log",
-                    "label": "Quest log",
-                    "row": 0
-                  },
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 1,
-                    "enabled": true,
-                    "id": "talents",
-                    "label": "Talents",
-                    "row": 0
-                  }
-                ],
-                "rows": 1
-              }
-            ],
             "sidebar": [
               {
                 "actionKind": "app",
@@ -1324,7 +799,6 @@
       "steps": [
         {
           "answer": {
-            "currentPage": 0,
             "effects": {
               "pageTransition": "slide",
               "press": "lighten"
@@ -1338,80 +812,6 @@
             },
             "locked": false,
             "pageTransitionMs": 200,
-            "pages": [
-              {
-                "cols": 2,
-                "components": [
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 0,
-                    "enabled": true,
-                    "id": "world_map",
-                    "label": "World map",
-                    "row": 0
-                  },
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 1,
-                    "enabled": true,
-                    "id": "character",
-                    "label": "Character",
-                    "row": 0
-                  }
-                ],
-                "rows": 1
-              },
-              {
-                "cols": 2,
-                "components": [
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 0,
-                    "enabled": true,
-                    "id": "bags",
-                    "label": "Bags",
-                    "row": 0
-                  },
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 1,
-                    "enabled": true,
-                    "id": "spellbook",
-                    "label": "Spellbook",
-                    "row": 0
-                  }
-                ],
-                "rows": 1
-              },
-              {
-                "cols": 2,
-                "components": [
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 0,
-                    "enabled": true,
-                    "id": "quest_log",
-                    "label": "Quest log",
-                    "row": 0
-                  },
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 1,
-                    "enabled": true,
-                    "id": "talents",
-                    "label": "Talents",
-                    "row": 0
-                  }
-                ],
-                "rows": 1
-              }
-            ],
             "sidebar": [
               {
                 "actionKind": "app",
@@ -1508,7 +908,6 @@
         },
         {
           "answer": {
-            "currentPage": 0,
             "effects": {
               "pageTransition": "slide",
               "press": "lighten"
@@ -1522,80 +921,6 @@
             },
             "locked": true,
             "pageTransitionMs": 200,
-            "pages": [
-              {
-                "cols": 2,
-                "components": [
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 0,
-                    "enabled": true,
-                    "id": "world_map",
-                    "label": "World map",
-                    "row": 0
-                  },
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 1,
-                    "enabled": true,
-                    "id": "character",
-                    "label": "Character",
-                    "row": 0
-                  }
-                ],
-                "rows": 1
-              },
-              {
-                "cols": 2,
-                "components": [
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 0,
-                    "enabled": true,
-                    "id": "bags",
-                    "label": "Bags",
-                    "row": 0
-                  },
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 1,
-                    "enabled": true,
-                    "id": "spellbook",
-                    "label": "Spellbook",
-                    "row": 0
-                  }
-                ],
-                "rows": 1
-              },
-              {
-                "cols": 2,
-                "components": [
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 0,
-                    "enabled": true,
-                    "id": "quest_log",
-                    "label": "Quest log",
-                    "row": 0
-                  },
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 1,
-                    "enabled": true,
-                    "id": "talents",
-                    "label": "Talents",
-                    "row": 0
-                  }
-                ],
-                "rows": 1
-              }
-            ],
             "sidebar": [
               {
                 "actionKind": "app",
@@ -1695,7 +1020,6 @@
         },
         {
           "answer": {
-            "currentPage": 0,
             "effects": {
               "pageTransition": "slide",
               "press": "lighten"
@@ -1709,80 +1033,6 @@
             },
             "locked": true,
             "pageTransitionMs": 200,
-            "pages": [
-              {
-                "cols": 2,
-                "components": [
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 0,
-                    "enabled": true,
-                    "id": "world_map",
-                    "label": "World map",
-                    "row": 0
-                  },
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 1,
-                    "enabled": true,
-                    "id": "character",
-                    "label": "Character",
-                    "row": 0
-                  }
-                ],
-                "rows": 1
-              },
-              {
-                "cols": 2,
-                "components": [
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 0,
-                    "enabled": true,
-                    "id": "bags",
-                    "label": "Bags",
-                    "row": 0
-                  },
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 1,
-                    "enabled": true,
-                    "id": "spellbook",
-                    "label": "Spellbook",
-                    "row": 0
-                  }
-                ],
-                "rows": 1
-              },
-              {
-                "cols": 2,
-                "components": [
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 0,
-                    "enabled": true,
-                    "id": "quest_log",
-                    "label": "Quest log",
-                    "row": 0
-                  },
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 1,
-                    "enabled": true,
-                    "id": "talents",
-                    "label": "Talents",
-                    "row": 0
-                  }
-                ],
-                "rows": 1
-              }
-            ],
             "sidebar": [
               {
                 "actionKind": "app",
@@ -1883,7 +1133,6 @@
         },
         {
           "answer": {
-            "currentPage": 0,
             "effects": {
               "pageTransition": "slide",
               "press": "lighten"
@@ -1897,80 +1146,6 @@
             },
             "locked": true,
             "pageTransitionMs": 200,
-            "pages": [
-              {
-                "cols": 2,
-                "components": [
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 0,
-                    "enabled": true,
-                    "id": "world_map",
-                    "label": "World map",
-                    "row": 0
-                  },
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 1,
-                    "enabled": true,
-                    "id": "character",
-                    "label": "Character",
-                    "row": 0
-                  }
-                ],
-                "rows": 1
-              },
-              {
-                "cols": 2,
-                "components": [
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 0,
-                    "enabled": true,
-                    "id": "bags",
-                    "label": "Bags",
-                    "row": 0
-                  },
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 1,
-                    "enabled": true,
-                    "id": "spellbook",
-                    "label": "Spellbook",
-                    "row": 0
-                  }
-                ],
-                "rows": 1
-              },
-              {
-                "cols": 2,
-                "components": [
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 0,
-                    "enabled": true,
-                    "id": "quest_log",
-                    "label": "Quest log",
-                    "row": 0
-                  },
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 1,
-                    "enabled": true,
-                    "id": "talents",
-                    "label": "Talents",
-                    "row": 0
-                  }
-                ],
-                "rows": 1
-              }
-            ],
             "sidebar": [
               {
                 "actionKind": "app",
@@ -2070,7 +1245,6 @@
         },
         {
           "answer": {
-            "currentPage": 0,
             "effects": {
               "pageTransition": "slide",
               "press": "lighten"
@@ -2084,80 +1258,6 @@
             },
             "locked": false,
             "pageTransitionMs": 200,
-            "pages": [
-              {
-                "cols": 2,
-                "components": [
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 0,
-                    "enabled": true,
-                    "id": "world_map",
-                    "label": "World map",
-                    "row": 0
-                  },
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 1,
-                    "enabled": true,
-                    "id": "character",
-                    "label": "Character",
-                    "row": 0
-                  }
-                ],
-                "rows": 1
-              },
-              {
-                "cols": 2,
-                "components": [
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 0,
-                    "enabled": true,
-                    "id": "bags",
-                    "label": "Bags",
-                    "row": 0
-                  },
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 1,
-                    "enabled": true,
-                    "id": "spellbook",
-                    "label": "Spellbook",
-                    "row": 0
-                  }
-                ],
-                "rows": 1
-              },
-              {
-                "cols": 2,
-                "components": [
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 0,
-                    "enabled": true,
-                    "id": "quest_log",
-                    "label": "Quest log",
-                    "row": 0
-                  },
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 1,
-                    "enabled": true,
-                    "id": "talents",
-                    "label": "Talents",
-                    "row": 0
-                  }
-                ],
-                "rows": 1
-              }
-            ],
             "sidebar": [
               {
                 "actionKind": "app",
@@ -2257,7 +1357,6 @@
         },
         {
           "answer": {
-            "currentPage": 1,
             "effects": {
               "pageTransition": "slide",
               "press": "lighten"
@@ -2271,80 +1370,6 @@
             },
             "locked": false,
             "pageTransitionMs": 200,
-            "pages": [
-              {
-                "cols": 2,
-                "components": [
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 0,
-                    "enabled": true,
-                    "id": "world_map",
-                    "label": "World map",
-                    "row": 0
-                  },
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 1,
-                    "enabled": true,
-                    "id": "character",
-                    "label": "Character",
-                    "row": 0
-                  }
-                ],
-                "rows": 1
-              },
-              {
-                "cols": 2,
-                "components": [
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 0,
-                    "enabled": true,
-                    "id": "bags",
-                    "label": "Bags",
-                    "row": 0
-                  },
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 1,
-                    "enabled": true,
-                    "id": "spellbook",
-                    "label": "Spellbook",
-                    "row": 0
-                  }
-                ],
-                "rows": 1
-              },
-              {
-                "cols": 2,
-                "components": [
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 0,
-                    "enabled": true,
-                    "id": "quest_log",
-                    "label": "Quest log",
-                    "row": 0
-                  },
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 1,
-                    "enabled": true,
-                    "id": "talents",
-                    "label": "Talents",
-                    "row": 0
-                  }
-                ],
-                "rows": 1
-              }
-            ],
             "sidebar": [
               {
                 "actionKind": "app",
@@ -2451,7 +1476,6 @@
       "steps": [
         {
           "answer": {
-            "currentPage": 0,
             "effects": {
               "pageTransition": "slide",
               "press": "lighten"
@@ -2465,80 +1489,6 @@
             },
             "locked": false,
             "pageTransitionMs": 200,
-            "pages": [
-              {
-                "cols": 2,
-                "components": [
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 0,
-                    "enabled": true,
-                    "id": "world_map",
-                    "label": "World map",
-                    "row": 0
-                  },
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 1,
-                    "enabled": true,
-                    "id": "character",
-                    "label": "Character",
-                    "row": 0
-                  }
-                ],
-                "rows": 1
-              },
-              {
-                "cols": 2,
-                "components": [
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 0,
-                    "enabled": true,
-                    "id": "bags",
-                    "label": "Bags",
-                    "row": 0
-                  },
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 1,
-                    "enabled": true,
-                    "id": "spellbook",
-                    "label": "Spellbook",
-                    "row": 0
-                  }
-                ],
-                "rows": 1
-              },
-              {
-                "cols": 2,
-                "components": [
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 0,
-                    "enabled": true,
-                    "id": "quest_log",
-                    "label": "Quest log",
-                    "row": 0
-                  },
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 1,
-                    "enabled": true,
-                    "id": "talents",
-                    "label": "Talents",
-                    "row": 0
-                  }
-                ],
-                "rows": 1
-              }
-            ],
             "sidebar": [
               {
                 "actionKind": "app",
@@ -2635,7 +1585,6 @@
         },
         {
           "answer": {
-            "currentPage": 0,
             "effects": {
               "pageTransition": "slide",
               "press": "lighten"
@@ -2649,80 +1598,6 @@
             },
             "locked": false,
             "pageTransitionMs": 200,
-            "pages": [
-              {
-                "cols": 2,
-                "components": [
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 0,
-                    "enabled": true,
-                    "id": "world_map",
-                    "label": "World map",
-                    "row": 0
-                  },
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 1,
-                    "enabled": true,
-                    "id": "character",
-                    "label": "Character",
-                    "row": 0
-                  }
-                ],
-                "rows": 1
-              },
-              {
-                "cols": 2,
-                "components": [
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 0,
-                    "enabled": true,
-                    "id": "bags",
-                    "label": "Bags",
-                    "row": 0
-                  },
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 1,
-                    "enabled": true,
-                    "id": "spellbook",
-                    "label": "Spellbook",
-                    "row": 0
-                  }
-                ],
-                "rows": 1
-              },
-              {
-                "cols": 2,
-                "components": [
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 0,
-                    "enabled": true,
-                    "id": "quest_log",
-                    "label": "Quest log",
-                    "row": 0
-                  },
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 1,
-                    "enabled": true,
-                    "id": "talents",
-                    "label": "Talents",
-                    "row": 0
-                  }
-                ],
-                "rows": 1
-              }
-            ],
             "sidebar": [
               {
                 "actionKind": "app",
@@ -2822,7 +1697,6 @@
         },
         {
           "answer": {
-            "currentPage": 0,
             "effects": {
               "pageTransition": "slide",
               "press": "lighten"
@@ -2836,80 +1710,6 @@
             },
             "locked": false,
             "pageTransitionMs": 200,
-            "pages": [
-              {
-                "cols": 2,
-                "components": [
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 0,
-                    "enabled": true,
-                    "id": "world_map",
-                    "label": "World map",
-                    "row": 0
-                  },
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 1,
-                    "enabled": true,
-                    "id": "character",
-                    "label": "Character",
-                    "row": 0
-                  }
-                ],
-                "rows": 1
-              },
-              {
-                "cols": 2,
-                "components": [
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 0,
-                    "enabled": true,
-                    "id": "bags",
-                    "label": "Bags",
-                    "row": 0
-                  },
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 1,
-                    "enabled": true,
-                    "id": "spellbook",
-                    "label": "Spellbook",
-                    "row": 0
-                  }
-                ],
-                "rows": 1
-              },
-              {
-                "cols": 2,
-                "components": [
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 0,
-                    "enabled": true,
-                    "id": "quest_log",
-                    "label": "Quest log",
-                    "row": 0
-                  },
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 1,
-                    "enabled": true,
-                    "id": "talents",
-                    "label": "Talents",
-                    "row": 0
-                  }
-                ],
-                "rows": 1
-              }
-            ],
             "sidebar": [
               {
                 "actionKind": "app",
@@ -3015,7 +1815,6 @@
       "steps": [
         {
           "answer": {
-            "currentPage": 0,
             "effects": {
               "pageTransition": "slide",
               "press": "lighten"
@@ -3029,80 +1828,6 @@
             },
             "locked": false,
             "pageTransitionMs": 200,
-            "pages": [
-              {
-                "cols": 2,
-                "components": [
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 0,
-                    "enabled": true,
-                    "id": "world_map",
-                    "label": "World map",
-                    "row": 0
-                  },
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 1,
-                    "enabled": true,
-                    "id": "character",
-                    "label": "Character",
-                    "row": 0
-                  }
-                ],
-                "rows": 1
-              },
-              {
-                "cols": 2,
-                "components": [
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 0,
-                    "enabled": true,
-                    "id": "bags",
-                    "label": "Bags",
-                    "row": 0
-                  },
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 1,
-                    "enabled": true,
-                    "id": "spellbook",
-                    "label": "Spellbook",
-                    "row": 0
-                  }
-                ],
-                "rows": 1
-              },
-              {
-                "cols": 2,
-                "components": [
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 0,
-                    "enabled": true,
-                    "id": "quest_log",
-                    "label": "Quest log",
-                    "row": 0
-                  },
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 1,
-                    "enabled": true,
-                    "id": "talents",
-                    "label": "Talents",
-                    "row": 0
-                  }
-                ],
-                "rows": 1
-              }
-            ],
             "sidebar": [
               {
                 "actionKind": "app",
@@ -3199,7 +1924,6 @@
         },
         {
           "answer": {
-            "currentPage": 0,
             "effects": {
               "pageTransition": "slide",
               "press": "lighten"
@@ -3213,80 +1937,6 @@
             },
             "locked": false,
             "pageTransitionMs": 200,
-            "pages": [
-              {
-                "cols": 2,
-                "components": [
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 0,
-                    "enabled": true,
-                    "id": "world_map",
-                    "label": "World map",
-                    "row": 0
-                  },
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 1,
-                    "enabled": true,
-                    "id": "character",
-                    "label": "Character",
-                    "row": 0
-                  }
-                ],
-                "rows": 1
-              },
-              {
-                "cols": 2,
-                "components": [
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 0,
-                    "enabled": true,
-                    "id": "bags",
-                    "label": "Bags",
-                    "row": 0
-                  },
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 1,
-                    "enabled": true,
-                    "id": "spellbook",
-                    "label": "Spellbook",
-                    "row": 0
-                  }
-                ],
-                "rows": 1
-              },
-              {
-                "cols": 2,
-                "components": [
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 0,
-                    "enabled": true,
-                    "id": "quest_log",
-                    "label": "Quest log",
-                    "row": 0
-                  },
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 1,
-                    "enabled": true,
-                    "id": "talents",
-                    "label": "Talents",
-                    "row": 0
-                  }
-                ],
-                "rows": 1
-              }
-            ],
             "sidebar": [
               {
                 "actionKind": "app",
@@ -3392,7 +2042,6 @@
       "steps": [
         {
           "answer": {
-            "currentPage": 0,
             "effects": {
               "pageTransition": "slide",
               "press": "lighten"
@@ -3406,80 +2055,6 @@
             },
             "locked": false,
             "pageTransitionMs": 200,
-            "pages": [
-              {
-                "cols": 2,
-                "components": [
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 0,
-                    "enabled": true,
-                    "id": "world_map",
-                    "label": "World map",
-                    "row": 0
-                  },
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 1,
-                    "enabled": true,
-                    "id": "character",
-                    "label": "Character",
-                    "row": 0
-                  }
-                ],
-                "rows": 1
-              },
-              {
-                "cols": 2,
-                "components": [
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 0,
-                    "enabled": true,
-                    "id": "bags",
-                    "label": "Bags",
-                    "row": 0
-                  },
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 1,
-                    "enabled": true,
-                    "id": "spellbook",
-                    "label": "Spellbook",
-                    "row": 0
-                  }
-                ],
-                "rows": 1
-              },
-              {
-                "cols": 2,
-                "components": [
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 0,
-                    "enabled": true,
-                    "id": "quest_log",
-                    "label": "Quest log",
-                    "row": 0
-                  },
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 1,
-                    "enabled": true,
-                    "id": "talents",
-                    "label": "Talents",
-                    "row": 0
-                  }
-                ],
-                "rows": 1
-              }
-            ],
             "sidebar": [
               {
                 "actionKind": "app",
@@ -3576,7 +2151,6 @@
         },
         {
           "answer": {
-            "currentPage": 1,
             "effects": {
               "pageTransition": "slide",
               "press": "lighten"
@@ -3590,80 +2164,6 @@
             },
             "locked": false,
             "pageTransitionMs": 200,
-            "pages": [
-              {
-                "cols": 2,
-                "components": [
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 0,
-                    "enabled": true,
-                    "id": "world_map",
-                    "label": "World map",
-                    "row": 0
-                  },
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 1,
-                    "enabled": true,
-                    "id": "character",
-                    "label": "Character",
-                    "row": 0
-                  }
-                ],
-                "rows": 1
-              },
-              {
-                "cols": 2,
-                "components": [
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 0,
-                    "enabled": true,
-                    "id": "bags",
-                    "label": "Bags",
-                    "row": 0
-                  },
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 1,
-                    "enabled": true,
-                    "id": "spellbook",
-                    "label": "Spellbook",
-                    "row": 0
-                  }
-                ],
-                "rows": 1
-              },
-              {
-                "cols": 2,
-                "components": [
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 0,
-                    "enabled": true,
-                    "id": "quest_log",
-                    "label": "Quest log",
-                    "row": 0
-                  },
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 1,
-                    "enabled": true,
-                    "id": "talents",
-                    "label": "Talents",
-                    "row": 0
-                  }
-                ],
-                "rows": 1
-              }
-            ],
             "sidebar": [
               {
                 "actionKind": "app",
@@ -3764,7 +2264,6 @@
         },
         {
           "answer": {
-            "currentPage": 1,
             "effects": {
               "pageTransition": "slide",
               "press": "lighten"
@@ -3778,80 +2277,6 @@
             },
             "locked": true,
             "pageTransitionMs": 200,
-            "pages": [
-              {
-                "cols": 2,
-                "components": [
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 0,
-                    "enabled": true,
-                    "id": "world_map",
-                    "label": "World map",
-                    "row": 0
-                  },
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 1,
-                    "enabled": true,
-                    "id": "character",
-                    "label": "Character",
-                    "row": 0
-                  }
-                ],
-                "rows": 1
-              },
-              {
-                "cols": 2,
-                "components": [
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 0,
-                    "enabled": true,
-                    "id": "bags",
-                    "label": "Bags",
-                    "row": 0
-                  },
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 1,
-                    "enabled": true,
-                    "id": "spellbook",
-                    "label": "Spellbook",
-                    "row": 0
-                  }
-                ],
-                "rows": 1
-              },
-              {
-                "cols": 2,
-                "components": [
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 0,
-                    "enabled": true,
-                    "id": "quest_log",
-                    "label": "Quest log",
-                    "row": 0
-                  },
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 1,
-                    "enabled": true,
-                    "id": "talents",
-                    "label": "Talents",
-                    "row": 0
-                  }
-                ],
-                "rows": 1
-              }
-            ],
             "sidebar": [
               {
                 "actionKind": "app",
@@ -3954,7 +2379,6 @@
         },
         {
           "answer": {
-            "currentPage": 0,
             "effects": {
               "pageTransition": "slide",
               "press": "lighten"
@@ -3968,80 +2392,6 @@
             },
             "locked": false,
             "pageTransitionMs": 200,
-            "pages": [
-              {
-                "cols": 2,
-                "components": [
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 0,
-                    "enabled": true,
-                    "id": "world_map",
-                    "label": "World map",
-                    "row": 0
-                  },
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 1,
-                    "enabled": true,
-                    "id": "character",
-                    "label": "Character",
-                    "row": 0
-                  }
-                ],
-                "rows": 1
-              },
-              {
-                "cols": 2,
-                "components": [
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 0,
-                    "enabled": true,
-                    "id": "bags",
-                    "label": "Bags",
-                    "row": 0
-                  },
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 1,
-                    "enabled": true,
-                    "id": "spellbook",
-                    "label": "Spellbook",
-                    "row": 0
-                  }
-                ],
-                "rows": 1
-              },
-              {
-                "cols": 2,
-                "components": [
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 0,
-                    "enabled": true,
-                    "id": "quest_log",
-                    "label": "Quest log",
-                    "row": 0
-                  },
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 1,
-                    "enabled": true,
-                    "id": "talents",
-                    "label": "Talents",
-                    "row": 0
-                  }
-                ],
-                "rows": 1
-              }
-            ],
             "sidebar": [
               {
                 "actionKind": "app",
@@ -4144,7 +2494,6 @@
       "steps": [
         {
           "answer": {
-            "currentPage": 0,
             "effects": {
               "pageTransition": "slide",
               "press": "lighten"
@@ -4158,80 +2507,6 @@
             },
             "locked": false,
             "pageTransitionMs": 200,
-            "pages": [
-              {
-                "cols": 2,
-                "components": [
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 0,
-                    "enabled": true,
-                    "id": "world_map",
-                    "label": "World map",
-                    "row": 0
-                  },
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 1,
-                    "enabled": true,
-                    "id": "character",
-                    "label": "Character",
-                    "row": 0
-                  }
-                ],
-                "rows": 1
-              },
-              {
-                "cols": 2,
-                "components": [
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 0,
-                    "enabled": true,
-                    "id": "bags",
-                    "label": "Bags",
-                    "row": 0
-                  },
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 1,
-                    "enabled": true,
-                    "id": "spellbook",
-                    "label": "Spellbook",
-                    "row": 0
-                  }
-                ],
-                "rows": 1
-              },
-              {
-                "cols": 2,
-                "components": [
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 0,
-                    "enabled": true,
-                    "id": "quest_log",
-                    "label": "Quest log",
-                    "row": 0
-                  },
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 1,
-                    "enabled": true,
-                    "id": "talents",
-                    "label": "Talents",
-                    "row": 0
-                  }
-                ],
-                "rows": 1
-              }
-            ],
             "sidebar": [
               {
                 "actionKind": "app",
@@ -4346,7 +2621,6 @@
         },
         {
           "answer": {
-            "currentPage": 0,
             "effects": {
               "pageTransition": "slide",
               "press": "lighten"
@@ -4360,80 +2634,6 @@
             },
             "locked": false,
             "pageTransitionMs": 200,
-            "pages": [
-              {
-                "cols": 2,
-                "components": [
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 0,
-                    "enabled": true,
-                    "id": "world_map",
-                    "label": "World map",
-                    "row": 0
-                  },
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 1,
-                    "enabled": true,
-                    "id": "character",
-                    "label": "Character",
-                    "row": 0
-                  }
-                ],
-                "rows": 1
-              },
-              {
-                "cols": 2,
-                "components": [
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 0,
-                    "enabled": true,
-                    "id": "bags",
-                    "label": "Bags",
-                    "row": 0
-                  },
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 1,
-                    "enabled": true,
-                    "id": "spellbook",
-                    "label": "Spellbook",
-                    "row": 0
-                  }
-                ],
-                "rows": 1
-              },
-              {
-                "cols": 2,
-                "components": [
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 0,
-                    "enabled": true,
-                    "id": "quest_log",
-                    "label": "Quest log",
-                    "row": 0
-                  },
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 1,
-                    "enabled": true,
-                    "id": "talents",
-                    "label": "Talents",
-                    "row": 0
-                  }
-                ],
-                "rows": 1
-              }
-            ],
             "sidebar": [
               {
                 "actionKind": "app",
@@ -4551,7 +2751,6 @@
         },
         {
           "answer": {
-            "currentPage": 1,
             "effects": {
               "pageTransition": "slide",
               "press": "lighten"
@@ -4565,80 +2764,6 @@
             },
             "locked": false,
             "pageTransitionMs": 200,
-            "pages": [
-              {
-                "cols": 2,
-                "components": [
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 0,
-                    "enabled": true,
-                    "id": "world_map",
-                    "label": "World map",
-                    "row": 0
-                  },
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 1,
-                    "enabled": true,
-                    "id": "character",
-                    "label": "Character",
-                    "row": 0
-                  }
-                ],
-                "rows": 1
-              },
-              {
-                "cols": 2,
-                "components": [
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 0,
-                    "enabled": true,
-                    "id": "bags",
-                    "label": "Bags",
-                    "row": 0
-                  },
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 1,
-                    "enabled": true,
-                    "id": "spellbook",
-                    "label": "Spellbook",
-                    "row": 0
-                  }
-                ],
-                "rows": 1
-              },
-              {
-                "cols": 2,
-                "components": [
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 0,
-                    "enabled": true,
-                    "id": "quest_log",
-                    "label": "Quest log",
-                    "row": 0
-                  },
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 1,
-                    "enabled": true,
-                    "id": "talents",
-                    "label": "Talents",
-                    "row": 0
-                  }
-                ],
-                "rows": 1
-              }
-            ],
             "sidebar": [
               {
                 "actionKind": "app",
@@ -4756,7 +2881,6 @@
         },
         {
           "answer": {
-            "currentPage": 2,
             "effects": {
               "pageTransition": "slide",
               "press": "lighten"
@@ -4770,80 +2894,6 @@
             },
             "locked": false,
             "pageTransitionMs": 200,
-            "pages": [
-              {
-                "cols": 2,
-                "components": [
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 0,
-                    "enabled": true,
-                    "id": "world_map",
-                    "label": "World map",
-                    "row": 0
-                  },
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 1,
-                    "enabled": true,
-                    "id": "character",
-                    "label": "Character",
-                    "row": 0
-                  }
-                ],
-                "rows": 1
-              },
-              {
-                "cols": 2,
-                "components": [
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 0,
-                    "enabled": true,
-                    "id": "bags",
-                    "label": "Bags",
-                    "row": 0
-                  },
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 1,
-                    "enabled": true,
-                    "id": "spellbook",
-                    "label": "Spellbook",
-                    "row": 0
-                  }
-                ],
-                "rows": 1
-              },
-              {
-                "cols": 2,
-                "components": [
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 0,
-                    "enabled": true,
-                    "id": "quest_log",
-                    "label": "Quest log",
-                    "row": 0
-                  },
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 1,
-                    "enabled": true,
-                    "id": "talents",
-                    "label": "Talents",
-                    "row": 0
-                  }
-                ],
-                "rows": 1
-              }
-            ],
             "sidebar": [
               {
                 "actionKind": "app",
@@ -4961,7 +3011,6 @@
         },
         {
           "answer": {
-            "currentPage": 2,
             "effects": {
               "pageTransition": "slide",
               "press": "lighten"
@@ -4975,80 +3024,6 @@
             },
             "locked": false,
             "pageTransitionMs": 200,
-            "pages": [
-              {
-                "cols": 2,
-                "components": [
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 0,
-                    "enabled": true,
-                    "id": "world_map",
-                    "label": "World map",
-                    "row": 0
-                  },
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 1,
-                    "enabled": true,
-                    "id": "character",
-                    "label": "Character",
-                    "row": 0
-                  }
-                ],
-                "rows": 1
-              },
-              {
-                "cols": 2,
-                "components": [
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 0,
-                    "enabled": true,
-                    "id": "bags",
-                    "label": "Bags",
-                    "row": 0
-                  },
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 1,
-                    "enabled": true,
-                    "id": "spellbook",
-                    "label": "Spellbook",
-                    "row": 0
-                  }
-                ],
-                "rows": 1
-              },
-              {
-                "cols": 2,
-                "components": [
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 0,
-                    "enabled": true,
-                    "id": "quest_log",
-                    "label": "Quest log",
-                    "row": 0
-                  },
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 1,
-                    "enabled": true,
-                    "id": "talents",
-                    "label": "Talents",
-                    "row": 0
-                  }
-                ],
-                "rows": 1
-              }
-            ],
             "sidebar": [
               {
                 "actionKind": "app",
@@ -5166,7 +3141,6 @@
         },
         {
           "answer": {
-            "currentPage": 1,
             "effects": {
               "pageTransition": "slide",
               "press": "lighten"
@@ -5180,80 +3154,6 @@
             },
             "locked": false,
             "pageTransitionMs": 200,
-            "pages": [
-              {
-                "cols": 2,
-                "components": [
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 0,
-                    "enabled": true,
-                    "id": "world_map",
-                    "label": "World map",
-                    "row": 0
-                  },
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 1,
-                    "enabled": true,
-                    "id": "character",
-                    "label": "Character",
-                    "row": 0
-                  }
-                ],
-                "rows": 1
-              },
-              {
-                "cols": 2,
-                "components": [
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 0,
-                    "enabled": true,
-                    "id": "bags",
-                    "label": "Bags",
-                    "row": 0
-                  },
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 1,
-                    "enabled": true,
-                    "id": "spellbook",
-                    "label": "Spellbook",
-                    "row": 0
-                  }
-                ],
-                "rows": 1
-              },
-              {
-                "cols": 2,
-                "components": [
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 0,
-                    "enabled": true,
-                    "id": "quest_log",
-                    "label": "Quest log",
-                    "row": 0
-                  },
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 1,
-                    "enabled": true,
-                    "id": "talents",
-                    "label": "Talents",
-                    "row": 0
-                  }
-                ],
-                "rows": 1
-              }
-            ],
             "sidebar": [
               {
                 "actionKind": "app",
@@ -5371,7 +3271,6 @@
         },
         {
           "answer": {
-            "currentPage": 1,
             "effects": {
               "pageTransition": "slide",
               "press": "lighten"
@@ -5385,80 +3284,6 @@
             },
             "locked": true,
             "pageTransitionMs": 200,
-            "pages": [
-              {
-                "cols": 2,
-                "components": [
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 0,
-                    "enabled": true,
-                    "id": "world_map",
-                    "label": "World map",
-                    "row": 0
-                  },
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 1,
-                    "enabled": true,
-                    "id": "character",
-                    "label": "Character",
-                    "row": 0
-                  }
-                ],
-                "rows": 1
-              },
-              {
-                "cols": 2,
-                "components": [
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 0,
-                    "enabled": true,
-                    "id": "bags",
-                    "label": "Bags",
-                    "row": 0
-                  },
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 1,
-                    "enabled": true,
-                    "id": "spellbook",
-                    "label": "Spellbook",
-                    "row": 0
-                  }
-                ],
-                "rows": 1
-              },
-              {
-                "cols": 2,
-                "components": [
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 0,
-                    "enabled": true,
-                    "id": "quest_log",
-                    "label": "Quest log",
-                    "row": 0
-                  },
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 1,
-                    "enabled": true,
-                    "id": "talents",
-                    "label": "Talents",
-                    "row": 0
-                  }
-                ],
-                "rows": 1
-              }
-            ],
             "sidebar": [
               {
                 "actionKind": "app",
@@ -5576,7 +3401,6 @@
         },
         {
           "answer": {
-            "currentPage": 1,
             "effects": {
               "pageTransition": "slide",
               "press": "lighten"
@@ -5590,80 +3414,6 @@
             },
             "locked": true,
             "pageTransitionMs": 200,
-            "pages": [
-              {
-                "cols": 2,
-                "components": [
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 0,
-                    "enabled": true,
-                    "id": "world_map",
-                    "label": "World map",
-                    "row": 0
-                  },
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 1,
-                    "enabled": true,
-                    "id": "character",
-                    "label": "Character",
-                    "row": 0
-                  }
-                ],
-                "rows": 1
-              },
-              {
-                "cols": 2,
-                "components": [
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 0,
-                    "enabled": true,
-                    "id": "bags",
-                    "label": "Bags",
-                    "row": 0
-                  },
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 1,
-                    "enabled": true,
-                    "id": "spellbook",
-                    "label": "Spellbook",
-                    "row": 0
-                  }
-                ],
-                "rows": 1
-              },
-              {
-                "cols": 2,
-                "components": [
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 0,
-                    "enabled": true,
-                    "id": "quest_log",
-                    "label": "Quest log",
-                    "row": 0
-                  },
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 1,
-                    "enabled": true,
-                    "id": "talents",
-                    "label": "Talents",
-                    "row": 0
-                  }
-                ],
-                "rows": 1
-              }
-            ],
             "sidebar": [
               {
                 "actionKind": "app",
@@ -5787,7 +3537,6 @@
       "steps": [
         {
           "answer": {
-            "currentPage": 0,
             "effects": {
               "pageTransition": "slide",
               "press": "lighten"
@@ -5801,80 +3550,6 @@
             },
             "locked": false,
             "pageTransitionMs": 200,
-            "pages": [
-              {
-                "cols": 2,
-                "components": [
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 0,
-                    "enabled": true,
-                    "id": "world_map",
-                    "label": "World map",
-                    "row": 0
-                  },
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 1,
-                    "enabled": true,
-                    "id": "character",
-                    "label": "Character",
-                    "row": 0
-                  }
-                ],
-                "rows": 1
-              },
-              {
-                "cols": 2,
-                "components": [
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 0,
-                    "enabled": true,
-                    "id": "bags",
-                    "label": "Bags",
-                    "row": 0
-                  },
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 1,
-                    "enabled": true,
-                    "id": "spellbook",
-                    "label": "Spellbook",
-                    "row": 0
-                  }
-                ],
-                "rows": 1
-              },
-              {
-                "cols": 2,
-                "components": [
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 0,
-                    "enabled": true,
-                    "id": "quest_log",
-                    "label": "Quest log",
-                    "row": 0
-                  },
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 1,
-                    "enabled": true,
-                    "id": "talents",
-                    "label": "Talents",
-                    "row": 0
-                  }
-                ],
-                "rows": 1
-              }
-            ],
             "sidebar": [
               {
                 "actionKind": "app",
@@ -5971,7 +3646,6 @@
         },
         {
           "answer": {
-            "currentPage": 0,
             "effects": {
               "pageTransition": "slide",
               "press": "lighten"
@@ -5985,80 +3659,6 @@
             },
             "locked": false,
             "pageTransitionMs": 200,
-            "pages": [
-              {
-                "cols": 2,
-                "components": [
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 0,
-                    "enabled": true,
-                    "id": "world_map",
-                    "label": "World map",
-                    "row": 0
-                  },
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 1,
-                    "enabled": true,
-                    "id": "character",
-                    "label": "Character",
-                    "row": 0
-                  }
-                ],
-                "rows": 1
-              },
-              {
-                "cols": 2,
-                "components": [
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 0,
-                    "enabled": true,
-                    "id": "bags",
-                    "label": "Bags",
-                    "row": 0
-                  },
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 1,
-                    "enabled": true,
-                    "id": "spellbook",
-                    "label": "Spellbook",
-                    "row": 0
-                  }
-                ],
-                "rows": 1
-              },
-              {
-                "cols": 2,
-                "components": [
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 0,
-                    "enabled": true,
-                    "id": "quest_log",
-                    "label": "Quest log",
-                    "row": 0
-                  },
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 1,
-                    "enabled": true,
-                    "id": "talents",
-                    "label": "Talents",
-                    "row": 0
-                  }
-                ],
-                "rows": 1
-              }
-            ],
             "sidebar": [
               {
                 "actionKind": "app",
@@ -6158,7 +3758,6 @@
         },
         {
           "answer": {
-            "currentPage": 1,
             "effects": {
               "pageTransition": "slide",
               "press": "lighten"
@@ -6172,80 +3771,6 @@
             },
             "locked": false,
             "pageTransitionMs": 200,
-            "pages": [
-              {
-                "cols": 2,
-                "components": [
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 0,
-                    "enabled": true,
-                    "id": "world_map",
-                    "label": "World map",
-                    "row": 0
-                  },
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 1,
-                    "enabled": true,
-                    "id": "character",
-                    "label": "Character",
-                    "row": 0
-                  }
-                ],
-                "rows": 1
-              },
-              {
-                "cols": 2,
-                "components": [
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 0,
-                    "enabled": true,
-                    "id": "bags",
-                    "label": "Bags",
-                    "row": 0
-                  },
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 1,
-                    "enabled": true,
-                    "id": "spellbook",
-                    "label": "Spellbook",
-                    "row": 0
-                  }
-                ],
-                "rows": 1
-              },
-              {
-                "cols": 2,
-                "components": [
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 0,
-                    "enabled": true,
-                    "id": "quest_log",
-                    "label": "Quest log",
-                    "row": 0
-                  },
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 1,
-                    "enabled": true,
-                    "id": "talents",
-                    "label": "Talents",
-                    "row": 0
-                  }
-                ],
-                "rows": 1
-              }
-            ],
             "sidebar": [
               {
                 "actionKind": "app",
@@ -6346,7 +3871,6 @@
         },
         {
           "answer": {
-            "currentPage": 1,
             "effects": {
               "pageTransition": "slide",
               "press": "lighten"
@@ -6360,80 +3884,6 @@
             },
             "locked": false,
             "pageTransitionMs": 200,
-            "pages": [
-              {
-                "cols": 2,
-                "components": [
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 0,
-                    "enabled": true,
-                    "id": "world_map",
-                    "label": "World map",
-                    "row": 0
-                  },
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 1,
-                    "enabled": true,
-                    "id": "character",
-                    "label": "Character",
-                    "row": 0
-                  }
-                ],
-                "rows": 1
-              },
-              {
-                "cols": 2,
-                "components": [
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 0,
-                    "enabled": true,
-                    "id": "bags",
-                    "label": "Bags",
-                    "row": 0
-                  },
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 1,
-                    "enabled": true,
-                    "id": "spellbook",
-                    "label": "Spellbook",
-                    "row": 0
-                  }
-                ],
-                "rows": 1
-              },
-              {
-                "cols": 2,
-                "components": [
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 0,
-                    "enabled": true,
-                    "id": "quest_log",
-                    "label": "Quest log",
-                    "row": 0
-                  },
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 1,
-                    "enabled": true,
-                    "id": "talents",
-                    "label": "Talents",
-                    "row": 0
-                  }
-                ],
-                "rows": 1
-              }
-            ],
             "sidebar": [
               {
                 "actionKind": "app",
@@ -6533,7 +3983,6 @@
         },
         {
           "answer": {
-            "currentPage": 1,
             "effects": {
               "pageTransition": "slide",
               "press": "lighten"
@@ -6547,80 +3996,6 @@
             },
             "locked": false,
             "pageTransitionMs": 200,
-            "pages": [
-              {
-                "cols": 2,
-                "components": [
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 0,
-                    "enabled": true,
-                    "id": "world_map",
-                    "label": "World map",
-                    "row": 0
-                  },
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 1,
-                    "enabled": true,
-                    "id": "character",
-                    "label": "Character",
-                    "row": 0
-                  }
-                ],
-                "rows": 1
-              },
-              {
-                "cols": 2,
-                "components": [
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 0,
-                    "enabled": true,
-                    "id": "bags",
-                    "label": "Bags",
-                    "row": 0
-                  },
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 1,
-                    "enabled": true,
-                    "id": "spellbook",
-                    "label": "Spellbook",
-                    "row": 0
-                  }
-                ],
-                "rows": 1
-              },
-              {
-                "cols": 2,
-                "components": [
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 0,
-                    "enabled": true,
-                    "id": "quest_log",
-                    "label": "Quest log",
-                    "row": 0
-                  },
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 1,
-                    "enabled": true,
-                    "id": "talents",
-                    "label": "Talents",
-                    "row": 0
-                  }
-                ],
-                "rows": 1
-              }
-            ],
             "sidebar": [
               {
                 "actionKind": "app",
@@ -6720,7 +4095,6 @@
         },
         {
           "answer": {
-            "currentPage": 1,
             "effects": {
               "pageTransition": "slide",
               "press": "lighten"
@@ -6734,80 +4108,6 @@
             },
             "locked": false,
             "pageTransitionMs": 200,
-            "pages": [
-              {
-                "cols": 2,
-                "components": [
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 0,
-                    "enabled": true,
-                    "id": "world_map",
-                    "label": "World map",
-                    "row": 0
-                  },
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 1,
-                    "enabled": true,
-                    "id": "character",
-                    "label": "Character",
-                    "row": 0
-                  }
-                ],
-                "rows": 1
-              },
-              {
-                "cols": 2,
-                "components": [
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 0,
-                    "enabled": true,
-                    "id": "bags",
-                    "label": "Bags",
-                    "row": 0
-                  },
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 1,
-                    "enabled": true,
-                    "id": "spellbook",
-                    "label": "Spellbook",
-                    "row": 0
-                  }
-                ],
-                "rows": 1
-              },
-              {
-                "cols": 2,
-                "components": [
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 0,
-                    "enabled": true,
-                    "id": "quest_log",
-                    "label": "Quest log",
-                    "row": 0
-                  },
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 1,
-                    "enabled": true,
-                    "id": "talents",
-                    "label": "Talents",
-                    "row": 0
-                  }
-                ],
-                "rows": 1
-              }
-            ],
             "sidebar": [
               {
                 "actionKind": "app",
@@ -6907,7 +4207,6 @@
         },
         {
           "answer": {
-            "currentPage": 1,
             "effects": {
               "pageTransition": "slide",
               "press": "lighten"
@@ -6921,80 +4220,6 @@
             },
             "locked": false,
             "pageTransitionMs": 200,
-            "pages": [
-              {
-                "cols": 2,
-                "components": [
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 0,
-                    "enabled": true,
-                    "id": "world_map",
-                    "label": "World map",
-                    "row": 0
-                  },
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 1,
-                    "enabled": true,
-                    "id": "character",
-                    "label": "Character",
-                    "row": 0
-                  }
-                ],
-                "rows": 1
-              },
-              {
-                "cols": 2,
-                "components": [
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 0,
-                    "enabled": true,
-                    "id": "bags",
-                    "label": "Bags",
-                    "row": 0
-                  },
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 1,
-                    "enabled": true,
-                    "id": "spellbook",
-                    "label": "Spellbook",
-                    "row": 0
-                  }
-                ],
-                "rows": 1
-              },
-              {
-                "cols": 2,
-                "components": [
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 0,
-                    "enabled": true,
-                    "id": "quest_log",
-                    "label": "Quest log",
-                    "row": 0
-                  },
-                  {
-                    "actionKind": "game",
-                    "appAction": null,
-                    "col": 1,
-                    "enabled": true,
-                    "id": "talents",
-                    "label": "Talents",
-                    "row": 0
-                  }
-                ],
-                "rows": 1
-              }
-            ],
             "sidebar": [
               {
                 "actionKind": "app",

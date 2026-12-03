@@ -5,9 +5,9 @@
 use std::time::Duration;
 
 use plinth_domain::{
-    Action, AppAction, Component, ComponentId, Container, DeckIndex, DomainError, GameAction,
-    ImageRef, KeyMacro, KeySequence, KeyStepKind, NavIntent, NavTransition, Refusal, RuntimeState,
-    Template, ViewKey,
+    Action, AppAction, Component, ComponentId, DeckIndex, DomainError, GameAction, ImageRef,
+    KeyMacro, KeySequence, KeyStepKind, NavIntent, NavTransition, Refusal, RuntimeState, Template,
+    ViewKey,
 };
 
 use crate::dto::{ActionKind, ComponentView, CurrentView, PageView, RenderState};
@@ -254,46 +254,37 @@ pub fn query_render_state(
         enabled: is_available(&c.action, state, template),
     };
 
-    let mut pages = Vec::new();
-    let mut sidebar: Vec<ComponentView> = Vec::new();
-    for container in template.containers() {
-        match container {
-            Container::Page { index, page } => {
-                let grid = page.grid_size();
-                pages.push(PageView {
-                    components: page.components().iter().map(to_view).collect(),
-                    rows: grid.rows,
-                    cols: grid.cols,
-                    background_id: template
-                        .page_background(index)
-                        .map(|background| image_id(generation, background)),
-                });
-            }
-            Container::Sidebar(bar) => {
-                // The sidebar is one column, shown top to bottom by `row`
-                // (then `col`), whatever order the template lists its
-                // buttons in. The sort is stable.
-                sidebar = bar.components.iter().map(to_view).collect();
-                sidebar.sort_by_key(|c| (c.row, c.col));
-            }
-        }
-    }
-
     // A state only holds pages of its template: the host rebuilds it with
     // every template (`panel.rs`, `put_template`).
-    let page_index = state.nav().position(template).unwrap_or(0);
     let key = state.nav().current();
+    let page_index = state.nav().position(template).unwrap_or(0);
+    let shown = template
+        .visible(&key)
+        .or_else(|| template.views().next())
+        .expect("`build` refuses a template with no pages");
+    let grid = shown.page().grid_size();
+    let page = PageView {
+        components: shown.page().components().iter().map(to_view).collect(),
+        rows: grid.rows,
+        cols: grid.cols,
+        background_id: template
+            .page_background(page_index)
+            .map(|background| image_id(generation, background)),
+    };
+    // The sidebar is one column, shown top to bottom by `row` (then `col`),
+    // whatever order the template lists its buttons in. The sort is stable.
+    let mut sidebar: Vec<ComponentView> = shown.sidebar().components.iter().map(to_view).collect();
+    sidebar.sort_by_key(|c| (c.row, c.col));
+
     let view = CurrentView {
         page_index,
         page_count: DeckIndex::page_count(template, key.deck()),
-        page: pages[page_index].clone(),
+        page,
         key,
     };
 
     RenderState {
         view,
-        pages,
-        current_page: page_index,
         sidebar,
         sidebar_side: state.sidebar_side(),
         locked: state.is_locked(),

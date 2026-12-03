@@ -119,8 +119,6 @@ pub struct RenderView {
     /// How this view came from the one before, as Rust decided it: `"none"`,
     /// `"next"`, `"prev"`, `"push"`, `"pop"` or `"replace"`.
     pub transition: &'static str,
-    pub pages: Vec<PageViewDto>,
-    pub current_page: usize,
     pub locked: bool,
     pub sidebar: Vec<ComponentDto>,
     /// `"left"` or `"right"`.
@@ -613,8 +611,6 @@ where
                 page: page_dto(view.page),
             },
             transition: transition_name(transition),
-            pages: state.pages.into_iter().map(page_dto).collect(),
-            current_page: state.current_page,
             locked: state.locked,
             sidebar: state.sidebar.into_iter().map(dto).collect(),
             sidebar_side: match state.sidebar_side {
@@ -783,6 +779,18 @@ mod tests {
         panel.answer_press(id, &seen)
     }
 
+    /// The page on screen, as the UI reads it.
+    fn shown<S: ConfigStore>(panel: &TestPanel<S>) -> serde_json::Value {
+        serde_json::to_value(panel.render()).unwrap()["view"]["page"].clone()
+    }
+
+    /// Moves `n` pages on, as `n` swipes forward do.
+    fn go_to<S: ConfigStore>(panel: &mut TestPanel<S>, n: usize) {
+        for _ in 0..n {
+            panel.answer_navigate(&NavIntentDto::NextPage).unwrap();
+        }
+    }
+
     /// A store that can neither read nor write: a first launch with a
     /// read-only config directory.
     struct FailingConfigStore;
@@ -820,9 +828,9 @@ mod tests {
     #[test]
     fn render_lists_the_world_map_button() {
         let view = panel().render();
-        assert_eq!(view.current_page, 0);
-        assert_eq!(view.pages.len(), 1);
-        let components = &view.pages[0].components;
+        assert_eq!(view.view.location.page_index, 0);
+        assert_eq!(view.view.location.page_count, 1);
+        let components = &view.view.page.components;
         assert_eq!(components.len(), 1);
         assert_eq!(components[0].id, "world_map");
         assert_eq!(components[0].label.as_deref(), Some("World map"));
@@ -832,29 +840,39 @@ mod tests {
     #[test]
     fn render_view_serializes_in_camel_case() {
         let json = serde_json::to_value(panel().render()).unwrap();
-        assert!(json.get("currentPage").is_some());
-        assert!(json["pages"][0]["components"][0]
+        assert!(json["view"]["location"].get("pageIndex").is_some());
+        assert!(json["view"]["page"]["components"][0]
             .get("actionKind")
             .is_some());
     }
 
     #[test]
     fn demo_template_has_three_pages() {
-        let view = panel_with(WOW_DEMO_TEMPLATE).render();
-        assert_eq!(view.pages.len(), 3);
-        let ids: Vec<&str> = view.pages[0]
+        let mut panel = panel_with(WOW_DEMO_TEMPLATE);
+        let view = panel.render();
+        assert_eq!(view.view.location.page_count, 3);
+        let ids: Vec<&str> = view
+            .view
+            .page
             .components
             .iter()
             .map(|c| c.id.as_str())
             .collect();
         assert_eq!(ids, vec!["world_map", "character"]);
+        // The last of the three is two swipes away, and there is no fourth.
+        go_to(&mut panel, 2);
+        assert_eq!(panel.render().view.location.page_index, 2);
+        assert!(matches!(
+            panel.navigate(&NavIntentDto::NextPage),
+            Err(PanelError::Blocked(Refusal::Edge))
+        ));
     }
 
     #[test]
     fn navigate_next_moves_to_page_1() {
         let mut panel = panel_with(WOW_DEMO_TEMPLATE);
         panel.navigate(&NavIntentDto::NextPage).unwrap();
-        assert_eq!(panel.render().current_page, 1);
+        assert_eq!(panel.render().view.location.page_index, 1);
     }
 
     #[test]
@@ -866,7 +884,7 @@ mod tests {
             panel.navigate(&NavIntentDto::NextPage),
             Err(PanelError::Blocked(Refusal::Edge))
         ));
-        assert_eq!(panel.render().current_page, 2);
+        assert_eq!(panel.render().view.location.page_index, 2);
     }
 
     #[test]
@@ -925,7 +943,7 @@ mod tests {
             panel.navigate(&NavIntentDto::NextPage),
             Err(PanelError::Blocked(Refusal::LockEngaged))
         ));
-        assert_eq!(panel.render().current_page, 0);
+        assert_eq!(panel.render().view.location.page_index, 0);
     }
 
     #[test]
@@ -987,7 +1005,7 @@ mod tests {
             panel.navigate(&NavIntentDto::PrevPage),
             Err(PanelError::Blocked(Refusal::Edge))
         ));
-        assert_eq!(panel.render().current_page, 0);
+        assert_eq!(panel.render().view.location.page_index, 0);
     }
 
     #[test]
@@ -1020,12 +1038,12 @@ mod tests {
         assert!(!answer_here(&mut panel, "lock").unwrap().quit);
 
         let view = panel.answer_navigate(&NavIntentDto::NextPage).unwrap();
-        assert_eq!(view.current_page, 0);
+        assert_eq!(view.view.location.page_index, 0);
         assert!(view.locked);
 
         let answer = answer_here(&mut panel, "quit").unwrap();
         assert!(!answer.quit);
-        assert_eq!(answer.view.current_page, 0);
+        assert_eq!(answer.view.view.location.page_index, 0);
         assert!(answer.view.locked);
     }
 
@@ -1053,7 +1071,13 @@ mod tests {
             json["view"]["location"],
             serde_json::json!({ "deck": "root", "pageIndex": 0, "pageCount": 3 })
         );
-        assert_eq!(json["view"]["page"], json["pages"][0]);
+        let ids: Vec<&str> = json["view"]["page"]["components"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|c| c["id"].as_str().unwrap())
+            .collect();
+        assert_eq!(ids, ["world_map", "character"]);
         assert_eq!(json["transition"], "none");
     }
 
@@ -1287,10 +1311,15 @@ mod tests {
 
     #[test]
     fn default_keys_template_has_three_pages() {
-        let view = panel_with(WOW_DEFAULT_KEYS_TEMPLATE).render();
-        let sizes: Vec<usize> = view.pages.iter().map(|p| p.components.len()).collect();
+        let mut panel = panel_with(WOW_DEFAULT_KEYS_TEMPLATE);
+        assert_eq!(panel.render().view.location.page_count, 3);
+        let mut sizes = vec![panel.render().view.page.components.len()];
+        for _ in 1..3 {
+            go_to(&mut panel, 1);
+            sizes.push(panel.render().view.page.components.len());
+        }
         assert_eq!(sizes, vec![6, 6, 3]);
-        assert_eq!(view.pages[2].components[2].id, "char_and_bags");
+        assert_eq!(shown(&panel)["components"][2]["id"], "char_and_bags");
     }
 
     #[test]
@@ -1327,7 +1356,7 @@ mod tests {
 
         let answer = answer_here(&mut panel, "char_and_bags").unwrap();
         assert!(!answer.quit);
-        assert_eq!(answer.view.current_page, 0);
+        assert_eq!(answer.view.view.location.page_index, 0);
         assert!(panel.input().recorded().is_empty());
         assert!(panel.clock().recorded_sleeps().is_empty());
     }
@@ -1352,10 +1381,18 @@ mod tests {
 
     #[test]
     fn render_carries_grid_positions() {
-        let view = panel_with(WOW_DEFAULT_KEYS_TEMPLATE).render();
-        let sizes: Vec<(u32, u32)> = view.pages.iter().map(|p| (p.rows, p.cols)).collect();
+        let mut panel = panel_with(WOW_DEFAULT_KEYS_TEMPLATE);
+        let view = panel.render();
+        let page = |view: RenderView| (view.view.page.rows, view.view.page.cols);
+        let mut sizes = vec![page(panel.render())];
+        for _ in 1..3 {
+            go_to(&mut panel, 1);
+            sizes.push(page(panel.render()));
+        }
         assert_eq!(sizes, vec![(2, 3), (2, 3), (1, 3)]);
-        let cells: Vec<(&str, u16, u16)> = view.pages[0]
+        let cells: Vec<(&str, u16, u16)> = view
+            .view
+            .page
             .components
             .iter()
             .map(|c| (c.id.as_str(), c.row, c.col))
@@ -1372,8 +1409,8 @@ mod tests {
             ]
         );
         let json = serde_json::to_value(&view).unwrap();
-        assert_eq!(json["pages"][0]["rows"], 2);
-        assert_eq!(json["pages"][0]["components"][4]["col"], 1);
+        assert_eq!(json["view"]["page"]["rows"], 2);
+        assert_eq!(json["view"]["page"]["components"][4]["col"], 1);
     }
 
     #[test]
@@ -1381,7 +1418,7 @@ mod tests {
         // A 2×1 button over rows 0–1 of column 0, and two of one cell.
         let yaml = "schema_version: \"1\"\nmetadata: { game: WoW, version: \"1\", author: dev }\npages:\n  - components:\n      - { id: tall, position: { row: 0, col: 0, row_span: 2 }, keys: \"m\" }\n      - { id: wide, position: { row: 0, col: 1, col_span: 3 }, keys: \"m\" }\n      - { id: one, position: { row: 1, col: 1 }, keys: \"m\" }\nsidebar:\n  default_side: right\n  components:\n    - { id: lock, position: { row: 0, col: 0 }, action: \"app.toggle_lock\" }\n";
         let view = panel_with(yaml).render();
-        let page = &view.pages[0];
+        let page = &view.view.page;
         assert_eq!((page.rows, page.cols), (2, 4));
         let spans: Vec<(&str, u16, u16)> = page
             .components
@@ -1393,7 +1430,7 @@ mod tests {
 
         // A span of 1 is left out of the JSON, as the UI reads it.
         let json = serde_json::to_value(&view).unwrap();
-        let components = &json["pages"][0]["components"];
+        let components = &json["view"]["page"]["components"];
         assert_eq!(components[0]["rowSpan"], 2);
         assert!(components[0].get("colSpan").is_none());
         assert!(components[1].get("rowSpan").is_none());
@@ -1407,7 +1444,7 @@ mod tests {
     #[test]
     fn keys_component_renders_as_keys() {
         let view = panel_with(WOW_DEFAULT_KEYS_TEMPLATE).render();
-        let first = &view.pages[0].components[0];
+        let first = &view.view.page.components[0];
         assert_eq!(first.id, "action_1");
         assert_eq!(first.action_kind, "keys");
         assert_eq!(first.app_action, None);
@@ -1436,10 +1473,10 @@ mod tests {
             .unwrap();
 
         let view = panel.render();
-        assert_eq!(view.current_page, 0);
+        assert_eq!(view.view.location.page_index, 0);
         assert!(!view.locked);
         assert_eq!(view.sidebar_side, "left");
-        assert_eq!(view.pages[0].components[0].action_kind, "game");
+        assert_eq!(view.view.page.components[0].action_kind, "game");
         assert_eq!(panel.template_name(), Some("wow-demo.yaml"));
     }
 
@@ -1465,7 +1502,7 @@ mod tests {
 
         assert!(matches!(result, Err(PanelError::Template(_))));
         assert_eq!(panel.template_name(), Some("wow-default-keys.yaml"));
-        assert_eq!(panel.render().current_page, 1);
+        assert_eq!(panel.render().view.location.page_index, 1);
         assert_eq!(panel.config().load().unwrap().last_template, None);
     }
 
@@ -1691,7 +1728,7 @@ mod tests {
             other => panic!("expected a template error, got {other:?}"),
         }
         assert_eq!(panel.template_name(), Some("wow-default-keys.yaml"));
-        assert_eq!(panel.render().current_page, 1);
+        assert_eq!(panel.render().view.location.page_index, 1);
         assert_eq!(panel.render().sidebar.len(), 3);
         assert_eq!(panel.config().load().unwrap().last_template, None);
     }
@@ -1738,7 +1775,7 @@ mod tests {
 
         assert!(message.contains("page grid width"), "{message}");
         assert_eq!(panel.template_name(), Some("wow-default-keys.yaml"));
-        assert_eq!(panel.render().pages[0].cols, 3);
+        assert_eq!(panel.render().view.page.cols, 3);
     }
 
     #[test]
@@ -2021,7 +2058,8 @@ mod tests {
     }
 
     fn image_ids(view: &RenderView) -> Vec<Option<&str>> {
-        view.pages[0]
+        view.view
+            .page
             .components
             .iter()
             .map(|c| c.image_id.as_deref())
@@ -2050,9 +2088,9 @@ mod tests {
         let panel = panel_of(&folder_package(&folder, yaml), small_keys());
 
         let json = serde_json::to_value(panel.render()).unwrap();
-        assert_eq!(json["pages"][0]["components"][0]["imageId"], "t1i0");
+        assert_eq!(shown(&panel)["components"][0]["imageId"], "t1i0");
         // A button without an image has no `imageId` at all.
-        assert!(json["pages"][0]["components"][1].get("imageId").is_none());
+        assert!(shown(&panel)["components"][1].get("imageId").is_none());
         assert!(!json.to_string().contains("data:"), "{json}");
         let _ = std::fs::remove_dir_all(folder);
     }
@@ -2109,12 +2147,12 @@ mod tests {
         let panel = panel_of(&folder_package(&folder, yaml.to_string()), small_keys());
 
         let json = serde_json::to_value(panel.render()).unwrap();
-        let fire = &json["pages"][0]["components"][0];
+        let fire = &json["view"]["page"]["components"][0];
         assert_eq!(fire["iconId"], "t1i0");
         assert_eq!(fire["hideLabel"], true);
         assert!(fire.get("imageId").is_none(), "{fire}");
         // A shown label and no icon are left out.
-        let face = &json["pages"][0]["components"][1];
+        let face = &json["view"]["page"]["components"][1];
         assert_eq!(face["imageId"], "t1i1");
         assert!(face.get("iconId").is_none(), "{face}");
         assert!(face.get("hideLabel").is_none(), "{face}");
@@ -2140,22 +2178,26 @@ mod tests {
             ],
         );
         let yaml = "schema_version: \"1\"\nmetadata: { game: WoW, version: \"1\", author: dev }\nbackground: { image: \"root.png\" }\npages:\n  - components:\n      - { id: a, position: { row: 0, col: 0 }, keys: \"m\", image: \"own.png\" }\n  - background: { image: \"own.png\" }\n    components:\n      - { id: b, position: { row: 0, col: 0 }, keys: \"m\" }\nsidebar: { default_side: right, components: [] }\n";
-        let panel = panel_of(&folder_package(&folder, yaml.to_string()), small_keys());
+        let mut panel = panel_of(&folder_package(&folder, yaml.to_string()), small_keys());
 
-        let json = serde_json::to_value(panel.render()).unwrap();
+        let first = serde_json::to_value(panel.render()).unwrap();
+        go_to(&mut panel, 1);
+        let second = serde_json::to_value(panel.render()).unwrap();
         // The first page takes the default; the second, its own, by the
         // same id as the button image of the same file.
-        assert_eq!(json["pages"][0]["backgroundId"], "t1i0");
-        assert_eq!(json["pages"][1]["backgroundId"], "t1i1");
-        assert_eq!(json["pages"][0]["components"][0]["imageId"], "t1i1");
+        assert_eq!(first["view"]["page"]["backgroundId"], "t1i0");
+        assert_eq!(second["view"]["page"]["backgroundId"], "t1i1");
+        assert_eq!(first["view"]["page"]["components"][0]["imageId"], "t1i1");
         assert_eq!(
             panel.template_images().into_keys().collect::<Vec<_>>(),
             vec!["t1i0", "t1i1"]
         );
-        assert!(!json.to_string().contains("data:"), "{json}");
+        for json in [&first, &second] {
+            assert!(!json.to_string().contains("data:"), "{json}");
+        }
         // A page with no background has no `backgroundId` at all.
-        let plain = serde_json::to_value(panel_with(WOW_DEMO_TEMPLATE).render()).unwrap();
-        assert!(plain["pages"][0].get("backgroundId").is_none(), "{plain}");
+        let plain = shown(&panel_with(WOW_DEMO_TEMPLATE));
+        assert!(plain.get("backgroundId").is_none(), "{plain}");
         let _ = std::fs::remove_dir_all(folder);
     }
 
@@ -2165,7 +2207,7 @@ mod tests {
         let json = serde_json::to_value(panel_with(yaml).render()).unwrap();
 
         // Only the tokens the style gives, written as CSS like the theme.
-        let styled = &json["pages"][0]["components"][0];
+        let styled = &json["view"]["page"]["components"][0];
         assert_eq!(
             styled["style"],
             serde_json::json!({
@@ -2174,7 +2216,7 @@ mod tests {
             })
         );
         // A button without one has no `style` at all, and the theme stays.
-        let plain = &json["pages"][0]["components"][1];
+        let plain = &json["view"]["page"]["components"][1];
         assert!(plain.get("style").is_none(), "{plain}");
         assert_eq!(json["theme"]["--plinth-color-button-background"], "#1e1e2e");
     }
@@ -2196,8 +2238,8 @@ mod tests {
 
         assert_eq!(panel.template_name(), Some("builtin:desktop/"));
         assert_eq!(panel.last_template(), Some("a"));
-        assert_eq!(panel.render().current_page, 0);
-        assert_eq!(panel.render().pages[0].components.len(), 3);
+        assert_eq!(panel.render().view.location.page_index, 0);
+        assert_eq!(panel.render().view.page.components.len(), 3);
         assert_eq!(panel.config().saves(), 0);
         // The store does count: a choice the user makes is saved.
         panel.set_layout(Layout::FixedKeys);
@@ -2208,7 +2250,7 @@ mod tests {
     fn show_for_display_with_the_same_template_keeps_the_page() {
         let mut panel = panel_with(WOW_DEFAULT_KEYS_TEMPLATE).named(Some("a".into()));
         panel.navigate(&NavIntentDto::NextPage).unwrap();
-        assert_eq!(panel.render().current_page, 1);
+        assert_eq!(panel.render().view.location.page_index, 1);
         let larger = PanelSize {
             width: 1200,
             height: 400,
@@ -2218,7 +2260,7 @@ mod tests {
             .show_for_display(larger, Some("a"), &single(WOW_DEFAULT_KEYS_TEMPLATE))
             .unwrap();
 
-        assert_eq!(panel.render().current_page, 1);
+        assert_eq!(panel.render().view.location.page_index, 1);
         assert_eq!(panel.size(), larger);
         assert_eq!(panel.config().saves(), 0);
     }
@@ -2261,7 +2303,7 @@ mod tests {
         assert!(matches!(again, Err(PanelError::Template(_))));
         assert_eq!(panel.template_name(), Some("a"));
         assert_eq!(panel.size(), PANEL_SIZE);
-        assert_eq!(panel.render().current_page, 1);
+        assert_eq!(panel.render().view.location.page_index, 1);
         assert_eq!(serde_json::to_value(panel.render()).unwrap(), before);
         assert_eq!(panel.config().saves(), 0);
     }

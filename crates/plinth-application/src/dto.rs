@@ -85,8 +85,6 @@ pub struct CurrentView {
 pub struct RenderState {
     /// The view on screen.
     pub view: CurrentView,
-    pub pages: Vec<PageView>,
-    pub current_page: usize,
     pub sidebar: Vec<ComponentView>,
     pub sidebar_side: SidebarSide,
     pub locked: bool,

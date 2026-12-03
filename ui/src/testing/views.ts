@@ -51,9 +51,9 @@ function page(components: ComponentDto[]): PageDto {
 }
 
 /**
- * A render view for tests, one entry of `pages` per page, with the default
- * theme. Its `view` is the root page `at` (0 when absent), and `currentPage`
- * says the same; with no pages, an empty page, for the sidebar's stories.
+ * A render view for tests, of a root deck with one entry of `pages` per page,
+ * with the default theme. Its `view` is the page `at` (0 when absent); with
+ * no pages, an empty page, for the sidebar's stories.
  */
 export function viewWith(pages: ComponentDto[][], overrides: Partial<RenderView> & { at?: number } = {}): RenderView {
   const { at = 0, ...rest } = overrides;
@@ -66,8 +66,6 @@ export function viewWith(pages: ComponentDto[][], overrides: Partial<RenderView>
       page: all[at] ?? { components: [], rows: 0, cols: 0 },
     },
     transition: "none",
-    pages: all,
-    currentPage: at,
     locked: false,
     sidebar: [],
     sidebarSide: "right",

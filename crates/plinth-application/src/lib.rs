@@ -458,9 +458,11 @@ mod tests {
         .unwrap();
 
         let render = query_render_state(&template, &state, 1);
-        assert_eq!(render.pages.len(), 2);
+        assert_eq!(render.view.page_count, 2);
         assert_eq!(render.sidebar_side, SidebarSide::Left);
-        let shield = render.pages[0]
+        let shield = render
+            .view
+            .page
             .components
             .iter()
             .find(|c| c.id == "shield")
@@ -488,14 +490,19 @@ mod tests {
         assert_eq!(render.view.key, ViewKey::root(PageId::implicit(0)));
         assert_eq!(render.view.page_index, 0);
         assert_eq!(render.view.page_count, 2);
-        assert_eq!(render.view.page, render.pages[0]);
+        assert_eq!(ids(&render.view.page), ["lock_target", "shield"]);
 
         navigate(&mut state, &template, &NavIntent::NextPage).unwrap();
         let render = query_render_state(&template, &state, 1);
         assert_eq!(render.view.key, ViewKey::root(PageId::implicit(1)));
         assert_eq!(render.view.page_index, 1);
         assert_eq!(render.view.page_count, 2);
-        assert_eq!(render.view.page, render.pages[1]);
+        assert_eq!(ids(&render.view.page), ["next"]);
+    }
+
+    /// The ids of a page's components, in order.
+    fn ids(page: &PageView) -> Vec<&str> {
+        page.components.iter().map(|c| c.id.as_str()).collect()
     }
 
     /// The 2-page template with a quit button in the sidebar.
@@ -724,7 +731,9 @@ mod tests {
             &RuntimeState::new(SidebarSide::Right, PageId::implicit(0)),
             1,
         );
-        let map = render.pages[0]
+        let map = render
+            .view
+            .page
             .components
             .iter()
             .find(|c| c.id == "map")
@@ -789,7 +798,7 @@ mod tests {
             1,
         );
 
-        let page = &render.pages[0];
+        let page = &render.view.page;
         assert_eq!((page.rows, page.cols), (3, 4));
         let cells: Vec<(u16, u16)> = page.components.iter().map(|c| (c.row, c.col)).collect();
         assert_eq!(cells, vec![(0, 0), (2, 1), (1, 3)]);

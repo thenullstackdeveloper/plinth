@@ -63,9 +63,10 @@ fn vertical_slice_with_fakes() {
         "tapping 'eject' must emit the keybind's key (Y)"
     );
 
-    // 6. The render DTO projects the two pages and the sidebar.
+    // 6. The render DTO projects the view on screen, of a two-page deck,
+    // and the sidebar.
     let render = query_render_state(&template, &state, 1);
-    assert_eq!(render.pages.len(), 2);
+    assert_eq!(render.view.page_count, 2);
     assert_eq!(render.sidebar.len(), 1);
 }
 

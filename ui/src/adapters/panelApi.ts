@@ -75,8 +75,6 @@ export type RenderView = {
   view: ViewDto;
   /** How `view` came from the one before. */
   transition: NavTransition;
-  pages: PageDto[];
-  currentPage: number;
   locked: boolean;
   sidebar: ComponentDto[];
   sidebarSide: "left" | "right";

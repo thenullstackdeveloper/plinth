@@ -166,7 +166,7 @@ export function fakeWindow(
   w: Record<string, unknown> = window as unknown as Record<string, unknown>,
 ): void {
   let data = setup.data;
-  const state = { generation: 1, currentPage: 0, locked: false, sidebarSide: setup.sidebarSide ?? "right" };
+  const state = { generation: 1, page: 0, locked: false, sidebarSide: setup.sidebarSide ?? "right" };
   const calls: { cmd: string; args: unknown }[] = [];
   let displaySettings: DisplaySettings = {
     monitor: null,
@@ -176,7 +176,7 @@ export function fakeWindow(
   };
 
   /** The key of the view on screen: always a page of the root deck. */
-  const key = () => `root/#${state.currentPage}`;
+  const key = () => `root/#${state.page}`;
 
   /**
    * Whether a press on `c` now would do what it says, as Rust's gate decides:
@@ -189,9 +189,9 @@ export function fakeWindow(
       case "go_to_page":
         return !state.locked;
       case "next_page":
-        return !state.locked && state.currentPage < data.pages.length - 1;
+        return !state.locked && state.page < data.pages.length - 1;
       case "prev_page":
-        return !state.locked && state.currentPage > 0;
+        return !state.locked && state.page > 0;
       default:
         return true;
     }
@@ -204,12 +204,10 @@ export function fakeWindow(
     generation: state.generation,
     view: {
       key: key(),
-      location: { deck: "root", pageIndex: state.currentPage, pageCount: data.pages.length },
-      page: gatedPage(data.pages[state.currentPage]),
+      location: { deck: "root", pageIndex: state.page, pageCount: data.pages.length },
+      page: gatedPage(data.pages[state.page]),
     },
     transition,
-    pages: data.pages.map(gatedPage),
-    currentPage: state.currentPage,
     locked: state.locked,
     sidebar: gated(data.sidebar),
     sidebarSide: state.sidebarSide,
@@ -237,9 +235,9 @@ export function fakeWindow(
    * last or the first page. Whether the page changed.
    */
   const turnPage = (step: 1 | -1): boolean => {
-    const target = state.currentPage + step;
+    const target = state.page + step;
     if (state.locked || target < 0 || target >= data.pages.length) return false;
-    state.currentPage = target;
+    state.page = target;
     return true;
   };
 
@@ -275,7 +273,7 @@ export function fakeWindow(
             throw setup.failPress.error;
           }
           // Only what is on screen can be pressed: the page shown and the sidebar.
-          const pressed = [...(data.pages[state.currentPage]?.components ?? []), ...data.sidebar].find(
+          const pressed = [...(data.pages[state.page]?.components ?? []), ...data.sidebar].find(
             (c) => c.id === args.componentId,
           );
           switch (pressed?.appAction) {
@@ -337,7 +335,7 @@ export function fakeWindow(
   w.__plinthChangeTemplate = (next: TemplateData) => {
     data = next;
     state.generation += 1;
-    state.currentPage = 0;
+    state.page = 0;
     state.locked = false;
     emit("panel-changed", null);
   };
