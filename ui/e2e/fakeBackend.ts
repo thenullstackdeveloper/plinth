@@ -116,7 +116,9 @@ export type FakeCall = { cmd: string; args: unknown };
  * `window.__TAURI_INTERNALS__` shape `mockIPC` in `@tauri-apps/api/mocks`
  * (2.12.5) fills. It answers the panel commands with its pages (three by
  * default), a lock and a sidebar, like `Panel` in crates/plinth-tauri/src/panel.rs: a refused swipe
- * or press answers with the unchanged view. The pages, the sidebar and the
+ * or press answers with the unchanged view. A press acts by the button's
+ * `appAction`, and only on the page shown or the sidebar; a unit test replays
+ * Rust's recorded answers against it. The pages, the sidebar and the
  * theme are built here, in Node, and handed to the page as an argument.
  * `template_images` answers with `options.images`. `list_displays` answers
  * with `options.displays`; `set_display_settings`, `set_key_size` and
@@ -127,130 +129,171 @@ export type FakeCall = { cmd: string; args: unknown };
  * tray does.
  */
 export async function installFakeBackend(page: Page, options: FakeOptions = {}): Promise<void> {
-  type Injected = Pick<FakeOptions, "sidebarSide" | "failPress"> & { data: TemplateData; displays: Display[]; grid: KeyGrid };
-  await page.addInitScript((opts: Injected) => {
-    let data = opts.data;
-    const state = { currentPage: 0, locked: false, sidebarSide: opts.sidebarSide ?? "right" };
-    const calls: { cmd: string; args: unknown }[] = [];
-    let displaySettings: DisplaySettings = {
-      monitor: null,
-      fullScreen: false,
-      keySize: "medium",
-      layout: "fill",
-    };
+  await page.addInitScript(fakeWindow, fakeSetup(options));
+}
 
-    const view = () => ({
-      pages: data.pages,
-      currentPage: state.currentPage,
-      locked: state.locked,
-      sidebar: data.sidebar,
-      sidebarSide: state.sidebarSide,
-      theme: data.theme,
-      // `motion.page-transition` of the default theme.
-      pageTransitionMs: 200,
-      effects: data.effects,
-      grid: opts.grid,
-    });
+/** What the fake backend starts from: `options` with the defaults filled in, as the page gets them. */
+export type FakeSetup = Pick<FakeOptions, "sidebarSide" | "failPress"> & {
+  data: TemplateData;
+  displays: Display[];
+  grid: KeyGrid;
+};
 
-    const callbacks = new Map<number, (payload: unknown) => void>();
-    let nextId = 1;
-    /** Callback id → event name of the listeners still registered. */
-    const listeners = new Map<number, string>();
-
-    /** Fires `event` with `payload` at its listeners, and only at them. */
-    const emit = (event: string, payload: unknown) => {
-      for (const [id, name] of listeners) {
-        if (name === event) callbacks.get(id)?.({ event, id, payload });
-      }
-    };
-
-    const internals = {
-      transformCallback(callback: (payload: unknown) => void) {
-        const id = nextId++;
-        callbacks.set(id, callback);
-        return id;
-      },
-      unregisterCallback(id: number) {
-        callbacks.delete(id);
-      },
-      async invoke(cmd: string, args: Record<string, unknown> = {}) {
-        calls.push({ cmd, args });
-        switch (cmd) {
-          case "render_state":
-            return view();
-          case "template_images":
-            return data.images;
-          case "navigate": {
-            const step = args.direction === "next" ? 1 : -1;
-            const target = state.currentPage + step;
-            if (!state.locked && target >= 0 && target < data.pages.length) state.currentPage = target;
-            return view();
-          }
-          case "press": {
-            if (opts.failPress && args.componentId === opts.failPress.componentId) {
-              throw opts.failPress.error;
-            }
-            if (args.componentId === "lock") state.locked = !state.locked;
-            if (args.componentId === "switch_side") {
-              state.sidebarSide = state.sidebarSide === "left" ? "right" : "left";
-            }
-            return view();
-          }
-          case "list_displays":
-            return opts.displays;
-          case "display_settings":
-            return displaySettings;
-          case "set_display_settings": {
-            const { monitor, fullScreen } = args as Pick<DisplaySettings, "monitor" | "fullScreen">;
-            displaySettings = { ...displaySettings, monitor, fullScreen };
-            return displaySettings;
-          }
-          case "set_key_size":
-            displaySettings = { ...displaySettings, keySize: (args as { keySize: KeySize }).keySize };
-            return displaySettings;
-          case "set_layout":
-            displaySettings = { ...displaySettings, layout: (args as { layout: LayoutMode }).layout };
-            return displaySettings;
-          // The event id is the handler's callback id, as `mockIPC` does.
-          case "plugin:event|listen": {
-            const { event, handler } = args as { event: string; handler: number };
-            listeners.set(handler, event);
-            return handler;
-          }
-          case "plugin:event|unlisten":
-            listeners.delete((args as { eventId: number }).eventId);
-            return null;
-          default:
-            throw new Error(`unexpected command ${cmd}`);
-        }
-      },
-    };
-
-    const w = window as unknown as Record<string, unknown>;
-    w.__TAURI_INTERNALS__ = internals;
-    // `unlisten` in @tauri-apps/api/event drops the callback here first.
-    w.__TAURI_EVENT_PLUGIN_INTERNALS__ = {
-      unregisterListener(_event: string, id: number) {
-        callbacks.delete(id);
-      },
-    };
-    w.__plinthCalls = calls;
-    /** A new template on the backend, page 0 and unlocked, announced like the tray does. */
-    w.__plinthChangeTemplate = (next: TemplateData) => {
-      data = next;
-      state.currentPage = 0;
-      state.locked = false;
-      emit("panel-changed", null);
-    };
-    /** A template picked in the tray that did not load: the backend keeps its own. */
-    w.__plinthTemplateError = (error: unknown) => emit("template-error", error);
-  }, {
+/** The setup of a fake backend for `options`. */
+export function fakeSetup(options: FakeOptions = {}): FakeSetup {
+  return {
     sidebarSide: options.sidebarSide,
     failPress: options.failPress,
     data: templateData(options),
     displays: options.displays ?? DEFAULT_DISPLAYS,
     grid: options.grid ?? DEFAULT_GRID,
-  } satisfies Injected);
+  };
+}
+
+/**
+ * Puts the fake backend for `setup` on `w`, the page's `window` by default:
+ * `__TAURI_INTERNALS__` and the hooks `emitPanelChanged`, `emitTemplateError`
+ * and `calls` use. Self-contained: Playwright sends its source to the page, so
+ * it may only use its arguments and globals.
+ */
+export function fakeWindow(
+  setup: FakeSetup,
+  w: Record<string, unknown> = window as unknown as Record<string, unknown>,
+): void {
+  let data = setup.data;
+  const state = { currentPage: 0, locked: false, sidebarSide: setup.sidebarSide ?? "right" };
+  const calls: { cmd: string; args: unknown }[] = [];
+  let displaySettings: DisplaySettings = {
+    monitor: null,
+    fullScreen: false,
+    keySize: "medium",
+    layout: "fill",
+  };
+
+  const view = () => ({
+    pages: data.pages,
+    currentPage: state.currentPage,
+    locked: state.locked,
+    sidebar: data.sidebar,
+    sidebarSide: state.sidebarSide,
+    theme: data.theme,
+    // `motion.page-transition` of the default theme.
+    pageTransitionMs: 200,
+    effects: data.effects,
+    grid: setup.grid,
+  });
+
+  const callbacks = new Map<number, (payload: unknown) => void>();
+  let nextId = 1;
+  /** Callback id → event name of the listeners still registered. */
+  const listeners = new Map<number, string>();
+
+  /** Fires `event` with `payload` at its listeners, and only at them. */
+  const emit = (event: string, payload: unknown) => {
+    for (const [id, name] of listeners) {
+      if (name === event) callbacks.get(id)?.({ event, id, payload });
+    }
+  };
+
+  /** A page forward (`1`) or back (`-1`), unless the lock is on or it is the last or the first page. */
+  const turnPage = (step: 1 | -1) => {
+    const target = state.currentPage + step;
+    if (!state.locked && target >= 0 && target < data.pages.length) state.currentPage = target;
+  };
+
+  const internals = {
+    transformCallback(callback: (payload: unknown) => void) {
+      const id = nextId++;
+      callbacks.set(id, callback);
+      return id;
+    },
+    unregisterCallback(id: number) {
+      callbacks.delete(id);
+    },
+    async invoke(cmd: string, args: Record<string, unknown> = {}) {
+      calls.push({ cmd, args });
+      switch (cmd) {
+        case "render_state":
+          return view();
+        case "template_images":
+          return data.images;
+        case "navigate":
+          turnPage(args.direction === "next" ? 1 : -1);
+          return view();
+        case "press": {
+          if (setup.failPress && args.componentId === setup.failPress.componentId) {
+            throw setup.failPress.error;
+          }
+          // Only what is on screen can be pressed: the page shown and the sidebar.
+          const pressed = [...(data.pages[state.currentPage]?.components ?? []), ...data.sidebar].find(
+            (c) => c.id === args.componentId,
+          );
+          switch (pressed?.appAction) {
+            case "toggle_lock":
+              state.locked = !state.locked;
+              break;
+            case "switch_sidebar":
+              state.sidebarSide = state.sidebarSide === "left" ? "right" : "left";
+              break;
+            case "next_page":
+              turnPage(1);
+              break;
+            case "prev_page":
+              turnPage(-1);
+              break;
+            case "go_to_page":
+              // The view does not say which page the button goes to.
+              throw new Error("the fake cannot press go_to_page");
+          }
+          return view();
+        }
+        case "list_displays":
+          return setup.displays;
+        case "display_settings":
+          return displaySettings;
+        case "set_display_settings": {
+          const { monitor, fullScreen } = args as Pick<DisplaySettings, "monitor" | "fullScreen">;
+          displaySettings = { ...displaySettings, monitor, fullScreen };
+          return displaySettings;
+        }
+        case "set_key_size":
+          displaySettings = { ...displaySettings, keySize: (args as { keySize: KeySize }).keySize };
+          return displaySettings;
+        case "set_layout":
+          displaySettings = { ...displaySettings, layout: (args as { layout: LayoutMode }).layout };
+          return displaySettings;
+        // The event id is the handler's callback id, as `mockIPC` does.
+        case "plugin:event|listen": {
+          const { event, handler } = args as { event: string; handler: number };
+          listeners.set(handler, event);
+          return handler;
+        }
+        case "plugin:event|unlisten":
+          listeners.delete((args as { eventId: number }).eventId);
+          return null;
+        default:
+          throw new Error(`unexpected command ${cmd}`);
+      }
+    },
+  };
+
+  w.__TAURI_INTERNALS__ = internals;
+  // `unlisten` in @tauri-apps/api/event drops the callback here first.
+  w.__TAURI_EVENT_PLUGIN_INTERNALS__ = {
+    unregisterListener(_event: string, id: number) {
+      callbacks.delete(id);
+    },
+  };
+  w.__plinthCalls = calls;
+  /** A new template on the backend, page 0 and unlocked, announced like the tray does. */
+  w.__plinthChangeTemplate = (next: TemplateData) => {
+    data = next;
+    state.currentPage = 0;
+    state.locked = false;
+    emit("panel-changed", null);
+  };
+  /** A template picked in the tray that did not load: the backend keeps its own. */
+  w.__plinthTemplateError = (error: unknown) => emit("template-error", error);
 }
 
 /**

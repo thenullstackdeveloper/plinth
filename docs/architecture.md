@@ -182,7 +182,10 @@ second game = a new implementation of the port, without touching the core.
     `ui/.storybook/preview.ts`, and telemetry is off in `ui/.storybook/main.ts`. Browse the
     stories with `pnpm --dir ui storybook`.
   - **Playwright e2e** (`pnpm --dir ui e2e`): the built app in Chromium at the window's size
-    with a fake backend, for layout, real mouse swipes and text selection.
+    with a fake backend, for layout, real mouse swipes and text selection. The fake backend is
+    checked against Rust: `crates/plinth-tauri/tests/view_contract.rs` records the answers of the
+    commands in `ui/src/testing/fixtures/view-contract.json` (rewritten only with
+    `PLINTH_UPDATE_FIXTURES=1`), and a unit test replays them against the fake.
 
 Commands: see `README.md` and `docs/input-linux.md`.
 

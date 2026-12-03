@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use std::sync::Mutex;
 
 use plinth_application::ports::{DisplayPrefs, KeySize, Layout};
-use plinth_application::{ActionOutcome, Clock, ConfigStore, GameKeybindProvider, InputSender};
+use plinth_application::{Clock, ConfigStore, GameKeybindProvider, InputSender};
 use plinth_infra::clock::SystemClock;
 use plinth_infra::config_fs::FsConfigStore;
 use plinth_infra::keybinds_static::StaticKeybindProvider;
@@ -73,9 +73,7 @@ pub fn template_images(
     Ok(panel.template_images())
 }
 
-/// Answers with the view after the press. A press the lock or a page edge
-/// refused is not an error for the UI: it gets the unchanged view. A quit
-/// ends the app.
+/// Answers with the view of [`Panel::answer_press`]. A quit ends the app.
 #[tauri::command]
 pub async fn press(
     component_id: String,
@@ -83,27 +81,23 @@ pub async fn press(
     app: AppHandle,
 ) -> Result<RenderView, String> {
     let mut panel = panel.lock().map_err(|e| e.to_string())?;
-    match panel.press(&component_id) {
-        Ok(ActionOutcome::Quit) => {
-            app.exit(0);
-            Ok(panel.render())
-        }
-        Ok(ActionOutcome::Continue) | Err(PanelError::Blocked(_)) => Ok(panel.render()),
-        Err(e) => Err(e.to_string()),
+    let answer = panel
+        .answer_press(&component_id)
+        .map_err(|e| e.to_string())?;
+    if answer.quit {
+        app.exit(0);
     }
+    Ok(answer.view)
 }
 
-/// A swipe. Same answer as [`press`].
+/// A swipe. Answers with the view of [`Panel::answer_navigate`].
 #[tauri::command]
 pub async fn navigate(
     direction: NavDirectionDto,
     panel: State<'_, Mutex<AppPanel>>,
 ) -> Result<RenderView, String> {
     let mut panel = panel.lock().map_err(|e| e.to_string())?;
-    match panel.navigate(direction) {
-        Ok(()) | Err(PanelError::Blocked(_)) => Ok(panel.render()),
-        Err(e) => Err(e.to_string()),
-    }
+    panel.answer_navigate(direction).map_err(|e| e.to_string())
 }
 
 /// A display the settings list, and choose by its `id`.

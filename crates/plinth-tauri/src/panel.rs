@@ -92,6 +92,15 @@ pub struct RenderView {
     pub grid: GridDto,
 }
 
+/// What a panel command answers: the view to draw, and whether the app
+/// must quit. A press or a swipe the lock or the view refused is not an
+/// error: its answer is the unchanged view.
+#[derive(Debug)]
+pub struct Answer {
+    pub view: RenderView,
+    pub quit: bool,
+}
+
 /// How the UI names a layout, in `GridDto.mode` and in the settings.
 pub fn layout_name(layout: Layout) -> &'static str {
     match layout {
@@ -471,6 +480,33 @@ where
         navigate(&mut self.state, &self.template, direction).map_err(map_app_error)
     }
 
+    /// The `press` command's answer: the view after the press, and whether
+    /// the app must quit. A press the lock or the view refused answers with
+    /// the unchanged view; any other error is no answer.
+    pub fn answer_press(&mut self, component_id: &str) -> Result<Answer, PanelError> {
+        let quit = match self.press(component_id) {
+            Ok(ActionOutcome::Quit) => true,
+            Ok(ActionOutcome::Continue) | Err(PanelError::Blocked(_)) => false,
+            Err(e) => return Err(e),
+        };
+        Ok(Answer {
+            view: self.render(),
+            quit,
+        })
+    }
+
+    /// The `navigate` command's answer: the view after the swipe, the
+    /// unchanged one if the lock or a page edge refused it.
+    pub fn answer_navigate(
+        &mut self,
+        direction: NavDirectionDto,
+    ) -> Result<RenderView, PanelError> {
+        match self.navigate(direction) {
+            Ok(()) | Err(PanelError::Blocked(_)) => Ok(self.render()),
+            Err(e) => Err(e),
+        }
+    }
+
     /// Image id → `data:` URI of every image of the template on screen. The
     /// UI asks for it once per template; `render` only carries the ids.
     pub fn template_images(&self) -> BTreeMap<String, String> {
@@ -837,6 +873,38 @@ mod tests {
         assert!(matches!(
             panel.press("quit"),
             Err(PanelError::Blocked(Refusal::LockEngaged))
+        ));
+    }
+
+    // --- What the commands answer ---
+
+    #[test]
+    fn a_refused_call_answers_with_the_unchanged_view() {
+        let mut panel = panel_with(WOW_DEMO_TEMPLATE);
+        assert!(!panel.answer_press("lock").unwrap().quit);
+
+        let view = panel.answer_navigate(NavDirectionDto::Next).unwrap();
+        assert_eq!(view.current_page, 0);
+        assert!(view.locked);
+
+        let answer = panel.answer_press("quit").unwrap();
+        assert!(!answer.quit);
+        assert_eq!(answer.view.current_page, 0);
+        assert!(answer.view.locked);
+    }
+
+    #[test]
+    fn quit_answers_quit() {
+        let mut panel = panel_with(WOW_DEMO_TEMPLATE);
+        assert!(panel.answer_press("quit").unwrap().quit);
+    }
+
+    #[test]
+    fn an_action_error_is_no_answer() {
+        let mut panel = panel_with(WOW_DEMO_TEMPLATE);
+        assert!(matches!(
+            panel.answer_press("nope"),
+            Err(PanelError::Action(_))
         ));
     }
     // --- The default-keys template (literal keys) ---

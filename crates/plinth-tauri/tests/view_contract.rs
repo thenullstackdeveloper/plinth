@@ -1,0 +1,304 @@
+//! What the panel commands answer the UI, recorded. Each sequence calls the same functions the
+//! `render_state`, `press` and `navigate` commands call, on the demo template with `Medium` keys,
+//! and the answers are compared with `ui/src/testing/fixtures/view-contract.json`. A unit test of
+//! the UI replays that file against the e2e fake backend, so the fake answers as Rust does.
+//!
+//! The file is only rewritten with `PLINTH_UPDATE_FIXTURES=1`; any other run compares and never
+//! writes.
+
+use std::path::{Path, PathBuf};
+
+use plinth_application::ports::{DisplayPrefs, KeySize, Layout};
+use plinth_application::testing::{FakeClock, FakeInputSender, InMemoryConfigStore};
+use plinth_application::Prefs;
+use plinth_domain::SidebarSide;
+use plinth_infra::keybinds_static::StaticKeybindProvider;
+use plinth_infra::template_dir::TemplatePackage;
+use plinth_tauri_lib::commands::key_size_name;
+use plinth_tauri_lib::panel::{NavDirectionDto, Panel, PANEL_SIZE, WOW_DEMO_TEMPLATE};
+use serde_json::{json, Value};
+
+/// The recorded answers, relative to this crate.
+const FIXTURE: &str = "../../ui/src/testing/fixtures/view-contract.json";
+
+/// Set it to rewrite [`FIXTURE`] with what the code answers now.
+const UPDATE_VAR: &str = "PLINTH_UPDATE_FIXTURES";
+
+/// The key size of every sequence: the one the fake's grid is computed for.
+const KEY_SIZE: KeySize = KeySize::Medium;
+
+/// One step of a sequence: a command the UI calls, or the tray changing the template.
+enum Step {
+    RenderState,
+    Press(&'static str),
+    Navigate(&'static str),
+    TemplateChanged,
+}
+
+struct Sequence {
+    name: &'static str,
+    template: &'static str,
+    steps: Vec<Step>,
+}
+
+/// The sidebar of the demo ends with this button; `page-buttons` adds its two before it.
+const DEMO_QUIT: &str =
+    "    - { id: quit, position: { row: 2, col: 0 }, action: \"app.quit\", label: \"Quit\" }\n";
+
+/// The demo with a Prev and a Next button in the sidebar, in rows 3 and 4.
+fn page_buttons_template() -> String {
+    let yaml = WOW_DEMO_TEMPLATE.replace(
+        DEMO_QUIT,
+        &format!(
+            "{}{}{DEMO_QUIT}",
+            "    - { id: prev_page, position: { row: 3, col: 0 }, action: \"app.prev_page\", label: \"Prev\" }\n",
+            "    - { id: next_page, position: { row: 4, col: 0 }, action: \"app.next_page\", label: \"Next\" }\n",
+        ),
+    );
+    assert_ne!(yaml, WOW_DEMO_TEMPLATE, "the demo's quit button moved");
+    yaml
+}
+
+/// The template of a sequence, by its name in the file.
+fn template(name: &str) -> String {
+    match name {
+        "demo" => WOW_DEMO_TEMPLATE.to_string(),
+        "page-buttons" => page_buttons_template(),
+        other => panic!("no template `{other}`"),
+    }
+}
+
+fn sequences() -> Vec<Sequence> {
+    use Step::*;
+    vec![
+        Sequence {
+            name: "swipes",
+            template: "demo",
+            steps: vec![
+                RenderState,
+                Navigate("next"),
+                Navigate("next"),
+                Navigate("next"),
+                Navigate("prev"),
+                Navigate("prev"),
+                Navigate("prev"),
+            ],
+        },
+        Sequence {
+            name: "lock",
+            template: "demo",
+            steps: vec![
+                RenderState,
+                Press("lock"),
+                Navigate("next"),
+                Press("quit"),
+                Press("lock"),
+                Navigate("next"),
+            ],
+        },
+        Sequence {
+            name: "side",
+            template: "demo",
+            steps: vec![RenderState, Press("switch_side"), Press("switch_side")],
+        },
+        Sequence {
+            name: "game-press",
+            template: "demo",
+            steps: vec![RenderState, Press("world_map")],
+        },
+        Sequence {
+            name: "template-change",
+            template: "demo",
+            steps: vec![
+                RenderState,
+                Navigate("next"),
+                Press("lock"),
+                TemplateChanged,
+                RenderState,
+            ],
+        },
+        Sequence {
+            name: "page-buttons",
+            template: "page-buttons",
+            steps: vec![
+                RenderState,
+                Press("prev_page"),
+                Press("next_page"),
+                Press("next_page"),
+                Press("next_page"),
+                Press("prev_page"),
+                Press("lock"),
+                Press("next_page"),
+            ],
+        },
+    ]
+}
+
+type TestPanel = Panel<FakeInputSender, StaticKeybindProvider, FakeClock, InMemoryConfigStore>;
+
+fn panel(yaml: &str) -> TestPanel {
+    Panel::new(
+        &TemplatePackage::single_file(yaml),
+        StaticKeybindProvider::wow_defaults(),
+        FakeInputSender::new(),
+        FakeClock::new(),
+        InMemoryConfigStore::new(Prefs {
+            key_size: KEY_SIZE,
+            sidebar_side: SidebarSide::Right,
+            last_template: None,
+            display: DisplayPrefs::default(),
+            layout: Layout::default(),
+        }),
+        PANEL_SIZE,
+    )
+    .expect("the template loads")
+}
+
+/// A step as the file holds it: the call, its arguments as the UI sends them and the answer, or
+/// the event.
+fn record_step(panel: &mut TestPanel, yaml: &str, step: &Step) -> Value {
+    let (call, args) = match step {
+        Step::RenderState => ("render_state", json!({})),
+        Step::Press(id) => ("press", json!({ "componentId": id })),
+        Step::Navigate(direction) => ("navigate", json!({ "direction": direction })),
+        Step::TemplateChanged => {
+            panel
+                .switch_template("wow-demo.yaml", &TemplatePackage::single_file(yaml))
+                .expect("the same template loads again");
+            return json!({ "event": "templateChanged" });
+        }
+    };
+    // The arguments are read with the serde the command reads them with.
+    let view = match step {
+        Step::RenderState => panel.render(),
+        Step::Press(_) => {
+            let id: String = serde_json::from_value(args["componentId"].clone()).unwrap();
+            let answer = panel.answer_press(&id).expect("a press the UI can make");
+            assert!(!answer.quit, "the UI never sees the answer of a quit");
+            answer.view
+        }
+        Step::Navigate(_) => {
+            let direction: NavDirectionDto =
+                serde_json::from_value(args["direction"].clone()).unwrap();
+            panel.answer_navigate(direction).expect("a swipe")
+        }
+        Step::TemplateChanged => unreachable!("answered above"),
+    };
+    json!({ "call": call, "args": args, "answer": serde_json::to_value(view).unwrap() })
+}
+
+/// Every sequence run on a panel of its own, as the file holds it.
+fn record() -> Value {
+    let sequences: Vec<Value> = sequences()
+        .iter()
+        .map(|sequence| {
+            let yaml = template(sequence.template);
+            let mut panel = panel(&yaml);
+            let steps: Vec<Value> = sequence
+                .steps
+                .iter()
+                .map(|step| record_step(&mut panel, &yaml, step))
+                .collect();
+            json!({ "name": sequence.name, "template": sequence.template, "steps": steps })
+        })
+        .collect();
+    json!({ "keySize": key_size_name(KEY_SIZE), "sequences": sequences })
+}
+
+/// Where the first difference between two recordings is: the first sequence and step that
+/// differ, or the part of the file outside them.
+fn first_difference(recorded: &Value, on_file: &Value) -> String {
+    if recorded["keySize"] != on_file["keySize"] {
+        return "the key size".to_string();
+    }
+    let empty = Vec::new();
+    let ours = recorded["sequences"].as_array().unwrap_or(&empty);
+    let theirs = on_file["sequences"].as_array().unwrap_or(&empty);
+    for (i, ours) in ours.iter().enumerate() {
+        let name = ours["name"].as_str().unwrap_or("?");
+        let Some(theirs) = theirs.get(i) else {
+            return format!("sequence `{name}` is not in the file");
+        };
+        if ours["name"] != theirs["name"] || ours["template"] != theirs["template"] {
+            return format!(
+                "sequence {i} is `{name}` but the file has `{}`",
+                theirs["name"]
+            );
+        }
+        let our_steps = ours["steps"].as_array().unwrap_or(&empty);
+        let their_steps = theirs["steps"].as_array().unwrap_or(&empty);
+        for (j, step) in our_steps.iter().enumerate() {
+            if their_steps.get(j) != Some(step) {
+                return format!("sequence `{name}`, step {j}");
+            }
+        }
+        if their_steps.len() != our_steps.len() {
+            return format!("sequence `{name}`, step {}", our_steps.len());
+        }
+    }
+    format!("sequence {} of the file", ours.len())
+}
+
+/// With `update`, writes `recorded` to `path` and gives `Ok`. Without it, compares `recorded`
+/// with the file as JSON values and writes nothing: a missing file or a difference is an `Err`
+/// naming where it is.
+fn check_or_update(path: &Path, recorded: &Value, update: bool) -> Result<(), String> {
+    let hint = format!(
+        "run `{UPDATE_VAR}=1 cargo test -p plinth-tauri --test view_contract` and review the diff"
+    );
+    if update {
+        let text = serde_json::to_string_pretty(recorded).map_err(|e| e.to_string())? + "\n";
+        return std::fs::write(path, text).map_err(|e| format!("{}: {e}", path.display()));
+    }
+    let text = std::fs::read_to_string(path)
+        .map_err(|e| format!("{} cannot be read ({e}); {hint}", path.display()))?;
+    let on_file: Value = serde_json::from_str(&text)
+        .map_err(|e| format!("{} is not JSON ({e}); {hint}", path.display()))?;
+    if &on_file == recorded {
+        return Ok(());
+    }
+    Err(format!(
+        "the answers differ from {} at {}; {hint}",
+        path.display(),
+        first_difference(recorded, &on_file)
+    ))
+}
+
+fn fixture() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join(FIXTURE)
+}
+
+#[test]
+fn the_recorded_answers_match_the_fixture() {
+    let update = std::env::var_os(UPDATE_VAR).is_some();
+    if let Err(message) = check_or_update(&fixture(), &record(), update) {
+        panic!("{message}");
+    }
+}
+
+#[test]
+fn the_fixture_is_written_only_when_asked() {
+    let path = std::env::temp_dir().join(format!("plinth-view-contract-{}", std::process::id()));
+    let _ = std::fs::remove_file(&path);
+    let recorded = json!({ "keySize": "medium", "sequences": [] });
+
+    let missing = check_or_update(&path, &recorded, false);
+    assert!(missing.is_err(), "{missing:?}");
+    assert!(!path.exists(), "a check wrote the file");
+
+    assert_eq!(check_or_update(&path, &recorded, true), Ok(()));
+    assert!(path.exists());
+
+    let before = std::fs::read(&path).unwrap();
+    let other = json!({ "keySize": "large", "sequences": [] });
+    let differs = check_or_update(&path, &other, false);
+    assert!(differs.is_err(), "{differs:?}");
+    assert_eq!(
+        std::fs::read(&path).unwrap(),
+        before,
+        "a check rewrote the file"
+    );
+
+    assert_eq!(check_or_update(&path, &recorded, false), Ok(()));
+    std::fs::remove_file(&path).unwrap();
+}
