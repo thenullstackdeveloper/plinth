@@ -14,6 +14,7 @@ pub mod template;
 #[cfg(any(test, feature = "testing"))]
 pub mod testing;
 pub mod theme;
+pub mod view;
 
 pub use action::{Action, ActionId, AppAction, GameAction};
 pub use catalog::ActionCatalog;
@@ -32,6 +33,7 @@ pub use theme::{
     GridSize, Hundredths, PanelSize, Srgb8, Theme, ThemeCatalog, ThemeOverrides, TokenKind,
     TokenPath, TokenRule, TokenSpec, TokenValue, LAYOUT_TOKENS, STYLE_TOKENS,
 };
+pub use view::{DeckId, FolderId, InvalidViewId, PageId, ViewKey};
 
 #[cfg(test)]
 mod tests {
@@ -60,8 +62,26 @@ mod tests {
         );
         assert_eq!(
             catalog().resolve("app.go_to_page:3").unwrap(),
-            Action::App(AppAction::GoToPage(3))
+            Action::App(AppAction::GoToPage(PageId::implicit(3)))
         );
+    }
+
+    #[test]
+    fn go_to_page_names_an_implicit_page() {
+        for raw in ["app.go_to_page:3", "app.go_to_page:03", "app.go_to_page:+3"] {
+            assert_eq!(
+                catalog().resolve(raw),
+                Ok(Action::App(AppAction::GoToPage(PageId::implicit(3)))),
+                "`{raw}`"
+            );
+        }
+        for raw in ["app.go_to_page:x", "app.go_to_page:-1", "app.go_to_page:"] {
+            assert_eq!(
+                catalog().resolve(raw),
+                Err(InvalidCode::UnknownAction(raw.to_string()).into()),
+                "`{raw}`"
+            );
+        }
     }
 
     #[test]
@@ -296,12 +316,36 @@ mod tests {
     fn template_rejects_out_of_range_goto() {
         assert!(matches!(
             TemplateFixture::new()
-                .page(vec![component("jump", Action::App(AppAction::GoToPage(5)))])
+                .page(vec![component("jump", Action::App(AppAction::GoToPage(PageId::implicit(5))))])
                 .try_build()
                 .unwrap_err()
                 .code,
-            InvalidCode::InvalidPageReference(5)
+            InvalidCode::InvalidPageReference(ref page) if *page == PageId::implicit(5)
         ));
+    }
+
+    #[test]
+    fn a_dangling_page_reference_names_the_page() {
+        let jump_to = |page: PageId| {
+            TemplateFixture::new()
+                .page(vec![component(
+                    "jump",
+                    Action::App(AppAction::GoToPage(page)),
+                )])
+                .page(vec![at("b", 0, 0)])
+                .try_build()
+        };
+
+        let err = jump_to(PageId::implicit(2)).unwrap_err();
+        assert_eq!(
+            err,
+            TemplateInvalid {
+                at: Location::Template,
+                code: InvalidCode::InvalidPageReference(PageId::implicit(2)),
+            }
+        );
+        assert_eq!(err.to_string(), "invalid page reference: 2");
+        assert!(jump_to(PageId::implicit(1)).is_ok());
     }
 
     #[test]
@@ -683,7 +727,7 @@ mod tests {
         assert_eq!(
             err,
             TemplateInvalid {
-                at: Location::Page(1),
+                at: Location::View(ViewKey::root(PageId::implicit(1))),
                 code: InvalidCode::CellsOverlap {
                     a: "c".into(),
                     b: "d".into(),
@@ -702,7 +746,7 @@ mod tests {
             |a: Component, b: Component| TemplateFixture::new().page(vec![a, b]).try_build().err();
         let cells = |a: &str, b: &str| {
             Some(TemplateInvalid {
-                at: Location::Page(0),
+                at: Location::View(ViewKey::root(PageId::implicit(0))),
                 code: InvalidCode::CellsOverlap {
                     a: a.into(),
                     b: b.into(),
@@ -867,7 +911,10 @@ mod tests {
         assert!(matches!(
             TemplateFixture::new()
                 .page(vec![
-                    component("jump", Action::App(AppAction::GoToPage(5))),
+                    component(
+                        "jump",
+                        Action::App(AppAction::GoToPage(PageId::implicit(5)))
+                    ),
                     at("b", 0, 0),
                 ])
                 .try_build()

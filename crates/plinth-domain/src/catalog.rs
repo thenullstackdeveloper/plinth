@@ -12,6 +12,7 @@ use std::collections::BTreeSet;
 
 use crate::action::{Action, ActionId, AppAction, GameAction};
 use crate::error::{InvalidCode, TemplateInvalid};
+use crate::view::PageId;
 
 /// Closed set of legal game actions. App actions are intrinsic (a closed enum)
 /// and need not be listed here.
@@ -40,7 +41,8 @@ impl ActionCatalog {
     ///
     /// Resolution order:
     /// 1. Reserved app action (`app.*`) → `Action::App`.
-    /// 2. `app.go_to_page:<n>` → `Action::App(GoToPage)`.
+    /// 2. `app.go_to_page:<n>` → `Action::App(GoToPage)` naming the page
+    ///    `#n`, whether or not the template has it: `build()` checks that.
     /// 3. ID present in the game catalog → `Action::Game`.
     /// 4. Otherwise → [`InvalidCode::UnknownAction`].
     ///
@@ -53,7 +55,7 @@ impl ActionCatalog {
             let n = rest
                 .parse::<usize>()
                 .map_err(|_| TemplateInvalid::from(InvalidCode::UnknownAction(raw.to_string())))?;
-            return Ok(Action::App(AppAction::GoToPage(n)));
+            return Ok(Action::App(AppAction::GoToPage(PageId::implicit(n))));
         }
         let id = ActionId::new(raw);
         if self.contains(&id) {

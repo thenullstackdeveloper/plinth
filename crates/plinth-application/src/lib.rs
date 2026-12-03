@@ -30,8 +30,9 @@ mod tests {
     use plinth_domain::testing::{ComponentBuilder, TemplateFixture};
     use plinth_domain::{
         Action, ActionCatalog, ActionId, AppAction, Component, ComponentId, DomainError,
-        GameAction, KeyChord, KeyMacro, KeySequence, KeyStep, Refusal, RuntimeState, ScanCode,
-        SidebarSide, Srgb8, Template, ThemeCatalog, TokenPath, TokenRule, TokenSpec, TokenValue,
+        GameAction, KeyChord, KeyMacro, KeySequence, KeyStep, PageId, Refusal, RuntimeState,
+        ScanCode, SidebarSide, Srgb8, Template, ThemeCatalog, TokenPath, TokenRule, TokenSpec,
+        TokenValue,
     };
     use std::time::Duration;
 
@@ -235,6 +236,46 @@ mod tests {
         )
         .unwrap_err();
         assert!(matches!(err, AppError::Refused(Refusal::LockEngaged)));
+    }
+
+    #[test]
+    fn a_go_to_page_button_jumps_to_its_page() {
+        let template = TemplateFixture::new()
+            .page(vec![comp(
+                "jump",
+                0,
+                Action::App(AppAction::GoToPage(PageId::implicit(2))),
+            )])
+            .page(vec![comp("one", 0, Action::App(AppAction::NextPage))])
+            .page(vec![comp("two", 0, Action::App(AppAction::PrevPage))])
+            .build();
+        let press = |state: &mut RuntimeState, input: &FakeInputSender| {
+            execute_action(
+                &ComponentId::new("jump"),
+                &template,
+                state,
+                input,
+                &provider(),
+                &FakeClock::new(),
+            )
+        };
+
+        let mut state = RuntimeState::new(SidebarSide::Right);
+        let input = FakeInputSender::new();
+        assert!(matches!(
+            press(&mut state, &input),
+            Ok(ActionOutcome::Continue)
+        ));
+        assert_eq!(state.current_page(), 2);
+        assert!(input.recorded().is_empty());
+
+        let mut locked = RuntimeState::new(SidebarSide::Right);
+        locked.toggle_lock();
+        assert!(matches!(
+            press(&mut locked, &input),
+            Err(AppError::Refused(Refusal::LockEngaged))
+        ));
+        assert_eq!(locked.current_page(), 0);
     }
 
     #[test]

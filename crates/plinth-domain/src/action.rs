@@ -8,6 +8,7 @@
 use std::fmt;
 
 use crate::key::KeyMacro;
+use crate::view::PageId;
 
 /// Opaque semantic identifier of a game action (e.g. `"v_target_lock"`).
 /// **The domain does not interpret it**: it is game-agnostic. The legality of an
@@ -38,7 +39,8 @@ impl fmt::Display for ActionId {
 pub enum AppAction {
     NextPage,
     PrevPage,
-    GoToPage(usize),
+    /// A page of the root deck.
+    GoToPage(PageId),
     ToggleLock,
     SwitchSidebarSide,
     /// Close the panel. The engine only reports it; the host closes the app.

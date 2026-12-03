@@ -6,6 +6,7 @@ use crate::action::ActionId;
 use crate::image::ImageUse;
 use crate::template::ComponentId;
 use crate::theme::TokenKind;
+use crate::view::{PageId, ViewKey};
 
 /// The run-time errors the user sees: an action with no key bound to it,
 /// or a component the template does not have. What is wrong with a template
@@ -28,8 +29,8 @@ pub enum DomainError {
 pub enum Location {
     /// The template as a whole, or a part its message does not place.
     Template,
-    /// A page, by its position in `pages`, from 0.
-    Page(usize),
+    /// A view: a page of a deck.
+    View(ViewKey),
     /// A component, by its id.
     Component(ComponentId),
 }
@@ -62,9 +63,9 @@ pub enum InvalidCode {
     #[error("key {code} appears twice in a chord")]
     InvalidChord { code: u16 },
 
-    /// A `GoToPage` action points to an index the template does not have.
+    /// A `GoToPage` action names a page the template does not have.
     #[error("invalid page reference: {0}")]
-    InvalidPageReference(usize),
+    InvalidPageReference(PageId),
 
     /// A token name that is not 2 to 4 dotted `[a-z][a-z0-9-]*` segments.
     #[error("invalid theme token path `{0}`")]
@@ -193,8 +194,8 @@ impl From<InvalidCode> for TemplateInvalid {
 impl std::fmt::Display for TemplateInvalid {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match (&self.code, &self.at) {
-            (InvalidCode::CellsOverlap { a, b }, Location::Page(page)) => {
-                write!(f, "components `{a}` and `{b}` share a cell on page {page}")
+            (InvalidCode::CellsOverlap { a, b }, Location::View(view)) => {
+                write!(f, "components `{a}` and `{b}` share a cell on {view}")
             }
             (InvalidCode::IconWithImage, Location::Component(id)) => write!(
                 f,
@@ -244,7 +245,7 @@ mod tests {
     #[test]
     fn a_page_completes_an_overlap() {
         let err = TemplateInvalid {
-            at: Location::Page(1),
+            at: Location::View(ViewKey::root(PageId::implicit(1))),
             code: InvalidCode::CellsOverlap {
                 a: "c".into(),
                 b: "d".into(),

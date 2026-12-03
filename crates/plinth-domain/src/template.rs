@@ -10,6 +10,7 @@ use crate::error::{InvalidCode, Location, TemplateInvalid};
 use crate::image::{ImageAsset, ImageRef};
 use crate::key::{ComponentPosition, SchemaVersion, SidebarSide, VisualProps};
 use crate::theme::{GridSize, PanelSize, Theme, ThemeOverrides, LAYOUT_TOKENS};
+use crate::view::{PageId, ViewKey};
 
 /// Identifier of a component, unique within the template.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -48,12 +49,19 @@ pub struct Component {
 /// A page: a grid of components. It cannot be empty.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Page {
+    id: PageId,
     components: Vec<Component>,
     /// The page's own background, which replaces the template's default.
     background: Option<ImageRef>,
 }
 
 impl Page {
+    /// The page's id. An implicit id is the page's position, which only
+    /// `TemplateBuilder::build` knows: until then it is `#0`.
+    pub fn id(&self) -> &PageId {
+        &self.id
+    }
+
     pub fn components(&self) -> &[Component] {
         &self.components
     }
@@ -235,19 +243,25 @@ impl TemplateBuilder {
         self
     }
 
+    /// Before the checks, every page gets its implicit id, `#n`, its
+    /// position in `pages`.
+    ///
     /// Checks, in this order, and stops at the first that fails:
     /// 1. there is at least one page;
     /// 2. component ids are unique across pages and sidebar;
     /// 3. no cell of a page is under two buttons;
     /// 4. looks: the quit button, icon with image, what the sidebar allows;
-    /// 5. every `GoToPage` points to a page;
+    /// 5. every `GoToPage` names a page of the template;
     /// 6. every `ImageRef` (button image and icon, page and default
     ///    backgrounds) points to one of `images`.
     ///
     /// The declared version needs no check: a `SchemaVersion` is always
     /// one this Plinth reads. The check that a template uses nothing newer
     /// than its version will come first, with the first addition after 1.0.
-    pub fn build(self) -> Result<Template, TemplateInvalid> {
+    pub fn build(mut self) -> Result<Template, TemplateInvalid> {
+        for (position, page) in self.pages.iter_mut().enumerate() {
+            page.id = PageId::implicit(position);
+        }
         self.check_pages()?;
         self.check_ids()?;
         self.check_overlaps()?;
@@ -291,7 +305,7 @@ impl TemplateBuilder {
     fn check_overlaps(&self) -> Result<(), TemplateInvalid> {
         for container in containers(&self.pages, &self.sidebar) {
             match container {
-                Container::Page { index, page } => {
+                Container::Page { page, .. } => {
                     let components = page.components();
                     for (later, b) in components.iter().enumerate() {
                         if let Some(a) = components[..later]
@@ -299,7 +313,7 @@ impl TemplateBuilder {
                             .find(|a| overlap(&a.position, &b.position))
                         {
                             return Err(TemplateInvalid {
-                                at: Location::Page(index),
+                                at: Location::View(ViewKey::root(page.id().clone())),
                                 code: InvalidCode::CellsOverlap {
                                     a: a.id.as_str().to_string(),
                                     b: b.id.as_str().to_string(),
@@ -349,14 +363,13 @@ impl TemplateBuilder {
         Ok(())
     }
 
-    /// GoToPage references within range.
+    /// Every `GoToPage` names a page the template has.
     fn check_page_references(&self) -> Result<(), TemplateInvalid> {
-        let page_count = self.pages.len();
         for component in containers(&self.pages, &self.sidebar).flat_map(|c| c.components().iter())
         {
-            if let Action::App(AppAction::GoToPage(idx)) = &component.action {
-                if *idx >= page_count {
-                    return Err(InvalidCode::InvalidPageReference(*idx).into());
+            if let Action::App(AppAction::GoToPage(page)) = &component.action {
+                if !self.pages.iter().any(|p| p.id() == page) {
+                    return Err(InvalidCode::InvalidPageReference(page.clone()).into());
                 }
             }
         }
@@ -551,6 +564,7 @@ impl Page {
             return Err(InvalidCode::EmptyTemplate.into());
         }
         Ok(Self {
+            id: PageId::implicit(0),
             components,
             background: None,
         })
@@ -658,11 +672,9 @@ mod tests {
                     .build(),
                 ComponentBuilder::button("jump")
                     .at(0, 1)
-                    .tap(Action::App(AppAction::GoToPage(if fixed >= 4 {
-                        0
-                    } else {
-                        5
-                    })))
+                    .tap(Action::App(AppAction::GoToPage(PageId::implicit(
+                        if fixed >= 4 { 0 } else { 5 },
+                    ))))
                     .build(),
             ])
             .unwrap();
@@ -693,7 +705,7 @@ mod tests {
         let expected = [
             InvalidCode::DuplicateComponentId("a".into()).into(),
             TemplateInvalid {
-                at: Location::Page(0),
+                at: Location::View(ViewKey::root(PageId::implicit(0))),
                 code: InvalidCode::CellsOverlap {
                     a: "a".into(),
                     b: "b".into(),
@@ -703,7 +715,7 @@ mod tests {
                 field: "hide_label",
             }
             .into(),
-            InvalidCode::InvalidPageReference(5).into(),
+            InvalidCode::InvalidPageReference(PageId::implicit(5)).into(),
             InvalidCode::UnknownImage(0).into(),
         ];
         for (fixed, error) in expected.into_iter().enumerate() {
@@ -724,6 +736,18 @@ mod tests {
             })
             .build();
         assert_eq!(empty, Err(InvalidCode::EmptyTemplate.into()));
+    }
+
+    #[test]
+    fn build_numbers_every_page_by_its_position() {
+        let template = TemplateFixture::new()
+            .page(vec![ComponentBuilder::button("a").build()])
+            .page(vec![ComponentBuilder::button("b").build()])
+            .page(vec![ComponentBuilder::button("c").build()])
+            .build();
+
+        let ids: Vec<&str> = template.pages().iter().map(|p| p.id().as_str()).collect();
+        assert_eq!(ids, vec!["#0", "#1", "#2"]);
     }
 
     #[test]

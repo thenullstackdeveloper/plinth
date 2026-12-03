@@ -136,7 +136,16 @@ fn apply_app_action(
     match app {
         AppAction::NextPage => state.navigate(NavDirection::Next, template.page_count()),
         AppAction::PrevPage => state.navigate(NavDirection::Prev, template.page_count()),
-        AppAction::GoToPage(idx) => state.go_to(*idx, template.page_count()),
+        AppAction::GoToPage(page) => {
+            // A page the template does not have goes in as one past the
+            // last, so the lock is still checked first.
+            let idx = template
+                .pages()
+                .iter()
+                .position(|p| p.id() == page)
+                .unwrap_or(template.page_count());
+            state.go_to(idx, template.page_count())
+        }
         AppAction::ToggleLock => {
             state.toggle_lock();
             Ok(())

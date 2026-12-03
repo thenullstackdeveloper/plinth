@@ -41,6 +41,11 @@ core.
   navigation is blocked while the lock is engaged; the page index stays in range. A refused
   change is a `Refusal` (`LockEngaged`, `Edge`, `NotAvailable`, …); the host answers it with
   the view unchanged.
+- **Views** (`view.rs`): a page is named by a `PageId`, declared or implicit (`#n`, its
+  position; every 1.0 page is implicit), a folder by a `FolderId`, and what is on screen by a
+  `ViewKey` (a `DeckId` and a `PageId`). `Display` is for people and keeps the 1.0 wording
+  (`page 0`); `to_wire()`/`FromStr` is the transport form (`root/#1`), used only by DTOs and
+  commands. `app.go_to_page:<n>` names the page `#n`.
 - **`ScanCode` / `KeySequence` / `KeyStep`** (press/hold/toggle + `Duration`): the keystroke
   model, decoupled from any OS subsystem (the values are evdev key codes, but the name and type
   belong to the domain).
