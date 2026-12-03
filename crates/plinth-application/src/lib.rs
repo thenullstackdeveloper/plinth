@@ -19,7 +19,7 @@ pub use ports::{
     TemplateSource, WatchError, WindowPlacement,
 };
 pub use usecases::{
-    execute_action, go_to_page, load_template, navigate, query_render_state, refresh_keybinds,
+    execute_action, load_template, navigate, query_render_state, refresh_keybinds,
     switch_sidebar_side, toggle_lock, ActionOutcome, AppError, MACRO_STEP_GAP,
 };
 
@@ -30,9 +30,9 @@ mod tests {
     use plinth_domain::testing::{ComponentBuilder, TemplateFixture};
     use plinth_domain::{
         Action, ActionCatalog, ActionId, AppAction, Component, ComponentId, DomainError,
-        GameAction, KeyChord, KeyMacro, KeySequence, KeyStep, PageId, Refusal, RuntimeState,
-        ScanCode, SidebarSide, Srgb8, Template, ThemeCatalog, TokenPath, TokenRule, TokenSpec,
-        TokenValue,
+        GameAction, KeyChord, KeyMacro, KeySequence, KeyStep, NavIntent, NavTransition, PageId,
+        Refusal, RuntimeState, ScanCode, SidebarSide, Srgb8, Template, ThemeCatalog, TokenPath,
+        TokenRule, TokenSpec, TokenValue, ViewKey,
     };
     use std::time::Duration;
 
@@ -69,7 +69,11 @@ mod tests {
                     Action::Game(GameAction(ActionId::new("v_toggle_shield"))),
                 ),
             ])
-            .page(vec![comp("next", 0, Action::App(AppAction::NextPage))])
+            .page(vec![comp(
+                "next",
+                0,
+                Action::App(AppAction::Navigate(NavIntent::NextPage)),
+            )])
             .sidebar(vec![comp("lock", 0, Action::App(AppAction::ToggleLock))])
     }
 
@@ -99,7 +103,7 @@ mod tests {
     #[test]
     fn game_button_emits_exact_sequence_with_timing() {
         let template = template();
-        let mut state = RuntimeState::new(SidebarSide::Right);
+        let mut state = RuntimeState::new(SidebarSide::Right, PageId::implicit(0));
         let input = FakeInputSender::new();
         let clock = FakeClock::new();
         let provider = provider();
@@ -130,7 +134,7 @@ mod tests {
     #[test]
     fn toggle_step_flips_runtime_and_emits_press() {
         let template = template();
-        let mut state = RuntimeState::new(SidebarSide::Right);
+        let mut state = RuntimeState::new(SidebarSide::Right, PageId::implicit(0));
         let input = FakeInputSender::new();
         let clock = FakeClock::new();
         let provider = provider();
@@ -148,7 +152,7 @@ mod tests {
     #[test]
     fn action_not_bound_path() {
         let template = template();
-        let mut state = RuntimeState::new(SidebarSide::Right);
+        let mut state = RuntimeState::new(SidebarSide::Right, PageId::implicit(0));
         let input = FakeInputSender::new();
         let clock = FakeClock::new();
         // The catalog knows v_unbound but there is no binding for it.
@@ -184,7 +188,7 @@ mod tests {
     #[test]
     fn app_button_never_emits_input() {
         let template = template();
-        let mut state = RuntimeState::new(SidebarSide::Right);
+        let mut state = RuntimeState::new(SidebarSide::Right, PageId::implicit(0));
         let input = FakeInputSender::new();
         let clock = FakeClock::new();
         let provider = provider();
@@ -199,7 +203,7 @@ mod tests {
         )
         .unwrap();
 
-        assert_eq!(state.current_page(), 1);
+        assert_eq!(state.nav().current(), ViewKey::root(PageId::implicit(1)));
         assert!(
             input.recorded().is_empty(),
             "an app button never injects keys"
@@ -209,7 +213,7 @@ mod tests {
     #[test]
     fn navigation_blocked_when_locked() {
         let template = template();
-        let mut state = RuntimeState::new(SidebarSide::Right);
+        let mut state = RuntimeState::new(SidebarSide::Right, PageId::implicit(0));
         let input = FakeInputSender::new();
         let clock = FakeClock::new();
         let provider = provider();
@@ -244,10 +248,20 @@ mod tests {
             .page(vec![comp(
                 "jump",
                 0,
-                Action::App(AppAction::GoToPage(PageId::implicit(2))),
+                Action::App(AppAction::Navigate(NavIntent::GoToPage(PageId::implicit(
+                    2,
+                )))),
             )])
-            .page(vec![comp("one", 0, Action::App(AppAction::NextPage))])
-            .page(vec![comp("two", 0, Action::App(AppAction::PrevPage))])
+            .page(vec![comp(
+                "one",
+                0,
+                Action::App(AppAction::Navigate(NavIntent::NextPage)),
+            )])
+            .page(vec![comp(
+                "two",
+                0,
+                Action::App(AppAction::Navigate(NavIntent::PrevPage)),
+            )])
             .build();
         let press = |state: &mut RuntimeState, input: &FakeInputSender| {
             execute_action(
@@ -260,30 +274,35 @@ mod tests {
             )
         };
 
-        let mut state = RuntimeState::new(SidebarSide::Right);
+        let mut state = RuntimeState::new(SidebarSide::Right, PageId::implicit(0));
         let input = FakeInputSender::new();
         assert!(matches!(
             press(&mut state, &input),
             Ok(ActionOutcome::Continue)
         ));
-        assert_eq!(state.current_page(), 2);
+        assert_eq!(state.nav().current(), ViewKey::root(PageId::implicit(2)));
         assert!(input.recorded().is_empty());
 
-        let mut locked = RuntimeState::new(SidebarSide::Right);
+        let mut locked = RuntimeState::new(SidebarSide::Right, PageId::implicit(0));
         locked.toggle_lock();
         assert!(matches!(
             press(&mut locked, &input),
             Err(AppError::Refused(Refusal::LockEngaged))
         ));
-        assert_eq!(locked.current_page(), 0);
+        assert_eq!(locked.nav().current(), ViewKey::root(PageId::implicit(0)));
     }
 
     #[test]
     fn next_button_on_the_last_page_is_an_edge() {
         let template = template();
-        let mut state = RuntimeState::new(SidebarSide::Right);
+        let mut state = RuntimeState::new(SidebarSide::Right, PageId::implicit(0));
         let input = FakeInputSender::new();
-        go_to_page(&mut state, &template, 1).unwrap();
+        navigate(
+            &mut state,
+            &template,
+            &NavIntent::GoToPage(PageId::implicit(1)),
+        )
+        .unwrap();
         let err = execute_action(
             &ComponentId::new("next"),
             &template,
@@ -294,22 +313,47 @@ mod tests {
         )
         .unwrap_err();
         assert!(matches!(err, AppError::Refused(Refusal::Edge)));
-        assert_eq!(state.current_page(), 1);
+        assert_eq!(state.nav().current(), ViewKey::root(PageId::implicit(1)));
         assert!(input.recorded().is_empty());
     }
 
     #[test]
     fn go_to_page_out_of_range() {
         let template = template();
-        let mut state = RuntimeState::new(SidebarSide::Right);
-        let err = go_to_page(&mut state, &template, 9).unwrap_err();
+        let mut state = RuntimeState::new(SidebarSide::Right, PageId::implicit(0));
+        let err = navigate(
+            &mut state,
+            &template,
+            &NavIntent::GoToPage(PageId::implicit(9)),
+        )
+        .unwrap_err();
         assert!(matches!(err, AppError::Refused(Refusal::NotAvailable)));
+    }
+
+    #[test]
+    fn navigate_reports_the_transition() {
+        let template = template();
+        let mut state = RuntimeState::new(SidebarSide::Right, template.home().clone());
+        let mut go = |intent: NavIntent| navigate(&mut state, &template, &intent);
+
+        assert!(matches!(go(NavIntent::NextPage), Ok(NavTransition::Next)));
+        let first = || NavIntent::GoToPage(PageId::implicit(0));
+        assert!(matches!(go(first()), Ok(NavTransition::Prev)));
+        assert!(matches!(go(first()), Ok(NavTransition::None)));
+        assert!(matches!(
+            go(NavIntent::GoToPage(PageId::implicit(1))),
+            Ok(NavTransition::Next)
+        ));
+        assert!(matches!(
+            go(NavIntent::NextPage),
+            Err(AppError::Refused(Refusal::Edge))
+        ));
     }
 
     #[test]
     fn unknown_component_errors() {
         let template = template();
-        let mut state = RuntimeState::new(SidebarSide::Right);
+        let mut state = RuntimeState::new(SidebarSide::Right, PageId::implicit(0));
         let input = FakeInputSender::new();
         let clock = FakeClock::new();
         let provider = provider();
@@ -338,7 +382,7 @@ mod tests {
     #[test]
     fn render_state_projection_and_dto_omission() {
         let template = template();
-        let mut state = RuntimeState::new(SidebarSide::Left);
+        let mut state = RuntimeState::new(SidebarSide::Left, PageId::implicit(0));
         // Set a toggle to verify it reaches the DTO.
         let input = FakeInputSender::new();
         let clock = FakeClock::new();
@@ -389,7 +433,7 @@ mod tests {
     #[test]
     fn quit_is_reported_when_unlocked() {
         let template = template_with_quit();
-        let mut state = RuntimeState::new(SidebarSide::Right);
+        let mut state = RuntimeState::new(SidebarSide::Right, PageId::implicit(0));
         let input = FakeInputSender::new();
         let outcome = execute_action(
             &ComponentId::new("quit"),
@@ -407,7 +451,7 @@ mod tests {
     #[test]
     fn quit_is_blocked_when_locked() {
         let template = template_with_quit();
-        let mut state = RuntimeState::new(SidebarSide::Right);
+        let mut state = RuntimeState::new(SidebarSide::Right, PageId::implicit(0));
         state.toggle_lock();
         let err = execute_action(
             &ComponentId::new("quit"),
@@ -426,7 +470,7 @@ mod tests {
         let outcome = execute_action(
             &ComponentId::new("lock_target"),
             &template_with_quit(),
-            &mut RuntimeState::new(SidebarSide::Right),
+            &mut RuntimeState::new(SidebarSide::Right, PageId::implicit(0)),
             &FakeInputSender::new(),
             &provider(),
             &FakeClock::new(),
@@ -490,7 +534,7 @@ mod tests {
         let (input, clock) = (FakeInputSender::new(), FakeClock::new());
         press_keys(
             "map",
-            &mut RuntimeState::new(SidebarSide::Right),
+            &mut RuntimeState::new(SidebarSide::Right, PageId::implicit(0)),
             &input,
             &clock,
         );
@@ -506,7 +550,7 @@ mod tests {
         let (input, clock) = (FakeInputSender::new(), FakeClock::new());
         press_keys(
             "chord",
-            &mut RuntimeState::new(SidebarSide::Right),
+            &mut RuntimeState::new(SidebarSide::Right, PageId::implicit(0)),
             &input,
             &clock,
         );
@@ -529,7 +573,7 @@ mod tests {
         let (input, clock) = (FakeInputSender::new(), FakeClock::new());
         press_keys(
             "sequence",
-            &mut RuntimeState::new(SidebarSide::Right),
+            &mut RuntimeState::new(SidebarSide::Right, PageId::implicit(0)),
             &input,
             &clock,
         );
@@ -550,7 +594,7 @@ mod tests {
     #[test]
     fn keys_are_not_blocked_by_the_lock() {
         let (input, clock) = (FakeInputSender::new(), FakeClock::new());
-        let mut state = RuntimeState::new(SidebarSide::Right);
+        let mut state = RuntimeState::new(SidebarSide::Right, PageId::implicit(0));
         state.toggle_lock();
         press_keys("map", &mut state, &input, &clock);
         assert_eq!(
@@ -563,7 +607,7 @@ mod tests {
     fn keys_report_continue() {
         let outcome = press_keys(
             "sequence",
-            &mut RuntimeState::new(SidebarSide::Right),
+            &mut RuntimeState::new(SidebarSide::Right, PageId::implicit(0)),
             &FakeInputSender::new(),
             &FakeClock::new(),
         );
@@ -572,8 +616,11 @@ mod tests {
 
     #[test]
     fn keys_render_as_keys_kind() {
-        let render =
-            query_render_state(&keys_template(), &RuntimeState::new(SidebarSide::Right), 1);
+        let render = query_render_state(
+            &keys_template(),
+            &RuntimeState::new(SidebarSide::Right, PageId::implicit(0)),
+            1,
+        );
         let map = render.pages[0]
             .components
             .iter()
@@ -609,7 +656,11 @@ mod tests {
             .unwrap();
         let template = template_fixture().builder().theme(theme).build().unwrap();
 
-        let render = query_render_state(&template, &RuntimeState::new(SidebarSide::Right), 1);
+        let render = query_render_state(
+            &template,
+            &RuntimeState::new(SidebarSide::Right, PageId::implicit(0)),
+            1,
+        );
 
         assert_eq!(
             render.theme,
@@ -629,7 +680,11 @@ mod tests {
             .page(vec![at("a", 0, 0), at("b", 2, 1), at("c", 1, 3)])
             .build();
 
-        let render = query_render_state(&template, &RuntimeState::new(SidebarSide::Right), 1);
+        let render = query_render_state(
+            &template,
+            &RuntimeState::new(SidebarSide::Right, PageId::implicit(0)),
+            1,
+        );
 
         let page = &render.pages[0];
         assert_eq!((page.rows, page.cols), (3, 4));
@@ -653,7 +708,11 @@ mod tests {
             ])
             .build();
 
-        let render = query_render_state(&template, &RuntimeState::new(SidebarSide::Right), 1);
+        let render = query_render_state(
+            &template,
+            &RuntimeState::new(SidebarSide::Right, PageId::implicit(0)),
+            1,
+        );
 
         let ids: Vec<&str> = render.sidebar.iter().map(|c| c.id.as_str()).collect();
         assert_eq!(ids, vec!["first", "lock", "switch", "quit"]);

@@ -9,6 +9,7 @@ pub mod catalog;
 pub mod error;
 pub mod image;
 pub mod key;
+pub mod nav;
 pub mod runtime;
 pub mod template;
 #[cfg(any(test, feature = "testing"))]
@@ -24,7 +25,8 @@ pub use key::{
     ComponentPosition, KeyBinding, KeyChord, KeyMacro, KeySequence, KeyStep, KeyStepKind, ScanCode,
     SchemaVersion, SidebarSide, VisualProps,
 };
-pub use runtime::{NavDirection, RuntimeState};
+pub use nav::{DeckIndex, NavIntent, NavState, NavTransition};
+pub use runtime::RuntimeState;
 pub use template::{
     Component, ComponentId, Container, Effects, Page, PageTransition, PressEffect, Sidebar,
     Template, TemplateBuilder, TemplateMetadata,
@@ -62,7 +64,9 @@ mod tests {
         );
         assert_eq!(
             catalog().resolve("app.go_to_page:3").unwrap(),
-            Action::App(AppAction::GoToPage(PageId::implicit(3)))
+            Action::App(AppAction::Navigate(NavIntent::GoToPage(PageId::implicit(
+                3
+            ))))
         );
     }
 
@@ -71,11 +75,24 @@ mod tests {
         for raw in ["app.go_to_page:3", "app.go_to_page:03", "app.go_to_page:+3"] {
             assert_eq!(
                 catalog().resolve(raw),
-                Ok(Action::App(AppAction::GoToPage(PageId::implicit(3)))),
+                Ok(Action::App(AppAction::Navigate(NavIntent::GoToPage(
+                    PageId::implicit(3)
+                )))),
                 "`{raw}`"
             );
         }
         for raw in ["app.go_to_page:x", "app.go_to_page:-1", "app.go_to_page:"] {
+            assert_eq!(
+                catalog().resolve(raw),
+                Err(InvalidCode::UnknownAction(raw.to_string()).into()),
+                "`{raw}`"
+            );
+        }
+    }
+
+    #[test]
+    fn folder_actions_are_not_in_1_0() {
+        for raw in ["app.back", "app.home", "app.open_folder:raid"] {
             assert_eq!(
                 catalog().resolve(raw),
                 Err(InvalidCode::UnknownAction(raw.to_string()).into()),
@@ -170,54 +187,120 @@ mod tests {
         assert_eq!(chord.key(), ScanCode::new(2));
     }
 
+    /// Three pages, as the decks a runtime moves through.
+    fn three_pages() -> Template {
+        TemplateFixture::new()
+            .page(vec![ComponentBuilder::button("a").build()])
+            .page(vec![ComponentBuilder::button("b").build()])
+            .page(vec![ComponentBuilder::button("c").build()])
+            .build()
+    }
+
+    fn go(intent: NavIntent) -> AppAction {
+        AppAction::Navigate(intent)
+    }
+
+    fn root(n: usize) -> ViewKey {
+        ViewKey::root(PageId::implicit(n))
+    }
+
     #[test]
     fn lock_blocks_navigation() {
-        let mut state = RuntimeState::new(SidebarSide::Right);
+        let mut state = RuntimeState::new(SidebarSide::Right, PageId::implicit(0));
         state.toggle_lock();
         assert!(state.is_locked());
         assert_eq!(
-            state.navigate(NavDirection::Next, 3).unwrap_err(),
+            state
+                .apply(&go(NavIntent::NextPage), &three_pages())
+                .unwrap_err(),
             Refusal::LockEngaged
         );
     }
 
     #[test]
     fn navigation_respects_bounds() {
-        let mut state = RuntimeState::new(SidebarSide::Left);
-        state.go_to(2, 3).unwrap();
-        assert_eq!(state.current_page(), 2);
-        assert_eq!(state.go_to(3, 3), Err(Refusal::NotAvailable));
+        let pages = three_pages();
+        let mut state = RuntimeState::new(SidebarSide::Left, PageId::implicit(0));
+        state
+            .apply(&go(NavIntent::GoToPage(PageId::implicit(2))), &pages)
+            .unwrap();
+        assert_eq!(state.nav().current(), root(2));
+        assert_eq!(
+            state.apply(&go(NavIntent::GoToPage(PageId::implicit(3))), &pages),
+            Err(Refusal::NotAvailable)
+        );
     }
 
     #[test]
     fn prev_on_the_first_page_is_an_edge() {
-        let mut state = RuntimeState::new(SidebarSide::Left);
-        assert_eq!(state.navigate(NavDirection::Prev, 3), Err(Refusal::Edge));
-        assert_eq!(state.current_page(), 0);
+        let mut state = RuntimeState::new(SidebarSide::Left, PageId::implicit(0));
+        assert_eq!(
+            state.apply(&go(NavIntent::PrevPage), &three_pages()),
+            Err(Refusal::Edge)
+        );
+        assert_eq!(state.nav().current(), root(0));
     }
 
     #[test]
     fn next_on_the_last_page_is_an_edge() {
-        let mut state = RuntimeState::new(SidebarSide::Left);
-        state.go_to(2, 3).unwrap();
-        assert_eq!(state.navigate(NavDirection::Next, 3), Err(Refusal::Edge));
-        assert_eq!(state.current_page(), 2);
+        let pages = three_pages();
+        let mut state = RuntimeState::new(SidebarSide::Left, PageId::implicit(0));
+        state
+            .apply(&go(NavIntent::GoToPage(PageId::implicit(2))), &pages)
+            .unwrap();
+        assert_eq!(
+            state.apply(&go(NavIntent::NextPage), &pages),
+            Err(Refusal::Edge)
+        );
+        assert_eq!(state.nav().current(), root(2));
     }
 
     #[test]
     fn the_lock_is_checked_before_the_range() {
-        let mut state = RuntimeState::new(SidebarSide::Left);
+        let pages = three_pages();
+        let mut state = RuntimeState::new(SidebarSide::Left, PageId::implicit(0));
         state.toggle_lock();
-        assert_eq!(state.go_to(5, 3), Err(Refusal::LockEngaged));
         assert_eq!(
-            state.navigate(NavDirection::Prev, 3),
+            state.apply(&go(NavIntent::GoToPage(PageId::implicit(5))), &pages),
+            Err(Refusal::LockEngaged)
+        );
+        assert_eq!(
+            state.apply(&go(NavIntent::PrevPage), &pages),
             Err(Refusal::LockEngaged)
         );
     }
 
     #[test]
+    fn the_lock_permits_only_the_lock_and_the_side() {
+        let actions = [
+            go(NavIntent::NextPage),
+            go(NavIntent::PrevPage),
+            go(NavIntent::GoToPage(PageId::implicit(0))),
+            go(NavIntent::OpenFolder(FolderId::new("a").unwrap())),
+            go(NavIntent::Back),
+            go(NavIntent::Home),
+            AppAction::ToggleLock,
+            AppAction::SwitchSidebarSide,
+            AppAction::Quit,
+        ];
+        let open = RuntimeState::new(SidebarSide::Right, PageId::implicit(0));
+        let mut locked = open.clone();
+        locked.toggle_lock();
+
+        for action in &actions {
+            // A new AppAction does not compile here until it says what the lock does.
+            let expected = match action {
+                AppAction::Navigate(_) | AppAction::Quit => Err(Refusal::LockEngaged),
+                AppAction::ToggleLock | AppAction::SwitchSidebarSide => Ok(()),
+            };
+            assert_eq!(locked.permits(action), expected, "{action:?} locked");
+            assert_eq!(open.permits(action), Ok(()), "{action:?} unlocked");
+        }
+    }
+
+    #[test]
     fn toggle_flips_and_reports_new_state() {
-        let mut state = RuntimeState::new(SidebarSide::Left);
+        let mut state = RuntimeState::new(SidebarSide::Left, PageId::implicit(0));
         let id = ComponentId::new("shield_fore");
         assert!(!state.toggle_state(&id));
         assert!(state.flip_toggle(&id));
@@ -227,7 +310,7 @@ mod tests {
 
     #[test]
     fn switch_sidebar_flips_side() {
-        let mut state = RuntimeState::new(SidebarSide::Left);
+        let mut state = RuntimeState::new(SidebarSide::Left, PageId::implicit(0));
         state.switch_sidebar();
         assert_eq!(state.sidebar_side(), SidebarSide::Right);
     }
@@ -250,7 +333,7 @@ mod tests {
             TemplateFixture::new()
                 .page(vec![
                     component("dup", Action::App(AppAction::ToggleLock)),
-                    component("dup", Action::App(AppAction::NextPage)),
+                    component("dup", Action::App(AppAction::Navigate(NavIntent::NextPage))),
                 ])
                 .try_build()
                 .unwrap_err()
@@ -316,7 +399,7 @@ mod tests {
     fn template_rejects_out_of_range_goto() {
         assert!(matches!(
             TemplateFixture::new()
-                .page(vec![component("jump", Action::App(AppAction::GoToPage(PageId::implicit(5))))])
+                .page(vec![component("jump", Action::App(AppAction::Navigate(NavIntent::GoToPage(PageId::implicit(5)))))])
                 .try_build()
                 .unwrap_err()
                 .code,
@@ -330,7 +413,7 @@ mod tests {
             TemplateFixture::new()
                 .page(vec![component(
                     "jump",
-                    Action::App(AppAction::GoToPage(page)),
+                    Action::App(AppAction::Navigate(NavIntent::GoToPage(page))),
                 )])
                 .page(vec![at("b", 0, 0)])
                 .try_build()
@@ -391,7 +474,10 @@ mod tests {
 
     fn one_page_template() -> Template {
         TemplateFixture::new()
-            .page(vec![component("btn", Action::App(AppAction::NextPage))])
+            .page(vec![component(
+                "btn",
+                Action::App(AppAction::Navigate(NavIntent::NextPage)),
+            )])
             .build()
     }
 
@@ -415,7 +501,10 @@ mod tests {
         .unwrap();
         let theme = catalog.defaults();
         let template = TemplateFixture::new()
-            .page(vec![component("btn", Action::App(AppAction::NextPage))])
+            .page(vec![component(
+                "btn",
+                Action::App(AppAction::Navigate(NavIntent::NextPage)),
+            )])
             .builder()
             .theme(theme.clone())
             .build()
@@ -700,7 +789,10 @@ mod tests {
         for missing in LAYOUT_TOKENS {
             let theme = layout_catalog_without(missing).defaults();
             let template = TemplateFixture::new()
-                .page(vec![component("btn", Action::App(AppAction::NextPage))])
+                .page(vec![component(
+                    "btn",
+                    Action::App(AppAction::Navigate(NavIntent::NextPage)),
+                )])
                 .builder()
                 .theme(theme)
                 .build()
@@ -913,7 +1005,9 @@ mod tests {
                 .page(vec![
                     component(
                         "jump",
-                        Action::App(AppAction::GoToPage(PageId::implicit(5)))
+                        Action::App(AppAction::Navigate(NavIntent::GoToPage(PageId::implicit(
+                            5
+                        ))))
                     ),
                     at("b", 0, 0),
                 ])

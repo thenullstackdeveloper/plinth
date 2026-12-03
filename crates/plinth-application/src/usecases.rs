@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use plinth_domain::{
     Action, AppAction, Component, ComponentId, Container, DomainError, GameAction, ImageRef,
-    KeyMacro, KeySequence, KeyStepKind, NavDirection, Refusal, RuntimeState, Template,
+    KeyMacro, KeySequence, KeyStepKind, NavIntent, NavTransition, Refusal, RuntimeState, Template,
 };
 
 use crate::dto::{ActionKind, ComponentView, PageView, RenderState};
@@ -55,24 +55,14 @@ pub fn refresh_keybinds<P: GameKeybindProvider>(provider: &mut P) -> Result<(), 
     Ok(provider.refresh()?)
 }
 
-/// Navigate — navigates one page (respects the lock and the bounds).
+/// Navigate — moves as `intent` says, through the lock first, and reports
+/// the transition.
 pub fn navigate(
     state: &mut RuntimeState,
     template: &Template,
-    dir: NavDirection,
-) -> Result<(), AppError> {
-    state.navigate(dir, template.page_count())?;
-    Ok(())
-}
-
-/// GoToPage — jumps to a specific page.
-pub fn go_to_page(
-    state: &mut RuntimeState,
-    template: &Template,
-    idx: usize,
-) -> Result<(), AppError> {
-    state.go_to(idx, template.page_count())?;
-    Ok(())
+    intent: &NavIntent,
+) -> Result<NavTransition, AppError> {
+    Ok(state.apply(&AppAction::Navigate(intent.clone()), template)?)
 }
 
 /// ToggleLock — toggles the lock.
@@ -108,13 +98,14 @@ where
         .ok_or_else(|| DomainError::UnknownComponent(component_id.as_str().to_string()))?;
 
     match &component.action {
-        // Quitting is guarded by the lock, like page changes, so a tap in the
-        // middle of a fight cannot close the panel.
-        Action::App(AppAction::Quit) if state.is_locked() => Err(Refusal::LockEngaged.into()),
-        Action::App(AppAction::Quit) => Ok(ActionOutcome::Quit),
+        // Every app action goes through the one lock gate, quitting too.
         Action::App(app) => {
-            apply_app_action(app, template, state)?;
-            Ok(ActionOutcome::Continue)
+            state.apply(app, template)?;
+            Ok(if matches!(app, AppAction::Quit) {
+                ActionOutcome::Quit
+            } else {
+                ActionOutcome::Continue
+            })
         }
         Action::Game(game) => {
             let binding = resolve_binding(provider, game)?;
@@ -125,37 +116,6 @@ where
             run_macro(keys, input, clock)?;
             Ok(ActionOutcome::Continue)
         }
-    }
-}
-
-fn apply_app_action(
-    app: &AppAction,
-    template: &Template,
-    state: &mut RuntimeState,
-) -> Result<(), Refusal> {
-    match app {
-        AppAction::NextPage => state.navigate(NavDirection::Next, template.page_count()),
-        AppAction::PrevPage => state.navigate(NavDirection::Prev, template.page_count()),
-        AppAction::GoToPage(page) => {
-            // A page the template does not have goes in as one past the
-            // last, so the lock is still checked first.
-            let idx = template
-                .pages()
-                .iter()
-                .position(|p| p.id() == page)
-                .unwrap_or(template.page_count());
-            state.go_to(idx, template.page_count())
-        }
-        AppAction::ToggleLock => {
-            state.toggle_lock();
-            Ok(())
-        }
-        AppAction::SwitchSidebarSide => {
-            state.switch_sidebar();
-            Ok(())
-        }
-        // Handled by `execute_action` before reaching here.
-        AppAction::Quit => Ok(()),
     }
 }
 
@@ -291,7 +251,9 @@ pub fn query_render_state(
 
     RenderState {
         pages,
-        current_page: state.current_page(),
+        // A state only holds pages of its template: the host rebuilds it
+        // with every template (`panel.rs`, `put_template`).
+        current_page: state.nav().position(template).unwrap_or(0),
         sidebar,
         sidebar_side: state.sidebar_side(),
         locked: state.is_locked(),

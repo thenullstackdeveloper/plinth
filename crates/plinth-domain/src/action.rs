@@ -8,7 +8,7 @@
 use std::fmt;
 
 use crate::key::KeyMacro;
-use crate::view::PageId;
+use crate::nav::NavIntent;
 
 /// Opaque semantic identifier of a game action (e.g. `"v_target_lock"`).
 /// **The domain does not interpret it**: it is game-agnostic. The legality of an
@@ -37,10 +37,8 @@ impl fmt::Display for ActionId {
 /// safe by definition — they never touch the game.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum AppAction {
-    NextPage,
-    PrevPage,
-    /// A page of the root deck.
-    GoToPage(PageId),
+    /// A move through the pages and folders; refused while locked.
+    Navigate(NavIntent),
     ToggleLock,
     SwitchSidebarSide,
     /// Close the panel. The engine only reports it; the host closes the app.
@@ -50,12 +48,13 @@ pub enum AppAction {
 impl AppAction {
     /// Reserved identifiers a template uses to reference an app action. The
     /// catalog recognizes them before game actions. `GoToPage` is not listed
-    /// here because it carries a parameter (parsed separately in the infra
-    /// mapper).
+    /// here because it carries a parameter (parsed by the catalog). Folders
+    /// (`app.back`, `app.home`, `app.open_folder:<id>`) are not reserved in
+    /// 1.0.
     pub fn from_reserved(raw: &str) -> Option<Self> {
         match raw {
-            "app.next_page" => Some(AppAction::NextPage),
-            "app.prev_page" => Some(AppAction::PrevPage),
+            "app.next_page" => Some(AppAction::Navigate(NavIntent::NextPage)),
+            "app.prev_page" => Some(AppAction::Navigate(NavIntent::PrevPage)),
             "app.toggle_lock" => Some(AppAction::ToggleLock),
             "app.switch_sidebar" => Some(AppAction::SwitchSidebarSide),
             "app.quit" => Some(AppAction::Quit),

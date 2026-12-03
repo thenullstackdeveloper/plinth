@@ -12,7 +12,7 @@ use plinth_application::{
     ComponentView, ConfigStore, GameKeybindProvider, InputSender, Prefs,
 };
 use plinth_domain::{
-    Action, AppAction, ComponentId, Effects, ImageRef, NavDirection, PageTransition, PanelSize,
+    Action, AppAction, ComponentId, Effects, ImageRef, NavIntent, PageTransition, PanelSize,
     PressEffect, Refusal, RuntimeState, SidebarSide, Template,
 };
 use plinth_infra::template_dir::TemplatePackage;
@@ -276,7 +276,7 @@ where
             .map(|prefs| prefs.display.clone())
             .unwrap_or_default();
         let last_template = saved.and_then(|prefs| prefs.last_template);
-        let state = RuntimeState::new(side);
+        let state = RuntimeState::new(side, template.home().clone());
         let generation = 1;
         let images = encode_images(&template, generation);
         Ok(Self {
@@ -374,7 +374,7 @@ where
         self.generation += 1;
         self.images = encode_images(&template, self.generation);
         self.template = template;
-        self.state = RuntimeState::new(self.state.sidebar_side());
+        self.state = RuntimeState::new(self.state.sidebar_side(), self.template.home().clone());
         self.template_name = name.map(str::to_string);
     }
 
@@ -473,11 +473,15 @@ where
     }
 
     pub fn navigate(&mut self, direction: NavDirectionDto) -> Result<(), PanelError> {
-        let direction = match direction {
-            NavDirectionDto::Next => NavDirection::Next,
-            NavDirectionDto::Prev => NavDirection::Prev,
+        let intent = match direction {
+            NavDirectionDto::Next => NavIntent::NextPage,
+            NavDirectionDto::Prev => NavIntent::PrevPage,
         };
-        navigate(&mut self.state, &self.template, direction).map_err(map_app_error)
+        // The answer does not carry the transition yet: the UI still infers
+        // the direction itself.
+        navigate(&mut self.state, &self.template, &intent)
+            .map(|_transition| ())
+            .map_err(map_app_error)
     }
 
     /// The `press` command's answer: the view after the press, and whether
@@ -619,9 +623,13 @@ fn encode_images(template: &Template, generation: u64) -> BTreeMap<String, Strin
 
 fn app_action_name(action: &AppAction) -> &'static str {
     match action {
-        AppAction::NextPage => "next_page",
-        AppAction::PrevPage => "prev_page",
-        AppAction::GoToPage(_) => "go_to_page",
+        AppAction::Navigate(NavIntent::NextPage) => "next_page",
+        AppAction::Navigate(NavIntent::PrevPage) => "prev_page",
+        AppAction::Navigate(NavIntent::GoToPage(_)) => "go_to_page",
+        // No template names these until there are folders.
+        AppAction::Navigate(NavIntent::OpenFolder(_)) => "open_folder",
+        AppAction::Navigate(NavIntent::Back) => "back",
+        AppAction::Navigate(NavIntent::Home) => "home",
         AppAction::ToggleLock => "toggle_lock",
         AppAction::SwitchSidebarSide => "switch_sidebar",
         AppAction::Quit => "quit",
@@ -634,7 +642,7 @@ mod tests {
     use crate::templates::{columns_template, ten_columns_template};
     use plinth_application::testing::{FakeClock, FakeInputSender, InMemoryConfigStore};
     use plinth_application::{ConfigError, KeyEvent};
-    use plinth_domain::{ActionId, DomainError, ScanCode};
+    use plinth_domain::{ActionCatalog, ActionId, DomainError, ScanCode};
     use plinth_infra::keybinds_static::StaticKeybindProvider;
 
     type TestPanel<S> = Panel<FakeInputSender, StaticKeybindProvider, FakeClock, S>;
@@ -836,6 +844,23 @@ mod tests {
                 ),
                 "{r:?}"
             );
+        }
+    }
+
+    #[test]
+    fn app_actions_keep_their_1_0_names() {
+        for (raw, name) in [
+            ("app.next_page", "next_page"),
+            ("app.prev_page", "prev_page"),
+            ("app.go_to_page:0", "go_to_page"),
+            ("app.toggle_lock", "toggle_lock"),
+            ("app.switch_sidebar", "switch_sidebar"),
+            ("app.quit", "quit"),
+        ] {
+            let Ok(Action::App(app)) = ActionCatalog::default().resolve(raw) else {
+                panic!("`{raw}` is not an app action");
+            };
+            assert_eq!(app_action_name(&app), name, "`{raw}`");
         }
     }
 

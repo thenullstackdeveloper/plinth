@@ -1,40 +1,37 @@
 //! `RuntimeState`: the **single mutable entity** of the domain. Root of the
-//! second aggregate. Current page, lock, toggles.
+//! second aggregate. Where the panel is, the lock, the sidebar side, toggles.
 
 use std::collections::HashMap;
 
+use crate::action::AppAction;
 use crate::error::Refusal;
 use crate::key::SidebarSide;
+use crate::nav::{DeckIndex, NavState, NavTransition};
 use crate::template::ComponentId;
-
-/// Navigation direction between pages.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum NavDirection {
-    Next,
-    Prev,
-}
+use crate::view::PageId;
 
 /// Mutable state of the running panel.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RuntimeState {
-    current_page: usize,
+    nav: NavState,
     locked: bool,
     sidebar_side: SidebarSide,
     toggles: HashMap<ComponentId, bool>,
 }
 
 impl RuntimeState {
-    pub fn new(sidebar_side: SidebarSide) -> Self {
+    /// Unlocked, on `sidebar_side`, at `home` of the root deck.
+    pub fn new(sidebar_side: SidebarSide, home: PageId) -> Self {
         Self {
-            current_page: 0,
+            nav: NavState::new(home),
             locked: false,
             sidebar_side,
             toggles: HashMap::new(),
         }
     }
 
-    pub fn current_page(&self) -> usize {
-        self.current_page
+    pub fn nav(&self) -> &NavState {
+        &self.nav
     }
 
     pub fn is_locked(&self) -> bool {
@@ -49,38 +46,52 @@ impl RuntimeState {
         self.toggles.get(id).copied().unwrap_or(false)
     }
 
-    /// Navigates one page. **Invariant:** rejected while the lock is engaged
-    /// (checked first), and never leaves the range `[0, page_count)`: a step
-    /// before the first page or past the last one is an `Edge`.
-    pub fn navigate(&mut self, dir: NavDirection, page_count: usize) -> Result<(), Refusal> {
-        if self.locked {
-            return Err(Refusal::LockEngaged);
-        }
-        match dir {
-            NavDirection::Prev if self.current_page == 0 => Err(Refusal::Edge),
-            NavDirection::Next if self.current_page + 1 >= page_count => Err(Refusal::Edge),
-            NavDirection::Prev => {
-                self.current_page -= 1;
-                Ok(())
+    /// The one lock gate: while locked, no navigation and no quit, so a tap
+    /// in the middle of a fight cannot move or close the panel. The lock
+    /// itself and the sidebar side are always permitted.
+    pub fn permits(&self, action: &AppAction) -> Result<(), Refusal> {
+        match action {
+            AppAction::Navigate(_) | AppAction::Quit => {
+                if self.locked {
+                    Err(Refusal::LockEngaged)
+                } else {
+                    Ok(())
+                }
             }
-            NavDirection::Next => {
-                self.current_page += 1;
-                Ok(())
-            }
+            AppAction::ToggleLock | AppAction::SwitchSidebarSide => Ok(()),
         }
     }
 
-    /// Jumps to a specific page. The lock is checked first; a page the
-    /// template does not have is `NotAvailable`.
-    pub fn go_to(&mut self, idx: usize, page_count: usize) -> Result<(), Refusal> {
-        if self.locked {
-            return Err(Refusal::LockEngaged);
+    /// Whether `apply` would accept `action`.
+    pub fn can(&self, action: &AppAction, decks: &impl DeckIndex) -> bool {
+        self.permits(action).is_ok()
+            && match action {
+                AppAction::Navigate(intent) => self.nav.can(intent, decks),
+                AppAction::ToggleLock | AppAction::SwitchSidebarSide | AppAction::Quit => true,
+            }
+    }
+
+    /// `permits` first, then the action. `ToggleLock`, `SwitchSidebarSide`
+    /// and `Quit` give `NavTransition::None`; the host ends the app on a
+    /// permitted `Quit`. A refusal changes nothing.
+    pub fn apply(
+        &mut self,
+        action: &AppAction,
+        decks: &impl DeckIndex,
+    ) -> Result<NavTransition, Refusal> {
+        self.permits(action)?;
+        match action {
+            AppAction::Navigate(intent) => self.nav.apply(intent, decks),
+            AppAction::ToggleLock => {
+                self.toggle_lock();
+                Ok(NavTransition::None)
+            }
+            AppAction::SwitchSidebarSide => {
+                self.switch_sidebar();
+                Ok(NavTransition::None)
+            }
+            AppAction::Quit => Ok(NavTransition::None),
         }
-        if idx >= page_count {
-            return Err(Refusal::NotAvailable);
-        }
-        self.current_page = idx;
-        Ok(())
     }
 
     /// Toggles the lock. Never fails: locking/unlocking is always legal.

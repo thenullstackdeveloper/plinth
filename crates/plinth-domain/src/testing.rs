@@ -7,6 +7,7 @@ use crate::action::{Action, AppAction};
 use crate::error::TemplateInvalid;
 use crate::image::ImageRef;
 use crate::key::{ComponentPosition, SchemaVersion, SidebarSide, VisualProps};
+use crate::nav::NavIntent;
 use crate::template::{
     Component, ComponentId, Page, Sidebar, Template, TemplateBuilder, TemplateMetadata,
 };
@@ -33,7 +34,7 @@ impl ComponentBuilder {
                 },
                 visual: VisualProps::default(),
                 style: ThemeOverrides::default(),
-                action: Action::App(AppAction::NextPage),
+                action: Action::App(AppAction::Navigate(NavIntent::NextPage)),
             },
         }
     }

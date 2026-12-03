@@ -37,10 +37,13 @@ core.
   (smart constructors). Every check that covers all components walks `Template::containers()`
   (the pages in order, then the sidebar); a rule that depends on the kind of container matches
   on it exhaustively.
-- **`RuntimeState`**: the only **mutable** entity (current page, lock, toggles). Invariant:
-  navigation is blocked while the lock is engaged; the page index stays in range. A refused
-  change is a `Refusal` (`LockEngaged`, `Edge`, `NotAvailable`, …); the host answers it with
-  the view unchanged.
+- **`RuntimeState`**: the only **mutable** entity: a `NavState` (the page of the root deck and
+  the folders open over it, none twice), the lock, the sidebar side and, until the key model
+  changes, toggles. Every app action goes through `RuntimeState::apply`, whose first step,
+  `permits`, is the one lock gate: while locked, no navigation and no quit. It answers with a
+  `NavTransition` (`Next`, `Prev`, `Push`, `Pop`, `Replace` or `None`). A refused change is a
+  `Refusal` (`LockEngaged`, `Edge`, `NotAvailable`, …) and changes nothing; the host answers
+  it with the view unchanged.
 - **Views** (`view.rs`): a page is named by a `PageId`, declared or implicit (`#n`, its
   position; every 1.0 page is implicit), a folder by a `FolderId`, and what is on screen by a
   `ViewKey` (a `DeckId` and a `PageId`). `Display` is for people and keeps the 1.0 wording
@@ -68,8 +71,7 @@ core.
   with the text.
 
 ### `plinth-application` — use cases + ports
-- **Use cases**: `execute_action`, `query_render_state`, `navigate`, `go_to_page`,
-  `toggle_lock`, `switch_sidebar_side`, `load_template`, `refresh_keybinds`.
+- **Use cases**: `execute_action`, `query_render_state`, `navigate`, `toggle_lock`, `switch_sidebar_side`, `load_template`, `refresh_keybinds`.
 - **Outbound ports (traits)** — the consumer owns the interface:
   - `InputSender` — emits input events (uinput). *(heavyweight port: OS portability)*
   - `GameKeybindProvider` — resolves `GameAction` → binding by reading the game's config.

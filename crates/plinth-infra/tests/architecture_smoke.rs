@@ -10,7 +10,7 @@ use std::path::PathBuf;
 
 use plinth_application::testing::{FakeClock, FakeInputSender};
 use plinth_application::{execute_action, query_render_state, KeyEvent};
-use plinth_domain::{ComponentId, RuntimeState, ScanCode, SidebarSide};
+use plinth_domain::{ComponentId, NavIntent, PageId, RuntimeState, ScanCode, SidebarSide, ViewKey};
 use plinth_infra::keybinds_sc::ScKeybindProvider;
 use plinth_infra::template_fs::FsTemplateSource;
 
@@ -40,7 +40,7 @@ fn vertical_slice_with_fakes() {
     };
 
     // 4. State + fake ports.
-    let mut state = RuntimeState::new(SidebarSide::Right);
+    let mut state = RuntimeState::new(SidebarSide::Right, template.home().clone());
     let input = FakeInputSender::new();
     let clock = FakeClock::new();
 
@@ -80,12 +80,17 @@ fn app_button_navigates_without_input() {
             .unwrap()
     };
 
-    let mut state = RuntimeState::new(SidebarSide::Right);
+    let mut state = RuntimeState::new(SidebarSide::Right, template.home().clone());
     let input = FakeInputSender::new();
     let clock = FakeClock::new();
 
     // Advance to page 1 by manipulating state, then "back" (app.prev_page).
-    plinth_application::go_to_page(&mut state, &template, 1).unwrap();
+    plinth_application::navigate(
+        &mut state,
+        &template,
+        &NavIntent::GoToPage(PageId::implicit(1)),
+    )
+    .unwrap();
     execute_action(
         &ComponentId::new("back"),
         &template,
@@ -96,6 +101,6 @@ fn app_button_navigates_without_input() {
     )
     .unwrap();
 
-    assert_eq!(state.current_page(), 0);
+    assert_eq!(state.nav().current(), ViewKey::root(PageId::implicit(0)));
     assert!(input.recorded().is_empty(), "an app button emits no keys");
 }

@@ -9,8 +9,9 @@ use crate::action::{Action, AppAction};
 use crate::error::{InvalidCode, Location, TemplateInvalid};
 use crate::image::{ImageAsset, ImageRef};
 use crate::key::{ComponentPosition, SchemaVersion, SidebarSide, VisualProps};
+use crate::nav::{DeckIndex, NavIntent};
 use crate::theme::{GridSize, PanelSize, Theme, ThemeOverrides, LAYOUT_TOKENS};
-use crate::view::{PageId, ViewKey};
+use crate::view::{DeckId, PageId, ViewKey};
 
 /// Identifier of a component, unique within the template.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -367,7 +368,7 @@ impl TemplateBuilder {
     fn check_page_references(&self) -> Result<(), TemplateInvalid> {
         for component in containers(&self.pages, &self.sidebar).flat_map(|c| c.components().iter())
         {
-            if let Action::App(AppAction::GoToPage(page)) = &component.action {
+            if let Action::App(AppAction::Navigate(NavIntent::GoToPage(page))) = &component.action {
                 if !self.pages.iter().any(|p| p.id() == page) {
                     return Err(InvalidCode::InvalidPageReference(page.clone()).into());
                 }
@@ -552,6 +553,29 @@ impl Template {
     pub fn find_component(&self, id: &ComponentId) -> Option<&Component> {
         self.components().find(|c| &c.id == id)
     }
+
+    /// The first page of the root deck, where the panel opens.
+    pub fn home(&self) -> &PageId {
+        // `build` refuses a template with no pages.
+        self.pages[0].id()
+    }
+}
+
+/// The root deck is the template's pages. No template has folders yet.
+impl DeckIndex for Template {
+    fn page_count(&self, deck: &DeckId) -> usize {
+        match deck {
+            DeckId::Root => self.pages.len(),
+            DeckId::Folder(_) => 0,
+        }
+    }
+
+    fn page_at(&self, deck: &DeckId, position: usize) -> Option<&PageId> {
+        match deck {
+            DeckId::Root => self.pages.get(position).map(Page::id),
+            DeckId::Folder(_) => None,
+        }
+    }
 }
 
 /// Page constructor with validation (non-empty).
@@ -635,6 +659,7 @@ mod tests {
     use crate::image::{ImageKind, ImagePath};
     use crate::testing::{ComponentBuilder, TemplateFixture};
     use crate::theme::{Srgb8, ThemeCatalog, TokenPath, TokenRule, TokenSpec, TokenValue};
+    use crate::view::FolderId;
 
     fn image(path: &str) -> ImageAsset {
         ImageAsset {
@@ -672,8 +697,8 @@ mod tests {
                     .build(),
                 ComponentBuilder::button("jump")
                     .at(0, 1)
-                    .tap(Action::App(AppAction::GoToPage(PageId::implicit(
-                        if fixed >= 4 { 0 } else { 5 },
+                    .tap(Action::App(AppAction::Navigate(NavIntent::GoToPage(
+                        PageId::implicit(if fixed >= 4 { 0 } else { 5 }),
                     ))))
                     .build(),
             ])
@@ -748,6 +773,25 @@ mod tests {
 
         let ids: Vec<&str> = template.pages().iter().map(|p| p.id().as_str()).collect();
         assert_eq!(ids, vec!["#0", "#1", "#2"]);
+    }
+
+    #[test]
+    fn a_template_is_a_deck_index_of_its_root() {
+        let template = TemplateFixture::new()
+            .page(vec![ComponentBuilder::button("a").build()])
+            .page(vec![ComponentBuilder::button("b").build()])
+            .page(vec![ComponentBuilder::button("c").build()])
+            .build();
+
+        assert_eq!(DeckIndex::page_count(&template, &DeckId::Root), 3);
+        assert_eq!(
+            template.page_at(&DeckId::Root, 1),
+            Some(&PageId::implicit(1))
+        );
+        assert_eq!(template.page_at(&DeckId::Root, 3), None);
+        let folder = DeckId::Folder(FolderId::new("a").unwrap());
+        assert_eq!(DeckIndex::page_count(&template, &folder), 0);
+        assert_eq!(template.home(), &PageId::implicit(0));
     }
 
     #[test]
