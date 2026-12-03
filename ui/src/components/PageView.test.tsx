@@ -18,12 +18,11 @@ const MEDIUM_GRID: KeyGrid = { cols: 8, rows: 3, keySize: 80, mode: "fixed" };
 function showing(components: ComponentDto[], rows: number, cols: number, grid = MEDIUM_GRID) {
   return render(
     <PageView
-      components={components}
-      rows={rows}
-      cols={cols}
+      page={{ components, rows, cols }}
+      viewKey="root/#0"
+      generation={1}
+      change="none"
       grid={grid}
-      pageIndex={0}
-      direction={null}
       locked={false}
       transitionMs={200}
     />,

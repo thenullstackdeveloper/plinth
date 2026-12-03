@@ -4,8 +4,8 @@ import type { Page } from "@playwright/test";
 export type Frame = {
   /** `performance.now()` at the frame. */
   t: number;
-  /** Each `.page-slide`: its `x` minus the `.page`'s, in px, and its opacity. */
-  slides: { dx: number; opacity: number }[];
+  /** Each `.page-slide`: its `x` minus the `.page`'s, in px, its opacity, and the labels of its buttons, in order. */
+  slides: { dx: number; opacity: number; labels: string[] }[];
   /** Each `.page-surface`: its `x` minus the `.page`'s, in px. */
   surfaces: number[];
   /**
@@ -55,6 +55,7 @@ export async function startFrames(page: Page, probe?: { x: number; y: number }):
           slides: [...document.querySelectorAll(".page-slide")].map((el) => ({
             dx: offset(el),
             opacity: Number(getComputedStyle(el).opacity),
+            labels: [...el.querySelectorAll(".plinth-button__label")].map((label) => label.textContent ?? ""),
           })),
           surfaces: [...document.querySelectorAll(".page-surface")].map(offset),
           labels: [...document.querySelectorAll(".page-slide .plinth-button__label")].map((el) => el.textContent ?? ""),

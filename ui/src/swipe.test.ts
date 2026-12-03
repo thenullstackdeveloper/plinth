@@ -32,7 +32,11 @@ test("handleSwipeEnd navigates once on a long drag", () => {
   const navigate = vi.fn();
   handleSwipeEnd({ offset: { x: -300 }, velocity: { x: 0 } }, WIDTH, false, navigate);
   expect(navigate).toHaveBeenCalledTimes(1);
-  expect(navigate).toHaveBeenCalledWith("next");
+  expect(navigate).toHaveBeenCalledWith({ kind: "nextPage" });
+  // And the page before on a long drag to the right.
+  navigate.mockClear();
+  handleSwipeEnd({ offset: { x: 300 }, velocity: { x: 0 } }, WIDTH, false, navigate);
+  expect(navigate).toHaveBeenCalledWith({ kind: "prevPage" });
 });
 
 test("handleSwipeEnd does nothing on a short slow drag", () => {

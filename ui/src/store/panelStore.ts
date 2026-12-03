@@ -1,7 +1,7 @@
 import { create } from "zustand";
 
 import * as panelApi from "../adapters/panelApi";
-import type { NavDirection, RenderView, TemplateError, TemplateImages } from "../adapters/panelApi";
+import type { NavIntent, RenderView, TemplateError, TemplateImages, ViewKey } from "../adapters/panelApi";
 import { safeImageSrc } from "../image";
 
 type PanelState = {
@@ -10,13 +10,13 @@ type PanelState = {
   /** Image id → `data:` URI of the template on screen, only the URIs `safeImageSrc` lets through. */
   images: TemplateImages;
   error: string | null;
-  /** Direction of the last page change, for the page animation. */
-  lastDirection: NavDirection | null;
   /** The template picked in the tray that did not load, shown on the error card until it is closed. */
   templateError: TemplateError | null;
   load(): Promise<void>;
-  press(componentId: string): Promise<void>;
-  navigate(direction: NavDirection): Promise<void>;
+  /** A press on `componentId`, made on the view of key `viewKey`: whoever presses says which view it saw. */
+  press(componentId: string, viewKey: ViewKey): Promise<void>;
+  /** A change of view, such as a swipe's next page. */
+  navigate(intent: NavIntent): Promise<void>;
   showTemplateError(e: TemplateError): void;
   dismissTemplateError(): void;
 };
@@ -40,11 +40,10 @@ async function fetchSafeImages(): Promise<TemplateImages> {
   return images;
 }
 
-export const usePanelStore = create<PanelState>()((set, get) => ({
+export const usePanelStore = create<PanelState>()((set) => ({
   view: null,
   images: {},
   error: null,
-  lastDirection: null,
   templateError: null,
 
   // The images first, so the view never names an image the table does not have yet.
@@ -57,10 +56,8 @@ export const usePanelStore = create<PanelState>()((set, get) => ({
     }
   },
 
-  // The press carries the key of the view it was drawn on, so Rust can refuse it once that view has gone.
-  press: async (componentId) => {
-    const viewKey = get().view?.view.key;
-    if (viewKey === undefined) return;
+  // Both keep Rust's answer as it is: the view, and how it came, are Rust's to say.
+  press: async (componentId, viewKey) => {
     try {
       set({ view: await panelApi.press(componentId, viewKey), error: null });
     } catch (reason) {
@@ -68,11 +65,9 @@ export const usePanelStore = create<PanelState>()((set, get) => ({
     }
   },
 
-  navigate: async (direction) => {
-    const before = get().view?.currentPage;
+  navigate: async (intent) => {
     try {
-      const view = await panelApi.navigate({ kind: direction === "next" ? "nextPage" : "prevPage" });
-      set(view.currentPage !== before ? { view, error: null, lastDirection: direction } : { view, error: null });
+      set({ view: await panelApi.navigate(intent), error: null });
     } catch (reason) {
       set({ error: String(reason) });
     }

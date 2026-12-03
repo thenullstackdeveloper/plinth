@@ -79,7 +79,7 @@ test("shows the error when press fails", async () => {
 });
 
 test("renders the buttons of the current page, not the first", async () => {
-  backend(viewWith([[worldMap], [component("bags", "Bags")]], { currentPage: 1 }));
+  backend(viewWith([[worldMap], [component("bags", "Bags")]], { at: 1 }));
   render(<App />);
   expect(await screen.findByRole("button", { name: "Bags" })).toBeTruthy();
   expect(screen.queryByRole("button", { name: "World map" })).toBeNull();

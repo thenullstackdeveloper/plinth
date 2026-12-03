@@ -1,6 +1,8 @@
 import { invoke } from "@tauri-apps/api/core";
 import { beforeEach, expect, test, vi } from "vitest";
 
+import type { NavIntent, RenderView } from "../adapters/panelApi";
+import contract from "../testing/fixtures/view-contract.json";
 import { component, viewWith } from "../testing/views";
 import { usePanelStore } from "./panelStore";
 
@@ -15,15 +17,14 @@ beforeEach(() => {
 
 test("navigate asks the backend and keeps the view it returns", async () => {
   const before = viewWith([[component("a")], [component("b")]]);
-  const after = viewWith([[component("a")], [component("b")]], { currentPage: 1 });
+  const after = viewWith([[component("a")], [component("b")]], { at: 1, transition: "next" });
   usePanelStore.setState({ view: before });
   invokeMock.mockResolvedValue(after);
 
-  await usePanelStore.getState().navigate("next");
+  await usePanelStore.getState().navigate({ kind: "nextPage" });
 
   expect(invokeMock).toHaveBeenCalledWith("navigate", { intent: { kind: "nextPage" } });
   expect(usePanelStore.getState().view).toEqual(after);
-  expect(usePanelStore.getState().lastDirection).toBe("next");
 });
 
 test("a failed press keeps the view and records the error", async () => {
@@ -31,7 +32,7 @@ test("a failed press keeps the view and records the error", async () => {
   usePanelStore.setState({ view });
   invokeMock.mockRejectedValue("action: unknown");
 
-  await usePanelStore.getState().press("a");
+  await usePanelStore.getState().press("a", "root/#0");
 
   expect(usePanelStore.getState().view).toBe(view);
   expect(usePanelStore.getState().error).toBe("action: unknown");
@@ -43,7 +44,7 @@ test("press keeps the view the backend returns", async () => {
   usePanelStore.setState({ view: before });
   invokeMock.mockResolvedValue(after);
 
-  await usePanelStore.getState().press("a");
+  await usePanelStore.getState().press("a", "root/#0");
 
   expect(invokeMock).toHaveBeenCalledWith("press", { componentId: "a", viewKey: "root/#0" });
   expect(usePanelStore.getState().view).toEqual(after);
@@ -66,3 +67,42 @@ test("showTemplateError keeps the error and dismissTemplateError clears it", () 
   expect(usePanelStore.getState().templateError).toBeNull();
   expect(usePanelStore.getState().view).toBe(view);
 });
+
+type CallStep = { call: string; args: Record<string, unknown>; answer: RenderView };
+type Sequence = { name: string; steps: (CallStep | { event: string })[] };
+
+/** What the store holds: the view, its images and errors, and what it does. Nothing it would deduce. */
+const STATE_KEYS = [
+  "dismissTemplateError",
+  "error",
+  "images",
+  "load",
+  "navigate",
+  "press",
+  "showTemplateError",
+  "templateError",
+  "view",
+];
+
+test.each((contract.sequences as unknown as Sequence[]).map((s) => [s.name, s] as const))(
+  "the store keeps every answer Rust recorded, as it is: %s",
+  async (_, sequence) => {
+    const store = usePanelStore.getState();
+    for (const [i, step] of sequence.steps.entries()) {
+      // A template picked in the tray: the store only hears of it by asking again.
+      if ("event" in step) continue;
+      invokeMock.mockReset();
+      invokeMock.mockImplementation((cmd) => Promise.resolve(cmd === "template_images" ? {} : step.answer));
+      const { componentId, viewKey, intent } = step.args as { componentId: string; viewKey: string; intent: NavIntent };
+      if (step.call === "render_state") await store.load();
+      else if (step.call === "press") await store.press(componentId, viewKey);
+      else if (step.call === "navigate") await store.navigate(intent);
+      else throw new Error(`no store call for ${step.call}`);
+
+      const sent = invokeMock.mock.calls.filter(([cmd]) => cmd !== "template_images").at(-1);
+      expect(sent, `step ${i}`).toEqual(Object.keys(step.args).length === 0 ? [step.call] : [step.call, step.args]);
+      expect(usePanelStore.getState().view, `step ${i}`).toEqual(step.answer);
+    }
+    expect(Object.keys(usePanelStore.getState()).sort()).toEqual(STATE_KEYS);
+  },
+);

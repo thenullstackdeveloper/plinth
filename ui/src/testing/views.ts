@@ -52,22 +52,22 @@ function page(components: ComponentDto[]): PageDto {
 
 /**
  * A render view for tests, one entry of `pages` per page, with the default
- * theme. Its `view` is the root page `currentPage` (0, or the one
- * `overrides` gives); with no pages, an empty page, for the sidebar's stories.
+ * theme. Its `view` is the root page `at` (0 when absent), and `currentPage`
+ * says the same; with no pages, an empty page, for the sidebar's stories.
  */
-export function viewWith(pages: ComponentDto[][], overrides: Partial<RenderView> = {}): RenderView {
+export function viewWith(pages: ComponentDto[][], overrides: Partial<RenderView> & { at?: number } = {}): RenderView {
+  const { at = 0, ...rest } = overrides;
   const all = pages.map(page);
-  const current = overrides.currentPage ?? 0;
   return {
     generation: 1,
     view: {
-      key: `root/#${current}`,
-      location: { deck: "root", pageIndex: current, pageCount: Math.max(all.length, 1) },
-      page: all[current] ?? { components: [], rows: 0, cols: 0 },
+      key: `root/#${at}`,
+      location: { deck: "root", pageIndex: at, pageCount: Math.max(all.length, 1) },
+      page: all[at] ?? { components: [], rows: 0, cols: 0 },
     },
     transition: "none",
     pages: all,
-    currentPage: 0,
+    currentPage: at,
     locked: false,
     sidebar: [],
     sidebarSide: "right",
@@ -78,6 +78,6 @@ export function viewWith(pages: ComponentDto[][], overrides: Partial<RenderView>
     effects: { pageTransition: "slide", press: "lighten" },
     // `Medium` keys, 80px, in the 900×300 window, filling the page area.
     grid: { cols: 8, rows: 3, keySize: 80, mode: "fill" },
-    ...overrides,
+    ...rest,
   };
 }

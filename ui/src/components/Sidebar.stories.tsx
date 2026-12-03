@@ -14,7 +14,7 @@ const quit = appComponent("quit", "Quit", "quit");
 
 const meta = {
   component: Sidebar,
-  args: { components: [lock, switchSide, quit], locked: false },
+  args: { components: [lock, switchSide, quit], locked: false, viewKey: "root/#0" },
   beforeEach: () => {
     // A press needs the view it was made on.
     const view = viewWith([], { sidebar: [lock, switchSide, quit] });

@@ -1,9 +1,13 @@
-import type { ComponentDto } from "../adapters/panelApi";
+import type { ComponentDto, ViewKey } from "../adapters/panelApi";
 import { usePanelStore } from "../store/panelStore";
 import { PanelButton } from "./PageView";
 
-/** The sidebar buttons, with an icon but never an image. The lock button shows the action it will take. */
-export function Sidebar(props: { components: ComponentDto[]; locked: boolean }) {
+/**
+ * The sidebar buttons, with an icon but never an image. The lock button shows
+ * the action it will take. A press carries `viewKey`, the view the sidebar was
+ * drawn with: Rust refuses it once that view has gone.
+ */
+export function Sidebar(props: { components: ComponentDto[]; locked: boolean; viewKey: ViewKey }) {
   const press = usePanelStore((s) => s.press);
 
   return (
@@ -18,7 +22,7 @@ export function Sidebar(props: { components: ComponentDto[]; locked: boolean }) 
             label={label}
             allowImage={false}
             pressed={isLock ? props.locked : undefined}
-            onClick={() => void press(component.id)}
+            onClick={() => void press(component.id, props.viewKey)}
           />
         );
       })}

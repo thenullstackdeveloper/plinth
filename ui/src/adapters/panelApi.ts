@@ -99,8 +99,6 @@ export type KeyGrid = { cols: number; rows: number; keySize: number; mode: Layou
 /** How a page lays out its buttons, as Rust names it (`GridDto.mode`). */
 export type LayoutMode = "fill" | "fixed";
 
-export type NavDirection = "next" | "prev";
-
 export function renderState(): Promise<RenderView> {
   return invoke<RenderView>("render_state");
 }

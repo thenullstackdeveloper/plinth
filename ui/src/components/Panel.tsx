@@ -4,17 +4,15 @@ import { PageView } from "./PageView";
 import { Sidebar } from "./Sidebar";
 
 /**
- * The panel layout: the sidebar on its side, and the current page, under the
- * template's theme and effects. `data-press` picks the press feedback of every
- * button, the sidebar's too, in panel.css.
+ * The panel layout: the sidebar on its side, and the page of the view on
+ * screen, under the template's theme and effects. `data-press` picks the
+ * press feedback of every button, the sidebar's too, in panel.css.
  */
 export function Panel() {
   const view = usePanelStore((s) => s.view);
-  const lastDirection = usePanelStore((s) => s.lastDirection);
-  const page = view?.pages[view.currentPage];
-  if (!view || !page) return null;
+  if (!view) return null;
 
-  const sidebar = <Sidebar components={view.sidebar} locked={view.locked} />;
+  const sidebar = <Sidebar components={view.sidebar} locked={view.locked} viewKey={view.view.key} />;
   return (
     <div
       className="panel"
@@ -25,12 +23,11 @@ export function Panel() {
     >
       {view.sidebarSide === "left" && sidebar}
       <PageView
-        components={page.components}
-        rows={page.rows}
-        cols={page.cols}
+        page={view.view.page}
+        viewKey={view.view.key}
+        generation={view.generation}
+        change={view.transition}
         grid={view.grid}
-        pageIndex={view.currentPage}
-        direction={lastDirection}
         locked={view.locked}
         transitionMs={view.pageTransitionMs}
         transition={view.effects.pageTransition}

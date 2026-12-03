@@ -13,7 +13,7 @@ const sidebar = [
 ];
 const pages = [[component("world_map", "World map")], [component("bags", "Bags")]];
 
-function showing(overrides: Partial<RenderView>) {
+function showing(overrides: Partial<RenderView> & { at?: number }) {
   return () => {
     usePanelStore.setState({ view: viewWith(pages, { sidebar, ...overrides }) });
   };
@@ -56,7 +56,7 @@ export const Locked: Story = {
 };
 
 export const ShowsTheCurrentPage: Story = {
-  beforeEach: showing({ currentPage: 1 }),
+  beforeEach: showing({ at: 1 }),
   play: async ({ canvas }) => {
     await expect(canvas.getByRole("button", { name: "Bags" })).toBeVisible();
     await expect(canvas.queryByRole("button", { name: "World map" })).toBeNull();

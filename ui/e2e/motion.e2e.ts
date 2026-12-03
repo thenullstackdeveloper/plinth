@@ -2,7 +2,7 @@ import { expect, type Locator, type Page, test } from "@playwright/test";
 
 import type { Effects } from "../src/adapters/panelApi";
 import defaultTheme from "../src/testing/fixtures/default-theme.json" with { type: "json" };
-import { installFakeBackend } from "./fakeBackend";
+import { app, emitPanelChanged, installFakeBackend } from "./fakeBackend";
 import { type Frame, pageChange, readFrames, startFrames } from "./frames";
 import { blankPoint, box, swipe } from "./gestures";
 
@@ -158,6 +158,75 @@ test("none changes page with no frame in between", async ({ page }) => {
   expect(frames.filter((f) => shows(f, "World map") && shows(f, "Bags"))).toEqual([]);
   // Page 1 was on screen until then: the recording covers the change.
   expect(frames.some((f) => shows(f, "World map"))).toBe(true);
+});
+
+/**
+ * The frames recorded since `startFrames`, with no `pointerup` needed: a
+ * template change comes from the tray, not from a touch.
+ */
+function recorded(page: Page): Promise<Frame[]> {
+  return page.evaluate(() => (window as unknown as { __plinthFrames: { frames: Frame[] } }).__plinthFrames.frames);
+}
+
+/** Until the change of page has ended: one `.page-slide` left. */
+async function oneSlide(page: Page): Promise<void> {
+  await expect(page.locator(".page-slide")).toHaveCount(1);
+}
+
+test("a template change never animates, even from another page", async ({ page }) => {
+  await installFakeBackend(page);
+  await page.goto("/");
+  await expect(page.getByRole("button", { name: "World map" })).toBeVisible();
+  await swipe(page, await blankPoint(page), SWIPE_LEFT);
+  await expect(page.getByRole("button", { name: "Bags" })).toBeVisible();
+  await oneSlide(page);
+
+  await startFrames(page);
+  // A frame before the change: the fake answers at once, so the new template
+  // could otherwise be drawn before the recording's first frame.
+  await expect.poll(async () => (await recorded(page)).length).toBeGreaterThan(0);
+  // The same template again: a new generation, back on page 1.
+  await emitPanelChanged(page);
+  await expect(page.getByRole("button", { name: "World map" })).toBeVisible();
+  await page.waitForTimeout(300);
+
+  const frames = await recorded(page);
+  // The recording did see the change: Bags first, World map at the end.
+  expect(frames.some((f) => shows(f, "Bags"))).toBe(true);
+  expect(shows(frames[frames.length - 1], "World map")).toBe(true);
+  // Never two pages at once, and never one off the page's edge.
+  expect(frames.filter((f) => f.slides.length > 1)).toEqual([]);
+  expect(frames.flatMap((f) => f.slides.map((s) => s.dx)).filter((dx) => Math.abs(dx) > 0.5)).toEqual([]);
+});
+
+test("a prev_page button brings the page in from the left", async ({ page }) => {
+  await installFakeBackend(page, {
+    sidebar: [
+      app("lock", "Lock", "toggle_lock", 0),
+      app("switch_side", "Switch side", "switch_sidebar", 1),
+      app("quit", "Quit", "quit", 2),
+      app("prev_page", "Prev", "prev_page", 3),
+      app("next_page", "Next", "next_page", 4),
+    ],
+  });
+  await page.goto("/");
+  await expect(page.getByRole("button", { name: "World map" })).toBeVisible();
+  await page.getByRole("button", { name: "Next" }).click();
+  await expect(page.getByRole("button", { name: "Bags" })).toBeVisible();
+  await oneSlide(page);
+
+  await startFrames(page);
+  await page.getByRole("button", { name: "Prev" }).click();
+  await expect(page.getByRole("button", { name: "World map" })).toBeVisible();
+  await page.waitForTimeout(300);
+
+  const { frames } = await readFrames(page);
+  const first = frames.find((f) => f.slides.length === 2);
+  expect(first, "a frame shows both pages").toBeDefined();
+  const entering = first?.slides.find((s) => s.labels.includes("World map"));
+  expect(entering, "World map is one of them").toBeDefined();
+  // The page before comes in from the left.
+  expect(entering?.dx).toBeLessThan(0);
 });
 
 /** The colour Chromium paints behind a button, and its computed `transform`. */

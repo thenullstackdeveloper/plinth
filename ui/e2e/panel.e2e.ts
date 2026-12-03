@@ -58,6 +58,18 @@ test("a swipe that starts on a button changes page without pressing it", async (
   expect(presses).toEqual([]);
 });
 
+test("a press sends the key of the view it was seen on", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.getByRole("button", { name: "World map" })).toBeVisible();
+  await swipe(page, await blankPoint(page), SWIPE_LEFT);
+
+  await page.getByRole("button", { name: "Bags" }).click();
+
+  await expect
+    .poll(async () => (await calls(page)).filter((c) => c.cmd === "press"))
+    .toEqual([{ cmd: "press", args: { componentId: "bags", viewKey: "root/#1" } }]);
+});
+
 test("with the lock on, a swipe does not change page", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("button", { name: "Lock" }).click();

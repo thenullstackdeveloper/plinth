@@ -3,11 +3,18 @@ import { invoke } from "@tauri-apps/api/core";
 import { type ComponentProps, useState } from "react";
 import { expect, mocked, waitFor } from "storybook/test";
 
+import type { ComponentDto, NavTransition, PageDto } from "../adapters/panelApi";
 import { usePanelStore } from "../store/panelStore";
 import { component, hidingLabel, inRow, spanning, viewWith, withIcon, withImage } from "../testing/views";
 import { PageView } from "./PageView";
 
 const worldMap = component("world_map", "World map");
+const bags = component("bags", "Bags");
+
+/** A page of `components` on a grid of `rows` × `cols`, with no background. */
+function pageOf(components: ComponentDto[], rows = 1, cols = 1): PageDto {
+  return { components, rows, cols };
+}
 
 /** The surface Motion drags: the inner layer of the page. */
 function surface(canvasElement: HTMLElement): HTMLElement {
@@ -19,13 +26,12 @@ function surface(canvasElement: HTMLElement): HTMLElement {
 const meta = {
   component: PageView,
   args: {
-    components: [worldMap],
-    rows: 1,
-    cols: 1,
+    page: pageOf([worldMap]),
+    viewKey: "root/#0",
+    generation: 1,
+    change: "none",
     // `Medium` keys, 80px, in the 900×300 window, with `Fixed keys`.
     grid: { cols: 8, rows: 3, keySize: 80, mode: "fixed" },
-    pageIndex: 0,
-    direction: null,
     locked: false,
     transitionMs: 200,
   },
@@ -40,6 +46,10 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 export const PressSendsTheComponent: Story = {
+  // The store already holds another view: the page presses with the key it was drawn for.
+  beforeEach: () => {
+    usePanelStore.setState({ view: viewWith([[worldMap], [bags]], { at: 1 }) });
+  },
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(canvas.getByRole("button", { name: "World map" }));
     await expect(invoke).toHaveBeenCalledWith("press", { componentId: "world_map", viewKey: "root/#0" });
@@ -47,7 +57,7 @@ export const PressSendsTheComponent: Story = {
 };
 
 export const LabelFallsBackToId: Story = {
-  args: { components: [component("world_map", null)] },
+  args: { page: pageOf([component("world_map", null)]) },
   play: async ({ canvas }) => {
     await expect(canvas.getByRole("button", { name: "world_map" })).toBeVisible();
   },
@@ -68,7 +78,7 @@ export const Unlocked: Story = {
 };
 
 export const FixedKeysWithSlots: Story = {
-  args: { components: inRow([worldMap, component("bags", "Bags")]), rows: 1, cols: 2 },
+  args: { page: pageOf(inRow([worldMap, bags]), 1, 2) },
   play: async ({ canvas, canvasElement }) => {
     // Two buttons, each a square key of 80px, side by side.
     const buttons = canvas.getAllByRole("button");
@@ -103,9 +113,7 @@ function rectOf(canvasElement: HTMLElement, name: string): DOMRect {
 
 export const GridPlacement: Story = {
   args: {
-    components: [...inRow([component("a"), component("b"), component("c")]), component("d", "d", { row: 1, col: 2 })],
-    rows: 2,
-    cols: 3,
+    page: pageOf([...inRow([component("a"), component("b"), component("c")]), component("d", "d", { row: 1, col: 2 })], 2, 3),
   },
   play: async ({ canvasElement }) => {
     const [a, b, c, d] = ["a", "b", "c", "d"].map((name) => rectOf(canvasElement, name));
@@ -162,9 +170,7 @@ const LONG_LABEL = "A label far too long for any button of the panel to show all
 export const LongLabelEllipsis: Story = {
   // Four buttons side by side, so each cell is narrower than the label.
   args: {
-    components: inRow([component("long", LONG_LABEL), component("b"), component("c"), component("d")]),
-    rows: 1,
-    cols: 4,
+    page: pageOf(inRow([component("long", LONG_LABEL), component("b"), component("c"), component("d")]), 1, 4),
   },
   play: async ({ canvasElement }) => {
     await expect(LONG_LABEL).toHaveLength(60);
@@ -189,25 +195,36 @@ export const LongLabelEllipsis: Story = {
   },
 };
 
-/** A page that a "Turn page" button moves to the next one, as a swipe would. */
-function Turning(props: ComponentProps<typeof PageView>) {
-  const [pageIndex, setPageIndex] = useState(props.pageIndex);
+/** Two pages, World map then Bags; "Change view" shows Bags with `change` and `nextGeneration`. */
+function Changing(props: ComponentProps<typeof PageView> & { change: NavTransition; nextGeneration?: number }) {
+  const { change, nextGeneration, ...rest } = props;
+  const [changed, setChanged] = useState(false);
   return (
     <>
-      <button type="button" onClick={() => setPageIndex((i) => i + 1)}>
-        Turn page
+      <button type="button" onClick={() => setChanged(true)}>
+        Change view
       </button>
-      <PageView {...props} pageIndex={pageIndex} direction="next" />
+      {changed ? (
+        <PageView
+          {...rest}
+          page={pageOf([bags])}
+          viewKey="root/#1"
+          change={change}
+          generation={nextGeneration ?? props.generation}
+        />
+      ) : (
+        <PageView {...rest} page={pageOf([worldMap])} viewKey="root/#0" change="none" />
+      )}
     </>
   );
 }
 
 export const PageChangeLastsTransitionMs: Story = {
   // `motion.page-transition` at its maximum, so it cannot pass for the old fixed 0.2s.
-  args: { transitionMs: 400 },
-  render: (args) => <Turning {...args} />,
+  args: { transitionMs: 400, change: "next" },
+  render: (args) => <Changing {...args} />,
   play: async ({ canvas, canvasElement, userEvent }) => {
-    await userEvent.click(canvas.getByRole("button", { name: "Turn page" }));
+    await userEvent.click(canvas.getByRole("button", { name: "Change view" }));
     // The page leaving slides out and fades over the prop's duration: Motion
     // runs both as Web Animations, so their timing can be read.
     await waitFor(() => expect(canvasElement.getAnimations({ subtree: true }).length).toBeGreaterThan(0));
@@ -225,10 +242,10 @@ function animatedTransforms(canvasElement: HTMLElement): unknown[] {
 }
 
 export const FadePageTransition: Story = {
-  args: { transition: "fade" },
-  render: (args) => <Turning {...args} />,
+  args: { transition: "fade", change: "next" },
+  render: (args) => <Changing {...args} />,
   play: async ({ canvas, canvasElement, userEvent }) => {
-    await userEvent.click(canvas.getByRole("button", { name: "Turn page" }));
+    await userEvent.click(canvas.getByRole("button", { name: "Change view" }));
     // Both pages fade, the leaving one out and the new one in…
     await waitFor(() => expect(canvasElement.querySelectorAll(".page-slide")).toHaveLength(2));
     await waitFor(() => expect(canvasElement.getAnimations({ subtree: true }).length).toBeGreaterThan(0));
@@ -244,11 +261,11 @@ export const FadePageTransition: Story = {
 };
 
 export const NoPageTransition: Story = {
-  args: { transition: "none" },
-  render: (args) => <Turning {...args} />,
+  args: { transition: "none", change: "next" },
+  render: (args) => <Changing {...args} />,
   play: async ({ canvas, canvasElement, userEvent }) => {
     const before = partOf(canvasElement, ".page-slide");
-    await userEvent.click(canvas.getByRole("button", { name: "Turn page" }));
+    await userEvent.click(canvas.getByRole("button", { name: "Change view" }));
     // Read at once, with no waiting: React renders a click's update before
     // the click resolves, so the new page has already replaced the old one,
     // a new element alone, with nothing animating.
@@ -257,7 +274,109 @@ export const NoPageTransition: Story = {
     await expect(slides[0]).not.toBe(before);
     await expect(canvasElement.getAnimations({ subtree: true })).toEqual([]);
     await expect(getComputedStyle(partOf(canvasElement, ".page-slide")).opacity).toBe("1");
-    await expect(canvas.getByRole("button", { name: "World map" })).toBeVisible();
+    await expect(canvas.getByRole("button", { name: "Bags" })).toBeVisible();
+  },
+};
+
+/** The `.page-slide` with the button labelled `label`. */
+function slideWith(canvasElement: HTMLElement, label: string): HTMLElement {
+  const slide = [...canvasElement.querySelectorAll<HTMLElement>(".page-slide")].find((el) =>
+    [...el.querySelectorAll("button")].some((b) => b.textContent === label),
+  );
+  if (!slide) throw new Error(`no .page-slide with ${label}`);
+  return slide;
+}
+
+/** The `transform` keyframes of the animations running on `el` itself, in order. */
+function transformsOf(el: HTMLElement): unknown[] {
+  return el
+    .getAnimations()
+    .flatMap((a) => (a.effect instanceof KeyframeEffect ? a.effect.getKeyframes() : []))
+    .flatMap((frame) => ("transform" in frame ? [frame.transform] : []));
+}
+
+/** Until the change has ended: no animation left and the new page alone, so `axe` sees the page at rest. */
+async function settled(canvasElement: HTMLElement): Promise<void> {
+  await Promise.all(canvasElement.getAnimations({ subtree: true }).map((a) => a.finished));
+  await waitFor(() => expect(canvasElement.querySelectorAll(".page-slide")).toHaveLength(1));
+}
+
+/**
+ * The change `change` of Rust, with the slide of the template: Bags comes in
+ * from `from` and World map leaves to the opposite side.
+ */
+function comesFrom(change: NavTransition, from: "right" | "left"): Story {
+  const side = from === "right" ? 1 : -1;
+  return {
+    args: { change },
+    render: (args) => <Changing {...args} />,
+    play: async ({ canvas, canvasElement, userEvent }) => {
+      await userEvent.click(canvas.getByRole("button", { name: "Change view" }));
+      await waitFor(() => expect(canvasElement.querySelectorAll(".page-slide")).toHaveLength(2));
+      const entering = slideWith(canvasElement, "Bags");
+      const leaving = slideWith(canvasElement, "World map");
+      await waitFor(() => expect(transformsOf(entering).length).toBeGreaterThan(0));
+      await waitFor(() => expect(transformsOf(leaving).length).toBeGreaterThan(0));
+      await expect(transformsOf(entering)[0]).toBe(`translateX(${side * 100}%)`);
+      await expect(transformsOf(leaving).at(-1)).toBe(`translateX(${-side * 100}%)`);
+      await settled(canvasElement);
+    },
+  };
+}
+
+export const NextComesFromTheRight: Story = comesFrom("next", "right");
+export const PrevComesFromTheLeft: Story = comesFrom("prev", "left");
+// `push`, `replace` and `pop` move like `next` and `prev` until the folders bring their own.
+export const PushComesFromTheRight: Story = comesFrom("push", "right");
+export const PopComesFromTheLeft: Story = comesFrom("pop", "left");
+export const ReplaceComesFromTheRight: Story = comesFrom("replace", "right");
+
+/** What the page did over the next `ms` milliseconds: the most `.page-slide`s at once, and whether anything animated. */
+async function watch(canvasElement: HTMLElement, ms: number): Promise<{ mostSlides: number; animated: boolean }> {
+  const seen = { mostSlides: 0, animated: false };
+  const sample = () => {
+    seen.mostSlides = Math.max(seen.mostSlides, canvasElement.querySelectorAll(".page-slide").length);
+    seen.animated ||= canvasElement.getAnimations({ subtree: true }).length > 0;
+  };
+  // Every DOM change as it happens, and every frame.
+  const observer = new MutationObserver(sample);
+  observer.observe(canvasElement, { childList: true, subtree: true });
+  const end = performance.now() + ms;
+  while (performance.now() < end) {
+    sample();
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+  }
+  observer.disconnect();
+  return seen;
+}
+
+export const NoneChangesInPlace: Story = {
+  // A new view with no change of place: the page is replaced where it is.
+  args: { change: "none" },
+  render: (args) => <Changing {...args} />,
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    const before = partOf(canvasElement, ".page-slide");
+    const watching = watch(canvasElement, 400);
+    await userEvent.click(canvas.getByRole("button", { name: "Change view" }));
+    const { animated } = await watching;
+    await expect(animated).toBe(false);
+    const slides = [...canvasElement.querySelectorAll(".page-slide")];
+    await expect(slides).toHaveLength(1);
+    await expect(slides[0]).not.toBe(before);
+    await expect(canvas.getByRole("button", { name: "Bags" })).toBeVisible();
+  },
+};
+
+export const ANewTemplateNeverMoves: Story = {
+  // Rust says `next`, but the view is of another template: it never slides.
+  args: { change: "next", generation: 1 },
+  render: (args) => <Changing {...args} nextGeneration={2} />,
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    const watching = watch(canvasElement, 400);
+    await userEvent.click(canvas.getByRole("button", { name: "Change view" }));
+    await expect(await watching).toEqual({ mostSlides: 1, animated: false });
+    await expect(canvas.getByRole("button", { name: "Bags" })).toBeVisible();
+    await expect(canvas.queryByRole("button", { name: "World map" })).toBeNull();
   },
 };
 
@@ -274,7 +393,7 @@ function drawnPng(): string {
 }
 
 export const ButtonImage: Story = {
-  args: { components: [withImage(worldMap, "t1i0")] },
+  args: { page: pageOf([withImage(worldMap, "t1i0")]) },
   beforeEach: () => {
     usePanelStore.setState({ images: { t1i0: drawnPng() } });
   },
@@ -310,7 +429,7 @@ const centreY = (r: DOMRect) => r.top + r.height / 2;
 const centreX = (r: DOMRect) => r.left + r.width / 2;
 
 export const IconAndLabel: Story = {
-  args: { components: [withIcon(worldMap, "t1i0")] },
+  args: { page: pageOf([withIcon(worldMap, "t1i0")]) },
   beforeEach: () => {
     usePanelStore.setState({ images: { t1i0: drawnPng() } });
   },
@@ -337,7 +456,7 @@ export const IconAndLabel: Story = {
 };
 
 export const IconOnly: Story = {
-  args: { components: [hidingLabel(withIcon(worldMap, "t1i0"))] },
+  args: { page: pageOf([hidingLabel(withIcon(worldMap, "t1i0"))]) },
   beforeEach: () => {
     usePanelStore.setState({ images: { t1i0: drawnPng() } });
   },
@@ -359,7 +478,7 @@ export const IconOnly: Story = {
 
 export const ImageWithLabel: Story = {
   // An icon as well is refused by Rust; were one to come, the image wins.
-  args: { components: [withIcon(withImage(worldMap, "t1i0"), "t1i0")] },
+  args: { page: pageOf([withIcon(withImage(worldMap, "t1i0"), "t1i0")]) },
   beforeEach: () => {
     usePanelStore.setState({ images: { t1i0: drawnPng() } });
   },
@@ -382,12 +501,10 @@ export const ImageWithLabel: Story = {
 };
 
 export const PageBackground: Story = {
-  args: { components: [worldMap, component("bags", "Bags", { row: 0, col: 1 })], cols: 2 },
+  // The background Rust resolved for the page: its own, or the template's default.
+  args: { page: { ...pageOf(inRow([worldMap, bags]), 1, 2), backgroundId: "t1i0" } },
   beforeEach: () => {
-    // The background Rust resolved for page 0: its own, or the template's default.
-    const view = viewWith([[worldMap]]);
-    view.pages[0].backgroundId = "t1i0";
-    usePanelStore.setState({ view, images: { t1i0: drawnPng() } });
+    usePanelStore.setState({ images: { t1i0: drawnPng() } });
   },
   play: async ({ canvas, canvasElement }) => {
     const uri = usePanelStore.getState().images.t1i0;
@@ -423,12 +540,15 @@ const OWN_STYLE = {
 
 export const StyledButton: Story = {
   args: {
-    components: [
-      // A name outside `--plinth-` never reaches the button, as in the theme.
-      { ...worldMap, style: { ...OWN_STYLE, "--evil": "#000000" } },
-      component("bags", "Bags", { row: 0, col: 1 }),
-    ],
-    cols: 2,
+    page: pageOf(
+      [
+        // A name outside `--plinth-` never reaches the button, as in the theme.
+        { ...worldMap, style: { ...OWN_STYLE, "--evil": "#000000" } },
+        component("bags", "Bags", { row: 0, col: 1 }),
+      ],
+      1,
+      2,
+    ),
   },
   play: async ({ canvas }) => {
     const styled = getComputedStyle(canvas.getByRole("button", { name: "World map" }));
@@ -462,9 +582,7 @@ function lookOf(button: HTMLElement) {
 
 export const AnUnavailableKeyLooksAndPressesTheSame: Story = {
   args: {
-    components: inRow([worldMap, { ...component("bags", "Bags"), enabled: false }]),
-    rows: 1,
-    cols: 2,
+    page: pageOf(inRow([worldMap, { ...component("bags", "Bags"), enabled: false }]), 1, 2),
   },
   play: async ({ canvas, userEvent }) => {
     const available = canvas.getByRole("button", { name: "World map" });
@@ -498,14 +616,16 @@ function framed(width: number, height: number) {
 export const FillWithScalingContent: Story = {
   // A tall button: one cell of a 2×2 page, in a frame taller than wide.
   args: {
-    components: [
-      withIcon(worldMap, "t1i0"),
-      component("bags", "Bags", { row: 0, col: 1 }),
-      component("map", "Map", { row: 1, col: 0 }),
-      component("quest", "Quest", { row: 1, col: 1 }),
-    ],
-    rows: 2,
-    cols: 2,
+    page: pageOf(
+      [
+        withIcon(worldMap, "t1i0"),
+        component("bags", "Bags", { row: 0, col: 1 }),
+        component("map", "Map", { row: 1, col: 0 }),
+        component("quest", "Quest", { row: 1, col: 1 }),
+      ],
+      2,
+      2,
+    ),
     grid: FILL_GRID,
   },
   beforeEach: () => {
@@ -538,9 +658,7 @@ export const FillWithScalingContent: Story = {
 export const WideButtonPutsTheIconBeside: Story = {
   // A button of 1 row by 3 columns, much wider than tall.
   args: {
-    components: [spanning(withIcon(worldMap, "t1i0"), 1, 3)],
-    rows: 1,
-    cols: 3,
+    page: pageOf([spanning(withIcon(worldMap, "t1i0"), 1, 3)], 1, 3),
     grid: FILL_GRID,
   },
   beforeEach: () => {

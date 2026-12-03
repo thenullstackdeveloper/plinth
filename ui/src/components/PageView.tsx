@@ -1,10 +1,10 @@
 import { AnimatePresence, motion } from "motion/react";
 import { type CSSProperties, useMemo, useRef } from "react";
 
-import type { ComponentDto, KeyGrid, NavDirection, TemplateImages } from "../adapters/panelApi";
+import type { ComponentDto, KeyGrid, NavTransition, PageDto, TemplateImages, ViewKey } from "../adapters/panelApi";
 import { createDragGuard } from "../dragGuard";
 import { safeImageSrc } from "../image";
-import { type PageTransitionKind, pageTransition, pageVariantsFor, snapBack } from "../motion";
+import { animationKey, type PageTransitionKind, pageMotion, pageTransition, pageVariantsFor, snapBack } from "../motion";
 import { usePanelStore } from "../store/panelStore";
 import { handleSwipeEnd } from "../swipe";
 import { themeStyle } from "../theme";
@@ -123,30 +123,36 @@ export function PanelButton(props: {
 }
 
 /**
- * One page of buttons. The outer element animates the page change with a
- * transform string, and carries the page's background, so it slides with the
- * page; the inner one is the draggable surface, because Motion's drag moves
- * `x` and a transform string on the same element would cancel it. The
- * background is the one Rust resolved for page `pageIndex` of the view.
+ * The page of the view on screen. The outer element animates the change of
+ * view with a transform string, and carries the page's background, so it
+ * slides with the page; the inner one is the draggable surface, because
+ * Motion's drag moves `x` and a transform string on the same element would
+ * cancel it.
  *
- * The change of page is the template's `transition`: `slide` and `fade` run
- * in `AnimatePresence`, the leaving page and the new one together; `none`
- * goes without it, so a new `key` replaces the old page in the same render,
- * with no frame of the leaving one.
+ * What moves, and how, is Rust's to say: the page animates by
+ * `animationKey(generation, viewKey)`, and moves as `change` says. A new
+ * template is a new `generation`, which mounts a new `AnimatePresence`: its
+ * page comes in place, with nothing leaving. The change of page is the
+ * template's `transition`: `slide` and `fade` run in `AnimatePresence`, the
+ * leaving page and the new one together; `none` goes without it, so a new
+ * `key` replaces the old page in the same render, with no frame of the
+ * leaving one.
  */
 export function PageView(props: {
-  components: ComponentDto[];
-  /** The size of the page's grid. */
-  rows: number;
-  cols: number;
+  /** The page to draw: its components, the size of its grid and its background. */
+  page: PageDto;
+  /** The key of the view the page is of, sent back with every press on it. */
+  viewKey: ViewKey;
+  /** How many templates the panel has loaded: a new one is never a change of page. */
+  generation: number;
+  /** How this view came from the one before, as Rust decides it. */
+  change: NavTransition;
   /**
    * The square keys that fit the page area and the layout: with `fixed`, the
    * grid has those keys, at least the page's rows and columns; with `fill`,
    * the page's rows and columns, each at least the key's side.
    */
   grid: KeyGrid;
-  pageIndex: number;
-  direction: NavDirection | null;
   locked: boolean;
   /** How long the change of page takes, in milliseconds. */
   transitionMs: number;
@@ -156,23 +162,23 @@ export function PageView(props: {
   const press = usePanelStore((s) => s.press);
   const navigate = usePanelStore((s) => s.navigate);
   const images = usePanelStore((s) => s.images);
-  const backgroundId = usePanelStore((s) => s.view?.pages[props.pageIndex]?.backgroundId);
   const sectionRef = useRef<HTMLElement>(null);
   const guard = useRef(createDragGuard()).current;
-  const dir = props.direction === "prev" ? -1 : 1;
+  const { components, rows, cols, backgroundId } = props.page;
+  const move = pageMotion(props.change);
   const kind = props.transition ?? "slide";
   const variants = useMemo(() => pageVariantsFor(kind), [kind]);
   // Only fixed keys show the cells without a button, on all the keys.
   const slots =
     props.grid.mode === "fixed"
-      ? emptyCells(props.components, Math.max(props.grid.rows, props.rows), Math.max(props.grid.cols, props.cols))
+      ? emptyCells(components, Math.max(props.grid.rows, rows), Math.max(props.grid.cols, cols))
       : [];
 
   const slide = (
     <motion.div
-      key={props.pageIndex}
+      key={animationKey(props.generation, props.viewKey)}
       className="page-slide"
-      custom={dir}
+      custom={move}
       variants={variants}
       // Without `AnimatePresence`, the new page starts where it stays.
       initial={kind === "none" ? false : "enter"}
@@ -184,7 +190,7 @@ export function PageView(props: {
       <motion.div
         className="page-surface"
         data-mode={props.grid.mode}
-        style={surfaceStyleOf(props.grid, props.rows, props.cols)}
+        style={surfaceStyleOf(props.grid, rows, cols)}
         drag={props.locked ? false : "x"}
         dragConstraints={{ left: 0, right: 0 }}
         dragElastic={0.2}
@@ -194,7 +200,7 @@ export function PageView(props: {
         onDragStart={() => guard.dragStarted()}
         onDragEnd={(_, info) => {
           guard.dragEnded();
-          handleSwipeEnd(info, sectionRef.current?.getBoundingClientRect().width ?? 0, props.locked, (d) => void navigate(d));
+          handleSwipeEnd(info, sectionRef.current?.getBoundingClientRect().width ?? 0, props.locked, (intent) => void navigate(intent));
         }}
       >
         {slots.map(({ row, col }) => (
@@ -205,7 +211,7 @@ export function PageView(props: {
             style={{ gridRow: `${row + 1} / span 1`, gridColumn: `${col + 1} / span 1` }}
           />
         ))}
-        {props.components.map((component) => (
+        {components.map((component) => (
           <PanelButton
             key={component.id}
             component={component}
@@ -215,7 +221,8 @@ export function PageView(props: {
             // the panel sets: only on the button, so its neighbours keep it.
             style={{ ...themeStyle(component.style ?? {}), ...cellsOf(component) }}
             onClick={() => {
-              if (!guard.shouldIgnoreClick()) void press(component.id);
+              // The key of the view this page was drawn for, not of the one on screen now.
+              if (!guard.shouldIgnoreClick()) void press(component.id, props.viewKey);
             }}
           />
         ))}
@@ -230,7 +237,7 @@ export function PageView(props: {
       ) : (
         // `popLayout`: the leaving and the entering page change at the same
         // time, so the whole change lasts `transitionMs`, not twice that.
-        <AnimatePresence mode="popLayout" custom={dir} initial={false}>
+        <AnimatePresence key={props.generation} mode="popLayout" custom={move} initial={false}>
           {slide}
         </AnimatePresence>
       )}
