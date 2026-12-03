@@ -30,7 +30,8 @@ const meta = {
     transitionMs: 200,
   },
   beforeEach: () => {
-    usePanelStore.setState(usePanelStore.getInitialState(), true);
+    // A press needs the view it was made on.
+    usePanelStore.setState({ ...usePanelStore.getInitialState(), view: viewWith([[worldMap]]) }, true);
     mocked(invoke).mockResolvedValue(viewWith([[worldMap]]));
   },
 } satisfies Meta<typeof PageView>;
@@ -41,7 +42,7 @@ type Story = StoryObj<typeof meta>;
 export const PressSendsTheComponent: Story = {
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(canvas.getByRole("button", { name: "World map" }));
-    await expect(invoke).toHaveBeenCalledWith("press", { componentId: "world_map" });
+    await expect(invoke).toHaveBeenCalledWith("press", { componentId: "world_map", viewKey: "root/#0" });
   },
 };
 

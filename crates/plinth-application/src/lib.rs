@@ -12,7 +12,7 @@ pub mod usecases;
 #[cfg(feature = "testing")]
 pub mod testing;
 
-pub use dto::{ActionKind, ComponentView, PageView, RenderState, ThemeVar};
+pub use dto::{ActionKind, ComponentView, CurrentView, PageView, RenderState, ThemeVar};
 pub use ports::{
     Clock, ConfigError, ConfigStore, DisplayWatcher, GameKeybindProvider, InputError, InputSender,
     KeyEvent, KeyValue, PlacementError, Prefs, ProviderError, ResolveError, TemplateError,
@@ -280,6 +280,7 @@ mod tests {
         )
         .unwrap();
         assert!(state.is_locked());
+        let before = state.clone();
 
         let err = press(
             &ComponentId::new("next"),
@@ -294,6 +295,7 @@ mod tests {
         assert!(matches!(err, AppError::Refused(Refusal::LockEngaged)));
         assert_eq!(state.nav().current(), view(0));
         assert!(input.recorded().is_empty());
+        assert_eq!(state, before);
     }
 
     #[test]
@@ -477,6 +479,25 @@ mod tests {
         );
     }
 
+    #[test]
+    fn the_render_state_names_the_view_on_screen() {
+        let template = template();
+        let mut state = RuntimeState::new(SidebarSide::Right, template.home().clone());
+
+        let render = query_render_state(&template, &state, 1);
+        assert_eq!(render.view.key, ViewKey::root(PageId::implicit(0)));
+        assert_eq!(render.view.page_index, 0);
+        assert_eq!(render.view.page_count, 2);
+        assert_eq!(render.view.page, render.pages[0]);
+
+        navigate(&mut state, &template, &NavIntent::NextPage).unwrap();
+        let render = query_render_state(&template, &state, 1);
+        assert_eq!(render.view.key, ViewKey::root(PageId::implicit(1)));
+        assert_eq!(render.view.page_index, 1);
+        assert_eq!(render.view.page_count, 2);
+        assert_eq!(render.view.page, render.pages[1]);
+    }
+
     /// The 2-page template with a quit button in the sidebar.
     fn template_with_quit() -> Template {
         TemplateFixture::new()
@@ -518,6 +539,7 @@ mod tests {
         let template = template_with_quit();
         let mut state = RuntimeState::new(SidebarSide::Right, PageId::implicit(0));
         state.toggle_lock();
+        let before = state.clone();
         let err = press(
             &ComponentId::new("quit"),
             &view(0),
@@ -529,6 +551,7 @@ mod tests {
         )
         .unwrap_err();
         assert!(matches!(err, AppError::Refused(Refusal::LockEngaged)));
+        assert_eq!(state, before);
     }
 
     #[test]
@@ -848,6 +871,7 @@ mod tests {
             matches!(result, Err(AppError::Refused(Refusal::StaleView))),
             "{result:?}"
         );
+        assert_eq!(state, before);
 
         // The sidebar goes stale too.
         let result = press(
@@ -876,6 +900,7 @@ mod tests {
         // A state of `template()` on its page 1, pressed against a template
         // of one page.
         let mut state = on_page(1);
+        let before = state.clone();
         let (input, clock) = (FakeInputSender::new(), FakeClock::new());
 
         let result = press(
@@ -894,6 +919,7 @@ mod tests {
         );
         assert!(input.recorded().is_empty());
         assert!(clock.recorded_sleeps().is_empty());
+        assert_eq!(state, before);
     }
 
     #[test]

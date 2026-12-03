@@ -9,11 +9,11 @@ use plinth_application::ports::{DisplayPrefs, KeySize, Layout};
 use plinth_application::usecases::image_id;
 use plinth_application::{
     navigate, press, query_render_state, ActionKind, AppError, Clock, ComponentView, ConfigStore,
-    GameKeybindProvider, InputSender, Outcome, Prefs,
+    GameKeybindProvider, InputSender, Outcome, PageView, Prefs,
 };
 use plinth_domain::{
-    Action, AppAction, ComponentId, Effects, ImageRef, NavIntent, PageTransition, PanelSize,
-    PressEffect, Refusal, RuntimeState, SidebarSide, Template,
+    Action, AppAction, ComponentId, Effects, ImageRef, InvalidViewId, NavIntent, NavTransition,
+    PageTransition, PanelSize, PressEffect, Refusal, RuntimeState, SidebarSide, Template, ViewKey,
 };
 use plinth_infra::template_dir::TemplatePackage;
 use plinth_infra::template_fs::FsTemplateSource;
@@ -45,12 +45,47 @@ pub const PANEL_SIZE: PanelSize = PanelSize {
     height: 300,
 };
 
-/// A page change requested by the UI (a swipe).
-#[derive(Debug, Clone, Copy, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub enum NavDirectionDto {
-    Next,
-    Prev,
+/// A change of view the UI asks for: today only the swipes' next and
+/// previous page. Mirrors `NavIntent`; a page or folder id in transport
+/// form (`#1`, `raid`).
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum NavIntentDto {
+    NextPage,
+    PrevPage,
+    GoToPage { page: String },
+    OpenFolder { folder: String },
+    Back,
+    Home,
+}
+
+impl NavIntentDto {
+    /// The intent, or `PanelError::Action` for an id that does not parse.
+    pub fn to_intent(&self) -> Result<NavIntent, PanelError> {
+        let invalid = |e: InvalidViewId| PanelError::Action(e.to_string());
+        Ok(match self {
+            NavIntentDto::NextPage => NavIntent::NextPage,
+            NavIntentDto::PrevPage => NavIntent::PrevPage,
+            NavIntentDto::GoToPage { page } => NavIntent::GoToPage(page.parse().map_err(invalid)?),
+            NavIntentDto::OpenFolder { folder } => {
+                NavIntent::OpenFolder(folder.parse().map_err(invalid)?)
+            }
+            NavIntentDto::Back => NavIntent::Back,
+            NavIntentDto::Home => NavIntent::Home,
+        })
+    }
+}
+
+/// How the UI names a change of view, in `RenderView.transition`.
+pub fn transition_name(transition: NavTransition) -> &'static str {
+    match transition {
+        NavTransition::None => "none",
+        NavTransition::Next => "next",
+        NavTransition::Prev => "prev",
+        NavTransition::Push => "push",
+        NavTransition::Pop => "pop",
+        NavTransition::Replace => "replace",
+    }
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -76,6 +111,14 @@ fn map_app_error(e: AppError) -> PanelError {
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RenderView {
+    /// How many templates the panel has loaded: a new one is a new
+    /// generation, never a change of page.
+    pub generation: u64,
+    /// The view on screen: its key, where it sits and its page.
+    pub view: ViewDto,
+    /// How this view came from the one before, as Rust decided it: `"none"`,
+    /// `"next"`, `"prev"`, `"push"`, `"pop"` or `"replace"`.
+    pub transition: &'static str,
     pub pages: Vec<PageViewDto>,
     pub current_page: usize,
     pub locked: bool,
@@ -90,6 +133,25 @@ pub struct RenderView {
     pub effects: EffectsDto,
     /// The square keys the page area holds at the panel's size.
     pub grid: GridDto,
+}
+
+/// Where the view on screen sits: its deck (`root` or a folder's name), its
+/// page's place in it, from 0, and how many pages the deck has.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LocationDto {
+    pub deck: String,
+    pub page_index: usize,
+    pub page_count: usize,
+}
+
+/// The view on screen: its key in transport form (`root/#1`), where it sits
+/// and its page. The UI only sends the key back.
+#[derive(Debug, Serialize)]
+pub struct ViewDto {
+    pub key: String,
+    pub location: LocationDto,
+    pub page: PageViewDto,
 }
 
 /// What a panel command answers: the view to draw, and whether the app
@@ -438,11 +500,13 @@ where
         self.save_prefs();
     }
 
-    /// A press on `component_id`, made on the view on screen: until the UI
-    /// sends the view it pressed on, it cannot be stale.
-    pub fn press(&mut self, component_id: &str) -> Result<Outcome, PanelError> {
+    /// A press on `component_id`, made on the view `seen` (its key in
+    /// transport form); a key that does not parse is `PanelError::Action`.
+    pub fn press(&mut self, component_id: &str, seen: &str) -> Result<Outcome, PanelError> {
         let side_before = self.state.sidebar_side();
-        let seen = self.state.nav().current();
+        let seen: ViewKey = seen
+            .parse()
+            .map_err(|e: InvalidViewId| PanelError::Action(e.to_string()))?;
         let outcome = press(
             &ComponentId::new(component_id),
             &seen,
@@ -476,41 +540,38 @@ where
         }
     }
 
-    pub fn navigate(&mut self, direction: NavDirectionDto) -> Result<(), PanelError> {
-        let intent = match direction {
-            NavDirectionDto::Next => NavIntent::NextPage,
-            NavDirectionDto::Prev => NavIntent::PrevPage,
-        };
-        // The answer does not carry the transition yet: the UI still infers
-        // the direction itself.
-        navigate(&mut self.state, &self.template, &intent)
-            .map(|_transition| ())
-            .map_err(map_app_error)
+    /// Moves as `intent` says, through the lock first, and reports the
+    /// transition.
+    pub fn navigate(&mut self, intent: &NavIntentDto) -> Result<NavTransition, PanelError> {
+        let intent = intent.to_intent()?;
+        navigate(&mut self.state, &self.template, &intent).map_err(map_app_error)
     }
 
-    /// The `press` command's answer: the view after the press, and whether
-    /// the app must quit. A press the lock or the view refused answers with
-    /// the unchanged view; any other error is no answer.
-    pub fn answer_press(&mut self, component_id: &str) -> Result<Answer, PanelError> {
-        let quit = match self.press(component_id) {
-            Ok(outcome) => outcome.quit,
-            Err(PanelError::Blocked(_)) => false,
-            Err(e) => return Err(e),
-        };
-        Ok(Answer {
-            view: self.render(),
-            quit,
-        })
+    /// The `press` command's answer: the view after the press, how it came
+    /// from the one before, and whether the app must quit. A press the lock
+    /// or the view refused answers with the unchanged view and `"none"`; any
+    /// other error is no answer.
+    pub fn answer_press(&mut self, component_id: &str, seen: &str) -> Result<Answer, PanelError> {
+        match self.press(component_id, seen) {
+            Ok(outcome) => Ok(Answer {
+                view: self.render_with(outcome.transition),
+                quit: outcome.quit,
+            }),
+            Err(PanelError::Blocked(_)) => Ok(Answer {
+                view: self.render(),
+                quit: false,
+            }),
+            Err(e) => Err(e),
+        }
     }
 
-    /// The `navigate` command's answer: the view after the swipe, the
-    /// unchanged one if the lock or a page edge refused it.
-    pub fn answer_navigate(
-        &mut self,
-        direction: NavDirectionDto,
-    ) -> Result<RenderView, PanelError> {
-        match self.navigate(direction) {
-            Ok(()) | Err(PanelError::Blocked(_)) => Ok(self.render()),
+    /// The `navigate` command's answer: the view after the swipe and its
+    /// transition, the unchanged one and `"none"` if the lock or a page edge
+    /// refused it.
+    pub fn answer_navigate(&mut self, intent: &NavIntentDto) -> Result<RenderView, PanelError> {
+        match self.navigate(intent) {
+            Ok(transition) => Ok(self.render_with(transition)),
+            Err(PanelError::Blocked(_)) => Ok(self.render()),
             Err(e) => Err(e),
         }
     }
@@ -521,20 +582,35 @@ where
         self.images.clone()
     }
 
+    /// The view with no change: what `render_state` answers.
     pub fn render(&self) -> RenderView {
+        self.render_with(NavTransition::None)
+    }
+
+    /// The view on screen, reached by `transition`.
+    fn render_with(&self, transition: NavTransition) -> RenderView {
         let state = query_render_state(&self.template, &self.state, self.generation);
         let dto = |view: ComponentView| self.component_dto(view);
+        let page_dto = |page: PageView| PageViewDto {
+            components: page.components.into_iter().map(dto).collect(),
+            rows: page.rows,
+            cols: page.cols,
+            background_id: page.background_id,
+        };
+        let view = state.view;
         RenderView {
-            pages: state
-                .pages
-                .into_iter()
-                .map(|page| PageViewDto {
-                    components: page.components.into_iter().map(dto).collect(),
-                    rows: page.rows,
-                    cols: page.cols,
-                    background_id: page.background_id,
-                })
-                .collect(),
+            generation: self.generation,
+            view: ViewDto {
+                key: view.key.to_wire(),
+                location: LocationDto {
+                    deck: view.key.deck().as_str().to_string(),
+                    page_index: view.page_index,
+                    page_count: view.page_count,
+                },
+                page: page_dto(view.page),
+            },
+            transition: transition_name(transition),
+            pages: state.pages.into_iter().map(page_dto).collect(),
             current_page: state.current_page,
             locked: state.locked,
             sidebar: state.sidebar.into_iter().map(dto).collect(),
@@ -646,7 +722,7 @@ mod tests {
     use crate::templates::{columns_template, ten_columns_template};
     use plinth_application::testing::{FakeClock, FakeInputSender, InMemoryConfigStore};
     use plinth_application::{ConfigError, KeyEvent};
-    use plinth_domain::{ActionCatalog, ActionId, DomainError, NavTransition, ScanCode};
+    use plinth_domain::{ActionCatalog, ActionId, DomainError, FolderId, PageId, ScanCode};
     use plinth_infra::keybinds_static::StaticKeybindProvider;
 
     type TestPanel<S> = Panel<FakeInputSender, StaticKeybindProvider, FakeClock, S>;
@@ -685,6 +761,24 @@ mod tests {
         TemplatePackage::single_file(yaml)
     }
 
+    /// A press on `id`, made on the view on screen, as the UI sends it.
+    fn press_here<S: ConfigStore>(
+        panel: &mut TestPanel<S>,
+        id: &str,
+    ) -> Result<Outcome, PanelError> {
+        let seen = panel.render().view.key;
+        panel.press(id, &seen)
+    }
+
+    /// The answer to a press on `id`, made on the view on screen.
+    fn answer_here<S: ConfigStore>(
+        panel: &mut TestPanel<S>,
+        id: &str,
+    ) -> Result<Answer, PanelError> {
+        let seen = panel.render().view.key;
+        panel.answer_press(id, &seen)
+    }
+
     /// A store that can neither read nor write: a first launch with a
     /// read-only config directory.
     struct FailingConfigStore;
@@ -702,7 +796,7 @@ mod tests {
     #[test]
     fn panel_press_world_map_emits_m() {
         let mut panel = panel();
-        panel.press("world_map").unwrap();
+        press_here(&mut panel, "world_map").unwrap();
         assert_eq!(
             panel.input().recorded(),
             vec![KeyEvent::down(ScanCode(50)), KeyEvent::up(ScanCode(50))]
@@ -712,7 +806,10 @@ mod tests {
     #[test]
     fn press_unknown_component_is_an_error() {
         let mut panel = panel();
-        assert!(matches!(panel.press("nope"), Err(PanelError::Action(_))));
+        assert!(matches!(
+            press_here(&mut panel, "nope"),
+            Err(PanelError::Action(_))
+        ));
         assert!(panel.input().recorded().is_empty());
     }
 
@@ -752,17 +849,17 @@ mod tests {
     #[test]
     fn navigate_next_moves_to_page_1() {
         let mut panel = panel_with(WOW_DEMO_TEMPLATE);
-        panel.navigate(NavDirectionDto::Next).unwrap();
+        panel.navigate(&NavIntentDto::NextPage).unwrap();
         assert_eq!(panel.render().current_page, 1);
     }
 
     #[test]
     fn navigate_past_the_last_page_is_blocked() {
         let mut panel = panel_with(WOW_DEMO_TEMPLATE);
-        panel.navigate(NavDirectionDto::Next).unwrap();
-        panel.navigate(NavDirectionDto::Next).unwrap();
+        panel.navigate(&NavIntentDto::NextPage).unwrap();
+        panel.navigate(&NavIntentDto::NextPage).unwrap();
         assert!(matches!(
-            panel.navigate(NavDirectionDto::Next),
+            panel.navigate(&NavIntentDto::NextPage),
             Err(PanelError::Blocked(Refusal::Edge))
         ));
         assert_eq!(panel.render().current_page, 2);
@@ -782,7 +879,7 @@ mod tests {
     #[test]
     fn switch_side_moves_the_sidebar_and_saves_it() {
         let mut panel = panel_with(WOW_DEMO_TEMPLATE);
-        panel.press("switch_side").unwrap();
+        press_here(&mut panel, "switch_side").unwrap();
         assert_eq!(panel.render().sidebar_side, "left");
         assert_eq!(
             panel.config().load().unwrap().sidebar_side,
@@ -812,16 +909,16 @@ mod tests {
     #[test]
     fn failed_save_keeps_the_panel_working() {
         let mut panel = panel_with_config(WOW_DEMO_TEMPLATE, FailingConfigStore);
-        assert!(panel.press("switch_side").is_ok());
+        assert!(press_here(&mut panel, "switch_side").is_ok());
         assert_eq!(panel.render().sidebar_side, "left");
     }
 
     #[test]
     fn navigate_is_blocked_when_locked() {
         let mut panel = panel_with(WOW_DEMO_TEMPLATE);
-        panel.press("lock").unwrap();
+        press_here(&mut panel, "lock").unwrap();
         assert!(matches!(
-            panel.navigate(NavDirectionDto::Next),
+            panel.navigate(&NavIntentDto::NextPage),
             Err(PanelError::Blocked(Refusal::LockEngaged))
         ));
         assert_eq!(panel.render().current_page, 0);
@@ -883,7 +980,7 @@ mod tests {
     fn swiping_back_on_the_first_page_is_an_edge() {
         let mut panel = panel_with(WOW_DEMO_TEMPLATE);
         assert!(matches!(
-            panel.navigate(NavDirectionDto::Prev),
+            panel.navigate(&NavIntentDto::PrevPage),
             Err(PanelError::Blocked(Refusal::Edge))
         ));
         assert_eq!(panel.render().current_page, 0);
@@ -893,7 +990,7 @@ mod tests {
     fn quit_press_reports_quit() {
         let mut panel = panel_with(WOW_DEMO_TEMPLATE);
         assert_eq!(
-            panel.press("quit").unwrap(),
+            press_here(&mut panel, "quit").unwrap(),
             Outcome {
                 transition: NavTransition::None,
                 quit: true
@@ -904,9 +1001,9 @@ mod tests {
     #[test]
     fn quit_press_is_blocked_when_locked() {
         let mut panel = panel_with(WOW_DEMO_TEMPLATE);
-        panel.press("lock").unwrap();
+        press_here(&mut panel, "lock").unwrap();
         assert!(matches!(
-            panel.press("quit"),
+            press_here(&mut panel, "quit"),
             Err(PanelError::Blocked(Refusal::LockEngaged))
         ));
     }
@@ -916,29 +1013,230 @@ mod tests {
     #[test]
     fn a_refused_call_answers_with_the_unchanged_view() {
         let mut panel = panel_with(WOW_DEMO_TEMPLATE);
-        assert!(!panel.answer_press("lock").unwrap().quit);
+        assert!(!answer_here(&mut panel, "lock").unwrap().quit);
 
-        let view = panel.answer_navigate(NavDirectionDto::Next).unwrap();
+        let view = panel.answer_navigate(&NavIntentDto::NextPage).unwrap();
         assert_eq!(view.current_page, 0);
         assert!(view.locked);
 
-        let answer = panel.answer_press("quit").unwrap();
+        let answer = answer_here(&mut panel, "quit").unwrap();
         assert!(!answer.quit);
         assert_eq!(answer.view.current_page, 0);
         assert!(answer.view.locked);
     }
 
+    /// The JSON of a view, as the UI reads it.
+    fn json(view: RenderView) -> serde_json::Value {
+        serde_json::to_value(view).unwrap()
+    }
+
+    /// An answer's transition and the key of its view.
+    fn moved(view: RenderView) -> (serde_json::Value, serde_json::Value) {
+        let json = json(view);
+        (json["transition"].clone(), json["view"]["key"].clone())
+    }
+
+    fn wire(transition: &str, key: &str) -> (serde_json::Value, serde_json::Value) {
+        (transition.into(), key.into())
+    }
+
+    #[test]
+    fn the_view_names_its_key_place_and_page() {
+        let json = json(panel_with(WOW_DEMO_TEMPLATE).render());
+        assert_eq!(json["generation"], 1);
+        assert_eq!(json["view"]["key"], "root/#0");
+        assert_eq!(
+            json["view"]["location"],
+            serde_json::json!({ "deck": "root", "pageIndex": 0, "pageCount": 3 })
+        );
+        assert_eq!(json["view"]["page"], json["pages"][0]);
+        assert_eq!(json["transition"], "none");
+    }
+
+    #[test]
+    fn a_navigation_answers_with_its_transition() {
+        let mut panel = panel_with(WOW_DEMO_TEMPLATE);
+        let mut go = |intent: NavIntentDto| moved(panel.answer_navigate(&intent).unwrap());
+        assert_eq!(go(NavIntentDto::NextPage), wire("next", "root/#1"));
+        assert_eq!(go(NavIntentDto::PrevPage), wire("prev", "root/#0"));
+        // At the edge nothing moves.
+        assert_eq!(go(NavIntentDto::PrevPage), wire("none", "root/#0"));
+
+        // Nor with the lock on.
+        press_here(&mut panel, "lock").unwrap();
+        let view = panel.answer_navigate(&NavIntentDto::NextPage).unwrap();
+        assert_eq!(moved(view), wire("none", "root/#0"));
+    }
+
+    /// The demo's last sidebar button; the page buttons go before it.
+    const DEMO_QUIT: &str =
+        "    - { id: quit, position: { row: 2, col: 0 }, action: \"app.quit\", label: \"Quit\" }\n";
+
+    /// The demo with a Prev and a Next button in the sidebar, in rows 3 and 4, as the
+    /// recorded `page-buttons` sequence has it.
+    fn page_buttons_template() -> String {
+        let yaml = WOW_DEMO_TEMPLATE.replace(
+            DEMO_QUIT,
+            &format!(
+                "{}{}{DEMO_QUIT}",
+                "    - { id: prev_page, position: { row: 3, col: 0 }, action: \"app.prev_page\", label: \"Prev\" }\n",
+                "    - { id: next_page, position: { row: 4, col: 0 }, action: \"app.next_page\", label: \"Next\" }\n",
+            ),
+        );
+        assert_ne!(yaml, WOW_DEMO_TEMPLATE, "the demo's quit button moved");
+        yaml
+    }
+
+    #[test]
+    fn a_page_button_answers_with_its_transition() {
+        let mut panel = panel_with(&page_buttons_template());
+        let answer = panel.answer_press("next_page", "root/#0").unwrap();
+        assert_eq!(moved(answer.view), wire("next", "root/#1"));
+        let answer = panel.answer_press("prev_page", "root/#1").unwrap();
+        assert_eq!(moved(answer.view), wire("prev", "root/#0"));
+    }
+
+    #[test]
+    fn a_press_is_checked_against_the_view_it_was_seen_on() {
+        let mut panel = panel_with(WOW_DEMO_TEMPLATE);
+        panel.navigate(&NavIntentDto::NextPage).unwrap();
+
+        // `world_map` was on the view the press was seen on, not on this one.
+        let result = panel.press("world_map", "root/#0");
+        assert!(
+            matches!(result, Err(PanelError::Blocked(Refusal::StaleView))),
+            "{result:?}"
+        );
+        assert!(panel.input().recorded().is_empty());
+
+        // Seen on the view on screen, which does not have it.
+        let result = panel.press("world_map", "root/#1");
+        assert!(
+            matches!(result, Err(PanelError::Blocked(Refusal::NotVisible))),
+            "{result:?}"
+        );
+        assert!(panel.input().recorded().is_empty());
+
+        // The sidebar goes stale too.
+        let result = panel.press("lock", "root/#0");
+        assert!(
+            matches!(result, Err(PanelError::Blocked(Refusal::StaleView))),
+            "{result:?}"
+        );
+        assert_eq!(json(panel.render())["locked"], false);
+
+        panel.press("bags", "root/#1").unwrap();
+        assert!(!panel.input().recorded().is_empty());
+
+        let result = panel.press("bags", "nonsense");
+        assert!(matches!(result, Err(PanelError::Action(_))), "{result:?}");
+    }
+
+    #[test]
+    fn every_intent_reads_from_its_dto() {
+        let intents = [
+            NavIntent::NextPage,
+            NavIntent::PrevPage,
+            NavIntent::GoToPage(PageId::implicit(2)),
+            NavIntent::OpenFolder(FolderId::new("raid").unwrap()),
+            NavIntent::Back,
+            NavIntent::Home,
+        ];
+        for intent in intents {
+            // A new intent does not compile here until it has its form.
+            let form = match &intent {
+                NavIntent::NextPage => serde_json::json!({ "kind": "nextPage" }),
+                NavIntent::PrevPage => serde_json::json!({ "kind": "prevPage" }),
+                NavIntent::GoToPage(_) => serde_json::json!({ "kind": "goToPage", "page": "#2" }),
+                NavIntent::OpenFolder(_) => {
+                    serde_json::json!({ "kind": "openFolder", "folder": "raid" })
+                }
+                NavIntent::Back => serde_json::json!({ "kind": "back" }),
+                NavIntent::Home => serde_json::json!({ "kind": "home" }),
+            };
+            let dto: NavIntentDto = serde_json::from_value(form.clone()).unwrap();
+            assert_eq!(dto.to_intent().unwrap(), intent, "{form}");
+        }
+
+        for form in [
+            serde_json::json!({ "kind": "zoom" }),
+            serde_json::json!({ "kind": "goToPage" }),
+        ] {
+            let read = serde_json::from_value::<NavIntentDto>(form.clone());
+            assert!(read.is_err(), "{form}: {read:?}");
+        }
+
+        let bad = NavIntentDto::GoToPage {
+            page: "Bad Id".into(),
+        };
+        let result = bad.to_intent();
+        assert!(matches!(result, Err(PanelError::Action(_))), "{result:?}");
+    }
+
+    #[test]
+    fn every_transition_has_its_wire_name() {
+        let transitions = [
+            NavTransition::None,
+            NavTransition::Next,
+            NavTransition::Prev,
+            NavTransition::Push,
+            NavTransition::Pop,
+            NavTransition::Replace,
+        ];
+        for (i, transition) in transitions.into_iter().enumerate() {
+            // A new transition does not compile here until it has its place.
+            let place = match transition {
+                NavTransition::None => 0,
+                NavTransition::Next => 1,
+                NavTransition::Prev => 2,
+                NavTransition::Push => 3,
+                NavTransition::Pop => 4,
+                NavTransition::Replace => 5,
+            };
+            assert_eq!(place, i, "{transition:?}");
+        }
+        assert_eq!(
+            transitions.map(transition_name),
+            ["none", "next", "prev", "push", "pop", "replace"]
+        );
+    }
+
+    #[test]
+    fn a_new_template_is_a_new_generation() {
+        let mut panel =
+            panel_with(WOW_DEFAULT_KEYS_TEMPLATE).named(Some("wow-default-keys.yaml".into()));
+        panel.navigate(&NavIntentDto::NextPage).unwrap();
+
+        panel
+            .switch_template("wow-demo.yaml", &single(WOW_DEMO_TEMPLATE))
+            .unwrap();
+        let switched = json(panel.render());
+        assert_eq!(switched["generation"], 2);
+        assert_eq!(switched["view"]["key"], "root/#0");
+        assert_eq!(switched["transition"], "none");
+
+        // The same template for a display is not a new one.
+        panel
+            .show_for_display(
+                PANEL_SIZE,
+                Some("wow-demo.yaml"),
+                &single(WOW_DEMO_TEMPLATE),
+            )
+            .unwrap();
+        assert_eq!(json(panel.render())["generation"], 2);
+    }
+
     #[test]
     fn quit_answers_quit() {
         let mut panel = panel_with(WOW_DEMO_TEMPLATE);
-        assert!(panel.answer_press("quit").unwrap().quit);
+        assert!(answer_here(&mut panel, "quit").unwrap().quit);
     }
 
     #[test]
     fn an_action_error_is_no_answer() {
         let mut panel = panel_with(WOW_DEMO_TEMPLATE);
         assert!(matches!(
-            panel.answer_press("nope"),
+            answer_here(&mut panel, "nope"),
             Err(PanelError::Action(_))
         ));
     }
@@ -956,9 +1254,9 @@ mod tests {
     fn pressing_char_and_bags_emits_c_then_b() {
         // `char_and_bags` is on page 2: go there first. Navigating sends nothing.
         let mut panel = panel_with(WOW_DEFAULT_KEYS_TEMPLATE);
-        panel.navigate(NavDirectionDto::Next).unwrap();
-        panel.navigate(NavDirectionDto::Next).unwrap();
-        panel.press("char_and_bags").unwrap();
+        panel.navigate(&NavIntentDto::NextPage).unwrap();
+        panel.navigate(&NavIntentDto::NextPage).unwrap();
+        press_here(&mut panel, "char_and_bags").unwrap();
         assert_eq!(
             panel.input().recorded(),
             vec![
@@ -978,13 +1276,13 @@ mod tests {
     fn a_press_on_another_page_is_blocked_and_sends_nothing() {
         // A tap on the page leaving the screen during the page transition.
         let mut panel = panel_with(WOW_DEFAULT_KEYS_TEMPLATE);
-        let result = panel.press("char_and_bags");
+        let result = press_here(&mut panel, "char_and_bags");
         assert!(
             matches!(result, Err(PanelError::Blocked(Refusal::NotVisible))),
             "{result:?}"
         );
 
-        let answer = panel.answer_press("char_and_bags").unwrap();
+        let answer = answer_here(&mut panel, "char_and_bags").unwrap();
         assert!(!answer.quit);
         assert_eq!(answer.view.current_page, 0);
         assert!(panel.input().recorded().is_empty());
@@ -995,9 +1293,9 @@ mod tests {
     fn pressing_bar_page_2_sends_shift_2() {
         // `bar_page_2` is on page 2: go there first. Navigating sends nothing.
         let mut panel = panel_with(WOW_DEFAULT_KEYS_TEMPLATE);
-        panel.navigate(NavDirectionDto::Next).unwrap();
-        panel.navigate(NavDirectionDto::Next).unwrap();
-        panel.press("bar_page_2").unwrap();
+        panel.navigate(&NavIntentDto::NextPage).unwrap();
+        panel.navigate(&NavIntentDto::NextPage).unwrap();
+        press_here(&mut panel, "bar_page_2").unwrap();
         assert_eq!(
             panel.input().recorded(),
             vec![
@@ -1086,9 +1384,9 @@ mod tests {
     #[test]
     fn switch_template_resets_page_and_lock_and_keeps_the_side() {
         let mut panel = panel_with(WOW_DEFAULT_KEYS_TEMPLATE);
-        panel.press("switch_side").unwrap();
-        panel.navigate(NavDirectionDto::Next).unwrap();
-        panel.press("lock").unwrap();
+        press_here(&mut panel, "switch_side").unwrap();
+        panel.navigate(&NavIntentDto::NextPage).unwrap();
+        press_here(&mut panel, "lock").unwrap();
 
         panel
             .switch_template("wow-demo.yaml", &single(WOW_DEMO_TEMPLATE))
@@ -1118,7 +1416,7 @@ mod tests {
     fn switch_to_an_invalid_template_keeps_the_current_one() {
         let mut panel =
             panel_with(WOW_DEFAULT_KEYS_TEMPLATE).named(Some("wow-default-keys.yaml".into()));
-        panel.navigate(NavDirectionDto::Next).unwrap();
+        panel.navigate(&NavIntentDto::NextPage).unwrap();
 
         let result = panel.switch_template("broken.yaml", &single("pages: nope"));
 
@@ -1133,7 +1431,7 @@ mod tests {
         let config = InMemoryConfigStore::new(prefs(SidebarSide::Right, Some("mine.yaml")));
         let mut panel = panel_with_config(WOW_DEFAULT_KEYS_TEMPLATE, config)
             .named(Some("wow-default-keys.yaml".into()));
-        panel.press("switch_side").unwrap();
+        press_here(&mut panel, "switch_side").unwrap();
         assert_eq!(
             panel.config().load().unwrap(),
             prefs(SidebarSide::Left, Some("mine.yaml"))
@@ -1182,7 +1480,7 @@ mod tests {
         let mut panel = panel_with(WOW_DEFAULT_KEYS_TEMPLATE);
         panel.set_display(display2_full_screen());
 
-        panel.press("switch_side").unwrap();
+        press_here(&mut panel, "switch_side").unwrap();
 
         let saved = panel.config().load().unwrap();
         assert_eq!(saved.sidebar_side, SidebarSide::Left);
@@ -1338,7 +1636,7 @@ mod tests {
     fn switch_to_a_template_that_does_not_fit_keeps_the_current_one() {
         let mut panel =
             panel_with(WOW_DEFAULT_KEYS_TEMPLATE).named(Some("wow-default-keys.yaml".into()));
-        panel.navigate(NavDirectionDto::Next).unwrap();
+        panel.navigate(&NavIntentDto::NextPage).unwrap();
 
         let result = panel.switch_template("tall.yaml", &single(&too_tall_template()));
 
@@ -1866,7 +2164,7 @@ mod tests {
     #[test]
     fn show_for_display_with_the_same_template_keeps_the_page() {
         let mut panel = panel_with(WOW_DEFAULT_KEYS_TEMPLATE).named(Some("a".into()));
-        panel.navigate(NavDirectionDto::Next).unwrap();
+        panel.navigate(&NavIntentDto::NextPage).unwrap();
         assert_eq!(panel.render().current_page, 1);
         let larger = PanelSize {
             width: 1200,
@@ -1904,7 +2202,7 @@ mod tests {
     #[test]
     fn show_for_display_refuses_a_template_that_does_not_fit() {
         let mut panel = panel_with(WOW_DEFAULT_KEYS_TEMPLATE).named(Some("a".into()));
-        panel.navigate(NavDirectionDto::Next).unwrap();
+        panel.navigate(&NavIntentDto::NextPage).unwrap();
         let before = serde_json::to_value(panel.render()).unwrap();
         let big = single(&columns_template(20));
 

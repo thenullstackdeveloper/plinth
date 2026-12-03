@@ -123,7 +123,8 @@ boundary and **only sends intent, never keys**.
   the whole display, in physical pixels (`placement`); the size the panel has there in logical
   pixels, which every template is checked against (`panel_size`); and the `Plinth settings`
   window, the same UI on `#settings`.
-- `commands` — `render_state`, `template_images`, `press` and `navigate` for the panel, and
+- `commands` — `render_state`, `template_images`, `press` (a component and the key of the view it
+  was seen on) and `navigate` (an intent, such as the next page) for the panel, and
   `list_displays`, `display_settings` and `set_display_settings` for the settings: the only calls
   the UI can make. `set_display_settings` refuses a display the template on screen does not fit.
 - `templates` + `tray` — read the built-in templates installed next to the executable and the

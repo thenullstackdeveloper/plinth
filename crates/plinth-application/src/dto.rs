@@ -5,7 +5,7 @@
 //! resolution detail. Adding a field that leaks that breaks the `tests` test and
 //! forces a conscious decision.
 
-use plinth_domain::{Effects, SidebarSide};
+use plinth_domain::{Effects, SidebarSide, ViewKey};
 
 /// An action as the UI sees it: only its nature, no keys.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -66,9 +66,21 @@ pub struct ThemeVar {
     pub value: String,
 }
 
+/// The view on screen: its key, where its page sits in its deck, and the page.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CurrentView {
+    pub key: ViewKey,
+    /// The page's place in its deck, from 0, and how many pages the deck has.
+    pub page_index: usize,
+    pub page_count: usize,
+    pub page: PageView,
+}
+
 /// The full render state: everything the UI needs.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RenderState {
+    /// The view on screen.
+    pub view: CurrentView,
     pub pages: Vec<PageView>,
     pub current_page: usize,
     pub sidebar: Vec<ComponentView>,

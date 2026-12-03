@@ -58,7 +58,7 @@ test("the lock button shows Lock while unlocked", () => {
 test("Switch side presses its component", async () => {
   showing(viewWith([[component("world_map")]], { sidebar }));
   await userEvent.click(screen.getByRole("button", { name: "Switch side" }));
-  expect(invokeMock).toHaveBeenCalledWith("press", { componentId: "switch_side" });
+  expect(invokeMock).toHaveBeenCalledWith("press", { componentId: "switch_side", viewKey: "root/#0" });
 });
 
 test("the template theme is set on the panel", () => {

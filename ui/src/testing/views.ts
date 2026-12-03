@@ -50,10 +50,23 @@ function page(components: ComponentDto[]): PageDto {
   };
 }
 
-/** A render view for tests, one entry of `pages` per page, with the default theme. */
+/**
+ * A render view for tests, one entry of `pages` per page, with the default
+ * theme. Its `view` is the root page `currentPage` (0, or the one
+ * `overrides` gives); with no pages, an empty page, for the sidebar's stories.
+ */
 export function viewWith(pages: ComponentDto[][], overrides: Partial<RenderView> = {}): RenderView {
+  const all = pages.map(page);
+  const current = overrides.currentPage ?? 0;
   return {
-    pages: pages.map(page),
+    generation: 1,
+    view: {
+      key: `root/#${current}`,
+      location: { deck: "root", pageIndex: current, pageCount: Math.max(all.length, 1) },
+      page: all[current] ?? { components: [], rows: 0, cols: 0 },
+    },
+    transition: "none",
+    pages: all,
     currentPage: 0,
     locked: false,
     sidebar: [],

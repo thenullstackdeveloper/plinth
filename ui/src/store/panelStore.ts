@@ -57,9 +57,12 @@ export const usePanelStore = create<PanelState>()((set, get) => ({
     }
   },
 
+  // The press carries the key of the view it was drawn on, so Rust can refuse it once that view has gone.
   press: async (componentId) => {
+    const viewKey = get().view?.view.key;
+    if (viewKey === undefined) return;
     try {
-      set({ view: await panelApi.press(componentId), error: null });
+      set({ view: await panelApi.press(componentId, viewKey), error: null });
     } catch (reason) {
       set({ error: String(reason) });
     }
@@ -68,7 +71,7 @@ export const usePanelStore = create<PanelState>()((set, get) => ({
   navigate: async (direction) => {
     const before = get().view?.currentPage;
     try {
-      const view = await panelApi.navigate(direction);
+      const view = await panelApi.navigate({ kind: direction === "next" ? "nextPage" : "prevPage" });
       set(view.currentPage !== before ? { view, error: null, lastDirection: direction } : { view, error: null });
     } catch (reason) {
       set({ error: String(reason) });

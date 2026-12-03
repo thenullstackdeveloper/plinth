@@ -21,7 +21,7 @@ test("navigate asks the backend and keeps the view it returns", async () => {
 
   await usePanelStore.getState().navigate("next");
 
-  expect(invokeMock).toHaveBeenCalledWith("navigate", { direction: "next" });
+  expect(invokeMock).toHaveBeenCalledWith("navigate", { intent: { kind: "nextPage" } });
   expect(usePanelStore.getState().view).toEqual(after);
   expect(usePanelStore.getState().lastDirection).toBe("next");
 });
@@ -45,7 +45,7 @@ test("press keeps the view the backend returns", async () => {
 
   await usePanelStore.getState().press("a");
 
-  expect(invokeMock).toHaveBeenCalledWith("press", { componentId: "a" });
+  expect(invokeMock).toHaveBeenCalledWith("press", { componentId: "a", viewKey: "root/#0" });
   expect(usePanelStore.getState().view).toEqual(after);
 });
 

@@ -15,7 +15,7 @@ use plinth_domain::SidebarSide;
 use plinth_infra::keybinds_static::StaticKeybindProvider;
 use plinth_infra::template_dir::TemplatePackage;
 use plinth_tauri_lib::commands::key_size_name;
-use plinth_tauri_lib::panel::{NavDirectionDto, Panel, PANEL_SIZE, WOW_DEMO_TEMPLATE};
+use plinth_tauri_lib::panel::{NavIntentDto, Panel, PANEL_SIZE, WOW_DEMO_TEMPLATE};
 use serde_json::{json, Value};
 
 /// The recorded answers, relative to this crate.
@@ -30,7 +30,11 @@ const KEY_SIZE: KeySize = KeySize::Medium;
 /// One step of a sequence: a command the UI calls, or the tray changing the template.
 enum Step {
     RenderState,
-    Press(&'static str),
+    /// A press on a component, seen on the view on screen (its key).
+    Press(&'static str, &'static str),
+    /// A press on a component, seen on a view that is no longer on screen.
+    PressStale(&'static str, &'static str),
+    /// A change of view, by the `kind` of its intent.
     Navigate(&'static str),
     TemplateChanged,
 }
@@ -76,12 +80,12 @@ fn sequences() -> Vec<Sequence> {
             template: "demo",
             steps: vec![
                 RenderState,
-                Navigate("next"),
-                Navigate("next"),
-                Navigate("next"),
-                Navigate("prev"),
-                Navigate("prev"),
-                Navigate("prev"),
+                Navigate("nextPage"),
+                Navigate("nextPage"),
+                Navigate("nextPage"),
+                Navigate("prevPage"),
+                Navigate("prevPage"),
+                Navigate("prevPage"),
             ],
         },
         Sequence {
@@ -89,30 +93,34 @@ fn sequences() -> Vec<Sequence> {
             template: "demo",
             steps: vec![
                 RenderState,
-                Press("lock"),
-                Navigate("next"),
-                Press("quit"),
-                Press("lock"),
-                Navigate("next"),
+                Press("lock", "root/#0"),
+                Navigate("nextPage"),
+                Press("quit", "root/#0"),
+                Press("lock", "root/#0"),
+                Navigate("nextPage"),
             ],
         },
         Sequence {
             name: "side",
             template: "demo",
-            steps: vec![RenderState, Press("switch_side"), Press("switch_side")],
+            steps: vec![
+                RenderState,
+                Press("switch_side", "root/#0"),
+                Press("switch_side", "root/#0"),
+            ],
         },
         Sequence {
             name: "game-press",
             template: "demo",
-            steps: vec![RenderState, Press("world_map")],
+            steps: vec![RenderState, Press("world_map", "root/#0")],
         },
         Sequence {
             name: "template-change",
             template: "demo",
             steps: vec![
                 RenderState,
-                Navigate("next"),
-                Press("lock"),
+                Navigate("nextPage"),
+                Press("lock", "root/#1"),
                 TemplateChanged,
                 RenderState,
             ],
@@ -122,13 +130,28 @@ fn sequences() -> Vec<Sequence> {
             template: "page-buttons",
             steps: vec![
                 RenderState,
-                Press("prev_page"),
-                Press("next_page"),
-                Press("next_page"),
-                Press("next_page"),
-                Press("prev_page"),
-                Press("lock"),
-                Press("next_page"),
+                Press("prev_page", "root/#0"),
+                Press("next_page", "root/#0"),
+                Press("next_page", "root/#1"),
+                Press("next_page", "root/#2"),
+                Press("prev_page", "root/#2"),
+                Press("lock", "root/#1"),
+                Press("next_page", "root/#1"),
+            ],
+        },
+        // A press seen on a view that has gone is refused, on the page and in the sidebar, and
+        // one on the view on screen only reaches what it shows.
+        Sequence {
+            name: "stale",
+            template: "demo",
+            steps: vec![
+                RenderState,
+                Press("world_map", "root/#0"),
+                Navigate("nextPage"),
+                PressStale("world_map", "root/#0"),
+                PressStale("lock", "root/#0"),
+                Press("world_map", "root/#1"),
+                Press("bags", "root/#1"),
             ],
         },
     ]
@@ -159,8 +182,10 @@ fn panel(yaml: &str) -> TestPanel {
 fn record_step(panel: &mut TestPanel, yaml: &str, step: &Step) -> Value {
     let (call, args) = match step {
         Step::RenderState => ("render_state", json!({})),
-        Step::Press(id) => ("press", json!({ "componentId": id })),
-        Step::Navigate(direction) => ("navigate", json!({ "direction": direction })),
+        Step::Press(id, seen) | Step::PressStale(id, seen) => {
+            ("press", json!({ "componentId": id, "viewKey": seen }))
+        }
+        Step::Navigate(kind) => ("navigate", json!({ "intent": { "kind": kind } })),
         Step::TemplateChanged => {
             panel
                 .switch_template("wow-demo.yaml", &TemplatePackage::single_file(yaml))
@@ -171,16 +196,25 @@ fn record_step(panel: &mut TestPanel, yaml: &str, step: &Step) -> Value {
     // The arguments are read with the serde the command reads them with.
     let view = match step {
         Step::RenderState => panel.render(),
-        Step::Press(_) => {
+        Step::Press(_, seen) | Step::PressStale(_, seen) => {
+            // A typo in a key must not record a stale press by mistake, nor the other way round.
+            let on_screen = panel.render().view.key;
+            if matches!(step, Step::Press(..)) {
+                assert_eq!(*seen, on_screen, "a press seen on the view on screen");
+            } else {
+                assert_ne!(*seen, on_screen, "a press seen on a view that has gone");
+            }
             let id: String = serde_json::from_value(args["componentId"].clone()).unwrap();
-            let answer = panel.answer_press(&id).expect("a press the UI can make");
+            let key: String = serde_json::from_value(args["viewKey"].clone()).unwrap();
+            let answer = panel
+                .answer_press(&id, &key)
+                .expect("a press the UI can make");
             assert!(!answer.quit, "the UI never sees the answer of a quit");
             answer.view
         }
         Step::Navigate(_) => {
-            let direction: NavDirectionDto =
-                serde_json::from_value(args["direction"].clone()).unwrap();
-            panel.answer_navigate(direction).expect("a swipe")
+            let intent: NavIntentDto = serde_json::from_value(args["intent"].clone()).unwrap();
+            panel.answer_navigate(&intent).expect("a swipe")
         }
         Step::TemplateChanged => unreachable!("answered above"),
     };

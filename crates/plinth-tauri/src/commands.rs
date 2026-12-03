@@ -13,7 +13,7 @@ use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, Runtime, State};
 
 use crate::displays::place_panel_at;
-use crate::panel::{layout_name, NavDirectionDto, Panel, PanelError, RenderView};
+use crate::panel::{layout_name, NavIntentDto, Panel, PanelError, RenderView};
 use crate::tray::{rebuild_templates_menu, template_label};
 use crate::window::{monitor_infos, panel_size, placement, MonitorInfo};
 
@@ -73,16 +73,19 @@ pub fn template_images(
     Ok(panel.template_images())
 }
 
-/// Answers with the view of [`Panel::answer_press`]. A quit ends the app.
+/// A press on `component_id`, made on the view `view_key` (its key in
+/// transport form). Answers with the view of [`Panel::answer_press`]. A quit
+/// ends the app.
 #[tauri::command]
 pub async fn press(
     component_id: String,
+    view_key: String,
     panel: State<'_, Mutex<AppPanel>>,
     app: AppHandle,
 ) -> Result<RenderView, String> {
     let mut panel = panel.lock().map_err(|e| e.to_string())?;
     let answer = panel
-        .answer_press(&component_id)
+        .answer_press(&component_id, &view_key)
         .map_err(|e| e.to_string())?;
     if answer.quit {
         app.exit(0);
@@ -90,14 +93,15 @@ pub async fn press(
     Ok(answer.view)
 }
 
-/// A swipe. Answers with the view of [`Panel::answer_navigate`].
+/// A change of view the UI asks for, such as a swipe's next page. Answers
+/// with the view of [`Panel::answer_navigate`].
 #[tauri::command]
 pub async fn navigate(
-    direction: NavDirectionDto,
+    intent: NavIntentDto,
     panel: State<'_, Mutex<AppPanel>>,
 ) -> Result<RenderView, String> {
     let mut panel = panel.lock().map_err(|e| e.to_string())?;
-    panel.answer_navigate(direction).map_err(|e| e.to_string())
+    panel.answer_navigate(&intent).map_err(|e| e.to_string())
 }
 
 /// A display the settings list, and choose by its `id`.

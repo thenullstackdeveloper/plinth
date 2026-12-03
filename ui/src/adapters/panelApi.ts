@@ -49,7 +49,30 @@ export type Effects = {
   press: "lighten" | "sink" | "none";
 };
 
+/** A view's key in transport form (`root/#0`): the UI only sends it back. */
+export type ViewKey = string;
+/** Where the view sits: its deck and its page's place in it, from 0. */
+export type Location = { deck: string; pageIndex: number; pageCount: number };
+/** The view on screen: its key, where it sits and its page. */
+export type ViewDto = { key: ViewKey; location: Location; page: PageDto };
+/** How this answer's view came from the one before, as Rust decides it. */
+export type NavTransition = "none" | "next" | "prev" | "push" | "pop" | "replace";
+/** A change of view the UI asks for, as `NavIntentDto` in Rust reads it. */
+export type NavIntent =
+  | { kind: "nextPage" }
+  | { kind: "prevPage" }
+  | { kind: "goToPage"; page: string }
+  | { kind: "openFolder"; folder: string }
+  | { kind: "back" }
+  | { kind: "home" };
+
 export type RenderView = {
+  /** How many templates the panel has loaded: a new one is a new generation, never a change of page. */
+  generation: number;
+  /** The view on screen. */
+  view: ViewDto;
+  /** How `view` came from the one before. */
+  transition: NavTransition;
   pages: PageDto[];
   currentPage: number;
   locked: boolean;
@@ -85,12 +108,14 @@ export function fetchTemplateImages(): Promise<TemplateImages> {
   return invoke<TemplateImages>("template_images");
 }
 
-export function press(componentId: string): Promise<RenderView> {
-  return invoke<RenderView>("press", { componentId });
+/** A press on `componentId`, made on the view of key `viewKey`: Rust refuses it if that view is no longer on screen. */
+export function press(componentId: string, viewKey: ViewKey): Promise<RenderView> {
+  return invoke<RenderView>("press", { componentId, viewKey });
 }
 
-export function navigate(direction: NavDirection): Promise<RenderView> {
-  return invoke<RenderView>("navigate", { direction });
+/** A change of view, such as a swipe's next page. */
+export function navigate(intent: NavIntent): Promise<RenderView> {
+  return invoke<RenderView>("navigate", { intent });
 }
 
 /** Sent by Rust when the panel changes outside a command (a template picked in the tray). */

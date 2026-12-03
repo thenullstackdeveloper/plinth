@@ -5,12 +5,12 @@
 use std::time::Duration;
 
 use plinth_domain::{
-    Action, AppAction, Component, ComponentId, Container, DomainError, GameAction, ImageRef,
-    KeyMacro, KeySequence, KeyStepKind, NavIntent, NavTransition, Refusal, RuntimeState, Template,
-    ViewKey,
+    Action, AppAction, Component, ComponentId, Container, DeckIndex, DomainError, GameAction,
+    ImageRef, KeyMacro, KeySequence, KeyStepKind, NavIntent, NavTransition, Refusal, RuntimeState,
+    Template, ViewKey,
 };
 
-use crate::dto::{ActionKind, ComponentView, PageView, RenderState};
+use crate::dto::{ActionKind, ComponentView, CurrentView, PageView, RenderState};
 use crate::ports::{
     Clock, GameKeybindProvider, InputSender, KeyEvent, ProviderError, ResolveError, TemplateError,
     TemplateSource,
@@ -268,11 +268,21 @@ pub fn query_render_state(
         }
     }
 
+    // A state only holds pages of its template: the host rebuilds it with
+    // every template (`panel.rs`, `put_template`).
+    let page_index = state.nav().position(template).unwrap_or(0);
+    let key = state.nav().current();
+    let view = CurrentView {
+        page_index,
+        page_count: DeckIndex::page_count(template, key.deck()),
+        page: pages[page_index].clone(),
+        key,
+    };
+
     RenderState {
+        view,
         pages,
-        // A state only holds pages of its template: the host rebuilds it
-        // with every template (`panel.rs`, `put_template`).
-        current_page: state.nav().position(template).unwrap_or(0),
+        current_page: page_index,
         sidebar,
         sidebar_side: state.sidebar_side(),
         locked: state.is_locked(),

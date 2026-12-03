@@ -16,8 +16,10 @@ const meta = {
   component: Sidebar,
   args: { components: [lock, switchSide, quit], locked: false },
   beforeEach: () => {
-    usePanelStore.setState(usePanelStore.getInitialState(), true);
-    mocked(invoke).mockResolvedValue(viewWith([], { sidebar: [lock, switchSide, quit] }));
+    // A press needs the view it was made on.
+    const view = viewWith([], { sidebar: [lock, switchSide, quit] });
+    usePanelStore.setState({ ...usePanelStore.getInitialState(), view }, true);
+    mocked(invoke).mockResolvedValue(view);
   },
 } satisfies Meta<typeof Sidebar>;
 
@@ -34,7 +36,7 @@ export const Unlocked: Story = {
 
     await userEvent.click(button);
 
-    await expect(invoke).toHaveBeenCalledWith("press", { componentId: "lock" });
+    await expect(invoke).toHaveBeenCalledWith("press", { componentId: "lock", viewKey: "root/#0" });
     await expect(usePanelStore.getState().view?.locked).toBe(true);
   },
 };
@@ -50,14 +52,14 @@ export const Locked: Story = {
 export const SwitchSidePresses: Story = {
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(canvas.getByRole("button", { name: "Switch side" }));
-    await expect(invoke).toHaveBeenCalledWith("press", { componentId: "switch_side" });
+    await expect(invoke).toHaveBeenCalledWith("press", { componentId: "switch_side", viewKey: "root/#0" });
   },
 };
 
 export const QuitPresses: Story = {
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(canvas.getByRole("button", { name: "Quit" }));
-    await expect(invoke).toHaveBeenCalledWith("press", { componentId: "quit" });
+    await expect(invoke).toHaveBeenCalledWith("press", { componentId: "quit", viewKey: "root/#0" });
   },
 };
 

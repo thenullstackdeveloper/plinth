@@ -8,6 +8,8 @@ import type {
   KeyGrid,
   KeySize,
   LayoutMode,
+  NavIntent,
+  NavTransition,
   PageDto,
   TemplateError,
   TemplateImages,
@@ -116,8 +118,11 @@ export type FakeCall = { cmd: string; args: unknown };
  * `window.__TAURI_INTERNALS__` shape `mockIPC` in `@tauri-apps/api/mocks`
  * (2.12.5) fills. It answers the panel commands with its pages (three by
  * default), a lock and a sidebar, like `Panel` in crates/plinth-tauri/src/panel.rs: a refused swipe
- * or press answers with the unchanged view. A press acts by the button's
- * `appAction`, and only on the page shown or the sidebar; a unit test replays
+ * or press answers with the unchanged view and the transition `"none"`. A
+ * press seen on a view that is no longer on screen (its `viewKey`) is
+ * refused; one on the view on screen acts by the button's `appAction`, and
+ * only on the page shown or the sidebar. A new template is a new
+ * `generation`. A unit test replays
  * Rust's recorded answers against it. The pages, the sidebar and the
  * theme are built here, in Node, and handed to the page as an argument.
  * `template_images` answers with `options.images`. `list_displays` answers
@@ -161,7 +166,7 @@ export function fakeWindow(
   w: Record<string, unknown> = window as unknown as Record<string, unknown>,
 ): void {
   let data = setup.data;
-  const state = { currentPage: 0, locked: false, sidebarSide: setup.sidebarSide ?? "right" };
+  const state = { generation: 1, currentPage: 0, locked: false, sidebarSide: setup.sidebarSide ?? "right" };
   const calls: { cmd: string; args: unknown }[] = [];
   let displaySettings: DisplaySettings = {
     monitor: null,
@@ -170,7 +175,17 @@ export function fakeWindow(
     layout: "fill",
   };
 
-  const view = () => ({
+  /** The key of the view on screen: always a page of the root deck. */
+  const key = () => `root/#${state.currentPage}`;
+
+  const view = (transition: NavTransition = "none") => ({
+    generation: state.generation,
+    view: {
+      key: key(),
+      location: { deck: "root", pageIndex: state.currentPage, pageCount: data.pages.length },
+      page: data.pages[state.currentPage],
+    },
+    transition,
     pages: data.pages,
     currentPage: state.currentPage,
     locked: state.locked,
@@ -195,11 +210,19 @@ export function fakeWindow(
     }
   };
 
-  /** A page forward (`1`) or back (`-1`), unless the lock is on or it is the last or the first page. */
-  const turnPage = (step: 1 | -1) => {
+  /**
+   * A page forward (`1`) or back (`-1`), unless the lock is on or it is the
+   * last or the first page. Whether the page changed.
+   */
+  const turnPage = (step: 1 | -1): boolean => {
     const target = state.currentPage + step;
-    if (!state.locked && target >= 0 && target < data.pages.length) state.currentPage = target;
+    if (state.locked || target < 0 || target >= data.pages.length) return false;
+    state.currentPage = target;
+    return true;
   };
+
+  /** The view after a page forward or back, and its transition if it moved. */
+  const turned = (step: 1 | -1) => view(turnPage(step) ? (step === 1 ? "next" : "prev") : "none");
 
   const internals = {
     transformCallback(callback: (payload: unknown) => void) {
@@ -217,10 +240,15 @@ export function fakeWindow(
           return view();
         case "template_images":
           return data.images;
-        case "navigate":
-          turnPage(args.direction === "next" ? 1 : -1);
-          return view();
+        case "navigate": {
+          const { kind } = args.intent as NavIntent;
+          if (kind === "nextPage") return turned(1);
+          if (kind === "prevPage") return turned(-1);
+          throw new Error(`the fake does not support ${kind}`);
+        }
         case "press": {
+          // A press seen on a view that has gone changes nothing, as Rust checks it first.
+          if (args.viewKey !== key()) return view();
           if (setup.failPress && args.componentId === setup.failPress.componentId) {
             throw setup.failPress.error;
           }
@@ -236,11 +264,9 @@ export function fakeWindow(
               state.sidebarSide = state.sidebarSide === "left" ? "right" : "left";
               break;
             case "next_page":
-              turnPage(1);
-              break;
+              return turned(1);
             case "prev_page":
-              turnPage(-1);
-              break;
+              return turned(-1);
             case "go_to_page":
               // The view does not say which page the button goes to.
               throw new Error("the fake cannot press go_to_page");
@@ -285,9 +311,10 @@ export function fakeWindow(
     },
   };
   w.__plinthCalls = calls;
-  /** A new template on the backend, page 0 and unlocked, announced like the tray does. */
+  /** A new template on the backend, a new generation on page 0 and unlocked, announced like the tray does. */
   w.__plinthChangeTemplate = (next: TemplateData) => {
     data = next;
+    state.generation += 1;
     state.currentPage = 0;
     state.locked = false;
     emit("panel-changed", null);
