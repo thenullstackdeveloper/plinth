@@ -73,7 +73,7 @@ core.
   with the text.
 
 ### `plinth-application` — use cases + ports
-- **Use cases**: `execute_action`, `query_render_state`, `navigate`, `toggle_lock`, `switch_sidebar_side`, `load_template`, `refresh_keybinds`.
+- **Use cases**: `press`, `query_render_state`, `navigate`, `toggle_lock`, `switch_sidebar_side`, `load_template`, `refresh_keybinds`.
 - **Outbound ports (traits)** — the consumer owns the interface:
   - `InputSender` — emits input events (uinput). *(heavyweight port: OS portability)*
   - `GameKeybindProvider` — resolves `GameAction` → binding by reading the game's config.
@@ -96,8 +96,10 @@ core.
 - **`theme_css`**: the one CSS spelling of each token value and its custom property name
   (`--plinth-<path with dashes>`), written from the parsed numbers.
 
-The heart is `execute_action`: if the action is `App` → it mutates `RuntimeState`; if it is
-`Game` → it resolves via `GameKeybindProvider` and emits via `InputSender`. Each step does
+The heart is `press`. Before anything is sent, it refuses a press made on a view that is no
+longer on screen (`StaleView`) or on a component that is not in it (`NotVisible`, through
+`Template::visible`); then, if the action is `App` → it mutates `RuntimeState`; if it is `Game` →
+it resolves via `GameKeybindProvider` and emits via `InputSender`. Each step does
 exactly one thing: a panel step never reaches the input layer, a key step never touches state. A
 button may combine both kinds of step.
 
@@ -150,7 +152,7 @@ Three checks, three places:
 2. **Catalog membership** → domain authority, enforced in the infra mapper: when converting a
    string into an `Action`, an unknown action is refused with the code
    `InvalidCode::UnknownAction`. Because `Action` is a closed enum, **an unknown action cannot
-   be constructed** → it cannot reach `execute_action`.
+   be constructed** → it cannot reach `press`.
 3. **Business invariants** → domain (references (what `Action::references` names), lock,
    sequences).
 

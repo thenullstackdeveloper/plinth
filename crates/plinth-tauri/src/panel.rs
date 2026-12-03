@@ -8,8 +8,8 @@ use std::collections::BTreeMap;
 use plinth_application::ports::{DisplayPrefs, KeySize, Layout};
 use plinth_application::usecases::image_id;
 use plinth_application::{
-    execute_action, navigate, query_render_state, ActionKind, ActionOutcome, AppError, Clock,
-    ComponentView, ConfigStore, GameKeybindProvider, InputSender, Prefs,
+    navigate, press, query_render_state, ActionKind, AppError, Clock, ComponentView, ConfigStore,
+    GameKeybindProvider, InputSender, Outcome, Prefs,
 };
 use plinth_domain::{
     Action, AppAction, ComponentId, Effects, ImageRef, NavIntent, PageTransition, PanelSize,
@@ -438,10 +438,14 @@ where
         self.save_prefs();
     }
 
-    pub fn press(&mut self, component_id: &str) -> Result<ActionOutcome, PanelError> {
+    /// A press on `component_id`, made on the view on screen: until the UI
+    /// sends the view it pressed on, it cannot be stale.
+    pub fn press(&mut self, component_id: &str) -> Result<Outcome, PanelError> {
         let side_before = self.state.sidebar_side();
-        let outcome = execute_action(
+        let seen = self.state.nav().current();
+        let outcome = press(
             &ComponentId::new(component_id),
+            &seen,
             &self.template,
             &mut self.state,
             &self.input,
@@ -489,8 +493,8 @@ where
     /// the unchanged view; any other error is no answer.
     pub fn answer_press(&mut self, component_id: &str) -> Result<Answer, PanelError> {
         let quit = match self.press(component_id) {
-            Ok(ActionOutcome::Quit) => true,
-            Ok(ActionOutcome::Continue) | Err(PanelError::Blocked(_)) => false,
+            Ok(outcome) => outcome.quit,
+            Err(PanelError::Blocked(_)) => false,
             Err(e) => return Err(e),
         };
         Ok(Answer {
@@ -642,7 +646,7 @@ mod tests {
     use crate::templates::{columns_template, ten_columns_template};
     use plinth_application::testing::{FakeClock, FakeInputSender, InMemoryConfigStore};
     use plinth_application::{ConfigError, KeyEvent};
-    use plinth_domain::{ActionCatalog, ActionId, DomainError, ScanCode};
+    use plinth_domain::{ActionCatalog, ActionId, DomainError, NavTransition, ScanCode};
     use plinth_infra::keybinds_static::StaticKeybindProvider;
 
     type TestPanel<S> = Panel<FakeInputSender, StaticKeybindProvider, FakeClock, S>;
@@ -888,7 +892,13 @@ mod tests {
     #[test]
     fn quit_press_reports_quit() {
         let mut panel = panel_with(WOW_DEMO_TEMPLATE);
-        assert_eq!(panel.press("quit").unwrap(), ActionOutcome::Quit);
+        assert_eq!(
+            panel.press("quit").unwrap(),
+            Outcome {
+                transition: NavTransition::None,
+                quit: true
+            }
+        );
     }
 
     #[test]
@@ -944,7 +954,10 @@ mod tests {
 
     #[test]
     fn pressing_char_and_bags_emits_c_then_b() {
+        // `char_and_bags` is on page 2: go there first. Navigating sends nothing.
         let mut panel = panel_with(WOW_DEFAULT_KEYS_TEMPLATE);
+        panel.navigate(NavDirectionDto::Next).unwrap();
+        panel.navigate(NavDirectionDto::Next).unwrap();
         panel.press("char_and_bags").unwrap();
         assert_eq!(
             panel.input().recorded(),
@@ -962,8 +975,28 @@ mod tests {
     }
 
     #[test]
-    fn pressing_bar_page_2_sends_shift_2() {
+    fn a_press_on_another_page_is_blocked_and_sends_nothing() {
+        // A tap on the page leaving the screen during the page transition.
         let mut panel = panel_with(WOW_DEFAULT_KEYS_TEMPLATE);
+        let result = panel.press("char_and_bags");
+        assert!(
+            matches!(result, Err(PanelError::Blocked(Refusal::NotVisible))),
+            "{result:?}"
+        );
+
+        let answer = panel.answer_press("char_and_bags").unwrap();
+        assert!(!answer.quit);
+        assert_eq!(answer.view.current_page, 0);
+        assert!(panel.input().recorded().is_empty());
+        assert!(panel.clock().recorded_sleeps().is_empty());
+    }
+
+    #[test]
+    fn pressing_bar_page_2_sends_shift_2() {
+        // `bar_page_2` is on page 2: go there first. Navigating sends nothing.
+        let mut panel = panel_with(WOW_DEFAULT_KEYS_TEMPLATE);
+        panel.navigate(NavDirectionDto::Next).unwrap();
+        panel.navigate(NavDirectionDto::Next).unwrap();
         panel.press("bar_page_2").unwrap();
         assert_eq!(
             panel.input().recorded(),

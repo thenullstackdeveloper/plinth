@@ -77,7 +77,7 @@ impl fmt::Display for GameAction {
 
 /// The only three action categories. The split by type guarantees, by design,
 /// that an app button never injects keys and a key-sending button never
-/// mutates state (enforced by `ExecuteAction` in the application layer).
+/// mutates state (enforced by `press` in the application layer).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Action {
     App(AppAction),

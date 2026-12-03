@@ -1,5 +1,5 @@
 //! `GameKeybindProvider` backed by a fixed table: each action maps to a known
-//! key sequence. It lets a game be driven through `execute_action` before its
+//! key sequence. It lets a game be driven through `press` before its
 //! real keybind configuration is read (WoW in phase 1).
 
 use std::collections::HashMap;

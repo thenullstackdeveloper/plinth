@@ -7,6 +7,7 @@ use std::time::Duration;
 use plinth_domain::{
     Action, AppAction, Component, ComponentId, Container, DomainError, GameAction, ImageRef,
     KeyMacro, KeySequence, KeyStepKind, NavIntent, NavTransition, Refusal, RuntimeState, Template,
+    ViewKey,
 };
 
 use crate::dto::{ActionKind, ComponentView, PageView, RenderState};
@@ -36,14 +37,6 @@ pub enum AppError {
 /// The pause between two steps of a literal macro, so the game reads each one.
 /// None before the first step or after the last.
 pub const MACRO_STEP_GAP: Duration = Duration::from_millis(30);
-
-/// What the host must do after an action. The engine never closes anything:
-/// it reports a quit and the host decides how to end the app.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ActionOutcome {
-    Continue,
-    Quit,
-}
 
 /// LoadTemplate — loads an already-validated template from a `TemplateSource`.
 pub fn load_template<S: TemplateSource>(source: &S, reference: &str) -> Result<Template, AppError> {
@@ -75,46 +68,72 @@ pub fn switch_sidebar_side(state: &mut RuntimeState) {
     state.switch_sidebar();
 }
 
-/// ExecuteAction — the heart. Dispatches a component's action.
+/// What a press did: how the view changed, and whether the host must close
+/// the app. The engine never closes anything.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Outcome {
+    pub transition: NavTransition,
+    pub quit: bool,
+}
+
+/// Press — the one use case of a press on a component.
 ///
-/// The split by type is the security guarantee: an `AppAction` only mutates the
-/// `RuntimeState` (never injects keys); a `GameAction` only emits keys (never
-/// touches navigation). A button cannot do both.
-pub fn execute_action<I, P, C>(
-    component_id: &ComponentId,
+/// `seen` is the view the press was made on. Before anything is sent it is
+/// refused if `seen` is not the view on screen (`StaleView`) or the
+/// component is not in it (`NotVisible`); a component the template does not
+/// have is `UnknownComponent`. Then the lock and the dispatch: an app action
+/// only changes the `RuntimeState`, a game or key action only sends keys.
+pub fn press<I, P, C>(
+    component: &ComponentId,
+    seen: &ViewKey,
     template: &Template,
     state: &mut RuntimeState,
     input: &I,
     provider: &P,
     clock: &C,
-) -> Result<ActionOutcome, AppError>
+) -> Result<Outcome, AppError>
 where
     I: InputSender,
     P: GameKeybindProvider,
     C: Clock,
 {
-    let component = template
-        .find_component(component_id)
-        .ok_or_else(|| DomainError::UnknownComponent(component_id.as_str().to_string()))?;
+    if *seen != state.nav().current() {
+        return Err(Refusal::StaleView.into());
+    }
+    // A view on screen that is not this template's: nothing pressed matches
+    // the screen.
+    let visible = template.visible(seen).ok_or(Refusal::StaleView)?;
+    let component = match visible.find(component) {
+        Some(c) => c,
+        None if template.find_component(component).is_some() => {
+            return Err(Refusal::NotVisible.into())
+        }
+        None => return Err(DomainError::UnknownComponent(component.as_str().to_string()).into()),
+    };
 
+    // The split by type is the security guarantee: an app action only
+    // mutates the `RuntimeState` (never injects keys); a game or key action
+    // only emits keys (never touches navigation). A button cannot do both.
     match &component.action {
         // Every app action goes through the one lock gate, quitting too.
-        Action::App(app) => {
-            state.apply(app, template)?;
-            Ok(if matches!(app, AppAction::Quit) {
-                ActionOutcome::Quit
-            } else {
-                ActionOutcome::Continue
-            })
-        }
+        Action::App(app) => Ok(Outcome {
+            transition: state.apply(app, template)?,
+            quit: matches!(app, AppAction::Quit),
+        }),
         Action::Game(game) => {
             let binding = resolve_binding(provider, game)?;
             run_sequence(&binding, &component.id, state, input, clock)?;
-            Ok(ActionOutcome::Continue)
+            Ok(Outcome {
+                transition: NavTransition::None,
+                quit: false,
+            })
         }
         Action::Keys(keys) => {
             run_macro(keys, input, clock)?;
-            Ok(ActionOutcome::Continue)
+            Ok(Outcome {
+                transition: NavTransition::None,
+                quit: false,
+            })
         }
     }
 }

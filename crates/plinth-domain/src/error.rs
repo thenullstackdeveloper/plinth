@@ -229,12 +229,12 @@ pub enum Refusal {
     /// A step before the first page or past the last one.
     #[error("no page beyond this one")]
     Edge,
-    /// The pressed component is not in the view on screen. Nothing
-    /// produces it yet.
+    /// The pressed component is not in the view on screen. `press`
+    /// refuses with it before anything is sent.
     #[error("the component is not on screen")]
     NotVisible,
-    /// The press was made on a view that is no longer on screen. Nothing
-    /// produces it yet.
+    /// The press was made on a view that is no longer on screen. `press`
+    /// refuses with it before anything is sent.
     #[error("the view on screen has changed")]
     StaleView,
     /// The page an action names is not in the template.

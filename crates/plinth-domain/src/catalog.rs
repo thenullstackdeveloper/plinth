@@ -6,7 +6,7 @@
 //! `GameKeybindProvider::catalog`). What lives here is the *authority*:
 //! the [`ActionCatalog::resolve`] method, the single gate through which a string
 //! becomes an `Action`. An unknown action dies here and therefore **can never
-//! reach `ExecuteAction`** (it is unconstructable).
+//! reach `press`** (it is unconstructable).
 
 use std::collections::BTreeSet;
 

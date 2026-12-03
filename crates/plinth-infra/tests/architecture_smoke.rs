@@ -2,14 +2,14 @@
 //! It is the analogue of the roadmap's "vertical slice" without the physical
 //! device: it loads a real template (`template_fs`) and a real SC export
 //! (`keybinds_sc`), builds the catalog from the provider, and exercises
-//! `ExecuteAction` with a `FakeInputSender`/`FakeClock`. It verifies that tapping
+//! `press` with a `FakeInputSender`/`FakeClock`. It verifies that tapping
 //! a game button emits the key the keybind dictates, traversing all layers and
 //! both heavyweight ports (except the physical uinput adapter).
 
 use std::path::PathBuf;
 
 use plinth_application::testing::{FakeClock, FakeInputSender};
-use plinth_application::{execute_action, query_render_state, KeyEvent};
+use plinth_application::{press, query_render_state, KeyEvent};
 use plinth_domain::{ComponentId, NavIntent, PageId, RuntimeState, ScanCode, SidebarSide, ViewKey};
 use plinth_infra::keybinds_sc::ScKeybindProvider;
 use plinth_infra::template_fs::FsTemplateSource;
@@ -45,8 +45,9 @@ fn vertical_slice_with_fakes() {
     let clock = FakeClock::new();
 
     // 5. Tap the "eject" button (kb1_y → KEY_Y == 21).
-    execute_action(
+    press(
         &ComponentId::new("eject"),
+        &state.nav().current(),
         &template,
         &mut state,
         &input,
@@ -91,8 +92,9 @@ fn app_button_navigates_without_input() {
         &NavIntent::GoToPage(PageId::implicit(1)),
     )
     .unwrap();
-    execute_action(
+    press(
         &ComponentId::new("back"),
+        &state.nav().current(),
         &template,
         &mut state,
         &input,
