@@ -34,9 +34,6 @@ pub enum KeyStepKind {
     Press,
     /// Hold down for a duration and release.
     Hold(Duration),
-    /// Toggle: the state is held by `RuntimeState`; the application layer decides
-    /// whether to emit a press based on the previous state.
-    Toggle,
 }
 
 /// A step of a sequence: a key with its actuation mode.
@@ -58,13 +55,6 @@ impl KeyStep {
         Self {
             code,
             kind: KeyStepKind::Hold(dur),
-        }
-    }
-
-    pub const fn toggle(code: ScanCode) -> Self {
-        Self {
-            code,
-            kind: KeyStepKind::Toggle,
         }
     }
 }

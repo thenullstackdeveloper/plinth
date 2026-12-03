@@ -55,7 +55,7 @@ mod tests {
         GameAction(ActionId::new("v_target_lock"))
     }
 
-    /// A 2-page template: page0 with a game button and a game toggle; page1 with
+    /// A 2-page template: page0 with two game buttons; page1 with
     /// an app button (next/lock). Sidebar with a lock.
     fn template() -> Template {
         template_fixture().build()
@@ -97,7 +97,7 @@ mod tests {
             ),
             (
                 GameAction(ActionId::new("v_toggle_shield")),
-                KeySequence::new(vec![KeyStep::toggle(KEY_T)]).unwrap(),
+                KeySequence::new(vec![KeyStep::press(KEY_T)]).unwrap(),
             ),
         ];
         FakeKeybindProvider::new(bindings, catalog)
@@ -169,33 +169,6 @@ mod tests {
             ]
         );
         assert_eq!(clock.recorded_sleeps(), vec![Duration::from_millis(80)]);
-    }
-
-    #[test]
-    fn toggle_step_flips_runtime_and_emits_press() {
-        let template = template();
-        let mut state = RuntimeState::new(SidebarSide::Right, PageId::implicit(0));
-        let input = FakeInputSender::new();
-        let clock = FakeClock::new();
-        let provider = provider();
-
-        let shield = ComponentId::new("shield");
-        press(
-            &shield,
-            &view(0),
-            &template,
-            &mut state,
-            &input,
-            &provider,
-            &clock,
-        )
-        .unwrap();
-
-        assert!(state.toggle_state(&shield));
-        assert_eq!(
-            input.recorded(),
-            vec![KeyEvent::down(KEY_T), KeyEvent::up(KEY_T)]
-        );
     }
 
     #[test]
@@ -445,7 +418,7 @@ mod tests {
     fn render_state_projection_and_dto_omission() {
         let template = template();
         let mut state = RuntimeState::new(SidebarSide::Left, PageId::implicit(0));
-        // Set a toggle to verify it reaches the DTO.
+        // A press first: the projection does not depend on pressing.
         let input = FakeInputSender::new();
         let clock = FakeClock::new();
         let provider = provider();
@@ -470,7 +443,6 @@ mod tests {
             .iter()
             .find(|c| c.id == "shield")
             .unwrap();
-        assert!(shield.toggled);
         assert_eq!(shield.action_kind, ActionKind::Game);
 
         // --- DTO-omission test ---

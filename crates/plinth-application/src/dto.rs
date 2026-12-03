@@ -41,8 +41,6 @@ pub struct ComponentView {
     /// `style` gives, so the rest keep the theme. Empty when it has none.
     pub style: Vec<ThemeVar>,
     pub action_kind: ActionKind,
-    /// Toggle state (if applicable). The UI uses it for highlighting.
-    pub toggled: bool,
     /// Whether a press now would do what the key says: false when the lock or
     /// the view would refuse it. Data only for now: the UI draws every key the
     /// same.

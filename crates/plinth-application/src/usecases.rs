@@ -122,7 +122,7 @@ where
         }),
         Action::Game(game) => {
             let binding = resolve_binding(provider, game)?;
-            run_sequence(&binding, &component.id, state, input, clock)?;
+            run_sequence(&binding, input, clock)?;
             Ok(Outcome {
                 transition: NavTransition::None,
                 quit: false,
@@ -149,12 +149,9 @@ fn resolve_binding<P: GameKeybindProvider>(
 }
 
 /// Expands a `KeySequence` into input events, interleaving `Clock::sleep` on
-/// `Hold` steps. `Toggle` steps read/write the component's toggle state in the
-/// `RuntimeState`.
+/// `Hold` steps. It never reads or writes the runtime state.
 fn run_sequence<I: InputSender, C: Clock>(
     sequence: &KeySequence,
-    component_id: &ComponentId,
-    state: &mut RuntimeState,
     input: &I,
     clock: &C,
 ) -> Result<(), AppError> {
@@ -167,12 +164,6 @@ fn run_sequence<I: InputSender, C: Clock>(
                 input.emit(&[KeyEvent::down(step.code)])?;
                 clock.sleep(dur);
                 input.emit(&[KeyEvent::up(step.code)])?;
-            }
-            KeyStepKind::Toggle => {
-                // A press that flips the state in the game; we mirror the
-                // perceived state in the runtime so the UI can highlight it.
-                state.flip_toggle(component_id);
-                input.emit(&[KeyEvent::down(step.code), KeyEvent::up(step.code)])?;
             }
         }
     }
@@ -250,7 +241,6 @@ pub fn query_render_state(
             Action::Game(_) => ActionKind::Game,
             Action::Keys(_) => ActionKind::Keys,
         },
-        toggled: state.toggle_state(&c.id),
         enabled: is_available(&c.action, state, template),
     };
 

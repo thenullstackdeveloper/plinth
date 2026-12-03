@@ -160,7 +160,7 @@ CORE (Rust)
    · Per-game adapter (action → key, from the game's keybinds)
    · Literal keys/macros (finite key sequences)
    · Per-OS input dispatch (Win / Linux / macOS)
-   · Runtime: current page, lock state, toggles, focus handling
+   · Runtime: current page, lock state, focus handling
 ```
 
 **Three action categories, separated by design:**

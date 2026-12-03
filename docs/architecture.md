@@ -40,9 +40,9 @@ core.
   shows: its page and the sidebar. The fit check walks `Template::views()`, and a press is
   checked against it.
 - **`RuntimeState`**: the only **mutable** entity: a `NavState` (the page of the root deck and
-  the folders open over it, none twice), the lock, the sidebar side and, until the key model
-  changes, toggles. Every app action goes through `RuntimeState::apply`, whose first step,
-  `permits`, is the one lock gate: while locked, no navigation and no quit. It answers with a
+  the folders open over it, none twice), the lock and the sidebar side. Every app action goes
+  through `RuntimeState::apply`, whose first step, `permits`, is the one lock gate: while
+  locked, no navigation and no quit. It answers with a
   `NavTransition` (`Next`, `Prev`, `Push`, `Pop`, `Replace` or `None`). A refused change is a
   `Refusal` (`LockEngaged`, `Edge`, `NotAvailable`, …) and changes nothing; the host answers
   it with the view unchanged.

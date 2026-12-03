@@ -299,16 +299,6 @@ mod tests {
     }
 
     #[test]
-    fn toggle_flips_and_reports_new_state() {
-        let mut state = RuntimeState::new(SidebarSide::Left, PageId::implicit(0));
-        let id = ComponentId::new("shield_fore");
-        assert!(!state.toggle_state(&id));
-        assert!(state.flip_toggle(&id));
-        assert!(state.toggle_state(&id));
-        assert!(!state.flip_toggle(&id));
-    }
-
-    #[test]
     fn switch_sidebar_flips_side() {
         let mut state = RuntimeState::new(SidebarSide::Left, PageId::implicit(0));
         state.switch_sidebar();

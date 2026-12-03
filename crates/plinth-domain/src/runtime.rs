@@ -1,13 +1,10 @@
 //! `RuntimeState`: the **single mutable entity** of the domain. Root of the
-//! second aggregate. Where the panel is, the lock, the sidebar side, toggles.
-
-use std::collections::HashMap;
+//! second aggregate. Where the panel is, the lock and the sidebar side.
 
 use crate::action::AppAction;
 use crate::error::Refusal;
 use crate::key::SidebarSide;
 use crate::nav::{DeckIndex, NavState, NavTransition};
-use crate::template::ComponentId;
 use crate::view::PageId;
 
 /// Mutable state of the running panel.
@@ -16,7 +13,6 @@ pub struct RuntimeState {
     nav: NavState,
     locked: bool,
     sidebar_side: SidebarSide,
-    toggles: HashMap<ComponentId, bool>,
 }
 
 impl RuntimeState {
@@ -26,7 +22,6 @@ impl RuntimeState {
             nav: NavState::new(home),
             locked: false,
             sidebar_side,
-            toggles: HashMap::new(),
         }
     }
 
@@ -40,10 +35,6 @@ impl RuntimeState {
 
     pub fn sidebar_side(&self) -> SidebarSide {
         self.sidebar_side
-    }
-
-    pub fn toggle_state(&self, id: &ComponentId) -> bool {
-        self.toggles.get(id).copied().unwrap_or(false)
     }
 
     /// The one lock gate: while locked, no navigation and no quit, so a tap
@@ -102,12 +93,5 @@ impl RuntimeState {
     /// Switches the sidebar side. Always legal.
     pub fn switch_sidebar(&mut self) {
         self.sidebar_side = self.sidebar_side.flip();
-    }
-
-    /// Flips a toggle's state and returns the **new** state.
-    pub fn flip_toggle(&mut self, id: &ComponentId) -> bool {
-        let entry = self.toggles.entry(id.clone()).or_insert(false);
-        *entry = !*entry;
-        *entry
     }
 }
