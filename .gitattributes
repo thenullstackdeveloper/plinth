@@ -1,0 +1,6 @@
+# Every text file is checked out with LF on every system, so the tests that
+# compare a file with what the code produces see the same bytes on Windows.
+* text=auto eol=lf
+
+# Third-party text kept byte for byte as it was published.
+ui/scripts/fixtures/asset/LICENSE -text
