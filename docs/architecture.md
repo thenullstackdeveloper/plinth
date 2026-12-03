@@ -78,13 +78,16 @@ core.
 
 ### `plinth-application` — use cases + ports
 - **Use cases**: `press`, `query_render_state`, `navigate`, `toggle_lock`, `switch_sidebar_side`, `load_template`, `refresh_keybinds`.
+- **`plan`**: a press as data. `compile` turns an action into a `Plan` (`TimedOp`s, each an
+  `Op::Emit` batch of keys or an `Op::Apply` app action at its time from the start, plus
+  `on_success`), and `run_plan` carries it out.
 - **Outbound ports (traits)** — the consumer owns the interface:
   - `InputSender` — emits input events (uinput). *(heavyweight port: OS portability)*
   - `GameKeybindProvider` — resolves `GameAction` → binding by reading the game's config.
     *(heavyweight port: everything game-specific lives here; game #2 = a new impl, the core
     doesn't change)*
   - `TemplateSource` — loads an already-validated template.
-  - `Clock` — waits between sequence steps (testable timing).
+  - `Clock` — the waits of a plan: a stroke's `hold` and a binding's `gap` (testable timing).
   - `ConfigStore` — preferences (sidebar side, last template).
   - `WindowPlacement` — shows the panel window without activating it, restored if the system
     minimized it (as it does when the panel's display is removed): the panel never takes the
@@ -102,10 +105,16 @@ core.
 
 The heart is `press`. Before anything is sent, it refuses a press made on a view that is no
 longer on screen (`StaleView`) or on a component that is not in it (`NotVisible`, through
-`Template::visible`); then, if the action is `App` → it mutates `RuntimeState`; if it is `Game` →
-it resolves via `GameKeybindProvider` and emits via `InputSender`. Each step does
-exactly one thing: a panel step never reaches the input layer, a key step never touches state. A
-button may combine both kinds of step.
+`Template::visible`). Then it compiles the action to a `Plan`, with no clock and without changing
+anything: a `Game` action resolves via `GameKeybindProvider` and a literal `Keys` action through
+`KeyBinding::from_macro`, both to timed `Emit` batches (a tap is one batch, a held stroke two,
+`hold` apart; each stroke starts `gap` after the one before ends); an `App` action is tried on a
+copy of the `RuntimeState`, so the lock or an edge refuses it with the exact `Refusal`, and becomes
+one `Apply`. A game action with no key (`ActionNotBound`) or a refused app action fails to
+compile, so nothing is sent. `run_plan` then sends each `Emit` via `InputSender` and applies each
+`Apply` to the `RuntimeState`, waiting via `Clock` only the difference between two times, never a
+wait of zero. Each step does exactly one thing: a panel step never reaches the input layer, a key
+step never touches state. A button may combine both kinds of step.
 
 ### `plinth-infra` — adapters (the only code that touches the world)
 - `input_uinput` — `evdev::uinput::VirtualDevice` → `InputSender` impl.
@@ -159,7 +168,7 @@ Three checks, three places:
    `InvalidCode::UnknownAction`. Because `Action` is a closed enum, **an unknown action cannot
    be constructed** → it cannot reach `press`.
 3. **Business invariants** → domain (references (what `Action::references` names), lock,
-   sequences).
+   key bindings: one to 16 strokes, each a valid chord).
 
 ## Design tokens and template themes
 
@@ -184,10 +193,12 @@ second game = a new implementation of the port, without touching the core.
 ## Testability
 
 - **Domain**: pure unit tests, no ports.
-- **Application**: use cases with **fakes** (`FakeInputSender` records sequences,
-  `FakeKeybindProvider` a canned table, `FakeClock` deterministic timing,
-  `InMemoryTemplateSource`) → the whole dispatch logic is tested **without uinput, without SC,
-  without root** (CI-safe).
+- **Application**: use cases with **fakes** (`FakeInputSender` records the batches of keys
+  sent, `FakeKeybindProvider` a canned table, `FakeClock` deterministic timing, `Timeline` one log
+  of batches and waits in the order they happen, `InMemoryTemplateSource`) → the whole dispatch
+  logic, from the compiled `Plan` to what it sends, is tested **without uinput, without SC,
+  without root** (CI-safe). `Timeline` also records what every button of the built-in and the
+  1.0 reference templates sends (`crates/plinth-tauri/tests/key-timeline.json`).
 - **Infra**: the real uinput adapter is covered by an `#[ignore]` integration test (needs
   `/dev/uinput`), run on the developer's machine, not in CI.
 - **UI** (`ui/`), three layers, none of them using the network:

@@ -1,0 +1,366 @@
+//! A press as data. `compile` turns an action into a `Plan`: every batch of
+//! keys and every app action, each at its time from the start of the press.
+//! It needs no clock and changes nothing, so a press that cannot go through
+//! (a game action with no key, an app action the state refuses) fails here,
+//! before anything is sent. `run_plan` then carries the plan out.
+
+use std::time::Duration;
+
+use plinth_domain::{
+    Action, AppAction, DomainError, GameAction, KeyBinding, NavTransition, RuntimeState, Template,
+};
+
+use crate::ports::{Clock, GameKeybindProvider, InputSender, KeyEvent, ResolveError};
+use crate::usecases::{AppError, Outcome};
+
+/// What a press does, in order: the timed operations, then `on_success`
+/// once they all went through.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Plan {
+    pub ops: Vec<TimedOp>,
+    pub on_success: Vec<AppAction>,
+}
+
+/// One operation, `at` its time from the start of the plan.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TimedOp {
+    pub at: Duration,
+    pub op: Op,
+}
+
+/// One batch of keys for the input layer, or one app action for the state.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Op {
+    Emit(Vec<KeyEvent>),
+    Apply(AppAction),
+}
+
+/// Compiles `action` to its plan, without a clock and without changing
+/// anything.
+///
+/// - A game action resolves through `provider` and a literal `keys` action
+///   through [`KeyBinding::from_macro`]; both expand to `Emit`s only. A game
+///   action with no key is `AppError::Domain(ActionNotBound)`.
+/// - An app action is tried on a copy of `state` first, so a refusal is the
+///   exact one `apply` would give; the plan is that one `Apply` at 0.
+///
+/// No plan mixes the two kinds: an app step never reaches the input layer
+/// and a key step never touches the state.
+pub fn compile<P: GameKeybindProvider>(
+    action: &Action,
+    provider: &P,
+    state: &RuntimeState,
+    template: &Template,
+) -> Result<Plan, AppError> {
+    let ops = match action {
+        Action::App(app) => {
+            state.clone().apply(app, template)?;
+            vec![TimedOp {
+                at: Duration::ZERO,
+                op: Op::Apply(app.clone()),
+            }]
+        }
+        Action::Game(game) => binding_ops(&resolve_binding(provider, game)?),
+        Action::Keys(keys) => binding_ops(&KeyBinding::from_macro(keys)),
+    };
+    Ok(Plan {
+        ops,
+        on_success: Vec::new(),
+    })
+}
+
+fn resolve_binding<P: GameKeybindProvider>(
+    provider: &P,
+    game: &GameAction,
+) -> Result<KeyBinding, AppError> {
+    provider.resolve(game).map_err(|e| match e {
+        ResolveError::NotBound(g) => AppError::Domain(DomainError::ActionNotBound(g.0)),
+        other => AppError::Resolve(other),
+    })
+}
+
+/// The batches of a binding, each at its time. The first stroke starts at 0
+/// and each next one `gap` after the end of the one before. A tap is one
+/// batch at its start (modifiers down in order, key down, key up, modifiers
+/// up in reverse); a held stroke is two, the downs at its start and the ups
+/// `hold` later, where it ends.
+fn binding_ops(binding: &KeyBinding) -> Vec<TimedOp> {
+    let mut ops = Vec::new();
+    let mut start = Duration::ZERO;
+    for (i, stroke) in binding.strokes().iter().enumerate() {
+        if i > 0 {
+            start += binding.gap();
+        }
+        let chord = stroke.chord();
+        let downs = chord
+            .modifiers()
+            .iter()
+            .copied()
+            .chain(std::iter::once(chord.key()))
+            .map(KeyEvent::down);
+        let ups = std::iter::once(chord.key())
+            .chain(chord.modifiers().iter().rev().copied())
+            .map(KeyEvent::up);
+        if stroke.hold().is_zero() {
+            ops.push(TimedOp {
+                at: start,
+                op: Op::Emit(downs.chain(ups).collect()),
+            });
+        } else {
+            ops.push(TimedOp {
+                at: start,
+                op: Op::Emit(downs.collect()),
+            });
+            start += stroke.hold();
+            ops.push(TimedOp {
+                at: start,
+                op: Op::Emit(ups.collect()),
+            });
+        }
+    }
+    ops
+}
+
+/// Carries `plan` out: the operations in order, each after a wait of the
+/// difference between its `at` and the one before (a wait of zero is never
+/// asked of the clock); an `Emit` goes to `input` and an `Apply` to
+/// `state.apply`. Then `on_success`, in order. A refusal there is returned,
+/// and what was sent stays sent.
+///
+/// The outcome's transition is the last applied one (`None` if nothing
+/// moved), and `quit` says whether a `Quit` was applied.
+pub fn run_plan<I: InputSender, C: Clock>(
+    plan: &Plan,
+    state: &mut RuntimeState,
+    template: &Template,
+    input: &I,
+    clock: &C,
+) -> Result<Outcome, AppError> {
+    let mut outcome = Outcome {
+        transition: NavTransition::None,
+        quit: false,
+    };
+    let mut apply = |app: &AppAction, state: &mut RuntimeState| -> Result<(), AppError> {
+        outcome.transition = state.apply(app, template)?;
+        outcome.quit |= *app == AppAction::Quit;
+        Ok(())
+    };
+    let mut prev = Duration::ZERO;
+    for timed in &plan.ops {
+        if timed.at > prev {
+            clock.sleep(timed.at - prev);
+        }
+        prev = timed.at;
+        match &timed.op {
+            Op::Emit(events) => input.emit(events)?,
+            Op::Apply(app) => apply(app, state)?,
+        }
+    }
+    for app in &plan.on_success {
+        apply(app, state)?;
+    }
+    Ok(outcome)
+}
+
+#[cfg(all(test, feature = "testing"))]
+mod tests {
+    use super::*;
+    use crate::testing::{Entry, FakeKeybindProvider, Timeline};
+    use plinth_domain::testing::{ComponentBuilder, TemplateFixture};
+    use plinth_domain::{
+        ActionCatalog, ActionId, KeyChord, KeyMacro, NavIntent, PageId, Refusal, ScanCode,
+        SidebarSide, Stroke,
+    };
+
+    fn ms(ms: u64) -> Duration {
+        Duration::from_millis(ms)
+    }
+
+    fn down(code: u16) -> KeyEvent {
+        KeyEvent::down(ScanCode(code))
+    }
+
+    fn up(code: u16) -> KeyEvent {
+        KeyEvent::up(ScanCode(code))
+    }
+
+    fn emit_at(at: Duration, events: &[KeyEvent]) -> TimedOp {
+        TimedOp {
+            at,
+            op: Op::Emit(events.to_vec()),
+        }
+    }
+
+    fn next_page() -> AppAction {
+        AppAction::Navigate(NavIntent::NextPage)
+    }
+
+    /// Two pages with one button each.
+    fn template() -> Template {
+        let button = |id: &str| {
+            ComponentBuilder::button(id)
+                .at(0, 0)
+                .label(id)
+                .tap(Action::App(next_page()))
+                .build()
+        };
+        TemplateFixture::new()
+            .page(vec![button("a")])
+            .page(vec![button("b")])
+            .build()
+    }
+
+    fn on_page(n: usize) -> RuntimeState {
+        let template = template();
+        let mut state = RuntimeState::new(SidebarSide::Right, template.home().clone());
+        state
+            .apply(
+                &AppAction::Navigate(NavIntent::GoToPage(PageId::implicit(n))),
+                &template,
+            )
+            .unwrap();
+        state
+    }
+
+    fn locked(mut state: RuntimeState) -> RuntimeState {
+        state.toggle_lock();
+        state
+    }
+
+    /// `v_bound` holds shift for 80 ms, then taps T; `v_unbound` has no key.
+    fn provider() -> FakeKeybindProvider {
+        FakeKeybindProvider::new(
+            vec![(
+                GameAction(ActionId::new("v_bound")),
+                KeyBinding::new(vec![
+                    Stroke::held(KeyChord::single(ScanCode(42)), ms(80)),
+                    Stroke::tap(KeyChord::single(ScanCode(20))),
+                ])
+                .unwrap(),
+            )],
+            ActionCatalog::from_actions([ActionId::new("v_bound"), ActionId::new("v_unbound")]),
+        )
+    }
+
+    fn compiled(action: &Action, state: &RuntimeState) -> Result<Plan, AppError> {
+        compile(action, &provider(), state, &template())
+    }
+
+    #[test]
+    fn a_game_action_compiles_to_its_timed_batches() {
+        let action = Action::Game(GameAction(ActionId::new("v_bound")));
+        let plan = compiled(&action, &on_page(0)).unwrap();
+        assert_eq!(
+            plan,
+            Plan {
+                ops: vec![
+                    emit_at(ms(0), &[down(42)]),
+                    emit_at(ms(80), &[up(42)]),
+                    emit_at(ms(80), &[down(20), up(20)]),
+                ],
+                on_success: vec![],
+            }
+        );
+    }
+
+    #[test]
+    fn a_macro_compiles_with_30_ms_gaps() {
+        let steps = [2, 3, 4].map(|code| KeyChord::single(ScanCode(code)));
+        let action = Action::Keys(KeyMacro::new(steps.to_vec()).unwrap());
+        let plan = compiled(&action, &on_page(0)).unwrap();
+        assert_eq!(
+            plan,
+            Plan {
+                ops: vec![
+                    emit_at(ms(0), &[down(2), up(2)]),
+                    emit_at(ms(30), &[down(3), up(3)]),
+                    emit_at(ms(60), &[down(4), up(4)]),
+                ],
+                on_success: vec![],
+            }
+        );
+    }
+
+    #[test]
+    fn an_app_action_compiles_to_one_apply() {
+        let plan = compiled(&Action::App(next_page()), &on_page(0)).unwrap();
+        assert_eq!(
+            plan,
+            Plan {
+                ops: vec![TimedOp {
+                    at: Duration::ZERO,
+                    op: Op::Apply(next_page()),
+                }],
+                on_success: vec![],
+            }
+        );
+    }
+
+    #[test]
+    fn an_unbound_action_does_not_compile() {
+        let action = Action::Game(GameAction(ActionId::new("v_unbound")));
+        let result = compiled(&action, &on_page(0));
+        assert!(
+            matches!(
+                &result,
+                Err(AppError::Domain(DomainError::ActionNotBound(id))) if id.as_str() == "v_unbound"
+            ),
+            "{result:?}"
+        );
+    }
+
+    #[test]
+    fn a_refused_app_action_does_not_compile() {
+        let action = Action::App(next_page());
+        let result = compiled(&action, &locked(on_page(0)));
+        assert!(
+            matches!(result, Err(AppError::Refused(Refusal::LockEngaged))),
+            "{result:?}"
+        );
+        let result = compiled(&action, &on_page(1));
+        assert!(
+            matches!(result, Err(AppError::Refused(Refusal::Edge))),
+            "{result:?}"
+        );
+    }
+
+    #[test]
+    fn run_plan_waits_only_the_difference() {
+        let plan = Plan {
+            ops: vec![
+                emit_at(ms(0), &[down(2)]),
+                emit_at(ms(0), &[up(2)]),
+                emit_at(ms(30), &[down(3), up(3)]),
+                emit_at(ms(80), &[down(4), up(4)]),
+            ],
+            on_success: vec![],
+        };
+        let timeline = Timeline::new();
+        let mut state = on_page(0);
+        run_plan(&plan, &mut state, &template(), &timeline, &timeline).unwrap();
+        assert_eq!(
+            timeline.entries(),
+            vec![
+                Entry::Emit(vec![down(2)]),
+                Entry::Emit(vec![up(2)]),
+                Entry::Sleep(ms(30)),
+                Entry::Emit(vec![down(3), up(3)]),
+                Entry::Sleep(ms(50)),
+                Entry::Emit(vec![down(4), up(4)]),
+            ]
+        );
+    }
+
+    #[test]
+    fn on_success_runs_after_the_ops() {
+        let plan = Plan {
+            ops: vec![emit_at(ms(0), &[down(2), up(2)])],
+            on_success: vec![AppAction::ToggleLock],
+        };
+        let timeline = Timeline::new();
+        let mut state = on_page(0);
+        run_plan(&plan, &mut state, &template(), &timeline, &timeline).unwrap();
+        assert_eq!(timeline.entries(), vec![Entry::Emit(vec![down(2), up(2)])]);
+        assert!(state.is_locked());
+    }
+}

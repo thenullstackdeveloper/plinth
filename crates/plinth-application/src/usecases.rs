@@ -5,13 +5,14 @@
 use std::time::Duration;
 
 use plinth_domain::{
-    Action, AppAction, Component, ComponentId, DeckIndex, DomainError, GameAction, ImageRef,
-    KeyBinding, NavIntent, NavTransition, Refusal, RuntimeState, Template, ViewKey,
+    Action, AppAction, Component, ComponentId, DeckIndex, DomainError, ImageRef, NavIntent,
+    NavTransition, Refusal, RuntimeState, Template, ViewKey,
 };
 
 use crate::dto::{ActionKind, ComponentView, CurrentView, PageView, RenderState};
+use crate::plan::{compile, run_plan};
 use crate::ports::{
-    Clock, GameKeybindProvider, InputSender, KeyEvent, ProviderError, ResolveError, TemplateError,
+    Clock, GameKeybindProvider, InputSender, ProviderError, ResolveError, TemplateError,
     TemplateSource,
 };
 use crate::theme_css::{override_vars, theme_vars};
@@ -81,8 +82,11 @@ pub struct Outcome {
 /// `seen` is the view the press was made on. Before anything is sent it is
 /// refused if `seen` is not the view on screen (`StaleView`) or the
 /// component is not in it (`NotVisible`); a component the template does not
-/// have is `UnknownComponent`. Then the lock and the dispatch: an app action
-/// only changes the `RuntimeState`, a game or key action only sends keys.
+/// have is `UnknownComponent`. Then the action is compiled to a
+/// [`Plan`](crate::plan::Plan), which refuses an unbound game action or an
+/// app action the lock or an edge stops before anything is sent, and the
+/// plan is run: an app action only changes the `RuntimeState`, a game or key
+/// action only sends keys.
 pub fn press<I, P, C>(
     component: &ComponentId,
     seen: &ViewKey,
@@ -113,73 +117,11 @@ where
 
     // The split by type is the security guarantee: an app action only
     // mutates the `RuntimeState` (never injects keys); a game or key action
-    // only emits keys (never touches navigation). A button cannot do both.
-    match &component.action {
-        // Every app action goes through the one lock gate, quitting too.
-        Action::App(app) => Ok(Outcome {
-            transition: state.apply(app, template)?,
-            quit: matches!(app, AppAction::Quit),
-        }),
-        Action::Game(game) => {
-            run_binding(&resolve_binding(provider, game)?, input, clock)?;
-            Ok(Outcome {
-                transition: NavTransition::None,
-                quit: false,
-            })
-        }
-        Action::Keys(keys) => {
-            run_binding(&KeyBinding::from_macro(keys), input, clock)?;
-            Ok(Outcome {
-                transition: NavTransition::None,
-                quit: false,
-            })
-        }
-    }
-}
-
-fn resolve_binding<P: GameKeybindProvider>(
-    provider: &P,
-    game: &GameAction,
-) -> Result<KeyBinding, AppError> {
-    provider.resolve(game).map_err(|e| match e {
-        ResolveError::NotBound(g) => AppError::Domain(DomainError::ActionNotBound(g.0)),
-        other => AppError::Resolve(other),
-    })
-}
-
-/// Sends a binding: `gap` before every stroke but the first, and each stroke
-/// as its batches. A tap is one batch (modifiers down in order, key down, key
-/// up, modifiers up in reverse); a held stroke is two, the downs and the ups,
-/// `hold` apart. A wait of zero is never asked of the clock. It never reads or
-/// writes the runtime state.
-fn run_binding<I: InputSender, C: Clock>(
-    binding: &KeyBinding,
-    input: &I,
-    clock: &C,
-) -> Result<(), AppError> {
-    for (i, stroke) in binding.strokes().iter().enumerate() {
-        if i > 0 && !binding.gap().is_zero() {
-            clock.sleep(binding.gap());
-        }
-        let chord = stroke.chord();
-        let downs = chord
-            .modifiers()
-            .iter()
-            .copied()
-            .chain(std::iter::once(chord.key()))
-            .map(KeyEvent::down);
-        let ups = std::iter::once(chord.key())
-            .chain(chord.modifiers().iter().rev().copied())
-            .map(KeyEvent::up);
-        if stroke.hold().is_zero() {
-            input.emit(&downs.chain(ups).collect::<Vec<_>>())?;
-        } else {
-            input.emit(&downs.collect::<Vec<_>>())?;
-            clock.sleep(stroke.hold());
-            input.emit(&ups.collect::<Vec<_>>())?;
-        }
-    }
-    Ok(())
+    // only emits keys (never touches navigation). `compile` refuses before
+    // anything is sent; every app action goes through the one lock gate,
+    // quitting too.
+    let plan = compile(&component.action, provider, state, template)?;
+    run_plan(&plan, state, template, input, clock)
 }
 
 /// The id of a template's image for the UI: `t<generation>i<index>`. The

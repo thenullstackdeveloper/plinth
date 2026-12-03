@@ -5,6 +5,7 @@
 //! those crates aren't imported.
 
 pub mod dto;
+pub mod plan;
 pub mod ports;
 pub mod theme_css;
 pub mod usecases;
@@ -16,6 +17,7 @@ pub mod testing;
 mod press_golden;
 
 pub use dto::{ActionKind, ComponentView, CurrentView, PageView, RenderState, ThemeVar};
+pub use plan::{compile, run_plan, Op, Plan, TimedOp};
 pub use ports::{
     Clock, ConfigError, ConfigStore, DisplayWatcher, GameKeybindProvider, InputError, InputSender,
     KeyEvent, KeyValue, PlacementError, Prefs, ProviderError, ResolveError, TemplateError,
