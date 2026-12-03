@@ -9,6 +9,7 @@ use std::fmt;
 
 use crate::key::KeyMacro;
 use crate::nav::NavIntent;
+use crate::view::{FolderId, PageId};
 
 /// Opaque semantic identifier of a game action (e.g. `"v_target_lock"`).
 /// **The domain does not interpret it**: it is game-agnostic. The legality of an
@@ -85,4 +86,77 @@ pub enum Action {
     /// Literal keys written in the template (`shift+1`, `[c, b]`): sent as
     /// they are, without a catalog or a provider. Still nothing but key codes.
     Keys(KeyMacro),
+}
+
+/// Something an action points to elsewhere in the template. Every kind of
+/// reference is a variant, so the builder's check cannot miss one.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Ref<'a> {
+    Page(&'a PageId),
+    Folder(&'a FolderId),
+}
+
+impl Action {
+    /// What the action points to, in the order it names them. Empty for an
+    /// action that points to nothing.
+    pub fn references(&self) -> impl Iterator<Item = Ref<'_>> + '_ {
+        let reference = match self {
+            Action::App(app) => match app {
+                AppAction::Navigate(intent) => match intent {
+                    NavIntent::GoToPage(page) => Some(Ref::Page(page)),
+                    NavIntent::OpenFolder(folder) => Some(Ref::Folder(folder)),
+                    NavIntent::NextPage
+                    | NavIntent::PrevPage
+                    | NavIntent::Back
+                    | NavIntent::Home => None,
+                },
+                AppAction::ToggleLock | AppAction::SwitchSidebarSide | AppAction::Quit => None,
+            },
+            Action::Game(_) => None,
+            Action::Keys(_) => None,
+        };
+        reference.into_iter()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::key::{KeyChord, ScanCode};
+
+    #[test]
+    fn references_name_what_each_action_points_to() {
+        let raid = FolderId::new("raid").unwrap();
+        let page = PageId::implicit(2);
+        let navigate = |intent: NavIntent| Action::App(AppAction::Navigate(intent));
+        let rows: Vec<(Action, Vec<Ref<'_>>)> = vec![
+            (navigate(NavIntent::NextPage), vec![]),
+            (navigate(NavIntent::PrevPage), vec![]),
+            (
+                navigate(NavIntent::GoToPage(PageId::implicit(2))),
+                vec![Ref::Page(&page)],
+            ),
+            (
+                navigate(NavIntent::OpenFolder(raid.clone())),
+                vec![Ref::Folder(&raid)],
+            ),
+            (navigate(NavIntent::Back), vec![]),
+            (navigate(NavIntent::Home), vec![]),
+            (Action::App(AppAction::ToggleLock), vec![]),
+            (Action::App(AppAction::SwitchSidebarSide), vec![]),
+            (Action::App(AppAction::Quit), vec![]),
+            (Action::Game(GameAction(ActionId::new("v_eject"))), vec![]),
+            (
+                Action::Keys(KeyMacro::new(vec![KeyChord::single(ScanCode(2))]).unwrap()),
+                vec![],
+            ),
+        ];
+        for (action, expected) in &rows {
+            assert_eq!(
+                action.references().collect::<Vec<_>>(),
+                *expected,
+                "{action:?}"
+            );
+        }
+    }
 }

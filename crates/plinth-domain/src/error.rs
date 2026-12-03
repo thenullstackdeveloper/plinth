@@ -6,7 +6,7 @@ use crate::action::ActionId;
 use crate::image::ImageUse;
 use crate::template::ComponentId;
 use crate::theme::TokenKind;
-use crate::view::{PageId, ViewKey};
+use crate::view::{FolderId, PageId, ViewKey};
 
 /// The run-time errors the user sees: an action with no key bound to it,
 /// or a component the template does not have. What is wrong with a template
@@ -66,6 +66,10 @@ pub enum InvalidCode {
     /// A `GoToPage` action names a page the template does not have.
     #[error("invalid page reference: {0}")]
     InvalidPageReference(PageId),
+
+    /// A reference to a folder the template does not have.
+    #[error("invalid folder reference: {0}")]
+    InvalidFolderReference(FolderId),
 
     /// A token name that is not 2 to 4 dotted `[a-z][a-z0-9-]*` segments.
     #[error("invalid theme token path `{0}`")]
@@ -282,5 +286,25 @@ mod tests {
         let err = TemplateInvalid::from(InvalidCode::MacroTooLong { len: 17, max: 16 });
         assert_eq!(err.at, Location::Template);
         assert_eq!(err.to_string(), "macro too long: 17 steps, max 16");
+    }
+
+    #[test]
+    fn a_reference_is_written_as_the_template_writes_it() {
+        for (code, text) in [
+            (
+                InvalidCode::InvalidPageReference(PageId::implicit(5)),
+                "invalid page reference: 5",
+            ),
+            (
+                InvalidCode::InvalidPageReference(PageId::declared("boss").unwrap()),
+                "invalid page reference: boss",
+            ),
+            (
+                InvalidCode::InvalidFolderReference(FolderId::new("raid").unwrap()),
+                "invalid folder reference: raid",
+            ),
+        ] {
+            assert_eq!(TemplateInvalid::from(code).to_string(), text);
+        }
     }
 }

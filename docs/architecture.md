@@ -33,7 +33,7 @@ core.
 - **`KeyMacro` / `KeyChord`**: the literal keys a template writes. A chord is a key with the
   modifiers held around it; a macro is 1 to 16 chords fired on one tap.
 - **`Template`**: an **immutable** aggregate root (pages, components, sidebar) with its
-  invariants (unique IDs, valid page references). An invalid `Template` is unconstructable
+  invariants (unique IDs, valid references). An invalid `Template` is unconstructable
   (smart constructors). Every check that covers all components walks `Template::containers()`
   (the pages in order, then the sidebar); a rule that depends on the kind of container matches
   on it exhaustively.
@@ -58,7 +58,7 @@ core.
   template's overrides. Values are integers and fixed point (`Hundredths`), so `Template` stays
   `Eq`. `Template::check_fit(PanelSize)` rejects a template whose page grids or sidebar do not fit
   the window. `TemplateBuilder::build` is the only way to a `Template`: it takes the declared
-  version as a required part and checks pages, ids, overlapping cells, looks, page references and
+  version as a required part and checks pages, ids, overlapping cells, looks, references and
   images, in that order.
 - **`testing`** (behind the `testing` feature, which `plinth-application/testing` turns on):
   fixture builders, `ComponentBuilder` and `TemplateFixture`, so a new field is written once and
@@ -149,7 +149,8 @@ Three checks, three places:
    string into an `Action`, an unknown action is refused with the code
    `InvalidCode::UnknownAction`. Because `Action` is a closed enum, **an unknown action cannot
    be constructed** → it cannot reach `execute_action`.
-3. **Business invariants** → domain (page references, lock, sequences).
+3. **Business invariants** → domain (references (what `Action::references` names), lock,
+   sequences).
 
 ## Design tokens and template themes
 

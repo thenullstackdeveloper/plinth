@@ -17,7 +17,7 @@ pub mod testing;
 pub mod theme;
 pub mod view;
 
-pub use action::{Action, ActionId, AppAction, GameAction};
+pub use action::{Action, ActionId, AppAction, GameAction, Ref};
 pub use catalog::ActionCatalog;
 pub use error::{DomainError, InvalidCode, Location, Refusal, TemplateInvalid};
 pub use image::{ImageAsset, ImageKind, ImageLimits, ImagePath, ImageRef, ImageUse};
@@ -405,6 +405,44 @@ mod tests {
                 .code,
             InvalidCode::InvalidPageReference(ref page) if *page == PageId::implicit(5)
         ));
+    }
+
+    #[test]
+    fn a_folder_reference_dangles_until_there_are_folders() {
+        let raid = FolderId::new("raid").unwrap();
+        let built = TemplateFixture::new()
+            .page(vec![ComponentBuilder::button("open")
+                .at(0, 0)
+                .tap(Action::App(AppAction::Navigate(NavIntent::OpenFolder(
+                    raid.clone(),
+                ))))
+                .build()])
+            .try_build();
+        assert_eq!(
+            built.err(),
+            Some(TemplateInvalid {
+                at: Location::Template,
+                code: InvalidCode::InvalidFolderReference(raid),
+            })
+        );
+    }
+
+    #[test]
+    fn a_reference_from_the_sidebar_is_checked() {
+        let with_jump_to = |page: PageId| {
+            TemplateFixture::new()
+                .page(vec![at("a", 0, 0)])
+                .sidebar(vec![ComponentBuilder::button("jump")
+                    .at(0, 0)
+                    .tap(Action::App(AppAction::Navigate(NavIntent::GoToPage(page))))
+                    .build()])
+                .try_build()
+        };
+        assert_eq!(
+            with_jump_to(PageId::implicit(1)).err(),
+            Some(InvalidCode::InvalidPageReference(PageId::implicit(1)).into())
+        );
+        assert!(with_jump_to(PageId::implicit(0)).is_ok());
     }
 
     #[test]

@@ -2,14 +2,14 @@
 //!
 //! `TemplateBuilder::build` is the only way to a `Template`: it takes every
 //! part by name and checks every business invariant (pages, unique ids,
-//! cells, looks, page references, images) in one documented order, here and
+//! cells, looks, references, images) in one documented order, here and
 //! not in infra. An invalid `Template` cannot be constructed.
 
-use crate::action::{Action, AppAction};
+use crate::action::{Action, AppAction, Ref};
 use crate::error::{InvalidCode, Location, TemplateInvalid};
 use crate::image::{ImageAsset, ImageRef};
 use crate::key::{ComponentPosition, SchemaVersion, SidebarSide, VisualProps};
-use crate::nav::{DeckIndex, NavIntent};
+use crate::nav::DeckIndex;
 use crate::theme::{GridSize, PanelSize, Theme, ThemeOverrides, LAYOUT_TOKENS};
 use crate::view::{DeckId, PageId, ViewKey};
 
@@ -252,7 +252,8 @@ impl TemplateBuilder {
     /// 2. component ids are unique across pages and sidebar;
     /// 3. no cell of a page is under two buttons;
     /// 4. looks: the quit button, icon with image, what the sidebar allows;
-    /// 5. every `GoToPage` names a page of the template;
+    /// 5. every reference an action makes (`Action::references`) points to a
+    ///    page or folder the template has;
     /// 6. every `ImageRef` (button image and icon, page and default
     ///    backgrounds) points to one of `images`.
     ///
@@ -267,7 +268,7 @@ impl TemplateBuilder {
         self.check_ids()?;
         self.check_overlaps()?;
         self.check_looks_all()?;
-        self.check_page_references()?;
+        self.check_references()?;
         self.check_images()?;
         Ok(Template {
             schema_version: self.version,
@@ -364,13 +365,21 @@ impl TemplateBuilder {
         Ok(())
     }
 
-    /// Every `GoToPage` names a page the template has.
-    fn check_page_references(&self) -> Result<(), TemplateInvalid> {
+    /// Every reference an action makes points to something the template has.
+    fn check_references(&self) -> Result<(), TemplateInvalid> {
         for component in containers(&self.pages, &self.sidebar).flat_map(|c| c.components().iter())
         {
-            if let Action::App(AppAction::Navigate(NavIntent::GoToPage(page))) = &component.action {
-                if !self.pages.iter().any(|p| p.id() == page) {
-                    return Err(InvalidCode::InvalidPageReference(page.clone()).into());
+            for reference in component.action.references() {
+                match reference {
+                    Ref::Page(id) => {
+                        if !self.pages.iter().any(|p| p.id() == id) {
+                            return Err(InvalidCode::InvalidPageReference(id.clone()).into());
+                        }
+                    }
+                    Ref::Folder(id) => {
+                        // A template has no folders yet: the folders plan gives this arm its lookup.
+                        return Err(InvalidCode::InvalidFolderReference(id.clone()).into());
+                    }
                 }
             }
         }
@@ -657,6 +666,7 @@ mod tests {
     use super::*;
     use crate::image::ImageRef;
     use crate::image::{ImageKind, ImagePath};
+    use crate::nav::NavIntent;
     use crate::testing::{ComponentBuilder, TemplateFixture};
     use crate::theme::{Srgb8, ThemeCatalog, TokenPath, TokenRule, TokenSpec, TokenValue};
     use crate::view::FolderId;
