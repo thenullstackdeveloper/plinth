@@ -158,7 +158,7 @@ describe("docs", () => {
       "Tablet-style multi-page navigation (swipe), plus folders that open on top and close with back/home.",
       "A binding is a finite, bounded plan of steps: keys, game actions, panel actions and waits. Templates never run commands or programs.",
       "A human gesture on the panel fires one finite, bounded plan; nothing fires without one.",
-      "No key without a human gesture. Every keystroke comes from a human gesture on the panel (tap, long press, double tap, touch-and-hold). A gesture fires one finite plan whose steps, waits and holds are bounded by type. A held key is released at most `max` after it went down. No loops, no auto-repeat, nothing fired by game state.",
+      "No key without a human gesture. Every keystroke comes from a human gesture on the panel (tap, double tap, touch-and-hold, multi-finger tap). A long press fires what a tap fires, never a different action. A gesture fires one finite plan whose steps, waits and holds are bounded by type. A held key is released at most `max` after it went down. No loops, no auto-repeat, nothing fired by game state.",
       "The panel may show data the game exposes, including what an addon the user installed writes through the game's own addon API (logs, saved variables). A reading may choose what a key shows, including which action the next human gesture fires; it never fires one.",
       // Rule 3 stays as it was.
       "Never touch the game's memory or write its files.",

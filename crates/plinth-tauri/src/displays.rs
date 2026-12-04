@@ -4,9 +4,10 @@
 //! it becomes the 900×300 window on the primary one; back, it returns to its
 //! saved mode and template. Nothing is saved.
 
-use std::sync::Mutex;
+use std::sync::atomic::AtomicIsize;
+use std::sync::{Arc, Mutex};
 
-use plinth_application::{DisplayWatcher, WindowPlacement};
+use plinth_application::{CursorKeeper, DisplayWatcher, WindowPlacement};
 use tauri::{AppHandle, Emitter, Manager, Runtime, WebviewWindow};
 
 use crate::commands::{system_monitors, AppPanel, PANEL_CHANGED_EVENT};
@@ -53,10 +54,23 @@ pub fn platform_window_placement<R: Runtime>(
     Box::new(plinth_infra::window_placement::LinuxWindowPlacement::new())
 }
 
+/// The cursor keeper of the running platform. On Windows it watches the
+/// pointer and puts it back outside the panel, whose handle `panel_hwnd`
+/// gets once the window exists; elsewhere it does nothing.
+#[cfg(target_os = "windows")]
+pub fn platform_cursor_keeper(panel_hwnd: Arc<AtomicIsize>) -> Arc<dyn CursorKeeper> {
+    Arc::new(plinth_infra::cursor::WindowsCursorKeeper::start(panel_hwnd))
+}
+
+#[cfg(not(target_os = "windows"))]
+pub fn platform_cursor_keeper(_panel_hwnd: Arc<AtomicIsize>) -> Arc<dyn CursorKeeper> {
+    Arc::new(plinth_application::NoCursorKeeper)
+}
+
 /// The panel window's `HWND` as an integer, so that `plinth-infra` needs
 /// nothing from Tauri.
 #[cfg(target_os = "windows")]
-fn panel_hwnd<R: Runtime>(window: &WebviewWindow<R>) -> Option<isize> {
+pub(crate) fn panel_hwnd<R: Runtime>(window: &WebviewWindow<R>) -> Option<isize> {
     match window.hwnd() {
         Ok(hwnd) => Some(hwnd.0 as isize),
         Err(e) => {

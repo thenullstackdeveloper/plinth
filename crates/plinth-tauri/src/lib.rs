@@ -1,10 +1,11 @@
 //! `plinth-tauri` — composition root. Wires the concrete adapters into the
 //! panel, manages it as Tauri state and opens the panel window.
 
+use std::sync::atomic::AtomicIsize;
 use std::sync::{Arc, Mutex};
 
 use plinth_application::ports::DisplayPrefs;
-use plinth_application::{ConfigStore, CursorKeeper, NoCursorKeeper};
+use plinth_application::{ConfigStore, CursorKeeper};
 use plinth_infra::clock::SystemClock;
 use plinth_infra::config_fs::FsConfigStore;
 use plinth_infra::keybinds_static::StaticKeybindProvider;
@@ -70,6 +71,12 @@ pub fn run() {
                 last.as_deref(),
                 key_size,
             );
+            // The panel window's handle, filled once the window is built;
+            // the keeper remembers nothing until then. Typed as the trait
+            // object, the type `touch_ended` reads from the state.
+            let panel_window = Arc::new(AtomicIsize::new(0));
+            let keeper: Arc<dyn CursorKeeper> =
+                displays::platform_cursor_keeper(Arc::clone(&panel_window));
             let mut panel: commands::AppPanel = Panel::new(
                 &startup.package,
                 StaticKeybindProvider::wow_defaults(),
@@ -79,9 +86,6 @@ pub fn run() {
                 size,
             )?
             .named(startup.name);
-            // Typed as the trait object, the type `touch_ended` reads from
-            // the state.
-            let keeper: Arc<dyn CursorKeeper> = Arc::new(NoCursorKeeper);
             panel.set_cursor_keeper(Arc::clone(&keeper));
             let menu = tray::templates_menu_for(
                 &folders,
@@ -94,6 +98,10 @@ pub fn run() {
             app.manage(folders);
             app.manage(Mutex::new(displays::PanelPlace::default()));
             let main = window::build_panel_window(app)?;
+            #[cfg(target_os = "windows")]
+            if let Some(hwnd) = displays::panel_hwnd(&main) {
+                panel_window.store(hwnd, std::sync::atomic::Ordering::Release);
+            }
             if let Some(monitors) = &monitors {
                 place_panel(&main, &display, monitors);
             }

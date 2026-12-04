@@ -4,7 +4,7 @@ Snapshot of where Plinth stands and how to continue. Development happens on a Ma
 blocks; each finished block is tagged and built on the Windows machine for game testing,
 following a test guide kept outside this repository.
 
-**Last updated:** 2026-12-01
+**Last updated:** 2026-12-04
 
 ## 1. Where the project is
 
@@ -23,6 +23,7 @@ following a test guide kept outside this repository.
 | **Template format v1** | **Done** (2026-11-28). A template is a `.yaml` file or a folder with `template.yaml` and its PNG or WebP images (static, within size limits, read without leaving the folder or following links). Buttons take `image`, `icon`, `hide_label`, a per-button `style` of four colours and `row_span`/`col_span`; pages take a `background`; `effects` picks the page transition (`slide`, `fade`, `none`) and the press feedback (`lighten`, `sink`, `none`). `Quit` accepts none of these. Images reach the interface once per template as `data:` URIs, and the window runs under a CSP that blocks the network. `schema_version` is `"1"` or `"1.0"` while the format is in development; the reference templates in `crates/plinth-tauri/tests/reference/` load and fit the panel, and are rewritten when the format changes on purpose. Format and its status: [`templates.md`](templates.md). Tested on Windows on 2026-11-28 with the `full/` reference template: **PASS** |
 | **Display settings** | **Done** (2026-11-30). `Settings…` in the tray opens the "Plinth settings" window, which picks the panel's display and `Full screen`: full screen covers that display exactly, otherwise the panel is the 900×300 window on it. The choice applies at once, is saved in `prefs.json` and is used at start; with no choice, or a missing display, the panel is the 900×300 window on the primary display. Templates are checked against the panel's real size, and a display change the active template would not fit is refused with the reason. Tested on Windows with two displays (5120×1440 and 1920×1080) on 2026-11-30: **PASS**. While Plinth runs, the panel follows the displays (Windows, `WM_DISPLAYCHANGE`): if its display is removed it becomes the 900×300 window on the primary one, showing "Desktop" for the while if the chosen template does not fit that window, and when the display comes back it returns to its saved mode and template; nothing saved changes. The panel is only ever moved by Plinth: if the system moves or resizes it (Windows putting windows back when a display is connected again), it is put back, at most three times per placement |
 | **Desktop template and layouts** | **Done** (2026-12-01). "Desktop" (`builtin:desktop/`) is the default template, Stream Deck style: an editing page and a browser page of Windows shortcuts, with 20 Lucide icons (ISC, listed in `THIRD-PARTY-NOTICES.md`); the compiled fallback is the same template without icons. By default a page fills its area (`Fill screen`): the grid stretches, never below the key size, and each button's icon and label scale with it, the icon beside the label on a wide button. `Fixed keys` lays pages out on square keys of one size, centred, with empty slots. "Plinth settings" chooses the `Layout` and the `Key size` (`Small` 64, `Medium` 80, `Large` 96 px; `Small` by default), saved in `prefs.json`; a key size the active template does not fit is refused with the reason, shown at the foot of the window until another choice is picked. Tested on Windows on 2026-12-01 in a window and full screen on 1920×1080: **PASS**. The Desktop shortcuts are the English Windows ones: localised apps may map them to other commands |
+| **Touch screen** | Tried on Windows on 2026-12-04 with `v0.11.0`, on an 8.8" 1920×480 bar display with a USB touch controller, with Notepad and WoW in front. **Focus: PASS** — with the finger the foreground window never changed, each touch sent one key and the character kept moving, so `WS_EX_NOACTIVATE` is enough. Folders, zoom, closing after a press, the lock, dimming and "reduce motion" worked on the device. Two faults: each touch left the mouse pointer on the panel, and a 2 s hold or a two- or three-finger touch opened the browser menu without sending the key. Fixed since, for the next version: no browser menu anywhere, a button presses once when the finger lifts, however long it was held, several fingers on several buttons press each of them, and on Windows the pointer goes back to its last place outside the panel after each touch, before the keys go out (`cursor`). **Pending the next Windows run:** the press on release and the pointer put back, including a WoW `[@cursor]` macro sent from the panel |
 
 `main` holds all the work so far (fast-forwarded on 2026-11-24); each new piece of work starts on a short branch from `main`.
 
@@ -44,8 +45,8 @@ release barely moves the character, so `M` (`50`) is the key to judge by.
 **What this means:** both risks are retired on Windows. The *delivery* risk was already retired,
 and the *focus* risk (R1) — can the panel be clicked without stealing keyboard focus from the
 game? — is retired with `WS_EX_NOACTIVATE`, first with the Win32 spike (N4) and then with the
-real Tauri + WebView2 window (N5). Still to confirm: the same behaviour with a real **touch** on
-the touchscreen (Windows handles touch input as its own event before turning it into a click).
+real Tauri + WebView2 window (N5). The same holds with a real **touch** on a touch screen, tried
+on 2026-12-04 with `v0.11.0` (see "Touch screen" in section 1).
 
 **Open after the `v0.3.0` test:**
 

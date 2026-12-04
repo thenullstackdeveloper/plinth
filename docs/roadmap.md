@@ -87,9 +87,10 @@ The line is the same for every game: Plinth behaves like a hardware macro device
 ## Non-negotiable rules
 
 1. **No key without a human gesture.** Every keystroke comes from a human gesture on the panel
-   (tap, long press, double tap, touch-and-hold). A gesture fires one finite plan whose steps,
-   waits and holds are bounded by type. A held key is released at most `max` after it went down.
-   No loops, no auto-repeat, nothing fired by game state.
+   (tap, double tap, touch-and-hold, multi-finger tap). A long press fires what a tap fires,
+   never a different action. A gesture fires one finite plan whose steps, waits and holds are
+   bounded by type. A held key is released at most `max` after it went down. No loops, no
+   auto-repeat, nothing fired by game state.
 2. **Read and show, never act on readings.** The panel may show data the game exposes,
    including what an addon the user installed writes through the game's own addon API (logs,
    saved variables). A reading may choose what a key shows, including which action the next

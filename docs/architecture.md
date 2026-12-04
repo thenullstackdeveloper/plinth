@@ -119,7 +119,8 @@ core.
     swipe and a touch between the keys. `touch_ended` does not take the panel's lock, which a press
     holds through the waits of a macro, so the composition root gives the same keeper to the panel
     (`Panel::set_cursor_keeper`) and to the Tauri state. `NoCursorKeeper` never moves the pointer;
-    it is the panel's default and, for now, the only keeper wired.
+    it is the panel's default and the keeper wired outside Windows. On Windows the keeper is
+    `plinth-infra`'s `cursor` adapter.
 - **DTOs** (`RenderState`) for the UI, and reusable **fakes** behind the `testing` feature.
 - **`theme_css`**: the one CSS spelling of each token value and its custom property name
   (`--plinth-<path with dashes>`), written from the parsed numbers.
@@ -158,6 +159,14 @@ stays.
   asks `ImagePolicy` for every use of it.
 - `design_tokens` — embeds `design/tokens.json` and reads its DTCG subset into the
   `ThemeCatalog`; `theme_scalars` parses a template's theme values, one strict format per kind.
+- `cursor` — `WindowsCursorKeeper` → `CursorKeeper` impl, on Windows only. Its own thread,
+  `plinth-cursor-watch`, reads the pointer every 16 ms (`GetCursorPos`) and the panel window's
+  rectangle (`GetWindowRect`), and `CursorMemory` remembers the last position **outside that
+  rectangle**, its right and bottom edges counting as outside. Watching the window rather than
+  the display keeps it right when the panel shares the game's display. `restore` puts the pointer
+  there (`SetCursorPos`), if there is one. The panel's `HWND` exists only after the panel is
+  built, so the composition root hands the keeper an `Arc<AtomicIsize>` it fills once the window
+  is up; while it is 0 nothing is remembered. A position may lag the mouse by up to 16 ms.
 - `config_fs`, `clock`, `window_placement` (no-op on Linux).
 
 ### `plinth-tauri` (binary)

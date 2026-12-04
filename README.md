@@ -97,6 +97,34 @@ tested.
 With the game in *Windowed (Fullscreen)* the taskbar is hidden, so picking a template from the
 tray means leaving the game for a moment. The panel itself never takes focus.
 
+### Using a touch screen on Windows
+
+Plinth is meant for a small touch screen next to the main one, such as a bar display. To set
+one up:
+
+1. **Plug the screen's USB cable into the PC,** not into a phone charger. The touch input travels
+   over that cable: on a charger the screen lights up but does not respond to touch.
+2. **Tell Windows which display the touch belongs to.** An external touch screen starts out
+   mapped to the main display, so a touch on it moves the pointer there. Open **Tablet PC
+   Settings** (search for it in the Start menu), then **Setup… → Touch input**, and touch the
+   screen it names; or run `MultiDigiMon -touch`, which does the same. Do it with Plinth
+   closed: in full screen the panel covers the screen Windows asks you to touch.
+3. **Open Plinth on that display** with **Plinth settings → Display** and tick **Full screen**.
+
+Then, with a finger:
+
+- **A tap sends its keys when you lift the finger,** once, however long you held it. A long
+  press does the same as a tap, never something else. Lifting the finger outside the button,
+  or swiping, sends nothing.
+- **Several fingers on several buttons press each of them;** several fingers on the same button
+  press it once. Touching and holding never opens a menu.
+- **The mouse pointer goes back to where it was.** A touch moves the Windows pointer to the
+  point touched; after each tap, and before its keys go out, Plinth puts it back where it was
+  outside the panel, so the game does not see it on the panel (a `[@cursor]` macro aims where
+  your mouse was).
+- **Animations follow Windows.** With **Animation effects** off (*Settings → Accessibility →
+  Visual effects*), the page changes fade instead of sliding.
+
 ## Templates
 
 Templates are YAML files, read from two folders:

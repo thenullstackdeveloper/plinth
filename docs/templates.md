@@ -165,6 +165,11 @@ A button:
 
 ### `keys` and `action`
 
+- **A button presses when it is released:** when the finger or the mouse button that went down
+  on it comes up, once, however long it was held. A long press fires what a tap fires, never a
+  different action. Released outside the button, or with the press cancelled (a swipe), it
+  fires nothing. Only the main mouse button presses; from the keyboard, `Enter` or `Space` on a
+  focused button presses it too.
 - **`keys`** is what the button presses, as literal keys: one step (`"m"`), a chord with `shift`,
   `ctrl` or `alt` (`"shift+1"`), or a list of up to 16 steps sent in order, 30 ms apart
   (`["c", "b"]`). Keys are letters, digits, `f1` to `f12`, `space`, `enter`, `esc`, `tab`,
