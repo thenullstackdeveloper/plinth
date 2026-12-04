@@ -110,6 +110,9 @@ one up:
    screen it names; or run `MultiDigiMon -touch`, which does the same. Do it with Plinth
    closed: in full screen the panel covers the screen Windows asks you to touch.
 3. **Open Plinth on that display** with **Plinth settings → Display** and tick **Full screen**.
+4. **Turn off Windows' three- and four-finger gestures** in *Settings → Bluetooth & devices →
+   Touch*. With them on, three fingers on the panel minimise every window, the game included,
+   and the touch never reaches Plinth.
 
 Then, with a finger:
 
