@@ -139,8 +139,10 @@ main:has(> .panel) {
 }
 
 /* Feedback under the finger while the button is held down: `lighten`, the
-   default of `effects.press`. */
-.plinth-button:active {
+   default of `effects.press`. A button that is not available gets none, here
+   and below; `:where` keeps that exclusion from raising the specificity, so
+   Quit's fixed colours and the toggled lock still win. */
+.plinth-button:where(:not([aria-disabled="true"])):active {
   background-color: var(--plinth-color-button-pressed-background);
 }
 
@@ -149,12 +151,12 @@ main:has(> .panel) {
    `none` keep its colour at rest, its own if its `style` gives one. The colour
    rules leave out Quit and a toggle that is on, so Quit keeps its fixed
    colours and the lock its toggled one. */
-.panel[data-press="sink"] .plinth-button:active {
+.panel[data-press="sink"] .plinth-button:where(:not([aria-disabled="true"])):active {
   transform: scale(0.96);
 }
 
-.panel[data-press="sink"] .plinth-button:not([data-app-action="quit"]):not([aria-pressed="true"]):active,
-.panel[data-press="none"] .plinth-button:not([data-app-action="quit"]):not([aria-pressed="true"]):active {
+.panel[data-press="sink"] .plinth-button:not([data-app-action="quit"]):not([aria-pressed="true"]):where(:not([aria-disabled="true"])):active,
+.panel[data-press="none"] .plinth-button:not([data-app-action="quit"]):not([aria-pressed="true"]):where(:not([aria-disabled="true"])):active {
   background-color: var(--plinth-color-button-background);
 }
 
@@ -169,6 +171,17 @@ main:has(> .panel) {
 .plinth-button[data-app-action="quit"] {
   background-color: var(--plinth-color-quit-background);
   color: var(--plinth-color-quit-text);
+}
+
+/* A button a press would not move now (`enabled: false`): dimmed, Quit too,
+   in its own colours, with its border half way to its background. */
+.plinth-button[aria-disabled="true"] {
+  opacity: 0.45;
+  border-color: color-mix(
+    in srgb,
+    var(--plinth-color-button-border) 50%,
+    var(--plinth-color-button-background)
+  );
 }
 
 /* A button with an image: the image fills the face inside the border (the

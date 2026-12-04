@@ -591,32 +591,22 @@ export const StyledButton: Story = {
   },
 };
 
-/** The computed look `AnUnavailableKeyLooksAndPressesTheSame` compares. */
-function lookOf(button: HTMLElement) {
-  const style = getComputedStyle(button);
-  return {
-    backgroundColor: style.backgroundColor,
-    color: style.color,
-    borderTopColor: style.borderTopColor,
-    opacity: style.opacity,
-    cursor: style.cursor,
-  };
-}
-
-export const AnUnavailableKeyLooksAndPressesTheSame: Story = {
+export const AnUnavailableKeyIsDimmedAndStillPresses: Story = {
   args: {
     page: pageOf(inRow([worldMap, { ...component("bags", "Bags"), enabled: false }]), 1, 2),
   },
-  play: async ({ canvas, userEvent }) => {
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    await settled(canvasElement);
     const available = canvas.getByRole("button", { name: "World map" });
     const unavailable = canvas.getByRole("button", { name: "Bags" });
-    // `enabled` is data only: the key that a press would not move looks the same.
-    await expect(lookOf(unavailable)).toEqual(lookOf(available));
-    for (const button of [available, unavailable]) {
-      await expect(button).not.toHaveAttribute("disabled");
-      await expect(button).not.toHaveAttribute("aria-disabled");
-    }
-    // And it presses the same: Rust, not the UI, decides what a press does.
+    // The key a press would not move is dimmed, and says so…
+    await expect(unavailable).toHaveAttribute("aria-disabled", "true");
+    await expect(getComputedStyle(unavailable).opacity).toBe("0.45");
+    // …its neighbour is not…
+    await expect(available).not.toHaveAttribute("aria-disabled");
+    await expect(getComputedStyle(available).opacity).toBe("1");
+    // …and it still presses: Rust, not the UI, decides what a press does.
+    await expect(unavailable).not.toHaveAttribute("disabled");
     await userEvent.click(unavailable);
     await expect(invoke).toHaveBeenCalledWith("press", { componentId: "bags", viewKey: "root/p0" });
   },

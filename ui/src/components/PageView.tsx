@@ -88,6 +88,8 @@ function backgroundOf(uri: string | null): CSSProperties {
  * filling its face (only where `allowImage`, the pages) or an icon next to
  * its label, and the label, seen or hidden. The images are decorative, so
  * `label` is always the button's name, even when it is hidden from view.
+ * A button Rust says is not `enabled` is `aria-disabled` and dimmed, never
+ * `disabled`: it still presses, and Rust decides what the press does.
  */
 export function PanelButton(props: {
   component: ComponentDto;
@@ -112,6 +114,7 @@ export function PanelButton(props: {
       className={className}
       data-app-action={component.appAction ?? undefined}
       aria-pressed={props.pressed}
+      aria-disabled={component.enabled ? undefined : true}
       style={props.style}
       onClick={props.onClick}
     >

@@ -290,16 +290,26 @@ test("press none gives no visual feedback", async ({ page }) => {
 test("quit keeps its colours with every press effect", async ({ context }) => {
   const quitBackground = hexToRgb(defaultTheme["--plinth-color-quit-background"]);
   const toggledBackground = hexToRgb(defaultTheme["--plinth-color-button-toggled-background"]);
-  for (const press of ["sink", "none"] as const) {
+  for (const press of ["lighten", "sink", "none"] as const) {
     const page = await context.newPage();
     await installFakeBackend(page, { effects: { press } });
     await page.goto("/");
     const quit = page.getByRole("button", { name: "Quit" });
     const lock = page.getByRole("button", { name: "Lock" });
+
+    // Quit held down keeps the fixed `color.quit.background`, available…
+    await expect(quit).not.toHaveAttribute("aria-disabled");
+    await holdDown(page, quit);
+    await page.waitForTimeout(FEEDBACK_RUN_MS);
+    expect((await looksOf(quit)).background, press).toBe(quitBackground);
+    await page.mouse.move(0, 0);
+    await page.mouse.up();
+
     await lock.click();
     await expect(lock).toHaveAttribute("aria-pressed", "true");
 
-    // Quit held down keeps the fixed `color.quit.background`…
+    // …and dimmed while locked…
+    await expect(quit).toHaveAttribute("aria-disabled", "true");
     await holdDown(page, quit);
     await page.waitForTimeout(FEEDBACK_RUN_MS);
     expect((await looksOf(quit)).background, press).toBe(quitBackground);

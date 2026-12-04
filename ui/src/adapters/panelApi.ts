@@ -22,7 +22,7 @@ export type ComponentDto = {
   hideLabel?: boolean;
   /** The button's own colours, like `RenderView.theme` but with only the tokens its `style` gives. Absent when it has none. */
   style?: ThemeVars;
-  /** Whether a press now would do what the key says: false when the lock or the view would refuse it. Data only for now: every key looks and presses the same. */
+  /** Whether a press now would do what the key says: false when the lock or the view would refuse it. A key that is not enabled is dimmed but still presses: Rust decides what a press does. */
   enabled: boolean;
 };
 

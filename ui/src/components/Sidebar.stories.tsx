@@ -157,6 +157,43 @@ export const LockToggledColours: Story = {
   },
 };
 
+/** Until the buttons' own transitions have run, so `axe` sees them at rest. */
+async function atRest(canvasElement: HTMLElement): Promise<void> {
+  await Promise.all(canvasElement.getAnimations({ subtree: true }).map((a) => a.finished));
+}
+
+export const QuitIsDimmedWhileLocked: Story = {
+  // Locked, Rust refuses Quit: it comes with `enabled: false`.
+  args: { components: [lock, switchSide, { ...quit, enabled: false }], locked: true },
+  play: async ({ canvas, canvasElement }) => {
+    await atRest(canvasElement);
+    const button = canvas.getByRole("button", { name: "Quit" });
+    await expect(button).toHaveAttribute("aria-disabled", "true");
+    await expect(getComputedStyle(button).opacity).toBe("0.45");
+    // Dimmed, it keeps the fixed colours of `QuitHasFixedColours`.
+    await expect(coloursOf(canvasElement, "Quit")).toEqual({ background: "rgb(178, 58, 72)", text: "rgb(255, 255, 255)" });
+  },
+};
+
+export const AnUnavailableSidebarKeyIsDimmed: Story = {
+  args: { components: [lock, { ...switchSide, enabled: false }, quit] },
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    await atRest(canvasElement);
+    const available = canvas.getByRole("button", { name: "Lock" });
+    const unavailable = canvas.getByRole("button", { name: "Switch side" });
+    // The key a press would not move is dimmed, and says so…
+    await expect(unavailable).toHaveAttribute("aria-disabled", "true");
+    await expect(getComputedStyle(unavailable).opacity).toBe("0.45");
+    // …its neighbour is not…
+    await expect(available).not.toHaveAttribute("aria-disabled");
+    await expect(getComputedStyle(available).opacity).toBe("1");
+    // …and it still presses: Rust, not the UI, decides what a press does.
+    await expect(unavailable).not.toHaveAttribute("disabled");
+    await userEvent.click(unavailable);
+    await expect(invoke).toHaveBeenCalledWith("press", { componentId: "switch_side", viewKey: "root/p0" });
+  },
+};
+
 /** A 4×4 PNG drawn in the story's own browser, as the backend would send it. */
 function drawnPng(): string {
   const canvas = document.createElement("canvas");
