@@ -200,7 +200,7 @@ pub(crate) fn columns_template(cols: u16) -> String {
 mod tests {
     use super::*;
     use crate::panel::{WOW_DEFAULT_KEYS_TEMPLATE, WOW_DEMO_TEMPLATE, WOW_PHASE1_TEMPLATE};
-    use plinth_domain::{Action, ComponentId, ComponentPosition, Template};
+    use plinth_domain::{Action, AfterPress, ComponentId, ComponentPosition, Template};
     use plinth_infra::template_dir::TemplateAssets;
     use std::path::{Path, PathBuf};
 
@@ -419,6 +419,41 @@ mod tests {
                 panic!("`{name}` must fit the panel: {error}");
             }
         }
+    }
+
+    #[test]
+    fn wow_demo_brings_its_folders() {
+        let source =
+            FsTemplateSource::new(StaticKeybindProvider::wow_defaults().catalog()).unwrap();
+        let template = source.load_str(WOW_DEMO_TEMPLATE).unwrap();
+        // `raid` closes after a key and opens `marks`, which goes home after one.
+        let folders: Vec<(&str, AfterPress, Vec<&str>)> = template
+            .folders()
+            .iter()
+            .map(|folder| {
+                let pages = folder
+                    .pages()
+                    .iter()
+                    .map(|page| page.id().as_str())
+                    .collect();
+                (folder.id().as_str(), folder.after_press(), pages)
+            })
+            .collect();
+        assert_eq!(
+            folders,
+            [
+                ("raid", AfterPress::Close, vec!["group"]),
+                ("marks", AfterPress::Home, vec!["party", "more"]),
+            ]
+        );
+        // Back and home in the sidebar, the way out of every folder page.
+        let sidebar: Vec<&str> = template
+            .sidebar()
+            .components
+            .iter()
+            .map(|component| component.id.as_str())
+            .collect();
+        assert_eq!(sidebar, ["lock", "switch_side", "back", "home", "quit"]);
     }
 
     /// A template of one page with `buttons` (component lines) and an empty

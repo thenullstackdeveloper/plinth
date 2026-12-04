@@ -857,7 +857,7 @@ mod tests {
             .iter()
             .map(|c| c.id.as_str())
             .collect();
-        assert_eq!(ids, vec!["world_map", "character"]);
+        assert_eq!(ids, vec!["world_map", "character", "open_raid"]);
         // The last of the three is two swipes away, and there is no fourth.
         go_to(&mut panel, 2);
         assert_eq!(panel.render().view.location.page_index, 2);
@@ -1076,7 +1076,7 @@ mod tests {
             .iter()
             .map(|c| c["id"].as_str().unwrap())
             .collect();
-        assert_eq!(ids, ["world_map", "character"]);
+        assert_eq!(ids, ["world_map", "character", "open_raid"]);
         assert_eq!(json["transition"], "none");
     }
 
@@ -1180,23 +1180,29 @@ sidebar:
         assert_eq!(json(answer.view), closed);
     }
 
-    /// The demo's last sidebar button; the page buttons go before it.
-    const DEMO_QUIT: &str =
-        "    - { id: quit, position: { row: 2, col: 0 }, action: \"app.quit\", label: \"Quit\" }\n";
+    /// The demo's Switch side and Home sidebar buttons, which the page buttons replace.
+    const DEMO_SWITCH_SIDE: &str = "    - { id: switch_side, position: { row: 1, col: 0 }, action: \"app.switch_sidebar\", label: \"Switch side\" }\n";
+    const DEMO_HOME: &str =
+        "    - { id: home, position: { row: 3, col: 0 }, action: \"app.home\", label: \"Home\" }\n";
 
-    /// The demo with a Prev and a Next button in the sidebar, in rows 3 and 4, as the
-    /// recorded `page-buttons` sequence has it.
+    /// The demo with a Prev and a Next button in the sidebar, in rows 1 and 3, where its Switch
+    /// side and Home are: its sidebar holds five buttons at most (`sidebar height`), and Back
+    /// stays, the way out of its folders.
     fn page_buttons_template() -> String {
         let yaml = WOW_DEMO_TEMPLATE.replace(
-            DEMO_QUIT,
-            &format!(
-                "{}{}{DEMO_QUIT}",
-                "    - { id: prev_page, position: { row: 3, col: 0 }, action: \"app.prev_page\", label: \"Prev\" }\n",
-                "    - { id: next_page, position: { row: 4, col: 0 }, action: \"app.next_page\", label: \"Next\" }\n",
-            ),
+            DEMO_SWITCH_SIDE,
+            "    - { id: prev_page, position: { row: 1, col: 0 }, action: \"app.prev_page\", label: \"Prev\" }\n",
         );
-        assert_ne!(yaml, WOW_DEMO_TEMPLATE, "the demo's quit button moved");
-        yaml
+        assert_ne!(
+            yaml, WOW_DEMO_TEMPLATE,
+            "the demo's switch side button moved"
+        );
+        let with_next = yaml.replace(
+            DEMO_HOME,
+            "    - { id: next_page, position: { row: 3, col: 0 }, action: \"app.next_page\", label: \"Next\" }\n",
+        );
+        assert_ne!(with_next, yaml, "the demo's home button moved");
+        with_next
     }
 
     #[test]

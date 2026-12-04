@@ -551,6 +551,12 @@
       ]
     },
     {
+      "component": "open_raid",
+      "page": "root/world",
+      "template": "bundled/wow-demo.yaml",
+      "timeline": []
+    },
+    {
       "component": "bags",
       "page": "root/gear",
       "template": "bundled/wow-demo.yaml",
@@ -627,6 +633,126 @@
       ]
     },
     {
+      "component": "group_finder",
+      "page": "raid/group",
+      "template": "bundled/wow-demo.yaml",
+      "timeline": [
+        {
+          "emit": [
+            [
+              23,
+              "down"
+            ],
+            [
+              23,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "social",
+      "page": "raid/group",
+      "template": "bundled/wow-demo.yaml",
+      "timeline": [
+        {
+          "emit": [
+            [
+              24,
+              "down"
+            ],
+            [
+              24,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "open_marks",
+      "page": "raid/group",
+      "template": "bundled/wow-demo.yaml",
+      "timeline": []
+    },
+    {
+      "component": "target_self",
+      "page": "marks/party",
+      "template": "bundled/wow-demo.yaml",
+      "timeline": [
+        {
+          "emit": [
+            [
+              59,
+              "down"
+            ],
+            [
+              59,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "target_party_1",
+      "page": "marks/party",
+      "template": "bundled/wow-demo.yaml",
+      "timeline": [
+        {
+          "emit": [
+            [
+              60,
+              "down"
+            ],
+            [
+              60,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "target_party_2",
+      "page": "marks/more",
+      "template": "bundled/wow-demo.yaml",
+      "timeline": [
+        {
+          "emit": [
+            [
+              61,
+              "down"
+            ],
+            [
+              61,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "target_party_3",
+      "page": "marks/more",
+      "template": "bundled/wow-demo.yaml",
+      "timeline": [
+        {
+          "emit": [
+            [
+              62,
+              "down"
+            ],
+            [
+              62,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
       "component": "lock",
       "page": "sidebar",
       "template": "bundled/wow-demo.yaml",
@@ -634,6 +760,18 @@
     },
     {
       "component": "switch_side",
+      "page": "sidebar",
+      "template": "bundled/wow-demo.yaml",
+      "timeline": []
+    },
+    {
+      "component": "back",
+      "page": "sidebar",
+      "template": "bundled/wow-demo.yaml",
+      "timeline": []
+    },
+    {
+      "component": "home",
       "page": "sidebar",
       "template": "bundled/wow-demo.yaml",
       "timeline": []
@@ -1113,6 +1251,56 @@
       "page": "root/travel",
       "template": "reference/full/",
       "timeline": []
+    },
+    {
+      "component": "tools_back",
+      "page": "tools/main",
+      "template": "reference/full/",
+      "timeline": []
+    },
+    {
+      "component": "hammer",
+      "page": "tools/main",
+      "template": "reference/full/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              35,
+              "down"
+            ],
+            [
+              35,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "tools_home",
+      "page": "tools/more",
+      "template": "reference/full/",
+      "timeline": []
+    },
+    {
+      "component": "anvil",
+      "page": "tools/more",
+      "template": "reference/full/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              36,
+              "down"
+            ],
+            [
+              36,
+              "up"
+            ]
+          ]
+        }
+      ]
     },
     {
       "component": "lock",

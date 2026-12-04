@@ -319,6 +319,46 @@ folders:
   A button of the panel's own (`app.*`) or of the sidebar does not count, and nothing moves while
   the panel is locked or if the keys could not be sent.
 
+The built-in `wow-demo.yaml` puts the way back in the sidebar instead, so its folder pages keep
+every cell for keys. Its page `world` opens `raid`, which closes after a key and opens `marks`,
+two pages that go back home after a key:
+
+```yaml
+pages:
+  - id: world
+    components:
+      - { id: open_raid, position: { row: 0, col: 2 }, action: "app.open_folder:raid", label: "Raid" }
+folders:
+  - id: raid
+    after_press: close
+    pages:
+      - id: group
+        components:
+          - { id: group_finder, position: { row: 0, col: 0 }, keys: "i", label: "Group finder" }
+          - { id: social, position: { row: 0, col: 1 }, keys: "o", label: "Social" }
+          - { id: open_marks, position: { row: 0, col: 2 }, action: "app.open_folder:marks", label: "Targets" }
+  - id: marks
+    after_press: home
+    pages:
+      - id: party
+        components:
+          - { id: target_self, position: { row: 0, col: 0 }, keys: "f1", label: "Target self" }
+          - { id: target_party_1, position: { row: 0, col: 1 }, keys: "f2", label: "Party 1" }
+      - id: more
+        components:
+          - { id: target_party_2, position: { row: 0, col: 0 }, keys: "f3", label: "Party 2" }
+          - { id: target_party_3, position: { row: 0, col: 1 }, keys: "f4", label: "Party 3" }
+sidebar:
+  components:
+    - { id: lock, position: { row: 0, col: 0 }, action: "app.toggle_lock", label: "Lock" }
+    - { id: switch_side, position: { row: 1, col: 0 }, action: "app.switch_sidebar", label: "Switch side" }
+    - { id: back, position: { row: 2, col: 0 }, action: "app.back", label: "Back" }
+    - { id: home, position: { row: 3, col: 0 }, action: "app.home", label: "Home" }
+    - { id: quit, position: { row: 4, col: 0 }, action: "app.quit", label: "Quit" }
+```
+
+Five buttons is as many as the sidebar holds in the 900×300 window with the default theme.
+
 ## Backgrounds
 
 ```yaml

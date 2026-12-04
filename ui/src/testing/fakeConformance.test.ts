@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 
-import { app, fakeSetup, fakeWindow, type FakeOptions } from "../../e2e/fakeBackend";
+import { app, fakeSetup, fakeWindow, FOLDERS_TEMPLATE, type FakeOptions } from "../../e2e/fakeBackend";
 import contract from "./fixtures/view-contract.json";
 
 /**
@@ -21,6 +21,7 @@ const TEMPLATES: Record<string, FakeOptions> = {
       app("next_page", "Next", "next_page", 4),
     ],
   },
+  folders: FOLDERS_TEMPLATE,
 };
 
 type CallStep = { call: string; args: Record<string, unknown>; answer: unknown };
@@ -55,7 +56,7 @@ describe("the e2e fake backend", () => {
   );
 
   test("the fixture is not empty and every template has its fake", () => {
-    expect(sequences.length).toBeGreaterThanOrEqual(6);
+    expect(sequences.length).toBeGreaterThanOrEqual(10);
     for (const sequence of sequences) {
       expect(sequence.steps.length, sequence.name).toBeGreaterThanOrEqual(2);
       expect(Object.keys(TEMPLATES), sequence.name).toContain(sequence.template);

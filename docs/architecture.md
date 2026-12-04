@@ -33,13 +33,17 @@ core.
 - **`KeyMacro` / `KeyChord`**: the literal keys a template writes. A chord is a key with the
   modifiers held around it; a macro is 1 to 16 chords fired on one tap. A macro is the 1.0
   authoring form: `KeyBinding::from_macro` turns it into the binding a press sends.
-- **`Template`**: an **immutable** aggregate root (pages, components, sidebar) with its
-  invariants (unique IDs, valid references). An invalid `Template` is unconstructable
-  (smart constructors). Every check that covers all components walks `Template::containers()`
-  (the pages in order, then the sidebar); a rule that depends on the kind of container matches
-  on it exhaustively. `Template::visible(&ViewKey)` is the one place that says what a view
-  shows: its page and the sidebar. The fit check walks `Template::views()`, and a press is
-  checked against it.
+- **`Template`**: an **immutable** aggregate root (pages, folders, components, sidebar) with
+  its invariants (unique IDs, valid references, every folder reachable and every folder page
+  with a way back on screen). An invalid `Template` is unconstructable (smart constructors). A
+  **`Folder`** is a deck of pages like the root's, with its `FolderId` and its `AfterPress`
+  (`Close`, `Home` or `Stay`); a page is a `Container::Page` named by its `ViewKey`, so a
+  folder's page is never mistaken for a root page at the same position. Every check that covers
+  all components walks `Template::containers()` (the root's pages in order, then each folder's
+  in the order declared, then the sidebar); a rule that depends on the kind of container
+  matches on it exhaustively. `Template::visible(&ViewKey)` is the one place that says what a
+  view shows: its page and the sidebar. The fit check walks `Template::views()`, in the same
+  order, and a press is checked against it.
 - **`RuntimeState`**: the only **mutable** entity: a `NavState` (the page of the root deck and
   the folders open over it, none twice), the lock and the sidebar side. Every app action goes
   through `RuntimeState::apply`, whose first step, `permits`, is the one lock gate: while
@@ -235,7 +239,11 @@ second game = a new implementation of the port, without touching the core.
     one), and is checked against Rust:
     `crates/plinth-tauri/tests/view_contract.rs` records the answers of the commands on that
     template in `ui/src/testing/fixtures/view-contract.json` (rewritten only with
-    `PLINTH_UPDATE_FIXTURES=1`), and a unit test replays them against the fake.
+    `PLINTH_UPDATE_FIXTURES=1`), and a unit test replays them against the fake. The folders are
+    recorded on a variant of that template, `folders` (derived in `view_contract.rs`, so the
+    sequences on the plain one never change), and the fake copies it as `FOLDERS_TEMPLATE`: it
+    keeps the stack of open folders, applies each folder's `after_press` after a key, and learns
+    which folder a button opens from its `opens` map, since the view only says `open_folder`.
 
 Commands: see `README.md` and `docs/input-linux.md`.
 

@@ -27,9 +27,14 @@ export function spanning(component: ComponentDto, rowSpan: number, colSpan: numb
   return { ...component, ...(rowSpan > 1 && { rowSpan }), ...(colSpan > 1 && { colSpan }) };
 }
 
-/** An app button (a sidebar one) in `row` of its column. */
-export function app(id: string, label: string, appAction: string, row: number): ComponentDto {
-  return { id, row, col: 0, label, actionKind: "app", appAction, enabled: true };
+/** An app button in the cell `row`, `col`: column 0, the sidebar's, when absent. */
+export function app(id: string, label: string, appAction: string, row: number, col = 0): ComponentDto {
+  return { id, row, col, label, actionKind: "app", appAction, enabled: true };
+}
+
+/** A button of literal keys in the cell `row`, `col`. */
+export function keys(id: string, label: string, row: number, col: number): ComponentDto {
+  return { id, row, col, label, actionKind: "keys", appAction: null, enabled: true };
 }
 
 /**
@@ -66,6 +71,12 @@ function withGrid(components: ComponentDto[], backgroundId?: string): PageDto {
   return backgroundId === undefined ? grid : { ...grid, backgroundId };
 }
 
+/** What a folder does after a key of its pages is sent: close, go home or stay open. */
+export type AfterPress = "close" | "home" | "stay";
+
+/** A folder of the template: its id, `after_press` and its pages, as `FakeOptions.pages`. */
+export type FakeFolder = { id: string; afterPress: AfterPress; pages: ComponentDto[][]; pageIds: string[] };
+
 export type FakeOptions = {
   sidebarSide?: "left" | "right";
   /** The pages the backend sends, one list of components per page; three pages of two when absent. */
@@ -91,6 +102,55 @@ export type FakeOptions = {
   displays?: Display[];
   /** The square keys of the page area; `Medium` keys in the 900×300 window, 8×3 of 80px, filling the page area, when absent. */
   grid?: KeyGrid;
+  /** The template's folders, in the order it declares them; none when absent. */
+  folders?: FakeFolder[];
+  /**
+   * Button id → id of the folder it opens. A button's `appAction` is only
+   * `open_folder`, as Rust sends it, so the fake is told which folder.
+   */
+  opens?: Record<string, string>;
+};
+
+/**
+ * The template `folders` of the contract, copied by hand from `folders_template` in
+ * `crates/plinth-tauri/tests/view_contract.rs`: the default pages with a `Raid`
+ * button on `world`, and the folders `raid` (`close`), which opens `marks`
+ * (`home`, two pages) and `bag` (`stay`).
+ */
+export const FOLDERS_TEMPLATE: FakeOptions = {
+  pages: [[...DEFAULT_PAGES[0], app("open_raid", "Raid", "open_folder", 0, 2)], DEFAULT_PAGES[1], DEFAULT_PAGES[2]],
+  pageIds: DEFAULT_PAGE_IDS,
+  folders: [
+    {
+      id: "raid",
+      afterPress: "close",
+      pages: [
+        [
+          keys("raid_key", "Ready", 0, 0),
+          app("open_marks", "Marks", "open_folder", 0, 1),
+          app("open_bag", "Bag", "open_folder", 0, 2),
+          app("raid_back", "Back", "back", 1, 0),
+        ],
+      ],
+      pageIds: ["p0"],
+    },
+    {
+      id: "marks",
+      afterPress: "home",
+      pages: [
+        [keys("mark_1", "Mark 1", 0, 0), app("marks_home_0", "Home", "home", 0, 1)],
+        [keys("mark_2", "Mark 2", 0, 0), app("marks_home_1", "Home", "home", 0, 1)],
+      ],
+      pageIds: ["p0", "p1"],
+    },
+    {
+      id: "bag",
+      afterPress: "stay",
+      pages: [[keys("bag_key", "Loot", 0, 0), app("bag_back", "Back", "back", 0, 1)]],
+      pageIds: ["p0"],
+    },
+  ],
+  opens: { open_raid: "raid", open_marks: "marks", open_bag: "bag" },
 };
 
 /** What Rust sends for `Medium` keys, 80px, in the 900×300 window, with `Fill screen`. */
@@ -111,6 +171,10 @@ type TemplateData = {
   theme: ThemeVars;
   images: TemplateImages;
   effects: Effects;
+  /** The folders, their pages with their grids as the root's. */
+  folders: { id: string; afterPress: AfterPress; pages: PageDto[]; pageIds: string[] }[];
+  /** Button id → id of the folder it opens. */
+  opens: Record<string, string>;
 };
 
 /** `options` as the page gets them, with the defaults filled in and the grids computed. */
@@ -122,6 +186,11 @@ function templateData(options: FakeOptions): TemplateData {
     theme: options.theme ?? defaultTheme,
     images: options.images ?? {},
     effects: { pageTransition: "slide", press: "lighten", ...options.effects },
+    folders: (options.folders ?? []).map((folder) => ({
+      ...folder,
+      pages: folder.pages.map((components) => withGrid(components)),
+    })),
+    opens: options.opens ?? {},
   };
 }
 
@@ -132,12 +201,14 @@ export type FakeCall = { cmd: string; args: unknown };
  * Installs a stand-in for the Tauri backend before the page loads: the same
  * `window.__TAURI_INTERNALS__` shape `mockIPC` in `@tauri-apps/api/mocks`
  * (2.12.5) fills. It answers the panel commands with its pages (three by
- * default), a lock and a sidebar, like `Panel` in crates/plinth-tauri/src/panel.rs: a refused swipe
- * or press answers with the unchanged view and the transition `"none"`. A
- * press seen on a view that is no longer on screen (its `viewKey`) is
- * refused; one on the view on screen acts by the button's `appAction`, and
- * only on the page shown or the sidebar. A new template is a new
- * `generation`. A unit test replays
+ * default), its folders (none by default), a lock and a sidebar, like `Panel`
+ * in crates/plinth-tauri/src/panel.rs: a refused swipe or press answers with
+ * the unchanged view and the transition `"none"`. A press seen on a view that
+ * is no longer on screen (its `viewKey`) is refused; one on the view on screen
+ * acts by the button's `appAction`, and only on the page shown or the
+ * sidebar. Folders open from the buttons `options.opens` names, and a key of
+ * a folder page is followed by the folder's `after_press`. A new template is
+ * a new `generation`, with no folder open. A unit test replays
  * Rust's recorded answers against it. The pages, the sidebar and the
  * theme are built here, in Node, and handed to the page as an argument.
  * `template_images` answers with `options.images`. `list_displays` answers
@@ -181,7 +252,17 @@ export function fakeWindow(
   w: Record<string, unknown> = window as unknown as Record<string, unknown>,
 ): void {
   let data = setup.data;
-  const state = { generation: 1, page: 0, locked: false, sidebarSide: setup.sidebarSide ?? "right" };
+  /**
+   * The root's page and the folders open over it, outermost first, each with
+   * the page it shows: Rust's `NavState`, by positions.
+   */
+  const state = {
+    generation: 1,
+    page: 0,
+    stack: [] as { folder: string; page: number }[],
+    locked: false,
+    sidebarSide: setup.sidebarSide ?? "right",
+  };
   const calls: { cmd: string; args: unknown }[] = [];
   let displaySettings: DisplaySettings = {
     monitor: null,
@@ -190,16 +271,36 @@ export function fakeWindow(
     layout: "fill",
   };
 
-  /** The key of the view on screen: always a page of the root deck, named by its id. */
+  /** The folder of `id`, if the template has it. */
+  const folderOf = (id: string | undefined) => data.folders.find((f) => f.id === id);
+  /** The open folder on top, if any. */
+  const top = () => state.stack.at(-1);
+  /** The deck on screen: its name in the view key, its pages and their ids, and the page shown. */
+  const deck = () => {
+    const frame = top();
+    const folder = folderOf(frame?.folder);
+    if (frame && folder) return { name: folder.id, pages: folder.pages, pageIds: folder.pageIds, page: frame.page };
+    return { name: "root", pages: data.pages, pageIds: data.pageIds, page: state.page };
+  };
+  /** The page shown, in the deck on screen. */
+  const showing = (page: number) => {
+    const frame = top();
+    if (frame) frame.page = page;
+    else state.page = page;
+  };
+
+  /** The key of the view on screen: `<deck>/<page>`, the deck `root` or a folder's id. */
   const key = () => {
-    const ids = data.pageIds;
-    return `root/${ids[state.page]}`;
+    const shown = deck();
+    return `${shown.name}/${shown.pageIds[shown.page]}`;
   };
 
   /**
    * Whether a press on `c` now would do what it says, as Rust's gate decides:
-   * quitting and going to a page need the lock off, a page forward or back
-   * also a page there; the rest is always available.
+   * every move and quitting need the lock off; a page forward needs a page
+   * there, a page back one there or a folder to close, back and home an open
+   * folder, and opening a folder a folder of that id. The rest is always
+   * available.
    */
   const available = (c: ComponentDto): boolean => {
     switch (c.appAction) {
@@ -207,9 +308,14 @@ export function fakeWindow(
       case "go_to_page":
         return !state.locked;
       case "next_page":
-        return !state.locked && state.page < data.pages.length - 1;
+        return !state.locked && deck().page < deck().pages.length - 1;
       case "prev_page":
-        return !state.locked && state.page > 0;
+        return !state.locked && (deck().page > 0 || top() !== undefined);
+      case "back":
+      case "home":
+        return !state.locked && top() !== undefined;
+      case "open_folder":
+        return !state.locked && folderOf(data.opens[c.id]) !== undefined;
       default:
         return true;
     }
@@ -222,8 +328,8 @@ export function fakeWindow(
     generation: state.generation,
     view: {
       key: key(),
-      location: { deck: "root", pageIndex: state.page, pageCount: data.pages.length },
-      page: gatedPage(data.pages[state.page]),
+      location: { deck: deck().name, pageIndex: deck().page, pageCount: deck().pages.length },
+      page: gatedPage(deck().pages[deck().page]),
     },
     transition,
     locked: state.locked,
@@ -249,18 +355,68 @@ export function fakeWindow(
   };
 
   /**
-   * A page forward (`1`) or back (`-1`), unless the lock is on or it is the
-   * last or the first page. Whether the page changed.
+   * A move, as Rust's `NavState::apply` makes it: the transition, or `"none"`
+   * when the lock is on or there is nowhere to go, and then nothing changes.
    */
-  const turnPage = (step: 1 | -1): boolean => {
-    const target = state.page + step;
-    if (state.locked || target < 0 || target >= data.pages.length) return false;
-    state.page = target;
-    return true;
+  const move = (to: () => NavTransition): NavTransition => (state.locked ? "none" : to());
+
+  /** Closes the top folder: `"pop"`, or `"none"` at the root. */
+  const closeTop = (): NavTransition => {
+    if (state.stack.length === 0) return "none";
+    state.stack.pop();
+    return "pop";
   };
 
-  /** The view after a page forward or back, and its transition if it moved. */
-  const turned = (step: 1 | -1) => view(turnPage(step) ? (step === 1 ? "next" : "prev") : "none");
+  /**
+   * A page forward (`1`) or back (`-1`) in the deck on screen. Back on the
+   * first page of a folder closes it; the last page, or the root's first,
+   * goes nowhere.
+   */
+  const turnPage = (step: 1 | -1): NavTransition => {
+    const target = deck().page + step;
+    if (target < 0) return closeTop();
+    if (target >= deck().pages.length) return "none";
+    showing(target);
+    return step === 1 ? "next" : "prev";
+  };
+
+  /**
+   * Opens the folder `id` on its first page; one already open is shown again
+   * on the page it kept, closing those over it. `"none"` for no such folder,
+   * or the one on top.
+   */
+  const openFolder = (id: string | undefined): NavTransition => {
+    const folder = folderOf(id);
+    if (!folder) return "none";
+    const at = state.stack.findIndex((frame) => frame.folder === folder.id);
+    if (at === -1) {
+      state.stack.push({ folder: folder.id, page: 0 });
+      return "push";
+    }
+    if (at === state.stack.length - 1) return "none";
+    state.stack.length = at + 1;
+    return "pop";
+  };
+
+  /** Closes every folder: `"pop"`, or `"none"` at the root. */
+  const goHome = (): NavTransition => {
+    if (state.stack.length === 0) return "none";
+    state.stack = [];
+    return "pop";
+  };
+
+  /**
+   * After a key of the page shown was sent, unless the lock is on: what its
+   * folder's `after_press` says, `close` and `home` as back and home do.
+   * Nothing at the root.
+   */
+  const afterPress = (): NavTransition => {
+    const folder = folderOf(top()?.folder);
+    if (!folder || state.locked) return "none";
+    if (folder.afterPress === "close") return closeTop();
+    if (folder.afterPress === "home") return goHome();
+    return "none";
+  };
 
   const internals = {
     transformCallback(callback: (payload: unknown) => void) {
@@ -279,10 +435,21 @@ export function fakeWindow(
         case "template_images":
           return data.images;
         case "navigate": {
-          const { kind } = args.intent as NavIntent;
-          if (kind === "nextPage") return turned(1);
-          if (kind === "prevPage") return turned(-1);
-          throw new Error(`the fake does not support ${kind}`);
+          const intent = args.intent as NavIntent;
+          switch (intent.kind) {
+            case "nextPage":
+              return view(move(() => turnPage(1)));
+            case "prevPage":
+              return view(move(() => turnPage(-1)));
+            case "openFolder":
+              return view(move(() => openFolder(intent.folder)));
+            case "back":
+              return view(move(closeTop));
+            case "home":
+              return view(move(goHome));
+            default:
+              throw new Error(`the fake does not support ${intent.kind}`);
+          }
         }
         case "press": {
           // A press seen on a view that has gone changes nothing, as Rust checks it first.
@@ -291,9 +458,12 @@ export function fakeWindow(
             throw setup.failPress.error;
           }
           // Only what is on screen can be pressed: the page shown and the sidebar.
-          const pressed = [...(data.pages[state.page]?.components ?? []), ...data.sidebar].find(
-            (c) => c.id === args.componentId,
-          );
+          const onPage = deck().pages[deck().page]?.components ?? [];
+          const pressed = [...onPage, ...data.sidebar].find((c) => c.id === args.componentId);
+          // A key of the page sent: then its folder's `after_press`, never for the sidebar's.
+          if (pressed && pressed.actionKind !== "app") {
+            return view(onPage.includes(pressed) ? afterPress() : "none");
+          }
           switch (pressed?.appAction) {
             case "toggle_lock":
               state.locked = !state.locked;
@@ -302,9 +472,15 @@ export function fakeWindow(
               state.sidebarSide = state.sidebarSide === "left" ? "right" : "left";
               break;
             case "next_page":
-              return turned(1);
+              return view(move(() => turnPage(1)));
             case "prev_page":
-              return turned(-1);
+              return view(move(() => turnPage(-1)));
+            case "open_folder":
+              return view(move(() => openFolder(data.opens[pressed.id])));
+            case "back":
+              return view(move(closeTop));
+            case "home":
+              return view(move(goHome));
             case "go_to_page":
               // The view does not say which page the button goes to.
               throw new Error("the fake cannot press go_to_page");
@@ -349,11 +525,14 @@ export function fakeWindow(
     },
   };
   w.__plinthCalls = calls;
-  /** A new template on the backend, a new generation on page 0 and unlocked, announced like the tray does. */
+  /** The key of the view the backend has on screen. */
+  w.__plinthViewKey = () => key();
+  /** A new template on the backend, a new generation on page 0 of the root and unlocked, announced like the tray does. */
   w.__plinthChangeTemplate = (next: TemplateData) => {
     data = next;
     state.generation += 1;
     state.page = 0;
+    state.stack = [];
     state.locked = false;
     emit("panel-changed", null);
   };
@@ -382,6 +561,11 @@ export async function emitTemplateError(page: Page, error: TemplateError): Promi
     (payload) => (window as unknown as { __plinthTemplateError: (e: TemplateError) => void }).__plinthTemplateError(payload),
     error,
   );
+}
+
+/** The key of the view on screen, as the backend holds it (`root/world`, `raid/p0`). */
+export function viewKey(page: Page): Promise<string> {
+  return page.evaluate(() => (window as unknown as { __plinthViewKey: () => string }).__plinthViewKey());
 }
 
 /** Everything the UI asked the fake backend, in order. */

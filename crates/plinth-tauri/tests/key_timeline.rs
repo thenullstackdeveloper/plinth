@@ -1,18 +1,20 @@
 //! What every button of the bundled templates and of the reference templates sends, recorded:
 //! its keys, its batches and its waits, in the order they happen. Each press is made on a panel of
-//! its own, with the WoW default keybinds, and compared with `tests/key-timeline.json`.
+//! its own, with the WoW default keybinds, and compared with `tests/key-timeline.json`. The pages
+//! of the folders are recorded too, each folder opened straight from the root.
 //!
 //! The file is only rewritten with `PLINTH_UPDATE_FIXTURES=1`; any other run compares and never
 //! writes.
 
 use std::path::{Path, PathBuf};
 
-use plinth_application::ports::{DisplayPrefs, KeySize, Layout};
+use plinth_application::ports::{DisplayPrefs, GameKeybindProvider, KeySize, Layout};
 use plinth_application::testing::{Entry, InMemoryConfigStore, Timeline};
 use plinth_application::{KeyValue, Prefs};
 use plinth_domain::SidebarSide;
 use plinth_infra::keybinds_static::StaticKeybindProvider;
 use plinth_infra::template_dir::{TemplateDir, TemplatePackage};
+use plinth_infra::template_fs::FsTemplateSource;
 use plinth_tauri_lib::commands::key_size_name;
 use plinth_tauri_lib::panel::{NavIntentDto, Panel, PANEL_SIZE};
 use serde_json::{json, Value};
@@ -114,17 +116,17 @@ fn timeline_json(entries: &[Entry]) -> Value {
     Value::Array(entries)
 }
 
-/// One press of `component` on a new panel, after `page` swipes forward: what it sent and waited.
-fn press(
-    name: &str,
-    package: &TemplatePackage,
-    key_size: KeySize,
-    page: usize,
-    component: &str,
-) -> Value {
-    let timeline = Timeline::new();
-    let mut panel =
-        panel(package, key_size, &timeline).unwrap_or_else(|e| panic!("{name} does not load: {e}"));
+/// Moves a panel on the root's first page to page `page` of `deck`: opens the folder `deck`
+/// unless it is `None`, the root, then swipes forward `page` times.
+fn go_to(name: &str, panel: &mut TestPanel, deck: Option<&str>, page: usize) {
+    if let Some(folder) = deck {
+        let intent = NavIntentDto::OpenFolder {
+            folder: folder.to_string(),
+        };
+        panel
+            .answer_navigate(&intent)
+            .unwrap_or_else(|e| panic!("{name}: opening `{folder}`: {e}"));
+    }
     for _ in 0..page {
         panel
             .answer_navigate(&NavIntentDto::NextPage)
@@ -132,9 +134,27 @@ fn press(
     }
     let seen = panel.render().view;
     assert_eq!(
-        seen.location.page_index, page,
-        "{name}: swiped to page {page}"
+        (seen.location.deck.as_str(), seen.location.page_index),
+        (deck.unwrap_or("root"), page),
+        "{name}: moved to page {page} of {deck:?}"
     );
+}
+
+/// One press of `component` on a new panel, on page `page` of `deck` (`None`, the root): what
+/// it sent and waited.
+fn press(
+    name: &str,
+    package: &TemplatePackage,
+    key_size: KeySize,
+    deck: Option<&str>,
+    page: usize,
+    component: &str,
+) -> Value {
+    let timeline = Timeline::new();
+    let mut panel =
+        panel(package, key_size, &timeline).unwrap_or_else(|e| panic!("{name} does not load: {e}"));
+    go_to(name, &mut panel, deck, page);
+    let seen = panel.render().view;
     timeline.clear();
     panel
         .answer_press(component, &seen.key)
@@ -142,8 +162,20 @@ fn press(
     timeline_json(&timeline.entries())
 }
 
-/// Every button of one template: its pages in order with their components in the template's
-/// order, then its sidebar once, pressed on page 0.
+/// The ids of the folders of `package`, in the order it declares them.
+fn folder_ids(package: &TemplatePackage) -> Vec<String> {
+    let source = FsTemplateSource::new(StaticKeybindProvider::wow_defaults().catalog()).unwrap();
+    let template = source.load_package(package).unwrap();
+    template
+        .folders()
+        .iter()
+        .map(|folder| folder.id().as_str().to_string())
+        .collect()
+}
+
+/// Every button of one template: the root's pages in order with their components in the
+/// template's order, then each folder's pages the same way, then its sidebar once, pressed on
+/// the root's page 0.
 fn record_template(prefix: &str, folder: &str, name: &str) -> Vec<Value> {
     let package = TemplateDir::new(manifest_dir().join(folder))
         .read(name)
@@ -163,21 +195,26 @@ fn record_template(prefix: &str, folder: &str, name: &str) -> Vec<Value> {
         entry
     };
 
-    let mut probe = panel(&package, key_size, &Timeline::new()).unwrap();
-    let page_count = probe.render().view.location.page_count;
     let mut entries = Vec::new();
-    for page in 0..page_count {
-        if page > 0 {
-            probe.answer_navigate(&NavIntentDto::NextPage).unwrap();
-        }
-        let view = probe.render().view;
-        assert_eq!(
-            view.location.page_index, page,
-            "{label}: swiped to page {page}"
-        );
-        for component in &view.page.components {
-            let timeline = press(&label, &package, key_size, page, &component.id);
-            entries.push(entry(view.key.clone(), &component.id, timeline));
+    let folders = folder_ids(&package);
+    let decks = std::iter::once(None).chain(folders.iter().map(|id| Some(id.as_str())));
+    for deck in decks {
+        let mut probe = panel(&package, key_size, &Timeline::new()).unwrap();
+        go_to(&label, &mut probe, deck, 0);
+        let page_count = probe.render().view.location.page_count;
+        for page in 0..page_count {
+            if page > 0 {
+                probe.answer_navigate(&NavIntentDto::NextPage).unwrap();
+            }
+            let view = probe.render().view;
+            assert_eq!(
+                view.location.page_index, page,
+                "{label}: swiped to page {page}"
+            );
+            for component in &view.page.components {
+                let timeline = press(&label, &package, key_size, deck, page, &component.id);
+                entries.push(entry(view.key.clone(), &component.id, timeline));
+            }
         }
     }
     let sidebar = panel(&package, key_size, &Timeline::new())
@@ -185,7 +222,7 @@ fn record_template(prefix: &str, folder: &str, name: &str) -> Vec<Value> {
         .render()
         .sidebar;
     for component in &sidebar {
-        let timeline = press(&label, &package, key_size, 0, &component.id);
+        let timeline = press(&label, &package, key_size, None, 0, &component.id);
         entries.push(entry("sidebar".to_string(), &component.id, timeline));
     }
     entries

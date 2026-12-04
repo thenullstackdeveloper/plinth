@@ -38,8 +38,8 @@ enum Step {
     Press(&'static str, &'static str),
     /// A press on a component, seen on a view that is no longer on screen.
     PressStale(&'static str, &'static str),
-    /// A change of view, by the `kind` of its intent.
-    Navigate(&'static str),
+    /// A change of view: the intent as the UI sends it, its `kind` and any id it names.
+    Navigate(Value),
     TemplateChanged,
 }
 
@@ -67,11 +67,68 @@ fn page_buttons_template() -> String {
     yaml
 }
 
+/// The last button of the demo's first page; `folders` adds its folder button after it.
+const DEMO_CHARACTER: &str = "      - { id: character, position: { row: 0, col: 1 }, action: \"wow.character\", label: \"Character\" }\n";
+
+/// The demo's sidebar starts here; `folders` declares its folders before it.
+const DEMO_SIDEBAR: &str = "sidebar:\n";
+
+/// Three folders over the demo: `raid` (`close`), opened from the page `world`, opens `marks`
+/// (`home`, two pages) and `bag` (`stay`). Each folder page has its own way back.
+const FOLDERS: &str = r#"folders:
+  - id: raid
+    after_press: close
+    pages:
+      - id: p0
+        components:
+          - { id: raid_key, position: { row: 0, col: 0 }, keys: "r", label: "Ready" }
+          - { id: open_marks, position: { row: 0, col: 1 }, action: "app.open_folder:marks", label: "Marks" }
+          - { id: open_bag, position: { row: 0, col: 2 }, action: "app.open_folder:bag", label: "Bag" }
+          - { id: raid_back, position: { row: 1, col: 0 }, action: "app.back", label: "Back" }
+  - id: marks
+    after_press: home
+    pages:
+      - id: p0
+        components:
+          - { id: mark_1, position: { row: 0, col: 0 }, keys: "1", label: "Mark 1" }
+          - { id: marks_home_0, position: { row: 0, col: 1 }, action: "app.home", label: "Home" }
+      - id: p1
+        components:
+          - { id: mark_2, position: { row: 0, col: 0 }, keys: "2", label: "Mark 2" }
+          - { id: marks_home_1, position: { row: 0, col: 1 }, action: "app.home", label: "Home" }
+  - id: bag
+    after_press: stay
+    pages:
+      - id: p0
+        components:
+          - { id: bag_key, position: { row: 0, col: 0 }, keys: "b", label: "Loot" }
+          - { id: bag_back, position: { row: 0, col: 1 }, action: "app.back", label: "Back" }
+"#;
+
+/// The demo with folders: a `Raid` button on the page `world` and the three [`FOLDERS`].
+fn folders_template() -> String {
+    let with_button = CONTRACT_TEMPLATE.replace(
+        DEMO_CHARACTER,
+        &format!(
+            "{DEMO_CHARACTER}{}",
+            "      - { id: open_raid, position: { row: 0, col: 2 }, action: \"app.open_folder:raid\", label: \"Raid\" }\n",
+        ),
+    );
+    assert_ne!(
+        with_button, CONTRACT_TEMPLATE,
+        "the demo's character button moved"
+    );
+    let yaml = with_button.replace(DEMO_SIDEBAR, &format!("{FOLDERS}{DEMO_SIDEBAR}"));
+    assert_ne!(yaml, with_button, "the demo's sidebar moved");
+    yaml
+}
+
 /// The template of a sequence, by its name in the file.
 fn template(name: &str) -> String {
     match name {
         "demo" => CONTRACT_TEMPLATE.to_string(),
         "page-buttons" => page_buttons_template(),
+        "folders" => folders_template(),
         other => panic!("no template `{other}`"),
     }
 }
@@ -84,12 +141,12 @@ fn sequences() -> Vec<Sequence> {
             template: "demo",
             steps: vec![
                 RenderState,
-                Navigate("nextPage"),
-                Navigate("nextPage"),
-                Navigate("nextPage"),
-                Navigate("prevPage"),
-                Navigate("prevPage"),
-                Navigate("prevPage"),
+                Navigate(json!({ "kind": "nextPage" })),
+                Navigate(json!({ "kind": "nextPage" })),
+                Navigate(json!({ "kind": "nextPage" })),
+                Navigate(json!({ "kind": "prevPage" })),
+                Navigate(json!({ "kind": "prevPage" })),
+                Navigate(json!({ "kind": "prevPage" })),
             ],
         },
         Sequence {
@@ -98,10 +155,10 @@ fn sequences() -> Vec<Sequence> {
             steps: vec![
                 RenderState,
                 Press("lock", "root/world"),
-                Navigate("nextPage"),
+                Navigate(json!({ "kind": "nextPage" })),
                 Press("quit", "root/world"),
                 Press("lock", "root/world"),
-                Navigate("nextPage"),
+                Navigate(json!({ "kind": "nextPage" })),
             ],
         },
         Sequence {
@@ -123,7 +180,7 @@ fn sequences() -> Vec<Sequence> {
             template: "demo",
             steps: vec![
                 RenderState,
-                Navigate("nextPage"),
+                Navigate(json!({ "kind": "nextPage" })),
                 Press("lock", "root/gear"),
                 TemplateChanged,
                 RenderState,
@@ -151,11 +208,55 @@ fn sequences() -> Vec<Sequence> {
             steps: vec![
                 RenderState,
                 Press("world_map", "root/world"),
-                Navigate("nextPage"),
+                Navigate(json!({ "kind": "nextPage" })),
                 PressStale("world_map", "root/world"),
                 PressStale("lock", "root/world"),
                 Press("world_map", "root/gear"),
                 Press("bags", "root/gear"),
+            ],
+        },
+        // Folders open from a button, nest, turn their pages, close by swiping back on their
+        // first page and all at once with home.
+        Sequence {
+            name: "folders",
+            template: "folders",
+            steps: vec![
+                RenderState,
+                Press("open_raid", "root/world"),
+                Press("open_marks", "raid/p0"),
+                Navigate(json!({ "kind": "nextPage" })),
+                Navigate(json!({ "kind": "prevPage" })),
+                Navigate(json!({ "kind": "prevPage" })),
+                Press("open_marks", "raid/p0"),
+                Navigate(json!({ "kind": "home" })),
+            ],
+        },
+        // After a key of a folder page: `close` closes the folder, `home` goes back to the root
+        // and `stay` keeps it open.
+        Sequence {
+            name: "after-press",
+            template: "folders",
+            steps: vec![
+                RenderState,
+                Press("open_raid", "root/world"),
+                Press("raid_key", "raid/p0"),
+                Press("open_raid", "root/world"),
+                Press("open_marks", "raid/p0"),
+                Press("mark_1", "marks/p0"),
+                Press("open_raid", "root/world"),
+                Press("open_bag", "raid/p0"),
+                Press("bag_key", "bag/p0"),
+            ],
+        },
+        // With the lock on, a key of a folder page is sent and the folder stays open.
+        Sequence {
+            name: "locked-folder",
+            template: "folders",
+            steps: vec![
+                RenderState,
+                Press("open_raid", "root/world"),
+                Press("lock", "raid/p0"),
+                Press("raid_key", "raid/p0"),
             ],
         },
     ]
@@ -189,7 +290,7 @@ fn record_step(panel: &mut TestPanel, yaml: &str, step: &Step) -> Value {
         Step::Press(id, seen) | Step::PressStale(id, seen) => {
             ("press", json!({ "componentId": id, "viewKey": seen }))
         }
-        Step::Navigate(kind) => ("navigate", json!({ "intent": { "kind": kind } })),
+        Step::Navigate(intent) => ("navigate", json!({ "intent": intent })),
         Step::TemplateChanged => {
             panel
                 .switch_template("view-contract.yaml", &TemplatePackage::single_file(yaml))

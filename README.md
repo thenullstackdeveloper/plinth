@@ -113,7 +113,11 @@ Templates are YAML files, read from two folders:
     `6`, the world map, character, bags, spellbook, quest log and talents, the action bar page
     switches `Shift+2` and `Shift+1`, and one button that opens the character window and the
     bags at once.
-  - **`wow-demo`** opens the same game windows through Plinth's named World of Warcraft actions.
+  - **`wow-demo`** opens the same game windows through Plinth's named World of Warcraft actions,
+    and shows folders: `Raid` on its first page opens one with the group finder and the social
+    window, which closes after a key, and inside it `Targets`, two pages that target you and
+    your party with `F1` to `F4` and go back home after a key. `Back` and `Home` in the sidebar
+    leave them.
 - **My templates**: yours, in **`%APPDATA%\plinth\templates`**. The tray's **Open templates
   folder** opens it, and creates it if it does not exist yet. Plinth never writes to it, so your
   edits are safe.
