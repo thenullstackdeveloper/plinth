@@ -12,24 +12,24 @@ function manualSchedule() {
   };
 }
 
-test("a click without a drag is not ignored", () => {
+test("a press without a drag is not ignored", () => {
   const { schedule } = manualSchedule();
-  expect(createDragGuard(schedule).shouldIgnoreClick()).toBe(false);
+  expect(createDragGuard(schedule).shouldIgnorePress()).toBe(false);
 });
 
-test("the click that ends a drag is ignored", () => {
+test("the press that ends a drag is ignored", () => {
   const { schedule } = manualSchedule();
   const guard = createDragGuard(schedule);
   guard.dragStarted();
   guard.dragEnded();
-  expect(guard.shouldIgnoreClick()).toBe(true);
+  expect(guard.shouldIgnorePress()).toBe(true);
 });
 
-test("clicks are accepted again once the drag is over", () => {
+test("presses are accepted again once the drag is over", () => {
   const { schedule, flush } = manualSchedule();
   const guard = createDragGuard(schedule);
   guard.dragStarted();
   guard.dragEnded();
   flush();
-  expect(guard.shouldIgnoreClick()).toBe(false);
+  expect(guard.shouldIgnorePress()).toBe(false);
 });

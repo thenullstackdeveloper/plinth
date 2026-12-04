@@ -86,6 +86,8 @@ test("a right click opens no menu and is cancelled", async ({ page }) => {
   await expect
     .poll(() => page.evaluate(() => (window as unknown as { menus: boolean[] }).menus))
     .toEqual([true]);
+  // Nor does it press: only the main button does.
+  expect((await calls(page)).filter((c) => c.cmd === "press")).toEqual([]);
 });
 
 test("the leaving page cannot be pressed during a change", async ({ page }) => {

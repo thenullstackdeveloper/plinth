@@ -452,6 +452,7 @@ export function fakeWindow(
           }
         }
         case "press": {
+          // Whether a finger made it (`args.touch`) changes nothing in the answer.
           // A press seen on a view that has gone changes nothing, as Rust checks it first.
           if (args.viewKey !== key()) return view();
           if (setup.failPress && args.componentId === setup.failPress.componentId) {

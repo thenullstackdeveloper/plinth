@@ -1,10 +1,11 @@
 import { AnimatePresence, motion, useIsPresent, useReducedMotion } from "motion/react";
-import { type ComponentProps, type CSSProperties, type Ref, useRef } from "react";
+import { type ComponentProps, type CSSProperties, type PointerEvent, type Ref, useRef, useState } from "react";
 
 import type { ComponentDto, KeyGrid, NavTransition, PageDto, TemplateImages, ViewKey } from "../adapters/panelApi";
 import { createDragGuard } from "../dragGuard";
 import { safeImageSrc } from "../image";
 import { animationKey, type PageTransitionKind, pageTransition, snapBack, variantsFor, viewChange } from "../motion";
+import { createPointerPress } from "../pointerPress";
 import { usePanelStore } from "../store/panelStore";
 import { handleSwipeEnd } from "../swipe";
 import { themeStyle } from "../theme";
@@ -84,12 +85,29 @@ function backgroundOf(uri: string | null): CSSProperties {
 }
 
 /**
+ * Whether the point of `event` falls on the button it was sent to, its edges
+ * included. A finger's lift reaches the button it went down on even after
+ * moving off it, so only the point tells.
+ */
+function liftedOver(event: PointerEvent<HTMLButtonElement>): boolean {
+  const r = event.currentTarget.getBoundingClientRect();
+  return event.clientX >= r.left && event.clientX <= r.right && event.clientY >= r.top && event.clientY <= r.bottom;
+}
+
+/**
  * A panel button, on a page or in the sidebar, and what it shows: an image
  * filling its face (only where `allowImage`, the pages) or an icon next to
  * its label, and the label, seen or hidden. The images are decorative, so
  * `label` is always the button's name, even when it is hidden from view.
  * A button Rust says is not `enabled` is `aria-disabled` and dimmed, never
  * `disabled`: it still presses, and Rust decides what the press does.
+ *
+ * It presses when the pointer that went down on it goes up inside it,
+ * however long it was held: a finger by where it lifts, a mouse or a pen
+ * by lifting over the button, as leaving it cancels. Other fingers on it
+ * meanwhile are ignored; a cancelled pointer never presses. Enter and Space
+ * press too, through the click they fire; a pointer's click does not, as
+ * its lift already pressed.
  */
 export function PanelButton(props: {
   component: ComponentDto;
@@ -98,8 +116,10 @@ export function PanelButton(props: {
   allowImage: boolean;
   pressed?: boolean;
   style?: CSSProperties;
-  onClick: () => void;
+  /** A press, and whether a finger made it. */
+  onPress: (touch: boolean) => void;
 }) {
+  const [pointers] = useState(createPointerPress);
   const images = usePanelStore((s) => s.images);
   const { component } = props;
   const image = props.allowImage ? imageOf(images, component.imageId) : null;
@@ -116,7 +136,21 @@ export function PanelButton(props: {
       aria-pressed={props.pressed}
       aria-disabled={component.enabled ? undefined : true}
       style={props.style}
-      onClick={props.onClick}
+      onPointerDown={(e) => {
+        // Only the main button presses: never a right click.
+        if (e.button === 0) pointers.down(e.pointerId);
+      }}
+      onPointerUp={(e) => {
+        const touch = e.pointerType === "touch";
+        if (pointers.up(e.pointerId, !touch || liftedOver(e))) props.onPress(touch);
+      }}
+      onPointerCancel={(e) => pointers.cancel(e.pointerId)}
+      onPointerLeave={(e) => {
+        if (e.pointerType !== "touch") pointers.cancel(e.pointerId);
+      }}
+      onClick={(e) => {
+        if (e.detail === 0) props.onPress(false);
+      }}
     >
       {image !== null && <img className="plinth-button__image" src={image} alt="" draggable={false} />}
       {icon !== null && <img className="plinth-button__icon" src={icon} alt="" draggable={false} />}
@@ -239,9 +273,9 @@ export function PageView(props: {
             // Its own colours, if its `style` gives any, over the theme
             // the panel sets: only on the button, so its neighbours keep it.
             style={{ ...themeStyle(component.style ?? {}), ...cellsOf(component) }}
-            onClick={() => {
+            onPress={(touch) => {
               // The key of the view this page was drawn for, not of the one on screen now.
-              if (!guard.shouldIgnoreClick()) void press(component.id, props.viewKey);
+              if (!guard.shouldIgnorePress()) void press(component.id, props.viewKey, touch);
             }}
           />
         ))}

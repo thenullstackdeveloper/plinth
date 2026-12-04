@@ -75,14 +75,17 @@ pub fn template_images(
 
 /// A press on `component_id`, made on the view `view_key` (its key in
 /// transport form). Answers with the view of [`Panel::answer_press`]. A quit
-/// ends the app.
+/// ends the app. `touch` says a finger made it; the UI sends it only when
+/// `true`, and nothing reads it yet.
 #[tauri::command]
 pub async fn press(
     component_id: String,
     view_key: String,
+    touch: Option<bool>,
     panel: State<'_, Mutex<AppPanel>>,
     app: AppHandle,
 ) -> Result<RenderView, String> {
+    let _ = touch;
     let mut panel = panel.lock().map_err(|e| e.to_string())?;
     let answer = panel
         .answer_press(&component_id, &view_key)

@@ -13,8 +13,11 @@ type PanelState = {
   /** The template picked in the tray that did not load, shown on the error card until it is closed. */
   templateError: TemplateError | null;
   load(): Promise<void>;
-  /** A press on `componentId`, made on the view of key `viewKey`: whoever presses says which view it saw. */
-  press(componentId: string, viewKey: ViewKey): Promise<void>;
+  /**
+   * A press on `componentId`, made on the view of key `viewKey`: whoever
+   * presses says which view it saw, and whether a finger made it (`touch`).
+   */
+  press(componentId: string, viewKey: ViewKey, touch?: boolean): Promise<void>;
   /** A change of view, such as a swipe's next page. */
   navigate(intent: NavIntent): Promise<void>;
   showTemplateError(e: TemplateError): void;
@@ -57,9 +60,9 @@ export const usePanelStore = create<PanelState>()((set) => ({
   },
 
   // Both keep Rust's answer as it is: the view, and how it came, are Rust's to say.
-  press: async (componentId, viewKey) => {
+  press: async (componentId, viewKey, touch = false) => {
     try {
-      set({ view: await panelApi.press(componentId, viewKey), error: null });
+      set({ view: await panelApi.press(componentId, viewKey, touch), error: null });
     } catch (reason) {
       set({ error: String(reason) });
     }

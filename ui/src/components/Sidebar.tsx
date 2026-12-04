@@ -23,7 +23,7 @@ export function Sidebar(props: { components: ComponentDto[]; locked: boolean; vi
             label={label}
             allowImage={false}
             pressed={isLock ? props.locked : undefined}
-            onClick={() => void press(component.id, props.viewKey)}
+            onPress={(touch) => void press(component.id, props.viewKey, touch)}
           />
         );
       })}

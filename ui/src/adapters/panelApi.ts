@@ -106,9 +106,14 @@ export function fetchTemplateImages(): Promise<TemplateImages> {
   return invoke<TemplateImages>("template_images");
 }
 
-/** A press on `componentId`, made on the view of key `viewKey`: Rust refuses it if that view is no longer on screen. */
-export function press(componentId: string, viewKey: ViewKey): Promise<RenderView> {
-  return invoke<RenderView>("press", { componentId, viewKey });
+/**
+ * A press on `componentId`, made on the view of key `viewKey`: Rust refuses it
+ * if that view is no longer on screen. `touch` says a finger made it; it is
+ * sent only when `true`, so a press with the mouse or the keyboard carries
+ * just the component and the view.
+ */
+export function press(componentId: string, viewKey: ViewKey, touch: boolean): Promise<RenderView> {
+  return invoke<RenderView>("press", touch ? { componentId, viewKey, touch: true } : { componentId, viewKey });
 }
 
 /** A change of view, such as a swipe's next page. */
