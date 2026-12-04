@@ -1144,6 +1144,42 @@ sidebar:
         assert_eq!(go(NavIntentDto::Home), wire("pop", "root/main"));
     }
 
+    #[test]
+    fn a_key_in_a_folder_answers_with_the_closed_view() {
+        let marks_back = "          - { id: marks_back, position: { row: 0, col: 0 }, action: \"app.back\", label: \"Back\" }\n";
+        let yaml = FOLDERS_TEMPLATE.replace(
+            marks_back,
+            &format!(
+                "{marks_back}{}",
+                "          - { id: world_map, position: { row: 0, col: 1 }, action: \"wow.world_map\", label: \"Map\" }\n",
+            ),
+        );
+        assert_ne!(yaml, FOLDERS_TEMPLATE, "the back button of `marks` moved");
+        let mut panel = panel_with(&yaml);
+        for folder in ["raid", "marks"] {
+            let intent = NavIntentDto::OpenFolder {
+                folder: folder.into(),
+            };
+            panel.answer_navigate(&intent).unwrap();
+        }
+
+        let answer = panel.answer_press("world_map", "marks/p0").unwrap();
+
+        assert_eq!(
+            panel.input().recorded(),
+            vec![KeyEvent::down(ScanCode(50)), KeyEvent::up(ScanCode(50))]
+        );
+        assert!(!answer.quit);
+        let mut closed = json(panel.render());
+        closed["transition"] = "pop".into();
+        assert_eq!(closed["view"]["key"], "raid/p0");
+        assert_eq!(
+            closed["view"]["location"],
+            serde_json::json!({ "deck": "raid", "pageIndex": 0, "pageCount": 2 })
+        );
+        assert_eq!(json(answer.view), closed);
+    }
+
     /// The demo's last sidebar button; the page buttons go before it.
     const DEMO_QUIT: &str =
         "    - { id: quit, position: { row: 2, col: 0 }, action: \"app.quit\", label: \"Quit\" }\n";

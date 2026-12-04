@@ -18,6 +18,12 @@ use crate::usecases::{AppError, Outcome};
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Plan {
     pub ops: Vec<TimedOp>,
+    /// What follows the operations, as a folder's `after_press` asks:
+    ///
+    /// - it runs only if every operation went through; a failed send
+    ///   leaves the state as it was;
+    /// - its navigation sets the transition of the answer;
+    /// - it never holds `Quit`.
     pub on_success: Vec<AppAction>,
 }
 
@@ -124,11 +130,13 @@ fn binding_ops(binding: &KeyBinding) -> Vec<TimedOp> {
 /// Carries `plan` out: the operations in order, each after a wait of the
 /// difference between its `at` and the one before (a wait of zero is never
 /// asked of the clock); an `Emit` goes to `input` and an `Apply` to
-/// `state.apply`. Then `on_success`, in order. A refusal there is returned,
-/// and what was sent stays sent.
+/// `state.apply`. Then `on_success`, in order, only if every operation went
+/// through: the first error stops the plan before it. A refusal in
+/// `on_success` is returned, and what was sent stays sent.
 ///
-/// The outcome's transition is the last applied one (`None` if nothing
-/// moved), and `quit` says whether a `Quit` was applied.
+/// The outcome's transition is the last applied one, so the navigation of
+/// `on_success` sets it (`None` if nothing moved), and `quit` says whether a
+/// `Quit` was applied, which `on_success` never holds.
 pub fn run_plan<I: InputSender, C: Clock>(
     plan: &Plan,
     state: &mut RuntimeState,

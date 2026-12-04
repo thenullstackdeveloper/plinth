@@ -123,6 +123,14 @@ compile, so nothing is sent. `run_plan` then sends each `Emit` via `InputSender`
 wait of zero. Each step does exactly one thing: a panel step never reaches the input layer, a key
 step never touches state. A button may combine both kinds of step.
 
+A plan's `on_success` follows its steps: it runs only if every step went through (a failed send
+leaves the state as it was), its navigation sets the transition of the answer, and it never holds
+`Quit`. It is where a folder's `after_press` goes: after a press on a `Game` or `Keys` button of
+the page of a folder on screen, `press` adds `Navigate(Back)` for `close` (the folder closes) or
+`Navigate(Home)` for `home` (back to the root), and nothing for `stay`. A button in the sidebar
+never closes a folder, nor does an app button, and with the lock on the keys go out and the view
+stays.
+
 ### `plinth-infra` — adapters (the only code that touches the world)
 - `input_uinput` — `evdev::uinput::VirtualDevice` → `InputSender` impl.
 - `keybinds_sc` — the **only** module that knows about Star Citizen: parses the keybind XML and

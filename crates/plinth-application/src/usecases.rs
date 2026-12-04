@@ -5,8 +5,8 @@
 use std::time::Duration;
 
 use plinth_domain::{
-    Action, AppAction, Component, ComponentId, DeckIndex, DomainError, ImageRef, NavIntent,
-    NavTransition, Refusal, RuntimeState, Template, ViewKey,
+    Action, AfterPress, AppAction, Component, ComponentId, DeckId, DeckIndex, DomainError,
+    ImageRef, NavIntent, NavTransition, Refusal, RuntimeState, Template, ViewKey, Visible,
 };
 
 use crate::dto::{ActionKind, ComponentView, CurrentView, PageView, RenderState};
@@ -87,6 +87,9 @@ pub struct Outcome {
 /// app action the lock or an edge stops before anything is sent, and the
 /// plan is run: an app action only changes the `RuntimeState`, a game or key
 /// action only sends keys.
+///
+/// A game or key button on the page of a folder then does what the folder's
+/// `after_press` says, once its keys went out.
 pub fn press<I, P, C>(
     component: &ComponentId,
     seen: &ViewKey,
@@ -120,8 +123,41 @@ where
     // only emits keys (never touches navigation). `compile` refuses before
     // anything is sent; every app action goes through the one lock gate,
     // quitting too.
-    let plan = compile(&component.action, provider, state, template)?;
+    let mut plan = compile(&component.action, provider, state, template)?;
+    plan.on_success
+        .extend(after_press(&visible, component, state, template));
     run_plan(&plan, state, template, input, clock)
+}
+
+/// What a press on `component` of `visible` does after its keys went out:
+/// close the folder on screen (`Back`) or go back to the root (`Home`), as
+/// the folder's `after_press` says; `stay` does nothing. Only a game or key
+/// button on the folder's page closes it, not one in the sidebar, and not
+/// with the lock on: the keys go out and the view stays.
+fn after_press(
+    visible: &Visible<'_>,
+    component: &Component,
+    state: &RuntimeState,
+    template: &Template,
+) -> Option<AppAction> {
+    let DeckId::Folder(folder) = visible.key().deck() else {
+        return None;
+    };
+    let sends_keys = matches!(component.action, Action::Game(_) | Action::Keys(_));
+    let on_page = visible
+        .page()
+        .components()
+        .iter()
+        .any(|c| c.id == component.id);
+    if !sends_keys || !on_page || state.is_locked() {
+        return None;
+    }
+    let intent = match template.folder(folder)?.after_press() {
+        AfterPress::Close => NavIntent::Back,
+        AfterPress::Home => NavIntent::Home,
+        AfterPress::Stay => return None,
+    };
+    Some(AppAction::Navigate(intent))
 }
 
 /// The id of a template's image for the UI: `t<generation>i<index>`. The

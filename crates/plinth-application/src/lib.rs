@@ -1158,4 +1158,177 @@ mod tests {
         }
         assert!(seen.contains(&true) && seen.contains(&false), "{seen:?}");
     }
+
+    // --- After a press in a folder ---
+
+    /// `root/p0` opens `raid` (`close`), whose page opens `marks`, which
+    /// closes as `after` says. `marks` has two pages: a key, a next-page
+    /// button and a way back on the first, a way back on the second. The
+    /// sidebar has the lock and a key of its own.
+    fn nested(after: AfterPress) -> Template {
+        let nav = |intent: NavIntent| Action::App(AppAction::Navigate(intent));
+        let open = |folder: &str| nav(NavIntent::OpenFolder(FolderId::new(folder).unwrap()));
+        let map = || keys(vec![KeyChord::single(KEY_M)]);
+        TemplateFixture::new()
+            .page(vec![comp("open_raid", 0, open("raid"))])
+            .folder(
+                "raid",
+                AfterPress::Close,
+                vec![vec![
+                    comp("raid_back", 0, nav(NavIntent::Back)),
+                    comp("open_marks", 1, open("marks")),
+                ]],
+            )
+            .folder(
+                "marks",
+                after,
+                vec![
+                    vec![
+                        comp("marks_back", 0, nav(NavIntent::Back)),
+                        comp("marks_key", 1, map()),
+                        comp("marks_next", 2, nav(NavIntent::NextPage)),
+                    ],
+                    vec![comp("marks_home", 0, nav(NavIntent::Home))],
+                ],
+            )
+            .sidebar(vec![
+                comp("lock", 0, Action::App(AppAction::ToggleLock)),
+                comp("side_key", 0, map()),
+            ])
+            .build()
+    }
+
+    /// The view of page `n` of `folder`: `<folder>/p<n>`.
+    fn in_folder(folder: &str, n: usize) -> ViewKey {
+        ViewKey::new(DeckId::Folder(FolderId::new(folder).unwrap()), page_id(n))
+    }
+
+    /// A state of `template` on `marks/p0`, opened from `raid/p0`.
+    fn in_marks(template: &Template) -> RuntimeState {
+        let mut state = RuntimeState::new(SidebarSide::Right, template.home().clone());
+        for folder in ["raid", "marks"] {
+            let folder = FolderId::new(folder).unwrap();
+            navigate(&mut state, template, &NavIntent::OpenFolder(folder)).unwrap();
+        }
+        assert_eq!(state.nav().current(), in_folder("marks", 0));
+        state
+    }
+
+    /// A press on `id` of the view on screen, with `input`.
+    fn press_on<I: InputSender>(
+        id: &str,
+        template: &Template,
+        state: &mut RuntimeState,
+        input: &I,
+    ) -> Result<Outcome, AppError> {
+        press(
+            &ComponentId::new(id),
+            &state.nav().current(),
+            template,
+            state,
+            input,
+            &provider(),
+            &FakeClock::new(),
+        )
+    }
+
+    fn moved(transition: NavTransition) -> Outcome {
+        Outcome {
+            transition,
+            quit: false,
+        }
+    }
+
+    /// What `marks_key` and `side_key` send.
+    fn map_keys() -> Vec<KeyEvent> {
+        vec![KeyEvent::down(KEY_M), KeyEvent::up(KEY_M)]
+    }
+
+    #[test]
+    fn a_key_in_a_closing_folder_closes_it() {
+        let template = nested(AfterPress::Close);
+        let mut state = in_marks(&template);
+        let input = FakeInputSender::new();
+        let outcome = press_on("marks_key", &template, &mut state, &input).unwrap();
+        assert_eq!(input.recorded(), map_keys());
+        assert_eq!(state.nav().current(), in_folder("raid", 0));
+        assert_eq!(outcome, moved(NavTransition::Pop));
+    }
+
+    #[test]
+    fn a_key_in_a_home_folder_goes_home() {
+        let template = nested(AfterPress::Home);
+        let mut state = in_marks(&template);
+        let input = FakeInputSender::new();
+        let outcome = press_on("marks_key", &template, &mut state, &input).unwrap();
+        assert_eq!(input.recorded(), map_keys());
+        assert_eq!(state.nav().current(), view(0));
+        assert_eq!(outcome, moved(NavTransition::Pop));
+    }
+
+    #[test]
+    fn a_key_in_a_staying_folder_stays() {
+        let template = nested(AfterPress::Stay);
+        let mut state = in_marks(&template);
+        let input = FakeInputSender::new();
+        let outcome = press_on("marks_key", &template, &mut state, &input).unwrap();
+        assert_eq!(input.recorded(), map_keys());
+        assert_eq!(state.nav().current(), in_folder("marks", 0));
+        assert_eq!(outcome, moved(NavTransition::None));
+    }
+
+    #[test]
+    fn an_app_button_in_a_folder_does_not_close_it() {
+        let template = nested(AfterPress::Close);
+        let mut state = in_marks(&template);
+        let input = FakeInputSender::new();
+        let outcome = press_on("marks_next", &template, &mut state, &input).unwrap();
+        assert!(input.recorded().is_empty());
+        assert_eq!(state.nav().current(), in_folder("marks", 1));
+        assert_eq!(outcome, moved(NavTransition::Next));
+    }
+
+    #[test]
+    fn a_sidebar_key_does_not_close_the_folder() {
+        let template = nested(AfterPress::Close);
+        let mut state = in_marks(&template);
+        let input = FakeInputSender::new();
+        let outcome = press_on("side_key", &template, &mut state, &input).unwrap();
+        assert_eq!(input.recorded(), map_keys());
+        assert_eq!(state.nav().current(), in_folder("marks", 0));
+        assert_eq!(outcome, moved(NavTransition::None));
+    }
+
+    #[test]
+    fn a_locked_key_in_a_folder_is_sent_and_does_not_move() {
+        let template = nested(AfterPress::Close);
+        let mut state = in_marks(&template);
+        state.toggle_lock();
+        let input = FakeInputSender::new();
+        let outcome = press_on("marks_key", &template, &mut state, &input);
+        assert_eq!(input.recorded(), map_keys());
+        assert_eq!(state.nav().current(), in_folder("marks", 0));
+        assert_eq!(outcome.unwrap(), moved(NavTransition::None));
+    }
+
+    #[test]
+    fn a_failed_send_does_not_close_the_folder() {
+        /// An input layer that refuses every batch.
+        struct FailingInputSender;
+
+        impl InputSender for FailingInputSender {
+            fn emit(&self, _events: &[KeyEvent]) -> Result<(), InputError> {
+                Err(InputError("the input layer is gone".into()))
+            }
+        }
+
+        let template = nested(AfterPress::Close);
+        let mut state = in_marks(&template);
+        let result = press_on("marks_key", &template, &mut state, &FailingInputSender);
+        assert!(
+            matches!(&result, Err(AppError::Input(InputError(why))) if why == "the input layer is gone"),
+            "{result:?}"
+        );
+        assert_eq!(state.nav().current(), in_folder("marks", 0));
+    }
 }
