@@ -1109,6 +1109,12 @@
       "timeline": []
     },
     {
+      "component": "open_tools",
+      "page": "root/travel",
+      "template": "reference/full/",
+      "timeline": []
+    },
+    {
       "component": "lock",
       "page": "sidebar",
       "template": "reference/full/",

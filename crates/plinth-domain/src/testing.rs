@@ -9,10 +9,11 @@ use crate::image::ImageRef;
 use crate::key::{ComponentPosition, SchemaVersion, SidebarSide, VisualProps};
 use crate::nav::NavIntent;
 use crate::template::{
-    Component, ComponentId, Page, Sidebar, Template, TemplateBuilder, TemplateMetadata,
+    AfterPress, Component, ComponentId, Folder, Page, Sidebar, Template, TemplateBuilder,
+    TemplateMetadata,
 };
 use crate::theme::ThemeOverrides;
-use crate::view::PageId;
+use crate::view::{FolderId, PageId};
 
 /// A component built step by step. `button(id)` starts at row 0, column 0,
 /// one cell, with no label, icon or image, no style of its own, and
@@ -83,11 +84,12 @@ impl ComponentBuilder {
     }
 }
 
-/// A template built step by step: its pages in order and its sidebar, on
-/// the right. Its metadata is always the same test game.
+/// A template built step by step: its pages in order, its folders and its
+/// sidebar, on the right. Its metadata is always the same test game.
 #[derive(Debug, Default)]
 pub struct TemplateFixture {
     pages: Vec<Page>,
+    folders: Vec<Folder>,
     sidebar: Vec<Component>,
 }
 
@@ -133,6 +135,24 @@ impl TemplateFixture {
         format!("p{}", self.pages.len())
     }
 
+    /// Adds a folder `id`, which must be a valid folder id, with one page
+    /// for each list of `pages`, none of them empty. Its pages are `p0`,
+    /// `p1`…, counted within the folder and not with the root's.
+    pub fn folder(mut self, id: &str, after_press: AfterPress, pages: Vec<Vec<Component>>) -> Self {
+        let id = FolderId::new(id).expect("a fixture folder needs a valid id");
+        let pages = pages
+            .into_iter()
+            .enumerate()
+            .map(|(n, components)| {
+                let page = PageId::declared(&format!("p{n}")).expect("`p<n>` is a valid page id");
+                Page::new(page, components).expect("a fixture page needs a component")
+            })
+            .collect();
+        self.folders
+            .push(Folder::new(id, after_press, pages).expect("a fixture folder needs a page"));
+        self
+    }
+
     /// The components of its sidebar, in the order given.
     pub fn sidebar(mut self, components: Vec<Component>) -> Self {
         self.sidebar = components;
@@ -148,11 +168,12 @@ impl TemplateFixture {
         }
     }
 
-    /// A builder with its pages and sidebar, declared for 1.0, to give it
-    /// a theme, images, a background or effects before building.
+    /// A builder with its pages, folders and sidebar, declared for 1.0, to
+    /// give it a theme, images, a background or effects before building.
     pub fn builder(self) -> TemplateBuilder {
         TemplateBuilder::new(SchemaVersion::V1_0, Self::metadata())
             .pages(self.pages)
+            .folders(self.folders)
             .sidebar(Sidebar {
                 default_side: SidebarSide::Right,
                 components: self.sidebar,

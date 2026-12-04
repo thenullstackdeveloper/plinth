@@ -31,8 +31,8 @@ pub use key::{
 pub use nav::{DeckIndex, NavIntent, NavState, NavTransition};
 pub use runtime::RuntimeState;
 pub use template::{
-    Component, ComponentId, Container, Effects, Page, PageTransition, PressEffect, Sidebar,
-    Template, TemplateBuilder, TemplateMetadata, Visible,
+    AfterPress, Component, ComponentId, Container, Effects, Folder, Page, PageTransition,
+    PressEffect, Sidebar, Template, TemplateBuilder, TemplateMetadata, Visible,
 };
 pub use theme::{
     GridSize, Hundredths, PanelSize, Srgb8, Theme, ThemeCatalog, ThemeOverrides, TokenKind,
@@ -94,8 +94,15 @@ mod tests {
     }
 
     #[test]
-    fn folder_actions_are_not_in_1_0() {
-        for raw in ["app.back", "app.home", "app.open_folder:raid"] {
+    fn folder_actions_resolve() {
+        let navigate = |intent| Ok(Action::App(AppAction::Navigate(intent)));
+        assert_eq!(catalog().resolve("app.back"), navigate(NavIntent::Back));
+        assert_eq!(catalog().resolve("app.home"), navigate(NavIntent::Home));
+        assert_eq!(
+            catalog().resolve("app.open_folder:raid"),
+            navigate(NavIntent::OpenFolder(FolderId::new("raid").unwrap()))
+        );
+        for raw in ["app.open_folder:Raid", "app.open_folder:"] {
             assert_eq!(
                 catalog().resolve(raw),
                 Err(InvalidCode::UnknownAction(raw.to_string()).into()),
@@ -401,23 +408,56 @@ mod tests {
     }
 
     #[test]
-    fn containers_are_the_pages_in_order_then_the_sidebar() {
+    fn containers_are_the_root_then_each_folder_then_the_sidebar() {
         let template = TemplateFixture::new()
-            .page(vec![at("a", 0, 0), at("b", 0, 1)])
+            .page(vec![
+                at("a", 0, 0),
+                at("b", 0, 1),
+                open_folder("open_raid", "raid", 0, 2),
+            ])
             .page(vec![at("c", 0, 0)])
+            .folder("raid", AfterPress::Close, vec![vec![back("raid_back")]])
             .sidebar(vec![at("lock", 0, 0)])
             .build();
 
-        let kinds: Vec<Option<usize>> = template
+        let kinds: Vec<Option<ViewKey>> = template
             .containers()
             .map(|container| match container {
-                Container::Page { index, .. } => Some(index),
+                Container::Page { key, .. } => Some(key),
                 Container::Sidebar(_) => None,
             })
             .collect();
-        assert_eq!(kinds, vec![Some(0), Some(1), None]);
+        assert_eq!(
+            kinds,
+            vec![
+                Some(root(0)),
+                Some(root(1)),
+                Some(in_folder("raid", 0)),
+                None
+            ]
+        );
         let ids: Vec<&str> = template.components().map(|c| c.id.as_str()).collect();
-        assert_eq!(ids, vec!["a", "b", "c", "lock"]);
+        assert_eq!(ids, vec!["a", "b", "open_raid", "c", "raid_back", "lock"]);
+    }
+
+    /// The view of page `p<n>` of the folder `folder`.
+    fn in_folder(folder: &str, n: usize) -> ViewKey {
+        ViewKey::new(DeckId::Folder(FolderId::new(folder).unwrap()), page_id(n))
+    }
+
+    /// A button at `row`, `col` that opens the folder `folder`.
+    fn open_folder(id: &str, folder: &str, row: u16, col: u16) -> Component {
+        ComponentBuilder::button(id)
+            .at(row, col)
+            .tap(Action::App(AppAction::Navigate(NavIntent::OpenFolder(
+                FolderId::new(folder).unwrap(),
+            ))))
+            .build()
+    }
+
+    /// A button at (0, 0) that goes back: a folder page's way out.
+    fn back(id: &str) -> Component {
+        component(id, Action::App(AppAction::Navigate(NavIntent::Back)))
     }
 
     #[test]
@@ -466,23 +506,102 @@ mod tests {
     }
 
     #[test]
-    fn a_folder_reference_dangles_until_there_are_folders() {
+    fn a_folder_reference_needs_its_folder() {
         let raid = FolderId::new("raid").unwrap();
-        let built = TemplateFixture::new()
-            .page(vec![ComponentBuilder::button("open")
-                .at(0, 0)
-                .tap(Action::App(AppAction::Navigate(NavIntent::OpenFolder(
-                    raid.clone(),
-                ))))
-                .build()])
-            .try_build();
+        let opening = || TemplateFixture::new().page(vec![open_folder("open", "raid", 0, 0)]);
+
         assert_eq!(
-            built.err(),
+            opening().try_build().err(),
             Some(TemplateInvalid {
                 at: Location::Template,
                 code: InvalidCode::InvalidFolderReference(raid),
             })
         );
+        let with_it = opening()
+            .folder("raid", AfterPress::Close, vec![vec![back("raid_back")]])
+            .try_build();
+        assert!(with_it.is_ok(), "{:?}", with_it.err());
+    }
+
+    /// A root page that opens `raid`, and `raid` with one page of `inside`
+    /// and a way back in the sidebar.
+    fn a_folder_of(inside: Vec<Component>) -> TemplateFixture {
+        TemplateFixture::new()
+            .page(vec![open_folder("open", "raid", 0, 0)])
+            .folder("raid", AfterPress::Close, vec![inside])
+            .sidebar(vec![component(
+                "home",
+                Action::App(AppAction::Navigate(NavIntent::Home)),
+            )])
+    }
+
+    #[test]
+    fn a_component_id_is_unique_across_folders() {
+        assert_eq!(
+            a_folder_of(vec![at("open", 0, 0)]).try_build().err(),
+            Some(InvalidCode::DuplicateComponentId("open".into()).into())
+        );
+        assert!(a_folder_of(vec![at("inside", 0, 0)]).try_build().is_ok());
+    }
+
+    #[test]
+    fn cells_overlap_inside_a_folder() {
+        let err = a_folder_of(vec![at("a", 0, 0), at("b", 0, 0)])
+            .try_build()
+            .unwrap_err();
+        assert_eq!(
+            err,
+            TemplateInvalid {
+                at: Location::View(in_folder("raid", 0)),
+                code: InvalidCode::CellsOverlap {
+                    a: "a".into(),
+                    b: "b".into(),
+                },
+            }
+        );
+        assert_eq!(
+            err.to_string(),
+            "components `a` and `b` share a cell on page p0 of folder raid"
+        );
+    }
+
+    #[test]
+    fn a_folder_button_is_checked_for_looks() {
+        let mut both = ComponentBuilder::button("both").icon(ImageRef(0)).build();
+        both.visual.image = Some(ImageRef(0));
+        assert_eq!(
+            a_folder_of(vec![both]).try_build(),
+            Err(TemplateInvalid {
+                at: Location::Component(ComponentId::new("both")),
+                code: InvalidCode::IconWithImage,
+            })
+        );
+    }
+
+    #[test]
+    fn a_folder_page_background_must_be_an_image() {
+        let page = Page::new(page_id(0), vec![at("inside", 0, 0)])
+            .unwrap()
+            .with_background(Some(ImageRef(1)));
+        let raid = Folder::new(
+            FolderId::new("raid").unwrap(),
+            AfterPress::Close,
+            vec![page],
+        )
+        .unwrap();
+        let built = |images: Vec<ImageAsset>| {
+            a_folder_of(vec![at("unused", 0, 0)])
+                .builder()
+                .folders(vec![raid.clone()])
+                .images(images)
+                .build()
+        };
+
+        assert_eq!(
+            built(vec![image("a.png")]).err(),
+            Some(InvalidCode::UnknownImage(1).into())
+        );
+        assert!(built(vec![image("a.png"), image("b.png")]).is_ok());
     }
 
     #[test]
@@ -924,6 +1043,28 @@ mod tests {
         assert_eq!(big.key_capacity(PANEL, 80), GridSize { rows: 2, cols: 7 });
         // Above the theme's minimum, the key size wins.
         assert_eq!(laid_out(row_of(1), vec![], &[]).key_px(80), 80);
+    }
+
+    #[test]
+    fn a_folder_page_is_checked_for_fit() {
+        // Only the folder's page is too wide: 11·64 + 10·8 + 2·12 = 808 > 772.
+        let in_folder = |page: Vec<Component>| {
+            a_folder_of(page)
+                .builder()
+                .theme(layout_theme(&[]))
+                .build()
+                .unwrap()
+        };
+        assert_eq!(
+            in_folder(row_of(11)).check_fit(PANEL),
+            Err(InvalidCode::ThemeDoesNotFit {
+                area: "page grid width",
+                needed: 808,
+                available: 772,
+            }
+            .into())
+        );
+        assert_eq!(in_folder(row_of(10)).check_fit(PANEL), Ok(()));
     }
 
     #[test]

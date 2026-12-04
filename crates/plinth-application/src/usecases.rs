@@ -181,7 +181,7 @@ pub fn query_render_state(
         rows: grid.rows,
         cols: grid.cols,
         background_id: template
-            .page_background(page_index)
+            .page_background(&key)
             .map(|background| image_id(generation, background)),
     };
     // The sidebar is one column, shown top to bottom by `row` (then `col`),

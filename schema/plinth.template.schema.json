@@ -27,6 +27,11 @@
       "minItems": 1,
       "items": { "$ref": "#/$defs/page" }
     },
+    "folders": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "#/$defs/folder" }
+    },
     "sidebar": {
       "type": "object",
       "required": ["default_side", "components"],
@@ -83,6 +88,20 @@
         }
       }
     },
+    "folder": {
+      "type": "object",
+      "required": ["id", "pages"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "after_press": { "enum": ["close", "home", "stay"] },
+        "pages": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/page" }
+        }
+      }
+    },
     "page": {
       "type": "object",
       "required": ["id", "components"],
@@ -120,7 +139,7 @@
         "action": {
           "type": "string",
           "minLength": 1,
-          "description": "Identifier resolvable by the catalog: 'app.*' for app actions, or a semantic game ID."
+          "description": "Identifier resolvable by the catalog: 'app.*' for app actions (among them 'app.open_folder:<id>', 'app.back' and 'app.home', which open a folder, close the one on top and go back to the root), or a semantic game ID."
         },
         "keys": {
           "description": "Literal keys sent on a tap: one step ('m', 'shift+1') or a list of up to 16 steps fired in order. A step is 'mod+...+key' with shift, ctrl or alt as modifiers.",

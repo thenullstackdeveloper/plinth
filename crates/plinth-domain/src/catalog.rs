@@ -13,7 +13,7 @@ use std::collections::BTreeSet;
 use crate::action::{Action, ActionId, AppAction, GameAction};
 use crate::error::{InvalidCode, TemplateInvalid};
 use crate::nav::NavIntent;
-use crate::view::PageId;
+use crate::view::{FolderId, PageId};
 
 /// Closed set of legal game actions. App actions are intrinsic (a closed enum)
 /// and need not be listed here.
@@ -45,8 +45,11 @@ impl ActionCatalog {
     /// 2. `app.go_to_page:<id>`, with a valid page id →
     ///    `Action::App(Navigate(GoToPage))` naming that page, whether or not
     ///    the template has it: `build()` checks that.
-    /// 3. ID present in the game catalog → `Action::Game`.
-    /// 4. Otherwise → [`InvalidCode::UnknownAction`].
+    /// 3. `app.open_folder:<id>`, with a valid folder id →
+    ///    `Action::App(Navigate(OpenFolder))` naming that folder, whether or
+    ///    not the template has it: `build()` checks that.
+    /// 4. ID present in the game catalog → `Action::Game`.
+    /// 5. Otherwise → [`InvalidCode::UnknownAction`].
     ///
     /// This is the security boundary: what doesn't fit isn't constructed.
     pub fn resolve(&self, raw: &str) -> Result<Action, TemplateInvalid> {
@@ -57,6 +60,13 @@ impl ActionCatalog {
             let page = PageId::declared(rest)
                 .map_err(|_| TemplateInvalid::from(InvalidCode::UnknownAction(raw.to_string())))?;
             return Ok(Action::App(AppAction::Navigate(NavIntent::GoToPage(page))));
+        }
+        if let Some(rest) = raw.strip_prefix("app.open_folder:") {
+            let folder = FolderId::new(rest)
+                .map_err(|_| TemplateInvalid::from(InvalidCode::UnknownAction(raw.to_string())))?;
+            return Ok(Action::App(AppAction::Navigate(NavIntent::OpenFolder(
+                folder,
+            ))));
         }
         let id = ActionId::new(raw);
         if self.contains(&id) {

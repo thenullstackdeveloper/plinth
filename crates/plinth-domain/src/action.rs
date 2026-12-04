@@ -48,14 +48,15 @@ pub enum AppAction {
 
 impl AppAction {
     /// Reserved identifiers a template uses to reference an app action. The
-    /// catalog recognizes them before game actions. `GoToPage` is not listed
-    /// here because it carries a parameter (parsed by the catalog). Folders
-    /// (`app.back`, `app.home`, `app.open_folder:<id>`) are not reserved in
-    /// 1.0.
+    /// catalog recognizes them before game actions. `GoToPage` and
+    /// `OpenFolder` are not listed here because they carry a parameter
+    /// (parsed by the catalog).
     pub fn from_reserved(raw: &str) -> Option<Self> {
         match raw {
             "app.next_page" => Some(AppAction::Navigate(NavIntent::NextPage)),
             "app.prev_page" => Some(AppAction::Navigate(NavIntent::PrevPage)),
+            "app.back" => Some(AppAction::Navigate(NavIntent::Back)),
+            "app.home" => Some(AppAction::Navigate(NavIntent::Home)),
             "app.toggle_lock" => Some(AppAction::ToggleLock),
             "app.switch_sidebar" => Some(AppAction::SwitchSidebarSide),
             "app.quit" => Some(AppAction::Quit),

@@ -45,9 +45,9 @@ pub const PANEL_SIZE: PanelSize = PanelSize {
     height: 300,
 };
 
-/// A change of view the UI asks for: today only the swipes' next and
-/// previous page. Mirrors `NavIntent`; a page or folder id in transport
-/// form (`#1`, `raid`).
+/// A change of view the UI asks for: the swipes' next and previous page,
+/// or any other move through the pages and folders. Mirrors `NavIntent`; a
+/// page or folder id in transport form (`main`, `raid`).
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum NavIntentDto {
@@ -706,7 +706,6 @@ fn app_action_name(action: &AppAction) -> &'static str {
         AppAction::Navigate(NavIntent::NextPage) => "next_page",
         AppAction::Navigate(NavIntent::PrevPage) => "prev_page",
         AppAction::Navigate(NavIntent::GoToPage(_)) => "go_to_page",
-        // No template names these until there are folders.
         AppAction::Navigate(NavIntent::OpenFolder(_)) => "open_folder",
         AppAction::Navigate(NavIntent::Back) => "back",
         AppAction::Navigate(NavIntent::Home) => "home",
@@ -1094,6 +1093,55 @@ mod tests {
         press_here(&mut panel, "lock").unwrap();
         let view = panel.answer_navigate(&NavIntentDto::NextPage).unwrap();
         assert_eq!(moved(view), wire("none", "root/world"));
+    }
+
+    /// `main` opens `raid`, two pages, whose first page opens `marks`, one
+    /// page. Every folder page has a way back.
+    const FOLDERS_TEMPLATE: &str = r#"
+schema_version: "1.0"
+metadata: { game: "World of Warcraft", version: "1.0", author: "plinth" }
+pages:
+  - id: main
+    components:
+      - { id: open_raid, position: { row: 0, col: 0 }, action: "app.open_folder:raid", label: "Raid" }
+folders:
+  - id: raid
+    pages:
+      - id: p0
+        components:
+          - { id: raid_back, position: { row: 0, col: 0 }, action: "app.back", label: "Back" }
+          - { id: open_marks, position: { row: 0, col: 1 }, action: "app.open_folder:marks", label: "Marks" }
+      - id: p1
+        components:
+          - { id: raid_home, position: { row: 0, col: 0 }, action: "app.home", label: "Home" }
+  - id: marks
+    pages:
+      - id: p0
+        components:
+          - { id: marks_back, position: { row: 0, col: 0 }, action: "app.back", label: "Back" }
+sidebar:
+  default_side: right
+  components:
+    - { id: lock, position: { row: 0, col: 0 }, action: "app.toggle_lock", label: "Lock" }
+"#;
+
+    #[test]
+    fn a_folder_opens_moves_and_closes() {
+        let mut panel = panel_with(FOLDERS_TEMPLATE);
+        let mut go = |intent: NavIntentDto| moved(panel.answer_navigate(&intent).unwrap());
+        let open = |folder: &str| NavIntentDto::OpenFolder {
+            folder: folder.into(),
+        };
+
+        assert_eq!(go(open("raid")), wire("push", "raid/p0"));
+        assert_eq!(go(NavIntentDto::NextPage), wire("next", "raid/p1"));
+        assert_eq!(go(open("marks")), wire("push", "marks/p0"));
+        assert_eq!(go(NavIntentDto::Back), wire("pop", "raid/p1"));
+        assert_eq!(go(NavIntentDto::PrevPage), wire("prev", "raid/p0"));
+        // A swipe back on a folder's first page closes it.
+        assert_eq!(go(NavIntentDto::PrevPage), wire("pop", "root/main"));
+        go(open("raid"));
+        assert_eq!(go(NavIntentDto::Home), wire("pop", "root/main"));
     }
 
     /// The demo's last sidebar button; the page buttons go before it.

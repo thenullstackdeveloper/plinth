@@ -6,7 +6,10 @@
 use std::path::PathBuf;
 
 use plinth_application::GameKeybindProvider;
-use plinth_domain::{Component, ImageKind, ImageRef, PageTransition, PressEffect};
+use plinth_domain::{
+    Action, AfterPress, AppAction, Component, ImageKind, ImageRef, NavIntent, PageTransition,
+    PressEffect, ViewKey,
+};
 use plinth_infra::keybinds_static::StaticKeybindProvider;
 use plinth_infra::strict_yaml;
 use plinth_infra::template_dir::TemplateDir;
@@ -65,10 +68,13 @@ fn the_containers_hold_every_reference_component_in_order() {
         let template = source
             .load_package(&package)
             .unwrap_or_else(|e| panic!("{name} no longer loads: {}", e.0));
-        // The walk as it always was, written out here as the oracle.
+        // The walk written out here as the oracle: the root's pages, then
+        // each folder's pages, then the sidebar.
+        let folder_pages = template.folders().iter().flat_map(|f| f.pages());
         let expected: Vec<&str> = template
             .pages()
             .iter()
+            .chain(folder_pages.clone())
             .flat_map(|p| p.components())
             .chain(template.sidebar().components.iter())
             .map(|c| c.id.as_str())
@@ -77,8 +83,8 @@ fn the_containers_hold_every_reference_component_in_order() {
         assert_eq!(walked, expected, "{name}: the components are not in order");
         assert_eq!(
             template.containers().count(),
-            template.page_count() + 1,
-            "{name}: not one container per page plus the sidebar"
+            template.page_count() + folder_pages.count() + 1,
+            "{name}: not one container per page, of the root and of every folder, plus the sidebar"
         );
     }
 }
@@ -87,12 +93,7 @@ fn the_containers_hold_every_reference_component_in_order() {
 fn the_full_reference_template_uses_every_feature() {
     let package = corpus().read("full/").unwrap();
     let template = source().load_package(&package).unwrap();
-    let components: Vec<&Component> = template
-        .pages()
-        .iter()
-        .flat_map(|page| page.components())
-        .chain(template.sidebar().components.iter())
-        .collect();
+    let components: Vec<&Component> = template.components().collect();
 
     let images: Vec<ImageRef> = components.iter().filter_map(|c| c.visual.image).collect();
     let icons: Vec<ImageRef> = components.iter().filter_map(|c| c.visual.icon).collect();
@@ -124,6 +125,28 @@ fn the_full_reference_template_uses_every_feature() {
     assert_ne!(effects.page_transition, PageTransition::Slide);
     assert_ne!(effects.press, PressEffect::Lighten);
 
+    // A folder, with an `after_press` other than the default, and the ways
+    // in and out of it.
+    assert!(!template.folders().is_empty(), "no folder");
+    assert!(
+        template
+            .folders()
+            .iter()
+            .any(|f| f.after_press() != AfterPress::default()),
+        "every folder closes after a press, the default"
+    );
+    let navigates = |wanted: fn(&NavIntent) -> bool| {
+        components.iter().any(
+            |c| matches!(&c.action, Action::App(AppAction::Navigate(intent)) if wanted(intent)),
+        )
+    };
+    assert!(
+        navigates(|i| matches!(i, NavIntent::OpenFolder(_))),
+        "no button opens a folder"
+    );
+    assert!(navigates(|i| *i == NavIntent::Back), "no `app.back`");
+    assert!(navigates(|i| *i == NavIntent::Home), "no `app.home`");
+
     // A default background, a page with its own, and a page that shows the
     // default.
     let doc = strict_yaml::from_str(&package.yaml).unwrap();
@@ -142,8 +165,9 @@ fn the_full_reference_template_uses_every_feature() {
         .iter()
         .position(|&has| !has)
         .expect("every page has its own background, so none shows the default");
-    let default = template.page_background(with_default);
+    let view = |index: usize| ViewKey::root(template.pages()[index].id().clone());
+    let default = template.page_background(&view(with_default));
     assert!(default.is_some(), "the default background is not shown");
-    assert!(template.page_background(with_own).is_some());
-    assert_ne!(template.page_background(with_own), default);
+    assert!(template.page_background(&view(with_own)).is_some());
+    assert_ne!(template.page_background(&view(with_own)), default);
 }

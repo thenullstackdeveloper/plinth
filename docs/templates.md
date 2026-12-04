@@ -80,6 +80,7 @@ schema_version: "1.0"
 | `schema_version` | yes | the format version, quoted: see above |
 | `metadata` | yes | `game`, `version` and `author`, all text and all required |
 | `pages` | yes | the pages, at least one; the panel opens on the first |
+| `folders` | no | decks of pages that open over the pages: see [Folders](#folders) |
 | `sidebar` | yes | the column of buttons beside the pages |
 | `background` | no | the default background of every page: see [Backgrounds](#backgrounds) |
 | `effects` | no | the change of page and the press feedback: see [Effects](#effects) |
@@ -173,6 +174,11 @@ A button:
   - `app.next_page`, `app.prev_page` and `app.go_to_page:<id>`, which goes to the page with that
     `id` (`app.go_to_page:spells`; a page the template does not have is refused:
     `invalid page reference: boss`);
+  - `app.open_folder:<id>`, which opens the folder with that `id` (`app.open_folder:tools`; a
+    folder the template does not have is refused: `invalid folder reference: boss`);
+  - `app.back`, which closes the folder on top and goes back to where it was opened from;
+  - `app.home`, which closes every folder and goes back to the page of `pages` it was opened
+    from;
   - `app.toggle_lock` (the lock: while it is on, the page cannot change);
   - `app.switch_sidebar` (moves the sidebar to the other side);
   - `app.quit` (closes Plinth; refused while the panel is locked);
@@ -252,6 +258,57 @@ out. It takes **no `icon`, `image`, `style` or `hide_label`**, on a page or in t
 | `image` | yes | no | no |
 | `style` | yes | no | no |
 | `row_span`, `col_span` | yes | no | on a page, yes |
+
+## Folders
+
+A folder is a deck of pages like `pages`, with an `id`, that opens over the page it is opened from.
+Folders open inside folders, too.
+
+```yaml
+pages:
+  - id: travel
+    components:
+      - { id: open_tools, position: { row: 1, col: 1 }, action: "app.open_folder:tools", label: "Tools" }
+folders:
+  - id: tools
+    after_press: stay
+    pages:
+      - id: main
+        components:
+          - { id: tools_back, position: { row: 0, col: 0 }, action: "app.back", label: "Back" }
+          - { id: hammer, position: { row: 0, col: 1 }, keys: "h", label: "Hammer" }
+      - id: more
+        components:
+          - { id: tools_home, position: { row: 0, col: 0 }, action: "app.home", label: "Home" }
+          - { id: anvil, position: { row: 0, col: 1 }, keys: "j", label: "Anvil" }
+```
+
+| field | required | what it is |
+|---|---|---|
+| `id` | yes | the folder's name, which `app.open_folder:<id>` points to |
+| `after_press` | no | what the folder does after one of its keys is sent |
+| `pages` | yes | its pages, at least one, written like those of `pages`; it opens on the first |
+
+- `id` follows the rules of a page `id`:
+  `` `Raid` is not a valid folder id: it must start with a lower-case letter ``. No two folders
+  share an `id`: `` duplicate folder identifier: `raid` ``.
+- A folder's pages follow every rule of a page: their `id`s are unique within the folder (a
+  folder may have a `main` like `pages`), their button `id`s unique in the whole template, and they
+  may have their own `background`.
+- Three actions move through the folders: `app.open_folder:<id>` opens one, `app.back` closes the
+  one on top, and `app.home` closes them all. Opening a folder that is already open goes back to
+  it.
+- Swiping moves through the folder's pages, and **swiping back on its first page closes it**.
+- `after_press` is what the folder does after a button of its pages sends its keys:
+
+  | value | what it does |
+  |---|---|
+  | `close` (default) | the folder closes, back to where it was opened from |
+  | `home` | every folder closes, back to the page of `pages` |
+  | `stay` | the folder stays open |
+
+  A button of the panel's own (`app.*`) or of the sidebar does not count, and nothing moves while
+  the panel is locked or if the keys could not be sent.
 
 ## Backgrounds
 
@@ -397,7 +454,8 @@ fits the 900×300 window, the reference size whatever display the panel is on:
 
 - `minimal.yaml`, the smallest template that loads;
 - `full/`, a folder template that uses every field of the format: a button image, a WebP icon,
-  `hide_label`, a default and a page background, a `style`, spans and non-default `effects`.
+  `hide_label`, a default and a page background, a `style`, spans, non-default `effects`, and a
+  folder with a non-default `after_press`, `app.back` and `app.home`.
   It is also the most complete example of the format.
 
 They are a regression net that can be edited: when the format changes on purpose they are

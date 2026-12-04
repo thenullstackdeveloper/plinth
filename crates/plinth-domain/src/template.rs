@@ -11,7 +11,7 @@ use crate::image::{ImageAsset, ImageRef};
 use crate::key::{ComponentPosition, SchemaVersion, SidebarSide, VisualProps};
 use crate::nav::DeckIndex;
 use crate::theme::{GridSize, PanelSize, Theme, ThemeOverrides, LAYOUT_TOKENS};
-use crate::view::{DeckId, PageId, ViewKey};
+use crate::view::{DeckId, FolderId, PageId, ViewKey};
 
 /// Identifier of a component, unique within the template.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -93,6 +93,60 @@ impl Page {
     }
 }
 
+/// What a folder does after a key of one of its pages is sent: closes,
+/// goes back to the root, or stays open.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum AfterPress {
+    /// The folder closes, back to the view it was opened from.
+    #[default]
+    Close,
+    /// The panel goes back to the root deck.
+    Home,
+    /// The folder stays open.
+    Stay,
+}
+
+/// A folder: a deck of pages that opens over the view it is opened from.
+/// Like the root, it cannot be empty.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Folder {
+    id: FolderId,
+    after_press: AfterPress,
+    pages: Vec<Page>,
+}
+
+impl Folder {
+    /// A folder of `pages`. No pages is `EmptyTemplate`, as with
+    /// `Page::new`; a template cannot write one (the schema asks for at
+    /// least one page).
+    pub fn new(
+        id: FolderId,
+        after_press: AfterPress,
+        pages: Vec<Page>,
+    ) -> Result<Folder, TemplateInvalid> {
+        if pages.is_empty() {
+            return Err(InvalidCode::EmptyTemplate.into());
+        }
+        Ok(Self {
+            id,
+            after_press,
+            pages,
+        })
+    }
+
+    pub fn id(&self) -> &FolderId {
+        &self.id
+    }
+
+    pub fn after_press(&self) -> AfterPress {
+        self.after_press
+    }
+
+    pub fn pages(&self) -> &[Page] {
+        &self.pages
+    }
+}
+
 /// The sidebar: default side + its components (lock, navigation…).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Sidebar {
@@ -102,10 +156,10 @@ pub struct Sidebar {
 
 /// A group of components with its own layout rules: a page of the grid or
 /// the sidebar column.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Container<'a> {
-    /// A page of the grid, by its index in the template.
-    Page { index: usize, page: &'a Page },
+    /// A page of the grid, by the view that shows it: its deck and its id.
+    Page { key: ViewKey, page: &'a Page },
     /// The sidebar column.
     Sidebar(&'a Sidebar),
 }
@@ -114,7 +168,10 @@ impl<'a> Container<'a> {
     /// The components the container holds, in template order.
     pub fn components(&self) -> &'a [Component] {
         match self {
-            Container::Page { page, .. } => &page.components,
+            Container::Page { page, .. } => {
+                let page: &'a Page = page;
+                &page.components
+            }
             Container::Sidebar(sidebar) => &sidebar.components,
         }
     }
@@ -125,7 +182,6 @@ impl<'a> Container<'a> {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Visible<'a> {
     key: ViewKey,
-    index: usize,
     page: &'a Page,
     sidebar: &'a Sidebar,
 }
@@ -147,7 +203,7 @@ impl<'a> Visible<'a> {
     pub fn containers(&self) -> [Container<'a>; 2] {
         [
             Container::Page {
-                index: self.index,
+                key: self.key.clone(),
                 page: self.page,
             },
             Container::Sidebar(self.sidebar),
@@ -164,16 +220,35 @@ impl<'a> Visible<'a> {
     }
 }
 
-/// The containers of `pages` and `sidebar`: the pages in order, then the
-/// sidebar. The one walk every check over all components goes through.
+/// Every page of `pages` (the root deck) and of `folders`, each with the
+/// key of its view: the root's pages in order, then each folder's pages,
+/// in the order the folders are declared.
+fn deck_pages<'a>(
+    pages: &'a [Page],
+    folders: &'a [Folder],
+) -> impl Iterator<Item = (ViewKey, &'a Page)> + 'a {
+    let root = pages
+        .iter()
+        .map(|page| (ViewKey::root(page.id().clone()), page));
+    let folders = folders.iter().flat_map(|folder| {
+        folder.pages.iter().map(move |page| {
+            let deck = DeckId::Folder(folder.id.clone());
+            (ViewKey::new(deck, page.id().clone()), page)
+        })
+    });
+    root.chain(folders)
+}
+
+/// The containers of `pages`, `folders` and `sidebar`: the root's pages in
+/// order, then each folder's pages, then the sidebar. The one walk every
+/// check over all components goes through.
 pub(crate) fn containers<'a>(
     pages: &'a [Page],
+    folders: &'a [Folder],
     sidebar: &'a Sidebar,
 ) -> impl Iterator<Item = Container<'a>> + 'a {
-    pages
-        .iter()
-        .enumerate()
-        .map(|(index, page)| Container::Page { index, page })
+    deck_pages(pages, folders)
+        .map(|(key, page)| Container::Page { key, page })
         .chain(std::iter::once(Container::Sidebar(sidebar)))
 }
 
@@ -229,6 +304,7 @@ pub struct TemplateBuilder {
     version: SchemaVersion,
     metadata: TemplateMetadata,
     pages: Vec<Page>,
+    folders: Vec<Folder>,
     sidebar: Sidebar,
     theme: Theme,
     images: Vec<ImageAsset>,
@@ -238,13 +314,14 @@ pub struct TemplateBuilder {
 
 impl TemplateBuilder {
     /// A template declared for `version`. Until a part is given it has no
-    /// pages, a right sidebar with no buttons, an empty theme, no images,
+    /// pages, no folders, a right sidebar with no buttons, an empty theme, no images,
     /// no default background and `Effects::default()`.
     pub fn new(version: SchemaVersion, metadata: TemplateMetadata) -> Self {
         Self {
             version,
             metadata,
             pages: Vec::new(),
+            folders: Vec::new(),
             sidebar: Sidebar {
                 default_side: SidebarSide::Right,
                 components: Vec::new(),
@@ -258,6 +335,12 @@ impl TemplateBuilder {
 
     pub fn pages(mut self, pages: Vec<Page>) -> Self {
         self.pages = pages;
+        self
+    }
+
+    /// The folders, in the order they are declared.
+    pub fn folders(mut self, folders: Vec<Folder>) -> Self {
+        self.folders = folders;
         self
     }
 
@@ -288,14 +371,20 @@ impl TemplateBuilder {
     }
 
     /// Checks, in this order, and stops at the first that fails:
-    /// 1. there is at least one page, and no two pages share an id;
-    /// 2. component ids are unique across pages and sidebar;
-    /// 3. no cell of a page is under two buttons;
+    /// 1. there is at least one page, no two pages of one deck (the root or
+    ///    a folder) share an id, and no two folders share an id;
+    /// 2. component ids are unique across the root's pages, the folders'
+    ///    pages and the sidebar;
+    /// 3. no cell of a page, of the root or of a folder, is under two
+    ///    buttons;
     /// 4. looks: the quit button, icon with image, what the sidebar allows;
     /// 5. every reference an action makes (`Action::references`) points to a
-    ///    page or folder the template has;
-    /// 6. every `ImageRef` (button image and icon, page and default
-    ///    backgrounds) points to one of `images`.
+    ///    page of the root or a folder the template has;
+    /// 6. every `ImageRef` (button image and icon, the backgrounds of every
+    ///    page and the default one) points to one of `images`.
+    ///
+    /// Every check walks the root's pages, then each folder's pages in the
+    /// order they are declared, then the sidebar.
     ///
     /// The declared version needs no check: a `SchemaVersion` is always
     /// one this Plinth reads.
@@ -310,6 +399,7 @@ impl TemplateBuilder {
             schema_version: self.version,
             metadata: self.metadata,
             pages: self.pages,
+            folders: self.folders,
             sidebar: self.sidebar,
             theme: self.theme,
             images: self.images,
@@ -318,24 +408,36 @@ impl TemplateBuilder {
         })
     }
 
-    /// At least one page, and page ids unique within the deck.
+    /// At least one page, page ids unique within each deck, and folder ids
+    /// unique.
     fn check_pages(&self) -> Result<(), TemplateInvalid> {
         if self.pages.is_empty() {
             return Err(InvalidCode::EmptyTemplate.into());
         }
+        let decks = std::iter::once(&self.pages).chain(self.folders.iter().map(|f| &f.pages));
+        for pages in decks {
+            let mut seen = std::collections::HashSet::new();
+            for page in pages {
+                if !seen.insert(page.id()) {
+                    return Err(InvalidCode::DuplicatePageId(page.id().clone()).into());
+                }
+            }
+        }
         let mut seen = std::collections::HashSet::new();
-        for page in &self.pages {
-            if !seen.insert(page.id()) {
-                return Err(InvalidCode::DuplicatePageId(page.id().clone()).into());
+        for folder in &self.folders {
+            if !seen.insert(folder.id()) {
+                return Err(InvalidCode::DuplicateFolderId(folder.id().clone()).into());
             }
         }
         Ok(())
     }
 
-    /// Component IDs unique across the whole template (pages + sidebar).
+    /// Component IDs unique across the whole template (the root's and the
+    /// folders' pages, and the sidebar).
     fn check_ids(&self) -> Result<(), TemplateInvalid> {
         let mut seen = std::collections::BTreeSet::new();
-        for component in containers(&self.pages, &self.sidebar).flat_map(|c| c.components().iter())
+        for component in containers(&self.pages, &self.folders, &self.sidebar)
+            .flat_map(|c| c.components().iter())
         {
             if !seen.insert(component.id.clone()) {
                 return Err(
@@ -348,9 +450,9 @@ impl TemplateBuilder {
 
     /// No cell of a page under two buttons.
     fn check_overlaps(&self) -> Result<(), TemplateInvalid> {
-        for container in containers(&self.pages, &self.sidebar) {
+        for container in containers(&self.pages, &self.folders, &self.sidebar) {
             match container {
-                Container::Page { page, .. } => {
+                Container::Page { key, page } => {
                     let components = page.components();
                     for (later, b) in components.iter().enumerate() {
                         if let Some(a) = components[..later]
@@ -358,7 +460,7 @@ impl TemplateBuilder {
                             .find(|a| overlap(&a.position, &b.position))
                         {
                             return Err(TemplateInvalid {
-                                at: Location::View(ViewKey::root(page.id().clone())),
+                                at: Location::View(key),
                                 code: InvalidCode::CellsOverlap {
                                     a: a.id.as_str().to_string(),
                                     b: b.id.as_str().to_string(),
@@ -379,11 +481,12 @@ impl TemplateBuilder {
     /// so no template can disguise it, and a sidebar button neither an
     /// image, a style nor more than one cell.
     fn check_looks_all(&self) -> Result<(), TemplateInvalid> {
-        for component in containers(&self.pages, &self.sidebar).flat_map(|c| c.components().iter())
+        for component in containers(&self.pages, &self.folders, &self.sidebar)
+            .flat_map(|c| c.components().iter())
         {
             check_looks(component)?;
         }
-        for container in containers(&self.pages, &self.sidebar) {
+        for container in containers(&self.pages, &self.folders, &self.sidebar) {
             match container {
                 Container::Page { .. } => {}
                 Container::Sidebar(bar) => {
@@ -410,7 +513,8 @@ impl TemplateBuilder {
 
     /// Every reference an action makes points to something the template has.
     fn check_references(&self) -> Result<(), TemplateInvalid> {
-        for component in containers(&self.pages, &self.sidebar).flat_map(|c| c.components().iter())
+        for component in containers(&self.pages, &self.folders, &self.sidebar)
+            .flat_map(|c| c.components().iter())
         {
             for reference in component.action.references() {
                 match reference {
@@ -420,8 +524,9 @@ impl TemplateBuilder {
                         }
                     }
                     Ref::Folder(id) => {
-                        // A template has no folders yet: the folders plan gives this arm its lookup.
-                        return Err(InvalidCode::InvalidFolderReference(id.clone()).into());
+                        if !self.folders.iter().any(|f| f.id() == id) {
+                            return Err(InvalidCode::InvalidFolderReference(id.clone()).into());
+                        }
                     }
                 }
             }
@@ -432,10 +537,10 @@ impl TemplateBuilder {
     /// Every image a component or a background points to is one of
     /// `images`.
     fn check_images(&self) -> Result<(), TemplateInvalid> {
-        let refs = containers(&self.pages, &self.sidebar)
+        let refs = containers(&self.pages, &self.folders, &self.sidebar)
             .flat_map(|c| c.components().iter())
             .flat_map(|c| [c.visual.image, c.visual.icon])
-            .chain(self.pages.iter().map(|p| p.background))
+            .chain(deck_pages(&self.pages, &self.folders).map(|(_, p)| p.background))
             .chain([self.background])
             .flatten();
         for image in refs {
@@ -453,6 +558,8 @@ pub struct Template {
     schema_version: SchemaVersion,
     metadata: TemplateMetadata,
     pages: Vec<Page>,
+    /// The folders, in the order they are declared.
+    folders: Vec<Folder>,
     sidebar: Sidebar,
     /// The resolved theme. Empty unless the builder was given one.
     theme: Theme,
@@ -474,10 +581,11 @@ impl Template {
         self.effects
     }
 
-    /// The background page `index` shows: its own, or else the template's
-    /// default. `None` for a page with neither, or past the last page.
-    pub fn page_background(&self, index: usize) -> Option<ImageRef> {
-        let page = self.pages.get(index)?;
+    /// The background the view `key` shows: its page's own, or else the
+    /// template's default. `None` for a page with neither, or for a view
+    /// the template does not have.
+    pub fn page_background(&self, key: &ViewKey) -> Option<ImageRef> {
+        let page = self.visible(key)?.page();
         page.background.or(self.background)
     }
 
@@ -587,13 +695,24 @@ impl Template {
         self.pages.len()
     }
 
+    /// The folders, in the order they are declared.
+    pub fn folders(&self) -> &[Folder] {
+        &self.folders
+    }
+
+    /// The folder `id`, or `None` if the template has none by that id.
+    pub fn folder(&self, id: &FolderId) -> Option<&Folder> {
+        self.folders.iter().find(|folder| folder.id() == id)
+    }
+
     pub fn sidebar(&self) -> &Sidebar {
         &self.sidebar
     }
 
-    /// Every container of the template: its pages in order, then the sidebar.
+    /// Every container of the template: the root's pages in order, then
+    /// each folder's pages, then the sidebar.
     pub fn containers(&self) -> impl Iterator<Item = Container<'_>> + '_ {
-        containers(&self.pages, &self.sidebar)
+        containers(&self.pages, &self.folders, &self.sidebar)
     }
 
     /// Every component of every container, in the order of `containers`.
@@ -601,7 +720,8 @@ impl Template {
         self.containers().flat_map(|c| c.components().iter())
     }
 
-    /// Finds a component by id on any page or in the sidebar.
+    /// Finds a component by id on any page, of the root or of a folder, or
+    /// in the sidebar.
     pub fn find_component(&self, id: &ComponentId) -> Option<&Component> {
         self.components().find(|c| &c.id == id)
     }
@@ -612,50 +732,47 @@ impl Template {
         self.pages[0].id()
     }
 
-    /// What `key` shows, or `None` if the template has no such view.
-    pub fn visible(&self, key: &ViewKey) -> Option<Visible<'_>> {
-        match key.deck() {
-            DeckId::Root => self
-                .pages
-                .iter()
-                .enumerate()
-                .find(|(_, page)| page.id() == key.page())
-                .map(|(index, page)| Visible {
-                    key: key.clone(),
-                    index,
-                    page,
-                    sidebar: &self.sidebar,
-                }),
-            // A template has no folders yet.
-            DeckId::Folder(_) => None,
+    /// The pages of `deck`: the root's, or those of the folder it names.
+    /// `None` for a folder the template does not have.
+    fn deck(&self, deck: &DeckId) -> Option<&[Page]> {
+        match deck {
+            DeckId::Root => Some(&self.pages),
+            DeckId::Folder(id) => self.folder(id).map(Folder::pages),
         }
     }
 
-    /// Every view the template can show, in order: the root's pages.
+    /// What `key` shows, or `None` if the template has no such view.
+    pub fn visible(&self, key: &ViewKey) -> Option<Visible<'_>> {
+        self.deck(key.deck())?
+            .iter()
+            .find(|page| page.id() == key.page())
+            .map(|page| Visible {
+                key: key.clone(),
+                page,
+                sidebar: &self.sidebar,
+            })
+    }
+
+    /// Every view the template can show, in order: the root's pages, then
+    /// each folder's pages.
     pub fn views(&self) -> impl Iterator<Item = Visible<'_>> + '_ {
-        self.pages.iter().enumerate().map(|(index, page)| Visible {
-            key: ViewKey::root(page.id().clone()),
-            index,
+        deck_pages(&self.pages, &self.folders).map(|(key, page)| Visible {
+            key,
             page,
             sidebar: &self.sidebar,
         })
     }
 }
 
-/// The root deck is the template's pages. No template has folders yet.
+/// The root deck is the template's pages; a folder's deck, its pages. A
+/// folder the template does not have has none.
 impl DeckIndex for Template {
     fn page_count(&self, deck: &DeckId) -> usize {
-        match deck {
-            DeckId::Root => self.pages.len(),
-            DeckId::Folder(_) => 0,
-        }
+        self.deck(deck).map_or(0, <[Page]>::len)
     }
 
     fn page_at(&self, deck: &DeckId, position: usize) -> Option<&PageId> {
-        match deck {
-            DeckId::Root => self.pages.get(position).map(Page::id),
-            DeckId::Folder(_) => None,
-        }
+        self.deck(deck)?.get(position).map(Page::id)
     }
 }
 
@@ -901,19 +1018,81 @@ mod tests {
     }
 
     #[test]
-    fn a_template_is_a_deck_index_of_its_root() {
-        let template = TemplateFixture::new()
-            .page(vec![ComponentBuilder::button("a").build()])
-            .page(vec![ComponentBuilder::button("b").build()])
-            .page(vec![ComponentBuilder::button("c").build()])
-            .build();
+    fn two_folders_cannot_share_an_id() {
+        let built = TemplateFixture::new()
+            .page(vec![open("open_raid", "raid", 0, 0)])
+            .folder("raid", AfterPress::Close, vec![vec![back("back_a")]])
+            .folder("raid", AfterPress::Close, vec![vec![back("back_b")]])
+            .try_build();
+
+        let err = built.unwrap_err();
+        assert_eq!(err, InvalidCode::DuplicateFolderId(raid()).into());
+        assert_eq!(err.to_string(), "duplicate folder identifier: `raid`");
+    }
+
+    #[test]
+    fn a_template_is_a_deck_index_of_its_folders() {
+        let template = with_a_folder();
 
         assert_eq!(DeckIndex::page_count(&template, &DeckId::Root), 3);
         assert_eq!(template.page_at(&DeckId::Root, 1), Some(&page_id(1)));
         assert_eq!(template.page_at(&DeckId::Root, 3), None);
-        let folder = DeckId::Folder(FolderId::new("a").unwrap());
-        assert_eq!(DeckIndex::page_count(&template, &folder), 0);
+        let folder = DeckId::Folder(raid());
+        assert_eq!(DeckIndex::page_count(&template, &folder), 2);
+        assert_eq!(template.page_at(&folder, 1), Some(&page_id(1)));
+        assert_eq!(template.page_at(&folder, 2), None);
+        let missing = DeckId::Folder(FolderId::new("marks").unwrap());
+        assert_eq!(DeckIndex::page_count(&template, &missing), 0);
         assert_eq!(template.home(), &page_id(0));
+        assert_eq!(template.folder(&raid()).map(|f| f.pages().len()), Some(2));
+        assert_eq!(template.folders().len(), 1);
+    }
+
+    fn raid() -> FolderId {
+        FolderId::new("raid").unwrap()
+    }
+
+    /// The view of page `p<n>` of the folder `raid`.
+    fn in_raid(n: usize) -> ViewKey {
+        ViewKey::new(DeckId::Folder(raid()), page_id(n))
+    }
+
+    /// A button at `row`, `col` that opens the folder `folder`.
+    fn open(id: &str, folder: &str, row: u16, col: u16) -> Component {
+        ComponentBuilder::button(id)
+            .at(row, col)
+            .tap(Action::App(AppAction::Navigate(NavIntent::OpenFolder(
+                FolderId::new(folder).unwrap(),
+            ))))
+            .build()
+    }
+
+    /// A button at (0, 0) that goes back: a folder page's way out.
+    fn back(id: &str) -> Component {
+        ComponentBuilder::button(id)
+            .tap(Action::App(AppAction::Navigate(NavIntent::Back)))
+            .build()
+    }
+
+    /// [`three_pages_and_a_lock`] with an `open` button on `p0` and the
+    /// folder `raid` it opens: two pages, each with a way back.
+    fn with_a_folder() -> Template {
+        TemplateFixture::new()
+            .page(vec![
+                ComponentBuilder::button("a").build(),
+                open("open", "raid", 0, 1),
+            ])
+            .page(vec![ComponentBuilder::button("b").build()])
+            .page(vec![ComponentBuilder::button("c").build()])
+            .folder(
+                "raid",
+                AfterPress::Close,
+                vec![vec![back("back0")], vec![back("back1")]],
+            )
+            .sidebar(vec![ComponentBuilder::button("lock")
+                .tap(Action::App(AppAction::ToggleLock))
+                .build()])
+            .build()
     }
 
     /// Pages `a`, `b` and `c`, one button each at (0, 0), and a `lock` in
@@ -931,7 +1110,7 @@ mod tests {
 
     #[test]
     fn every_view_is_visible_by_its_key() {
-        let template = three_pages_and_a_lock();
+        let template = with_a_folder();
 
         let views: Vec<Visible<'_>> = template.views().collect();
         let keys: Vec<ViewKey> = views.iter().map(|v| v.key().clone()).collect();
@@ -941,15 +1120,23 @@ mod tests {
                 ViewKey::root(page_id(0)),
                 ViewKey::root(page_id(1)),
                 ViewKey::root(page_id(2)),
+                in_raid(0),
+                in_raid(1),
             ]
         );
         for view in &views {
             assert_eq!(template.visible(view.key()), Some(view.clone()));
         }
+        let first = template.visible(&in_raid(0)).expect("raid/p0 is a view");
+        assert!(first.find(&ComponentId::new("back0")).is_some());
+        assert_eq!(first.find(&ComponentId::new("back1")), None);
+        assert_eq!(first.find(&ComponentId::new("a")), None);
+        assert!(first.find(&ComponentId::new("lock")).is_some());
         assert_eq!(template.visible(&ViewKey::root(page_id(3))), None);
-        let raid = FolderId::new("raid").unwrap();
+        assert_eq!(template.visible(&in_raid(2)), None);
+        let marks = FolderId::new("marks").unwrap();
         assert_eq!(
-            template.visible(&ViewKey::new(DeckId::Folder(raid), page_id(0))),
+            template.visible(&ViewKey::new(DeckId::Folder(marks), page_id(0))),
             None
         );
     }
@@ -1005,7 +1192,10 @@ mod tests {
         assert_eq!(full.effects(), effects);
         let paths: Vec<&str> = full.images().iter().map(|i| i.path.as_str()).collect();
         assert_eq!(paths, vec!["a.png"]);
-        assert_eq!(full.page_background(0), Some(ImageRef(0)));
+        assert_eq!(
+            full.page_background(&ViewKey::root(page_id(0))),
+            Some(ImageRef(0))
+        );
         assert_eq!(full.schema_version(), SchemaVersion::V1_0);
 
         let bare = TemplateBuilder::new(SchemaVersion::V1_0, TemplateFixture::metadata())
@@ -1015,7 +1205,7 @@ mod tests {
         assert_eq!(bare.theme().iter().count(), 0);
         assert_eq!(bare.effects(), Effects::default());
         assert!(bare.images().is_empty());
-        assert_eq!(bare.page_background(0), None);
+        assert_eq!(bare.page_background(&ViewKey::root(page_id(0))), None);
         assert_eq!(bare.sidebar().default_side, SidebarSide::Right);
         assert!(bare.sidebar().components.is_empty());
     }

@@ -32,12 +32,14 @@ pub use usecases::{
 mod tests {
     use super::*;
     use crate::testing::*;
+    use crate::usecases::image_id;
     use plinth_domain::testing::{ComponentBuilder, TemplateFixture};
     use plinth_domain::{
-        Action, ActionCatalog, ActionId, AppAction, Component, ComponentId, DomainError,
-        GameAction, KeyBinding, KeyChord, KeyMacro, NavIntent, NavTransition, PageId, Refusal,
-        RuntimeState, ScanCode, SidebarSide, Srgb8, Stroke, Template, ThemeCatalog, TokenPath,
-        TokenRule, TokenSpec, TokenValue, ViewKey,
+        Action, ActionCatalog, ActionId, AfterPress, AppAction, Component, ComponentId, DeckId,
+        DomainError, Folder, FolderId, GameAction, ImageAsset, ImageKind, ImagePath, ImageRef,
+        KeyBinding, KeyChord, KeyMacro, NavIntent, NavTransition, Page, PageId, Refusal,
+        RuntimeState, ScanCode, SchemaVersion, SidebarSide, Srgb8, Stroke, Template,
+        TemplateBuilder, ThemeCatalog, TokenPath, TokenRule, TokenSpec, TokenValue, ViewKey,
     };
     use std::time::Duration;
 
@@ -463,6 +465,65 @@ mod tests {
         assert_eq!(render.view.page_index, 1);
         assert_eq!(render.view.page_count, 2);
         assert_eq!(ids(&render.view.page), ["next"]);
+    }
+
+    #[test]
+    fn a_folder_page_shows_its_own_background() {
+        let image = |path: &str| ImageAsset {
+            path: ImagePath::parse(path).unwrap(),
+            kind: ImageKind::Png,
+            width: 1,
+            height: 1,
+            animated: false,
+            bytes: vec![1u8, 2, 3].into(),
+        };
+        let raid = FolderId::new("raid").unwrap();
+        let (a, b) = (ImageRef(0), ImageRef(1));
+        let page =
+            |n: usize, components: Vec<Component>| Page::new(page_id(n), components).unwrap();
+        let open = comp(
+            "open",
+            0,
+            Action::App(AppAction::Navigate(NavIntent::OpenFolder(raid.clone()))),
+        );
+        let back = comp("back", 0, Action::App(AppAction::Navigate(NavIntent::Back)));
+        let template = TemplateBuilder::new(SchemaVersion::V1_0, TemplateFixture::metadata())
+            .pages(vec![
+                page(
+                    0,
+                    vec![comp(
+                        "next",
+                        0,
+                        Action::App(AppAction::Navigate(NavIntent::NextPage)),
+                    )],
+                ),
+                page(1, vec![open]).with_background(Some(a)),
+            ])
+            .folders(vec![Folder::new(
+                raid.clone(),
+                AfterPress::Close,
+                vec![page(0, vec![back]).with_background(Some(b))],
+            )
+            .unwrap()])
+            .images(vec![image("a.png"), image("b.png")])
+            .build()
+            .unwrap();
+        let mut state = RuntimeState::new(SidebarSide::Right, template.home().clone());
+        navigate(&mut state, &template, &NavIntent::GoToPage(page_id(1))).unwrap();
+        let background = |state: &RuntimeState| {
+            query_render_state(&template, state, 1)
+                .view
+                .page
+                .background_id
+        };
+        assert_eq!(background(&state), Some(image_id(1, a)));
+
+        navigate(&mut state, &template, &NavIntent::OpenFolder(raid.clone())).unwrap();
+        assert_eq!(
+            state.nav().current(),
+            ViewKey::new(DeckId::Folder(raid), page_id(0))
+        );
+        assert_eq!(background(&state), Some(image_id(1, b)));
     }
 
     /// The ids of a page's components, in order.

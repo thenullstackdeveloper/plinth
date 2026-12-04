@@ -47,6 +47,19 @@ pages:
       - { id: world_map, position: { row: 0, col: 0 }, action: "wow.world_map", label: "World map" }
       - { id: bags, position: { row: 0, col: 1 }, keys: "b", label: "Bags" }
       - { id: back, position: { row: 1, col: 0 }, action: "app.go_to_page:spells", label: "Back" }
+      - { id: open_tools, position: { row: 1, col: 1 }, action: "app.open_folder:tools", label: "Tools" }
+folders:
+  - id: tools
+    after_press: stay
+    pages:
+      - id: main
+        components:
+          - { id: tools_back, position: { row: 0, col: 0 }, action: "app.back", label: "Back" }
+          - { id: hammer, position: { row: 0, col: 1 }, keys: "h", label: "Hammer" }
+      - id: more
+        components:
+          - { id: tools_home, position: { row: 0, col: 0 }, action: "app.home", label: "Home" }
+          - { id: anvil, position: { row: 0, col: 1 }, keys: "j", label: "Anvil" }
 sidebar:
   default_side: left
   components:

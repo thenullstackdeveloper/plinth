@@ -12,6 +12,10 @@ use plinth_tauri_lib::templates::check_with_wow_catalog;
 
 const GOLDEN: &[(&str, &str)] = &[
     (
+        "action-folder-unknown.yaml",
+        r##"invalid folder reference: boss"##,
+    ),
+    (
         "action-page-unknown.yaml",
         r##"invalid page reference: boss"##,
     ),
@@ -38,6 +42,14 @@ const GOLDEN: &[(&str, &str)] = &[
     (
         "fit-sidebar-height.yaml",
         r##"the theme does not fit the panel: sidebar height needs 320px but only 300px are available"##,
+    ),
+    (
+        "folder-id-duplicate.yaml",
+        r##"duplicate folder identifier: `raid`"##,
+    ),
+    (
+        "folder-id-invalid.yaml",
+        r##"`Raid` is not a valid folder id: it must start with a lower-case letter"##,
     ),
     (
         "image-background-too-large/",
@@ -166,6 +178,10 @@ const GOLDEN: &[(&str, &str)] = &[
     (
         "schema-empty-style.yaml",
         r##"the template does not satisfy the schema at `/pages/0/components/0/style`: "##,
+    ),
+    (
+        "schema-folder-after-press.yaml",
+        r##"the template does not satisfy the schema at `/folders/0/after_press`: "##,
     ),
     (
         "schema-icon-with-image.yaml",

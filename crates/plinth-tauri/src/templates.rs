@@ -720,7 +720,8 @@ mod tests {
     /// What a button does and where it is, without how it looks.
     type ButtonPlan = (ComponentId, ComponentPosition, Action, Option<String>);
 
-    /// The buttons of each page, then those of the sidebar.
+    /// The buttons of each page, the root's and then each folder's, then
+    /// those of the sidebar.
     fn button_plans(template: &Template) -> Vec<Vec<ButtonPlan>> {
         let plan = |components: &[plinth_domain::Component]| -> Vec<ButtonPlan> {
             components
@@ -736,10 +737,8 @@ mod tests {
                 .collect()
         };
         template
-            .pages()
-            .iter()
-            .map(|page| plan(page.components()))
-            .chain(std::iter::once(plan(&template.sidebar().components)))
+            .containers()
+            .map(|container| plan(container.components()))
             .collect()
     }
 

@@ -59,6 +59,14 @@ pub enum InvalidCode {
     #[error("duplicate page identifier: `{0}`")]
     DuplicatePageId(PageId),
 
+    /// A folder id a template may not use: see `FolderId::new`.
+    #[error("`{id}` is not a valid folder id: {reason}")]
+    InvalidFolderId { id: String, reason: &'static str },
+
+    /// Two folders share an identifier.
+    #[error("duplicate folder identifier: `{0}`")]
+    DuplicateFolderId(FolderId),
+
     /// An empty key sequence makes no sense.
     #[error("empty key sequence")]
     EmptyKeySequence,

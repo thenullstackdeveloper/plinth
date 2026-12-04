@@ -26,11 +26,11 @@ use std::path::{Path, PathBuf};
 
 use plinth_application::{TemplateError, TemplateSource};
 use plinth_domain::{
-    Action, ActionCatalog, Component, ComponentId, ComponentPosition, Effects, ImageAsset,
-    ImageFacts, ImagePath, ImagePolicy, ImageRef, ImageUse, InvalidCode, KeyMacro, Location, Page,
-    PageId, PageTransition, PressEffect, SchemaVersion, Sidebar, SidebarSide, Template,
-    TemplateBuilder, TemplateInvalid, TemplateMetadata, Theme, ThemeCatalog, ThemeOverrides,
-    TokenKind, TokenValue, VisualProps,
+    Action, ActionCatalog, AfterPress, Component, ComponentId, ComponentPosition, Effects, Folder,
+    FolderId, ImageAsset, ImageFacts, ImagePath, ImagePolicy, ImageRef, ImageUse, InvalidCode,
+    KeyMacro, Location, Page, PageId, PageTransition, PressEffect, SchemaVersion, Sidebar,
+    SidebarSide, Template, TemplateBuilder, TemplateInvalid, TemplateMetadata, Theme, ThemeCatalog,
+    ThemeOverrides, TokenKind, TokenValue, VisualProps,
 };
 use serde_json::Value;
 
@@ -116,28 +116,23 @@ impl FsTemplateSource {
             author: str_field(meta_node, "author")?,
         };
 
-        // The default background first, then each page's own: the images
-        // are numbered in the order they are read.
+        // The default background first, then each page's own, the root's
+        // and then each folder's, then the sidebar: the images are numbered
+        // in the order they are read.
         let background = map_background(doc, images)?;
         let pages_node = doc
             .get("pages")
             .and_then(Value::as_array)
             .ok_or_else(|| TemplateError("missing `pages`".into()))?;
-        let mut pages = Vec::with_capacity(pages_node.len());
-        for page_node in pages_node {
-            let id = map_page_id(page_node)?;
-            let own = map_background(page_node, images)?;
-            let comps = page_node
-                .get("components")
-                .and_then(Value::as_array)
-                .ok_or_else(|| TemplateError("a page has no `components`".into()))?;
-            let components = self.map_components(comps, images)?;
-            pages.push(
-                Page::new(id, components)
-                    .map_err(domain_err)?
-                    .with_background(own),
-            );
-        }
+        let pages = self.map_pages(pages_node, images)?;
+        let folders = doc
+            .get("folders")
+            .and_then(Value::as_array)
+            .map(Vec::as_slice)
+            .unwrap_or_default()
+            .iter()
+            .map(|node| self.map_folder(node, images))
+            .collect::<Result<Vec<_>, _>>()?;
 
         let sidebar_node = doc
             .get("sidebar")
@@ -163,6 +158,7 @@ impl FsTemplateSource {
         let effects = map_effects(doc.get("effects"))?;
         TemplateBuilder::new(schema_version, metadata)
             .pages(pages)
+            .folders(folders)
             .sidebar(sidebar)
             .theme(theme)
             .effects(effects)
@@ -225,6 +221,52 @@ impl FsTemplateSource {
             overrides.push((name.clone(), value));
         }
         Ok(overrides)
+    }
+
+    /// The pages of a deck, the root's or a folder's, in order.
+    fn map_pages(
+        &self,
+        nodes: &[Value],
+        images: &mut ImageLoader<'_>,
+    ) -> Result<Vec<Page>, TemplateError> {
+        let mut pages = Vec::with_capacity(nodes.len());
+        for page_node in nodes {
+            let id = map_page_id(page_node)?;
+            let own = map_background(page_node, images)?;
+            let comps = page_node
+                .get("components")
+                .and_then(Value::as_array)
+                .ok_or_else(|| TemplateError("a page has no `components`".into()))?;
+            let components = self.map_components(comps, images)?;
+            pages.push(
+                Page::new(id, components)
+                    .map_err(domain_err)?
+                    .with_background(own),
+            );
+        }
+        Ok(pages)
+    }
+
+    /// A folder: its id, what it does after a key is sent (`close` when it
+    /// does not say) and its pages.
+    fn map_folder(
+        &self,
+        node: &Value,
+        images: &mut ImageLoader<'_>,
+    ) -> Result<Folder, TemplateError> {
+        let id = map_folder_id(node)?;
+        let after_press = match opt_str(node, "after_press").as_deref() {
+            None | Some("close") => AfterPress::Close,
+            Some("home") => AfterPress::Home,
+            Some("stay") => AfterPress::Stay,
+            Some(other) => return Err(TemplateError(format!("unknown after_press `{other}`"))),
+        };
+        let pages_node = node
+            .get("pages")
+            .and_then(Value::as_array)
+            .ok_or_else(|| TemplateError("a folder has no `pages`".into()))?;
+        let pages = self.map_pages(pages_node, images)?;
+        Folder::new(id, after_press, pages).map_err(domain_err)
     }
 
     fn map_components(
@@ -535,6 +577,21 @@ fn map_page_id(page: &Value) -> Result<PageId, TemplateError> {
     })
 }
 
+/// The folder's `id`, which the schema requires: a folder id, or the
+/// domain's reason why it is not one.
+fn map_folder_id(folder: &Value) -> Result<FolderId, TemplateError> {
+    let raw = str_field(folder, "id")?;
+    FolderId::new(&raw).map_err(|e| {
+        domain_err(
+            InvalidCode::InvalidFolderId {
+                id: e.raw,
+                reason: e.reason,
+            }
+            .into(),
+        )
+    })
+}
+
 fn domain_err(e: TemplateInvalid) -> TemplateError {
     TemplateError(e.to_string())
 }
@@ -598,7 +655,7 @@ fn u16_field(node: &Value, key: &str) -> Result<u16, TemplateError> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use plinth_domain::{ActionId, ScanCode};
+    use plinth_domain::{ActionId, ScanCode, ViewKey};
 
     fn catalog() -> ActionCatalog {
         ActionCatalog::from_actions([ActionId::new("v_eject")])
@@ -672,6 +729,64 @@ sidebar:
         let loaded = src.load_str(&template(&two)).unwrap();
         let ids: Vec<&str> = loaded.pages().iter().map(|p| p.id().as_str()).collect();
         assert_eq!(ids, vec!["main", "other"]);
+    }
+
+    /// `main` opens `raid` (no `after_press`, two pages), whose first page
+    /// opens `marks` (`home`, one page). Every folder page has a way back.
+    const WITH_FOLDERS: &str = r#"
+schema_version: "1"
+metadata: { game: "WoW", version: "1", author: "dev" }
+pages:
+  - id: main
+    components:
+      - { id: open_raid, position: { row: 0, col: 0 }, action: "app.open_folder:raid" }
+folders:
+  - id: raid
+    pages:
+      - id: ground
+        components:
+          - { id: raid_back, position: { row: 0, col: 0 }, action: "app.back" }
+          - { id: open_marks, position: { row: 0, col: 1 }, action: "app.open_folder:marks" }
+      - id: boss
+        components:
+          - { id: raid_home, position: { row: 0, col: 0 }, action: "app.home" }
+          - { id: eject, position: { row: 0, col: 1 }, action: "v_eject" }
+  - id: marks
+    after_press: home
+    pages:
+      - id: skull
+        components:
+          - { id: marks_back, position: { row: 0, col: 0 }, action: "app.back" }
+sidebar: { default_side: right, components: [] }
+"#;
+
+    #[test]
+    fn a_template_maps_its_folders() {
+        let src = FsTemplateSource::new(catalog()).unwrap();
+        let template = src.load_str(WITH_FOLDERS).unwrap();
+        let folder = |id: &str| {
+            template
+                .folder(&FolderId::new(id).unwrap())
+                .unwrap_or_else(|| panic!("no folder `{id}`"))
+        };
+        let pages = |id: &str| -> Vec<&str> {
+            folder(id).pages().iter().map(|p| p.id().as_str()).collect()
+        };
+
+        let ids: Vec<&str> = template.folders().iter().map(|f| f.id().as_str()).collect();
+        assert_eq!(ids, ["raid", "marks"]);
+        assert_eq!(pages("raid"), ["ground", "boss"]);
+        assert_eq!(pages("marks"), ["skull"]);
+        assert_eq!(folder("raid").after_press(), AfterPress::Close);
+        assert_eq!(folder("marks").after_press(), AfterPress::Home);
+        let buttons: Vec<&str> = folder("raid").pages()[1]
+            .components()
+            .iter()
+            .map(|c| c.id.as_str())
+            .collect();
+        assert_eq!(buttons, ["raid_home", "eject"]);
+        // The root keeps only its own pages.
+        assert_eq!(template.page_count(), 1);
     }
 
     #[test]
@@ -1523,10 +1638,22 @@ sidebar: {{ default_side: right, components: [] }}
         )
     }
 
-    /// The path of the background page `index` shows, if any.
+    /// The root view of the page `index` of [`with_backgrounds`]: `main`,
+    /// then `page_2`, `page_3`…
+    fn root_view(index: usize) -> ViewKey {
+        let id = if index == 0 {
+            "main".to_string()
+        } else {
+            format!("page_{}", index + 1)
+        };
+        ViewKey::root(PageId::declared(&id).unwrap())
+    }
+
+    /// The path of the background the page `index` of [`with_backgrounds`]
+    /// shows, if any.
     fn background_of(template: &Template, index: usize) -> Option<&str> {
         template
-            .page_background(index)
+            .page_background(&root_view(index))
             .map(|image| template.images()[image.0].path.as_str())
     }
 
@@ -1610,7 +1737,7 @@ sidebar: {{ default_side: right, components: [] }}
         assert_eq!(background_of(&shared, 1), Some("root.png"));
         assert_eq!(shared.images().len(), 1);
         // Past the last page there is no page, and no background.
-        assert_eq!(shared.page_background(2), None);
+        assert_eq!(shared.page_background(&root_view(2)), None);
 
         // With no default, a page without its own has none.
         let no_default = load_in(
@@ -1619,7 +1746,7 @@ sidebar: {{ default_side: right, components: [] }}
         )
         .unwrap();
         assert_eq!(background_of(&no_default, 0), Some("own.png"));
-        assert_eq!(no_default.page_background(1), None);
+        assert_eq!(no_default.page_background(&root_view(1)), None);
         let _ = std::fs::remove_dir_all(folder);
     }
 
@@ -1637,7 +1764,7 @@ sidebar: {{ default_side: right, components: [] }}
         let backgrounds = with_backgrounds(Some("img/big.png"), &[Some("img/big.png")], "");
         let template = load_in(&folder, backgrounds).unwrap();
         assert_eq!(template.images().len(), 1);
-        assert_eq!(template.page_background(0), Some(ImageRef(0)));
+        assert_eq!(template.page_background(&root_view(0)), Some(ImageRef(0)));
 
         // Already read for the background, the same file is no button image…
         for yaml in [
