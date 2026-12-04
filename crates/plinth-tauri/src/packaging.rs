@@ -41,8 +41,8 @@ fn the_bundle_builds_a_current_user_nsis_installer() {
 }
 
 #[test]
-fn the_app_version_comes_from_cargo_and_is_0_10_0() {
-    assert_eq!(env!("CARGO_PKG_VERSION"), "0.10.0");
+fn the_app_version_comes_from_cargo_and_is_0_11_0() {
+    assert_eq!(env!("CARGO_PKG_VERSION"), "0.11.0");
     assert_eq!(ui_package()["version"], json!(env!("CARGO_PKG_VERSION")));
     assert_eq!(
         tauri_conf().get("version"),
