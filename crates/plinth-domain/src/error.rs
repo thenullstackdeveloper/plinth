@@ -87,6 +87,18 @@ pub enum InvalidCode {
     #[error("invalid folder reference: {0}")]
     InvalidFolderReference(FolderId),
 
+    /// A folder no `app.open_folder` reaches: from a page of the root, from
+    /// the sidebar, or from a folder that is reached itself.
+    #[error("folder `{0}` cannot be reached from the pages or the sidebar")]
+    FolderUnreachable(FolderId),
+
+    /// A page of a folder with no way out on screen: no `app.back`,
+    /// `app.home` or `app.go_to_page` on it or in the sidebar.
+    #[error(
+        "{0} has no way back: put `app.back`, `app.home` or `app.go_to_page` on it or in the sidebar"
+    )]
+    FolderWithoutExit(ViewKey),
+
     /// A token name that is not 2 to 4 dotted `[a-z][a-z0-9-]*` segments.
     #[error("invalid theme token path `{0}`")]
     InvalidTokenPath(String),

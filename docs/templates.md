@@ -299,6 +299,15 @@ folders:
   one on top, and `app.home` closes them all. Opening a folder that is already open goes back to
   it.
 - Swiping moves through the folder's pages, and **swiping back on its first page closes it**.
+- **Every folder must be reachable:** an `app.open_folder:<id>` opens it from a page of `pages`,
+  from the sidebar, or from a folder that is reachable itself. A folder that only opens from
+  folders nothing reaches does not count. The first one that cannot be reached, in the order the
+  folders are written, is reported:
+  `` folder `raid` cannot be reached from the pages or the sidebar ``.
+- **Every page of a folder must have a way back on screen:** a button with `app.back`, `app.home`
+  or `app.go_to_page` on that page or in the sidebar. Swiping back does not count, so a folder of
+  pages with no such button is refused:
+  `` page p0 of folder raid has no way back: put `app.back`, `app.home` or `app.go_to_page` on it or in the sidebar ``.
 - `after_press` is what the folder does after a button of its pages sends its keys:
 
   | value | what it does |

@@ -2,14 +2,14 @@
 //!
 //! `TemplateBuilder::build` is the only way to a `Template`: it takes every
 //! part by name and checks every business invariant (pages, unique ids,
-//! cells, looks, references, images) in one documented order, here and
-//! not in infra. An invalid `Template` cannot be constructed.
+//! cells, looks, references, folders, images) in one documented order,
+//! here and not in infra. An invalid `Template` cannot be constructed.
 
 use crate::action::{Action, AppAction, Ref};
 use crate::error::{InvalidCode, Location, TemplateInvalid};
 use crate::image::{ImageAsset, ImageRef};
 use crate::key::{ComponentPosition, SchemaVersion, SidebarSide, VisualProps};
-use crate::nav::DeckIndex;
+use crate::nav::{DeckIndex, NavIntent};
 use crate::theme::{GridSize, PanelSize, Theme, ThemeOverrides, LAYOUT_TOKENS};
 use crate::view::{DeckId, FolderId, PageId, ViewKey};
 
@@ -380,7 +380,9 @@ impl TemplateBuilder {
     /// 4. looks: the quit button, icon with image, what the sidebar allows;
     /// 5. every reference an action makes (`Action::references`) points to a
     ///    page of the root or a folder the template has;
-    /// 6. every `ImageRef` (button image and icon, the backgrounds of every
+    /// 6. folders: first every folder is reached, then every page of a
+    ///    folder has a way back on screen;
+    /// 7. every `ImageRef` (button image and icon, the backgrounds of every
     ///    page and the default one) points to one of `images`.
     ///
     /// Every check walks the root's pages, then each folder's pages in the
@@ -394,6 +396,7 @@ impl TemplateBuilder {
         self.check_overlaps()?;
         self.check_looks_all()?;
         self.check_references()?;
+        self.check_folders()?;
         self.check_images()?;
         Ok(Template {
             schema_version: self.version,
@@ -528,6 +531,48 @@ impl TemplateBuilder {
                             return Err(InvalidCode::InvalidFolderReference(id.clone()).into());
                         }
                     }
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// Every folder is reached, then every page of a folder has a way back.
+    ///
+    /// A folder is reached when an `app.open_folder` opens it from a page of
+    /// the root, from the sidebar, or from a page of a folder that is
+    /// reached. The walk goes breadth first and names the first folder it
+    /// does not reach, in the order the folders are declared.
+    ///
+    /// A way back is a button that leaves the folder (`app.back`,
+    /// `app.home` or `app.go_to_page`) on the page itself or in the sidebar.
+    /// Swiping does not count.
+    fn check_folders(&self) -> Result<(), TemplateInvalid> {
+        let mut reached = std::collections::HashSet::new();
+        let mut queue: std::collections::VecDeque<&FolderId> = self
+            .pages
+            .iter()
+            .flat_map(|p| opened(p.components()))
+            .chain(opened(&self.sidebar.components))
+            .collect();
+        while let Some(id) = queue.pop_front() {
+            if !reached.insert(id) {
+                continue;
+            }
+            if let Some(folder) = self.folders.iter().find(|f| f.id() == id) {
+                queue.extend(folder.pages.iter().flat_map(|p| opened(p.components())));
+            }
+        }
+        if let Some(folder) = self.folders.iter().find(|f| !reached.contains(f.id())) {
+            return Err(InvalidCode::FolderUnreachable(folder.id().clone()).into());
+        }
+
+        let in_sidebar = self.sidebar.components.iter().any(is_way_back);
+        for container in containers(&self.pages, &self.folders, &self.sidebar) {
+            if let Container::Page { key, page } = container {
+                let in_folder = matches!(key.deck(), DeckId::Folder(_));
+                if in_folder && !in_sidebar && !page.components().iter().any(is_way_back) {
+                    return Err(InvalidCode::FolderWithoutExit(key).into());
                 }
             }
         }
@@ -818,6 +863,28 @@ fn check_looks(component: &Component) -> Result<(), TemplateInvalid> {
     Ok(())
 }
 
+/// The folders the buttons of `components` open, in their order.
+fn opened(components: &[Component]) -> impl Iterator<Item = &FolderId> + '_ {
+    components
+        .iter()
+        .flat_map(|c| c.action.references())
+        .filter_map(|reference| match reference {
+            Ref::Folder(id) => Some(id),
+            Ref::Page(_) => None,
+        })
+}
+
+/// Whether `component` leaves a folder: `app.back`, `app.home` or
+/// `app.go_to_page`.
+fn is_way_back(component: &Component) -> bool {
+    matches!(
+        component.action,
+        Action::App(AppAction::Navigate(
+            NavIntent::Back | NavIntent::Home | NavIntent::GoToPage(_)
+        ))
+    )
+}
+
 /// Whether two buttons cover at least one same cell: their rows and their
 /// columns both intersect. Counted in `u32`, so no span wraps around.
 fn overlap(a: &ComponentPosition, b: &ComponentPosition) -> bool {
@@ -855,7 +922,6 @@ mod tests {
     use super::*;
     use crate::image::ImageRef;
     use crate::image::{ImageKind, ImagePath};
-    use crate::nav::NavIntent;
     use crate::testing::{ComponentBuilder, TemplateFixture};
     use crate::theme::{Srgb8, ThemeCatalog, TokenPath, TokenRule, TokenSpec, TokenValue};
     use crate::view::FolderId;
@@ -900,32 +966,65 @@ mod tests {
                 vec![
                     ComponentBuilder::button("a").build(),
                     ComponentBuilder::button("b")
-                        .at(0, if fixed >= 2 { 2 } else { 0 })
+                        .at(0, if fixed >= 3 { 2 } else { 0 })
                         .build(),
                     ComponentBuilder::button("jump")
                         .at(0, 1)
                         .tap(Action::App(AppAction::Navigate(NavIntent::GoToPage(
-                            page_id(if fixed >= 4 { 0 } else { 5 }),
+                            page_id(if fixed >= 5 { 0 } else { 5 }),
                         ))))
+                        .build(),
+                    open("open_raid", "raid", 1, 0),
+                    ComponentBuilder::button("open_marks")
+                        .at(1, 1)
+                        .tap(if fixed >= 6 {
+                            Action::App(AppAction::Navigate(NavIntent::OpenFolder(
+                                FolderId::new("marks").unwrap(),
+                            )))
+                        } else {
+                            Action::App(AppAction::Navigate(NavIntent::NextPage))
+                        })
                         .build(),
                 ],
             )
             .unwrap();
+            let raid_out = ComponentBuilder::button("raid_out")
+                .tap(Action::App(AppAction::Navigate(if fixed >= 7 {
+                    NavIntent::Back
+                } else {
+                    NavIntent::NextPage
+                })))
+                .build();
+            let folders = vec![
+                Folder::new(
+                    raid(),
+                    AfterPress::Close,
+                    vec![Page::new(page_id(0), vec![raid_out]).unwrap()],
+                )
+                .unwrap(),
+                Folder::new(
+                    FolderId::new(if fixed >= 1 { "marks" } else { "raid" }).unwrap(),
+                    AfterPress::Close,
+                    vec![Page::new(page_id(0), vec![back("marks_back")]).unwrap()],
+                )
+                .unwrap(),
+            ];
             let mut quit = ComponentBuilder::button("quit")
                 .at(1, 0)
                 .tap(Action::App(AppAction::Quit))
                 .build();
-            quit.visual.hide_label = fixed < 3;
-            let lock = ComponentBuilder::button(if fixed >= 1 { "lock" } else { "a" })
+            quit.visual.hide_label = fixed < 4;
+            let lock = ComponentBuilder::button(if fixed >= 2 { "lock" } else { "a" })
                 .tap(Action::App(AppAction::ToggleLock))
                 .build();
-            let images = if fixed >= 5 {
+            let images = if fixed >= 8 {
                 vec![image("a.png")]
             } else {
                 Vec::new()
             };
             TemplateBuilder::new(SchemaVersion::V1_0, TemplateFixture::metadata())
                 .pages(vec![page])
+                .folders(folders)
                 .sidebar(Sidebar {
                     default_side: SidebarSide::Right,
                     components: vec![lock, quit],
@@ -936,6 +1035,7 @@ mod tests {
         };
 
         let expected = [
+            InvalidCode::DuplicateFolderId(raid()).into(),
             InvalidCode::DuplicateComponentId("a".into()).into(),
             TemplateInvalid {
                 at: Location::View(ViewKey::root(page_id(0))),
@@ -949,12 +1049,14 @@ mod tests {
             }
             .into(),
             InvalidCode::InvalidPageReference(page_id(5)).into(),
+            InvalidCode::FolderUnreachable(FolderId::new("marks").unwrap()).into(),
+            InvalidCode::FolderWithoutExit(in_raid(0)).into(),
             InvalidCode::UnknownImage(0).into(),
         ];
         for (fixed, error) in expected.into_iter().enumerate() {
             assert_eq!(attempt(fixed).err(), Some(error), "attempt({fixed})");
         }
-        assert!(attempt(5).is_ok(), "attempt(5): {:?}", attempt(5).err());
+        assert!(attempt(8).is_ok(), "attempt(8): {:?}", attempt(8).err());
 
         // No pages is found before two buttons with one id.
         let lock = || {
@@ -1028,6 +1130,147 @@ mod tests {
         let err = built.unwrap_err();
         assert_eq!(err, InvalidCode::DuplicateFolderId(raid()).into());
         assert_eq!(err.to_string(), "duplicate folder identifier: `raid`");
+    }
+
+    #[test]
+    fn two_pages_of_a_folder_cannot_share_an_id() {
+        let page = |button: &str| Page::new(page_id(0), vec![back(button)]).unwrap();
+        let raid = Folder::new(
+            raid(),
+            AfterPress::Close,
+            vec![page("back0"), page("back1")],
+        )
+        .unwrap();
+        let built = TemplateBuilder::new(SchemaVersion::V1_0, TemplateFixture::metadata())
+            .pages(vec![Page::new(
+                page_id(0),
+                vec![open("open", "raid", 0, 0)],
+            )
+            .unwrap()])
+            .folders(vec![raid])
+            .build();
+
+        assert_eq!(built, Err(InvalidCode::DuplicatePageId(page_id(0)).into()));
+    }
+
+    #[test]
+    fn a_folder_nothing_opens_is_unreachable() {
+        let built = TemplateFixture::new()
+            .page(vec![ComponentBuilder::button("a").build()])
+            .folder("raid", AfterPress::Close, vec![vec![back("back0")]])
+            .try_build();
+
+        let err = built.unwrap_err();
+        assert_eq!(err, InvalidCode::FolderUnreachable(raid()).into());
+        assert_eq!(
+            err.to_string(),
+            "folder `raid` cannot be reached from the pages or the sidebar"
+        );
+    }
+
+    #[test]
+    fn a_folder_opened_only_from_an_unreachable_folder_is_unreachable() {
+        let built = TemplateFixture::new()
+            .page(vec![ComponentBuilder::button("a").build()])
+            .folder("b", AfterPress::Close, vec![vec![back("back_b")]])
+            .folder(
+                "a",
+                AfterPress::Close,
+                vec![vec![back("back_a"), open("open_b", "b", 0, 1)]],
+            )
+            .try_build();
+
+        assert_eq!(
+            built,
+            Err(InvalidCode::FolderUnreachable(FolderId::new("b").unwrap()).into())
+        );
+    }
+
+    #[test]
+    fn a_folder_opened_from_the_sidebar_is_reachable() {
+        let built = TemplateFixture::new()
+            .page(vec![ComponentBuilder::button("a").build()])
+            .folder("raid", AfterPress::Close, vec![vec![back("back0")]])
+            .sidebar(vec![open("open", "raid", 0, 0)])
+            .try_build();
+
+        assert!(built.is_ok(), "{:?}", built.err());
+    }
+
+    #[test]
+    fn a_nested_folder_is_reachable() {
+        let built = TemplateFixture::new()
+            .page(vec![open("open_raid", "raid", 0, 0)])
+            .folder(
+                "raid",
+                AfterPress::Close,
+                vec![vec![back("back_raid"), open("open_marks", "marks", 0, 1)]],
+            )
+            .folder("marks", AfterPress::Home, vec![vec![back("back_marks")]])
+            .try_build();
+
+        assert!(built.is_ok(), "{:?}", built.err());
+    }
+
+    #[test]
+    fn a_folder_page_without_a_way_back_is_refused() {
+        let built = TemplateFixture::new()
+            .page(vec![open("open", "raid", 0, 0)])
+            .folder(
+                "raid",
+                AfterPress::Close,
+                vec![
+                    vec![back("back0")],
+                    vec![ComponentBuilder::button("stuck").build()],
+                ],
+            )
+            .try_build();
+
+        let err = built.unwrap_err();
+        assert_eq!(err, InvalidCode::FolderWithoutExit(in_raid(1)).into());
+        assert_eq!(
+            err.to_string(),
+            "page p1 of folder raid has no way back: put `app.back`, `app.home` or \
+             `app.go_to_page` on it or in the sidebar"
+        );
+    }
+
+    #[test]
+    fn a_way_back_in_the_sidebar_counts() {
+        let built = TemplateFixture::new()
+            .page(vec![open("open", "raid", 0, 0)])
+            .folder(
+                "raid",
+                AfterPress::Close,
+                vec![
+                    vec![ComponentBuilder::button("x").build()],
+                    vec![ComponentBuilder::button("y").build()],
+                ],
+            )
+            .sidebar(vec![ComponentBuilder::button("home")
+                .tap(Action::App(AppAction::Navigate(NavIntent::Home)))
+                .build()])
+            .try_build();
+
+        assert!(built.is_ok(), "{:?}", built.err());
+    }
+
+    #[test]
+    fn go_to_page_counts_as_a_way_back() {
+        let built = TemplateFixture::new()
+            .page(vec![open("open", "raid", 0, 0)])
+            .folder(
+                "raid",
+                AfterPress::Close,
+                vec![vec![ComponentBuilder::button("jump")
+                    .tap(Action::App(AppAction::Navigate(NavIntent::GoToPage(
+                        page_id(0),
+                    ))))
+                    .build()]],
+            )
+            .try_build();
+
+        assert!(built.is_ok(), "{:?}", built.err());
     }
 
     #[test]

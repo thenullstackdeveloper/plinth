@@ -52,6 +52,14 @@ const GOLDEN: &[(&str, &str)] = &[
         r##"`Raid` is not a valid folder id: it must start with a lower-case letter"##,
     ),
     (
+        "folder-unreachable.yaml",
+        r##"folder `raid` cannot be reached from the pages or the sidebar"##,
+    ),
+    (
+        "folder-without-exit.yaml",
+        r##"page p0 of folder raid has no way back: put `app.back`, `app.home` or `app.go_to_page` on it or in the sidebar"##,
+    ),
+    (
         "image-background-too-large/",
         r##"`images/big.png` is too large for a background: 2049x2049 > 2048x2048"##,
     ),
