@@ -16,6 +16,8 @@ body {
   overflow: hidden;
   user-select: none;
   -webkit-user-select: none;
+  /* No callout on a long touch, on top of the cancelled context menu. */
+  -webkit-touch-callout: none;
 }
 
 /* The panel above any error message: the panel takes the height the message

@@ -70,6 +70,24 @@ test("a press sends the key of the view it was seen on", async ({ page }) => {
     .toEqual([{ cmd: "press", args: { componentId: "bags", viewKey: "root/gear" } }]);
 });
 
+test("a right click opens no menu and is cancelled", async ({ page }) => {
+  await page.goto("/");
+  const worldMap = await box(page.getByRole("button", { name: "World map" }));
+  // Listening on the window, the last stop of the event: whatever the page
+  // does to it has been done by then.
+  await page.evaluate(() => {
+    const seen: boolean[] = [];
+    (window as unknown as { menus: boolean[] }).menus = seen;
+    window.addEventListener("contextmenu", (e) => seen.push(e.defaultPrevented));
+  });
+
+  await page.mouse.click(worldMap.x + worldMap.width / 2, worldMap.y + worldMap.height / 2, { button: "right" });
+
+  await expect
+    .poll(() => page.evaluate(() => (window as unknown as { menus: boolean[] }).menus))
+    .toEqual([true]);
+});
+
 test("the leaving page cannot be pressed during a change", async ({ page }) => {
   await page.goto("/");
   await expect(page.getByRole("button", { name: "World map" })).toBeVisible();
