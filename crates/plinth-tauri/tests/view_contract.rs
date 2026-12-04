@@ -312,7 +312,7 @@ fn record_step(panel: &mut TestPanel, yaml: &str, step: &Step) -> Value {
             let id: String = serde_json::from_value(args["componentId"].clone()).unwrap();
             let key: String = serde_json::from_value(args["viewKey"].clone()).unwrap();
             let answer = panel
-                .answer_press(&id, &key)
+                .answer_press(&id, &key, false)
                 .expect("a press the UI can make");
             assert!(!answer.quit, "the UI never sees the answer of a quit");
             answer.view

@@ -116,6 +116,15 @@ export function press(componentId: string, viewKey: ViewKey, touch: boolean): Pr
   return invoke<RenderView>("press", touch ? { componentId, viewKey, touch: true } : { componentId, viewKey });
 }
 
+/**
+ * The last finger left the panel a moment ago: Rust puts the mouse pointer
+ * back where it was before the touch, as it does before the keys of a press
+ * made with a finger.
+ */
+export function touchEnded(): Promise<void> {
+  return invoke<void>("touch_ended");
+}
+
 /** A change of view, such as a swipe's next page. */
 export function navigate(intent: NavIntent): Promise<RenderView> {
   return invoke<RenderView>("navigate", { intent });

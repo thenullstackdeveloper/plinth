@@ -488,6 +488,9 @@ export function fakeWindow(
           }
           return view();
         }
+        case "touch_ended":
+          // Rust would put the mouse pointer back: there is none to move here.
+          return null;
         case "list_displays":
           return setup.displays;
         case "display_settings":

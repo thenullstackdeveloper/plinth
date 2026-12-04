@@ -110,6 +110,16 @@ core.
     top-level window that gets `WM_DISPLAYCHANGE`; elsewhere a no-op never calls. On each change
     `plinth-tauri`'s `displays` module makes the startup decision again with what is saved and
     the displays connected now, and moves the panel; nothing is saved.
+  - `CursorKeeper` — puts the mouse pointer back where it was before a finger touched the panel.
+    A touch on the screen moves the pointer to the point touched, and a game that aims with it
+    (a WoW `[@cursor]` macro) would read the panel's position. It is restored twice, and only
+    after a touch, never after a mouse click: in a press made with a finger, **before** any key
+    goes out (`Panel::press` with `touch`, even when the press is then refused), and 100 ms after
+    the last finger leaves the panel, through the `touch_ended` command, which also covers a
+    swipe and a touch between the keys. `touch_ended` does not take the panel's lock, which a press
+    holds through the waits of a macro, so the composition root gives the same keeper to the panel
+    (`Panel::set_cursor_keeper`) and to the Tauri state. `NoCursorKeeper` never moves the pointer;
+    it is the panel's default and, for now, the only keeper wired.
 - **DTOs** (`RenderState`) for the UI, and reusable **fakes** behind the `testing` feature.
 - **`theme_css`**: the one CSS spelling of each token value and its custom property name
   (`--plinth-<path with dashes>`), written from the parsed numbers.
@@ -159,8 +169,9 @@ boundary and **only sends intent, never keys**.
   the whole display, in physical pixels (`placement`); the size the panel has there in logical
   pixels, which every template is checked against (`panel_size`); and the `Plinth settings`
   window, the same UI on `#settings`.
-- `commands` — `render_state`, `template_images`, `press` (a component and the key of the view it
-  was seen on) and `navigate` (an intent, such as the next page) for the panel, and
+- `commands` — `render_state`, `template_images`, `press` (a component, the key of the view it
+  was seen on and, from a finger, `touch`), `touch_ended` (the last finger left the panel) and
+  `navigate` (an intent, such as the next page) for the panel, and
   `list_displays`, `display_settings` and `set_display_settings` for the settings: the only calls
   the UI can make. `set_display_settings` refuses a display the template on screen does not fit.
 - `templates` + `tray` — read the built-in templates installed next to the executable and the
@@ -218,7 +229,8 @@ second game = a new implementation of the port, without touching the core.
 - **Domain**: pure unit tests, no ports.
 - **Application**: use cases with **fakes** (`FakeInputSender` records the batches of keys
   sent, `FakeKeybindProvider` a canned table, `FakeClock` deterministic timing, `Timeline` one log
-  of batches and waits in the order they happen, `InMemoryTemplateSource`) → the whole dispatch
+  of batches, waits and restores of the pointer in the order they happen, `FakeCursorKeeper` a
+  count of restores, `InMemoryTemplateSource`) → the whole dispatch
   logic, from the compiled `Plan` to what it sends, is tested **without uinput, without SC,
   without root** (CI-safe). `Timeline` also records what every button of the built-in and the
   reference templates sends (`crates/plinth-tauri/tests/key-timeline.json`).

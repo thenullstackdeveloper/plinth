@@ -111,6 +111,11 @@ fn timeline_json(entries: &[Entry]) -> Value {
                 );
                 json!({ "sleep_ms": duration.as_millis() as u64 })
             }
+            Entry::RestoreCursor => {
+                unreachable!(
+                    "the key timeline presses with the mouse: it never restores the cursor"
+                )
+            }
         })
         .collect();
     Value::Array(entries)
@@ -157,7 +162,7 @@ fn press(
     let seen = panel.render().view;
     timeline.clear();
     panel
-        .answer_press(component, &seen.key)
+        .answer_press(component, &seen.key, false)
         .unwrap_or_else(|e| panic!("{name}: `{component}` on page {page}: {e}"));
     timeline_json(&timeline.entries())
 }

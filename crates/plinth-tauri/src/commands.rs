@@ -2,10 +2,10 @@
 //! and translate errors to strings. No logic lives here.
 
 use std::collections::BTreeMap;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
 use plinth_application::ports::{DisplayPrefs, KeySize, Layout};
-use plinth_application::{Clock, ConfigStore, GameKeybindProvider, InputSender};
+use plinth_application::{Clock, ConfigStore, CursorKeeper, GameKeybindProvider, InputSender};
 use plinth_infra::clock::SystemClock;
 use plinth_infra::config_fs::FsConfigStore;
 use plinth_infra::keybinds_static::StaticKeybindProvider;
@@ -75,8 +75,8 @@ pub fn template_images(
 
 /// A press on `component_id`, made on the view `view_key` (its key in
 /// transport form). Answers with the view of [`Panel::answer_press`]. A quit
-/// ends the app. `touch` says a finger made it; the UI sends it only when
-/// `true`, and nothing reads it yet.
+/// ends the app. `touch` says a finger made it, and then the pointer is put
+/// back before the keys; the UI sends it only when `true`.
 #[tauri::command]
 pub async fn press(
     component_id: String,
@@ -85,15 +85,29 @@ pub async fn press(
     panel: State<'_, Mutex<AppPanel>>,
     app: AppHandle,
 ) -> Result<RenderView, String> {
-    let _ = touch;
     let mut panel = panel.lock().map_err(|e| e.to_string())?;
     let answer = panel
-        .answer_press(&component_id, &view_key)
+        .answer_press(&component_id, &view_key, touch.unwrap_or(false))
         .map_err(|e| e.to_string())?;
     if answer.quit {
         app.exit(0);
     }
     Ok(answer.view)
+}
+
+/// What [`touch_ended`] does: puts the pointer back where it was before the
+/// fingers touched the panel.
+pub fn restore_after_touch(keeper: &dyn CursorKeeper) {
+    keeper.restore();
+}
+
+/// The last finger left the panel: the UI calls it a moment after, so the
+/// pointer goes back where it was after a swipe, a touch between the keys or
+/// a refused press too. It does not take the panel's lock, which a press
+/// holds through the waits of a macro.
+#[tauri::command]
+pub fn touch_ended(keeper: State<'_, Arc<dyn CursorKeeper>>) {
+    restore_after_touch(keeper.as_ref());
 }
 
 /// A change of view the UI asks for, such as a swipe's next page. Answers
@@ -326,8 +340,17 @@ pub async fn set_layout(
 mod tests {
     use super::*;
     use crate::panel::{PANEL_SIZE, WOW_DEFAULT_KEYS_TEMPLATE};
-    use plinth_application::testing::{FakeClock, FakeInputSender, InMemoryConfigStore};
+    use plinth_application::testing::{
+        FakeClock, FakeCursorKeeper, FakeInputSender, InMemoryConfigStore,
+    };
     use plinth_infra::template_dir::TemplatePackage;
+
+    #[test]
+    fn touch_ended_restores_the_cursor() {
+        let keeper = FakeCursorKeeper::new();
+        restore_after_touch(&keeper);
+        assert_eq!(keeper.restores(), 1);
+    }
 
     #[test]
     fn template_error_payload_serializes_name_and_message() {

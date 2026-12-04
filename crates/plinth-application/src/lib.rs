@@ -19,9 +19,9 @@ mod press_golden;
 pub use dto::{ActionKind, ComponentView, CurrentView, PageView, RenderState, ThemeVar};
 pub use plan::{compile, run_plan, Op, Plan, TimedOp};
 pub use ports::{
-    Clock, ConfigError, ConfigStore, DisplayWatcher, GameKeybindProvider, InputError, InputSender,
-    KeyEvent, KeyValue, PlacementError, Prefs, ProviderError, ResolveError, TemplateError,
-    TemplateSource, WatchError, WindowPlacement,
+    Clock, ConfigError, ConfigStore, CursorKeeper, DisplayWatcher, GameKeybindProvider, InputError,
+    InputSender, KeyEvent, KeyValue, NoCursorKeeper, PlacementError, Prefs, ProviderError,
+    ResolveError, TemplateError, TemplateSource, WatchError, WindowPlacement,
 };
 pub use usecases::{
     load_template, navigate, press, query_render_state, refresh_keybinds, switch_sidebar_side,

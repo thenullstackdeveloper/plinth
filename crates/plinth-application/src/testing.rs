@@ -2,15 +2,16 @@
 //! feature so they are not compiled into production builds.
 
 use std::cell::{Cell, RefCell};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use plinth_domain::{ActionCatalog, GameAction, KeyBinding, SidebarSide, Template};
 
 use crate::ports::{
-    Clock, ConfigError, ConfigStore, DisplayPrefs, DisplayWatcher, GameKeybindProvider, InputError,
-    InputSender, KeyEvent, KeySize, Layout, PlacementError, Prefs, ProviderError, ResolveError,
-    TemplateError, TemplateSource, WatchError, WindowPlacement,
+    Clock, ConfigError, ConfigStore, CursorKeeper, DisplayPrefs, DisplayWatcher,
+    GameKeybindProvider, InputError, InputSender, KeyEvent, KeySize, Layout, PlacementError, Prefs,
+    ProviderError, ResolveError, TemplateError, TemplateSource, WatchError, WindowPlacement,
 };
 
 /// An `InputSender` that records emitted events in order, without touching the OS.
@@ -102,16 +103,43 @@ impl Clock for FakeClock {
     }
 }
 
-/// One thing that reached the input layer or the clock, in the order it happened.
+/// A `CursorKeeper` that counts the times it was asked to restore the
+/// pointer. The port is `Sync`, so the count is atomic.
+#[derive(Debug, Default)]
+pub struct FakeCursorKeeper {
+    restores: AtomicUsize,
+}
+
+impl FakeCursorKeeper {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// How many times `restore` was called.
+    pub fn restores(&self) -> usize {
+        self.restores.load(Ordering::SeqCst)
+    }
+}
+
+impl CursorKeeper for FakeCursorKeeper {
+    fn restore(&self) {
+        self.restores.fetch_add(1, Ordering::SeqCst);
+    }
+}
+
+/// One thing that reached the input layer, the clock or the pointer, in the
+/// order it happened.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Entry {
     Emit(Vec<KeyEvent>),
     Sleep(Duration),
+    RestoreCursor,
 }
 
-/// An `InputSender` and a `Clock` that write to one shared log, so a test sees
-/// how batches and waits interleave. Clones share the log: pass one as the
-/// sender and another as the clock.
+/// An `InputSender`, a `Clock` and a `CursorKeeper` that write to one shared
+/// log, so a test sees how batches, waits and restores of the pointer
+/// interleave. Clones share the log: pass one as the sender and another as the
+/// clock.
 #[derive(Debug, Clone, Default)]
 pub struct Timeline {
     entries: Arc<Mutex<Vec<Entry>>>,
@@ -146,6 +174,12 @@ impl InputSender for Timeline {
 impl Clock for Timeline {
     fn sleep(&self, dur: Duration) {
         self.entries.lock().unwrap().push(Entry::Sleep(dur));
+    }
+}
+
+impl CursorKeeper for Timeline {
+    fn restore(&self) {
+        self.entries.lock().unwrap().push(Entry::RestoreCursor);
     }
 }
 

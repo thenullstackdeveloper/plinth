@@ -178,6 +178,24 @@ pub trait DisplayWatcher {
     fn watch(&self, on_change: Box<dyn Fn() + Send + 'static>) -> Result<(), WatchError>;
 }
 
+/// Puts the mouse pointer back where it was before a finger touched the
+/// panel. A touch on the screen moves the pointer to the point touched, and a
+/// game that aims with it, such as a WoW `[@cursor]` macro, would read the
+/// panel's position. Called from any thread, so it must not wait on the
+/// panel.
+pub trait CursorKeeper: Send + Sync {
+    fn restore(&self);
+}
+
+/// A `CursorKeeper` that never moves the pointer: the platforms without one,
+/// and the default of the panel.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct NoCursorKeeper;
+
+impl CursorKeeper for NoCursorKeeper {
+    fn restore(&self) {}
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

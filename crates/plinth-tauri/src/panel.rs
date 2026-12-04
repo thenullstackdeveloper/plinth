@@ -4,12 +4,13 @@
 //! `plinth-application`.
 
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
 use plinth_application::ports::{DisplayPrefs, KeySize, Layout};
 use plinth_application::usecases::image_id;
 use plinth_application::{
     navigate, press, query_render_state, ActionKind, AppError, Clock, ComponentView, ConfigStore,
-    GameKeybindProvider, InputSender, Outcome, PageView, Prefs,
+    CursorKeeper, GameKeybindProvider, InputSender, NoCursorKeeper, Outcome, PageView, Prefs,
 };
 use plinth_domain::{
     Action, AppAction, ComponentId, Effects, ImageRef, InvalidViewId, NavIntent, NavTransition,
@@ -298,6 +299,9 @@ where
     input: I,
     clock: C,
     config: S,
+    /// Puts the pointer back after a touch; `NoCursorKeeper` until the
+    /// composition root sets the platform's.
+    cursor: Arc<dyn CursorKeeper>,
 }
 
 impl<I, P, C, S> Panel<I, P, C, S>
@@ -357,6 +361,7 @@ where
             input,
             clock,
             config,
+            cursor: Arc::new(NoCursorKeeper),
         })
     }
 
@@ -501,9 +506,25 @@ where
         self.save_prefs();
     }
 
+    /// Sets what puts the pointer back after a touch.
+    pub fn set_cursor_keeper(&mut self, keeper: Arc<dyn CursorKeeper>) {
+        self.cursor = keeper;
+    }
+
     /// A press on `component_id`, made on the view `seen` (its key in
     /// transport form); a key that does not parse is `PanelError::Action`.
-    pub fn press(&mut self, component_id: &str, seen: &str) -> Result<Outcome, PanelError> {
+    /// A press made with a finger (`touch`) first puts the pointer back
+    /// where it was, before any key goes out, even if the press is then
+    /// refused: the finger moved the pointer all the same.
+    pub fn press(
+        &mut self,
+        component_id: &str,
+        seen: &str,
+        touch: bool,
+    ) -> Result<Outcome, PanelError> {
+        if touch {
+            self.cursor.restore();
+        }
         let side_before = self.state.sidebar_side();
         let seen: ViewKey = seen
             .parse()
@@ -552,8 +573,13 @@ where
     /// from the one before, and whether the app must quit. A press the lock
     /// or the view refused answers with the unchanged view and `"none"`; any
     /// other error is no answer.
-    pub fn answer_press(&mut self, component_id: &str, seen: &str) -> Result<Answer, PanelError> {
-        match self.press(component_id, seen) {
+    pub fn answer_press(
+        &mut self,
+        component_id: &str,
+        seen: &str,
+        touch: bool,
+    ) -> Result<Answer, PanelError> {
+        match self.press(component_id, seen, touch) {
             Ok(outcome) => Ok(Answer {
                 view: self.render_with(outcome.transition),
                 quit: outcome.quit,
@@ -719,7 +745,9 @@ fn app_action_name(action: &AppAction) -> &'static str {
 mod tests {
     use super::*;
     use crate::templates::{columns_template, ten_columns_template};
-    use plinth_application::testing::{FakeClock, FakeInputSender, InMemoryConfigStore};
+    use plinth_application::testing::{
+        Entry, FakeClock, FakeInputSender, InMemoryConfigStore, Timeline,
+    };
     use plinth_application::{ConfigError, KeyEvent};
     use plinth_domain::{ActionCatalog, ActionId, DomainError, FolderId, PageId, ScanCode};
     use plinth_infra::keybinds_static::StaticKeybindProvider;
@@ -766,7 +794,7 @@ mod tests {
         id: &str,
     ) -> Result<Outcome, PanelError> {
         let seen = panel.render().view.key;
-        panel.press(id, &seen)
+        panel.press(id, &seen, false)
     }
 
     /// The answer to a press on `id`, made on the view on screen.
@@ -775,7 +803,7 @@ mod tests {
         id: &str,
     ) -> Result<Answer, PanelError> {
         let seen = panel.render().view.key;
-        panel.answer_press(id, &seen)
+        panel.answer_press(id, &seen, false)
     }
 
     /// The page on screen, as the UI reads it.
@@ -1163,7 +1191,7 @@ sidebar:
             panel.answer_navigate(&intent).unwrap();
         }
 
-        let answer = panel.answer_press("world_map", "marks/p0").unwrap();
+        let answer = panel.answer_press("world_map", "marks/p0", false).unwrap();
 
         assert_eq!(
             panel.input().recorded(),
@@ -1208,9 +1236,11 @@ sidebar:
     #[test]
     fn a_page_button_answers_with_its_transition() {
         let mut panel = panel_with(&page_buttons_template());
-        let answer = panel.answer_press("next_page", "root/world").unwrap();
+        let answer = panel
+            .answer_press("next_page", "root/world", false)
+            .unwrap();
         assert_eq!(moved(answer.view), wire("next", "root/gear"));
-        let answer = panel.answer_press("prev_page", "root/gear").unwrap();
+        let answer = panel.answer_press("prev_page", "root/gear", false).unwrap();
         assert_eq!(moved(answer.view), wire("prev", "root/world"));
     }
 
@@ -1259,7 +1289,7 @@ sidebar:
         panel.navigate(&NavIntentDto::NextPage).unwrap();
 
         // `world_map` was on the view the press was seen on, not on this one.
-        let result = panel.press("world_map", "root/world");
+        let result = panel.press("world_map", "root/world", false);
         assert!(
             matches!(result, Err(PanelError::Blocked(Refusal::StaleView))),
             "{result:?}"
@@ -1267,7 +1297,7 @@ sidebar:
         assert!(panel.input().recorded().is_empty());
 
         // Seen on the view on screen, which does not have it.
-        let result = panel.press("world_map", "root/gear");
+        let result = panel.press("world_map", "root/gear", false);
         assert!(
             matches!(result, Err(PanelError::Blocked(Refusal::NotVisible))),
             "{result:?}"
@@ -1275,18 +1305,87 @@ sidebar:
         assert!(panel.input().recorded().is_empty());
 
         // The sidebar goes stale too.
-        let result = panel.press("lock", "root/world");
+        let result = panel.press("lock", "root/world", false);
         assert!(
             matches!(result, Err(PanelError::Blocked(Refusal::StaleView))),
             "{result:?}"
         );
         assert_eq!(json(panel.render())["locked"], false);
 
-        panel.press("bags", "root/gear").unwrap();
+        panel.press("bags", "root/gear", false).unwrap();
         assert!(!panel.input().recorded().is_empty());
 
-        let result = panel.press("bags", "nonsense");
+        let result = panel.press("bags", "nonsense", false);
         assert!(matches!(result, Err(PanelError::Action(_))), "{result:?}");
+    }
+
+    /// A panel of `template` whose keys, waits and restores of the pointer
+    /// all go to `timeline`.
+    fn timeline_panel(
+        template: &str,
+        timeline: &Timeline,
+    ) -> Panel<Timeline, StaticKeybindProvider, Timeline, InMemoryConfigStore> {
+        let mut panel = Panel::new(
+            &single(template),
+            StaticKeybindProvider::wow_defaults(),
+            timeline.clone(),
+            timeline.clone(),
+            small_keys(),
+            PANEL_SIZE,
+        )
+        .expect("the template loads");
+        panel.set_cursor_keeper(Arc::new(timeline.clone()));
+        panel
+    }
+
+    /// What the demo's World map sends: a tap of M.
+    fn world_map_keys() -> Entry {
+        Entry::Emit(vec![
+            KeyEvent::down(ScanCode(50)),
+            KeyEvent::up(ScanCode(50)),
+        ])
+    }
+
+    #[test]
+    fn a_touch_press_restores_the_cursor_before_the_keys() {
+        let timeline = Timeline::new();
+        let mut panel = timeline_panel(WOW_DEMO_TEMPLATE, &timeline);
+        panel.answer_press("world_map", "root/world", true).unwrap();
+        assert_eq!(
+            timeline.entries(),
+            vec![Entry::RestoreCursor, world_map_keys()]
+        );
+    }
+
+    #[test]
+    fn a_mouse_press_never_restores_the_cursor() {
+        let timeline = Timeline::new();
+        let mut panel = timeline_panel(WOW_DEMO_TEMPLATE, &timeline);
+        panel
+            .answer_press("world_map", "root/world", false)
+            .unwrap();
+        assert_eq!(timeline.entries(), vec![world_map_keys()]);
+    }
+
+    #[test]
+    fn a_refused_touch_press_still_restores() {
+        // The demo with a button to the page `gear` in the sidebar, where
+        // its Home is.
+        let yaml = WOW_DEMO_TEMPLATE.replace(
+            DEMO_HOME,
+            "    - { id: go_gear, position: { row: 3, col: 0 }, action: \"app.go_to_page:gear\", label: \"Gear\" }\n",
+        );
+        assert_ne!(yaml, WOW_DEMO_TEMPLATE, "the demo's home button moved");
+        let timeline = Timeline::new();
+        let mut panel = timeline_panel(&yaml, &timeline);
+        panel.answer_press("lock", "root/world", false).unwrap();
+        timeline.clear();
+
+        let answer = panel.answer_press("go_gear", "root/world", true).unwrap();
+
+        // The lock refused it, but the finger moved the pointer all the same.
+        assert_eq!(answer.view.view.key, "root/world");
+        assert_eq!(timeline.entries(), vec![Entry::RestoreCursor]);
     }
 
     #[test]

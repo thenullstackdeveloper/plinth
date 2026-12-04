@@ -1,10 +1,10 @@
 //! `plinth-tauri` — composition root. Wires the concrete adapters into the
 //! panel, manages it as Tauri state and opens the panel window.
 
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
 use plinth_application::ports::DisplayPrefs;
-use plinth_application::ConfigStore;
+use plinth_application::{ConfigStore, CursorKeeper, NoCursorKeeper};
 use plinth_infra::clock::SystemClock;
 use plinth_infra::config_fs::FsConfigStore;
 use plinth_infra::keybinds_static::StaticKeybindProvider;
@@ -70,7 +70,7 @@ pub fn run() {
                 last.as_deref(),
                 key_size,
             );
-            let panel: commands::AppPanel = Panel::new(
+            let mut panel: commands::AppPanel = Panel::new(
                 &startup.package,
                 StaticKeybindProvider::wow_defaults(),
                 commands::platform_sender(),
@@ -79,6 +79,10 @@ pub fn run() {
                 size,
             )?
             .named(startup.name);
+            // Typed as the trait object, the type `touch_ended` reads from
+            // the state.
+            let keeper: Arc<dyn CursorKeeper> = Arc::new(NoCursorKeeper);
+            panel.set_cursor_keeper(Arc::clone(&keeper));
             let menu = tray::templates_menu_for(
                 &folders,
                 panel.template_name(),
@@ -86,6 +90,7 @@ pub fn run() {
                 panel.key_size(),
             );
             app.manage(Mutex::new(panel));
+            app.manage(keeper);
             app.manage(folders);
             app.manage(Mutex::new(displays::PanelPlace::default()));
             let main = window::build_panel_window(app)?;
@@ -113,6 +118,7 @@ pub fn run() {
             commands::render_state,
             commands::template_images,
             commands::press,
+            commands::touch_ended,
             commands::navigate,
             commands::list_displays,
             commands::display_settings,

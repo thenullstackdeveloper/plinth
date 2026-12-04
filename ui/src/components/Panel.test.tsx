@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, test, vi } from "vitest";
 
@@ -65,4 +65,25 @@ test("the template theme is set on the panel", () => {
   const { container } = showing(viewWith([[component("world_map")]], { sidebar, theme: sliceTheme }));
   const panel = container.querySelector<HTMLElement>(".panel");
   expect(panel?.style.getPropertyValue("--plinth-color-button-background")).toBe("#1e1e2e");
+});
+
+test("a lifted finger asks Rust to restore the cursor", () => {
+  vi.useFakeTimers();
+  try {
+    const { container } = showing(viewWith([[component("world_map")]], { sidebar }));
+    const panel = container.querySelector<HTMLElement>(".panel")!;
+    const restores = () => invokeMock.mock.calls.filter(([cmd]) => cmd === "touch_ended").length;
+
+    fireEvent.pointerDown(panel, { pointerType: "mouse", pointerId: 1 });
+    fireEvent.pointerUp(panel, { pointerType: "mouse", pointerId: 1 });
+    vi.advanceTimersByTime(100);
+    expect(restores()).toBe(0);
+
+    fireEvent.pointerDown(panel, { pointerType: "touch", pointerId: 2 });
+    fireEvent.pointerUp(panel, { pointerType: "touch", pointerId: 2 });
+    vi.advanceTimersByTime(100);
+    expect(restores()).toBe(1);
+  } finally {
+    vi.useRealTimers();
+  }
 });
