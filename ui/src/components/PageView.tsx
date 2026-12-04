@@ -1,10 +1,10 @@
-import { AnimatePresence, motion, useIsPresent } from "motion/react";
-import { type ComponentProps, type CSSProperties, type Ref, useMemo, useRef } from "react";
+import { AnimatePresence, motion, useIsPresent, useReducedMotion } from "motion/react";
+import { type ComponentProps, type CSSProperties, type Ref, useRef } from "react";
 
 import type { ComponentDto, KeyGrid, NavTransition, PageDto, TemplateImages, ViewKey } from "../adapters/panelApi";
 import { createDragGuard } from "../dragGuard";
 import { safeImageSrc } from "../image";
-import { animationKey, type PageTransitionKind, pageMotion, pageTransition, pageVariantsFor, snapBack } from "../motion";
+import { animationKey, type PageTransitionKind, pageTransition, snapBack, variantsFor, viewChange } from "../motion";
 import { usePanelStore } from "../store/panelStore";
 import { handleSwipeEnd } from "../swipe";
 import { themeStyle } from "../theme";
@@ -125,6 +125,9 @@ export function PanelButton(props: {
   );
 }
 
+/** The states of every page: what each change does comes in its `custom`, a `ViewChange`. */
+const variants = variantsFor();
+
 /**
  * The outer, animated layer of a page. While `AnimatePresence` takes a page
  * out it stays on screen but is inert: no click, no focus, out of the
@@ -143,7 +146,9 @@ function PageSlide(props: ComponentProps<typeof motion.div> & { ref?: Ref<HTMLDi
  * cancel it.
  *
  * What moves, and how, is Rust's to say: the page animates by
- * `animationKey(generation, viewKey)`, and moves as `change` says. A new
+ * `animationKey(generation, viewKey)`, and moves as `viewChange` reads
+ * `change` under the template's `transition` and the system's "reduce
+ * motion": a change of page slides, a change of folder zooms. A new
  * template is a new `generation`, which mounts a new `AnimatePresence`: its
  * page comes in place, with nothing leaving. The change of page is the
  * template's `transition`: `slide` and `fade` run in `AnimatePresence`, the
@@ -178,9 +183,10 @@ export function PageView(props: {
   const sectionRef = useRef<HTMLElement>(null);
   const guard = useRef(createDragGuard()).current;
   const { components, rows, cols, backgroundId } = props.page;
-  const move = pageMotion(props.change);
   const kind = props.transition ?? "slide";
-  const variants = useMemo(() => pageVariantsFor(kind), [kind]);
+  // `null` before the preference is known: as if not reduced.
+  const reduced = useReducedMotion() ?? false;
+  const move = viewChange(props.change, kind, reduced);
   // Only fixed keys show the cells without a button, on all the keys.
   const slots =
     props.grid.mode === "fixed"

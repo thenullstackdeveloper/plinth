@@ -230,8 +230,13 @@ export const PageChangeLastsTransitionMs: Story = {
     await waitFor(() => expect(canvasElement.getAnimations({ subtree: true }).length).toBeGreaterThan(0));
     const durations = canvasElement.getAnimations({ subtree: true }).map((a) => a.effect?.getTiming().duration);
     await expect(durations).toEqual(durations.map(() => 400));
+    // Half-faded text would fail `axe`'s contrast: it runs on the page at rest.
+    await settled(canvasElement);
   },
 };
+
+/** The `transform` of a page in its place, at its size. */
+const STILL = "translateX(0%) scale(1)";
 
 /** The `transform` values the running page animations go through. */
 function animatedTransforms(canvasElement: HTMLElement): unknown[] {
@@ -251,7 +256,7 @@ export const FadePageTransition: Story = {
     await waitFor(() => expect(canvasElement.getAnimations({ subtree: true }).length).toBeGreaterThan(0));
     // …and neither moves: every transform it animates is the page's place.
     const transforms = animatedTransforms(canvasElement);
-    await expect(transforms.filter((t) => t !== "translateX(0%)")).toEqual([]);
+    await expect(transforms.filter((t) => t !== STILL)).toEqual([]);
     // The fade ends before the story's `axe` check: half-faded text would
     // fail its contrast, which is not the page at rest.
     await Promise.all(canvasElement.getAnimations({ subtree: true }).map((a) => a.finished));
@@ -317,8 +322,8 @@ function comesFrom(change: NavTransition, from: "right" | "left"): Story {
       const leaving = slideWith(canvasElement, "World map");
       await waitFor(() => expect(transformsOf(entering).length).toBeGreaterThan(0));
       await waitFor(() => expect(transformsOf(leaving).length).toBeGreaterThan(0));
-      await expect(transformsOf(entering)[0]).toBe(`translateX(${side * 100}%)`);
-      await expect(transformsOf(leaving).at(-1)).toBe(`translateX(${-side * 100}%)`);
+      await expect(transformsOf(entering)[0]).toBe(`translateX(${side * 100}%) scale(1)`);
+      await expect(transformsOf(leaving).at(-1)).toBe(`translateX(${-side * 100}%) scale(1)`);
       await settled(canvasElement);
     },
   };
@@ -326,10 +331,76 @@ function comesFrom(change: NavTransition, from: "right" | "left"): Story {
 
 export const NextComesFromTheRight: Story = comesFrom("next", "right");
 export const PrevComesFromTheLeft: Story = comesFrom("prev", "left");
-// `push`, `replace` and `pop` move like `next` and `prev` until the folders bring their own.
-export const PushComesFromTheRight: Story = comesFrom("push", "right");
-export const PopComesFromTheLeft: Story = comesFrom("pop", "left");
-export const ReplaceComesFromTheRight: Story = comesFrom("replace", "right");
+
+/** The `z-index` the browser computed for `el`. */
+function layerOf(el: HTMLElement): number {
+  return Number(getComputedStyle(el).zIndex);
+}
+
+/** How far a folder's page is from its full size while it zooms. */
+const ZOOMED = "translateX(0%) scale(0.92)";
+
+/**
+ * The change `change` of Rust, with the slide of the template, as a zoom:
+ * the page that zooms, Bags coming in for `in`, World map leaving for `out`,
+ * goes between its full size and 0.92 on top of the other one.
+ */
+function zooms(change: NavTransition, way: "in" | "out"): Story {
+  return {
+    args: { change },
+    render: (args) => <Changing {...args} />,
+    play: async ({ canvas, canvasElement, userEvent }) => {
+      await userEvent.click(canvas.getByRole("button", { name: "Change view" }));
+      await waitFor(() => expect(canvasElement.querySelectorAll(".page-slide")).toHaveLength(2));
+      const entering = slideWith(canvasElement, "Bags");
+      const leaving = slideWith(canvasElement, "World map");
+      const [zooming, under] = way === "in" ? [entering, leaving] : [leaving, entering];
+      await waitFor(() => expect(transformsOf(zooming).length).toBeGreaterThan(0));
+      // Read from its keyframes, not from its box half way through.
+      const frames = transformsOf(zooming);
+      await expect([frames[0], frames.at(-1)]).toEqual(way === "in" ? [ZOOMED, STILL] : [STILL, ZOOMED]);
+      // On top of the other page while it zooms.
+      await expect(layerOf(zooming)).toBeGreaterThan(layerOf(under));
+      await settled(canvasElement);
+    },
+  };
+}
+
+// Into a folder and out of it: a zoom with the template's `slide`.
+export const PushZoomsIn: Story = zooms("push", "in");
+export const PopZoomsOut: Story = zooms("pop", "out");
+export const ReplaceZoomsOut: Story = zooms("replace", "out");
+
+export const PushFadesWithFade: Story = {
+  // With `fade`, a folder fades like a page: no zoom, no slide.
+  args: { transition: "fade", change: "push" },
+  render: (args) => <Changing {...args} />,
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    await userEvent.click(canvas.getByRole("button", { name: "Change view" }));
+    await waitFor(() => expect(canvasElement.querySelectorAll(".page-slide")).toHaveLength(2));
+    await waitFor(() => expect(canvasElement.getAnimations({ subtree: true }).length).toBeGreaterThan(0));
+    await expect(animatedTransforms(canvasElement).filter((t) => t !== STILL)).toEqual([]);
+    const opacities = canvasElement
+      .getAnimations({ subtree: true })
+      .flatMap((a) => (a.effect instanceof KeyframeEffect ? a.effect.getKeyframes() : []))
+      .flatMap((frame) => ("opacity" in frame ? [frame.opacity] : []));
+    await expect(opacities.length).toBeGreaterThan(0);
+    await settled(canvasElement);
+  },
+};
+
+export const PushIsInstantWithNone: Story = {
+  // With `none`, a folder opens at once, like a page.
+  args: { transition: "none", change: "push" },
+  render: (args) => <Changing {...args} />,
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    const watching = watch(canvasElement, 400);
+    await userEvent.click(canvas.getByRole("button", { name: "Change view" }));
+    await expect(await watching).toEqual({ mostSlides: 1, animated: false });
+    await expect(canvas.getByRole("button", { name: "Bags" })).toBeVisible();
+    await expect(getComputedStyle(partOf(canvasElement, ".page-slide")).opacity).toBe("1");
+  },
+};
 
 /** What the page did over the next `ms` milliseconds: the most `.page-slide`s at once, and whether anything animated. */
 async function watch(canvasElement: HTMLElement, ms: number): Promise<{ mostSlides: number; animated: boolean }> {

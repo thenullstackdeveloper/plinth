@@ -4,8 +4,12 @@ import type { Page } from "@playwright/test";
 export type Frame = {
   /** `performance.now()` at the frame. */
   t: number;
-  /** Each `.page-slide`: its `x` minus the `.page`'s, in px, its opacity, and the labels of its buttons, in order. */
-  slides: { dx: number; opacity: number; labels: string[] }[];
+  /**
+   * Each `.page-slide`: its `x` minus the `.page`'s, in px, its opacity, its
+   * horizontal scale (1 without a `transform`), and the labels of its
+   * buttons, in order.
+   */
+  slides: { dx: number; opacity: number; scale: number; labels: string[] }[];
   /** Each `.page-surface`: its `x` minus the `.page`'s, in px. */
   surfaces: number[];
   /**
@@ -43,6 +47,14 @@ export async function startFrames(page: Page, probe?: { x: number; y: number }):
       const region = document.querySelector(".page");
       if (!region) throw new Error("no .page to measure against");
       const offset = (el: Element) => el.getBoundingClientRect().x - region.getBoundingClientRect().x;
+      // The first entry of the computed `matrix(a, b, c, d, tx, ty)`: with no rotation, the scale along x.
+      const scaleOf = (el: Element) => {
+        const transform = getComputedStyle(el).transform;
+        if (transform === "none") return 1;
+        const match = /^matrix\(([^,]+),/.exec(transform);
+        if (!match) throw new Error(`not a 2D matrix: ${transform}`);
+        return Number(match[1]);
+      };
       const hitAt = (point: { x: number; y: number }): Frame["probeHit"] => {
         const el = document.elementFromPoint(point.x, point.y);
         if (el?.closest(".page-slide")) return "page";
@@ -55,6 +67,7 @@ export async function startFrames(page: Page, probe?: { x: number; y: number }):
           slides: [...document.querySelectorAll(".page-slide")].map((el) => ({
             dx: offset(el),
             opacity: Number(getComputedStyle(el).opacity),
+            scale: scaleOf(el),
             labels: [...el.querySelectorAll(".plinth-button__label")].map((label) => label.textContent ?? ""),
           })),
           surfaces: [...document.querySelectorAll(".page-surface")].map(offset),

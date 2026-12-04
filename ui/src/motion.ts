@@ -16,25 +16,26 @@ export const snapBack = { bounceStiffness: 1000, bounceDamping: 63 };
 /** A change of page of the template's `effects.page_transition` catalogue. */
 export type PageTransitionKind = Effects["pageTransition"];
 
-/** How a change of view moves: the side it comes from, and whether it moves at all. */
-export type PageMotion = { dir: 1 | -1; animate: boolean };
+/**
+ * How a change of view moves: `slide` across, `zoom` in place, `fade` in
+ * place, or `none`, at once; and its side, 1 from the next page or into a
+ * folder, -1 from the page before or out of a folder.
+ */
+export type ViewChange = { move: "slide" | "zoom" | "fade" | "none"; dir: 1 | -1 };
 
 /**
- * The motion of the change Rust reports. `push` and `replace` move like
- * `next`, and `pop` like `prev`, until the folders bring their own.
+ * The move of the change Rust reports, under the template's `kind` and the
+ * system's "reduce motion" (`reduced`). With `slide`, a change of page
+ * slides and a change of folder (`push`, `pop`, `replace`) zooms; `fade`
+ * fades both and `none` changes at once. Reduced, whatever would slide or
+ * zoom fades instead. The side follows the transition alone: 1 for `next`,
+ * `push` and `none`; -1 for `prev`, `pop` and `replace`.
  */
-export function pageMotion(transition: NavTransition): PageMotion {
-  switch (transition) {
-    case "none":
-      return { dir: 1, animate: false };
-    case "next":
-    case "push":
-    case "replace":
-      return { dir: 1, animate: true };
-    case "prev":
-    case "pop":
-      return { dir: -1, animate: true };
-  }
+export function viewChange(transition: NavTransition, kind: PageTransitionKind, reduced: boolean): ViewChange {
+  const dir = transition === "prev" || transition === "pop" || transition === "replace" ? -1 : 1;
+  if (transition === "none" || kind === "none") return { move: "none", dir };
+  if (kind === "fade" || reduced) return { move: "fade", dir };
+  return { move: transition === "next" || transition === "prev" ? "slide" : "zoom", dir };
 }
 
 /** The key a drawn page animates by: the same page of another template is another page. */
@@ -42,39 +43,80 @@ export function animationKey(generation: number, key: ViewKey): string {
   return `${generation}:${key}`;
 }
 
-/** One state of a page during its change: where it is, how opaque, and, for a still one, its own transition. */
-type PageState = { transform: string; opacity: number; transition?: { duration: number } };
+/**
+ * One state of a page during its change: where it is and at what size, how
+ * opaque, its layer, and, for a still one, its own transition. `zIndex` is
+ * not animated: Motion sets it as the change starts, or, as `transitionEnd`,
+ * as it ends.
+ */
+type PageState = {
+  transform: string;
+  opacity: number;
+  zIndex?: number;
+  transitionEnd?: { zIndex: number };
+  transition?: { duration: number };
+};
 
-/** The page in its place, opaque, at once: its transition of 0 wins over the component's. */
-const STILL: PageState = { transform: "translateX(0%)", opacity: 1, transition: { duration: 0 } };
+/** How small a folder's page is when it starts zooming in, or ends zooming out. */
+const ZOOM_SCALE = 0.92;
 
 /**
- * Motion's variants for the change of page of `kind`, for a `.page-slide`:
- * `enter` and `exit` take the change's `PageMotion`, its side (1 from the
- * next page, -1 from the one before) and whether it moves. A change that
- * does not move, and every change of `none`, is the still page. The duration
- * is the component's (`pageTransition`), except for the still states, whose
- * transition of 0 wins over it.
+ * The `transform` of a page `x` percent of its width across, at `scale`:
+ * always of this one form, so Motion can blend any two states.
  */
-export function pageVariantsFor(kind: PageTransitionKind): {
-  enter: (motion: PageMotion) => PageState;
+function placed(x: number, scale: number): string {
+  return `translateX(${x}%) scale(${scale})`;
+}
+
+/** The page in its place, opaque, at once: its transition of 0 wins over the component's. */
+const STILL: PageState = { transform: placed(0, 1), opacity: 1, zIndex: 0, transition: { duration: 0 } };
+
+/**
+ * Motion's variants for a `.page-slide`. `enter` and `exit` take the
+ * change's `ViewChange`, which `AnimatePresence` gives the leaving page too.
+ * `slide` comes from the side of `dir`; `fade` stays in place. A zoom into a
+ * folder grows the new page from 0.92 over the one it covers, which stays
+ * at its size; a zoom out of it shrinks the leaving page to 0.92 over the
+ * one it uncovers. The page that zooms is on the upper layer for the whole
+ * change, and every page goes back to the lower one when its change ends.
+ * `none` is the still page. The duration is the component's
+ * (`pageTransition`), except for the still states, whose transition of 0
+ * wins over it.
+ */
+export function variantsFor(): {
+  enter: (change: ViewChange) => PageState;
   center: PageState;
-  exit: (motion: PageMotion) => PageState;
+  exit: (change: ViewChange) => PageState;
 } {
-  switch (kind) {
-    case "slide":
-      return {
-        enter: ({ dir, animate }) => (animate ? { transform: `translateX(${dir * 100}%)`, opacity: 0 } : STILL),
-        center: { transform: "translateX(0%)", opacity: 1 },
-        exit: ({ dir, animate }) => (animate ? { transform: `translateX(${-dir * 100}%)`, opacity: 0 } : STILL),
-      };
-    case "fade":
-      return {
-        enter: ({ animate }) => (animate ? { transform: "translateX(0%)", opacity: 0 } : STILL),
-        center: { transform: "translateX(0%)", opacity: 1 },
-        exit: ({ animate }) => (animate ? { transform: "translateX(0%)", opacity: 0 } : STILL),
-      };
-    case "none":
-      return { enter: () => STILL, center: STILL, exit: () => STILL };
-  }
+  return {
+    enter: ({ move, dir }) => {
+      switch (move) {
+        case "slide":
+          return { transform: placed(dir * 100, 1), opacity: 0, zIndex: 0 };
+        case "zoom":
+          return dir === 1
+            ? { transform: placed(0, ZOOM_SCALE), opacity: 0, zIndex: 1 }
+            : { transform: placed(0, 1), opacity: 0, zIndex: 0 };
+        case "fade":
+          return { transform: placed(0, 1), opacity: 0, zIndex: 0 };
+        case "none":
+          return STILL;
+      }
+    },
+    center: { transform: placed(0, 1), opacity: 1, transitionEnd: { zIndex: 0 } },
+    exit: ({ move, dir }) => {
+      switch (move) {
+        case "slide":
+          return { transform: placed(-dir * 100, 1), opacity: 0, zIndex: 0 };
+        case "zoom":
+          return dir === 1
+            ? { transform: placed(0, 1), opacity: 0, zIndex: 0 }
+            : { transform: placed(0, ZOOM_SCALE), opacity: 0, zIndex: 1 };
+        case "fade":
+          return { transform: placed(0, 1), opacity: 0, zIndex: 0 };
+        case "none":
+          return STILL;
+      }
+    },
+  };
 }

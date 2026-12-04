@@ -144,6 +144,21 @@ test("fade does not move the page", async ({ page }) => {
   expect(after.some((f) => f.slides.some((s) => s.opacity > 0 && s.opacity < 1))).toBe(true);
 });
 
+test("with reduced motion a page change only fades", async ({ page }) => {
+  // The system's "reduce motion", which the template's `slide` gives way to.
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const { upAt, frames } = await changePage(page, {});
+  const after = frames.filter((f) => f.t >= upAt);
+
+  // The test did see the change: both pages on screen at once…
+  expect(after.some((f) => shows(f, "World map") && shows(f, "Bags"))).toBe(true);
+  // …neither of them ever off the page's edge, nor at another size…
+  expect(frames.flatMap((f) => f.slides.map((s) => s.dx)).filter((dx) => Math.abs(dx) > 0.5)).toEqual([]);
+  expect(frames.flatMap((f) => f.slides.map((s) => s.scale)).filter((scale) => scale !== 1)).toEqual([]);
+  // …while the opacity changes: a page half seen on some frame.
+  expect(after.some((f) => f.slides.some((s) => s.opacity > 0 && s.opacity < 1))).toBe(true);
+});
+
 test("none changes page with no frame in between", async ({ page }) => {
   const { upAt, frames } = await changePage(page, { pageTransition: "none" });
   const after = frames.filter((f) => f.t >= upAt);
@@ -272,6 +287,22 @@ test("sink scales the pressed button", async ({ page }) => {
   expect((await looksOf(worldMap)).background).toBe(rest.background);
   await page.mouse.up();
   await expect.poll(() => scaleOf(worldMap)).toBe(1);
+});
+
+test("with reduced motion a sink press does not shrink", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await installFakeBackend(page, { effects: { press: "sink" } });
+  await page.goto("/");
+  const worldMap = page.getByRole("button", { name: "World map" });
+  await expect(worldMap).toBeVisible();
+  const rest = await looksOf(worldMap);
+
+  await holdDown(page, worldMap);
+  await page.waitForTimeout(FEEDBACK_RUN_MS);
+  // Held, and at its size: `sink` still keeps the colour at rest, with no scale.
+  expect(await scaleOf(worldMap)).toBe(1);
+  expect((await looksOf(worldMap)).background).toBe(rest.background);
+  await page.mouse.up();
 });
 
 test("press none gives no visual feedback", async ({ page }) => {

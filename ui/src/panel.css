@@ -155,6 +155,14 @@ main:has(> .panel) {
   transform: scale(0.96);
 }
 
+/* With the system's "reduce motion", `sink` does not shrink the button: it
+   only keeps the colour at rest. The same selector, later, so it wins. */
+@media (prefers-reduced-motion: reduce) {
+  .panel[data-press="sink"] .plinth-button:where(:not([aria-disabled="true"])):active {
+    transform: none;
+  }
+}
+
 .panel[data-press="sink"] .plinth-button:not([data-app-action="quit"]):not([aria-pressed="true"]):where(:not([aria-disabled="true"])):active,
 .panel[data-press="none"] .plinth-button:not([data-app-action="quit"]):not([aria-pressed="true"]):where(:not([aria-disabled="true"])):active {
   background-color: var(--plinth-color-button-background);
