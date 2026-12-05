@@ -16,7 +16,7 @@ pub mod testing;
 #[cfg(all(test, feature = "testing"))]
 mod press_golden;
 
-pub use dto::{ActionKind, ComponentView, CurrentView, PageView, RenderState, ThemeVar};
+pub use dto::{ActionKind, ComponentView, Crumb, CurrentView, PageView, RenderState, ThemeVar};
 pub use plan::{compile, run_plan, Op, Plan, TimedOp};
 pub use ports::{
     Clock, ConfigError, ConfigStore, CursorKeeper, DisplayWatcher, GameKeybindProvider, InputError,

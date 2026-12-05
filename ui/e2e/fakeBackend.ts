@@ -74,8 +74,18 @@ function withGrid(components: ComponentDto[], backgroundId?: string): PageDto {
 /** What a folder does after a key of its pages is sent: close, go home or stay open. */
 export type AfterPress = "close" | "home" | "stay";
 
-/** A folder of the template: its id, `after_press` and its pages, as `FakeOptions.pages`. */
-export type FakeFolder = { id: string; afterPress: AfterPress; pages: ComponentDto[][]; pageIds: string[] };
+/**
+ * A folder of the template: its id, `after_press` and its pages, as `FakeOptions.pages`, and
+ * the `name` of the folder and of each page, by index, when they have one.
+ */
+export type FakeFolder = {
+  id: string;
+  name?: string;
+  afterPress: AfterPress;
+  pages: ComponentDto[][];
+  pageIds: string[];
+  pageNames?: (string | null)[];
+};
 
 export type FakeOptions = {
   sidebarSide?: "left" | "right";
@@ -115,7 +125,7 @@ export type FakeOptions = {
  * The template `folders` of the contract, copied by hand from `folders_template` in
  * `crates/plinth-tauri/tests/view_contract.rs`: the default pages with a `Raid`
  * button on `world`, and the folders `raid` (`close`), which opens `marks`
- * (`home`, two pages) and `bag` (`stay`).
+ * (`home`, two pages) and `bag` (`stay`). Only `raid` and its page have a name.
  */
 export const FOLDERS_TEMPLATE: FakeOptions = {
   pages: [[...DEFAULT_PAGES[0], app("open_raid", "Raid", "open_folder", 0, 2)], DEFAULT_PAGES[1], DEFAULT_PAGES[2]],
@@ -123,6 +133,7 @@ export const FOLDERS_TEMPLATE: FakeOptions = {
   folders: [
     {
       id: "raid",
+      name: "Raid",
       afterPress: "close",
       pages: [
         [
@@ -133,6 +144,7 @@ export const FOLDERS_TEMPLATE: FakeOptions = {
         ],
       ],
       pageIds: ["p0"],
+      pageNames: ["Calls"],
     },
     {
       id: "marks",
@@ -171,8 +183,15 @@ type TemplateData = {
   theme: ThemeVars;
   images: TemplateImages;
   effects: Effects;
-  /** The folders, their pages with their grids as the root's. */
-  folders: { id: string; afterPress: AfterPress; pages: PageDto[]; pageIds: string[] }[];
+  /** The folders, their pages with their grids as the root's, and their names and their pages' names, if any. */
+  folders: {
+    id: string;
+    name?: string;
+    afterPress: AfterPress;
+    pages: PageDto[];
+    pageIds: string[];
+    pageNames?: (string | null)[];
+  }[];
   /** Button id → id of the folder it opens. */
   opens: Record<string, string>;
 };
@@ -275,13 +294,22 @@ export function fakeWindow(
   const folderOf = (id: string | undefined) => data.folders.find((f) => f.id === id);
   /** The open folder on top, if any. */
   const top = () => state.stack.at(-1);
-  /** The deck on screen: its name in the view key, its pages and their ids, and the page shown. */
+  /**
+   * The deck on screen: its name in the view key, its pages, their ids and their names (the
+   * root's pages have none here), and the page shown.
+   */
   const deck = () => {
     const frame = top();
     const folder = folderOf(frame?.folder);
-    if (frame && folder) return { name: folder.id, pages: folder.pages, pageIds: folder.pageIds, page: frame.page };
-    return { name: "root", pages: data.pages, pageIds: data.pageIds, page: state.page };
+    if (frame && folder) {
+      const { id, pages, pageIds, pageNames = [] } = folder;
+      return { name: id, pages, pageIds, pageNames, page: frame.page };
+    }
+    return { name: "root", pages: data.pages, pageIds: data.pageIds, pageNames: [] as (string | null)[], page: state.page };
   };
+  /** The open folders, outermost first, each by its `name` or its id, as Rust's `Crumb`. */
+  const trail = () =>
+    state.stack.map(({ folder }) => ({ id: folder, name: folderOf(folder)?.name ?? folder }));
   /** The page shown, in the deck on screen. */
   const showing = (page: number) => {
     const frame = top();
@@ -328,7 +356,13 @@ export function fakeWindow(
     generation: state.generation,
     view: {
       key: key(),
-      location: { deck: deck().name, pageIndex: deck().page, pageCount: deck().pages.length },
+      location: {
+        deck: deck().name,
+        pageIndex: deck().page,
+        pageCount: deck().pages.length,
+        trail: trail(),
+        pageName: deck().pageNames[deck().page] ?? null,
+      },
       page: gatedPage(deck().pages[deck().page]),
     },
     transition,

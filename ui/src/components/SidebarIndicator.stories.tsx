@@ -4,9 +4,19 @@ import { expect } from "storybook/test";
 import type { Location } from "../adapters/panelApi";
 import { SidebarIndicator } from "./SidebarIndicator";
 
-/** The root deck on page `pageIndex` (from 0) of `pageCount`. */
-function root(pageIndex: number, pageCount: number): Location {
-  return { deck: "root", pageIndex, pageCount };
+/** The root deck on page `pageIndex` (from 0) of `pageCount`, the page named `pageName`. */
+function root(pageIndex: number, pageCount: number, pageName: string | null = null): Location {
+  return { deck: "root", pageIndex, pageCount, trail: [], pageName };
+}
+
+/**
+ * Inside the folders `names`, outermost first, on page `pageIndex` (from 0)
+ * of `pageCount` of the last, the page named `pageName`. Each folder's id is
+ * its name in lower case; Rust sends the name to show.
+ */
+function folder(names: string[], pageIndex: number, pageCount: number, pageName: string | null = null): Location {
+  const trail = names.map((name) => ({ id: name.toLowerCase(), name }));
+  return { deck: trail.at(-1)?.id ?? "root", pageIndex, pageCount, trail, pageName };
 }
 
 const meta = {
@@ -83,5 +93,55 @@ export const TheStripIsTwentyFourPixelsHigh: Story = {
   play: async ({ canvasElement }) => {
     // `size.sidebar.indicator` 24px, fixed in tokens.json.
     await expect(stripOf(canvasElement).getBoundingClientRect().height).toBe(24);
+  },
+};
+
+/** The text the strip shows, its hidden parts left out. */
+function shownText(canvasElement: HTMLElement): string {
+  return stripOf(canvasElement).textContent ?? "";
+}
+
+export const ARootPageWithANameSaysIt: Story = {
+  args: { location: root(0, 3, "World") },
+  play: async ({ canvas, canvasElement }) => {
+    await expect(dotsOf(canvasElement)).toHaveLength(3);
+    await expect(canvas.getByRole("img", { name: "Page 1 of 3: World" })).toBe(stripOf(canvasElement));
+  },
+};
+
+export const InAFolderShowsItsPath: Story = {
+  args: { location: folder(["Raid", "Marks"], 0, 2, "Party") },
+  play: async ({ canvas, canvasElement }) => {
+    await expect(shownText(canvasElement)).toBe("Raid › Marks · 1/2");
+    await expect(dotsOf(canvasElement)).toHaveLength(0);
+    await expect(canvas.getByRole("img", { name: "Folder Raid › Marks, page 1 of 2: Party" })).toBe(
+      stripOf(canvasElement),
+    );
+  },
+};
+
+export const AOnePageFolderHasNoCounter: Story = {
+  args: { location: folder(["Raid"], 0, 1) },
+  play: async ({ canvas, canvasElement }) => {
+    await expect(shownText(canvasElement)).toBe("Raid");
+    await expect(canvas.getByRole("img", { name: "Folder Raid" })).toBe(stripOf(canvasElement));
+  },
+};
+
+export const ALongPathKeepsTheCurrentFolder: Story = {
+  args: { location: folder(["Alpha", "Bravo", "Charlie", "Delta", "Echo"], 0, 2) },
+  play: async ({ canvas, canvasElement }) => {
+    const text = shownText(canvasElement);
+    await expect(text.startsWith("… › ")).toBe(true);
+    await expect(text.endsWith("Echo · 1/2")).toBe(true);
+    // The path itself fits, uncut: the strip clips it (`overflow: hidden`),
+    // so only the path's own widths show whether the ellipsis cut it.
+    const strip = stripOf(canvasElement);
+    const path = strip.querySelector<HTMLElement>(".sidebar-indicator__path");
+    if (!path) throw new Error("no .sidebar-indicator__path");
+    await expect(path.scrollWidth).toBeLessThanOrEqual(path.clientWidth);
+    await expect(canvas.getByRole("img", { name: "Folder Alpha › Bravo › Charlie › Delta › Echo, page 1 of 2" })).toBe(
+      strip,
+    );
   },
 };

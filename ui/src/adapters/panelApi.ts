@@ -53,8 +53,19 @@ export type Effects = {
 
 /** A view's key in transport form (`root/main`): the UI only sends it back. */
 export type ViewKey = string;
-/** Where the view sits: its deck and its page's place in it, from 0. */
-export type Location = { deck: string; pageIndex: number; pageCount: number };
+/**
+ * Where the view sits: its deck, its page's place in it, from 0, and how many
+ * pages it has; the open folders on the way to it, outermost first (none at
+ * the root), each with the name to show, which Rust resolves (the folder's
+ * `name`, or its id); and the page's `name`, `null` without one.
+ */
+export type Location = {
+  deck: string;
+  pageIndex: number;
+  pageCount: number;
+  trail: { id: string; name: string }[];
+  pageName: string | null;
+};
 /** The view on screen: its key, where it sits and its page. */
 export type ViewDto = { key: ViewKey; location: Location; page: PageDto };
 /** How this answer's view came from the one before, as Rust decides it. */

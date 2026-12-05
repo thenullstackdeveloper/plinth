@@ -55,7 +55,12 @@ core.
   unique within its deck), a folder by a `FolderId`, and what is on screen by a `ViewKey` (a
   `DeckId` and a `PageId`). `Display` is for people (`page main`); `to_wire()`/`FromStr` is
   the transport form (`root/main`), used only by DTOs and commands. `app.go_to_page:<id>`
-  names the page by its id.
+  names the page by its id. A page or a folder may also carry a `DisplayName`, its `name`
+  for people. Each view Rust sends says where it sits (`LocationDto`, from `CurrentView`):
+  its deck, the page's place in it and how many pages it has, the `trail` of open folders,
+  outermost first (none at the root), each as a `Crumb` with its id and the name to show
+  (its `name`, or its id without one), and the page's `name` (`pageName`, `null` without
+  one). Rust resolves the names; the sidebar's strip only draws them.
 - **`ScanCode` / `Stroke` / `KeyBinding`**: the one keystroke model, decoupled from any OS
   subsystem (the values are evdev key codes, but the name and type belong to the domain). A
   `Stroke` is a chord pressed, held for a `Duration` (zero is a tap), then released; a

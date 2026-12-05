@@ -135,13 +135,25 @@ pub struct RenderView {
 }
 
 /// Where the view on screen sits: its deck (`root` or a folder's name), its
-/// page's place in it, from 0, and how many pages the deck has.
+/// page's place in it, from 0, how many pages the deck has, the open folders
+/// on the way to it (outermost first, none at the root) and the page's
+/// `name`, `null` without one.
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct LocationDto {
     pub deck: String,
     pub page_index: usize,
     pub page_count: usize,
+    pub trail: Vec<CrumbDto>,
+    pub page_name: Option<String>,
+}
+
+/// One open folder of a location: its id, and the name the strip shows,
+/// its `name` or, without one, its id. Rust resolves which.
+#[derive(Debug, Serialize)]
+pub struct CrumbDto {
+    pub id: String,
+    pub name: String,
 }
 
 /// The view on screen: its key in transport form (`root/main`), where it sits
@@ -633,6 +645,15 @@ where
                     deck: view.key.deck().as_str().to_string(),
                     page_index: view.page_index,
                     page_count: view.page_count,
+                    trail: view
+                        .trail
+                        .into_iter()
+                        .map(|crumb| CrumbDto {
+                            id: crumb.id.as_str().to_string(),
+                            name: crumb.name,
+                        })
+                        .collect(),
+                    page_name: view.page_name,
                 },
                 page: page_dto(view.page),
             },
@@ -1096,7 +1117,9 @@ mod tests {
         assert_eq!(json["view"]["key"], "root/world");
         assert_eq!(
             json["view"]["location"],
-            serde_json::json!({ "deck": "root", "pageIndex": 0, "pageCount": 3 })
+            serde_json::json!({
+                "deck": "root", "pageIndex": 0, "pageCount": 3, "trail": [], "pageName": "World"
+            })
         );
         let ids: Vec<&str> = json["view"]["page"]["components"]
             .as_array()
@@ -1203,9 +1226,53 @@ sidebar:
         assert_eq!(closed["view"]["key"], "raid/p0");
         assert_eq!(
             closed["view"]["location"],
-            serde_json::json!({ "deck": "raid", "pageIndex": 0, "pageCount": 2 })
+            serde_json::json!({
+                "deck": "raid",
+                "pageIndex": 0,
+                "pageCount": 2,
+                "trail": [{ "id": "raid", "name": "raid" }],
+                "pageName": null
+            })
         );
         assert_eq!(json(answer.view), closed);
+    }
+
+    /// The location of `panel` after opening each of `folders` in turn.
+    fn location_after<S: ConfigStore>(
+        panel: &mut TestPanel<S>,
+        folders: &[&str],
+    ) -> serde_json::Value {
+        for folder in folders {
+            let intent = NavIntentDto::OpenFolder {
+                folder: (*folder).into(),
+            };
+            panel.answer_navigate(&intent).unwrap();
+        }
+        json(panel.render())["view"]["location"].clone()
+    }
+
+    #[test]
+    fn a_nested_folder_names_its_trail() {
+        let mut panel = panel_with(WOW_DEMO_TEMPLATE);
+        assert_eq!(
+            location_after(&mut panel, &["raid", "marks"]),
+            serde_json::json!({
+                "deck": "marks",
+                "pageIndex": 0,
+                "pageCount": 2,
+                "trail": [{ "id": "raid", "name": "Raid" }, { "id": "marks", "name": "Marks" }],
+                "pageName": "Party"
+            })
+        );
+    }
+
+    #[test]
+    fn a_folder_without_name_shows_its_id() {
+        let mut panel = panel_with(FOLDERS_TEMPLATE);
+        assert_eq!(
+            location_after(&mut panel, &["raid", "marks"])["trail"],
+            serde_json::json!([{ "id": "raid", "name": "raid" }, { "id": "marks", "name": "marks" }])
+        );
     }
 
     /// The demo's Switch side and Home sidebar buttons, which the page buttons replace.

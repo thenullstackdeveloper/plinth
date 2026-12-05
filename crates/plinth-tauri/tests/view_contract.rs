@@ -74,12 +74,15 @@ const DEMO_CHARACTER: &str = "      - { id: character, position: { row: 0, col: 
 const DEMO_SIDEBAR: &str = "sidebar:\n";
 
 /// Three folders over the demo: `raid` (`close`), opened from the page `world`, opens `marks`
-/// (`home`, two pages) and `bag` (`stay`). Each folder page has its own way back.
+/// (`home`, two pages) and `bag` (`stay`). Each folder page has its own way back. Only `raid`
+/// and its page have a `name`: the trail shows the other folders by their ids.
 const FOLDERS: &str = r#"folders:
   - id: raid
+    name: "Raid"
     after_press: close
     pages:
       - id: p0
+        name: "Calls"
         components:
           - { id: raid_key, position: { row: 0, col: 0 }, keys: "r", label: "Ready" }
           - { id: open_marks, position: { row: 0, col: 1 }, action: "app.open_folder:marks", label: "Marks" }

@@ -1,4 +1,4 @@
-import type { ComponentDto, PageDto, RenderView } from "../adapters/panelApi";
+import type { ComponentDto, Location, PageDto, RenderView } from "../adapters/panelApi";
 import defaultTheme from "./fixtures/default-theme.json";
 
 /** A game component for tests, in the cell `at` (the first one by default). */
@@ -53,16 +53,20 @@ function page(components: ComponentDto[]): PageDto {
 /**
  * A render view for tests, of a root deck with one entry of `pages` per page,
  * with the default theme. Its `view` is the page `at` (0 when absent); with
- * no pages, an empty page, for the sidebar's stories.
+ * no pages, an empty page, for the sidebar's stories. Its location has the
+ * `trail` and `pageName` given, none and `null` when absent.
  */
-export function viewWith(pages: ComponentDto[][], overrides: Partial<RenderView> & { at?: number } = {}): RenderView {
-  const { at = 0, ...rest } = overrides;
+export function viewWith(
+  pages: ComponentDto[][],
+  overrides: Partial<RenderView> & { at?: number; trail?: Location["trail"]; pageName?: string | null } = {},
+): RenderView {
+  const { at = 0, trail = [], pageName = null, ...rest } = overrides;
   const all = pages.map(page);
   return {
     generation: 1,
     view: {
       key: `root/p${at}`,
-      location: { deck: "root", pageIndex: at, pageCount: Math.max(all.length, 1) },
+      location: { deck: "root", pageIndex: at, pageCount: Math.max(all.length, 1), trail, pageName },
       page: all[at] ?? { components: [], rows: 0, cols: 0 },
     },
     transition: "none",

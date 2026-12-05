@@ -63,3 +63,39 @@ test("swiping back on a folder's first page closes it", async ({ page }) => {
   await expect(page.getByRole("button", { name: "Ready" })).toHaveCount(0);
   expect(await viewKey(page)).toBe("root/world");
 });
+
+/** The sidebar's strip, which shows where the view on screen sits. */
+function strip(page: Page) {
+  return page.locator(".sidebar-indicator");
+}
+
+test("the strip follows the folders", async ({ page }) => {
+  await openPanel(page);
+  // At the root, one dot per page.
+  await expect(strip(page).locator(".sidebar-indicator__dot")).toHaveCount(3);
+
+  // `raid` has a name and one page, named `Calls`: no counter.
+  await page.getByRole("button", { name: "Raid" }).click();
+  await expect(page.getByRole("button", { name: "Ready" })).toBeVisible();
+  await expect(strip(page)).toHaveText("Raid");
+  await expect(page.getByRole("img", { name: "Folder Raid: Calls", exact: true })).toBeVisible();
+
+  // `marks` has no name: its id shows. Two pages, the first on screen.
+  await page.getByRole("button", { name: "Marks" }).click();
+  await expect(page.getByRole("button", { name: "Mark 1" })).toBeVisible();
+  await expect(page.getByRole("img", { name: "Folder Raid › marks, page 1 of 2", exact: true })).toBeVisible();
+  await expect(strip(page)).toHaveText(/marks · 1\/2$/);
+
+  // A swipe to its second page.
+  await expect(page.locator(".page-slide")).toHaveCount(1);
+  await swipe(page, await blankPoint(page), -SWIPE_RIGHT);
+  await expect(page.getByRole("button", { name: "Mark 2" })).toBeVisible();
+  await expect(strip(page)).toHaveText(/· 2\/2$/);
+
+  // Home, once the first page has left: back at the root, its dots again.
+  await expect(page.locator(".page-slide")).toHaveCount(1);
+  await page.getByRole("button", { name: "Home" }).click();
+  await expect(page.getByRole("button", { name: "World map" })).toBeVisible();
+  await expect(strip(page).locator(".sidebar-indicator__dot")).toHaveCount(3);
+  await expect(strip(page)).toHaveText("");
+});

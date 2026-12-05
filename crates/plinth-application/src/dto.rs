@@ -5,7 +5,7 @@
 //! resolution detail. Adding a field that leaks that breaks the `tests` test and
 //! forces a conscious decision.
 
-use plinth_domain::{Effects, SidebarSide, ViewKey};
+use plinth_domain::{Effects, FolderId, SidebarSide, ViewKey};
 
 /// An action as the UI sees it: only its nature, no keys.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -68,6 +68,14 @@ pub struct ThemeVar {
     pub value: String,
 }
 
+/// One open folder on the way to the view on screen: its id, and the name
+/// the panel shows for it, its `name` or, without one, its id.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Crumb {
+    pub id: FolderId,
+    pub name: String,
+}
+
 /// The view on screen: its key, where its page sits in its deck, and the page.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CurrentView {
@@ -75,6 +83,10 @@ pub struct CurrentView {
     /// The page's place in its deck, from 0, and how many pages the deck has.
     pub page_index: usize,
     pub page_count: usize,
+    /// The open folders, outermost first; empty at the root.
+    pub trail: Vec<Crumb>,
+    /// The `name` of the page on screen, if it has one.
+    pub page_name: Option<String>,
     pub page: PageView,
 }
 

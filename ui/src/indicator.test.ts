@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 
-import { dotsFit } from "./indicator";
+import { dotsFit, trailText } from "./indicator";
 
 // The sidebar's content is 112px wide with the default tokens: 128px minus
 // 8px of padding on each side.
@@ -19,4 +19,22 @@ test("dots in a narrow sidebar", () => {
   // 6·6 + 5·6 = 66 and 5·6 + 4·6 = 54.
   expect(dotsFit(6, 64)).toBe(false);
   expect(dotsFit(5, 64)).toBe(true);
+});
+
+test("the whole path when it fits", () => {
+  expect(trailText(["Raid", "Marks"], " · 1/2", () => true)).toBe("Raid › Marks · 1/2");
+});
+
+test("drops the outer folders first", () => {
+  // "Raid › Marks › Ground" has 21 characters and "… › Marks › Ground" 18.
+  const fits = (text: string) => text.length <= 14;
+  expect(trailText(["Raid", "Marks", "Ground"], "", fits)).toBe("… › Ground");
+});
+
+test("keeps the last folder even if nothing fits", () => {
+  expect(trailText(["Raid", "Marks", "Ground"], " · 2/3", () => false)).toBe("… › Ground · 2/3");
+});
+
+test("a single folder is never prefixed", () => {
+  expect(trailText(["Raid"], "", () => false)).toBe("Raid");
 });

@@ -9,7 +9,7 @@ use plinth_domain::{
     ImageRef, NavIntent, NavTransition, Refusal, RuntimeState, Template, ViewKey, Visible,
 };
 
-use crate::dto::{ActionKind, ComponentView, CurrentView, PageView, RenderState};
+use crate::dto::{ActionKind, ComponentView, Crumb, CurrentView, PageView, RenderState};
 use crate::plan::{compile, run_plan};
 use crate::ports::{
     Clock, GameKeybindProvider, InputSender, ProviderError, ResolveError, TemplateError,
@@ -225,9 +225,24 @@ pub fn query_render_state(
     let mut sidebar: Vec<ComponentView> = shown.sidebar().components.iter().map(to_view).collect();
     sidebar.sort_by_key(|c| (c.row, c.col));
 
+    // The open folders, outermost first, each by its `name` or its id.
+    let trail = state
+        .nav()
+        .folders()
+        .map(|id| Crumb {
+            id: id.clone(),
+            name: template
+                .folder(id)
+                .and_then(|folder| folder.name())
+                .map_or_else(|| id.as_str().to_string(), |name| name.as_str().to_string()),
+        })
+        .collect();
+
     let view = CurrentView {
         page_index,
         page_count: DeckIndex::page_count(template, key.deck()),
+        trail,
+        page_name: shown.page().name().map(|name| name.as_str().to_string()),
         page,
         key,
     };
