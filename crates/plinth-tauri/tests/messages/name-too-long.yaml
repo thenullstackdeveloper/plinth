@@ -1,0 +1,23 @@
+schema_version: "1.0"
+metadata: { game: "World of Warcraft", version: "1.0", author: "plinth" }
+pages:
+  - id: world
+    components:
+      - { id: open_raid, position: { row: 0, col: 0 }, action: "app.open_folder:raid", label: "Raid" }
+folders:
+  - id: raid
+    pages:
+      - id: group
+        components:
+          - { id: raid_back, position: { row: 0, col: 0 }, action: "app.back", label: "Back" }
+          - { id: open_marks, position: { row: 0, col: 1 }, action: "app.open_folder:marks", label: "Marks" }
+  - id: marks
+    pages:
+      - id: party
+        name: "Party members and friends"
+        components:
+          - { id: marks_back, position: { row: 0, col: 0 }, action: "app.back", label: "Back" }
+sidebar:
+  default_side: right
+  components:
+    - { id: lock, position: { row: 0, col: 0 }, action: "app.toggle_lock", label: "Lock" }

@@ -121,6 +121,51 @@ impl fmt::Display for FolderId {
     }
 }
 
+/// The longest display name a page or a folder may have, in characters.
+pub const MAX_DISPLAY_NAME_CHARS: usize = 24;
+
+/// A display name a template may not use, and why.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[error("`{raw}` is not a valid name: {reason}")]
+pub struct NameError {
+    pub raw: String,
+    pub reason: &'static str,
+}
+
+/// The name a page or a folder shows to people, apart from its id: 1 to
+/// 24 characters, on one line. It is kept as written, spaces included.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct DisplayName(String);
+
+impl DisplayName {
+    /// A name as a template writes it. The rules are checked in this
+    /// order and stop at the first that fails: no line break, not empty
+    /// or only spaces, at most 24 characters (not bytes).
+    pub fn new(raw: &str) -> Result<Self, NameError> {
+        let fail = |reason| {
+            Err(NameError {
+                raw: raw.to_string(),
+                reason,
+            })
+        };
+        if raw.contains(['\n', '\r']) {
+            return fail("it holds a line break");
+        }
+        if raw.trim().is_empty() {
+            return fail("it is empty");
+        }
+        if raw.chars().count() > MAX_DISPLAY_NAME_CHARS {
+            return fail("it is longer than 24 characters");
+        }
+        Ok(Self(raw.to_string()))
+    }
+
+    /// The name as written.
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
 /// A deck: the root (`pages:`) or a folder. An ordered, non-empty list of pages.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum DeckId {
@@ -225,6 +270,42 @@ mod tests {
 
     fn declared(name: &str) -> PageId {
         PageId::declared(name).unwrap()
+    }
+
+    fn name_reason(raw: &str) -> &'static str {
+        match DisplayName::new(raw) {
+            Ok(name) => panic!("{:?} should be refused", name.as_str()),
+            Err(error) => error.reason,
+        }
+    }
+
+    #[test]
+    fn a_display_name_takes_up_to_24_characters() {
+        let longest = "Á".repeat(24);
+        assert_eq!(longest.len(), 48);
+        assert_eq!(DisplayName::new(&longest).unwrap().as_str(), longest);
+        assert_eq!(
+            name_reason(&"Á".repeat(25)),
+            "it is longer than 24 characters"
+        );
+    }
+
+    #[test]
+    fn a_display_name_cannot_be_empty() {
+        assert_eq!(name_reason(""), "it is empty");
+        assert_eq!(name_reason("   "), "it is empty");
+    }
+
+    #[test]
+    fn a_display_name_cannot_break_lines() {
+        for raw in ["Raid\nMarks", "Raid\rMarks", "\n"] {
+            assert_eq!(name_reason(raw), "it holds a line break", "{raw:?}");
+        }
+    }
+
+    #[test]
+    fn a_display_name_keeps_its_spaces() {
+        assert_eq!(DisplayName::new(" Raid ").unwrap().as_str(), " Raid ");
     }
 
     #[test]

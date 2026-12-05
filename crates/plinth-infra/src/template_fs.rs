@@ -26,11 +26,11 @@ use std::path::{Path, PathBuf};
 
 use plinth_application::{TemplateError, TemplateSource};
 use plinth_domain::{
-    Action, ActionCatalog, AfterPress, Component, ComponentId, ComponentPosition, Effects, Folder,
-    FolderId, ImageAsset, ImageFacts, ImagePath, ImagePolicy, ImageRef, ImageUse, InvalidCode,
-    KeyMacro, Location, Page, PageId, PageTransition, PressEffect, SchemaVersion, Sidebar,
-    SidebarSide, Template, TemplateBuilder, TemplateInvalid, TemplateMetadata, Theme, ThemeCatalog,
-    ThemeOverrides, TokenKind, TokenValue, VisualProps,
+    Action, ActionCatalog, AfterPress, Component, ComponentId, ComponentPosition, DisplayName,
+    Effects, Folder, FolderId, ImageAsset, ImageFacts, ImagePath, ImagePolicy, ImageRef, ImageUse,
+    InvalidCode, KeyMacro, Location, Page, PageId, PageTransition, PressEffect, SchemaVersion,
+    Sidebar, SidebarSide, Template, TemplateBuilder, TemplateInvalid, TemplateMetadata, Theme,
+    ThemeCatalog, ThemeOverrides, TokenKind, TokenValue, VisualProps,
 };
 use serde_json::Value;
 
@@ -124,7 +124,7 @@ impl FsTemplateSource {
             .get("pages")
             .and_then(Value::as_array)
             .ok_or_else(|| TemplateError("missing `pages`".into()))?;
-        let pages = self.map_pages(pages_node, images)?;
+        let pages = self.map_pages(pages_node, None, images)?;
         let folders = doc
             .get("folders")
             .and_then(Value::as_array)
@@ -223,15 +223,20 @@ impl FsTemplateSource {
         Ok(overrides)
     }
 
-    /// The pages of a deck, the root's or a folder's, in order.
+    /// The pages of a deck, the root's or `folder`'s, in order.
     fn map_pages(
         &self,
         nodes: &[Value],
+        folder: Option<&FolderId>,
         images: &mut ImageLoader<'_>,
     ) -> Result<Vec<Page>, TemplateError> {
         let mut pages = Vec::with_capacity(nodes.len());
         for page_node in nodes {
             let id = map_page_id(page_node)?;
+            let name = map_name(page_node, || match folder {
+                None => format!("page `{id}`"),
+                Some(folder) => format!("page `{id}` of folder `{folder}`"),
+            })?;
             let own = map_background(page_node, images)?;
             let comps = page_node
                 .get("components")
@@ -241,20 +246,22 @@ impl FsTemplateSource {
             pages.push(
                 Page::new(id, components)
                     .map_err(domain_err)?
-                    .with_background(own),
+                    .with_background(own)
+                    .with_name(name),
             );
         }
         Ok(pages)
     }
 
-    /// A folder: its id, what it does after a key is sent (`close` when it
-    /// does not say) and its pages.
+    /// A folder: its id, its name, what it does after a key is sent
+    /// (`close` when it does not say) and its pages.
     fn map_folder(
         &self,
         node: &Value,
         images: &mut ImageLoader<'_>,
     ) -> Result<Folder, TemplateError> {
         let id = map_folder_id(node)?;
+        let name = map_name(node, || format!("folder `{id}`"))?;
         let after_press = match opt_str(node, "after_press").as_deref() {
             None | Some("close") => AfterPress::Close,
             Some("home") => AfterPress::Home,
@@ -265,8 +272,10 @@ impl FsTemplateSource {
             .get("pages")
             .and_then(Value::as_array)
             .ok_or_else(|| TemplateError("a folder has no `pages`".into()))?;
-        let pages = self.map_pages(pages_node, images)?;
-        Folder::new(id, after_press, pages).map_err(domain_err)
+        let pages = self.map_pages(pages_node, Some(&id), images)?;
+        Ok(Folder::new(id, after_press, pages)
+            .map_err(domain_err)?
+            .with_name(name))
     }
 
     fn map_components(
@@ -592,6 +601,26 @@ fn map_folder_id(folder: &Value) -> Result<FolderId, TemplateError> {
     })
 }
 
+/// The node's optional `name`: a display name, or the domain's reason why
+/// it is not one, at the `place` the message names (``page `world` ``).
+fn map_name(
+    node: &Value,
+    place: impl FnOnce() -> String,
+) -> Result<Option<DisplayName>, TemplateError> {
+    let Some(raw) = opt_str(node, "name") else {
+        return Ok(None);
+    };
+    DisplayName::new(&raw).map(Some).map_err(|e| {
+        domain_err(
+            InvalidCode::InvalidName {
+                place: place(),
+                reason: e.reason,
+            }
+            .into(),
+        )
+    })
+}
+
 fn domain_err(e: TemplateInvalid) -> TemplateError {
     TemplateError(e.to_string())
 }
@@ -787,6 +816,31 @@ sidebar: { default_side: right, components: [] }
         assert_eq!(buttons, ["raid_home", "eject"]);
         // The root keeps only its own pages.
         assert_eq!(template.page_count(), 1);
+    }
+
+    #[test]
+    fn a_page_and_a_folder_map_their_names() {
+        let named = WITH_FOLDERS
+            .replace("  - id: main\n", "  - id: main\n    name: \"Main\"\n")
+            .replace("  - id: raid\n", "  - id: raid\n    name: \" Raid \"\n")
+            .replace(
+                "      - id: boss\n",
+                "      - id: boss\n        name: \"Boss fight\"\n",
+            );
+        let src = FsTemplateSource::new(catalog()).unwrap();
+        let template = src.load_str(&named).unwrap();
+        let folder = |id: &str| template.folder(&FolderId::new(id).unwrap()).unwrap();
+        let name = |name: Option<&DisplayName>| name.map(|n| n.as_str().to_string());
+
+        assert_eq!(name(template.pages()[0].name()), Some("Main".into()));
+        assert_eq!(name(folder("raid").name()), Some(" Raid ".into()));
+        assert_eq!(name(folder("raid").pages()[0].name()), None);
+        assert_eq!(
+            name(folder("raid").pages()[1].name()),
+            Some("Boss fight".into())
+        );
+        assert_eq!(name(folder("marks").name()), None);
+        assert_eq!(name(folder("marks").pages()[0].name()), None);
     }
 
     #[test]

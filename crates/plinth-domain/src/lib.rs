@@ -38,7 +38,10 @@ pub use theme::{
     GridSize, Hundredths, PanelSize, Srgb8, Theme, ThemeCatalog, ThemeOverrides, TokenKind,
     TokenPath, TokenRule, TokenSpec, TokenValue, LAYOUT_TOKENS, STYLE_TOKENS,
 };
-pub use view::{DeckId, FolderId, InvalidViewId, PageId, ViewKey};
+pub use view::{
+    DeckId, DisplayName, FolderId, InvalidViewId, NameError, PageId, ViewKey,
+    MAX_DISPLAY_NAME_CHARS,
+};
 
 #[cfg(test)]
 mod tests {

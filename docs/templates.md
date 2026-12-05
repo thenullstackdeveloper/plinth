@@ -92,11 +92,12 @@ otherwise keep the last one without a word.
 ## Pages and buttons
 
 `pages` is a list; each page has an `id`, `components`, its buttons (at least one), and may have
-its own `background`:
+its own `background` and a `name`:
 
 ```yaml
 pages:
   - id: spells
+    name: "Spells"
     components: [ … ]
   - id: travel
     components: [ … ]
@@ -106,6 +107,12 @@ pages:
   lower-case letter and holds only lower-case letters, digits and `_`, up to 64 characters, and
   is never `root`: `` `Main` is not a valid page id: it must start with a lower-case letter ``.
 - No two pages share an `id`: `` duplicate page identifier: `main` ``.
+- `name` is optional: the page's name for people, apart from its `id`. It holds 1 to 24
+  characters on one line and is kept as written, spaces included. The sidebar's strip does not
+  show it: it is what a screen reader says for the page, and what the visual editor will show.
+  An empty name (or only spaces), a longer one or one with a line break is refused, naming the
+  page: `` page `world` has an invalid name: it is empty ``; in a folder,
+  `` page `party` of folder `marks` has an invalid name: it is longer than 24 characters ``.
 - The pages are shown in the order they are listed; the first is where the panel opens.
 
 A button:
@@ -281,6 +288,7 @@ pages:
       - { id: open_tools, position: { row: 1, col: 1 }, action: "app.open_folder:tools", label: "Tools" }
 folders:
   - id: tools
+    name: "Tools"
     after_press: stay
     pages:
       - id: main
@@ -296,12 +304,15 @@ folders:
 | field | required | what it is |
 |---|---|---|
 | `id` | yes | the folder's name, which `app.open_folder:<id>` points to |
+| `name` | no | its name for people, which the sidebar's strip shows while it is open; without one, the strip shows its `id` |
 | `after_press` | no | what the folder does after one of its keys is sent |
 | `pages` | yes | its pages, at least one, written like those of `pages`; it opens on the first |
 
 - `id` follows the rules of a page `id`:
   `` `Raid` is not a valid folder id: it must start with a lower-case letter ``. No two folders
   share an `id`: `` duplicate folder identifier: `raid` ``.
+- `name` follows the rules of a page `name`:
+  `` folder `raid` has an invalid name: it holds a line break ``.
 - A folder's pages follow every rule of a page: their `id`s are unique within the folder (a
   folder may have a `main` like `pages`), their button `id`s unique in the whole template, and they
   may have their own `background`.
@@ -515,8 +526,9 @@ fits the 900×300 window, the reference size whatever display the panel is on:
 
 - `minimal.yaml`, the smallest template that loads;
 - `full/`, a folder template that uses every field of the format: a button image, a WebP icon,
-  `hide_label`, a default and a page background, a `style`, spans, non-default `effects`, and a
-  folder with a non-default `after_press`, `app.back` and `app.home`.
+  `hide_label`, a default and a page background, a `style`, spans, non-default `effects`, a
+  `name` on a page and on a folder, and a folder with a non-default `after_press`, `app.back` and
+  `app.home`.
   It is also the most complete example of the format.
 
 They are a regression net that can be edited: when the format changes on purpose they are

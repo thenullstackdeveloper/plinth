@@ -14,6 +14,7 @@ theme:
   motion.page-transition: "200ms"
 pages:
   - id: spells
+    name: "Spells"
     components:
       - id: fireball
         position: { row: 0, col: 0, row_span: 2, col_span: 2 }
@@ -50,6 +51,7 @@ pages:
       - { id: open_tools, position: { row: 1, col: 1 }, action: "app.open_folder:tools", label: "Tools" }
 folders:
   - id: tools
+    name: "Tools"
     after_press: stay
     pages:
       - id: main

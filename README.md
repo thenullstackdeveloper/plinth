@@ -189,7 +189,8 @@ sidebar:
 ```
 
 - **A page** has an `id` of its own (lower-case letters, digits and `_`, starting with a letter)
-  and its `components`.
+  and its `components`. A page or a folder may also have a `name` for people, up to 24
+  characters on one line.
 - **A button** has an `id`, a grid `position` and either `keys` or `action`, plus an optional
   `label`.
 - **`keys`** is one key (`"m"`), a chord with `shift`, `ctrl` or `alt` (`"shift+1"`), or a list

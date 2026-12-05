@@ -200,7 +200,9 @@ pub(crate) fn columns_template(cols: u16) -> String {
 mod tests {
     use super::*;
     use crate::panel::{WOW_DEFAULT_KEYS_TEMPLATE, WOW_DEMO_TEMPLATE, WOW_PHASE1_TEMPLATE};
-    use plinth_domain::{Action, AfterPress, ComponentId, ComponentPosition, Template};
+    use plinth_domain::{
+        Action, AfterPress, ComponentId, ComponentPosition, DisplayName, FolderId, Template,
+    };
     use plinth_infra::template_dir::TemplateAssets;
     use std::path::{Path, PathBuf};
 
@@ -454,6 +456,22 @@ mod tests {
             .map(|component| component.id.as_str())
             .collect();
         assert_eq!(sidebar, ["lock", "switch_side", "back", "home", "quit"]);
+    }
+
+    #[test]
+    fn wow_demo_names_its_pages_and_folders() {
+        let source =
+            FsTemplateSource::new(StaticKeybindProvider::wow_defaults().catalog()).unwrap();
+        let template = source.load_str(WOW_DEMO_TEMPLATE).unwrap();
+        let folder = |id: &str| template.folder(&FolderId::new(id).unwrap()).unwrap();
+        fn name(name: Option<&DisplayName>) -> Option<&str> {
+            name.map(DisplayName::as_str)
+        }
+
+        assert_eq!(name(folder("raid").name()), Some("Raid"));
+        assert_eq!(name(folder("marks").name()), Some("Marks"));
+        assert_eq!(name(template.pages()[0].name()), Some("World"));
+        assert_eq!(name(folder("marks").pages()[0].name()), Some("Party"));
     }
 
     /// A template of one page with `buttons` (component lines) and an empty

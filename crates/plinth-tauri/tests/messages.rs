@@ -152,6 +152,18 @@ const GOLDEN: &[(&str, &str)] = &[
         r##"unknown key name `f13` in `f13`"##,
     ),
     (
+        "name-empty.yaml",
+        r##"page `world` has an invalid name: it is empty"##,
+    ),
+    (
+        "name-line-break.yaml",
+        r##"folder `raid` has an invalid name: it holds a line break"##,
+    ),
+    (
+        "name-too-long.yaml",
+        r##"page `party` of folder `marks` has an invalid name: it is longer than 24 characters"##,
+    ),
+    (
         "page-id-duplicate.yaml",
         r##"duplicate page identifier: `main`"##,
     ),

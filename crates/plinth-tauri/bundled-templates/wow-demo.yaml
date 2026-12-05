@@ -5,35 +5,43 @@ metadata:
   author: "thenullstackdeveloper"
 pages:
   - id: world
+    name: "World"
     components:
       - { id: world_map, position: { row: 0, col: 0 }, action: "wow.world_map", label: "World map" }
       - { id: character, position: { row: 0, col: 1 }, action: "wow.character", label: "Character" }
       - { id: open_raid, position: { row: 0, col: 2 }, action: "app.open_folder:raid", label: "Raid" }
   - id: gear
+    name: "Gear"
     components:
       - { id: bags, position: { row: 0, col: 0 }, action: "wow.bags", label: "Bags" }
       - { id: spellbook, position: { row: 0, col: 1 }, action: "wow.spellbook", label: "Spellbook" }
   - id: progress
+    name: "Progress"
     components:
       - { id: quest_log, position: { row: 0, col: 0 }, action: "wow.quest_log", label: "Quest log" }
       - { id: talents, position: { row: 0, col: 1 }, action: "wow.talents", label: "Talents" }
 folders:
   - id: raid
+    name: "Raid"
     after_press: close
     pages:
       - id: group
+        name: "Group"
         components:
           - { id: group_finder, position: { row: 0, col: 0 }, keys: "i", label: "Group finder" }
           - { id: social, position: { row: 0, col: 1 }, keys: "o", label: "Social" }
           - { id: open_marks, position: { row: 0, col: 2 }, action: "app.open_folder:marks", label: "Targets" }
   - id: marks
+    name: "Marks"
     after_press: home
     pages:
       - id: party
+        name: "Party"
         components:
           - { id: target_self, position: { row: 0, col: 0 }, keys: "f1", label: "Target self" }
           - { id: target_party_1, position: { row: 0, col: 1 }, keys: "f2", label: "Party 1" }
       - id: more
+        name: "More"
         components:
           - { id: target_party_2, position: { row: 0, col: 0 }, keys: "f3", label: "Party 2" }
           - { id: target_party_3, position: { row: 0, col: 1 }, keys: "f4", label: "Party 3" }

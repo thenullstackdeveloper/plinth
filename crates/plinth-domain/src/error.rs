@@ -67,6 +67,12 @@ pub enum InvalidCode {
     #[error("duplicate folder identifier: `{0}`")]
     DuplicateFolderId(FolderId),
 
+    /// A page or folder `name` a template may not use: see
+    /// `DisplayName::new`. `place` says which, as the message writes it:
+    /// ``page `world` ``, ``folder `raid` `` or ``page `party` of folder `marks` ``.
+    #[error("{place} has an invalid name: {reason}")]
+    InvalidName { place: String, reason: &'static str },
+
     /// An empty key sequence makes no sense.
     #[error("empty key sequence")]
     EmptyKeySequence,

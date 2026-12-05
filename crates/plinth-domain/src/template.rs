@@ -11,7 +11,7 @@ use crate::image::{ImageAsset, ImageRef};
 use crate::key::{ComponentPosition, SchemaVersion, SidebarSide, VisualProps};
 use crate::nav::{DeckIndex, NavIntent};
 use crate::theme::{GridSize, PanelSize, Theme, ThemeOverrides, LAYOUT_TOKENS};
-use crate::view::{DeckId, FolderId, PageId, ViewKey};
+use crate::view::{DeckId, DisplayName, FolderId, PageId, ViewKey};
 
 /// Identifier of a component, unique within the template.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -54,6 +54,8 @@ pub struct Page {
     components: Vec<Component>,
     /// The page's own background, which replaces the template's default.
     background: Option<ImageRef>,
+    /// The name people read for the page, apart from its id.
+    name: Option<DisplayName>,
 }
 
 impl Page {
@@ -71,6 +73,17 @@ impl Page {
     pub fn with_background(mut self, background: Option<ImageRef>) -> Self {
         self.background = background;
         self
+    }
+
+    /// The same page with a display name, or none.
+    pub fn with_name(mut self, name: Option<DisplayName>) -> Self {
+        self.name = name;
+        self
+    }
+
+    /// The page's display name, if its template gives one.
+    pub fn name(&self) -> Option<&DisplayName> {
+        self.name.as_ref()
     }
 
     /// The rows and columns the page spans: the largest `row + row_span` and
@@ -113,6 +126,8 @@ pub struct Folder {
     id: FolderId,
     after_press: AfterPress,
     pages: Vec<Page>,
+    /// The name people read for the folder, apart from its id.
+    name: Option<DisplayName>,
 }
 
 impl Folder {
@@ -131,6 +146,7 @@ impl Folder {
             id,
             after_press,
             pages,
+            name: None,
         })
     }
 
@@ -144,6 +160,17 @@ impl Folder {
 
     pub fn pages(&self) -> &[Page] {
         &self.pages
+    }
+
+    /// The same folder with a display name, or none.
+    pub fn with_name(mut self, name: Option<DisplayName>) -> Self {
+        self.name = name;
+        self
+    }
+
+    /// The folder's display name, if its template gives one.
+    pub fn name(&self) -> Option<&DisplayName> {
+        self.name.as_ref()
     }
 }
 
@@ -834,6 +861,7 @@ impl Page {
             id,
             components,
             background: None,
+            name: None,
         })
     }
 }
