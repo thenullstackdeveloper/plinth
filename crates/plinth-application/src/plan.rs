@@ -390,4 +390,21 @@ mod tests {
         assert_eq!(timeline.entries(), vec![Entry::Emit(vec![down(2), up(2)])]);
         assert!(state.is_locked());
     }
+
+    #[test]
+    fn on_success_never_moves_while_locked() {
+        let plan = Plan {
+            ops: vec![emit_at(ms(0), &[down(2), up(2)])],
+            on_success: vec![next_page()],
+        };
+        let timeline = Timeline::new();
+        let mut state = locked(on_page(0));
+        let result = run_plan(&plan, &mut state, &template(), &timeline, &timeline);
+        assert!(
+            matches!(result, Err(AppError::Refused(Refusal::LockEngaged))),
+            "{result:?}"
+        );
+        assert_eq!(state, locked(on_page(0)), "the view does not move");
+        assert_eq!(timeline.entries(), vec![Entry::Emit(vec![down(2), up(2)])]);
+    }
 }

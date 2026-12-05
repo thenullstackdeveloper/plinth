@@ -308,6 +308,20 @@ fn sequences() -> Vec<Sequence> {
                 Press("raid_key", "raid/p0"),
             ],
         },
+        // With the lock on, the Home button of a folder page is dimmed and refused, and the view
+        // stays; unlocked, it is pressable again.
+        Sequence {
+            name: "locked-home",
+            template: "folders",
+            steps: vec![
+                RenderState,
+                Press("open_raid", "root/world"),
+                Press("open_marks", "raid/p0"),
+                Press("lock", "marks/p0"),
+                Press("marks_home_0", "marks/p0"),
+                Press("lock", "marks/p0"),
+            ],
+        },
         // A template with lock rules of its own: with the lock on, its key `quiet` is dimmed and
         // refused, its `next` button and the swipe still move, while `prev`, with the default
         // rule, and `switch_side` are refused. Unlocked, `quiet` is pressable again. It never

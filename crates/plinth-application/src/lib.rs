@@ -213,6 +213,37 @@ mod tests {
     }
 
     #[test]
+    fn a_locked_unbound_key_is_refused_by_the_lock_first() {
+        let template = TemplateFixture::new()
+            .page(vec![ComponentBuilder::button("eject")
+                .at(0, 0)
+                .label("eject")
+                .tap(Action::Game(GameAction(ActionId::new("v_unbound"))))
+                .disabled_when_locked(true)
+                .build()])
+            .build();
+        let mut state = RuntimeState::new(SidebarSide::Right, page_id(0));
+        state.toggle_lock();
+        let input = FakeInputSender::new();
+
+        let result = press(
+            &ComponentId::new("eject"),
+            &view(0),
+            &template,
+            &mut state,
+            &input,
+            &provider(),
+            &FakeClock::new(),
+        );
+
+        assert!(
+            matches!(result, Err(AppError::Refused(Refusal::LockEngaged))),
+            "{result:?}"
+        );
+        assert!(input.recorded().is_empty());
+    }
+
+    #[test]
     fn app_button_never_emits_input() {
         // `next` is on page 0 of `two_way`, the page on screen.
         let template = two_way();
