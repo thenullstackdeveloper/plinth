@@ -84,6 +84,7 @@ schema_version: "1.0"
 | `sidebar` | yes | the column of buttons beside the pages |
 | `background` | no | the default background of every page: see [Backgrounds](#backgrounds) |
 | `effects` | no | the change of page and the press feedback: see [Effects](#effects) |
+| `swipe_disabled_when_locked` | no | whether the lock stops the swipe: see [The swipe and the lock](#the-swipe-and-the-lock) |
 | `theme` | no | colours, sizes and timings of the whole panel: see [Theming a template](theming.md) |
 
 Any other field is refused, and so is any key written twice anywhere in the template: YAML would
@@ -264,6 +265,8 @@ fight cannot change page or close the panel. Each button can say whether it is o
 - It goes on any button: on a page, on a folder's page, in the sidebar, and on the quit button.
 - A key that works while the panel is locked still does not close its folder: see
   [`after_press`](#folders).
+- The swipe is not a button: whether the lock stops it is said once, at the top level. See
+  [The swipe and the lock](#the-swipe-and-the-lock).
 
 ## The sidebar
 
@@ -457,6 +460,20 @@ Both are optional, and a missing one is its default. Their durations are the the
 `motion.page-transition` and `motion.press-feedback`. `Quit` and a toggle that is on (the lock)
 keep their colours with every press effect.
 
+## The swipe and the lock
+
+```yaml
+swipe_disabled_when_locked: false
+```
+
+- `true`, or absent: while the panel is locked, a swipe does not change page, and the page does
+  not even follow the finger. This is what the lock has always done.
+- `false`: a swipe changes page whether the panel is locked or not, so a template can lock its
+  keys and still be swiped through.
+
+It only decides the swipe. Each button says what the lock does to it with its own
+[`disabled_when_locked`](#disabled_when_locked).
+
 ## Images
 
 Only a template **in a folder** can reference images: in a single-file template any `image`,
@@ -561,7 +578,8 @@ fits the 900×300 window, the reference size whatever display the panel is on:
 - `full/`, a folder template that uses every field of the format: a button image, a WebP icon,
   `hide_label`, a default and a page background, a `style`, spans, non-default `effects`, a
   `name` on a page and on a folder, a folder with a non-default `after_press`, `app.back` and
-  `app.home`, and `disabled_when_locked` on a key (`true`) and on a page button (`false`).
+  `app.home`, `disabled_when_locked` on a key (`true`) and on a page button (`false`), and
+  `swipe_disabled_when_locked: false`.
   It is also the most complete example of the format.
 
 They are a regression net that can be edited: when the format changes on purpose they are

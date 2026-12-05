@@ -11,7 +11,8 @@ built for gaming:
 
 - **Pages you swipe**, like a tablet, instead of a fixed grid with folders.
 - **A sidebar** on the left or the right, for either hand, with a **lock** so a swipe in the
-  middle of a fight never changes the page.
+  middle of a fight never changes the page. The template decides what the lock stops: the swipe,
+  and each button.
 - **Templates** decide what every button does: a single key, a chord such as `Shift+1`, or a
   short sequence of keys. A template is a plain text file you can write and share.
 - **It never steals focus.** The panel is a borderless window that stays on top and is never

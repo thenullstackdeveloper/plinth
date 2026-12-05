@@ -44,7 +44,7 @@ function showing(components: ComponentDto[], rows: number, cols: number, grid = 
       generation={1}
       change="none"
       grid={grid}
-      locked={false}
+      canSwipe
       transitionMs={200}
     />,
   );

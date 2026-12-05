@@ -81,5 +81,7 @@ export function viewWith(
     // `Medium` keys, 80px, in the 900×300 window, filling the page area.
     grid: { cols: 8, rows: 3, keySize: 80, mode: "fill" },
     ...rest,
+    // What Rust sends for a template without `swipe_disabled_when_locked`, unless given.
+    canSwipe: rest.canSwipe ?? !(rest.locked ?? false),
   };
 }

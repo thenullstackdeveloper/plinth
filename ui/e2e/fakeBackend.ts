@@ -119,6 +119,11 @@ export type FakeOptions = {
    * `open_folder`, as Rust sends it, so the fake is told which folder.
    */
   opens?: Record<string, string>;
+  /**
+   * Whether a swipe changes page with the lock on, as a template with
+   * `swipe_disabled_when_locked: false`; `false` when absent, as Rust's default.
+   */
+  swipeWhenLocked?: boolean;
 };
 
 /**
@@ -194,6 +199,8 @@ type TemplateData = {
   }[];
   /** Button id → id of the folder it opens. */
   opens: Record<string, string>;
+  /** Whether a swipe changes page with the lock on. */
+  swipeWhenLocked: boolean;
 };
 
 /** `options` as the page gets them, with the defaults filled in and the grids computed. */
@@ -210,6 +217,7 @@ function templateData(options: FakeOptions): TemplateData {
       pages: folder.pages.map((components) => withGrid(components)),
     })),
     opens: options.opens ?? {},
+    swipeWhenLocked: options.swipeWhenLocked ?? false,
   };
 }
 
@@ -222,7 +230,8 @@ export type FakeCall = { cmd: string; args: unknown };
  * (2.12.5) fills. It answers the panel commands with its pages (three by
  * default), its folders (none by default), a lock and a sidebar, like `Panel`
  * in crates/plinth-tauri/src/panel.rs: a refused swipe or press answers with
- * the unchanged view and the transition `"none"`. A press seen on a view that
+ * the unchanged view and the transition `"none"`. The lock stops a swipe
+ * unless `options.swipeWhenLocked` lets it through. A press seen on a view that
  * is no longer on screen (its `viewKey`) is refused; one on the view on screen
  * acts by the button's `appAction`, and only on the page shown or the
  * sidebar. Folders open from the buttons `options.opens` names, and a key of
@@ -348,6 +357,8 @@ export function fakeWindow(
         return true;
     }
   };
+  /** Whether a swipe now would change page, as Rust's `canSwipe`: always unlocked, and locked only if the template lets it. */
+  const canSwipe = () => !state.locked || data.swipeWhenLocked;
   /** `components` with `enabled` as the state on screen gives it. */
   const gated = (components: ComponentDto[]) => components.map((c) => ({ ...c, enabled: available(c) }));
   const gatedPage = (page: PageDto) => ({ ...page, components: gated(page.components) });
@@ -367,6 +378,7 @@ export function fakeWindow(
     },
     transition,
     locked: state.locked,
+    canSwipe: canSwipe(),
     sidebar: gated(data.sidebar),
     sidebarSide: state.sidebarSide,
     theme: data.theme,
@@ -389,10 +401,16 @@ export function fakeWindow(
   };
 
   /**
-   * A move, as Rust's `NavState::apply` makes it: the transition, or `"none"`
-   * when the lock is on or there is nowhere to go, and then nothing changes.
+   * A move by a button, as Rust's `NavState::apply` makes it: the transition,
+   * or `"none"` when the lock is on or there is nowhere to go, and then
+   * nothing changes.
    */
   const move = (to: () => NavTransition): NavTransition => (state.locked ? "none" : to());
+  /**
+   * A move by a swipe (`navigate`): as `move`, but the lock stops it only when
+   * the template does not let the swipe through (`canSwipe`).
+   */
+  const swipe = (to: () => NavTransition): NavTransition => (canSwipe() ? to() : "none");
 
   /** Closes the top folder: `"pop"`, or `"none"` at the root. */
   const closeTop = (): NavTransition => {
@@ -472,15 +490,15 @@ export function fakeWindow(
           const intent = args.intent as NavIntent;
           switch (intent.kind) {
             case "nextPage":
-              return view(move(() => turnPage(1)));
+              return view(swipe(() => turnPage(1)));
             case "prevPage":
-              return view(move(() => turnPage(-1)));
+              return view(swipe(() => turnPage(-1)));
             case "openFolder":
-              return view(move(() => openFolder(intent.folder)));
+              return view(swipe(() => openFolder(intent.folder)));
             case "back":
-              return view(move(closeTop));
+              return view(swipe(closeTop));
             case "home":
-              return view(move(goHome));
+              return view(swipe(goHome));
             default:
               throw new Error(`the fake does not support ${intent.kind}`);
           }

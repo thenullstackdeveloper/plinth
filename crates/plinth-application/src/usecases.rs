@@ -6,8 +6,7 @@ use std::time::Duration;
 
 use plinth_domain::{
     Action, AfterPress, AppAction, Component, ComponentId, DeckId, DeckIndex, DomainError,
-    ImageRef, LockRule, NavIntent, NavTransition, Refusal, RuntimeState, Template, ViewKey,
-    Visible,
+    ImageRef, NavIntent, NavTransition, Refusal, RuntimeState, Template, ViewKey, Visible,
 };
 
 use crate::dto::{ActionKind, ComponentView, Crumb, CurrentView, PageView, RenderState};
@@ -51,8 +50,8 @@ pub fn refresh_keybinds<P: GameKeybindProvider>(provider: &mut P) -> Result<(), 
 }
 
 /// Navigate — moves as `intent` says, through the lock first, and reports
-/// the transition. The lock blocks it, as it blocked a swipe before
-/// templates could choose.
+/// the transition. It is the swipe's way, so the lock treats it as the
+/// template's `swipe_lock_rule` says.
 pub fn navigate(
     state: &mut RuntimeState,
     template: &Template,
@@ -61,7 +60,7 @@ pub fn navigate(
     Ok(state.apply(
         &AppAction::Navigate(intent.clone()),
         template,
-        LockRule::Blocks,
+        template.swipe_lock_rule(),
     )?)
 }
 
@@ -276,6 +275,7 @@ pub fn query_render_state(
         sidebar,
         sidebar_side: state.sidebar_side(),
         locked: state.is_locked(),
+        can_swipe: state.lock_allows(template.swipe_lock_rule()),
         theme: theme_vars(template.theme()),
         page_transition_ms: template.theme().ms("motion.page-transition").unwrap_or(0),
         effects: template.effects(),

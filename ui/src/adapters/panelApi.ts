@@ -87,6 +87,8 @@ export type RenderView = {
   /** How `view` came from the one before. */
   transition: NavTransition;
   locked: boolean;
+  /** Whether a swipe now would change page, as Rust decides it from the lock and the template: the page drags only when it is `true`. */
+  canSwipe: boolean;
   sidebar: ComponentDto[];
   sidebarSide: "left" | "right";
   theme: ThemeVars;

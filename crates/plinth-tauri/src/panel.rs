@@ -121,6 +121,10 @@ pub struct RenderView {
     /// `"next"`, `"prev"`, `"push"`, `"pop"` or `"replace"`.
     pub transition: &'static str,
     pub locked: bool,
+    /// Whether a swipe now would change page, as the template's
+    /// `swipe_disabled_when_locked` and the lock decide it: the UI drags and
+    /// swipes only when it is `true`.
+    pub can_swipe: bool,
     pub sidebar: Vec<ComponentDto>,
     /// `"left"` or `"right"`.
     pub sidebar_side: &'static str,
@@ -659,6 +663,7 @@ where
             },
             transition: transition_name(transition),
             locked: state.locked,
+            can_swipe: state.can_swipe,
             sidebar: state.sidebar.into_iter().map(dto).collect(),
             sidebar_side: match state.sidebar_side {
                 SidebarSide::Left => "left",
@@ -992,6 +997,36 @@ mod tests {
             Err(PanelError::Blocked(Refusal::LockEngaged))
         ));
         assert_eq!(panel.render().view.location.page_index, 0);
+    }
+
+    /// The demo template with `swipe_disabled_when_locked: false` at its root.
+    fn swipe_through_the_lock() -> String {
+        format!("swipe_disabled_when_locked: false\n{WOW_DEMO_TEMPLATE}")
+    }
+
+    #[test]
+    fn a_template_can_let_the_swipe_through_the_lock() {
+        let mut panel = panel_with(&swipe_through_the_lock());
+        press_here(&mut panel, "lock").unwrap();
+        assert_eq!(json(panel.render())["canSwipe"], true);
+
+        let view = json(panel.answer_navigate(&NavIntentDto::NextPage).unwrap());
+        assert_eq!(view["view"]["location"]["pageIndex"], 1);
+        assert_eq!(view["transition"], "next");
+        assert_eq!(view["locked"], true);
+        assert_eq!(view["canSwipe"], true);
+    }
+
+    #[test]
+    fn the_lock_stops_the_swipe_by_default() {
+        let mut panel = panel_with(WOW_DEMO_TEMPLATE);
+        assert_eq!(json(panel.render())["canSwipe"], true);
+        press_here(&mut panel, "lock").unwrap();
+
+        let view = json(panel.answer_navigate(&NavIntentDto::NextPage).unwrap());
+        assert_eq!(view["view"]["location"]["pageIndex"], 0);
+        assert_eq!(view["transition"], "none");
+        assert_eq!(view["canSwipe"], false);
     }
 
     #[test]

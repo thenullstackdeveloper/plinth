@@ -163,6 +163,10 @@ impl FsTemplateSource {
             .theme(theme)
             .effects(effects)
             .background(background)
+            .swipe_disabled_when_locked(
+                doc.get("swipe_disabled_when_locked")
+                    .and_then(Value::as_bool),
+            )
             .images(images.finish())
             .build()
             .map_err(domain_err)
@@ -685,7 +689,7 @@ fn u16_field(node: &Value, key: &str) -> Result<u16, TemplateError> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use plinth_domain::{ActionId, ScanCode, ViewKey};
+    use plinth_domain::{ActionId, LockRule, ScanCode, ViewKey};
 
     fn catalog() -> ActionCatalog {
         ActionCatalog::from_actions([ActionId::new("v_eject")])
@@ -1608,6 +1612,23 @@ sidebar: {{ default_side: right, components: [] }}
         assert_eq!(written(&["disabled_when_locked: true"]), Some(true));
         assert_eq!(written(&["disabled_when_locked: false"]), Some(false));
         assert_eq!(written(&[]), None);
+    }
+
+    #[test]
+    fn a_template_maps_its_swipe_lock_rule() {
+        let src = FsTemplateSource::new(catalog()).unwrap();
+        let rule = |root: &str| {
+            let template = src
+                .load_str(&format!("{root}{}", keys_button(&[])))
+                .unwrap();
+            template.swipe_lock_rule()
+        };
+        assert_eq!(
+            rule("swipe_disabled_when_locked: false\n"),
+            LockRule::Allows
+        );
+        assert_eq!(rule("swipe_disabled_when_locked: true\n"), LockRule::Blocks);
+        assert_eq!(rule(""), LockRule::Blocks);
     }
 
     /// The quit button on a page, with `extra` lines.

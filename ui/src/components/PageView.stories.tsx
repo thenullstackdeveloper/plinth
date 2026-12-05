@@ -32,7 +32,7 @@ const meta = {
     change: "none",
     // `Medium` keys, 80px, in the 900×300 window, with `Fixed keys`.
     grid: { cols: 8, rows: 3, keySize: 80, mode: "fixed" },
-    locked: false,
+    canSwipe: true,
     transitionMs: 200,
   },
   beforeEach: () => {
@@ -64,7 +64,8 @@ export const LabelFallsBackToId: Story = {
 };
 
 export const Locked: Story = {
-  args: { locked: true },
+  // Locked, with a template that keeps the swipe locked: Rust says it cannot swipe.
+  args: { canSwipe: false },
   play: async ({ canvasElement }) => {
     // Motion marks only the element it drags with `touch-action`.
     await expect(surface(canvasElement).style.touchAction).toBe("");

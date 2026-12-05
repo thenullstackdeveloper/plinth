@@ -66,7 +66,7 @@ export function Panel() {
         generation={view.generation}
         change={view.transition}
         grid={view.grid}
-        locked={view.locked}
+        canSwipe={view.canSwipe}
         transitionMs={view.pageTransitionMs}
         transition={view.effects.pageTransition}
       />

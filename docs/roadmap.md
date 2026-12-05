@@ -201,7 +201,7 @@ What each phase proves:
 
 - **0**: Clicking the spike window while WoW has focus leaves WoW as the foreground window, and the key sent (`M`, code 50) opens the world map. The result is recorded in `docs/status.md`.
 - **1**: A real Tauri window behaves like the spike: clicking its button keeps WoW focused and the key reaches the game through `execute_action`.
-- **2**: Pages change by swipe with animation, the sidebar switches sides and is remembered, and with the lock engaged a swipe does not change page.
+- **2**: Pages change by swipe with animation, the sidebar switches sides and is remembered, and with the lock engaged a swipe does not change page by default.
 - **3**: A template can bind a button to a literal key or key sequence, and the author plays WoW with 1–2 real templates, choosing the game by hand.
 - **4**: Someone else can install Plinth on Windows from a published package, the license is decided and in the repo, and the repository is public. It does not take community templates yet (see [Open decisions](#open-decisions)).
 - **5**: `keybinds_sc` resolves actions from a real exported Star Citizen layout, a real Star Citizen template is in use, and at least one live value from an official source is shown on the panel without ever firing an action.

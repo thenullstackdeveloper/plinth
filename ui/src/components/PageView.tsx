@@ -205,7 +205,8 @@ export function PageView(props: {
    * the page's rows and columns, each at least the key's side.
    */
   grid: KeyGrid;
-  locked: boolean;
+  /** Whether the page can be swiped now, as Rust's `canSwipe` says: it drags only then. */
+  canSwipe: boolean;
   /** How long the change of page takes, in milliseconds. */
   transitionMs: number;
   /** How the page changes, from the template's effects; `slide` when absent. */
@@ -244,7 +245,7 @@ export function PageView(props: {
         className="page-surface"
         data-mode={props.grid.mode}
         style={surfaceStyleOf(props.grid, rows, cols)}
-        drag={props.locked ? false : "x"}
+        drag={props.canSwipe ? "x" : false}
         dragConstraints={{ left: 0, right: 0 }}
         dragElastic={0.2}
         // No momentum past where the finger let go, and a firm spring back.
@@ -253,7 +254,7 @@ export function PageView(props: {
         onDragStart={() => guard.dragStarted()}
         onDragEnd={(_, info) => {
           guard.dragEnded();
-          handleSwipeEnd(info, sectionRef.current?.getBoundingClientRect().width ?? 0, props.locked, (intent) => void navigate(intent));
+          handleSwipeEnd(info, sectionRef.current?.getBoundingClientRect().width ?? 0, props.canSwipe, (intent) => void navigate(intent));
         }}
       >
         {slots.map(({ row, col }) => (

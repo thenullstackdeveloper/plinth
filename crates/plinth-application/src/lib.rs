@@ -377,6 +377,44 @@ mod tests {
     }
 
     #[test]
+    fn the_swipe_follows_the_template_s_lock_rule() {
+        let two_pages = |written: Option<bool>| {
+            template_fixture()
+                .builder()
+                .swipe_disabled_when_locked(written)
+                .build()
+                .unwrap()
+        };
+        for (written, through) in [(None, false), (Some(true), false), (Some(false), true)] {
+            let template = two_pages(written);
+            let mut state = RuntimeState::new(SidebarSide::Right, page_id(0));
+            assert!(
+                query_render_state(&template, &state, 1).can_swipe,
+                "{written:?}"
+            );
+
+            state.toggle_lock();
+            assert_eq!(
+                query_render_state(&template, &state, 1).can_swipe,
+                through,
+                "{written:?}"
+            );
+            let swiped = navigate(&mut state, &template, &NavIntent::NextPage);
+            if through {
+                assert!(matches!(swiped, Ok(NavTransition::Next)), "{written:?}");
+                assert_eq!(state.nav().current(), view(1));
+            } else {
+                assert!(
+                    matches!(swiped, Err(AppError::Refused(Refusal::LockEngaged))),
+                    "{written:?}"
+                );
+                assert_eq!(state.nav().current(), view(0));
+            }
+            assert!(state.is_locked());
+        }
+    }
+
+    #[test]
     fn unknown_component_errors() {
         let template = template();
         let mut state = RuntimeState::new(SidebarSide::Right, page_id(0));

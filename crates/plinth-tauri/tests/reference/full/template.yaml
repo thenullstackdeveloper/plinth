@@ -8,6 +8,7 @@ background:
 effects:
   page_transition: fade
   press: sink
+swipe_disabled_when_locked: false
 theme:
   color.panel.background: "#14141c"
   radius.button: "12px"

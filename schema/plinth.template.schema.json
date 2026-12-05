@@ -45,6 +45,10 @@
       }
     },
     "background": { "$ref": "#/$defs/background" },
+    "swipe_disabled_when_locked": {
+      "type": "boolean",
+      "description": "Whether a swipe stops changing page while the panel is locked. When absent it does; false lets the swipe change page whether the panel is locked or not."
+    },
     "effects": {
       "type": "object",
       "description": "The panel's animations, from a closed catalogue, for every page and button (the sidebar's too). Their durations stay the theme's motion.page-transition and motion.press-feedback.",

@@ -98,6 +98,9 @@ pub struct RenderState {
     pub sidebar: Vec<ComponentView>,
     pub sidebar_side: SidebarSide,
     pub locked: bool,
+    /// Whether a swipe now would change page: always while unlocked, and
+    /// while locked only if the template lets the swipe through the lock.
+    pub can_swipe: bool,
     /// The template's resolved theme, every token of the catalog.
     pub theme: Vec<ThemeVar>,
     /// How long the change of page takes, from `motion.page-transition`.

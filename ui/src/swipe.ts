@@ -25,16 +25,17 @@ export function swipeDirection(offsetX: number, velocityX: number, width: number
 
 /**
  * The `onDragEnd` logic of the page, free of Motion so it can be tested: a
- * swipe asks Rust for the next page or the one before. Does nothing while
- * locked: the drag is already held back, and Rust would refuse it anyway.
+ * swipe asks Rust for the next page or the one before. Does nothing unless
+ * `allowed`, Rust's `canSwipe`: the drag is already held back, and Rust would
+ * refuse it anyway.
  */
 export function handleSwipeEnd(
   info: { offset: { x: number }; velocity: { x: number } },
   width: number,
-  locked: boolean,
+  allowed: boolean,
   navigate: (intent: NavIntent) => void,
 ): void {
-  if (locked) return;
+  if (!allowed) return;
   const direction = swipeDirection(info.offset.x, info.velocity.x, width);
   if (direction !== null) navigate({ kind: direction === "next" ? "nextPage" : "prevPage" });
 }

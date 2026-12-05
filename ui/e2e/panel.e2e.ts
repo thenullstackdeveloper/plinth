@@ -137,6 +137,21 @@ test("with the lock on, a swipe does not change page", async ({ page }) => {
   expect((await calls(page)).filter((c) => c.cmd === "navigate")).toEqual([]);
 });
 
+test("a template can let the swipe through the lock", async ({ page }) => {
+  await installFakeBackend(page, { swipeWhenLocked: true });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Lock" }).click();
+  await expect(page.getByRole("button", { name: "Unlock" })).toBeVisible();
+
+  await swipe(page, await blankPoint(page), SWIPE_LEFT);
+
+  await expect(page.getByRole("button", { name: "Bags" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Unlock" })).toBeVisible();
+  expect((await calls(page)).filter((c) => c.cmd === "navigate")).toEqual([
+    { cmd: "navigate", args: { intent: { kind: "nextPage" } } },
+  ]);
+});
+
 for (const side of ["left", "right"] as const) {
   test(`the sidebar sits on the ${side} of the page, at the same height`, async ({ page }) => {
     await installFakeBackend(page, { sidebarSide: side });

@@ -359,12 +359,14 @@ pub struct TemplateBuilder {
     images: Vec<ImageAsset>,
     background: Option<ImageRef>,
     effects: Effects,
+    swipe_disabled_when_locked: Option<bool>,
 }
 
 impl TemplateBuilder {
     /// A template declared for `version`. Until a part is given it has no
     /// pages, no folders, a right sidebar with no buttons, an empty theme, no images,
-    /// no default background and `Effects::default()`.
+    /// no default background, `Effects::default()` and nothing said about the
+    /// swipe while locked.
     pub fn new(version: SchemaVersion, metadata: TemplateMetadata) -> Self {
         Self {
             version,
@@ -379,6 +381,7 @@ impl TemplateBuilder {
             images: Vec::new(),
             background: None,
             effects: Effects::default(),
+            swipe_disabled_when_locked: None,
         }
     }
 
@@ -416,6 +419,14 @@ impl TemplateBuilder {
 
     pub fn effects(mut self, effects: Effects) -> Self {
         self.effects = effects;
+        self
+    }
+
+    /// What the template wrote for `swipe_disabled_when_locked`: whether a
+    /// swipe stops changing page while the panel is locked. `None` when it
+    /// does not say.
+    pub fn swipe_disabled_when_locked(mut self, disabled: Option<bool>) -> Self {
+        self.swipe_disabled_when_locked = disabled;
         self
     }
 
@@ -459,6 +470,7 @@ impl TemplateBuilder {
             images: self.images,
             background: self.background,
             effects: self.effects,
+            swipe_disabled_when_locked: self.swipe_disabled_when_locked,
         })
     }
 
@@ -672,6 +684,9 @@ pub struct Template {
     background: Option<ImageRef>,
     /// The change of page and the press feedback of the whole panel.
     effects: Effects,
+    /// What the template wrote for `swipe_disabled_when_locked`. `None` when
+    /// it does not say, so the lock stops the swipe.
+    swipe_disabled_when_locked: Option<bool>,
 }
 
 impl Template {
@@ -681,6 +696,16 @@ impl Template {
 
     pub fn effects(&self) -> Effects {
         self.effects
+    }
+
+    /// What the lock does to a swipe: it `Allows` it only when the template
+    /// wrote `swipe_disabled_when_locked: false`, and `Blocks` it otherwise,
+    /// as it did before templates could choose.
+    pub fn swipe_lock_rule(&self) -> LockRule {
+        match self.swipe_disabled_when_locked {
+            Some(false) => LockRule::Allows,
+            Some(true) | None => LockRule::Blocks,
+        }
     }
 
     /// The background the view `key` shows: its page's own, or else the
@@ -1170,6 +1195,22 @@ mod tests {
         for written in [Some(true), Some(false), None] {
             assert_eq!(rule(&toggle, written), LockRule::Allows, "{written:?}");
         }
+    }
+
+    #[test]
+    fn a_template_says_the_swipe_s_lock_rule() {
+        let rule = |written: Option<bool>| {
+            TemplateBuilder::new(SchemaVersion::V1_0, TemplateFixture::metadata())
+                .pages(one_page("btn"))
+                .swipe_disabled_when_locked(written)
+                .build()
+                .unwrap()
+                .swipe_lock_rule()
+        };
+        assert_eq!(rule(Some(false)), LockRule::Allows);
+        assert_eq!(rule(Some(true)), LockRule::Blocks);
+        // A template that does not say keeps the swipe locked, as before.
+        assert_eq!(rule(None), LockRule::Blocks);
     }
 
     #[test]
