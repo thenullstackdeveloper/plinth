@@ -58,9 +58,51 @@ main:has(> .panel) {
   background-color: var(--plinth-color-sidebar-background);
 }
 
-/* The buttons share the column's height, never shorter than a finger;
-   `check_fit` in Rust refuses a template whose sidebar would need less, so
-   the last button (Quit) always stays inside the window. */
+/* The strip at the top of the sidebar that shows where you are, as high as
+   its fixed token, which `check_fit` in Rust reserves. Its type is fixed
+   too, not the labels' (a theme can raise those to 28px): half the strip,
+   on one line as high as the strip. A row of dots (6px, 6px apart; the
+   same numbers as `dotsFit` in indicator.ts) or a counter, centred. Its
+   content never widens the sidebar (`contain: inline-size`): the strip
+   measures the width it is given, and too many dots for it become a
+   counter. */
+.sidebar-indicator {
+  flex: 0 0 var(--plinth-size-sidebar-indicator);
+  height: var(--plinth-size-sidebar-indicator);
+  min-width: 0;
+  contain: inline-size;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  white-space: nowrap;
+  font-family: var(--plinth-font-family-label);
+  font-size: calc(var(--plinth-size-sidebar-indicator) / 2);
+  font-weight: 600;
+  line-height: var(--plinth-size-sidebar-indicator);
+  color: var(--plinth-color-button-text);
+}
+
+.sidebar-indicator__dots {
+  display: flex;
+  flex: none;
+  gap: 6px;
+}
+
+.sidebar-indicator__dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background-color: var(--plinth-color-button-border);
+}
+
+.sidebar-indicator__dot[data-current] {
+  background-color: var(--plinth-color-button-text);
+}
+
+/* The buttons share the column's height below the strip, never shorter than
+   a finger; `check_fit` in Rust refuses a template whose sidebar would need
+   less, so the last button (Quit) always stays inside the window. */
 .sidebar > button {
   flex: 1 1 0;
   min-height: var(--plinth-size-touch-min);

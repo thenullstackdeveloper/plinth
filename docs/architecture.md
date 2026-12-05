@@ -217,8 +217,8 @@ Three checks, three places:
 
 `design/tokens.json` (DTCG 2025.10, a literal subset: no aliases, no `$ref`, no composite types)
 is the single source of the design. Rust embeds it; there is no CSS generator. A template may
-carry a flat `theme` map that overrides the themeable tokens; four tokens (`Quit`'s colours, the
-touch floor and the font) are fixed. The resolved theme travels in `RenderState` as CSS custom
+carry a flat `theme` map that overrides the themeable tokens; five tokens (`Quit`'s colours, the
+touch floor, the height of the sidebar's indicator strip and the font) are fixed. The resolved theme travels in `RenderState` as CSS custom
 properties, and the UI sets them on `.panel`, where `panel.css` reads them.
 
 Free CSS cannot reach the UI, by three barriers: the schema checks the shape of keys and values,

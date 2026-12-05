@@ -10,6 +10,7 @@
   "--plinth-color-quit-background": "#b23a48",
   "--plinth-color-quit-text": "#ffffff",
   "--plinth-size-sidebar-width": "128px",
+  "--plinth-size-sidebar-indicator": "24px",
   "--plinth-size-button-min": "64px",
   "--plinth-size-button-border-width": "1px",
   "--plinth-size-touch-min": "44px",

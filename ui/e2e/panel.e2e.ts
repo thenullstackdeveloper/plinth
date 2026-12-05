@@ -351,8 +351,8 @@ for (const [name, theme] of [
 }
 
 test("with the max theme Quit stays inside the window", async ({ page }) => {
-  // The most sidebar buttons the max theme fits (`check_fit`: 4·44 + 3·16 +
-  // 2·16 = 256 ≤ 300), with Quit last.
+  // The most sidebar buttons the max theme fits below the indicator strip
+  // (`check_fit`: 2·16 + 24 + 4·(44 + 16) = 296 ≤ 300), with Quit last.
   await installFakeBackend(page, {
     theme: maxTheme,
     sidebar: [

@@ -43,7 +43,14 @@ export function Panel() {
   useTouchEnd();
   if (!view) return null;
 
-  const sidebar = <Sidebar components={view.sidebar} locked={view.locked} viewKey={view.view.key} />;
+  const sidebar = (
+    <Sidebar
+      components={view.sidebar}
+      locked={view.locked}
+      viewKey={view.view.key}
+      location={view.view.location}
+    />
+  );
   return (
     <div
       className="panel"

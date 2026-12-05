@@ -41,7 +41,7 @@ const GOLDEN: &[(&str, &str)] = &[
     ),
     (
         "fit-sidebar-height.yaml",
-        r##"the theme does not fit the panel: sidebar height needs 320px but only 300px are available"##,
+        r##"the theme does not fit the panel: sidebar height needs 352px but only 300px are available"##,
     ),
     (
         "folder-id-duplicate.yaml",

@@ -230,7 +230,7 @@ pub struct GridSize {
 }
 
 /// The dimension tokens that decide whether a template fits the panel.
-pub const LAYOUT_TOKENS: [&str; 7] = [
+pub const LAYOUT_TOKENS: [&str; 8] = [
     "size.touch.min",
     "size.button.min",
     "size.sidebar.width",
@@ -238,6 +238,7 @@ pub const LAYOUT_TOKENS: [&str; 7] = [
     "space.page.padding",
     "space.sidebar.gap",
     "space.sidebar.padding",
+    "size.sidebar.indicator",
 ];
 
 /// The colours a button may change for itself with its `style`, and nothing

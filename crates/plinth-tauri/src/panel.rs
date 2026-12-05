@@ -1815,11 +1815,11 @@ sidebar:
     }
 
     #[test]
-    fn theme_fixtures_resolve_all_25_tokens() {
+    fn theme_fixtures_resolve_all_26_tokens() {
         let default = fixture(DEFAULT_THEME_FIXTURE);
         let slice = fixture(SLICE_THEME_FIXTURE);
         let (default, slice) = (default.as_object().unwrap(), slice.as_object().unwrap());
-        assert_eq!(default.len(), 25);
+        assert_eq!(default.len(), 26);
         // The slice theme is the default with one override, and nothing else.
         let mut expected = default.clone();
         expected.insert("--plinth-color-button-background".into(), "#1e1e2e".into());
@@ -1868,8 +1868,8 @@ sidebar:
   motion.press-feedback: \"200ms\"
 ";
 
-    /// The default-keys template with six sidebar buttons: 6·44 + 5·8 + 2·8 =
-    /// 320px, taller than the panel.
+    /// The default-keys template with six sidebar buttons: 2·8 + 24 +
+    /// 6·(44 + 8) = 352px, taller than the panel.
     fn too_tall_template() -> String {
         let extra: String = (3..6)
             .map(|row| {
@@ -1894,7 +1894,7 @@ sidebar:
         match result {
             Err(PanelError::Template(message)) => assert_eq!(
                 message,
-                "the theme does not fit the panel: sidebar height needs 320px but only 300px are available"
+                "the theme does not fit the panel: sidebar height needs 352px but only 300px are available"
             ),
             Err(other) => panic!("expected a template error, got {other}"),
             Ok(_) => panic!("a template that does not fit must not open"),
@@ -1912,7 +1912,7 @@ sidebar:
         match result {
             Err(PanelError::Template(message)) => assert_eq!(
                 message,
-                "`tall.yaml`: the theme does not fit the panel: sidebar height needs 320px but only 300px are available"
+                "`tall.yaml`: the theme does not fit the panel: sidebar height needs 352px but only 300px are available"
             ),
             other => panic!("expected a template error, got {other:?}"),
         }

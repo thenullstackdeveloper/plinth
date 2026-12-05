@@ -53,6 +53,9 @@ tested.
   A swipe can start anywhere on the page, even on a button, without pressing it. At the first
   or last page the panel springs back.
 - **Sidebar.**
+  - **The strip at the top** shows where you are: one dot per page, the current one
+    highlighted, or a counter like `3/12` when there are too many. It only informs; touching it
+    does nothing.
   - **Lock** stops page changes and the panel's `Quit`; while it is engaged the button reads
     **Unlock**.
   - **Switch side** moves the sidebar to the other edge. Plinth remembers the side.

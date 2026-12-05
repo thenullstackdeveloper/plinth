@@ -793,12 +793,14 @@ mod tests {
 
     // --- The embedded catalog: its tokens, safety floors and contrast ---
 
-    /// The four tokens no template may change: `Quit` stays recognisable, a
-    /// target never shrinks below a finger, and the font is the system one.
-    const FIXED_TOKENS: [&str; 4] = [
+    /// The five tokens no template may change: `Quit` stays recognisable, a
+    /// target never shrinks below a finger, the sidebar's indicator strip
+    /// keeps its height, and the font is the system one.
+    const FIXED_TOKENS: [&str; 5] = [
         "color.quit.background",
         "color.quit.text",
         "size.touch.min",
+        "size.sidebar.indicator",
         "font.family.label",
     ];
 
@@ -838,8 +840,8 @@ mod tests {
     type Entry = (String, String, bool, Option<(u16, u16)>);
 
     #[test]
-    fn embedded_catalog_has_the_25_tokens() {
-        let expected: [(&str, &str, bool, _); 25] = [
+    fn embedded_catalog_has_the_26_tokens() {
+        let expected: [(&str, &str, bool, _); 26] = [
             ("color.panel.background", "#11121a", true, None),
             ("color.sidebar.background", "#191b26", true, None),
             ("color.button.background", "#262a3b", true, None),
@@ -851,6 +853,7 @@ mod tests {
             ("color.quit.background", "#b23a48", false, None),
             ("color.quit.text", "#ffffff", false, None),
             ("size.sidebar.width", "128px", true, Some((96, 240))),
+            ("size.sidebar.indicator", "24px", false, None),
             ("size.button.min", "64px", true, Some((44, 96))),
             ("size.button.border-width", "1px", true, Some((0, 4))),
             ("size.touch.min", "44px", false, None),
@@ -925,7 +928,7 @@ mod tests {
     #[test]
     fn css_variable_names_are_unique() {
         let paths: Vec<TokenPath> = catalog().specs().iter().map(|s| s.path.clone()).collect();
-        assert_eq!(paths.len(), 25);
+        assert_eq!(paths.len(), 26);
         assert_eq!(css_name_collisions(&paths), vec![]);
         // `a.b-c` and `a.b.c` are two tokens but one `--plinth-a-b-c`.
         let clash = [

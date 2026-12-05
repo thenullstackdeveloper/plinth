@@ -11,10 +11,12 @@ import { Sidebar } from "./Sidebar";
 const lock = appComponent("lock", "Lock", "toggle_lock");
 const switchSide = appComponent("switch_side", "Switch side", "switch_sidebar");
 const quit = appComponent("quit", "Quit", "quit");
+/** The root deck on its second page of three. */
+const location = viewWith([[], [], []], { at: 1 }).view.location;
 
 const meta = {
   component: Sidebar,
-  args: { components: [lock, switchSide, quit], locked: false, viewKey: "root/p0" },
+  args: { components: [lock, switchSide, quit], locked: false, viewKey: "root/p0", location },
   beforeEach: () => {
     // A press needs the view it was made on.
     const view = viewWith([], { sidebar: [lock, switchSide, quit] });
@@ -92,22 +94,41 @@ export const ColumnWidth: Story = {
   },
 };
 
+export const TheIndicatorSitsAboveTheButtons: Story = {
+  play: async ({ canvas, canvasElement }) => {
+    const aside = asideOf(canvasElement);
+    const strip = aside.firstElementChild;
+    if (!(strip instanceof HTMLElement)) throw new Error("the sidebar is empty");
+    await expect(strip).toHaveClass("sidebar-indicator");
+    await expect(canvas.getByRole("img", { name: "Page 2 of 3" })).toBe(strip);
+    // Below the sidebar's padding (8px) comes the strip,
+    // `size.sidebar.indicator` 24px, then `space.sidebar.gap` (8px), then
+    // the first button.
+    const top = strip.getBoundingClientRect().top;
+    await expect(top).toBeCloseTo(aside.getBoundingClientRect().top + 8, 1);
+    const first = canvas.getByRole("button", { name: "Lock" }).getBoundingClientRect();
+    await expect(first.top).toBeCloseTo(top + 24 + 8, 1);
+  },
+};
+
 export const ButtonsShareTheHeight: Story = {
   play: async ({ canvasElement }) => {
     const aside = asideOf(canvasElement).getBoundingClientRect();
     const buttons = [...canvasElement.querySelectorAll<HTMLElement>(".sidebar > button")];
     const rects = buttons.map((b) => b.getBoundingClientRect());
     await expect(rects).toHaveLength(3);
-    // The column fills the panel's height: one column of equal buttons, from
-    // the sidebar's padding (8px) at the top to its padding at the bottom,
-    // with `space.sidebar.gap` (8px) between them.
+    // The column fills the panel's height: the indicator strip (24px) at the
+    // top, then one column of equal buttons down to the sidebar's padding
+    // (8px) at the bottom, with `space.sidebar.gap` (8px) before each of
+    // them.
     await expect(aside.height).toBe(300);
     const padding = 8;
+    const indicator = 24;
     const gap = 8;
-    const share = (aside.height - 2 * padding - 2 * gap) / 3;
+    const share = (aside.height - 2 * padding - indicator - 3 * gap) / 3;
     for (const [i, rect] of rects.entries()) {
       await expect(rect.height).toBeCloseTo(share, 1);
-      await expect(rect.top).toBeCloseTo(aside.top + padding + i * (share + gap), 1);
+      await expect(rect.top).toBeCloseTo(aside.top + padding + indicator + gap + i * (share + gap), 1);
       await expect(rect.width).toBeCloseTo(aside.width - 2 * padding, 1);
     }
     // Never shorter than a finger: `size.touch.min` 44px.

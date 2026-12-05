@@ -685,7 +685,7 @@ impl Template {
                 TemplateInvalid::from(InvalidCode::UnknownToken(path.to_string()))
             })?;
         }
-        let [touch, button, sidebar_width, gap, pad, sidebar_gap, sidebar_pad] = px;
+        let [touch, button, sidebar_width, gap, pad, sidebar_gap, sidebar_pad, indicator] = px;
         let button = button.max(u32::from(key));
         let (width, height) = (u32::from(panel.width), u32::from(panel.height));
 
@@ -708,13 +708,13 @@ impl Template {
         for view in &views {
             let bar = view.sidebar();
             let buttons = u32::try_from(bar.components.len()).unwrap_or(u32::MAX);
-            if buttons > 0 {
-                fits(
-                    "sidebar height",
-                    span(buttons, touch, sidebar_gap, sidebar_pad),
-                    height,
-                )?;
-            }
+            // The indicator strip is always there, even over no buttons, and
+            // the sidebar's gap separates it from the first one.
+            let needed = sidebar_pad
+                .saturating_mul(2)
+                .saturating_add(indicator)
+                .saturating_add(buttons.saturating_mul(touch.saturating_add(sidebar_gap)));
+            fits("sidebar height", needed, height)?;
         }
         fits(
             "sidebar width",

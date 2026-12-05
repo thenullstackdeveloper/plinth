@@ -50,13 +50,15 @@ The font weight names are the DTCG ones: `thin`/`hairline` 100, `extra-light`/`u
 700, `extra-bold`/`ultra-bold` 800, `black`/`heavy` 900, `extra-black`/`ultra-black` 950. A
 name still has to fall inside the token's range.
 
-### The four fixed tokens
+### The five fixed tokens
 
 No template can change these; a theme that mentions one is rejected:
 
 - `color.quit.background` and `color.quit.text`: `Quit` always looks like `Quit`, so a theme
   cannot disguise the way out.
 - `size.touch.min` (44px, WCAG 2.5.5 target size): no sidebar button shrinks below a finger.
+- `size.sidebar.indicator` (24px): the height of the strip at the top of the sidebar that shows
+  where you are. Its text has a fixed size too, half the strip, so a theme cannot push it out.
 - `font.family.label`: the panel uses the system font; fonts are not loaded from templates.
 
 ### The template has to fit the panel
@@ -73,7 +75,8 @@ get; with **Fixed keys**, every key is exactly `key`. The sums are:
 
 - page grid height: `rows·key + (rows−1)·space.page.gap + 2·space.page.padding ≤ 300`;
 - page grid width: `cols·key + (cols−1)·space.page.gap + 2·space.page.padding ≤ 900 − size.sidebar.width`;
-- sidebar height, with `n` buttons: `n·size.touch.min + (n−1)·space.sidebar.gap + 2·space.sidebar.padding ≤ 300`;
+- sidebar height, with `n` buttons: `2·space.sidebar.padding + size.sidebar.indicator + n·(size.touch.min + space.sidebar.gap) ≤ 300`,
+  that is the indicator strip, always there, then a gap and a button for each of the `n`;
 - sidebar width: `size.sidebar.width − 2·space.sidebar.padding ≥ size.touch.min`.
 
 `rows` and `cols` are the largest `row + row_span` and `col + col_span` of the page, where its
@@ -84,8 +87,9 @@ keys; with **Fixed keys** the panel shows all of them, the ones without a button
 slots, and with **Fill screen** only the page's own rows and columns, stretched. With the default
 tokens that is 10×3 `Small` keys (`10·64 + 9·8 + 24 = 736 ≤ 772`), 8×3 `Medium` keys
 (`8·80 + 7·8 + 24 = 720`) and 7×2 `Large` keys (`7·96 + 6·8 + 24 = 744`; three rows need 328).
-The sidebar holds up to 5 buttons (`5·44 + 4·8 + 16 = 268`; six need 320). This applies even
-without a `theme`.
+The sidebar holds up to 5 buttons (`16 + 24 + 5·52 = 300`; six need 352). This applies even
+without a `theme`, and five buttons leave no room to spare: a theme that raises
+`space.sidebar.gap` or `space.sidebar.padding` above the default fits four.
 
 The layout also sets where a page button's icon goes and how large its text is. With
 **Fixed keys** the icon sits above the text at 45 % of `key`, and the text is
@@ -98,7 +102,7 @@ picked at startup. Picking it in the tray shows the reason on the panel: the err
 loader returns, for example:
 
 ```
-the theme does not fit the panel: sidebar height needs 320px but only 300px are available
+the theme does not fit the panel: sidebar height needs 352px but only 300px are available
 ```
 
 ### Error messages
@@ -160,7 +164,7 @@ the button itself, through the same `--plinth-…` filter as the theme.
 ## The tokens
 
 `allowed` is what a template may write: `#rrggbb` for any colour, a range (inclusive) for the
-rest, and `fixed` for the four tokens no template can change. A test
+rest, and `fixed` for the five tokens no template can change. A test
 (`crates/plinth-infra/src/design_tokens.rs`) checks this table against `design/tokens.json`.
 
 | token | type | allowed |
@@ -176,6 +180,7 @@ rest, and `fixed` for the four tokens no template can change. A test
 | `color.quit.background` | `color` | `fixed` |
 | `color.quit.text` | `color` | `fixed` |
 | `size.sidebar.width` | `dimension` | `96px to 240px` |
+| `size.sidebar.indicator` | `dimension` | `fixed` |
 | `size.button.min` | `dimension` | `44px to 96px` |
 | `size.button.border-width` | `dimension` | `0px to 4px` |
 | `size.touch.min` | `dimension` | `fixed` |

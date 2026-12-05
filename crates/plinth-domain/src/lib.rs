@@ -758,6 +758,7 @@ mod tests {
             ("space.page.padding", 12),
             ("space.sidebar.gap", 8),
             ("space.sidebar.padding", 8),
+            ("size.sidebar.indicator", 24),
         ];
         ThemeCatalog::new(
             defaults
@@ -908,12 +909,12 @@ mod tests {
 
     #[test]
     fn rejects_a_sidebar_too_tall() {
-        // 6·44 + 5·8 + 2·8 = 320.
+        // 2·8 + 24 + 6·(44 + 8) = 352.
         assert_eq!(
             laid_out(row_of(1), sidebar_of(6), &[]).check_fit(PANEL),
             Err(InvalidCode::ThemeDoesNotFit {
                 area: "sidebar height",
-                needed: 320,
+                needed: 352,
                 available: 300,
             }
             .into())
@@ -937,7 +938,7 @@ mod tests {
     #[test]
     fn the_fit_check_reports_every_page_before_the_sidebar() {
         // The second page (5·64 + 4·8 + 2·12 = 376) and the sidebar
-        // (6·44 + 5·8 + 2·8 = 320) are both too tall: the page is reported.
+        // (2·8 + 24 + 6·(44 + 8) = 352) are both too tall: the page is reported.
         let page_too_tall = Err(InvalidCode::ThemeDoesNotFit {
             area: "page grid height",
             needed: 376,
@@ -958,30 +959,62 @@ mod tests {
 
     #[test]
     fn fits_five_sidebar_buttons() {
-        // 5·44 + 4·8 + 2·8 = 268.
+        // 2·8 + 24 + 5·(44 + 8) = 300: the indicator strip, then a gap and a
+        // button for each of the five.
         assert_eq!(
             laid_out(row_of(1), sidebar_of(5), &[]).check_fit(PANEL),
             Ok(())
         );
-        // The same 268px do not fit a panel one pixel shorter.
+        // The same 300px do not fit a panel one pixel shorter.
         let short = PanelSize {
             width: 900,
-            height: 267,
+            height: 299,
         };
         assert_eq!(
             laid_out(row_of(1), sidebar_of(5), &[]).check_fit(short),
             Err(InvalidCode::ThemeDoesNotFit {
                 area: "sidebar height",
-                needed: 268,
-                available: 267,
+                needed: 300,
+                available: 299,
             }
             .into())
         );
     }
 
     #[test]
+    fn the_sidebar_fit_reserves_the_indicator() {
+        // On a panel too short for any of them, the error says what the
+        // sidebar needs: 2·8 + 5·(44 + 8) = 276 without the strip, and 24px
+        // more with it.
+        let short = PanelSize {
+            width: 900,
+            height: 100,
+        };
+        let needed = |indicator: u16, needed: u32| {
+            assert_eq!(
+                laid_out(
+                    row_of(1),
+                    sidebar_of(5),
+                    &[("size.sidebar.indicator", indicator)]
+                )
+                .check_fit(short),
+                Err(InvalidCode::ThemeDoesNotFit {
+                    area: "sidebar height",
+                    needed,
+                    available: 100,
+                }
+                .into()),
+                "a {indicator}px strip"
+            );
+        };
+        needed(0, 276);
+        needed(24, 300);
+    }
+
+    #[test]
     fn an_empty_sidebar_fits() {
-        // As in `wow-phase1.yaml`: no sidebar buttons, so no (n − 1) to underflow.
+        // As in `wow-phase1.yaml`: no sidebar buttons, only the strip,
+        // 2·8 + 24 = 40px.
         assert_eq!(laid_out(row_of(1), vec![], &[]).check_fit(PANEL), Ok(()));
     }
 

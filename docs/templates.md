@@ -241,7 +241,12 @@ sidebar:
 
 - `default_side` is `left` or `right`, where the sidebar starts.
 - `components` are buttons like a page's, in a single column (it can be empty). With the default
-  sizes it holds up to 5. They stay on screen whatever the page.
+  sizes it holds up to 5, below the indicator strip (`2·8 + 24 + 5·(44 + 8) = 300`; six need
+  352). They stay on screen whatever the page.
+- The top of the sidebar is a 24px strip that shows where you are: one dot per page of the
+  deck on screen, the current one highlighted, or a counter like `3/12` when the dots do not fit.
+  With a single page it is empty. It only informs: it does not respond to touch. Its height is
+  the fixed token `size.sidebar.indicator`, and the fit check always reserves it.
 - A sidebar button may have `label`, `icon` and `hide_label`, but **not `image`, `style`,
   `row_span` or `col_span`**, not even a span of 1:
   `` `lock` is in the sidebar, which does not allow `image` ``.
@@ -362,7 +367,9 @@ sidebar:
     - { id: quit, position: { row: 4, col: 0 }, action: "app.quit", label: "Quit" }
 ```
 
-Five buttons is as many as the sidebar holds in the 900×300 window with the default theme.
+Five buttons is as many as the sidebar holds below its indicator strip in the 900×300 window
+with the default theme, with no room to spare: a theme that raises `space.sidebar.gap` or
+`space.sidebar.padding` fits four.
 
 ## Backgrounds
 
