@@ -215,7 +215,7 @@ mod tests {
     use super::*;
     use crate::action::AppAction;
     use crate::key::SidebarSide;
-    use crate::runtime::RuntimeState;
+    use crate::runtime::{LockRule, RuntimeState};
 
     /// The runtime before navigation had intents, as the oracle of the
     /// root-only behaviour. Copied literally from `navigate` and `go_to` of
@@ -418,9 +418,9 @@ mod tests {
         let mut visited = 1;
         for action in alphabet {
             let mut next = state.clone();
-            let result = next.apply(action, decks);
+            let result = next.apply(action, decks, LockRule::default_for_app(action));
             assert_eq!(
-                state.can(action, decks),
+                state.can(action, decks, LockRule::default_for_app(action)),
                 result.is_ok(),
                 "{action:?} on {state:?}"
             );
@@ -498,7 +498,7 @@ mod tests {
                 current_page: legacy.current_page,
                 locked: legacy.locked,
             };
-            let result = next.apply(action, decks);
+            let result = next.apply(action, decks, LockRule::default_for_app(action));
             let expected = match action {
                 AppAction::Navigate(NavIntent::NextPage) => {
                     old.legacy_navigate(LegacyDirection::Next, n)

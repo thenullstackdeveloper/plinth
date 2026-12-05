@@ -21,6 +21,7 @@ pages:
         keys: "1"
         label: "Fireball"
         image: "images/stone.png"
+        disabled_when_locked: true
       - id: frost_nova
         position: { row: 0, col: 2 }
         keys: "2"
@@ -41,6 +42,7 @@ pages:
         position: { row: 2, col: 0, col_span: 3 }
         action: "app.next_page"
         label: "More"
+        disabled_when_locked: false
   - id: travel
     background:
       image: "images/glow.webp"

@@ -56,10 +56,11 @@ tested.
   - **The strip at the top** shows where you are: one dot per page, the current one
     highlighted, or a counter like `3/12` when there are too many. It only informs; touching it
     does nothing.
-  - **Lock** stops page changes and the panel's `Quit`; while it is engaged the button reads
-    **Unlock**.
+  - **Lock** stops page changes and the panel's `Quit` by default; a template can change that
+    button by button, locking a key or leaving a page button working. While it is engaged the
+    button reads **Unlock**.
   - **Switch side** moves the sidebar to the other edge. Plinth remembers the side.
-  - **Quit** closes Plinth (not while locked).
+  - **Quit** closes Plinth (not while locked, unless the template allows it).
 - **Tray icon.** Plinth has an icon in the Windows notification area:
   - **Templates** lists the templates that come with Plinth under **Built-in** and yours under
     **My templates**. Pick one to switch the panel to it; the active one has a check mark, and

@@ -191,9 +191,10 @@ A button:
   - `app.back`, which closes the folder on top and goes back to where it was opened from;
   - `app.home`, which closes every folder and goes back to the page of `pages` it was opened
     from;
-  - `app.toggle_lock` (the lock: while it is on, the page cannot change);
+  - `app.toggle_lock` (the lock: while it is on, the buttons it blocks do nothing; by default
+    the page cannot change, see [`disabled_when_locked`](#disabled_when_locked));
   - `app.switch_sidebar` (moves the sidebar to the other side);
-  - `app.quit` (closes Plinth; refused while the panel is locked);
+  - `app.quit` (closes Plinth; refused while the panel is locked, unless the template says otherwise);
   - a World of Warcraft action: `wow.world_map`, `wow.character`, `wow.bags`, `wow.spellbook`,
     `wow.quest_log` or `wow.talents`, sent with the game's default keys.
 
@@ -235,6 +236,35 @@ Only those four tokens, from one to four of them, each checked like in `theme`. 
 token keeps the theme. The rules and messages are in
 [Theming a template](theming.md#per-button-style).
 
+### `disabled_when_locked`
+
+While the lock (`app.toggle_lock`) is on, some buttons stop working, so a tap in the middle of a
+fight cannot change page or close the panel. Each button can say whether it is one of them:
+
+```yaml
+- { id: fireball, position: { row: 0, col: 0 }, keys: "1", label: "Fireball", disabled_when_locked: true }
+- { id: next, position: { row: 1, col: 0 }, action: "app.next_page", label: "More", disabled_when_locked: false }
+```
+
+- `true`: while the panel is locked, the button sends nothing, does nothing and shows dimmed.
+- `false`: the button works whether the panel is locked or not.
+- Absent: it depends on the action, so a template that does not say behaves as the lock always
+  has:
+
+  | action | while the panel is locked, by default |
+  |---|---|
+  | `app.next_page`, `app.prev_page`, `app.go_to_page`, `app.open_folder`, `app.back`, `app.home` | blocked |
+  | `app.quit` | blocked |
+  | `keys`, a game action, `app.switch_sidebar` | works |
+  | `app.toggle_lock` | always works |
+
+- The lock itself always works, so the panel can always be unlocked: `disabled_when_locked: true`
+  on an `app.toggle_lock` button is refused:
+  `` `lock` toggles the lock, so it cannot be disabled when locked ``. `false` is accepted.
+- It goes on any button: on a page, on a folder's page, in the sidebar, and on the quit button.
+- A key that works while the panel is locked still does not close its folder: see
+  [`after_press`](#folders).
+
 ## The sidebar
 
 ```yaml
@@ -275,6 +305,9 @@ out. It takes **no `icon`, `image`, `style` or `hide_label`**, on a page or in t
 | `image` | yes | no | no |
 | `style` | yes | no | no |
 | `row_span`, `col_span` | yes | no | on a page, yes |
+| `disabled_when_locked` | yes | yes | yes |
+
+`disabled_when_locked` is never `true` on the lock button (`app.toggle_lock`).
 
 ## Folders
 
@@ -527,8 +560,8 @@ fits the 900×300 window, the reference size whatever display the panel is on:
 - `minimal.yaml`, the smallest template that loads;
 - `full/`, a folder template that uses every field of the format: a button image, a WebP icon,
   `hide_label`, a default and a page background, a `style`, spans, non-default `effects`, a
-  `name` on a page and on a folder, and a folder with a non-default `after_press`, `app.back` and
-  `app.home`.
+  `name` on a page and on a folder, a folder with a non-default `after_press`, `app.back` and
+  `app.home`, and `disabled_when_locked` on a key (`true`) and on a page button (`false`).
   It is also the most complete example of the format.
 
 They are a regression net that can be edited: when the format changes on purpose they are

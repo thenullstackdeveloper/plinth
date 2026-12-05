@@ -64,8 +64,8 @@ fn sixteen_codes() -> Vec<u16> {
     (2..=17).collect()
 }
 
-/// Page 0 with a button of every kind, page 1 with one more, and a sidebar
-/// with the lock, the side switch and quit.
+/// Page 0 with a button of every kind and a key the lock blocks, page 1 with
+/// one more, and a sidebar with the lock, the side switch and quit.
 fn template() -> Template {
     TemplateFixture::new()
         .page(vec![
@@ -106,6 +106,12 @@ fn template() -> Template {
             ),
             button("next", 1, 3, app(AppAction::Navigate(NavIntent::NextPage))),
             button("held_chord", 2, 0, game("v_held_chord")),
+            ComponentBuilder::button("locked_key")
+                .at(2, 1)
+                .label("locked_key")
+                .tap(keys(vec![KeyChord::single(ScanCode(M))]))
+                .disabled_when_locked(true)
+                .build(),
         ])
         .page(vec![button(
             "back",
@@ -322,4 +328,21 @@ fn a_refused_press_sends_nothing() {
         "{result:?}"
     );
     assert_eq!(entries, vec![], "lock engaged");
+}
+
+#[test]
+fn a_key_blocked_by_the_lock_sends_nothing() {
+    let mut locked = on_page_0();
+    locked.toggle_lock();
+    let before = locked.clone();
+    let (result, entries) = press_in(&mut locked, "locked_key", 0);
+    assert!(
+        matches!(result, Err(AppError::Refused(Refusal::LockEngaged))),
+        "{result:?}"
+    );
+    assert_eq!(entries, vec![], "a blocked key");
+    assert_eq!(locked, before);
+
+    // Unlocked, the same key goes out.
+    assert_eq!(press_ok("locked_key"), vec![emit(&[down(M), up(M)])]);
 }

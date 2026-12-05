@@ -152,6 +152,10 @@ const GOLDEN: &[(&str, &str)] = &[
         r##"unknown key name `f13` in `f13`"##,
     ),
     (
+        "lock-disabled-when-locked.yaml",
+        r##"`lock` toggles the lock, so it cannot be disabled when locked"##,
+    ),
+    (
         "name-empty.yaml",
         r##"page `world` has an invalid name: it is empty"##,
     ),

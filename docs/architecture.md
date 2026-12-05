@@ -46,8 +46,12 @@ core.
   order, and a press is checked against it.
 - **`RuntimeState`**: the only **mutable** entity: a `NavState` (the page of the root deck and
   the folders open over it, none twice), the lock and the sidebar side. Every app action goes
-  through `RuntimeState::apply`, whose first step, `permits`, is the one lock gate: while
-  locked, no navigation and no quit. It answers with a
+  through `RuntimeState::apply`, whose first step, `permits`, is the one lock gate. It takes the
+  button's `LockRule` (`Blocks` or `Allows`): what its `disabled_when_locked` says, or, when the
+  template does not say, `LockRule::default_for` its action (navigation and quit are blocked,
+  keys, game actions and the sidebar side are not). While locked it refuses a `Blocks`; the
+  lock toggle always passes, so the panel can always be unlocked. `RuntimeState::lock_allows`
+  is the one place that decides, for `permits`, a press and a key's availability. It answers with a
   `NavTransition` (`Next`, `Prev`, `Push`, `Pop`, `Replace` or `None`). A refused change is a
   `Refusal` (`LockEngaged`, `Edge`, `NotAvailable`, …) and changes nothing; the host answers
   it with the view unchanged.
@@ -132,12 +136,14 @@ core.
 
 The heart is `press`. Before anything is sent, it refuses a press made on a view that is no
 longer on screen (`StaleView`) or on a component that is not in it (`NotVisible`, through
-`Template::visible`). Then it compiles the action to a `Plan`, with no clock and without changing
-anything: a `Game` action resolves via `GameKeybindProvider` and a literal `Keys` action through
+`Template::visible`). Then it refuses a press the lock blocks, as the component's `lock_rule`
+says (`LockEngaged`), whatever its action, so a key the lock blocks sends nothing; the order
+stays `StaleView`, `NotVisible`, the lock, the edge. Then it compiles the action, with that rule,
+to a `Plan`, with no clock and without changing anything: a `Game` action resolves via `GameKeybindProvider` and a literal `Keys` action through
 `KeyBinding::from_macro`, both to timed `Emit` batches (a tap is one batch, a held stroke two,
-`hold` apart; each stroke starts `gap` after the one before ends); an `App` action is tried on a
-copy of the `RuntimeState`, so the lock or an edge refuses it with the exact `Refusal`, and becomes
-one `Apply`. A game action with no key (`ActionNotBound`) or a refused app action fails to
+`hold` apart; each stroke starts `gap` after the one before ends); an `App` action is tried with
+the rule on a copy of the `RuntimeState`, so the lock or an edge refuses it with the exact
+`Refusal`, and becomes one `Apply` that carries its rule. A game action with no key (`ActionNotBound`) or a refused app action fails to
 compile, so nothing is sent. `run_plan` then sends each `Emit` via `InputSender` and applies each
 `Apply` to the `RuntimeState`, waiting via `Clock` only the difference between two times, never a
 wait of zero. Each step does exactly one thing: a panel step never reaches the input layer, a key
@@ -149,7 +155,7 @@ leaves the state as it was), its navigation sets the transition of the answer, a
 the page of a folder on screen, `press` adds `Navigate(Back)` for `close` (the folder closes) or
 `Navigate(Home)` for `home` (back to the root), and nothing for `stay`. A button in the sidebar
 never closes a folder, nor does an app button, and with the lock on the keys go out and the view
-stays.
+stays: `on_success` is applied with `LockRule::Blocks`.
 
 ### `plinth-infra` — adapters (the only code that touches the world)
 - `input_uinput` — `evdev::uinput::VirtualDevice` → `InputSender` impl.

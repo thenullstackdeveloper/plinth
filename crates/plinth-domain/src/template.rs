@@ -10,6 +10,7 @@ use crate::error::{InvalidCode, Location, TemplateInvalid};
 use crate::image::{ImageAsset, ImageRef};
 use crate::key::{ComponentPosition, SchemaVersion, SidebarSide, VisualProps};
 use crate::nav::{DeckIndex, NavIntent};
+use crate::runtime::LockRule;
 use crate::theme::{GridSize, PanelSize, Theme, ThemeOverrides, LAYOUT_TOKENS};
 use crate::view::{DeckId, DisplayName, FolderId, PageId, ViewKey};
 
@@ -45,6 +46,27 @@ pub struct Component {
     /// its `style` gives. Empty for a button that has none.
     pub style: ThemeOverrides,
     pub action: Action,
+    /// What the template wrote for `disabled_when_locked`: whether the
+    /// button stops working while the panel is locked. `None` when it does
+    /// not say, so the rule is the action's default.
+    pub disabled_when_locked: Option<bool>,
+}
+
+impl Component {
+    /// What the lock does to a press on this button: what its
+    /// `disabled_when_locked` says, or the default of its action when it
+    /// says nothing. The lock toggle always `Allows`, whatever it says, so
+    /// the panel can always be unlocked.
+    pub fn lock_rule(&self) -> LockRule {
+        if matches!(self.action, Action::App(AppAction::ToggleLock)) {
+            return LockRule::Allows;
+        }
+        match self.disabled_when_locked {
+            Some(true) => LockRule::Blocks,
+            Some(false) => LockRule::Allows,
+            None => LockRule::default_for(&self.action),
+        }
+    }
 }
 
 /// A page: a grid of components. It cannot be empty.
@@ -404,7 +426,9 @@ impl TemplateBuilder {
     ///    pages and the sidebar;
     /// 3. no cell of a page, of the root or of a folder, is under two
     ///    buttons;
-    /// 4. looks: the quit button, icon with image, what the sidebar allows;
+    /// 4. what each button allows: the quit button's looks, icon with
+    ///    image, then no `disabled_when_locked: true` on the lock toggle,
+    ///    then what the sidebar allows;
     /// 5. every reference an action makes (`Action::references`) points to a
     ///    page of the root or a folder the template has;
     /// 6. folders: first every folder is reached, then every page of a
@@ -507,14 +531,20 @@ impl TemplateBuilder {
         Ok(())
     }
 
-    /// Where each look is allowed: the quit button has none of its own,
-    /// so no template can disguise it, and a sidebar button neither an
-    /// image, a style nor more than one cell.
+    /// What each button allows: the quit button has no look of its own,
+    /// so no template can disguise it; the lock toggle is never disabled
+    /// when locked, so the panel can always be unlocked; and a sidebar
+    /// button has neither an image, a style nor more than one cell.
     fn check_looks_all(&self) -> Result<(), TemplateInvalid> {
-        for component in containers(&self.pages, &self.folders, &self.sidebar)
-            .flat_map(|c| c.components().iter())
-        {
+        let components = || {
+            containers(&self.pages, &self.folders, &self.sidebar)
+                .flat_map(|c| c.components().iter())
+        };
+        for component in components() {
             check_looks(component)?;
+        }
+        for component in components() {
+            check_lock_toggle(component)?;
         }
         for container in containers(&self.pages, &self.folders, &self.sidebar) {
             match container {
@@ -891,6 +921,20 @@ fn check_looks(component: &Component) -> Result<(), TemplateInvalid> {
     Ok(())
 }
 
+/// The lock toggle cannot be disabled when locked: that would leave the
+/// panel locked for good.
+fn check_lock_toggle(component: &Component) -> Result<(), TemplateInvalid> {
+    if matches!(component.action, Action::App(AppAction::ToggleLock))
+        && component.disabled_when_locked == Some(true)
+    {
+        return Err(TemplateInvalid {
+            at: Location::Component(component.id.clone()),
+            code: InvalidCode::LockCannotBeDisabled,
+        });
+    }
+    Ok(())
+}
+
 /// The folders the buttons of `components` open, in their order.
 fn opened(components: &[Component]) -> impl Iterator<Item = &FolderId> + '_ {
     components
@@ -950,6 +994,7 @@ mod tests {
     use super::*;
     use crate::image::ImageRef;
     use crate::image::{ImageKind, ImagePath};
+    use crate::key::{KeyChord, KeyMacro, ScanCode};
     use crate::testing::{ComponentBuilder, TemplateFixture};
     use crate::theme::{Srgb8, ThemeCatalog, TokenPath, TokenRule, TokenSpec, TokenValue};
     use crate::view::FolderId;
@@ -999,13 +1044,13 @@ mod tests {
                     ComponentBuilder::button("jump")
                         .at(0, 1)
                         .tap(Action::App(AppAction::Navigate(NavIntent::GoToPage(
-                            page_id(if fixed >= 5 { 0 } else { 5 }),
+                            page_id(if fixed >= 6 { 0 } else { 5 }),
                         ))))
                         .build(),
                     open("open_raid", "raid", 1, 0),
                     ComponentBuilder::button("open_marks")
                         .at(1, 1)
-                        .tap(if fixed >= 6 {
+                        .tap(if fixed >= 7 {
                             Action::App(AppAction::Navigate(NavIntent::OpenFolder(
                                 FolderId::new("marks").unwrap(),
                             )))
@@ -1017,7 +1062,7 @@ mod tests {
             )
             .unwrap();
             let raid_out = ComponentBuilder::button("raid_out")
-                .tap(Action::App(AppAction::Navigate(if fixed >= 7 {
+                .tap(Action::App(AppAction::Navigate(if fixed >= 8 {
                     NavIntent::Back
                 } else {
                     NavIntent::NextPage
@@ -1042,10 +1087,11 @@ mod tests {
                 .tap(Action::App(AppAction::Quit))
                 .build();
             quit.visual.hide_label = fixed < 4;
-            let lock = ComponentBuilder::button(if fixed >= 2 { "lock" } else { "a" })
+            let mut lock = ComponentBuilder::button(if fixed >= 2 { "lock" } else { "a" })
                 .tap(Action::App(AppAction::ToggleLock))
                 .build();
-            let images = if fixed >= 8 {
+            lock.disabled_when_locked = Some(fixed < 5);
+            let images = if fixed >= 9 {
                 vec![image("a.png")]
             } else {
                 Vec::new()
@@ -1076,6 +1122,10 @@ mod tests {
                 field: "hide_label",
             }
             .into(),
+            TemplateInvalid {
+                at: Location::Component(ComponentId::new("lock")),
+                code: InvalidCode::LockCannotBeDisabled,
+            },
             InvalidCode::InvalidPageReference(page_id(5)).into(),
             InvalidCode::FolderUnreachable(FolderId::new("marks").unwrap()).into(),
             InvalidCode::FolderWithoutExit(in_raid(0)).into(),
@@ -1084,7 +1134,7 @@ mod tests {
         for (fixed, error) in expected.into_iter().enumerate() {
             assert_eq!(attempt(fixed).err(), Some(error), "attempt({fixed})");
         }
-        assert!(attempt(8).is_ok(), "attempt(8): {:?}", attempt(8).err());
+        assert!(attempt(9).is_ok(), "attempt(9): {:?}", attempt(9).err());
 
         // No pages is found before two buttons with one id.
         let lock = || {
@@ -1099,6 +1149,53 @@ mod tests {
             })
             .build();
         assert_eq!(empty, Err(InvalidCode::EmptyTemplate.into()));
+    }
+
+    #[test]
+    fn a_button_says_its_lock_rule() {
+        let key = Action::Keys(KeyMacro::new(vec![KeyChord::single(ScanCode(50))]).unwrap());
+        let quit = Action::App(AppAction::Quit);
+        let rule = |action: &Action, written: Option<bool>| {
+            let mut button = ComponentBuilder::button("b").tap(action.clone()).build();
+            button.disabled_when_locked = written;
+            button.lock_rule()
+        };
+        for (action, default) in [(&key, LockRule::Allows), (&quit, LockRule::Blocks)] {
+            assert_eq!(rule(action, Some(true)), LockRule::Blocks, "{action:?}");
+            assert_eq!(rule(action, Some(false)), LockRule::Allows, "{action:?}");
+            assert_eq!(rule(action, None), default, "{action:?}");
+        }
+        // The lock toggle always lets itself be released.
+        let toggle = Action::App(AppAction::ToggleLock);
+        for written in [Some(true), Some(false), None] {
+            assert_eq!(rule(&toggle, written), LockRule::Allows, "{written:?}");
+        }
+    }
+
+    #[test]
+    fn the_lock_toggle_cannot_be_disabled_when_locked() {
+        let template = |disabled: bool| {
+            TemplateFixture::new()
+                .page(vec![ComponentBuilder::button("a").build()])
+                .sidebar(vec![ComponentBuilder::button("lock")
+                    .tap(Action::App(AppAction::ToggleLock))
+                    .disabled_when_locked(disabled)
+                    .build()])
+                .try_build()
+        };
+        let err = template(true).unwrap_err();
+        assert_eq!(
+            err,
+            TemplateInvalid {
+                at: Location::Component(ComponentId::new("lock")),
+                code: InvalidCode::LockCannotBeDisabled,
+            }
+        );
+        assert_eq!(
+            err.to_string(),
+            "`lock` toggles the lock, so it cannot be disabled when locked"
+        );
+        assert!(template(false).is_ok(), "{:?}", template(false).err());
     }
 
     #[test]

@@ -208,9 +208,11 @@ describe("docs", () => {
     expect(architecture).not.toContain("an app button never injects keys");
   });
 
-  it("the template guide refuses app.quit while locked and states that the format is in development", () => {
+  it("the template guide refuses app.quit while locked by default and states that the format is in development", () => {
     const guide = read("docs/templates.md");
-    expect(plain(guide)).toContain("`app.quit` (closes Plinth; refused while the panel is locked)");
+    expect(plain(guide)).toContain(
+      "`app.quit` (closes Plinth; refused while the panel is locked, unless the template says otherwise)",
+    );
     expect(plain(guide)).not.toContain("even while the panel is locked");
     const status = section(guide, "Format status");
     expect(status).toBeDefined();

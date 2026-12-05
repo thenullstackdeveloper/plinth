@@ -166,6 +166,10 @@
           "type": "boolean",
           "description": "Hides the label from view; it stays the button's accessible name. Not on the quit button."
         },
+        "disabled_when_locked": {
+          "type": "boolean",
+          "description": "Whether the button stops working while the panel is locked: a blocked button sends nothing and shows dimmed. When absent, navigation (app.next_page, app.prev_page, app.go_to_page, app.open_folder, app.back, app.home) and app.quit are blocked, and keys, game actions and app.switch_sidebar are not. Not true on app.toggle_lock, which always works."
+        },
         "style": {
           "type": "object",
           "description": "The button's own colours over the template's theme, as a flat map like theme: only color.button.background, color.button.text, color.button.border and color.button.pressed-background, each checked like in theme. Only on a page button: not in the sidebar and not on the quit button.",

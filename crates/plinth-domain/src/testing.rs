@@ -16,8 +16,8 @@ use crate::theme::ThemeOverrides;
 use crate::view::{FolderId, PageId};
 
 /// A component built step by step. `button(id)` starts at row 0, column 0,
-/// one cell, with no label, icon or image, no style of its own, and
-/// `app.next_page` as its tap action.
+/// one cell, with no label, icon or image, no style of its own, no
+/// `disabled_when_locked`, and `app.next_page` as its tap action.
 #[derive(Debug, Clone)]
 pub struct ComponentBuilder {
     component: Component,
@@ -37,6 +37,7 @@ impl ComponentBuilder {
                 visual: VisualProps::default(),
                 style: ThemeOverrides::default(),
                 action: Action::App(AppAction::Navigate(NavIntent::NextPage)),
+                disabled_when_locked: None,
             },
         }
     }
@@ -76,6 +77,12 @@ impl ComponentBuilder {
     /// An image that fills its face.
     pub fn image(mut self, image: ImageRef) -> Self {
         self.component.visual.image = Some(image);
+        self
+    }
+
+    /// What it writes for `disabled_when_locked`.
+    pub fn disabled_when_locked(mut self, disabled: bool) -> Self {
+        self.component.disabled_when_locked = Some(disabled);
         self
     }
 

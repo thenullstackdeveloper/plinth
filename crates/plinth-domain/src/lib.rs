@@ -29,7 +29,7 @@ pub use key::{
     SidebarSide, Stroke, VisualProps,
 };
 pub use nav::{DeckIndex, NavIntent, NavState, NavTransition};
-pub use runtime::RuntimeState;
+pub use runtime::{LockRule, RuntimeState};
 pub use template::{
     AfterPress, Component, ComponentId, Container, Effects, Folder, Page, PageTransition,
     PressEffect, Sidebar, Template, TemplateBuilder, TemplateMetadata, Visible,
@@ -282,15 +282,22 @@ mod tests {
         ViewKey::root(page_id(n))
     }
 
+    /// `action` applied with the rule a button that does not say would have.
+    fn apply_default(
+        state: &mut RuntimeState,
+        action: &AppAction,
+        decks: &impl DeckIndex,
+    ) -> Result<NavTransition, Refusal> {
+        state.apply(action, decks, LockRule::default_for_app(action))
+    }
+
     #[test]
     fn lock_blocks_navigation() {
         let mut state = RuntimeState::new(SidebarSide::Right, page_id(0));
         state.toggle_lock();
         assert!(state.is_locked());
         assert_eq!(
-            state
-                .apply(&go(NavIntent::NextPage), &three_pages())
-                .unwrap_err(),
+            apply_default(&mut state, &go(NavIntent::NextPage), &three_pages()).unwrap_err(),
             Refusal::LockEngaged
         );
     }
@@ -299,12 +306,10 @@ mod tests {
     fn navigation_respects_bounds() {
         let pages = three_pages();
         let mut state = RuntimeState::new(SidebarSide::Left, page_id(0));
-        state
-            .apply(&go(NavIntent::GoToPage(page_id(2))), &pages)
-            .unwrap();
+        apply_default(&mut state, &go(NavIntent::GoToPage(page_id(2))), &pages).unwrap();
         assert_eq!(state.nav().current(), root(2));
         assert_eq!(
-            state.apply(&go(NavIntent::GoToPage(page_id(3))), &pages),
+            apply_default(&mut state, &go(NavIntent::GoToPage(page_id(3))), &pages),
             Err(Refusal::NotAvailable)
         );
     }
@@ -313,7 +318,7 @@ mod tests {
     fn prev_on_the_first_page_is_an_edge() {
         let mut state = RuntimeState::new(SidebarSide::Left, page_id(0));
         assert_eq!(
-            state.apply(&go(NavIntent::PrevPage), &three_pages()),
+            apply_default(&mut state, &go(NavIntent::PrevPage), &three_pages()),
             Err(Refusal::Edge)
         );
         assert_eq!(state.nav().current(), root(0));
@@ -323,11 +328,9 @@ mod tests {
     fn next_on_the_last_page_is_an_edge() {
         let pages = three_pages();
         let mut state = RuntimeState::new(SidebarSide::Left, page_id(0));
-        state
-            .apply(&go(NavIntent::GoToPage(page_id(2))), &pages)
-            .unwrap();
+        apply_default(&mut state, &go(NavIntent::GoToPage(page_id(2))), &pages).unwrap();
         assert_eq!(
-            state.apply(&go(NavIntent::NextPage), &pages),
+            apply_default(&mut state, &go(NavIntent::NextPage), &pages),
             Err(Refusal::Edge)
         );
         assert_eq!(state.nav().current(), root(2));
@@ -339,11 +342,11 @@ mod tests {
         let mut state = RuntimeState::new(SidebarSide::Left, page_id(0));
         state.toggle_lock();
         assert_eq!(
-            state.apply(&go(NavIntent::GoToPage(page_id(5))), &pages),
+            apply_default(&mut state, &go(NavIntent::GoToPage(page_id(5))), &pages),
             Err(Refusal::LockEngaged)
         );
         assert_eq!(
-            state.apply(&go(NavIntent::PrevPage), &pages),
+            apply_default(&mut state, &go(NavIntent::PrevPage), &pages),
             Err(Refusal::LockEngaged)
         );
     }
@@ -371,9 +374,94 @@ mod tests {
                 AppAction::Navigate(_) | AppAction::Quit => Err(Refusal::LockEngaged),
                 AppAction::ToggleLock | AppAction::SwitchSidebarSide => Ok(()),
             };
-            assert_eq!(locked.permits(action), expected, "{action:?} locked");
-            assert_eq!(open.permits(action), Ok(()), "{action:?} unlocked");
+            let rule = LockRule::default_for(&Action::App(action.clone()));
+            assert_eq!(locked.permits(action, rule), expected, "{action:?} locked");
+            assert_eq!(open.permits(action, rule), Ok(()), "{action:?} unlocked");
         }
+    }
+
+    #[test]
+    fn the_default_lock_rule_is_today_s_lock() {
+        let app = |action: AppAction| Action::App(action);
+        let blocked = [
+            go(NavIntent::NextPage),
+            go(NavIntent::PrevPage),
+            go(NavIntent::GoToPage(page_id(0))),
+            go(NavIntent::OpenFolder(FolderId::new("a").unwrap())),
+            go(NavIntent::Back),
+            go(NavIntent::Home),
+            AppAction::Quit,
+        ];
+        for action in blocked {
+            assert_eq!(
+                LockRule::default_for_app(&action),
+                LockRule::Blocks,
+                "{action:?}"
+            );
+            assert_eq!(
+                LockRule::default_for(&app(action.clone())),
+                LockRule::Blocks,
+                "{action:?}"
+            );
+        }
+        for action in [AppAction::ToggleLock, AppAction::SwitchSidebarSide] {
+            assert_eq!(
+                LockRule::default_for_app(&action),
+                LockRule::Allows,
+                "{action:?}"
+            );
+            assert_eq!(
+                LockRule::default_for(&app(action.clone())),
+                LockRule::Allows,
+                "{action:?}"
+            );
+        }
+        let key = Action::Keys(KeyMacro::new(vec![KeyChord::single(ScanCode(50))]).unwrap());
+        let game = Action::Game(GameAction(ActionId::new("v_eject")));
+        for action in [key, game] {
+            assert_eq!(
+                LockRule::default_for(&action),
+                LockRule::Allows,
+                "{action:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn the_lock_follows_the_rule() {
+        let pages = three_pages();
+        let mut locked = RuntimeState::new(SidebarSide::Left, page_id(0));
+        locked.toggle_lock();
+
+        let mut state = locked.clone();
+        assert_eq!(
+            state.apply(&go(NavIntent::NextPage), &pages, LockRule::Allows),
+            Ok(NavTransition::Next)
+        );
+        assert_eq!(state.nav().current(), root(1));
+        assert!(state.is_locked());
+
+        let mut state = locked.clone();
+        assert_eq!(
+            state.apply(&go(NavIntent::NextPage), &pages, LockRule::Blocks),
+            Err(Refusal::LockEngaged)
+        );
+        assert_eq!(state, locked);
+
+        // The lock always lets itself be released, whatever its rule.
+        let mut state = locked.clone();
+        assert_eq!(
+            state.apply(&AppAction::ToggleLock, &pages, LockRule::Blocks),
+            Ok(NavTransition::None)
+        );
+        assert!(!state.is_locked());
+
+        // Unlocked, the rule changes nothing.
+        let mut open = RuntimeState::new(SidebarSide::Left, page_id(0));
+        assert_eq!(
+            open.apply(&go(NavIntent::NextPage), &pages, LockRule::Blocks),
+            Ok(NavTransition::Next)
+        );
     }
 
     #[test]

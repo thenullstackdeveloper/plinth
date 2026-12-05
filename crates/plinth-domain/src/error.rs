@@ -208,6 +208,11 @@ pub enum InvalidCode {
     #[error("a sidebar button does not allow `{field}`")]
     NotAllowedInSidebar { field: &'static str },
 
+    /// The lock toggle with `disabled_when_locked: true`, which would leave
+    /// the panel locked for good. The button is in `at`.
+    #[error("the lock toggle cannot be disabled when locked")]
+    LockCannotBeDisabled,
+
     /// A `schema_version` that is not `1` or `1.0`: another major version,
     /// any other minor, or `1.0` written another way.
     #[error("format {0} is not supported")]
@@ -247,6 +252,11 @@ impl std::fmt::Display for TemplateInvalid {
                 "`{}` is in the sidebar, which does not allow `{field}`",
                 id.as_str()
             ),
+            (InvalidCode::LockCannotBeDisabled, Location::Component(id)) => write!(
+                f,
+                "`{}` toggles the lock, so it cannot be disabled when locked",
+                id.as_str()
+            ),
             (code, _) => std::fmt::Display::fmt(code, f),
         }
     }
@@ -259,8 +269,8 @@ impl std::error::Error for TemplateInvalid {}
 /// `PanelError::Blocked` through one mapping.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
 pub enum Refusal {
-    /// The lock is engaged: no change of page and no quit.
-    #[error("lock engaged: navigation blocked")]
+    /// The lock is engaged, and the lock blocks this gesture.
+    #[error("lock engaged")]
     LockEngaged,
     /// A step before the first page or past the last one.
     #[error("no page beyond this one")]

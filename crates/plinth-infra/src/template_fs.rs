@@ -335,6 +335,7 @@ impl FsTemplateSource {
             visual,
             style,
             action,
+            disabled_when_locked: node.get("disabled_when_locked").and_then(Value::as_bool),
         })
     }
 }
@@ -1595,6 +1596,18 @@ sidebar: {{ default_side: right, components: [] }}
             Some("`img/a.png` is too large for an icon: 300x300 > 256x256")
         );
         let _ = std::fs::remove_dir_all(folder);
+    }
+
+    #[test]
+    fn a_button_maps_its_lock_rule() {
+        let src = FsTemplateSource::new(catalog()).unwrap();
+        let written = |extra: &[&str]| {
+            let template = src.load_str(&keys_button(extra)).unwrap();
+            template.pages()[0].components()[0].disabled_when_locked
+        };
+        assert_eq!(written(&["disabled_when_locked: true"]), Some(true));
+        assert_eq!(written(&["disabled_when_locked: false"]), Some(false));
+        assert_eq!(written(&[]), None);
     }
 
     /// The quit button on a page, with `extra` lines.

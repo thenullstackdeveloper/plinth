@@ -7,7 +7,8 @@
 use std::time::Duration;
 
 use plinth_domain::{
-    Action, AppAction, DomainError, GameAction, KeyBinding, NavTransition, RuntimeState, Template,
+    Action, AppAction, DomainError, GameAction, KeyBinding, LockRule, NavTransition, RuntimeState,
+    Template,
 };
 
 use crate::ports::{Clock, GameKeybindProvider, InputSender, KeyEvent, ResolveError};
@@ -23,7 +24,8 @@ pub struct Plan {
     /// - it runs only if every operation went through; a failed send
     ///   leaves the state as it was;
     /// - its navigation sets the transition of the answer;
-    /// - it never holds `Quit`.
+    /// - it never holds `Quit`;
+    /// - it is applied as the lock blocks it: it never moves while locked.
     pub on_success: Vec<AppAction>,
 }
 
@@ -34,11 +36,12 @@ pub struct TimedOp {
     pub op: Op,
 }
 
-/// One batch of keys for the input layer, or one app action for the state.
+/// One batch of keys for the input layer, or one app action for the state
+/// with what the lock does to it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Op {
     Emit(Vec<KeyEvent>),
-    Apply(AppAction),
+    Apply(AppAction, LockRule),
 }
 
 /// Compiles `action` to its plan, without a clock and without changing
@@ -47,23 +50,27 @@ pub enum Op {
 /// - A game action resolves through `provider` and a literal `keys` action
 ///   through [`KeyBinding::from_macro`]; both expand to `Emit`s only. A game
 ///   action with no key is `AppError::Domain(ActionNotBound)`.
-/// - An app action is tried on a copy of `state` first, so a refusal is the
-///   exact one `apply` would give; the plan is that one `Apply` at 0.
+/// - An app action is tried with `rule`, what the lock does to the button,
+///   on a copy of `state` first, so a refusal is the exact one `apply`
+///   would give; the plan is that one `Apply` at 0, carrying `rule`.
+///
+/// `rule` does not stop keys here: `press` checks it before it compiles.
 ///
 /// No plan mixes the two kinds: an app step never reaches the input layer
 /// and a key step never touches the state.
 pub fn compile<P: GameKeybindProvider>(
     action: &Action,
+    rule: LockRule,
     provider: &P,
     state: &RuntimeState,
     template: &Template,
 ) -> Result<Plan, AppError> {
     let ops = match action {
         Action::App(app) => {
-            state.clone().apply(app, template)?;
+            state.clone().apply(app, template, rule)?;
             vec![TimedOp {
                 at: Duration::ZERO,
-                op: Op::Apply(app.clone()),
+                op: Op::Apply(app.clone(), rule),
             }]
         }
         Action::Game(game) => binding_ops(&resolve_binding(provider, game)?),
@@ -130,9 +137,10 @@ fn binding_ops(binding: &KeyBinding) -> Vec<TimedOp> {
 /// Carries `plan` out: the operations in order, each after a wait of the
 /// difference between its `at` and the one before (a wait of zero is never
 /// asked of the clock); an `Emit` goes to `input` and an `Apply` to
-/// `state.apply`. Then `on_success`, in order, only if every operation went
-/// through: the first error stops the plan before it. A refusal in
-/// `on_success` is returned, and what was sent stays sent.
+/// `state.apply` with its rule. Then `on_success`, in order and with
+/// `LockRule::Blocks`, only if every operation went through: the first error
+/// stops the plan before it. A refusal in `on_success` is returned, and what
+/// was sent stays sent.
 ///
 /// The outcome's transition is the last applied one, so the navigation of
 /// `on_success` sets it (`None` if nothing moved), and `quit` says whether a
@@ -148,11 +156,12 @@ pub fn run_plan<I: InputSender, C: Clock>(
         transition: NavTransition::None,
         quit: false,
     };
-    let mut apply = |app: &AppAction, state: &mut RuntimeState| -> Result<(), AppError> {
-        outcome.transition = state.apply(app, template)?;
-        outcome.quit |= *app == AppAction::Quit;
-        Ok(())
-    };
+    let mut apply =
+        |app: &AppAction, rule: LockRule, state: &mut RuntimeState| -> Result<(), AppError> {
+            outcome.transition = state.apply(app, template, rule)?;
+            outcome.quit |= *app == AppAction::Quit;
+            Ok(())
+        };
     let mut prev = Duration::ZERO;
     for timed in &plan.ops {
         if timed.at > prev {
@@ -161,11 +170,11 @@ pub fn run_plan<I: InputSender, C: Clock>(
         prev = timed.at;
         match &timed.op {
             Op::Emit(events) => input.emit(events)?,
-            Op::Apply(app) => apply(app, state)?,
+            Op::Apply(app, rule) => apply(app, *rule, state)?,
         }
     }
     for app in &plan.on_success {
-        apply(app, state)?;
+        apply(app, LockRule::Blocks, state)?;
     }
     Ok(outcome)
 }
@@ -227,6 +236,7 @@ mod tests {
                     PageId::declared(&format!("p{n}")).unwrap(),
                 )),
                 &template,
+                LockRule::Blocks,
             )
             .unwrap();
         state
@@ -252,8 +262,15 @@ mod tests {
         )
     }
 
+    /// `action` compiled with the rule a button that does not say would have.
     fn compiled(action: &Action, state: &RuntimeState) -> Result<Plan, AppError> {
-        compile(action, &provider(), state, &template())
+        compile(
+            action,
+            LockRule::default_for(action),
+            &provider(),
+            state,
+            &template(),
+        )
     }
 
     #[test]
@@ -299,7 +316,7 @@ mod tests {
             Plan {
                 ops: vec![TimedOp {
                     at: Duration::ZERO,
-                    op: Op::Apply(next_page()),
+                    op: Op::Apply(next_page(), LockRule::Blocks),
                 }],
                 on_success: vec![],
             }

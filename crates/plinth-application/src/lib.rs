@@ -588,6 +588,81 @@ mod tests {
     }
 
     #[test]
+    fn quit_allowed_while_locked_quits() {
+        let template = TemplateFixture::new()
+            .page(vec![comp("lock_target", 0, Action::Game(target_lock()))])
+            .sidebar(vec![
+                comp("lock", 0, Action::App(AppAction::ToggleLock)),
+                ComponentBuilder::button("quit")
+                    .label("quit")
+                    .tap(Action::App(AppAction::Quit))
+                    .disabled_when_locked(false)
+                    .build(),
+            ])
+            .build();
+        let mut state = RuntimeState::new(SidebarSide::Right, page_id(0));
+        state.toggle_lock();
+        let input = FakeInputSender::new();
+        let outcome = press(
+            &ComponentId::new("quit"),
+            &view(0),
+            &template,
+            &mut state,
+            &input,
+            &provider(),
+            &FakeClock::new(),
+        );
+        assert_eq!(
+            outcome.unwrap(),
+            Outcome {
+                transition: NavTransition::None,
+                quit: true
+            }
+        );
+        assert!(state.is_locked());
+        assert!(input.recorded().is_empty());
+    }
+
+    #[test]
+    fn a_nav_button_allowed_while_locked_moves() {
+        let template = TemplateFixture::new()
+            .page(vec![ComponentBuilder::button("next")
+                .label("next")
+                .tap(Action::App(AppAction::Navigate(NavIntent::NextPage)))
+                .disabled_when_locked(false)
+                .build()])
+            .page(vec![comp(
+                "back",
+                0,
+                Action::App(AppAction::Navigate(NavIntent::PrevPage)),
+            )])
+            .sidebar(vec![comp("lock", 0, Action::App(AppAction::ToggleLock))])
+            .build();
+        let mut state = RuntimeState::new(SidebarSide::Right, page_id(0));
+        state.toggle_lock();
+        let input = FakeInputSender::new();
+        let outcome = press(
+            &ComponentId::new("next"),
+            &view(0),
+            &template,
+            &mut state,
+            &input,
+            &provider(),
+            &FakeClock::new(),
+        );
+        assert_eq!(
+            outcome.unwrap(),
+            Outcome {
+                transition: NavTransition::Next,
+                quit: false
+            }
+        );
+        assert_eq!(state.nav().current(), view(1));
+        assert!(state.is_locked());
+        assert!(input.recorded().is_empty());
+    }
+
+    #[test]
     fn game_action_reports_continue() {
         let outcome = press(
             &ComponentId::new("lock_target"),
@@ -1114,6 +1189,19 @@ mod tests {
                 comp("prev0", 1, nav(NavIntent::PrevPage)),
                 comp("go1", 2, nav(NavIntent::GoToPage(page_id(1)))),
                 comp("k0", 3, keys(vec![KeyChord::single(KEY_M)])),
+                // A key the lock blocks and a navigation it lets through.
+                ComponentBuilder::button("k1")
+                    .at(0, 4)
+                    .label("k1")
+                    .tap(keys(vec![KeyChord::single(KEY_M)]))
+                    .disabled_when_locked(true)
+                    .build(),
+                ComponentBuilder::button("n1")
+                    .at(0, 5)
+                    .label("n1")
+                    .tap(nav(NavIntent::NextPage))
+                    .disabled_when_locked(false)
+                    .build(),
             ])
             .page(vec![
                 comp("next1", 0, nav(NavIntent::NextPage)),

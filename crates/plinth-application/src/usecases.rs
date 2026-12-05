@@ -6,7 +6,8 @@ use std::time::Duration;
 
 use plinth_domain::{
     Action, AfterPress, AppAction, Component, ComponentId, DeckId, DeckIndex, DomainError,
-    ImageRef, NavIntent, NavTransition, Refusal, RuntimeState, Template, ViewKey, Visible,
+    ImageRef, LockRule, NavIntent, NavTransition, Refusal, RuntimeState, Template, ViewKey,
+    Visible,
 };
 
 use crate::dto::{ActionKind, ComponentView, Crumb, CurrentView, PageView, RenderState};
@@ -50,13 +51,18 @@ pub fn refresh_keybinds<P: GameKeybindProvider>(provider: &mut P) -> Result<(), 
 }
 
 /// Navigate — moves as `intent` says, through the lock first, and reports
-/// the transition.
+/// the transition. The lock blocks it, as it blocked a swipe before
+/// templates could choose.
 pub fn navigate(
     state: &mut RuntimeState,
     template: &Template,
     intent: &NavIntent,
 ) -> Result<NavTransition, AppError> {
-    Ok(state.apply(&AppAction::Navigate(intent.clone()), template)?)
+    Ok(state.apply(
+        &AppAction::Navigate(intent.clone()),
+        template,
+        LockRule::Blocks,
+    )?)
 }
 
 /// ToggleLock — toggles the lock.
@@ -82,11 +88,13 @@ pub struct Outcome {
 /// `seen` is the view the press was made on. Before anything is sent it is
 /// refused if `seen` is not the view on screen (`StaleView`) or the
 /// component is not in it (`NotVisible`); a component the template does not
-/// have is `UnknownComponent`. Then the action is compiled to a
+/// have is `UnknownComponent`. Then it is refused if the lock blocks the
+/// button, as its [`Component::lock_rule`] says (`LockEngaged`), whatever
+/// its action. Then the action is compiled to a
 /// [`Plan`](crate::plan::Plan), which refuses an unbound game action or an
-/// app action the lock or an edge stops before anything is sent, and the
-/// plan is run: an app action only changes the `RuntimeState`, a game or key
-/// action only sends keys.
+/// app action an edge stops before anything is sent, and the plan is run:
+/// an app action only changes the `RuntimeState`, a game or key action only
+/// sends keys.
 ///
 /// A game or key button on the page of a folder then does what the folder's
 /// `after_press` says, once its keys went out.
@@ -118,12 +126,19 @@ where
         None => return Err(DomainError::UnknownComponent(component.as_str().to_string()).into()),
     };
 
+    // The lock, as the button's rule says, before anything is compiled: a
+    // key it blocks sends nothing.
+    let rule = component.lock_rule();
+    if !state.lock_allows(rule) {
+        return Err(Refusal::LockEngaged.into());
+    }
+
     // The split by type is the security guarantee: an app action only
     // mutates the `RuntimeState` (never injects keys); a game or key action
     // only emits keys (never touches navigation). `compile` refuses before
     // anything is sent; every app action goes through the one lock gate,
     // quitting too.
-    let mut plan = compile(&component.action, provider, state, template)?;
+    let mut plan = compile(&component.action, rule, provider, state, template)?;
     plan.on_success
         .extend(after_press(&visible, component, state, template));
     run_plan(&plan, state, template, input, clock)
@@ -167,12 +182,21 @@ pub fn image_id(generation: u64, image: ImageRef) -> String {
     format!("t{generation}i{}", image.0)
 }
 
-/// Whether a press on a key with `action` now would do what it says: an app
-/// action through the same gate as `apply`, the lock and the edges; a game or
-/// key action is never refused by either.
-pub(crate) fn is_available(action: &Action, state: &RuntimeState, template: &Template) -> bool {
-    match action {
-        Action::App(a) => state.can(a, template),
+/// Whether a press on `component` now would do what it says: not while the
+/// lock blocks it, as its `lock_rule` says; then an app action through the
+/// same gate as `apply`, the edges; a game or key action is never refused
+/// by an edge.
+pub(crate) fn is_available(
+    component: &Component,
+    state: &RuntimeState,
+    template: &Template,
+) -> bool {
+    let rule = component.lock_rule();
+    if !state.lock_allows(rule) {
+        return false;
+    }
+    match &component.action {
+        Action::App(a) => state.can(a, template, rule),
         Action::Game(_) | Action::Keys(_) => true,
     }
 }
@@ -200,7 +224,7 @@ pub fn query_render_state(
             Action::Game(_) => ActionKind::Game,
             Action::Keys(_) => ActionKind::Keys,
         },
-        enabled: is_available(&c.action, state, template),
+        enabled: is_available(c, state, template),
     };
 
     // A state only holds pages of its template: the host rebuilds it with

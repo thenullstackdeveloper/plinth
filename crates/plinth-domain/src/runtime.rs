@@ -1,11 +1,39 @@
 //! `RuntimeState`: the **single mutable entity** of the domain. Root of the
 //! second aggregate. Where the panel is, the lock and the sidebar side.
 
-use crate::action::AppAction;
+use crate::action::{Action, AppAction};
 use crate::error::Refusal;
 use crate::key::SidebarSide;
 use crate::nav::{DeckIndex, NavState, NavTransition};
 use crate::view::PageId;
+
+/// What the lock does to one gesture.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LockRule {
+    Blocks,
+    Allows,
+}
+
+impl LockRule {
+    /// The rule of a button that does not say: what the lock did before
+    /// templates could choose. Keys and game actions go through it; for an
+    /// app action, as [`LockRule::default_for_app`].
+    pub fn default_for(action: &Action) -> LockRule {
+        match action {
+            Action::App(app) => LockRule::default_for_app(app),
+            Action::Game(_) | Action::Keys(_) => LockRule::Allows,
+        }
+    }
+
+    /// The rule of an app action that does not say: navigation and quit are
+    /// blocked, the lock itself and the sidebar side are not.
+    pub fn default_for_app(action: &AppAction) -> LockRule {
+        match action {
+            AppAction::Navigate(_) | AppAction::Quit => LockRule::Blocks,
+            AppAction::ToggleLock | AppAction::SwitchSidebarSide => LockRule::Allows,
+        }
+    }
+}
 
 /// Mutable state of the running panel.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -37,40 +65,49 @@ impl RuntimeState {
         self.sidebar_side
     }
 
-    /// The one lock gate: while locked, no navigation and no quit, so a tap
-    /// in the middle of a fight cannot move or close the panel. The lock
-    /// itself and the sidebar side are always permitted.
-    pub fn permits(&self, action: &AppAction) -> Result<(), Refusal> {
+    /// Whether the lock lets through a gesture with `rule`: always while
+    /// unlocked, and only an `Allows` while locked. The one place the lock
+    /// decides.
+    pub fn lock_allows(&self, rule: LockRule) -> bool {
+        !self.locked || rule == LockRule::Allows
+    }
+
+    /// The one lock gate: while locked, an action whose `rule` is `Blocks`
+    /// is refused, so a tap in the middle of a fight cannot do what the
+    /// template locked. The lock itself is always permitted, whatever its
+    /// rule, so the panel can always be unlocked.
+    pub fn permits(&self, action: &AppAction, rule: LockRule) -> Result<(), Refusal> {
         match action {
-            AppAction::Navigate(_) | AppAction::Quit => {
-                if self.locked {
-                    Err(Refusal::LockEngaged)
-                } else {
+            AppAction::ToggleLock => Ok(()),
+            AppAction::Navigate(_) | AppAction::SwitchSidebarSide | AppAction::Quit => {
+                if self.lock_allows(rule) {
                     Ok(())
+                } else {
+                    Err(Refusal::LockEngaged)
                 }
             }
-            AppAction::ToggleLock | AppAction::SwitchSidebarSide => Ok(()),
         }
     }
 
-    /// Whether `apply` would accept `action`.
-    pub fn can(&self, action: &AppAction, decks: &impl DeckIndex) -> bool {
-        self.permits(action).is_ok()
+    /// Whether `apply` would accept `action` with `rule`.
+    pub fn can(&self, action: &AppAction, decks: &impl DeckIndex, rule: LockRule) -> bool {
+        self.permits(action, rule).is_ok()
             && match action {
                 AppAction::Navigate(intent) => self.nav.can(intent, decks),
                 AppAction::ToggleLock | AppAction::SwitchSidebarSide | AppAction::Quit => true,
             }
     }
 
-    /// `permits` first, then the action. `ToggleLock`, `SwitchSidebarSide`
-    /// and `Quit` give `NavTransition::None`; the host ends the app on a
-    /// permitted `Quit`. A refusal changes nothing.
+    /// `permits` with `rule` first, then the action. `ToggleLock`,
+    /// `SwitchSidebarSide` and `Quit` give `NavTransition::None`; the host
+    /// ends the app on a permitted `Quit`. A refusal changes nothing.
     pub fn apply(
         &mut self,
         action: &AppAction,
         decks: &impl DeckIndex,
+        rule: LockRule,
     ) -> Result<NavTransition, Refusal> {
-        self.permits(action)?;
+        self.permits(action, rule)?;
         match action {
             AppAction::Navigate(intent) => self.nav.apply(intent, decks),
             AppAction::ToggleLock => {
