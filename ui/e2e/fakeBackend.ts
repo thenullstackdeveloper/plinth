@@ -124,6 +124,30 @@ export type FakeOptions = {
    * `swipe_disabled_when_locked: false`; `false` when absent, as Rust's default.
    */
   swipeWhenLocked?: boolean;
+  /**
+   * Button id → the `disabled_when_locked` its template writes. A button not named here follows
+   * the default of its action, as Rust's `LockRule::default_for`: a move and quitting stop with the
+   * lock, the rest does not, and the lock itself always works.
+   */
+  lockRules?: Record<string, boolean>;
+};
+
+/**
+ * The template `lock-rules` of the contract, copied by hand from `lock_rules_template` in
+ * `crates/plinth-tauri/tests/view_contract.rs`: the default pages with a `Prev` button on `gear`
+ * that keeps the default rule, Switch side stopped by the lock, a `Quiet` key the lock stops and
+ * a `Next` button it does not, in the sidebar, and the swipe let through the lock.
+ */
+export const LOCK_RULES_TEMPLATE: FakeOptions = {
+  pages: [DEFAULT_PAGES[0], [...DEFAULT_PAGES[1], app("prev", "Prev", "prev_page", 0, 2)], DEFAULT_PAGES[2]],
+  pageIds: DEFAULT_PAGE_IDS,
+  sidebar: [
+    ...SIDEBAR,
+    keys("quiet", "Quiet", 3, 0),
+    app("next", "Next", "next_page", 4),
+  ],
+  lockRules: { switch_side: true, quiet: true, next: false },
+  swipeWhenLocked: true,
 };
 
 /**
@@ -201,6 +225,8 @@ type TemplateData = {
   opens: Record<string, string>;
   /** Whether a swipe changes page with the lock on. */
   swipeWhenLocked: boolean;
+  /** Button id → the `disabled_when_locked` its template writes. */
+  lockRules: Record<string, boolean>;
 };
 
 /** `options` as the page gets them, with the defaults filled in and the grids computed. */
@@ -218,6 +244,7 @@ function templateData(options: FakeOptions): TemplateData {
     })),
     opens: options.opens ?? {},
     swipeWhenLocked: options.swipeWhenLocked ?? false,
+    lockRules: options.lockRules ?? {},
   };
 }
 
@@ -231,7 +258,8 @@ export type FakeCall = { cmd: string; args: unknown };
  * default), its folders (none by default), a lock and a sidebar, like `Panel`
  * in crates/plinth-tauri/src/panel.rs: a refused swipe or press answers with
  * the unchanged view and the transition `"none"`. The lock stops a swipe
- * unless `options.swipeWhenLocked` lets it through. A press seen on a view that
+ * unless `options.swipeWhenLocked` lets it through, and a button by its rule:
+ * the one `options.lockRules` writes for it, or the default of its action. A press seen on a view that
  * is no longer on screen (its `viewKey`) is refused; one on the view on screen
  * acts by the button's `appAction`, and only on the page shown or the
  * sidebar. Folders open from the buttons `options.opens` names, and a key of
@@ -333,26 +361,47 @@ export function fakeWindow(
   };
 
   /**
-   * Whether a press on `c` now would do what it says, as Rust's gate decides:
-   * every move and quitting need the lock off; a page forward needs a page
-   * there, a page back one there or a folder to close, back and home an open
-   * folder, and opening a folder a folder of that id. The rest is always
-   * available.
+   * Whether the lock stops `c`, as Rust's `Component::lock_rule`: the lock itself never, whatever
+   * the template writes; otherwise what the template writes, or the default of its action, which
+   * stops every move and quitting and nothing else.
    */
-  const available = (c: ComponentDto): boolean => {
+  const disabledWhenLocked = (c: ComponentDto): boolean => {
+    if (c.appAction === "toggle_lock") return false;
+    const written = data.lockRules[c.id];
+    if (written !== undefined) return written;
     switch (c.appAction) {
-      case "quit":
-      case "go_to_page":
-        return !state.locked;
       case "next_page":
-        return !state.locked && deck().page < deck().pages.length - 1;
       case "prev_page":
-        return !state.locked && (deck().page > 0 || top() !== undefined);
+      case "go_to_page":
+      case "open_folder":
       case "back":
       case "home":
-        return !state.locked && top() !== undefined;
+      case "quit":
+        return true;
+      default:
+        return false;
+    }
+  };
+  /** Whether the lock lets `c` work now, as Rust's `lock_allows`: always unlocked, and locked only if its rule allows it. */
+  const lockAllows = (c: ComponentDto): boolean => !state.locked || !disabledWhenLocked(c);
+  /**
+   * Whether a press on `c` now would do what it says, as Rust's gate decides:
+   * the lock must let it work; then a page forward needs a page there, a page
+   * back one there or a folder to close, back and home an open folder, and
+   * opening a folder a folder of that id. The rest is always available.
+   */
+  const available = (c: ComponentDto): boolean => {
+    if (!lockAllows(c)) return false;
+    switch (c.appAction) {
+      case "next_page":
+        return deck().page < deck().pages.length - 1;
+      case "prev_page":
+        return deck().page > 0 || top() !== undefined;
+      case "back":
+      case "home":
+        return top() !== undefined;
       case "open_folder":
-        return !state.locked && folderOf(data.opens[c.id]) !== undefined;
+        return folderOf(data.opens[c.id]) !== undefined;
       default:
         return true;
     }
@@ -401,14 +450,10 @@ export function fakeWindow(
   };
 
   /**
-   * A move by a button, as Rust's `NavState::apply` makes it: the transition,
-   * or `"none"` when the lock is on or there is nowhere to go, and then
-   * nothing changes.
-   */
-  const move = (to: () => NavTransition): NavTransition => (state.locked ? "none" : to());
-  /**
-   * A move by a swipe (`navigate`): as `move`, but the lock stops it only when
-   * the template does not let the swipe through (`canSwipe`).
+   * A move by a swipe (`navigate`), as Rust's `NavState::apply` makes it: the
+   * transition, or `"none"` when the lock stops the swipe (`canSwipe`) or there
+   * is nowhere to go, and then nothing changes. A button's move is stopped
+   * before, by its own rule, in `press`.
    */
   const swipe = (to: () => NavTransition): NavTransition => (canSwipe() ? to() : "none");
 
@@ -513,6 +558,9 @@ export function fakeWindow(
           // Only what is on screen can be pressed: the page shown and the sidebar.
           const onPage = deck().pages[deck().page]?.components ?? [];
           const pressed = [...onPage, ...data.sidebar].find((c) => c.id === args.componentId);
+          // A button the lock stops sends nothing and changes nothing, as Rust checks it before
+          // anything is sent.
+          if (pressed && !lockAllows(pressed)) return view();
           // A key of the page sent: then its folder's `after_press`, never for the sidebar's.
           if (pressed && pressed.actionKind !== "app") {
             return view(onPage.includes(pressed) ? afterPress() : "none");
@@ -525,15 +573,15 @@ export function fakeWindow(
               state.sidebarSide = state.sidebarSide === "left" ? "right" : "left";
               break;
             case "next_page":
-              return view(move(() => turnPage(1)));
+              return view(turnPage(1));
             case "prev_page":
-              return view(move(() => turnPage(-1)));
+              return view(turnPage(-1));
             case "open_folder":
-              return view(move(() => openFolder(data.opens[pressed.id])));
+              return view(openFolder(data.opens[pressed.id]));
             case "back":
-              return view(move(closeTop));
+              return view(closeTop());
             case "home":
-              return view(move(goHome));
+              return view(goHome());
             case "go_to_page":
               // The view does not say which page the button goes to.
               throw new Error("the fake cannot press go_to_page");

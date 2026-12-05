@@ -7217,6 +7217,1234 @@
         }
       ],
       "template": "folders"
+    },
+    {
+      "name": "lock-rules",
+      "steps": [
+        {
+          "answer": {
+            "canSwipe": true,
+            "effects": {
+              "pageTransition": "slide",
+              "press": "lighten"
+            },
+            "generation": 1,
+            "grid": {
+              "cols": 8,
+              "keySize": 80,
+              "mode": "fill",
+              "rows": 3
+            },
+            "locked": false,
+            "pageTransitionMs": 200,
+            "sidebar": [
+              {
+                "actionKind": "app",
+                "appAction": "toggle_lock",
+                "col": 0,
+                "enabled": true,
+                "id": "lock",
+                "label": "Lock",
+                "row": 0
+              },
+              {
+                "actionKind": "app",
+                "appAction": "switch_sidebar",
+                "col": 0,
+                "enabled": true,
+                "id": "switch_side",
+                "label": "Switch side",
+                "row": 1
+              },
+              {
+                "actionKind": "app",
+                "appAction": "quit",
+                "col": 0,
+                "enabled": true,
+                "id": "quit",
+                "label": "Quit",
+                "row": 2
+              },
+              {
+                "actionKind": "keys",
+                "appAction": null,
+                "col": 0,
+                "enabled": true,
+                "id": "quiet",
+                "label": "Quiet",
+                "row": 3
+              },
+              {
+                "actionKind": "app",
+                "appAction": "next_page",
+                "col": 0,
+                "enabled": true,
+                "id": "next",
+                "label": "Next",
+                "row": 4
+              }
+            ],
+            "sidebarSide": "right",
+            "theme": {
+              "--plinth-color-button-background": "#262a3b",
+              "--plinth-color-button-border": "#626a90",
+              "--plinth-color-button-pressed-background": "#343a55",
+              "--plinth-color-button-text": "#e6e8f0",
+              "--plinth-color-button-toggled-background": "#e0b05c",
+              "--plinth-color-button-toggled-text": "#15161e",
+              "--plinth-color-panel-background": "#11121a",
+              "--plinth-color-quit-background": "#b23a48",
+              "--plinth-color-quit-text": "#ffffff",
+              "--plinth-color-sidebar-background": "#191b26",
+              "--plinth-font-family-label": "system-ui, Segoe UI, Roboto, sans-serif",
+              "--plinth-font-line-height-label": "1.2",
+              "--plinth-font-size-label": "16px",
+              "--plinth-font-weight-label": "600",
+              "--plinth-motion-page-transition": "200ms",
+              "--plinth-motion-press-feedback": "80ms",
+              "--plinth-radius-button": "10px",
+              "--plinth-size-button-border-width": "1px",
+              "--plinth-size-button-min": "64px",
+              "--plinth-size-sidebar-indicator": "24px",
+              "--plinth-size-sidebar-width": "128px",
+              "--plinth-size-touch-min": "44px",
+              "--plinth-space-page-gap": "8px",
+              "--plinth-space-page-padding": "12px",
+              "--plinth-space-sidebar-gap": "8px",
+              "--plinth-space-sidebar-padding": "8px"
+            },
+            "transition": "none",
+            "view": {
+              "key": "root/world",
+              "location": {
+                "deck": "root",
+                "pageCount": 3,
+                "pageIndex": 0,
+                "pageName": null,
+                "trail": []
+              },
+              "page": {
+                "cols": 2,
+                "components": [
+                  {
+                    "actionKind": "game",
+                    "appAction": null,
+                    "col": 0,
+                    "enabled": true,
+                    "id": "world_map",
+                    "label": "World map",
+                    "row": 0
+                  },
+                  {
+                    "actionKind": "game",
+                    "appAction": null,
+                    "col": 1,
+                    "enabled": true,
+                    "id": "character",
+                    "label": "Character",
+                    "row": 0
+                  }
+                ],
+                "rows": 1
+              }
+            }
+          },
+          "args": {},
+          "call": "render_state"
+        },
+        {
+          "answer": {
+            "canSwipe": true,
+            "effects": {
+              "pageTransition": "slide",
+              "press": "lighten"
+            },
+            "generation": 1,
+            "grid": {
+              "cols": 8,
+              "keySize": 80,
+              "mode": "fill",
+              "rows": 3
+            },
+            "locked": true,
+            "pageTransitionMs": 200,
+            "sidebar": [
+              {
+                "actionKind": "app",
+                "appAction": "toggle_lock",
+                "col": 0,
+                "enabled": true,
+                "id": "lock",
+                "label": "Lock",
+                "row": 0
+              },
+              {
+                "actionKind": "app",
+                "appAction": "switch_sidebar",
+                "col": 0,
+                "enabled": false,
+                "id": "switch_side",
+                "label": "Switch side",
+                "row": 1
+              },
+              {
+                "actionKind": "app",
+                "appAction": "quit",
+                "col": 0,
+                "enabled": false,
+                "id": "quit",
+                "label": "Quit",
+                "row": 2
+              },
+              {
+                "actionKind": "keys",
+                "appAction": null,
+                "col": 0,
+                "enabled": false,
+                "id": "quiet",
+                "label": "Quiet",
+                "row": 3
+              },
+              {
+                "actionKind": "app",
+                "appAction": "next_page",
+                "col": 0,
+                "enabled": true,
+                "id": "next",
+                "label": "Next",
+                "row": 4
+              }
+            ],
+            "sidebarSide": "right",
+            "theme": {
+              "--plinth-color-button-background": "#262a3b",
+              "--plinth-color-button-border": "#626a90",
+              "--plinth-color-button-pressed-background": "#343a55",
+              "--plinth-color-button-text": "#e6e8f0",
+              "--plinth-color-button-toggled-background": "#e0b05c",
+              "--plinth-color-button-toggled-text": "#15161e",
+              "--plinth-color-panel-background": "#11121a",
+              "--plinth-color-quit-background": "#b23a48",
+              "--plinth-color-quit-text": "#ffffff",
+              "--plinth-color-sidebar-background": "#191b26",
+              "--plinth-font-family-label": "system-ui, Segoe UI, Roboto, sans-serif",
+              "--plinth-font-line-height-label": "1.2",
+              "--plinth-font-size-label": "16px",
+              "--plinth-font-weight-label": "600",
+              "--plinth-motion-page-transition": "200ms",
+              "--plinth-motion-press-feedback": "80ms",
+              "--plinth-radius-button": "10px",
+              "--plinth-size-button-border-width": "1px",
+              "--plinth-size-button-min": "64px",
+              "--plinth-size-sidebar-indicator": "24px",
+              "--plinth-size-sidebar-width": "128px",
+              "--plinth-size-touch-min": "44px",
+              "--plinth-space-page-gap": "8px",
+              "--plinth-space-page-padding": "12px",
+              "--plinth-space-sidebar-gap": "8px",
+              "--plinth-space-sidebar-padding": "8px"
+            },
+            "transition": "none",
+            "view": {
+              "key": "root/world",
+              "location": {
+                "deck": "root",
+                "pageCount": 3,
+                "pageIndex": 0,
+                "pageName": null,
+                "trail": []
+              },
+              "page": {
+                "cols": 2,
+                "components": [
+                  {
+                    "actionKind": "game",
+                    "appAction": null,
+                    "col": 0,
+                    "enabled": true,
+                    "id": "world_map",
+                    "label": "World map",
+                    "row": 0
+                  },
+                  {
+                    "actionKind": "game",
+                    "appAction": null,
+                    "col": 1,
+                    "enabled": true,
+                    "id": "character",
+                    "label": "Character",
+                    "row": 0
+                  }
+                ],
+                "rows": 1
+              }
+            }
+          },
+          "args": {
+            "componentId": "lock",
+            "viewKey": "root/world"
+          },
+          "call": "press"
+        },
+        {
+          "answer": {
+            "canSwipe": true,
+            "effects": {
+              "pageTransition": "slide",
+              "press": "lighten"
+            },
+            "generation": 1,
+            "grid": {
+              "cols": 8,
+              "keySize": 80,
+              "mode": "fill",
+              "rows": 3
+            },
+            "locked": true,
+            "pageTransitionMs": 200,
+            "sidebar": [
+              {
+                "actionKind": "app",
+                "appAction": "toggle_lock",
+                "col": 0,
+                "enabled": true,
+                "id": "lock",
+                "label": "Lock",
+                "row": 0
+              },
+              {
+                "actionKind": "app",
+                "appAction": "switch_sidebar",
+                "col": 0,
+                "enabled": false,
+                "id": "switch_side",
+                "label": "Switch side",
+                "row": 1
+              },
+              {
+                "actionKind": "app",
+                "appAction": "quit",
+                "col": 0,
+                "enabled": false,
+                "id": "quit",
+                "label": "Quit",
+                "row": 2
+              },
+              {
+                "actionKind": "keys",
+                "appAction": null,
+                "col": 0,
+                "enabled": false,
+                "id": "quiet",
+                "label": "Quiet",
+                "row": 3
+              },
+              {
+                "actionKind": "app",
+                "appAction": "next_page",
+                "col": 0,
+                "enabled": true,
+                "id": "next",
+                "label": "Next",
+                "row": 4
+              }
+            ],
+            "sidebarSide": "right",
+            "theme": {
+              "--plinth-color-button-background": "#262a3b",
+              "--plinth-color-button-border": "#626a90",
+              "--plinth-color-button-pressed-background": "#343a55",
+              "--plinth-color-button-text": "#e6e8f0",
+              "--plinth-color-button-toggled-background": "#e0b05c",
+              "--plinth-color-button-toggled-text": "#15161e",
+              "--plinth-color-panel-background": "#11121a",
+              "--plinth-color-quit-background": "#b23a48",
+              "--plinth-color-quit-text": "#ffffff",
+              "--plinth-color-sidebar-background": "#191b26",
+              "--plinth-font-family-label": "system-ui, Segoe UI, Roboto, sans-serif",
+              "--plinth-font-line-height-label": "1.2",
+              "--plinth-font-size-label": "16px",
+              "--plinth-font-weight-label": "600",
+              "--plinth-motion-page-transition": "200ms",
+              "--plinth-motion-press-feedback": "80ms",
+              "--plinth-radius-button": "10px",
+              "--plinth-size-button-border-width": "1px",
+              "--plinth-size-button-min": "64px",
+              "--plinth-size-sidebar-indicator": "24px",
+              "--plinth-size-sidebar-width": "128px",
+              "--plinth-size-touch-min": "44px",
+              "--plinth-space-page-gap": "8px",
+              "--plinth-space-page-padding": "12px",
+              "--plinth-space-sidebar-gap": "8px",
+              "--plinth-space-sidebar-padding": "8px"
+            },
+            "transition": "none",
+            "view": {
+              "key": "root/world",
+              "location": {
+                "deck": "root",
+                "pageCount": 3,
+                "pageIndex": 0,
+                "pageName": null,
+                "trail": []
+              },
+              "page": {
+                "cols": 2,
+                "components": [
+                  {
+                    "actionKind": "game",
+                    "appAction": null,
+                    "col": 0,
+                    "enabled": true,
+                    "id": "world_map",
+                    "label": "World map",
+                    "row": 0
+                  },
+                  {
+                    "actionKind": "game",
+                    "appAction": null,
+                    "col": 1,
+                    "enabled": true,
+                    "id": "character",
+                    "label": "Character",
+                    "row": 0
+                  }
+                ],
+                "rows": 1
+              }
+            }
+          },
+          "args": {
+            "componentId": "quiet",
+            "viewKey": "root/world"
+          },
+          "call": "press"
+        },
+        {
+          "answer": {
+            "canSwipe": true,
+            "effects": {
+              "pageTransition": "slide",
+              "press": "lighten"
+            },
+            "generation": 1,
+            "grid": {
+              "cols": 8,
+              "keySize": 80,
+              "mode": "fill",
+              "rows": 3
+            },
+            "locked": true,
+            "pageTransitionMs": 200,
+            "sidebar": [
+              {
+                "actionKind": "app",
+                "appAction": "toggle_lock",
+                "col": 0,
+                "enabled": true,
+                "id": "lock",
+                "label": "Lock",
+                "row": 0
+              },
+              {
+                "actionKind": "app",
+                "appAction": "switch_sidebar",
+                "col": 0,
+                "enabled": false,
+                "id": "switch_side",
+                "label": "Switch side",
+                "row": 1
+              },
+              {
+                "actionKind": "app",
+                "appAction": "quit",
+                "col": 0,
+                "enabled": false,
+                "id": "quit",
+                "label": "Quit",
+                "row": 2
+              },
+              {
+                "actionKind": "keys",
+                "appAction": null,
+                "col": 0,
+                "enabled": false,
+                "id": "quiet",
+                "label": "Quiet",
+                "row": 3
+              },
+              {
+                "actionKind": "app",
+                "appAction": "next_page",
+                "col": 0,
+                "enabled": true,
+                "id": "next",
+                "label": "Next",
+                "row": 4
+              }
+            ],
+            "sidebarSide": "right",
+            "theme": {
+              "--plinth-color-button-background": "#262a3b",
+              "--plinth-color-button-border": "#626a90",
+              "--plinth-color-button-pressed-background": "#343a55",
+              "--plinth-color-button-text": "#e6e8f0",
+              "--plinth-color-button-toggled-background": "#e0b05c",
+              "--plinth-color-button-toggled-text": "#15161e",
+              "--plinth-color-panel-background": "#11121a",
+              "--plinth-color-quit-background": "#b23a48",
+              "--plinth-color-quit-text": "#ffffff",
+              "--plinth-color-sidebar-background": "#191b26",
+              "--plinth-font-family-label": "system-ui, Segoe UI, Roboto, sans-serif",
+              "--plinth-font-line-height-label": "1.2",
+              "--plinth-font-size-label": "16px",
+              "--plinth-font-weight-label": "600",
+              "--plinth-motion-page-transition": "200ms",
+              "--plinth-motion-press-feedback": "80ms",
+              "--plinth-radius-button": "10px",
+              "--plinth-size-button-border-width": "1px",
+              "--plinth-size-button-min": "64px",
+              "--plinth-size-sidebar-indicator": "24px",
+              "--plinth-size-sidebar-width": "128px",
+              "--plinth-size-touch-min": "44px",
+              "--plinth-space-page-gap": "8px",
+              "--plinth-space-page-padding": "12px",
+              "--plinth-space-sidebar-gap": "8px",
+              "--plinth-space-sidebar-padding": "8px"
+            },
+            "transition": "next",
+            "view": {
+              "key": "root/gear",
+              "location": {
+                "deck": "root",
+                "pageCount": 3,
+                "pageIndex": 1,
+                "pageName": null,
+                "trail": []
+              },
+              "page": {
+                "cols": 3,
+                "components": [
+                  {
+                    "actionKind": "game",
+                    "appAction": null,
+                    "col": 0,
+                    "enabled": true,
+                    "id": "bags",
+                    "label": "Bags",
+                    "row": 0
+                  },
+                  {
+                    "actionKind": "game",
+                    "appAction": null,
+                    "col": 1,
+                    "enabled": true,
+                    "id": "spellbook",
+                    "label": "Spellbook",
+                    "row": 0
+                  },
+                  {
+                    "actionKind": "app",
+                    "appAction": "prev_page",
+                    "col": 2,
+                    "enabled": false,
+                    "id": "prev",
+                    "label": "Prev",
+                    "row": 0
+                  }
+                ],
+                "rows": 1
+              }
+            }
+          },
+          "args": {
+            "componentId": "next",
+            "viewKey": "root/world"
+          },
+          "call": "press"
+        },
+        {
+          "answer": {
+            "canSwipe": true,
+            "effects": {
+              "pageTransition": "slide",
+              "press": "lighten"
+            },
+            "generation": 1,
+            "grid": {
+              "cols": 8,
+              "keySize": 80,
+              "mode": "fill",
+              "rows": 3
+            },
+            "locked": true,
+            "pageTransitionMs": 200,
+            "sidebar": [
+              {
+                "actionKind": "app",
+                "appAction": "toggle_lock",
+                "col": 0,
+                "enabled": true,
+                "id": "lock",
+                "label": "Lock",
+                "row": 0
+              },
+              {
+                "actionKind": "app",
+                "appAction": "switch_sidebar",
+                "col": 0,
+                "enabled": false,
+                "id": "switch_side",
+                "label": "Switch side",
+                "row": 1
+              },
+              {
+                "actionKind": "app",
+                "appAction": "quit",
+                "col": 0,
+                "enabled": false,
+                "id": "quit",
+                "label": "Quit",
+                "row": 2
+              },
+              {
+                "actionKind": "keys",
+                "appAction": null,
+                "col": 0,
+                "enabled": false,
+                "id": "quiet",
+                "label": "Quiet",
+                "row": 3
+              },
+              {
+                "actionKind": "app",
+                "appAction": "next_page",
+                "col": 0,
+                "enabled": true,
+                "id": "next",
+                "label": "Next",
+                "row": 4
+              }
+            ],
+            "sidebarSide": "right",
+            "theme": {
+              "--plinth-color-button-background": "#262a3b",
+              "--plinth-color-button-border": "#626a90",
+              "--plinth-color-button-pressed-background": "#343a55",
+              "--plinth-color-button-text": "#e6e8f0",
+              "--plinth-color-button-toggled-background": "#e0b05c",
+              "--plinth-color-button-toggled-text": "#15161e",
+              "--plinth-color-panel-background": "#11121a",
+              "--plinth-color-quit-background": "#b23a48",
+              "--plinth-color-quit-text": "#ffffff",
+              "--plinth-color-sidebar-background": "#191b26",
+              "--plinth-font-family-label": "system-ui, Segoe UI, Roboto, sans-serif",
+              "--plinth-font-line-height-label": "1.2",
+              "--plinth-font-size-label": "16px",
+              "--plinth-font-weight-label": "600",
+              "--plinth-motion-page-transition": "200ms",
+              "--plinth-motion-press-feedback": "80ms",
+              "--plinth-radius-button": "10px",
+              "--plinth-size-button-border-width": "1px",
+              "--plinth-size-button-min": "64px",
+              "--plinth-size-sidebar-indicator": "24px",
+              "--plinth-size-sidebar-width": "128px",
+              "--plinth-size-touch-min": "44px",
+              "--plinth-space-page-gap": "8px",
+              "--plinth-space-page-padding": "12px",
+              "--plinth-space-sidebar-gap": "8px",
+              "--plinth-space-sidebar-padding": "8px"
+            },
+            "transition": "none",
+            "view": {
+              "key": "root/gear",
+              "location": {
+                "deck": "root",
+                "pageCount": 3,
+                "pageIndex": 1,
+                "pageName": null,
+                "trail": []
+              },
+              "page": {
+                "cols": 3,
+                "components": [
+                  {
+                    "actionKind": "game",
+                    "appAction": null,
+                    "col": 0,
+                    "enabled": true,
+                    "id": "bags",
+                    "label": "Bags",
+                    "row": 0
+                  },
+                  {
+                    "actionKind": "game",
+                    "appAction": null,
+                    "col": 1,
+                    "enabled": true,
+                    "id": "spellbook",
+                    "label": "Spellbook",
+                    "row": 0
+                  },
+                  {
+                    "actionKind": "app",
+                    "appAction": "prev_page",
+                    "col": 2,
+                    "enabled": false,
+                    "id": "prev",
+                    "label": "Prev",
+                    "row": 0
+                  }
+                ],
+                "rows": 1
+              }
+            }
+          },
+          "args": {
+            "componentId": "prev",
+            "viewKey": "root/gear"
+          },
+          "call": "press"
+        },
+        {
+          "answer": {
+            "canSwipe": true,
+            "effects": {
+              "pageTransition": "slide",
+              "press": "lighten"
+            },
+            "generation": 1,
+            "grid": {
+              "cols": 8,
+              "keySize": 80,
+              "mode": "fill",
+              "rows": 3
+            },
+            "locked": true,
+            "pageTransitionMs": 200,
+            "sidebar": [
+              {
+                "actionKind": "app",
+                "appAction": "toggle_lock",
+                "col": 0,
+                "enabled": true,
+                "id": "lock",
+                "label": "Lock",
+                "row": 0
+              },
+              {
+                "actionKind": "app",
+                "appAction": "switch_sidebar",
+                "col": 0,
+                "enabled": false,
+                "id": "switch_side",
+                "label": "Switch side",
+                "row": 1
+              },
+              {
+                "actionKind": "app",
+                "appAction": "quit",
+                "col": 0,
+                "enabled": false,
+                "id": "quit",
+                "label": "Quit",
+                "row": 2
+              },
+              {
+                "actionKind": "keys",
+                "appAction": null,
+                "col": 0,
+                "enabled": false,
+                "id": "quiet",
+                "label": "Quiet",
+                "row": 3
+              },
+              {
+                "actionKind": "app",
+                "appAction": "next_page",
+                "col": 0,
+                "enabled": false,
+                "id": "next",
+                "label": "Next",
+                "row": 4
+              }
+            ],
+            "sidebarSide": "right",
+            "theme": {
+              "--plinth-color-button-background": "#262a3b",
+              "--plinth-color-button-border": "#626a90",
+              "--plinth-color-button-pressed-background": "#343a55",
+              "--plinth-color-button-text": "#e6e8f0",
+              "--plinth-color-button-toggled-background": "#e0b05c",
+              "--plinth-color-button-toggled-text": "#15161e",
+              "--plinth-color-panel-background": "#11121a",
+              "--plinth-color-quit-background": "#b23a48",
+              "--plinth-color-quit-text": "#ffffff",
+              "--plinth-color-sidebar-background": "#191b26",
+              "--plinth-font-family-label": "system-ui, Segoe UI, Roboto, sans-serif",
+              "--plinth-font-line-height-label": "1.2",
+              "--plinth-font-size-label": "16px",
+              "--plinth-font-weight-label": "600",
+              "--plinth-motion-page-transition": "200ms",
+              "--plinth-motion-press-feedback": "80ms",
+              "--plinth-radius-button": "10px",
+              "--plinth-size-button-border-width": "1px",
+              "--plinth-size-button-min": "64px",
+              "--plinth-size-sidebar-indicator": "24px",
+              "--plinth-size-sidebar-width": "128px",
+              "--plinth-size-touch-min": "44px",
+              "--plinth-space-page-gap": "8px",
+              "--plinth-space-page-padding": "12px",
+              "--plinth-space-sidebar-gap": "8px",
+              "--plinth-space-sidebar-padding": "8px"
+            },
+            "transition": "next",
+            "view": {
+              "key": "root/progress",
+              "location": {
+                "deck": "root",
+                "pageCount": 3,
+                "pageIndex": 2,
+                "pageName": null,
+                "trail": []
+              },
+              "page": {
+                "cols": 2,
+                "components": [
+                  {
+                    "actionKind": "game",
+                    "appAction": null,
+                    "col": 0,
+                    "enabled": true,
+                    "id": "quest_log",
+                    "label": "Quest log",
+                    "row": 0
+                  },
+                  {
+                    "actionKind": "game",
+                    "appAction": null,
+                    "col": 1,
+                    "enabled": true,
+                    "id": "talents",
+                    "label": "Talents",
+                    "row": 0
+                  }
+                ],
+                "rows": 1
+              }
+            }
+          },
+          "args": {
+            "intent": {
+              "kind": "nextPage"
+            }
+          },
+          "call": "navigate"
+        },
+        {
+          "answer": {
+            "canSwipe": true,
+            "effects": {
+              "pageTransition": "slide",
+              "press": "lighten"
+            },
+            "generation": 1,
+            "grid": {
+              "cols": 8,
+              "keySize": 80,
+              "mode": "fill",
+              "rows": 3
+            },
+            "locked": true,
+            "pageTransitionMs": 200,
+            "sidebar": [
+              {
+                "actionKind": "app",
+                "appAction": "toggle_lock",
+                "col": 0,
+                "enabled": true,
+                "id": "lock",
+                "label": "Lock",
+                "row": 0
+              },
+              {
+                "actionKind": "app",
+                "appAction": "switch_sidebar",
+                "col": 0,
+                "enabled": false,
+                "id": "switch_side",
+                "label": "Switch side",
+                "row": 1
+              },
+              {
+                "actionKind": "app",
+                "appAction": "quit",
+                "col": 0,
+                "enabled": false,
+                "id": "quit",
+                "label": "Quit",
+                "row": 2
+              },
+              {
+                "actionKind": "keys",
+                "appAction": null,
+                "col": 0,
+                "enabled": false,
+                "id": "quiet",
+                "label": "Quiet",
+                "row": 3
+              },
+              {
+                "actionKind": "app",
+                "appAction": "next_page",
+                "col": 0,
+                "enabled": false,
+                "id": "next",
+                "label": "Next",
+                "row": 4
+              }
+            ],
+            "sidebarSide": "right",
+            "theme": {
+              "--plinth-color-button-background": "#262a3b",
+              "--plinth-color-button-border": "#626a90",
+              "--plinth-color-button-pressed-background": "#343a55",
+              "--plinth-color-button-text": "#e6e8f0",
+              "--plinth-color-button-toggled-background": "#e0b05c",
+              "--plinth-color-button-toggled-text": "#15161e",
+              "--plinth-color-panel-background": "#11121a",
+              "--plinth-color-quit-background": "#b23a48",
+              "--plinth-color-quit-text": "#ffffff",
+              "--plinth-color-sidebar-background": "#191b26",
+              "--plinth-font-family-label": "system-ui, Segoe UI, Roboto, sans-serif",
+              "--plinth-font-line-height-label": "1.2",
+              "--plinth-font-size-label": "16px",
+              "--plinth-font-weight-label": "600",
+              "--plinth-motion-page-transition": "200ms",
+              "--plinth-motion-press-feedback": "80ms",
+              "--plinth-radius-button": "10px",
+              "--plinth-size-button-border-width": "1px",
+              "--plinth-size-button-min": "64px",
+              "--plinth-size-sidebar-indicator": "24px",
+              "--plinth-size-sidebar-width": "128px",
+              "--plinth-size-touch-min": "44px",
+              "--plinth-space-page-gap": "8px",
+              "--plinth-space-page-padding": "12px",
+              "--plinth-space-sidebar-gap": "8px",
+              "--plinth-space-sidebar-padding": "8px"
+            },
+            "transition": "none",
+            "view": {
+              "key": "root/progress",
+              "location": {
+                "deck": "root",
+                "pageCount": 3,
+                "pageIndex": 2,
+                "pageName": null,
+                "trail": []
+              },
+              "page": {
+                "cols": 2,
+                "components": [
+                  {
+                    "actionKind": "game",
+                    "appAction": null,
+                    "col": 0,
+                    "enabled": true,
+                    "id": "quest_log",
+                    "label": "Quest log",
+                    "row": 0
+                  },
+                  {
+                    "actionKind": "game",
+                    "appAction": null,
+                    "col": 1,
+                    "enabled": true,
+                    "id": "talents",
+                    "label": "Talents",
+                    "row": 0
+                  }
+                ],
+                "rows": 1
+              }
+            }
+          },
+          "args": {
+            "componentId": "switch_side",
+            "viewKey": "root/progress"
+          },
+          "call": "press"
+        },
+        {
+          "answer": {
+            "canSwipe": true,
+            "effects": {
+              "pageTransition": "slide",
+              "press": "lighten"
+            },
+            "generation": 1,
+            "grid": {
+              "cols": 8,
+              "keySize": 80,
+              "mode": "fill",
+              "rows": 3
+            },
+            "locked": false,
+            "pageTransitionMs": 200,
+            "sidebar": [
+              {
+                "actionKind": "app",
+                "appAction": "toggle_lock",
+                "col": 0,
+                "enabled": true,
+                "id": "lock",
+                "label": "Lock",
+                "row": 0
+              },
+              {
+                "actionKind": "app",
+                "appAction": "switch_sidebar",
+                "col": 0,
+                "enabled": true,
+                "id": "switch_side",
+                "label": "Switch side",
+                "row": 1
+              },
+              {
+                "actionKind": "app",
+                "appAction": "quit",
+                "col": 0,
+                "enabled": true,
+                "id": "quit",
+                "label": "Quit",
+                "row": 2
+              },
+              {
+                "actionKind": "keys",
+                "appAction": null,
+                "col": 0,
+                "enabled": true,
+                "id": "quiet",
+                "label": "Quiet",
+                "row": 3
+              },
+              {
+                "actionKind": "app",
+                "appAction": "next_page",
+                "col": 0,
+                "enabled": false,
+                "id": "next",
+                "label": "Next",
+                "row": 4
+              }
+            ],
+            "sidebarSide": "right",
+            "theme": {
+              "--plinth-color-button-background": "#262a3b",
+              "--plinth-color-button-border": "#626a90",
+              "--plinth-color-button-pressed-background": "#343a55",
+              "--plinth-color-button-text": "#e6e8f0",
+              "--plinth-color-button-toggled-background": "#e0b05c",
+              "--plinth-color-button-toggled-text": "#15161e",
+              "--plinth-color-panel-background": "#11121a",
+              "--plinth-color-quit-background": "#b23a48",
+              "--plinth-color-quit-text": "#ffffff",
+              "--plinth-color-sidebar-background": "#191b26",
+              "--plinth-font-family-label": "system-ui, Segoe UI, Roboto, sans-serif",
+              "--plinth-font-line-height-label": "1.2",
+              "--plinth-font-size-label": "16px",
+              "--plinth-font-weight-label": "600",
+              "--plinth-motion-page-transition": "200ms",
+              "--plinth-motion-press-feedback": "80ms",
+              "--plinth-radius-button": "10px",
+              "--plinth-size-button-border-width": "1px",
+              "--plinth-size-button-min": "64px",
+              "--plinth-size-sidebar-indicator": "24px",
+              "--plinth-size-sidebar-width": "128px",
+              "--plinth-size-touch-min": "44px",
+              "--plinth-space-page-gap": "8px",
+              "--plinth-space-page-padding": "12px",
+              "--plinth-space-sidebar-gap": "8px",
+              "--plinth-space-sidebar-padding": "8px"
+            },
+            "transition": "none",
+            "view": {
+              "key": "root/progress",
+              "location": {
+                "deck": "root",
+                "pageCount": 3,
+                "pageIndex": 2,
+                "pageName": null,
+                "trail": []
+              },
+              "page": {
+                "cols": 2,
+                "components": [
+                  {
+                    "actionKind": "game",
+                    "appAction": null,
+                    "col": 0,
+                    "enabled": true,
+                    "id": "quest_log",
+                    "label": "Quest log",
+                    "row": 0
+                  },
+                  {
+                    "actionKind": "game",
+                    "appAction": null,
+                    "col": 1,
+                    "enabled": true,
+                    "id": "talents",
+                    "label": "Talents",
+                    "row": 0
+                  }
+                ],
+                "rows": 1
+              }
+            }
+          },
+          "args": {
+            "componentId": "lock",
+            "viewKey": "root/progress"
+          },
+          "call": "press"
+        },
+        {
+          "answer": {
+            "canSwipe": true,
+            "effects": {
+              "pageTransition": "slide",
+              "press": "lighten"
+            },
+            "generation": 1,
+            "grid": {
+              "cols": 8,
+              "keySize": 80,
+              "mode": "fill",
+              "rows": 3
+            },
+            "locked": false,
+            "pageTransitionMs": 200,
+            "sidebar": [
+              {
+                "actionKind": "app",
+                "appAction": "toggle_lock",
+                "col": 0,
+                "enabled": true,
+                "id": "lock",
+                "label": "Lock",
+                "row": 0
+              },
+              {
+                "actionKind": "app",
+                "appAction": "switch_sidebar",
+                "col": 0,
+                "enabled": true,
+                "id": "switch_side",
+                "label": "Switch side",
+                "row": 1
+              },
+              {
+                "actionKind": "app",
+                "appAction": "quit",
+                "col": 0,
+                "enabled": true,
+                "id": "quit",
+                "label": "Quit",
+                "row": 2
+              },
+              {
+                "actionKind": "keys",
+                "appAction": null,
+                "col": 0,
+                "enabled": true,
+                "id": "quiet",
+                "label": "Quiet",
+                "row": 3
+              },
+              {
+                "actionKind": "app",
+                "appAction": "next_page",
+                "col": 0,
+                "enabled": false,
+                "id": "next",
+                "label": "Next",
+                "row": 4
+              }
+            ],
+            "sidebarSide": "right",
+            "theme": {
+              "--plinth-color-button-background": "#262a3b",
+              "--plinth-color-button-border": "#626a90",
+              "--plinth-color-button-pressed-background": "#343a55",
+              "--plinth-color-button-text": "#e6e8f0",
+              "--plinth-color-button-toggled-background": "#e0b05c",
+              "--plinth-color-button-toggled-text": "#15161e",
+              "--plinth-color-panel-background": "#11121a",
+              "--plinth-color-quit-background": "#b23a48",
+              "--plinth-color-quit-text": "#ffffff",
+              "--plinth-color-sidebar-background": "#191b26",
+              "--plinth-font-family-label": "system-ui, Segoe UI, Roboto, sans-serif",
+              "--plinth-font-line-height-label": "1.2",
+              "--plinth-font-size-label": "16px",
+              "--plinth-font-weight-label": "600",
+              "--plinth-motion-page-transition": "200ms",
+              "--plinth-motion-press-feedback": "80ms",
+              "--plinth-radius-button": "10px",
+              "--plinth-size-button-border-width": "1px",
+              "--plinth-size-button-min": "64px",
+              "--plinth-size-sidebar-indicator": "24px",
+              "--plinth-size-sidebar-width": "128px",
+              "--plinth-size-touch-min": "44px",
+              "--plinth-space-page-gap": "8px",
+              "--plinth-space-page-padding": "12px",
+              "--plinth-space-sidebar-gap": "8px",
+              "--plinth-space-sidebar-padding": "8px"
+            },
+            "transition": "none",
+            "view": {
+              "key": "root/progress",
+              "location": {
+                "deck": "root",
+                "pageCount": 3,
+                "pageIndex": 2,
+                "pageName": null,
+                "trail": []
+              },
+              "page": {
+                "cols": 2,
+                "components": [
+                  {
+                    "actionKind": "game",
+                    "appAction": null,
+                    "col": 0,
+                    "enabled": true,
+                    "id": "quest_log",
+                    "label": "Quest log",
+                    "row": 0
+                  },
+                  {
+                    "actionKind": "game",
+                    "appAction": null,
+                    "col": 1,
+                    "enabled": true,
+                    "id": "talents",
+                    "label": "Talents",
+                    "row": 0
+                  }
+                ],
+                "rows": 1
+              }
+            }
+          },
+          "args": {
+            "componentId": "quiet",
+            "viewKey": "root/progress"
+          },
+          "call": "press"
+        }
+      ],
+      "template": "lock-rules"
     }
   ]
 }

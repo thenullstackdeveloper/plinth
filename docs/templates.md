@@ -474,6 +474,31 @@ swipe_disabled_when_locked: false
 It only decides the swipe. Each button says what the lock does to it with its own
 [`disabled_when_locked`](#disabled_when_locked).
 
+### A template with its own lock rules
+
+```yaml
+swipe_disabled_when_locked: false
+sidebar:
+  default_side: right
+  components:
+    - { id: lock, position: { row: 0, col: 0 }, action: "app.toggle_lock", label: "Lock" }
+    - { id: switch_side, position: { row: 1, col: 0 }, action: "app.switch_sidebar", label: "Switch side", disabled_when_locked: true }
+    - { id: quit, position: { row: 2, col: 0 }, action: "app.quit", label: "Quit" }
+    - { id: quiet, position: { row: 3, col: 0 }, keys: "q", label: "Quiet", disabled_when_locked: true }
+    - { id: next, position: { row: 4, col: 0 }, action: "app.next_page", label: "Next", disabled_when_locked: false }
+```
+
+While this panel is locked:
+
+- a swipe and `Next` still change page;
+- `Quiet` is dimmed and sends nothing, and `Switch side` is dimmed and leaves the sidebar where it
+  is;
+- `Quit` is refused, as by default;
+- the buttons that do not say keep their defaults: a key on a page still goes out, and a page
+  button such as `app.prev_page` does not move.
+
+`Lock`, which never stops, unlocks it, and every button works again.
+
 ## Images
 
 Only a template **in a folder** can reference images: in a single-file template any `image`,

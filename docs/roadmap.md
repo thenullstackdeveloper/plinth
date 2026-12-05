@@ -128,8 +128,9 @@ The MVP is **World of Warcraft on Windows**: phases 0–4 below.
 - Template bindings to **literal keys and macros**.
 - **Multi-page UI** with swipe (left/right) and pleasant animation.
 - **Configurable sidebar** left/right (right-/left-handed).
-- **Lock** in the sidebar that blocks page changes (use case: firing abilities in combat without
-  accidentally switching pages).
+- **Lock** in the sidebar that blocks page changes by default (use case: firing abilities in
+  combat without accidentally switching pages). The template can say, button by button, what the
+  lock stops, and whether a swipe still changes page.
 - **Manual** game selection.
 - **1–2 real WoW templates** the developer actually uses.
 - A borderless, always-on-top window on the touchscreen display, **without stealing focus** from

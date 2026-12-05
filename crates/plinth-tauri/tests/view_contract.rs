@@ -126,12 +126,58 @@ fn folders_template() -> String {
     yaml
 }
 
+/// The demo's switch-side button; `lock-rules` gives it a rule of its own.
+const DEMO_SWITCH_SIDE: &str = "    - { id: switch_side, position: { row: 1, col: 0 }, action: \"app.switch_sidebar\", label: \"Switch side\" }\n";
+
+/// The last button of the demo's page `gear`; `lock-rules` adds its Prev button after it.
+const DEMO_SPELLBOOK: &str = "      - { id: spellbook, position: { row: 0, col: 1 }, action: \"wow.spellbook\", label: \"Spellbook\" }\n";
+
+/// The demo with lock rules of its own: the swipe goes through the lock, Switch side stops with
+/// it, and the sidebar gains a key the lock stops (`Quiet`, row 3) and a Next button it does not
+/// (row 4). They are in the sidebar so every page shows them. The page `gear` gains a Prev button
+/// that keeps the default rule, so the lock still stops a button's move while the swipe goes
+/// through.
+fn lock_rules_template() -> String {
+    let with_prev = CONTRACT_TEMPLATE.replace(
+        DEMO_SPELLBOOK,
+        &format!(
+            "{DEMO_SPELLBOOK}{}",
+            "      - { id: prev, position: { row: 0, col: 2 }, action: \"app.prev_page\", label: \"Prev\" }\n",
+        ),
+    );
+    assert_ne!(
+        with_prev, CONTRACT_TEMPLATE,
+        "the demo's spellbook button moved"
+    );
+    let with_side = with_prev.replace(
+        DEMO_SWITCH_SIDE,
+        &DEMO_SWITCH_SIDE.replace(" }\n", ", disabled_when_locked: true }\n"),
+    );
+    assert_ne!(with_side, with_prev, "the demo's switch-side button moved");
+    let with_buttons = with_side.replace(
+        DEMO_QUIT,
+        &format!(
+            "{DEMO_QUIT}{}{}",
+            "    - { id: quiet, position: { row: 3, col: 0 }, keys: \"q\", label: \"Quiet\", disabled_when_locked: true }\n",
+            "    - { id: next, position: { row: 4, col: 0 }, action: \"app.next_page\", label: \"Next\", disabled_when_locked: false }\n",
+        ),
+    );
+    assert_ne!(with_buttons, with_side, "the demo's quit button moved");
+    let yaml = with_buttons.replace(
+        DEMO_SIDEBAR,
+        &format!("swipe_disabled_when_locked: false\n{DEMO_SIDEBAR}"),
+    );
+    assert_ne!(yaml, with_buttons, "the demo's sidebar moved");
+    yaml
+}
+
 /// The template of a sequence, by its name in the file.
 fn template(name: &str) -> String {
     match name {
         "demo" => CONTRACT_TEMPLATE.to_string(),
         "page-buttons" => page_buttons_template(),
         "folders" => folders_template(),
+        "lock-rules" => lock_rules_template(),
         other => panic!("no template `{other}`"),
     }
 }
@@ -260,6 +306,25 @@ fn sequences() -> Vec<Sequence> {
                 Press("open_raid", "root/world"),
                 Press("lock", "raid/p0"),
                 Press("raid_key", "raid/p0"),
+            ],
+        },
+        // A template with lock rules of its own: with the lock on, its key `quiet` is dimmed and
+        // refused, its `next` button and the swipe still move, while `prev`, with the default
+        // rule, and `switch_side` are refused. Unlocked, `quiet` is pressable again. It never
+        // presses quit, which the fake does not model.
+        Sequence {
+            name: "lock-rules",
+            template: "lock-rules",
+            steps: vec![
+                RenderState,
+                Press("lock", "root/world"),
+                Press("quiet", "root/world"),
+                Press("next", "root/world"),
+                Press("prev", "root/gear"),
+                Navigate(json!({ "kind": "nextPage" })),
+                Press("switch_side", "root/progress"),
+                Press("lock", "root/progress"),
+                Press("quiet", "root/progress"),
             ],
         },
     ]

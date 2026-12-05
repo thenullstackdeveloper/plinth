@@ -3,7 +3,7 @@ import { expect, test, type Locator } from "@playwright/test";
 import defaultTheme from "../src/testing/fixtures/default-theme.json" with { type: "json" };
 import maxTheme from "../src/testing/fixtures/max-theme.json" with { type: "json" };
 import sliceTheme from "../src/testing/fixtures/slice-theme.json" with { type: "json" };
-import { app, calls, DEFAULT_GRID, game, installFakeBackend, spanning } from "./fakeBackend";
+import { app, calls, DEFAULT_GRID, game, installFakeBackend, LOCK_RULES_TEMPLATE, spanning, viewKey } from "./fakeBackend";
 import { blankPoint, box, swipe } from "./gestures";
 
 const SWIPE_LEFT = -400;
@@ -150,6 +150,38 @@ test("a template can let the swipe through the lock", async ({ page }) => {
   expect((await calls(page)).filter((c) => c.cmd === "navigate")).toEqual([
     { cmd: "navigate", args: { intent: { kind: "nextPage" } } },
   ]);
+});
+
+test("a key the template locks is dimmed while locked", async ({ page }) => {
+  await installFakeBackend(page, LOCK_RULES_TEMPLATE);
+  await page.goto("/");
+  const quiet = page.getByRole("button", { name: "Quiet" });
+  const next = page.getByRole("button", { name: "Next" });
+  await expect(quiet).not.toHaveAttribute("aria-disabled");
+  await page.getByRole("button", { name: "Lock" }).click();
+  await expect(page.getByRole("button", { name: "Unlock" })).toBeVisible();
+
+  // Dimmed, it still presses: Rust refuses it and the page stays. That it sends no key is
+  // shown in Rust, where the keys go out.
+  await expect(quiet).toHaveAttribute("aria-disabled", "true");
+  // `force`: Playwright waits for a dimmed button to be enabled; a finger does not.
+  await quiet.click({ force: true });
+  await expect
+    .poll(async () => (await calls(page)).filter((c) => c.cmd === "press").map((c) => c.args))
+    .toEqual([
+      { componentId: "lock", viewKey: "root/world" },
+      { componentId: "quiet", viewKey: "root/world" },
+    ]);
+  // The backend's view, not only what is on screen: a page leaving in its animation is still visible.
+  expect(await viewKey(page)).toBe("root/world");
+  await expect(page.getByRole("button", { name: "World map" })).toBeVisible();
+
+  // The template lets its Next button through the lock.
+  await expect(next).not.toHaveAttribute("aria-disabled");
+  await next.click();
+  await expect(page.getByRole("button", { name: "Bags" })).toBeVisible();
+  expect(await viewKey(page)).toBe("root/gear");
+  await expect(page.getByRole("button", { name: "Unlock" })).toBeVisible();
 });
 
 for (const side of ["left", "right"] as const) {
