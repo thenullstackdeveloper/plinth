@@ -20,8 +20,9 @@ pub use dto::{ActionKind, ComponentView, Crumb, CurrentView, PageView, RenderSta
 pub use plan::{compile, run_plan, Op, Plan, TimedOp};
 pub use ports::{
     Clock, ConfigError, ConfigStore, CursorKeeper, DisplayWatcher, GameKeybindProvider, InputError,
-    InputSender, KeyEvent, KeyValue, NoCursorKeeper, PlacementError, Prefs, ProviderError,
-    ResolveError, TemplateError, TemplateSource, WatchError, WindowPlacement,
+    InputSender, InstanceError, InstanceLock, KeyEvent, KeyValue, NoCursorKeeper, PlacementError,
+    Prefs, ProviderError, ResolveError, SingleInstance, TemplateError, TemplateSource, WatchError,
+    WindowPlacement,
 };
 pub use usecases::{
     load_template, navigate, press, query_render_state, refresh_keybinds, switch_sidebar_side,

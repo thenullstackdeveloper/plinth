@@ -60,6 +60,11 @@ Differentiators versus the competition (GameGlass, Touch Portal, Macro Deck…):
   its documentation confirms neither touch input nor a non-activating window (the one hard
   requirement of the panel), it shipped six releases between 2026-10-12 and 2026-11-16, and it
   means giving up React.
+- **`tauri-plugin-single-instance`** for keeping Plinth to one instance — evaluated 2026-12-06
+  (2.5.5, maintained in `tauri-apps/plugins-workspace`) and discarded: it works, but brings a new
+  crate, `tokio` and, on Linux, `zbus`, and what it adds over a named mutex, handing the second
+  instance's arguments to the first, Plinth does not use. Plinth keeps its own `SingleInstance`
+  port, so switching to the plugin one day is one more adapter in `plinth-tauri`.
 
 ---
 

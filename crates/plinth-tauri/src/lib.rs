@@ -15,6 +15,7 @@ use tauri::{Manager, Runtime};
 pub mod commands;
 pub mod data_uri;
 pub mod displays;
+mod instance;
 #[cfg(test)]
 mod packaging;
 pub mod panel;
@@ -40,6 +41,11 @@ fn place_panel<R: Runtime>(
 }
 
 pub fn run() {
+    // A second Plinth ends here, before any window or tray icon exists.
+    let _instance = match instance::startup(instance::platform_single_instance().as_ref()) {
+        instance::Startup::AlreadyRunning => return,
+        instance::Startup::Run(lock) => lock,
+    };
     tauri::Builder::default()
         .setup(|app| {
             // The built-in templates are installed next to the executable

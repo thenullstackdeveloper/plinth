@@ -71,6 +71,10 @@ pub struct PlacementError(pub String);
 #[error("display watch error: {0}")]
 pub struct WatchError(pub String);
 
+#[derive(Debug, thiserror::Error)]
+#[error("single instance check failed: {0}")]
+pub struct InstanceError(pub String);
+
 /// Emits input events to the system. *(Real architectural weight: per-OS
 /// portability; the concrete impl depends on the operating system.)*
 pub trait InputSender {
@@ -194,6 +198,16 @@ pub struct NoCursorKeeper;
 
 impl CursorKeeper for NoCursorKeeper {
     fn restore(&self) {}
+}
+
+/// Held by the only Plinth running; dropping it lets another one start.
+pub trait InstanceLock: Send + Sync {}
+
+/// Claims the right to be the only Plinth running for this user.
+pub trait SingleInstance {
+    /// `Ok(Some(lock))`: this is the first one, and stays so while `lock` lives.
+    /// `Ok(None)`: another Plinth already holds it.
+    fn claim(&self) -> Result<Option<Box<dyn InstanceLock>>, InstanceError>;
 }
 
 #[cfg(test)]

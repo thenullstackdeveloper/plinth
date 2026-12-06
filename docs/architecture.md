@@ -131,6 +131,12 @@ core.
     (`Panel::set_cursor_keeper`) and to the Tauri state. `NoCursorKeeper` never moves the pointer;
     it is the panel's default and the keeper wired outside Windows. On Windows the keeper is
     `plinth-infra`'s `cursor` adapter.
+  - `SingleInstance` — claims the right to be the only Plinth running for this user. `claim`
+    gives an `InstanceLock`, held while Plinth runs, or nothing if another Plinth holds it; an
+    `InstanceError` if it cannot tell. At the very start of `run()`, before Tauri builds anything,
+    `plinth-tauri`'s `instance` module ends a second Plinth at once and silently, and lets Plinth
+    run when the check fails. The adapter is chosen by platform in `plinth-tauri`, so another
+    mechanism (such as Tauri's single-instance plugin) would be one more adapter of this port.
 - **DTOs** (`RenderState`) for the UI, and reusable **fakes** behind the `testing` feature.
 - **`theme_css`**: the one CSS spelling of each token value and its custom property name
   (`--plinth-<path with dashes>`), written from the parsed numbers.
@@ -181,6 +187,12 @@ stays: `on_success` is applied with `LockRule::Blocks`.
   there (`SetCursorPos`), if there is one. The panel's `HWND` exists only after the panel is
   built, so the composition root hands the keeper an `Arc<AtomicIsize>` it fills once the window
   is up; while it is 0 nothing is remembered. A position may lag the mouse by up to 16 ms.
+- `instance` — the `SingleInstance` adapters. `NamedMutexInstance`, on Windows only, creates the
+  named mutex `Local\Plinth.SingleInstance` (`CreateMutexW`; `Local\` keeps it to the user's
+  session) and finds another Plinth when it already existed (`ERROR_ALREADY_EXISTS`).
+  `LockFileInstance`, used on macOS and Linux, takes an exclusive lock (`File::try_lock`) on
+  `dirs::config_dir()/plinth/plinth.lock`. Dropping the lock lets the mutex or the file go, and
+  the system lets it go when the process ends.
 - `config_fs`, `clock`, `window_placement` (no-op on Linux).
 
 ### `plinth-tauri` (binary)

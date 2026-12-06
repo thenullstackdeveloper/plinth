@@ -74,6 +74,9 @@ tested.
     does not exist yet.
   - **Settings…** opens **Plinth settings**, an ordinary window.
   - **Quit** always closes Plinth, even while the panel is locked.
+- **One Plinth at a time.** Launching Plinth while it is already open does nothing: the new one
+  closes at once, without a window or a second panel. If Plinth does not start, look in the Task
+  Manager for a Plinth still running in the background, and end it.
 - **Plinth settings.** **Display** lists the connected displays, such as `DISPLAY2 · 2560×1440`,
   and **Window on the primary display**, which is how Plinth starts the first time. Pick a display
   to put the panel there as the 900×300 window, and tick **Full screen** to make it fill that
