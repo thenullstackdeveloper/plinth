@@ -1,4 +1,5 @@
-//! A button's `steps`: keys and waits one after the other, as one press.
+//! A button's `steps`: keys, game actions, panel actions and waits one after
+//! the other, as one press.
 //!
 //! Each step does exactly one thing. A sequence is bounded: at most
 //! `limits::MAX_SEQUENCE_STEPS` steps, each wait and hold within
@@ -7,6 +8,7 @@
 
 use std::time::Duration;
 
+use crate::action::{AppAction, GameAction};
 use crate::error::InvalidCode;
 use crate::key::{limits, KeyBinding, KeyMacro, Stroke};
 
@@ -18,11 +20,16 @@ pub enum Step {
     Keys { keys: KeyMacro, hold: Duration },
     /// A pause before the next step.
     Wait(Duration),
+    /// A game action, sent as the keys the game's provider gives it.
+    Game(GameAction),
+    /// A panel action, applied to the state; never `Quit` or `ToggleLock`.
+    App(AppAction),
 }
 
 impl Step {
     /// The binding a `Keys` step sends: its chords tapped as a template's
-    /// `keys:`, or its one chord held for `hold`. `None` for a wait.
+    /// `keys:`, or its one chord held for `hold`. `None` for any other step:
+    /// a game step's keys come from the game's provider.
     pub fn binding(&self) -> Option<KeyBinding> {
         match self {
             Step::Keys { keys, hold } if hold.is_zero() => Some(KeyBinding::from_macro(keys)),
@@ -30,14 +37,15 @@ impl Step {
                 KeyBinding::new(vec![Stroke::held(keys.steps()[0].clone(), *hold)])
                     .expect("one stroke is a binding"),
             ),
-            Step::Wait(_) => None,
+            Step::Wait(_) | Step::Game(_) | Step::App(_) => None,
         }
     }
 }
 
 /// 1 to `limits::MAX_SEQUENCE_STEPS` steps, not ending with a wait, each
-/// wait and hold within `limits::MAX_STEP_MS`, and a hold only of a single
-/// chord.
+/// wait and hold within `limits::MAX_STEP_MS`, a hold only of a single
+/// chord, and none of them `Quit` or `ToggleLock`, which can only be the
+/// whole action of a button.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Sequence(Vec<Step>);
 
@@ -72,6 +80,15 @@ impl Sequence {
                     within("hold_ms", *hold)?;
                 }
                 Step::Wait(wait) => within("wait_ms", *wait)?,
+                Step::App(AppAction::Quit) => {
+                    return Err(InvalidCode::NotAllowedInSteps { action: "app.quit" })
+                }
+                Step::App(AppAction::ToggleLock) => {
+                    return Err(InvalidCode::NotAllowedInSteps {
+                        action: "app.toggle_lock",
+                    })
+                }
+                Step::Game(_) | Step::App(_) => {}
             }
         }
         if matches!(steps.last(), Some(Step::Wait(_))) {
@@ -84,16 +101,26 @@ impl Sequence {
         &self.0
     }
 
+    /// The panel actions of its steps, in order.
+    pub fn apps(&self) -> impl Iterator<Item = &AppAction> + '_ {
+        self.0.iter().filter_map(|step| match step {
+            Step::App(app) => Some(app),
+            Step::Keys { .. } | Step::Wait(_) | Step::Game(_) => None,
+        })
+    }
+
     /// How long the sequence takes at least: its keys, holds and modifier
     /// settles (`KeyBinding::duration`), `limits::MACRO_STROKE_GAP` between
-    /// two key steps in a row, and its waits, which take the place of the
-    /// gap.
+    /// two steps that send keys in a row, and its waits, which take the
+    /// place of the gap. A game step counts as an instant tap (its real keys
+    /// are only known when it is pressed); a panel step takes no time and
+    /// keeps the gap.
     pub fn min_duration(&self) -> Duration {
         let mut end = Duration::ZERO;
         let mut keys_before = false;
         for step in &self.0 {
             match step {
-                Step::Keys { .. } => {
+                Step::Keys { .. } | Step::Game(_) => {
                     if keys_before {
                         end += limits::MACRO_STROKE_GAP;
                     }
@@ -104,6 +131,7 @@ impl Sequence {
                     end += *wait;
                     keys_before = false;
                 }
+                Step::App(_) => {}
             }
         }
         end
@@ -113,8 +141,9 @@ impl Sequence {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::action::Action;
+    use crate::action::{Action, ActionId};
     use crate::key::{KeyChord, ScanCode};
+    use crate::nav::NavIntent;
     use crate::runtime::LockRule;
 
     fn ms(ms: u64) -> Duration {
@@ -240,5 +269,61 @@ mod tests {
             LockRule::default_for(&Action::Sequence(sequence)),
             LockRule::Allows
         );
+    }
+
+    #[test]
+    fn quit_and_the_lock_cannot_be_steps() {
+        for (app, action) in [
+            (AppAction::Quit, "app.quit"),
+            (AppAction::ToggleLock, "app.toggle_lock"),
+        ] {
+            assert_eq!(
+                Sequence::new(vec![tap(M), Step::App(app)]),
+                Err(InvalidCode::NotAllowedInSteps { action })
+            );
+        }
+        // Any other panel action is a step.
+        for app in [
+            AppAction::SwitchSidebarSide,
+            AppAction::Navigate(NavIntent::Home),
+        ] {
+            assert!(Sequence::new(vec![tap(M), Step::App(app)]).is_ok());
+        }
+    }
+
+    #[test]
+    fn a_sequence_that_navigates_is_blocked_by_the_lock_by_default() {
+        let rule = |last: Step| {
+            LockRule::default_for(&Action::Sequence(
+                Sequence::new(vec![tap(M), last, tap(C)]).unwrap(),
+            ))
+        };
+        assert_eq!(
+            rule(Step::App(AppAction::Navigate(NavIntent::NextPage))),
+            LockRule::Blocks
+        );
+        assert_eq!(
+            rule(Step::App(AppAction::SwitchSidebarSide)),
+            LockRule::Allows
+        );
+        assert_eq!(
+            rule(Step::Game(GameAction(ActionId::new("v_map")))),
+            LockRule::Allows
+        );
+    }
+
+    #[test]
+    fn a_game_step_counts_as_a_tap() {
+        let game = || Step::Game(GameAction(ActionId::new("v_map")));
+        // A gap after the key step and another after the game step; a panel
+        // step takes no time and keeps the gap.
+        let sequence = Sequence::new(vec![
+            tap(M),
+            game(),
+            Step::App(AppAction::SwitchSidebarSide),
+            tap(C),
+        ])
+        .unwrap();
+        assert_eq!(sequence.min_duration(), ms(60));
     }
 }

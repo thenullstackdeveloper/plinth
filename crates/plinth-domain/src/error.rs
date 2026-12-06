@@ -246,6 +246,11 @@ pub enum InvalidCode {
     #[error("takes {ms} ms, more than the {max} ms a press may take")]
     SequenceTooSlow { ms: u64, max: u64 },
 
+    /// A step that is `app.quit` or `app.toggle_lock` (`action`): either can
+    /// only be the whole action of a button. The button is in `at`.
+    #[error("cannot have `{action}` in its steps")]
+    NotAllowedInSteps { action: &'static str },
+
     /// A `schema_version` that is not `1` or `1.0`: another major version,
     /// any other minor, or `1.0` written another way.
     #[error("format {0} is not supported")]
@@ -295,7 +300,8 @@ impl std::fmt::Display for TemplateInvalid {
                 | InvalidCode::StepOutOfRange { .. }
                 | InvalidCode::HoldNeedsOneChord
                 | InvalidCode::SequenceEndsWithWait
-                | InvalidCode::SequenceTooSlow { .. }),
+                | InvalidCode::SequenceTooSlow { .. }
+                | InvalidCode::NotAllowedInSteps { .. }),
                 Location::Component(id),
             ) => write!(f, "`{}` {code}", id.as_str()),
             (code, _) => std::fmt::Display::fmt(code, f),
@@ -403,6 +409,10 @@ mod tests {
                     max: 3000,
                 },
                 "`combo` takes 3030 ms, more than the 3000 ms a press may take",
+            ),
+            (
+                InvalidCode::NotAllowedInSteps { action: "app.quit" },
+                "`combo` cannot have `app.quit` in its steps",
             ),
         ] {
             assert_eq!(on(code), text);

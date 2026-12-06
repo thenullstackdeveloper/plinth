@@ -588,7 +588,8 @@ impl TemplateBuilder {
         Ok(())
     }
 
-    /// Every reference an action makes points to something the template has.
+    /// Every reference an action makes, in any of its steps, points to
+    /// something the template has.
     fn check_references(&self) -> Result<(), TemplateInvalid> {
         for component in containers(&self.pages, &self.folders, &self.sidebar)
             .flat_map(|c| c.components().iter())
@@ -613,13 +614,14 @@ impl TemplateBuilder {
 
     /// Every folder is reached, then every page of a folder has a way back.
     ///
-    /// A folder is reached when an `app.open_folder` opens it from a page of
-    /// the root, from the sidebar, or from a page of a folder that is
-    /// reached. The walk goes breadth first and names the first folder it
+    /// A folder is reached when an `app.open_folder`, a button's action or
+    /// one of its steps, opens it from a page of the root, from the sidebar,
+    /// or from a page of a folder that is reached. The walk goes breadth first and names the first folder it
     /// does not reach, in the order the folders are declared.
     ///
     /// A way back is a button that leaves the folder (`app.back`,
-    /// `app.home` or `app.go_to_page`) on the page itself or in the sidebar.
+    /// `app.home` or `app.go_to_page`, as its action or as one of its steps)
+    /// on the page itself or in the sidebar.
     /// Swiping does not count.
     fn check_folders(&self) -> Result<(), TemplateInvalid> {
         let mut reached = std::collections::HashSet::new();
@@ -996,14 +998,19 @@ fn opened(components: &[Component]) -> impl Iterator<Item = &FolderId> + '_ {
 }
 
 /// Whether `component` leaves a folder: `app.back`, `app.home` or
-/// `app.go_to_page`.
+/// `app.go_to_page`, as its action or as one of its steps.
 fn is_way_back(component: &Component) -> bool {
-    matches!(
-        component.action,
-        Action::App(AppAction::Navigate(
-            NavIntent::Back | NavIntent::Home | NavIntent::GoToPage(_)
-        ))
-    )
+    let leaves = |app: &AppAction| {
+        matches!(
+            app,
+            AppAction::Navigate(NavIntent::Back | NavIntent::Home | NavIntent::GoToPage(_))
+        )
+    };
+    match &component.action {
+        Action::App(app) => leaves(app),
+        Action::Sequence(sequence) => sequence.apps().any(leaves),
+        Action::Game(_) | Action::Keys(_) => false,
+    }
 }
 
 /// Whether two buttons cover at least one same cell: their rows and their
@@ -1496,6 +1503,84 @@ mod tests {
             .try_build();
 
         assert!(built.is_ok(), "{:?}", built.err());
+    }
+
+    /// A button at `row`, `col` whose steps tap M, then do `app`.
+    fn step_button(id: &str, row: u16, col: u16, app: AppAction) -> Component {
+        use crate::step::{Sequence, Step};
+        use std::time::Duration;
+        let m = KeyMacro::new(vec![KeyChord::single(ScanCode(50))]).unwrap();
+        ComponentBuilder::button(id)
+            .at(row, col)
+            .tap(Action::Sequence(
+                Sequence::new(vec![
+                    Step::Keys {
+                        keys: m,
+                        hold: Duration::ZERO,
+                    },
+                    Step::App(app),
+                ])
+                .unwrap(),
+            ))
+            .build()
+    }
+
+    #[test]
+    fn a_folder_opened_from_a_step_is_reachable() {
+        let built = TemplateFixture::new()
+            .page(vec![step_button(
+                "open",
+                0,
+                0,
+                AppAction::Navigate(NavIntent::OpenFolder(raid())),
+            )])
+            .folder("raid", AfterPress::Close, vec![vec![back("back0")]])
+            .try_build();
+
+        assert!(built.is_ok(), "{:?}", built.err());
+    }
+
+    #[test]
+    fn a_step_back_is_a_way_out() {
+        for way_out in [
+            NavIntent::Back,
+            NavIntent::Home,
+            NavIntent::GoToPage(page_id(0)),
+        ] {
+            let built = TemplateFixture::new()
+                .page(vec![open("open", "raid", 0, 0)])
+                .folder(
+                    "raid",
+                    AfterPress::Close,
+                    vec![vec![step_button(
+                        "leave",
+                        0,
+                        0,
+                        AppAction::Navigate(way_out.clone()),
+                    )]],
+                )
+                .try_build();
+
+            assert!(built.is_ok(), "{way_out:?}: {:?}", built.err());
+        }
+        // A step that stays in the folder is no way out.
+        let built = TemplateFixture::new()
+            .page(vec![open("open", "raid", 0, 0)])
+            .folder(
+                "raid",
+                AfterPress::Close,
+                vec![vec![step_button(
+                    "stay",
+                    0,
+                    0,
+                    AppAction::Navigate(NavIntent::NextPage),
+                )]],
+            )
+            .try_build();
+        assert_eq!(
+            built,
+            Err(InvalidCode::FolderWithoutExit(in_raid(0)).into())
+        );
     }
 
     #[test]

@@ -311,7 +311,7 @@ impl FsTemplateSource {
         };
         let action = match (node.get("keys"), node.get("steps")) {
             (Some(keys), _) => Action::Keys(map_keys(keys)?),
-            (None, Some(_)) => Action::Sequence(map_steps(node)?),
+            (None, Some(_)) => Action::Sequence(map_steps(node, &self.catalog)?),
             (None, None) => {
                 // Check 2: the legality authority is the domain.
                 let action_raw = str_field(node, "action")?;
@@ -565,11 +565,12 @@ fn map_keys(node: &Value) -> Result<KeyMacro, TemplateError> {
     KeyMacro::new(steps).map_err(domain_err)
 }
 
-/// A button's `steps`, each a `keys` (with an optional `hold_ms`) or a
-/// `wait_ms`; the schema has already checked their shape, the domain checks
-/// the rules of a sequence. Every error names the button, and an error in
-/// a step's keys names the step too, counted from 1.
-fn map_steps(node: &Value) -> Result<Sequence, TemplateError> {
+/// A button's `steps`, each a `keys` (with an optional `hold_ms`), a
+/// `wait_ms` or an `action` the catalog resolves; the schema has already
+/// checked their shape, the domain checks the rules of a sequence. Every
+/// error names the button, and an error in a step's keys or action names
+/// the step too, counted from 1.
+fn map_steps(node: &Value, catalog: &ActionCatalog) -> Result<Sequence, TemplateError> {
     let id = str_field(node, "id")?;
     let items = node
         .get("steps")
@@ -578,7 +579,7 @@ fn map_steps(node: &Value) -> Result<Sequence, TemplateError> {
     let steps = items
         .iter()
         .enumerate()
-        .map(|(index, step)| map_step(&id, index + 1, step))
+        .map(|(index, step)| map_step(&id, index + 1, step, catalog))
         .collect::<Result<Vec<_>, _>>()?;
     Sequence::new(steps).map_err(|code| {
         domain_err(TemplateInvalid {
@@ -589,8 +590,13 @@ fn map_steps(node: &Value) -> Result<Sequence, TemplateError> {
 }
 
 /// Step `n` of the button `id`: its `keys` with its `hold_ms` (none is a
-/// tap), or its `wait_ms`.
-fn map_step(id: &str, n: usize, step: &Value) -> Result<Step, TemplateError> {
+/// tap), its `wait_ms`, or its `action`, a game or a panel action.
+fn map_step(
+    id: &str,
+    n: usize,
+    step: &Value,
+    catalog: &ActionCatalog,
+) -> Result<Step, TemplateError> {
     let ms = |field: &str| -> Result<Option<Duration>, TemplateError> {
         step.get(field)
             .map(|value| {
@@ -609,6 +615,18 @@ fn map_step(id: &str, n: usize, step: &Value) -> Result<Step, TemplateError> {
     }
     if let Some(wait) = ms("wait_ms")? {
         return Ok(Step::Wait(wait));
+    }
+    if let Some(raw) = opt_str(step, "action") {
+        let in_step = |text: String| TemplateError(format!("`{id}` step {n}: {text}"));
+        return match catalog.resolve(&raw) {
+            Ok(Action::App(app)) => Ok(Step::App(app)),
+            Ok(Action::Game(game)) => Ok(Step::Game(game)),
+            // The catalog only resolves app and game actions.
+            Ok(Action::Keys(_) | Action::Sequence(_)) => {
+                Err(in_step(format!("`{raw}` cannot be a step")))
+            }
+            Err(e) => Err(in_step(e.to_string())),
+        };
     }
     Err(TemplateError(format!(
         "`{id}` has a step without `keys`, `wait_ms` or `action`"
@@ -741,7 +759,7 @@ fn u16_field(node: &Value, key: &str) -> Result<u16, TemplateError> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use plinth_domain::{ActionId, LockRule, ScanCode, ViewKey};
+    use plinth_domain::{ActionId, AppAction, GameAction, LockRule, ScanCode, ViewKey};
 
     fn catalog() -> ActionCatalog {
         ActionCatalog::from_actions([ActionId::new("v_eject")])
@@ -1081,6 +1099,53 @@ sidebar: {{ default_side: right, components: [] }}
         ])
         .unwrap();
         assert_eq!(sequence_of(&template), expected);
+    }
+
+    #[test]
+    fn maps_steps_of_game_and_panel_actions() {
+        let src = FsTemplateSource::new(catalog()).unwrap();
+        let template = src
+            .load_str(&with_steps(
+                r#"          - keys: "m"
+          - action: "v_eject"
+          - action: "app.switch_sidebar""#,
+            ))
+            .unwrap();
+        let expected = Sequence::new(vec![
+            Step::Keys {
+                keys: KeyMacro::new(vec![parse_chord("m").unwrap()]).unwrap(),
+                hold: std::time::Duration::ZERO,
+            },
+            Step::Game(GameAction(ActionId::new("v_eject"))),
+            Step::App(AppAction::SwitchSidebarSide),
+        ])
+        .unwrap();
+        assert_eq!(sequence_of(&template), expected);
+    }
+
+    #[test]
+    fn a_step_action_error_names_its_button() {
+        let src = FsTemplateSource::new(catalog()).unwrap();
+        let err = src
+            .load_str(&with_steps(
+                r#"          - keys: "m"
+          - action: "v_nope""#,
+            ))
+            .unwrap_err();
+        assert_eq!(
+            err.0,
+            format!(
+                "`combo` step 2: {}",
+                catalog().resolve("v_nope").unwrap_err()
+            )
+        );
+        let err = src
+            .load_str(&with_steps(
+                r#"          - keys: "m"
+          - action: "app.quit""#,
+            ))
+            .unwrap_err();
+        assert_eq!(err.0, "`combo` cannot have `app.quit` in its steps");
     }
 
     #[test]

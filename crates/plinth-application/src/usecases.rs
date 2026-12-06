@@ -98,7 +98,8 @@ pub struct Outcome {
 ///
 /// A button on the page of a folder that sends keys and changes nothing
 /// (a game, key or steps button) then does what the folder's `after_press`
-/// says, once its keys went out.
+/// says, once its keys went out. A button whose `steps` change the view
+/// does not.
 pub fn press<I, P, C>(
     component: &ComponentId,
     seen: &ViewKey,
@@ -148,7 +149,8 @@ where
 /// What a press on `component` of `visible` does after its keys went out:
 /// close the folder on screen (`Back`) or go back to the root (`Home`), as
 /// the folder's `after_press` says; `stay` does nothing. Only a game, key or
-/// steps button on the folder's page closes it, not one in the sidebar, and
+/// steps button on the folder's page closes it, not one in the sidebar, not
+/// one whose steps hold a panel action (it already chose the view), and
 /// not with the lock on: the keys go out and the view stays.
 fn after_press(
     visible: &Visible<'_>,
@@ -159,11 +161,13 @@ fn after_press(
     let DeckId::Folder(folder) = visible.key().deck() else {
         return None;
     };
-    // A sequence of keys and waits always sends keys.
-    let sends_keys = matches!(
-        component.action,
-        Action::Game(_) | Action::Keys(_) | Action::Sequence(_)
-    );
+    // A sequence with a panel step already chose the view; one without
+    // always sends keys, since it cannot end with a wait.
+    let sends_keys = match &component.action {
+        Action::Game(_) | Action::Keys(_) => true,
+        Action::Sequence(sequence) => sequence.apps().next().is_none(),
+        Action::App(_) => false,
+    };
     let on_page = visible
         .page()
         .components()
@@ -189,8 +193,9 @@ pub fn image_id(generation: u64, image: ImageRef) -> String {
 
 /// Whether a press on `component` now would do what it says: not while the
 /// lock blocks it, as its `lock_rule` says; then an app action through the
-/// same gate as `apply`, the edges; a game, key or steps action is never
-/// refused by an edge.
+/// same gate as `apply`, the edges; a sequence, its panel steps applied in
+/// order on a copy of the state, each through that gate; a game or key
+/// action is never refused by an edge.
 pub(crate) fn is_available(
     component: &Component,
     state: &RuntimeState,
@@ -202,7 +207,13 @@ pub(crate) fn is_available(
     }
     match &component.action {
         Action::App(a) => state.can(a, template, rule),
-        Action::Game(_) | Action::Keys(_) | Action::Sequence(_) => true,
+        Action::Game(_) | Action::Keys(_) => true,
+        Action::Sequence(sequence) => {
+            let mut trial = state.clone();
+            sequence
+                .apps()
+                .all(|app| trial.apply(app, template, rule).is_ok())
+        }
     }
 }
 
@@ -286,5 +297,128 @@ pub fn query_render_state(
         theme: theme_vars(template.theme()),
         page_transition_ms: template.theme().ms("motion.page-transition").unwrap_or(0),
         effects: template.effects(),
+    }
+}
+
+#[cfg(all(test, feature = "testing"))]
+mod tests {
+    use super::*;
+    use crate::ports::KeyEvent;
+    use crate::testing::{FakeClock, FakeInputSender, FakeKeybindProvider};
+    use plinth_domain::testing::{ComponentBuilder, TemplateFixture};
+    use plinth_domain::{
+        ActionCatalog, FolderId, KeyChord, KeyMacro, PageId, ScanCode, Sequence, SidebarSide, Step,
+    };
+
+    const M: u16 = 50;
+
+    fn page_id(n: usize) -> PageId {
+        PageId::declared(&format!("p{n}")).unwrap()
+    }
+
+    fn nav(intent: NavIntent) -> Step {
+        Step::App(AppAction::Navigate(intent))
+    }
+
+    fn tap_m() -> Step {
+        Step::Keys {
+            keys: KeyMacro::new(vec![KeyChord::single(ScanCode(M))]).unwrap(),
+            hold: Duration::ZERO,
+        }
+    }
+
+    fn steps_button(id: &str, col: u16, steps: Vec<Step>) -> Component {
+        ComponentBuilder::button(id)
+            .at(0, col)
+            .label(id)
+            .tap(Action::Sequence(Sequence::new(steps).unwrap()))
+            .build()
+    }
+
+    #[test]
+    fn a_sequence_with_a_panel_step_does_not_close_its_folder() {
+        let raid = FolderId::new("raid").unwrap();
+        let template = TemplateFixture::new()
+            .page(vec![ComponentBuilder::button("open")
+                .tap(Action::App(AppAction::Navigate(NavIntent::OpenFolder(
+                    raid.clone(),
+                ))))
+                .build()])
+            .folder(
+                "raid",
+                AfterPress::Close,
+                vec![vec![steps_button(
+                    "go_home",
+                    0,
+                    vec![tap_m(), nav(NavIntent::Home)],
+                )]],
+            )
+            .build();
+        let mut state = RuntimeState::new(SidebarSide::Right, page_id(0));
+        navigate(&mut state, &template, &NavIntent::OpenFolder(raid)).unwrap();
+        let input = FakeInputSender::new();
+
+        let outcome = press(
+            &ComponentId::new("go_home"),
+            &state.nav().current(),
+            &template,
+            &mut state,
+            &input,
+            &FakeKeybindProvider::new(vec![], ActionCatalog::from_actions([])),
+            &FakeClock::new(),
+        );
+
+        // The steps go home; the folder's `close` does not run after them.
+        assert_eq!(
+            outcome.unwrap(),
+            Outcome {
+                transition: NavTransition::Pop,
+                quit: false
+            }
+        );
+        assert_eq!(state.nav().current(), ViewKey::root(page_id(0)));
+        assert_eq!(
+            input.recorded(),
+            vec![KeyEvent::down(ScanCode(M)), KeyEvent::up(ScanCode(M))]
+        );
+    }
+
+    #[test]
+    fn availability_follows_every_panel_step() {
+        let template = TemplateFixture::new()
+            .page(vec![
+                steps_button("once", 0, vec![tap_m(), nav(NavIntent::NextPage)]),
+                // The second next page is past the last: only applied in
+                // order does it fail.
+                steps_button(
+                    "twice",
+                    1,
+                    vec![nav(NavIntent::NextPage), nav(NavIntent::NextPage)],
+                ),
+                steps_button("keys", 2, vec![tap_m()]),
+            ])
+            .page(vec![steps_button(
+                "last",
+                0,
+                vec![tap_m(), nav(NavIntent::NextPage)],
+            )])
+            .build();
+        let enabled = |n: usize| {
+            let mut state = RuntimeState::new(SidebarSide::Right, page_id(0));
+            navigate(&mut state, &template, &NavIntent::GoToPage(page_id(n))).unwrap();
+            query_render_state(&template, &state, 1)
+                .view
+                .page
+                .components
+                .iter()
+                .map(|c| (c.id.clone(), c.enabled))
+                .collect::<Vec<_>>()
+        };
+        let row = |id: &str, enabled: bool| (id.to_string(), enabled);
+        assert_eq!(
+            enabled(0),
+            vec![row("once", true), row("twice", false), row("keys", true)]
+        );
+        assert_eq!(enabled(1), vec![row("last", false)]);
     }
 }

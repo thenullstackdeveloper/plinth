@@ -32,12 +32,17 @@ core.
   running an arbitrary command is **unrepresentable** by construction. This is the security
   boundary expressed as a type.
 - **`Step` / `Sequence`** (`step.rs`): a button's `steps`. A `Step` does exactly one thing:
-  `Keys` (a `KeyMacro` and a `hold`, zero for a tap; only a single chord is held) or `Wait`. A
-  `Sequence` is 1 to `MAX_SEQUENCE_STEPS` steps, each wait and hold within `MAX_STEP_MS`, never
-  ending with a wait; `Sequence::new` is the only way to one. `Sequence::min_duration` counts
-  its keys with `KeyBinding::duration`, the gaps between key steps and the waits, and
-  `TemplateBuilder::build` refuses a sequence longer than `MAX_PLAN` (`SequenceTooSlow`, which
-  says how long it takes). By default the lock lets a sequence of keys through, as `keys:`.
+  `Keys` (a `KeyMacro` and a `hold`, zero for a tap; only a single chord is held), `Wait`, `Game`
+  (a `GameAction`, whose keys come from the provider) or `App` (an `AppAction`). A `Sequence` is
+  1 to `MAX_SEQUENCE_STEPS` steps, each wait and hold within `MAX_STEP_MS`, never ending with a
+  wait, and never `Quit` or `ToggleLock`, which can only be a button's whole action
+  (`NotAllowedInSteps`); `Sequence::new` is the only way to one. `Sequence::min_duration` counts
+  its keys with `KeyBinding::duration`, a game step as a tap, the gaps between steps that send
+  keys and the waits, and `TemplateBuilder::build` refuses a sequence longer than `MAX_PLAN`
+  (`SequenceTooSlow`, which says how long it takes). By default the lock lets a sequence through,
+  as `keys:`, unless one of its steps navigates. `Action::references` names what every step
+  points to, so the references, the reachable folders and the ways back of a folder count every
+  step.
 - **`KeyMacro` / `KeyChord`**: the literal keys a template writes. A chord is a key with the
   modifiers held around it; a macro is 1 to 16 chords fired on one tap. A macro is the 1.0
   authoring form: `KeyBinding::from_macro` turns it into the binding a press sends.
@@ -162,8 +167,11 @@ to a `Plan`, with no clock and without changing anything: a `Game` action resolv
 held stroke two, `hold` apart; a chord with modifiers is four, `MODIFIER_SETTLE` apart: the
 modifiers down, the key down, the key up after its `hold` or `MODIFIER_SETTLE` for a tap, and the
 modifiers up in reverse; each stroke starts `gap` after the one before ends); a `Sequence` is
-its steps in order, each key step `MACRO_STROKE_GAP` after the key step right before it ends and a
-`Wait` adding its time instead of that gap, and a plan that would end after `MAX_PLAN` fails to
+its steps in order, each key or game step `MACRO_STROKE_GAP` after the one right before it ends, a
+`Wait` adding its time instead of that gap and an `App` step an `Apply` with the button's rule at
+the time it is reached, keeping the gap; every game step is resolved and every `App` step tried
+in order on one copy of the state before the plan is returned, so a press with one that does not
+go through sends nothing, and a plan that would end after `MAX_PLAN` with the real keys fails to
 compile (`PressTooSlow`); an `App` action is tried with
 the rule on a copy of the `RuntimeState`, so the lock or an edge refuses it with the exact
 `Refusal`, and becomes one `Apply` that carries its rule. A game action with no key (`ActionNotBound`) or a refused app action fails to
@@ -177,7 +185,7 @@ returned (if that batch fails too, the original error still wins).
 
 A plan's `on_success` follows its steps: it runs only if every step went through (a failed send
 leaves the state as it was), its navigation sets the transition of the answer, and it never holds
-`Quit`. It is where a folder's `after_press` goes: after a press on a `Game`, `Keys` or `Sequence` button of
+`Quit`. It is where a folder's `after_press` goes: after a press on a `Game` or `Keys` button, or a `Sequence` with no `App` step, of
 the page of a folder on screen, `press` adds `Navigate(Back)` for `close` (the folder closes) or
 `Navigate(Home)` for `home` (back to the root), and nothing for `stay`. A button in the sidebar
 never closes a folder, nor does an app button, and with the lock on the keys go out and the view

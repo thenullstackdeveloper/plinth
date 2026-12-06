@@ -75,7 +75,8 @@ fn sixteen_codes() -> Vec<u16> {
 
 /// Page 0 with a button of every kind and a key the lock blocks, page 1 with
 /// one more, and a sidebar with the lock, the side switch and quit. `steps_hold`
-/// holds Q for 800 ms, waits 200 ms and taps M.
+/// holds Q for 800 ms, waits 200 ms and taps M; `steps_mixed` sends
+/// `v_hold`, waits 100 ms, taps M and goes to the next page.
 fn template() -> Template {
     TemplateFixture::new()
         .page(vec![
@@ -131,6 +132,20 @@ fn template() -> Template {
                         key_step(Q, 800),
                         Step::Wait(Duration::from_millis(200)),
                         key_step(M, 0),
+                    ])
+                    .unwrap(),
+                ),
+            ),
+            button(
+                "steps_mixed",
+                2,
+                3,
+                Action::Sequence(
+                    Sequence::new(vec![
+                        Step::Game(GameAction(ActionId::new("v_hold"))),
+                        Step::Wait(Duration::from_millis(100)),
+                        key_step(M, 0),
+                        Step::App(AppAction::Navigate(NavIntent::NextPage)),
                     ])
                     .unwrap(),
                 ),
@@ -393,4 +408,29 @@ fn a_sequence_holds_waits_and_taps_in_order() {
             emit(&[down(M), up(M)]),
         ]
     );
+}
+
+#[test]
+fn a_sequence_sends_its_game_steps_and_moves_with_its_panel_steps() {
+    let mut state = on_page_0();
+    let (result, entries) = press_in(&mut state, "steps_mixed", 0);
+    assert_eq!(
+        entries,
+        vec![
+            emit(&[down(SHIFT)]),
+            sleep_ms(80),
+            emit(&[up(SHIFT)]),
+            emit(&[down(T), up(T)]),
+            sleep_ms(100),
+            emit(&[down(M), up(M)]),
+        ]
+    );
+    assert_eq!(
+        result.unwrap(),
+        Outcome {
+            transition: plinth_domain::NavTransition::Next,
+            quit: false
+        }
+    );
+    assert_eq!(state.nav().current(), view(1));
 }

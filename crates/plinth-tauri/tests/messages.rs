@@ -264,6 +264,14 @@ const GOLDEN: &[(&str, &str)] = &[
         r##"`held` holds a list of keys; `hold_ms` takes a single key or chord"##,
     ),
     (
+        "steps-quit.yaml",
+        r##"`x` cannot have `app.quit` in its steps"##,
+    ),
+    (
+        "steps-toggle-lock.yaml",
+        r##"`x` cannot have `app.toggle_lock` in its steps"##,
+    ),
+    (
         "steps-too-slow.yaml",
         r##"`slow` takes 3030 ms, more than the 3000 ms a press may take"##,
     ),

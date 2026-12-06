@@ -90,7 +90,8 @@ pub enum Action {
     /// they are, without a catalog or a provider, through
     /// `KeyBinding::from_macro`. Still nothing but key codes.
     Keys(KeyMacro),
-    /// A button's `steps`: keys and waits in order, as one press.
+    /// A button's `steps`: keys, game actions, panel actions and waits in
+    /// order, as one press.
     Sequence(Sequence),
 }
 
@@ -103,26 +104,29 @@ pub enum Ref<'a> {
 }
 
 impl Action {
-    /// What the action points to, in the order it names them. Empty for an
-    /// action that points to nothing.
+    /// What the action points to, in the order it names them: for a
+    /// sequence, what each of its steps points to. Empty for an action that
+    /// points to nothing.
     pub fn references(&self) -> impl Iterator<Item = Ref<'_>> + '_ {
-        let reference = match self {
-            Action::App(app) => match app {
-                AppAction::Navigate(intent) => match intent {
-                    NavIntent::GoToPage(page) => Some(Ref::Page(page)),
-                    NavIntent::OpenFolder(folder) => Some(Ref::Folder(folder)),
-                    NavIntent::NextPage
-                    | NavIntent::PrevPage
-                    | NavIntent::Back
-                    | NavIntent::Home => None,
-                },
-                AppAction::ToggleLock | AppAction::SwitchSidebarSide | AppAction::Quit => None,
-            },
-            Action::Game(_) => None,
-            Action::Keys(_) => None,
-            Action::Sequence(_) => None,
+        let (own, steps) = match self {
+            Action::App(app) => (app_reference(app), None),
+            Action::Sequence(sequence) => (None, Some(sequence.apps())),
+            Action::Game(_) | Action::Keys(_) => (None, None),
         };
-        reference.into_iter()
+        own.into_iter()
+            .chain(steps.into_iter().flatten().filter_map(app_reference))
+    }
+}
+
+/// What an app action points to, if anything.
+fn app_reference(app: &AppAction) -> Option<Ref<'_>> {
+    match app {
+        AppAction::Navigate(intent) => match intent {
+            NavIntent::GoToPage(page) => Some(Ref::Page(page)),
+            NavIntent::OpenFolder(folder) => Some(Ref::Folder(folder)),
+            NavIntent::NextPage | NavIntent::PrevPage | NavIntent::Back | NavIntent::Home => None,
+        },
+        AppAction::ToggleLock | AppAction::SwitchSidebarSide | AppAction::Quit => None,
     }
 }
 
@@ -130,6 +134,7 @@ impl Action {
 mod tests {
     use super::*;
     use crate::key::{KeyChord, ScanCode};
+    use crate::step::{Sequence, Step};
 
     #[test]
     fn references_name_what_each_action_points_to() {
@@ -165,5 +170,25 @@ mod tests {
                 "{action:?}"
             );
         }
+    }
+
+    #[test]
+    fn references_name_every_step() {
+        let spells = PageId::declared("spells").unwrap();
+        let tools = FolderId::new("tools").unwrap();
+        let navigate = |intent: NavIntent| Step::App(AppAction::Navigate(intent));
+        let sequence = Action::Sequence(
+            Sequence::new(vec![
+                navigate(NavIntent::GoToPage(spells.clone())),
+                Step::Game(GameAction(ActionId::new("v_map"))),
+                navigate(NavIntent::NextPage),
+                navigate(NavIntent::OpenFolder(tools.clone())),
+            ])
+            .unwrap(),
+        );
+        assert_eq!(
+            sequence.references().collect::<Vec<_>>(),
+            vec![Ref::Page(&spells), Ref::Folder(&tools)]
+        );
     }
 }

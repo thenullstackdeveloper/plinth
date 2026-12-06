@@ -60,6 +60,8 @@ pages:
             hold_ms: 800
           - wait_ms: 200
           - keys: ["c", "b"]
+          - action: "wow.world_map"
+          - action: "app.go_to_page:spells"
 folders:
   - id: tools
     name: "Tools"

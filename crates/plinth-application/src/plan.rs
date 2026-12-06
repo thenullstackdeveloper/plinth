@@ -53,10 +53,15 @@ pub enum Op {
 /// - An app action is tried with `rule`, what the lock does to the button,
 ///   on a copy of `state` first, so a refusal is the exact one `apply`
 ///   would give; the plan is that one `Apply` at 0, carrying `rule`.
-/// - A sequence is its steps in order: a key step starts
-///   [`limits::MACRO_STROKE_GAP`] after the key step right before it ends,
-///   and a wait adds its time instead of that gap. A plan that would end
-///   after [`limits::MAX_PLAN`] is `AppError::Domain(PressTooSlow)`.
+/// - A sequence is its steps in order. A key or game step starts
+///   [`limits::MACRO_STROKE_GAP`] after the key or game step right before it
+///   ends, and a wait adds its time instead of that gap. A panel step is an
+///   `Apply` with `rule` at the time it is reached: it takes no time and
+///   keeps the gap. The press is atomic: every game step is resolved and
+///   every panel step is tried, in order on a copy of `state`, before the
+///   plan is returned, and a plan that would end after [`limits::MAX_PLAN`]
+///   with the real keys of its game steps is
+///   `AppError::Domain(PressTooSlow)`.
 ///
 /// `rule` does not stop keys here: `press` checks it before it compiles.
 ///
@@ -79,7 +84,7 @@ pub fn compile<P: GameKeybindProvider>(
         }
         Action::Game(game) => binding_ops(&resolve_binding(provider, game)?, Duration::ZERO).0,
         Action::Keys(keys) => binding_ops(&KeyBinding::from_macro(keys), Duration::ZERO).0,
-        Action::Sequence(sequence) => sequence_ops(sequence)?,
+        Action::Sequence(sequence) => sequence_ops(sequence, rule, provider, state, template)?,
     };
     Ok(Plan {
         ops,
@@ -97,28 +102,46 @@ fn resolve_binding<P: GameKeybindProvider>(
     })
 }
 
-/// The batches of a sequence, each at its time, as [`compile`] says.
-fn sequence_ops(sequence: &Sequence) -> Result<Vec<TimedOp>, AppError> {
+/// The operations of a sequence, each at its time, as [`compile`] says.
+/// Every game step is resolved and every panel step is tried, in order on
+/// one copy of `state` and with `rule`, before the plan is returned: one
+/// that does not go through fails the whole press, and nothing is sent.
+fn sequence_ops<P: GameKeybindProvider>(
+    sequence: &Sequence,
+    rule: LockRule,
+    provider: &P,
+    state: &RuntimeState,
+    template: &Template,
+) -> Result<Vec<TimedOp>, AppError> {
     let mut ops = Vec::new();
     let mut at = Duration::ZERO;
     let mut keys_before = false;
+    let mut trial = state.clone();
     for step in sequence.steps() {
-        match step {
-            Step::Keys { .. } => {
-                if keys_before {
-                    at += limits::MACRO_STROKE_GAP;
-                }
-                let binding = step.binding().expect("a key step has a binding");
-                let (step_ops, end) = binding_ops(&binding, at);
-                ops.extend(step_ops);
-                at = end;
-                keys_before = true;
-            }
+        let binding = match step {
+            Step::Keys { .. } => step.binding().expect("a key step has a binding"),
+            Step::Game(game) => resolve_binding(provider, game)?,
             Step::Wait(wait) => {
                 at += *wait;
                 keys_before = false;
+                continue;
             }
+            Step::App(app) => {
+                trial.apply(app, template, rule)?;
+                ops.push(TimedOp {
+                    at,
+                    op: Op::Apply(app.clone(), rule),
+                });
+                continue;
+            }
+        };
+        if keys_before {
+            at += limits::MACRO_STROKE_GAP;
         }
+        let (step_ops, end) = binding_ops(&binding, at);
+        ops.extend(step_ops);
+        at = end;
+        keys_before = true;
     }
     if at > limits::MAX_PLAN {
         return Err(DomainError::PressTooSlow {
@@ -349,18 +372,32 @@ mod tests {
         state
     }
 
-    /// `v_bound` holds shift for 80 ms, then taps T; `v_unbound` has no key.
+    /// `v_bound` holds shift for 80 ms, then taps T; `v_map` taps M;
+    /// `v_slow` holds Q for 3000 ms; `v_unbound` has no key.
     fn provider() -> FakeKeybindProvider {
         FakeKeybindProvider::new(
-            vec![(
-                GameAction(ActionId::new("v_bound")),
-                KeyBinding::new(vec![
-                    Stroke::held(KeyChord::single(ScanCode(42)), ms(80)),
-                    Stroke::tap(KeyChord::single(ScanCode(20))),
-                ])
-                .unwrap(),
-            )],
-            ActionCatalog::from_actions([ActionId::new("v_bound"), ActionId::new("v_unbound")]),
+            vec![
+                (
+                    GameAction(ActionId::new("v_bound")),
+                    KeyBinding::new(vec![
+                        Stroke::held(KeyChord::single(ScanCode(42)), ms(80)),
+                        Stroke::tap(KeyChord::single(ScanCode(20))),
+                    ])
+                    .unwrap(),
+                ),
+                (
+                    GameAction(ActionId::new("v_map")),
+                    KeyBinding::single_press(ScanCode(50)),
+                ),
+                (
+                    GameAction(ActionId::new("v_slow")),
+                    KeyBinding::new(vec![Stroke::held(KeyChord::single(ScanCode(16)), ms(3000))])
+                        .unwrap(),
+                ),
+            ],
+            ActionCatalog::from_actions(
+                ["v_bound", "v_map", "v_slow", "v_unbound"].map(ActionId::new),
+            ),
         )
     }
 
@@ -747,5 +784,105 @@ mod tests {
             matches!(&result, Err(AppError::Input(e)) if e.0 == "emit 2 failed"),
             "{result:?}"
         );
+    }
+
+    // --- Game and panel steps ---
+
+    fn game_step(id: &str) -> Step {
+        Step::Game(GameAction(ActionId::new(id)))
+    }
+
+    /// What a press of `action` from `state` sends: it compiles, and runs
+    /// only if it compiled, as `press` does.
+    fn pressed(action: &Action, state: &RuntimeState) -> (Result<Outcome, AppError>, Vec<Entry>) {
+        let timeline = Timeline::new();
+        let result = compiled(action, state).and_then(|plan| {
+            run_plan(&plan, &mut state.clone(), &template(), &timeline, &timeline)
+        });
+        (result, timeline.entries())
+    }
+
+    #[test]
+    fn a_sequence_with_an_unbound_game_step_sends_nothing() {
+        let action = sequence(vec![tap_step(M), game_step("v_unbound")]);
+        let (result, entries) = pressed(&action, &on_page(0));
+        assert!(
+            matches!(
+                &result,
+                Err(AppError::Domain(DomainError::ActionNotBound(id))) if id.as_str() == "v_unbound"
+            ),
+            "{result:?}"
+        );
+        assert_eq!(entries, vec![]);
+    }
+
+    #[test]
+    fn a_refused_panel_step_sends_nothing() {
+        // `p1` is the last page: there is no next one.
+        let action = sequence(vec![tap_step(M), Step::App(next_page())]);
+        let (result, entries) = pressed(&action, &on_page(1));
+        assert!(
+            matches!(result, Err(AppError::Refused(Refusal::Edge))),
+            "{result:?}"
+        );
+        assert_eq!(entries, vec![]);
+    }
+
+    #[test]
+    fn a_sequence_mixes_keys_game_and_panel_steps() {
+        let action = sequence(vec![
+            tap_step(M),
+            game_step("v_map"),
+            Step::App(next_page()),
+        ]);
+        let plan = compiled(&action, &on_page(0)).unwrap();
+        assert_eq!(
+            plan.ops,
+            vec![
+                emit_at(ms(0), &[down(M), up(M)]),
+                emit_at(ms(30), &[down(M), up(M)]),
+                TimedOp {
+                    at: ms(30),
+                    op: Op::Apply(next_page(), LockRule::Blocks),
+                },
+            ]
+        );
+        let (result, _) = pressed(&action, &on_page(0));
+        assert_eq!(result.unwrap().transition, NavTransition::Next);
+    }
+
+    #[test]
+    fn a_panel_step_does_not_reset_the_gap() {
+        let action = sequence(vec![tap_step(M), Step::App(next_page()), tap_step(B)]);
+        assert_eq!(
+            compiled(&action, &on_page(0)).unwrap().ops,
+            vec![
+                emit_at(ms(0), &[down(M), up(M)]),
+                TimedOp {
+                    at: ms(0),
+                    op: Op::Apply(next_page(), LockRule::Blocks),
+                },
+                emit_at(ms(30), &[down(B), up(B)]),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_game_step_that_makes_the_press_too_slow_is_refused() {
+        // Loaded, it looks like 30 ms: a game step counts as a tap. Its real
+        // binding holds Q 3000 ms, after M and a gap.
+        let action = sequence(vec![tap_step(M), game_step("v_slow")]);
+        let (result, entries) = pressed(&action, &on_page(0));
+        assert!(
+            matches!(
+                result,
+                Err(AppError::Domain(DomainError::PressTooSlow {
+                    ms: 3030,
+                    max: 3000
+                }))
+            ),
+            "{result:?}"
+        );
+        assert_eq!(entries, vec![]);
     }
 }

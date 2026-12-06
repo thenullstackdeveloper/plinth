@@ -210,7 +210,7 @@ A button:
 ### `steps`
 
 A button can do several things in one press with `steps` instead of `keys` or `action`: hold a
-key, send keys, wait, and send more keys, in order.
+key, send keys, wait, send a game action, move the panel, in order.
 
 ```yaml
 - id: mount
@@ -221,9 +221,11 @@ key, send keys, wait, and send more keys, in order.
       hold_ms: 800
     - wait_ms: 200
     - keys: ["c", "b"]
+    - action: "wow.world_map"
 ```
 
-- **Each step does one thing:** `keys` (with an optional `hold_ms`) or `wait_ms`, never both.
+- **Each step does one thing:** `keys` (with an optional `hold_ms`), `wait_ms` or `action`, never
+  two of them.
   - `keys` is written as a button's `keys`: one key or chord, or a list of up to 16 tapped 30 ms
     apart.
   - `hold_ms` keeps a single key or chord down that many milliseconds instead of tapping it. A
@@ -231,9 +233,15 @@ key, send keys, wait, and send more keys, in order.
     `shift+m` held 800 ms takes 880 ms. It does not take a list:
     `` `held` holds a list of keys; `hold_ms` takes a single key or chord ``.
   - `wait_ms` pauses before the next step.
-- **The time between steps:** a key step starts 30 ms after the key step right before it ends; a
-  wait takes the place of that gap, so after `wait_ms: 200` the next keys go out 200 ms after
-  the last ones ended. The example sends `c` at 1080 ms and `b` at 1110 ms.
+  - `action` is a game action, sent with the game's keys as a game button sends them, or a panel
+    action (`app.*`), applied when the step is reached. `app.quit` and `app.toggle_lock` can only
+    be a button's whole `action`, never a step:
+    `` `x` cannot have `app.quit` in its steps ``.
+- **The time between steps:** a step that sends keys (`keys` or a game action) starts 30 ms after
+  the one that sends keys right before it ends; a wait takes the place of that gap, so after
+  `wait_ms: 200` the next keys go out 200 ms after the last ones ended. A panel action takes no
+  time and keeps the gap. The example sends `c` at 1080 ms, `b` at 1110 ms and the world map's
+  `m` at 1140 ms.
 - **The limits:**
   - from 1 to 16 steps;
   - `hold_ms` and `wait_ms` from 1 to 3000;
@@ -241,15 +249,27 @@ key, send keys, wait, and send more keys, in order.
     `` `idle` ends its steps with a wait, which does nothing ``;
   - the whole press, counting its keys, holds, gaps and waits, takes at most 3000 ms, and the
     message says how long it takes: `` `slow` takes 3030 ms, more than the 3000 ms a press may
-    take ``.
-- **A key it cannot read names the step,** counted from 1:
-  `` `combo` step 2: unknown key name `nokey` in `nokey` ``.
+    take ``. A game action counts as a tap here; if the game's real keys for it make the press
+    longer, the press is refused when tapped and sends nothing:
+    `` the press takes 3030 ms, more than the 3000 ms a press may take ``.
+- **A key or an action it cannot read names the step,** counted from 1:
+  `` `combo` step 2: unknown key name `nokey` in `nokey` ``,
+  `` `combo` step 2: unknown action: `wow.nope` (not in the catalog) ``.
+- **All or nothing:** before anything is sent, every game action of the steps must have keys and
+  every panel action must go through from where the panel is, applied in order (`app.next_page`
+  on the last page does not). If one does not, the press sends nothing, and the button shows
+  dimmed while a panel step cannot go through.
 - **Nothing stays down:** if a key cannot be sent halfway, every key still down is released
   before the error.
 - While a press runs, the panel answers no other press, up to the 3 seconds a press may take.
-- For the lock and for a folder's `after_press`, a button with `steps` is a key button: by
-  default it works while the panel is locked, and on a folder's page it closes the folder as
-  its `after_press` says.
+- **The lock:** by default a button with `steps` works while the panel is locked, like a key, unless
+  one of its steps moves through the pages or the folders (`app.next_page`, `app.prev_page`,
+  `app.go_to_page`, `app.open_folder`, `app.back`, `app.home`): then it is blocked, like those
+  buttons. `disabled_when_locked` decides for the whole button, its panel steps too.
+- **Folders:** on a folder's page, a button with `steps` closes the folder as its `after_press`
+  says only if none of its steps is a panel action; one that has one already chose where the
+  panel goes. An `app.open_folder` in a step makes its folder reachable, and an `app.back`,
+  `app.home` or `app.go_to_page` in a step is a way back.
 
 ### `label`, `icon`, `image` and `hide_label`
 
@@ -305,8 +325,9 @@ fight cannot change page or close the panel. Each button can say whether it is o
   | action | while the panel is locked, by default |
   |---|---|
   | `app.next_page`, `app.prev_page`, `app.go_to_page`, `app.open_folder`, `app.back`, `app.home` | blocked |
+  | `steps` with one of those six among its steps | blocked |
   | `app.quit` | blocked |
-  | `keys`, `steps`, a game action, `app.switch_sidebar` | works |
+  | `keys`, any other `steps`, a game action, `app.switch_sidebar` | works |
   | `app.toggle_lock` | always works |
 
 - The lock itself always works, so the panel can always be unlocked: `disabled_when_locked: true`
@@ -406,13 +427,13 @@ folders:
   one on top, and `app.home` closes them all. Opening a folder that is already open goes back to
   it.
 - Swiping moves through the folder's pages, and **swiping back on its first page closes it**.
-- **Every folder must be reachable:** an `app.open_folder:<id>` opens it from a page of `pages`,
-  from the sidebar, or from a folder that is reachable itself. A folder that only opens from
-  folders nothing reaches does not count. The first one that cannot be reached, in the order the
+- **Every folder must be reachable:** an `app.open_folder:<id>`, a button's `action` or one of its
+  [`steps`](#steps), opens it from a page of `pages`, from the sidebar, or from a folder that is
+  reachable itself. A folder that only opens from folders nothing reaches does not count. The first one that cannot be reached, in the order the
   folders are written, is reported:
   `` folder `raid` cannot be reached from the pages or the sidebar ``.
 - **Every page of a folder must have a way back on screen:** a button with `app.back`, `app.home`
-  or `app.go_to_page` on that page or in the sidebar. Swiping back does not count, so a folder of
+  or `app.go_to_page`, as its `action` or one of its `steps`, on that page or in the sidebar. Swiping back does not count, so a folder of
   pages with no such button is refused:
   `` page p0 of folder raid has no way back: put `app.back`, `app.home` or `app.go_to_page` on it or in the sidebar ``.
 - `after_press` is what the folder does after a button of its pages sends its keys:
@@ -423,8 +444,9 @@ folders:
   | `home` | every folder closes, back to the page of `pages` |
   | `stay` | the folder stays open |
 
-  A button of the panel's own (`app.*`) or of the sidebar does not count, and nothing moves while
-  the panel is locked or if the keys could not be sent.
+  A button of the panel's own (`app.*`), one with an `app.*` among its `steps`, or one of the
+  sidebar does not count, and nothing moves while the panel is locked or if the keys could not be
+  sent.
 
 The built-in `wow-demo.yaml` puts the way back in the sidebar instead, so its folder pages keep
 every cell for keys. Its page `world` opens `raid`, which closes after a key and opens `marks`,
@@ -654,7 +676,8 @@ fits the 900×300 window, the reference size whatever display the panel is on:
   `hide_label`, a default and a page background, a `style`, spans, non-default `effects`, a
   `name` on a page and on a folder, a folder with a non-default `after_press`, `app.back` and
   `app.home`, `disabled_when_locked` on a key (`true`) and on a page button (`false`),
-  `swipe_disabled_when_locked: false`, and `steps` with a held chord, a wait and a list of keys.
+  `swipe_disabled_when_locked: false`, and `steps` with a held chord, a wait, a list of keys, a
+  game action and a panel action.
   It is also the most complete example of the format.
 
 They are a regression net that can be edited: when the format changes on purpose they are
