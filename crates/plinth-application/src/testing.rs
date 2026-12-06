@@ -10,8 +10,9 @@ use plinth_domain::{ActionCatalog, GameAction, KeyBinding, SidebarSide, Template
 
 use crate::ports::{
     Clock, ConfigError, ConfigStore, CursorKeeper, DisplayPrefs, DisplayWatcher,
-    GameKeybindProvider, InputError, InputSender, KeyEvent, KeySize, Layout, PlacementError, Prefs,
-    ProviderError, ResolveError, TemplateError, TemplateSource, WatchError, WindowPlacement,
+    GameKeybindProvider, InputError, InputSender, KeyEvent, KeySize, Layout, Motion,
+    PlacementError, Prefs, ProviderError, ResolveError, TemplateError, TemplateSource, WatchError,
+    WindowPlacement,
 };
 
 /// An `InputSender` that records emitted events in order, without touching the OS.
@@ -228,6 +229,7 @@ impl Default for InMemoryConfigStore {
             display: DisplayPrefs::default(),
             key_size: KeySize::default(),
             layout: Layout::default(),
+            motion: Motion::default(),
         })
     }
 }

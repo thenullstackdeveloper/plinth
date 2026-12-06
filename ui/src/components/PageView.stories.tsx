@@ -34,6 +34,7 @@ const meta = {
     grid: { cols: 8, rows: 3, keySize: 80, mode: "fixed" },
     canSwipe: true,
     transitionMs: 200,
+    motion: "always",
   },
   beforeEach: () => {
     // A press needs the view it was made on.

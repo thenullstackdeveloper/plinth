@@ -46,6 +46,7 @@ function showing(components: ComponentDto[], rows: number, cols: number, grid = 
       grid={grid}
       canSwipe
       transitionMs={200}
+      motion="always"
     />,
   );
 }

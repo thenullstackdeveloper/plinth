@@ -9,7 +9,7 @@
 
 use std::path::{Path, PathBuf};
 
-use plinth_application::ports::{DisplayPrefs, KeySize, Layout};
+use plinth_application::ports::{DisplayPrefs, KeySize, Layout, Motion};
 use plinth_application::testing::{FakeClock, FakeInputSender, InMemoryConfigStore};
 use plinth_application::Prefs;
 use plinth_domain::SidebarSide;
@@ -358,6 +358,7 @@ fn panel(yaml: &str) -> TestPanel {
             last_template: None,
             display: DisplayPrefs::default(),
             layout: Layout::default(),
+            motion: Motion::default(),
         }),
         PANEL_SIZE,
     )

@@ -1,10 +1,33 @@
 import { expect, test } from "vitest";
 
-import type { NavTransition } from "./adapters/panelApi";
-import { animationKey, type PageTransitionKind, pageTransition, type ViewChange, variantsFor, viewChange } from "./motion";
+import type { MotionMode, NavTransition } from "./adapters/panelApi";
+import {
+  animationKey,
+  isReduced,
+  type PageTransitionKind,
+  pageTransition,
+  type ViewChange,
+  variantsFor,
+  viewChange,
+} from "./motion";
 
 test("pageTransition turns the token's milliseconds into Motion's seconds", () => {
   expect(pageTransition(200)).toEqual({ duration: 0.2 });
+});
+
+test("isReduced follows the user's choice, and the system only with system", () => {
+  // [motion, the system's "reduce motion", reduced].
+  const table: [MotionMode, boolean, boolean][] = [
+    ["system", false, false],
+    ["system", true, true],
+    ["always", false, false],
+    ["always", true, false],
+    ["reduced", false, true],
+    ["reduced", true, true],
+  ];
+  for (const [motion, systemReduced, reduced] of table) {
+    expect(isReduced(motion, systemReduced), `${motion}, system ${systemReduced}`).toBe(reduced);
+  }
 });
 
 test("pageTransition of 0ms changes page at once", () => {

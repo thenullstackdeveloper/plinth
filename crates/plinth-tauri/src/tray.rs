@@ -459,6 +459,7 @@ mod tests {
                 display: Default::default(),
                 key_size: KeySize::Small,
                 layout: Default::default(),
+                motion: Default::default(),
             }),
             PANEL_SIZE,
         )
@@ -621,6 +622,7 @@ mod tests {
                 display: Default::default(),
                 key_size: KeySize::Medium,
                 layout: Default::default(),
+                motion: Default::default(),
             }),
             PANEL_SIZE,
         )

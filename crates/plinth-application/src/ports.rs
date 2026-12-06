@@ -150,6 +150,18 @@ pub enum Layout {
     FixedKeys,
 }
 
+/// How the panel moves: always animated, as the system asks, or always reduced.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum Motion {
+    /// Slides and zooms even when the system asks for less motion.
+    #[default]
+    Always,
+    /// Slides and zooms unless the system asks for less motion, then fades.
+    System,
+    /// Fades, as with the system's "reduce motion", even when the system animates.
+    Reduced,
+}
+
 /// Persisted user preferences.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Prefs {
@@ -158,6 +170,7 @@ pub struct Prefs {
     pub display: DisplayPrefs,
     pub key_size: KeySize,
     pub layout: Layout,
+    pub motion: Motion,
 }
 
 /// Preferences store. *(Lightweight; collapsible to a direct infra call.)*

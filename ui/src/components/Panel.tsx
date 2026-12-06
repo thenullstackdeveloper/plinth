@@ -57,6 +57,7 @@ export function Panel() {
       data-side={view.sidebarSide}
       data-locked={String(view.locked)}
       data-press={view.effects.press}
+      data-motion={view.motion}
       style={themeStyle(view.theme)}
     >
       {view.sidebarSide === "left" && sidebar}
@@ -69,6 +70,7 @@ export function Panel() {
         canSwipe={view.canSwipe}
         transitionMs={view.pageTransitionMs}
         transition={view.effects.pageTransition}
+        motion={view.motion}
       />
       {view.sidebarSide === "right" && sidebar}
     </div>

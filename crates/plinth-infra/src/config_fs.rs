@@ -4,7 +4,7 @@
 
 use std::path::PathBuf;
 
-use plinth_application::ports::{DisplayPrefs, KeySize, Layout};
+use plinth_application::ports::{DisplayPrefs, KeySize, Layout, Motion};
 use plinth_application::{ConfigError, ConfigStore, Prefs};
 use plinth_domain::SidebarSide;
 use serde::{Deserialize, Serialize};
@@ -29,6 +29,10 @@ struct PrefsDto {
     /// layout, or unknown: `"fill"`, the default.
     #[serde(default)]
     layout: String,
+    /// `"always"`, `"system"` or `"reduced"`. Missing in a `prefs.json` from
+    /// before the motion setting, or unknown: `"always"`, the default.
+    #[serde(default)]
+    motion: String,
 }
 
 pub struct FsConfigStore {
@@ -90,6 +94,24 @@ fn layout_from_str(s: &str) -> Layout {
     }
 }
 
+fn motion_to_str(motion: Motion) -> &'static str {
+    match motion {
+        Motion::Always => "always",
+        Motion::System => "system",
+        Motion::Reduced => "reduced",
+    }
+}
+
+/// An unknown name is the default, as for the layout: the panel animates.
+fn motion_from_str(s: &str) -> Motion {
+    match s {
+        "always" => Motion::Always,
+        "system" => Motion::System,
+        "reduced" => Motion::Reduced,
+        _ => Motion::default(),
+    }
+}
+
 fn side_from_str(s: &str) -> Result<SidebarSide, ConfigError> {
     match s {
         "left" => Ok(SidebarSide::Left),
@@ -111,6 +133,7 @@ impl ConfigStore for FsConfigStore {
             },
             key_size: key_size_from_str(&dto.key_size),
             layout: layout_from_str(&dto.layout),
+            motion: motion_from_str(&dto.motion),
         })
     }
 
@@ -125,6 +148,7 @@ impl ConfigStore for FsConfigStore {
             full_screen: prefs.display.full_screen,
             key_size: key_size_to_str(prefs.key_size).to_string(),
             layout: layout_to_str(prefs.layout).to_string(),
+            motion: motion_to_str(prefs.motion).to_string(),
         };
         let data = serde_json::to_string_pretty(&dto).map_err(|e| ConfigError(e.to_string()))?;
         std::fs::write(&self.path, data).map_err(|e| ConfigError(e.to_string()))?;
@@ -149,6 +173,7 @@ mod tests {
             display: DisplayPrefs::default(),
             key_size: KeySize::default(),
             layout: Layout::default(),
+            motion: Motion::default(),
         };
         store.save(&prefs).unwrap();
         let loaded = store.load().unwrap();
@@ -177,6 +202,7 @@ mod tests {
             },
             key_size: KeySize::default(),
             layout: Layout::default(),
+            motion: Motion::default(),
         };
 
         store.save(&prefs).unwrap();
@@ -203,6 +229,7 @@ mod tests {
                 display: DisplayPrefs::default(),
                 key_size: KeySize::default(),
                 layout: Layout::default(),
+                motion: Motion::default(),
             })
         );
         let _ = std::fs::remove_dir_all(dir);
@@ -217,6 +244,7 @@ mod tests {
             display: DisplayPrefs::default(),
             key_size: KeySize::Large,
             layout: Layout::default(),
+            motion: Motion::default(),
         };
 
         store.save(&prefs).unwrap();
@@ -272,6 +300,7 @@ mod tests {
             display: DisplayPrefs::default(),
             key_size: KeySize::Medium,
             layout: Layout::FixedKeys,
+            motion: Motion::default(),
         };
 
         store.save(&prefs).unwrap();
@@ -311,6 +340,49 @@ mod tests {
             .unwrap();
             assert_eq!(store.load().unwrap().layout, layout, "{name}");
         }
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn motion_roundtrip() {
+        let (dir, store) = store_for("motion-roundtrip");
+        for (motion, name) in [(Motion::System, "system"), (Motion::Reduced, "reduced")] {
+            let prefs = Prefs {
+                sidebar_side: SidebarSide::Left,
+                last_template: None,
+                display: DisplayPrefs::default(),
+                key_size: KeySize::default(),
+                layout: Layout::default(),
+                motion,
+            };
+
+            store.save(&prefs).unwrap();
+
+            assert_eq!(store.load().ok(), Some(prefs), "{name}");
+            let saved = std::fs::read_to_string(dir.join("prefs.json")).unwrap();
+            assert!(saved.contains(&format!(r#""motion": "{name}""#)), "{saved}");
+        }
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn an_unknown_or_missing_motion_always_animates() {
+        let (dir, store) = store_for("old-motion");
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("prefs.json");
+        std::fs::write(
+            &path,
+            r#"{ "sidebar_side": "left", "last_template": null, "layout": "fixed" }"#,
+        )
+        .unwrap();
+        assert_eq!(store.load().unwrap().motion, Motion::Always);
+        // One this version does not know is the default too.
+        std::fs::write(
+            &path,
+            r#"{ "sidebar_side": "left", "last_template": null, "motion": "fast" }"#,
+        )
+        .unwrap();
+        assert_eq!(store.load().unwrap().motion, Motion::Always);
         let _ = std::fs::remove_dir_all(dir);
     }
 }

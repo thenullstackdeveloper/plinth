@@ -1,4 +1,4 @@
-import type { Effects, NavTransition, ViewKey } from "./adapters/panelApi";
+import type { Effects, MotionMode, NavTransition, ViewKey } from "./adapters/panelApi";
 
 /** Motion's transition for the change of page, from `motion.page-transition` in milliseconds. */
 export function pageTransition(ms: number): { duration: number } {
@@ -36,6 +36,17 @@ export function viewChange(transition: NavTransition, kind: PageTransitionKind, 
   if (transition === "none" || kind === "none") return { move: "none", dir };
   if (kind === "fade" || reduced) return { move: "fade", dir };
   return { move: transition === "next" || transition === "prev" ? "slide" : "zoom", dir };
+}
+
+/**
+ * Whether the panel moves as with "reduce motion", under the user's `motion`
+ * and the system's own "reduce motion" (`systemReduced`): never with
+ * `always`, always with `reduced`, and as the system says with `system`.
+ */
+export function isReduced(motion: MotionMode, systemReduced: boolean): boolean {
+  if (motion === "always") return false;
+  if (motion === "reduced") return true;
+  return systemReduced;
 }
 
 /** The key a drawn page animates by: the same page of another template is another page. */

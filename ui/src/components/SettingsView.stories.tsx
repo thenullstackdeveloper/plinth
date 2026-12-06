@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { invoke } from "@tauri-apps/api/core";
 import { expect, mocked, waitFor } from "storybook/test";
 
-import type { Display, DisplaySettings, KeySize, LayoutMode } from "../adapters/panelApi";
+import type { Display, DisplaySettings, KeySize, LayoutMode, MotionMode } from "../adapters/panelApi";
 import { SettingsView } from "./SettingsView";
 
 const DISPLAY1 = "\\\\.\\DISPLAY1";
@@ -15,8 +15,8 @@ const twoDisplays: Display[] = [
 
 /**
  * The backend as the Tauri commands answer: `set_display_settings`,
- * `set_key_size` and `set_layout` save what they get and answer with all the
- * settings, or throw `failSet` when it is given.
+ * `set_key_size`, `set_layout` and `set_motion` save what they get and answer
+ * with all the settings, or throw `failSet` when it is given.
  */
 function backend(displays: Display[], saved: DisplaySettings, failSet?: string) {
   let settings = saved;
@@ -39,25 +39,30 @@ function backend(displays: Display[], saved: DisplaySettings, failSet?: string) 
       settings = { ...settings, layout: (args as { layout: LayoutMode }).layout };
       return settings;
     }
+    if (cmd === "set_motion") {
+      if (failSet !== undefined) throw failSet;
+      settings = { ...settings, motion: (args as { motion: MotionMode }).motion };
+      return settings;
+    }
     throw new Error(`unexpected command ${cmd}`);
   });
 }
 
 const meta = {
   component: SettingsView,
-  // Inside the settings window as `SettingsApp` draws it, 480×640
+  // Inside the settings window as `SettingsApp` draws it, 480×840
   // (`settings_window_spec` in crates/plinth-tauri/src/window.rs): it
   // scrolls when its content is taller.
   decorators: [
     (Story) => (
-      <main className="settings" style={{ width: 480, height: 640 }}>
+      <main className="settings" style={{ width: 480, height: 840 }}>
         <Story />
       </main>
     ),
   ],
   beforeEach: () => {
     mocked(invoke).mockReset();
-    backend(twoDisplays, { monitor: null, fullScreen: false, keySize: "medium", layout: "fill" });
+    backend(twoDisplays, { monitor: null, fullScreen: false, keySize: "medium", layout: "fill", motion: "always" });
   },
 } satisfies Meta<typeof SettingsView>;
 
@@ -101,6 +106,7 @@ export const AnUnnamedDisplayIsDisabled: Story = {
       fullScreen: true,
       keySize: "medium",
       layout: "fill",
+      motion: "always",
     });
   },
   play: async ({ canvas }) => {
@@ -114,7 +120,7 @@ export const AnUnnamedDisplayIsDisabled: Story = {
 
 export const ShowsTheError: Story = {
   beforeEach: () => {
-    backend(twoDisplays, { monitor: null, fullScreen: false, keySize: "medium", layout: "fill" }, "`big` does not fit this display: too wide");
+    backend(twoDisplays, { monitor: null, fullScreen: false, keySize: "medium", layout: "fill", motion: "always" }, "`big` does not fit this display: too wide");
   },
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(await canvas.findByRole("radio", { name: "DISPLAY2 · 2560×1440" }));
@@ -126,7 +132,7 @@ export const ShowsTheError: Story = {
 
 export const ASavedDisplayThatIsNotConnected: Story = {
   beforeEach: () => {
-    backend(twoDisplays, { monitor: "\\\\.\\DISPLAY6", fullScreen: true, keySize: "medium", layout: "fill" });
+    backend(twoDisplays, { monitor: "\\\\.\\DISPLAY6", fullScreen: true, keySize: "medium", layout: "fill", motion: "always" });
   },
   play: async ({ canvas }) => {
     // The saved display is kept, shown as such, and cannot be chosen again.
@@ -158,7 +164,7 @@ export const ARefusedKeySizeShowsWhy: Story = {
   beforeEach: () => {
     backend(
       twoDisplays,
-      { monitor: null, fullScreen: false, keySize: "medium", layout: "fill" },
+      { monitor: null, fullScreen: false, keySize: "medium", layout: "fill", motion: "always" },
       "`tall` does not fit this key size: page grid height needs 328px",
     );
   },
@@ -192,11 +198,52 @@ export const ChoosingALayoutCallsSet: Story = {
   },
 };
 
+export const AnimationsAlwaysAnimateByDefault: Story = {
+  play: async ({ canvas }) => {
+    const group = await canvas.findByRole("group", { name: "Animations" });
+    await expect(group).toBeVisible();
+    await expect(canvas.getByRole("radio", { name: "Always animate" })).toBeChecked();
+    await expect(canvas.getByRole("radio", { name: "Follow Windows" })).not.toBeChecked();
+    await expect(canvas.getByRole("radio", { name: "Reduce motion" })).not.toBeChecked();
+    // The group is described by what the checked choice does.
+    await expect(group).toHaveAccessibleDescription("Slides and zooms even when Windows asks for less motion");
+  },
+};
+
+export const AnimationsFollowWindows: Story = {
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(await canvas.findByRole("radio", { name: "Follow Windows" }));
+    await waitFor(() => expect(invoke).toHaveBeenLastCalledWith("set_motion", { motion: "system" }));
+    await waitFor(() => expect(canvas.getByRole("radio", { name: "Follow Windows" })).toBeChecked());
+    await expect(canvas.getByRole("radio", { name: "Always animate" })).not.toBeChecked();
+    await expect(canvas.getByRole("group", { name: "Animations" })).toHaveAccessibleDescription(
+      "Slides and zooms unless Windows asks for less motion",
+    );
+    // The layout stays as it was.
+    await expect(canvas.getByRole("radio", { name: "Fill screen" })).toBeChecked();
+  },
+};
+
+export const AnimationsReduceMotion: Story = {
+  beforeEach: () => {
+    backend(twoDisplays, { monitor: null, fullScreen: false, keySize: "medium", layout: "fill", motion: "reduced" });
+  },
+  play: async ({ canvas }) => {
+    // The saved choice is the one shown.
+    await expect(await canvas.findByRole("radio", { name: "Reduce motion" })).toBeChecked();
+    await expect(canvas.getByRole("radio", { name: "Always animate" })).not.toBeChecked();
+    await expect(canvas.getByRole("radio", { name: "Follow Windows" })).not.toBeChecked();
+    await expect(canvas.getByRole("group", { name: "Animations" })).toHaveAccessibleDescription(
+      "Fades instead of sliding or zooming",
+    );
+  },
+};
+
 export const EverythingFitsTheWindow: Story = {
   play: async ({ canvas, canvasElement }) => {
-    await expect(await canvas.findByRole("group", { name: "Key size" })).toBeVisible();
-    // Two displays, `Full screen`, `Layout` and `Key size` with its hint fit
-    // the window without scrolling.
+    await expect(await canvas.findByRole("group", { name: "Animations" })).toBeVisible();
+    // Two displays, `Full screen`, `Layout`, `Key size` and `Animations`, each
+    // with its hint, fit the window without scrolling.
     const frame = canvasElement.querySelector<HTMLElement>("main.settings");
     await expect(frame).not.toBeNull();
     await expect(frame!.scrollHeight).toBeLessThanOrEqual(frame!.clientHeight);
@@ -208,7 +255,7 @@ export const ALongRefusalIsReadWithoutScrolling: Story = {
     // The refusal as Windows showed it, under a window that is already full.
     backend(
       twoDisplays,
-      { monitor: null, fullScreen: false, keySize: "small", layout: "fill" },
+      { monitor: null, fullScreen: false, keySize: "small", layout: "fill", motion: "always" },
       "`full/` does not fit this key size: the theme does not fit the panel: page grid height needs 328px but only 300px are available",
     );
   },
@@ -232,7 +279,7 @@ export const PickingTheCheckedChoiceDismissesTheRefusal: Story = {
   beforeEach: () => {
     backend(
       twoDisplays,
-      { monitor: null, fullScreen: false, keySize: "small", layout: "fill" },
+      { monitor: null, fullScreen: false, keySize: "small", layout: "fill", motion: "always" },
       "`full/` does not fit this key size: page grid height needs 328px",
     );
   },

@@ -4,7 +4,7 @@
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 
-use plinth_application::ports::{DisplayPrefs, KeySize, Layout};
+use plinth_application::ports::{DisplayPrefs, KeySize, Layout, Motion};
 use plinth_application::{Clock, ConfigStore, CursorKeeper, GameKeybindProvider, InputSender};
 use plinth_infra::clock::SystemClock;
 use plinth_infra::config_fs::FsConfigStore;
@@ -13,7 +13,7 @@ use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, Runtime, State};
 
 use crate::displays::place_panel_at;
-use crate::panel::{layout_name, NavIntentDto, Panel, PanelError, RenderView};
+use crate::panel::{layout_name, motion_name, NavIntentDto, Panel, PanelError, RenderView};
 use crate::tray::{rebuild_templates_menu, template_label};
 use crate::window::{monitor_infos, panel_size, placement, MonitorInfo};
 
@@ -132,7 +132,7 @@ pub struct DisplayDto {
 }
 
 /// The display settings as the UI reads them: where the panel goes, the
-/// side of its keys and how the page lays them out.
+/// side of its keys, how the page lays them out and how the panel moves.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DisplaySettingsDto {
@@ -142,6 +142,8 @@ pub struct DisplaySettingsDto {
     pub key_size: &'static str,
     /// `"fill"` or `"fixed"`, as [`layout_name`] names it.
     pub layout: &'static str,
+    /// `"always"`, `"system"` or `"reduced"`, as [`motion_name`] names it.
+    pub motion: &'static str,
 }
 
 impl DisplaySettingsDto {
@@ -159,6 +161,7 @@ impl DisplaySettingsDto {
             full_screen: display.full_screen,
             key_size: key_size_name(panel.key_size()),
             layout: layout_name(panel.layout()),
+            motion: motion_name(panel.motion()),
         }
     }
 }
@@ -187,6 +190,16 @@ pub fn parse_layout(name: &str) -> Option<Layout> {
     match name {
         "fill" => Some(Layout::Fill),
         "fixed" => Some(Layout::FixedKeys),
+        _ => None,
+    }
+}
+
+/// The motion the UI names `name`, or `None` for a name it never sends.
+pub fn parse_motion(name: &str) -> Option<Motion> {
+    match name {
+        "always" => Some(Motion::Always),
+        "system" => Some(Motion::System),
+        "reduced" => Some(Motion::Reduced),
         _ => None,
     }
 }
@@ -336,6 +349,28 @@ pub async fn set_layout(
     Ok(saved)
 }
 
+/// Takes how the user wants the panel to move, `"always"`, `"system"` or
+/// `"reduced"`, saves it and redraws the panel. It is never refused: it
+/// changes how the panel moves, not what it holds. Answers with the settings
+/// as saved.
+#[tauri::command]
+pub async fn set_motion(
+    motion: String,
+    panel: State<'_, Mutex<AppPanel>>,
+    app: AppHandle,
+) -> Result<DisplaySettingsDto, String> {
+    let motion = parse_motion(&motion).ok_or_else(|| format!("unknown motion `{motion}`"))?;
+    let saved = {
+        let mut panel = panel.lock().map_err(|e| e.to_string())?;
+        panel.set_motion(motion);
+        DisplaySettingsDto::of(&panel)
+    };
+    if let Err(e) = app.emit(PANEL_CHANGED_EVENT, ()) {
+        eprintln!("plinth: could not tell the UI the panel changed: {e}");
+    }
+    Ok(saved)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -418,10 +453,11 @@ mod tests {
             full_screen: true,
             key_size: "large",
             layout: "fixed",
+            motion: "reduced",
         };
         assert_eq!(
             serde_json::to_string(&settings).unwrap(),
-            r#"{"monitor":"\\\\.\\DISPLAY2","fullScreen":true,"keySize":"large","layout":"fixed"}"#
+            r#"{"monitor":"\\\\.\\DISPLAY2","fullScreen":true,"keySize":"large","layout":"fixed","motion":"reduced"}"#
         );
     }
 
@@ -438,7 +474,7 @@ mod tests {
         .expect("the template loads");
         assert_eq!(
             serde_json::to_string(&DisplaySettingsDto::of(&panel)).unwrap(),
-            r#"{"monitor":null,"fullScreen":false,"keySize":"small","layout":"fill"}"#
+            r#"{"monitor":null,"fullScreen":false,"keySize":"small","layout":"fill","motion":"always"}"#
         );
         panel.set_key_size(KeySize::Medium).unwrap();
         assert_eq!(DisplaySettingsDto::of(&panel).key_size, "medium");
@@ -457,7 +493,7 @@ mod tests {
         .expect("the template loads");
         assert_eq!(
             serde_json::to_string(&DisplaySettingsDto::of(&panel)).unwrap(),
-            r#"{"monitor":null,"fullScreen":false,"keySize":"small","layout":"fill"}"#
+            r#"{"monitor":null,"fullScreen":false,"keySize":"small","layout":"fill","motion":"always"}"#
         );
         panel.set_layout(Layout::FixedKeys);
         assert_eq!(DisplaySettingsDto::of(&panel).layout, "fixed");
@@ -470,6 +506,38 @@ mod tests {
             assert_eq!(parse_layout(name), Some(layout));
         }
         assert_eq!(parse_layout("grid"), None);
+    }
+
+    #[test]
+    fn display_settings_carry_the_motion() {
+        let mut panel = Panel::new(
+            &TemplatePackage::single_file(WOW_DEFAULT_KEYS_TEMPLATE),
+            StaticKeybindProvider::wow_defaults(),
+            FakeInputSender::new(),
+            FakeClock::new(),
+            InMemoryConfigStore::default(),
+            PANEL_SIZE,
+        )
+        .expect("the template loads");
+        assert_eq!(
+            serde_json::to_string(&DisplaySettingsDto::of(&panel)).unwrap(),
+            r#"{"monitor":null,"fullScreen":false,"keySize":"small","layout":"fill","motion":"always"}"#
+        );
+        panel.set_motion(Motion::Reduced);
+        assert_eq!(DisplaySettingsDto::of(&panel).motion, "reduced");
+    }
+
+    #[test]
+    fn motions_are_named_as_the_ui_sends_them() {
+        for (motion, name) in [
+            (Motion::Always, "always"),
+            (Motion::System, "system"),
+            (Motion::Reduced, "reduced"),
+        ] {
+            assert_eq!(motion_name(motion), name);
+            assert_eq!(parse_motion(name), Some(motion));
+        }
+        assert_eq!(parse_motion("fast"), None);
     }
 
     #[test]

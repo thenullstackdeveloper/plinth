@@ -1,10 +1,26 @@
 import { AnimatePresence, motion, useIsPresent, useReducedMotion } from "motion/react";
 import { type ComponentProps, type CSSProperties, type PointerEvent, type Ref, useRef, useState } from "react";
 
-import type { ComponentDto, KeyGrid, NavTransition, PageDto, TemplateImages, ViewKey } from "../adapters/panelApi";
+import type {
+  ComponentDto,
+  KeyGrid,
+  MotionMode,
+  NavTransition,
+  PageDto,
+  TemplateImages,
+  ViewKey,
+} from "../adapters/panelApi";
 import { createDragGuard } from "../dragGuard";
 import { safeImageSrc } from "../image";
-import { animationKey, type PageTransitionKind, pageTransition, snapBack, variantsFor, viewChange } from "../motion";
+import {
+  animationKey,
+  isReduced,
+  type PageTransitionKind,
+  pageTransition,
+  snapBack,
+  variantsFor,
+  viewChange,
+} from "../motion";
 import { createPointerPress } from "../pointerPress";
 import { usePanelStore } from "../store/panelStore";
 import { handleSwipeEnd } from "../swipe";
@@ -181,8 +197,9 @@ function PageSlide(props: ComponentProps<typeof motion.div> & { ref?: Ref<HTMLDi
  *
  * What moves, and how, is Rust's to say: the page animates by
  * `animationKey(generation, viewKey)`, and moves as `viewChange` reads
- * `change` under the template's `transition` and the system's "reduce
- * motion": a change of page slides, a change of folder zooms. A new
+ * `change` under the template's `transition` and the user's `motion`, which
+ * asks the system's "reduce motion" only with `system`: a change of page
+ * slides, a change of folder zooms. A new
  * template is a new `generation`, which mounts a new `AnimatePresence`: its
  * page comes in place, with nothing leaving. The change of page is the
  * template's `transition`: `slide` and `fade` run in `AnimatePresence`, the
@@ -211,6 +228,8 @@ export function PageView(props: {
   transitionMs: number;
   /** How the page changes, from the template's effects; `slide` when absent. */
   transition?: PageTransitionKind;
+  /** How the panel moves, as the user chose it and Rust sends it. */
+  motion: MotionMode;
 }) {
   const press = usePanelStore((s) => s.press);
   const navigate = usePanelStore((s) => s.navigate);
@@ -219,8 +238,8 @@ export function PageView(props: {
   const guard = useRef(createDragGuard()).current;
   const { components, rows, cols, backgroundId } = props.page;
   const kind = props.transition ?? "slide";
-  // `null` before the preference is known: as if not reduced.
-  const reduced = useReducedMotion() ?? false;
+  // The system's `null` before its preference is known: as if not reduced.
+  const reduced = isReduced(props.motion, useReducedMotion() ?? false);
   const move = viewChange(props.change, kind, reduced);
   // Only fixed keys show the cells without a button, on all the keys.
   const slots =

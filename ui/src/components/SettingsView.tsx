@@ -5,16 +5,18 @@ import {
   type DisplaySettings,
   type KeySize,
   type LayoutMode,
+  type MotionMode,
   displaySettings,
   listDisplays,
   setDisplaySettings,
   setKeySize,
   setLayout,
+  setMotion,
 } from "../adapters/panelApi";
 
-/** Where the panel goes when no display is chosen, with the key size and layout of `settings`. */
+/** Where the panel goes when no display is chosen, with the key size, layout and motion of `settings`. */
 function primaryWindow(settings: DisplaySettings): DisplaySettings {
-  return { monitor: null, fullScreen: false, keySize: settings.keySize, layout: settings.layout };
+  return { ...settings, monitor: null, fullScreen: false };
 }
 
 /** The key sizes, smallest first, as the settings name them. */
@@ -28,6 +30,13 @@ const KEY_SIZES: { size: KeySize; label: string }[] = [
 const LAYOUTS: { layout: LayoutMode; label: string; keySizeHint: string }[] = [
   { layout: "fill", label: "Fill screen", keySizeHint: "The smallest a key can get" },
   { layout: "fixed", label: "Fixed keys", keySizeHint: "The size of every key" },
+];
+
+/** How the panel can move, the default first, as the settings name them, with what each does. */
+const MOTIONS: { motion: MotionMode; label: string; hint: string }[] = [
+  { motion: "always", label: "Always animate", hint: "Slides and zooms even when Windows asks for less motion" },
+  { motion: "system", label: "Follow Windows", hint: "Slides and zooms unless Windows asks for less motion" },
+  { motion: "reduced", label: "Reduce motion", hint: "Fades instead of sliding or zooming" },
 ];
 
 /** `\\.\DISPLAY6` as the settings name it: `DISPLAY6`. */
@@ -47,6 +56,9 @@ function displayName(id: string): string {
  * keys`; it is never refused. `Key size` sets the side of the panel's keys,
  * refused in the same way when the template on screen does not fit with it,
  * and a line under it says what that side means in the layout chosen.
+ * `Animations` chooses how the panel moves, `Always animate`, `Follow
+ * Windows` or `Reduce motion`; it is never refused, and a line under it says
+ * what the choice does.
  */
 export function SettingsView() {
   const [displays, setDisplays] = useState<Display[] | null>(null);
@@ -76,6 +88,7 @@ export function SettingsView() {
   const send = (next: DisplaySettings) => answer(setDisplaySettings(next));
   const sendKeySize = (size: KeySize) => answer(setKeySize(size));
   const sendLayout = (layout: LayoutMode) => answer(setLayout(layout));
+  const sendMotion = (motion: MotionMode) => answer(setMotion(motion));
   /**
    * Any choice picked answers a refusal, the checked one too, which sends
    * nothing; a new change that is refused shows its own reason.
@@ -168,6 +181,24 @@ export function SettingsView() {
             ))}
             <span className="settings-view__hint" id="key-size-hint">
               {LAYOUTS.find(({ layout }) => layout === settings.layout)?.keySizeHint}
+            </span>
+          </fieldset>
+          <fieldset className="settings-view__group" aria-describedby="motion-hint">
+            <legend>Animations</legend>
+            {MOTIONS.map(({ motion, label }) => (
+              <label className="settings-view__option" key={motion}>
+                <input
+                  type="radio"
+                  onClick={dismiss}
+                  name="motion"
+                  checked={settings.motion === motion}
+                  onChange={() => sendMotion(motion)}
+                />
+                {label}
+              </label>
+            ))}
+            <span className="settings-view__hint" id="motion-hint">
+              {MOTIONS.find(({ motion }) => motion === settings.motion)?.hint}
             </span>
           </fieldset>
         </>

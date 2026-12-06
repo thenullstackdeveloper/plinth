@@ -55,6 +55,15 @@ export const Locked: Story = {
   },
 };
 
+export const CarriesTheMotion: Story = {
+  beforeEach: showing({}),
+  play: async ({ canvasElement }) => {
+    // The default, "always": the stylesheet reads it to sink a pressed key.
+    // The panel's own `.panel`, not the frame the stories draw it in.
+    await expect(canvasElement.querySelector(".panel[data-side]")).toHaveAttribute("data-motion", "always");
+  },
+};
+
 export const ShowsTheCurrentPage: Story = {
   beforeEach: showing({ at: 1 }),
   play: async ({ canvas }) => {

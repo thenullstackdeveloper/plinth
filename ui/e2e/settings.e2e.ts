@@ -68,3 +68,23 @@ test("the settings view changes the layout", async ({ page }) => {
   await expect(page.getByText("The size of every key")).toBeVisible();
   await expect(page.getByRole("alert")).toHaveCount(0);
 });
+
+test("settings saves the animations choice", async ({ page }) => {
+  await page.goto("/#settings");
+  const always = page.getByRole("radio", { name: "Always animate" });
+  const reduce = page.getByRole("radio", { name: "Reduce motion" });
+  await expect(page.getByRole("group", { name: "Animations" })).toBeVisible();
+  await expect(always).toBeChecked();
+  await expect(reduce).not.toBeChecked();
+  await expect(page.getByText("Slides and zooms even when Windows asks for less motion")).toBeVisible();
+
+  await reduce.click();
+  await expect
+    .poll(async () => (await calls(page)).filter((c) => c.cmd === "set_motion").at(-1)?.args)
+    .toEqual({ motion: "reduced" });
+  await expect(reduce).toBeChecked();
+  await expect(always).not.toBeChecked();
+  await expect(page.getByText("Fades instead of sliding or zooming")).toBeVisible();
+  await expect(page.getByText("Slides and zooms even when Windows asks for less motion")).toHaveCount(0);
+  await expect(page.getByRole("alert")).toHaveCount(0);
+});

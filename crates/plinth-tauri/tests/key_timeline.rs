@@ -8,7 +8,7 @@
 
 use std::path::{Path, PathBuf};
 
-use plinth_application::ports::{DisplayPrefs, GameKeybindProvider, KeySize, Layout};
+use plinth_application::ports::{DisplayPrefs, GameKeybindProvider, KeySize, Layout, Motion};
 use plinth_application::testing::{Entry, InMemoryConfigStore, Timeline};
 use plinth_application::{KeyValue, Prefs};
 use plinth_domain::SidebarSide;
@@ -55,6 +55,7 @@ fn config(key_size: KeySize) -> InMemoryConfigStore {
         last_template: None,
         display: DisplayPrefs::default(),
         layout: Layout::default(),
+        motion: Motion::default(),
     })
 }
 

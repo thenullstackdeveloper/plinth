@@ -199,12 +199,18 @@ main:has(> .panel) {
   transform: scale(0.96);
 }
 
-/* With the system's "reduce motion", `sink` does not shrink the button: it
-   only keeps the colour at rest. The same selector, later, so it wins. */
+/* With less motion, `sink` does not shrink the button: it only keeps the
+   colour at rest. Less motion is the user's `Reduce motion`, or the system's
+   "reduce motion" when the user chose to follow it; with `Always animate` it
+   always shrinks. The same selector and more, later, so it wins. */
 @media (prefers-reduced-motion: reduce) {
-  .panel[data-press="sink"] .plinth-button:where(:not([aria-disabled="true"])):active {
+  .panel[data-motion="system"][data-press="sink"] .plinth-button:where(:not([aria-disabled="true"])):active {
     transform: none;
   }
+}
+
+.panel[data-motion="reduced"][data-press="sink"] .plinth-button:where(:not([aria-disabled="true"])):active {
+  transform: none;
 }
 
 .panel[data-press="sink"] .plinth-button:not([data-app-action="quit"]):not([aria-pressed="true"]):where(:not([aria-disabled="true"])):active,

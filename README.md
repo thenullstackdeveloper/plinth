@@ -96,6 +96,13 @@ tested.
   change applies at once and is kept for next time. A template whose theme asks for bigger keys
   keeps them. A key size with which the template on screen no longer fits is refused, with the
   reason, and the keys stay as they were.
+- **Animations.** Also in **Plinth settings**: **Always animate**, the default, slides the page
+  across and zooms into a folder and out of it, and shrinks a key a little while it is held when
+  the template asks for it, even when Windows asks for less motion; **Follow Windows** does so
+  only while Windows' **Animation effects** are on (Settings › Accessibility › Visual effects),
+  and fades instead while they are off; **Reduce motion** always fades, and a held key keeps its
+  size. A line under it says what the choice does. A change applies at once and is kept for next
+  time.
 - **The panel's size.** A template has to fit the panel as it is: 900×300 as a window, or the
   size of the display in full screen, counted in the display's scaled pixels (2560×1440 at 150 %
   is 1706×960). The `Templates` menu checks each template against that size and the key size, so
@@ -133,8 +140,10 @@ Then, with a finger:
   point touched; after each tap, and before its keys go out, Plinth puts it back where it was
   outside the panel, so the game does not see it on the panel (a `[@cursor]` macro aims where
   your mouse was).
-- **Animations follow Windows.** With **Animation effects** off (*Settings → Accessibility →
-  Visual effects*), the page changes fade instead of sliding.
+- **Animations are on by default.** Pages slide and folders zoom even with Windows' **Animation
+  effects** off (*Settings › Accessibility › Visual effects*); to follow that setting, or to fade
+  instead, pick **Follow Windows** or **Reduce motion** under **Animations** in **Plinth
+  settings**.
 
 ## Templates
 

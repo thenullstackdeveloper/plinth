@@ -207,8 +207,10 @@ boundary and **only sends intent, never keys**.
 - `commands` — `render_state`, `template_images`, `press` (a component, the key of the view it
   was seen on and, from a finger, `touch`), `touch_ended` (the last finger left the panel) and
   `navigate` (an intent, such as the next page) for the panel, and
-  `list_displays`, `display_settings` and `set_display_settings` for the settings: the only calls
-  the UI can make. `set_display_settings` refuses a display the template on screen does not fit.
+  `list_displays`, `display_settings`, `set_display_settings`, `set_key_size`, `set_layout` and
+  `set_motion` for the settings: the only calls the UI can make. `set_display_settings` refuses
+  a display the template on screen does not fit, and `set_key_size` a key size it does not fit
+  with; `set_layout` and `set_motion` are never refused.
 - `templates` + `tray` — read the built-in templates installed next to the executable and the
   user's in `%APPDATA%\plinth\templates` (never written), pick the startup template, and list
   both groups in the tray's `Templates` submenu, which switches templates, reads both folders

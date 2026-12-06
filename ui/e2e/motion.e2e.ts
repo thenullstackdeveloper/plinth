@@ -1,6 +1,6 @@
 import { expect, type Locator, type Page, test } from "@playwright/test";
 
-import type { Effects } from "../src/adapters/panelApi";
+import type { Effects, MotionMode } from "../src/adapters/panelApi";
 import defaultTheme from "../src/testing/fixtures/default-theme.json" with { type: "json" };
 import { app, emitPanelChanged, installFakeBackend } from "./fakeBackend";
 import { type Frame, pageChange, readFrames, startFrames } from "./frames";
@@ -112,12 +112,12 @@ test("a swipe refused at the last page springs back without going further", asyn
 // --- The effects of the catalogue ---
 
 /**
- * Opens the panel under `effects` and swipes from page 1 to page 2,
- * recording every frame; returns them once page 2 is shown and its change
- * has had time to end.
+ * Opens the panel under `effects`, and the user's `motion` when given, and
+ * swipes from page 1 to page 2, recording every frame; returns them once
+ * page 2 is shown and its change has had time to end.
  */
-async function changePage(page: Page, effects: Partial<Effects>) {
-  await installFakeBackend(page, { effects });
+async function changePage(page: Page, effects: Partial<Effects>, motion?: MotionMode) {
+  await installFakeBackend(page, { effects, motion });
   await page.goto("/");
   await expect(page.getByRole("button", { name: "World map" })).toBeVisible();
 
@@ -145,9 +145,32 @@ test("fade does not move the page", async ({ page }) => {
 });
 
 test("with reduced motion a page change only fades", async ({ page }) => {
-  // The system's "reduce motion", which the template's `slide` gives way to.
+  // The system's "reduce motion", which the template's `slide` gives way to
+  // when the user chose to follow it.
   await page.emulateMedia({ reducedMotion: "reduce" });
-  const { upAt, frames } = await changePage(page, {});
+  const { upAt, frames } = await changePage(page, {}, "system");
+  const after = frames.filter((f) => f.t >= upAt);
+
+  // The test did see the change: both pages on screen at once…
+  expect(after.some((f) => shows(f, "World map") && shows(f, "Bags"))).toBe(true);
+  // …neither of them ever off the page's edge, nor at another size…
+  expect(frames.flatMap((f) => f.slides.map((s) => s.dx)).filter((dx) => Math.abs(dx) > 0.5)).toEqual([]);
+  expect(frames.flatMap((f) => f.slides.map((s) => s.scale)).filter((scale) => scale !== 1)).toEqual([]);
+  // …while the opacity changes: a page half seen on some frame.
+  expect(after.some((f) => f.slides.some((s) => s.opacity > 0 && s.opacity < 1))).toBe(true);
+});
+
+test("always animate slides even with reduced motion", async ({ page }) => {
+  // The system asks for less motion; the user's choice, the default, wins.
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const { frames } = await changePage(page, {});
+
+  expect(frames.flatMap((f) => f.slides.map((s) => s.dx)).some((dx) => Math.abs(dx) > 0.5)).toBe(true);
+});
+
+test("reduce motion fades even when the system animates", async ({ page }) => {
+  // No "reduce motion" from the system: the user's choice alone fades.
+  const { upAt, frames } = await changePage(page, {}, "reduced");
   const after = frames.filter((f) => f.t >= upAt);
 
   // The test did see the change: both pages on screen at once…
@@ -290,8 +313,9 @@ test("sink scales the pressed button", async ({ page }) => {
 });
 
 test("with reduced motion a sink press does not shrink", async ({ page }) => {
+  // The system's "reduce motion", followed because the user chose to.
   await page.emulateMedia({ reducedMotion: "reduce" });
-  await installFakeBackend(page, { effects: { press: "sink" } });
+  await installFakeBackend(page, { effects: { press: "sink" }, motion: "system" });
   await page.goto("/");
   const worldMap = page.getByRole("button", { name: "World map" });
   await expect(worldMap).toBeVisible();
@@ -300,6 +324,34 @@ test("with reduced motion a sink press does not shrink", async ({ page }) => {
   await holdDown(page, worldMap);
   await page.waitForTimeout(FEEDBACK_RUN_MS);
   // Held, and at its size: `sink` still keeps the colour at rest, with no scale.
+  expect(await scaleOf(worldMap)).toBe(1);
+  expect((await looksOf(worldMap)).background).toBe(rest.background);
+  await page.mouse.up();
+});
+
+test("always animate sinks a key even with reduced motion", async ({ page }) => {
+  // The system asks for less motion; the user's choice, the default, wins.
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await installFakeBackend(page, { effects: { press: "sink" } });
+  await page.goto("/");
+  const worldMap = page.getByRole("button", { name: "World map" });
+  await expect(worldMap).toBeVisible();
+
+  await holdDown(page, worldMap);
+  await expect.poll(() => scaleOf(worldMap)).toBeLessThan(1);
+  await page.mouse.up();
+});
+
+test("reduce motion does not sink a key even when the system animates", async ({ page }) => {
+  // No "reduce motion" from the system: the user's choice alone keeps the size.
+  await installFakeBackend(page, { effects: { press: "sink" }, motion: "reduced" });
+  await page.goto("/");
+  const worldMap = page.getByRole("button", { name: "World map" });
+  await expect(worldMap).toBeVisible();
+  const rest = await looksOf(worldMap);
+
+  await holdDown(page, worldMap);
+  await page.waitForTimeout(FEEDBACK_RUN_MS);
   expect(await scaleOf(worldMap)).toBe(1);
   expect((await looksOf(worldMap)).background).toBe(rest.background);
   await page.mouse.up();

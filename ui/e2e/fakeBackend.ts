@@ -8,6 +8,7 @@ import type {
   KeyGrid,
   KeySize,
   LayoutMode,
+  MotionMode,
   NavIntent,
   NavTransition,
   PageDto,
@@ -130,6 +131,8 @@ export type FakeOptions = {
    * lock, the rest does not, and the lock itself always works.
    */
   lockRules?: Record<string, boolean>;
+  /** How the panel moves, as the user chose it in the settings; `always`, Rust's default, when absent. */
+  motion?: MotionMode;
 };
 
 /**
@@ -268,9 +271,10 @@ export type FakeCall = { cmd: string; args: unknown };
  * Rust's recorded answers against it. The pages, the sidebar and the
  * theme are built here, in Node, and handed to the page as an argument.
  * `template_images` answers with `options.images`. `list_displays` answers
- * with `options.displays`; `set_display_settings`, `set_key_size` and
- * `set_layout` keep what they get and answer with all the settings, `Medium`
- * keys and `fill` at first, as `display_settings` does after. Every listener is kept
+ * with `options.displays`; `set_display_settings`, `set_key_size`,
+ * `set_layout` and `set_motion` keep what they get and answer with all the
+ * settings, `Medium` keys, `fill` and `options.motion` at first, as
+ * `display_settings` does after; every view carries the motion. Every listener is kept
  * with its event, so `emitPanelChanged` can change the template and fire
  * `panel-changed`, and `emitTemplateError` fire `template-error`, as the
  * tray does.
@@ -280,7 +284,7 @@ export async function installFakeBackend(page: Page, options: FakeOptions = {}):
 }
 
 /** What the fake backend starts from: `options` with the defaults filled in, as the page gets them. */
-export type FakeSetup = Pick<FakeOptions, "sidebarSide" | "failPress"> & {
+export type FakeSetup = Pick<FakeOptions, "sidebarSide" | "failPress" | "motion"> & {
   data: TemplateData;
   displays: Display[];
   grid: KeyGrid;
@@ -294,6 +298,7 @@ export function fakeSetup(options: FakeOptions = {}): FakeSetup {
     data: templateData(options),
     displays: options.displays ?? DEFAULT_DISPLAYS,
     grid: options.grid ?? DEFAULT_GRID,
+    motion: options.motion ?? "always",
   };
 }
 
@@ -318,6 +323,7 @@ export function fakeWindow(
     stack: [] as { folder: string; page: number }[],
     locked: false,
     sidebarSide: setup.sidebarSide ?? "right",
+    motion: setup.motion ?? "always",
   };
   const calls: { cmd: string; args: unknown }[] = [];
   let displaySettings: DisplaySettings = {
@@ -325,6 +331,7 @@ export function fakeWindow(
     fullScreen: false,
     keySize: "medium",
     layout: "fill",
+    motion: state.motion,
   };
 
   /** The folder of `id`, if the template has it. */
@@ -435,6 +442,7 @@ export function fakeWindow(
     pageTransitionMs: 200,
     effects: data.effects,
     grid: setup.grid,
+    motion: state.motion,
   });
 
   const callbacks = new Map<number, (payload: unknown) => void>();
@@ -605,6 +613,10 @@ export function fakeWindow(
           return displaySettings;
         case "set_layout":
           displaySettings = { ...displaySettings, layout: (args as { layout: LayoutMode }).layout };
+          return displaySettings;
+        case "set_motion":
+          state.motion = (args as { motion: MotionMode }).motion;
+          displaySettings = { ...displaySettings, motion: state.motion };
           return displaySettings;
         // The event id is the handler's callback id, as `mockIPC` does.
         case "plugin:event|listen": {

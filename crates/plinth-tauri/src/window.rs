@@ -236,10 +236,10 @@ pub struct SettingsWindowSpec {
 pub fn settings_window_spec() -> SettingsWindowSpec {
     SettingsWindowSpec {
         title: "Plinth settings",
-        // Tall enough for two displays, `Full screen`, `Layout` and
-        // `Key size` with its hint, without scrolling.
+        // Tall enough for two displays, `Full screen`, `Layout`, `Key size`
+        // and `Animations`, each with its hint, without scrolling.
         width: 480.0,
-        height: 640.0,
+        height: 840.0,
         decorations: true,
         // The panel is always on top; this window opens after it and takes
         // the focus, so it stays above it.
@@ -315,7 +315,7 @@ mod tests {
         assert!(spec.centered);
         assert!(spec.decorations);
         assert_eq!(spec.title, "Plinth settings");
-        assert_eq!((spec.width, spec.height), (480.0, 640.0));
+        assert_eq!((spec.width, spec.height), (480.0, 840.0));
     }
 
     #[test]

@@ -97,6 +97,8 @@ export type RenderView = {
   effects: Effects;
   /** The square keys of the page area at the panel's size: `cols` × `rows` keys of `keySize` px, the user's key size or the theme's `size.button.min`, whichever is larger. */
   grid: KeyGrid;
+  /** How the panel moves, as the user chose it in the settings: Rust sends it, the UI only follows it. */
+  motion: MotionMode;
 };
 
 /**
@@ -109,6 +111,13 @@ export type KeyGrid = { cols: number; rows: number; keySize: number; mode: Layou
 
 /** How a page lays out its buttons, as Rust names it (`GridDto.mode`). */
 export type LayoutMode = "fill" | "fixed";
+
+/**
+ * How the panel moves, as Rust names it: `always` slides and zooms even when
+ * the system asks for less motion, `system` does as the system asks, and
+ * `reduced` fades even when the system animates.
+ */
+export type MotionMode = "system" | "always" | "reduced";
 
 export function renderState(): Promise<RenderView> {
   return invoke<RenderView>("render_state");
@@ -170,10 +179,16 @@ export type KeySize = "small" | "medium" | "large";
 
 /**
  * Where the panel goes: a display by its `id`, or null for the window on the
- * primary one, and whether it covers it; the side of its keys; and how the
- * page lays them out.
+ * primary one, and whether it covers it; the side of its keys; how the page
+ * lays them out; and how the panel moves.
  */
-export type DisplaySettings = { monitor: string | null; fullScreen: boolean; keySize: KeySize; layout: LayoutMode };
+export type DisplaySettings = {
+  monitor: string | null;
+  fullScreen: boolean;
+  keySize: KeySize;
+  layout: LayoutMode;
+  motion: MotionMode;
+};
 
 /** The displays connected now, in the system's order. */
 export function listDisplays(): Promise<Display[]> {
@@ -198,4 +213,9 @@ export function setKeySize(size: KeySize): Promise<DisplaySettings> {
 /** Saves the layout and redraws the panel at once; resolves to the settings as saved, or rejects with the reason in text. */
 export function setLayout(layout: LayoutMode): Promise<DisplaySettings> {
   return invoke<DisplaySettings>("set_layout", { layout });
+}
+
+/** Saves how the panel moves and redraws it at once; resolves to the settings as saved, or rejects with the reason in text. */
+export function setMotion(motion: MotionMode): Promise<DisplaySettings> {
+  return invoke<DisplaySettings>("set_motion", { motion });
 }

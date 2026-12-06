@@ -6,7 +6,7 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use plinth_application::ports::{DisplayPrefs, KeySize, Layout};
+use plinth_application::ports::{DisplayPrefs, KeySize, Layout, Motion};
 use plinth_application::usecases::image_id;
 use plinth_application::{
     navigate, press, query_render_state, ActionKind, AppError, Clock, ComponentView, ConfigStore,
@@ -136,6 +136,10 @@ pub struct RenderView {
     pub effects: EffectsDto,
     /// The square keys the page area holds at the panel's size.
     pub grid: GridDto,
+    /// How the panel moves, as the user chose it: `"always"`, `"system"` or
+    /// `"reduced"`, as [`motion_name`] names it. The UI slides and zooms or
+    /// fades as it says, and asks the system only with `"system"`.
+    pub motion: &'static str,
 }
 
 /// Where the view on screen sits: its deck (`root` or a folder's name), its
@@ -183,6 +187,15 @@ pub fn layout_name(layout: Layout) -> &'static str {
     match layout {
         Layout::Fill => "fill",
         Layout::FixedKeys => "fixed",
+    }
+}
+
+/// How the UI names a motion, in `RenderView.motion` and in the settings.
+pub fn motion_name(motion: Motion) -> &'static str {
+    match motion {
+        Motion::Always => "always",
+        Motion::System => "system",
+        Motion::Reduced => "reduced",
     }
 }
 
@@ -301,6 +314,8 @@ where
     key_size: KeySize,
     /// How the page lays out its buttons, as the user chose it.
     layout: Layout,
+    /// How the panel moves, as the user chose it.
+    motion: Motion,
     /// The size the panel has, in logical pixels. The template on screen
     /// always fits it.
     size: PanelSize,
@@ -350,6 +365,7 @@ where
             .check_fit_keys(size, key_size.px())
             .map_err(|e| PanelError::Template(e.to_string()))?;
         let layout = saved.as_ref().map(|prefs| prefs.layout).unwrap_or_default();
+        let motion = saved.as_ref().map(|prefs| prefs.motion).unwrap_or_default();
         let side = saved
             .as_ref()
             .map(|prefs| prefs.sidebar_side)
@@ -369,6 +385,7 @@ where
             display,
             key_size,
             layout,
+            motion,
             size,
             state,
             generation,
@@ -483,6 +500,11 @@ where
         self.layout
     }
 
+    /// How the panel moves, as last chosen.
+    pub fn motion(&self) -> Motion {
+        self.motion
+    }
+
     /// Takes `size` as the panel's size if the template on screen fits it
     /// with the panel's key size. If it does not, it gives `check_fit_keys`'s
     /// reason and the size stays as it was.
@@ -512,6 +534,14 @@ where
     /// on screen is checked against is the same in both layouts.
     pub fn set_layout(&mut self, layout: Layout) {
         self.layout = layout;
+        self.save_prefs();
+    }
+
+    /// Takes `motion` as how the panel moves and saves it with the other
+    /// preferences. It is never refused: it changes how the panel moves, not
+    /// what it holds.
+    pub fn set_motion(&mut self, motion: Motion) {
+        self.motion = motion;
         self.save_prefs();
     }
 
@@ -561,8 +591,8 @@ where
         Ok(outcome)
     }
 
-    /// Saves the sidebar side, the template, the display, the key size and
-    /// the layout the user chose.
+    /// Saves the sidebar side, the template, the display, the key size, the
+    /// layout and the motion the user chose.
     /// A failure only means they are not remembered on the next launch, so it
     /// is logged and the panel keeps working.
     fn save_prefs(&self) {
@@ -572,6 +602,7 @@ where
             display: self.display.clone(),
             key_size: self.key_size,
             layout: self.layout,
+            motion: self.motion,
         };
         if let Err(e) = self.config.save(&prefs) {
             eprintln!("plinth: could not save the preferences: {e}");
@@ -677,6 +708,7 @@ where
             page_transition_ms: state.page_transition_ms,
             effects: state.effects.into(),
             grid: self.grid(),
+            motion: motion_name(self.motion),
         }
     }
 
@@ -970,6 +1002,7 @@ mod tests {
             display: DisplayPrefs::default(),
             key_size: KeySize::Small,
             layout: Layout::default(),
+            motion: Motion::default(),
         });
         let panel = panel_with_config(WOW_DEMO_TEMPLATE, config);
         assert_eq!(panel.render().sidebar_side, "left");
@@ -1749,6 +1782,7 @@ sidebar:
             display: DisplayPrefs::default(),
             key_size: KeySize::Small,
             layout: Layout::default(),
+            motion: Motion::default(),
         }
     }
 
@@ -1832,6 +1866,7 @@ sidebar:
                 display: display2_full_screen(),
                 key_size: KeySize::Small,
                 layout: Layout::default(),
+                motion: Motion::default(),
             }
         );
     }
@@ -1844,6 +1879,21 @@ sidebar:
         });
         let panel = panel_with_config(WOW_DEFAULT_KEYS_TEMPLATE, config);
         assert_eq!(panel.display(), &display2_full_screen());
+    }
+
+    #[test]
+    fn the_saved_motion_is_loaded_at_start() {
+        let config = InMemoryConfigStore::new(Prefs {
+            motion: Motion::Reduced,
+            ..prefs(SidebarSide::Right, None)
+        });
+        let mut panel = panel_with_config(WOW_DEFAULT_KEYS_TEMPLATE, config);
+        assert_eq!(panel.motion(), Motion::Reduced);
+        assert_eq!(panel.render().motion, "reduced");
+
+        // Saving another preference keeps the choice instead of the default.
+        panel.set_display(display2_full_screen());
+        assert_eq!(panel.config().load().unwrap().motion, Motion::Reduced);
     }
 
     #[test]
@@ -2160,6 +2210,50 @@ sidebar:
         assert_eq!(saved.layout, Layout::FixedKeys);
         assert_eq!(saved.key_size, KeySize::Medium);
         assert_eq!(saved.display, display);
+    }
+
+    #[test]
+    fn set_motion_is_saved_with_the_other_prefs() {
+        let display = DisplayPrefs {
+            monitor: Some(r"\\.\DISPLAY2".into()),
+            full_screen: true,
+        };
+        let before = Prefs {
+            display: display.clone(),
+            layout: Layout::FixedKeys,
+            ..medium_keys().load().unwrap()
+        };
+        let mut panel = panel_with_config(
+            WOW_DEFAULT_KEYS_TEMPLATE,
+            InMemoryConfigStore::new(before.clone()),
+        );
+
+        panel.set_motion(Motion::Reduced);
+
+        assert_eq!(panel.motion(), Motion::Reduced);
+        assert_eq!(
+            panel.config().load().unwrap(),
+            Prefs {
+                motion: Motion::Reduced,
+                ..before
+            }
+        );
+    }
+
+    #[test]
+    fn the_view_carries_the_motion() {
+        let mut panel = panel_with(WOW_DEFAULT_KEYS_TEMPLATE);
+        assert_eq!(panel.render().motion, "always");
+        assert_eq!(
+            serde_json::to_value(panel.render()).unwrap()["motion"],
+            "always"
+        );
+
+        panel.set_motion(Motion::System);
+        assert_eq!(panel.render().motion, "system");
+
+        panel.set_motion(Motion::Reduced);
+        assert_eq!(panel.render().motion, "reduced");
     }
 
     #[test]
