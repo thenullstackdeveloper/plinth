@@ -22,6 +22,11 @@ pub enum DomainError {
     /// A component that does not exist in the template was referenced.
     #[error("unknown component: `{0}`")]
     UnknownComponent(String),
+
+    /// A press whose plan, with the real keys of each step, would take more
+    /// than `limits::MAX_PLAN`. Nothing of it is sent.
+    #[error("the press takes {ms} ms, more than the {max} ms a press may take")]
+    PressTooSlow { ms: u64, max: u64 },
 }
 
 /// Where in a template a problem is: the place its 1.0 message names.
@@ -213,6 +218,34 @@ pub enum InvalidCode {
     #[error("the lock toggle cannot be disabled when locked")]
     LockCannotBeDisabled,
 
+    /// A button's `steps` with more than `limits::MAX_SEQUENCE_STEPS` steps.
+    /// The button is in `at`.
+    #[error("has {len} steps, more than {max}")]
+    SequenceTooLong { len: usize, max: usize },
+
+    /// A step's `wait_ms` or `hold_ms` (`field`) of 0 or longer than
+    /// `limits::MAX_STEP_MS`. The button is in `at`.
+    #[error(
+        "has `{field}: {ms}`; it must be from 1 to {}",
+        crate::key::limits::MAX_STEP_MS.as_millis()
+    )]
+    StepOutOfRange { field: &'static str, ms: u64 },
+
+    /// A step that holds a list of chords: only a single chord can be held.
+    /// The button is in `at`.
+    #[error("holds a list of keys; `hold_ms` takes a single key or chord")]
+    HoldNeedsOneChord,
+
+    /// A button's `steps` whose last step is a wait, which would do
+    /// nothing. The button is in `at`.
+    #[error("ends its steps with a wait, which does nothing")]
+    SequenceEndsWithWait,
+
+    /// A button's `steps` that take `ms`, more than the `max` a press may
+    /// take (`limits::MAX_PLAN`). The button is in `at`.
+    #[error("takes {ms} ms, more than the {max} ms a press may take")]
+    SequenceTooSlow { ms: u64, max: u64 },
+
     /// A `schema_version` that is not `1` or `1.0`: another major version,
     /// any other minor, or `1.0` written another way.
     #[error("format {0} is not supported")]
@@ -257,6 +290,14 @@ impl std::fmt::Display for TemplateInvalid {
                 "`{}` toggles the lock, so it cannot be disabled when locked",
                 id.as_str()
             ),
+            (
+                code @ (InvalidCode::SequenceTooLong { .. }
+                | InvalidCode::StepOutOfRange { .. }
+                | InvalidCode::HoldNeedsOneChord
+                | InvalidCode::SequenceEndsWithWait
+                | InvalidCode::SequenceTooSlow { .. }),
+                Location::Component(id),
+            ) => write!(f, "`{}` {code}", id.as_str()),
             (code, _) => std::fmt::Display::fmt(code, f),
         }
     }
@@ -324,6 +365,55 @@ mod tests {
         assert_eq!(
             sidebar.to_string(),
             "`lock` is in the sidebar, which does not allow `image`"
+        );
+    }
+
+    #[test]
+    fn a_step_error_names_the_button() {
+        let on = |code: InvalidCode| {
+            TemplateInvalid {
+                at: Location::Component(ComponentId::new("combo")),
+                code,
+            }
+            .to_string()
+        };
+        for (code, text) in [
+            (
+                InvalidCode::SequenceTooLong { len: 17, max: 16 },
+                "`combo` has 17 steps, more than 16",
+            ),
+            (
+                InvalidCode::StepOutOfRange {
+                    field: "wait_ms",
+                    ms: 3001,
+                },
+                "`combo` has `wait_ms: 3001`; it must be from 1 to 3000",
+            ),
+            (
+                InvalidCode::HoldNeedsOneChord,
+                "`combo` holds a list of keys; `hold_ms` takes a single key or chord",
+            ),
+            (
+                InvalidCode::SequenceEndsWithWait,
+                "`combo` ends its steps with a wait, which does nothing",
+            ),
+            (
+                InvalidCode::SequenceTooSlow {
+                    ms: 3030,
+                    max: 3000,
+                },
+                "`combo` takes 3030 ms, more than the 3000 ms a press may take",
+            ),
+        ] {
+            assert_eq!(on(code), text);
+        }
+        assert_eq!(
+            DomainError::PressTooSlow {
+                ms: 3030,
+                max: 3000
+            }
+            .to_string(),
+            "the press takes 3030 ms, more than the 3000 ms a press may take"
         );
     }
 

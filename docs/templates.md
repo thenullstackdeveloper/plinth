@@ -131,7 +131,7 @@ A button:
 |---|---|---|
 | `id` | yes | a name for the button, unique in the whole template |
 | `position` | yes | its cell in the page's grid, and how many cells it covers |
-| `keys` or `action` | one of the two | what it does; never both |
+| `keys`, `action` or `steps` | one of the three | what it does; never two of them |
 | `label` | no | its text. Without one, the button shows and is named by its `id` |
 | `icon` | no | a small image next to the label, or alone with `hide_label` |
 | `image` | no | an image that fills the face of the button. Not with `icon` |
@@ -207,6 +207,50 @@ A button:
 
   Any other action is refused: `` unknown action: `wow.nope` (not in the catalog) ``.
 
+### `steps`
+
+A button can do several things in one press with `steps` instead of `keys` or `action`: hold a
+key, send keys, wait, and send more keys, in order.
+
+```yaml
+- id: mount
+  position: { row: 0, col: 0 }
+  label: "Mount"
+  steps:
+    - keys: "shift+m"
+      hold_ms: 800
+    - wait_ms: 200
+    - keys: ["c", "b"]
+```
+
+- **Each step does one thing:** `keys` (with an optional `hold_ms`) or `wait_ms`, never both.
+  - `keys` is written as a button's `keys`: one key or chord, or a list of up to 16 tapped 30 ms
+    apart.
+  - `hold_ms` keeps a single key or chord down that many milliseconds instead of tapping it. A
+    held chord still waits 40 ms for its modifiers before its key and after it, so
+    `shift+m` held 800 ms takes 880 ms. It does not take a list:
+    `` `held` holds a list of keys; `hold_ms` takes a single key or chord ``.
+  - `wait_ms` pauses before the next step.
+- **The time between steps:** a key step starts 30 ms after the key step right before it ends; a
+  wait takes the place of that gap, so after `wait_ms: 200` the next keys go out 200 ms after
+  the last ones ended. The example sends `c` at 1080 ms and `b` at 1110 ms.
+- **The limits:**
+  - from 1 to 16 steps;
+  - `hold_ms` and `wait_ms` from 1 to 3000;
+  - the last step cannot be a wait, which would do nothing:
+    `` `idle` ends its steps with a wait, which does nothing ``;
+  - the whole press, counting its keys, holds, gaps and waits, takes at most 3000 ms, and the
+    message says how long it takes: `` `slow` takes 3030 ms, more than the 3000 ms a press may
+    take ``.
+- **A key it cannot read names the step,** counted from 1:
+  `` `combo` step 2: unknown key name `nokey` in `nokey` ``.
+- **Nothing stays down:** if a key cannot be sent halfway, every key still down is released
+  before the error.
+- While a press runs, the panel answers no other press, up to the 3 seconds a press may take.
+- For the lock and for a folder's `after_press`, a button with `steps` is a key button: by
+  default it works while the panel is locked, and on a folder's page it closes the folder as
+  its `after_press` says.
+
 ### `label`, `icon`, `image` and `hide_label`
 
 A button shows a label, an icon, an image, or a combination:
@@ -262,7 +306,7 @@ fight cannot change page or close the panel. Each button can say whether it is o
   |---|---|
   | `app.next_page`, `app.prev_page`, `app.go_to_page`, `app.open_folder`, `app.back`, `app.home` | blocked |
   | `app.quit` | blocked |
-  | `keys`, a game action, `app.switch_sidebar` | works |
+  | `keys`, `steps`, a game action, `app.switch_sidebar` | works |
   | `app.toggle_lock` | always works |
 
 - The lock itself always works, so the panel can always be unlocked: `disabled_when_locked: true`
@@ -609,8 +653,8 @@ fits the 900×300 window, the reference size whatever display the panel is on:
 - `full/`, a folder template that uses every field of the format: a button image, a WebP icon,
   `hide_label`, a default and a page background, a `style`, spans, non-default `effects`, a
   `name` on a page and on a folder, a folder with a non-default `after_press`, `app.back` and
-  `app.home`, `disabled_when_locked` on a key (`true`) and on a page button (`false`), and
-  `swipe_disabled_when_locked: false`.
+  `app.home`, `disabled_when_locked` on a key (`true`) and on a page button (`false`),
+  `swipe_disabled_when_locked: false`, and `steps` with a held chord, a wait and a list of keys.
   It is also the most complete example of the format.
 
 They are a regression net that can be edited: when the format changes on purpose they are

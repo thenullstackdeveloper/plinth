@@ -569,7 +569,8 @@ export function fakeWindow(
           // A button the lock stops sends nothing and changes nothing, as Rust checks it before
           // anything is sent.
           if (pressed && !lockAllows(pressed)) return view();
-          // A key of the page sent: then its folder's `after_press`, never for the sidebar's.
+          // A key of the page sent (a game, keys or steps button): then its folder's
+          // `after_press`, never for the sidebar's.
           if (pressed && pressed.actionKind !== "app") {
             return view(onPage.includes(pressed) ? afterPress() : "none");
           }

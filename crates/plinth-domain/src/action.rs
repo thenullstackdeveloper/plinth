@@ -1,4 +1,4 @@
-//! The `Action` type and its three categories, separated by design.
+//! The `Action` type and its categories, separated by design.
 //!
 //! Non-negotiable security rule (see `docs/architecture.md`, security boundary):
 //! **there is no `Raw(String)` variant**. "Run an arbitrary command" is
@@ -9,6 +9,7 @@ use std::fmt;
 
 use crate::key::KeyMacro;
 use crate::nav::NavIntent;
+use crate::step::Sequence;
 use crate::view::{FolderId, PageId};
 
 /// Opaque semantic identifier of a game action (e.g. `"v_target_lock"`).
@@ -76,9 +77,10 @@ impl fmt::Display for GameAction {
     }
 }
 
-/// The only three action categories. The split by type guarantees, by design,
-/// that an app button never injects keys and a key-sending button never
-/// mutates state (enforced by `press` in the application layer).
+/// What a button does: an app action, a game action, literal keys, or a
+/// sequence of steps. Each step does exactly one thing: an app step never
+/// injects keys and a key step never mutates state (enforced by `press` in
+/// the application layer); a sequence may combine both kinds.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Action {
     App(AppAction),
@@ -88,6 +90,8 @@ pub enum Action {
     /// they are, without a catalog or a provider, through
     /// `KeyBinding::from_macro`. Still nothing but key codes.
     Keys(KeyMacro),
+    /// A button's `steps`: keys and waits in order, as one press.
+    Sequence(Sequence),
 }
 
 /// Something an action points to elsewhere in the template. Every kind of
@@ -116,6 +120,7 @@ impl Action {
             },
             Action::Game(_) => None,
             Action::Keys(_) => None,
+            Action::Sequence(_) => None,
         };
         reference.into_iter()
     }

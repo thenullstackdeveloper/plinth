@@ -16,6 +16,8 @@ pub enum ActionKind {
     Game,
     /// Literal keys from the template. Like `Game`, the UI never sees which.
     Keys,
+    /// A sequence of steps (keys and waits). The UI never sees which.
+    Steps,
 }
 
 /// A component ready to render.

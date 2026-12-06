@@ -46,6 +46,43 @@ impl InputSender for FakeInputSender {
     }
 }
 
+/// An `InputSender` whose `n`th `emit` fails, counting from 1, and every
+/// other one goes through. It records only the batches it sent.
+pub struct FailingInputSender {
+    fail_at: usize,
+    calls: Cell<usize>,
+    batches: RefCell<Vec<Vec<KeyEvent>>>,
+}
+
+impl FailingInputSender {
+    /// A sender whose `n`th call to `emit` fails, with `InputError("emit n
+    /// failed")`.
+    pub fn failing_at(n: usize) -> Self {
+        Self {
+            fail_at: n,
+            calls: Cell::new(0),
+            batches: RefCell::new(Vec::new()),
+        }
+    }
+
+    /// The batches it sent, one per `emit` that went through.
+    pub fn batches(&self) -> Vec<Vec<KeyEvent>> {
+        self.batches.borrow().clone()
+    }
+}
+
+impl InputSender for FailingInputSender {
+    fn emit(&self, events: &[KeyEvent]) -> Result<(), InputError> {
+        let call = self.calls.get() + 1;
+        self.calls.set(call);
+        if call == self.fail_at {
+            return Err(InputError(format!("emit {call} failed")));
+        }
+        self.batches.borrow_mut().push(events.to_vec());
+        Ok(())
+    }
+}
+
 /// A `GameKeybindProvider` with a canned table and a fixed catalog.
 pub struct FakeKeybindProvider {
     bindings: Vec<(GameAction, KeyBinding)>,

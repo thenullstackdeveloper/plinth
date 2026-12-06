@@ -11,6 +11,7 @@ pub mod image;
 pub mod key;
 pub mod nav;
 pub mod runtime;
+pub mod step;
 pub mod template;
 #[cfg(any(test, feature = "testing"))]
 pub mod testing;
@@ -30,6 +31,7 @@ pub use key::{
 };
 pub use nav::{DeckIndex, NavIntent, NavState, NavTransition};
 pub use runtime::{LockRule, RuntimeState};
+pub use step::{Sequence, Step};
 pub use template::{
     AfterPress, Component, ComponentId, Container, Effects, Folder, Page, PageTransition,
     PressEffect, Sidebar, Template, TemplateBuilder, TemplateMetadata, Visible,

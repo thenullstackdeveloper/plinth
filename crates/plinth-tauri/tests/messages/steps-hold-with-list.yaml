@@ -1,0 +1,14 @@
+schema_version: "1.0"
+metadata: { game: "World of Warcraft", version: "1.0", author: "plinth" }
+pages:
+  - id: main
+    components:
+      - id: held
+        position: { row: 0, col: 0 }
+        steps:
+          - keys: ["c", "b"]
+            hold_ms: 100
+sidebar:
+  default_side: right
+  components:
+    - { id: lock, position: { row: 0, col: 0 }, action: "app.toggle_lock", label: "Lock" }

@@ -8,7 +8,7 @@
 use crate::action::{Action, AppAction, Ref};
 use crate::error::{InvalidCode, Location, TemplateInvalid};
 use crate::image::{ImageAsset, ImageRef};
-use crate::key::{ComponentPosition, SchemaVersion, SidebarSide, VisualProps};
+use crate::key::{limits, ComponentPosition, SchemaVersion, SidebarSide, VisualProps};
 use crate::nav::{DeckIndex, NavIntent};
 use crate::runtime::LockRule;
 use crate::theme::{GridSize, PanelSize, Theme, ThemeOverrides, LAYOUT_TOKENS};
@@ -439,7 +439,8 @@ impl TemplateBuilder {
     ///    buttons;
     /// 4. what each button allows: the quit button's looks, icon with
     ///    image, then no `disabled_when_locked: true` on the lock toggle,
-    ///    then what the sidebar allows;
+    ///    then no `steps` longer than `limits::MAX_PLAN`, then what the
+    ///    sidebar allows;
     /// 5. every reference an action makes (`Action::references`) points to a
     ///    page of the root or a folder the template has;
     /// 6. folders: first every folder is reached, then every page of a
@@ -545,8 +546,9 @@ impl TemplateBuilder {
 
     /// What each button allows: the quit button has no look of its own,
     /// so no template can disguise it; the lock toggle is never disabled
-    /// when locked, so the panel can always be unlocked; and a sidebar
-    /// button has neither an image, a style nor more than one cell.
+    /// when locked, so the panel can always be unlocked; a button's steps
+    /// take no more than a press may; and a sidebar button has neither an
+    /// image, a style nor more than one cell.
     fn check_looks_all(&self) -> Result<(), TemplateInvalid> {
         let components = || {
             containers(&self.pages, &self.folders, &self.sidebar)
@@ -557,6 +559,9 @@ impl TemplateBuilder {
         }
         for component in components() {
             check_lock_toggle(component)?;
+        }
+        for component in components() {
+            check_steps_time(component)?;
         }
         for container in containers(&self.pages, &self.folders, &self.sidebar) {
             match container {
@@ -960,6 +965,25 @@ fn check_lock_toggle(component: &Component) -> Result<(), TemplateInvalid> {
     Ok(())
 }
 
+/// A button's steps take no more than `limits::MAX_PLAN`, counted with
+/// `Sequence::min_duration`; the message says how long they take.
+fn check_steps_time(component: &Component) -> Result<(), TemplateInvalid> {
+    let Action::Sequence(sequence) = &component.action else {
+        return Ok(());
+    };
+    let took = sequence.min_duration();
+    if took > limits::MAX_PLAN {
+        return Err(TemplateInvalid {
+            at: Location::Component(component.id.clone()),
+            code: InvalidCode::SequenceTooSlow {
+                ms: u64::try_from(took.as_millis()).unwrap_or(u64::MAX),
+                max: u64::try_from(limits::MAX_PLAN.as_millis()).unwrap_or(u64::MAX),
+            },
+        });
+    }
+    Ok(())
+}
+
 /// The folders the buttons of `components` open, in their order.
 fn opened(components: &[Component]) -> impl Iterator<Item = &FolderId> + '_ {
     components
@@ -1174,6 +1198,41 @@ mod tests {
             })
             .build();
         assert_eq!(empty, Err(InvalidCode::EmptyTemplate.into()));
+    }
+
+    #[test]
+    fn a_sequence_longer_than_three_seconds_is_refused() {
+        use crate::step::{Sequence, Step};
+        use std::time::Duration;
+        let key = |code: u16, hold: u64| Step::Keys {
+            keys: KeyMacro::new(vec![KeyChord::single(ScanCode(code))]).unwrap(),
+            hold: Duration::from_millis(hold),
+        };
+        // Q held 3000 ms, a gap of 30 ms, then M: 3030 ms.
+        let template = |steps: Vec<Step>| {
+            TemplateFixture::new()
+                .page(vec![ComponentBuilder::button("slow")
+                    .tap(Action::Sequence(Sequence::new(steps).unwrap()))
+                    .build()])
+                .try_build()
+        };
+        let err = template(vec![key(16, 3000), key(50, 0)]).unwrap_err();
+        assert_eq!(
+            err,
+            TemplateInvalid {
+                at: Location::Component(ComponentId::new("slow")),
+                code: InvalidCode::SequenceTooSlow {
+                    ms: 3030,
+                    max: 3000
+                },
+            }
+        );
+        assert_eq!(
+            err.to_string(),
+            "`slow` takes 3030 ms, more than the 3000 ms a press may take"
+        );
+        // 2970 + 30 is just a press.
+        assert!(template(vec![key(16, 2970), key(50, 0)]).is_ok());
     }
 
     #[test]

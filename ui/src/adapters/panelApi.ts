@@ -11,8 +11,8 @@ export type ComponentDto = {
   /** The columns it covers from `col`. Absent when it is 1, as in the sidebar. */
   colSpan?: number;
   label: string | null;
-  actionKind: "game" | "app" | "keys";
-  /** The app action the component triggers (`"toggle_lock"`, …), or null for game and key buttons. */
+  actionKind: "game" | "app" | "keys" | "steps";
+  /** The app action the component triggers (`"toggle_lock"`, …), or null for game, key and steps buttons. */
   appAction: string | null;
   /** The image that fills the button: a key of `fetchTemplateImages()`. Absent when it has none. */
   imageId?: string;

@@ -268,7 +268,7 @@ pub struct ComponentDto {
     #[serde(skip_serializing_if = "is_one")]
     pub col_span: u16,
     pub label: Option<String>,
-    /// `"game"`, `"app"` or `"keys"`.
+    /// `"game"`, `"app"`, `"keys"` or `"steps"`.
     pub action_kind: &'static str,
     /// The app action a component triggers (`"toggle_lock"`, …), or `None`
     /// for a game action. Lets the UI tell the lock button apart.
@@ -742,7 +742,7 @@ where
             .find_component(&ComponentId::new(view.id.as_str()))
             .and_then(|component| match &component.action {
                 Action::App(app) => Some(app_action_name(app)),
-                Action::Game(_) | Action::Keys(_) => None,
+                Action::Game(_) | Action::Keys(_) | Action::Sequence(_) => None,
             });
         ComponentDto {
             id: view.id,
@@ -755,6 +755,7 @@ where
                 ActionKind::Game => "game",
                 ActionKind::App => "app",
                 ActionKind::Keys => "keys",
+                ActionKind::Steps => "steps",
             },
             app_action,
             image_id: view.image_id,
@@ -1773,6 +1774,26 @@ sidebar:
         assert_eq!(first.action_kind, "keys");
         assert_eq!(first.app_action, None);
     }
+    #[test]
+    fn steps_component_renders_as_steps() {
+        let yaml = concat!(
+            "schema_version: \"1\"\n",
+            "metadata: { game: WoW, version: \"1\", author: dev }\n",
+            "pages:\n",
+            "  - id: main\n",
+            "    components:\n",
+            "      - id: combo\n",
+            "        position: { row: 0, col: 0 }\n",
+            "        steps: [{ keys: \"m\" }, { wait_ms: 100 }, { keys: \"b\" }]\n",
+            "sidebar: { default_side: right, components: [] }\n",
+        );
+        let view = panel_with(yaml).render();
+        let combo = &view.view.page.components[0];
+        assert_eq!(combo.action_kind, "steps");
+        assert_eq!(combo.app_action, None);
+        assert!(combo.enabled);
+    }
+
     // --- Switching templates and remembering the chosen one ---
 
     fn prefs(side: SidebarSide, last: Option<&str>) -> Prefs {

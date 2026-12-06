@@ -22,6 +22,12 @@ pub mod limits {
     /// tapped chord is down, and how long the modifiers stay down after it, so a game
     /// that reads the keyboard once per frame sees them.
     pub const MODIFIER_SETTLE: std::time::Duration = std::time::Duration::from_millis(40);
+    /// Most steps a button's `steps:` holds.
+    pub const MAX_SEQUENCE_STEPS: usize = 16;
+    /// The longest a step may wait (`wait_ms`) or hold its key (`hold_ms`).
+    pub const MAX_STEP_MS: std::time::Duration = std::time::Duration::from_millis(3000);
+    /// The longest a press may take, from its first key to its last.
+    pub const MAX_PLAN: std::time::Duration = std::time::Duration::from_millis(3000);
 }
 
 /// A physical scancode (e.g. the "A" key == 30). An opaque newtype: the domain
@@ -191,6 +197,30 @@ impl KeyBinding {
 
     pub fn gap(&self) -> Duration {
         self.gap
+    }
+
+    /// Where the binding ends when it starts at 0: the time its last key
+    /// comes up. A bare key's tap takes no time and its hold takes `hold`; a
+    /// chord with modifiers takes `limits::MODIFIER_SETTLE` before its key,
+    /// its `hold` (or `MODIFIER_SETTLE` for a tap) and `MODIFIER_SETTLE`
+    /// after it; and every stroke but the first starts `gap` after the one
+    /// before ends. The rule the press follows, so the two always agree.
+    pub fn duration(&self) -> Duration {
+        let settle = limits::MODIFIER_SETTLE;
+        let mut end = Duration::ZERO;
+        for (i, stroke) in self.strokes.iter().enumerate() {
+            if i > 0 {
+                end += self.gap;
+            }
+            end += if stroke.chord().modifiers().is_empty() {
+                stroke.hold()
+            } else if stroke.hold().is_zero() {
+                settle + settle + settle
+            } else {
+                settle + stroke.hold() + settle
+            };
+        }
+        end
     }
 }
 

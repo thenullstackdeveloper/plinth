@@ -2516,6 +2516,84 @@
       "timeline": []
     },
     {
+      "component": "combo",
+      "page": "root/travel",
+      "template": "reference/full/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              42,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              50,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 800
+        },
+        {
+          "emit": [
+            [
+              50,
+              "up"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              42,
+              "up"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 200
+        },
+        {
+          "emit": [
+            [
+              46,
+              "down"
+            ],
+            [
+              46,
+              "up"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 30
+        },
+        {
+          "emit": [
+            [
+              48,
+              "down"
+            ],
+            [
+              48,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
       "component": "tools_back",
       "page": "tools/main",
       "template": "reference/full/",

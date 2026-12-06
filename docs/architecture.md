@@ -28,8 +28,16 @@ core.
 
 ### `plinth-domain` — pure, game-agnostic
 - **`Action`**: a **closed** enum, `Action::App(AppAction)` | `Action::Game(GameAction)` |
-  `Action::Keys(KeyMacro)`. There is no `Raw(String)` variant → running an arbitrary command is
-  **unrepresentable** by construction. This is the security boundary expressed as a type.
+  `Action::Keys(KeyMacro)` | `Action::Sequence(Sequence)`. There is no `Raw(String)` variant →
+  running an arbitrary command is **unrepresentable** by construction. This is the security
+  boundary expressed as a type.
+- **`Step` / `Sequence`** (`step.rs`): a button's `steps`. A `Step` does exactly one thing:
+  `Keys` (a `KeyMacro` and a `hold`, zero for a tap; only a single chord is held) or `Wait`. A
+  `Sequence` is 1 to `MAX_SEQUENCE_STEPS` steps, each wait and hold within `MAX_STEP_MS`, never
+  ending with a wait; `Sequence::new` is the only way to one. `Sequence::min_duration` counts
+  its keys with `KeyBinding::duration`, the gaps between key steps and the waits, and
+  `TemplateBuilder::build` refuses a sequence longer than `MAX_PLAN` (`SequenceTooSlow`, which
+  says how long it takes). By default the lock lets a sequence of keys through, as `keys:`.
 - **`KeyMacro` / `KeyChord`**: the literal keys a template writes. A chord is a key with the
   modifiers held around it; a macro is 1 to 16 chords fired on one tap. A macro is the 1.0
   authoring form: `KeyBinding::from_macro` turns it into the binding a press sends.
@@ -69,9 +77,12 @@ core.
   subsystem (the values are evdev key codes, but the name and type belong to the domain). A
   `Stroke` is a chord pressed, held for a `Duration` (zero is a tap), then released; a
   `KeyBinding` is 1 to 16 strokes in order with a `gap` before every stroke but the first. A
-  game's keybind provider gives a gap of zero; a template's `keys:` gives 30 ms. The bounds and
-  timings live in one table, `limits` (`MAX_STROKES`, `MACRO_STROKE_GAP`, and `MODIFIER_SETTLE`,
-  the 40 ms a chord's modifiers are down before and after its key), with the 1.0 values.
+  game's keybind provider gives a gap of zero; a template's `keys:` gives 30 ms.
+  `KeyBinding::duration` says where a binding started at 0 ends, by the same rule a press
+  follows. The bounds and timings live in one table, `limits` (`MAX_STROKES`,
+  `MACRO_STROKE_GAP`, `MODIFIER_SETTLE`, the 40 ms a chord's modifiers are down before and after
+  its key, and the bounds of a sequence: `MAX_SEQUENCE_STEPS`, `MAX_STEP_MS` and `MAX_PLAN`, the
+  3 seconds a press may take), with the 1.0 values.
 - **`ActionCatalog`**: the authority on which actions are legal.
 - **`ThemeCatalog` / `Theme`** (`theme.rs`): the closed set of design tokens with their kinds,
   defaults, ranges and whether a template may change them, and the theme resolved from a
@@ -150,17 +161,23 @@ to a `Plan`, with no clock and without changing anything: a `Game` action resolv
 `KeyBinding::from_macro`, both to timed `Emit` batches (a bare key's tap is one batch and its
 held stroke two, `hold` apart; a chord with modifiers is four, `MODIFIER_SETTLE` apart: the
 modifiers down, the key down, the key up after its `hold` or `MODIFIER_SETTLE` for a tap, and the
-modifiers up in reverse; each stroke starts `gap` after the one before ends); an `App` action is tried with
+modifiers up in reverse; each stroke starts `gap` after the one before ends); a `Sequence` is
+its steps in order, each key step `MACRO_STROKE_GAP` after the key step right before it ends and a
+`Wait` adding its time instead of that gap, and a plan that would end after `MAX_PLAN` fails to
+compile (`PressTooSlow`); an `App` action is tried with
 the rule on a copy of the `RuntimeState`, so the lock or an edge refuses it with the exact
 `Refusal`, and becomes one `Apply` that carries its rule. A game action with no key (`ActionNotBound`) or a refused app action fails to
 compile, so nothing is sent. `run_plan` then sends each `Emit` via `InputSender` and applies each
 `Apply` to the `RuntimeState`, waiting via `Clock` only the difference between two times, never a
 wait of zero. Each step does exactly one thing: a panel step never reaches the input layer, a key
-step never touches state. A button may combine both kinds of step.
+step never touches state. A button may combine both kinds of step. No key is left down: a
+`KeyTracker` follows the keys `run_plan` has sent down, and if an operation fails halfway, the ups
+of the keys still down go out in one batch, the last one down first, before the original error is
+returned (if that batch fails too, the original error still wins).
 
 A plan's `on_success` follows its steps: it runs only if every step went through (a failed send
 leaves the state as it was), its navigation sets the transition of the answer, and it never holds
-`Quit`. It is where a folder's `after_press` goes: after a press on a `Game` or `Keys` button of
+`Quit`. It is where a folder's `after_press` goes: after a press on a `Game`, `Keys` or `Sequence` button of
 the page of a folder on screen, `press` adds `Navigate(Back)` for `close` (the folder closes) or
 `Navigate(Home)` for `home` (back to the root), and nothing for `stay`. A button in the sidebar
 never closes a folder, nor does an app button, and with the lock on the keys go out and the view

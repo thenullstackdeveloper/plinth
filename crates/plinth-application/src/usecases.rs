@@ -90,13 +90,15 @@ pub struct Outcome {
 /// have is `UnknownComponent`. Then it is refused if the lock blocks the
 /// button, as its [`Component::lock_rule`] says (`LockEngaged`), whatever
 /// its action. Then the action is compiled to a
-/// [`Plan`](crate::plan::Plan), which refuses an unbound game action or an
-/// app action an edge stops before anything is sent, and the plan is run:
-/// an app action only changes the `RuntimeState`, a game or key action only
-/// sends keys.
+/// [`Plan`](crate::plan::Plan), which refuses an unbound game action, an
+/// app action an edge stops or a press too long before anything is sent,
+/// and the plan is run: each step does exactly one thing, an app step only
+/// changes the `RuntimeState` and a key step only sends keys; a button's
+/// `steps` may hold both kinds.
 ///
-/// A game or key button on the page of a folder then does what the folder's
-/// `after_press` says, once its keys went out.
+/// A button on the page of a folder that sends keys and changes nothing
+/// (a game, key or steps button) then does what the folder's `after_press`
+/// says, once its keys went out.
 pub fn press<I, P, C>(
     component: &ComponentId,
     seen: &ViewKey,
@@ -132,8 +134,8 @@ where
         return Err(Refusal::LockEngaged.into());
     }
 
-    // The split by type is the security guarantee: an app action only
-    // mutates the `RuntimeState` (never injects keys); a game or key action
+    // The split by step is the security guarantee: an app step only
+    // mutates the `RuntimeState` (never injects keys); a game or key step
     // only emits keys (never touches navigation). `compile` refuses before
     // anything is sent; every app action goes through the one lock gate,
     // quitting too.
@@ -145,9 +147,9 @@ where
 
 /// What a press on `component` of `visible` does after its keys went out:
 /// close the folder on screen (`Back`) or go back to the root (`Home`), as
-/// the folder's `after_press` says; `stay` does nothing. Only a game or key
-/// button on the folder's page closes it, not one in the sidebar, and not
-/// with the lock on: the keys go out and the view stays.
+/// the folder's `after_press` says; `stay` does nothing. Only a game, key or
+/// steps button on the folder's page closes it, not one in the sidebar, and
+/// not with the lock on: the keys go out and the view stays.
 fn after_press(
     visible: &Visible<'_>,
     component: &Component,
@@ -157,7 +159,11 @@ fn after_press(
     let DeckId::Folder(folder) = visible.key().deck() else {
         return None;
     };
-    let sends_keys = matches!(component.action, Action::Game(_) | Action::Keys(_));
+    // A sequence of keys and waits always sends keys.
+    let sends_keys = matches!(
+        component.action,
+        Action::Game(_) | Action::Keys(_) | Action::Sequence(_)
+    );
     let on_page = visible
         .page()
         .components()
@@ -183,8 +189,8 @@ pub fn image_id(generation: u64, image: ImageRef) -> String {
 
 /// Whether a press on `component` now would do what it says: not while the
 /// lock blocks it, as its `lock_rule` says; then an app action through the
-/// same gate as `apply`, the edges; a game or key action is never refused
-/// by an edge.
+/// same gate as `apply`, the edges; a game, key or steps action is never
+/// refused by an edge.
 pub(crate) fn is_available(
     component: &Component,
     state: &RuntimeState,
@@ -196,7 +202,7 @@ pub(crate) fn is_available(
     }
     match &component.action {
         Action::App(a) => state.can(a, template, rule),
-        Action::Game(_) | Action::Keys(_) => true,
+        Action::Game(_) | Action::Keys(_) | Action::Sequence(_) => true,
     }
 }
 
@@ -222,6 +228,7 @@ pub fn query_render_state(
             Action::App(_) => ActionKind::App,
             Action::Game(_) => ActionKind::Game,
             Action::Keys(_) => ActionKind::Keys,
+            Action::Sequence(_) => ActionKind::Steps,
         },
         enabled: is_available(c, state, template),
     };

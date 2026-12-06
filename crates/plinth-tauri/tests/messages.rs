@@ -228,6 +228,10 @@ const GOLDEN: &[(&str, &str)] = &[
         r##"the template does not satisfy the schema at ``: "##,
     ),
     (
+        "schema-steps-wait-too-long.yaml",
+        r##"the template does not satisfy the schema at `/pages/0/components/0/steps/0`: "##,
+    ),
+    (
         "schema-theme-value-shape.yaml",
         r##"the template does not satisfy the schema at `/theme/color.button.background`: "##,
     ),
@@ -250,6 +254,18 @@ const GOLDEN: &[(&str, &str)] = &[
     (
         "sidebar-style.yaml",
         r##"`lock` is in the sidebar, which does not allow `style`"##,
+    ),
+    (
+        "steps-ends-with-wait.yaml",
+        r##"`idle` ends its steps with a wait, which does nothing"##,
+    ),
+    (
+        "steps-hold-with-list.yaml",
+        r##"`held` holds a list of keys; `hold_ms` takes a single key or chord"##,
+    ),
+    (
+        "steps-too-slow.yaml",
+        r##"`slow` takes 3030 ms, more than the 3000 ms a press may take"##,
     ),
     (
         "style-fixed-token.yaml",

@@ -8,8 +8,8 @@ use std::time::Duration;
 use plinth_domain::testing::{ComponentBuilder, TemplateFixture};
 use plinth_domain::{
     Action, ActionCatalog, ActionId, AppAction, ComponentId, DomainError, GameAction, KeyBinding,
-    KeyChord, KeyMacro, NavIntent, PageId, Refusal, RuntimeState, ScanCode, SidebarSide, Stroke,
-    Template, ViewKey,
+    KeyChord, KeyMacro, NavIntent, PageId, Refusal, RuntimeState, ScanCode, Sequence, SidebarSide,
+    Step, Stroke, Template, ViewKey,
 };
 
 use crate::ports::KeyEvent;
@@ -22,6 +22,7 @@ const CTRL: u16 = 29;
 const ONE: u16 = 2;
 const T: u16 = 20;
 const M: u16 = 50;
+const Q: u16 = 16;
 
 fn down(code: u16) -> KeyEvent {
     KeyEvent::down(ScanCode(code))
@@ -47,6 +48,14 @@ fn keys(steps: Vec<KeyChord>) -> Action {
     Action::Keys(KeyMacro::new(steps).unwrap())
 }
 
+/// A key step: `code` held for `hold_ms` (0 is a tap).
+fn key_step(code: u16, hold_ms: u64) -> Step {
+    Step::Keys {
+        keys: KeyMacro::new(vec![KeyChord::single(ScanCode(code))]).unwrap(),
+        hold: Duration::from_millis(hold_ms),
+    }
+}
+
 fn app(action: AppAction) -> Action {
     Action::App(action)
 }
@@ -65,7 +74,8 @@ fn sixteen_codes() -> Vec<u16> {
 }
 
 /// Page 0 with a button of every kind and a key the lock blocks, page 1 with
-/// one more, and a sidebar with the lock, the side switch and quit.
+/// one more, and a sidebar with the lock, the side switch and quit. `steps_hold`
+/// holds Q for 800 ms, waits 200 ms and taps M.
 fn template() -> Template {
     TemplateFixture::new()
         .page(vec![
@@ -112,6 +122,19 @@ fn template() -> Template {
                 .tap(keys(vec![KeyChord::single(ScanCode(M))]))
                 .disabled_when_locked(true)
                 .build(),
+            button(
+                "steps_hold",
+                2,
+                2,
+                Action::Sequence(
+                    Sequence::new(vec![
+                        key_step(Q, 800),
+                        Step::Wait(Duration::from_millis(200)),
+                        key_step(M, 0),
+                    ])
+                    .unwrap(),
+                ),
+            ),
         ])
         .page(vec![button(
             "back",
@@ -356,4 +379,18 @@ fn a_key_blocked_by_the_lock_sends_nothing() {
 
     // Unlocked, the same key goes out.
     assert_eq!(press_ok("locked_key"), vec![emit(&[down(M), up(M)])]);
+}
+
+#[test]
+fn a_sequence_holds_waits_and_taps_in_order() {
+    assert_eq!(
+        press_ok("steps_hold"),
+        vec![
+            emit(&[down(Q)]),
+            sleep_ms(800),
+            emit(&[up(Q)]),
+            sleep_ms(200),
+            emit(&[down(M), up(M)]),
+        ]
+    );
 }

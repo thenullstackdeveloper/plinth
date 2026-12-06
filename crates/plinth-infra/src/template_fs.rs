@@ -23,14 +23,15 @@
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use plinth_application::{TemplateError, TemplateSource};
 use plinth_domain::{
     Action, ActionCatalog, AfterPress, Component, ComponentId, ComponentPosition, DisplayName,
     Effects, Folder, FolderId, ImageAsset, ImageFacts, ImagePath, ImagePolicy, ImageRef, ImageUse,
     InvalidCode, KeyMacro, Location, Page, PageId, PageTransition, PressEffect, SchemaVersion,
-    Sidebar, SidebarSide, Template, TemplateBuilder, TemplateInvalid, TemplateMetadata, Theme,
-    ThemeCatalog, ThemeOverrides, TokenKind, TokenValue, VisualProps,
+    Sequence, Sidebar, SidebarSide, Step, Template, TemplateBuilder, TemplateInvalid,
+    TemplateMetadata, Theme, ThemeCatalog, ThemeOverrides, TokenKind, TokenValue, VisualProps,
 };
 use serde_json::Value;
 
@@ -308,9 +309,10 @@ impl FsTemplateSource {
             row_span: opt_u16_field(pos, "row_span")?.unwrap_or(1),
             col_span: opt_u16_field(pos, "col_span")?.unwrap_or(1),
         };
-        let action = match node.get("keys") {
-            Some(keys) => Action::Keys(map_keys(keys)?),
-            None => {
+        let action = match (node.get("keys"), node.get("steps")) {
+            (Some(keys), _) => Action::Keys(map_keys(keys)?),
+            (None, Some(_)) => Action::Sequence(map_steps(node)?),
+            (None, None) => {
                 // Check 2: the legality authority is the domain.
                 let action_raw = str_field(node, "action")?;
                 self.catalog.resolve(&action_raw).map_err(domain_err)?
@@ -561,6 +563,56 @@ fn map_keys(node: &Value) -> Result<KeyMacro, TemplateError> {
         _ => return Err(TemplateError("`keys` must be text or a list".into())),
     };
     KeyMacro::new(steps).map_err(domain_err)
+}
+
+/// A button's `steps`, each a `keys` (with an optional `hold_ms`) or a
+/// `wait_ms`; the schema has already checked their shape, the domain checks
+/// the rules of a sequence. Every error names the button, and an error in
+/// a step's keys names the step too, counted from 1.
+fn map_steps(node: &Value) -> Result<Sequence, TemplateError> {
+    let id = str_field(node, "id")?;
+    let items = node
+        .get("steps")
+        .and_then(Value::as_array)
+        .ok_or_else(|| TemplateError(format!("`{id}` has `steps` that are not a list")))?;
+    let steps = items
+        .iter()
+        .enumerate()
+        .map(|(index, step)| map_step(&id, index + 1, step))
+        .collect::<Result<Vec<_>, _>>()?;
+    Sequence::new(steps).map_err(|code| {
+        domain_err(TemplateInvalid {
+            at: Location::Component(ComponentId::new(id)),
+            code,
+        })
+    })
+}
+
+/// Step `n` of the button `id`: its `keys` with its `hold_ms` (none is a
+/// tap), or its `wait_ms`.
+fn map_step(id: &str, n: usize, step: &Value) -> Result<Step, TemplateError> {
+    let ms = |field: &str| -> Result<Option<Duration>, TemplateError> {
+        step.get(field)
+            .map(|value| {
+                value
+                    .as_u64()
+                    .map(Duration::from_millis)
+                    .ok_or_else(|| TemplateError(format!("invalid numeric field `{field}`")))
+            })
+            .transpose()
+    };
+    if let Some(keys) = step.get("keys") {
+        let keys =
+            map_keys(keys).map_err(|e| TemplateError(format!("`{id}` step {n}: {}", e.0)))?;
+        let hold = ms("hold_ms")?.unwrap_or(Duration::ZERO);
+        return Ok(Step::Keys { keys, hold });
+    }
+    if let Some(wait) = ms("wait_ms")? {
+        return Ok(Step::Wait(wait));
+    }
+    Err(TemplateError(format!(
+        "`{id}` has a step without `keys`, `wait_ms` or `action`"
+    )))
 }
 
 /// The template's `schema_version`, parsed; `None` when it has none, which
@@ -974,6 +1026,117 @@ sidebar: {{ default_side: right, components: [] }}
             .load_str(&with_component(r#"keys: "shift+shift+1""#))
             .unwrap_err();
         assert!(err.0.contains("twice"), "{}", err.0);
+    }
+
+    // --- Steps ---
+
+    fn sequence_of(template: &Template) -> Sequence {
+        match &template.pages()[0].components()[0].action {
+            Action::Sequence(sequence) => sequence.clone(),
+            other => panic!("expected Action::Sequence, got {other:?}"),
+        }
+    }
+
+    /// A one-page template whose only button is `combo`, with `steps`
+    /// written as the YAML block `steps`.
+    fn with_steps(steps: &str) -> String {
+        format!(
+            r#"
+schema_version: "1"
+metadata: {{ game: WoW, version: "1", author: dev }}
+pages:
+  - id: main
+    components:
+      - id: combo
+        position: {{ row: 0, col: 0 }}
+        steps:
+{steps}
+sidebar: {{ default_side: right, components: [] }}
+"#
+        )
+    }
+
+    #[test]
+    fn maps_steps_of_keys_and_waits() {
+        let src = FsTemplateSource::new(catalog()).unwrap();
+        let template = src
+            .load_str(&with_steps(
+                r#"          - keys: "shift+m"
+            hold_ms: 800
+          - wait_ms: 200
+          - keys: ["c", "b"]"#,
+            ))
+            .unwrap();
+        let chord = |text: &str| parse_chord(text).unwrap();
+        let expected = Sequence::new(vec![
+            Step::Keys {
+                keys: KeyMacro::new(vec![chord("shift+m")]).unwrap(),
+                hold: std::time::Duration::from_millis(800),
+            },
+            Step::Wait(std::time::Duration::from_millis(200)),
+            Step::Keys {
+                keys: KeyMacro::new(vec![chord("c"), chord("b")]).unwrap(),
+                hold: std::time::Duration::ZERO,
+            },
+        ])
+        .unwrap();
+        assert_eq!(sequence_of(&template), expected);
+    }
+
+    #[test]
+    fn rejects_steps_with_keys_or_action() {
+        let src = FsTemplateSource::new(catalog()).unwrap();
+        for other in ["keys: \"m\"", "action: \"v_eject\""] {
+            let body = format!("{other}\n        steps:\n          - keys: \"b\"");
+            let err = src.load_str(&with_component(&body)).unwrap_err();
+            assert!(
+                err.0.starts_with(
+                    "the template does not satisfy the schema at `/pages/0/components/0`"
+                ),
+                "{other}: {}",
+                err.0
+            );
+        }
+    }
+
+    #[test]
+    fn a_step_error_names_its_button() {
+        let src = FsTemplateSource::new(catalog()).unwrap();
+        let err = src
+            .load_str(&with_steps(
+                r#"          - keys: "m"
+          - keys: "nokey""#,
+            ))
+            .unwrap_err();
+        assert_eq!(
+            err.0,
+            format!("`combo` step 2: {}", parse_chord("nokey").unwrap_err().0)
+        );
+        assert_eq!(err.0, "`combo` step 2: unknown key name `nokey` in `nokey`");
+        // A rule of the sequence names the button too.
+        let err = src
+            .load_str(&with_steps(
+                r#"          - keys: "m"
+          - wait_ms: 100"#,
+            ))
+            .unwrap_err();
+        assert_eq!(
+            err.0,
+            "`combo` ends its steps with a wait, which does nothing"
+        );
+    }
+
+    #[test]
+    fn a_step_without_a_kind_is_refused() {
+        let src = FsTemplateSource::new(catalog()).unwrap();
+        let yaml = with_steps("          - {}");
+        let package = TemplatePackage::single_file(yaml);
+        let doc = strict_yaml::from_str(&package.yaml).unwrap();
+        let err = src.map_unchecked(&doc, &package.assets).unwrap_err();
+        assert_eq!(
+            err.0,
+            "`combo` has a step without `keys`, `wait_ms` or `action`"
+        );
     }
 
     // --- Keys written twice ---

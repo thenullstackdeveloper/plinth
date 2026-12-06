@@ -8,10 +8,10 @@ use std::time::Duration;
 
 use plinth_domain::{
     limits, Action, AppAction, DomainError, GameAction, KeyBinding, LockRule, NavTransition,
-    RuntimeState, Template,
+    RuntimeState, ScanCode, Sequence, Step, Template,
 };
 
-use crate::ports::{Clock, GameKeybindProvider, InputSender, KeyEvent, ResolveError};
+use crate::ports::{Clock, GameKeybindProvider, InputSender, KeyEvent, KeyValue, ResolveError};
 use crate::usecases::{AppError, Outcome};
 
 /// What a press does, in order: the timed operations, then `on_success`
@@ -53,11 +53,15 @@ pub enum Op {
 /// - An app action is tried with `rule`, what the lock does to the button,
 ///   on a copy of `state` first, so a refusal is the exact one `apply`
 ///   would give; the plan is that one `Apply` at 0, carrying `rule`.
+/// - A sequence is its steps in order: a key step starts
+///   [`limits::MACRO_STROKE_GAP`] after the key step right before it ends,
+///   and a wait adds its time instead of that gap. A plan that would end
+///   after [`limits::MAX_PLAN`] is `AppError::Domain(PressTooSlow)`.
 ///
 /// `rule` does not stop keys here: `press` checks it before it compiles.
 ///
-/// No plan mixes the two kinds: an app step never reaches the input layer
-/// and a key step never touches the state.
+/// Each step does exactly one thing: an app step never reaches the input
+/// layer and a key step never touches the state. A plan may hold both.
 pub fn compile<P: GameKeybindProvider>(
     action: &Action,
     rule: LockRule,
@@ -73,8 +77,9 @@ pub fn compile<P: GameKeybindProvider>(
                 op: Op::Apply(app.clone(), rule),
             }]
         }
-        Action::Game(game) => binding_ops(&resolve_binding(provider, game)?),
-        Action::Keys(keys) => binding_ops(&KeyBinding::from_macro(keys)),
+        Action::Game(game) => binding_ops(&resolve_binding(provider, game)?, Duration::ZERO).0,
+        Action::Keys(keys) => binding_ops(&KeyBinding::from_macro(keys), Duration::ZERO).0,
+        Action::Sequence(sequence) => sequence_ops(sequence)?,
     };
     Ok(Plan {
         ops,
@@ -92,8 +97,42 @@ fn resolve_binding<P: GameKeybindProvider>(
     })
 }
 
-/// The batches of a binding, each at its time. The first stroke starts at 0
-/// and each next one `gap` after the end of the one before.
+/// The batches of a sequence, each at its time, as [`compile`] says.
+fn sequence_ops(sequence: &Sequence) -> Result<Vec<TimedOp>, AppError> {
+    let mut ops = Vec::new();
+    let mut at = Duration::ZERO;
+    let mut keys_before = false;
+    for step in sequence.steps() {
+        match step {
+            Step::Keys { .. } => {
+                if keys_before {
+                    at += limits::MACRO_STROKE_GAP;
+                }
+                let binding = step.binding().expect("a key step has a binding");
+                let (step_ops, end) = binding_ops(&binding, at);
+                ops.extend(step_ops);
+                at = end;
+                keys_before = true;
+            }
+            Step::Wait(wait) => {
+                at += *wait;
+                keys_before = false;
+            }
+        }
+    }
+    if at > limits::MAX_PLAN {
+        return Err(DomainError::PressTooSlow {
+            ms: u64::try_from(at.as_millis()).unwrap_or(u64::MAX),
+            max: u64::try_from(limits::MAX_PLAN.as_millis()).unwrap_or(u64::MAX),
+        }
+        .into());
+    }
+    Ok(ops)
+}
+
+/// The batches of a binding, each at its time, and where it ends: the time
+/// its last key comes up. The first stroke starts at `start` and each next
+/// one `gap` after the end of the one before.
 ///
 /// A stroke without modifiers is one batch at its start if it is a tap (key
 /// down, key up), or two if it is held: the key down at its start and up
@@ -104,9 +143,9 @@ fn resolve_binding<P: GameKeybindProvider>(
 /// modifiers down in order at its start, the key down `S` later, the key up
 /// after its `hold` (or `S` for a tap), and the modifiers up in reverse `S`
 /// after that, where it ends. Every modifier moves in the same batch.
-fn binding_ops(binding: &KeyBinding) -> Vec<TimedOp> {
+fn binding_ops(binding: &KeyBinding, start: Duration) -> (Vec<TimedOp>, Duration) {
     let mut ops = Vec::new();
-    let mut start = Duration::ZERO;
+    let mut start = start;
     for (i, stroke) in binding.strokes().iter().enumerate() {
         if i > 0 {
             start += binding.gap();
@@ -145,7 +184,39 @@ fn binding_ops(binding: &KeyBinding) -> Vec<TimedOp> {
         start += settle;
         emit(start, modifiers_up.collect());
     }
-    ops
+    (ops, start)
+}
+
+/// The keys a plan has sent down and not yet up, in the order they went
+/// down, so a plan that fails halfway can release them.
+#[derive(Debug, Default)]
+pub struct KeyTracker {
+    down: Vec<ScanCode>,
+}
+
+impl KeyTracker {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Takes note of a batch the input layer accepted.
+    pub fn sent(&mut self, events: &[KeyEvent]) {
+        for event in events {
+            match event.value {
+                KeyValue::Down => {
+                    if !self.down.contains(&event.code) {
+                        self.down.push(event.code);
+                    }
+                }
+                KeyValue::Up => self.down.retain(|code| *code != event.code),
+            }
+        }
+    }
+
+    /// The ups of every key still down, the last one down first.
+    pub fn releases(&self) -> Vec<KeyEvent> {
+        self.down.iter().rev().copied().map(KeyEvent::up).collect()
+    }
 }
 
 /// Carries `plan` out: the operations in order, each after a wait of the
@@ -155,6 +226,11 @@ fn binding_ops(binding: &KeyBinding) -> Vec<TimedOp> {
 /// `LockRule::Blocks`, only if every operation went through: the first error
 /// stops the plan before it. A refusal in `on_success` is returned, and what
 /// was sent stays sent.
+///
+/// No key is left down: a [`KeyTracker`] follows every batch that went
+/// out, and when an operation fails, the ups of the keys still down go out
+/// in one batch, the last one down first, before the error is returned. If
+/// that batch fails too, the first error is the one returned.
 ///
 /// The outcome's transition is the last applied one, so the navigation of
 /// `on_success` sets it (`None` if nothing moved), and `quit` says whether a
@@ -176,15 +252,27 @@ pub fn run_plan<I: InputSender, C: Clock>(
             outcome.quit |= *app == AppAction::Quit;
             Ok(())
         };
+    let mut tracker = KeyTracker::new();
     let mut prev = Duration::ZERO;
     for timed in &plan.ops {
         if timed.at > prev {
             clock.sleep(timed.at - prev);
         }
         prev = timed.at;
-        match &timed.op {
-            Op::Emit(events) => input.emit(events)?,
-            Op::Apply(app, rule) => apply(app, *rule, state)?,
+        let done = match &timed.op {
+            Op::Emit(events) => input
+                .emit(events)
+                .map(|()| tracker.sent(events))
+                .map_err(AppError::from),
+            Op::Apply(app, rule) => apply(app, *rule, state),
+        };
+        if let Err(error) = done {
+            let releases = tracker.releases();
+            if !releases.is_empty() {
+                // The first error wins over a failed release.
+                let _ = input.emit(&releases);
+            }
+            return Err(error);
         }
     }
     for app in &plan.on_success {
@@ -196,11 +284,11 @@ pub fn run_plan<I: InputSender, C: Clock>(
 #[cfg(all(test, feature = "testing"))]
 mod tests {
     use super::*;
-    use crate::testing::{Entry, FakeKeybindProvider, Timeline};
+    use crate::testing::{Entry, FailingInputSender, FakeClock, FakeKeybindProvider, Timeline};
     use plinth_domain::testing::{ComponentBuilder, TemplateFixture};
     use plinth_domain::{
         ActionCatalog, ActionId, KeyChord, KeyMacro, NavIntent, PageId, Refusal, ScanCode,
-        SidebarSide, Stroke,
+        Sequence, SidebarSide, Step, Stroke,
     };
 
     fn ms(ms: u64) -> Duration {
@@ -332,7 +420,11 @@ mod tests {
 
     /// A template's `keys:` of `steps`, as a press sends it.
     fn macro_ops(steps: Vec<KeyChord>) -> Vec<TimedOp> {
-        binding_ops(&KeyBinding::from_macro(&KeyMacro::new(steps).unwrap()))
+        binding_ops(
+            &KeyBinding::from_macro(&KeyMacro::new(steps).unwrap()),
+            Duration::ZERO,
+        )
+        .0
     }
 
     #[test]
@@ -374,7 +466,7 @@ mod tests {
     fn a_held_chord_keeps_its_hold() {
         let binding = KeyBinding::new(vec![Stroke::held(chord(&[29], 2), ms(50))]).unwrap();
         assert_eq!(
-            binding_ops(&binding),
+            binding_ops(&binding, Duration::ZERO).0,
             vec![
                 emit_at(ms(0), &[down(29)]),
                 emit_at(ms(40), &[down(2)]),
@@ -495,5 +587,165 @@ mod tests {
         );
         assert_eq!(state, locked(on_page(0)), "the view does not move");
         assert_eq!(timeline.entries(), vec![Entry::Emit(vec![down(2), up(2)])]);
+    }
+
+    // --- Sequences ---
+
+    const Q: u16 = 16;
+    const SHIFT: u16 = 42;
+    const M: u16 = 50;
+    const B: u16 = 48;
+
+    fn tap_step(code: u16) -> Step {
+        Step::Keys {
+            keys: KeyMacro::new(vec![KeyChord::single(ScanCode(code))]).unwrap(),
+            hold: Duration::ZERO,
+        }
+    }
+
+    fn held_step(chord: KeyChord, hold: Duration) -> Step {
+        Step::Keys {
+            keys: KeyMacro::new(vec![chord]).unwrap(),
+            hold,
+        }
+    }
+
+    fn sequence(steps: Vec<Step>) -> Action {
+        Action::Sequence(Sequence::new(steps).unwrap())
+    }
+
+    /// The timed operations of `steps`, compiled as a button's `steps:`.
+    fn sequence_plan(steps: Vec<Step>) -> Vec<TimedOp> {
+        compiled(&sequence(steps), &on_page(0)).unwrap().ops
+    }
+
+    #[test]
+    fn a_sequence_waits_between_its_steps() {
+        assert_eq!(
+            sequence_plan(vec![tap_step(M), Step::Wait(ms(200)), tap_step(B)]),
+            vec![
+                emit_at(ms(0), &[down(M), up(M)]),
+                emit_at(ms(200), &[down(B), up(B)]),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_sequence_holds_a_key() {
+        assert_eq!(
+            sequence_plan(vec![held_step(KeyChord::single(ScanCode(Q)), ms(800))]),
+            vec![emit_at(ms(0), &[down(Q)]), emit_at(ms(800), &[up(Q)])]
+        );
+    }
+
+    #[test]
+    fn a_held_chord_in_a_sequence_settles_its_modifiers() {
+        assert_eq!(
+            sequence_plan(vec![held_step(chord(&[SHIFT], M), ms(800))]),
+            vec![
+                emit_at(ms(0), &[down(SHIFT)]),
+                emit_at(ms(40), &[down(M)]),
+                emit_at(ms(840), &[up(M)]),
+                emit_at(ms(880), &[up(SHIFT)]),
+            ]
+        );
+    }
+
+    #[test]
+    fn two_key_steps_are_a_gap_apart() {
+        assert_eq!(
+            sequence_plan(vec![tap_step(M), tap_step(B)]),
+            vec![
+                emit_at(ms(0), &[down(M), up(M)]),
+                emit_at(ms(30), &[down(B), up(B)]),
+            ]
+        );
+    }
+
+    #[test]
+    fn the_existing_plans_do_not_move() {
+        // A binding started later is the same plan, moved by its start; at
+        // 0 it is the plan a press sends today.
+        let three = KeyBinding::from_macro(
+            &KeyMacro::new(vec![
+                KeyChord::single(ScanCode(2)),
+                chord(&[SHIFT], 20),
+                KeyChord::single(ScanCode(M)),
+            ])
+            .unwrap(),
+        );
+        let (at_zero, end_zero) = binding_ops(&three, Duration::ZERO);
+        let (later, end_later) = binding_ops(&three, ms(500));
+        let moved: Vec<TimedOp> = at_zero
+            .iter()
+            .map(|op| TimedOp {
+                at: op.at + ms(500),
+                op: op.op.clone(),
+            })
+            .collect();
+        assert_eq!(later, moved);
+        assert_eq!(end_later, end_zero + ms(500));
+        assert_eq!(at_zero[0].at, Duration::ZERO);
+    }
+
+    #[test]
+    fn binding_ops_ends_where_the_binding_says() {
+        let bindings = [
+            KeyBinding::single_press(ScanCode(M)),
+            KeyBinding::from_macro(&KeyMacro::new(vec![chord(&[SHIFT], M)]).unwrap()),
+            KeyBinding::new(vec![Stroke::held(chord(&[SHIFT], M), ms(800))]).unwrap(),
+            KeyBinding::from_macro(
+                &KeyMacro::new(vec![
+                    KeyChord::single(ScanCode(2)),
+                    chord(&[SHIFT], 20),
+                    KeyChord::single(ScanCode(M)),
+                ])
+                .unwrap(),
+            ),
+        ];
+        for binding in &bindings {
+            let (ops, end) = binding_ops(binding, Duration::ZERO);
+            assert_eq!(end, binding.duration(), "{binding:?}");
+            assert_eq!(end, ops.last().unwrap().at, "{binding:?}");
+        }
+    }
+
+    #[test]
+    fn a_sequence_longer_than_three_seconds_is_refused() {
+        // Q held 3000 ms, a gap of 30 ms, then M: the template refuses it
+        // when it loads (`template.rs`); compiled anyway, it sends nothing.
+        let slow = sequence(vec![
+            held_step(KeyChord::single(ScanCode(Q)), ms(3000)),
+            tap_step(M),
+        ]);
+        let result = compiled(&slow, &on_page(0));
+        assert!(
+            matches!(
+                result,
+                Err(AppError::Domain(DomainError::PressTooSlow {
+                    ms: 3030,
+                    max: 3000
+                }))
+            ),
+            "{result:?}"
+        );
+    }
+
+    #[test]
+    fn a_failure_releases_every_key_still_down() {
+        let plan = compiled(
+            &sequence(vec![held_step(chord(&[SHIFT], M), ms(800))]),
+            &on_page(0),
+        )
+        .unwrap();
+        let input = FailingInputSender::failing_at(2);
+        let mut state = on_page(0);
+        let result = run_plan(&plan, &mut state, &template(), &input, &FakeClock::new());
+        // The second batch, M down, fails: shift is still down, so it goes up.
+        assert_eq!(input.batches(), vec![vec![down(SHIFT)], vec![up(SHIFT)]]);
+        assert!(
+            matches!(&result, Err(AppError::Input(e)) if e.0 == "emit 2 failed"),
+            "{result:?}"
+        );
     }
 }
