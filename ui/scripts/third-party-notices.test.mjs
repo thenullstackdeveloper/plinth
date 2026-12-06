@@ -178,6 +178,9 @@ describe("third-party notices", () => {
     for (const name of Object.keys(dependencies)) expect(notices).toContain(`| ${name} |`);
     for (const name of ["tauri", "wry", "windows"]) expect(notices).toContain(`| ${name} |`);
     expect(notices).toContain("| Lucide | 1.84.0 | ISC AND MIT | https://github.com/lucide-icons/lucide |");
+    expect(notices).toContain(
+      "| game-icons.net | 82d948812bfe3f269ef8f731dcdb07b08160edc4 | CC-BY-3.0 | https://github.com/game-icons/icons |",
+    );
     expect(tableRows(notices, "Rust crates").length).toBeGreaterThanOrEqual(200);
   });
 });

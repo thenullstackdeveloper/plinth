@@ -218,11 +218,16 @@ mod tests {
         TemplateDir::new(Path::new(env!("CARGO_MANIFEST_DIR")).join("bundled-templates"))
     }
 
-    /// The shipped `desktop/` folder, `template.yaml` and its icons.
-    fn shipped_desktop() -> PathBuf {
+    /// The shipped folder template `name`, `template.yaml` and its icons.
+    fn shipped_dir_path(name: &str) -> PathBuf {
         Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("bundled-templates")
-            .join("desktop")
+            .join(name)
+    }
+
+    /// The shipped `desktop/` folder, `template.yaml` and its icons.
+    fn shipped_desktop() -> PathBuf {
+        shipped_dir_path("desktop")
     }
 
     /// Copies the folder `from`, and every folder below it, to `to`.
@@ -807,6 +812,67 @@ mod tests {
             if let Err(error) = template.check_fit_keys(PANEL_SIZE, key.px()) {
                 panic!("`v-rising/` must fit the window with {key:?} keys: {error}");
             }
+        }
+    }
+
+    #[test]
+    fn the_v_rising_icons_come_from_the_manifest() {
+        let package = shipped_dir().read("v-rising/").unwrap();
+        let source =
+            FsTemplateSource::new(StaticKeybindProvider::wow_defaults().catalog()).unwrap();
+        let template = match source.load_package(&package) {
+            Ok(template) => template,
+            Err(error) => panic!("`v-rising/` must load with its icons: {}", error.0),
+        };
+        // Every button has an icon, except `quit`, which the format does not allow.
+        for component in template.components() {
+            if component.id.as_str() == "quit" {
+                continue;
+            }
+            assert!(
+                component.visual.icon.is_some(),
+                "`{}` has no icon",
+                component.id.as_str()
+            );
+        }
+        // The manifest of `pnpm --dir ui icons v-rising`: each PNG and the SVG it comes from.
+        let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let manifest: std::collections::BTreeMap<String, String> = serde_json::from_str(
+            &std::fs::read_to_string(repo.join("ui/scripts/icons/v-rising.json")).unwrap(),
+        )
+        .unwrap();
+        assert!(!manifest.is_empty());
+        for (png, svg) in &manifest {
+            assert!(
+                svg.starts_with("game-icons/") || svg.starts_with("lucide/"),
+                "{png} comes from {svg}"
+            );
+            let file = repo.join("assets/icons").join(format!("{svg}.svg"));
+            assert!(file.is_file(), "{png} comes from {}, which is missing", svg);
+        }
+        // The PNG files of the folder are those of the manifest, and no other.
+        let icons = shipped_dir_path("v-rising").join("icons");
+        let pngs: Vec<String> = stems(&icons, "png")
+            .into_iter()
+            .map(|stem| format!("{stem}.png"))
+            .collect();
+        assert_eq!(pngs, manifest.keys().cloned().collect::<Vec<_>>());
+        // The template uses every one of them, each the largest an icon may be.
+        let mut used: Vec<&str> = template
+            .images()
+            .iter()
+            .map(|image| image.path.as_str())
+            .collect();
+        used.sort();
+        let expected: Vec<String> = pngs.iter().map(|png| format!("icons/{png}")).collect();
+        assert_eq!(used, expected);
+        for image in template.images() {
+            assert_eq!(
+                (image.width, image.height),
+                (256, 256),
+                "{}",
+                image.path.as_str()
+            );
         }
     }
 

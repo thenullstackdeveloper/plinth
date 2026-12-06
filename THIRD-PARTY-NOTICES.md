@@ -290,6 +290,7 @@ Files copied from other projects, each with its licence text.
 | Asset | Version | Licence | Source |
 |---|---|---|---|
 | Lucide | 1.84.0 | ISC AND MIT | https://github.com/lucide-icons/lucide |
+| game-icons.net | 82d948812bfe3f269ef8f731dcdb07b08160edc4 | CC-BY-3.0 | https://github.com/game-icons/icons |
 
 ### Lucide 1.84.0
 
@@ -337,6 +338,91 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+````
+
+### game-icons.net 82d948812bfe3f269ef8f731dcdb07b08160edc4
+
+````text
+Icons provided under the Creative Commons 3.0 BY or CC0 if mentioned below.
+
+Each sub-folders in this archive correspond to a different contributor :
+
+- Lorc, http://lorcblog.blogspot.com
+- Delapouite, http://delapouite.com
+- John Colburn, http://ninmunanmu.com
+- Felbrigg, http://blackdogofdoom.blogspot.co.uk
+- John Redman, http://www.uniquedicetowers.com
+- Carl Olsen, https://twitter.com/unstoppableCarl
+- Sbed, http://opengameart.org/content/95-game-icons
+- PriorBlue
+- Willdabeast, http://wjbstories.blogspot.com
+- Viscious Speed, http://viscious-speed.deviantart.com - CC0
+- Lord Berandas, http://berandas.deviantart.com
+- Irongamer, http://ecesisllc.wix.com/home
+- HeavenlyDog, http://www.gnomosygoblins.blogspot.com
+- Lucas
+- Faithtoken, http://fungustoken.deviantart.com
+- Skoll
+- Andy Meneely, http://www.se.rit.edu/~andy/
+- Cathelineau
+- Kier Heyl
+- Aussiesim
+- Sparker, http://citizenparker.com
+- Zeromancer - CC0
+- Rihlsul
+- Quoting
+- Guard13007, https://guard13007.com
+- DarkZaitzev, http://darkzaitzev.deviantart.com
+- SpencerDub
+- GeneralAce135
+- Zajkonur
+- Catsu
+- Starseeker
+- Pepijn Poolman
+- Pierre Leducq
+- Caro Asercion
+- SeregaCthtuf
+
+Please, include a mention "Icons made by {author}" in your derivative work.
+
+If you use them in one of your project, don't hesitate to drop a message to delapouite@gmail.com or ping @GameIcons on twitter.
+
+More info and icons available at https://game-icons.net
+
+---
+
+Icons used in Plinth
+
+Plinth uses the game-icons.net icons listed below, from commit
+82d948812bfe3f269ef8f731dcdb07b08160edc4 of https://github.com/game-icons/icons. For its
+built-in templates they were rasterised to PNG files and recoloured from white on black to
+#e6e8f0 on a transparent background. They remain under the Creative Commons Attribution 3.0
+Unported licence (CC BY 3.0, https://creativecommons.org/licenses/by/3.0/), not under Plinth's
+licence.
+
+- delapouite/anticlockwise-rotation.svg: Icons made by Delapouite. Available on https://game-icons.net
+- delapouite/backpack.svg: Icons made by Delapouite. Available on https://game-icons.net
+- delapouite/character.svg: Icons made by Delapouite. Available on https://game-icons.net
+- delapouite/chat-bubble.svg: Icons made by Delapouite. Available on https://game-icons.net
+- delapouite/chest.svg: Icons made by Delapouite. Available on https://game-icons.net
+- delapouite/clockwise-rotation.svg: Icons made by Delapouite. Available on https://game-icons.net
+- delapouite/exit-door.svg: Icons made by Delapouite. Available on https://game-icons.net
+- delapouite/hammer-break.svg: Icons made by Delapouite. Available on https://game-icons.net
+- delapouite/rat.svg: Icons made by Delapouite. Available on https://game-icons.net
+- delapouite/spell-book.svg: Icons made by Delapouite. Available on https://game-icons.net
+- delapouite/stack.svg: Icons made by Delapouite. Available on https://game-icons.net
+- delapouite/vampire-dracula.svg: Icons made by Delapouite. Available on https://game-icons.net
+- lorc/anvil.svg: Icons made by Lorc. Available on https://game-icons.net
+- lorc/castle.svg: Icons made by Lorc. Available on https://game-icons.net
+- lorc/hammer-nails.svg: Icons made by Lorc. Available on https://game-icons.net
+- lorc/knapsack.svg: Icons made by Lorc. Available on https://game-icons.net
+- lorc/minions.svg: Icons made by Lorc. Available on https://game-icons.net
+- lorc/scroll-unfurled.svg: Icons made by Lorc. Available on https://game-icons.net
+- lorc/treasure-map.svg: Icons made by Lorc. Available on https://game-icons.net
+- lorc/wolf-head.svg: Icons made by Lorc. Available on https://game-icons.net
+- skoll/blood.svg: Icons made by Skoll. Available on https://game-icons.net
+- skoll/drop-weapon.svg: Icons made by Skoll. Available on https://game-icons.net
 
 ````
 

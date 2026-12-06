@@ -151,7 +151,11 @@ function main([aboutPath]) {
     shell: process.platform === "win32",
   });
   const js = jsPackagesFrom(JSON.parse(list)).map(jsPackageNotice);
-  const assets = [assetNotice("Lucide", join(ui, "..", "assets", "icons", "lucide"))];
+  const icons = join(ui, "..", "assets", "icons");
+  const assets = [
+    assetNotice("Lucide", join(icons, "lucide")),
+    assetNotice("game-icons.net", join(icons, "game-icons")),
+  ];
   process.stdout.write(renderNotices({ crates: cratesFrom(about), js, assets }));
 }
 

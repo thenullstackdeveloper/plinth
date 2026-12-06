@@ -146,13 +146,13 @@ Templates are YAML files, read from two folders:
     `Full screen`, `Address bar`, `History` and `Downloads`. It fits the 900×300 window with
     every key size.
   - **`v-rising/`** puts V Rising's out-of-combat shortcuts on the panel, with the default keys
-    of V Rising 1.1. `Menus` opens the character, map, build, spellbook, V Blood and clan
-    windows, the chat and the console, and `Close`; `Forms` turns you into a wolf (`Shift+1`) or
-    a rat (`Shift+2`); `Emotes` sends `Alt+1` to `Alt+8`. From `Menus`, `Inventory` (take all,
-    transfer all, sort, drop) and `Build tools` (rotate, repair, dismantle, exit) open folders
-    that stay open after a key; `Back` and `Home` in the sidebar leave them. `Chat` and
-    `Console` do nothing while the panel is locked. It fits the 900×300 window with every key
-    size.
+    of V Rising 1.1, and an icon from [game-icons.net](https://game-icons.net) on every game key.
+    `Menus` opens the character, map, build, spellbook, V Blood and clan windows, the chat and
+    the console, and `Close`; `Forms` turns you into a wolf (`Shift+1`) or a rat (`Shift+2`);
+    `Emotes` sends `Alt+1` to `Alt+8`. From `Menus`, `Inventory` (take all, transfer all, sort,
+    drop) and `Build tools` (rotate, repair, dismantle, exit) open folders that stay open after a
+    key; `Back` and `Home` in the sidebar leave them. `Chat` and `Console` do nothing while the
+    panel is locked. It fits the 900×300 window with every key size.
   - **`wow-default-keys`** uses World of Warcraft's default keys: the action bar keys `1` to
     `6`, the world map, character, bags, spellbook, quest log and talents, the action bar page
     switches `Shift+2` and `Shift+1`, and one button that opens the character window and the
@@ -300,14 +300,21 @@ scripts/third-party-notices.sh           # regenerates it
 ```
 
 The script needs [cargo-about](https://github.com/EmbarkStudios/cargo-about)
-(`cargo install cargo-about --locked`), Node and pnpm. It also lists the Lucide icons copied into
-`assets/icons/lucide/`, with their licence.
+(`cargo install cargo-about --locked`), Node and pnpm. It also lists the icons copied into
+`assets/icons/`, with their licences: the [Lucide](https://lucide.dev) icons of
+`assets/icons/lucide/` (ISC and MIT), and the [game-icons.net](https://game-icons.net) icons of
+`assets/icons/game-icons/` (CC BY 3.0), whose `LICENSE` credits each one to its author: icons
+made by Delapouite, Lorc and Skoll, available on https://game-icons.net. Those icons stay under
+their own licences, not Plinth's.
 
-The icons of the built-in `desktop/` template are PNG files rendered from those SVG files with
-the Chromium Playwright installs, and committed. After changing an icon, render them again:
+The icons of the built-in `desktop/` and `v-rising/` templates are PNG files rendered from those
+SVG files with the Chromium Playwright installs, and committed. After changing an icon, render
+the template's job again:
 
 ```bash
-pnpm --dir ui icons   # assets/icons/lucide/*.svg -> crates/plinth-tauri/bundled-templates/desktop/icons/*.png
+pnpm --dir ui icons            # every job
+pnpm --dir ui icons desktop    # assets/icons/lucide/*.svg -> bundled-templates/desktop/icons/*.png, 128 px
+pnpm --dir ui icons v-rising   # the SVG files ui/scripts/icons/v-rising.json names -> bundled-templates/v-rising/icons/*.png, 256 px
 ```
 
 Commits follow [Conventional Commits](https://www.conventionalcommits.org/). Enable the local
