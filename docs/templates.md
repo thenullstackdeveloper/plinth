@@ -19,8 +19,9 @@ Plinth reads templates from two folders, listed in two groups of the tray's `Tem
 
 `desktop/` is the template Plinth opens when none has been chosen yet: a folder template of two
 pages of Windows and Microsoft Edge shortcuts, each key with a PNG icon rendered from
-[Lucide](https://lucide.dev). It is a good example of a folder template with icons. The two World
-of Warcraft templates, `wow-default-keys.yaml` and `wow-demo.yaml`, stay in **Built-in**. If no
+[Lucide](https://lucide.dev). It is a good example of a folder template with icons. `v-rising/`,
+V Rising's out-of-combat shortcuts on the default keys of V Rising 1.1, and the two World of
+Warcraft templates, `wow-default-keys.yaml` and `wow-demo.yaml`, stay in **Built-in**. If no
 template of either folder loads, Plinth opens the same `desktop` buttons without their icons, a
 copy built into the program, so the panel always starts.
 

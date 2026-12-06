@@ -1,0 +1,68 @@
+schema_version: "1"
+metadata:
+  game: "V Rising"
+  version: "1.1"
+  author: "thenullstackdeveloper"
+pages:
+  - id: menus
+    name: "Menus"
+    components:
+      - { id: character, position: { row: 0, col: 0 }, keys: "tab", label: "Character" }
+      - { id: map, position: { row: 0, col: 1 }, keys: "m", label: "Map" }
+      - { id: build_menu, position: { row: 0, col: 2 }, keys: "b", label: "Build" }
+      - { id: spellbook, position: { row: 0, col: 3 }, keys: "j", label: "Spellbook" }
+      - { id: v_blood, position: { row: 0, col: 4 }, keys: "k", label: "V Blood" }
+      - { id: clan, position: { row: 0, col: 5 }, keys: "p", label: "Clan" }
+      - { id: chat, position: { row: 1, col: 0 }, keys: "enter", label: "Chat", disabled_when_locked: true }
+      - { id: console, position: { row: 1, col: 1 }, keys: "`", label: "Console", disabled_when_locked: true }
+      - { id: close_menu, position: { row: 1, col: 2 }, keys: "esc", label: "Close" }
+      - { id: open_inventory, position: { row: 1, col: 3 }, action: "app.open_folder:inventory", label: "Inventory" }
+      - { id: open_build, position: { row: 1, col: 4 }, action: "app.open_folder:build", label: "Build tools" }
+  - id: forms
+    name: "Forms"
+    components:
+      - { id: wolf, position: { row: 0, col: 0 }, keys: "shift+1", label: "Wolf" }
+      - { id: rat, position: { row: 0, col: 1 }, keys: "shift+2", label: "Rat" }
+  - id: emotes
+    name: "Emotes"
+    components:
+      - { id: emote_1, position: { row: 0, col: 0 }, keys: "alt+1", label: "Emote 1" }
+      - { id: emote_2, position: { row: 0, col: 1 }, keys: "alt+2", label: "Emote 2" }
+      - { id: emote_3, position: { row: 0, col: 2 }, keys: "alt+3", label: "Emote 3" }
+      - { id: emote_4, position: { row: 0, col: 3 }, keys: "alt+4", label: "Emote 4" }
+      - { id: emote_5, position: { row: 1, col: 0 }, keys: "alt+5", label: "Emote 5" }
+      - { id: emote_6, position: { row: 1, col: 1 }, keys: "alt+6", label: "Emote 6" }
+      - { id: emote_7, position: { row: 1, col: 2 }, keys: "alt+7", label: "Emote 7" }
+      - { id: emote_8, position: { row: 1, col: 3 }, keys: "alt+8", label: "Emote 8" }
+folders:
+  - id: inventory
+    name: "Inventory"
+    after_press: stay
+    pages:
+      - id: inventory_actions
+        name: "Inventory"
+        components:
+          - { id: take_all, position: { row: 0, col: 0 }, keys: "q", label: "Take all" }
+          - { id: transfer_all, position: { row: 0, col: 1 }, keys: "e", label: "Transfer all" }
+          - { id: sort, position: { row: 0, col: 2 }, keys: "r", label: "Sort" }
+          - { id: drop, position: { row: 0, col: 3 }, keys: "space", label: "Drop" }
+  - id: build
+    name: "Build"
+    after_press: stay
+    pages:
+      - id: build_actions
+        name: "Build"
+        components:
+          - { id: rotate_left, position: { row: 0, col: 0 }, keys: "q", label: "Rotate left" }
+          - { id: rotate_right, position: { row: 0, col: 1 }, keys: "e", label: "Rotate right" }
+          - { id: repair, position: { row: 0, col: 2 }, keys: "r", label: "Repair" }
+          - { id: dismantle, position: { row: 0, col: 3 }, keys: "space", label: "Dismantle" }
+          - { id: exit_build, position: { row: 0, col: 4 }, keys: "esc", label: "Exit build" }
+sidebar:
+  default_side: right
+  components:
+    - { id: lock, position: { row: 0, col: 0 }, action: "app.toggle_lock", label: "Lock" }
+    - { id: switch_side, position: { row: 1, col: 0 }, action: "app.switch_sidebar", label: "Switch side" }
+    - { id: back, position: { row: 2, col: 0 }, action: "app.back", label: "Back" }
+    - { id: home, position: { row: 3, col: 0 }, action: "app.home", label: "Home" }
+    - { id: quit, position: { row: 4, col: 0 }, action: "app.quit", label: "Quit" }

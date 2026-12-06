@@ -33,8 +33,9 @@ const FALLBACK_KEY_SIZE: KeySize = KeySize::Small;
 
 /// Every template recorded, in order: its prefix in the file, its folder in this crate and its
 /// name in that folder.
-const TEMPLATES: [(&str, &str, &str); 5] = [
+const TEMPLATES: [(&str, &str, &str); 6] = [
     ("bundled", "bundled-templates", "desktop/"),
+    ("bundled", "bundled-templates", "v-rising/"),
     ("bundled", "bundled-templates", "wow-demo.yaml"),
     ("bundled", "bundled-templates", "wow-default-keys.yaml"),
     ("reference", "tests/reference", "full/"),

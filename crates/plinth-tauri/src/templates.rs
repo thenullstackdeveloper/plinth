@@ -357,11 +357,16 @@ mod tests {
     }
 
     #[test]
-    fn the_bundled_folder_holds_desktop_and_wow() {
+    fn the_bundled_folder_holds_the_shipped_templates() {
         let dir = shipped_dir();
         assert_eq!(
             dir.list().unwrap(),
-            vec!["desktop/", "wow-default-keys.yaml", "wow-demo.yaml"]
+            vec![
+                "desktop/",
+                "v-rising/",
+                "wow-default-keys.yaml",
+                "wow-demo.yaml"
+            ]
         );
         assert_eq!(
             dir.read("wow-default-keys.yaml").unwrap().yaml.as_bytes(),
@@ -766,6 +771,41 @@ mod tests {
         for key in [KeySize::Small, KeySize::Medium, KeySize::Large] {
             if let Err(error) = template.check_fit_keys(PANEL_SIZE, key.px()) {
                 panic!("`desktop/` must fit the window with {key:?} keys: {error}");
+            }
+        }
+    }
+
+    #[test]
+    fn the_v_rising_template_fits_every_key_size() {
+        let package = match shipped_dir().read("v-rising/") {
+            Ok(package) => package,
+            Err(error) => panic!("`v-rising/` must be a bundled template: {}", error.0),
+        };
+        let source =
+            FsTemplateSource::new(StaticKeybindProvider::wow_defaults().catalog()).unwrap();
+        let template = match source.load_package(&package) {
+            Ok(template) => template,
+            Err(error) => panic!("`v-rising/` must load: {}", error.0),
+        };
+        let pages: Vec<&str> = template
+            .pages()
+            .iter()
+            .map(|page| page.id().as_str())
+            .collect();
+        assert_eq!(pages, ["menus", "forms", "emotes"]);
+        // Both folders stay open after a press, which is not the default.
+        let folders: Vec<(&str, AfterPress)> = template
+            .folders()
+            .iter()
+            .map(|folder| (folder.id().as_str(), folder.after_press()))
+            .collect();
+        assert_eq!(
+            folders,
+            [("inventory", AfterPress::Stay), ("build", AfterPress::Stay)]
+        );
+        for key in [KeySize::Small, KeySize::Medium, KeySize::Large] {
+            if let Err(error) = template.check_fit_keys(PANEL_SIZE, key.px()) {
+                panic!("`v-rising/` must fit the window with {key:?} keys: {error}");
             }
         }
     }

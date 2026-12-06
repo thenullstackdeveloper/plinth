@@ -513,6 +513,660 @@
       "timeline": []
     },
     {
+      "component": "character",
+      "page": "root/menus",
+      "template": "bundled/v-rising/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              15,
+              "down"
+            ],
+            [
+              15,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "map",
+      "page": "root/menus",
+      "template": "bundled/v-rising/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              50,
+              "down"
+            ],
+            [
+              50,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "build_menu",
+      "page": "root/menus",
+      "template": "bundled/v-rising/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              48,
+              "down"
+            ],
+            [
+              48,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "spellbook",
+      "page": "root/menus",
+      "template": "bundled/v-rising/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              36,
+              "down"
+            ],
+            [
+              36,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "v_blood",
+      "page": "root/menus",
+      "template": "bundled/v-rising/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              37,
+              "down"
+            ],
+            [
+              37,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "clan",
+      "page": "root/menus",
+      "template": "bundled/v-rising/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              25,
+              "down"
+            ],
+            [
+              25,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "chat",
+      "page": "root/menus",
+      "template": "bundled/v-rising/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              28,
+              "down"
+            ],
+            [
+              28,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "console",
+      "page": "root/menus",
+      "template": "bundled/v-rising/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              41,
+              "down"
+            ],
+            [
+              41,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "close_menu",
+      "page": "root/menus",
+      "template": "bundled/v-rising/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              1,
+              "down"
+            ],
+            [
+              1,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "open_inventory",
+      "page": "root/menus",
+      "template": "bundled/v-rising/",
+      "timeline": []
+    },
+    {
+      "component": "open_build",
+      "page": "root/menus",
+      "template": "bundled/v-rising/",
+      "timeline": []
+    },
+    {
+      "component": "wolf",
+      "page": "root/forms",
+      "template": "bundled/v-rising/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              42,
+              "down"
+            ],
+            [
+              2,
+              "down"
+            ],
+            [
+              2,
+              "up"
+            ],
+            [
+              42,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "rat",
+      "page": "root/forms",
+      "template": "bundled/v-rising/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              42,
+              "down"
+            ],
+            [
+              3,
+              "down"
+            ],
+            [
+              3,
+              "up"
+            ],
+            [
+              42,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "emote_1",
+      "page": "root/emotes",
+      "template": "bundled/v-rising/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              56,
+              "down"
+            ],
+            [
+              2,
+              "down"
+            ],
+            [
+              2,
+              "up"
+            ],
+            [
+              56,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "emote_2",
+      "page": "root/emotes",
+      "template": "bundled/v-rising/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              56,
+              "down"
+            ],
+            [
+              3,
+              "down"
+            ],
+            [
+              3,
+              "up"
+            ],
+            [
+              56,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "emote_3",
+      "page": "root/emotes",
+      "template": "bundled/v-rising/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              56,
+              "down"
+            ],
+            [
+              4,
+              "down"
+            ],
+            [
+              4,
+              "up"
+            ],
+            [
+              56,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "emote_4",
+      "page": "root/emotes",
+      "template": "bundled/v-rising/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              56,
+              "down"
+            ],
+            [
+              5,
+              "down"
+            ],
+            [
+              5,
+              "up"
+            ],
+            [
+              56,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "emote_5",
+      "page": "root/emotes",
+      "template": "bundled/v-rising/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              56,
+              "down"
+            ],
+            [
+              6,
+              "down"
+            ],
+            [
+              6,
+              "up"
+            ],
+            [
+              56,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "emote_6",
+      "page": "root/emotes",
+      "template": "bundled/v-rising/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              56,
+              "down"
+            ],
+            [
+              7,
+              "down"
+            ],
+            [
+              7,
+              "up"
+            ],
+            [
+              56,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "emote_7",
+      "page": "root/emotes",
+      "template": "bundled/v-rising/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              56,
+              "down"
+            ],
+            [
+              8,
+              "down"
+            ],
+            [
+              8,
+              "up"
+            ],
+            [
+              56,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "emote_8",
+      "page": "root/emotes",
+      "template": "bundled/v-rising/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              56,
+              "down"
+            ],
+            [
+              9,
+              "down"
+            ],
+            [
+              9,
+              "up"
+            ],
+            [
+              56,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "take_all",
+      "page": "inventory/inventory_actions",
+      "template": "bundled/v-rising/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              16,
+              "down"
+            ],
+            [
+              16,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "transfer_all",
+      "page": "inventory/inventory_actions",
+      "template": "bundled/v-rising/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              18,
+              "down"
+            ],
+            [
+              18,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "sort",
+      "page": "inventory/inventory_actions",
+      "template": "bundled/v-rising/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              19,
+              "down"
+            ],
+            [
+              19,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "drop",
+      "page": "inventory/inventory_actions",
+      "template": "bundled/v-rising/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              57,
+              "down"
+            ],
+            [
+              57,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "rotate_left",
+      "page": "build/build_actions",
+      "template": "bundled/v-rising/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              16,
+              "down"
+            ],
+            [
+              16,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "rotate_right",
+      "page": "build/build_actions",
+      "template": "bundled/v-rising/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              18,
+              "down"
+            ],
+            [
+              18,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "repair",
+      "page": "build/build_actions",
+      "template": "bundled/v-rising/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              19,
+              "down"
+            ],
+            [
+              19,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "dismantle",
+      "page": "build/build_actions",
+      "template": "bundled/v-rising/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              57,
+              "down"
+            ],
+            [
+              57,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "exit_build",
+      "page": "build/build_actions",
+      "template": "bundled/v-rising/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              1,
+              "down"
+            ],
+            [
+              1,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "lock",
+      "page": "sidebar",
+      "template": "bundled/v-rising/",
+      "timeline": []
+    },
+    {
+      "component": "switch_side",
+      "page": "sidebar",
+      "template": "bundled/v-rising/",
+      "timeline": []
+    },
+    {
+      "component": "back",
+      "page": "sidebar",
+      "template": "bundled/v-rising/",
+      "timeline": []
+    },
+    {
+      "component": "home",
+      "page": "sidebar",
+      "template": "bundled/v-rising/",
+      "timeline": []
+    },
+    {
+      "component": "quit",
+      "page": "sidebar",
+      "template": "bundled/v-rising/",
+      "timeline": []
+    },
+    {
       "component": "world_map",
       "page": "root/world",
       "template": "bundled/wow-demo.yaml",

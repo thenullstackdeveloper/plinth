@@ -145,6 +145,14 @@ describe("docs", () => {
     expect(guide).toContain("`wow-default-keys.yaml` and `wow-demo.yaml`, stay in **Built-in**");
   });
 
+  it("the docs name the V Rising template", () => {
+    const templates = section(prose(read("README.md")), "Templates");
+    expect(templates).toBeDefined();
+    expect(templates).toContain("**`v-rising/`**");
+    expect(plain(templates)).toContain("default keys of V Rising 1.1");
+    expect(read("docs/templates.md")).toContain("`v-rising/`");
+  });
+
   it("the architecture doc no longer calls plinth-tauri a later phase", () => {
     const architecture = read("docs/architecture.md");
     expect(architecture).not.toContain("does not exist yet");

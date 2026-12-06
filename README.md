@@ -145,6 +145,14 @@ Templates are YAML files, read from two folders:
     Microsoft Edge: `New tab`, `Close tab`, `Reopen tab`, `Previous tab`, `Next tab`, `Reload`,
     `Full screen`, `Address bar`, `History` and `Downloads`. It fits the 900×300 window with
     every key size.
+  - **`v-rising/`** puts V Rising's out-of-combat shortcuts on the panel, with the default keys
+    of V Rising 1.1. `Menus` opens the character, map, build, spellbook, V Blood and clan
+    windows, the chat and the console, and `Close`; `Forms` turns you into a wolf (`Shift+1`) or
+    a rat (`Shift+2`); `Emotes` sends `Alt+1` to `Alt+8`. From `Menus`, `Inventory` (take all,
+    transfer all, sort, drop) and `Build tools` (rotate, repair, dismantle, exit) open folders
+    that stay open after a key; `Back` and `Home` in the sidebar leave them. `Chat` and
+    `Console` do nothing while the panel is locked. It fits the 900×300 window with every key
+    size.
   - **`wow-default-keys`** uses World of Warcraft's default keys: the action bar keys `1` to
     `6`, the world map, character, bags, spellbook, quest log and talents, the action bar page
     switches `Shift+2` and `Shift+1`, and one button that opens the character window and the
