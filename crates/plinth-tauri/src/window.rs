@@ -223,7 +223,7 @@ pub fn apply_placement<R: Runtime>(window: &WebviewWindow<R>, p: &Placement) -> 
 pub const SETTINGS_WINDOW_LABEL: &str = "settings";
 
 /// How the settings window is built: a normal window, with a title bar,
-/// that takes the focus.
+/// that takes the focus and can be resized.
 pub struct SettingsWindowSpec {
     pub title: &'static str,
     pub width: f64,
@@ -231,20 +231,37 @@ pub struct SettingsWindowSpec {
     pub decorations: bool,
     pub always_on_top: bool,
     pub centered: bool,
+    pub resizable: bool,
+}
+
+/// The lowest inner height the settings window asks for, in logical pixels.
+pub const SETTINGS_MIN_HEIGHT: f64 = 320.0;
+
+/// The inner height the settings window asks for: its content's, at least
+/// `SETTINGS_MIN_HEIGHT`, and never more than the work area minus the frame.
+///
+/// `content`, `work_area` and `frame` are in logical pixels; `frame` is the
+/// outer height less the inner one, the title bar. On a display too low for
+/// the minimum, the work area wins and the content scrolls.
+pub fn fit_settings_height(content: f64, work_area: f64, frame: f64) -> f64 {
+    content.max(SETTINGS_MIN_HEIGHT).min(work_area - frame)
 }
 
 pub fn settings_window_spec() -> SettingsWindowSpec {
     SettingsWindowSpec {
         title: "Plinth settings",
-        // Tall enough for two displays, `Full screen`, `Layout`, `Key size`
-        // and `Animations`, each with its hint, without scrolling.
+        // Only the size it opens at: the UI then asks for its content's
+        // height (`fit_settings_window`), which grows with the displays.
         width: 480.0,
-        height: 840.0,
+        height: 640.0,
         decorations: true,
         // The panel is always on top; this window opens after it and takes
         // the focus, so it stays above it.
         always_on_top: true,
         centered: true,
+        // The user can still make it larger or smaller; it scrolls when
+        // smaller than its content.
+        resizable: true,
     }
 }
 
@@ -268,6 +285,7 @@ pub fn build_settings_window<R: Runtime, M: Manager<R>>(
     )
     .title(spec.title)
     .inner_size(spec.width, spec.height)
+    .resizable(spec.resizable)
     .decorations(spec.decorations)
     .always_on_top(spec.always_on_top);
     if spec.centered {
@@ -310,12 +328,27 @@ mod tests {
     fn settings_window_stays_above_the_panel() {
         // The panel is always on top: the settings window has to be too, and
         // centred, or it opens under the panel where it cannot be reached.
+        // It opens at 480×640 and the UI then asks for its content's height;
+        // the user can still resize it.
         let spec = settings_window_spec();
         assert!(spec.always_on_top);
         assert!(spec.centered);
         assert!(spec.decorations);
+        assert!(spec.resizable);
         assert_eq!(spec.title, "Plinth settings");
-        assert_eq!((spec.width, spec.height), (480.0, 840.0));
+        assert_eq!((spec.width, spec.height), (480.0, 640.0));
+    }
+
+    #[test]
+    fn fit_settings_height_follows_the_content() {
+        // Its content's height, when the display has room for it.
+        assert_eq!(fit_settings_height(700.0, 1400.0, 39.0), 700.0);
+        // The work area less the title bar, when the content is taller.
+        assert_eq!(fit_settings_height(1200.0, 800.0, 39.0), 761.0);
+        // Never lower than the minimum.
+        assert_eq!(fit_settings_height(200.0, 1400.0, 39.0), 320.0);
+        // The work area wins over the minimum on a very low display.
+        assert_eq!(fit_settings_height(900.0, 300.0, 39.0), 261.0);
     }
 
     #[test]

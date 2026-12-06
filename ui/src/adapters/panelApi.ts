@@ -219,3 +219,11 @@ export function setLayout(layout: LayoutMode): Promise<DisplaySettings> {
 export function setMotion(motion: MotionMode): Promise<DisplaySettings> {
   return invoke<DisplaySettings>("set_motion", { motion });
 }
+
+/**
+ * Asks the settings window for `height`, its content's height in CSS pixels;
+ * Rust keeps it within the display it is on, and centres it there.
+ */
+export function fitSettingsWindow(height: number): Promise<void> {
+  return invoke<void>("fit_settings_window", { height });
+}

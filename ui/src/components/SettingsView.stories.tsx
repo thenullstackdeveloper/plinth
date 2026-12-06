@@ -13,10 +13,41 @@ const twoDisplays: Display[] = [
   { id: DISPLAY2, label: "DISPLAY2 · 2560×1440", primary: false },
 ];
 
+const fourDisplays: Display[] = [
+  ...twoDisplays,
+  { id: "\\\\.\\DISPLAY3", label: "DISPLAY3 · 1920×1080", primary: false },
+  { id: "\\\\.\\DISPLAY4", label: "DISPLAY4 · 5120×1440", primary: false },
+];
+
+/**
+ * The arguments of the last `cmd` the view sent. The view also asks the
+ * window for its height whenever its content changes, so the last command of
+ * all is not always the one a story is looking at.
+ */
+function lastCall(cmd: string): unknown {
+  return mocked(invoke).mock.calls.filter(([c]) => c === cmd).at(-1)?.[1];
+}
+
+/** The heights the view asked the window for, in order. */
+function fitHeights(): number[] {
+  return mocked(invoke)
+    .mock.calls.filter(([cmd]) => cmd === "fit_settings_window")
+    .map(([, args]) => (args as { height: number }).height);
+}
+
+/**
+ * The content's height as the story draws it: the frame, padding included,
+ * which takes its content's height.
+ */
+function contentHeight(canvasElement: HTMLElement): number {
+  return canvasElement.querySelector<HTMLElement>("main.settings")!.getBoundingClientRect().height;
+}
+
 /**
  * The backend as the Tauri commands answer: `set_display_settings`,
  * `set_key_size`, `set_layout` and `set_motion` save what they get and answer
- * with all the settings, or throw `failSet` when it is given.
+ * with all the settings, or throw `failSet` when it is given;
+ * `fit_settings_window` does nothing.
  */
 function backend(displays: Display[], saved: DisplaySettings, failSet?: string) {
   let settings = saved;
@@ -39,6 +70,7 @@ function backend(displays: Display[], saved: DisplaySettings, failSet?: string) 
       settings = { ...settings, layout: (args as { layout: LayoutMode }).layout };
       return settings;
     }
+    if (cmd === "fit_settings_window") return undefined;
     if (cmd === "set_motion") {
       if (failSet !== undefined) throw failSet;
       settings = { ...settings, motion: (args as { motion: MotionMode }).motion };
@@ -50,12 +82,13 @@ function backend(displays: Display[], saved: DisplaySettings, failSet?: string) 
 
 const meta = {
   component: SettingsView,
-  // Inside the settings window as `SettingsApp` draws it, 480×840
-  // (`settings_window_spec` in crates/plinth-tauri/src/window.rs): it
-  // scrolls when its content is taller.
+  // Inside the settings window as `SettingsApp` draws it, 480 wide
+  // (`settings_window_spec` in crates/plinth-tauri/src/window.rs) and as tall
+  // as its content, which is the height the view asks the window for. It
+  // does not stretch to the 300 px of the panel frame around every story.
   decorators: [
     (Story) => (
-      <main className="settings" style={{ width: 480, height: 840 }}>
+      <main className="settings" style={{ width: 480, alignSelf: "flex-start" }}>
         <Story />
       </main>
     ),
@@ -85,7 +118,7 @@ export const ChoosingADisplayCallsSet: Story = {
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(await canvas.findByRole("radio", { name: "DISPLAY2 · 2560×1440" }));
     await waitFor(() =>
-      expect(invoke).toHaveBeenLastCalledWith("set_display_settings", { monitor: DISPLAY2, fullScreen: false }),
+      expect(lastCall("set_display_settings")).toEqual({ monitor: DISPLAY2, fullScreen: false }),
     );
     const fullScreen = canvas.getByRole("checkbox", { name: "Full screen" });
     await waitFor(() => expect(fullScreen).toBeEnabled());
@@ -93,7 +126,7 @@ export const ChoosingADisplayCallsSet: Story = {
 
     await userEvent.click(fullScreen);
     await waitFor(() =>
-      expect(invoke).toHaveBeenLastCalledWith("set_display_settings", { monitor: DISPLAY2, fullScreen: true }),
+      expect(lastCall("set_display_settings")).toEqual({ monitor: DISPLAY2, fullScreen: true }),
     );
     await waitFor(() => expect(fullScreen).toBeChecked());
   },
@@ -153,7 +186,7 @@ export const ChoosingAKeySizeCallsSet: Story = {
     await expect(canvas.getByRole("radio", { name: "Large" })).not.toBeChecked();
 
     await userEvent.click(canvas.getByRole("radio", { name: "Large" }));
-    await waitFor(() => expect(invoke).toHaveBeenLastCalledWith("set_key_size", { keySize: "large" }));
+    await waitFor(() => expect(lastCall("set_key_size")).toEqual({ keySize: "large" }));
     await waitFor(() => expect(canvas.getByRole("radio", { name: "Large" })).toBeChecked());
     // The display stays as it was.
     await expect(canvas.getByRole("radio", { name: "Window on the primary display" })).toBeChecked();
@@ -188,7 +221,7 @@ export const ChoosingALayoutCallsSet: Story = {
     await expect(canvas.getByText("The smallest a key can get")).toBeVisible();
 
     await userEvent.click(canvas.getByRole("radio", { name: "Fixed keys" }));
-    await waitFor(() => expect(invoke).toHaveBeenLastCalledWith("set_layout", { layout: "fixed" }));
+    await waitFor(() => expect(lastCall("set_layout")).toEqual({ layout: "fixed" }));
     await waitFor(() => expect(canvas.getByRole("radio", { name: "Fixed keys" })).toBeChecked());
     await expect(canvas.getByRole("radio", { name: "Fill screen" })).not.toBeChecked();
     await expect(canvas.getByText("The size of every key")).toBeVisible();
@@ -213,7 +246,7 @@ export const AnimationsAlwaysAnimateByDefault: Story = {
 export const AnimationsFollowWindows: Story = {
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(await canvas.findByRole("radio", { name: "Follow Windows" }));
-    await waitFor(() => expect(invoke).toHaveBeenLastCalledWith("set_motion", { motion: "system" }));
+    await waitFor(() => expect(lastCall("set_motion")).toEqual({ motion: "system" }));
     await waitFor(() => expect(canvas.getByRole("radio", { name: "Follow Windows" })).toBeChecked());
     await expect(canvas.getByRole("radio", { name: "Always animate" })).not.toBeChecked();
     await expect(canvas.getByRole("group", { name: "Animations" })).toHaveAccessibleDescription(
@@ -239,14 +272,31 @@ export const AnimationsReduceMotion: Story = {
   },
 };
 
-export const EverythingFitsTheWindow: Story = {
+export const TheWindowAsksForItsContentHeight: Story = {
   play: async ({ canvas, canvasElement }) => {
     await expect(await canvas.findByRole("group", { name: "Animations" })).toBeVisible();
     // Two displays, `Full screen`, `Layout`, `Key size` and `Animations`, each
-    // with its hint, fit the window without scrolling.
-    const frame = canvasElement.querySelector<HTMLElement>("main.settings");
-    await expect(frame).not.toBeNull();
-    await expect(frame!.scrollHeight).toBeLessThanOrEqual(frame!.clientHeight);
+    // with its hint: the window is asked for exactly their height.
+    await waitFor(() => expect(invoke).toHaveBeenCalledWith("fit_settings_window", expect.anything()));
+    await waitFor(() => expect(Math.abs(fitHeights().at(-1)! - contentHeight(canvasElement))).toBeLessThanOrEqual(1));
+  },
+};
+
+export const FourDisplaysAskForMoreHeight: Story = {
+  beforeEach: () => {
+    backend(fourDisplays, { monitor: null, fullScreen: false, keySize: "medium", layout: "fill", motion: "always" });
+  },
+  play: async ({ canvas, canvasElement }) => {
+    await expect(await canvas.findByRole("group", { name: "Animations" })).toBeVisible();
+    await waitFor(() => expect(invoke).toHaveBeenCalledWith("fit_settings_window", expect.anything()));
+    const content = contentHeight(canvasElement);
+    await waitFor(() => expect(Math.abs(fitHeights().at(-1)! - content)).toBeLessThanOrEqual(1));
+    // Without the last two displays the content would be lower by their
+    // lines: the window asks for more than with two.
+    const second = canvas.getByRole("radio", { name: "DISPLAY2 · 2560×1440" }).closest("label")!;
+    const fourth = canvas.getByRole("radio", { name: "DISPLAY4 · 5120×1440" }).closest("label")!;
+    const withTwo = content - (fourth.getBoundingClientRect().bottom - second.getBoundingClientRect().bottom);
+    await expect(fitHeights().at(-1)!).toBeGreaterThan(withTwo);
   },
 };
 
@@ -270,6 +320,8 @@ export const ALongRefusalIsReadWithoutScrolling: Story = {
     const message = alert.getBoundingClientRect();
     await expect(message.top).toBeGreaterThanOrEqual(inside.top);
     await expect(message.bottom).toBeLessThanOrEqual(inside.bottom);
+    // The window is asked for a height that takes the message in.
+    await waitFor(() => expect(fitHeights().at(-1)).toBeGreaterThanOrEqual(message.bottom - inside.top));
     // The choices are still there to pick another size.
     await expect(canvas.getByRole("radio", { name: "Small" })).toBeChecked();
   },

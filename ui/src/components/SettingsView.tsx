@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { type RefObject, useEffect, useRef, useState } from "react";
 
 import {
   type Display,
@@ -7,6 +7,7 @@ import {
   type LayoutMode,
   type MotionMode,
   displaySettings,
+  fitSettingsWindow,
   listDisplays,
   setDisplaySettings,
   setKeySize,
@@ -39,6 +40,35 @@ const MOTIONS: { motion: MotionMode; label: string; hint: string }[] = [
   { motion: "reduced", label: "Reduce motion", hint: "Fades instead of sliding or zooming" },
 ];
 
+/**
+ * Asks the settings window for the height of `content`, and asks again each
+ * time it changes: more displays, a refusal, another hint. The padding of the
+ * window's `main.settings` is counted in. Nothing is asked while there is
+ * nothing to show, nor twice for the same height. If the window cannot be
+ * sized, it stays as it is.
+ */
+function useFitWindow(content: RefObject<HTMLElement | null>) {
+  useEffect(() => {
+    const element = content.current;
+    if (element === null || typeof ResizeObserver === "undefined") return;
+    let asked = 0;
+    const fit = () => {
+      const own = element.getBoundingClientRect().height;
+      if (own === 0) return;
+      const frame = element.closest<HTMLElement>("main.settings");
+      const style = frame === null ? null : getComputedStyle(frame);
+      const padding = style === null ? 0 : parseFloat(style.paddingTop) + parseFloat(style.paddingBottom);
+      const height = Math.ceil(own + padding);
+      if (height === asked) return;
+      asked = height;
+      fitSettingsWindow(height).catch(() => {});
+    };
+    const observer = new ResizeObserver(fit);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [content]);
+}
+
 /** `\\.\DISPLAY6` as the settings name it: `DISPLAY6`. */
 function displayName(id: string): string {
   return id.replace(/^\\\\\.\\/, "");
@@ -58,12 +88,15 @@ function displayName(id: string): string {
  * and a line under it says what that side means in the layout chosen.
  * `Animations` chooses how the panel moves, `Always animate`, `Follow
  * Windows` or `Reduce motion`; it is never refused, and a line under it says
- * what the choice does.
+ * what the choice does. The window is asked for the height of all this, so
+ * it opens with everything in view when the display has room for it.
  */
 export function SettingsView() {
   const [displays, setDisplays] = useState<Display[] | null>(null);
   const [settings, setSettings] = useState<DisplaySettings | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const content = useRef<HTMLDivElement>(null);
+  useFitWindow(content);
 
   useEffect(() => {
     Promise.all([listDisplays(), displaySettings()]).then(
@@ -102,7 +135,7 @@ export function SettingsView() {
     !displays.some((display) => display.id === settings.monitor);
 
   return (
-    <div className="settings-view">
+    <div className="settings-view" ref={content}>
       {displays !== null && settings !== null && (
         <>
           <fieldset className="settings-view__group">

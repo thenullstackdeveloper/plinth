@@ -478,8 +478,9 @@ main:has(> .panel) {
 }
 
 /* The settings window: the same page on `#settings`, on the panel's tokens,
-   which SettingsApp sets on it. It scrolls if the window is made smaller
-   than its content. */
+   which SettingsApp sets on it. The window asks for its content's height;
+   it scrolls if the display is lower than that, or the window is made
+   smaller by hand. */
 .settings {
   box-sizing: border-box;
   overflow: auto;
@@ -491,8 +492,11 @@ main:has(> .panel) {
   line-height: var(--plinth-font-line-height-label);
 }
 
+/* As tall as its content, never stretched or squeezed to the window: its
+   height is what SettingsView asks the window for. */
 .settings-view {
   display: flex;
+  flex: none;
   flex-direction: column;
   gap: var(--plinth-space-page-gap);
 }

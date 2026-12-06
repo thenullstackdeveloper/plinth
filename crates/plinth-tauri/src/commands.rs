@@ -10,12 +10,15 @@ use plinth_infra::clock::SystemClock;
 use plinth_infra::config_fs::FsConfigStore;
 use plinth_infra::keybinds_static::StaticKeybindProvider;
 use serde::Serialize;
-use tauri::{AppHandle, Emitter, Manager, Runtime, State};
+use tauri::{AppHandle, Emitter, LogicalSize, Manager, Runtime, State};
 
 use crate::displays::place_panel_at;
 use crate::panel::{layout_name, motion_name, NavIntentDto, Panel, PanelError, RenderView};
 use crate::tray::{rebuild_templates_menu, template_label};
-use crate::window::{monitor_infos, panel_size, placement, MonitorInfo};
+use crate::window::{
+    fit_settings_height, monitor_infos, panel_size, placement, settings_window_spec, MonitorInfo,
+    SETTINGS_WINDOW_LABEL,
+};
 
 /// The input adapter of the running platform. Only Windows sends real keys;
 /// elsewhere the panel logs them.
@@ -369,6 +372,34 @@ pub async fn set_motion(
         eprintln!("plinth: could not tell the UI the panel changed: {e}");
     }
     Ok(saved)
+}
+
+/// Sizes the settings window to `height`, its content's height in logical
+/// pixels as the UI measures it, as [`fit_settings_height`] says for the
+/// display it is on (the primary one if that cannot be told), and centres it
+/// there. The width stays the one it opens with.
+#[tauri::command]
+pub async fn fit_settings_window(height: f64, app: AppHandle) -> Result<(), String> {
+    let window = app
+        .get_webview_window(SETTINGS_WINDOW_LABEL)
+        .ok_or_else(|| "the settings window is gone".to_string())?;
+    let monitor = match window.current_monitor().map_err(|e| e.to_string())? {
+        Some(monitor) => Some(monitor),
+        None => window.primary_monitor().map_err(|e| e.to_string())?,
+    }
+    .ok_or_else(|| "no display to fit the settings window on".to_string())?;
+    let work_area = f64::from(monitor.work_area().size.height) / monitor.scale_factor();
+    let scale = window.scale_factor().map_err(|e| e.to_string())?;
+    let outer = window.outer_size().map_err(|e| e.to_string())?.height;
+    let inner = window.inner_size().map_err(|e| e.to_string())?.height;
+    let frame = f64::from(outer.saturating_sub(inner)) / scale;
+    window
+        .set_size(LogicalSize::new(
+            settings_window_spec().width,
+            fit_settings_height(height, work_area, frame),
+        ))
+        .map_err(|e| e.to_string())?;
+    window.center().map_err(|e| e.to_string())
 }
 
 #[cfg(test)]
