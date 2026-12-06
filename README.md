@@ -309,7 +309,8 @@ The script needs [cargo-about](https://github.com/EmbarkStudios/cargo-about)
 `assets/icons/lucide/` (ISC and MIT), and the [game-icons.net](https://game-icons.net) icons of
 `assets/icons/game-icons/` (CC BY 3.0), whose `LICENSE` credits each one to its author: icons
 made by Delapouite, Lorc and Skoll, available on https://game-icons.net. Those icons stay under
-their own licences, not Plinth's.
+their own licences, not Plinth's. `assets/icons/plinth/` is different: it holds Plinth's own app
+icon, an original drawing under Plinth's licence, not a third-party one.
 
 The icons of the built-in `desktop/` and `v-rising/` templates are PNG files rendered from those
 SVG files with the Chromium Playwright installs, and committed. After changing an icon, render
@@ -319,6 +320,16 @@ the template's job again:
 pnpm --dir ui icons            # every job
 pnpm --dir ui icons desktop    # assets/icons/lucide/*.svg -> bundled-templates/desktop/icons/*.png, 128 px
 pnpm --dir ui icons v-rising   # the SVG files ui/scripts/icons/v-rising.json names -> bundled-templates/v-rising/icons/*.png, 256 px
+```
+
+The app icon (installer, executable and tray) is generated from `assets/icons/plinth/plinth.svg`
+with the Tauri CLI. Always pass `-o` with a folder outside `crates/`: without it, the command
+also writes Android, iOS and Windows Store icons into `crates/plinth-tauri/icons/`. Then copy the
+six files Plinth uses:
+
+```bash
+pnpm --dir ui exec tauri icon ../assets/icons/plinth/plinth.svg -o ../target/app-icon   # -o is relative to ui/; target/ is git-ignored
+cp target/app-icon/{32x32.png,128x128.png,128x128@2x.png,icon.png,icon.ico,icon.icns} crates/plinth-tauri/icons/
 ```
 
 Commits follow [Conventional Commits](https://www.conventionalcommits.org/). Enable the local

@@ -24,6 +24,16 @@ fn repo_file(path: &str) -> Option<String> {
     .ok()
 }
 
+/// Reads a binary file relative to the repository root, at run time.
+fn repo_bytes(path: &str) -> Vec<u8> {
+    std::fs::read(
+        Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../..")
+            .join(path),
+    )
+    .unwrap_or_else(|error| panic!("{path} can be read: {error}"))
+}
+
 fn ui_package() -> Value {
     let text = repo_file("ui/package.json").expect("ui/package.json exists");
     serde_json::from_str(&text).expect("ui/package.json is valid JSON")
@@ -156,4 +166,71 @@ fn only_the_panel_window_gets_the_core_permissions() {
         "the settings window listens to no event, so it needs no permission"
     );
     assert_eq!(capability["permissions"], json!(["core:default"]));
+}
+
+/// The PNG files of the app icon and the side each one must have.
+const ICON_PNGS: [(&str, u32); 4] = [
+    ("crates/plinth-tauri/icons/32x32.png", 32),
+    ("crates/plinth-tauri/icons/128x128.png", 128),
+    ("crates/plinth-tauri/icons/128x128@2x.png", 256),
+    ("crates/plinth-tauri/icons/icon.png", 512),
+];
+
+/// The frame widths an `.ico` header declares: a 6-byte header (`reserved`,
+/// `type`, `count`, little-endian) and then one 16-byte entry per frame,
+/// whose first byte is the width, 0 meaning 256.
+fn ico_frame_widths(bytes: &[u8]) -> Vec<u32> {
+    assert!(bytes.len() >= 6, "icon.ico has a header");
+    assert_eq!(u16::from_le_bytes([bytes[0], bytes[1]]), 0, "reserved is 0");
+    assert_eq!(u16::from_le_bytes([bytes[2], bytes[3]]), 1, "type is icon");
+    let count = usize::from(u16::from_le_bytes([bytes[4], bytes[5]]));
+    (0..count)
+        .map(|index| match bytes[6 + index * 16] {
+            0 => 256,
+            width => u32::from(width),
+        })
+        .collect()
+}
+
+#[test]
+fn the_app_icon_has_every_size() {
+    for (path, side) in ICON_PNGS {
+        let facts = plinth_infra::image_check::describe(&repo_bytes(path))
+            .unwrap_or_else(|error| panic!("{path} is a PNG: {error:?}"));
+        assert_eq!((facts.width, facts.height), (side, side), "{path}");
+    }
+    assert_eq!(
+        ico_frame_widths(&repo_bytes("crates/plinth-tauri/icons/icon.ico")),
+        [16, 24, 32, 48, 64, 256]
+    );
+}
+
+#[test]
+fn the_app_icon_is_plinths_own() {
+    let svg =
+        repo_file("assets/icons/plinth/plinth.svg").expect("assets/icons/plinth/plinth.svg exists");
+    assert!(svg.contains("#11121a"), "the SVG has the panel background");
+    assert!(svg.contains("#e0b05c"), "the SVG has the golden lock key");
+
+    // The byte lengths of the plain squares the Tauri template ships.
+    let placeholders = [
+        ("32x32.png", 106),
+        ("128x128.png", 299),
+        ("128x128@2x.png", 666),
+        ("icon.png", 1_817),
+        ("icon.ico", 1_960),
+        ("icon.icns", 12_672),
+    ];
+    for (name, placeholder_len) in placeholders {
+        let path = format!("crates/plinth-tauri/icons/{name}");
+        assert_ne!(
+            repo_bytes(&path).len(),
+            placeholder_len,
+            "{path} is still the Tauri placeholder"
+        );
+    }
+    for (path, _) in ICON_PNGS {
+        let len = repo_bytes(path).len();
+        assert!(len > 800, "{path} weighs {len} bytes, a plain square");
+    }
 }
