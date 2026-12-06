@@ -160,10 +160,12 @@ Templates are YAML files, read from two folders:
   - **`v-rising/`** puts V Rising's out-of-combat shortcuts on the panel, with the default keys
     of V Rising 1.1, and an icon from [game-icons.net](https://game-icons.net) on every game key.
     `Menus` opens the character, map, build, spellbook, V Blood and clan windows, the chat and
-    the console, and `Close`; `Forms` turns you into a wolf (`Shift+1`) or a rat (`Shift+2`);
-    `Emotes` sends `Alt+1` to `Alt+8`. From `Menus`, `Inventory` (take all, transfer all, sort,
-    drop) and `Build tools` (rotate, repair, dismantle, exit) open folders that stay open after a
-    key; `Back` and `Home` in the sidebar leave them. `Chat` and `Console` do nothing while the
+    the console, and `Close`, and has `Blood heal`; `Emotes` sends `Alt+1` to `Alt+8`. From
+    `Menus`, `Powers` opens a folder with the slots of the vampire powers wheel as `Shift+1` to
+    `Shift+=` send them: the forms on top (wolf, bear, rat) and the other powers below
+    (domination, blood heal, offer vein); it goes back home after a power. `Inventory` (take
+    all, transfer all, sort, drop) and `Build tools` (rotate, repair, dismantle, exit) open
+    folders that stay open after a key; `Back` and `Home` in the sidebar leave them. `Chat` and `Console` do nothing while the
     panel is locked. It fits the 900×300 window with every key size.
   - **`wow-default-keys`** uses World of Warcraft's default keys: the action bar keys `1` to
     `6`, the world map, character, bags, spellbook, quest log and talents, the action bar page

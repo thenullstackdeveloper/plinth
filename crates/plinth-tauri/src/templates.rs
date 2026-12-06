@@ -797,8 +797,9 @@ mod tests {
             .iter()
             .map(|page| page.id().as_str())
             .collect();
-        assert_eq!(pages, ["menus", "forms", "emotes"]);
-        // Both folders stay open after a press, which is not the default.
+        assert_eq!(pages, ["menus", "emotes"]);
+        // The powers go home after a press; inventory and build stay open,
+        // which is not the default.
         let folders: Vec<(&str, AfterPress)> = template
             .folders()
             .iter()
@@ -806,13 +807,46 @@ mod tests {
             .collect();
         assert_eq!(
             folders,
-            [("inventory", AfterPress::Stay), ("build", AfterPress::Stay)]
+            [
+                ("powers", AfterPress::Home),
+                ("inventory", AfterPress::Stay),
+                ("build", AfterPress::Stay)
+            ]
         );
         for key in [KeySize::Small, KeySize::Medium, KeySize::Large] {
             if let Err(error) = template.check_fit_keys(PANEL_SIZE, key.px()) {
                 panic!("`v-rising/` must fit the window with {key:?} keys: {error}");
             }
         }
+    }
+
+    #[test]
+    fn the_v_rising_powers_keep_the_forms_above_the_rest() {
+        let package = shipped_dir().read("v-rising/").unwrap();
+        let source =
+            FsTemplateSource::new(StaticKeybindProvider::wow_defaults().catalog()).unwrap();
+        let template = source.load_package(&package).unwrap();
+        let folder = template
+            .folders()
+            .iter()
+            .find(|folder| folder.id().as_str() == "powers")
+            .expect("`v-rising/` has a `powers` folder");
+        let row = |row: u16| -> Vec<&str> {
+            let mut buttons: Vec<_> = folder.pages()[0]
+                .components()
+                .iter()
+                .filter(|c| c.position.row == row)
+                .collect();
+            buttons.sort_by_key(|c| c.position.col);
+            buttons.iter().map(|c| c.id.as_str()).collect()
+        };
+        assert_eq!(row(0), ["wolf", "bear", "rat"]);
+        assert_eq!(row(1), ["domination", "blood_heal", "offer_vein"]);
+        // Blood heal is on the first page too.
+        assert!(template.pages()[0]
+            .components()
+            .iter()
+            .any(|c| c.id.as_str() == "blood_heal_main"));
     }
 
     #[test]

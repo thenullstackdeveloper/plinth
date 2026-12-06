@@ -18,11 +18,8 @@ pages:
       - { id: close_menu, position: { row: 1, col: 2 }, keys: "esc", label: "Close", icon: "icons/exit-door.png" }
       - { id: open_inventory, position: { row: 1, col: 3 }, action: "app.open_folder:inventory", label: "Inventory", icon: "icons/backpack.png" }
       - { id: open_build, position: { row: 1, col: 4 }, action: "app.open_folder:build", label: "Build tools", icon: "icons/anvil.png" }
-  - id: forms
-    name: "Forms"
-    components:
-      - { id: wolf, position: { row: 0, col: 0 }, keys: "shift+1", label: "Wolf", icon: "icons/wolf-head.png" }
-      - { id: rat, position: { row: 0, col: 1 }, keys: "shift+2", label: "Rat", icon: "icons/rat.png" }
+      - { id: open_powers, position: { row: 1, col: 5 }, action: "app.open_folder:powers", label: "Powers", icon: "icons/vampire-cape.png" }
+      - { id: blood_heal_main, position: { row: 1, col: 6 }, keys: "shift+7", label: "Blood heal", icon: "icons/heart-drop.png" }
   - id: emotes
     name: "Emotes"
     components:
@@ -35,6 +32,19 @@ pages:
       - { id: emote_7, position: { row: 1, col: 2 }, keys: "alt+7", label: "Emote 7", icon: "icons/vampire-dracula.png" }
       - { id: emote_8, position: { row: 1, col: 3 }, keys: "alt+8", label: "Emote 8", icon: "icons/vampire-dracula.png" }
 folders:
+  - id: powers
+    name: "Powers"
+    after_press: home
+    pages:
+      - id: powers_wheel
+        name: "Powers"
+        components:
+          - { id: wolf, position: { row: 0, col: 0 }, keys: "shift+1", label: "Wolf", icon: "icons/wolf-head.png" }
+          - { id: bear, position: { row: 0, col: 1 }, keys: "shift+2", label: "Bear", icon: "icons/bear-head.png" }
+          - { id: rat, position: { row: 0, col: 2 }, keys: "shift+=", label: "Rat", icon: "icons/rat.png" }
+          - { id: domination, position: { row: 1, col: 0 }, keys: "shift+5", label: "Domination", icon: "icons/brain.png" }
+          - { id: blood_heal, position: { row: 1, col: 1 }, keys: "shift+7", label: "Blood heal", icon: "icons/heart-drop.png" }
+          - { id: offer_vein, position: { row: 1, col: 2 }, keys: "shift+8", label: "Offer vein", icon: "icons/bleeding-wound.png" }
   - id: inventory
     name: "Inventory"
     after_press: stay

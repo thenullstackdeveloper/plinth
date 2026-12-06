@@ -3,7 +3,10 @@
   "anvil.png": "game-icons/lorc/anvil",
   "arrow-left-right.png": "lucide/arrow-left-right",
   "backpack.png": "game-icons/delapouite/backpack",
+  "bear-head.png": "game-icons/delapouite/bear-head",
+  "bleeding-wound.png": "game-icons/lorc/bleeding-wound",
   "blood.png": "game-icons/skoll/blood",
+  "brain.png": "game-icons/lorc/brain",
   "castle.png": "game-icons/lorc/castle",
   "character.png": "game-icons/delapouite/character",
   "chat-bubble.png": "game-icons/delapouite/chat-bubble",
@@ -13,6 +16,7 @@
   "exit-door.png": "game-icons/delapouite/exit-door",
   "hammer-break.png": "game-icons/delapouite/hammer-break",
   "hammer-nails.png": "game-icons/lorc/hammer-nails",
+  "heart-drop.png": "game-icons/lorc/heart-drop",
   "knapsack.png": "game-icons/lorc/knapsack",
   "lock.png": "lucide/lock",
   "minions.png": "game-icons/lorc/minions",
@@ -22,6 +26,7 @@
   "stack.png": "game-icons/delapouite/stack",
   "treasure-map.png": "game-icons/lorc/treasure-map",
   "undo-2.png": "lucide/undo-2",
+  "vampire-cape.png": "game-icons/delapouite/vampire-cape",
   "vampire-dracula.png": "game-icons/delapouite/vampire-dracula",
   "wolf-head.png": "game-icons/lorc/wolf-head"
 }

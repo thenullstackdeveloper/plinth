@@ -1032,56 +1032,14 @@
       "timeline": []
     },
     {
-      "component": "wolf",
-      "page": "root/forms",
+      "component": "open_powers",
+      "page": "root/menus",
       "template": "bundled/v-rising/",
-      "timeline": [
-        {
-          "emit": [
-            [
-              42,
-              "down"
-            ]
-          ]
-        },
-        {
-          "sleep_ms": 40
-        },
-        {
-          "emit": [
-            [
-              2,
-              "down"
-            ]
-          ]
-        },
-        {
-          "sleep_ms": 40
-        },
-        {
-          "emit": [
-            [
-              2,
-              "up"
-            ]
-          ]
-        },
-        {
-          "sleep_ms": 40
-        },
-        {
-          "emit": [
-            [
-              42,
-              "up"
-            ]
-          ]
-        }
-      ]
+      "timeline": []
     },
     {
-      "component": "rat",
-      "page": "root/forms",
+      "component": "blood_heal_main",
+      "page": "root/menus",
       "template": "bundled/v-rising/",
       "timeline": [
         {
@@ -1098,7 +1056,7 @@
         {
           "emit": [
             [
-              3,
+              8,
               "down"
             ]
           ]
@@ -1109,7 +1067,7 @@
         {
           "emit": [
             [
-              3,
+              8,
               "up"
             ]
           ]
@@ -1505,6 +1463,294 @@
           "emit": [
             [
               56,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "wolf",
+      "page": "powers/powers_wheel",
+      "template": "bundled/v-rising/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              42,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              2,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              2,
+              "up"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              42,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "bear",
+      "page": "powers/powers_wheel",
+      "template": "bundled/v-rising/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              42,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              3,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              3,
+              "up"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              42,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "rat",
+      "page": "powers/powers_wheel",
+      "template": "bundled/v-rising/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              42,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              13,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              13,
+              "up"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              42,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "domination",
+      "page": "powers/powers_wheel",
+      "template": "bundled/v-rising/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              42,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              6,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              6,
+              "up"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              42,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "blood_heal",
+      "page": "powers/powers_wheel",
+      "template": "bundled/v-rising/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              42,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              8,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              8,
+              "up"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              42,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "offer_vein",
+      "page": "powers/powers_wheel",
+      "template": "bundled/v-rising/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              42,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              9,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              9,
+              "up"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              42,
               "up"
             ]
           ]

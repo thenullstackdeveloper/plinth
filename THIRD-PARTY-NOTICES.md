@@ -403,6 +403,7 @@ licence.
 
 - delapouite/anticlockwise-rotation.svg: Icons made by Delapouite. Available on https://game-icons.net
 - delapouite/backpack.svg: Icons made by Delapouite. Available on https://game-icons.net
+- delapouite/bear-head.svg: Icons made by Delapouite. Available on https://game-icons.net
 - delapouite/character.svg: Icons made by Delapouite. Available on https://game-icons.net
 - delapouite/chat-bubble.svg: Icons made by Delapouite. Available on https://game-icons.net
 - delapouite/chest.svg: Icons made by Delapouite. Available on https://game-icons.net
@@ -412,10 +413,14 @@ licence.
 - delapouite/rat.svg: Icons made by Delapouite. Available on https://game-icons.net
 - delapouite/spell-book.svg: Icons made by Delapouite. Available on https://game-icons.net
 - delapouite/stack.svg: Icons made by Delapouite. Available on https://game-icons.net
+- delapouite/vampire-cape.svg: Icons made by Delapouite. Available on https://game-icons.net
 - delapouite/vampire-dracula.svg: Icons made by Delapouite. Available on https://game-icons.net
 - lorc/anvil.svg: Icons made by Lorc. Available on https://game-icons.net
+- lorc/bleeding-wound.svg: Icons made by Lorc. Available on https://game-icons.net
+- lorc/brain.svg: Icons made by Lorc. Available on https://game-icons.net
 - lorc/castle.svg: Icons made by Lorc. Available on https://game-icons.net
 - lorc/hammer-nails.svg: Icons made by Lorc. Available on https://game-icons.net
+- lorc/heart-drop.svg: Icons made by Lorc. Available on https://game-icons.net
 - lorc/knapsack.svg: Icons made by Lorc. Available on https://game-icons.net
 - lorc/minions.svg: Icons made by Lorc. Available on https://game-icons.net
 - lorc/scroll-unfurled.svg: Icons made by Lorc. Available on https://game-icons.net
