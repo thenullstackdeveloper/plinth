@@ -163,7 +163,10 @@ Templates are YAML files, read from two folders:
     the console, and `Close`, and has `Blood heal`; `Emotes` sends `Alt+1` to `Alt+8`. From
     `Menus`, `Powers` opens a folder with the slots of the vampire powers wheel as `Shift+1` to
     `Shift+=` send them: the forms on top (wolf, bear, rat) and the other powers below
-    (domination, blood heal, offer vein); it goes back home after a power. `Inventory` (take
+    (domination, blood heal, offer vein); it goes back home after a power. V Rising gives a key
+    only to slots 1 to 8 of the wheel (`Shift+1` to `Shift+8`); the rat is slot 12, which has
+    none by default, so `Rat` sends `Shift+=` and does nothing until that key is bound to the
+    twelfth shapeshift in the game's controls. `Inventory` (take
     all, transfer all, sort, drop) and `Build tools` (rotate, repair, dismantle, exit) open
     folders that stay open after a key; `Back` and `Home` in the sidebar leave them. `Chat` and `Console` do nothing while the
     panel is locked. It fits the 900×300 window with every key size.
