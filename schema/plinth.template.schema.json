@@ -236,6 +236,10 @@
           "type": "boolean",
           "description": "Whether the button stops working while the panel is locked: a blocked button sends nothing and shows dimmed. When absent, navigation (app.next_page, app.prev_page, app.go_to_page, app.open_folder, app.back, app.home) and app.quit are blocked, and so are steps with one of those navigations; keys, other steps, game actions and app.switch_sidebar are not. Not true on app.toggle_lock, which always works."
         },
+        "block_other_presses": {
+          "type": "boolean",
+          "description": "Whether a press on any button, this one too, is dropped while a press on this one runs, which can take up to 3 seconds with steps: it sends nothing, then or later. When absent, it is true. With false, a press made meanwhile waits and runs as soon as this one ends."
+        },
         "style": {
           "type": "object",
           "description": "The button's own colours over the template's theme, as a flat map like theme: only color.button.background, color.button.text, color.button.border and color.button.pressed-background, each checked like in theme. Only on a page button: not in the sidebar and not on the quit button.",

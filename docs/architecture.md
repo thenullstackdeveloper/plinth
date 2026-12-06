@@ -236,6 +236,15 @@ boundary and **only sends intent, never keys**.
   `set_motion` for the settings: the only calls the UI can make. `set_display_settings` refuses
   a display the template on screen does not fit, and `set_key_size` a key size it does not fit
   with; `set_layout` and `set_motion` are never refused.
+- `press_gate` — `PressGate`, which the `press` command asks before it takes the panel's lock. A
+  press holds that lock until its last key is sent, up to 3 seconds with `steps`, so a press made
+  meanwhile would wait for it and send its keys late. While a press on a button that blocks the
+  others (`block_other_presses`, true by default) runs, the gate drops any other press at once:
+  it sends nothing and the command answers `null`, so the UI keeps its view. It is an atomic
+  flag outside the lock because the press it must answer is the one that cannot take the lock;
+  a guard opens it when the press ends, also if it panics. A press on a button with
+  `block_other_presses: false` leaves it open, and a press made meanwhile waits for the lock as
+  before. `navigate` does not ask it: a swipe waits.
 - `templates` + `tray` — read the built-in templates installed next to the executable and the
   user's in `%APPDATA%\plinth\templates` (never written), pick the startup template, and list
   both groups in the tray's `Templates` submenu, which switches templates, reads both folders

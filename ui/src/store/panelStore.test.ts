@@ -50,6 +50,17 @@ test("press keeps the view the backend returns", async () => {
   expect(usePanelStore.getState().view).toEqual(after);
 });
 
+test("a dropped press keeps the view and the error", async () => {
+  const view = viewWith([[component("a")]]);
+  usePanelStore.setState({ view, error: "action: unknown" });
+  invokeMock.mockResolvedValue(null);
+
+  await usePanelStore.getState().press("a", "root/p0");
+
+  expect(usePanelStore.getState().view).toBe(view);
+  expect(usePanelStore.getState().error).toBe("action: unknown");
+});
+
 test("showTemplateError keeps the error and dismissTemplateError clears it", () => {
   const view = viewWith([[component("a")]]);
   usePanelStore.setState({ view });

@@ -229,4 +229,12 @@ describe("docs", () => {
       "It freezes with the release that announces a stable format, before community templates open.",
     );
   });
+
+  it("the docs drop a press made while a blocking press runs", () => {
+    const guide = read("docs/templates.md");
+    expect(guide).toContain("### `block_other_presses`");
+    for (const doc of ["docs/templates.md", "docs/status.md"]) {
+      expect(plain(read(doc)), doc).not.toContain("answers no other press");
+    }
+  });
 });

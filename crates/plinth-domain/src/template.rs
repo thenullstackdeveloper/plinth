@@ -50,9 +50,20 @@ pub struct Component {
     /// button stops working while the panel is locked. `None` when it does
     /// not say, so the rule is the action's default.
     pub disabled_when_locked: Option<bool>,
+    /// What the template wrote for `block_other_presses`: whether, while a
+    /// press on this button runs, a press on any button, this one too, is
+    /// dropped. `None` when it does not say, which blocks.
+    pub block_other_presses: Option<bool>,
 }
 
 impl Component {
+    /// Whether a press on any button, this one too, is dropped while a press
+    /// on this one runs: what its `block_other_presses` says, `true` when it
+    /// says nothing. When `false`, that press waits and runs once this one ends.
+    pub fn blocks_other_presses(&self) -> bool {
+        self.block_other_presses.unwrap_or(true)
+    }
+
     /// What the lock does to a press on this button: what its
     /// `disabled_when_locked` says, or the default of its action when it
     /// says nothing. The lock toggle always `Allows`, whatever it says, so
@@ -1240,6 +1251,18 @@ mod tests {
         );
         // 2970 + 30 is just a press.
         assert!(template(vec![key(16, 2970), key(50, 0)]).is_ok());
+    }
+
+    #[test]
+    fn a_button_blocks_other_presses_unless_it_says_not() {
+        let blocks = |written: Option<bool>| {
+            let mut button = ComponentBuilder::button("b").build();
+            button.block_other_presses = written;
+            button.blocks_other_presses()
+        };
+        assert!(blocks(None));
+        assert!(blocks(Some(true)));
+        assert!(!blocks(Some(false)));
     }
 
     #[test]

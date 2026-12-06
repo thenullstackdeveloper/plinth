@@ -59,10 +59,12 @@ export const usePanelStore = create<PanelState>()((set) => ({
     }
   },
 
-  // Both keep Rust's answer as it is: the view, and how it came, are Rust's to say.
+  // Both keep Rust's answer as it is: the view, and how it came, are Rust's to say. A dropped
+  // press answers `null` and changes nothing, neither the view nor the error.
   press: async (componentId, viewKey, touch = false) => {
     try {
-      set({ view: await panelApi.press(componentId, viewKey, touch), error: null });
+      const view = await panelApi.press(componentId, viewKey, touch);
+      if (view !== null) set({ view, error: null });
     } catch (reason) {
       set({ error: String(reason) });
     }

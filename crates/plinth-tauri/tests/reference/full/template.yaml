@@ -55,6 +55,7 @@ pages:
       - id: combo
         position: { row: 2, col: 0 }
         label: "Combo"
+        block_other_presses: false
         steps:
           - keys: "shift+m"
             hold_ms: 800

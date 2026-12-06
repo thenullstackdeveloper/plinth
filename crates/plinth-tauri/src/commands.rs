@@ -1,5 +1,6 @@
 //! Tauri commands: thin input adapters. They lock the managed panel, call it
-//! and translate errors to strings. No logic lives here.
+//! and translate errors to strings; `press` first asks the [`PressGate`],
+//! which can answer without the lock. No logic lives here.
 
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
@@ -14,6 +15,7 @@ use tauri::{AppHandle, Emitter, LogicalSize, Manager, Runtime, State};
 
 use crate::displays::place_panel_at;
 use crate::panel::{layout_name, motion_name, NavIntentDto, Panel, PanelError, RenderView};
+use crate::press_gate::PressGate;
 use crate::tray::{rebuild_templates_menu, template_label};
 use crate::window::{
     fit_settings_height, monitor_infos, panel_size, placement, settings_window_spec, MonitorInfo,
@@ -79,23 +81,31 @@ pub fn template_images(
 /// A press on `component_id`, made on the view `view_key` (its key in
 /// transport form). Answers with the view of [`Panel::answer_press`]. A quit
 /// ends the app. `touch` says a finger made it, and then the pointer is put
-/// back before the keys; the UI sends it only when `true`.
+/// back before the keys; the UI sends it only when `true`. While a press on a
+/// button that blocks the others runs, the [`PressGate`] drops this one: it
+/// sends nothing and answers `None` at once, and the UI keeps its view.
 #[tauri::command]
 pub async fn press(
     component_id: String,
     view_key: String,
     touch: Option<bool>,
     panel: State<'_, Mutex<AppPanel>>,
+    gate: State<'_, PressGate>,
     app: AppHandle,
-) -> Result<RenderView, String> {
-    let mut panel = panel.lock().map_err(|e| e.to_string())?;
-    let answer = panel
-        .answer_press(&component_id, &view_key, touch.unwrap_or(false))
-        .map_err(|e| e.to_string())?;
+) -> Result<Option<RenderView>, String> {
+    let answer = gate.run(
+        panel.inner(),
+        |p| p.blocks_other_presses(&component_id),
+        |p| p.answer_press(&component_id, &view_key, touch.unwrap_or(false)),
+    )?;
+    let Some(answer) = answer else {
+        return Ok(None);
+    };
+    let answer = answer.map_err(|e| e.to_string())?;
     if answer.quit {
         app.exit(0);
     }
-    Ok(answer.view)
+    Ok(Some(answer.view))
 }
 
 /// What [`touch_ended`] does: puts the pointer back where it was before the

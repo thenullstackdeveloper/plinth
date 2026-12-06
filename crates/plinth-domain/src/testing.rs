@@ -17,7 +17,7 @@ use crate::view::{FolderId, PageId};
 
 /// A component built step by step. `button(id)` starts at row 0, column 0,
 /// one cell, with no label, icon or image, no style of its own, no
-/// `disabled_when_locked`, and `app.next_page` as its tap action.
+/// `disabled_when_locked` nor `block_other_presses`, and `app.next_page` as its tap action.
 #[derive(Debug, Clone)]
 pub struct ComponentBuilder {
     component: Component,
@@ -38,6 +38,7 @@ impl ComponentBuilder {
                 style: ThemeOverrides::default(),
                 action: Action::App(AppAction::Navigate(NavIntent::NextPage)),
                 disabled_when_locked: None,
+                block_other_presses: None,
             },
         }
     }

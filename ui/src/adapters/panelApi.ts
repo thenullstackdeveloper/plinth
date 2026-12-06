@@ -132,10 +132,12 @@ export function fetchTemplateImages(): Promise<TemplateImages> {
  * A press on `componentId`, made on the view of key `viewKey`: Rust refuses it
  * if that view is no longer on screen. `touch` says a finger made it; it is
  * sent only when `true`, so a press with the mouse or the keyboard carries
- * just the component and the view.
+ * just the component and the view. `null` when Rust dropped the press because
+ * a press on a button that blocks the others (`block_other_presses`) was
+ * still running: nothing was sent and the view did not change.
  */
-export function press(componentId: string, viewKey: ViewKey, touch: boolean): Promise<RenderView> {
-  return invoke<RenderView>("press", touch ? { componentId, viewKey, touch: true } : { componentId, viewKey });
+export function press(componentId: string, viewKey: ViewKey, touch: boolean): Promise<RenderView | null> {
+  return invoke<RenderView | null>("press", touch ? { componentId, viewKey, touch: true } : { componentId, viewKey });
 }
 
 /**

@@ -19,11 +19,13 @@ mod instance;
 #[cfg(test)]
 mod packaging;
 pub mod panel;
+pub mod press_gate;
 pub mod templates;
 pub mod tray;
 pub mod window;
 
 use panel::Panel;
+use press_gate::PressGate;
 use templates::{startup_display, TemplateFolders};
 
 /// Puts the panel window where `display` says among `monitors`. A failure
@@ -100,6 +102,7 @@ pub fn run() {
                 panel.key_size(),
             );
             app.manage(Mutex::new(panel));
+            app.manage(PressGate::new());
             app.manage(keeper);
             app.manage(folders);
             app.manage(Mutex::new(displays::PanelPlace::default()));

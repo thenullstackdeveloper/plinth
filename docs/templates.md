@@ -261,7 +261,9 @@ key, send keys, wait, send a game action, move the panel, in order.
   dimmed while a panel step cannot go through.
 - **Nothing stays down:** if a key cannot be sent halfway, every key still down is released
   before the error.
-- While a press runs, the panel answers no other press, up to the 3 seconds a press may take.
+- **Another press meanwhile:** a press can take up to 3 seconds, and by default a tap made
+  while it runs, on this button or another, is dropped and sends nothing. See
+  [`block_other_presses`](#block_other_presses).
 - **The lock:** by default a button with `steps` works while the panel is locked, like a key, unless
   one of its steps moves through the pages or the folders (`app.next_page`, `app.prev_page`,
   `app.go_to_page`, `app.open_folder`, `app.back`, `app.home`): then it is blocked, like those
@@ -339,6 +341,35 @@ fight cannot change page or close the panel. Each button can say whether it is o
 - The swipe is not a button: whether the lock stops it is said once, at the top level. See
   [The swipe and the lock](#the-swipe-and-the-lock).
 
+### `block_other_presses`
+
+A press runs until its last key is sent: a few milliseconds for a key, up to 3 seconds for
+`steps` with holds and waits. Each button says what happens to a tap made while a press on it
+runs:
+
+```yaml
+- { id: fireball, position: { row: 0, col: 0 }, keys: "1", label: "Fireball" }
+- id: queue
+  position: { row: 0, col: 1 }
+  label: "Queue"
+  block_other_presses: false
+  steps:
+    - keys: "1"
+    - wait_ms: 1500
+    - keys: "2"
+```
+
+- `true`, or absent: while a press on this button runs, a tap on any button, this one too, is
+  dropped. It sends nothing, then or later, and the panel stays as it was. A second tap on the
+  same button does not run its steps again.
+- `false`: a tap made while a press on this button runs waits, and runs as soon as this press
+  ends. In the example, a tap on `Fireball` during `Queue`'s wait sends its `1` after `Queue`'s
+  `2`.
+- What counts is the button whose press is running, not the one tapped meanwhile: a tap on
+  `Queue` while `Fireball`'s press runs is dropped.
+- It goes on any button: on a page, on a folder's page, in the sidebar, and on the quit button.
+- A swipe is not a press: one made while a press runs waits and moves the page once it ends.
+
 ## The sidebar
 
 ```yaml
@@ -380,6 +411,7 @@ out. It takes **no `icon`, `image`, `style` or `hide_label`**, on a page or in t
 | `style` | yes | no | no |
 | `row_span`, `col_span` | yes | no | on a page, yes |
 | `disabled_when_locked` | yes | yes | yes |
+| `block_other_presses` | yes | yes | yes |
 
 `disabled_when_locked` is never `true` on the lock button (`app.toggle_lock`).
 

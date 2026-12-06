@@ -342,6 +342,7 @@ impl FsTemplateSource {
             style,
             action,
             disabled_when_locked: node.get("disabled_when_locked").and_then(Value::as_bool),
+            block_other_presses: node.get("block_other_presses").and_then(Value::as_bool),
         })
     }
 }
@@ -1828,6 +1829,18 @@ sidebar: {{ default_side: right, components: [] }}
             Some("`img/a.png` is too large for an icon: 300x300 > 256x256")
         );
         let _ = std::fs::remove_dir_all(folder);
+    }
+
+    #[test]
+    fn a_button_maps_whether_it_blocks_other_presses() {
+        let src = FsTemplateSource::new(catalog()).unwrap();
+        let written = |extra: &[&str]| {
+            let template = src.load_str(&keys_button(extra)).unwrap();
+            template.pages()[0].components()[0].block_other_presses
+        };
+        assert_eq!(written(&["block_other_presses: true"]), Some(true));
+        assert_eq!(written(&["block_other_presses: false"]), Some(false));
+        assert_eq!(written(&[]), None);
     }
 
     #[test]

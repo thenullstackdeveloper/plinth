@@ -616,6 +616,14 @@ where
         navigate(&mut self.state, &self.template, &intent).map_err(map_app_error)
     }
 
+    /// Whether a press on `component_id` drops the others while it runs: its button's
+    /// `blocks_other_presses`, `false` for an id the template does not have.
+    pub fn blocks_other_presses(&self, component_id: &str) -> bool {
+        self.template
+            .find_component(&ComponentId::new(component_id))
+            .is_some_and(|button| button.blocks_other_presses())
+    }
+
     /// The `press` command's answer: the view after the press, how it came
     /// from the one before, and whether the app must quit. A press the lock
     /// or the view refused answers with the unchanged view and `"none"`; any
@@ -1378,6 +1386,27 @@ sidebar:
         assert_eq!(moved(answer.view), wire("next", "root/gear"));
         let answer = panel.answer_press("prev_page", "root/gear", false).unwrap();
         assert_eq!(moved(answer.view), wire("prev", "root/world"));
+    }
+
+    #[test]
+    fn a_button_tells_whether_it_blocks_other_presses() {
+        let yaml = WOW_DEMO_TEMPLATE.replace(
+            DEMO_SWITCH_SIDE,
+            "    - { id: a, position: { row: 1, col: 0 }, keys: \"1\", label: \"A\" }\n",
+        );
+        assert_ne!(
+            yaml, WOW_DEMO_TEMPLATE,
+            "the demo's switch side button moved"
+        );
+        let both = yaml.replace(
+            DEMO_HOME,
+            "    - { id: b, position: { row: 3, col: 0 }, keys: \"2\", label: \"B\", block_other_presses: false }\n",
+        );
+        assert_ne!(both, yaml, "the demo's home button moved");
+        let panel = panel_with(&both);
+        assert!(panel.blocks_other_presses("a"));
+        assert!(!panel.blocks_other_presses("b"));
+        assert!(!panel.blocks_other_presses("nope"));
     }
 
     /// Whether the key `id` of the view on screen or of the sidebar is
