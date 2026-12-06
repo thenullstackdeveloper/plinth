@@ -226,9 +226,13 @@ fn a_held_chord_holds_its_modifiers_too() {
     assert_eq!(
         press_ok("held_chord"),
         vec![
-            emit(&[down(CTRL), down(ONE)]),
+            emit(&[down(CTRL)]),
+            sleep_ms(40),
+            emit(&[down(ONE)]),
             sleep_ms(50),
-            emit(&[up(ONE), up(CTRL)]),
+            emit(&[up(ONE)]),
+            sleep_ms(40),
+            emit(&[up(CTRL)]),
         ]
     );
 }
@@ -239,17 +243,18 @@ fn a_one_key_macro_is_one_batch() {
 }
 
 #[test]
-fn a_chord_is_one_batch_wrapped_in_its_modifiers() {
+fn a_chord_presses_its_modifiers_first_and_releases_them_last() {
     assert_eq!(
         press_ok("chord"),
-        vec![emit(&[
-            down(CTRL),
-            down(SHIFT),
-            down(ONE),
-            up(ONE),
-            up(SHIFT),
-            up(CTRL),
-        ])]
+        vec![
+            emit(&[down(CTRL), down(SHIFT)]),
+            sleep_ms(40),
+            emit(&[down(ONE)]),
+            sleep_ms(40),
+            emit(&[up(ONE)]),
+            sleep_ms(40),
+            emit(&[up(SHIFT), up(CTRL)]),
+        ]
     );
 }
 
@@ -260,7 +265,13 @@ fn macro_steps_are_30_ms_apart() {
         vec![
             emit(&[down(ONE), up(ONE)]),
             sleep_ms(30),
-            emit(&[down(SHIFT), down(T), up(T), up(SHIFT)]),
+            emit(&[down(SHIFT)]),
+            sleep_ms(40),
+            emit(&[down(T)]),
+            sleep_ms(40),
+            emit(&[up(T)]),
+            sleep_ms(40),
+            emit(&[up(SHIFT)]),
             sleep_ms(30),
             emit(&[down(M), up(M)]),
         ]

@@ -12,12 +12,16 @@ use std::time::Duration;
 use crate::error::{InvalidCode, TemplateInvalid};
 use crate::image::ImageRef;
 
-/// The bounds of a key binding, one table for every source; the 1.0 values.
+/// The bounds and timings of a key binding, one table for every source; the 1.0 values.
 pub mod limits {
     /// Most strokes a binding holds, a template's `keys:` list too.
     pub const MAX_STROKES: usize = 16;
     /// The pause between two strokes of a template's `keys:`, so the game reads each one.
     pub const MACRO_STROKE_GAP: std::time::Duration = std::time::Duration::from_millis(30);
+    /// How long a chord's modifiers are down before its key, how long the key of a
+    /// tapped chord is down, and how long the modifiers stay down after it, so a game
+    /// that reads the keyboard once per frame sees them.
+    pub const MODIFIER_SETTLE: std::time::Duration = std::time::Duration::from_millis(40);
 }
 
 /// A physical scancode (e.g. the "A" key == 30). An opaque newtype: the domain

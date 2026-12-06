@@ -206,7 +206,8 @@ sidebar:
 - **`keys`** is one key (`"m"`), a chord with `shift`, `ctrl` or `alt` (`"shift+1"`), or a list
   of up to 16 of them, sent in order. Keys are letters, digits, `f1` to `f12`, `space`, `enter`,
   `esc`, `tab`, `backspace` and the punctuation keys of the main block; arrows and the numpad
-  are not supported yet.
+  are not supported yet. A chord holds its modifiers 40 ms before and after the key, so games
+  that read the keyboard once per frame see them: it takes 120 ms.
 - **`action`** is one of the panel's own actions (`app.next_page`, `app.prev_page`,
   `app.go_to_page:<id>` for the page with that `id`, `app.toggle_lock`, `app.switch_sidebar`, `app.quit`)
   or a named World of Warcraft action (`wow.world_map`, `wow.character`, `wow.bags`,

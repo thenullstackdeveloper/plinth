@@ -211,6 +211,11 @@ mod tests {
         assert_eq!(KeyMacro::MAX_STEPS, limits::MAX_STROKES);
     }
 
+    #[test]
+    fn the_modifier_settle_is_40_ms() {
+        assert_eq!(limits::MODIFIER_SETTLE, Duration::from_millis(40));
+    }
+
     fn chords(n: usize) -> Vec<KeyChord> {
         (0..n)
             .map(|_| KeyChord::single(ScanCode::new(30)))

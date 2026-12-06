@@ -7,8 +7,8 @@
 use std::time::Duration;
 
 use plinth_domain::{
-    Action, AppAction, DomainError, GameAction, KeyBinding, LockRule, NavTransition, RuntimeState,
-    Template,
+    limits, Action, AppAction, DomainError, GameAction, KeyBinding, LockRule, NavTransition,
+    RuntimeState, Template,
 };
 
 use crate::ports::{Clock, GameKeybindProvider, InputSender, KeyEvent, ResolveError};
@@ -93,10 +93,17 @@ fn resolve_binding<P: GameKeybindProvider>(
 }
 
 /// The batches of a binding, each at its time. The first stroke starts at 0
-/// and each next one `gap` after the end of the one before. A tap is one
-/// batch at its start (modifiers down in order, key down, key up, modifiers
-/// up in reverse); a held stroke is two, the downs at its start and the ups
+/// and each next one `gap` after the end of the one before.
+///
+/// A stroke without modifiers is one batch at its start if it is a tap (key
+/// down, key up), or two if it is held: the key down at its start and up
 /// `hold` later, where it ends.
+///
+/// A chord with modifiers is paced so a game that reads the keyboard once
+/// per frame sees them, with `S` = [`limits::MODIFIER_SETTLE`]: the
+/// modifiers down in order at its start, the key down `S` later, the key up
+/// after its `hold` (or `S` for a tap), and the modifiers up in reverse `S`
+/// after that, where it ends. Every modifier moves in the same batch.
 fn binding_ops(binding: &KeyBinding) -> Vec<TimedOp> {
     let mut ops = Vec::new();
     let mut start = Duration::ZERO;
@@ -104,32 +111,39 @@ fn binding_ops(binding: &KeyBinding) -> Vec<TimedOp> {
         if i > 0 {
             start += binding.gap();
         }
+        let mut emit = |at: Duration, events: Vec<KeyEvent>| {
+            ops.push(TimedOp {
+                at,
+                op: Op::Emit(events),
+            })
+        };
         let chord = stroke.chord();
-        let downs = chord
-            .modifiers()
-            .iter()
-            .copied()
-            .chain(std::iter::once(chord.key()))
-            .map(KeyEvent::down);
-        let ups = std::iter::once(chord.key())
-            .chain(chord.modifiers().iter().rev().copied())
-            .map(KeyEvent::up);
-        if stroke.hold().is_zero() {
-            ops.push(TimedOp {
-                at: start,
-                op: Op::Emit(downs.chain(ups).collect()),
-            });
-        } else {
-            ops.push(TimedOp {
-                at: start,
-                op: Op::Emit(downs.collect()),
-            });
-            start += stroke.hold();
-            ops.push(TimedOp {
-                at: start,
-                op: Op::Emit(ups.collect()),
-            });
+        let key = chord.key();
+        if chord.modifiers().is_empty() {
+            if stroke.hold().is_zero() {
+                emit(start, vec![KeyEvent::down(key), KeyEvent::up(key)]);
+            } else {
+                emit(start, vec![KeyEvent::down(key)]);
+                start += stroke.hold();
+                emit(start, vec![KeyEvent::up(key)]);
+            }
+            continue;
         }
+        let settle = limits::MODIFIER_SETTLE;
+        let hold = if stroke.hold().is_zero() {
+            settle
+        } else {
+            stroke.hold()
+        };
+        let modifiers_down = chord.modifiers().iter().copied().map(KeyEvent::down);
+        let modifiers_up = chord.modifiers().iter().rev().copied().map(KeyEvent::up);
+        emit(start, modifiers_down.collect());
+        start += settle;
+        emit(start, vec![KeyEvent::down(key)]);
+        start += hold;
+        emit(start, vec![KeyEvent::up(key)]);
+        start += settle;
+        emit(start, modifiers_up.collect());
     }
     ops
 }
@@ -305,6 +319,81 @@ mod tests {
                 ],
                 on_success: vec![],
             }
+        );
+    }
+
+    fn chord(modifiers: &[u16], key: u16) -> KeyChord {
+        KeyChord::new(
+            modifiers.iter().copied().map(ScanCode).collect(),
+            ScanCode(key),
+        )
+        .unwrap()
+    }
+
+    /// A template's `keys:` of `steps`, as a press sends it.
+    fn macro_ops(steps: Vec<KeyChord>) -> Vec<TimedOp> {
+        binding_ops(&KeyBinding::from_macro(&KeyMacro::new(steps).unwrap()))
+    }
+
+    #[test]
+    fn a_chord_waits_for_its_modifiers() {
+        assert_eq!(
+            macro_ops(vec![chord(&[42], 2)]),
+            vec![
+                emit_at(ms(0), &[down(42)]),
+                emit_at(ms(40), &[down(2)]),
+                emit_at(ms(80), &[up(2)]),
+                emit_at(ms(120), &[up(42)]),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_bare_key_is_still_one_batch() {
+        assert_eq!(
+            macro_ops(vec![KeyChord::single(ScanCode(50))]),
+            vec![emit_at(ms(0), &[down(50), up(50)])]
+        );
+    }
+
+    #[test]
+    fn the_gap_counts_from_the_end_of_a_paced_chord() {
+        assert_eq!(
+            macro_ops(vec![chord(&[42], 2), KeyChord::single(ScanCode(3))]),
+            vec![
+                emit_at(ms(0), &[down(42)]),
+                emit_at(ms(40), &[down(2)]),
+                emit_at(ms(80), &[up(2)]),
+                emit_at(ms(120), &[up(42)]),
+                emit_at(ms(150), &[down(3), up(3)]),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_held_chord_keeps_its_hold() {
+        let binding = KeyBinding::new(vec![Stroke::held(chord(&[29], 2), ms(50))]).unwrap();
+        assert_eq!(
+            binding_ops(&binding),
+            vec![
+                emit_at(ms(0), &[down(29)]),
+                emit_at(ms(40), &[down(2)]),
+                emit_at(ms(90), &[up(2)]),
+                emit_at(ms(130), &[up(29)]),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_chord_with_two_modifiers_moves_them_together() {
+        assert_eq!(
+            macro_ops(vec![chord(&[29, 42], 2)]),
+            vec![
+                emit_at(ms(0), &[down(29), down(42)]),
+                emit_at(ms(40), &[down(2)]),
+                emit_at(ms(80), &[up(2)]),
+                emit_at(ms(120), &[up(42), up(29)]),
+            ]
         );
     }
 

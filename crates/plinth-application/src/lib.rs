@@ -839,7 +839,15 @@ mod tests {
                 KeyEvent::up(KEY_CTRL),
             ]
         );
-        assert_eq!(input.batches().len(), 1);
+        assert_eq!(input.batches().len(), 4);
+        assert_eq!(
+            clock.recorded_sleeps(),
+            vec![
+                Duration::from_millis(40),
+                Duration::from_millis(40),
+                Duration::from_millis(40),
+            ]
+        );
     }
 
     #[test]

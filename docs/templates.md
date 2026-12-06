@@ -184,6 +184,11 @@ A button:
   (`["c", "b"]`). Keys are letters, digits, `f1` to `f12`, `space`, `enter`, `esc`, `tab`,
   `backspace` and the punctuation keys of the main block. A modifier written twice in a chord is
   refused.
+- **A chord takes its time:** its modifiers go down 40 ms before the key, the key stays down
+  40 ms, and the modifiers come up 40 ms after it, so a game that reads the keyboard once per
+  frame sees them. A chord takes 120 ms, and the next step of a list starts 30 ms after it ends
+  (`["shift+1", "2"]` sends the `2` at 150 ms). A key without modifiers goes down and up at
+  once, as before. The template says nothing about it.
 - **`action`** is one of the panel's own actions or a named game action:
   - `app.next_page`, `app.prev_page` and `app.go_to_page:<id>`, which goes to the page with that
     `id` (`app.go_to_page:spells`; a page the template does not have is refused:

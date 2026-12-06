@@ -69,8 +69,9 @@ core.
   subsystem (the values are evdev key codes, but the name and type belong to the domain). A
   `Stroke` is a chord pressed, held for a `Duration` (zero is a tap), then released; a
   `KeyBinding` is 1 to 16 strokes in order with a `gap` before every stroke but the first. A
-  game's keybind provider gives a gap of zero; a template's `keys:` gives 30 ms. The bounds live
-  in one table, `limits` (`MAX_STROKES`, `MACRO_STROKE_GAP`), with the 1.0 values.
+  game's keybind provider gives a gap of zero; a template's `keys:` gives 30 ms. The bounds and
+  timings live in one table, `limits` (`MAX_STROKES`, `MACRO_STROKE_GAP`, and `MODIFIER_SETTLE`,
+  the 40 ms a chord's modifiers are down before and after its key), with the 1.0 values.
 - **`ActionCatalog`**: the authority on which actions are legal.
 - **`ThemeCatalog` / `Theme`** (`theme.rs`): the closed set of design tokens with their kinds,
   defaults, ranges and whether a template may change them, and the theme resolved from a
@@ -140,8 +141,10 @@ longer on screen (`StaleView`) or on a component that is not in it (`NotVisible`
 says (`LockEngaged`), whatever its action, so a key the lock blocks sends nothing; the order
 stays `StaleView`, `NotVisible`, the lock, the edge. Then it compiles the action, with that rule,
 to a `Plan`, with no clock and without changing anything: a `Game` action resolves via `GameKeybindProvider` and a literal `Keys` action through
-`KeyBinding::from_macro`, both to timed `Emit` batches (a tap is one batch, a held stroke two,
-`hold` apart; each stroke starts `gap` after the one before ends); an `App` action is tried with
+`KeyBinding::from_macro`, both to timed `Emit` batches (a bare key's tap is one batch and its
+held stroke two, `hold` apart; a chord with modifiers is four, `MODIFIER_SETTLE` apart: the
+modifiers down, the key down, the key up after its `hold` or `MODIFIER_SETTLE` for a tap, and the
+modifiers up in reverse; each stroke starts `gap` after the one before ends); an `App` action is tried with
 the rule on a copy of the `RuntimeState`, so the lock or an edge refuses it with the exact
 `Refusal`, and becomes one `Apply` that carries its rule. A game action with no key (`ActionNotBound`) or a refused app action fails to
 compile, so nothing is sent. `run_plan` then sends each `Emit` via `InputSender` and applies each
@@ -207,8 +210,11 @@ boundary and **only sends intent, never keys**.
 - **Game actions** → a semantic action resolved to keys by the game's keybind provider; they emit
   keys to the game through the OS input layer.
 - **Literal keys** → a key, a chord (`shift+1`) or a macro of up to 16 steps written in the
-  template (`keys`), sent in order with 30 ms between two steps. They emit exactly those keys,
-  without the catalog or a provider, and hold nothing but key codes.
+  template (`keys`), sent in order with 30 ms between two steps. A chord holds its modifiers
+  40 ms before, during and after its key (120 ms in all), so a game that reads the keyboard once
+  per frame sees them; the next step starts 30 ms after the chord ends. The rule is the same for
+  a game's keybinds. They emit exactly those keys, without the catalog or a provider, and hold
+  nothing but key codes.
 - **App actions** → navigate, toggle the lock, switch the sidebar side, quit. They **never touch
   the game**; they live in the runtime and are safe by definition.
 
