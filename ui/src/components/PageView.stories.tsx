@@ -3,9 +3,18 @@ import { invoke } from "@tauri-apps/api/core";
 import { type ComponentProps, useState } from "react";
 import { expect, mocked, waitFor } from "storybook/test";
 
-import type { ComponentDto, NavTransition, PageDto } from "../adapters/panelApi";
+import type { ComponentDto, MotionMode, NavTransition, PageDto } from "../adapters/panelApi";
 import { usePanelStore } from "../store/panelStore";
-import { component, hidingLabel, inRow, spanning, viewWith, withIcon, withImage } from "../testing/views";
+import {
+  component,
+  hidingLabel,
+  inRow,
+  spanning,
+  viewWith,
+  withIcon,
+  withImage,
+  withLongPress,
+} from "../testing/views";
 import { PageView } from "./PageView";
 
 const worldMap = component("world_map", "World map");
@@ -682,6 +691,104 @@ export const AnUnavailableKeyIsDimmedAndStillPresses: Story = {
     await expect(unavailable).not.toHaveAttribute("disabled");
     await userEvent.click(unavailable);
     await expect(invoke).toHaveBeenCalledWith("press", { componentId: "bags", viewKey: "root/p0" });
+  },
+};
+
+// --- The long press ---
+
+const held = withLongPress(component("held", "Held"));
+
+/**
+ * The `.panel` around the story, as `Panel` sets it for a template with the
+ * default `fill` and `long_press_ms`, under the user's `motion`.
+ */
+function longPressPanel(canvasElement: HTMLElement, motion: MotionMode): void {
+  const panel = canvasElement.querySelector<HTMLElement>(".panel");
+  if (!panel) throw new Error("no .panel");
+  panel.dataset.press = "lighten";
+  panel.dataset.longPress = "fill";
+  panel.dataset.motion = motion;
+  panel.style.setProperty("--plinth-long-press-ms", "500ms");
+}
+
+/** The layer a long press draws on `button`. */
+function longPressLayer(button: HTMLElement): HTMLElement {
+  const layer = button.querySelector<HTMLElement>(".plinth-button__long-press");
+  if (!layer) throw new Error("no long-press layer");
+  return layer;
+}
+
+/** A page with `held`, a button with a long press, on the view the store holds. */
+const longPressStory = {
+  args: { page: pageOf([held]) },
+  beforeEach: () => {
+    usePanelStore.setState({ view: viewWith([[held]]) });
+    mocked(invoke).mockResolvedValue(viewWith([[held]]));
+  },
+} satisfies Story;
+
+export const LongPressFill: Story = {
+  ...longPressStory,
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    longPressPanel(canvasElement, "always");
+    const button = canvas.getByRole("button", { name: "Held" });
+    const layer = longPressLayer(button);
+    await userEvent.pointer({ keys: "[MouseLeft>]", target: button });
+    // Held: the layer rises over the 500 ms of `long_press_ms`…
+    await expect(button).toHaveAttribute("data-holding");
+    const rising = getComputedStyle(layer);
+    await expect(rising.animationName).toBe("plinth-long-press-fill");
+    await expect(rising.animationDuration).toBe("0.5s");
+    // …in `color.button.toggled-background` #e0b05c at 40 %, not the
+    // `pressed-background` #343a55 that `lighten` gives the held button, so
+    // it shows over it.
+    await expect(rising.backgroundColor).toBe("color(srgb 0.878431 0.690196 0.360784 / 0.4)");
+    await expect(rising.backgroundColor).not.toBe("rgb(52, 58, 85)");
+    // At 500 ms the long press fires, with a flash, and nothing more.
+    await waitFor(() =>
+      expect(invoke).toHaveBeenCalledWith("press", { componentId: "held", viewKey: "root/p0", gesture: "longPress" }),
+    );
+    await expect(button).not.toHaveAttribute("data-holding");
+    await expect(button).toHaveAttribute("data-fired");
+    await expect(getComputedStyle(layer).animationName).toBe("plinth-long-press-flash");
+    await userEvent.pointer({ keys: "[/MouseLeft]", target: button });
+    await expect(invoke).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(button).not.toHaveAttribute("data-fired"));
+  },
+};
+
+export const LongPressReduced: Story = {
+  ...longPressStory,
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    longPressPanel(canvasElement, "reduced");
+    const button = canvas.getByRole("button", { name: "Held" });
+    const layer = longPressLayer(button);
+    await userEvent.pointer({ keys: "[MouseLeft>]", target: button });
+    // With `Reduce motion` no layer rises while it is held…
+    await expect(button).toHaveAttribute("data-holding");
+    await expect(getComputedStyle(layer).animationName).toBe("none");
+    // …and it only flashes when it fires.
+    await waitFor(() => expect(button).toHaveAttribute("data-fired"));
+    await expect(getComputedStyle(layer).animationName).toBe("plinth-long-press-flash");
+    await expect(invoke).toHaveBeenCalledWith("press", { componentId: "held", viewKey: "root/p0", gesture: "longPress" });
+    await userEvent.pointer({ keys: "[/MouseLeft]", target: button });
+  },
+};
+
+export const ADisabledLongPressDrawsNothing: Story = {
+  args: { page: pageOf([withLongPress(component("held", "Held"), false)]) },
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    longPressPanel(canvasElement, "always");
+    const button = canvas.getByRole("button", { name: "Held" });
+    // Rust says the long press would not go through now: no layer, no state…
+    await expect(button.querySelector(".plinth-button__long-press")).toBeNull();
+    await userEvent.pointer({ keys: "[MouseLeft>]", target: button });
+    await expect(button).not.toHaveAttribute("data-holding");
+    // …and it still fires, for Rust to refuse.
+    await waitFor(() =>
+      expect(invoke).toHaveBeenCalledWith("press", { componentId: "held", viewKey: "root/p0", gesture: "longPress" }),
+    );
+    await userEvent.pointer({ keys: "[/MouseLeft]", target: button });
   },
 };
 

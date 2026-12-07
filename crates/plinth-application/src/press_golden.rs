@@ -7,9 +7,9 @@ use std::time::Duration;
 
 use plinth_domain::testing::{ComponentBuilder, TemplateFixture};
 use plinth_domain::{
-    Action, ActionCatalog, ActionId, AppAction, ComponentId, DomainError, GameAction, KeyBinding,
-    KeyChord, KeyMacro, NavIntent, PageId, Refusal, RuntimeState, ScanCode, Sequence, SidebarSide,
-    Step, Stroke, Template, ViewKey,
+    Action, ActionCatalog, ActionId, AppAction, ComponentId, DomainError, GameAction, Gesture,
+    KeyBinding, KeyChord, KeyMacro, NavIntent, PageId, Refusal, RuntimeState, ScanCode, Sequence,
+    SidebarSide, Step, Stroke, Template, ViewKey,
 };
 
 use crate::ports::KeyEvent;
@@ -223,6 +223,7 @@ fn press_in(
     let timeline = Timeline::new();
     let result = press(
         &ComponentId::new(id),
+        Gesture::Tap,
         &view(seen),
         &template(),
         state,

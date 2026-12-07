@@ -5,7 +5,7 @@
 //! resolution detail. Adding a field that leaks that breaks the `tests` test and
 //! forces a conscious decision.
 
-use plinth_domain::{Effects, FolderId, SidebarSide, ViewKey};
+use plinth_domain::{Effects, FolderId, GestureTimes, SidebarSide, ViewKey};
 
 /// An action as the UI sees it: only its nature, no keys.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -43,9 +43,19 @@ pub struct ComponentView {
     /// `style` gives, so the rest keep the theme. Empty when it has none.
     pub style: Vec<ThemeVar>,
     pub action_kind: ActionKind,
-    /// Whether a press now would do what the key says: false when the lock or
-    /// the view would refuse it. Data only for now: the UI draws every key the
-    /// same.
+    /// What the button does on a long press, `None` when it has none.
+    pub long_press: Option<GestureView>,
+    /// Whether a tap now would do what the key says: false when the lock or
+    /// the view would refuse it.
+    pub enabled: bool,
+}
+
+/// A gesture of a button other than the tap, as the UI sees it: only
+/// whether it would do what it says now, never what it sends.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct GestureView {
+    /// Whether the gesture now would do what it says: false when the lock or
+    /// the view would refuse it.
     pub enabled: bool,
 }
 
@@ -107,6 +117,10 @@ pub struct RenderState {
     pub theme: Vec<ThemeVar>,
     /// How long the change of page takes, from `motion.page-transition`.
     pub page_transition_ms: u16,
-    /// The template's change of page and press feedback, from the catalogue.
+    /// The template's change of page, press feedback and long-press
+    /// feedback, from the catalogue.
     pub effects: Effects,
+    /// How long a press is held before it is a long press, and how soon a
+    /// second tap makes a double tap.
+    pub gestures: GestureTimes,
 }

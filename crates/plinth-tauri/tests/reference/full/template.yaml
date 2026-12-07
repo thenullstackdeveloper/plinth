@@ -26,6 +26,7 @@ pages:
       - id: frost_nova
         position: { row: 0, col: 2 }
         keys: "2"
+        long_press: { keys: ["shift+2", "4"] }
         label: "Frost nova"
         icon: "images/glow.webp"
         hide_label: true
@@ -48,8 +49,21 @@ pages:
     background:
       image: "images/glow.webp"
     components:
-      - { id: world_map, position: { row: 0, col: 0 }, action: "wow.world_map", label: "World map" }
-      - { id: bags, position: { row: 0, col: 1 }, keys: "b", label: "Bags" }
+      - id: world_map
+        position: { row: 0, col: 0 }
+        action: "wow.world_map"
+        long_press: { action: "wow.character" }
+        label: "World map"
+      - id: bags
+        position: { row: 0, col: 1 }
+        keys: "b"
+        label: "Bags"
+        long_press:
+          steps:
+            - keys: "b"
+              hold_ms: 300
+            - wait_ms: 100
+            - action: "wow.spellbook"
       - { id: back, position: { row: 1, col: 0 }, action: "app.go_to_page:spells", label: "Back" }
       - { id: open_tools, position: { row: 1, col: 1 }, action: "app.open_folder:tools", label: "Tools" }
       - id: combo

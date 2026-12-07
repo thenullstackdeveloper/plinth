@@ -218,6 +218,75 @@ main:has(> .panel) {
   background-color: var(--plinth-color-button-background);
 }
 
+/* A long press coming, on a button whose long press Rust says is `enabled`
+   (PanelButton draws its layer only then). `data-long-press="fill"` on
+   .panel: while it is held (`data-holding`) a layer of
+   `color.button.toggled-background` at 40 % rises from the bottom over
+   `--plinth-long-press-ms`, the template's `long_press_ms`, which .panel
+   sets; when the long press fires (`data-fired`) the layer flashes out in
+   150 ms. Its own colour, never `pressed-background`, so it shows over
+   every `press` effect. The button clips the layer to its shape; its icon
+   and label stay over it. */
+.plinth-button--long-press {
+  position: relative;
+  overflow: hidden;
+}
+
+.plinth-button--long-press:not(.plinth-button--image) > :is(.plinth-button__icon, .plinth-button__label) {
+  position: relative;
+}
+
+.plinth-button__long-press {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-color: color-mix(in srgb, var(--plinth-color-button-toggled-background) 40%, transparent);
+  transform-origin: bottom;
+  transform: scaleY(0);
+}
+
+.panel[data-long-press="fill"] .plinth-button[data-holding] .plinth-button__long-press {
+  animation: plinth-long-press-fill var(--plinth-long-press-ms) linear forwards;
+}
+
+.panel[data-long-press="fill"] .plinth-button[data-fired] .plinth-button__long-press {
+  animation: plinth-long-press-flash 150ms ease-out forwards;
+}
+
+@keyframes plinth-long-press-fill {
+  from {
+    transform: scaleY(0);
+  }
+  to {
+    transform: scaleY(1);
+  }
+}
+
+@keyframes plinth-long-press-flash {
+  from {
+    transform: none;
+    opacity: 1;
+  }
+  to {
+    transform: none;
+    opacity: 0;
+  }
+}
+
+/* With less motion no layer rises: the long press only flashes when it
+   fires. Less motion as for `sink`: the user's `Reduce motion`, or the
+   system's when the user follows it. The same selector and more, so it
+   wins. */
+@media (prefers-reduced-motion: reduce) {
+  .panel[data-motion="system"][data-long-press="fill"] .plinth-button[data-holding] .plinth-button__long-press {
+    animation: none;
+  }
+}
+
+.panel[data-motion="reduced"][data-long-press="fill"] .plinth-button[data-holding] .plinth-button__long-press {
+  animation: none;
+}
+
 /* A toggle that is on, such as the lock. */
 .plinth-button[aria-pressed="true"] {
   background-color: var(--plinth-color-button-toggled-background);

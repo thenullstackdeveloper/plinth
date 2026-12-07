@@ -1,7 +1,8 @@
 //! What every button of the bundled templates and of the reference templates sends, recorded:
 //! its keys, its batches and its waits, in the order they happen. Each press is made on a panel of
 //! its own, with the WoW default keybinds, and compared with `tests/key-timeline.json`. The pages
-//! of the folders are recorded too, each folder opened straight from the root.
+//! of the folders are recorded too, each folder opened straight from the root. A button with a
+//! long press has a second entry after its tap's, with `"gesture": "long_press"`.
 //!
 //! The file is only rewritten with `PLINTH_UPDATE_FIXTURES=1`; any other run compares and never
 //! writes.
@@ -11,12 +12,12 @@ use std::path::{Path, PathBuf};
 use plinth_application::ports::{DisplayPrefs, GameKeybindProvider, KeySize, Layout, Motion};
 use plinth_application::testing::{Entry, InMemoryConfigStore, Timeline};
 use plinth_application::{KeyValue, Prefs};
-use plinth_domain::SidebarSide;
+use plinth_domain::{Gesture, SidebarSide};
 use plinth_infra::keybinds_static::StaticKeybindProvider;
 use plinth_infra::template_dir::{TemplateDir, TemplatePackage};
 use plinth_infra::template_fs::FsTemplateSource;
 use plinth_tauri_lib::commands::key_size_name;
-use plinth_tauri_lib::panel::{NavIntentDto, Panel, PANEL_SIZE};
+use plinth_tauri_lib::panel::{ComponentDto, NavIntentDto, Panel, PANEL_SIZE};
 use serde_json::{json, Value};
 
 /// The recorded timelines, relative to this crate.
@@ -147,8 +148,8 @@ fn go_to(name: &str, panel: &mut TestPanel, deck: Option<&str>, page: usize) {
     );
 }
 
-/// One press of `component` on a new panel, on page `page` of `deck` (`None`, the root): what
-/// it sent and waited.
+/// One press of `component` by `gesture` on a new panel, on page `page` of `deck` (`None`, the
+/// root): what it sent and waited.
 fn press(
     name: &str,
     package: &TemplatePackage,
@@ -156,6 +157,7 @@ fn press(
     deck: Option<&str>,
     page: usize,
     component: &str,
+    gesture: Gesture,
 ) -> Value {
     let timeline = Timeline::new();
     let mut panel =
@@ -164,8 +166,8 @@ fn press(
     let seen = panel.render().view;
     timeline.clear();
     panel
-        .answer_press(component, &seen.key, false)
-        .unwrap_or_else(|e| panic!("{name}: `{component}` on page {page}: {e}"));
+        .answer_press(component, &seen.key, false, gesture)
+        .unwrap_or_else(|e| panic!("{name}: `{component}` {gesture} on page {page}: {e}"));
     timeline_json(&timeline.entries())
 }
 
@@ -182,20 +184,23 @@ fn folder_ids(package: &TemplatePackage) -> Vec<String> {
 
 /// Every button of one template: the root's pages in order with their components in the
 /// template's order, then each folder's pages the same way, then its sidebar once, pressed on
-/// the root's page 0.
+/// the root's page 0. A button with a long press is pressed again by it, right after its tap.
 fn record_template(prefix: &str, folder: &str, name: &str) -> Vec<Value> {
     let package = TemplateDir::new(manifest_dir().join(folder))
         .read(name)
         .unwrap_or_else(|e| panic!("{name} cannot be read: {}", e.0));
     let label = format!("{prefix}/{name}");
     let key_size = key_size_for(&label, &package);
-    let entry = |page: String, component: &str, timeline: Value| {
+    let entry = |page: String, component: &str, gesture: Gesture, timeline: Value| {
         let mut entry = json!({
             "template": label,
             "page": page,
             "component": component,
             "timeline": timeline,
         });
+        if gesture != Gesture::Tap {
+            entry["gesture"] = json!(gesture.to_string());
+        }
         if key_size != KEY_SIZE {
             entry["keySize"] = json!(key_size_name(key_size));
         }
@@ -219,8 +224,18 @@ fn record_template(prefix: &str, folder: &str, name: &str) -> Vec<Value> {
                 "{label}: swiped to page {page}"
             );
             for component in &view.page.components {
-                let timeline = press(&label, &package, key_size, deck, page, &component.id);
-                entries.push(entry(view.key.clone(), &component.id, timeline));
+                for gesture in gestures(component) {
+                    let timeline = press(
+                        &label,
+                        &package,
+                        key_size,
+                        deck,
+                        page,
+                        &component.id,
+                        gesture,
+                    );
+                    entries.push(entry(view.key.clone(), &component.id, gesture, timeline));
+                }
             }
         }
     }
@@ -229,10 +244,26 @@ fn record_template(prefix: &str, folder: &str, name: &str) -> Vec<Value> {
         .render()
         .sidebar;
     for component in &sidebar {
-        let timeline = press(&label, &package, key_size, None, 0, &component.id);
-        entries.push(entry("sidebar".to_string(), &component.id, timeline));
+        for gesture in gestures(component) {
+            let timeline = press(&label, &package, key_size, None, 0, &component.id, gesture);
+            entries.push(entry(
+                "sidebar".to_string(),
+                &component.id,
+                gesture,
+                timeline,
+            ));
+        }
     }
     entries
+}
+
+/// The gestures `component` has, the tap first.
+fn gestures(component: &ComponentDto) -> Vec<Gesture> {
+    let mut gestures = vec![Gesture::Tap];
+    if component.long_press.is_some() {
+        gestures.push(Gesture::LongPress);
+    }
+    gestures
 }
 
 /// Every button of every template, as the file holds them.

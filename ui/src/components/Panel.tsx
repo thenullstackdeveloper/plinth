@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { type CSSProperties, useEffect } from "react";
 
 import { touchEnded } from "../adapters/panelApi";
 import { usePanelStore } from "../store/panelStore";
@@ -49,8 +49,10 @@ function useQuitPromptClosesOnLeave(generation: number | undefined, viewKey: str
 /**
  * The panel layout: the sidebar on its side, and the page of the view on
  * screen, under the template's theme and effects. `data-press` picks the
- * press feedback of every button, the sidebar's too, in panel.css. Over
- * it all, while a Quit waits for its answer, the quit dialog.
+ * press feedback of every button, the sidebar's too, in panel.css, and
+ * `data-long-press` how a long press shows it is coming, over
+ * `--plinth-long-press-ms`. Over it all, while a Quit waits for its answer,
+ * the quit dialog.
  */
 export function Panel() {
   const view = usePanelStore((s) => s.view);
@@ -75,8 +77,9 @@ export function Panel() {
       data-side={view.sidebarSide}
       data-locked={String(view.locked)}
       data-press={view.effects.press}
+      data-long-press={view.effects.longPress}
       data-motion={view.motion}
-      style={themeStyle(view.theme)}
+      style={{ ...themeStyle(view.theme), "--plinth-long-press-ms": `${view.gestures.longPressMs}ms` } as CSSProperties}
     >
       {view.sidebarSide === "left" && sidebar}
       <PageView

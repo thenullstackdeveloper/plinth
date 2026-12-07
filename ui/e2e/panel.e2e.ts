@@ -70,6 +70,45 @@ test("a press sends the key of the view it was seen on", async ({ page }) => {
     .toEqual([{ cmd: "press", args: { componentId: "bags", viewKey: "root/gear" } }]);
 });
 
+/** The default pages with a long press on World map. */
+const WITH_A_LONG_PRESS = {
+  pages: [[{ ...game("world_map", "World map", 0, 0), longPress: { enabled: true } }, game("character", "Character", 0, 1)]],
+  pageIds: ["world"],
+};
+
+test("a held button fires its long press", async ({ page }) => {
+  await installFakeBackend(page, WITH_A_LONG_PRESS);
+  await page.goto("/");
+  const worldMap = await box(page.getByRole("button", { name: "World map" }));
+
+  await page.mouse.move(worldMap.x + worldMap.width / 2, worldMap.y + worldMap.height / 2);
+  await page.mouse.down();
+  await page.waitForTimeout(600);
+  // Still held: the long press already went out, as the time came.
+  const held = (await calls(page)).filter((c) => c.cmd === "press");
+  expect(held).toEqual([{ cmd: "press", args: { componentId: "world_map", viewKey: "root/world", gesture: "longPress" } }]);
+  await page.mouse.up();
+
+  // Lifting after it is no tap.
+  await page.waitForTimeout(300);
+  const presses = (await calls(page)).filter((c) => c.cmd === "press");
+  expect(presses).toEqual(held);
+});
+
+test("a quick click on a long-press button is a tap", async ({ page }) => {
+  await installFakeBackend(page, WITH_A_LONG_PRESS);
+  await page.goto("/");
+
+  await page.getByRole("button", { name: "World map" }).click();
+
+  await expect
+    .poll(async () => (await calls(page)).filter((c) => c.cmd === "press"))
+    .toEqual([{ cmd: "press", args: { componentId: "world_map", viewKey: "root/world" } }]);
+  // No long press follows the tap.
+  await page.waitForTimeout(700);
+  expect((await calls(page)).filter((c) => c.cmd === "press")).toHaveLength(1);
+});
+
 test("a right click opens no menu and is cancelled", async ({ page }) => {
   await page.goto("/");
   const worldMap = await box(page.getByRole("button", { name: "World map" }));

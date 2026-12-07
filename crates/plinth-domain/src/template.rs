@@ -7,6 +7,7 @@
 
 use crate::action::{Action, AppAction, Ref};
 use crate::error::{InvalidCode, Location, TemplateInvalid};
+use crate::gesture::{Gesture, GestureTimes};
 use crate::image::{ImageAsset, ImageRef};
 use crate::key::{limits, ComponentPosition, SchemaVersion, SidebarSide, VisualProps};
 use crate::nav::{DeckIndex, NavIntent};
@@ -45,10 +46,14 @@ pub struct Component {
     /// The button's own colours, over the template's theme: only the tokens
     /// its `style` gives. Empty for a button that has none.
     pub style: ThemeOverrides,
+    /// What a tap fires: every button has it.
     pub action: Action,
+    /// What a long press fires, `None` for a button without one.
+    pub long_press: Option<Action>,
     /// What the template wrote for `disabled_when_locked`: whether the
-    /// button stops working while the panel is locked. `None` when it does
-    /// not say, so the rule is the action's default.
+    /// button stops working while the panel is locked, whatever the
+    /// gesture. `None` when it does not say, so the rule of each gesture is
+    /// the default of its action.
     pub disabled_when_locked: Option<bool>,
     /// What the template wrote for `block_other_presses`: whether, while a
     /// press on this button runs, a press on any button, this one too, is
@@ -64,19 +69,45 @@ impl Component {
         self.block_other_presses.unwrap_or(true)
     }
 
-    /// What the lock does to a press on this button: what its
-    /// `disabled_when_locked` says, or the default of its action when it
-    /// says nothing. The lock toggle always `Allows`, whatever it says, so
-    /// the panel can always be unlocked.
+    /// What the lock does to a tap on this button: its
+    /// [`Component::lock_rule_for`] the tap.
     pub fn lock_rule(&self) -> LockRule {
+        self.lock_rule_for(Gesture::Tap)
+    }
+
+    /// What the lock does to `gesture` on this button: what its
+    /// `disabled_when_locked` says, for every gesture, or the default of the
+    /// gesture's own action when it says nothing. The lock toggle always
+    /// `Allows`, whatever it says, so the panel can always be unlocked. A
+    /// gesture the button does not have follows its tap.
+    pub fn lock_rule_for(&self, gesture: Gesture) -> LockRule {
         if matches!(self.action, Action::App(AppAction::ToggleLock)) {
             return LockRule::Allows;
         }
         match self.disabled_when_locked {
             Some(true) => LockRule::Blocks,
             Some(false) => LockRule::Allows,
-            None => LockRule::default_for(&self.action),
+            None => LockRule::default_for(self.action_for(gesture).unwrap_or(&self.action)),
         }
+    }
+
+    /// What `gesture` fires on this button: the tap's action for a tap,
+    /// the long press's for a long press, and `None` for a gesture it does
+    /// not have.
+    pub fn action_for(&self, gesture: Gesture) -> Option<&Action> {
+        match gesture {
+            Gesture::Tap => Some(&self.action),
+            Gesture::LongPress => self.long_press.as_ref(),
+            Gesture::DoubleTap => None,
+        }
+    }
+
+    /// Every gesture the button has, with the action it fires, the tap
+    /// first.
+    pub fn actions(&self) -> impl Iterator<Item = (Gesture, &Action)> + '_ {
+        Gesture::ALL
+            .into_iter()
+            .filter_map(|gesture| self.action_for(gesture).map(|action| (gesture, action)))
     }
 }
 
@@ -336,22 +367,34 @@ pub enum PressEffect {
     None,
 }
 
-/// The template's effects, for every button and page: the change of page
-/// and the feedback of a press. The durations stay the theme's
-/// `motion.page-transition` and `motion.press-feedback`.
+/// How a button shows a long press coming, from the template's closed
+/// catalogue.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LongPressEffect {
+    /// A layer rises from the bottom of the button while it is held, and
+    /// flashes when the long press fires.
+    Fill,
+}
+
+/// The template's effects, for every button and page: the change of page,
+/// the feedback of a press and the coming of a long press. The durations
+/// stay the theme's `motion.page-transition` and `motion.press-feedback`,
+/// and the template's `GestureTimes::long_press`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Effects {
     pub page_transition: PageTransition,
     pub press: PressEffect,
+    pub long_press: LongPressEffect,
 }
 
 /// What a template without `effects` gets: the slide and the lighten of
-/// before the catalogue.
+/// before the catalogue, and the fill.
 impl Default for Effects {
     fn default() -> Self {
         Self {
             page_transition: PageTransition::Slide,
             press: PressEffect::Lighten,
+            long_press: LongPressEffect::Fill,
         }
     }
 }
@@ -450,12 +493,15 @@ impl TemplateBuilder {
     ///    buttons;
     /// 4. what each button allows: the quit button's looks, icon with
     ///    image, then no `disabled_when_locked: true` on the lock toggle,
-    ///    then no `steps` longer than `limits::MAX_PLAN`, then what the
-    ///    sidebar allows;
-    /// 5. every reference an action makes (`Action::references`) points to a
-    ///    page of the root or a folder the template has;
+    ///    then no gesture but the tap on the quit button or the lock toggle
+    ///    and no `app.quit` or `app.toggle_lock` as a gesture's action, then
+    ///    no `steps` of any gesture longer than `limits::MAX_PLAN`, then
+    ///    what the sidebar allows;
+    /// 5. every reference an action of any gesture makes
+    ///    (`Action::references`) points to a page of the root or a folder
+    ///    the template has;
     /// 6. folders: first every folder is reached, then every page of a
-    ///    folder has a way back on screen;
+    ///    folder has a way back on screen, by the actions of every gesture;
     /// 7. every `ImageRef` (button image and icon, the backgrounds of every
     ///    page and the default one) points to one of `images`.
     ///
@@ -557,9 +603,10 @@ impl TemplateBuilder {
 
     /// What each button allows: the quit button has no look of its own,
     /// so no template can disguise it; the lock toggle is never disabled
-    /// when locked, so the panel can always be unlocked; a button's steps
-    /// take no more than a press may; and a sidebar button has neither an
-    /// image, a style nor more than one cell.
+    /// when locked, so the panel can always be unlocked; quitting and the
+    /// lock are only ever a tap; a button's steps, of any gesture, take no
+    /// more than a press may; and a sidebar button has neither an image, a
+    /// style nor more than one cell.
     fn check_looks_all(&self) -> Result<(), TemplateInvalid> {
         let components = || {
             containers(&self.pages, &self.folders, &self.sidebar)
@@ -570,6 +617,9 @@ impl TemplateBuilder {
         }
         for component in components() {
             check_lock_toggle(component)?;
+        }
+        for component in components() {
+            check_gestures(component)?;
         }
         for component in components() {
             check_steps_time(component)?;
@@ -599,13 +649,14 @@ impl TemplateBuilder {
         Ok(())
     }
 
-    /// Every reference an action makes, in any of its steps, points to
-    /// something the template has.
+    /// Every reference an action of any gesture makes, in any of its steps,
+    /// points to something the template has.
     fn check_references(&self) -> Result<(), TemplateInvalid> {
-        for component in containers(&self.pages, &self.folders, &self.sidebar)
+        for (_, action) in containers(&self.pages, &self.folders, &self.sidebar)
             .flat_map(|c| c.components().iter())
+            .flat_map(Component::actions)
         {
-            for reference in component.action.references() {
+            for reference in action.references() {
                 match reference {
                     Ref::Page(id) => {
                         if !self.pages.iter().any(|p| p.id() == id) {
@@ -625,13 +676,14 @@ impl TemplateBuilder {
 
     /// Every folder is reached, then every page of a folder has a way back.
     ///
-    /// A folder is reached when an `app.open_folder`, a button's action or
-    /// one of its steps, opens it from a page of the root, from the sidebar,
+    /// A folder is reached when an `app.open_folder`, the action of a
+    /// button's gesture or one of its steps, opens it from a page of the root, from the sidebar,
     /// or from a page of a folder that is reached. The walk goes breadth first and names the first folder it
     /// does not reach, in the order the folders are declared.
     ///
     /// A way back is a button that leaves the folder (`app.back`,
-    /// `app.home` or `app.go_to_page`, as its action or as one of its steps)
+    /// `app.home` or `app.go_to_page`, as the action of one of its gestures
+    /// or as one of its steps)
     /// on the page itself or in the sidebar.
     /// Swiping does not count.
     fn check_folders(&self) -> Result<(), TemplateInvalid> {
@@ -714,6 +766,12 @@ impl Template {
 
     pub fn effects(&self) -> Effects {
         self.effects
+    }
+
+    /// How long a press is held before it is a long press, and how soon a
+    /// second tap makes a double tap: `GestureTimes::default()`.
+    pub fn gestures(&self) -> GestureTimes {
+        GestureTimes::default()
     }
 
     /// What the lock does to a swipe: it `Allows` it only when the template
@@ -978,30 +1036,64 @@ fn check_lock_toggle(component: &Component) -> Result<(), TemplateInvalid> {
     Ok(())
 }
 
-/// A button's steps take no more than `limits::MAX_PLAN`, counted with
-/// `Sequence::min_duration`; the message says how long they take.
-fn check_steps_time(component: &Component) -> Result<(), TemplateInvalid> {
-    let Action::Sequence(sequence) = &component.action else {
-        return Ok(());
-    };
-    let took = sequence.min_duration();
-    if took > limits::MAX_PLAN {
-        return Err(TemplateInvalid {
-            at: Location::Component(component.id.clone()),
-            code: InvalidCode::SequenceTooSlow {
-                ms: u64::try_from(took.as_millis()).unwrap_or(u64::MAX),
-                max: u64::try_from(limits::MAX_PLAN.as_millis()).unwrap_or(u64::MAX),
-            },
-        });
+/// Quitting and the lock are only ever a tap: the quit button and the lock
+/// toggle have no other gesture, so a long press on Quit cannot ask to close
+/// Plinth, and no other gesture fires `app.quit` or `app.toggle_lock`.
+fn check_gestures(component: &Component) -> Result<(), TemplateInvalid> {
+    let only_tap = matches!(
+        component.action,
+        Action::App(AppAction::Quit | AppAction::ToggleLock)
+    );
+    let at = || Location::Component(component.id.clone());
+    for (gesture, action) in component.actions().skip(1) {
+        if only_tap {
+            return Err(TemplateInvalid {
+                at: at(),
+                code: InvalidCode::OnlyTap { gesture },
+            });
+        }
+        if let Action::App(app @ (AppAction::Quit | AppAction::ToggleLock)) = action {
+            return Err(TemplateInvalid {
+                at: at(),
+                code: InvalidCode::NotAllowedInGesture {
+                    gesture,
+                    action: app.clone(),
+                },
+            });
+        }
     }
     Ok(())
 }
 
-/// The folders the buttons of `components` open, in their order.
+/// The steps of each of a button's gestures take no more than
+/// `limits::MAX_PLAN`, counted with `Sequence::min_duration`; the message
+/// says how long they take.
+fn check_steps_time(component: &Component) -> Result<(), TemplateInvalid> {
+    for (_, action) in component.actions() {
+        let Action::Sequence(sequence) = action else {
+            continue;
+        };
+        let took = sequence.min_duration();
+        if took > limits::MAX_PLAN {
+            return Err(TemplateInvalid {
+                at: Location::Component(component.id.clone()),
+                code: InvalidCode::SequenceTooSlow {
+                    ms: u64::try_from(took.as_millis()).unwrap_or(u64::MAX),
+                    max: u64::try_from(limits::MAX_PLAN.as_millis()).unwrap_or(u64::MAX),
+                },
+            });
+        }
+    }
+    Ok(())
+}
+
+/// The folders the buttons of `components` open, by any gesture, in their
+/// order.
 fn opened(components: &[Component]) -> impl Iterator<Item = &FolderId> + '_ {
     components
         .iter()
-        .flat_map(|c| c.action.references())
+        .flat_map(Component::actions)
+        .flat_map(|(_, action)| action.references())
         .filter_map(|reference| match reference {
             Ref::Folder(id) => Some(id),
             Ref::Page(_) => None,
@@ -1009,7 +1101,8 @@ fn opened(components: &[Component]) -> impl Iterator<Item = &FolderId> + '_ {
 }
 
 /// Whether `component` leaves a folder: `app.back`, `app.home` or
-/// `app.go_to_page`, as its action or as one of its steps.
+/// `app.go_to_page`, as the action of one of its gestures or as one of its
+/// steps.
 fn is_way_back(component: &Component) -> bool {
     let leaves = |app: &AppAction| {
         matches!(
@@ -1017,11 +1110,11 @@ fn is_way_back(component: &Component) -> bool {
             AppAction::Navigate(NavIntent::Back | NavIntent::Home | NavIntent::GoToPage(_))
         )
     };
-    match &component.action {
+    component.actions().any(|(_, action)| match action {
         Action::App(app) => leaves(app),
         Action::Sequence(sequence) => sequence.apps().any(leaves),
         Action::Game(_) | Action::Keys(_) => false,
-    }
+    })
 }
 
 /// Whether two buttons cover at least one same cell: their rows and their
@@ -1251,6 +1344,184 @@ mod tests {
         );
         // 2970 + 30 is just a press.
         assert!(template(vec![key(16, 2970), key(50, 0)]).is_ok());
+    }
+
+    /// A tap of M.
+    fn keys_m() -> Action {
+        Action::Keys(KeyMacro::new(vec![KeyChord::single(ScanCode(50))]).unwrap())
+    }
+
+    #[test]
+    fn a_button_holds_its_long_press() {
+        let next = Action::App(AppAction::Navigate(NavIntent::NextPage));
+        let with = ComponentBuilder::button("b")
+            .tap(keys_m())
+            .long_press(next.clone())
+            .build();
+        assert_eq!(with.action_for(Gesture::Tap), Some(&keys_m()));
+        assert_eq!(with.action_for(Gesture::LongPress), Some(&next));
+        assert_eq!(with.action_for(Gesture::DoubleTap), None);
+        let gestures: Vec<Gesture> = with.actions().map(|(gesture, _)| gesture).collect();
+        assert_eq!(gestures, vec![Gesture::Tap, Gesture::LongPress]);
+
+        let without = ComponentBuilder::button("b").tap(keys_m()).build();
+        assert_eq!(without.action_for(Gesture::Tap), Some(&keys_m()));
+        assert_eq!(without.action_for(Gesture::LongPress), None);
+    }
+
+    #[test]
+    fn quit_and_the_lock_are_only_taps() {
+        // Neither can be what a long press fires…
+        for (app, name) in [
+            (AppAction::Quit, "app.quit"),
+            (AppAction::ToggleLock, "app.toggle_lock"),
+        ] {
+            let err = TemplateFixture::new()
+                .page(vec![ComponentBuilder::button("x")
+                    .tap(keys_m())
+                    .long_press(Action::App(app.clone()))
+                    .build()])
+                .try_build()
+                .unwrap_err();
+            assert_eq!(
+                err,
+                TemplateInvalid {
+                    at: Location::Component(ComponentId::new("x")),
+                    code: InvalidCode::NotAllowedInGesture {
+                        gesture: Gesture::LongPress,
+                        action: app,
+                    },
+                }
+            );
+            assert_eq!(
+                err.to_string(),
+                format!("`x` cannot have `{name}` in its long_press")
+            );
+        }
+        // …and neither button can have one.
+        for (id, app) in [("quit", AppAction::Quit), ("lock", AppAction::ToggleLock)] {
+            let err = TemplateFixture::new()
+                .page(vec![ComponentBuilder::button("a").build()])
+                .sidebar(vec![ComponentBuilder::button(id)
+                    .tap(Action::App(app))
+                    .long_press(keys_m())
+                    .build()])
+                .try_build()
+                .unwrap_err();
+            assert_eq!(
+                err,
+                TemplateInvalid {
+                    at: Location::Component(ComponentId::new(id)),
+                    code: InvalidCode::OnlyTap {
+                        gesture: Gesture::LongPress,
+                    },
+                }
+            );
+            assert_eq!(
+                err.to_string(),
+                format!("`{id}` takes only a tap, so it cannot have a long_press")
+            );
+        }
+    }
+
+    #[test]
+    fn the_lock_rule_follows_the_gesture() {
+        let button = |written: Option<bool>| {
+            let mut button = ComponentBuilder::button("b")
+                .tap(keys_m())
+                .long_press(Action::App(AppAction::Navigate(NavIntent::NextPage)))
+                .build();
+            button.disabled_when_locked = written;
+            button
+        };
+        // Unwritten, each gesture takes the default of its own action.
+        assert_eq!(button(None).lock_rule_for(Gesture::Tap), LockRule::Allows);
+        assert_eq!(
+            button(None).lock_rule_for(Gesture::LongPress),
+            LockRule::Blocks
+        );
+        assert_eq!(button(None).lock_rule(), LockRule::Allows);
+        // Written, it holds for every gesture of the button.
+        for gesture in [Gesture::Tap, Gesture::LongPress] {
+            assert_eq!(
+                button(Some(true)).lock_rule_for(gesture),
+                LockRule::Blocks,
+                "{gesture}"
+            );
+            assert_eq!(
+                button(Some(false)).lock_rule_for(gesture),
+                LockRule::Allows,
+                "{gesture}"
+            );
+        }
+    }
+
+    #[test]
+    fn long_press_steps_stay_within_three_seconds() {
+        use crate::step::{Sequence, Step};
+        use std::time::Duration;
+        let key = |code: u16, hold: u64| Step::Keys {
+            keys: KeyMacro::new(vec![KeyChord::single(ScanCode(code))]).unwrap(),
+            hold: Duration::from_millis(hold),
+        };
+        let template = |steps: Vec<Step>| {
+            TemplateFixture::new()
+                .page(vec![ComponentBuilder::button("slow")
+                    .tap(keys_m())
+                    .long_press(Action::Sequence(Sequence::new(steps).unwrap()))
+                    .build()])
+                .try_build()
+        };
+        // Q held 3000 ms, a gap of 30 ms, then M: 3030 ms.
+        assert_eq!(
+            template(vec![key(16, 3000), key(50, 0)]).unwrap_err(),
+            TemplateInvalid {
+                at: Location::Component(ComponentId::new("slow")),
+                code: InvalidCode::SequenceTooSlow {
+                    ms: 3030,
+                    max: 3000
+                },
+            }
+        );
+        assert!(template(vec![key(16, 2970), key(50, 0)]).is_ok());
+    }
+
+    #[test]
+    fn references_count_the_long_press() {
+        // A folder only a long press opens is reached, and a long press
+        // that leaves it is its way back.
+        let built = TemplateFixture::new()
+            .page(vec![ComponentBuilder::button("a")
+                .tap(keys_m())
+                .long_press(Action::App(AppAction::Navigate(NavIntent::OpenFolder(
+                    raid(),
+                ))))
+                .build()])
+            .folder(
+                "raid",
+                AfterPress::Close,
+                vec![vec![ComponentBuilder::button("leave")
+                    .tap(keys_m())
+                    .long_press(Action::App(AppAction::Navigate(NavIntent::Back)))
+                    .build()]],
+            )
+            .try_build();
+        assert!(built.is_ok(), "{:?}", built.err());
+
+        // A long press to a page the template does not have.
+        let jump = crate::catalog::ActionCatalog::default()
+            .resolve("app.go_to_page:nope")
+            .unwrap();
+        let built = TemplateFixture::new()
+            .page(vec![ComponentBuilder::button("a")
+                .tap(keys_m())
+                .long_press(jump)
+                .build()])
+            .try_build();
+        assert_eq!(
+            built.unwrap_err(),
+            InvalidCode::InvalidPageReference(PageId::declared("nope").unwrap()).into()
+        );
     }
 
     #[test]
@@ -1754,6 +2025,7 @@ mod tests {
         let effects = Effects {
             page_transition: PageTransition::Fade,
             press: PressEffect::Sink,
+            long_press: LongPressEffect::Fill,
         };
 
         let full = TemplateBuilder::new(SchemaVersion::V1_0, TemplateFixture::metadata())

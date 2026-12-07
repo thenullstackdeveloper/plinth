@@ -1,7 +1,15 @@
 import { create } from "zustand";
 
 import * as panelApi from "../adapters/panelApi";
-import type { ComponentDto, NavIntent, RenderView, TemplateError, TemplateImages, ViewKey } from "../adapters/panelApi";
+import type {
+  ComponentDto,
+  GestureKind,
+  NavIntent,
+  RenderView,
+  TemplateError,
+  TemplateImages,
+  ViewKey,
+} from "../adapters/panelApi";
 import { safeImageSrc } from "../image";
 
 /** The press of a Quit waiting for its answer: what `press` sends if it is confirmed. */
@@ -20,11 +28,15 @@ type PanelState = {
   load(): Promise<void>;
   /**
    * A press on `componentId`, made on the view of key `viewKey`: whoever
-   * presses says which view it saw, and whether a finger made it (`touch`).
+   * presses says which view it saw, whether a finger made it (`touch`), and
+   * which `gesture` made it, none for a tap.
    */
-  press(componentId: string, viewKey: ViewKey, touch?: boolean): Promise<void>;
-  /** A press on `component`: an enabled Quit opens the prompt and sends nothing; anything else is `press`. */
-  pressButton(component: ComponentDto, viewKey: ViewKey, touch?: boolean): Promise<void>;
+  press(componentId: string, viewKey: ViewKey, touch?: boolean, gesture?: GestureKind): Promise<void>;
+  /**
+   * A press on `component`: an enabled Quit opens the prompt and sends
+   * nothing; anything else is `press`. Quit only ever has a tap.
+   */
+  pressButton(component: ComponentDto, viewKey: ViewKey, touch?: boolean, gesture?: GestureKind): Promise<void>;
   /** Closes the prompt, then sends its press. Does nothing without a prompt. */
   confirmQuit(): Promise<void>;
   /** Closes the prompt and sends nothing. */
@@ -73,9 +85,9 @@ export const usePanelStore = create<PanelState>()((set, get) => ({
 
   // Both keep Rust's answer as it is: the view, and how it came, are Rust's to say. A dropped
   // press answers `null` and changes nothing, neither the view nor the error.
-  press: async (componentId, viewKey, touch = false) => {
+  press: async (componentId, viewKey, touch = false, gesture) => {
     try {
-      const view = await panelApi.press(componentId, viewKey, touch);
+      const view = await panelApi.press(componentId, viewKey, touch, gesture);
       if (view !== null) set({ view, error: null });
     } catch (reason) {
       set({ error: String(reason) });
@@ -83,12 +95,12 @@ export const usePanelStore = create<PanelState>()((set, get) => ({
   },
 
   // Only an enabled Quit asks: with `enabled: false` the press goes to Rust, which refuses it.
-  pressButton: async (component, viewKey, touch = false) => {
+  pressButton: async (component, viewKey, touch = false, gesture) => {
     if (component.appAction === "quit" && component.enabled) {
       set({ quitPrompt: { componentId: component.id, viewKey, touch } });
       return;
     }
-    await get().press(component.id, viewKey, touch);
+    await get().press(component.id, viewKey, touch, gesture);
   },
 
   // The prompt closes before the press goes out, so it never outlives its answer.

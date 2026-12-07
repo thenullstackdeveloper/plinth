@@ -147,6 +147,17 @@
         }
       ]
     },
+    "gesture_action": {
+      "type": "object",
+      "description": "What a gesture other than the tap fires: exactly one of keys, action or steps, as a button's tap. Not app.quit or app.toggle_lock, and never on the quit button or the lock toggle.",
+      "oneOf": [{ "required": ["action"] }, { "required": ["keys"] }, { "required": ["steps"] }],
+      "additionalProperties": false,
+      "properties": {
+        "action": { "$ref": "#/$defs/component/properties/action" },
+        "keys": { "$ref": "#/$defs/component/properties/keys" },
+        "steps": { "$ref": "#/$defs/component/properties/steps" }
+      }
+    },
     "folder": {
       "type": "object",
       "required": ["id", "pages"],
@@ -220,6 +231,10 @@
           "maxItems": 16,
           "description": "Steps fired in order on a tap, instead of keys or action: up to 16, each with keys (and an optional hold_ms), wait_ms or action. Two steps that send keys (keys or a game action) in a row are 30 ms apart; a wait takes the place of that gap, and a panel action takes no time. The last step cannot be a wait, and the whole press cannot take more than 3000 ms. If one step cannot go through, nothing is sent.",
           "items": { "$ref": "#/$defs/step" }
+        },
+        "long_press": {
+          "$ref": "#/$defs/gesture_action",
+          "description": "What the button fires when it is held 500 ms with the finger or the mouse on it, instead of its tap: the long press fires at that moment, and lifting after it fires nothing more. Lifting before is a tap."
         },
         "label": { "type": "string" },
         "icon": {

@@ -7,6 +7,7 @@ use std::sync::{Arc, Mutex};
 
 use plinth_application::ports::{DisplayPrefs, KeySize, Layout, Motion};
 use plinth_application::{Clock, ConfigStore, CursorKeeper, GameKeybindProvider, InputSender};
+use plinth_domain::Gesture;
 use plinth_infra::clock::SystemClock;
 use plinth_infra::config_fs::FsConfigStore;
 use plinth_infra::keybinds_static::StaticKeybindProvider;
@@ -14,7 +15,9 @@ use serde::Serialize;
 use tauri::{AppHandle, Emitter, LogicalSize, Manager, Runtime, State};
 
 use crate::displays::place_panel_at;
-use crate::panel::{layout_name, motion_name, NavIntentDto, Panel, PanelError, RenderView};
+use crate::panel::{
+    layout_name, motion_name, GestureDto, NavIntentDto, Panel, PanelError, RenderView,
+};
 use crate::press_gate::PressGate;
 use crate::tray::{rebuild_templates_menu, template_label};
 use crate::window::{
@@ -81,7 +84,9 @@ pub fn template_images(
 /// A press on `component_id`, made on the view `view_key` (its key in
 /// transport form). Answers with the view of [`Panel::answer_press`]. A quit
 /// ends the app. `touch` says a finger made it, and then the pointer is put
-/// back before the keys; the UI sends it only when `true`. While a press on a
+/// back before the keys; the UI sends it only when `true`. `gesture` says a
+/// long press or a double tap made it; the UI sends it only then, and a
+/// press without it is a tap. While a press on a
 /// button that blocks the others runs, the [`PressGate`] drops this one: it
 /// sends nothing and answers `None` at once, and the UI keeps its view.
 #[tauri::command]
@@ -89,6 +94,7 @@ pub async fn press(
     component_id: String,
     view_key: String,
     touch: Option<bool>,
+    gesture: Option<GestureDto>,
     panel: State<'_, Mutex<AppPanel>>,
     gate: State<'_, PressGate>,
     app: AppHandle,
@@ -96,7 +102,14 @@ pub async fn press(
     let answer = gate.run(
         panel.inner(),
         |p| p.blocks_other_presses(&component_id),
-        |p| p.answer_press(&component_id, &view_key, touch.unwrap_or(false)),
+        |p| {
+            p.answer_press(
+                &component_id,
+                &view_key,
+                touch.unwrap_or(false),
+                gesture.map_or(Gesture::Tap, Gesture::from),
+            )
+        },
     )?;
     let Some(answer) = answer else {
         return Ok(None);

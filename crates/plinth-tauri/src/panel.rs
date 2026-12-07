@@ -10,11 +10,13 @@ use plinth_application::ports::{DisplayPrefs, KeySize, Layout, Motion};
 use plinth_application::usecases::image_id;
 use plinth_application::{
     navigate, press, query_render_state, ActionKind, AppError, Clock, ComponentView, ConfigStore,
-    CursorKeeper, GameKeybindProvider, InputSender, NoCursorKeeper, Outcome, PageView, Prefs,
+    CursorKeeper, GameKeybindProvider, GestureView, InputSender, NoCursorKeeper, Outcome, PageView,
+    Prefs,
 };
 use plinth_domain::{
-    Action, AppAction, ComponentId, Effects, ImageRef, InvalidViewId, NavIntent, NavTransition,
-    PageTransition, PanelSize, PressEffect, Refusal, RuntimeState, SidebarSide, Template, ViewKey,
+    Action, AppAction, ComponentId, Effects, Gesture, GestureTimes, ImageRef, InvalidViewId,
+    LongPressEffect, NavIntent, NavTransition, PageTransition, PanelSize, PressEffect, Refusal,
+    RuntimeState, SidebarSide, Template, ViewKey,
 };
 use plinth_infra::template_dir::TemplatePackage;
 use plinth_infra::template_fs::FsTemplateSource;
@@ -77,6 +79,24 @@ impl NavIntentDto {
     }
 }
 
+/// A gesture other than the tap, as the UI names it in `press`:
+/// `"longPress"` or `"doubleTap"`. A tap sends none.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum GestureDto {
+    LongPress,
+    DoubleTap,
+}
+
+impl From<GestureDto> for Gesture {
+    fn from(gesture: GestureDto) -> Self {
+        match gesture {
+            GestureDto::LongPress => Gesture::LongPress,
+            GestureDto::DoubleTap => Gesture::DoubleTap,
+        }
+    }
+}
+
 /// How the UI names a change of view, in `RenderView.transition`.
 pub fn transition_name(transition: NavTransition) -> &'static str {
     match transition {
@@ -132,8 +152,11 @@ pub struct RenderView {
     pub theme: BTreeMap<String, String>,
     /// How long the change of page takes, in milliseconds.
     pub page_transition_ms: u16,
-    /// The template's change of page and press feedback.
+    /// The template's change of page, press feedback and long-press feedback.
     pub effects: EffectsDto,
+    /// How long a press is held before it is a long press, and how soon a
+    /// second tap makes a double tap.
+    pub gestures: GesturesDto,
     /// The square keys the page area holds at the panel's size.
     pub grid: GridDto,
     /// How the panel moves, as the user chose it: `"always"`, `"system"` or
@@ -223,6 +246,46 @@ pub struct EffectsDto {
     pub page_transition: &'static str,
     /// `"lighten"`, `"sink"` or `"none"`.
     pub press: &'static str,
+    /// `"fill"`.
+    pub long_press: &'static str,
+}
+
+/// The template's gesture times, in milliseconds.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GesturesDto {
+    /// How long a press is held before it is a long press.
+    pub long_press_ms: u64,
+    /// How soon after a tap a second one makes a double tap.
+    pub double_tap_ms: u64,
+}
+
+impl From<GestureTimes> for GesturesDto {
+    fn from(times: GestureTimes) -> Self {
+        let ms =
+            |duration: std::time::Duration| u64::try_from(duration.as_millis()).unwrap_or(u64::MAX);
+        Self {
+            long_press_ms: ms(times.long_press()),
+            double_tap_ms: ms(times.double_tap()),
+        }
+    }
+}
+
+/// A gesture of a button other than the tap: only whether it would do what
+/// it says now, never what it sends.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+pub struct GestureStateDto {
+    /// Whether the gesture now would do what it says: false when the lock
+    /// or the view would refuse it. The UI then draws no long-press effect.
+    pub enabled: bool,
+}
+
+impl From<GestureView> for GestureStateDto {
+    fn from(view: GestureView) -> Self {
+        Self {
+            enabled: view.enabled,
+        }
+    }
 }
 
 impl From<Effects> for EffectsDto {
@@ -237,6 +300,9 @@ impl From<Effects> for EffectsDto {
                 PressEffect::Lighten => "lighten",
                 PressEffect::Sink => "sink",
                 PressEffect::None => "none",
+            },
+            long_press: match effects.long_press {
+                LongPressEffect::Fill => "fill",
             },
         }
     }
@@ -289,7 +355,11 @@ pub struct ComponentDto {
     /// with only the tokens its `style` gives. Left out when it has none.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub style: BTreeMap<String, String>,
-    /// Whether a press now would do what the key says: false when the lock
+    /// The button's long press: whether it would do what it says now. Left
+    /// out when the button has none.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub long_press: Option<GestureStateDto>,
+    /// Whether a tap now would do what the key says: false when the lock
     /// or the view would refuse it. Always present.
     pub enabled: bool,
 }
@@ -557,16 +627,17 @@ where
         self.cursor = keeper;
     }
 
-    /// A press on `component_id`, made on the view `seen` (its key in
-    /// transport form); a key that does not parse is `PanelError::Action`.
-    /// A press made with a finger (`touch`) first puts the pointer back
-    /// where it was, before any key goes out, even if the press is then
-    /// refused: the finger moved the pointer all the same.
+    /// A press on `component_id` by `gesture`, made on the view `seen` (its
+    /// key in transport form); a key that does not parse is
+    /// `PanelError::Action`. A press made with a finger (`touch`) first puts
+    /// the pointer back where it was, before any key goes out, even if the
+    /// press is then refused: the finger moved the pointer all the same.
     pub fn press(
         &mut self,
         component_id: &str,
         seen: &str,
         touch: bool,
+        gesture: Gesture,
     ) -> Result<Outcome, PanelError> {
         if touch {
             self.cursor.restore();
@@ -577,6 +648,7 @@ where
             .map_err(|e: InvalidViewId| PanelError::Action(e.to_string()))?;
         let outcome = press(
             &ComponentId::new(component_id),
+            gesture,
             &seen,
             &self.template,
             &mut self.state,
@@ -625,16 +697,17 @@ where
     }
 
     /// The `press` command's answer: the view after the press, how it came
-    /// from the one before, and whether the app must quit. A press the lock
-    /// or the view refused answers with the unchanged view and `"none"`; any
-    /// other error is no answer.
+    /// from the one before, and whether the app must quit. A press the lock,
+    /// the view or a gesture the button lacks refused answers with the
+    /// unchanged view and `"none"`; any other error is no answer.
     pub fn answer_press(
         &mut self,
         component_id: &str,
         seen: &str,
         touch: bool,
+        gesture: Gesture,
     ) -> Result<Answer, PanelError> {
-        match self.press(component_id, seen, touch) {
+        match self.press(component_id, seen, touch, gesture) {
             Ok(outcome) => Ok(Answer {
                 view: self.render_with(outcome.transition),
                 quit: outcome.quit,
@@ -715,6 +788,7 @@ where
                 .collect(),
             page_transition_ms: state.page_transition_ms,
             effects: state.effects.into(),
+            gestures: state.gestures.into(),
             grid: self.grid(),
             motion: motion_name(self.motion),
         }
@@ -774,6 +848,7 @@ where
                 .into_iter()
                 .map(|var| (var.name, var.value))
                 .collect(),
+            long_press: view.long_press.map(GestureStateDto::from),
             enabled: view.enabled,
         }
     }
@@ -861,7 +936,7 @@ mod tests {
         id: &str,
     ) -> Result<Outcome, PanelError> {
         let seen = panel.render().view.key;
-        panel.press(id, &seen, false)
+        panel.press(id, &seen, false, Gesture::Tap)
     }
 
     /// The answer to a press on `id`, made on the view on screen.
@@ -870,7 +945,7 @@ mod tests {
         id: &str,
     ) -> Result<Answer, PanelError> {
         let seen = panel.render().view.key;
-        panel.answer_press(id, &seen, false)
+        panel.answer_press(id, &seen, false, Gesture::Tap)
     }
 
     /// The page on screen, as the UI reads it.
@@ -1074,7 +1149,14 @@ mod tests {
     #[test]
     fn every_refusal_maps_to_blocked() {
         use Refusal::*;
-        const REFUSALS: [Refusal; 5] = [LockEngaged, Edge, NotVisible, StaleView, NotAvailable];
+        const REFUSALS: [Refusal; 6] = [
+            LockEngaged,
+            Edge,
+            NotVisible,
+            StaleView,
+            NotAvailable,
+            NoGesture,
+        ];
         for (i, r) in REFUSALS.into_iter().enumerate() {
             // A new Refusal does not compile here until it has its place in REFUSALS.
             let place = match r {
@@ -1083,6 +1165,7 @@ mod tests {
                 NotVisible => 2,
                 StaleView => 3,
                 NotAvailable => 4,
+                NoGesture => 5,
             };
             assert_eq!(place, i, "{r:?}");
             assert!(
@@ -1291,7 +1374,9 @@ sidebar:
             panel.answer_navigate(&intent).unwrap();
         }
 
-        let answer = panel.answer_press("world_map", "marks/p0", false).unwrap();
+        let answer = panel
+            .answer_press("world_map", "marks/p0", false, Gesture::Tap)
+            .unwrap();
 
         assert_eq!(
             panel.input().recorded(),
@@ -1381,10 +1466,12 @@ sidebar:
     fn a_page_button_answers_with_its_transition() {
         let mut panel = panel_with(&page_buttons_template());
         let answer = panel
-            .answer_press("next_page", "root/world", false)
+            .answer_press("next_page", "root/world", false, Gesture::Tap)
             .unwrap();
         assert_eq!(moved(answer.view), wire("next", "root/gear"));
-        let answer = panel.answer_press("prev_page", "root/gear", false).unwrap();
+        let answer = panel
+            .answer_press("prev_page", "root/gear", false, Gesture::Tap)
+            .unwrap();
         assert_eq!(moved(answer.view), wire("prev", "root/world"));
     }
 
@@ -1454,7 +1541,7 @@ sidebar:
         panel.navigate(&NavIntentDto::NextPage).unwrap();
 
         // `world_map` was on the view the press was seen on, not on this one.
-        let result = panel.press("world_map", "root/world", false);
+        let result = panel.press("world_map", "root/world", false, Gesture::Tap);
         assert!(
             matches!(result, Err(PanelError::Blocked(Refusal::StaleView))),
             "{result:?}"
@@ -1462,7 +1549,7 @@ sidebar:
         assert!(panel.input().recorded().is_empty());
 
         // Seen on the view on screen, which does not have it.
-        let result = panel.press("world_map", "root/gear", false);
+        let result = panel.press("world_map", "root/gear", false, Gesture::Tap);
         assert!(
             matches!(result, Err(PanelError::Blocked(Refusal::NotVisible))),
             "{result:?}"
@@ -1470,17 +1557,19 @@ sidebar:
         assert!(panel.input().recorded().is_empty());
 
         // The sidebar goes stale too.
-        let result = panel.press("lock", "root/world", false);
+        let result = panel.press("lock", "root/world", false, Gesture::Tap);
         assert!(
             matches!(result, Err(PanelError::Blocked(Refusal::StaleView))),
             "{result:?}"
         );
         assert_eq!(json(panel.render())["locked"], false);
 
-        panel.press("bags", "root/gear", false).unwrap();
+        panel
+            .press("bags", "root/gear", false, Gesture::Tap)
+            .unwrap();
         assert!(!panel.input().recorded().is_empty());
 
-        let result = panel.press("bags", "nonsense", false);
+        let result = panel.press("bags", "nonsense", false, Gesture::Tap);
         assert!(matches!(result, Err(PanelError::Action(_))), "{result:?}");
     }
 
@@ -1515,7 +1604,9 @@ sidebar:
     fn a_touch_press_restores_the_cursor_before_the_keys() {
         let timeline = Timeline::new();
         let mut panel = timeline_panel(WOW_DEMO_TEMPLATE, &timeline);
-        panel.answer_press("world_map", "root/world", true).unwrap();
+        panel
+            .answer_press("world_map", "root/world", true, Gesture::Tap)
+            .unwrap();
         assert_eq!(
             timeline.entries(),
             vec![Entry::RestoreCursor, world_map_keys()]
@@ -1527,7 +1618,7 @@ sidebar:
         let timeline = Timeline::new();
         let mut panel = timeline_panel(WOW_DEMO_TEMPLATE, &timeline);
         panel
-            .answer_press("world_map", "root/world", false)
+            .answer_press("world_map", "root/world", false, Gesture::Tap)
             .unwrap();
         assert_eq!(timeline.entries(), vec![world_map_keys()]);
     }
@@ -1543,10 +1634,14 @@ sidebar:
         assert_ne!(yaml, WOW_DEMO_TEMPLATE, "the demo's home button moved");
         let timeline = Timeline::new();
         let mut panel = timeline_panel(&yaml, &timeline);
-        panel.answer_press("lock", "root/world", false).unwrap();
+        panel
+            .answer_press("lock", "root/world", false, Gesture::Tap)
+            .unwrap();
         timeline.clear();
 
-        let answer = panel.answer_press("go_gear", "root/world", true).unwrap();
+        let answer = panel
+            .answer_press("go_gear", "root/world", true, Gesture::Tap)
+            .unwrap();
 
         // The lock refused it, but the finger moved the pointer all the same.
         assert_eq!(answer.view.view.key, "root/world");
@@ -1971,23 +2066,89 @@ sidebar:
         let effects = |panel: &TestPanel<InMemoryConfigStore>| {
             serde_json::to_value(panel.render()).unwrap()["effects"].clone()
         };
+        // Every template shows a long press coming with the fill.
         assert_eq!(
             effects(&panel_with(WOW_PHASE1_TEMPLATE)),
-            serde_json::json!({ "pageTransition": "slide", "press": "lighten" })
+            serde_json::json!({ "pageTransition": "slide", "press": "lighten", "longPress": "fill" })
         );
         for (block, json) in [
             (
                 "page_transition: fade, press: sink",
-                serde_json::json!({ "pageTransition": "fade", "press": "sink" }),
+                serde_json::json!({ "pageTransition": "fade", "press": "sink", "longPress": "fill" }),
             ),
             (
                 "page_transition: none, press: none",
-                serde_json::json!({ "pageTransition": "none", "press": "none" }),
+                serde_json::json!({ "pageTransition": "none", "press": "none", "longPress": "fill" }),
             ),
         ] {
             let yaml = format!("{WOW_PHASE1_TEMPLATE}effects: {{ {block} }}\n");
             assert_eq!(effects(&panel_with(&yaml)), json, "{block}");
         }
+    }
+
+    /// The phase 1 template with `bags`, a key of B whose long press goes
+    /// to the next page, a second page and a lock.
+    fn with_a_long_press() -> TestPanel<InMemoryConfigStore> {
+        panel_with(&WOW_PHASE1_TEMPLATE.replace(
+            "    components:\n",
+            "    components:\n      - { id: bags, position: { row: 0, col: 1 }, keys: \"b\", label: \"Bags\", long_press: { action: \"app.next_page\" } }\n",
+        ).replace(
+            "sidebar:",
+            "  - id: more\n    components:\n      - { id: back, position: { row: 0, col: 0 }, action: \"app.prev_page\", label: \"Back\" }\nsidebar:",
+        ).replace(
+            "  components: []",
+            "  components:\n    - { id: lock, position: { row: 0, col: 0 }, action: \"app.toggle_lock\", label: \"Lock\" }",
+        ))
+    }
+
+    #[test]
+    fn render_view_carries_the_gestures() {
+        let mut panel = with_a_long_press();
+        let json = serde_json::to_value(panel.render()).unwrap();
+        assert_eq!(
+            json["gestures"],
+            serde_json::json!({ "longPressMs": 500, "doubleTapMs": 300 })
+        );
+        // `bags` first, as the template lists it. Only a button with a long
+        // press says so.
+        let page = &json["view"]["page"]["components"];
+        assert_eq!(page[0]["longPress"], serde_json::json!({ "enabled": true }));
+        assert_eq!(page[1].get("longPress"), None, "{page}");
+        // The lock stops the page change of the long press, not the key of the tap.
+        press_here(&mut panel, "lock").unwrap();
+        let page = &shown(&panel)["components"];
+        assert_eq!(
+            page[0]["longPress"],
+            serde_json::json!({ "enabled": false })
+        );
+        assert_eq!(page[0]["enabled"], true);
+    }
+
+    #[test]
+    fn a_long_press_answers_with_its_own_action() {
+        let mut panel = with_a_long_press();
+        let seen = panel.render().view.key;
+        let answer = panel
+            .answer_press("bags", &seen, false, Gesture::LongPress)
+            .unwrap();
+        assert_eq!(answer.view.transition, "next");
+        assert!(panel.input().recorded().is_empty());
+        // A gesture the button lacks answers with the view, unchanged.
+        let seen = panel.render().view.key;
+        let answer = panel
+            .answer_press("back", &seen, false, Gesture::LongPress)
+            .unwrap();
+        assert_eq!(answer.view.transition, "none");
+        assert_eq!(answer.view.view.key, seen);
+    }
+
+    #[test]
+    fn the_press_command_reads_its_gesture() {
+        let read = |text: &str| serde_json::from_str::<GestureDto>(text).map(Gesture::from);
+        assert_eq!(read("\"longPress\"").unwrap(), Gesture::LongPress);
+        assert_eq!(read("\"doubleTap\"").unwrap(), Gesture::DoubleTap);
+        // A tap is a press without a gesture.
+        assert!(read("\"tap\"").is_err());
     }
 
     // --- The theme, against the values the UI tests use ---

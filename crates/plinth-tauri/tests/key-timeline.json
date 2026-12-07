@@ -2643,6 +2643,70 @@
       ]
     },
     {
+      "component": "frost_nova",
+      "gesture": "long_press",
+      "page": "root/spells",
+      "template": "reference/full/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              42,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              3,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              3,
+              "up"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              42,
+              "up"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 30
+        },
+        {
+          "emit": [
+            [
+              5,
+              "down"
+            ],
+            [
+              5,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
       "component": "cooldown",
       "page": "root/spells",
       "template": "reference/full/",
@@ -2731,6 +2795,26 @@
       ]
     },
     {
+      "component": "world_map",
+      "gesture": "long_press",
+      "page": "root/travel",
+      "template": "reference/full/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              46,
+              "down"
+            ],
+            [
+              46,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
       "component": "bags",
       "page": "root/travel",
       "template": "reference/full/",
@@ -2743,6 +2827,48 @@
             ],
             [
               48,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "bags",
+      "gesture": "long_press",
+      "page": "root/travel",
+      "template": "reference/full/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              48,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 300
+        },
+        {
+          "emit": [
+            [
+              48,
+              "up"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 100
+        },
+        {
+          "emit": [
+            [
+              25,
+              "down"
+            ],
+            [
+              25,
               "up"
             ]
           ]

@@ -17,7 +17,8 @@ use crate::view::{FolderId, PageId};
 
 /// A component built step by step. `button(id)` starts at row 0, column 0,
 /// one cell, with no label, icon or image, no style of its own, no
-/// `disabled_when_locked` nor `block_other_presses`, and `app.next_page` as its tap action.
+/// `disabled_when_locked` nor `block_other_presses`, `app.next_page` as its tap action and no
+/// long press.
 #[derive(Debug, Clone)]
 pub struct ComponentBuilder {
     component: Component,
@@ -37,6 +38,7 @@ impl ComponentBuilder {
                 visual: VisualProps::default(),
                 style: ThemeOverrides::default(),
                 action: Action::App(AppAction::Navigate(NavIntent::NextPage)),
+                long_press: None,
                 disabled_when_locked: None,
                 block_other_presses: None,
             },
@@ -60,6 +62,12 @@ impl ComponentBuilder {
     /// The action a tap fires.
     pub fn tap(mut self, action: Action) -> Self {
         self.component.action = action;
+        self
+    }
+
+    /// The action a long press fires.
+    pub fn long_press(mut self, action: Action) -> Self {
+        self.component.long_press = Some(action);
         self
     }
 

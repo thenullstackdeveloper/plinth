@@ -2,7 +2,8 @@
 //! (no input-layer types, no paths of the user's disk). The only paths they
 //! name are those a template writes, relative to its own folder.
 
-use crate::action::ActionId;
+use crate::action::{ActionId, AppAction};
+use crate::gesture::Gesture;
 use crate::image::{ImageKind, ImageUse};
 use crate::template::ComponentId;
 use crate::theme::TokenKind;
@@ -251,6 +252,18 @@ pub enum InvalidCode {
     #[error("cannot have `{action}` in its steps")]
     NotAllowedInSteps { action: &'static str },
 
+    /// A gesture other than the tap whose action is `app.quit` or
+    /// `app.toggle_lock` (`action`): either is only ever a tap. The button
+    /// is in `at`.
+    #[error("cannot have `{}` in its {gesture}", app_name(.action))]
+    NotAllowedInGesture { gesture: Gesture, action: AppAction },
+
+    /// The quit button or the lock toggle with a gesture other than the tap
+    /// (`gesture`): a long press on Quit would ask to close Plinth. The
+    /// button is in `at`.
+    #[error("takes only a tap, so it cannot have a {gesture}")]
+    OnlyTap { gesture: Gesture },
+
     /// A `schema_version` that is not `1` or `1.0`: another major version,
     /// any other minor, or `1.0` written another way.
     #[error("format {0} is not supported")]
@@ -301,7 +314,9 @@ impl std::fmt::Display for TemplateInvalid {
                 | InvalidCode::HoldNeedsOneChord
                 | InvalidCode::SequenceEndsWithWait
                 | InvalidCode::SequenceTooSlow { .. }
-                | InvalidCode::NotAllowedInSteps { .. }),
+                | InvalidCode::NotAllowedInSteps { .. }
+                | InvalidCode::NotAllowedInGesture { .. }
+                | InvalidCode::OnlyTap { .. }),
                 Location::Component(id),
             ) => write!(f, "`{}` {code}", id.as_str()),
             (code, _) => std::fmt::Display::fmt(code, f),
@@ -310,6 +325,15 @@ impl std::fmt::Display for TemplateInvalid {
 }
 
 impl std::error::Error for TemplateInvalid {}
+
+/// How a template writes the two app actions a gesture cannot fire.
+fn app_name(action: &AppAction) -> &'static str {
+    match action {
+        AppAction::Quit => "app.quit",
+        AppAction::ToggleLock => "app.toggle_lock",
+        AppAction::Navigate(_) | AppAction::SwitchSidebarSide => "a panel action",
+    }
+}
 
 /// A request the panel refuses at run time. Not an error for the user:
 /// the host answers with the view unchanged. It reaches the host as
@@ -333,6 +357,11 @@ pub enum Refusal {
     /// The page an action names is not in the template.
     #[error("the page is not available")]
     NotAvailable,
+    /// A gesture the pressed button does not have, such as a long press on
+    /// a button with only a tap. `press` refuses with it before anything is
+    /// sent.
+    #[error("the button has no such gesture")]
+    NoGesture,
 }
 
 #[cfg(test)]
@@ -413,6 +442,26 @@ mod tests {
             (
                 InvalidCode::NotAllowedInSteps { action: "app.quit" },
                 "`combo` cannot have `app.quit` in its steps",
+            ),
+            (
+                InvalidCode::NotAllowedInGesture {
+                    gesture: Gesture::LongPress,
+                    action: AppAction::Quit,
+                },
+                "`combo` cannot have `app.quit` in its long_press",
+            ),
+            (
+                InvalidCode::NotAllowedInGesture {
+                    gesture: Gesture::LongPress,
+                    action: AppAction::ToggleLock,
+                },
+                "`combo` cannot have `app.toggle_lock` in its long_press",
+            ),
+            (
+                InvalidCode::OnlyTap {
+                    gesture: Gesture::LongPress,
+                },
+                "`combo` takes only a tap, so it cannot have a long_press",
             ),
         ] {
             assert_eq!(on(code), text);

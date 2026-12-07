@@ -7,6 +7,7 @@
 pub mod action;
 pub mod catalog;
 pub mod error;
+pub mod gesture;
 pub mod image;
 pub mod key;
 pub mod nav;
@@ -21,6 +22,7 @@ pub mod view;
 pub use action::{Action, ActionId, AppAction, GameAction, Ref};
 pub use catalog::ActionCatalog;
 pub use error::{DomainError, InvalidCode, Location, Refusal, TemplateInvalid};
+pub use gesture::{Gesture, GestureTimes};
 pub use image::{
     ImageAsset, ImageFacts, ImageKind, ImageLimits, ImagePath, ImagePolicy, ImageProblem, ImageRef,
     ImageUse,
@@ -33,8 +35,8 @@ pub use nav::{DeckIndex, NavIntent, NavState, NavTransition};
 pub use runtime::{LockRule, RuntimeState};
 pub use step::{Sequence, Step};
 pub use template::{
-    AfterPress, Component, ComponentId, Container, Effects, Folder, Page, PageTransition,
-    PressEffect, Sidebar, Template, TemplateBuilder, TemplateMetadata, Visible,
+    AfterPress, Component, ComponentId, Container, Effects, Folder, LongPressEffect, Page,
+    PageTransition, PressEffect, Sidebar, Template, TemplateBuilder, TemplateMetadata, Visible,
 };
 pub use theme::{
     GridSize, Hundredths, PanelSize, Srgb8, Theme, ThemeCatalog, ThemeOverrides, TokenKind,

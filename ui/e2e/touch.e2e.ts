@@ -1,6 +1,6 @@
 import { expect, test, type CDPSession, type Locator, type Page } from "@playwright/test";
 
-import { calls, installFakeBackend } from "./fakeBackend";
+import { calls, game, installFakeBackend } from "./fakeBackend";
 import { box } from "./gestures";
 
 // A touch screen, as the panel's on Windows.
@@ -70,6 +70,31 @@ test("a long touch presses once when it lifts", async ({ page }) => {
   await expect(page.getByRole("alert")).toHaveCount(0);
   expect((await calls(page)).filter((c) => c.cmd === "navigate")).toEqual([]);
   // Nothing more arrives after the lift.
+  await page.waitForTimeout(300);
+  expect(await presses(page)).toHaveLength(1);
+});
+
+test("a finger held on a button fires its long press", async ({ page }) => {
+  await installFakeBackend(page, {
+    pages: [[{ ...game("world_map", "World map", 0, 0), longPress: { enabled: true } }, game("character", "Character", 0, 1)]],
+    pageIds: ["world"],
+  });
+  await page.goto("/");
+  await expect(page.getByRole("button", { name: "World map" })).toBeVisible();
+  const cdp = await touchScreen(page);
+  await recordLifts(page);
+  const at = await centreOf(page, "World map");
+
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ ...at, id: 0 }] });
+  // Held past the 500 ms: the long press goes out with the finger still down.
+  await expect
+    .poll(() => presses(page))
+    .toEqual([{ cmd: "press", args: { componentId: "world_map", viewKey: "root/world", touch: true, gesture: "longPress" } }]);
+  await page.waitForTimeout(300);
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+
+  // The finger lifted, it was not cancelled, and the lift is no tap.
+  await expect.poll(() => lifts(page)).toEqual(["touch pointerup"]);
   await page.waitForTimeout(300);
   expect(await presses(page)).toHaveLength(1);
 });

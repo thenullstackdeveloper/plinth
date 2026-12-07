@@ -1,8 +1,18 @@
 import { AnimatePresence, motion, useIsPresent, useReducedMotion } from "motion/react";
-import { type ComponentProps, type CSSProperties, type PointerEvent, type Ref, useRef, useState } from "react";
+import {
+  type ComponentProps,
+  type CSSProperties,
+  type PointerEvent,
+  type Ref,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 
 import type {
   ComponentDto,
+  GestureKind,
   KeyGrid,
   MotionMode,
   NavTransition,
@@ -11,6 +21,7 @@ import type {
   ViewKey,
 } from "../adapters/panelApi";
 import { createDragGuard } from "../dragGuard";
+import { createGesture } from "../gesture";
 import { safeImageSrc } from "../image";
 import {
   animationKey,
@@ -21,7 +32,6 @@ import {
   variantsFor,
   viewChange,
 } from "../motion";
-import { createPointerPress } from "../pointerPress";
 import { usePanelStore } from "../store/panelStore";
 import { handleSwipeEnd } from "../swipe";
 import { themeStyle } from "../theme";
@@ -100,12 +110,15 @@ function backgroundOf(uri: string | null): CSSProperties {
   return safe === null ? {} : { backgroundImage: `url("${safe}")` };
 }
 
+/** How long the flash of a long press that fired lasts, in milliseconds. */
+const FLASH_MS = 150;
+
 /**
  * Whether the point of `event` falls on the button it was sent to, its edges
- * included. A finger's lift reaches the button it went down on even after
- * moving off it, so only the point tells.
+ * included. A finger's moves and lift reach the button it went down on even
+ * after moving off it, so only the point tells.
  */
-function liftedOver(event: PointerEvent<HTMLButtonElement>): boolean {
+function over(event: PointerEvent<HTMLButtonElement>): boolean {
   const r = event.currentTarget.getBoundingClientRect();
   return event.clientX >= r.left && event.clientX <= r.right && event.clientY >= r.top && event.clientY <= r.bottom;
 }
@@ -118,12 +131,20 @@ function liftedOver(event: PointerEvent<HTMLButtonElement>): boolean {
  * A button Rust says is not `enabled` is `aria-disabled` and dimmed, never
  * `disabled`: it still presses, and Rust decides what the press does.
  *
- * It presses when the pointer that went down on it goes up inside it,
- * however long it was held: a finger by where it lifts, a mouse or a pen
- * by lifting over the button, as leaving it cancels. Other fingers on it
- * meanwhile are ignored; a cancelled pointer never presses. Enter and Space
- * press too, through the click they fire; a pointer's click does not, as
- * its lift already pressed.
+ * It taps when the pointer that went down on it goes up inside it, a
+ * finger by where it lifts, a mouse or a pen by lifting over the button, as
+ * leaving it cancels. Without a long press that is however long it was
+ * held. With one (`component.longPress`), holding it the template's
+ * `longPressMs` fires the long press at once, and lifting after fires
+ * nothing more; a pointer that left the button, or that `ignore()` says a
+ * drag took, never fires it. Other fingers on it meanwhile are ignored; a
+ * cancelled pointer never presses. Enter and Space tap at once, through
+ * the click they fire; a pointer's click does not, as its lift already
+ * pressed.
+ *
+ * While the long press is coming the button has `data-holding`, and for a
+ * moment after it fired `data-fired`: panel.css draws them on its layer,
+ * only when Rust says the long press is `enabled`.
  */
 export function PanelButton(props: {
   component: ComponentDto;
@@ -132,16 +153,58 @@ export function PanelButton(props: {
   allowImage: boolean;
   pressed?: boolean;
   style?: CSSProperties;
-  /** A press, and whether a finger made it. */
-  onPress: (touch: boolean) => void;
+  /** A press: whether a finger made it, and the gesture, none for a tap. */
+  onPress: (touch: boolean, gesture?: GestureKind) => void;
+  /** Whether a drag took the pointer, so no long press fires: never when absent, as in the sidebar. */
+  ignore?: () => boolean;
 }) {
-  const [pointers] = useState(createPointerPress);
   const images = usePanelStore((s) => s.images);
+  const longPressMs = usePanelStore((s) => s.view?.gestures.longPressMs ?? null);
   const { component } = props;
+  const [holding, setHolding] = useState(false);
+  const [fired, setFired] = useState(false);
+  // What the gesture reads when it happens: the props and times of the last render.
+  const live = useRef({ props, longPressMs: component.longPress === undefined ? null : longPressMs });
+  useLayoutEffect(() => {
+    live.current = { props, longPressMs: component.longPress === undefined ? null : longPressMs };
+  });
+  // Whether the pointer that went down was a finger.
+  const touch = useRef(false);
+  const flash = useRef<number | undefined>(undefined);
+  useEffect(() => () => window.clearTimeout(flash.current), []);
+  const [gesture] = useState(() =>
+    createGesture(
+      {
+        get longPressMs() {
+          return live.current.longPressMs;
+        },
+        doubleTapMs: null,
+        ignore: () => live.current.props.ignore?.() ?? false,
+      },
+      {
+        onTap: () => live.current.props.onPress(touch.current),
+        onLongPress: () => {
+          setFired(true);
+          window.clearTimeout(flash.current);
+          flash.current = window.setTimeout(() => setFired(false), FLASH_MS);
+          live.current.props.onPress(touch.current, "longPress");
+        },
+        onLongPressStart: () => setHolding(true),
+        onLongPressEnd: () => setHolding(false),
+      },
+    ),
+  );
   const image = props.allowImage ? imageOf(images, component.imageId) : null;
   // An icon or an image, never both: Rust refuses a template with both.
   const icon = image === null ? imageOf(images, component.iconId) : null;
-  const className = ["plinth-button", image !== null && "plinth-button--image", icon !== null && "plinth-button--icon"]
+  // The long press is drawn only while it would do what it says.
+  const drawLongPress = component.longPress?.enabled === true;
+  const className = [
+    "plinth-button",
+    image !== null && "plinth-button--image",
+    icon !== null && "plinth-button--icon",
+    drawLongPress && "plinth-button--long-press",
+  ]
     .filter(Boolean)
     .join(" ");
   return (
@@ -149,26 +212,31 @@ export function PanelButton(props: {
       type="button"
       className={className}
       data-app-action={component.appAction ?? undefined}
+      data-holding={drawLongPress && holding ? "" : undefined}
+      data-fired={drawLongPress && fired ? "" : undefined}
       aria-pressed={props.pressed}
       aria-disabled={component.enabled ? undefined : true}
       style={props.style}
       onPointerDown={(e) => {
         // Only the main button presses: never a right click.
-        if (e.button === 0) pointers.down(e.pointerId);
+        if (e.button !== 0) return;
+        touch.current = e.pointerType === "touch";
+        gesture.down(e.pointerId);
       }}
-      onPointerUp={(e) => {
-        const touch = e.pointerType === "touch";
-        if (pointers.up(e.pointerId, !touch || liftedOver(e))) props.onPress(touch);
+      onPointerMove={(e) => {
+        if (!over(e)) gesture.left(e.pointerId);
       }}
-      onPointerCancel={(e) => pointers.cancel(e.pointerId)}
+      onPointerUp={(e) => gesture.up(e.pointerId, e.pointerType !== "touch" || over(e))}
+      onPointerCancel={(e) => gesture.cancel(e.pointerId)}
       onPointerLeave={(e) => {
-        if (e.pointerType !== "touch") pointers.cancel(e.pointerId);
+        if (e.pointerType !== "touch") gesture.cancel(e.pointerId);
       }}
       onClick={(e) => {
         if (e.detail === 0) props.onPress(false);
       }}
     >
       {image !== null && <img className="plinth-button__image" src={image} alt="" draggable={false} />}
+      {drawLongPress && <span className="plinth-button__long-press" aria-hidden="true" />}
       {icon !== null && <img className="plinth-button__icon" src={icon} alt="" draggable={false} />}
       <span className={component.hideLabel === true ? "plinth-visually-hidden" : "plinth-button__label"}>{props.label}</span>
     </button>
@@ -293,9 +361,10 @@ export function PageView(props: {
             // Its own colours, if its `style` gives any, over the theme
             // the panel sets: only on the button, so its neighbours keep it.
             style={{ ...themeStyle(component.style ?? {}), ...cellsOf(component) }}
-            onPress={(touch) => {
+            ignore={() => guard.shouldIgnorePress()}
+            onPress={(touch, gesture) => {
               // The key of the view this page was drawn for, not of the one on screen now.
-              if (!guard.shouldIgnorePress()) void pressButton(component, props.viewKey, touch);
+              if (!guard.shouldIgnorePress()) void pressButton(component, props.viewKey, touch, gesture);
             }}
           />
         ))}

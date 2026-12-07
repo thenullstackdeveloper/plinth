@@ -132,6 +132,7 @@ A button:
 | `id` | yes | a name for the button, unique in the whole template |
 | `position` | yes | its cell in the page's grid, and how many cells it covers |
 | `keys`, `action` or `steps` | one of the three | what it does; never two of them |
+| `long_press` | no | what it does when it is held instead: one of `keys`, `action` or `steps` |
 | `label` | no | its text. Without one, the button shows and is named by its `id` |
 | `icon` | no | a small image next to the label, or alone with `hide_label` |
 | `image` | no | an image that fills the face of the button. Not with `icon` |
@@ -175,9 +176,8 @@ A button:
 ### `keys` and `action`
 
 - **A button presses when it is released:** when the finger or the mouse button that went down
-  on it comes up, once, however long it was held. A long press fires what a tap fires, never a
-  different action. Released outside the button, or with the press cancelled (a swipe), it
-  fires nothing. Only the main mouse button presses; from the keyboard, `Enter` or `Space` on a
+  on it comes up, once, however long it was held, unless it has a [`long_press`](#long_press).
+  Released outside the button, or with the press cancelled (a swipe), it fires nothing. Only the main mouse button presses; from the keyboard, `Enter` or `Space` on a
   focused button presses it too.
 - **`keys`** is what the button presses, as literal keys: one step (`"m"`), a chord with `shift`,
   `ctrl` or `alt` (`"shift+1"`), or a list of up to 16 steps sent in order, 30 ms apart
@@ -272,6 +272,43 @@ key, send keys, wait, send a game action, move the panel, in order.
   says only if none of its steps is a panel action; one that has one already chose where the
   panel goes. An `app.open_folder` in a step makes its folder reachable, and an `app.back`,
   `app.home` or `app.go_to_page` in a step is a way back.
+
+### `long_press`
+
+A button can do something else when it is held: `long_press` takes exactly one of `keys`,
+`action` or `steps`, written as the button's own.
+
+```yaml
+- id: fireball
+  position: { row: 0, col: 0 }
+  keys: "1"
+  long_press: { keys: "shift+1" }
+  label: "Fireball"
+```
+
+- **Held 500 ms, it fires:** with the finger or the mouse button still on the button, the long
+  press fires at that moment, and lifting after it fires nothing more. Lifted before, the press
+  is a tap, sent when it lifts. A button without `long_press` never waits: it taps when it
+  lifts, however long it was held.
+- **What cancels it:** a finger or the mouse that leaves the button before the time, or a swipe
+  that started on it; the lift of that swipe is no tap either. `Enter` and `Space` on a focused
+  button are always a tap.
+- **What it can do:** anything a tap can, with the same rules and limits (a `steps` of at most
+  3000 ms, whose errors name the button), except quitting and the lock:
+  `` `x` cannot have `app.quit` in its long_press ``. The quit button and the lock toggle take
+  no long press: `` `quit` takes only a tap, so it cannot have a long_press ``.
+- **The lock:** `disabled_when_locked` holds for every gesture of the button. Without it, the
+  long press follows the default of its own action: on a key whose long press is
+  `app.next_page`, the tap's keys go out while the panel is locked and the long press does
+  nothing. A long press the lock stops sends nothing.
+- **Folders:** on a folder's page, `after_press` follows what fired: a long press that sends keys
+  closes the folder as its `after_press` says, one that moves the panel does not. A long press
+  with `app.open_folder` makes its folder reachable, and one with `app.back`, `app.home` or
+  `app.go_to_page` is a way back. `block_other_presses` is the button's, for both.
+- **What it shows:** while the button is held, a layer of `color.button.toggled-background` at
+  40 % rises from its bottom over the 500 ms, with any `press` effect, and it flashes when the
+  long press fires. With **Reduce motion**, or the system's when Plinth follows it, nothing
+  rises: it only flashes. A long press that would not go through now (the lock) shows nothing.
 
 ### `label`, `icon`, `image` and `hide_label`
 
@@ -415,8 +452,10 @@ in the tray menu closes at once.
 | `row_span`, `col_span` | yes | no | on a page, yes |
 | `disabled_when_locked` | yes | yes | yes |
 | `block_other_presses` | yes | yes | yes |
+| `long_press` | yes | yes | no |
 
-`disabled_when_locked` is never `true` on the lock button (`app.toggle_lock`).
+`disabled_when_locked` is never `true` on the lock button (`app.toggle_lock`), and the lock
+button takes no `long_press` either.
 
 ## Folders
 

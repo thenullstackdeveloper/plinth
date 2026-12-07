@@ -9,7 +9,8 @@ import { SidebarIndicator } from "./SidebarIndicator";
  * the action it will take. A press carries `viewKey`, the view the sidebar was
  * drawn with: Rust refuses it once that view has gone. A button that is not
  * `enabled`, Quit while locked too, is dimmed by `PanelButton` and still presses;
- * an enabled Quit asks first (`pressButton`).
+ * an enabled Quit asks first (`pressButton`). No drag starts here, so a long
+ * press is never ignored.
  */
 export function Sidebar(props: { components: ComponentDto[]; locked: boolean; viewKey: ViewKey; location: Location }) {
   const pressButton = usePanelStore((s) => s.pressButton);
@@ -27,7 +28,7 @@ export function Sidebar(props: { components: ComponentDto[]; locked: boolean; vi
             label={label}
             allowImage={false}
             pressed={isLock ? props.locked : undefined}
-            onPress={(touch) => void pressButton(component, props.viewKey, touch)}
+            onPress={(touch, gesture) => void pressButton(component, props.viewKey, touch, gesture)}
           />
         );
       })}

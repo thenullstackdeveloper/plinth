@@ -25,6 +25,11 @@ export function withIcon(component: ComponentDto, iconId: string): ComponentDto 
   return { ...component, iconId };
 }
 
+/** `component` with a long press, `enabled` as Rust says, `true` by default. */
+export function withLongPress(component: ComponentDto, enabled = true): ComponentDto {
+  return { ...component, longPress: { enabled } };
+}
+
 /** `component` with its label hidden from view; it stays the button's name. */
 export function hidingLabel(component: ComponentDto): ComponentDto {
   return { ...component, hideLabel: true };
@@ -77,7 +82,9 @@ export function viewWith(
     // `motion.page-transition` in default-theme.json.
     pageTransitionMs: 200,
     // What Rust sends for a template without `effects`.
-    effects: { pageTransition: "slide", press: "lighten" },
+    effects: { pageTransition: "slide", press: "lighten", longPress: "fill" },
+    // The default gesture times, in every template.
+    gestures: { longPressMs: 500, doubleTapMs: 300 },
     // `Medium` keys, 80px, in the 900×300 window, filling the page area.
     grid: { cols: 8, rows: 3, keySize: 80, mode: "fill" },
     // What Rust sends before the user chooses: the panel always animates.

@@ -252,8 +252,8 @@ fixing an invalid one, pick **Reload templates** so the tray checks it again.
 
 Plinth behaves like a hardware macro keypad, never like a bot:
 
-1. **No key without a tap.** Every keystroke comes from a person tapping the panel. No loops,
-   no auto-repeat, nothing triggered by what happens in the game.
+1. **No key without a gesture.** Every keystroke starts with a person's gesture on the panel: a
+   tap, a long press, a double tap. Nothing is triggered by what happens in the game.
 2. **It never acts on what it reads.** The panel may one day show data a game officially
    exposes, but a reading only changes what the panel displays; it never fires an action.
 3. **It never touches the game.** Plinth does not read or change the game's memory and does

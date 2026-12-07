@@ -16,7 +16,9 @@ pub mod testing;
 #[cfg(all(test, feature = "testing"))]
 mod press_golden;
 
-pub use dto::{ActionKind, ComponentView, Crumb, CurrentView, PageView, RenderState, ThemeVar};
+pub use dto::{
+    ActionKind, ComponentView, Crumb, CurrentView, GestureView, PageView, RenderState, ThemeVar,
+};
 pub use plan::{compile, run_plan, Op, Plan, TimedOp};
 pub use ports::{
     Clock, ConfigError, ConfigStore, CursorKeeper, DisplayWatcher, GameKeybindProvider, InputError,
@@ -37,8 +39,8 @@ mod tests {
     use plinth_domain::testing::{ComponentBuilder, TemplateFixture};
     use plinth_domain::{
         Action, ActionCatalog, ActionId, AfterPress, AppAction, Component, ComponentId, DeckId,
-        DomainError, Folder, FolderId, GameAction, ImageAsset, ImageKind, ImagePath, ImageRef,
-        KeyBinding, KeyChord, KeyMacro, NavIntent, NavTransition, Page, PageId, Refusal,
+        DomainError, Folder, FolderId, GameAction, Gesture, ImageAsset, ImageKind, ImagePath,
+        ImageRef, KeyBinding, KeyChord, KeyMacro, NavIntent, NavTransition, Page, PageId, Refusal,
         RuntimeState, ScanCode, SchemaVersion, SidebarSide, Srgb8, Stroke, Template,
         TemplateBuilder, ThemeCatalog, TokenPath, TokenRule, TokenSpec, TokenValue, ViewKey,
     };
@@ -154,6 +156,7 @@ mod tests {
 
         press(
             &ComponentId::new("lock_target"),
+            Gesture::Tap,
             &view(0),
             &template,
             &mut state,
@@ -197,6 +200,7 @@ mod tests {
 
         let err = press(
             &ComponentId::new("eject"),
+            Gesture::Tap,
             &view(0),
             &tmpl,
             &mut state,
@@ -229,6 +233,7 @@ mod tests {
 
         let result = press(
             &ComponentId::new("eject"),
+            Gesture::Tap,
             &view(0),
             &template,
             &mut state,
@@ -255,6 +260,7 @@ mod tests {
 
         press(
             &ComponentId::new("next"),
+            Gesture::Tap,
             &view(0),
             &template,
             &mut state,
@@ -283,6 +289,7 @@ mod tests {
         // Engage the lock via the sidebar button.
         press(
             &ComponentId::new("lock"),
+            Gesture::Tap,
             &view(0),
             &template,
             &mut state,
@@ -296,6 +303,7 @@ mod tests {
 
         let err = press(
             &ComponentId::new("next"),
+            Gesture::Tap,
             &view(0),
             &template,
             &mut state,
@@ -332,6 +340,7 @@ mod tests {
         let jump = |state: &mut RuntimeState, input: &FakeInputSender| {
             press(
                 &ComponentId::new("jump"),
+                Gesture::Tap,
                 &state.nav().current(),
                 &template,
                 state,
@@ -367,6 +376,7 @@ mod tests {
         navigate(&mut state, &template, &NavIntent::GoToPage(page_id(1))).unwrap();
         let err = press(
             &ComponentId::new("next"),
+            Gesture::Tap,
             &view(1),
             &template,
             &mut state,
@@ -455,6 +465,7 @@ mod tests {
         let provider = provider();
         let err = press(
             &ComponentId::new("ghost"),
+            Gesture::Tap,
             &view(0),
             &template,
             &mut state,
@@ -486,6 +497,7 @@ mod tests {
         let provider = provider();
         press(
             &ComponentId::new("shield"),
+            Gesture::Tap,
             &view(0),
             &template,
             &mut state,
@@ -619,6 +631,7 @@ mod tests {
         let input = FakeInputSender::new();
         let outcome = press(
             &ComponentId::new("quit"),
+            Gesture::Tap,
             &view(0),
             &template,
             &mut state,
@@ -645,6 +658,7 @@ mod tests {
         let before = state.clone();
         let err = press(
             &ComponentId::new("quit"),
+            Gesture::Tap,
             &view(0),
             &template,
             &mut state,
@@ -675,6 +689,7 @@ mod tests {
         let input = FakeInputSender::new();
         let outcome = press(
             &ComponentId::new("quit"),
+            Gesture::Tap,
             &view(0),
             &template,
             &mut state,
@@ -713,6 +728,7 @@ mod tests {
         let input = FakeInputSender::new();
         let outcome = press(
             &ComponentId::new("next"),
+            Gesture::Tap,
             &view(0),
             &template,
             &mut state,
@@ -736,6 +752,7 @@ mod tests {
     fn game_action_reports_continue() {
         let outcome = press(
             &ComponentId::new("lock_target"),
+            Gesture::Tap,
             &view(0),
             &template_with_quit(),
             &mut RuntimeState::new(SidebarSide::Right, page_id(0)),
@@ -794,6 +811,7 @@ mod tests {
     ) -> Outcome {
         press(
             &ComponentId::new(id),
+            Gesture::Tap,
             &state.nav().current(),
             &keys_template(),
             state,
@@ -1020,6 +1038,7 @@ mod tests {
 
         let result = press(
             &ComponentId::new("lock_target"),
+            Gesture::Tap,
             &view(1),
             &template,
             &mut state,
@@ -1048,6 +1067,7 @@ mod tests {
         // `lock_target` is on the view on screen: only the stale key stops it.
         let result = press(
             &ComponentId::new("lock_target"),
+            Gesture::Tap,
             &view(1),
             &template,
             &mut state,
@@ -1064,6 +1084,7 @@ mod tests {
         // The sidebar goes stale too.
         let result = press(
             &ComponentId::new("lock"),
+            Gesture::Tap,
             &view(1),
             &template,
             &mut state,
@@ -1093,6 +1114,7 @@ mod tests {
 
         let result = press(
             &ComponentId::new("map"),
+            Gesture::Tap,
             &view(1),
             &keys_template(),
             &mut state,
@@ -1128,6 +1150,7 @@ mod tests {
             let tap = |state: &mut RuntimeState| {
                 press(
                     &ComponentId::new("lock"),
+                    Gesture::Tap,
                     key,
                     &template,
                     state,
@@ -1155,6 +1178,7 @@ mod tests {
             let input = FakeInputSender::new();
             let result = press(
                 &ComponentId::new(id),
+                Gesture::Tap,
                 &view(seen),
                 &template,
                 state,
@@ -1210,6 +1234,7 @@ mod tests {
         let tap = |id: &str, template: &Template, state: &mut RuntimeState| {
             press(
                 &ComponentId::new(id),
+                Gesture::Tap,
                 &state.nav().current(),
                 template,
                 state,
@@ -1305,6 +1330,7 @@ mod tests {
                 for c in render.view.page.components.iter().chain(&render.sidebar) {
                     let result = press(
                         &ComponentId::new(&c.id),
+                        Gesture::Tap,
                         &state.nav().current(),
                         &template,
                         &mut state.clone(),
@@ -1389,6 +1415,7 @@ mod tests {
     ) -> Result<Outcome, AppError> {
         press(
             &ComponentId::new(id),
+            Gesture::Tap,
             &state.nav().current(),
             template,
             state,

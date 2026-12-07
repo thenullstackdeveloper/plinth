@@ -12,7 +12,7 @@ use std::path::{Path, PathBuf};
 use plinth_application::ports::{DisplayPrefs, KeySize, Layout, Motion};
 use plinth_application::testing::{FakeClock, FakeInputSender, InMemoryConfigStore};
 use plinth_application::Prefs;
-use plinth_domain::SidebarSide;
+use plinth_domain::{Gesture, SidebarSide};
 use plinth_infra::keybinds_static::StaticKeybindProvider;
 use plinth_infra::template_dir::TemplatePackage;
 use plinth_tauri_lib::commands::key_size_name;
@@ -395,7 +395,7 @@ fn record_step(panel: &mut TestPanel, yaml: &str, step: &Step) -> Value {
             let id: String = serde_json::from_value(args["componentId"].clone()).unwrap();
             let key: String = serde_json::from_value(args["viewKey"].clone()).unwrap();
             let answer = panel
-                .answer_press(&id, &key, false)
+                .answer_press(&id, &key, false, Gesture::Tap)
                 .expect("a press the UI can make");
             assert!(!answer.quit, "the UI never sees the answer of a quit");
             answer.view

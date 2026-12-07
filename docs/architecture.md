@@ -43,6 +43,17 @@ core.
   as `keys:`, unless one of its steps navigates. `Action::references` names what every step
   points to, so the references, the reachable folders and the ways back of a folder count every
   step.
+- **`Gesture`** (`gesture.rs`): `Tap`, `LongPress` or `DoubleTap`, the human gesture a press
+  was made with, and `GestureTimes`, how long a press is held before it is a long press (500 ms)
+  and how soon a second tap makes a double tap (300 ms). Every button has a tap, its `action`; a
+  `Component` may also have a `long_press`, another `Action`. `Component::action_for(gesture)`
+  is the one place that says what a gesture fires (`None` for one the button lacks), and
+  `Component::lock_rule_for(gesture)` what the lock does to it: the button's
+  `disabled_when_locked` for every gesture, or the default of that gesture's action. `build`
+  checks every gesture's action as it checks the tap's (the time of its steps, its references,
+  the folders it opens and the ways back), refuses `Quit` and `ToggleLock` as a gesture's
+  action (`NotAllowedInGesture`) and any gesture but the tap on the quit button or the lock
+  toggle (`OnlyTap`), so a long press can never ask to close Plinth.
 - **`KeyMacro` / `KeyChord`**: the literal keys a template writes. A chord is a key with the
   modifiers held around it; a macro is 1 to 16 chords fired on one tap. A macro is the 1.0
   authoring form: `KeyBinding::from_macro` turns it into the binding a press sends.
@@ -115,6 +126,11 @@ core.
 
 ### `plinth-application` — use cases + ports
 - **Use cases**: `press`, `query_render_state`, `navigate`, `toggle_lock`, `switch_sidebar_side`, `load_template`, `refresh_keybinds`.
+  `press` takes the `Gesture` it was made with: a gesture the button lacks is
+  `Refusal::NoGesture`, before anything is sent; then the lock asks the gesture's rule, the
+  gesture's action is compiled, and a folder's `after_press` looks at that action. The view
+  says, for a button with a long press, whether it would go through now (`ComponentView::long_press`),
+  never what it sends.
 - **`plan`**: a press as data. `compile` turns an action into a `Plan` (`TimedOp`s, each an
   `Op::Emit` batch of keys or an `Op::Apply` app action at its time from the start, plus
   `on_success`), and `run_plan` carries it out.
@@ -230,7 +246,8 @@ boundary and **only sends intent, never keys**.
   pixels, which every template is checked against (`panel_size`); and the `Plinth settings`
   window, the same UI on `#settings`.
 - `commands` — `render_state`, `template_images`, `press` (a component, the key of the view it
-  was seen on and, from a finger, `touch`), `touch_ended` (the last finger left the panel) and
+  was seen on, from a finger `touch`, and for a long press or a double tap `gesture`; a tap
+  sends none), `touch_ended` (the last finger left the panel) and
   `navigate` (an intent, such as the next page) for the panel, and
   `list_displays`, `display_settings`, `set_display_settings`, `set_key_size`, `set_layout` and
   `set_motion` for the settings: the only calls the UI can make. `set_display_settings` refuses
@@ -312,7 +329,11 @@ second game = a new implementation of the port, without touching the core.
   `/dev/uinput`), run on the developer's machine, not in CI.
 - **UI** (`ui/`), three layers, none of them using the network:
   - **Vitest in jsdom** (`pnpm --dir ui test`, project `unit`): the logic without layout, such
-    as the store, the swipe maths and the drag guard, plus the existing component tests.
+    as the store, the swipe maths, the drag guard and the gesture classifier
+    (`ui/src/gesture.ts`, a pure function over a button's pointers and a clock, which tells a tap
+    from a long press: the long press fires at `longPressMs` with the pointer still on the
+    button, unless it left or a drag took it; tested with fake timers), plus the existing
+    component tests.
   - **Storybook stories as tests** (same command, project `storybook`): every component in
     `ui/src/components/` has a `*.stories.tsx`, enforced by a unit test. Each story renders in
     headless Chromium, runs its `play` interaction and must pass axe. The Tauri API is mocked in

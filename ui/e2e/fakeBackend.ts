@@ -107,7 +107,7 @@ export type FakeOptions = {
   images?: TemplateImages;
   /** The `backgroundId` of each page, by index, already resolved as Rust does; no background when absent. */
   backgrounds?: (string | undefined)[];
-  /** The template's effects; each one absent is its default, `slide` and `lighten`, as Rust resolves it. */
+  /** The template's effects; each one absent is its default, `slide`, `lighten` and `fill`, as Rust resolves it. */
   effects?: Partial<Effects>;
   /** What `list_displays` answers; DISPLAY1, the primary, and DISPLAY2 when absent. */
   displays?: Display[];
@@ -240,7 +240,7 @@ function templateData(options: FakeOptions): TemplateData {
     sidebar: options.sidebar ?? SIDEBAR,
     theme: options.theme ?? defaultTheme,
     images: options.images ?? {},
-    effects: { pageTransition: "slide", press: "lighten", ...options.effects },
+    effects: { pageTransition: "slide", press: "lighten", longPress: "fill", ...options.effects },
     folders: (options.folders ?? []).map((folder) => ({
       ...folder,
       pages: folder.pages.map((components) => withGrid(components)),
@@ -265,7 +265,8 @@ export type FakeCall = { cmd: string; args: unknown };
  * the one `options.lockRules` writes for it, or the default of its action. A press seen on a view that
  * is no longer on screen (its `viewKey`) is refused; one on the view on screen
  * acts by the button's `appAction`, and only on the page shown or the
- * sidebar. Folders open from the buttons `options.opens` names, and a key of
+ * sidebar; a long press (`gesture`) answers the view unchanged, as the
+ * fake does not know what it does. Folders open from the buttons `options.opens` names, and a key of
  * a folder page is followed by the folder's `after_press`. A new template is
  * a new `generation`, with no folder open. A unit test replays
  * Rust's recorded answers against it. The pages, the sidebar and the
@@ -441,6 +442,8 @@ export function fakeWindow(
     // `motion.page-transition` of the default theme.
     pageTransitionMs: 200,
     effects: data.effects,
+    // The default gesture times, as Rust sends them for every template.
+    gestures: { longPressMs: 500, doubleTapMs: 300 },
     grid: setup.grid,
     motion: state.motion,
   });
@@ -566,6 +569,9 @@ export function fakeWindow(
           // Only what is on screen can be pressed: the page shown and the sidebar.
           const onPage = deck().pages[deck().page]?.components ?? [];
           const pressed = [...onPage, ...data.sidebar].find((c) => c.id === args.componentId);
+          // A gesture other than the tap (`args.gesture`) answers the view unchanged: Rust refuses
+          // one the button lacks, and the view does not say what a long press does.
+          if (args.gesture !== undefined) return view();
           // A button the lock stops sends nothing and changes nothing, as Rust checks it before
           // anything is sent.
           if (pressed && !lockAllows(pressed)) return view();

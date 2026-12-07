@@ -60,6 +60,18 @@ const GOLDEN: &[(&str, &str)] = &[
         r##"page p0 of folder raid has no way back: put `app.back`, `app.home` or `app.go_to_page` on it or in the sidebar"##,
     ),
     (
+        "gesture-on-quit-button.yaml",
+        r##"`quit` takes only a tap, so it cannot have a long_press"##,
+    ),
+    (
+        "gesture-quit.yaml",
+        r##"`x` cannot have `app.quit` in its long_press"##,
+    ),
+    (
+        "gesture-toggle-lock.yaml",
+        r##"`x` cannot have `app.toggle_lock` in its long_press"##,
+    ),
+    (
         "image-background-too-large/",
         r##"`images/big.png` is too large for a background: 2049x2049 > 2048x2048"##,
     ),

@@ -10,7 +10,9 @@ use std::path::PathBuf;
 
 use plinth_application::testing::{FakeClock, FakeInputSender};
 use plinth_application::{press, query_render_state, KeyEvent};
-use plinth_domain::{ComponentId, NavIntent, PageId, RuntimeState, ScanCode, SidebarSide, ViewKey};
+use plinth_domain::{
+    ComponentId, Gesture, NavIntent, PageId, RuntimeState, ScanCode, SidebarSide, ViewKey,
+};
 use plinth_infra::keybinds_sc::ScKeybindProvider;
 use plinth_infra::template_fs::FsTemplateSource;
 
@@ -47,6 +49,7 @@ fn vertical_slice_with_fakes() {
     // 5. Tap the "eject" button (kb1_y → KEY_Y == 21).
     press(
         &ComponentId::new("eject"),
+        Gesture::Tap,
         &state.nav().current(),
         &template,
         &mut state,
@@ -95,6 +98,7 @@ fn app_button_navigates_without_input() {
     .unwrap();
     press(
         &ComponentId::new("back"),
+        Gesture::Tap,
         &state.nav().current(),
         &template,
         &mut state,

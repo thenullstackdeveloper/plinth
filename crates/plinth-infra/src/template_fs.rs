@@ -309,15 +309,11 @@ impl FsTemplateSource {
             row_span: opt_u16_field(pos, "row_span")?.unwrap_or(1),
             col_span: opt_u16_field(pos, "col_span")?.unwrap_or(1),
         };
-        let action = match (node.get("keys"), node.get("steps")) {
-            (Some(keys), _) => Action::Keys(map_keys(keys)?),
-            (None, Some(_)) => Action::Sequence(map_steps(node, &self.catalog)?),
-            (None, None) => {
-                // Check 2: the legality authority is the domain.
-                let action_raw = str_field(node, "action")?;
-                self.catalog.resolve(&action_raw).map_err(domain_err)?
-            }
-        };
+        let action = self.map_action(node, &id)?;
+        let long_press = node
+            .get("long_press")
+            .map(|gesture| self.map_action(gesture, &id))
+            .transpose()?;
         let image = opt_str(node, "image")
             .map(|raw| images.load(&raw, ImageUse::ButtonImage))
             .transpose()?;
@@ -341,8 +337,24 @@ impl FsTemplateSource {
             visual,
             style,
             action,
+            long_press,
             disabled_when_locked: node.get("disabled_when_locked").and_then(Value::as_bool),
             block_other_presses: node.get("block_other_presses").and_then(Value::as_bool),
+        })
+    }
+
+    /// What `node` fires, the button `id` itself for its tap or one of its
+    /// gestures: its `keys`, its `steps` or its `action`, the one it has
+    /// (the schema has already checked there is exactly one).
+    fn map_action(&self, node: &Value, id: &ComponentId) -> Result<Action, TemplateError> {
+        Ok(match (node.get("keys"), node.get("steps")) {
+            (Some(keys), _) => Action::Keys(map_keys(keys)?),
+            (None, Some(steps)) => Action::Sequence(map_steps(id.as_str(), steps, &self.catalog)?),
+            (None, None) => {
+                // Check 2: the legality authority is the domain.
+                let action_raw = str_field(node, "action")?;
+                self.catalog.resolve(&action_raw).map_err(domain_err)?
+            }
         })
     }
 }
@@ -566,21 +578,19 @@ fn map_keys(node: &Value) -> Result<KeyMacro, TemplateError> {
     KeyMacro::new(steps).map_err(domain_err)
 }
 
-/// A button's `steps`, each a `keys` (with an optional `hold_ms`), a
-/// `wait_ms` or an `action` the catalog resolves; the schema has already
-/// checked their shape, the domain checks the rules of a sequence. Every
-/// error names the button, and an error in a step's keys or action names
-/// the step too, counted from 1.
-fn map_steps(node: &Value, catalog: &ActionCatalog) -> Result<Sequence, TemplateError> {
-    let id = str_field(node, "id")?;
-    let items = node
-        .get("steps")
-        .and_then(Value::as_array)
+/// The `steps` of the button `id`, of its tap or of one of its gestures,
+/// each a `keys` (with an optional `hold_ms`), a `wait_ms` or an `action`
+/// the catalog resolves; the schema has already checked their shape, the
+/// domain checks the rules of a sequence. Every error names the button, and
+/// an error in a step's keys or action names the step too, counted from 1.
+fn map_steps(id: &str, steps: &Value, catalog: &ActionCatalog) -> Result<Sequence, TemplateError> {
+    let items = steps
+        .as_array()
         .ok_or_else(|| TemplateError(format!("`{id}` has `steps` that are not a list")))?;
     let steps = items
         .iter()
         .enumerate()
-        .map(|(index, step)| map_step(&id, index + 1, step, catalog))
+        .map(|(index, step)| map_step(id, index + 1, step, catalog))
         .collect::<Result<Vec<_>, _>>()?;
     Sequence::new(steps).map_err(|code| {
         domain_err(TemplateInvalid {
@@ -1203,6 +1213,94 @@ sidebar: {{ default_side: right, components: [] }}
             err.0,
             "`combo` has a step without `keys`, `wait_ms` or `action`"
         );
+    }
+
+    // --- Long press ---
+
+    #[test]
+    fn maps_a_long_press() {
+        let src = FsTemplateSource::new(catalog()).unwrap();
+        let long_press = |body: &str| {
+            let template = src
+                .load_str(&with_component(&format!("keys: \"m\"\n        {body}")))
+                .unwrap();
+            template.pages()[0].components()[0].long_press.clone()
+        };
+        let chord = |text: &str| parse_chord(text).unwrap();
+
+        assert_eq!(
+            long_press(r#"long_press: { keys: ["c", "b"] }"#),
+            Some(Action::Keys(
+                KeyMacro::new(vec![chord("c"), chord("b")]).unwrap()
+            ))
+        );
+        assert_eq!(
+            long_press(r#"long_press: { action: "v_eject" }"#),
+            Some(Action::Game(GameAction(ActionId::new("v_eject"))))
+        );
+        assert_eq!(
+            long_press(
+                "long_press:\n          steps:\n            - keys: \"m\"\n            - wait_ms: 100\n            - action: \"app.next_page\""
+            ),
+            Some(Action::Sequence(
+                Sequence::new(vec![
+                    Step::Keys {
+                        keys: KeyMacro::new(vec![chord("m")]).unwrap(),
+                        hold: std::time::Duration::ZERO,
+                    },
+                    Step::Wait(std::time::Duration::from_millis(100)),
+                    Step::App(AppAction::Navigate(plinth_domain::NavIntent::NextPage)),
+                ])
+                .unwrap()
+            ))
+        );
+        // Without one, none; and the tap stays the tap.
+        assert_eq!(long_press(""), None);
+        let template = src
+            .load_str(&with_component(
+                "keys: \"m\"\n        long_press: { action: \"v_eject\" }",
+            ))
+            .unwrap();
+        assert_eq!(
+            keys_of(&template)
+                .steps()
+                .iter()
+                .map(|c| c.key())
+                .collect::<Vec<_>>(),
+            vec![chord("m").key()]
+        );
+        // An error in the steps of a long press names the button.
+        let err = src
+            .load_str(&with_component(
+                "keys: \"m\"\n        long_press:\n          steps:\n            - keys: \"m\"\n            - wait_ms: 100",
+            ))
+            .unwrap_err();
+        assert_eq!(
+            err.0,
+            "`btn` ends its steps with a wait, which does nothing"
+        );
+    }
+
+    #[test]
+    fn rejects_a_long_press_with_two_kinds() {
+        let src = FsTemplateSource::new(catalog()).unwrap();
+        for body in [
+            r#"long_press: { keys: "m", action: "v_eject" }"#,
+            r#"long_press: { keys: "m", steps: [{ keys: "b" }] }"#,
+            "long_press: {}",
+            r#"long_press: { keys: "m", label: "x" }"#,
+        ] {
+            let err = src
+                .load_str(&with_component(&format!("keys: \"m\"\n        {body}")))
+                .unwrap_err();
+            assert!(
+                err.0.starts_with(
+                    "the template does not satisfy the schema at `/pages/0/components/0/long_press`"
+                ),
+                "{body}: {}",
+                err.0
+            );
+        }
     }
 
     // --- Keys written twice ---
@@ -2362,6 +2460,7 @@ sidebar: {{ default_side: right, components: [] }}
         let slide_and_lighten = Effects {
             page_transition: PageTransition::Slide,
             press: PressEffect::Lighten,
+            long_press: plinth_domain::LongPressEffect::Fill,
         };
         assert_eq!(Effects::default(), slide_and_lighten);
         let src = FsTemplateSource::new(catalog()).unwrap();
@@ -2395,7 +2494,8 @@ sidebar: {{ default_side: right, components: [] }}
                 effects(block),
                 Ok(Effects {
                     page_transition,
-                    press
+                    press,
+                    long_press: plinth_domain::LongPressEffect::Fill,
                 }),
                 "{block}"
             );

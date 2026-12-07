@@ -50,6 +50,29 @@ test("press keeps the view the backend returns", async () => {
   expect(usePanelStore.getState().view).toEqual(after);
 });
 
+test("press sends the gesture only when it is not a tap", async () => {
+  const view = viewWith([[{ ...component("a"), longPress: { enabled: true } }]]);
+  usePanelStore.setState({ view });
+  invokeMock.mockResolvedValue(view);
+
+  // A tap, as before gestures: the component and the view only.
+  await usePanelStore.getState().pressButton(view.view.page.components[0], "root/p0");
+  expect(invokeMock).toHaveBeenLastCalledWith("press", { componentId: "a", viewKey: "root/p0" });
+
+  // A long press made with a finger says both.
+  await usePanelStore.getState().pressButton(view.view.page.components[0], "root/p0", true, "longPress");
+  expect(invokeMock).toHaveBeenLastCalledWith("press", {
+    componentId: "a",
+    viewKey: "root/p0",
+    touch: true,
+    gesture: "longPress",
+  });
+
+  // With the mouse, the gesture alone.
+  await usePanelStore.getState().press("a", "root/p0", false, "longPress");
+  expect(invokeMock).toHaveBeenLastCalledWith("press", { componentId: "a", viewKey: "root/p0", gesture: "longPress" });
+});
+
 test("a dropped press keeps the view and the error", async () => {
   const view = viewWith([[component("a")]]);
   usePanelStore.setState({ view, error: "action: unknown" });

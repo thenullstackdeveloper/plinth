@@ -22,9 +22,20 @@ export type ComponentDto = {
   hideLabel?: boolean;
   /** The button's own colours, like `RenderView.theme` but with only the tokens its `style` gives. Absent when it has none. */
   style?: ThemeVars;
-  /** Whether a press now would do what the key says: false when the lock or the view would refuse it. A key that is not enabled is dimmed but still presses: Rust decides what a press does. */
+  /**
+   * The button's long press: whether it would do what it says now. Absent when it has none. With
+   * `enabled: false` it still fires, and Rust refuses it, but its effect is not drawn.
+   */
+  longPress?: { enabled: boolean };
+  /** Whether a tap now would do what the key says: false when the lock or the view would refuse it. A key that is not enabled is dimmed but still presses: Rust decides what a press does. */
   enabled: boolean;
 };
+
+/** A gesture other than the tap, as the `press` command names it. A tap sends none. */
+export type GestureKind = "longPress" | "doubleTap";
+
+/** How long a press is held before it is a long press, and how soon a second tap makes a double tap, in milliseconds. */
+export type Gestures = { longPressMs: number; doubleTapMs: number };
 
 /** Image id (`"t1i0"`) → `data:` URI, for the template on screen. */
 export type TemplateImages = Record<string, string>;
@@ -42,13 +53,15 @@ export type PageDto = {
 };
 
 /**
- * The template's effects, from the catalogue: how the page changes and how a
- * button reacts while held down. The durations stay `pageTransitionMs` and
- * `motion.press-feedback`.
+ * The template's effects, from the catalogue: how the page changes, how a
+ * button reacts while held down and how it shows a long press coming. The
+ * durations stay `pageTransitionMs`, `motion.press-feedback` and
+ * `gestures.longPressMs`.
  */
 export type Effects = {
   pageTransition: "slide" | "fade" | "none";
   press: "lighten" | "sink" | "none";
+  longPress: "fill";
 };
 
 /** A view's key in transport form (`root/main`): the UI only sends it back. */
@@ -95,6 +108,8 @@ export type RenderView = {
   /** How long the change of page takes, from `motion.page-transition`. */
   pageTransitionMs: number;
   effects: Effects;
+  /** The template's gesture times. */
+  gestures: Gestures;
   /** The square keys of the page area at the panel's size: `cols` × `rows` keys of `keySize` px, the user's key size or the theme's `size.button.min`, whichever is larger. */
   grid: KeyGrid;
   /** How the panel moves, as the user chose it in the settings: Rust sends it, the UI only follows it. */
@@ -132,12 +147,24 @@ export function fetchTemplateImages(): Promise<TemplateImages> {
  * A press on `componentId`, made on the view of key `viewKey`: Rust refuses it
  * if that view is no longer on screen. `touch` says a finger made it; it is
  * sent only when `true`, so a press with the mouse or the keyboard carries
- * just the component and the view. `null` when Rust dropped the press because
- * a press on a button that blocks the others (`block_other_presses`) was
- * still running: nothing was sent and the view did not change.
+ * just the component and the view. `gesture` says a long press or a double
+ * tap made it; it is sent only then, so a tap carries none. `null` when Rust
+ * dropped the press because a press on a button that blocks the others
+ * (`block_other_presses`) was still running: nothing was sent and the view
+ * did not change.
  */
-export function press(componentId: string, viewKey: ViewKey, touch: boolean): Promise<RenderView | null> {
-  return invoke<RenderView | null>("press", touch ? { componentId, viewKey, touch: true } : { componentId, viewKey });
+export function press(
+  componentId: string,
+  viewKey: ViewKey,
+  touch: boolean,
+  gesture?: GestureKind,
+): Promise<RenderView | null> {
+  return invoke<RenderView | null>("press", {
+    componentId,
+    viewKey,
+    ...(touch && { touch: true }),
+    ...(gesture !== undefined && { gesture }),
+  });
 }
 
 /**
