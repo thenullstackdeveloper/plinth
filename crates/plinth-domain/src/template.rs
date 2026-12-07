@@ -50,6 +50,8 @@ pub struct Component {
     pub action: Action,
     /// What a long press fires, `None` for a button without one.
     pub long_press: Option<Action>,
+    /// What a double tap fires, `None` for a button without one.
+    pub double_tap: Option<Action>,
     /// What the template wrote for `disabled_when_locked`: whether the
     /// button stops working while the panel is locked, whatever the
     /// gesture. `None` when it does not say, so the rule of each gesture is
@@ -92,13 +94,13 @@ impl Component {
     }
 
     /// What `gesture` fires on this button: the tap's action for a tap,
-    /// the long press's for a long press, and `None` for a gesture it does
-    /// not have.
+    /// the long press's for a long press, the double tap's for a double
+    /// tap, and `None` for a gesture it does not have.
     pub fn action_for(&self, gesture: Gesture) -> Option<&Action> {
         match gesture {
             Gesture::Tap => Some(&self.action),
             Gesture::LongPress => self.long_press.as_ref(),
-            Gesture::DoubleTap => None,
+            Gesture::DoubleTap => self.double_tap.as_ref(),
         }
     }
 
@@ -1387,58 +1389,105 @@ mod tests {
         assert_eq!(without.action_for(Gesture::LongPress), None);
     }
 
+    /// `builder` with `action` as what `gesture` fires, a long press or a
+    /// double tap.
+    fn with_gesture(
+        builder: ComponentBuilder,
+        gesture: Gesture,
+        action: Action,
+    ) -> ComponentBuilder {
+        match gesture {
+            Gesture::LongPress => builder.long_press(action),
+            Gesture::DoubleTap => builder.double_tap(action),
+            Gesture::Tap => builder.tap(action),
+        }
+    }
+
+    #[test]
+    fn a_button_holds_its_double_tap() {
+        let next = Action::App(AppAction::Navigate(NavIntent::NextPage));
+        let with = ComponentBuilder::button("b")
+            .tap(keys_m())
+            .double_tap(next.clone())
+            .build();
+        assert_eq!(with.action_for(Gesture::Tap), Some(&keys_m()));
+        assert_eq!(with.action_for(Gesture::DoubleTap), Some(&next));
+        assert_eq!(with.action_for(Gesture::LongPress), None);
+        let gestures: Vec<Gesture> = with.actions().map(|(gesture, _)| gesture).collect();
+        assert_eq!(gestures, vec![Gesture::Tap, Gesture::DoubleTap]);
+
+        // Both, in the order of `Gesture::ALL`.
+        let both = ComponentBuilder::button("b")
+            .tap(keys_m())
+            .long_press(keys_m())
+            .double_tap(next)
+            .build();
+        let gestures: Vec<Gesture> = both.actions().map(|(gesture, _)| gesture).collect();
+        assert_eq!(
+            gestures,
+            vec![Gesture::Tap, Gesture::LongPress, Gesture::DoubleTap]
+        );
+
+        let without = ComponentBuilder::button("b").tap(keys_m()).build();
+        assert_eq!(without.action_for(Gesture::DoubleTap), None);
+    }
+
     #[test]
     fn quit_and_the_lock_are_only_taps() {
-        // Neither can be what a long press fires…
-        for (app, name) in [
-            (AppAction::Quit, "app.quit"),
-            (AppAction::ToggleLock, "app.toggle_lock"),
-        ] {
-            let err = TemplateFixture::new()
-                .page(vec![ComponentBuilder::button("x")
-                    .tap(keys_m())
-                    .long_press(Action::App(app.clone()))
-                    .build()])
-                .try_build()
-                .unwrap_err();
-            assert_eq!(
-                err,
-                TemplateInvalid {
-                    at: Location::Component(ComponentId::new("x")),
-                    code: InvalidCode::NotAllowedInGesture {
-                        gesture: Gesture::LongPress,
-                        action: app,
-                    },
-                }
-            );
-            assert_eq!(
-                err.to_string(),
-                format!("`x` cannot have `{name}` in its long_press")
-            );
-        }
-        // …and neither button can have one.
-        for (id, app) in [("quit", AppAction::Quit), ("lock", AppAction::ToggleLock)] {
-            let err = TemplateFixture::new()
-                .page(vec![ComponentBuilder::button("a").build()])
-                .sidebar(vec![ComponentBuilder::button(id)
-                    .tap(Action::App(app))
-                    .long_press(keys_m())
-                    .build()])
-                .try_build()
-                .unwrap_err();
-            assert_eq!(
-                err,
-                TemplateInvalid {
-                    at: Location::Component(ComponentId::new(id)),
-                    code: InvalidCode::OnlyTap {
-                        gesture: Gesture::LongPress,
-                    },
-                }
-            );
-            assert_eq!(
-                err.to_string(),
-                format!("`{id}` takes only a tap, so it cannot have a long_press")
-            );
+        for gesture in [Gesture::LongPress, Gesture::DoubleTap] {
+            // Neither can be what a long press or a double tap fires…
+            for (app, name) in [
+                (AppAction::Quit, "app.quit"),
+                (AppAction::ToggleLock, "app.toggle_lock"),
+            ] {
+                let button = with_gesture(
+                    ComponentBuilder::button("x").tap(keys_m()),
+                    gesture,
+                    Action::App(app.clone()),
+                );
+                let err = TemplateFixture::new()
+                    .page(vec![button.build()])
+                    .try_build()
+                    .unwrap_err();
+                assert_eq!(
+                    err,
+                    TemplateInvalid {
+                        at: Location::Component(ComponentId::new("x")),
+                        code: InvalidCode::NotAllowedInGesture {
+                            gesture,
+                            action: app,
+                        },
+                    }
+                );
+                assert_eq!(
+                    err.to_string(),
+                    format!("`x` cannot have `{name}` in its {gesture}")
+                );
+            }
+            // …and neither button can have one.
+            for (id, app) in [("quit", AppAction::Quit), ("lock", AppAction::ToggleLock)] {
+                let button = with_gesture(
+                    ComponentBuilder::button(id).tap(Action::App(app)),
+                    gesture,
+                    keys_m(),
+                );
+                let err = TemplateFixture::new()
+                    .page(vec![ComponentBuilder::button("a").build()])
+                    .sidebar(vec![button.build()])
+                    .try_build()
+                    .unwrap_err();
+                assert_eq!(
+                    err,
+                    TemplateInvalid {
+                        at: Location::Component(ComponentId::new(id)),
+                        code: InvalidCode::OnlyTap { gesture },
+                    }
+                );
+                assert_eq!(
+                    err.to_string(),
+                    format!("`{id}` takes only a tap, so it cannot have a {gesture}")
+                );
+            }
         }
     }
 
@@ -1506,40 +1555,47 @@ mod tests {
 
     #[test]
     fn references_count_the_long_press() {
-        // A folder only a long press opens is reached, and a long press
-        // that leaves it is its way back.
-        let built = TemplateFixture::new()
-            .page(vec![ComponentBuilder::button("a")
-                .tap(keys_m())
-                .long_press(Action::App(AppAction::Navigate(NavIntent::OpenFolder(
-                    raid(),
-                ))))
+        for gesture in [Gesture::LongPress, Gesture::DoubleTap] {
+            // A folder only this gesture opens is reached, and the same
+            // gesture that leaves it is its way back.
+            let built = TemplateFixture::new()
+                .page(vec![with_gesture(
+                    ComponentBuilder::button("a").tap(keys_m()),
+                    gesture,
+                    Action::App(AppAction::Navigate(NavIntent::OpenFolder(raid()))),
+                )
                 .build()])
-            .folder(
-                "raid",
-                AfterPress::Close,
-                vec![vec![ComponentBuilder::button("leave")
-                    .tap(keys_m())
-                    .long_press(Action::App(AppAction::Navigate(NavIntent::Back)))
+                .folder(
+                    "raid",
+                    AfterPress::Close,
+                    vec![vec![with_gesture(
+                        ComponentBuilder::button("leave").tap(keys_m()),
+                        gesture,
+                        Action::App(AppAction::Navigate(NavIntent::Back)),
+                    )
                     .build()]],
-            )
-            .try_build();
-        assert!(built.is_ok(), "{:?}", built.err());
+                )
+                .try_build();
+            assert!(built.is_ok(), "{gesture}: {:?}", built.err());
 
-        // A long press to a page the template does not have.
-        let jump = crate::catalog::ActionCatalog::default()
-            .resolve("app.go_to_page:nope")
-            .unwrap();
-        let built = TemplateFixture::new()
-            .page(vec![ComponentBuilder::button("a")
-                .tap(keys_m())
-                .long_press(jump)
+            // A gesture to a page the template does not have.
+            let jump = crate::catalog::ActionCatalog::default()
+                .resolve("app.go_to_page:nope")
+                .unwrap();
+            let built = TemplateFixture::new()
+                .page(vec![with_gesture(
+                    ComponentBuilder::button("a").tap(keys_m()),
+                    gesture,
+                    jump,
+                )
                 .build()])
-            .try_build();
-        assert_eq!(
-            built.unwrap_err(),
-            InvalidCode::InvalidPageReference(PageId::declared("nope").unwrap()).into()
-        );
+                .try_build();
+            assert_eq!(
+                built.unwrap_err(),
+                InvalidCode::InvalidPageReference(PageId::declared("nope").unwrap()).into(),
+                "{gesture}"
+            );
+        }
     }
 
     #[test]

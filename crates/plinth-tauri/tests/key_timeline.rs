@@ -2,7 +2,8 @@
 //! its keys, its batches and its waits, in the order they happen. Each press is made on a panel of
 //! its own, with the WoW default keybinds, and compared with `tests/key-timeline.json`. The pages
 //! of the folders are recorded too, each folder opened straight from the root. A button with a
-//! long press has a second entry after its tap's, with `"gesture": "long_press"`.
+//! long press has another entry after its tap's, with `"gesture": "long_press"`, and one with a
+//! double tap another after those, with `"gesture": "double_tap"`.
 //!
 //! The file is only rewritten with `PLINTH_UPDATE_FIXTURES=1`; any other run compares and never
 //! writes.
@@ -184,7 +185,8 @@ fn folder_ids(package: &TemplatePackage) -> Vec<String> {
 
 /// Every button of one template: the root's pages in order with their components in the
 /// template's order, then each folder's pages the same way, then its sidebar once, pressed on
-/// the root's page 0. A button with a long press is pressed again by it, right after its tap.
+/// the root's page 0. A button with a long press or a double tap is pressed again by each, right
+/// after its tap: the long press first.
 fn record_template(prefix: &str, folder: &str, name: &str) -> Vec<Value> {
     let package = TemplateDir::new(manifest_dir().join(folder))
         .read(name)
@@ -262,6 +264,9 @@ fn gestures(component: &ComponentDto) -> Vec<Gesture> {
     let mut gestures = vec![Gesture::Tap];
     if component.long_press.is_some() {
         gestures.push(Gesture::LongPress);
+    }
+    if component.double_tap.is_some() {
+        gestures.push(Gesture::DoubleTap);
     }
     gestures
 }

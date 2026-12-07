@@ -134,6 +134,7 @@ A button:
 | `position` | yes | its cell in the page's grid, and how many cells it covers |
 | `keys`, `action` or `steps` | one of the three | what it does; never two of them |
 | `long_press` | no | what it does when it is held instead: one of `keys`, `action` or `steps` |
+| `double_tap` | no | what it does when it is tapped twice instead: one of `keys`, `action` or `steps` |
 | `label` | no | its text. Without one, the button shows and is named by its `id` |
 | `icon` | no | a small image next to the label, or alone with `hide_label` |
 | `image` | no | an image that fills the face of the button. Not with `icon` |
@@ -177,7 +178,8 @@ A button:
 ### `keys` and `action`
 
 - **A button presses when it is released:** when the finger or the mouse button that went down
-  on it comes up, once, however long it was held, unless it has a [`long_press`](#long_press).
+  on it comes up, once, however long it was held, unless it has a [`long_press`](#long_press)
+  or a [`double_tap`](#double_tap).
   Released outside the button, or with the press cancelled (a swipe), it fires nothing. Only the main mouse button presses; from the keyboard, `Enter` or `Space` on a
   focused button presses it too.
 - **`keys`** is what the button presses, as literal keys: one step (`"m"`), a chord with `shift`,
@@ -312,6 +314,36 @@ A button can do something else when it is held: `long_press` takes exactly one o
   from its bottom over the `long_press_ms`, with any `press` effect, and it flashes when the
   long press fires. With **Reduce motion**, or the system's when Plinth follows it, nothing
   rises: it only flashes. A long press that would not go through now (the lock) shows nothing.
+
+### `double_tap`
+
+A button can do something else when it is tapped twice: `double_tap` takes exactly one of
+`keys`, `action` or `steps`, written as the button's own, as `long_press` does.
+
+```yaml
+- id: frost_nova
+  position: { row: 0, col: 2 }
+  keys: "2"
+  double_tap: { action: "wow.spellbook" }
+  label: "Frost nova"
+```
+
+- **Two taps in time fire it:** a second tap within the template's
+  [`double_tap_ms`](#gestures) (300 ms unless it says otherwise) of the first fires the double
+  tap, and neither tap is sent. The time counts from the first lift to the second.
+- **A single tap waits:** on a button with `double_tap`, a tap alone is sent once
+  `double_tap_ms` has passed with no second tap. Only that button waits: a button without
+  `double_tap` taps when it lifts, also if it has a `long_press`. `Enter` and `Space` on a
+  focused button are always a tap, at once.
+- **With a long press:** a button can have both. Held for `long_press_ms`, the long press
+  fires, and its lift is no tap; lifted before, it is a tap that waits for a second one.
+- **What cancels it:** a lift outside the button, or the lift of a swipe that started on it, is
+  no tap, so it is neither the first nor the second of a double tap.
+- **The rest, as `long_press`:** anything a tap can, with the same rules and limits, except
+  quitting and the lock: `` `x` cannot have `app.quit` in its double_tap ``, and the quit button
+  and the lock toggle take none. `disabled_when_locked`, `after_press`, the references and
+  `block_other_presses` work as for a [`long_press`](#long_press). A double tap shows nothing
+  while the first tap waits.
 
 ### `label`, `icon`, `image` and `hide_label`
 
@@ -456,9 +488,10 @@ in the tray menu closes at once.
 | `disabled_when_locked` | yes | yes | yes |
 | `block_other_presses` | yes | yes | yes |
 | `long_press` | yes | yes | no |
+| `double_tap` | yes | yes | no |
 
 `disabled_when_locked` is never `true` on the lock button (`app.toggle_lock`), and the lock
-button takes no `long_press` either.
+button takes no `long_press` or `double_tap` either.
 
 ## Folders
 
@@ -628,7 +661,7 @@ How long the gestures of every button take, in milliseconds:
 | field | default | range | what it is |
 |---|---|---|---|
 | `long_press_ms` | 500 | 300 to 1500 | how long a button is held before its [`long_press`](#long_press) fires |
-| `double_tap_ms` | 300 | 150 to 500 | how soon after a tap a second one makes a double tap; read and checked, though no button takes a double tap yet |
+| `double_tap_ms` | 300 | 150 to 500 | how soon after a tap a second one makes a [`double_tap`](#double_tap); only a button with one waits it |
 
 Both are optional, and a missing one is its default. A value outside its range is refused:
 `` the template does not satisfy the schema at `/gestures/long_press_ms` ``. They hold for every
@@ -776,7 +809,8 @@ fits the 900×300 window, the reference size whatever display the panel is on:
 - `minimal.yaml`, the smallest template that loads;
 - `full/`, a folder template that uses every field of the format: a button image, a WebP icon,
   `hide_label`, a default and a page background, a `style`, spans, non-default `effects` and
-  `gestures`, a `name` on a page and on a folder, a folder with a non-default `after_press`,
+  `gestures`, a `long_press` of keys, of an action and of steps, a `double_tap` on a button with
+  a long press, a `name` on a page and on a folder, a folder with a non-default `after_press`,
   `app.back` and `app.home`, `disabled_when_locked` on a key (`true`) and on a page button (`false`),
   `swipe_disabled_when_locked: false`, and `steps` with a held chord, a wait, a list of keys, a
   game action and a panel action.

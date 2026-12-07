@@ -27,6 +27,11 @@ export type ComponentDto = {
    * `enabled: false` it still fires, and Rust refuses it, but its effect is not drawn.
    */
   longPress?: { enabled: boolean };
+  /**
+   * The button's double tap: whether it would do what it says now. Absent when it has none, and
+   * only then does a tap on it go out at once.
+   */
+  doubleTap?: { enabled: boolean };
   /** Whether a tap now would do what the key says: false when the lock or the view would refuse it. A key that is not enabled is dimmed but still presses: Rust decides what a press does. */
   enabled: boolean;
 };

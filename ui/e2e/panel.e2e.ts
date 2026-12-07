@@ -109,6 +109,87 @@ test("a quick click on a long-press button is a tap", async ({ page }) => {
   expect((await calls(page)).filter((c) => c.cmd === "press")).toHaveLength(1);
 });
 
+/** The default pages with a double tap on World map, which waits 500 ms for a second tap. */
+const WITH_A_DOUBLE_TAP = {
+  pages: [[{ ...game("world_map", "World map", 0, 0), doubleTap: { enabled: true } }, game("character", "Character", 0, 1)]],
+  pageIds: ["world"],
+  gestures: { doubleTapMs: 500 },
+};
+
+/** The presses the UI sent the fake backend, in order. */
+async function pressesOf(page: Page) {
+  return (await calls(page)).filter((c) => c.cmd === "press");
+}
+
+test("a double click fires the double tap", async ({ page }) => {
+  await installFakeBackend(page, WITH_A_DOUBLE_TAP);
+  await page.goto("/");
+
+  await page.getByRole("button", { name: "World map" }).dblclick();
+
+  await expect
+    .poll(() => pressesOf(page))
+    .toEqual([{ cmd: "press", args: { componentId: "world_map", viewKey: "root/world", gesture: "doubleTap" } }]);
+  // Neither click is a tap of its own, after the window either.
+  await page.waitForTimeout(700);
+  expect(await pressesOf(page)).toHaveLength(1);
+});
+
+test("a single click on a double-tap button comes after the window", async ({ page }) => {
+  await installFakeBackend(page, WITH_A_DOUBLE_TAP);
+  await page.goto("/");
+
+  await page.getByRole("button", { name: "World map" }).click();
+  const clicked = Date.now();
+  // Still waiting for a second click.
+  await page.waitForTimeout(300);
+  expect(await pressesOf(page)).toEqual([]);
+
+  await expect
+    .poll(() => pressesOf(page))
+    .toEqual([{ cmd: "press", args: { componentId: "world_map", viewKey: "root/world" } }]);
+  expect(Date.now() - clicked).toBeGreaterThanOrEqual(500);
+  // A button without a double tap never waits.
+  await page.getByRole("button", { name: "Character" }).click();
+  expect((await pressesOf(page)).at(-1)).toEqual({ cmd: "press", args: { componentId: "character", viewKey: "root/world" } });
+});
+
+test("a drag that starts in the window keeps the waiting tap", async ({ page }) => {
+  await installFakeBackend(page, WITH_A_DOUBLE_TAP);
+  await page.goto("/");
+
+  // A tap on World map, then, inside its 500 ms window, a short drag over
+  // Character held until the window is over: the drag sends nothing, and the
+  // tap waiting on World map still goes out.
+  await page.getByRole("button", { name: "World map" }).click();
+  const c = await box(page.getByRole("button", { name: "Character" }));
+  await page.mouse.move(c.x + c.width / 2, c.y + c.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(c.x + c.width / 2 + 40, c.y + c.height / 2, { steps: 5 });
+  await page.waitForTimeout(700);
+  await page.mouse.up();
+
+  await expect
+    .poll(() => pressesOf(page))
+    .toEqual([{ cmd: "press", args: { componentId: "world_map", viewKey: "root/world" } }]);
+});
+
+test("Enter on a double-tap button is a tap at once", async ({ page }) => {
+  await installFakeBackend(page, WITH_A_DOUBLE_TAP);
+  await page.goto("/");
+
+  await page.getByRole("button", { name: "World map" }).focus();
+  await page.keyboard.press("Enter");
+
+  // At once: well before the 500 ms a click would wait.
+  await expect
+    .poll(() => pressesOf(page), { timeout: 250 })
+    .toEqual([{ cmd: "press", args: { componentId: "world_map", viewKey: "root/world" } }]);
+  // Nothing more comes after the window.
+  await page.waitForTimeout(700);
+  expect(await pressesOf(page)).toHaveLength(1);
+});
+
 test("a right click opens no menu and is cancelled", async ({ page }) => {
   await page.goto("/");
   const worldMap = await box(page.getByRole("button", { name: "World map" }));

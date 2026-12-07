@@ -39,6 +39,7 @@ impl ComponentBuilder {
                 style: ThemeOverrides::default(),
                 action: Action::App(AppAction::Navigate(NavIntent::NextPage)),
                 long_press: None,
+                double_tap: None,
                 disabled_when_locked: None,
                 block_other_presses: None,
             },
@@ -68,6 +69,12 @@ impl ComponentBuilder {
     /// The action a long press fires.
     pub fn long_press(mut self, action: Action) -> Self {
         self.component.long_press = Some(action);
+        self
+    }
+
+    /// The action a double tap fires.
+    pub fn double_tap(mut self, action: Action) -> Self {
+        self.component.double_tap = Some(action);
         self
     }
 

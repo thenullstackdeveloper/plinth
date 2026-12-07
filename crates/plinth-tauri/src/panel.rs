@@ -361,6 +361,10 @@ pub struct ComponentDto {
     /// out when the button has none.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub long_press: Option<GestureStateDto>,
+    /// The button's double tap: whether it would do what it says now. Left
+    /// out when the button has none.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub double_tap: Option<GestureStateDto>,
     /// Whether a tap now would do what the key says: false when the lock
     /// or the view would refuse it. Always present.
     pub enabled: bool,
@@ -851,6 +855,7 @@ where
                 .map(|var| (var.name, var.value))
                 .collect(),
             long_press: view.long_press.map(GestureStateDto::from),
+            double_tap: view.double_tap.map(GestureStateDto::from),
             enabled: view.enabled,
         }
     }
@@ -2132,6 +2137,42 @@ sidebar:
             serde_json::json!({ "enabled": false })
         );
         assert_eq!(page[0]["enabled"], true);
+    }
+
+    #[test]
+    fn render_view_carries_the_double_tap() {
+        let mut panel = panel_with(&WOW_PHASE1_TEMPLATE.replace(
+            "    components:\n",
+            "    components:\n      - { id: bags, position: { row: 0, col: 1 }, keys: \"b\", label: \"Bags\", double_tap: { action: \"app.next_page\" } }\n",
+        ).replace(
+            "sidebar:",
+            "  - id: more\n    components:\n      - { id: back, position: { row: 0, col: 0 }, action: \"app.prev_page\", label: \"Back\" }\nsidebar:",
+        ).replace(
+            "  components: []",
+            "  components:\n    - { id: lock, position: { row: 0, col: 0 }, action: \"app.toggle_lock\", label: \"Lock\" }",
+        ));
+        let json = serde_json::to_value(panel.render()).unwrap();
+        // Only a button with a double tap says so, and only that gesture.
+        let page = &json["view"]["page"]["components"];
+        assert_eq!(page[0]["doubleTap"], serde_json::json!({ "enabled": true }));
+        assert_eq!(page[0].get("longPress"), None, "{page}");
+        assert_eq!(page[1].get("doubleTap"), None, "{page}");
+        // The lock stops the page change of the double tap, not the key of the tap.
+        press_here(&mut panel, "lock").unwrap();
+        let page = &shown(&panel)["components"];
+        assert_eq!(
+            page[0]["doubleTap"],
+            serde_json::json!({ "enabled": false })
+        );
+        assert_eq!(page[0]["enabled"], true);
+        // And it fires its own action: the next page, with no key sent.
+        press_here(&mut panel, "lock").unwrap();
+        let seen = panel.render().view.key;
+        let answer = panel
+            .answer_press("bags", &seen, false, Gesture::DoubleTap)
+            .unwrap();
+        assert_eq!(answer.view.transition, "next");
+        assert!(panel.input().recorded().is_empty());
     }
 
     #[test]

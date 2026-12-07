@@ -2707,6 +2707,26 @@
       ]
     },
     {
+      "component": "frost_nova",
+      "gesture": "double_tap",
+      "page": "root/spells",
+      "template": "reference/full/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              25,
+              "down"
+            ],
+            [
+              25,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
       "component": "cooldown",
       "page": "root/spells",
       "template": "reference/full/",

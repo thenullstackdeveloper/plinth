@@ -10,19 +10,29 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-/** A button's gestures with `longPressMs`, recording what they fire in order; `dragging` is what `ignore()` answers. */
-function button(longPressMs: number | null, dragging = () => false) {
+/**
+ * A button's gestures with `longPressMs` and `doubleTapMs`, recording what they fire in order;
+ * `dragging` is what `ignore()` answers.
+ */
+function button(longPressMs: number | null, dragging = () => false, doubleTapMs: number | null = null) {
   const fired: string[] = [];
   const gesture = createGesture(
-    { longPressMs, doubleTapMs: null, ignore: dragging },
+    { longPressMs, doubleTapMs, ignore: dragging },
     {
       onTap: () => fired.push("tap"),
       onLongPress: () => fired.push("longPress"),
+      onDoubleTap: () => fired.push("doubleTap"),
       onLongPressStart: () => fired.push("start"),
       onLongPressEnd: () => fired.push("end"),
     },
   );
   return { gesture, fired };
+}
+
+/** A tap of pointer `id`: down and up inside. */
+function tap(gesture: ReturnType<typeof button>["gesture"], id = 1) {
+  gesture.down(id);
+  gesture.up(id, true);
 }
 
 test("a button without gestures never fires a long press", () => {
@@ -112,4 +122,76 @@ test("a lift outside the button is no tap", () => {
   gesture.down(1);
   gesture.up(1, false);
   expect(fired).toEqual(["start", "end"]);
+});
+
+test("two taps in time are a double tap", () => {
+  const { gesture, fired } = button(null, undefined, 300);
+  tap(gesture);
+  vi.advanceTimersByTime(299);
+  tap(gesture);
+  expect(fired).toEqual(["doubleTap"]);
+  // The first tap never comes after it.
+  vi.advanceTimersByTime(1000);
+  expect(fired).toEqual(["doubleTap"]);
+});
+
+test("a single tap waits for the double tap", () => {
+  const { gesture, fired } = button(null, undefined, 300);
+  tap(gesture);
+  vi.advanceTimersByTime(299);
+  expect(fired).toEqual([]);
+  vi.advanceTimersByTime(1);
+  expect(fired).toEqual(["tap"]);
+  // A tap after the window waits again, and is a tap of its own.
+  tap(gesture);
+  vi.advanceTimersByTime(300);
+  expect(fired).toEqual(["tap", "tap"]);
+});
+
+test("a button without double tap does not wait", () => {
+  const { gesture, fired } = button(null, undefined, null);
+  tap(gesture);
+  expect(fired).toEqual(["tap"]);
+  // Two quick taps are two taps.
+  vi.advanceTimersByTime(100);
+  tap(gesture);
+  expect(fired).toEqual(["tap", "tap"]);
+});
+
+test("a long press still fires on a button with both", () => {
+  const { gesture, fired } = button(500, undefined, 300);
+  gesture.down(1);
+  vi.advanceTimersByTime(500);
+  expect(fired).toEqual(["start", "end", "longPress"]);
+  // Its lift is no tap, so nothing waits for a second one.
+  gesture.up(1, true);
+  vi.advanceTimersByTime(1000);
+  expect(fired).toEqual(["start", "end", "longPress"]);
+  // A quick tap on it waits for the double tap, and two make one.
+  tap(gesture);
+  vi.advanceTimersByTime(300);
+  tap(gesture);
+  tap(gesture);
+  expect(fired).toEqual(["start", "end", "longPress", "start", "end", "tap", "start", "end", "start", "end", "doubleTap"]);
+});
+
+test("the lift of a drag is no tap on a double-tap button", () => {
+  let dragging = false;
+  const { gesture, fired } = button(null, () => dragging, 300);
+  gesture.down(1);
+  dragging = true;
+  gesture.up(1, true);
+  // The drag ended by the time a tap would come: still none.
+  dragging = false;
+  vi.advanceTimersByTime(1000);
+  expect(fired).toEqual([]);
+});
+
+test("a cancelled second press keeps the first tap", () => {
+  const { gesture, fired } = button(null, undefined, 300);
+  tap(gesture);
+  gesture.down(1);
+  gesture.cancel(1);
+  vi.advanceTimersByTime(300);
+  expect(fired).toEqual(["tap"]);
 });

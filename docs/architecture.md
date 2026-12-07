@@ -44,16 +44,19 @@ core.
   points to, so the references, the reachable folders and the ways back of a folder count every
   step.
 - **`Gesture`** (`gesture.rs`): `Tap`, `LongPress` or `DoubleTap`, the human gesture a press
-  was made with, and `GestureTimes`, how long a press is held before it is a long press (500 ms)
-  and how soon a second tap makes a double tap (300 ms). Every button has a tap, its `action`; a
-  `Component` may also have a `long_press`, another `Action`. `Component::action_for(gesture)`
+  was made with, and `GestureTimes`, the template's: how long a press is held before it is a
+  long press (`long_press_ms`, 500 ms by default, from 300 to 1500) and how soon a second tap
+  makes a double tap (`double_tap_ms`, 300 ms by default, from 150 to 500).
+  `GestureTimes::new` refuses a time out of its range (`GestureTimeOutOfRange`). Every button
+  has a tap, its `action`; a `Component` may also have a `long_press` and a `double_tap`, each
+  another `Action`. `Component::action_for(gesture)`
   is the one place that says what a gesture fires (`None` for one the button lacks), and
   `Component::lock_rule_for(gesture)` what the lock does to it: the button's
   `disabled_when_locked` for every gesture, or the default of that gesture's action. `build`
   checks every gesture's action as it checks the tap's (the time of its steps, its references,
   the folders it opens and the ways back), refuses `Quit` and `ToggleLock` as a gesture's
   action (`NotAllowedInGesture`) and any gesture but the tap on the quit button or the lock
-  toggle (`OnlyTap`), so a long press can never ask to close Plinth.
+  toggle (`OnlyTap`), so a long press or a double tap can never ask to close Plinth.
 - **`KeyMacro` / `KeyChord`**: the literal keys a template writes. A chord is a key with the
   modifiers held around it; a macro is 1 to 16 chords fired on one tap. A macro is the 1.0
   authoring form: `KeyBinding::from_macro` turns it into the binding a press sends.
@@ -129,8 +132,8 @@ core.
   `press` takes the `Gesture` it was made with: a gesture the button lacks is
   `Refusal::NoGesture`, before anything is sent; then the lock asks the gesture's rule, the
   gesture's action is compiled, and a folder's `after_press` looks at that action. The view
-  says, for a button with a long press, whether it would go through now (`ComponentView::long_press`),
-  never what it sends.
+  says, for a button with a long press or a double tap, whether each would go through now
+  (`ComponentView::long_press`, `ComponentView::double_tap`), never what it sends.
 - **`plan`**: a press as data. `compile` turns an action into a `Plan` (`TimedOp`s, each an
   `Op::Emit` batch of keys or an `Op::Apply` app action at its time from the start, plus
   `on_success`), and `run_plan` carries it out.
@@ -175,9 +178,10 @@ core.
 
 The heart is `press`. Before anything is sent, it refuses a press made on a view that is no
 longer on screen (`StaleView`) or on a component that is not in it (`NotVisible`, through
-`Template::visible`). Then it refuses a press the lock blocks, as the component's `lock_rule`
-says (`LockEngaged`), whatever its action, so a key the lock blocks sends nothing; the order
-stays `StaleView`, `NotVisible`, the lock, the edge. Then it compiles the action, with that rule,
+`Template::visible`), and a gesture the component does not have (`NoGesture`). Then it refuses
+a press the lock blocks, as the component's `lock_rule_for` the gesture says (`LockEngaged`),
+whatever its action, so a key the lock blocks sends nothing; the order stays `StaleView`,
+`NotVisible`, `NoGesture`, the lock, the edge. Then it compiles the action, with that rule,
 to a `Plan`, with no clock and without changing anything: a `Game` action resolves via `GameKeybindProvider` and a literal `Keys` action through
 `KeyBinding::from_macro`, both to timed `Emit` batches (a bare key's tap is one batch and its
 held stroke two, `hold` apart; a chord with modifiers is four, `MODIFIER_SETTLE` apart: the
@@ -331,8 +335,9 @@ second game = a new implementation of the port, without touching the core.
   - **Vitest in jsdom** (`pnpm --dir ui test`, project `unit`): the logic without layout, such
     as the store, the swipe maths, the drag guard and the gesture classifier
     (`ui/src/gesture.ts`, a pure function over a button's pointers and a clock, which tells a tap
-    from a long press: the long press fires at `longPressMs` with the pointer still on the
-    button, unless it left or a drag took it; tested with fake timers), plus the existing
+    from a long press and a double tap: the long press fires at `longPressMs` with the pointer
+    still on the button, unless it left or a drag took it; on a button with a double tap a tap
+    waits `doubleTapMs` for a second one, and only there; tested with fake timers), plus the existing
     component tests.
   - **Storybook stories as tests** (same command, project `storybook`): every component in
     `ui/src/components/` has a `*.stories.tsx`, enforced by a unit test. Each story renders in

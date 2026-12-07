@@ -99,6 +99,32 @@ test("a finger held on a button fires its long press", async ({ page }) => {
   expect(await presses(page)).toHaveLength(1);
 });
 
+test("two finger taps fire the double tap", async ({ page }) => {
+  await installFakeBackend(page, {
+    pages: [[{ ...game("world_map", "World map", 0, 0), doubleTap: { enabled: true } }, game("character", "Character", 0, 1)]],
+    pageIds: ["world"],
+  });
+  await page.goto("/");
+  await expect(page.getByRole("button", { name: "World map" })).toBeVisible();
+  const cdp = await touchScreen(page);
+  await recordLifts(page);
+  const at = await centreOf(page, "World map");
+
+  for (let i = 0; i < 2; i++) {
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ ...at, id: 0 }] });
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  }
+
+  // Both fingers lifted, none was cancelled, and the two are one double tap.
+  await expect.poll(() => lifts(page)).toEqual(["touch pointerup", "touch pointerup"]);
+  await expect
+    .poll(() => presses(page))
+    .toEqual([{ cmd: "press", args: { componentId: "world_map", viewKey: "root/world", touch: true, gesture: "doubleTap" } }]);
+  // No tap comes after the window.
+  await page.waitForTimeout(500);
+  expect(await presses(page)).toHaveLength(1);
+});
+
 test("two fingers on two buttons press both", async ({ page }) => {
   await page.goto("/");
   await expect(page.getByRole("button", { name: "World map" })).toBeVisible();

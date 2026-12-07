@@ -260,6 +260,9 @@ pub fn query_render_state(
         long_press: c.long_press.as_ref().map(|_| GestureView {
             enabled: is_available(c, Gesture::LongPress, state, template),
         }),
+        double_tap: c.double_tap.as_ref().map(|_| GestureView {
+            enabled: is_available(c, Gesture::DoubleTap, state, template),
+        }),
         enabled: is_available(c, Gesture::Tap, state, template),
     };
 
@@ -422,6 +425,87 @@ mod tests {
         let (result, sent) = press_with(&template, &mut state, "b", Gesture::Tap);
         assert!(result.is_ok(), "{result:?}");
         assert_eq!(sent, tap_of(M));
+    }
+
+    /// W, the key of a double tap.
+    const W: u16 = 17;
+
+    #[test]
+    fn a_double_tap_runs_its_own_action() {
+        let template = TemplateFixture::new()
+            .page(vec![ComponentBuilder::button("b")
+                .tap(keys(M))
+                .long_press(keys(Q))
+                .double_tap(keys(W))
+                .build()])
+            .build();
+        let mut state = RuntimeState::new(SidebarSide::Right, page_id(0));
+
+        let (result, sent) = press_with(&template, &mut state, "b", Gesture::DoubleTap);
+        assert!(result.is_ok(), "{result:?}");
+        assert_eq!(sent, tap_of(W));
+        // The tap and the long press still send their own.
+        let (_, sent) = press_with(&template, &mut state, "b", Gesture::Tap);
+        assert_eq!(sent, tap_of(M));
+        let (_, sent) = press_with(&template, &mut state, "b", Gesture::LongPress);
+        assert_eq!(sent, tap_of(Q));
+
+        // A button without a double tap refuses one, and sends nothing.
+        let template = with_a_long_press(keys(Q));
+        let (result, sent) = press_with(&template, &mut state, "b", Gesture::DoubleTap);
+        assert!(
+            matches!(result, Err(AppError::Refused(Refusal::NoGesture))),
+            "{result:?}"
+        );
+        assert!(sent.is_empty());
+    }
+
+    #[test]
+    fn availability_follows_the_double_tap() {
+        let template = TemplateFixture::new()
+            .page(vec![
+                ComponentBuilder::button("b")
+                    .tap(keys(M))
+                    .double_tap(app(NavIntent::NextPage))
+                    .build(),
+                ComponentBuilder::button("plain")
+                    .at(0, 1)
+                    .tap(keys(M))
+                    .build(),
+            ])
+            .page(vec![ComponentBuilder::button("x").build()])
+            .build();
+        let views = |locked: bool| {
+            let mut state = RuntimeState::new(SidebarSide::Right, page_id(0));
+            if locked {
+                state.toggle_lock();
+            }
+            query_render_state(&template, &state, 1)
+                .view
+                .page
+                .components
+        };
+        let gestures = |c: &ComponentView| (c.id.clone(), c.enabled, c.long_press, c.double_tap);
+        let enabled = Some(GestureView { enabled: true });
+        let disabled = Some(GestureView { enabled: false });
+
+        let unlocked: Vec<_> = views(false).iter().map(gestures).collect();
+        assert_eq!(
+            unlocked,
+            vec![
+                ("b".into(), true, None, enabled),
+                ("plain".into(), true, None, None)
+            ]
+        );
+        // The lock stops the page change of the double tap, not the keys of the tap.
+        let locked: Vec<_> = views(true).iter().map(gestures).collect();
+        assert_eq!(
+            locked,
+            vec![
+                ("b".into(), true, None, disabled),
+                ("plain".into(), true, None, None)
+            ]
+        );
     }
 
     #[test]

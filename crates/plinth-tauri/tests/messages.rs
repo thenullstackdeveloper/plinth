@@ -60,6 +60,10 @@ const GOLDEN: &[(&str, &str)] = &[
         r##"page p0 of folder raid has no way back: put `app.back`, `app.home` or `app.go_to_page` on it or in the sidebar"##,
     ),
     (
+        "gesture-double-tap-quit.yaml",
+        r##"`x` cannot have `app.quit` in its double_tap"##,
+    ),
+    (
         "gesture-on-quit-button.yaml",
         r##"`quit` takes only a tap, so it cannot have a long_press"##,
     ),

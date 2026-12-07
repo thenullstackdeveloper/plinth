@@ -319,6 +319,10 @@ impl FsTemplateSource {
             .get("long_press")
             .map(|gesture| self.map_action(gesture, &id))
             .transpose()?;
+        let double_tap = node
+            .get("double_tap")
+            .map(|gesture| self.map_action(gesture, &id))
+            .transpose()?;
         let image = opt_str(node, "image")
             .map(|raw| images.load(&raw, ImageUse::ButtonImage))
             .transpose()?;
@@ -343,6 +347,7 @@ impl FsTemplateSource {
             style,
             action,
             long_press,
+            double_tap,
             disabled_when_locked: node.get("disabled_when_locked").and_then(Value::as_bool),
             block_other_presses: node.get("block_other_presses").and_then(Value::as_bool),
         })
@@ -1333,6 +1338,88 @@ sidebar: {{ default_side: right, components: [] }}
             assert!(
                 err.0.starts_with(
                     "the template does not satisfy the schema at `/pages/0/components/0/long_press`"
+                ),
+                "{body}: {}",
+                err.0
+            );
+        }
+    }
+
+    // --- Double tap ---
+
+    #[test]
+    fn maps_a_double_tap() {
+        let src = FsTemplateSource::new(catalog()).unwrap();
+        let gestures = |body: &str| {
+            let template = src
+                .load_str(&with_component(&format!("keys: \"m\"\n        {body}")))
+                .unwrap();
+            let button = &template.pages()[0].components()[0];
+            (button.long_press.clone(), button.double_tap.clone())
+        };
+        let chord = |text: &str| parse_chord(text).unwrap();
+        let keys = |text: &str| Action::Keys(KeyMacro::new(vec![chord(text)]).unwrap());
+
+        assert_eq!(
+            gestures(r#"double_tap: { keys: ["c", "b"] }"#),
+            (
+                None,
+                Some(Action::Keys(
+                    KeyMacro::new(vec![chord("c"), chord("b")]).unwrap()
+                ))
+            )
+        );
+        assert_eq!(
+            gestures(r#"double_tap: { action: "v_eject" }"#).1,
+            Some(Action::Game(GameAction(ActionId::new("v_eject"))))
+        );
+        assert_eq!(
+            gestures("double_tap:\n          steps:\n            - keys: \"m\"\n            - wait_ms: 100\n            - action: \"app.next_page\"").1,
+            Some(Action::Sequence(
+                Sequence::new(vec![
+                    Step::Keys {
+                        keys: KeyMacro::new(vec![chord("m")]).unwrap(),
+                        hold: std::time::Duration::ZERO,
+                    },
+                    Step::Wait(std::time::Duration::from_millis(100)),
+                    Step::App(AppAction::Navigate(plinth_domain::NavIntent::NextPage)),
+                ])
+                .unwrap()
+            ))
+        );
+        // Both gestures on one button, each with its own.
+        assert_eq!(
+            gestures("long_press: { keys: \"b\" }\n        double_tap: { keys: \"c\" }"),
+            (Some(keys("b")), Some(keys("c")))
+        );
+        // Without one, none.
+        assert_eq!(gestures(""), (None, None));
+        // An error in the steps of a double tap names the button.
+        let err = src
+            .load_str(&with_component(
+                "keys: \"m\"\n        double_tap:\n          steps:\n            - keys: \"m\"\n            - wait_ms: 100",
+            ))
+            .unwrap_err();
+        assert_eq!(
+            err.0,
+            "`btn` ends its steps with a wait, which does nothing"
+        );
+    }
+
+    #[test]
+    fn rejects_a_double_tap_with_two_kinds() {
+        let src = FsTemplateSource::new(catalog()).unwrap();
+        for body in [
+            r#"double_tap: { keys: "m", action: "v_eject" }"#,
+            "double_tap: {}",
+            r#"double_tap: { keys: "m", label: "x" }"#,
+        ] {
+            let err = src
+                .load_str(&with_component(&format!("keys: \"m\"\n        {body}")))
+                .unwrap_err();
+            assert!(
+                err.0.starts_with(
+                    "the template does not satisfy the schema at `/pages/0/components/0/double_tap`"
                 ),
                 "{body}: {}",
                 err.0

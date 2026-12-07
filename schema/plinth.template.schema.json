@@ -259,6 +259,10 @@
           "$ref": "#/$defs/gesture_action",
           "description": "What the button fires when it is held 500 ms with the finger or the mouse on it, instead of its tap: the long press fires at that moment, and lifting after it fires nothing more. Lifting before is a tap."
         },
+        "double_tap": {
+          "$ref": "#/$defs/gesture_action",
+          "description": "What the button fires when it is tapped twice within gestures.double_tap_ms (300 when absent), instead of its tap. Only a button with a double_tap waits: a single tap on it is sent once that time has passed. Enter and Space are always a tap at once."
+        },
         "label": { "type": "string" },
         "icon": {
           "type": "string",

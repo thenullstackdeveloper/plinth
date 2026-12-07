@@ -45,6 +45,8 @@ pub struct ComponentView {
     pub action_kind: ActionKind,
     /// What the button does on a long press, `None` when it has none.
     pub long_press: Option<GestureView>,
+    /// What the button does on a double tap, `None` when it has none.
+    pub double_tap: Option<GestureView>,
     /// Whether a tap now would do what the key says: false when the lock or
     /// the view would refuse it.
     pub enabled: bool,

@@ -6,6 +6,8 @@ export type GestureEvents = {
   onTap(): void;
   /** The pointer was held on the button for `longPressMs`. */
   onLongPress(): void;
+  /** A second tap came within `doubleTapMs` of the first: neither is a tap. */
+  onDoubleTap(): void;
   /** A hold that may become a long press began: its effect starts. */
   onLongPressStart(): void;
   /** That hold ended, by firing or not: its effect stops. */
@@ -33,15 +35,19 @@ const browserTimers: GestureTimers = {
 };
 
 /**
- * Tells a tap from a long press on one button, for the pointer that went
- * down first on it (`createPointerPress` ignores the others). Without a
- * long press (`longPressMs: null`) it taps when that pointer lifts inside,
- * however long it was held. With one, the long press fires once the
- * pointer has been held `longPressMs`, and lifting after it fires nothing
- * more; lifting before is a tap. The long press does not fire if the
- * pointer left the button, was cancelled, or if `ignore()` says a drag
- * took it when the time comes; a drag's lift is no tap either. Pure: the
- * caller says what `inside` is and when a pointer left.
+ * Tells a tap from a long press and a double tap on one button, for the
+ * pointer that went down first on it (`createPointerPress` ignores the
+ * others). Without a long press (`longPressMs: null`) a press is a tap when
+ * that pointer lifts inside, however long it was held. With one, the long
+ * press fires once the pointer has been held `longPressMs`, and lifting
+ * after it fires nothing more; lifting before is a tap. The long press does
+ * not fire if the pointer left the button, was cancelled, or if `ignore()`
+ * says a drag took it when the time comes; a lift `ignore()` says a drag
+ * took is no tap either. Without a double tap (`doubleTapMs: null`) the tap
+ * fires at the lift. With one, it waits `doubleTapMs` from the lift: a
+ * second tap before that is the double tap, and neither is a tap; none, and
+ * the first tap fires then. Pure: the caller says what `inside` is and when
+ * a pointer left.
  */
 export function createGesture(
   opts: { longPressMs: number | null; doubleTapMs: number | null; ignore(): boolean },
@@ -55,6 +61,27 @@ export function createGesture(
   let timer: number | null = null;
   /** The owner's press ended without a tap: a long press fired, or a drag took it. */
   let spent = false;
+  /** The wait for a second tap after a first one, while it runs. */
+  let pending: number | null = null;
+
+  /** A tap: at once without a double tap; with one, the double tap if a first tap waits, else it waits. */
+  const tapped = () => {
+    const ms = opts.doubleTapMs;
+    if (ms === null) {
+      events.onTap();
+      return;
+    }
+    if (pending !== null) {
+      timers.clear(pending);
+      pending = null;
+      events.onDoubleTap();
+      return;
+    }
+    pending = timers.set(() => {
+      pending = null;
+      events.onTap();
+    }, ms);
+  };
 
   /** Stops the wait for the long press, if it runs, and its effect. */
   const stopHold = () => {
@@ -89,7 +116,7 @@ export function createGesture(
       if (pointerId !== owner) return;
       owner = null;
       stopHold();
-      if (tap && !spent) events.onTap();
+      if (tap && !spent && !opts.ignore()) tapped();
     },
     cancel(pointerId) {
       pointers.cancel(pointerId);

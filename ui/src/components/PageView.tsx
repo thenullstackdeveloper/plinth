@@ -137,10 +137,13 @@ function over(event: PointerEvent<HTMLButtonElement>): boolean {
  * held. With one (`component.longPress`), holding it the template's
  * `longPressMs` fires the long press at once, and lifting after fires
  * nothing more; a pointer that left the button, or that `ignore()` says a
- * drag took, never fires it. Other fingers on it meanwhile are ignored; a
+ * drag took, never fires it. With a double tap (`component.doubleTap`), a
+ * tap waits the template's `doubleTapMs`: a second one in that time fires
+ * the double tap instead, and none sends the tap then; a button without
+ * one never waits. Other fingers on it meanwhile are ignored; a
  * cancelled pointer never presses. Enter and Space tap at once, through
- * the click they fire; a pointer's click does not, as its lift already
- * pressed.
+ * the click they fire, even with a double tap; a pointer's click does not,
+ * as its lift already pressed.
  *
  * While the long press is coming the button has `data-holding`, and for a
  * moment after it fired `data-fired`: panel.css draws them on its layer,
@@ -160,13 +163,19 @@ export function PanelButton(props: {
 }) {
   const images = usePanelStore((s) => s.images);
   const longPressMs = usePanelStore((s) => s.view?.gestures.longPressMs ?? null);
+  const doubleTapMs = usePanelStore((s) => s.view?.gestures.doubleTapMs ?? null);
   const { component } = props;
   const [holding, setHolding] = useState(false);
   const [fired, setFired] = useState(false);
+  // The times of the gestures the button has: `null` for one it lacks, which never waits.
+  const times = () => ({
+    longPressMs: component.longPress === undefined ? null : longPressMs,
+    doubleTapMs: component.doubleTap === undefined ? null : doubleTapMs,
+  });
   // What the gesture reads when it happens: the props and times of the last render.
-  const live = useRef({ props, longPressMs: component.longPress === undefined ? null : longPressMs });
+  const live = useRef({ props, ...times() });
   useLayoutEffect(() => {
-    live.current = { props, longPressMs: component.longPress === undefined ? null : longPressMs };
+    live.current = { props, ...times() };
   });
   // Whether the pointer that went down was a finger.
   const touch = useRef(false);
@@ -178,7 +187,9 @@ export function PanelButton(props: {
         get longPressMs() {
           return live.current.longPressMs;
         },
-        doubleTapMs: null,
+        get doubleTapMs() {
+          return live.current.doubleTapMs;
+        },
         ignore: () => live.current.props.ignore?.() ?? false,
       },
       {
@@ -189,6 +200,7 @@ export function PanelButton(props: {
           flash.current = window.setTimeout(() => setFired(false), FLASH_MS);
           live.current.props.onPress(touch.current, "longPress");
         },
+        onDoubleTap: () => live.current.props.onPress(touch.current, "doubleTap"),
         onLongPressStart: () => setHolding(true),
         onLongPressEnd: () => setHolding(false),
       },
@@ -362,9 +374,13 @@ export function PageView(props: {
             // the panel sets: only on the button, so its neighbours keep it.
             style={{ ...themeStyle(component.style ?? {}), ...cellsOf(component) }}
             ignore={() => guard.shouldIgnorePress()}
+            // The button asks `ignore` when a pointer lifts and when a long
+            // press would fire, so the lift that ends a drag presses nothing.
+            // A tap a double tap held back is not asked again when it goes
+            // out: a drag started meanwhile is another pointer's.
             onPress={(touch, gesture) => {
               // The key of the view this page was drawn for, not of the one on screen now.
-              if (!guard.shouldIgnorePress()) void pressButton(component, props.viewKey, touch, gesture);
+              void pressButton(component, props.viewKey, touch, gesture);
             }}
           />
         ))}

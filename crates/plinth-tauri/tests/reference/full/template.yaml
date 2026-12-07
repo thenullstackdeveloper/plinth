@@ -31,6 +31,7 @@ pages:
         position: { row: 0, col: 2 }
         keys: "2"
         long_press: { keys: ["shift+2", "4"] }
+        double_tap: { action: "wow.spellbook" }
         label: "Frost nova"
         icon: "images/glow.webp"
         hide_label: true

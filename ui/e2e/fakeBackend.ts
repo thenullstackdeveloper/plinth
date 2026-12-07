@@ -270,8 +270,8 @@ export type FakeCall = { cmd: string; args: unknown };
  * the one `options.lockRules` writes for it, or the default of its action. A press seen on a view that
  * is no longer on screen (its `viewKey`) is refused; one on the view on screen
  * acts by the button's `appAction`, and only on the page shown or the
- * sidebar; a long press (`gesture`) answers the view unchanged, as the
- * fake does not know what it does. Folders open from the buttons `options.opens` names, and a key of
+ * sidebar; a long press or a double tap (`gesture`) answers the view
+ * unchanged, as the fake does not know what it does. Folders open from the buttons `options.opens` names, and a key of
  * a folder page is followed by the folder's `after_press`. A new template is
  * a new `generation`, with no folder open. A unit test replays
  * Rust's recorded answers against it. The pages, the sidebar and the
@@ -574,7 +574,7 @@ export function fakeWindow(
           const onPage = deck().pages[deck().page]?.components ?? [];
           const pressed = [...onPage, ...data.sidebar].find((c) => c.id === args.componentId);
           // A gesture other than the tap (`args.gesture`) answers the view unchanged: Rust refuses
-          // one the button lacks, and the view does not say what a long press does.
+          // one the button lacks, and the view does not say what a long press or a double tap does.
           if (args.gesture !== undefined) return view();
           // A button the lock stops sends nothing and changes nothing, as Rust checks it before
           // anything is sent.
