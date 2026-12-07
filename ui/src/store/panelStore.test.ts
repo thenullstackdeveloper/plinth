@@ -110,6 +110,20 @@ test("confirming sends the press Quit would have sent", async () => {
   expect(usePanelStore.getState().quitPrompt).toBeNull();
 });
 
+test("confirming closes the prompt before the press answers", async () => {
+  const view = viewWith([[component("a")]]);
+  usePanelStore.setState({ view, quitPrompt: { componentId: "quit", viewKey: "root/p0", touch: false } });
+  let answer!: (v: RenderView) => void;
+  invokeMock.mockReturnValue(new Promise<RenderView>((resolve) => (answer = resolve)));
+
+  const confirming = usePanelStore.getState().confirmQuit();
+  // The press is on its way and the question is already gone.
+  expect(invokeMock).toHaveBeenCalledWith("press", { componentId: "quit", viewKey: "root/p0" });
+  expect(usePanelStore.getState().quitPrompt).toBeNull();
+  answer(view);
+  await confirming;
+});
+
 test("cancelQuit sends nothing", () => {
   usePanelStore.setState({
     view: viewWith([[component("a")]]),

@@ -139,6 +139,18 @@ test("Cancel and a tap outside close it", async () => {
   expect(presses()).toEqual([]);
 });
 
+test("a pointer that goes down in the box and lifts on the layer keeps it open", async () => {
+  showing(viewWith([[component("world_map")]], { sidebar: [...sidebar, quit] }));
+  await userEvent.click(sidebarQuit());
+  // A mouse pressed on the box's text and dragged off it: only a pointer
+  // that went down on the layer itself cancels.
+  const layer = dialog().parentElement!;
+  fireEvent.pointerDown(within(dialog()).getByText("Quit Plinth?"), { pointerId: 1, button: 0, pointerType: "mouse" });
+  fireEvent.pointerUp(layer, { pointerId: 1, button: 0, pointerType: "mouse" });
+  expect(dialog()).toBeTruthy();
+  expect(presses()).toEqual([]);
+});
+
 test("another template or page closes it", async () => {
   const view = viewWith([[component("world_map")], [component("bags")]], { sidebar: [...sidebar, quit] });
   showing(view);

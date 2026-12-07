@@ -503,7 +503,7 @@ main:has(> .panel) {
 
 /* The box: the template error card's colours and type, as wide as its
    text needs and never wider than the window. If the window is too low the
-   text is cut before the buttons, which keep at least `size.touch-min`. */
+   text is cut before the buttons, which keep at least `size.button.min`. */
 .quit-dialog {
   box-sizing: border-box;
   display: flex;
@@ -512,6 +512,7 @@ main:has(> .panel) {
   width: max-content;
   max-width: 100%;
   max-height: 100%;
+  overflow: hidden;
   padding: var(--plinth-space-sidebar-padding) var(--plinth-space-page-padding);
   background-color: var(--plinth-color-sidebar-background);
   color: var(--plinth-color-button-text);
@@ -523,7 +524,9 @@ main:has(> .panel) {
 }
 
 .quit-dialog__title {
-  flex: none;
+  flex: 0 1 auto;
+  min-height: 0;
+  overflow: hidden;
   margin: 0;
   font-weight: var(--plinth-font-weight-label);
 }
@@ -541,9 +544,10 @@ main:has(> .panel) {
   gap: var(--plinth-space-sidebar-gap);
 }
 
+/* As large as a key of the panel at least, so a finger finds them. */
 .quit-dialog__buttons > .plinth-button {
-  min-height: var(--plinth-size-touch-min);
-  min-width: var(--plinth-size-touch-min);
+  min-height: var(--plinth-size-button-min);
+  min-width: var(--plinth-size-button-min);
   padding: 0 var(--plinth-space-page-padding);
 }
 

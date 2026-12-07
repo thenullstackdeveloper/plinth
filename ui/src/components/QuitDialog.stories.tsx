@@ -27,6 +27,17 @@ async function atRest(canvasElement: HTMLElement): Promise<void> {
   await Promise.all(canvasElement.getAnimations({ subtree: true }).map((a) => a.finished));
 }
 
+/** The theme's `size.button.min` on `el`, in px: the smallest a key of the panel is. */
+function buttonMin(el: HTMLElement): number {
+  return parseFloat(getComputedStyle(el).getPropertyValue("--plinth-size-button-min"));
+}
+
+/** Where `el` is, as plain numbers: a `DOMRect` has no own fields to compare. */
+function placeOf(el: Element): { left: number; top: number; width: number; height: number } {
+  const r = el.getBoundingClientRect();
+  return { left: r.left, top: r.top, width: r.width, height: r.height };
+}
+
 /** The colours Chromium paints `el` with. */
 function coloursOf(el: HTMLElement): { background: string; text: string } {
   const style = getComputedStyle(el);
@@ -51,11 +62,15 @@ export const Default: Story = {
     await expect(coloursOf(buttons[1])).toEqual({ background: "rgb(178, 58, 72)", text: "rgb(255, 255, 255)" });
     // The layer covers the whole frame, over the template error card's layer.
     const layer = dialog.parentElement!;
-    const frame = layer.closest<HTMLElement>(".panel")!.getBoundingClientRect();
-    await expect(layer.getBoundingClientRect()).toEqual(frame);
+    await expect(placeOf(layer)).toEqual(placeOf(layer.closest<HTMLElement>(".panel")!));
     await expect(getComputedStyle(layer).zIndex).toBe("2");
-    // Never shorter than a finger: `size.touch.min` 44px.
-    for (const button of buttons) await expect(button.getBoundingClientRect().height).toBeGreaterThanOrEqual(44);
+    // At least as large as a key of the panel: `size.button.min` 64px.
+    await expect(buttonMin(dialog)).toBe(64);
+    for (const button of buttons) {
+      const b = button.getBoundingClientRect();
+      await expect(b.height).toBeGreaterThanOrEqual(64);
+      await expect(b.width).toBeGreaterThanOrEqual(64);
+    }
   },
 };
 
@@ -74,13 +89,49 @@ export const MaxTheme: Story = {
     // The innermost frame, the one with the max theme: 900×300.
     const frame = dialog.closest<HTMLElement>(".panel")!.getBoundingClientRect();
     await expect([frame.width, frame.height]).toEqual([900, 300]);
+    // The box stays inside the window: if it must, the text is cut, never the buttons.
+    const box = dialog.getBoundingClientRect();
+    await expect(box.top).toBeGreaterThanOrEqual(frame.top);
+    await expect(box.bottom).toBeLessThanOrEqual(frame.bottom);
+    await expect(buttonMin(dialog)).toBe(96);
     for (const button of within(dialog).getAllByRole("button")) {
       const b = button.getBoundingClientRect();
       await expect(b.left).toBeGreaterThanOrEqual(frame.left);
       await expect(b.top).toBeGreaterThanOrEqual(frame.top);
       await expect(b.right).toBeLessThanOrEqual(frame.right);
       await expect(b.bottom).toBeLessThanOrEqual(frame.bottom);
-      await expect(b.height).toBeGreaterThanOrEqual(44);
+      await expect(b.height).toBeGreaterThanOrEqual(96);
+      await expect(b.width).toBeGreaterThanOrEqual(96);
+    }
+  },
+};
+
+export const LowWindow: Story = {
+  // A window lower than the box with the max theme: 200px, so something has to give.
+  decorators: [
+    (Story) => (
+      <PanelFrame theme={maxTheme}>
+        <div data-testid="low-window" style={{ contain: "layout", width: "100%", height: 200 }}>
+          <Story />
+        </div>
+      </PanelFrame>
+    ),
+  ],
+  play: async ({ canvas, canvasElement }) => {
+    await atRest(canvasElement);
+    const dialog = canvas.getByRole("alertdialog", { name: "Quit Plinth?" });
+    const frame = canvas.getByTestId("low-window").getBoundingClientRect();
+    await expect(frame.height).toBe(200);
+    // The box stays inside the window, and the text gives way, never the buttons.
+    const box = dialog.getBoundingClientRect();
+    await expect(box.top).toBeGreaterThanOrEqual(frame.top);
+    await expect(box.bottom).toBeLessThanOrEqual(frame.bottom);
+    for (const button of within(dialog).getAllByRole("button")) {
+      const b = button.getBoundingClientRect();
+      // Whole, inside the box: not cut by it.
+      await expect(b.top).toBeGreaterThanOrEqual(box.top);
+      await expect(b.bottom).toBeLessThanOrEqual(box.bottom);
+      await expect(b.height).toBeGreaterThanOrEqual(96);
     }
   },
 };
