@@ -264,6 +264,17 @@ pub enum InvalidCode {
     #[error("takes only a tap, so it cannot have a {gesture}")]
     OnlyTap { gesture: Gesture },
 
+    /// A `gestures` time (`field`, `long_press_ms` or `double_tap_ms`) of
+    /// `ms`, outside `min` to `max` (`gesture::LONG_PRESS_MS` or
+    /// `gesture::DOUBLE_TAP_MS`).
+    #[error("`gestures` has `{field}: {ms}`; it must be from {min} to {max}")]
+    GestureTimeOutOfRange {
+        field: &'static str,
+        ms: u64,
+        min: u64,
+        max: u64,
+    },
+
     /// A `schema_version` that is not `1` or `1.0`: another major version,
     /// any other minor, or `1.0` written another way.
     #[error("format {0} is not supported")]

@@ -5,6 +5,7 @@ import type {
   Display,
   DisplaySettings,
   Effects,
+  Gestures,
   KeyGrid,
   KeySize,
   LayoutMode,
@@ -109,6 +110,8 @@ export type FakeOptions = {
   backgrounds?: (string | undefined)[];
   /** The template's effects; each one absent is its default, `slide`, `lighten` and `fill`, as Rust resolves it. */
   effects?: Partial<Effects>;
+  /** The template's gesture times; each one absent is its default, 500 and 300 ms, as Rust resolves it. */
+  gestures?: Partial<Gestures>;
   /** What `list_displays` answers; DISPLAY1, the primary, and DISPLAY2 when absent. */
   displays?: Display[];
   /** The square keys of the page area; `Medium` keys in the 900×300 window, 8×3 of 80px, filling the page area, when absent. */
@@ -215,6 +218,7 @@ type TemplateData = {
   theme: ThemeVars;
   images: TemplateImages;
   effects: Effects;
+  gestures: Gestures;
   /** The folders, their pages with their grids as the root's, and their names and their pages' names, if any. */
   folders: {
     id: string;
@@ -241,6 +245,7 @@ function templateData(options: FakeOptions): TemplateData {
     theme: options.theme ?? defaultTheme,
     images: options.images ?? {},
     effects: { pageTransition: "slide", press: "lighten", longPress: "fill", ...options.effects },
+    gestures: { longPressMs: 500, doubleTapMs: 300, ...options.gestures },
     folders: (options.folders ?? []).map((folder) => ({
       ...folder,
       pages: folder.pages.map((components) => withGrid(components)),
@@ -442,8 +447,7 @@ export function fakeWindow(
     // `motion.page-transition` of the default theme.
     pageTransitionMs: 200,
     effects: data.effects,
-    // The default gesture times, as Rust sends them for every template.
-    gestures: { longPressMs: 500, doubleTapMs: 300 },
+    gestures: data.gestures,
     grid: setup.grid,
     motion: state.motion,
   });

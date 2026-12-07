@@ -61,7 +61,7 @@ export type PageDto = {
 export type Effects = {
   pageTransition: "slide" | "fade" | "none";
   press: "lighten" | "sink" | "none";
-  longPress: "fill";
+  longPress: "fill" | "pulse" | "none";
 };
 
 /** A view's key in transport form (`root/main`): the UI only sends it back. */

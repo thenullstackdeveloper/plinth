@@ -12,8 +12,10 @@
 //! the catalog decides what a template may change. A button's `style` takes
 //! the same path, and the catalog keeps it to the four colours of a button.
 //!
-//! The optional `effects` pick the change of page and the press feedback
-//! from a closed catalogue; the schema lists every name it allows.
+//! The optional `effects` pick the change of page, the press feedback and
+//! the long-press feedback from a closed catalogue; the schema lists every
+//! name it allows. The optional `gestures` change the long press and double
+//! tap times, within the ranges the domain sets.
 //!
 //! An `image`, an `icon` or a page `background` is read from the template's
 //! folder with the safe read of `TemplateAssets`, described by its header
@@ -28,10 +30,11 @@ use std::time::Duration;
 use plinth_application::{TemplateError, TemplateSource};
 use plinth_domain::{
     Action, ActionCatalog, AfterPress, Component, ComponentId, ComponentPosition, DisplayName,
-    Effects, Folder, FolderId, ImageAsset, ImageFacts, ImagePath, ImagePolicy, ImageRef, ImageUse,
-    InvalidCode, KeyMacro, Location, Page, PageId, PageTransition, PressEffect, SchemaVersion,
-    Sequence, Sidebar, SidebarSide, Step, Template, TemplateBuilder, TemplateInvalid,
-    TemplateMetadata, Theme, ThemeCatalog, ThemeOverrides, TokenKind, TokenValue, VisualProps,
+    Effects, Folder, FolderId, GestureTimes, ImageAsset, ImageFacts, ImagePath, ImagePolicy,
+    ImageRef, ImageUse, InvalidCode, KeyMacro, Location, LongPressEffect, Page, PageId,
+    PageTransition, PressEffect, SchemaVersion, Sequence, Sidebar, SidebarSide, Step, Template,
+    TemplateBuilder, TemplateInvalid, TemplateMetadata, Theme, ThemeCatalog, ThemeOverrides,
+    TokenKind, TokenValue, VisualProps,
 };
 use serde_json::Value;
 
@@ -157,12 +160,14 @@ impl FsTemplateSource {
 
         let theme = self.map_theme(doc.get("theme"))?;
         let effects = map_effects(doc.get("effects"))?;
+        let gestures = map_gestures(doc.get("gestures"))?;
         TemplateBuilder::new(schema_version, metadata)
             .pages(pages)
             .folders(folders)
             .sidebar(sidebar)
             .theme(theme)
             .effects(effects)
+            .gestures(gestures)
             .background(background)
             .swipe_disabled_when_locked(
                 doc.get("swipe_disabled_when_locked")
@@ -521,7 +526,39 @@ fn map_effects(node: Option<&Value>) -> Result<Effects, TemplateError> {
             other => return Err(TemplateError(format!("unknown press effect `{other}`"))),
         };
     }
+    if let Some(name) = opt_str(node, "long_press") {
+        effects.long_press = match name.as_str() {
+            "fill" => LongPressEffect::Fill,
+            "pulse" => LongPressEffect::Pulse,
+            "none" => LongPressEffect::None,
+            other => {
+                return Err(TemplateError(format!(
+                    "unknown long press effect `{other}`"
+                )))
+            }
+        };
+    }
     Ok(effects)
+}
+
+/// The template's `gestures`, each time the default when it is not given.
+/// The domain keeps them in their ranges, as the schema does.
+fn map_gestures(node: Option<&Value>) -> Result<GestureTimes, TemplateError> {
+    let defaults = GestureTimes::default();
+    let Some(node) = node else {
+        return Ok(defaults);
+    };
+    let ms = |field: &str, default: Duration| -> Result<u64, TemplateError> {
+        match node.get(field) {
+            None => Ok(u64::try_from(default.as_millis()).unwrap_or(u64::MAX)),
+            Some(value) => value
+                .as_u64()
+                .ok_or_else(|| TemplateError(format!("invalid numeric field `{field}`"))),
+        }
+    };
+    let long_press = ms("long_press_ms", defaults.long_press())?;
+    let double_tap = ms("double_tap_ms", defaults.double_tap())?;
+    GestureTimes::new(long_press, double_tap).map_err(|code| domain_err(code.into()))
 }
 
 /// The `background` of `node` (the root or a page), read with the limits of
@@ -2516,6 +2553,126 @@ sidebar: {{ default_side: right, components: [] }}
                 "{block}: {error}"
             );
         }
+    }
+
+    #[test]
+    fn maps_the_long_press_effect() {
+        let src = FsTemplateSource::new(catalog()).unwrap();
+        let long_press = |block: &str| {
+            src.load_str(&format!("{VALID}effects: {{ {block} }}\n"))
+                .map(|template| template.effects().long_press)
+                .map_err(|e| e.0)
+        };
+        use plinth_domain::LongPressEffect as L;
+        for (block, effect) in [
+            ("long_press: fill", L::Fill),
+            ("long_press: pulse", L::Pulse),
+            ("long_press: none", L::None),
+            ("press: sink", L::Fill),
+        ] {
+            assert_eq!(long_press(block), Ok(effect), "{block}");
+        }
+        // The other effects keep theirs.
+        let both = src
+            .load_str(&format!(
+                "{VALID}effects: {{ page_transition: fade, long_press: none }}\n"
+            ))
+            .unwrap()
+            .effects();
+        assert_eq!(both.page_transition, PageTransition::Fade);
+        assert_eq!(both.press, PressEffect::Lighten);
+        // Nothing outside the catalogue.
+        for block in ["long_press: rise", "long_press: Fill", "long_press: 1"] {
+            let error = long_press(block).unwrap_err();
+            assert!(
+                error.starts_with(
+                    "the template does not satisfy the schema at `/effects/long_press`"
+                ),
+                "{block}: {error}"
+            );
+        }
+    }
+
+    // --- The gesture times ---
+
+    #[test]
+    fn maps_gesture_times() {
+        let src = FsTemplateSource::new(catalog()).unwrap();
+        let gestures = |block: &str| {
+            src.load_str(&format!("{VALID}{block}"))
+                .map(|template| template.gestures())
+                .map_err(|e| e.0)
+        };
+        use plinth_domain::GestureTimes;
+        // Without `gestures`, or with an empty one, the defaults.
+        assert_eq!(gestures(""), Ok(GestureTimes::default()));
+        assert_eq!(gestures("gestures: {}\n"), Ok(GestureTimes::default()));
+        for (block, times) in [
+            (
+                "gestures: { long_press_ms: 800, double_tap_ms: 200 }\n",
+                (800, 200),
+            ),
+            ("gestures: { long_press_ms: 300 }\n", (300, 300)),
+            ("gestures: { long_press_ms: 1500 }\n", (1500, 300)),
+            ("gestures: { double_tap_ms: 150 }\n", (500, 150)),
+            ("gestures: { double_tap_ms: 500 }\n", (500, 500)),
+        ] {
+            assert_eq!(
+                gestures(block),
+                Ok(GestureTimes::new(times.0, times.1).unwrap()),
+                "{block}"
+            );
+        }
+        // Outside their ranges, or of another shape, the schema stops them.
+        for (block, path) in [
+            (
+                "gestures: { long_press_ms: 299 }\n",
+                "/gestures/long_press_ms",
+            ),
+            (
+                "gestures: { long_press_ms: 1501 }\n",
+                "/gestures/long_press_ms",
+            ),
+            (
+                "gestures: { double_tap_ms: 149 }\n",
+                "/gestures/double_tap_ms",
+            ),
+            (
+                "gestures: { double_tap_ms: 501 }\n",
+                "/gestures/double_tap_ms",
+            ),
+            (
+                "gestures: { long_press_ms: 600.5 }\n",
+                "/gestures/long_press_ms",
+            ),
+            (
+                "gestures: { long_press_ms: \"600\" }\n",
+                "/gestures/long_press_ms",
+            ),
+            ("gestures: { triple_tap_ms: 300 }\n", "/gestures"),
+        ] {
+            let error = gestures(block).unwrap_err();
+            assert!(
+                error.starts_with(&format!(
+                    "the template does not satisfy the schema at `{path}`"
+                )),
+                "{block}: {error}"
+            );
+        }
+    }
+
+    #[test]
+    fn the_domain_keeps_the_gesture_times_in_range() {
+        // Past the schema, the domain has the last word.
+        let src = FsTemplateSource::new(catalog()).unwrap();
+        let package =
+            TemplatePackage::single_file(format!("{VALID}gestures: {{ long_press_ms: 1501 }}\n"));
+        let doc = strict_yaml::from_str(&package.yaml).unwrap();
+        let error = src.map_unchecked(&doc, &package.assets).unwrap_err();
+        assert_eq!(
+            error.0,
+            "`gestures` has `long_press_ms: 1501`; it must be from 300 to 1500"
+        );
     }
 
     // --- The format version ---

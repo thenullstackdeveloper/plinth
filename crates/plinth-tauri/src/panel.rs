@@ -246,7 +246,7 @@ pub struct EffectsDto {
     pub page_transition: &'static str,
     /// `"lighten"`, `"sink"` or `"none"`.
     pub press: &'static str,
-    /// `"fill"`.
+    /// `"fill"`, `"pulse"` or `"none"`.
     pub long_press: &'static str,
 }
 
@@ -303,6 +303,8 @@ impl From<Effects> for EffectsDto {
             },
             long_press: match effects.long_press {
                 LongPressEffect::Fill => "fill",
+                LongPressEffect::Pulse => "pulse",
+                LongPressEffect::None => "none",
             },
         }
     }
@@ -2080,6 +2082,14 @@ sidebar:
                 "page_transition: none, press: none",
                 serde_json::json!({ "pageTransition": "none", "press": "none", "longPress": "fill" }),
             ),
+            (
+                "long_press: pulse",
+                serde_json::json!({ "pageTransition": "slide", "press": "lighten", "longPress": "pulse" }),
+            ),
+            (
+                "press: sink, long_press: none",
+                serde_json::json!({ "pageTransition": "slide", "press": "sink", "longPress": "none" }),
+            ),
         ] {
             let yaml = format!("{WOW_PHASE1_TEMPLATE}effects: {{ {block} }}\n");
             assert_eq!(effects(&panel_with(&yaml)), json, "{block}");
@@ -2122,6 +2132,18 @@ sidebar:
             serde_json::json!({ "enabled": false })
         );
         assert_eq!(page[0]["enabled"], true);
+    }
+
+    #[test]
+    fn render_view_carries_the_template_gesture_times() {
+        let yaml = format!(
+            "{WOW_PHASE1_TEMPLATE}gestures: {{ long_press_ms: 800, double_tap_ms: 200 }}\n"
+        );
+        let json = serde_json::to_value(panel_with(&yaml).render()).unwrap();
+        assert_eq!(
+            json["gestures"],
+            serde_json::json!({ "longPressMs": 800, "doubleTapMs": 200 })
+        );
     }
 
     #[test]

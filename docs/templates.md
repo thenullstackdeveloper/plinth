@@ -84,7 +84,8 @@ schema_version: "1.0"
 | `folders` | no | decks of pages that open over the pages: see [Folders](#folders) |
 | `sidebar` | yes | the column of buttons beside the pages |
 | `background` | no | the default background of every page: see [Backgrounds](#backgrounds) |
-| `effects` | no | the change of page and the press feedback: see [Effects](#effects) |
+| `effects` | no | the change of page, the press feedback and the long-press feedback: see [Effects](#effects) |
+| `gestures` | no | how long a long press and a double tap take: see [Gestures](#gestures) |
 | `swipe_disabled_when_locked` | no | whether the lock stops the swipe: see [The swipe and the lock](#the-swipe-and-the-lock) |
 | `theme` | no | colours, sizes and timings of the whole panel: see [Theming a template](theming.md) |
 
@@ -286,8 +287,9 @@ A button can do something else when it is held: `long_press` takes exactly one o
   label: "Fireball"
 ```
 
-- **Held 500 ms, it fires:** with the finger or the mouse button still on the button, the long
-  press fires at that moment, and lifting after it fires nothing more. Lifted before, the press
+- **Held 500 ms, it fires:** with the finger or the mouse button still on the button for the
+  template's [`long_press_ms`](#gestures) (500 ms unless it says otherwise), the long press fires
+  at that moment, and lifting after it fires nothing more. Lifted before, the press
   is a tap, sent when it lifts. A button without `long_press` never waits: it taps when it
   lifts, however long it was held.
 - **What cancels it:** a finger or the mouse that leaves the button before the time, or a swipe
@@ -305,8 +307,9 @@ A button can do something else when it is held: `long_press` takes exactly one o
   closes the folder as its `after_press` says, one that moves the panel does not. A long press
   with `app.open_folder` makes its folder reachable, and one with `app.back`, `app.home` or
   `app.go_to_page` is a way back. `block_other_presses` is the button's, for both.
-- **What it shows:** while the button is held, a layer of `color.button.toggled-background` at
-  40 % rises from its bottom over the 500 ms, with any `press` effect, and it flashes when the
+- **What it shows:** as the template's [`effects.long_press`](#effects) says. With `fill`, the
+  default, while the button is held a layer of `color.button.toggled-background` at 40 % rises
+  from its bottom over the `long_press_ms`, with any `press` effect, and it flashes when the
   long press fires. With **Reduce motion**, or the system's when Plinth follows it, nothing
   rises: it only flashes. A long press that would not go through now (the lock) shows nothing.
 
@@ -589,6 +592,7 @@ pages:
 effects:
   page_transition: fade
   press: sink
+  long_press: pulse
 ```
 
 From a closed catalogue, for every page and every button, the sidebar's too:
@@ -601,10 +605,34 @@ From a closed catalogue, for every page and every button, the sidebar's too:
 | `press` | `lighten` (default) | a held button takes `color.button.pressed-background` |
 | | `sink` | a held button shrinks a little and keeps its colour |
 | | `none` | no visual reaction |
+| `long_press` | `fill` (default) | while a button with a [`long_press`](#long_press) is held, a layer of `color.button.toggled-background` at 40 % rises from its bottom, and flashes when the long press fires |
+| | `pulse` | only the flash when the long press fires |
+| | `none` | no sign of the long press |
 
-Both are optional, and a missing one is its default. Their durations are the theme's
-`motion.page-transition` and `motion.press-feedback`. `Quit` and a toggle that is on (the lock)
-keep their colours with every press effect.
+All three are optional, and a missing one is its default. Their durations are the theme's
+`motion.page-transition` and `motion.press-feedback`, and the template's
+[`long_press_ms`](#gestures). `Quit` and a toggle that is on (the lock) keep their colours with
+every press effect. With **Reduce motion**, or the system's when Plinth follows it, `fill` only
+flashes, as `pulse`.
+
+## Gestures
+
+```yaml
+gestures:
+  long_press_ms: 700
+  double_tap_ms: 250
+```
+
+How long the gestures of every button take, in milliseconds:
+
+| field | default | range | what it is |
+|---|---|---|---|
+| `long_press_ms` | 500 | 300 to 1500 | how long a button is held before its [`long_press`](#long_press) fires |
+| `double_tap_ms` | 300 | 150 to 500 | how soon after a tap a second one makes a double tap; read and checked, though no button takes a double tap yet |
+
+Both are optional, and a missing one is its default. A value outside its range is refused:
+`` the template does not satisfy the schema at `/gestures/long_press_ms` ``. They hold for every
+button of the template, the sidebar's too.
 
 ## The swipe and the lock
 
@@ -747,9 +775,9 @@ fits the 900×300 window, the reference size whatever display the panel is on:
 
 - `minimal.yaml`, the smallest template that loads;
 - `full/`, a folder template that uses every field of the format: a button image, a WebP icon,
-  `hide_label`, a default and a page background, a `style`, spans, non-default `effects`, a
-  `name` on a page and on a folder, a folder with a non-default `after_press`, `app.back` and
-  `app.home`, `disabled_when_locked` on a key (`true`) and on a page button (`false`),
+  `hide_label`, a default and a page background, a `style`, spans, non-default `effects` and
+  `gestures`, a `name` on a page and on a folder, a folder with a non-default `after_press`,
+  `app.back` and `app.home`, `disabled_when_locked` on a key (`true`) and on a page button (`false`),
   `swipe_disabled_when_locked: false`, and `steps` with a held chord, a wait, a list of keys, a
   game action and a panel action.
   It is also the most complete example of the format.

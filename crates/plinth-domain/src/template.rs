@@ -374,6 +374,10 @@ pub enum LongPressEffect {
     /// A layer rises from the bottom of the button while it is held, and
     /// flashes when the long press fires.
     Fill,
+    /// Only the flash when the long press fires.
+    Pulse,
+    /// No visual sign.
+    None,
 }
 
 /// The template's effects, for every button and page: the change of page,
@@ -413,14 +417,15 @@ pub struct TemplateBuilder {
     images: Vec<ImageAsset>,
     background: Option<ImageRef>,
     effects: Effects,
+    gestures: GestureTimes,
     swipe_disabled_when_locked: Option<bool>,
 }
 
 impl TemplateBuilder {
     /// A template declared for `version`. Until a part is given it has no
     /// pages, no folders, a right sidebar with no buttons, an empty theme, no images,
-    /// no default background, `Effects::default()` and nothing said about the
-    /// swipe while locked.
+    /// no default background, `Effects::default()`, `GestureTimes::default()`
+    /// and nothing said about the swipe while locked.
     pub fn new(version: SchemaVersion, metadata: TemplateMetadata) -> Self {
         Self {
             version,
@@ -435,6 +440,7 @@ impl TemplateBuilder {
             images: Vec::new(),
             background: None,
             effects: Effects::default(),
+            gestures: GestureTimes::default(),
             swipe_disabled_when_locked: None,
         }
     }
@@ -473,6 +479,13 @@ impl TemplateBuilder {
 
     pub fn effects(mut self, effects: Effects) -> Self {
         self.effects = effects;
+        self
+    }
+
+    /// How long a press is held before it is a long press, and how soon a
+    /// second tap makes a double tap.
+    pub fn gestures(mut self, gestures: GestureTimes) -> Self {
+        self.gestures = gestures;
         self
     }
 
@@ -528,6 +541,7 @@ impl TemplateBuilder {
             images: self.images,
             background: self.background,
             effects: self.effects,
+            gestures: self.gestures,
             swipe_disabled_when_locked: self.swipe_disabled_when_locked,
         })
     }
@@ -754,6 +768,9 @@ pub struct Template {
     background: Option<ImageRef>,
     /// The change of page and the press feedback of the whole panel.
     effects: Effects,
+    /// The long press and double tap times. `GestureTimes::default()`
+    /// unless the builder was given others.
+    gestures: GestureTimes,
     /// What the template wrote for `swipe_disabled_when_locked`. `None` when
     /// it does not say, so the lock stops the swipe.
     swipe_disabled_when_locked: Option<bool>,
@@ -769,9 +786,10 @@ impl Template {
     }
 
     /// How long a press is held before it is a long press, and how soon a
-    /// second tap makes a double tap: `GestureTimes::default()`.
+    /// second tap makes a double tap: the template's `gestures`, or
+    /// `GestureTimes::default()` when it writes none.
     pub fn gestures(&self) -> GestureTimes {
-        GestureTimes::default()
+        self.gestures
     }
 
     /// What the lock does to a swipe: it `Allows` it only when the template
@@ -2025,19 +2043,21 @@ mod tests {
         let effects = Effects {
             page_transition: PageTransition::Fade,
             press: PressEffect::Sink,
-            long_press: LongPressEffect::Fill,
+            long_press: LongPressEffect::Pulse,
         };
 
         let full = TemplateBuilder::new(SchemaVersion::V1_0, TemplateFixture::metadata())
             .pages(one_page("btn"))
             .theme(theme.clone())
             .effects(effects)
+            .gestures(GestureTimes::new(800, 200).unwrap())
             .images(vec![image("a.png")])
             .background(Some(ImageRef(0)))
             .build()
             .unwrap();
         assert_eq!(full.theme(), &theme);
         assert_eq!(full.effects(), effects);
+        assert_eq!(full.gestures(), GestureTimes::new(800, 200).unwrap());
         let paths: Vec<&str> = full.images().iter().map(|i| i.path.as_str()).collect();
         assert_eq!(paths, vec!["a.png"]);
         assert_eq!(
@@ -2052,6 +2072,7 @@ mod tests {
             .unwrap();
         assert_eq!(bare.theme().iter().count(), 0);
         assert_eq!(bare.effects(), Effects::default());
+        assert_eq!(bare.gestures(), GestureTimes::default());
         assert!(bare.images().is_empty());
         assert_eq!(bare.page_background(&ViewKey::root(page_id(0))), None);
         assert_eq!(bare.sidebar().default_side, SidebarSide::Right);

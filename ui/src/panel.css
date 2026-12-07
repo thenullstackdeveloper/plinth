@@ -219,14 +219,15 @@ main:has(> .panel) {
 }
 
 /* A long press coming, on a button whose long press Rust says is `enabled`
-   (PanelButton draws its layer only then). `data-long-press="fill"` on
-   .panel: while it is held (`data-holding`) a layer of
-   `color.button.toggled-background` at 40 % rises from the bottom over
-   `--plinth-long-press-ms`, the template's `long_press_ms`, which .panel
-   sets; when the long press fires (`data-fired`) the layer flashes out in
-   150 ms. Its own colour, never `pressed-background`, so it shows over
-   every `press` effect. The button clips the layer to its shape; its icon
-   and label stay over it. */
+   (PanelButton draws its layer only then), as the template's
+   `effects.long_press` says in `data-long-press` on .panel. `fill`: while
+   it is held (`data-holding`) a layer of `color.button.toggled-background`
+   at 40 % rises from the bottom over `--plinth-long-press-ms`, the
+   template's `long_press_ms`, which .panel sets; when the long press fires
+   (`data-fired`) the layer flashes out in 150 ms. `pulse`: only the flash.
+   `none`: the layer stays flat. Its own colour, never `pressed-background`,
+   so it shows over every `press` effect. The button clips the layer to its
+   shape; its icon and label stay over it. */
 .plinth-button--long-press {
   position: relative;
   overflow: hidden;
@@ -249,7 +250,7 @@ main:has(> .panel) {
   animation: plinth-long-press-fill var(--plinth-long-press-ms) linear forwards;
 }
 
-.panel[data-long-press="fill"] .plinth-button[data-fired] .plinth-button__long-press {
+.panel:is([data-long-press="fill"], [data-long-press="pulse"]) .plinth-button[data-fired] .plinth-button__long-press {
   animation: plinth-long-press-flash 150ms ease-out forwards;
 }
 
@@ -273,8 +274,8 @@ main:has(> .panel) {
   }
 }
 
-/* With less motion no layer rises: the long press only flashes when it
-   fires. Less motion as for `sink`: the user's `Reduce motion`, or the
+/* With less motion no layer rises: `fill` only flashes when the long press
+   fires, as `pulse`. Less motion as for `sink`: the user's `Reduce motion`, or the
    system's when the user follows it. The same selector and more, so it
    wins. */
 @media (prefers-reduced-motion: reduce) {

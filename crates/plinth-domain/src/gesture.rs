@@ -5,7 +5,16 @@
 //! fires on its own.
 
 use std::fmt;
+use std::ops::RangeInclusive;
 use std::time::Duration;
+
+use crate::error::InvalidCode;
+
+/// The `long_press_ms` a template may write, in milliseconds.
+pub const LONG_PRESS_MS: RangeInclusive<u64> = 300..=1500;
+
+/// The `double_tap_ms` a template may write, in milliseconds.
+pub const DOUBLE_TAP_MS: RangeInclusive<u64> = 150..=500;
 
 /// A human gesture on a button.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -43,6 +52,18 @@ pub struct GestureTimes {
 }
 
 impl GestureTimes {
+    /// The times a template writes, in milliseconds: `long_press_ms` within
+    /// `LONG_PRESS_MS` and `double_tap_ms` within `DOUBLE_TAP_MS`, checked
+    /// in that order.
+    pub fn new(long_press_ms: u64, double_tap_ms: u64) -> Result<Self, InvalidCode> {
+        in_range("long_press_ms", long_press_ms, &LONG_PRESS_MS)?;
+        in_range("double_tap_ms", double_tap_ms, &DOUBLE_TAP_MS)?;
+        Ok(Self {
+            long_press: Duration::from_millis(long_press_ms),
+            double_tap: Duration::from_millis(double_tap_ms),
+        })
+    }
+
     /// How long a press is held before it is a long press.
     pub fn long_press(&self) -> Duration {
         self.long_press
@@ -51,6 +72,20 @@ impl GestureTimes {
     /// How soon after a tap a second one makes a double tap.
     pub fn double_tap(&self) -> Duration {
         self.double_tap
+    }
+}
+
+/// Nothing when `range` holds `ms`, or else `GestureTimeOutOfRange` for `field`.
+fn in_range(field: &'static str, ms: u64, range: &RangeInclusive<u64>) -> Result<(), InvalidCode> {
+    if range.contains(&ms) {
+        Ok(())
+    } else {
+        Err(InvalidCode::GestureTimeOutOfRange {
+            field,
+            ms,
+            min: *range.start(),
+            max: *range.end(),
+        })
     }
 }
 
@@ -79,5 +114,49 @@ mod tests {
         let times = GestureTimes::default();
         assert_eq!(times.long_press(), Duration::from_millis(500));
         assert_eq!(times.double_tap(), Duration::from_millis(300));
+    }
+
+    #[test]
+    fn gesture_times_stay_in_range() {
+        let out = |field: &'static str, ms: u64, min: u64, max: u64| {
+            Err(InvalidCode::GestureTimeOutOfRange {
+                field,
+                ms,
+                min,
+                max,
+            })
+        };
+        assert_eq!(
+            GestureTimes::new(299, 300),
+            out("long_press_ms", 299, 300, 1500)
+        );
+        assert_eq!(
+            GestureTimes::new(1501, 300),
+            out("long_press_ms", 1501, 300, 1500)
+        );
+        assert_eq!(
+            GestureTimes::new(500, 149),
+            out("double_tap_ms", 149, 150, 500)
+        );
+        assert_eq!(
+            GestureTimes::new(500, 501),
+            out("double_tap_ms", 501, 150, 500)
+        );
+        // The ends are in range.
+        for (long_press, double_tap) in [(300, 150), (1500, 500), (300, 500), (1500, 150)] {
+            let times = GestureTimes::new(long_press, double_tap).unwrap();
+            assert_eq!(times.long_press(), Duration::from_millis(long_press));
+            assert_eq!(times.double_tap(), Duration::from_millis(double_tap));
+        }
+        // The long press is checked first.
+        assert_eq!(
+            GestureTimes::new(1501, 501),
+            out("long_press_ms", 1501, 300, 1500)
+        );
+        // Its message names the field, as the template writes it.
+        assert_eq!(
+            GestureTimes::new(1501, 300).unwrap_err().to_string(),
+            "`gestures` has `long_press_ms: 1501`; it must be from 300 to 1500"
+        );
     }
 }

@@ -51,7 +51,7 @@
     },
     "effects": {
       "type": "object",
-      "description": "The panel's animations, from a closed catalogue, for every page and button (the sidebar's too). Their durations stay the theme's motion.page-transition and motion.press-feedback.",
+      "description": "The panel's animations, from a closed catalogue, for every page and button (the sidebar's too). Their durations stay the theme's motion.page-transition and motion.press-feedback, and gestures.long_press_ms.",
       "additionalProperties": false,
       "properties": {
         "page_transition": {
@@ -61,6 +61,29 @@
         "press": {
           "enum": ["lighten", "sink", "none"],
           "description": "How a button reacts while held down: 'lighten' (the default) takes color.button.pressed-background, 'sink' shrinks it a little and keeps its colour, 'none' shows nothing. Quit and a toggle that is on keep their colours with every one."
+        },
+        "long_press": {
+          "enum": ["fill", "pulse", "none"],
+          "description": "How a button with a long_press shows it coming: 'fill' (the default) raises a layer of color.button.toggled-background at 40 % from its bottom over gestures.long_press_ms and flashes it when the long press fires, 'pulse' only flashes, 'none' shows nothing. With Reduce motion, 'fill' only flashes."
+        }
+      }
+    },
+    "gestures": {
+      "type": "object",
+      "description": "How long the gestures of every button take, in milliseconds. A missing one is its default.",
+      "additionalProperties": false,
+      "properties": {
+        "long_press_ms": {
+          "type": "integer",
+          "minimum": 300,
+          "maximum": 1500,
+          "description": "How long a button is held before its long_press fires: 500 when absent."
+        },
+        "double_tap_ms": {
+          "type": "integer",
+          "minimum": 150,
+          "maximum": 500,
+          "description": "How soon after a tap a second one makes a double tap: 300 when absent."
         }
       }
     },

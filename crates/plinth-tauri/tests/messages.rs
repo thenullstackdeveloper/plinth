@@ -228,6 +228,10 @@ const GOLDEN: &[(&str, &str)] = &[
         r##"the template does not satisfy the schema at `/pages/0/components/0`: "##,
     ),
     (
+        "schema-long-press-ms-too-long.yaml",
+        r##"the template does not satisfy the schema at `/gestures/long_press_ms`: "##,
+    ),
+    (
         "schema-missing-page-id.yaml",
         r##"the template does not satisfy the schema at `/pages/0`: "##,
     ),

@@ -8,6 +8,10 @@ background:
 effects:
   page_transition: fade
   press: sink
+  long_press: pulse
+gestures:
+  long_press_ms: 700
+  double_tap_ms: 250
 swipe_disabled_when_locked: false
 theme:
   color.panel.background: "#14141c"
