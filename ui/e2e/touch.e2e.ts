@@ -1,4 +1,4 @@
-import { expect, test, type CDPSession, type Page } from "@playwright/test";
+import { expect, test, type CDPSession, type Locator, type Page } from "@playwright/test";
 
 import { calls, installFakeBackend } from "./fakeBackend";
 import { box } from "./gestures";
@@ -8,7 +8,12 @@ test.use({ hasTouch: true });
 
 /** The centre of the button named `name`. */
 async function centreOf(page: Page, name: string) {
-  const b = await box(page.getByRole("button", { name }));
+  return middleOf(page.getByRole("button", { name }));
+}
+
+/** The centre of `locator`. */
+async function middleOf(locator: Locator) {
+  const b = await box(locator);
   return { x: b.x + b.width / 2, y: b.y + b.height / 2 };
 }
 
@@ -95,4 +100,54 @@ test("two fingers on two buttons press both", async ({ page }) => {
   }
   await page.waitForTimeout(300);
   expect(await presses(page)).toHaveLength(2);
+});
+
+/** One finger down and up at `at`. */
+async function tap(cdp: CDPSession, at: { x: number; y: number }): Promise<void> {
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ ...at, id: 0 }] });
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+}
+
+/** Quit in the sidebar, outside the dialog. */
+const sidebarQuit = (page: Page) => page.getByRole("complementary", { name: "Sidebar" }).getByRole("button", { name: "Quit" });
+
+test("a finger on Quit opens the dialog and its lift does not answer it", async ({ page }) => {
+  await page.goto("/");
+  await expect(sidebarQuit(page)).toBeVisible();
+  const cdp = await touchScreen(page);
+  await recordLifts(page);
+
+  await tap(cdp, await middleOf(sidebarQuit(page)));
+
+  const dialog = page.getByRole("alertdialog", { name: "Quit Plinth?" });
+  await expect(dialog).toBeVisible();
+  await expect.poll(() => lifts(page)).toEqual(["touch pointerup"]);
+  // The lift, and the click the browser sends after a tap, have long gone by: still open, nothing sent.
+  await page.waitForTimeout(500);
+  await expect(dialog).toBeVisible();
+  expect(await presses(page)).toEqual([]);
+});
+
+test("a finger answers the dialog", async ({ page }) => {
+  await page.goto("/");
+  await expect(sidebarQuit(page)).toBeVisible();
+  const cdp = await touchScreen(page);
+  const dialog = page.getByRole("alertdialog", { name: "Quit Plinth?" });
+
+  await tap(cdp, await middleOf(sidebarQuit(page)));
+  await expect(dialog).toBeVisible();
+  await tap(cdp, await middleOf(dialog.getByRole("button", { name: "Cancel" })));
+
+  await expect(dialog).toHaveCount(0);
+  await page.waitForTimeout(300);
+  expect(await presses(page)).toEqual([]);
+
+  await tap(cdp, await middleOf(sidebarQuit(page)));
+  await expect(dialog).toBeVisible();
+  await tap(cdp, await middleOf(dialog.getByRole("button", { name: "Quit" })));
+
+  await expect
+    .poll(() => presses(page))
+    .toEqual([{ cmd: "press", args: { componentId: "quit", viewKey: "root/world", touch: true } }]);
+  await expect(dialog).toHaveCount(0);
 });

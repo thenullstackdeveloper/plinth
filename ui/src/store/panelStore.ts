@@ -1,8 +1,11 @@
 import { create } from "zustand";
 
 import * as panelApi from "../adapters/panelApi";
-import type { NavIntent, RenderView, TemplateError, TemplateImages, ViewKey } from "../adapters/panelApi";
+import type { ComponentDto, NavIntent, RenderView, TemplateError, TemplateImages, ViewKey } from "../adapters/panelApi";
 import { safeImageSrc } from "../image";
+
+/** The press of a Quit waiting for its answer: what `press` sends if it is confirmed. */
+export type QuitPrompt = { componentId: string; viewKey: ViewKey; touch: boolean };
 
 type PanelState = {
   /** The view the backend last returned: the single source of truth. */
@@ -12,12 +15,20 @@ type PanelState = {
   error: string | null;
   /** The template picked in the tray that did not load, shown on the error card until it is closed. */
   templateError: TemplateError | null;
+  /** The Quit the panel is asking about, `null` while it asks nothing. */
+  quitPrompt: QuitPrompt | null;
   load(): Promise<void>;
   /**
    * A press on `componentId`, made on the view of key `viewKey`: whoever
    * presses says which view it saw, and whether a finger made it (`touch`).
    */
   press(componentId: string, viewKey: ViewKey, touch?: boolean): Promise<void>;
+  /** A press on `component`: an enabled Quit opens the prompt and sends nothing; anything else is `press`. */
+  pressButton(component: ComponentDto, viewKey: ViewKey, touch?: boolean): Promise<void>;
+  /** Closes the prompt, then sends its press. Does nothing without a prompt. */
+  confirmQuit(): Promise<void>;
+  /** Closes the prompt and sends nothing. */
+  cancelQuit(): void;
   /** A change of view, such as a swipe's next page. */
   navigate(intent: NavIntent): Promise<void>;
   showTemplateError(e: TemplateError): void;
@@ -43,11 +54,12 @@ async function fetchSafeImages(): Promise<TemplateImages> {
   return images;
 }
 
-export const usePanelStore = create<PanelState>()((set) => ({
+export const usePanelStore = create<PanelState>()((set, get) => ({
   view: null,
   images: {},
   error: null,
   templateError: null,
+  quitPrompt: null,
 
   // The images first, so the view never names an image the table does not have yet.
   load: async () => {
@@ -69,6 +81,25 @@ export const usePanelStore = create<PanelState>()((set) => ({
       set({ error: String(reason) });
     }
   },
+
+  // Only an enabled Quit asks: with `enabled: false` the press goes to Rust, which refuses it.
+  pressButton: async (component, viewKey, touch = false) => {
+    if (component.appAction === "quit" && component.enabled) {
+      set({ quitPrompt: { componentId: component.id, viewKey, touch } });
+      return;
+    }
+    await get().press(component.id, viewKey, touch);
+  },
+
+  // The prompt closes before the press goes out, so it never outlives its answer.
+  confirmQuit: async () => {
+    const prompt = get().quitPrompt;
+    if (prompt === null) return;
+    set({ quitPrompt: null });
+    await get().press(prompt.componentId, prompt.viewKey, prompt.touch);
+  },
+
+  cancelQuit: () => set({ quitPrompt: null }),
 
   navigate: async (intent) => {
     try {

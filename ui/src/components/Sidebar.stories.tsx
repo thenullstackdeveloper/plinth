@@ -58,10 +58,12 @@ export const SwitchSidePresses: Story = {
   },
 };
 
-export const QuitPresses: Story = {
+export const QuitAsksFirst: Story = {
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(canvas.getByRole("button", { name: "Quit" }));
-    await expect(invoke).toHaveBeenCalledWith("press", { componentId: "quit", viewKey: "root/p0" });
+    // Nothing goes to Rust yet: the panel asks, and the press waits for the answer.
+    await expect(invoke).not.toHaveBeenCalledWith("press", expect.anything());
+    await expect(usePanelStore.getState().quitPrompt).toEqual({ componentId: "quit", viewKey: "root/p0", touch: false });
   },
 };
 

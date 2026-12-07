@@ -231,7 +231,7 @@ export function PageView(props: {
   /** How the panel moves, as the user chose it and Rust sends it. */
   motion: MotionMode;
 }) {
-  const press = usePanelStore((s) => s.press);
+  const pressButton = usePanelStore((s) => s.pressButton);
   const navigate = usePanelStore((s) => s.navigate);
   const images = usePanelStore((s) => s.images);
   const sectionRef = useRef<HTMLElement>(null);
@@ -295,7 +295,7 @@ export function PageView(props: {
             style={{ ...themeStyle(component.style ?? {}), ...cellsOf(component) }}
             onPress={(touch) => {
               // The key of the view this page was drawn for, not of the one on screen now.
-              if (!guard.shouldIgnorePress()) void press(component.id, props.viewKey, touch);
+              if (!guard.shouldIgnorePress()) void pressButton(component, props.viewKey, touch);
             }}
           />
         ))}

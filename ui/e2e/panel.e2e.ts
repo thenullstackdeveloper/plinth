@@ -1,4 +1,4 @@
-import { expect, test, type Locator } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 
 import defaultTheme from "../src/testing/fixtures/default-theme.json" with { type: "json" };
 import maxTheme from "../src/testing/fixtures/max-theme.json" with { type: "json" };
@@ -524,4 +524,54 @@ test("a styled button shows its own colour and its neighbour keeps the theme", a
   await page.mouse.up();
   await expect.poll(() => backgroundOf(styled)).toBe("rgb(122, 31, 43)");
   expect(await backgroundOf(plain)).toBe("rgb(30, 30, 46)");
+});
+
+/** Quit in the sidebar, which the default template has last. */
+const sidebarQuit = (page: Page) => page.getByRole("complementary", { name: "Sidebar" }).getByRole("button", { name: "Quit" });
+
+/** The presses of Quit the backend has seen. */
+async function quitPresses(page: Page) {
+  return (await calls(page)).filter((c) => c.cmd === "press" && (c.args as { componentId: string }).componentId === "quit");
+}
+
+test("Quit asks first and Cancel keeps Plinth open", async ({ page }) => {
+  await page.goto("/");
+  await sidebarQuit(page).click();
+
+  const dialog = page.getByRole("alertdialog", { name: "Quit Plinth?" });
+  await expect(dialog).toBeVisible();
+  await expect(dialog).toContainText("The panel closes and stops sending keys.");
+  expect(await quitPresses(page)).toEqual([]);
+
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+
+  await expect(dialog).toHaveCount(0);
+  await page.waitForTimeout(300);
+  expect(await quitPresses(page)).toEqual([]);
+});
+
+test("confirming Quit sends its press", async ({ page }) => {
+  await page.goto("/");
+  await sidebarQuit(page).click();
+  const dialog = page.getByRole("alertdialog", { name: "Quit Plinth?" });
+
+  await dialog.getByRole("button", { name: "Quit" }).click();
+
+  await expect.poll(() => quitPresses(page)).toEqual([{ cmd: "press", args: { componentId: "quit", viewKey: "root/world" } }]);
+  await expect(dialog).toHaveCount(0);
+});
+
+test("the open dialog covers the panel", async ({ page }) => {
+  await page.goto("/");
+  const worldMap = await box(page.getByRole("button", { name: "World map" }));
+  await sidebarQuit(page).click();
+  const dialog = page.getByRole("alertdialog", { name: "Quit Plinth?" });
+  await expect(dialog).toBeVisible();
+
+  // A click where World map is lands on the dimmed layer, not on the button.
+  await page.mouse.click(worldMap.x + worldMap.width / 2, worldMap.y + worldMap.height / 2);
+
+  await expect(dialog).toHaveCount(0);
+  await page.waitForTimeout(300);
+  expect((await calls(page)).filter((c) => c.cmd === "press")).toEqual([]);
 });

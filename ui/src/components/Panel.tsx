@@ -5,6 +5,7 @@ import { usePanelStore } from "../store/panelStore";
 import { themeStyle } from "../theme";
 import { createTouchEnd } from "../touchEnd";
 import { PageView } from "./PageView";
+import { QuitDialog } from "./QuitDialog";
 import { Sidebar } from "./Sidebar";
 
 /**
@@ -34,13 +35,30 @@ function useTouchEnd() {
 }
 
 /**
+ * Closes the quit dialog, sending nothing, when another template or another
+ * page comes on screen. A view answered again for the same template and
+ * page, as after a change of settings, leaves it open.
+ */
+function useQuitPromptClosesOnLeave(generation: number | undefined, viewKey: string | undefined) {
+  const cancelQuit = usePanelStore((s) => s.cancelQuit);
+  useEffect(() => {
+    cancelQuit();
+  }, [generation, viewKey, cancelQuit]);
+}
+
+/**
  * The panel layout: the sidebar on its side, and the page of the view on
  * screen, under the template's theme and effects. `data-press` picks the
- * press feedback of every button, the sidebar's too, in panel.css.
+ * press feedback of every button, the sidebar's too, in panel.css. Over
+ * it all, while a Quit waits for its answer, the quit dialog.
  */
 export function Panel() {
   const view = usePanelStore((s) => s.view);
+  const quitPrompt = usePanelStore((s) => s.quitPrompt);
+  const confirmQuit = usePanelStore((s) => s.confirmQuit);
+  const cancelQuit = usePanelStore((s) => s.cancelQuit);
   useTouchEnd();
+  useQuitPromptClosesOnLeave(view?.generation, view?.view.key);
   if (!view) return null;
 
   const sidebar = (
@@ -73,6 +91,7 @@ export function Panel() {
         motion={view.motion}
       />
       {view.sidebarSide === "right" && sidebar}
+      {quitPrompt !== null && <QuitDialog onConfirm={() => void confirmQuit()} onCancel={cancelQuit} />}
     </div>
   );
 }

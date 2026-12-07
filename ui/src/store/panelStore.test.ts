@@ -3,7 +3,7 @@ import { beforeEach, expect, test, vi } from "vitest";
 
 import type { NavIntent, RenderView } from "../adapters/panelApi";
 import contract from "../testing/fixtures/view-contract.json";
-import { component, viewWith } from "../testing/views";
+import { appComponent, component, viewWith } from "../testing/views";
 import { usePanelStore } from "./panelStore";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
@@ -79,17 +79,64 @@ test("showTemplateError keeps the error and dismissTemplateError clears it", () 
   expect(usePanelStore.getState().view).toBe(view);
 });
 
+test("pressButton on an enabled Quit opens the prompt and sends nothing", async () => {
+  usePanelStore.setState({ view: viewWith([[component("a")]]) });
+
+  await usePanelStore.getState().pressButton(appComponent("quit", "Quit", "quit"), "root/p0", true);
+
+  expect(usePanelStore.getState().quitPrompt).toEqual({ componentId: "quit", viewKey: "root/p0", touch: true });
+  expect(invokeMock).not.toHaveBeenCalled();
+});
+
+test("pressButton on any other button presses at once", async () => {
+  const view = viewWith([[component("a")]]);
+  usePanelStore.setState({ view });
+  invokeMock.mockResolvedValue(view);
+
+  await usePanelStore.getState().pressButton(component("a"), "root/p0", true);
+
+  expect(invokeMock).toHaveBeenCalledWith("press", { componentId: "a", viewKey: "root/p0", touch: true });
+  expect(usePanelStore.getState().quitPrompt).toBeNull();
+});
+
+test("confirming sends the press Quit would have sent", async () => {
+  const view = viewWith([[component("a")]]);
+  usePanelStore.setState({ view, quitPrompt: { componentId: "quit", viewKey: "root/p0", touch: true } });
+  invokeMock.mockResolvedValue(view);
+
+  await usePanelStore.getState().confirmQuit();
+
+  expect(invokeMock).toHaveBeenCalledWith("press", { componentId: "quit", viewKey: "root/p0", touch: true });
+  expect(usePanelStore.getState().quitPrompt).toBeNull();
+});
+
+test("cancelQuit sends nothing", () => {
+  usePanelStore.setState({
+    view: viewWith([[component("a")]]),
+    quitPrompt: { componentId: "quit", viewKey: "root/p0", touch: true },
+  });
+
+  usePanelStore.getState().cancelQuit();
+
+  expect(usePanelStore.getState().quitPrompt).toBeNull();
+  expect(invokeMock).not.toHaveBeenCalled();
+});
+
 type CallStep = { call: string; args: Record<string, unknown>; answer: RenderView };
 type Sequence = { name: string; steps: (CallStep | { event: string })[] };
 
 /** What the store holds: the view, its images and errors, and what it does. Nothing it would deduce. */
 const STATE_KEYS = [
+  "cancelQuit",
+  "confirmQuit",
   "dismissTemplateError",
   "error",
   "images",
   "load",
   "navigate",
   "press",
+  "pressButton",
+  "quitPrompt",
   "showTemplateError",
   "templateError",
   "view",

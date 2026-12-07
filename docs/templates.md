@@ -400,6 +400,9 @@ out. It takes **no `icon`, `image`, `style` or `hide_label`**, on a page or in t
 ``the quit button cannot have `icon`, so it always looks the same``. Its colours are the fixed
 `color.quit.*` tokens, at rest and pressed, with every press effect.
 
+The panel asks "Quit Plinth?" before it closes; `Cancel` or a touch outside keeps it open. `Quit`
+in the tray menu closes at once.
+
 ### Where each field can be used
 
 | field | page button | sidebar button | quit button |

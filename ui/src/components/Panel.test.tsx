@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, test, vi } from "vitest";
 
@@ -86,4 +86,100 @@ test("a lifted finger asks Rust to restore the cursor", () => {
   } finally {
     vi.useRealTimers();
   }
+});
+
+const quit = appComponent("quit", "Quit", "quit", 2);
+
+/** The presses sent to Rust so far. */
+const presses = () => invokeMock.mock.calls.filter(([cmd]) => cmd === "press");
+
+/** The dialog on screen, by its name. */
+const dialog = () => screen.getByRole("alertdialog", { name: "Quit Plinth?" });
+
+/** Quit in the sidebar, outside the dialog. */
+const sidebarQuit = () =>
+  within(screen.getByRole("complementary", { name: "Sidebar" })).getByRole("button", { name: "Quit" });
+
+test.each([
+  ["in the sidebar", viewWith([[component("world_map")]], { sidebar: [...sidebar, quit] }), "Sidebar", "complementary"],
+  ["on a page", viewWith([[appComponent("quit", "Quit", "quit")]], { sidebar }), "Page", "region"],
+] as const)("quit asks before it presses, %s", async (_, view, name, role) => {
+  showing(view);
+
+  await userEvent.click(within(screen.getByRole(role, { name })).getByRole("button", { name: "Quit" }));
+
+  expect(dialog()).toBeTruthy();
+  expect(presses()).toEqual([]);
+});
+
+test("confirming in the dialog sends the press", async () => {
+  showing(viewWith([[component("world_map")]], { sidebar: [...sidebar, quit] }));
+  await userEvent.click(sidebarQuit());
+
+  await userEvent.click(within(dialog()).getByRole("button", { name: "Quit" }));
+
+  expect(invokeMock).toHaveBeenCalledWith("press", { componentId: "quit", viewKey: "root/p0" });
+  expect(screen.queryByRole("alertdialog")).toBeNull();
+});
+
+test("Cancel and a tap outside close it", async () => {
+  showing(viewWith([[component("world_map")]], { sidebar: [...sidebar, quit] }));
+  await userEvent.click(sidebarQuit());
+
+  await userEvent.click(within(dialog()).getByRole("button", { name: "Cancel" }));
+  expect(screen.queryByRole("alertdialog")).toBeNull();
+
+  await userEvent.click(sidebarQuit());
+  // A pointer that goes down and up on the dimmed layer itself, around the box.
+  const layer = dialog().parentElement!;
+  fireEvent.pointerDown(layer, { pointerId: 1, button: 0, pointerType: "mouse" });
+  fireEvent.pointerUp(layer, { pointerId: 1, button: 0, pointerType: "mouse" });
+  expect(screen.queryByRole("alertdialog")).toBeNull();
+
+  expect(presses()).toEqual([]);
+});
+
+test("another template or page closes it", async () => {
+  const view = viewWith([[component("world_map")], [component("bags")]], { sidebar: [...sidebar, quit] });
+  showing(view);
+  await userEvent.click(sidebarQuit());
+  expect(dialog()).toBeTruthy();
+
+  // Another template: a new generation, even with the same key.
+  act(() => usePanelStore.setState({ view: { ...view, generation: 2 } }));
+  expect(screen.queryByRole("alertdialog")).toBeNull();
+
+  await userEvent.click(sidebarQuit());
+  expect(dialog()).toBeTruthy();
+
+  // Another page of the same template.
+  act(() =>
+    usePanelStore.setState({
+      view: { ...viewWith([[component("world_map")], [component("bags")]], { sidebar: [...sidebar, quit], at: 1 }), generation: 2 },
+    }),
+  );
+  expect(screen.queryByRole("alertdialog")).toBeNull();
+
+  expect(presses()).toEqual([]);
+});
+
+test("a refreshed view keeps it open", async () => {
+  const view = viewWith([[component("world_map")]], { sidebar: [...sidebar, quit] });
+  showing(view);
+  await userEvent.click(sidebarQuit());
+
+  // The same template and page, answered again, as after a change of settings.
+  act(() => usePanelStore.setState({ view: { ...view, motion: "reduced" } }));
+
+  expect(dialog()).toBeTruthy();
+  expect(presses()).toEqual([]);
+});
+
+test("a quit the lock refuses goes straight to Rust", async () => {
+  showing(viewWith([[component("world_map")]], { sidebar: [...sidebar, { ...quit, enabled: false }], locked: true }));
+
+  await userEvent.click(sidebarQuit());
+
+  expect(invokeMock).toHaveBeenCalledWith("press", { componentId: "quit", viewKey: "root/p0" });
+  expect(screen.queryByRole("alertdialog")).toBeNull();
 });

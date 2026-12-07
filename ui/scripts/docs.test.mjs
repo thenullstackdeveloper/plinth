@@ -237,4 +237,9 @@ describe("docs", () => {
       expect(plain(read(doc)), doc).not.toContain("answers no other press");
     }
   });
+
+  it("the docs say Quit asks first", () => {
+    expect(plain(read("docs/templates.md"))).toContain("Quit Plinth?");
+    expect(plain(read("README.md"))).toContain("Quit asks first");
+  });
 });

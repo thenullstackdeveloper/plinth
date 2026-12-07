@@ -477,6 +477,76 @@ main:has(> .panel) {
   padding: 0 var(--plinth-space-page-padding);
 }
 
+/* The quit dialog's layer, over the whole panel and the template error card.
+   Its fixed 60% black dims what is under it and takes every touch, so
+   nothing else presses or swipes while it is open. It fades in over
+   `motion.page-transition` whatever the Animations setting: a fade is what
+   Reduce motion does anyway. */
+.quit-dialog-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  padding: var(--plinth-space-page-padding);
+  background-color: rgb(0 0 0 / 60%);
+  animation: quit-dialog-fade-in var(--plinth-motion-page-transition) ease-out;
+}
+
+@keyframes quit-dialog-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+/* The box: the template error card's colours and type, as wide as its
+   text needs and never wider than the window. If the window is too low the
+   text is cut before the buttons, which keep at least `size.touch-min`. */
+.quit-dialog {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: var(--plinth-space-sidebar-gap);
+  width: max-content;
+  max-width: 100%;
+  max-height: 100%;
+  padding: var(--plinth-space-sidebar-padding) var(--plinth-space-page-padding);
+  background-color: var(--plinth-color-sidebar-background);
+  color: var(--plinth-color-button-text);
+  border: var(--plinth-size-button-border-width) solid var(--plinth-color-button-border);
+  border-radius: var(--plinth-radius-button);
+  font-family: var(--plinth-font-family-label);
+  font-size: var(--plinth-font-size-label);
+  line-height: var(--plinth-font-line-height-label);
+}
+
+.quit-dialog__title {
+  flex: none;
+  margin: 0;
+  font-weight: var(--plinth-font-weight-label);
+}
+
+.quit-dialog__text {
+  min-height: 0;
+  margin: 0;
+  overflow: hidden;
+}
+
+.quit-dialog__buttons {
+  flex: none;
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--plinth-space-sidebar-gap);
+}
+
+.quit-dialog__buttons > .plinth-button {
+  min-height: var(--plinth-size-touch-min);
+  min-width: var(--plinth-size-touch-min);
+  padding: 0 var(--plinth-space-page-padding);
+}
+
 /* The settings window: the same page on `#settings`, on the panel's tokens,
    which SettingsApp sets on it. The window asks for its content's height;
    it scrolls if the display is lower than that, or the window is made
