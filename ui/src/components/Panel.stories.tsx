@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect } from "storybook/test";
+import { expect, within } from "storybook/test";
 
 import type { RenderView } from "../adapters/panelApi";
 import { usePanelStore } from "../store/panelStore";
@@ -69,5 +69,23 @@ export const ShowsTheCurrentPage: Story = {
   play: async ({ canvas }) => {
     await expect(canvas.getByRole("button", { name: "Bags" })).toBeVisible();
     await expect(canvas.queryByRole("button", { name: "World map" })).toBeNull();
+  },
+};
+
+/** The dialog's buttons are as large as a button of the sidebar, Quit's there, each way. */
+export const QuitDialogMatchesTheSidebar: Story = {
+  beforeEach: showing({}),
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    const aside = canvas.getByRole("complementary", { name: "Sidebar" });
+    const sidebarQuit = within(aside).getByRole("button", { name: "Quit" });
+    await userEvent.click(sidebarQuit);
+    await Promise.all(canvasElement.getAnimations({ subtree: true }).map((a) => a.finished));
+    const quit = sidebarQuit.getBoundingClientRect();
+    const dialog = canvas.getByRole("alertdialog", { name: "Quit Plinth?" });
+    for (const button of within(dialog).getAllByRole("button")) {
+      const b = button.getBoundingClientRect();
+      await expect(Math.abs(b.width - quit.width)).toBeLessThanOrEqual(1);
+      await expect(Math.abs(b.height - quit.height)).toBeLessThanOrEqual(1);
+    }
   },
 };

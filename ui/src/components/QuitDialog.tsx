@@ -1,4 +1,4 @@
-import { type PointerEvent, type RefObject, useId, useRef, useState } from "react";
+import { type CSSProperties, type PointerEvent, type RefObject, useId, useLayoutEffect, useRef, useState } from "react";
 
 import type { ComponentDto } from "../adapters/panelApi";
 import { createPointerPress } from "../pointerPress";
@@ -33,6 +33,14 @@ export function QuitDialog(props: { onConfirm: () => void; onCancel: () => void 
   const box = useRef<HTMLDivElement>(null);
   const title = useId();
   const text = useId();
+  // The height of a sidebar button on screen, so the dialog's buttons are
+  // as large as Quit there; the width comes from the theme in panel.css.
+  const [buttonHeight, setButtonHeight] = useState<number | null>(null);
+  useLayoutEffect(() => {
+    const sidebarButton = box.current?.closest(".panel")?.querySelector(".sidebar > button");
+    if (sidebarButton) setButtonHeight(sidebarButton.getBoundingClientRect().height);
+  }, []);
+  const sized = buttonHeight === null ? undefined : ({ "--quit-dialog-button-height": `${buttonHeight}px` } as CSSProperties);
   return (
     <div
       className="quit-dialog-layer"
@@ -51,6 +59,7 @@ export function QuitDialog(props: { onConfirm: () => void; onCancel: () => void 
         aria-modal="true"
         aria-labelledby={title}
         aria-describedby={text}
+        style={sized}
       >
         <p id={title} className="quit-dialog__title">
           Quit Plinth?

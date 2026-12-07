@@ -503,7 +503,7 @@ main:has(> .panel) {
 
 /* The box: the template error card's colours and type, as wide as its
    text needs and never wider than the window. If the window is too low the
-   text is cut before the buttons, which keep at least `size.button.min`. */
+   text is cut before the buttons, which keep the size of a sidebar button. */
 .quit-dialog {
   box-sizing: border-box;
   display: flex;
@@ -544,10 +544,14 @@ main:has(> .panel) {
   gap: var(--plinth-space-sidebar-gap);
 }
 
-/* As large as a key of the panel at least, so a finger finds them. */
+/* As large as a button of the sidebar, so a finger finds them as easily:
+   its width, and its height, which QuitDialog reads from the sidebar on
+   screen (`size.button.min` without one). */
 .quit-dialog__buttons > .plinth-button {
-  min-height: var(--plinth-size-button-min);
-  min-width: var(--plinth-size-button-min);
+  flex: none;
+  width: calc(var(--plinth-size-sidebar-width) - 2 * var(--plinth-space-sidebar-padding));
+  height: var(--quit-dialog-button-height, var(--plinth-size-button-min));
+  min-height: var(--plinth-size-touch-min);
   padding: 0 var(--plinth-space-page-padding);
 }
 
