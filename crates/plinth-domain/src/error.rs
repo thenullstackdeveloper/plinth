@@ -248,7 +248,7 @@ pub enum InvalidCode {
     #[error("has `stop_on_key` but does not hold a key")]
     StopOnKeyWithoutHold,
 
-    /// A loop whose `every_ms` is `ms`, under
+    /// A loop or a repeat whose `every_ms` is `ms`, under
     /// `LoopAction::MIN_EVERY`. The button is in `at`.
     #[error(
         "repeats every {ms} ms; the least is {} ms",
@@ -260,6 +260,12 @@ pub enum InvalidCode {
     /// only sends keys. The button is in `at`.
     #[error("cannot have `{action}` in its loop")]
     NotAllowedInLoop { action: &'static str },
+
+    /// A button with a `repeat` and a `long_press` or a `double_tap`: a
+    /// repeat sends from the moment the pointer goes down until it lifts,
+    /// so no other gesture could be told apart. The button is in `at`.
+    #[error("repeats while held, so it cannot have a long_press or a double_tap")]
+    RepeatWithGestures,
 
     /// A button's `steps` whose last step is a wait, which would do
     /// nothing. The button is in `at`.
@@ -351,6 +357,7 @@ impl std::fmt::Display for TemplateInvalid {
                 | InvalidCode::StopOnKeyWithoutHold
                 | InvalidCode::EveryTooShort { .. }
                 | InvalidCode::NotAllowedInLoop { .. }
+                | InvalidCode::RepeatWithGestures
                 | InvalidCode::SequenceEndsWithWait
                 | InvalidCode::SequenceTooSlow { .. }
                 | InvalidCode::NotAllowedInSteps { .. }
@@ -488,6 +495,10 @@ mod tests {
                     action: "app.next_page",
                 },
                 "`combo` cannot have `app.next_page` in its loop",
+            ),
+            (
+                InvalidCode::RepeatWithGestures,
+                "`combo` repeats while held, so it cannot have a long_press or a double_tap",
             ),
             (
                 InvalidCode::SequenceEndsWithWait,

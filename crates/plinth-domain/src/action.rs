@@ -114,8 +114,22 @@ impl LoopAction {
     pub const MIN_EVERY: Duration = Duration::from_millis(10);
 }
 
+/// Keys a button sends while the finger or the mouse stays on it
+/// (`repeat:`): its `keys` go out as the pointer goes down
+/// ([`crate::gesture::Gesture::Down`]) and again `every` after the start of
+/// the time before, until the pointer lifts, leaves the button or is
+/// cancelled. A plain tap, such as Enter or Space, sends them once.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RepeatAction {
+    /// What each time sends, as a button's `keys`.
+    pub keys: KeyMacro,
+    /// From the start of one time to the start of the next.
+    /// `TemplateBuilder::build` refuses one under [`LoopAction::MIN_EVERY`].
+    pub every: Duration,
+}
+
 /// What a button does: an app action, a game action, literal keys, a
-/// sequence of steps, a key held down, or a loop. Each step does exactly one thing: an app step never
+/// sequence of steps, a key held down, a loop, or keys repeated while held. Each step does exactly one thing: an app step never
 /// injects keys and a key step never mutates state (enforced by `press` in
 /// the application layer); a sequence may combine both kinds.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -137,6 +151,10 @@ pub enum Action {
     /// A loop a gesture starts and the next gesture of the same button
     /// stops (`loop:`), run away from the press.
     Loop(LoopAction),
+    /// Keys sent while the pointer stays on the button (`repeat:`), run
+    /// away from the press. `TemplateBuilder::build` keeps it to a button
+    /// with only a tap.
+    Repeat(RepeatAction),
 }
 
 /// Something an action points to elsewhere in the template. Every kind of
@@ -156,7 +174,7 @@ impl Action {
             Action::App(app) => (app_reference(app), None),
             Action::Sequence(sequence) => (None, Some(sequence.apps())),
             Action::Loop(looped) => (None, Some(looped.body.apps())),
-            Action::Game(_) | Action::Keys(_) | Action::Hold(_) => (None, None),
+            Action::Game(_) | Action::Keys(_) | Action::Hold(_) | Action::Repeat(_) => (None, None),
         };
         own.into_iter()
             .chain(steps.into_iter().flatten().filter_map(app_reference))
@@ -218,6 +236,13 @@ mod tests {
                         hold: Duration::ZERO,
                     }])
                     .unwrap(),
+                    every: Duration::from_millis(100),
+                }),
+                vec![],
+            ),
+            (
+                Action::Repeat(RepeatAction {
+                    keys: KeyMacro::new(vec![KeyChord::single(ScanCode(17))]).unwrap(),
                     every: Duration::from_millis(100),
                 }),
                 vec![],

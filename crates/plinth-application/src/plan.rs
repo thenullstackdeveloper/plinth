@@ -69,7 +69,8 @@ pub enum Op {
 ///
 /// A `hold` compiles to an empty plan: `press` holds its key down and lets
 /// it go, without a plan. A `loop` compiles to one round of its body, as a
-/// sequence: `build` keeps panel steps out of it.
+/// sequence: `build` keeps panel steps out of it. A `repeat` compiles to
+/// its keys once, as `keys` do.
 ///
 /// Each step does exactly one thing: an app step never reaches the input
 /// layer and a key step never touches the state. A plan may hold both.
@@ -90,6 +91,11 @@ pub fn compile<P: GameKeybindProvider>(
         }
         Action::Game(game) => binding_ops(&resolve_binding(provider, game)?, Duration::ZERO).0,
         Action::Keys(keys) => binding_ops(&KeyBinding::from_macro(keys), Duration::ZERO).0,
+        // Its keys once: what a tap sends, and what `press` hands to the
+        // `Background` for the pointer going down.
+        Action::Repeat(repeat) => {
+            binding_ops(&KeyBinding::from_macro(&repeat.keys), Duration::ZERO).0
+        }
         Action::Sequence(sequence) => sequence_ops(sequence, rule, provider, state, template)?,
         // A held key is no plan: it has no end. `press` holds it and lets it go.
         Action::Hold(_) => Vec::new(),

@@ -12,6 +12,7 @@ import {
   installFakeBackend,
   LOCK_RULES_TEMPLATE,
   LOOP_TEMPLATE,
+  REPEAT_TEMPLATE,
   spanning,
   viewKey,
 } from "./fakeBackend";
@@ -112,6 +113,60 @@ test("a loop button pulses until it is tapped again", async ({ page }) => {
     { componentId: "farm", viewKey: "root/world" },
     { componentId: "lock", viewKey: "root/world" },
   ]);
+});
+
+/** What the UI asked of a button that repeats: its presses and its releases, in order. */
+async function repeatCalls(page: Page) {
+  return (await calls(page)).filter((c) => c.cmd === "press" || c.cmd === "release_press");
+}
+
+test("a held repeat button sends while held", async ({ page }) => {
+  await installFakeBackend(page, REPEAT_TEMPLATE);
+  await page.goto("/");
+  const zoom = page.getByRole("button", { name: "Zoom" });
+  await expect(zoom).toBeVisible();
+  const b = await box(zoom);
+  const down = { cmd: "press", args: { componentId: "zoom", viewKey: "root/world", gesture: "down" } };
+  const release = { cmd: "release_press", args: { componentId: "zoom" } };
+
+  // The mouse going down starts it at once: Rust sends its keys now and every 100 ms, and the
+  // button beats as a loop does, at most twice a second.
+  await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
+  await page.mouse.down();
+  await expect.poll(() => repeatCalls(page)).toEqual([down]);
+  await expect(zoom).toHaveAttribute("data-active", "loop");
+  await expect(zoom).toHaveAttribute("data-active-effect", "pulse");
+  await expect(zoom).toHaveCSS("animation-duration", "0.5s");
+  // Held, it stays on, and the UI sends nothing more: the repeating is Rust's.
+  await page.waitForTimeout(500);
+  await expect(zoom).toHaveAttribute("data-active", "loop");
+  expect(await repeatCalls(page)).toEqual([down]);
+
+  // The lift stops it, and is no tap.
+  await page.mouse.up();
+  await expect.poll(() => repeatCalls(page)).toEqual([down, release]);
+  await expect(zoom).not.toHaveAttribute("data-active");
+  await page.waitForTimeout(300);
+  expect(await repeatCalls(page)).toEqual([down, release]);
+
+  // Leaving the button, straight down onto an empty cell, stops it too, and the lift after
+  // sends nothing.
+  await page.mouse.down();
+  await expect(zoom).toHaveAttribute("data-active", "loop");
+  await page.mouse.move(b.x + b.width / 2, b.y + b.height * 1.5, { steps: 4 });
+  await expect.poll(() => repeatCalls(page)).toEqual([down, release, down, release]);
+  await expect(zoom).not.toHaveAttribute("data-active");
+  await page.mouse.up();
+  await page.waitForTimeout(300);
+  expect(await repeatCalls(page)).toEqual([down, release, down, release]);
+
+  // Enter sends its keys once, as a tap, and starts nothing.
+  await zoom.focus();
+  await page.keyboard.press("Enter");
+  await expect
+    .poll(() => repeatCalls(page))
+    .toEqual([down, release, down, release, { cmd: "press", args: { componentId: "zoom", viewKey: "root/world" } }]);
+  await expect(zoom).not.toHaveAttribute("data-active");
 });
 
 test("a running loop does not beat when the system asks for less motion", async ({ page }) => {

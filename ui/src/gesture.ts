@@ -12,6 +12,10 @@ export type GestureEvents = {
   onLongPressStart(): void;
   /** That hold ended, by firing or not: its effect stops. */
   onLongPressEnd(): void;
+  /** On a button that repeats, the pointer went down: its keys start going out. */
+  onRepeatStart(): void;
+  /** That pointer lifted, left the button or was cancelled: they stop. Once per start. */
+  onRepeatEnd(): void;
 };
 
 /** The clock a gesture waits on: `setTimeout` and `clearTimeout` by default. */
@@ -46,11 +50,13 @@ const browserTimers: GestureTimers = {
  * took is no tap either. Without a double tap (`doubleTapMs: null`) the tap
  * fires at the lift. With one, it waits `doubleTapMs` from the lift: a
  * second tap before that is the double tap, and neither is a tap; none, and
- * the first tap fires then. Pure: the caller says what `inside` is and when
- * a pointer left.
+ * the first tap fires then. On a button that repeats (`repeat`), which has
+ * neither, the pointer going down starts the repeat at once, and its lift,
+ * inside or not, leaving the button or a cancel ends it, once; it is never
+ * a tap. Pure: the caller says what `inside` is and when a pointer left.
  */
 export function createGesture(
-  opts: { longPressMs: number | null; doubleTapMs: number | null; ignore(): boolean },
+  opts: { longPressMs: number | null; doubleTapMs: number | null; repeat: boolean; ignore(): boolean },
   events: GestureEvents,
   timers: GestureTimers = browserTimers,
 ): Gesture {
@@ -63,6 +69,8 @@ export function createGesture(
   let spent = false;
   /** The wait for a second tap after a first one, while it runs. */
   let pending: number | null = null;
+  /** The owner's press started a repeat that has not ended. */
+  let repeating = false;
 
   /** A tap: at once without a double tap; with one, the double tap if a first tap waits, else it waits. */
   const tapped = () => {
@@ -91,12 +99,26 @@ export function createGesture(
     events.onLongPressEnd();
   };
 
+  /** Ends the repeat, if it runs. */
+  const stopRepeat = () => {
+    if (!repeating) return;
+    repeating = false;
+    events.onRepeatEnd();
+  };
+
   return {
     down(pointerId) {
       pointers.down(pointerId);
       if (owner !== null) return;
       owner = pointerId;
       spent = false;
+      if (opts.repeat) {
+        // Its lift is never a tap.
+        spent = true;
+        repeating = true;
+        events.onRepeatStart();
+        return;
+      }
       const ms = opts.longPressMs;
       if (ms === null) return;
       events.onLongPressStart();
@@ -109,13 +131,16 @@ export function createGesture(
       }, ms);
     },
     left(pointerId) {
-      if (pointerId === owner) stopHold();
+      if (pointerId !== owner) return;
+      stopHold();
+      stopRepeat();
     },
     up(pointerId, inside) {
       const tap = pointers.up(pointerId, inside);
       if (pointerId !== owner) return;
       owner = null;
       stopHold();
+      stopRepeat();
       if (tap && !spent && !opts.ignore()) tapped();
     },
     cancel(pointerId) {
@@ -123,6 +148,7 @@ export function createGesture(
       if (pointerId !== owner) return;
       owner = null;
       stopHold();
+      stopRepeat();
     },
   };
 }

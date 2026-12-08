@@ -44,6 +44,11 @@ export function loopButton(id: string, label: string, row: number, col: number):
   return { id, row, col, label, actionKind: "steps", appAction: null, enabled: true };
 }
 
+/** A button that repeats its keys while the pointer stays on it, in the cell `row`, `col`. */
+export function repeatButton(id: string, label: string, row: number, col: number): ComponentDto {
+  return { id, row, col, label, actionKind: "keys", appAction: null, enabled: true, repeats: true };
+}
+
 /** A button that holds a key, in the cell `row`, `col`. */
 export function hold(id: string, label: string, row: number, col: number): ComponentDto {
   return { id, row, col, label, actionKind: "hold", appAction: null, enabled: true };
@@ -144,6 +149,11 @@ export type FakeOptions = {
    */
   loops?: Record<string, number>;
   /**
+   * Button id → the `every_ms` of the repeat it sends while the pointer stays on it, for the
+   * buttons made with `repeatButton`. None when absent.
+   */
+  repeats?: Record<string, number>;
+  /**
    * Button id → the `disabled_when_locked` its template writes. A button not named here follows
    * the default of its action, as Rust's `LockRule::default_for`: a move and quitting stop with the
    * lock, the rest does not, and the lock itself always works.
@@ -189,6 +199,16 @@ export const LOOP_TEMPLATE: FakeOptions = {
   pages: [[...DEFAULT_PAGES[0], loopButton("farm", "Farm", 0, 2)], DEFAULT_PAGES[1], DEFAULT_PAGES[2]],
   pageIds: DEFAULT_PAGE_IDS,
   loops: { farm: 100 },
+};
+
+/**
+ * The default pages with a `Zoom` button on `world` that repeats every 100 ms while the pointer
+ * stays on it, as `repeat: { keys: "z", every_ms: 100 }` gives it.
+ */
+export const REPEAT_TEMPLATE: FakeOptions = {
+  pages: [[...DEFAULT_PAGES[0], repeatButton("zoom", "Zoom", 0, 2)], DEFAULT_PAGES[1], DEFAULT_PAGES[2]],
+  pageIds: DEFAULT_PAGE_IDS,
+  repeats: { zoom: 100 },
 };
 
 /**
@@ -269,6 +289,8 @@ type TemplateData = {
   swipeWhenLocked: boolean;
   /** Button id → the `every_ms` of the loop its tap starts. */
   loops: Record<string, number>;
+  /** Button id → the `every_ms` of its repeat. */
+  repeats: Record<string, number>;
   /** Button id → the `disabled_when_locked` its template writes. */
   lockRules: Record<string, boolean>;
 };
@@ -291,6 +313,7 @@ function templateData(options: FakeOptions): TemplateData {
     swipeWhenLocked: options.swipeWhenLocked ?? false,
     lockRules: options.lockRules ?? {},
     loops: options.loops ?? {},
+    repeats: options.repeats ?? {},
   };
 }
 
@@ -314,7 +337,10 @@ export type FakeCall = { cmd: string; args: unknown };
  * holds a key (`actionKind` `hold`) is `active` from one press to the next,
  * which any gesture makes; the lock going on and a new template let it go.
  * A button `options.loops` names starts its loop with a tap and is `active`
- * with its `everyMs` until its next gesture, the lock or a new template.
+ * with its `everyMs` until its next gesture, the lock or a new template. A
+ * button that `repeats` starts its repeat with the `down` gesture and is
+ * `active` with its `everyMs` until `release_press`, `touch_ended`, the lock
+ * or a new template; a tap on it only sends its keys.
  * A new template is a new `generation`, with no folder open. A unit test replays
  * Rust's recorded answers against it. The pages, the sidebar and the
  * theme are built here, in Node, and handed to the page as an argument.
@@ -376,6 +402,8 @@ export function fakeWindow(
     held: new Set<string>(),
     /** The buttons whose loop runs, each with its `every_ms`, as Rust's `RuntimeState::active`. */
     looping: new Map<string, number>(),
+    /** The buttons whose repeat runs, each with its `every_ms`, as Rust's `RuntimeState::active`. */
+    repeating: new Map<string, number>(),
   };
   const calls: { cmd: string; args: unknown }[] = [];
   let displaySettings: DisplaySettings = {
@@ -474,6 +502,7 @@ export function fakeWindow(
       enabled: available(c),
       ...(state.held.has(c.id) && { active: { kind: "hold" as const } }),
       ...(state.looping.has(c.id) && { active: { kind: "loop" as const, everyMs: state.looping.get(c.id) ?? 0 } }),
+      ...(state.repeating.has(c.id) && { active: { kind: "repeat" as const, everyMs: state.repeating.get(c.id) ?? 0 } }),
     }));
   const gatedPage = (page: PageDto) => ({ ...page, components: gated(page.components) });
 
@@ -625,6 +654,15 @@ export function fakeWindow(
           // Only what is on screen can be pressed: the page shown and the sidebar.
           const onPage = deck().pages[deck().page]?.components ?? [];
           const pressed = [...onPage, ...data.sidebar].find((c) => c.id === args.componentId);
+          // The pointer going down on a button that repeats starts it, or starts it over, through
+          // the lock as keys go; Rust sends its keys until `release_press`. Any other button has
+          // nothing for it, and Rust refuses it.
+          if (args.gesture === "down") {
+            if (pressed?.repeats === true && lockAllows(pressed)) {
+              state.repeating.set(pressed.id, data.repeats[pressed.id] ?? 0);
+            }
+            return view();
+          }
           // A button that holds its key lets it go with any gesture, through the lock too.
           if (pressed && state.held.has(pressed.id)) {
             state.held.delete(pressed.id);
@@ -633,6 +671,11 @@ export function fakeWindow(
           // So does a button whose loop runs: it stops.
           if (pressed && state.looping.has(pressed.id)) {
             state.looping.delete(pressed.id);
+            return view();
+          }
+          // Any other gesture stops a repeat that runs.
+          if (pressed && state.repeating.has(pressed.id)) {
+            state.repeating.delete(pressed.id);
             return view();
           }
           // A gesture other than the tap (`args.gesture`) answers the view unchanged: Rust refuses
@@ -652,6 +695,8 @@ export function fakeWindow(
             state.looping.set(pressed.id, every);
             return view();
           }
+          // A tap on a button that repeats sends its keys once: no `after_press`.
+          if (pressed?.repeats === true) return view();
           // A key of the page sent (a game, keys or steps button): then its folder's
           // `after_press`, never for the sidebar's.
           if (pressed && pressed.actionKind !== "app") {
@@ -664,6 +709,7 @@ export function fakeWindow(
               if (state.locked) {
                 state.held.clear();
                 state.looping.clear();
+                state.repeating.clear();
               }
               break;
             case "switch_sidebar":
@@ -685,8 +731,17 @@ export function fakeWindow(
           }
           return view();
         }
+        case "release_press":
+          // Only a repeat stops: a hold or a loop waits for a gesture.
+          state.repeating.delete(args.componentId as string);
+          return view();
         case "touch_ended":
-          // Rust would put the mouse pointer back: there is none to move here.
+          // Rust would put the mouse pointer back: there is none to move here. Every repeat
+          // stops, and the UI is told if one ran.
+          if (state.repeating.size > 0) {
+            state.repeating.clear();
+            emit("panel-changed", null);
+          }
           return null;
         case "list_displays":
           return setup.displays;
@@ -742,6 +797,7 @@ export function fakeWindow(
     // The template before let its held keys go.
     state.held.clear();
     state.looping.clear();
+    state.repeating.clear();
     emit("panel-changed", null);
   };
   /** A template picked in the tray that did not load: the backend keeps its own. */

@@ -3137,6 +3137,104 @@
       ]
     },
     {
+      "component": "zoom",
+      "page": "root/travel",
+      "template": "reference/full/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              42,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              44,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              44,
+              "up"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              42,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "zoom",
+      "every_ms": 120,
+      "gesture": "down",
+      "page": "root/travel",
+      "template": "reference/full/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              42,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              44,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              44,
+              "up"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              42,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
       "component": "tools_back",
       "page": "tools/main",
       "template": "reference/full/",

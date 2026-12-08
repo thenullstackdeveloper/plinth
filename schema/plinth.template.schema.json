@@ -213,6 +213,22 @@
         }
       }
     },
+    "repeat": {
+      "type": "object",
+      "description": "A repeat: keys, sent while the finger or the mouse stays on the button, and every_ms between the starts of two sends.",
+      "required": ["keys", "every_ms"],
+      "additionalProperties": false,
+      "properties": {
+        "keys": {
+          "$ref": "#/$defs/component/properties/keys",
+          "description": "What each time sends: literal keys, as a button's keys."
+        },
+        "every_ms": {
+          "$ref": "#/$defs/loop/properties/every_ms",
+          "description": "From the start of one send to the start of the next, in milliseconds: at least 10, with no most. Keys that take longer start the next send as soon as they end."
+        }
+      }
+    },
     "folder": {
       "type": "object",
       "required": ["id", "pages"],
@@ -246,7 +262,7 @@
     "component": {
       "type": "object",
       "required": ["id", "position"],
-      "oneOf": [{ "required": ["action"] }, { "required": ["keys"] }, { "required": ["steps"] }, { "required": ["hold"] }, { "required": ["loop"] }],
+      "oneOf": [{ "required": ["action"] }, { "required": ["keys"] }, { "required": ["steps"] }, { "required": ["hold"] }, { "required": ["loop"] }, { "required": ["repeat"] }],
       "not": { "required": ["icon", "image"] },
       "additionalProperties": false,
       "properties": {
@@ -303,6 +319,10 @@
           "$ref": "#/$defs/loop",
           "description": "A loop a gesture starts, instead of keys, action, steps or hold: its keys or steps are sent at once and again every every_ms, away from the press, until the next gesture of the button, whichever it is, stops it instead of firing its own action; the lock, another template and closing Plinth stop it too, and so does a send that fails, which lets go of what that round put down. A button has at most one hold or loop, counting its tap, its long_press and its double_tap. It goes through the lock as keys do, and never closes its folder."
         },
+        "repeat": {
+          "$ref": "#/$defs/repeat",
+          "description": "Keys sent while the finger or the mouse stays on the button, instead of keys, action, steps, hold or loop: they go out as it goes down and again every every_ms, away from the press, until it lifts, leaves the button or is cancelled, or the last finger leaves the panel; the lock, another template, closing Plinth and a send that fails stop them too. Enter and Space send them once. Only on the tap: a button with a repeat has no long_press or double_tap, and no hold or loop. It goes through the lock as keys do, and never closes its folder."
+        },
         "long_press": {
           "$ref": "#/$defs/gesture_action",
           "description": "What the button fires when it is held 400 ms (or the template's long_press_ms) with the finger or the mouse on it, instead of its tap: the long press fires at that moment, and lifting after it fires nothing more. Lifting before is a tap."
@@ -324,7 +344,7 @@
         },
         "disabled_when_locked": {
           "type": "boolean",
-          "description": "Whether the button stops working while the panel is locked: a blocked button sends nothing and shows dimmed. When absent, navigation (app.next_page, app.prev_page, app.go_to_page, app.open_folder, app.back, app.home) and app.quit are blocked, and so are steps with one of those navigations; keys, hold, loop, other steps, game actions and app.switch_sidebar are not. Not true on app.toggle_lock, which always works."
+          "description": "Whether the button stops working while the panel is locked: a blocked button sends nothing and shows dimmed. When absent, navigation (app.next_page, app.prev_page, app.go_to_page, app.open_folder, app.back, app.home) and app.quit are blocked, and so are steps with one of those navigations; keys, hold, loop, repeat, other steps, game actions and app.switch_sidebar are not. Not true on app.toggle_lock, which always works."
         },
         "stop_on_key": {
           "type": "boolean",

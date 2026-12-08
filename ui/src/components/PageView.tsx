@@ -160,13 +160,19 @@ function over(event: PointerEvent<HTMLButtonElement>): boolean {
  * moment after it fired `data-fired`: panel.css draws them on its layer,
  * only when Rust says the long press is `enabled`.
  *
+ * A button that repeats (`component.repeats`) presses with `"down"` as the
+ * pointer goes down on it, and asks the store to release it as that pointer
+ * lifts, leaves it or is cancelled, once; its lift is never a tap. Enter and
+ * Space still tap it, which sends its keys once.
+ *
  * While Rust says the button keeps something running (`component.active`),
- * it has `data-active` with its kind, `hold` for a key held down or `loop`,
- * and `data-active-effect` with how the template's `effects` draw it
- * (`effects.hold` for a hold, `effects.loop` for a loop): panel.css gives
- * `glow` its border and makes `pulse` beat. A loop's beat lasts
- * `--plinth-loop-period`, its `everyMs` but never under `MIN_PULSE_MS`, so
- * it never flashes more than twice a second.
+ * it has `data-active` with its kind, `hold` for a key held down or `loop`
+ * for a loop or a repeat, which look the same, and `data-active-effect`
+ * with how the template's `effects` draw it (`effects.hold` for a hold,
+ * `effects.loop` for a loop or a repeat): panel.css gives `glow` its border
+ * and makes `pulse` beat. A beat lasts `--plinth-loop-period`, its
+ * `everyMs` but never under `MIN_PULSE_MS`, so it never flashes more than
+ * twice a second.
  */
 export function PanelButton(props: {
   component: ComponentDto;
@@ -185,6 +191,7 @@ export function PanelButton(props: {
   const holdEffect = usePanelStore((s) => s.view?.effects.hold ?? "glow");
   const loopEffect = usePanelStore((s) => s.view?.effects.loop ?? "pulse");
   const doubleTapMs = usePanelStore((s) => s.view?.gestures.doubleTapMs ?? null);
+  const releasePress = usePanelStore((s) => s.releasePress);
   const { component } = props;
   const [holding, setHolding] = useState(false);
   const [fired, setFired] = useState(false);
@@ -194,9 +201,9 @@ export function PanelButton(props: {
     doubleTapMs: component.doubleTap === undefined ? null : doubleTapMs,
   });
   // What the gesture reads when it happens: the props and times of the last render.
-  const live = useRef({ props, ...times() });
+  const live = useRef({ props, releasePress, ...times() });
   useLayoutEffect(() => {
-    live.current = { props, ...times() };
+    live.current = { props, releasePress, ...times() };
   });
   // Whether the pointer that went down was a finger.
   const touch = useRef(false);
@@ -211,6 +218,9 @@ export function PanelButton(props: {
         },
         get doubleTapMs() {
           return live.current.doubleTapMs;
+        },
+        get repeat() {
+          return live.current.props.component.repeats === true;
         },
         ignore: () => live.current.props.ignore?.() ?? false,
       },
@@ -234,6 +244,8 @@ export function PanelButton(props: {
         onDoubleTap: () => live.current.props.onPress(touch.current, "doubleTap"),
         onLongPressStart: () => setHolding(true),
         onLongPressEnd: () => setHolding(false),
+        onRepeatStart: () => live.current.props.onPress(touch.current, "down"),
+        onRepeatEnd: () => void live.current.releasePress(live.current.props.component.id),
       },
     ),
   );
@@ -243,9 +255,11 @@ export function PanelButton(props: {
   // The long press is drawn only while it would do what it says.
   const drawLongPress = component.longPress?.enabled === true;
   const { active } = component;
-  const activeEffect = active === undefined ? undefined : active.kind === "loop" ? loopEffect : holdEffect;
+  // A repeat is drawn as a loop: both beat with their `everyMs`.
+  const activeKind = active?.kind === "repeat" ? "loop" : active?.kind;
+  const activeEffect = active === undefined ? undefined : activeKind === "loop" ? loopEffect : holdEffect;
   const style =
-    active?.kind === "loop"
+    active !== undefined && active.kind !== "hold"
       ? ({ ...props.style, "--plinth-loop-period": loopPeriod(active.everyMs) } as CSSProperties)
       : props.style;
   const className = [
@@ -264,7 +278,7 @@ export function PanelButton(props: {
       data-app-action={component.appAction ?? undefined}
       data-holding={drawLongPress && holding ? "" : undefined}
       data-fired={drawLongPress && fired ? "" : undefined}
-      data-active={active?.kind}
+      data-active={activeKind}
       data-active-effect={activeEffect}
       aria-pressed={props.pressed}
       aria-disabled={component.enabled ? undefined : true}

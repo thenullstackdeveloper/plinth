@@ -109,6 +109,10 @@ pages:
               - wait_ms: 250
               - action: "wow.spellbook"
         label: "Rotation"
+      - id: zoom
+        position: { row: 2, col: 1 }
+        repeat: { keys: "shift+z", every_ms: 120 }
+        label: "Zoom"
 folders:
   - id: tools
     name: "Tools"

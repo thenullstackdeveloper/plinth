@@ -30,11 +30,13 @@ core.
 - **`Action`**: a **closed** enum, `Action::App(AppAction)` | `Action::Game(GameAction)` |
   `Action::Keys(KeyMacro)` | `Action::Sequence(Sequence)` | `Action::Hold(KeyMacro)`, a key a
   gesture leaves down until the next gesture of its button | `Action::Loop(LoopAction)`, a body
-  (a `Sequence`) a gesture starts sending every `every` until the next gesture of its button.
+  (a `Sequence`) a gesture starts sending every `every` until the next gesture of its button |
+  `Action::Repeat(RepeatAction)`, keys sent every `every` while the pointer stays on its button.
   `build` keeps a hold to a single chord (`HoldNeedsOneChord`), a loop to at least
   `LoopAction::MIN_EVERY` (10 ms, `EveryTooShort`), to no panel step (`NotAllowedInLoop`) and to
-  a body within `MAX_PLAN` (`SequenceTooSlow`), and a button to one action that keeps running,
-  counting every gesture (`TwoRunningActions`); `Component::stop_on_key`, only on a button with a hold
+  a body within `MAX_PLAN` (`SequenceTooSlow`), a repeat to that same `MIN_EVERY` and to a
+  button with no `long_press` or `double_tap` (`RepeatWithGestures`), and a button to one action
+  that keeps running, counting every gesture (`TwoRunningActions`); `Component::stop_on_key`, only on a button with a hold
   (`StopOnKeyWithoutHold`), says whether its hold is forgotten when its key goes up on the
   keyboard (`stops_on_key`, `true` by default). There is no `Raw(String)` variant →
   running an arbitrary command is **unrepresentable** by construction. This is the security
@@ -52,13 +54,15 @@ core.
   points to, so the references, the reachable folders and the ways back of a folder count every
   step.
 - **`Gesture`** (`gesture.rs`): `Tap`, `LongPress` or `DoubleTap`, the human gesture a press
-  was made with, and `GestureTimes`, the template's: how long a press is held before it is a
+  was made with, or `Down`, the pointer going down on a button whose tap is a `repeat`, which
+  the UI says and no template writes (it is not in `Gesture::ALL`), and `GestureTimes`, the template's: how long a press is held before it is a
   long press (`long_press_ms`, 400 ms by default, from 300 to 1500) and how soon a second tap
   makes a double tap (`double_tap_ms`, 300 ms by default, from 150 to 500).
   `GestureTimes::new` refuses a time out of its range (`GestureTimeOutOfRange`). Every button
   has a tap, its `action`; a `Component` may also have a `long_press` and a `double_tap`, each
   another `Action`. `Component::action_for(gesture)`
-  is the one place that says what a gesture fires (`None` for one the button lacks), and
+  is the one place that says what a gesture fires (`None` for one the button lacks; for `Down`,
+  the tap's action only when it is a `repeat`), and
   `Component::lock_rule_for(gesture)` what the lock does to it: the button's
   `disabled_when_locked` for every gesture, or the default of that gesture's action. `build`
   checks every gesture's action as it checks the tap's (the time of its steps, its references,
@@ -86,7 +90,7 @@ core.
   through `RuntimeState::apply`, whose first step, `permits`, is the one lock gate. It takes the
   button's `LockRule` (`Blocks` or `Allows`): what its `disabled_when_locked` says, or, when the
   template does not say, `LockRule::default_for` its action (navigation and quit are blocked,
-  keys, a hold, a loop, game actions and the sidebar side are not). While locked it refuses a `Blocks`; the
+  keys, a hold, a loop, a repeat, game actions and the sidebar side are not). While locked it refuses a `Blocks`; the
   lock toggle always passes, so the panel can always be unlocked. `RuntimeState::lock_allows`
   is the one place that decides, for `permits`, a press and a key's availability. It answers with a
   `NavTransition` (`Next`, `Prev`, `Push`, `Pop`, `Replace` or `None`). A refused change is a
@@ -138,7 +142,7 @@ core.
   with the text.
 
 ### `plinth-application` — use cases + ports
-- **Use cases**: `press`, `release_all`, `check_held`, `loop_failed`, `query_render_state`, `navigate`, `toggle_lock`, `switch_sidebar_side`, `load_template`, `refresh_keybinds`.
+- **Use cases**: `press`, `release_all`, `release_repeat`, `stop_repeats`, `check_held`, `loop_failed`, `query_render_state`, `navigate`, `toggle_lock`, `switch_sidebar_side`, `load_template`, `refresh_keybinds`.
   `press` takes the `Gesture` it was made with: a gesture the button lacks is
   `Refusal::NoGesture`, before anything is sent; then the lock asks the gesture's rule, the
   gesture's action is compiled, and a folder's `after_press` looks at that action. The view
@@ -152,10 +156,16 @@ core.
   A `Loop` compiles to one round of its body, as a sequence (a game action with no key refuses
   the gesture before anything starts); `press` hands it to `Background::start` as a `LoopJob`
   with its `every`, sends nothing itself and takes note of it (`Activity::Looping`). The view
-  calls a loop's button `steps`. `loop_failed` forgets a loop that stopped by itself after a
-  send that failed, and says whether the view changed.
-  `release_all` stops everything that runs, button by button: a held chord goes up and a loop is
-  told to stop (`Background::stop`). `press` calls it when a press turns the lock on.
+  calls a loop's button `steps`. A `Repeat` compiles to its keys once: a tap sends them once and
+  starts nothing; `Down` hands them to `Background::start` as a `LoopJob` with its `every`, sends
+  nothing itself and takes note of it (`Activity::Repeating`), and a `Down` on a repeat that runs
+  starts it over instead of stopping it. The view calls a repeat's button `keys`.
+  `release_repeat` stops and forgets the repeat of one button, and nothing else it runs;
+  `stop_repeats` stops every repeat; both say whether the view changed. `loop_failed` forgets a
+  loop or a repeat that stopped by itself after a send that failed, and says whether the view
+  changed.
+  `release_all` stops everything that runs, button by button: a held chord goes up and a loop or
+  a repeat is told to stop (`Background::stop`). `press` calls it when a press turns the lock on.
   `check_held` reads, through `KeyStateReader`, the key of every chord a hold keeps down on a
   button that stops on its key (never its modifiers), and forgets the hold once two readings in
   a row see it up (`Activity::Holding::missed`; a reading that sees it down starts over). It
@@ -176,7 +186,7 @@ core.
     doesn't change)*
   - `TemplateSource` — loads an already-validated template.
   - `Clock` — the waits of a plan: a stroke's `hold` and a binding's `gap` (testable timing).
-  - `Background` — runs the loops of the buttons away from the press that started them:
+  - `Background` — runs the loops and the repeats of the buttons away from the press that started them:
     `start` a `LoopJob` (a compiled `Plan` of keys and waits, and its period), `stop` one and
     `stop_all`. Called with the panel taken, so `stop` never waits for a loop. `NoBackground`
     runs nothing; it is the panel's default. The app's is `plinth-tauri`'s `ThreadBackground`.
@@ -201,9 +211,11 @@ core.
     after a touch, never after a mouse click: in a press made with a finger, **before** any key
     goes out (`Panel::press` with `touch`, even when the press is then refused), and 100 ms after
     the last finger leaves the panel, through the `touch_ended` command, which also covers a
-    swipe and a touch between the keys. `touch_ended` does not take the panel's lock, which a press
-    holds through the waits of a macro, so the composition root gives the same keeper to the panel
-    (`Panel::set_cursor_keeper`) and to the Tauri state. `NoCursorKeeper` never moves the pointer;
+    swipe and a touch between the keys. `touch_ended` puts the pointer back before it takes the
+    panel's lock, which a press holds through the waits of a macro, so the composition root gives
+    the same keeper to the panel (`Panel::set_cursor_keeper`) and to the Tauri state; only then
+    does it take the lock, to stop every repeat (`Panel::stop_repeats`), for a lift the UI lost,
+    and, with the lock let go, emits `panel-changed` if one ran. `NoCursorKeeper` never moves the pointer;
     it is the panel's default and the keeper wired outside Windows. On Windows the keeper is
     `plinth-infra`'s `cursor` adapter.
   - `SingleInstance` — claims the right to be the only Plinth running for this user. `claim`
@@ -295,8 +307,10 @@ boundary and **only sends intent, never keys**.
   pixels, which every template is checked against (`panel_size`); and the `Plinth settings`
   window, the same UI on `#settings`.
 - `commands` — `render_state`, `template_images`, `press` (a component, the key of the view it
-  was seen on, from a finger `touch`, and for a long press or a double tap `gesture`; a tap
-  sends none), `touch_ended` (the last finger left the panel) and
+  was seen on, from a finger `touch`, and for a long press, a double tap or the pointer going
+  down on a button that repeats `gesture`: `longPress`, `doubleTap` or `down`; a tap sends
+  none), `release_press` (the pointer that went down on a button that repeats lifted, left it
+  or was cancelled: its repeat stops), `touch_ended` (the last finger left the panel) and
   `navigate` (an intent, such as the next page) for the panel, and
   `list_displays`, `display_settings`, `set_display_settings`, `set_key_size`, `set_layout` and
   `set_motion` for the settings: the only calls the UI can make. `set_display_settings` refuses
@@ -310,12 +324,15 @@ boundary and **only sends intent, never keys**.
   flag outside the lock because the press it must answer is the one that cannot take the lock;
   a guard opens it when the press ends, also if it panics. A press on a button with
   `block_other_presses: false` leaves it open, and a press made meanwhile waits for the lock as
-  before. `navigate` does not ask it: a swipe waits.
+  before. `navigate` does not ask it: a swipe waits. `release_press` never asks it either: it
+  waits for the lock, so the end of a repeat is never dropped by a long press and the repeat
+  never goes on sending. Both commands go through `answer_button`, which says which way each
+  takes.
 - The panel lets go of what it holds: `Panel::release_all` before another template goes on
   screen (`put_template`, from a switch or a change of display), and, on Tauri's
   `RunEvent::Exit`, `release_on_exit`, which waits for a running press to end. A Plinth killed
   without its exit leaves a held key down.
-- `background` — `ThreadBackground`, the app's `Background`: one thread per loop
+- `background` — `ThreadBackground`, the app's `Background`: one thread per loop or repeat
   (`plinth-loop-<id>`), each with its own sender from `commands::platform_sender`. A round sends
   the job's plan with `send_plan_until`, whose every wait, inside the round, is a `recv_timeout`
   on the thread's stop channel; between rounds the thread waits on it too, until the next start,
@@ -336,7 +353,7 @@ boundary and **only sends intent, never keys**.
   back to sleep when nothing is left to watch. The reader is `Panel::set_key_state`'s, the
   platform's; a press that holds the lock for up to 3 seconds delays the next look. Before each
   look, `forget_failed_loops` drains the failure channel of `ThreadBackground`, which unparks the
-  thread: `Panel::loop_failed` forgets each loop, and `panel-changed` goes out once if one was
+  thread: `Panel::loop_failed` forgets each loop or repeat, and `panel-changed` goes out once if one was
   shown as running.
 - `templates` + `tray` — read the built-in templates installed next to the executable and the
   user's in `%APPDATA%\plinth\templates` (never written), pick the startup template, and list
@@ -409,7 +426,9 @@ second game = a new implementation of the port, without touching the core.
     (`ui/src/gesture.ts`, a pure function over a button's pointers and a clock, which tells a tap
     from a long press and a double tap: the long press fires at `longPressMs` with the pointer
     still on the button, unless it left or a drag took it; on a button with a double tap a tap
-    waits `doubleTapMs` for a second one, and only there; tested with fake timers), plus the existing
+    waits `doubleTapMs` for a second one, and only there; on a button that repeats, the pointer
+    going down starts the repeat and its lift, leaving the button or a cancel ends it, once;
+    tested with fake timers), plus the existing
     component tests.
   - **Storybook stories as tests** (same command, project `storybook`): every component in
     `ui/src/components/` has a `*.stories.tsx`, enforced by a unit test. Each story renders in

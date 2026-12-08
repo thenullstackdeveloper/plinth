@@ -12,21 +12,28 @@ afterEach(() => {
 
 /**
  * A button's gestures with `longPressMs` and `doubleTapMs`, recording what they fire in order;
- * `dragging` is what `ignore()` answers.
+ * `dragging` is what `ignore()` answers, and `repeat` whether the button repeats.
  */
-function button(longPressMs: number | null, dragging = () => false, doubleTapMs: number | null = null) {
+function button(longPressMs: number | null, dragging = () => false, doubleTapMs: number | null = null, repeat = false) {
   const fired: string[] = [];
   const gesture = createGesture(
-    { longPressMs, doubleTapMs, ignore: dragging },
+    { longPressMs, doubleTapMs, repeat, ignore: dragging },
     {
       onTap: () => fired.push("tap"),
       onLongPress: () => fired.push("longPress"),
       onDoubleTap: () => fired.push("doubleTap"),
       onLongPressStart: () => fired.push("start"),
       onLongPressEnd: () => fired.push("end"),
+      onRepeatStart: () => fired.push("repeatStart"),
+      onRepeatEnd: () => fired.push("repeatEnd"),
     },
   );
   return { gesture, fired };
+}
+
+/** A button that repeats: no long press and no double tap, as Rust allows it. */
+function repeatButton() {
+  return button(null, () => false, null, true);
 }
 
 /** A tap of pointer `id`: down and up inside. */
@@ -194,4 +201,51 @@ test("a cancelled second press keeps the first tap", () => {
   gesture.cancel(1);
   vi.advanceTimersByTime(300);
   expect(fired).toEqual(["tap"]);
+});
+
+test("a repeat starts on down and ends on lift", () => {
+  const { gesture, fired } = repeatButton();
+  gesture.down(1);
+  // It starts as the pointer goes down, and holding it fires nothing more.
+  expect(fired).toEqual(["repeatStart"]);
+  vi.advanceTimersByTime(2000);
+  expect(fired).toEqual(["repeatStart"]);
+  // Another pointer on it neither starts nor ends it.
+  gesture.down(2);
+  gesture.up(2, true);
+  expect(fired).toEqual(["repeatStart"]);
+  // The lift ends it, and is no tap.
+  gesture.up(1, true);
+  expect(fired).toEqual(["repeatStart", "repeatEnd"]);
+  vi.advanceTimersByTime(1000);
+  expect(fired).toEqual(["repeatStart", "repeatEnd"]);
+  // A lift outside ends it too, once per start.
+  gesture.down(3);
+  gesture.up(3, false);
+  gesture.cancel(3);
+  expect(fired).toEqual(["repeatStart", "repeatEnd", "repeatStart", "repeatEnd"]);
+});
+
+test("leaving the button ends a repeat", () => {
+  const { gesture, fired } = repeatButton();
+  gesture.down(1);
+  gesture.left(1);
+  expect(fired).toEqual(["repeatStart", "repeatEnd"]);
+  // Moving and lifting after fire nothing more.
+  gesture.left(1);
+  gesture.up(1, true);
+  expect(fired).toEqual(["repeatStart", "repeatEnd"]);
+});
+
+test("a cancelled pointer ends a repeat", () => {
+  const { gesture, fired } = repeatButton();
+  gesture.down(1);
+  gesture.cancel(1);
+  expect(fired).toEqual(["repeatStart", "repeatEnd"]);
+  gesture.cancel(1);
+  gesture.up(1, true);
+  expect(fired).toEqual(["repeatStart", "repeatEnd"]);
+  // A new press starts it again.
+  gesture.down(4);
+  expect(fired).toEqual(["repeatStart", "repeatEnd", "repeatStart"]);
 });

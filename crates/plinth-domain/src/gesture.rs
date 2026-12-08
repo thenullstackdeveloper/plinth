@@ -25,20 +25,28 @@ pub enum Gesture {
     LongPress,
     /// Two taps within `GestureTimes::double_tap`.
     DoubleTap,
+    /// The pointer went down on a button whose tap is a `repeat`, which
+    /// starts sending its keys; the UI says it, and a template never writes
+    /// it. Not in [`Gesture::ALL`]: a button has no action of its own for
+    /// it ([`crate::template::Component::action_for`]).
+    Down,
 }
 
 impl Gesture {
-    /// Every gesture, the tap first.
+    /// Every gesture a template writes, the tap first: never
+    /// [`Gesture::Down`].
     pub const ALL: [Gesture; 3] = [Gesture::Tap, Gesture::LongPress, Gesture::DoubleTap];
 }
 
-/// The gesture as a template writes it: `tap`, `long_press` or `double_tap`.
+/// The gesture as a template writes it: `tap`, `long_press` or `double_tap`;
+/// `down`, which no template writes, for [`Gesture::Down`].
 impl fmt::Display for Gesture {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(match self {
             Gesture::Tap => "tap",
             Gesture::LongPress => "long_press",
             Gesture::DoubleTap => "double_tap",
+            Gesture::Down => "down",
         })
     }
 }

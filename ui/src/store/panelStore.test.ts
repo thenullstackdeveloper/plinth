@@ -174,6 +174,7 @@ const STATE_KEYS = [
   "press",
   "pressButton",
   "quitPrompt",
+  "releasePress",
   "showTemplateError",
   "templateError",
   "view",
@@ -201,3 +202,45 @@ test.each((contract.sequences as unknown as Sequence[]).map((s) => [s.name, s] a
     expect(Object.keys(usePanelStore.getState()).sort()).toEqual(STATE_KEYS);
   },
 );
+
+test("a release waits for its down press and keeps the view it returns", async () => {
+  const before = viewWith([[component("a")]]);
+  const repeating = viewWith([[{ ...component("a"), repeats: true, active: { kind: "repeat", everyMs: 100 } }]]);
+  const after = viewWith([[{ ...component("a"), repeats: true }]]);
+  usePanelStore.setState({ view: before });
+  let answerDown: (view: RenderView) => void = () => {};
+  invokeMock.mockImplementation((cmd) =>
+    cmd === "press" ? new Promise((resolve) => (answerDown = resolve)) : Promise.resolve(after),
+  );
+
+  // The pointer goes down and lifts before Rust answered the down press.
+  const down = usePanelStore.getState().press("a", "root/p0", true, "down");
+  const release = usePanelStore.getState().releasePress("a");
+  await Promise.resolve();
+  expect(invokeMock).toHaveBeenCalledTimes(1);
+  expect(invokeMock).toHaveBeenLastCalledWith("press", { componentId: "a", viewKey: "root/p0", touch: true, gesture: "down" });
+
+  // Only once Rust started the repeat does the release go, so it stops it.
+  answerDown(repeating);
+  await Promise.all([down, release]);
+  expect(invokeMock).toHaveBeenCalledTimes(2);
+  expect(invokeMock).toHaveBeenLastCalledWith("release_press", { componentId: "a" });
+  expect(usePanelStore.getState().view).toEqual(after);
+
+  // With no down press waiting, a release goes at once.
+  invokeMock.mockClear();
+  invokeMock.mockResolvedValue(after);
+  await usePanelStore.getState().releasePress("a");
+  expect(invokeMock).toHaveBeenCalledWith("release_press", { componentId: "a" });
+});
+
+test("a failed release keeps the view and records the error", async () => {
+  const view = viewWith([[component("a")]]);
+  usePanelStore.setState({ view });
+  invokeMock.mockRejectedValue("poisoned");
+
+  await usePanelStore.getState().releasePress("a");
+
+  expect(usePanelStore.getState().view).toBe(view);
+  expect(usePanelStore.getState().error).toBe("poisoned");
+});

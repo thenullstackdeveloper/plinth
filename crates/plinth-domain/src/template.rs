@@ -107,12 +107,14 @@ impl Component {
 
     /// What `gesture` fires on this button: the tap's action for a tap,
     /// the long press's for a long press, the double tap's for a double
-    /// tap, and `None` for a gesture it does not have.
+    /// tap, the tap's for the pointer going down only when the tap is a
+    /// `repeat`, and `None` for a gesture it does not have.
     pub fn action_for(&self, gesture: Gesture) -> Option<&Action> {
         match gesture {
             Gesture::Tap => Some(&self.action),
             Gesture::LongPress => self.long_press.as_ref(),
             Gesture::DoubleTap => self.double_tap.as_ref(),
+            Gesture::Down => matches!(self.action, Action::Repeat(_)).then_some(&self.action),
         }
     }
 
@@ -1141,7 +1143,11 @@ fn check_steps_time(component: &Component) -> Result<(), TemplateInvalid> {
         let sequence = match action {
             Action::Sequence(sequence) => sequence,
             Action::Loop(looped) => &looped.body,
-            Action::App(_) | Action::Game(_) | Action::Keys(_) | Action::Hold(_) => continue,
+            Action::App(_)
+            | Action::Game(_)
+            | Action::Keys(_)
+            | Action::Hold(_)
+            | Action::Repeat(_) => continue,
         };
         let took = sequence.min_duration();
         if took > limits::MAX_PLAN {
@@ -1159,10 +1165,13 @@ fn check_steps_time(component: &Component) -> Result<(), TemplateInvalid> {
 
 /// A button's `hold`, of any gesture, holds a single key or chord; its
 /// `loop` starts a round every `LoopAction::MIN_EVERY` at the most often and
-/// has no panel step, as it only sends keys; and the button has at most one
-/// action that keeps running (`Action::Hold` or `Action::Loop`), counting
-/// its tap and its gestures, so one gesture of it always stops what it
-/// runs. Only a button with a `hold` can write `stop_on_key`.
+/// has no panel step, as it only sends keys; its `repeat` sends no more
+/// often than that either, and a button with one has no `long_press` or
+/// `double_tap`, as the repeat starts as soon as the pointer goes down; and
+/// the button has at most one action that keeps running (`Action::Hold`,
+/// `Action::Loop` or `Action::Repeat`), counting its tap and its gestures,
+/// so one gesture of it always stops what it runs. Only a button with a
+/// `hold` can write `stop_on_key`.
 fn check_running(component: &Component) -> Result<(), TemplateInvalid> {
     let refuse = |code: InvalidCode| {
         Err(TemplateInvalid {
@@ -1190,6 +1199,16 @@ fn check_running(component: &Component) -> Result<(), TemplateInvalid> {
                     return refuse(InvalidCode::NotAllowedInLoop {
                         action: app.reserved_name(),
                     });
+                }
+            }
+            Action::Repeat(repeat) => {
+                if repeat.every < LoopAction::MIN_EVERY {
+                    return refuse(InvalidCode::EveryTooShort {
+                        ms: u64::try_from(repeat.every.as_millis()).unwrap_or(u64::MAX),
+                    });
+                }
+                if component.long_press.is_some() || component.double_tap.is_some() {
+                    return refuse(InvalidCode::RepeatWithGestures);
                 }
             }
             Action::App(_) | Action::Game(_) | Action::Keys(_) | Action::Sequence(_) => continue,
@@ -1232,7 +1251,11 @@ fn is_way_back(component: &Component) -> bool {
         Action::App(app) => leaves(app),
         Action::Sequence(sequence) => sequence.apps().any(leaves),
         // A loop never moves: `build` refuses its panel steps.
-        Action::Game(_) | Action::Keys(_) | Action::Hold(_) | Action::Loop(_) => false,
+        Action::Game(_)
+        | Action::Keys(_)
+        | Action::Hold(_)
+        | Action::Loop(_)
+        | Action::Repeat(_) => false,
     })
 }
 
@@ -1498,7 +1521,7 @@ mod tests {
         match gesture {
             Gesture::LongPress => builder.long_press(action),
             Gesture::DoubleTap => builder.double_tap(action),
-            Gesture::Tap => builder.tap(action),
+            Gesture::Tap | Gesture::Down => builder.tap(action),
         }
     }
 
@@ -1887,6 +1910,92 @@ mod tests {
                 .is_ok(),
                 "{gesture}"
             );
+        }
+    }
+
+    /// A repeat of M every `every_ms`.
+    fn repeat_of(every_ms: u64) -> Action {
+        Action::Repeat(crate::action::RepeatAction {
+            keys: KeyMacro::new(vec![KeyChord::single(ScanCode(50))]).unwrap(),
+            every: std::time::Duration::from_millis(every_ms),
+        })
+    }
+
+    #[test]
+    fn repeat_has_no_gestures() {
+        let built = |button: ComponentBuilder| {
+            TemplateFixture::new()
+                .page(vec![button.build()])
+                .try_build()
+        };
+        let refused = |code: InvalidCode| {
+            Some(TemplateInvalid {
+                at: Location::Component(ComponentId::new("run")),
+                code,
+            })
+        };
+        // On its own, as the tap, a repeat is a button.
+        let template = built(ComponentBuilder::button("run").tap(repeat_of(100))).unwrap();
+        let button = template.find_component(&ComponentId::new("run")).unwrap();
+        // The pointer going down fires the repeat; no template writes it.
+        assert_eq!(button.action_for(Gesture::Down), Some(&repeat_of(100)));
+        assert_eq!(button.lock_rule_for(Gesture::Down), LockRule::Allows);
+        assert!(!Gesture::ALL.contains(&Gesture::Down));
+        assert_eq!(
+            button.actions().map(|(g, _)| g).collect::<Vec<_>>(),
+            vec![Gesture::Tap]
+        );
+        // With a long press or a double tap, refused, whichever holds the repeat.
+        for gesture in [Gesture::LongPress, Gesture::DoubleTap] {
+            let other = with_gesture(
+                ComponentBuilder::button("run").tap(repeat_of(100)),
+                gesture,
+                keys_m(),
+            );
+            assert_eq!(
+                built(other).err(),
+                refused(InvalidCode::RepeatWithGestures),
+                "{gesture}"
+            );
+            let inside = with_gesture(
+                ComponentBuilder::button("run").tap(keys_m()),
+                gesture,
+                repeat_of(100),
+            );
+            assert_eq!(
+                built(inside).err(),
+                refused(InvalidCode::RepeatWithGestures),
+                "{gesture}"
+            );
+        }
+        let error = built(
+            ComponentBuilder::button("run")
+                .tap(repeat_of(100))
+                .double_tap(keys_m()),
+        )
+        .unwrap_err();
+        assert_eq!(
+            error.to_string(),
+            "`run` repeats while held, so it cannot have a long_press or a double_tap"
+        );
+        // Every ten milliseconds at the most often, as a loop.
+        for every in [0, 9] {
+            assert_eq!(
+                built(ComponentBuilder::button("run").tap(repeat_of(every))).err(),
+                refused(InvalidCode::EveryTooShort { ms: every }),
+                "{every}"
+            );
+        }
+        assert!(built(ComponentBuilder::button("run").tap(repeat_of(10))).is_ok());
+        // Any other button has nothing for the pointer going down.
+        for action in [
+            keys_m(),
+            hold_of(&[17]),
+            loop_of(vec![key_step(17, 0)], 100),
+        ] {
+            let template = built(ComponentBuilder::button("run").tap(action)).unwrap();
+            let button = template.find_component(&ComponentId::new("run")).unwrap();
+            assert_eq!(button.action_for(Gesture::Down), None);
         }
     }
 

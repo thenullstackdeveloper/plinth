@@ -1,6 +1,7 @@
 //! Tauri commands: thin input adapters. They lock the managed panel, call it
 //! and translate errors to strings; `press` first asks the [`PressGate`],
-//! which can answer without the lock. No logic lives here.
+//! which can answer without the lock, and `release_press` never does. No
+//! logic lives here.
 
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
@@ -16,7 +17,7 @@ use tauri::{AppHandle, Emitter, LogicalSize, Manager, Runtime, State};
 
 use crate::displays::place_panel_at;
 use crate::panel::{
-    layout_name, motion_name, GestureDto, NavIntentDto, Panel, PanelError, RenderView,
+    layout_name, motion_name, Answer, GestureDto, NavIntentDto, Panel, PanelError, RenderView,
 };
 use crate::press_gate::PressGate;
 use crate::tray::{rebuild_templates_menu, template_label};
@@ -81,14 +82,74 @@ pub fn template_images(
     Ok(panel.template_images())
 }
 
+/// What the UI sends from a button: a press by a gesture, or the end of
+/// the repeat a press with [`Gesture::Down`] started.
+#[derive(Debug, Clone, Copy)]
+pub enum ButtonInput<'a> {
+    /// A press on `component_id`, made on the view `view_key`, as
+    /// [`Panel::answer_press`] takes it.
+    Press {
+        component_id: &'a str,
+        view_key: &'a str,
+        touch: bool,
+        gesture: Gesture,
+    },
+    /// The pointer that went down on `component_id` lifted, left it or was
+    /// cancelled.
+    Release { component_id: &'a str },
+}
+
+/// What [`press`] and [`release_press`] do, apart from Tauri. A press asks
+/// `gate` first: while a press on a button that blocks the others runs, it
+/// is dropped, sends nothing and answers `None` at once. A release never
+/// asks it: it waits for the panel's lock, which such a press holds, and
+/// then stops the repeat, as [`Panel::answer_release`] does, so a repeat
+/// never goes on sending because its release came during a long press. A
+/// poisoned lock is `Err` with its text, and so is a press that failed.
+pub fn answer_button<I, P, C, S>(
+    panel: &Mutex<Panel<I, P, C, S>>,
+    gate: &PressGate,
+    input: ButtonInput<'_>,
+) -> Result<Option<Answer>, String>
+where
+    I: InputSender,
+    P: GameKeybindProvider,
+    C: Clock,
+    S: ConfigStore,
+{
+    match input {
+        ButtonInput::Press {
+            component_id,
+            view_key,
+            touch,
+            gesture,
+        } => gate
+            .run(
+                panel,
+                |p| p.blocks_other_presses(component_id),
+                |p| p.answer_press(component_id, view_key, touch, gesture),
+            )?
+            .map(|answer| answer.map_err(|e| e.to_string()))
+            .transpose(),
+        ButtonInput::Release { component_id } => {
+            let mut panel = panel.lock().map_err(|e| e.to_string())?;
+            Ok(Some(Answer {
+                view: panel.answer_release(component_id),
+                quit: false,
+            }))
+        }
+    }
+}
+
 /// A press on `component_id`, made on the view `view_key` (its key in
 /// transport form). Answers with the view of [`Panel::answer_press`]. A quit
 /// ends the app. `touch` says a finger made it, and then the pointer is put
 /// back before the keys; the UI sends it only when `true`. `gesture` says a
-/// long press or a double tap made it; the UI sends it only then, and a
-/// press without it is a tap. While a press on a
-/// button that blocks the others runs, the [`PressGate`] drops this one: it
-/// sends nothing and answers `None` at once, and the UI keeps its view.
+/// long press, a double tap or, on a button that repeats, the pointer going
+/// down made it; the UI sends it only then, and a press without it is a
+/// tap. While a press on a button that blocks the others runs, the
+/// [`PressGate`] drops this one: it sends nothing and answers `None` at
+/// once, and the UI keeps its view.
 #[tauri::command]
 pub async fn press(
     component_id: String,
@@ -99,41 +160,88 @@ pub async fn press(
     gate: State<'_, PressGate>,
     app: AppHandle,
 ) -> Result<Option<RenderView>, String> {
-    let answer = gate.run(
+    let answer = answer_button(
         panel.inner(),
-        |p| p.blocks_other_presses(&component_id),
-        |p| {
-            p.answer_press(
-                &component_id,
-                &view_key,
-                touch.unwrap_or(false),
-                gesture.map_or(Gesture::Tap, Gesture::from),
-            )
+        gate.inner(),
+        ButtonInput::Press {
+            component_id: &component_id,
+            view_key: &view_key,
+            touch: touch.unwrap_or(false),
+            gesture: gesture.map_or(Gesture::Tap, Gesture::from),
         },
     )?;
     let Some(answer) = answer else {
         return Ok(None);
     };
-    let answer = answer.map_err(|e| e.to_string())?;
     if answer.quit {
         app.exit(0);
     }
     Ok(Some(answer.view))
 }
 
-/// What [`touch_ended`] does: puts the pointer back where it was before the
-/// fingers touched the panel.
+/// The pointer that went down on the button `component_id`, which repeats,
+/// lifted, left it or was cancelled: its repeat stops. Answers with the
+/// view after, as [`answer_button`] says: never dropped by the
+/// [`PressGate`], so never `None`.
+#[tauri::command]
+pub async fn release_press(
+    component_id: String,
+    panel: State<'_, Mutex<AppPanel>>,
+    gate: State<'_, PressGate>,
+) -> Result<Option<RenderView>, String> {
+    let answer = answer_button(
+        panel.inner(),
+        gate.inner(),
+        ButtonInput::Release {
+            component_id: &component_id,
+        },
+    )?;
+    Ok(answer.map(|answer| answer.view))
+}
+
+/// Puts the pointer back where it was before the fingers touched the panel.
 pub fn restore_after_touch(keeper: &dyn CursorKeeper) {
     keeper.restore();
 }
 
+/// What [`touch_ended`] does, apart from Tauri: puts the pointer back
+/// first, without the panel's lock, which a press holds through the waits
+/// of a macro; then, with the lock, stops every repeat, for a lift the UI
+/// lost, and once the lock is let go calls `emit` if one ran, so the view
+/// is asked for again. A poisoned lock is `Err` with its text.
+pub fn end_touch<I, P, C, S>(
+    keeper: &dyn CursorKeeper,
+    panel: &Mutex<Panel<I, P, C, S>>,
+    emit: impl Fn(),
+) -> Result<(), String>
+where
+    I: InputSender,
+    P: GameKeybindProvider,
+    C: Clock,
+    S: ConfigStore,
+{
+    restore_after_touch(keeper);
+    let stopped = panel.lock().map_err(|e| e.to_string())?.stop_repeats();
+    if stopped {
+        emit();
+    }
+    Ok(())
+}
+
 /// The last finger left the panel: the UI calls it a moment after, so the
 /// pointer goes back where it was after a swipe, a touch between the keys or
-/// a refused press too. It does not take the panel's lock, which a press
-/// holds through the waits of a macro.
+/// a refused press too, and every repeat stops, as [`end_touch`] says.
 #[tauri::command]
-pub fn touch_ended(keeper: State<'_, Arc<dyn CursorKeeper>>) {
-    restore_after_touch(keeper.as_ref());
+pub async fn touch_ended(
+    keeper: State<'_, Arc<dyn CursorKeeper>>,
+    panel: State<'_, Mutex<AppPanel>>,
+    app: AppHandle,
+) -> Result<(), String> {
+    end_touch(keeper.as_ref(), panel.inner(), || {
+        if let Err(e) = app.emit(PANEL_CHANGED_EVENT, ()) {
+            eprintln!("plinth: could not tell the UI the repeats stopped: {e}");
+        }
+    })
 }
 
 /// A change of view the UI asks for, such as a swipe's next page. Answers
@@ -430,8 +538,10 @@ mod tests {
     use super::*;
     use crate::panel::{PANEL_SIZE, WOW_DEFAULT_KEYS_TEMPLATE};
     use plinth_application::testing::{
-        FakeClock, FakeCursorKeeper, FakeInputSender, InMemoryConfigStore,
+        FakeClock, FakeCursorKeeper, FakeInputSender, InMemoryConfigStore, RecordingBackground,
     };
+    use plinth_application::Background;
+    use plinth_domain::ComponentId;
     use plinth_infra::template_dir::TemplatePackage;
 
     #[test]
@@ -439,6 +549,148 @@ mod tests {
         let keeper = FakeCursorKeeper::new();
         restore_after_touch(&keeper);
         assert_eq!(keeper.restores(), 1);
+    }
+
+    /// `zoom` repeats Q every 50 ms, `plain` sends M, and the lock.
+    const REPEAT_TEMPLATE: &str = r#"schema_version: "1.0"
+metadata: { game: "World of Warcraft", version: "1.0", author: "plinth" }
+pages:
+  - id: main
+    components:
+      - { id: zoom, position: { row: 0, col: 0 }, repeat: { keys: "q", every_ms: 50 }, label: "Zoom" }
+      - { id: plain, position: { row: 0, col: 1 }, keys: "m", label: "Plain" }
+sidebar:
+  default_side: right
+  components:
+    - { id: lock, position: { row: 0, col: 0 }, action: "app.toggle_lock", label: "Lock" }
+"#;
+
+    type RepeatPanel =
+        Mutex<Panel<FakeInputSender, StaticKeybindProvider, FakeClock, InMemoryConfigStore>>;
+
+    /// A panel of `REPEAT_TEMPLATE` whose repeats go to the background it gives too.
+    fn repeat_panel() -> (RepeatPanel, Arc<RecordingBackground>) {
+        let mut panel = Panel::new(
+            &TemplatePackage::single_file(REPEAT_TEMPLATE),
+            StaticKeybindProvider::wow_defaults(),
+            FakeInputSender::new(),
+            FakeClock::new(),
+            InMemoryConfigStore::default(),
+            PANEL_SIZE,
+        )
+        .expect("the template loads");
+        let background = Arc::new(RecordingBackground::new());
+        panel.set_background(Arc::clone(&background) as Arc<dyn Background>);
+        (Mutex::new(panel), background)
+    }
+
+    /// What `view` says `id` of its page keeps running, `Null` for nothing.
+    fn active_in(view: &RenderView, id: &str) -> serde_json::Value {
+        let view = serde_json::to_value(view).unwrap();
+        view["view"]["page"]["components"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|c| c["id"] == id)
+            .unwrap()
+            .get("active")
+            .cloned()
+            .unwrap_or(serde_json::Value::Null)
+    }
+
+    /// The pointer going down on `zoom`, through `gate`: its answer.
+    fn down_on_zoom(panel: &RepeatPanel, gate: &PressGate) -> Answer {
+        let seen = panel.lock().unwrap().render().view.key;
+        answer_button(
+            panel,
+            gate,
+            ButtonInput::Press {
+                component_id: "zoom",
+                view_key: &seen,
+                touch: false,
+                gesture: Gesture::Down,
+            },
+        )
+        .unwrap()
+        .expect("the gate is open")
+    }
+
+    #[test]
+    fn a_release_goes_around_a_shut_gate() {
+        let (panel, background) = repeat_panel();
+        let gate = PressGate::new();
+        let down = down_on_zoom(&panel, &gate);
+        assert_eq!(
+            active_in(&down.view, "zoom"),
+            serde_json::json!({ "kind": "repeat", "everyMs": 50 })
+        );
+        assert_eq!(background.started().len(), 1);
+
+        // While a press that blocks the others runs, the gate is shut: a
+        // press is dropped, and the release still stops the repeat.
+        let seen = panel.lock().unwrap().render().view.key;
+        let (pressed, released) = gate
+            .run(
+                &Mutex::new(()),
+                |_| true,
+                |_| {
+                    (
+                        answer_button(
+                            &panel,
+                            &gate,
+                            ButtonInput::Press {
+                                component_id: "plain",
+                                view_key: &seen,
+                                touch: false,
+                                gesture: Gesture::Tap,
+                            },
+                        ),
+                        answer_button(
+                            &panel,
+                            &gate,
+                            ButtonInput::Release {
+                                component_id: "zoom",
+                            },
+                        ),
+                    )
+                },
+            )
+            .unwrap()
+            .unwrap();
+        assert!(matches!(pressed, Ok(None)), "{pressed:?}");
+        let released = released.unwrap().expect("a release is never dropped");
+        assert_eq!(active_in(&released.view, "zoom"), serde_json::Value::Null);
+        assert!(!released.quit);
+        assert_eq!(background.stopped(), vec![ComponentId::new("zoom")]);
+        // The dropped press sent nothing, and neither did the repeat itself.
+        assert_eq!(panel.lock().unwrap().input().recorded(), vec![]);
+    }
+
+    #[test]
+    fn touch_ended_stops_the_repeats() {
+        let (panel, background) = repeat_panel();
+        let gate = PressGate::new();
+        down_on_zoom(&panel, &gate);
+        let keeper = FakeCursorKeeper::new();
+        let emitted = std::cell::Cell::new(0);
+        let emit = || {
+            // Told once the panel is let go.
+            assert!(panel.try_lock().is_ok());
+            emitted.set(emitted.get() + 1);
+        };
+
+        end_touch(&keeper, &panel, emit).unwrap();
+        assert_eq!(keeper.restores(), 1);
+        assert_eq!(background.stopped(), vec![ComponentId::new("zoom")]);
+        assert_eq!(emitted.get(), 1);
+        let view = panel.lock().unwrap().render();
+        assert_eq!(active_in(&view, "zoom"), serde_json::Value::Null);
+
+        // With nothing repeating it only puts the pointer back.
+        end_touch(&keeper, &panel, emit).unwrap();
+        assert_eq!(keeper.restores(), 2);
+        assert_eq!(background.stopped().len(), 1);
+        assert_eq!(emitted.get(), 1);
     }
 
     #[test]

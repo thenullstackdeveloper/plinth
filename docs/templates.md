@@ -132,7 +132,7 @@ A button:
 |---|---|---|
 | `id` | yes | a name for the button, unique in the whole template |
 | `position` | yes | its cell in the page's grid, and how many cells it covers |
-| `keys`, `action`, `steps`, `hold` or `loop` | one of the five | what it does; never two of them |
+| `keys`, `action`, `steps`, `hold`, `loop` or `repeat` | one of the six | what it does; never two of them |
 | `long_press` | no | what it does when it is held instead: one of `keys`, `action`, `steps`, `hold` or `loop` |
 | `double_tap` | no | what it does when it is tapped twice instead: one of `keys`, `action`, `steps`, `hold` or `loop` |
 | `label` | no | its text. Without one, the button shows and is named by its `id` |
@@ -297,8 +297,9 @@ written as in `keys`, instead of `keys`, `action` or `steps`.
 - **What else lets it go:** turning the lock on, another template and closing Plinth. Changing
   page does not: the key stays down while another page is on screen.
 - **One key or chord:** a list is refused, `` `x` holds a list of keys; `hold` takes a single
-  key or chord ``. A button has at most one `hold` or [`loop`](#loop), counting its tap, its
-  `long_press` and its `double_tap`: `` `x` can have only one of `hold`, `loop` or `repeat` ``.
+  key or chord ``. A button has at most one `hold`, [`loop`](#loop) or [`repeat`](#repeat),
+  counting its tap, its `long_press` and its `double_tap`:
+  `` `x` can have only one of `hold`, `loop` or `repeat` ``.
 - **The lock and folders:** a `hold` goes through the lock as keys do, unless
   `disabled_when_locked` says otherwise, and letting a held key go is never stopped by the lock.
   On a folder's page it never closes the folder, so its button can be tapped again.
@@ -366,6 +367,45 @@ A button can send something over and over until it is tapped again, such as a ke
 - **A gesture that waits:** a gesture that comes while a press that blocks the others runs is
   dropped, as any press is, and the loop goes on: tap it again. A loop's keys and a press's can
   interleave if they come at the same moment.
+
+### `repeat`
+
+A button can send its keys for as long as the finger or the mouse stays on it, as a key held on a
+keyboard repeats: `repeat` takes `keys`, written as the button's own, and `every_ms`, instead of
+`keys`, `action`, `steps`, `hold` or `loop`.
+
+```yaml
+- id: zoom
+  position: { row: 2, col: 1 }
+  repeat: { keys: "shift+z", every_ms: 120 }
+  label: "Zoom"
+```
+
+- **While it is held:** the keys go out as the finger or the mouse button goes down on it, and
+  again every `every_ms`, away from the press, while the panel goes on working. They stop when
+  it lifts, when it leaves the button or the browser cancels it (a finger that slides off to
+  scroll), and, for a lift the panel lost, a moment after the last finger leaves the panel. The
+  lift is no tap: nothing more goes out.
+- **`Enter` and `Space`:** on a focused button they send the keys once, as a tap, and start
+  nothing.
+- **`every_ms`:** from the start of one send to the start of the next, at least 10 and with no
+  most: `` `x` repeats every 5 ms; the least is 10 ms ``. Keys that take longer than `every_ms`
+  start the next send as soon as they end.
+- **Only on the tap:** a button with a `repeat` has no `long_press` or `double_tap`, since its
+  keys go out as soon as it is touched:
+  `` `x` repeats while held, so it cannot have a long_press or a double_tap ``. Nor a `hold` or a
+  `loop`.
+- **What else stops it:** turning the lock on, another template, closing Plinth, and a send that
+  fails, which lets go of what that send put down. Changing page does not.
+- **The lock and folders:** a `repeat` goes through the lock as keys do, unless
+  `disabled_when_locked` says otherwise. On a folder's page it never closes the folder.
+- **What it shows:** while it runs, as a [`loop`](#loop) does, as the template's
+  [`effects.loop`](#effects) says: with `pulse`, the default, its border beats once every
+  `every_ms`, never more than twice a second, and stays fixed with **Reduce motion**.
+- **The end is never dropped:** a press that comes while a press that blocks the others runs is
+  dropped, and so is a `repeat` that starts then; but the end of a `repeat` always gets through,
+  as soon as that press ends. A repeat's keys and a press's can interleave if they come at the
+  same moment.
 
 ### `long_press`
 
@@ -492,7 +532,7 @@ fight cannot change page or close the panel. Each button can say whether it is o
   | `app.next_page`, `app.prev_page`, `app.go_to_page`, `app.open_folder`, `app.back`, `app.home` | blocked |
   | `steps` with one of those six among its steps | blocked |
   | `app.quit` | blocked |
-  | `keys`, `hold`, `loop`, any other `steps`, a game action, `app.switch_sidebar` | works |
+  | `keys`, `hold`, `loop`, `repeat`, any other `steps`, a game action, `app.switch_sidebar` | works |
   | `app.toggle_lock` | always works |
 
 - The lock itself always works, so the panel can always be unlocked: `disabled_when_locked: true`
@@ -580,6 +620,7 @@ in the tray menu closes at once.
 | `block_other_presses` | yes | yes | yes |
 | `hold` | yes | yes | no |
 | `loop` | yes | yes | no |
+| `repeat` | yes | yes | no |
 | `stop_on_key` | yes | yes | no |
 | `long_press` | yes | yes | no |
 | `double_tap` | yes | yes | no |
@@ -739,13 +780,13 @@ From a closed catalogue, for every page and every button, the sidebar's too:
 | | `none` | no sign of the long press |
 | `hold` | `glow` (default) | a button whose [`hold`](#hold) keeps its key down has a fixed border of `color.button.toggled-background` |
 | | `none` | no sign of the held key |
-| `loop` | `pulse` (default) | a button whose [`loop`](#loop) runs has a border of `color.button.toggled-background` that beats once a round, every `every_ms` but never more than twice a second |
+| `loop` | `pulse` (default) | a button whose [`loop`](#loop) or [`repeat`](#repeat) runs has a border of `color.button.toggled-background` that beats once a round, every `every_ms` but never more than twice a second |
 | | `glow` | the fixed border of a held key |
-| | `none` | no sign of the running loop |
+| | `none` | no sign of the running loop or repeat |
 
 All five are optional, and a missing one is its default. Their durations are the theme's
 `motion.page-transition` and `motion.press-feedback`, the template's
-[`long_press_ms`](#gestures) and a loop's `every_ms`. `Quit` and a toggle that is on (the lock)
+[`long_press_ms`](#gestures) and a loop's or a repeat's `every_ms`. `Quit` and a toggle that is on (the lock)
 keep their colours with every press effect. With **Reduce motion**, or the system's when Plinth
 follows it, `fill` only flashes, as `pulse`, and a loop's `pulse` stays a fixed border.
 
@@ -912,8 +953,8 @@ fits the 900×300 window, the reference size whatever display the panel is on:
   `hide_label`, a default and a page background, a `style`, spans, non-default `effects` and
   `gestures`, a `long_press` of keys, of an action and of steps, a `double_tap` on a button with
   a long press, a `hold` on a tap with `stop_on_key: false` and another on a `long_press`, a
-  `loop` of `keys` on a tap and another of `steps` on a `double_tap`, a `name` on a page and on a
-  folder, a folder with a non-default `after_press`, `app.back` and `app.home`, `disabled_when_locked` on a key (`true`) and on a page button (`false`),
+  `loop` of `keys` on a tap and another of `steps` on a `double_tap`, a `repeat`, a `name` on a
+  page and on a folder, a folder with a non-default `after_press`, `app.back` and `app.home`, `disabled_when_locked` on a key (`true`) and on a page button (`false`),
   `swipe_disabled_when_locked: false`, and `steps` with a held chord, a wait, a list of keys, a
   game action and a panel action.
   It is also the most complete example of the format.

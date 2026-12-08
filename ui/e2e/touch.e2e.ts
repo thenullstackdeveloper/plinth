@@ -1,6 +1,6 @@
 import { expect, test, type CDPSession, type Locator, type Page } from "@playwright/test";
 
-import { calls, game, installFakeBackend } from "./fakeBackend";
+import { calls, game, installFakeBackend, REPEAT_TEMPLATE } from "./fakeBackend";
 import { box } from "./gestures";
 
 // A touch screen, as the panel's on Windows.
@@ -201,4 +201,49 @@ test("a finger answers the dialog", async ({ page }) => {
     .poll(() => presses(page))
     .toEqual([{ cmd: "press", args: { componentId: "quit", viewKey: "root/world", touch: true } }]);
   await expect(dialog).toHaveCount(0);
+});
+
+test("a finger held on a repeat button sends while held", async ({ page }) => {
+  await installFakeBackend(page, REPEAT_TEMPLATE);
+  await page.goto("/");
+  const zoom = page.getByRole("button", { name: "Zoom" });
+  await expect(zoom).toBeVisible();
+  const cdp = await touchScreen(page);
+  await recordLifts(page);
+  const at = await middleOf(zoom);
+  const sent = async () =>
+    (await calls(page)).filter((c) => ["press", "release_press", "touch_ended"].includes(c.cmd));
+  const down = { cmd: "press", args: { componentId: "zoom", viewKey: "root/world", touch: true, gesture: "down" } };
+  const release = { cmd: "release_press", args: { componentId: "zoom" } };
+  const touchEnded = { cmd: "touch_ended", args: {} };
+
+  // The finger going down starts it, and it runs while the finger stays.
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ ...at, id: 0 }] });
+  await expect.poll(sent).toEqual([down]);
+  await expect(zoom).toHaveAttribute("data-active", "loop");
+  await page.waitForTimeout(500);
+  await expect(zoom).toHaveAttribute("data-active", "loop");
+  expect(await sent()).toEqual([down]);
+
+  // The lift stops it, and is no tap; the end of the touch follows.
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  await expect.poll(() => lifts(page)).toEqual(["touch pointerup"]);
+  await expect.poll(sent).toEqual([down, release, touchEnded]);
+  await expect(zoom).not.toHaveAttribute("data-active");
+
+  // A finger that slides off the button, straight down onto an empty cell, stops it while
+  // still down: the browser takes it to pan, and cancels it.
+  const b = await box(zoom);
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ ...at, id: 1 }] });
+  await expect(zoom).toHaveAttribute("data-active", "loop");
+  await cdp.send("Input.dispatchTouchEvent", {
+    type: "touchMove",
+    touchPoints: [{ x: at.x, y: b.y + b.height * 1.5, id: 1 }],
+  });
+  await expect.poll(sent).toEqual([down, release, touchEnded, down, release]);
+  await expect(zoom).not.toHaveAttribute("data-active");
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  await expect.poll(sent).toEqual([down, release, touchEnded, down, release, touchEnded]);
+  expect(await lifts(page)).toEqual(["touch pointerup", "touch pointercancel"]);
+  await expect(page.getByRole("button", { name: "World map" })).toBeVisible();
 });

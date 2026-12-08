@@ -8,7 +8,9 @@ use std::sync::Arc;
 
 use plinth_application::ports::KeyStateReader;
 use plinth_application::ports::{DisplayPrefs, KeySize, Layout, Motion};
-use plinth_application::usecases::{check_held, image_id, loop_failed, watches_held_keys};
+use plinth_application::usecases::{
+    check_held, image_id, loop_failed, release_repeat, stop_repeats, watches_held_keys,
+};
 use plinth_application::{
     navigate, press, query_render_state, release_all, ActionKind, ActiveView, AppError, Background,
     Clock, ComponentView, ConfigStore, CursorKeeper, GameKeybindProvider, GestureView, InputSender,
@@ -83,12 +85,14 @@ impl NavIntentDto {
 }
 
 /// A gesture other than the tap, as the UI names it in `press`:
-/// `"longPress"` or `"doubleTap"`. A tap sends none.
+/// `"longPress"`, `"doubleTap"`, or `"down"`, the pointer going down on a
+/// button that `repeats`. A tap sends none.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum GestureDto {
     LongPress,
     DoubleTap,
+    Down,
 }
 
 impl From<GestureDto> for Gesture {
@@ -96,6 +100,7 @@ impl From<GestureDto> for Gesture {
         match gesture {
             GestureDto::LongPress => Gesture::LongPress,
             GestureDto::DoubleTap => Gesture::DoubleTap,
+            GestureDto::Down => Gesture::Down,
         }
     }
 }
@@ -389,10 +394,15 @@ pub struct ComponentDto {
     /// `{ "kind": "loop", "everyMs": 1000 }`. Left out when nothing.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub active: Option<ActiveDto>,
+    /// Whether the button sends its keys while the pointer stays on it (a
+    /// `repeat`): the UI presses it with `"down"` as the pointer goes down
+    /// and calls `release_press` as it lifts. Left out when it does not.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub repeats: bool,
 }
 
-/// What a button keeps running, by its `kind`, and for a loop how often a
-/// round starts, so the UI can beat with it: never its keys.
+/// What a button keeps running, by its `kind`, and for a loop or a repeat
+/// how often a round starts, so the UI can beat with it: never its keys.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum ActiveDto {
@@ -403,29 +413,38 @@ pub enum ActiveDto {
         #[serde(rename = "everyMs")]
         every_ms: u64,
     },
-    /// It repeats while the finger stays on it.
-    Repeat,
+    /// It repeats while the pointer stays on it, its keys every `every_ms`.
+    Repeat {
+        #[serde(rename = "everyMs")]
+        every_ms: u64,
+    },
 }
 
 impl ActiveDto {
-    /// What `view` says `component` keeps running; a loop's period is that
-    /// of the loop the button has, on any gesture (`build` allows one).
+    /// What `view` says `component` keeps running; the period of a loop or
+    /// a repeat is that of the one the button has, on any gesture (`build`
+    /// allows one).
     fn of(view: ActiveView, component: Option<&Component>) -> Self {
+        let every_ms = || component.and_then(every_ms_of).unwrap_or(0);
         match view {
             ActiveView::Holding => ActiveDto::Hold,
             ActiveView::Looping => ActiveDto::Loop {
-                every_ms: component.and_then(loop_every_ms).unwrap_or(0),
+                every_ms: every_ms(),
             },
-            ActiveView::Repeating => ActiveDto::Repeat,
+            ActiveView::Repeating => ActiveDto::Repeat {
+                every_ms: every_ms(),
+            },
         }
     }
 }
 
-/// How often a round of the loop of `component` starts, in milliseconds,
-/// if it has one.
-fn loop_every_ms(component: &Component) -> Option<u64> {
+/// How often a round of the loop or the repeat of `component` starts, in
+/// milliseconds, if it has one.
+fn every_ms_of(component: &Component) -> Option<u64> {
+    let ms = |every: std::time::Duration| u64::try_from(every.as_millis()).unwrap_or(u64::MAX);
     component.actions().find_map(|(_, action)| match action {
-        Action::Loop(looped) => Some(u64::try_from(looped.every.as_millis()).unwrap_or(u64::MAX)),
+        Action::Loop(looped) => Some(ms(looped.every)),
+        Action::Repeat(repeat) => Some(ms(repeat.every)),
         Action::App(_)
         | Action::Game(_)
         | Action::Keys(_)
@@ -744,6 +763,24 @@ where
         loop_failed(&mut self.state, id)
     }
 
+    /// The pointer that went down on `component_id` lifted, left it or was
+    /// cancelled: its repeat stops, as `release_repeat` says, and the view
+    /// after. Anything else the button runs stays.
+    pub fn answer_release(&mut self, component_id: &str) -> RenderView {
+        release_repeat(
+            &ComponentId::new(component_id),
+            &mut self.state,
+            self.background.as_ref(),
+        );
+        self.render()
+    }
+
+    /// Stops every repeat, as `stop_repeats` does, for a lift the UI may
+    /// have lost. Returns whether one ran, which changes the view.
+    pub fn stop_repeats(&mut self) -> bool {
+        stop_repeats(&mut self.state, self.background.as_ref())
+    }
+
     /// Sets what reads whether the key of a `hold` is still down.
     pub fn set_key_state(&mut self, reader: Arc<dyn KeyStateReader>) {
         self.key_state = reader;
@@ -986,8 +1023,11 @@ where
             | Action::Keys(_)
             | Action::Sequence(_)
             | Action::Hold(_)
-            | Action::Loop(_) => None,
+            | Action::Loop(_)
+            | Action::Repeat(_) => None,
         });
+        let repeats =
+            component.is_some_and(|component| matches!(component.action, Action::Repeat(_)));
         ComponentDto {
             id: view.id,
             row: view.row,
@@ -1015,6 +1055,7 @@ where
             double_tap: view.double_tap.map(GestureStateDto::from),
             enabled: view.enabled,
             active: view.active.map(|active| ActiveDto::of(active, component)),
+            repeats,
         }
     }
 }
@@ -2381,6 +2422,7 @@ sidebar:
         let read = |text: &str| serde_json::from_str::<GestureDto>(text).map(Gesture::from);
         assert_eq!(read("\"longPress\"").unwrap(), Gesture::LongPress);
         assert_eq!(read("\"doubleTap\"").unwrap(), Gesture::DoubleTap);
+        assert_eq!(read("\"down\"").unwrap(), Gesture::Down);
         // A tap is a press without a gesture.
         assert!(read("\"tap\"").is_err());
     }
@@ -3371,5 +3413,79 @@ sidebar:
         let glow = LOOP_TEMPLATE.replace("sidebar:", "effects: { loop: glow }\nsidebar:");
         let view = serde_json::to_value(panel_with(&glow).render()).unwrap();
         assert_eq!(view["effects"]["loop"], "glow");
+    }
+
+    /// `zoom` repeats Q every 120 ms, `farm` loops F every second, and the lock.
+    const REPEAT_TEMPLATE: &str = r#"schema_version: "1.0"
+metadata: { game: "World of Warcraft", version: "1.0", author: "plinth" }
+pages:
+  - id: main
+    components:
+      - { id: zoom, position: { row: 0, col: 0 }, repeat: { keys: "q", every_ms: 120 }, label: "Zoom" }
+      - { id: farm, position: { row: 0, col: 1 }, loop: { keys: "f", every_ms: 1000 }, label: "Farm" }
+sidebar:
+  default_side: right
+  components:
+    - { id: lock, position: { row: 0, col: 0 }, action: "app.toggle_lock", label: "Lock" }
+"#;
+
+    #[test]
+    fn the_view_says_what_repeats() {
+        let background = Arc::new(RecordingBackground::new());
+        let mut panel = panel_with(REPEAT_TEMPLATE);
+        panel.set_background(Arc::clone(&background) as Arc<dyn Background>);
+        let button = |panel: &TestPanel<InMemoryConfigStore>, id: &str| {
+            shown(panel)["components"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|c| c["id"] == id)
+                .unwrap()
+                .clone()
+        };
+        // Only a repeat says so, so the UI presses it as the pointer goes
+        // down; its keys are keys to the view.
+        assert_eq!(button(&panel, "zoom")["repeats"], true);
+        assert_eq!(button(&panel, "zoom")["actionKind"], "keys");
+        assert_eq!(button(&panel, "farm").get("repeats"), None);
+
+        // Down: running, with its period, and nothing sent by the panel itself.
+        let seen = panel.render().view.key;
+        let answer = panel
+            .answer_press("zoom", &seen, false, Gesture::Down)
+            .unwrap();
+        let answer = serde_json::to_value(answer.view).unwrap();
+        assert_eq!(
+            answer["view"]["page"]["components"][0]["active"],
+            serde_json::json!({ "kind": "repeat", "everyMs": 120 })
+        );
+        assert_eq!(panel.input().recorded(), vec![]);
+
+        // Released: the view after says it stopped; a release on a loop
+        // stops nothing.
+        answer_here(&mut panel, "farm").unwrap();
+        let view = serde_json::to_value(panel.answer_release("zoom")).unwrap();
+        assert_eq!(view["view"]["page"]["components"][0].get("active"), None);
+        panel.answer_release("farm");
+        assert_eq!(
+            button(&panel, "farm")["active"],
+            serde_json::json!({ "kind": "loop", "everyMs": 1000 })
+        );
+        assert_eq!(background.stopped(), vec![ComponentId::new("zoom")]);
+
+        // `stop_repeats` stops every repeat, and says whether one ran.
+        let seen = panel.render().view.key;
+        panel
+            .answer_press("zoom", &seen, false, Gesture::Down)
+            .unwrap();
+        assert!(panel.stop_repeats());
+        assert!(!panel.stop_repeats());
+        assert_eq!(button(&panel, "zoom").get("active"), None);
+        assert!(button(&panel, "farm").get("active").is_some());
+
+        // A tap, as Enter or Space, sends its keys once and starts nothing.
+        answer_here(&mut panel, "zoom").unwrap();
+        assert_eq!(panel.input().recorded().len(), 2);
+        assert_eq!(background.started().len(), 3);
     }
 }

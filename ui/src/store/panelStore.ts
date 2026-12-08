@@ -37,6 +37,11 @@ type PanelState = {
    * nothing; anything else is `press`. Quit only ever has a tap.
    */
   pressButton(component: ComponentDto, viewKey: ViewKey, touch?: boolean, gesture?: GestureKind): Promise<void>;
+  /**
+   * The pointer that went down on `componentId`, a button that repeats, lifted, left it or was
+   * cancelled: Rust stops the repeat. It goes once the down press of that button has its answer.
+   */
+  releasePress(componentId: string): Promise<void>;
   /** Closes the prompt, then sends its press. Does nothing without a prompt. */
   confirmQuit(): Promise<void>;
   /** Closes the prompt and sends nothing. */
@@ -66,6 +71,9 @@ async function fetchSafeImages(): Promise<TemplateImages> {
   return images;
 }
 
+/** The down press of each button that repeats, while Rust has not answered it: what its release waits for. */
+const downs = new Map<string, Promise<void>>();
+
 export const usePanelStore = create<PanelState>()((set, get) => ({
   view: null,
   images: {},
@@ -86,12 +94,18 @@ export const usePanelStore = create<PanelState>()((set, get) => ({
   // Both keep Rust's answer as it is: the view, and how it came, are Rust's to say. A dropped
   // press answers `null` and changes nothing, neither the view nor the error.
   press: async (componentId, viewKey, touch = false, gesture) => {
-    try {
-      const view = await panelApi.press(componentId, viewKey, touch, gesture);
-      if (view !== null) set({ view, error: null });
-    } catch (reason) {
-      set({ error: String(reason) });
-    }
+    const sent = (async () => {
+      try {
+        const view = await panelApi.press(componentId, viewKey, touch, gesture);
+        if (view !== null) set({ view, error: null });
+      } catch (reason) {
+        set({ error: String(reason) });
+      }
+    })();
+    if (gesture !== "down") return sent;
+    downs.set(componentId, sent);
+    await sent;
+    if (downs.get(componentId) === sent) downs.delete(componentId);
   },
 
   // Only an enabled Quit asks: with `enabled: false` the press goes to Rust, which refuses it.
@@ -112,6 +126,18 @@ export const usePanelStore = create<PanelState>()((set, get) => ({
   },
 
   cancelQuit: () => set({ quitPrompt: null }),
+
+  // A release waits for the down press of the same button that may still be on its way, so
+  // Rust never sees it first and leaves the repeat running.
+  releasePress: async (componentId) => {
+    await downs.get(componentId);
+    try {
+      const view = await panelApi.releasePress(componentId);
+      if (view !== null) set({ view, error: null });
+    } catch (reason) {
+      set({ error: String(reason) });
+    }
+  },
 
   navigate: async (intent) => {
     try {

@@ -111,9 +111,13 @@ pub struct Outcome {
 /// [`limits::MODIFIER_SETTLE`] before the key, leaves it there and takes
 /// note of it. A `loop` compiles one round of its body, refused as a
 /// sequence would be before anything starts, hands it to `background`
-/// with its `every`, sends nothing itself and takes note of it. Neither
-/// ever does a folder's `after_press`. A press that puts the lock on stops
-/// everything that runs, as [`release_all`] does.
+/// with its `every`, sends nothing itself and takes note of it. A `repeat`
+/// does the same with its keys for [`Gesture::Down`], the pointer going
+/// down on it, which starts it over if it already runs, until
+/// [`release_repeat`]; a tap on it, as Enter or Space make, sends its keys
+/// once and starts nothing. None of them ever does a folder's
+/// `after_press`. A press that puts the lock on stops everything that
+/// runs, as [`release_all`] does.
 // What was pressed, how and where, then the state and the four ports, each
 // by name: grouping them would only hide which one a caller passes.
 #[allow(clippy::too_many_arguments)]
@@ -155,8 +159,9 @@ where
     };
 
     // What the button keeps running stops with any of its gestures, through
-    // the lock too: letting a key go is always safe.
-    if state.active().contains_key(&component.id) {
+    // the lock too: letting a key go is always safe. The pointer going down
+    // again on a repeat starts it over instead: its lift may have been lost.
+    if state.active().contains_key(&component.id) && gesture != Gesture::Down {
         stop(&component.id, state, input, clock, background)?;
         return Ok(nothing);
     }
@@ -173,6 +178,21 @@ where
         let chord = keys.steps()[0].clone();
         hold_down(&chord, input, clock)?;
         state.set_active(component.id.clone(), Activity::Holding { chord, missed: 0 });
+        return Ok(nothing);
+    }
+
+    if let (Action::Repeat(repeat), Gesture::Down) = (action, gesture) {
+        // Its keys, sent at once and over and over by the background until
+        // the pointer lifts. A tap sends them once, below.
+        let plan = compile(action, rule, provider, state, template)?;
+        background.start(
+            component.id.clone(),
+            LoopJob {
+                plan,
+                every: repeat.every,
+            },
+        );
+        state.set_active(component.id.clone(), Activity::Repeating);
         return Ok(nothing);
     }
 
@@ -235,17 +255,57 @@ where
     first
 }
 
-/// LoopFailed — forgets the loop of `id`, which stopped by itself after a
-/// send that failed: the `Background` already let go of what that round
-/// put down. Returns whether `id` was looping, which changes the view;
-/// anything else `id` runs now, such as a loop started again since, is
-/// kept.
+/// LoopFailed — forgets the loop or the repeat of `id`, which stopped by
+/// itself after a send that failed: the `Background` already let go of
+/// what that round put down. Returns whether `id` was looping or
+/// repeating, which changes the view; anything else `id` runs now, such as
+/// a held key, is kept.
 pub fn loop_failed(state: &mut RuntimeState, id: &ComponentId) -> bool {
-    if state.active().get(id) != Some(&Activity::Looping) {
+    if !matches!(
+        state.active().get(id),
+        Some(Activity::Looping | Activity::Repeating)
+    ) {
         return false;
     }
     state.clear_active(id);
     true
+}
+
+/// ReleaseRepeat — the pointer that went down on `component` lifted, left
+/// it or was cancelled: its repeat is told to stop and forgotten. Returns
+/// whether it was repeating, which changes the view. Anything else the
+/// button runs, a loop or a held key, stays: only a gesture stops it.
+pub fn release_repeat<B>(component: &ComponentId, state: &mut RuntimeState, background: &B) -> bool
+where
+    B: Background + ?Sized,
+{
+    if state.active().get(component) != Some(&Activity::Repeating) {
+        return false;
+    }
+    background.stop(component);
+    state.clear_active(component);
+    true
+}
+
+/// StopRepeats — every repeat is told to stop and forgotten, in the order
+/// of their ids, for a lift the UI may have lost: the last finger left the
+/// panel. Loops and held keys stay. Returns whether one was repeating,
+/// which changes the view.
+pub fn stop_repeats<B>(state: &mut RuntimeState, background: &B) -> bool
+where
+    B: Background + ?Sized,
+{
+    let repeating: Vec<ComponentId> = state
+        .active()
+        .iter()
+        .filter(|(_, activity)| **activity == Activity::Repeating)
+        .map(|(id, _)| id.clone())
+        .collect();
+    for id in &repeating {
+        background.stop(id);
+        state.clear_active(id);
+    }
+    !repeating.is_empty()
 }
 
 /// How many readings in a row must see the key of a `hold` up before
@@ -459,7 +519,7 @@ fn after_press(
     let sends_keys = match action {
         Action::Game(_) | Action::Keys(_) => true,
         Action::Sequence(sequence) => sequence.apps().next().is_none(),
-        Action::App(_) | Action::Hold(_) | Action::Loop(_) => false,
+        Action::App(_) | Action::Hold(_) | Action::Loop(_) | Action::Repeat(_) => false,
     };
     let on_page = visible
         .page()
@@ -505,7 +565,11 @@ pub(crate) fn is_available(
     }
     match action {
         Action::App(a) => state.can(a, template, rule),
-        Action::Game(_) | Action::Keys(_) | Action::Hold(_) | Action::Loop(_) => true,
+        Action::Game(_)
+        | Action::Keys(_)
+        | Action::Hold(_)
+        | Action::Loop(_)
+        | Action::Repeat(_) => true,
         Action::Sequence(sequence) => {
             let mut trial = state.clone();
             sequence
@@ -541,6 +605,8 @@ pub fn query_render_state(
             Action::Hold(_) => ActionKind::Hold,
             // A loop's body is a sequence of keys, game actions and waits.
             Action::Loop(_) => ActionKind::Steps,
+            // A repeat sends its keys.
+            Action::Repeat(_) => ActionKind::Keys,
         },
         long_press: c.long_press.as_ref().map(|_| GestureView {
             enabled: is_available(c, Gesture::LongPress, state, template),
@@ -1674,5 +1740,171 @@ mod tests {
             state.active().get(&ComponentId::new("spin")),
             Some(&Activity::Looping)
         );
+    }
+
+    // --- A repeat ---
+
+    /// A repeat of `code` every `every_ms`.
+    fn repeating(code: u16, every_ms: u64) -> Action {
+        Action::Repeat(plinth_domain::action::RepeatAction {
+            keys: KeyMacro::new(vec![KeyChord::single(ScanCode(code))]).unwrap(),
+            every: Duration::from_millis(every_ms),
+        })
+    }
+
+    /// `zoom`, a repeat of Q every 50 ms, and `pan`, one of A every 200 ms;
+    /// `farm`, a loop of Q on its tap; `run`, a hold of W on its tap; and
+    /// `plain`, M on its tap; with the lock in the sidebar.
+    fn with_repeats() -> Template {
+        TemplateFixture::new()
+            .page(vec![
+                ComponentBuilder::button("zoom")
+                    .tap(repeating(Q, 50))
+                    .build(),
+                ComponentBuilder::button("pan")
+                    .at(0, 1)
+                    .tap(repeating(A, 200))
+                    .build(),
+                ComponentBuilder::button("farm")
+                    .at(0, 2)
+                    .tap(looping(vec![tap_step(&[], Q)], 1000))
+                    .build(),
+                ComponentBuilder::button("run")
+                    .at(0, 3)
+                    .tap(hold(&[], W))
+                    .build(),
+                ComponentBuilder::button("plain")
+                    .at(0, 4)
+                    .tap(keys(M))
+                    .build(),
+            ])
+            .sidebar(vec![ComponentBuilder::button("lock")
+                .tap(Action::App(AppAction::ToggleLock))
+                .build()])
+            .build()
+    }
+
+    #[test]
+    fn down_starts_a_repeat_and_release_stops_it() {
+        let template = with_repeats();
+        let mut state = RuntimeState::new(SidebarSide::Right, page_id(0));
+        let background = RecordingBackground::new();
+        let nothing = Outcome {
+            transition: NavTransition::None,
+            quit: false,
+        };
+        let zoom = ComponentId::new("zoom");
+
+        // The pointer going down hands its keys to the background, every
+        // 50 ms, sends nothing itself, and takes note of the repeat.
+        let (result, sent) =
+            press_looping(&template, &mut state, "zoom", Gesture::Down, &background);
+        assert_eq!(result.unwrap(), nothing);
+        assert_eq!(sent, vec![]);
+        let job = LoopJob {
+            plan: Plan {
+                ops: vec![at(0, tap_of(Q))],
+                on_success: vec![],
+            },
+            every: Duration::from_millis(50),
+        };
+        assert_eq!(background.started(), vec![(zoom.clone(), job.clone())]);
+        assert_eq!(state.active().get(&zoom), Some(&Activity::Repeating));
+
+        // Down again, as after a lift that never came, starts it over: it
+        // does not stop it.
+        press_looping(&template, &mut state, "zoom", Gesture::Down, &background)
+            .0
+            .unwrap();
+        assert_eq!(background.started().len(), 2);
+        assert_eq!(background.stopped(), vec![]);
+        assert_eq!(state.active().get(&zoom), Some(&Activity::Repeating));
+
+        // The release stops it and forgets it, once.
+        assert!(release_repeat(&zoom, &mut state, &background));
+        assert_eq!(background.stopped(), vec![zoom.clone()]);
+        assert!(state.active().is_empty(), "{:?}", state.active());
+        assert!(!release_repeat(&zoom, &mut state, &background));
+        assert_eq!(background.stopped(), vec![zoom.clone()]);
+
+        // A release never stops a loop or a hold: only a gesture does.
+        press_looping(&template, &mut state, "farm", Gesture::Tap, &background)
+            .0
+            .unwrap();
+        press_looping(&template, &mut state, "run", Gesture::Tap, &background)
+            .0
+            .unwrap();
+        for id in ["farm", "run"] {
+            assert!(!release_repeat(
+                &ComponentId::new(id),
+                &mut state,
+                &background
+            ));
+        }
+        assert_eq!(background.stopped(), vec![zoom.clone()]);
+        assert_eq!(state.active().len(), 2);
+
+        // Only a repeat has the pointer going down.
+        let (result, sent) =
+            press_looping(&template, &mut state, "plain", Gesture::Down, &background);
+        assert!(
+            matches!(result, Err(AppError::Refused(Refusal::NoGesture))),
+            "{result:?}"
+        );
+        assert_eq!(sent, vec![]);
+
+        // A repeat whose send failed is forgotten, as a loop is.
+        press_looping(&template, &mut state, "zoom", Gesture::Down, &background)
+            .0
+            .unwrap();
+        assert!(loop_failed(&mut state, &zoom));
+        assert_eq!(state.active().get(&zoom), None);
+    }
+
+    #[test]
+    fn touch_ended_stops_every_repeat() {
+        let template = with_repeats();
+        let mut state = RuntimeState::new(SidebarSide::Right, page_id(0));
+        let background = RecordingBackground::new();
+        for (id, gesture) in [
+            ("pan", Gesture::Down),
+            ("zoom", Gesture::Down),
+            ("farm", Gesture::Tap),
+            ("run", Gesture::Tap),
+        ] {
+            press_looping(&template, &mut state, id, gesture, &background)
+                .0
+                .unwrap();
+        }
+        assert_eq!(state.active().len(), 4);
+
+        // Every repeat stops, in the order of their ids; the loop and the
+        // hold go on.
+        assert!(stop_repeats(&mut state, &background));
+        assert_eq!(
+            background.stopped(),
+            vec![ComponentId::new("pan"), ComponentId::new("zoom")]
+        );
+        assert_eq!(
+            state.active().keys().cloned().collect::<Vec<_>>(),
+            vec![ComponentId::new("farm"), ComponentId::new("run")]
+        );
+        // With none left, nothing changes.
+        assert!(!stop_repeats(&mut state, &background));
+        assert_eq!(background.stopped().len(), 2);
+    }
+
+    #[test]
+    fn a_tap_on_a_repeat_sends_once() {
+        let template = with_repeats();
+        let mut state = RuntimeState::new(SidebarSide::Right, page_id(0));
+        let background = RecordingBackground::new();
+        // Enter or Space: its keys once, and nothing starts.
+        let (result, sent) =
+            press_looping(&template, &mut state, "zoom", Gesture::Tap, &background);
+        assert!(result.is_ok(), "{result:?}");
+        assert_eq!(sent, vec![emit(tap_of(Q))]);
+        assert_eq!(background.started(), vec![]);
+        assert!(state.active().is_empty(), "{:?}", state.active());
     }
 }

@@ -232,6 +232,14 @@ const GOLDEN: &[(&str, &str)] = &[
         r##"the quit button cannot have `style`, so it always looks the same"##,
     ),
     (
+        "repeat-every-too-short.yaml",
+        r##"`zoom` repeats every 5 ms; the least is 10 ms"##,
+    ),
+    (
+        "repeat-with-gestures.yaml",
+        r##"`zoom` repeats while held, so it cannot have a long_press or a double_tap"##,
+    ),
+    (
         "schema-empty-style.yaml",
         r##"the template does not satisfy the schema at `/pages/0/components/0/style`: "##,
     ),

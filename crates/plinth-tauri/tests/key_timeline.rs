@@ -3,8 +3,10 @@
 //! its own, with the WoW default keybinds, and compared with `tests/key-timeline.json`. The pages
 //! of the folders are recorded too, each folder opened straight from the root. A button with a
 //! long press has another entry after its tap's, with `"gesture": "long_press"`, and one with a
-//! double tap another after those, with `"gesture": "double_tap"`. A gesture that starts a loop
-//! sends nothing itself: its entry holds what one round of the loop sends, and `"every_ms"`.
+//! double tap another after those, with `"gesture": "double_tap"`. A button that repeats has
+//! another after its tap's, with `"gesture": "down"`, the pointer going down on it. A gesture that
+//! starts a loop or a repeat sends nothing itself: its entry holds what one round of it sends,
+//! and `"every_ms"`.
 //!
 //! The file is only rewritten with `PLINTH_UPDATE_FIXTURES=1`; any other run compares and never
 //! writes.
@@ -154,8 +156,8 @@ fn go_to(name: &str, panel: &mut TestPanel, deck: Option<&str>, page: usize) {
 }
 
 /// One press of `component` by `gesture` on a new panel, on page `page` of `deck` (`None`, the
-/// root): what it sent and waited, and for a loop it started, what one round of the loop sent
-/// and waited, and how often a round starts, in milliseconds.
+/// root): what it sent and waited, and for a loop or a repeat it started, what one round of it
+/// sent and waited, and how often a round starts, in milliseconds.
 fn press(
     name: &str,
     package: &TemplatePackage,
@@ -199,7 +201,7 @@ fn folder_ids(package: &TemplatePackage) -> Vec<String> {
 /// Every button of one template: the root's pages in order with their components in the
 /// template's order, then each folder's pages the same way, then its sidebar once, pressed on
 /// the root's page 0. A button with a long press or a double tap is pressed again by each, right
-/// after its tap: the long press first.
+/// after its tap: the long press first; a button that repeats, by the pointer going down.
 fn record_template(prefix: &str, folder: &str, name: &str) -> Vec<Value> {
     let package = TemplateDir::new(manifest_dir().join(folder))
         .read(name)
@@ -276,9 +278,13 @@ fn record_template(prefix: &str, folder: &str, name: &str) -> Vec<Value> {
     entries
 }
 
-/// The gestures `component` has, the tap first.
+/// The gestures `component` has, the tap first, and the pointer going down on a button that
+/// repeats.
 fn gestures(component: &ComponentDto) -> Vec<Gesture> {
     let mut gestures = vec![Gesture::Tap];
+    if component.repeats {
+        gestures.push(Gesture::Down);
+    }
     if component.long_press.is_some() {
         gestures.push(Gesture::LongPress);
     }

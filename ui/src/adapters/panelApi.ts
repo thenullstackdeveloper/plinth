@@ -34,18 +34,26 @@ export type ComponentDto = {
   doubleTap?: { enabled: boolean };
   /** Whether a tap now would do what the key says: false when the lock or the view would refuse it. A key that is not enabled is dimmed but still presses: Rust decides what a press does. */
   enabled: boolean;
-  /** What the button keeps running now: a key it holds down, or a loop. Absent when nothing. */
+  /** What the button keeps running now: a key it holds down, a loop or a repeat. Absent when nothing. */
   active?: ActiveDto;
+  /**
+   * The button sends its keys while the pointer stays on it: it presses with `"down"` as the
+   * pointer goes down, and `releasePress` as it lifts, leaves it or is cancelled. Absent when not.
+   */
+  repeats?: true;
 };
 
 /**
  * What a button keeps running, by its kind, as Rust sends it: never its keys.
- * A loop says how often a round starts, in milliseconds, so the button can beat with it.
+ * A loop or a repeat says how often a round starts, in milliseconds, so the button can beat with it.
  */
-export type ActiveDto = { kind: "hold" } | { kind: "loop"; everyMs: number };
+export type ActiveDto = { kind: "hold" } | { kind: "loop"; everyMs: number } | { kind: "repeat"; everyMs: number };
 
-/** A gesture other than the tap, as the `press` command names it. A tap sends none. */
-export type GestureKind = "longPress" | "doubleTap";
+/**
+ * A gesture other than the tap, as the `press` command names it: `down` is the pointer going
+ * down on a button that `repeats`. A tap sends none.
+ */
+export type GestureKind = "longPress" | "doubleTap" | "down";
 
 /** How long a press is held before it is a long press, and how soon a second tap makes a double tap, in milliseconds. */
 export type Gestures = { longPressMs: number; doubleTapMs: number };
@@ -184,9 +192,19 @@ export function press(
 }
 
 /**
+ * The pointer that went down on `componentId`, a button that repeats, lifted,
+ * left it or was cancelled: Rust stops the repeat and answers with the view.
+ * Never dropped, as a press can be, so never `null` in practice.
+ */
+export function releasePress(componentId: string): Promise<RenderView | null> {
+  return invoke<RenderView | null>("release_press", { componentId });
+}
+
+/**
  * The last finger left the panel a moment ago: Rust puts the mouse pointer
  * back where it was before the touch, as it does before the keys of a press
- * made with a finger.
+ * made with a finger, and stops every repeat, telling `panel-changed` if one
+ * ran.
  */
 export function touchEnded(): Promise<void> {
   return invoke<void>("touch_ended");

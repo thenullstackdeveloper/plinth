@@ -28,7 +28,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use plinth_application::{TemplateError, TemplateSource};
-use plinth_domain::action::LoopAction;
+use plinth_domain::action::{LoopAction, RepeatAction};
 use plinth_domain::template::LoopEffect;
 use plinth_domain::{
     Action, ActionCatalog, AfterPress, Component, ComponentId, ComponentPosition, DisplayName,
@@ -357,13 +357,16 @@ impl FsTemplateSource {
     }
 
     /// What `node` fires, the button `id` itself for its tap or one of its
-    /// gestures: its `keys`, its `steps`, its `hold`, its `loop` or its
-    /// `action`, the one it has (the schema has already checked there is
-    /// exactly one). A `hold` maps as `keys` do; the domain keeps it to a
-    /// single chord.
+    /// gestures: its `keys`, its `steps`, its `hold`, its `loop`, its
+    /// `repeat` or its `action`, the one it has (the schema has already
+    /// checked there is exactly one). A `hold` maps as `keys` do; the domain
+    /// keeps it to a single chord.
     fn map_action(&self, node: &Value, id: &ComponentId) -> Result<Action, TemplateError> {
         if let Some(looped) = node.get("loop") {
             return self.map_loop(looped, id).map(Action::Loop);
+        }
+        if let Some(repeat) = node.get("repeat") {
+            return map_repeat(repeat).map(Action::Repeat);
         }
         Ok(
             match (node.get("keys"), node.get("steps"), node.get("hold")) {
@@ -414,6 +417,24 @@ impl FsTemplateSource {
             .ok_or_else(|| TemplateError("invalid numeric field `every_ms`".into()))?;
         Ok(LoopAction { body, every })
     }
+}
+
+/// A button's `repeat`: its `keys`, as a button's `keys`, and its
+/// `every_ms`. The domain keeps `every_ms` at 10 or more, and the repeat to
+/// a button with only a tap.
+fn map_repeat(node: &Value) -> Result<RepeatAction, TemplateError> {
+    let keys = node
+        .get("keys")
+        .ok_or_else(|| TemplateError("a repeat has no keys".into()))?;
+    let every = node
+        .get("every_ms")
+        .and_then(Value::as_u64)
+        .map(Duration::from_millis)
+        .ok_or_else(|| TemplateError("invalid numeric field `every_ms`".into()))?;
+    Ok(RepeatAction {
+        keys: map_keys(keys)?,
+        every,
+    })
 }
 
 #[cfg(test)]
@@ -737,9 +758,13 @@ fn map_step(
             Ok(Action::App(app)) => Ok(Step::App(app)),
             Ok(Action::Game(game)) => Ok(Step::Game(game)),
             // The catalog only resolves app and game actions.
-            Ok(Action::Keys(_) | Action::Sequence(_) | Action::Hold(_) | Action::Loop(_)) => {
-                Err(in_step(format!("`{raw}` cannot be a step")))
-            }
+            Ok(
+                Action::Keys(_)
+                | Action::Sequence(_)
+                | Action::Hold(_)
+                | Action::Loop(_)
+                | Action::Repeat(_),
+            ) => Err(in_step(format!("`{raw}` cannot be a step"))),
             Err(e) => Err(in_step(e.to_string())),
         };
     }
@@ -1512,6 +1537,75 @@ sidebar: {{ default_side: right, components: [] }}
             r#"loop: { keys: "1", every_ms: 100 }
         keys: "m""#,
             r#"long_press: { loop: { keys: "1", every_ms: 100 }, keys: "m" }
+        keys: "m""#,
+        ] {
+            let error = button(body).unwrap_err();
+            assert!(
+                error.starts_with("the template does not satisfy the schema"),
+                "{body}: {error}"
+            );
+        }
+    }
+
+    #[test]
+    fn maps_a_repeat() {
+        use plinth_domain::action::RepeatAction;
+        let src = FsTemplateSource::new(catalog()).unwrap();
+        let button = |body: &str| {
+            src.load_str(&with_component(body))
+                .map(|template| template.pages()[0].components()[0].clone())
+                .map_err(|e| e.0)
+        };
+        let repeated = |keys: Value, ms: u64| {
+            Action::Repeat(RepeatAction {
+                keys: map_keys(&keys).unwrap(),
+                every: Duration::from_millis(ms),
+            })
+        };
+
+        // Keys, one step or a list, as a button's keys.
+        assert_eq!(
+            button(r#"repeat: { keys: "1", every_ms: 100 }"#)
+                .unwrap()
+                .action,
+            repeated(serde_json::json!("1"), 100)
+        );
+        assert_eq!(
+            button(r#"repeat: { keys: ["shift+1", "2"], every_ms: 10 }"#)
+                .unwrap()
+                .action,
+            repeated(serde_json::json!(["shift+1", "2"]), 10)
+        );
+
+        // The domain's rules, with their messages.
+        assert_eq!(
+            button(r#"repeat: { keys: "1", every_ms: 5 }"#).unwrap_err(),
+            "`btn` repeats every 5 ms; the least is 10 ms"
+        );
+        for gesture in ["long_press", "double_tap"] {
+            assert_eq!(
+                button(&format!(
+                    "repeat: {{ keys: \"1\", every_ms: 100 }}\n        {gesture}: {{ keys: \"2\" }}"
+                ))
+                .unwrap_err(),
+                "`btn` repeats while held, so it cannot have a long_press or a double_tap",
+                "{gesture}"
+            );
+        }
+        // The schema's: keys and every_ms, nothing else; a repeat is one kind of action,
+        // and only a tap.
+        for body in [
+            r#"repeat: { keys: "1" }"#,
+            r#"repeat: { every_ms: 100 }"#,
+            r#"repeat: { steps: [{ keys: "2" }], every_ms: 100 }"#,
+            r#"repeat: { action: "v_eject", every_ms: 100 }"#,
+            r#"repeat: { keys: "1", every_ms: -1 }"#,
+            r#"repeat: { keys: "1", every_ms: 100, hold_ms: 10 }"#,
+            r#"repeat: { keys: "1", every_ms: 100 }
+        keys: "m""#,
+            r#"long_press: { repeat: { keys: "1", every_ms: 100 } }
+        keys: "m""#,
+            r#"double_tap: { repeat: { keys: "1", every_ms: 100 } }
         keys: "m""#,
         ] {
             let error = button(body).unwrap_err();

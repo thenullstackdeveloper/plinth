@@ -288,6 +288,7 @@ pub fn run() {
             commands::render_state,
             commands::template_images,
             commands::press,
+            commands::release_press,
             commands::touch_ended,
             commands::navigate,
             commands::list_displays,
