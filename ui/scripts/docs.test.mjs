@@ -242,4 +242,22 @@ describe("docs", () => {
     expect(plain(read("docs/templates.md"))).toContain("Quit Plinth?");
     expect(plain(read("README.md"))).toContain("Quit asks first");
   });
+
+  it("every property of the template schema is documented", () => {
+    // Every key under a `properties` of the schema, at any depth: the format's fields.
+    const names = new Set();
+    const walk = (node) => {
+      if (Array.isArray(node)) node.forEach(walk);
+      else if (node !== null && typeof node === "object") {
+        Object.keys(node.properties ?? {}).forEach((name) => names.add(name));
+        Object.values(node).forEach(walk);
+      }
+    };
+    walk(JSON.parse(read("schema/plinth.template.schema.json")));
+    expect(names.size).toBeGreaterThan(30);
+    // Named in code in the prose of the template guide or the theming guide, not only in an example.
+    const guides = prose(read("docs/templates.md")) + prose(read("docs/theming.md"));
+    const missing = [...names].filter((name) => !guides.includes(`\`${name}\``));
+    expect(missing).toEqual([]);
+  });
 });
