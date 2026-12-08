@@ -15,7 +15,7 @@
             "generation": 1,
             "gestures": {
               "doubleTapMs": 300,
-              "longPressMs": 500
+              "longPressMs": 400
             },
             "grid": {
               "cols": 8,
@@ -134,7 +134,7 @@
             "generation": 1,
             "gestures": {
               "doubleTapMs": 300,
-              "longPressMs": 500
+              "longPressMs": 400
             },
             "grid": {
               "cols": 8,
@@ -257,7 +257,7 @@
             "generation": 1,
             "gestures": {
               "doubleTapMs": 300,
-              "longPressMs": 500
+              "longPressMs": 400
             },
             "grid": {
               "cols": 8,
@@ -380,7 +380,7 @@
             "generation": 1,
             "gestures": {
               "doubleTapMs": 300,
-              "longPressMs": 500
+              "longPressMs": 400
             },
             "grid": {
               "cols": 8,
@@ -503,7 +503,7 @@
             "generation": 1,
             "gestures": {
               "doubleTapMs": 300,
-              "longPressMs": 500
+              "longPressMs": 400
             },
             "grid": {
               "cols": 8,
@@ -626,7 +626,7 @@
             "generation": 1,
             "gestures": {
               "doubleTapMs": 300,
-              "longPressMs": 500
+              "longPressMs": 400
             },
             "grid": {
               "cols": 8,
@@ -749,7 +749,7 @@
             "generation": 1,
             "gestures": {
               "doubleTapMs": 300,
-              "longPressMs": 500
+              "longPressMs": 400
             },
             "grid": {
               "cols": 8,
@@ -878,7 +878,7 @@
             "generation": 1,
             "gestures": {
               "doubleTapMs": 300,
-              "longPressMs": 500
+              "longPressMs": 400
             },
             "grid": {
               "cols": 8,
@@ -997,7 +997,7 @@
             "generation": 1,
             "gestures": {
               "doubleTapMs": 300,
-              "longPressMs": 500
+              "longPressMs": 400
             },
             "grid": {
               "cols": 8,
@@ -1119,7 +1119,7 @@
             "generation": 1,
             "gestures": {
               "doubleTapMs": 300,
-              "longPressMs": 500
+              "longPressMs": 400
             },
             "grid": {
               "cols": 8,
@@ -1242,7 +1242,7 @@
             "generation": 1,
             "gestures": {
               "doubleTapMs": 300,
-              "longPressMs": 500
+              "longPressMs": 400
             },
             "grid": {
               "cols": 8,
@@ -1364,7 +1364,7 @@
             "generation": 1,
             "gestures": {
               "doubleTapMs": 300,
-              "longPressMs": 500
+              "longPressMs": 400
             },
             "grid": {
               "cols": 8,
@@ -1486,7 +1486,7 @@
             "generation": 1,
             "gestures": {
               "doubleTapMs": 300,
-              "longPressMs": 500
+              "longPressMs": 400
             },
             "grid": {
               "cols": 8,
@@ -1615,7 +1615,7 @@
             "generation": 1,
             "gestures": {
               "doubleTapMs": 300,
-              "longPressMs": 500
+              "longPressMs": 400
             },
             "grid": {
               "cols": 8,
@@ -1734,7 +1734,7 @@
             "generation": 1,
             "gestures": {
               "doubleTapMs": 300,
-              "longPressMs": 500
+              "longPressMs": 400
             },
             "grid": {
               "cols": 8,
@@ -1856,7 +1856,7 @@
             "generation": 1,
             "gestures": {
               "doubleTapMs": 300,
-              "longPressMs": 500
+              "longPressMs": 400
             },
             "grid": {
               "cols": 8,
@@ -1984,7 +1984,7 @@
             "generation": 1,
             "gestures": {
               "doubleTapMs": 300,
-              "longPressMs": 500
+              "longPressMs": 400
             },
             "grid": {
               "cols": 8,
@@ -2103,7 +2103,7 @@
             "generation": 1,
             "gestures": {
               "doubleTapMs": 300,
-              "longPressMs": 500
+              "longPressMs": 400
             },
             "grid": {
               "cols": 8,
@@ -2231,7 +2231,7 @@
             "generation": 1,
             "gestures": {
               "doubleTapMs": 300,
-              "longPressMs": 500
+              "longPressMs": 400
             },
             "grid": {
               "cols": 8,
@@ -2350,7 +2350,7 @@
             "generation": 1,
             "gestures": {
               "doubleTapMs": 300,
-              "longPressMs": 500
+              "longPressMs": 400
             },
             "grid": {
               "cols": 8,
@@ -2473,7 +2473,7 @@
             "generation": 1,
             "gestures": {
               "doubleTapMs": 300,
-              "longPressMs": 500
+              "longPressMs": 400
             },
             "grid": {
               "cols": 8,
@@ -2598,7 +2598,7 @@
             "generation": 2,
             "gestures": {
               "doubleTapMs": 300,
-              "longPressMs": 500
+              "longPressMs": 400
             },
             "grid": {
               "cols": 8,
@@ -2723,7 +2723,7 @@
             "generation": 1,
             "gestures": {
               "doubleTapMs": 300,
-              "longPressMs": 500
+              "longPressMs": 400
             },
             "grid": {
               "cols": 8,
@@ -2860,7 +2860,7 @@
             "generation": 1,
             "gestures": {
               "doubleTapMs": 300,
-              "longPressMs": 500
+              "longPressMs": 400
             },
             "grid": {
               "cols": 8,
@@ -3000,7 +3000,7 @@
             "generation": 1,
             "gestures": {
               "doubleTapMs": 300,
-              "longPressMs": 500
+              "longPressMs": 400
             },
             "grid": {
               "cols": 8,
@@ -3140,7 +3140,7 @@
             "generation": 1,
             "gestures": {
               "doubleTapMs": 300,
-              "longPressMs": 500
+              "longPressMs": 400
             },
             "grid": {
               "cols": 8,
@@ -3280,7 +3280,7 @@
             "generation": 1,
             "gestures": {
               "doubleTapMs": 300,
-              "longPressMs": 500
+              "longPressMs": 400
             },
             "grid": {
               "cols": 8,
@@ -3420,7 +3420,7 @@
             "generation": 1,
             "gestures": {
               "doubleTapMs": 300,
-              "longPressMs": 500
+              "longPressMs": 400
             },
             "grid": {
               "cols": 8,
@@ -3560,7 +3560,7 @@
             "generation": 1,
             "gestures": {
               "doubleTapMs": 300,
-              "longPressMs": 500
+              "longPressMs": 400
             },
             "grid": {
               "cols": 8,
@@ -3700,7 +3700,7 @@
             "generation": 1,
             "gestures": {
               "doubleTapMs": 300,
-              "longPressMs": 500
+              "longPressMs": 400
             },
             "grid": {
               "cols": 8,
@@ -3846,7 +3846,7 @@
             "generation": 1,
             "gestures": {
               "doubleTapMs": 300,
-              "longPressMs": 500
+              "longPressMs": 400
             },
             "grid": {
               "cols": 8,
@@ -3965,7 +3965,7 @@
             "generation": 1,
             "gestures": {
               "doubleTapMs": 300,
-              "longPressMs": 500
+              "longPressMs": 400
             },
             "grid": {
               "cols": 8,
@@ -4087,7 +4087,7 @@
             "generation": 1,
             "gestures": {
               "doubleTapMs": 300,
-              "longPressMs": 500
+              "longPressMs": 400
             },
             "grid": {
               "cols": 8,
@@ -4210,7 +4210,7 @@
             "generation": 1,
             "gestures": {
               "doubleTapMs": 300,
-              "longPressMs": 500
+              "longPressMs": 400
             },
             "grid": {
               "cols": 8,
@@ -4332,7 +4332,7 @@
             "generation": 1,
             "gestures": {
               "doubleTapMs": 300,
-              "longPressMs": 500
+              "longPressMs": 400
             },
             "grid": {
               "cols": 8,
@@ -4454,7 +4454,7 @@
             "generation": 1,
             "gestures": {
               "doubleTapMs": 300,
-              "longPressMs": 500
+              "longPressMs": 400
             },
             "grid": {
               "cols": 8,
@@ -4576,7 +4576,7 @@
             "generation": 1,
             "gestures": {
               "doubleTapMs": 300,
-              "longPressMs": 500
+              "longPressMs": 400
             },
             "grid": {
               "cols": 8,
@@ -4704,7 +4704,7 @@
             "generation": 1,
             "gestures": {
               "doubleTapMs": 300,
-              "longPressMs": 500
+              "longPressMs": 400
             },
             "grid": {
               "cols": 8,
@@ -4832,7 +4832,7 @@
             "generation": 1,
             "gestures": {
               "doubleTapMs": 300,
-              "longPressMs": 500
+              "longPressMs": 400
             },
             "grid": {
               "cols": 8,
@@ -4977,7 +4977,7 @@
             "generation": 1,
             "gestures": {
               "doubleTapMs": 300,
-              "longPressMs": 500
+              "longPressMs": 400
             },
             "grid": {
               "cols": 8,
@@ -5108,7 +5108,7 @@
             "generation": 1,
             "gestures": {
               "doubleTapMs": 300,
-              "longPressMs": 500
+              "longPressMs": 400
             },
             "grid": {
               "cols": 8,
@@ -5240,7 +5240,7 @@
             "generation": 1,
             "gestures": {
               "doubleTapMs": 300,
-              "longPressMs": 500
+              "longPressMs": 400
             },
             "grid": {
               "cols": 8,
@@ -5372,7 +5372,7 @@
             "generation": 1,
             "gestures": {
               "doubleTapMs": 300,
-              "longPressMs": 500
+              "longPressMs": 400
             },
             "grid": {
               "cols": 8,
@@ -5518,7 +5518,7 @@
             "generation": 1,
             "gestures": {
               "doubleTapMs": 300,
-              "longPressMs": 500
+              "longPressMs": 400
             },
             "grid": {
               "cols": 8,
@@ -5649,7 +5649,7 @@
             "generation": 1,
             "gestures": {
               "doubleTapMs": 300,
-              "longPressMs": 500
+              "longPressMs": 400
             },
             "grid": {
               "cols": 8,
@@ -5787,7 +5787,7 @@
             "generation": 1,
             "gestures": {
               "doubleTapMs": 300,
-              "longPressMs": 500
+              "longPressMs": 400
             },
             "grid": {
               "cols": 8,
@@ -5915,7 +5915,7 @@
             "generation": 1,
             "gestures": {
               "doubleTapMs": 300,
-              "longPressMs": 500
+              "longPressMs": 400
             },
             "grid": {
               "cols": 8,
@@ -6060,7 +6060,7 @@
             "generation": 1,
             "gestures": {
               "doubleTapMs": 300,
-              "longPressMs": 500
+              "longPressMs": 400
             },
             "grid": {
               "cols": 8,
@@ -6191,7 +6191,7 @@
             "generation": 1,
             "gestures": {
               "doubleTapMs": 300,
-              "longPressMs": 500
+              "longPressMs": 400
             },
             "grid": {
               "cols": 8,
@@ -6336,7 +6336,7 @@
             "generation": 1,
             "gestures": {
               "doubleTapMs": 300,
-              "longPressMs": 500
+              "longPressMs": 400
             },
             "grid": {
               "cols": 8,
@@ -6467,7 +6467,7 @@
             "generation": 1,
             "gestures": {
               "doubleTapMs": 300,
-              "longPressMs": 500
+              "longPressMs": 400
             },
             "grid": {
               "cols": 8,
@@ -6598,7 +6598,7 @@
             "generation": 1,
             "gestures": {
               "doubleTapMs": 300,
-              "longPressMs": 500
+              "longPressMs": 400
             },
             "grid": {
               "cols": 8,
@@ -6743,7 +6743,7 @@
             "generation": 1,
             "gestures": {
               "doubleTapMs": 300,
-              "longPressMs": 500
+              "longPressMs": 400
             },
             "grid": {
               "cols": 8,
@@ -6874,7 +6874,7 @@
             "generation": 1,
             "gestures": {
               "doubleTapMs": 300,
-              "longPressMs": 500
+              "longPressMs": 400
             },
             "grid": {
               "cols": 8,
@@ -7011,7 +7011,7 @@
             "generation": 1,
             "gestures": {
               "doubleTapMs": 300,
-              "longPressMs": 500
+              "longPressMs": 400
             },
             "grid": {
               "cols": 8,
@@ -7139,7 +7139,7 @@
             "generation": 1,
             "gestures": {
               "doubleTapMs": 300,
-              "longPressMs": 500
+              "longPressMs": 400
             },
             "grid": {
               "cols": 8,
@@ -7284,7 +7284,7 @@
             "generation": 1,
             "gestures": {
               "doubleTapMs": 300,
-              "longPressMs": 500
+              "longPressMs": 400
             },
             "grid": {
               "cols": 8,
@@ -7429,7 +7429,7 @@
             "generation": 1,
             "gestures": {
               "doubleTapMs": 300,
-              "longPressMs": 500
+              "longPressMs": 400
             },
             "grid": {
               "cols": 8,
@@ -7580,7 +7580,7 @@
             "generation": 1,
             "gestures": {
               "doubleTapMs": 300,
-              "longPressMs": 500
+              "longPressMs": 400
             },
             "grid": {
               "cols": 8,
@@ -7708,7 +7708,7 @@
             "generation": 1,
             "gestures": {
               "doubleTapMs": 300,
-              "longPressMs": 500
+              "longPressMs": 400
             },
             "grid": {
               "cols": 8,
@@ -7853,7 +7853,7 @@
             "generation": 1,
             "gestures": {
               "doubleTapMs": 300,
-              "longPressMs": 500
+              "longPressMs": 400
             },
             "grid": {
               "cols": 8,
@@ -7984,7 +7984,7 @@
             "generation": 1,
             "gestures": {
               "doubleTapMs": 300,
-              "longPressMs": 500
+              "longPressMs": 400
             },
             "grid": {
               "cols": 8,
@@ -8115,7 +8115,7 @@
             "generation": 1,
             "gestures": {
               "doubleTapMs": 300,
-              "longPressMs": 500
+              "longPressMs": 400
             },
             "grid": {
               "cols": 8,
@@ -8246,7 +8246,7 @@
             "generation": 1,
             "gestures": {
               "doubleTapMs": 300,
-              "longPressMs": 500
+              "longPressMs": 400
             },
             "grid": {
               "cols": 8,
@@ -8383,7 +8383,7 @@
             "generation": 1,
             "gestures": {
               "doubleTapMs": 300,
-              "longPressMs": 500
+              "longPressMs": 400
             },
             "grid": {
               "cols": 8,
@@ -8520,7 +8520,7 @@
             "generation": 1,
             "gestures": {
               "doubleTapMs": 300,
-              "longPressMs": 500
+              "longPressMs": 400
             },
             "grid": {
               "cols": 8,
@@ -8660,7 +8660,7 @@
             "generation": 1,
             "gestures": {
               "doubleTapMs": 300,
-              "longPressMs": 500
+              "longPressMs": 400
             },
             "grid": {
               "cols": 8,
@@ -8800,7 +8800,7 @@
             "generation": 1,
             "gestures": {
               "doubleTapMs": 300,
-              "longPressMs": 500
+              "longPressMs": 400
             },
             "grid": {
               "cols": 8,
@@ -8949,7 +8949,7 @@
             "generation": 1,
             "gestures": {
               "doubleTapMs": 300,
-              "longPressMs": 500
+              "longPressMs": 400
             },
             "grid": {
               "cols": 8,
@@ -9098,7 +9098,7 @@
             "generation": 1,
             "gestures": {
               "doubleTapMs": 300,
-              "longPressMs": 500
+              "longPressMs": 400
             },
             "grid": {
               "cols": 8,
@@ -9239,7 +9239,7 @@
             "generation": 1,
             "gestures": {
               "doubleTapMs": 300,
-              "longPressMs": 500
+              "longPressMs": 400
             },
             "grid": {
               "cols": 8,
@@ -9379,7 +9379,7 @@
             "generation": 1,
             "gestures": {
               "doubleTapMs": 300,
-              "longPressMs": 500
+              "longPressMs": 400
             },
             "grid": {
               "cols": 8,
@@ -9519,7 +9519,7 @@
             "generation": 1,
             "gestures": {
               "doubleTapMs": 300,
-              "longPressMs": 500
+              "longPressMs": 400
             },
             "grid": {
               "cols": 8,

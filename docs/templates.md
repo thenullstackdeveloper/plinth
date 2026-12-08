@@ -289,8 +289,8 @@ A button can do something else when it is held: `long_press` takes exactly one o
   label: "Fireball"
 ```
 
-- **Held 500 ms, it fires:** with the finger or the mouse button still on the button for the
-  template's [`long_press_ms`](#gestures) (500 ms unless it says otherwise), the long press fires
+- **Held 400 ms, it fires:** with the finger or the mouse button still on the button for the
+  template's [`long_press_ms`](#gestures) (400 ms unless it says otherwise), the long press fires
   at that moment, and lifting after it fires nothing more. Lifted before, the press
   is a tap, sent when it lifts. A button without `long_press` never waits: it taps when it
   lifts, however long it was held.
@@ -660,7 +660,7 @@ How long the gestures of every button take, in milliseconds:
 
 | field | default | range | what it is |
 |---|---|---|---|
-| `long_press_ms` | 500 | 300 to 1500 | how long a button is held before its [`long_press`](#long_press) fires |
+| `long_press_ms` | 400 | 300 to 1500 | how long a button is held before its [`long_press`](#long_press) fires |
 | `double_tap_ms` | 300 | 150 to 500 | how soon after a tap a second one makes a [`double_tap`](#double_tap); only a button with one waits it |
 
 Both are optional, and a missing one is its default. A value outside its range is refused:

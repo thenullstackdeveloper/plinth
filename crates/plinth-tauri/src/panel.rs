@@ -2122,7 +2122,7 @@ sidebar:
         let json = serde_json::to_value(panel.render()).unwrap();
         assert_eq!(
             json["gestures"],
-            serde_json::json!({ "longPressMs": 500, "doubleTapMs": 300 })
+            serde_json::json!({ "longPressMs": 400, "doubleTapMs": 300 })
         );
         // `bags` first, as the template lists it. Only a button with a long
         // press says so.

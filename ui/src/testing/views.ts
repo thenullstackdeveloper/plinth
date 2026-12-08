@@ -84,7 +84,7 @@ export function viewWith(
     // What Rust sends for a template without `effects`.
     effects: { pageTransition: "slide", press: "lighten", longPress: "fill" },
     // The default gesture times, in every template.
-    gestures: { longPressMs: 500, doubleTapMs: 300 },
+    gestures: { longPressMs: 400, doubleTapMs: 300 },
     // `Medium` keys, 80px, in the 900×300 window, filling the page area.
     grid: { cols: 8, rows: 3, keySize: 80, mode: "fill" },
     // What Rust sends before the user chooses: the panel always animates.

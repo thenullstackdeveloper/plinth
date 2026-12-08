@@ -110,7 +110,7 @@ export type FakeOptions = {
   backgrounds?: (string | undefined)[];
   /** The template's effects; each one absent is its default, `slide`, `lighten` and `fill`, as Rust resolves it. */
   effects?: Partial<Effects>;
-  /** The template's gesture times; each one absent is its default, 500 and 300 ms, as Rust resolves it. */
+  /** The template's gesture times; each one absent is its default, 400 and 300 ms, as Rust resolves it. */
   gestures?: Partial<Gestures>;
   /** What `list_displays` answers; DISPLAY1, the primary, and DISPLAY2 when absent. */
   displays?: Display[];
@@ -245,7 +245,7 @@ function templateData(options: FakeOptions): TemplateData {
     theme: options.theme ?? defaultTheme,
     images: options.images ?? {},
     effects: { pageTransition: "slide", press: "lighten", longPress: "fill", ...options.effects },
-    gestures: { longPressMs: 500, doubleTapMs: 300, ...options.gestures },
+    gestures: { longPressMs: 400, doubleTapMs: 300, ...options.gestures },
     folders: (options.folders ?? []).map((folder) => ({
       ...folder,
       pages: folder.pages.map((components) => withGrid(components)),

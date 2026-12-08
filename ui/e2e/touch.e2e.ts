@@ -86,7 +86,7 @@ test("a finger held on a button fires its long press", async ({ page }) => {
   const at = await centreOf(page, "World map");
 
   await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ ...at, id: 0 }] });
-  // Held past the 500 ms: the long press goes out with the finger still down.
+  // Held past the 400 ms: the long press goes out with the finger still down.
   await expect
     .poll(() => presses(page))
     .toEqual([{ cmd: "press", args: { componentId: "world_map", viewKey: "root/world", touch: true, gesture: "longPress" } }]);

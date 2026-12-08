@@ -45,7 +45,7 @@ core.
   step.
 - **`Gesture`** (`gesture.rs`): `Tap`, `LongPress` or `DoubleTap`, the human gesture a press
   was made with, and `GestureTimes`, the template's: how long a press is held before it is a
-  long press (`long_press_ms`, 500 ms by default, from 300 to 1500) and how soon a second tap
+  long press (`long_press_ms`, 400 ms by default, from 300 to 1500) and how soon a second tap
   makes a double tap (`double_tap_ms`, 300 ms by default, from 150 to 500).
   `GestureTimes::new` refuses a time out of its range (`GestureTimeOutOfRange`). Every button
   has a tap, its `action`; a `Component` may also have a `long_press` and a `double_tap`, each

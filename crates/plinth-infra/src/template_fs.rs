@@ -2701,8 +2701,8 @@ sidebar: {{ default_side: right, components: [] }}
             ),
             ("gestures: { long_press_ms: 300 }\n", (300, 300)),
             ("gestures: { long_press_ms: 1500 }\n", (1500, 300)),
-            ("gestures: { double_tap_ms: 150 }\n", (500, 150)),
-            ("gestures: { double_tap_ms: 500 }\n", (500, 500)),
+            ("gestures: { double_tap_ms: 150 }\n", (400, 150)),
+            ("gestures: { double_tap_ms: 500 }\n", (400, 500)),
         ] {
             assert_eq!(
                 gestures(block),

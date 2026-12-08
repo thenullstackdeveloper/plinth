@@ -77,7 +77,7 @@
           "type": "integer",
           "minimum": 300,
           "maximum": 1500,
-          "description": "How long a button is held before its long_press fires: 500 when absent."
+          "description": "How long a button is held before its long_press fires: 400 when absent."
         },
         "double_tap_ms": {
           "type": "integer",
@@ -257,7 +257,7 @@
         },
         "long_press": {
           "$ref": "#/$defs/gesture_action",
-          "description": "What the button fires when it is held 500 ms with the finger or the mouse on it, instead of its tap: the long press fires at that moment, and lifting after it fires nothing more. Lifting before is a tap."
+          "description": "What the button fires when it is held 400 ms (or the template's long_press_ms) with the finger or the mouse on it, instead of its tap: the long press fires at that moment, and lifting after it fires nothing more. Lifting before is a tap."
         },
         "double_tap": {
           "$ref": "#/$defs/gesture_action",

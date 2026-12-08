@@ -89,11 +89,11 @@ fn in_range(field: &'static str, ms: u64, range: &RangeInclusive<u64>) -> Result
     }
 }
 
-/// A long press at 500 ms, and a second tap within 300 ms.
+/// A long press at 400 ms, and a second tap within 300 ms.
 impl Default for GestureTimes {
     fn default() -> Self {
         Self {
-            long_press: Duration::from_millis(500),
+            long_press: Duration::from_millis(400),
             double_tap: Duration::from_millis(300),
         }
     }
@@ -110,9 +110,9 @@ mod tests {
     }
 
     #[test]
-    fn the_default_times_are_500_and_300_ms() {
+    fn the_default_times_are_400_and_300_ms() {
         let times = GestureTimes::default();
-        assert_eq!(times.long_press(), Duration::from_millis(500));
+        assert_eq!(times.long_press(), Duration::from_millis(400));
         assert_eq!(times.double_tap(), Duration::from_millis(300));
     }
 
