@@ -8,6 +8,7 @@ import { usePanelStore } from "../store/panelStore";
 import {
   component,
   hidingLabel,
+  holdComponent,
   inRow,
   spanning,
   viewWith,
@@ -716,7 +717,7 @@ function longPressStory({
   motion?: MotionMode;
 } = {}) {
   const view = viewWith([[button]], {
-    effects: { pageTransition: "slide", press: "lighten", longPress },
+    effects: { pageTransition: "slide", press: "lighten", longPress, hold: "glow" },
     gestures: { longPressMs, doubleTapMs: 300 },
     motion,
   });
@@ -846,6 +847,64 @@ export const ADisabledLongPressDrawsNothing: Story = {
     // …and it still fires, for Rust to refuse.
     await waitFor(() => expect(invoke).toHaveBeenCalledWith("press", LONG_PRESS));
     await userEvent.pointer({ keys: "[/MouseLeft]", target: button });
+  },
+};
+
+// --- A held key ---
+
+/**
+ * The whole panel with `Autorun`, a button whose key Rust says is held, and
+ * `Walk`, one that holds nothing now, under the template's `effects.hold`.
+ */
+function holdStory(hold: Effects["hold"]) {
+  const view = viewWith(
+    [
+      inRow([holdComponent("autorun", "Autorun", true), holdComponent("walk", "Walk", false)]),
+    ],
+    { effects: { pageTransition: "slide", press: "lighten", longPress: "fill", hold } },
+  );
+  return {
+    render: () => <Panel />,
+    beforeEach: () => {
+      usePanelStore.setState({ view });
+      mocked(invoke).mockResolvedValue(view);
+    },
+  } satisfies Story;
+}
+
+/** `color.button.toggled-background` #e0b05c and `color.button.border` #626a90 of the default theme. */
+const TOGGLED = "rgb(224, 176, 92)";
+const BORDER = "rgb(98, 106, 144)";
+
+export const HoldGlow: Story = {
+  ...holdStory("glow"),
+  play: async ({ canvas }) => {
+    const held = canvas.getByRole("button", { name: "Autorun" });
+    const idle = canvas.getByRole("button", { name: "Walk" });
+    // The held button says so, and its border takes `color.button.toggled-background`, fixed.
+    await expect(held).toHaveAttribute("data-active", "hold");
+    const border = getComputedStyle(held);
+    for (const side of [border.borderTopColor, border.borderRightColor, border.borderBottomColor, border.borderLeftColor]) {
+      await expect(side).toBe(TOGGLED);
+    }
+    await expect(border.borderTopStyle).toBe("solid");
+    await expect(parseFloat(border.borderTopWidth)).toBeGreaterThanOrEqual(2);
+    await expect(border.animationName).toBe("none");
+    // The one that holds nothing keeps the theme's border.
+    await expect(idle).not.toHaveAttribute("data-active");
+    await expect(getComputedStyle(idle).borderTopColor).toBe(BORDER);
+  },
+};
+
+export const HoldNone: Story = {
+  ...holdStory("none"),
+  play: async ({ canvas }) => {
+    const held = canvas.getByRole("button", { name: "Autorun" });
+    // Held, as the view says, but drawn as any other button.
+    await expect(held).toHaveAttribute("data-active", "hold");
+    await expect(getComputedStyle(held).borderTopColor).toBe(BORDER);
+    await expect(getComputedStyle(held).borderTopWidth).toBe("1px");
+    await expect(getComputedStyle(held).boxShadow).toBe("none");
   },
 };
 

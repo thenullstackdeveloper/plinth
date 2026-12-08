@@ -28,7 +28,10 @@ core.
 
 ### `plinth-domain` — pure, game-agnostic
 - **`Action`**: a **closed** enum, `Action::App(AppAction)` | `Action::Game(GameAction)` |
-  `Action::Keys(KeyMacro)` | `Action::Sequence(Sequence)`. There is no `Raw(String)` variant →
+  `Action::Keys(KeyMacro)` | `Action::Sequence(Sequence)` | `Action::Hold(KeyMacro)`, a key a
+  gesture leaves down until the next gesture of its button. `build` keeps a hold to a single
+  chord (`HoldNeedsOneChord`) and a button to one action that keeps running, counting every
+  gesture (`TwoRunningActions`). There is no `Raw(String)` variant →
   running an arbitrary command is **unrepresentable** by construction. This is the security
   boundary expressed as a type.
 - **`Step` / `Sequence`** (`step.rs`): a button's `steps`. A `Step` does exactly one thing:
@@ -72,11 +75,13 @@ core.
   view shows: its page and the sidebar. The fit check walks `Template::views()`, in the same
   order, and a press is checked against it.
 - **`RuntimeState`**: the only **mutable** entity: a `NavState` (the page of the root deck and
-  the folders open over it, none twice), the lock and the sidebar side. Every app action goes
+  the folders open over it, none twice), the lock, the sidebar side and what the buttons keep
+  running, `active`: an `Activity` by `ComponentId` (`Holding` a chord, `Looping` or
+  `Repeating`). Every app action goes
   through `RuntimeState::apply`, whose first step, `permits`, is the one lock gate. It takes the
   button's `LockRule` (`Blocks` or `Allows`): what its `disabled_when_locked` says, or, when the
   template does not say, `LockRule::default_for` its action (navigation and quit are blocked,
-  keys, game actions and the sidebar side are not). While locked it refuses a `Blocks`; the
+  keys, a hold, game actions and the sidebar side are not). While locked it refuses a `Blocks`; the
   lock toggle always passes, so the panel can always be unlocked. `RuntimeState::lock_allows`
   is the one place that decides, for `permits`, a press and a key's availability. It answers with a
   `NavTransition` (`Next`, `Prev`, `Push`, `Pop`, `Replace` or `None`). A refused change is a
@@ -128,12 +133,19 @@ core.
   with the text.
 
 ### `plinth-application` — use cases + ports
-- **Use cases**: `press`, `query_render_state`, `navigate`, `toggle_lock`, `switch_sidebar_side`, `load_template`, `refresh_keybinds`.
+- **Use cases**: `press`, `release_all`, `query_render_state`, `navigate`, `toggle_lock`, `switch_sidebar_side`, `load_template`, `refresh_keybinds`.
   `press` takes the `Gesture` it was made with: a gesture the button lacks is
   `Refusal::NoGesture`, before anything is sent; then the lock asks the gesture's rule, the
   gesture's action is compiled, and a folder's `after_press` looks at that action. The view
   says, for a button with a long press or a double tap, whether each would go through now
-  (`ComponentView::long_press`, `ComponentView::double_tap`), never what it sends.
+  (`ComponentView::long_press`, `ComponentView::double_tap`), never what it sends, and what a
+  button keeps running (`ComponentView::active`, an `ActiveView` without keys).
+  A button with something in `RuntimeState::active` stops it with any gesture it has, through
+  the lock, instead of firing that gesture's action. A `Hold` is no plan (`compile` gives it an
+  empty one): `press` puts its chord down, the modifiers `MODIFIER_SETTLE` before the key, and
+  takes note of it; letting it go sends the key up and the modifiers `MODIFIER_SETTLE` later.
+  `release_all` stops everything that runs, button by button: a held chord goes up and a loop is
+  told to stop (`Background::stop`). `press` calls it when a press turns the lock on.
 - **`plan`**: a press as data. `compile` turns an action into a `Plan` (`TimedOp`s, each an
   `Op::Emit` batch of keys or an `Op::Apply` app action at its time from the start, plus
   `on_success`), and `run_plan` carries it out.
@@ -144,6 +156,10 @@ core.
     doesn't change)*
   - `TemplateSource` — loads an already-validated template.
   - `Clock` — the waits of a plan: a stroke's `hold` and a binding's `gap` (testable timing).
+  - `Background` — runs the loops of the buttons away from the press that started them:
+    `start` a `LoopJob` (a compiled `Plan` of keys and waits, and its period), `stop` one and
+    `stop_all`. Called with the panel taken, so `stop` never waits for a loop. `NoBackground`
+    runs nothing; it is the panel's until loops arrive.
   - `ConfigStore` — preferences (sidebar side, last template).
   - `WindowPlacement` — shows the panel window without activating it, restored if the system
     minimized it (as it does when the panel's display is removed): the panel never takes the
@@ -266,6 +282,10 @@ boundary and **only sends intent, never keys**.
   a guard opens it when the press ends, also if it panics. A press on a button with
   `block_other_presses: false` leaves it open, and a press made meanwhile waits for the lock as
   before. `navigate` does not ask it: a swipe waits.
+- The panel lets go of what it holds: `Panel::release_all` before another template goes on
+  screen (`put_template`, from a switch or a change of display), and, on Tauri's
+  `RunEvent::Exit`, `release_on_exit`, which waits for a running press to end. A Plinth killed
+  without its exit leaves a held key down.
 - `templates` + `tray` — read the built-in templates installed next to the executable and the
   user's in `%APPDATA%\plinth\templates` (never written), pick the startup template, and list
   both groups in the tray's `Templates` submenu, which switches templates, reads both folders

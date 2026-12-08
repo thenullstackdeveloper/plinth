@@ -9,7 +9,7 @@
 use std::path::PathBuf;
 
 use plinth_application::testing::{FakeClock, FakeInputSender};
-use plinth_application::{press, query_render_state, KeyEvent};
+use plinth_application::{press, query_render_state, KeyEvent, NoBackground};
 use plinth_domain::{
     ComponentId, Gesture, NavIntent, PageId, RuntimeState, ScanCode, SidebarSide, ViewKey,
 };
@@ -56,6 +56,7 @@ fn vertical_slice_with_fakes() {
         &input,
         &provider,
         &clock,
+        &NoBackground,
     )
     .expect("execute game action");
 
@@ -105,6 +106,7 @@ fn app_button_navigates_without_input() {
         &input,
         &provider,
         &clock,
+        &NoBackground,
     )
     .unwrap();
 

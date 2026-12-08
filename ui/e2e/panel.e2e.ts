@@ -3,7 +3,17 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 import defaultTheme from "../src/testing/fixtures/default-theme.json" with { type: "json" };
 import maxTheme from "../src/testing/fixtures/max-theme.json" with { type: "json" };
 import sliceTheme from "../src/testing/fixtures/slice-theme.json" with { type: "json" };
-import { app, calls, DEFAULT_GRID, game, installFakeBackend, LOCK_RULES_TEMPLATE, spanning, viewKey } from "./fakeBackend";
+import {
+  app,
+  calls,
+  DEFAULT_GRID,
+  game,
+  HOLD_TEMPLATE,
+  installFakeBackend,
+  LOCK_RULES_TEMPLATE,
+  spanning,
+  viewKey,
+} from "./fakeBackend";
 import { blankPoint, box, swipe } from "./gestures";
 
 const SWIPE_LEFT = -400;
@@ -29,6 +39,40 @@ test("the draggable surface covers the whole page, which fills the window's heig
   }, blank);
   // On the surface, and on no button: a swipe from there starts on the surface itself.
   expect(hit).toEqual({ surface: true, button: false });
+});
+
+test("a hold button stays on until it is tapped again", async ({ page }) => {
+  await installFakeBackend(page, HOLD_TEMPLATE);
+  await page.goto("/");
+  const autorun = page.getByRole("button", { name: "Autorun" });
+  const toggled = "rgb(224, 176, 92)";
+  await expect(autorun).not.toHaveAttribute("data-active");
+
+  // A tap holds its key: the button stays on, with the glow of the default `effects.hold`.
+  await autorun.click();
+  await expect(autorun).toHaveAttribute("data-active", "hold");
+  await expect(autorun).toHaveCSS("border-top-color", toggled);
+  // It stays on, with nothing more sent.
+  await page.waitForTimeout(300);
+  await expect(autorun).toHaveAttribute("data-active", "hold");
+
+  // The next tap lets it go.
+  await autorun.click();
+  await expect(autorun).not.toHaveAttribute("data-active");
+  await expect(autorun).not.toHaveCSS("border-top-color", toggled);
+
+  // Held again, the lock lets it go.
+  await autorun.click();
+  await expect(autorun).toHaveAttribute("data-active", "hold");
+  await page.getByRole("button", { name: "Lock" }).click();
+  await expect(autorun).not.toHaveAttribute("data-active");
+  const presses = (await calls(page)).filter((c) => c.cmd === "press").map((c) => c.args);
+  expect(presses).toEqual([
+    { componentId: "autorun", viewKey: "root/world" },
+    { componentId: "autorun", viewKey: "root/world" },
+    { componentId: "autorun", viewKey: "root/world" },
+    { componentId: "lock", viewKey: "root/world" },
+  ]);
 });
 
 test("a swipe from a blank point changes page and selects no text", async ({ page }) => {

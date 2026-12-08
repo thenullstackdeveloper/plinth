@@ -17,18 +17,19 @@ pub mod testing;
 mod press_golden;
 
 pub use dto::{
-    ActionKind, ComponentView, Crumb, CurrentView, GestureView, PageView, RenderState, ThemeVar,
+    ActionKind, ActiveView, ComponentView, Crumb, CurrentView, GestureView, PageView, RenderState,
+    ThemeVar,
 };
 pub use plan::{compile, run_plan, Op, Plan, TimedOp};
 pub use ports::{
-    Clock, ConfigError, ConfigStore, CursorKeeper, DisplayWatcher, GameKeybindProvider, InputError,
-    InputSender, InstanceError, InstanceLock, KeyEvent, KeyValue, NoCursorKeeper, PlacementError,
-    Prefs, ProviderError, ResolveError, SingleInstance, TemplateError, TemplateSource, WatchError,
-    WindowPlacement,
+    Background, Clock, ConfigError, ConfigStore, CursorKeeper, DisplayWatcher, GameKeybindProvider,
+    InputError, InputSender, InstanceError, InstanceLock, KeyEvent, KeyValue, LoopJob,
+    NoBackground, NoCursorKeeper, PlacementError, Prefs, ProviderError, ResolveError,
+    SingleInstance, TemplateError, TemplateSource, WatchError, WindowPlacement,
 };
 pub use usecases::{
-    load_template, navigate, press, query_render_state, refresh_keybinds, switch_sidebar_side,
-    toggle_lock, AppError, Outcome, MACRO_STEP_GAP,
+    load_template, navigate, press, query_render_state, refresh_keybinds, release_all,
+    switch_sidebar_side, toggle_lock, AppError, Outcome, MACRO_STEP_GAP,
 };
 
 #[cfg(test)]
@@ -163,6 +164,7 @@ mod tests {
             &input,
             &provider,
             &clock,
+            &NoBackground,
         )
         .unwrap();
 
@@ -207,6 +209,7 @@ mod tests {
             &input,
             &provider,
             &clock,
+            &NoBackground,
         )
         .unwrap_err();
 
@@ -240,6 +243,7 @@ mod tests {
             &input,
             &provider(),
             &FakeClock::new(),
+            &NoBackground,
         );
 
         assert!(
@@ -267,6 +271,7 @@ mod tests {
             &input,
             &provider,
             &clock,
+            &NoBackground,
         )
         .unwrap();
 
@@ -296,6 +301,7 @@ mod tests {
             &input,
             &provider,
             &clock,
+            &NoBackground,
         )
         .unwrap();
         assert!(state.is_locked());
@@ -310,6 +316,7 @@ mod tests {
             &input,
             &provider,
             &clock,
+            &NoBackground,
         )
         .unwrap_err();
         assert!(matches!(err, AppError::Refused(Refusal::LockEngaged)));
@@ -347,6 +354,7 @@ mod tests {
                 input,
                 &provider(),
                 &FakeClock::new(),
+                &NoBackground,
             )
         };
 
@@ -383,6 +391,7 @@ mod tests {
             &input,
             &provider(),
             &FakeClock::new(),
+            &NoBackground,
         )
         .unwrap_err();
         assert!(matches!(err, AppError::Refused(Refusal::Edge)));
@@ -472,6 +481,7 @@ mod tests {
             &input,
             &provider,
             &clock,
+            &NoBackground,
         )
         .unwrap_err();
         assert!(matches!(
@@ -504,6 +514,7 @@ mod tests {
             &input,
             &provider,
             &clock,
+            &NoBackground,
         )
         .unwrap();
 
@@ -638,6 +649,7 @@ mod tests {
             &input,
             &provider(),
             &FakeClock::new(),
+            &NoBackground,
         )
         .unwrap();
         assert_eq!(
@@ -665,6 +677,7 @@ mod tests {
             &FakeInputSender::new(),
             &provider(),
             &FakeClock::new(),
+            &NoBackground,
         )
         .unwrap_err();
         assert!(matches!(err, AppError::Refused(Refusal::LockEngaged)));
@@ -696,6 +709,7 @@ mod tests {
             &input,
             &provider(),
             &FakeClock::new(),
+            &NoBackground,
         );
         assert_eq!(
             outcome.unwrap(),
@@ -735,6 +749,7 @@ mod tests {
             &input,
             &provider(),
             &FakeClock::new(),
+            &NoBackground,
         );
         assert_eq!(
             outcome.unwrap(),
@@ -759,6 +774,7 @@ mod tests {
             &FakeInputSender::new(),
             &provider(),
             &FakeClock::new(),
+            &NoBackground,
         )
         .unwrap();
         assert_eq!(
@@ -818,6 +834,7 @@ mod tests {
             input,
             &provider(),
             clock,
+            &NoBackground,
         )
         .unwrap()
     }
@@ -1045,6 +1062,7 @@ mod tests {
             &input,
             &provider(),
             &clock,
+            &NoBackground,
         );
 
         assert!(
@@ -1074,6 +1092,7 @@ mod tests {
             &input,
             &provider(),
             &clock,
+            &NoBackground,
         );
         assert!(
             matches!(result, Err(AppError::Refused(Refusal::StaleView))),
@@ -1091,6 +1110,7 @@ mod tests {
             &input,
             &provider(),
             &clock,
+            &NoBackground,
         );
         assert!(
             matches!(result, Err(AppError::Refused(Refusal::StaleView))),
@@ -1121,6 +1141,7 @@ mod tests {
             &input,
             &provider(),
             &clock,
+            &NoBackground,
         );
 
         assert!(
@@ -1157,6 +1178,7 @@ mod tests {
                     &input,
                     &provider(),
                     &FakeClock::new(),
+                    &NoBackground,
                 )
             };
 
@@ -1185,6 +1207,7 @@ mod tests {
                 &input,
                 &provider(),
                 &FakeClock::new(),
+                &NoBackground,
             );
             assert!(input.recorded().is_empty(), "`{id}` on {seen}: {result:?}");
             result
@@ -1241,6 +1264,7 @@ mod tests {
                 &FakeInputSender::new(),
                 &provider(),
                 &FakeClock::new(),
+                &NoBackground,
             )
             .unwrap()
         };
@@ -1337,6 +1361,7 @@ mod tests {
                         &FakeInputSender::new(),
                         &provider(),
                         &FakeClock::new(),
+                        &NoBackground,
                     );
                     let refused = matches!(result, Err(AppError::Refused(_)));
                     assert_eq!(
@@ -1422,6 +1447,7 @@ mod tests {
             input,
             &provider(),
             &FakeClock::new(),
+            &NoBackground,
         )
     }
 

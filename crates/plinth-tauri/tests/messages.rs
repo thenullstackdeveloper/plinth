@@ -76,6 +76,10 @@ const GOLDEN: &[(&str, &str)] = &[
         r##"`x` cannot have `app.toggle_lock` in its long_press"##,
     ),
     (
+        "hold-with-a-list.yaml",
+        r##"`run` holds a list of keys; `hold` takes a single key or chord"##,
+    ),
+    (
         "image-background-too-large/",
         r##"`images/big.png` is too large for a background: 2049x2049 > 2048x2048"##,
     ),
@@ -358,6 +362,10 @@ const GOLDEN: &[(&str, &str)] = &[
     (
         "theme-unquoted-colour.yaml",
         r##"invalid theme: `color.button.background` has no value; a colour must be quoted, like "#1e1e2e", because an unquoted # starts a YAML comment"##,
+    ),
+    (
+        "two-running-actions.yaml",
+        r##"`run` can have only one of `hold`, `loop` or `repeat`"##,
     ),
     (
         "version-leading-zero.yaml",

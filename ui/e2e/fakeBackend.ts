@@ -39,6 +39,11 @@ export function keys(id: string, label: string, row: number, col: number): Compo
   return { id, row, col, label, actionKind: "keys", appAction: null, enabled: true };
 }
 
+/** A button that holds a key, in the cell `row`, `col`. */
+export function hold(id: string, label: string, row: number, col: number): ComponentDto {
+  return { id, row, col, label, actionKind: "hold", appAction: null, enabled: true };
+}
+
 /**
  * Three pages of two buttons side by side: a copy, by hand, of the pages of
  * `crates/plinth-tauri/tests/fixtures/view-contract.yaml`, the template of the contract.
@@ -108,7 +113,7 @@ export type FakeOptions = {
   images?: TemplateImages;
   /** The `backgroundId` of each page, by index, already resolved as Rust does; no background when absent. */
   backgrounds?: (string | undefined)[];
-  /** The template's effects; each one absent is its default, `slide`, `lighten` and `fill`, as Rust resolves it. */
+  /** The template's effects; each one absent is its default, `slide`, `lighten`, `fill` and `glow`, as Rust resolves it. */
   effects?: Partial<Effects>;
   /** The template's gesture times; each one absent is its default, 400 and 300 ms, as Rust resolves it. */
   gestures?: Partial<Gestures>;
@@ -154,6 +159,16 @@ export const LOCK_RULES_TEMPLATE: FakeOptions = {
   ],
   lockRules: { switch_side: true, quiet: true, next: false },
   swipeWhenLocked: true,
+};
+
+/**
+ * The template `hold` of the contract, copied by hand from `hold_template` in
+ * `crates/plinth-tauri/tests/view_contract.rs`: the default pages with an `Autorun` button on
+ * `world` that holds a key.
+ */
+export const HOLD_TEMPLATE: FakeOptions = {
+  pages: [[...DEFAULT_PAGES[0], hold("autorun", "Autorun", 0, 2)], DEFAULT_PAGES[1], DEFAULT_PAGES[2]],
+  pageIds: DEFAULT_PAGE_IDS,
 };
 
 /**
@@ -244,7 +259,7 @@ function templateData(options: FakeOptions): TemplateData {
     sidebar: options.sidebar ?? SIDEBAR,
     theme: options.theme ?? defaultTheme,
     images: options.images ?? {},
-    effects: { pageTransition: "slide", press: "lighten", longPress: "fill", ...options.effects },
+    effects: { pageTransition: "slide", press: "lighten", longPress: "fill", hold: "glow", ...options.effects },
     gestures: { longPressMs: 400, doubleTapMs: 300, ...options.gestures },
     folders: (options.folders ?? []).map((folder) => ({
       ...folder,
@@ -272,8 +287,10 @@ export type FakeCall = { cmd: string; args: unknown };
  * acts by the button's `appAction`, and only on the page shown or the
  * sidebar; a long press or a double tap (`gesture`) answers the view
  * unchanged, as the fake does not know what it does. Folders open from the buttons `options.opens` names, and a key of
- * a folder page is followed by the folder's `after_press`. A new template is
- * a new `generation`, with no folder open. A unit test replays
+ * a folder page is followed by the folder's `after_press`. A button that
+ * holds a key (`actionKind` `hold`) is `active` from one press to the next,
+ * which any gesture makes; the lock going on and a new template let it go.
+ * A new template is a new `generation`, with no folder open. A unit test replays
  * Rust's recorded answers against it. The pages, the sidebar and the
  * theme are built here, in Node, and handed to the page as an argument.
  * `template_images` answers with `options.images`. `list_displays` answers
@@ -330,6 +347,8 @@ export function fakeWindow(
     locked: false,
     sidebarSide: setup.sidebarSide ?? "right",
     motion: setup.motion ?? "always",
+    /** The ids of the buttons whose key is held down, as Rust's `RuntimeState::active`. */
+    held: new Set<string>(),
   };
   const calls: { cmd: string; args: unknown }[] = [];
   let displaySettings: DisplaySettings = {
@@ -421,8 +440,13 @@ export function fakeWindow(
   };
   /** Whether a swipe now would change page, as Rust's `canSwipe`: always unlocked, and locked only if the template lets it. */
   const canSwipe = () => !state.locked || data.swipeWhenLocked;
-  /** `components` with `enabled` as the state on screen gives it. */
-  const gated = (components: ComponentDto[]) => components.map((c) => ({ ...c, enabled: available(c) }));
+  /** `components` with `enabled` as the state on screen gives it, and `active` on those that hold their key. */
+  const gated = (components: ComponentDto[]) =>
+    components.map((c) => ({
+      ...c,
+      enabled: available(c),
+      ...(state.held.has(c.id) && { active: { kind: "hold" as const } }),
+    }));
   const gatedPage = (page: PageDto) => ({ ...page, components: gated(page.components) });
 
   const view = (transition: NavTransition = "none") => ({
@@ -573,12 +597,22 @@ export function fakeWindow(
           // Only what is on screen can be pressed: the page shown and the sidebar.
           const onPage = deck().pages[deck().page]?.components ?? [];
           const pressed = [...onPage, ...data.sidebar].find((c) => c.id === args.componentId);
+          // A button that holds its key lets it go with any gesture, through the lock too.
+          if (pressed && state.held.has(pressed.id)) {
+            state.held.delete(pressed.id);
+            return view();
+          }
           // A gesture other than the tap (`args.gesture`) answers the view unchanged: Rust refuses
           // one the button lacks, and the view does not say what a long press or a double tap does.
           if (args.gesture !== undefined) return view();
           // A button the lock stops sends nothing and changes nothing, as Rust checks it before
           // anything is sent.
           if (pressed && !lockAllows(pressed)) return view();
+          // A hold puts its key down and leaves it there: no `after_press`.
+          if (pressed?.actionKind === "hold") {
+            state.held.add(pressed.id);
+            return view();
+          }
           // A key of the page sent (a game, keys or steps button): then its folder's
           // `after_press`, never for the sidebar's.
           if (pressed && pressed.actionKind !== "app") {
@@ -587,6 +621,8 @@ export function fakeWindow(
           switch (pressed?.appAction) {
             case "toggle_lock":
               state.locked = !state.locked;
+              // The lock going on lets every held key go.
+              if (state.locked) state.held.clear();
               break;
             case "switch_sidebar":
               state.sidebarSide = state.sidebarSide === "left" ? "right" : "left";
@@ -661,6 +697,8 @@ export function fakeWindow(
     state.page = 0;
     state.stack = [];
     state.locked = false;
+    // The template before let its held keys go.
+    state.held.clear();
     emit("panel-changed", null);
   };
   /** A template picked in the tray that did not load: the backend keeps its own. */

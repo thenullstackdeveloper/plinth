@@ -1,11 +1,29 @@
 //! `RuntimeState`: the **single mutable entity** of the domain. Root of the
-//! second aggregate. Where the panel is, the lock and the sidebar side.
+//! second aggregate. Where the panel is, the lock, the sidebar side and what
+//! the buttons keep running.
+
+use std::collections::BTreeMap;
 
 use crate::action::{Action, AppAction};
 use crate::error::Refusal;
-use crate::key::SidebarSide;
+use crate::key::{KeyChord, SidebarSide};
 use crate::nav::{DeckIndex, NavState, NavTransition};
+use crate::template::ComponentId;
 use crate::view::PageId;
+
+/// What a button keeps running after the gesture that started it, until
+/// the next gesture of the same button, the lock, a new template or the end
+/// of Plinth stops it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Activity {
+    /// `chord` is down: its modifiers, then its key. `missed` counts the
+    /// readings in a row that saw its key up.
+    Holding { chord: KeyChord, missed: u8 },
+    /// A loop sends its body over and over.
+    Looping,
+    /// A repeat sends its keys while the finger stays on the button.
+    Repeating,
+}
 
 /// What the lock does to one gesture.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -16,13 +34,14 @@ pub enum LockRule {
 
 impl LockRule {
     /// The rule of a button that does not say: what the lock did before
-    /// templates could choose. Keys and game actions go through it; for an
+    /// templates could choose. Keys, a held key and game actions go through
+    /// it; for an
     /// app action, as [`LockRule::default_for_app`]; a sequence is blocked
     /// if one of its steps navigates, and goes through if not.
     pub fn default_for(action: &Action) -> LockRule {
         match action {
             Action::App(app) => LockRule::default_for_app(app),
-            Action::Game(_) | Action::Keys(_) => LockRule::Allows,
+            Action::Game(_) | Action::Keys(_) | Action::Hold(_) => LockRule::Allows,
             Action::Sequence(sequence) => {
                 if sequence
                     .apps()
@@ -52,16 +71,36 @@ pub struct RuntimeState {
     nav: NavState,
     locked: bool,
     sidebar_side: SidebarSide,
+    /// What each button keeps running, by its id.
+    active: BTreeMap<ComponentId, Activity>,
 }
 
 impl RuntimeState {
-    /// Unlocked, on `sidebar_side`, at `home` of the root deck.
+    /// Unlocked, on `sidebar_side`, at `home` of the root deck, with nothing
+    /// running.
     pub fn new(sidebar_side: SidebarSide, home: PageId) -> Self {
         Self {
             nav: NavState::new(home),
             locked: false,
             sidebar_side,
+            active: BTreeMap::new(),
         }
+    }
+
+    /// What the buttons keep running, by their ids.
+    pub fn active(&self) -> &BTreeMap<ComponentId, Activity> {
+        &self.active
+    }
+
+    /// Takes note that `id` keeps `activity` running, in place of what it
+    /// ran before.
+    pub fn set_active(&mut self, id: ComponentId, activity: Activity) {
+        self.active.insert(id, activity);
+    }
+
+    /// Forgets what `id` kept running, and gives it back.
+    pub fn clear_active(&mut self, id: &ComponentId) -> Option<Activity> {
+        self.active.remove(id)
     }
 
     pub fn nav(&self) -> &NavState {

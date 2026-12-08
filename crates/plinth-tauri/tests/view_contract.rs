@@ -171,6 +171,19 @@ fn lock_rules_template() -> String {
     yaml
 }
 
+/// The demo with `Autorun`, a button that holds W, after the last button of the page `world`.
+fn hold_template() -> String {
+    let yaml = CONTRACT_TEMPLATE.replace(
+        DEMO_CHARACTER,
+        &format!(
+            "{DEMO_CHARACTER}{}",
+            "      - { id: autorun, position: { row: 0, col: 2 }, hold: \"w\", label: \"Autorun\" }\n",
+        ),
+    );
+    assert_ne!(yaml, CONTRACT_TEMPLATE, "the demo's character button moved");
+    yaml
+}
+
 /// The template of a sequence, by its name in the file.
 fn template(name: &str) -> String {
     match name {
@@ -178,6 +191,7 @@ fn template(name: &str) -> String {
         "page-buttons" => page_buttons_template(),
         "folders" => folders_template(),
         "lock-rules" => lock_rules_template(),
+        "hold" => hold_template(),
         other => panic!("no template `{other}`"),
     }
 }
@@ -339,6 +353,25 @@ fn sequences() -> Vec<Sequence> {
                 Press("switch_side", "root/progress"),
                 Press("lock", "root/progress"),
                 Press("quiet", "root/progress"),
+            ],
+        },
+        // A button that holds a key: a tap holds it and the next lets it go; it stays held on
+        // another page; the lock lets it go; it holds through the lock, and stays held when the
+        // lock goes off.
+        Sequence {
+            name: "hold",
+            template: "hold",
+            steps: vec![
+                RenderState,
+                Press("autorun", "root/world"),
+                Press("autorun", "root/world"),
+                Press("autorun", "root/world"),
+                Navigate(json!({ "kind": "nextPage" })),
+                Navigate(json!({ "kind": "prevPage" })),
+                Press("lock", "root/world"),
+                Press("autorun", "root/world"),
+                Press("lock", "root/world"),
+                Press("autorun", "root/world"),
             ],
         },
     ]

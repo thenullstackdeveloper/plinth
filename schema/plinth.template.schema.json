@@ -65,6 +65,10 @@
         "long_press": {
           "enum": ["fill", "pulse", "none"],
           "description": "How a button with a long_press shows it coming: 'fill' (the default) raises a layer of color.button.toggled-background at 40 % from its bottom over gestures.long_press_ms and flashes it when the long press fires, 'pulse' only flashes, 'none' shows nothing. With Reduce motion, 'fill' only flashes."
+        },
+        "hold": {
+          "enum": ["glow", "none"],
+          "description": "How a button shows the key its hold keeps down: 'glow' (the default) gives it a fixed border of color.button.toggled-background, 'none' shows nothing."
         }
       }
     },
@@ -172,13 +176,14 @@
     },
     "gesture_action": {
       "type": "object",
-      "description": "What a gesture other than the tap fires: exactly one of keys, action or steps, as a button's tap. Not app.quit or app.toggle_lock, and never on the quit button or the lock toggle.",
-      "oneOf": [{ "required": ["action"] }, { "required": ["keys"] }, { "required": ["steps"] }],
+      "description": "What a gesture other than the tap fires: exactly one of keys, action, steps or hold, as a button's tap. Not app.quit or app.toggle_lock, and never on the quit button or the lock toggle.",
+      "oneOf": [{ "required": ["action"] }, { "required": ["keys"] }, { "required": ["steps"] }, { "required": ["hold"] }],
       "additionalProperties": false,
       "properties": {
         "action": { "$ref": "#/$defs/component/properties/action" },
         "keys": { "$ref": "#/$defs/component/properties/keys" },
-        "steps": { "$ref": "#/$defs/component/properties/steps" }
+        "steps": { "$ref": "#/$defs/component/properties/steps" },
+        "hold": { "$ref": "#/$defs/component/properties/hold" }
       }
     },
     "folder": {
@@ -214,7 +219,7 @@
     "component": {
       "type": "object",
       "required": ["id", "position"],
-      "oneOf": [{ "required": ["action"] }, { "required": ["keys"] }, { "required": ["steps"] }],
+      "oneOf": [{ "required": ["action"] }, { "required": ["keys"] }, { "required": ["steps"] }, { "required": ["hold"] }],
       "not": { "required": ["icon", "image"] },
       "additionalProperties": false,
       "properties": {
@@ -255,6 +260,18 @@
           "description": "Steps fired in order on a tap, instead of keys or action: up to 16, each with keys (and an optional hold_ms), wait_ms or action. Two steps that send keys (keys or a game action) in a row are 30 ms apart; a wait takes the place of that gap, and a panel action takes no time. The last step cannot be a wait, and the whole press cannot take more than 3000 ms. If one step cannot go through, nothing is sent.",
           "items": { "$ref": "#/$defs/step" }
         },
+        "hold": {
+          "description": "A key a gesture presses and leaves down, instead of keys, action or steps: one key or chord ('w', 'shift+w'); a list is refused. The next gesture of the button, whichever it is, lets it go instead of firing its own action, and so do the lock, another template and closing Plinth. A button has at most one hold, counting its tap, its long_press and its double_tap. It goes through the lock as keys do, and never closes its folder.",
+          "oneOf": [
+            { "type": "string", "minLength": 1 },
+            {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 16,
+              "items": { "type": "string", "minLength": 1 }
+            }
+          ]
+        },
         "long_press": {
           "$ref": "#/$defs/gesture_action",
           "description": "What the button fires when it is held 400 ms (or the template's long_press_ms) with the finger or the mouse on it, instead of its tap: the long press fires at that moment, and lifting after it fires nothing more. Lifting before is a tap."
@@ -276,7 +293,7 @@
         },
         "disabled_when_locked": {
           "type": "boolean",
-          "description": "Whether the button stops working while the panel is locked: a blocked button sends nothing and shows dimmed. When absent, navigation (app.next_page, app.prev_page, app.go_to_page, app.open_folder, app.back, app.home) and app.quit are blocked, and so are steps with one of those navigations; keys, other steps, game actions and app.switch_sidebar are not. Not true on app.toggle_lock, which always works."
+          "description": "Whether the button stops working while the panel is locked: a blocked button sends nothing and shows dimmed. When absent, navigation (app.next_page, app.prev_page, app.go_to_page, app.open_folder, app.back, app.home) and app.quit are blocked, and so are steps with one of those navigations; keys, hold, other steps, game actions and app.switch_sidebar are not. Not true on app.toggle_lock, which always works."
         },
         "block_other_presses": {
           "type": "boolean",

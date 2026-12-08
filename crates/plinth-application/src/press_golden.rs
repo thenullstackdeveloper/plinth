@@ -12,7 +12,7 @@ use plinth_domain::{
     SidebarSide, Step, Stroke, Template, ViewKey,
 };
 
-use crate::ports::KeyEvent;
+use crate::ports::{KeyEvent, NoBackground};
 use crate::testing::{Entry, FakeKeybindProvider, Timeline};
 use crate::usecases::{press, AppError, Outcome};
 
@@ -230,6 +230,7 @@ fn press_in(
         &timeline.clone(),
         &provider(),
         &timeline.clone(),
+        &NoBackground,
     );
     (result, timeline.entries())
 }

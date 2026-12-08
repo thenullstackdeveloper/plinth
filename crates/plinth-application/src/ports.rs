@@ -4,7 +4,9 @@
 
 use std::time::Duration;
 
-use plinth_domain::{ActionCatalog, GameAction, KeyBinding, ScanCode, Template};
+use plinth_domain::{ActionCatalog, ComponentId, GameAction, KeyBinding, ScanCode, Template};
+
+use crate::plan::Plan;
 
 /// Value of a key event at the input level: pressed or released.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -103,6 +105,39 @@ pub trait TemplateSource {
 /// Injectable clock: deterministic timing in tests.
 pub trait Clock {
     fn sleep(&self, dur: Duration);
+}
+
+/// What a loop sends, over and over: its body, already compiled to keys
+/// and waits only, and the time from the start of one turn to the start of
+/// the next. A body that takes longer starts its next turn as soon as it
+/// ends.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LoopJob {
+    pub plan: Plan,
+    pub every: Duration,
+}
+
+/// Runs the loops and repeats of the buttons away from the press that
+/// started them, each until it is stopped. Called with the panel taken, so
+/// no method waits for a loop to end.
+pub trait Background: Send + Sync {
+    /// Starts running `job` for the button `id`, in place of what ran for it.
+    fn start(&self, id: ComponentId, job: LoopJob);
+    /// Tells the loop of `id` to stop; it sends nothing more. Does not wait.
+    fn stop(&self, id: &ComponentId);
+    /// Tells every loop to stop.
+    fn stop_all(&self);
+}
+
+/// A `Background` that runs nothing: the default of the panel until loops
+/// arrive.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct NoBackground;
+
+impl Background for NoBackground {
+    fn start(&self, _id: ComponentId, _job: LoopJob) {}
+    fn stop(&self, _id: &ComponentId) {}
+    fn stop_all(&self) {}
 }
 
 /// Where the panel goes: the display the user chose, by its system name, and

@@ -18,6 +18,21 @@ pub enum ActionKind {
     Keys,
     /// A sequence of steps (keys and waits). The UI never sees which.
     Steps,
+    /// A key a gesture holds down until the next gesture. The UI never sees
+    /// which.
+    Hold,
+}
+
+/// What a button keeps running, as the UI sees it: only its kind, never
+/// its keys.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ActiveView {
+    /// It holds a key down.
+    Holding,
+    /// It runs a loop.
+    Looping,
+    /// It repeats while the finger stays on it.
+    Repeating,
 }
 
 /// A component ready to render.
@@ -50,6 +65,8 @@ pub struct ComponentView {
     /// Whether a tap now would do what the key says: false when the lock or
     /// the view would refuse it.
     pub enabled: bool,
+    /// What the button keeps running now, `None` when nothing.
+    pub active: Option<ActiveView>,
 }
 
 /// A gesture of a button other than the tap, as the UI sees it: only

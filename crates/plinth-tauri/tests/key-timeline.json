@@ -2796,6 +2796,67 @@
       "timeline": []
     },
     {
+      "component": "autorun",
+      "page": "root/spells",
+      "template": "reference/full/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              17,
+              "down"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "sprint",
+      "page": "root/spells",
+      "template": "reference/full/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              44,
+              "down"
+            ],
+            [
+              44,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "sprint",
+      "gesture": "long_press",
+      "page": "root/spells",
+      "template": "reference/full/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              42,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              17,
+              "down"
+            ]
+          ]
+        }
+      ]
+    },
+    {
       "component": "world_map",
       "page": "root/travel",
       "template": "reference/full/",

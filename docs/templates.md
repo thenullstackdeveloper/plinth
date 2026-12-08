@@ -132,9 +132,9 @@ A button:
 |---|---|---|
 | `id` | yes | a name for the button, unique in the whole template |
 | `position` | yes | its cell in the page's grid, and how many cells it covers |
-| `keys`, `action` or `steps` | one of the three | what it does; never two of them |
-| `long_press` | no | what it does when it is held instead: one of `keys`, `action` or `steps` |
-| `double_tap` | no | what it does when it is tapped twice instead: one of `keys`, `action` or `steps` |
+| `keys`, `action`, `steps` or `hold` | one of the four | what it does; never two of them |
+| `long_press` | no | what it does when it is held instead: one of `keys`, `action`, `steps` or `hold` |
+| `double_tap` | no | what it does when it is tapped twice instead: one of `keys`, `action`, `steps` or `hold` |
 | `label` | no | its text. Without one, the button shows and is named by its `id` |
 | `icon` | no | a small image next to the label, or alone with `hide_label` |
 | `image` | no | an image that fills the face of the button. Not with `icon` |
@@ -276,10 +276,40 @@ key, send keys, wait, send a game action, move the panel, in order.
   panel goes. An `app.open_folder` in a step makes its folder reachable, and an `app.back`,
   `app.home` or `app.go_to_page` in a step is a way back.
 
+### `hold`
+
+A button can press a key and leave it down, such as an autorun: `hold` takes one key or chord,
+written as in `keys`, instead of `keys`, `action` or `steps`.
+
+```yaml
+- id: autorun
+  position: { row: 0, col: 3 }
+  hold: "w"
+  label: "Autorun"
+```
+
+- **One gesture holds, the next lets go:** a tap puts the key down, its modifiers 40 ms before
+  it as in `keys`, and leaves it there. The next gesture of the button, a tap, a long press or a
+  double tap, lets it go (the key first, then its modifiers 40 ms later) instead of firing its
+  own action. A `long_press` or a `double_tap` can be the `hold` too, written as the button's
+  own: `long_press: { hold: "shift+w" }`.
+- **What else lets it go:** turning the lock on, another template and closing Plinth. Changing
+  page does not: the key stays down while another page is on screen.
+- **One key or chord:** a list is refused, `` `x` holds a list of keys; `hold` takes a single
+  key or chord ``. A button has at most one `hold`, counting its tap, its `long_press` and its
+  `double_tap`: `` `x` can have only one of `hold`, `loop` or `repeat` ``.
+- **The lock and folders:** a `hold` goes through the lock as keys do, unless
+  `disabled_when_locked` says otherwise, and letting a held key go is never stopped by the lock.
+  On a folder's page it never closes the folder, so its button can be tapped again.
+- **What it shows:** as the template's [`effects.hold`](#effects) says: with `glow`, the default,
+  a held button has a fixed border of `color.button.toggled-background`.
+- **A gesture that waits:** a gesture that comes while a press that blocks the others runs (up to
+  3 seconds with `steps`) is dropped, as any press is, and the key stays down: tap it again.
+
 ### `long_press`
 
 A button can do something else when it is held: `long_press` takes exactly one of `keys`,
-`action` or `steps`, written as the button's own.
+`action`, `steps` or `hold`, written as the button's own.
 
 ```yaml
 - id: fireball
@@ -318,7 +348,7 @@ A button can do something else when it is held: `long_press` takes exactly one o
 ### `double_tap`
 
 A button can do something else when it is tapped twice: `double_tap` takes exactly one of
-`keys`, `action` or `steps`, written as the button's own, as `long_press` does.
+`keys`, `action`, `steps` or `hold`, written as the button's own, as `long_press` does.
 
 ```yaml
 - id: frost_nova
@@ -401,7 +431,7 @@ fight cannot change page or close the panel. Each button can say whether it is o
   | `app.next_page`, `app.prev_page`, `app.go_to_page`, `app.open_folder`, `app.back`, `app.home` | blocked |
   | `steps` with one of those six among its steps | blocked |
   | `app.quit` | blocked |
-  | `keys`, any other `steps`, a game action, `app.switch_sidebar` | works |
+  | `keys`, `hold`, any other `steps`, a game action, `app.switch_sidebar` | works |
   | `app.toggle_lock` | always works |
 
 - The lock itself always works, so the panel can always be unlocked: `disabled_when_locked: true`
@@ -487,6 +517,7 @@ in the tray menu closes at once.
 | `row_span`, `col_span` | yes | no | on a page, yes |
 | `disabled_when_locked` | yes | yes | yes |
 | `block_other_presses` | yes | yes | yes |
+| `hold` | yes | yes | no |
 | `long_press` | yes | yes | no |
 | `double_tap` | yes | yes | no |
 
@@ -626,6 +657,7 @@ effects:
   page_transition: fade
   press: sink
   long_press: pulse
+  hold: none
 ```
 
 From a closed catalogue, for every page and every button, the sidebar's too:
@@ -641,8 +673,10 @@ From a closed catalogue, for every page and every button, the sidebar's too:
 | `long_press` | `fill` (default) | while a button with a [`long_press`](#long_press) is held, a layer of `color.button.toggled-background` at 40 % rises from its bottom, and flashes when the long press fires |
 | | `pulse` | only the flash when the long press fires |
 | | `none` | no sign of the long press |
+| `hold` | `glow` (default) | a button whose [`hold`](#hold) keeps its key down has a fixed border of `color.button.toggled-background` |
+| | `none` | no sign of the held key |
 
-All three are optional, and a missing one is its default. Their durations are the theme's
+All four are optional, and a missing one is its default. Their durations are the theme's
 `motion.page-transition` and `motion.press-feedback`, and the template's
 [`long_press_ms`](#gestures). `Quit` and a toggle that is on (the lock) keep their colours with
 every press effect. With **Reduce motion**, or the system's when Plinth follows it, `fill` only
@@ -810,8 +844,8 @@ fits the 900×300 window, the reference size whatever display the panel is on:
 - `full/`, a folder template that uses every field of the format: a button image, a WebP icon,
   `hide_label`, a default and a page background, a `style`, spans, non-default `effects` and
   `gestures`, a `long_press` of keys, of an action and of steps, a `double_tap` on a button with
-  a long press, a `name` on a page and on a folder, a folder with a non-default `after_press`,
-  `app.back` and `app.home`, `disabled_when_locked` on a key (`true`) and on a page button (`false`),
+  a long press, a `hold` on a tap and another on a `long_press`, a `name` on a page and on a
+  folder, a folder with a non-default `after_press`, `app.back` and `app.home`, `disabled_when_locked` on a key (`true`) and on a page button (`false`),
   `swipe_disabled_when_locked: false`, and `steps` with a held chord, a wait, a list of keys, a
   game action and a panel action.
   It is also the most complete example of the format.

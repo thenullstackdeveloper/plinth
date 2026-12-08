@@ -9,6 +9,7 @@ effects:
   page_transition: fade
   press: sink
   long_press: pulse
+  hold: none
 gestures:
   long_press_ms: 700
   double_tap_ms: 250
@@ -50,6 +51,15 @@ pages:
         action: "app.next_page"
         label: "More"
         disabled_when_locked: false
+      - id: autorun
+        position: { row: 0, col: 3 }
+        hold: "w"
+        label: "Autorun"
+      - id: sprint
+        position: { row: 1, col: 3 }
+        keys: "z"
+        long_press: { hold: "shift+w" }
+        label: "Sprint"
   - id: travel
     background:
       image: "images/glow.webp"

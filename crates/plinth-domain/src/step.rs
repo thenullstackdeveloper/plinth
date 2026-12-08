@@ -75,7 +75,7 @@ impl Sequence {
                 Step::Keys { hold, .. } if hold.is_zero() => {}
                 Step::Keys { keys, hold } => {
                     if keys.steps().len() > 1 {
-                        return Err(InvalidCode::HoldNeedsOneChord);
+                        return Err(InvalidCode::HoldNeedsOneChord { field: "hold_ms" });
                     }
                     within("hold_ms", *hold)?;
                 }
@@ -249,7 +249,7 @@ mod tests {
         let list = || vec![KeyChord::single(ScanCode(C)), KeyChord::single(ScanCode(B))];
         assert_eq!(
             Sequence::new(vec![keys(list(), ms(100))]),
-            Err(InvalidCode::HoldNeedsOneChord)
+            Err(InvalidCode::HoldNeedsOneChord { field: "hold_ms" })
         );
         // Tapped, a list is fine.
         assert!(Sequence::new(vec![keys(list(), Duration::ZERO)]).is_ok());

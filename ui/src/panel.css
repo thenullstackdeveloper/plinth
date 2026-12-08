@@ -288,6 +288,16 @@ main:has(> .panel) {
   animation: none;
 }
 
+/* A button whose key is held down (`data-active="hold"`), drawn as the
+   template's `effects.hold` says in `data-active-effect`: `glow`, the
+   default, gives it a fixed border of `color.button.toggled-background`, at
+   least 2px wide so it shows over a thin theme border; `none` leaves it as
+   any other button. Fixed, so Reduce motion changes nothing. */
+.plinth-button[data-active="hold"][data-active-effect="glow"] {
+  border-color: var(--plinth-color-button-toggled-background);
+  border-width: max(2px, var(--plinth-size-button-border-width));
+}
+
 /* A toggle that is on, such as the lock. */
 .plinth-button[aria-pressed="true"] {
   background-color: var(--plinth-color-button-toggled-background);

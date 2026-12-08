@@ -30,6 +30,25 @@ export function withLongPress(component: ComponentDto, enabled = true): Componen
   return { ...component, longPress: { enabled } };
 }
 
+/** A button that holds a key, in the cell `at`; `held` when Rust says its key is down now. */
+export function holdComponent(
+  id: string,
+  label: string,
+  held: boolean,
+  at: { row: number; col: number } = { row: 0, col: 0 },
+): ComponentDto {
+  return {
+    id,
+    row: at.row,
+    col: at.col,
+    label,
+    actionKind: "hold",
+    appAction: null,
+    enabled: true,
+    ...(held && { active: { kind: "hold" } }),
+  };
+}
+
 /** `component` with its label hidden from view; it stays the button's name. */
 export function hidingLabel(component: ComponentDto): ComponentDto {
   return { ...component, hideLabel: true };
@@ -82,7 +101,7 @@ export function viewWith(
     // `motion.page-transition` in default-theme.json.
     pageTransitionMs: 200,
     // What Rust sends for a template without `effects`.
-    effects: { pageTransition: "slide", press: "lighten", longPress: "fill" },
+    effects: { pageTransition: "slide", press: "lighten", longPress: "fill", hold: "glow" },
     // The default gesture times, in every template.
     gestures: { longPressMs: 400, doubleTapMs: 300 },
     // `Medium` keys, 80px, in the 900×300 window, filling the page area.

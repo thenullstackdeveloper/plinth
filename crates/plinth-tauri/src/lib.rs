@@ -2,10 +2,10 @@
 //! panel, manages it as Tauri state and opens the panel window.
 
 use std::sync::atomic::AtomicIsize;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, PoisonError};
 
 use plinth_application::ports::DisplayPrefs;
-use plinth_application::{ConfigStore, CursorKeeper};
+use plinth_application::{Clock, ConfigStore, CursorKeeper, GameKeybindProvider, InputSender};
 use plinth_infra::clock::SystemClock;
 use plinth_infra::config_fs::FsConfigStore;
 use plinth_infra::keybinds_static::StaticKeybindProvider;
@@ -40,6 +40,23 @@ fn place_panel<R: Runtime>(
     if let Err(e) = displays::place_panel_at(window, &target) {
         eprintln!("plinth: could not place the panel: {e}");
     }
+}
+
+/// What Plinth does as it ends: every key a button holds goes up and every
+/// loop stops, so nothing stays down in the game. It waits for a press that
+/// is running to end, and takes a panel a panicked thread left behind all
+/// the same.
+pub fn release_on_exit<I, P, C, S>(panel: &Mutex<Panel<I, P, C, S>>)
+where
+    I: InputSender,
+    P: GameKeybindProvider,
+    C: Clock,
+    S: ConfigStore,
+{
+    panel
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .release_all();
 }
 
 pub fn run() {
@@ -145,6 +162,65 @@ pub fn run() {
             commands::set_motion,
             commands::fit_settings_window
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running the Plinth panel");
+        .build(tauri::generate_context!())
+        .expect("error while building the Plinth panel")
+        .run(|app, event| {
+            if let tauri::RunEvent::Exit = event {
+                // A panel that never got built has nothing held.
+                if let Some(panel) = app.try_state::<Mutex<commands::AppPanel>>() {
+                    release_on_exit(&panel);
+                }
+            }
+        });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use plinth_application::testing::{FakeClock, FakeInputSender, InMemoryConfigStore};
+    use plinth_application::KeyEvent;
+    use plinth_domain::{Gesture, ScanCode};
+    use plinth_infra::template_dir::TemplatePackage;
+
+    /// `run` holds W.
+    const HOLD_TEMPLATE: &str = r#"schema_version: "1.0"
+metadata: { game: "World of Warcraft", version: "1.0", author: "plinth" }
+pages:
+  - id: main
+    components:
+      - { id: run, position: { row: 0, col: 0 }, hold: "w", label: "Run" }
+sidebar:
+  default_side: right
+  components:
+    - { id: lock, position: { row: 0, col: 0 }, action: "app.toggle_lock", label: "Lock" }
+"#;
+
+    #[test]
+    fn the_exit_releases_what_is_held() {
+        let panel = Panel::new(
+            &TemplatePackage::single_file(HOLD_TEMPLATE),
+            StaticKeybindProvider::wow_defaults(),
+            FakeInputSender::new(),
+            FakeClock::new(),
+            InMemoryConfigStore::default(),
+            panel::PANEL_SIZE,
+        )
+        .expect("the template loads");
+        let panel = Mutex::new(panel);
+        {
+            let mut panel = panel.lock().unwrap();
+            let seen = panel.render().view.key;
+            panel.press("run", &seen, false, Gesture::Tap).unwrap();
+        }
+        let w = ScanCode(17);
+
+        release_on_exit(&panel);
+        assert_eq!(
+            panel.lock().unwrap().input().recorded(),
+            vec![KeyEvent::down(w), KeyEvent::up(w)]
+        );
+        // Nothing is held any more.
+        release_on_exit(&panel);
+        assert_eq!(panel.lock().unwrap().input().recorded().len(), 2);
+    }
 }

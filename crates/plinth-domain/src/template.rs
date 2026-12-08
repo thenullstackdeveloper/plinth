@@ -382,25 +382,37 @@ pub enum LongPressEffect {
     None,
 }
 
+/// How a button shows the key it holds down, from the template's closed
+/// catalogue.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum HoldEffect {
+    /// A fixed border of `color.button.toggled-background`.
+    Glow,
+    /// No visual sign.
+    None,
+}
+
 /// The template's effects, for every button and page: the change of page,
-/// the feedback of a press and the coming of a long press. The durations
-/// stay the theme's `motion.page-transition` and `motion.press-feedback`,
-/// and the template's `GestureTimes::long_press`.
+/// the feedback of a press, the coming of a long press and a held key. The
+/// durations stay the theme's `motion.page-transition` and
+/// `motion.press-feedback`, and the template's `GestureTimes::long_press`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Effects {
     pub page_transition: PageTransition,
     pub press: PressEffect,
     pub long_press: LongPressEffect,
+    pub hold: HoldEffect,
 }
 
 /// What a template without `effects` gets: the slide and the lighten of
-/// before the catalogue, and the fill.
+/// before the catalogue, the fill and the glow.
 impl Default for Effects {
     fn default() -> Self {
         Self {
             page_transition: PageTransition::Slide,
             press: PressEffect::Lighten,
             long_press: LongPressEffect::Fill,
+            hold: HoldEffect::Glow,
         }
     }
 }
@@ -510,7 +522,9 @@ impl TemplateBuilder {
     ///    image, then no `disabled_when_locked: true` on the lock toggle,
     ///    then no gesture but the tap on the quit button or the lock toggle
     ///    and no `app.quit` or `app.toggle_lock` as a gesture's action, then
-    ///    no `steps` of any gesture longer than `limits::MAX_PLAN`, then
+    ///    no `steps` of any gesture longer than `limits::MAX_PLAN`, then a
+    ///    `hold` of a single key or chord and at most one action that keeps
+    ///    running on each button, counting its tap and its gestures, then
     ///    what the sidebar allows;
     /// 5. every reference an action of any gesture makes
     ///    (`Action::references`) points to a page of the root or a folder
@@ -639,6 +653,9 @@ impl TemplateBuilder {
         }
         for component in components() {
             check_steps_time(component)?;
+        }
+        for component in components() {
+            check_running(component)?;
         }
         for container in containers(&self.pages, &self.folders, &self.sidebar) {
             match container {
@@ -1107,6 +1124,33 @@ fn check_steps_time(component: &Component) -> Result<(), TemplateInvalid> {
     Ok(())
 }
 
+/// A button's `hold`, of any gesture, holds a single key or chord, and the
+/// button has at most one action that keeps running (`Action::Hold`),
+/// counting its tap and its gestures, so one gesture of it always stops
+/// what it runs.
+fn check_running(component: &Component) -> Result<(), TemplateInvalid> {
+    let refuse = |code: InvalidCode| {
+        Err(TemplateInvalid {
+            at: Location::Component(component.id.clone()),
+            code,
+        })
+    };
+    let mut running = 0;
+    for (_, action) in component.actions() {
+        let Action::Hold(keys) = action else {
+            continue;
+        };
+        if keys.steps().len() > 1 {
+            return refuse(InvalidCode::HoldNeedsOneChord { field: "hold" });
+        }
+        running += 1;
+    }
+    if running > 1 {
+        return refuse(InvalidCode::TwoRunningActions);
+    }
+    Ok(())
+}
+
 /// The folders the buttons of `components` open, by any gesture, in their
 /// order.
 fn opened(components: &[Component]) -> impl Iterator<Item = &FolderId> + '_ {
@@ -1133,7 +1177,7 @@ fn is_way_back(component: &Component) -> bool {
     component.actions().any(|(_, action)| match action {
         Action::App(app) => leaves(app),
         Action::Sequence(sequence) => sequence.apps().any(leaves),
-        Action::Game(_) | Action::Keys(_) => false,
+        Action::Game(_) | Action::Keys(_) | Action::Hold(_) => false,
     })
 }
 
@@ -1489,6 +1533,91 @@ mod tests {
                 );
             }
         }
+    }
+
+    /// A `hold` of `codes`, one chord each.
+    fn hold_of(codes: &[u16]) -> Action {
+        Action::Hold(
+            KeyMacro::new(
+                codes
+                    .iter()
+                    .map(|code| KeyChord::single(ScanCode(*code)))
+                    .collect(),
+            )
+            .unwrap(),
+        )
+    }
+
+    #[test]
+    fn a_hold_with_a_list_is_refused() {
+        let built = |action: Action, gesture: Gesture| {
+            let button = with_gesture(
+                ComponentBuilder::button("run").tap(keys_m()),
+                gesture,
+                action,
+            );
+            TemplateFixture::new()
+                .page(vec![button.build()])
+                .try_build()
+        };
+        // A list of two keys, the tap's or a gesture's, is refused by the
+        // builder, not by its type: a `KeyMacro` holds a list.
+        for gesture in Gesture::ALL {
+            assert_eq!(
+                built(hold_of(&[17, 30]), gesture).err(),
+                Some(TemplateInvalid {
+                    at: Location::Component(ComponentId::new("run")),
+                    code: InvalidCode::HoldNeedsOneChord { field: "hold" },
+                }),
+                "{gesture}"
+            );
+            // A single key, or a single chord, is held.
+            assert!(built(hold_of(&[17]), gesture).is_ok(), "{gesture}");
+        }
+        let chord = Action::Hold(
+            KeyMacro::new(vec![
+                KeyChord::new(vec![ScanCode(42)], ScanCode(17)).unwrap()
+            ])
+            .unwrap(),
+        );
+        assert!(built(chord, Gesture::Tap).is_ok());
+    }
+
+    #[test]
+    fn a_button_has_one_running_action() {
+        let refused = Some(TemplateInvalid {
+            at: Location::Component(ComponentId::new("run")),
+            code: InvalidCode::TwoRunningActions,
+        });
+        // A hold on the tap and another on the long press.
+        let two = ComponentBuilder::button("run")
+            .tap(hold_of(&[17]))
+            .long_press(hold_of(&[30]))
+            .build();
+        assert_eq!(
+            TemplateFixture::new().page(vec![two]).try_build().err(),
+            refused
+        );
+        // On the long press and the double tap, with keys on the tap.
+        let gestures = ComponentBuilder::button("run")
+            .tap(keys_m())
+            .long_press(hold_of(&[17]))
+            .double_tap(hold_of(&[17]))
+            .build();
+        assert_eq!(
+            TemplateFixture::new()
+                .page(vec![gestures])
+                .try_build()
+                .err(),
+            refused
+        );
+        // One hold, with other actions on the other gestures, is a button.
+        let one = ComponentBuilder::button("run")
+            .tap(hold_of(&[17]))
+            .long_press(keys_m())
+            .double_tap(Action::App(AppAction::Navigate(NavIntent::NextPage)))
+            .build();
+        assert!(TemplateFixture::new().page(vec![one]).try_build().is_ok());
     }
 
     #[test]
@@ -2100,6 +2229,7 @@ mod tests {
             page_transition: PageTransition::Fade,
             press: PressEffect::Sink,
             long_press: LongPressEffect::Pulse,
+            hold: HoldEffect::None,
         };
 
         let full = TemplateBuilder::new(SchemaVersion::V1_0, TemplateFixture::metadata())

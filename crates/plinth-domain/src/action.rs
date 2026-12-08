@@ -77,8 +77,8 @@ impl fmt::Display for GameAction {
     }
 }
 
-/// What a button does: an app action, a game action, literal keys, or a
-/// sequence of steps. Each step does exactly one thing: an app step never
+/// What a button does: an app action, a game action, literal keys, a
+/// sequence of steps, or a key held down. Each step does exactly one thing: an app step never
 /// injects keys and a key step never mutates state (enforced by `press` in
 /// the application layer); a sequence may combine both kinds.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -93,6 +93,10 @@ pub enum Action {
     /// A button's `steps`: keys, game actions, panel actions and waits in
     /// order, as one press.
     Sequence(Sequence),
+    /// A key a gesture presses and leaves down (`hold: "w"`) until the next
+    /// gesture of the same button lets it go. `TemplateBuilder::build`
+    /// refuses a list: only a single key or chord is held.
+    Hold(KeyMacro),
 }
 
 /// Something an action points to elsewhere in the template. Every kind of
@@ -111,7 +115,7 @@ impl Action {
         let (own, steps) = match self {
             Action::App(app) => (app_reference(app), None),
             Action::Sequence(sequence) => (None, Some(sequence.apps())),
-            Action::Game(_) | Action::Keys(_) => (None, None),
+            Action::Game(_) | Action::Keys(_) | Action::Hold(_) => (None, None),
         };
         own.into_iter()
             .chain(steps.into_iter().flatten().filter_map(app_reference))
@@ -160,6 +164,10 @@ mod tests {
             (Action::Game(GameAction(ActionId::new("v_eject"))), vec![]),
             (
                 Action::Keys(KeyMacro::new(vec![KeyChord::single(ScanCode(2))]).unwrap()),
+                vec![],
+            ),
+            (
+                Action::Hold(KeyMacro::new(vec![KeyChord::single(ScanCode(17))]).unwrap()),
                 vec![],
             ),
         ];

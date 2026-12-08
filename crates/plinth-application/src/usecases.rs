@@ -5,17 +5,18 @@
 use std::time::Duration;
 
 use plinth_domain::{
-    Action, AfterPress, AppAction, Component, ComponentId, DeckId, DeckIndex, DomainError, Gesture,
-    ImageRef, NavIntent, NavTransition, Refusal, RuntimeState, Template, ViewKey, Visible,
+    limits, Action, Activity, AfterPress, AppAction, Component, ComponentId, DeckId, DeckIndex,
+    DomainError, Gesture, ImageRef, KeyChord, NavIntent, NavTransition, Refusal, RuntimeState,
+    Template, ViewKey, Visible,
 };
 
 use crate::dto::{
-    ActionKind, ComponentView, Crumb, CurrentView, GestureView, PageView, RenderState,
+    ActionKind, ActiveView, ComponentView, Crumb, CurrentView, GestureView, PageView, RenderState,
 };
 use crate::plan::{compile, run_plan};
 use crate::ports::{
-    Clock, GameKeybindProvider, InputSender, ProviderError, ResolveError, TemplateError,
-    TemplateSource,
+    Background, Clock, GameKeybindProvider, InputSender, KeyEvent, ProviderError, ResolveError,
+    TemplateError, TemplateSource,
 };
 use crate::theme_css::{override_vars, theme_vars};
 
@@ -103,10 +104,17 @@ pub struct Outcome {
 /// changes nothing (a game, key or steps action) then does what the
 /// folder's `after_press` says, once its keys went out. One whose `steps`
 /// change the view does not.
-// What was pressed, how and where, then the state and the three ports, each
+///
+/// A button that keeps something running (`RuntimeState::active`) stops
+/// it with any gesture it has, instead of firing that gesture's action, and
+/// the lock never refuses that. A `hold` puts its chord down, the modifiers
+/// [`limits::MODIFIER_SETTLE`] before the key, leaves it there and takes
+/// note of it; it never does a folder's `after_press`. A press that puts
+/// the lock on stops everything that runs, as [`release_all`] does.
+// What was pressed, how and where, then the state and the four ports, each
 // by name: grouping them would only hide which one a caller passes.
 #[allow(clippy::too_many_arguments)]
-pub fn press<I, P, C>(
+pub fn press<I, P, C, B>(
     component: &ComponentId,
     gesture: Gesture,
     seen: &ViewKey,
@@ -115,11 +123,13 @@ pub fn press<I, P, C>(
     input: &I,
     provider: &P,
     clock: &C,
+    background: &B,
 ) -> Result<Outcome, AppError>
 where
     I: InputSender,
     P: GameKeybindProvider,
     C: Clock,
+    B: Background + ?Sized,
 {
     if *seen != state.nav().current() {
         return Err(Refusal::StaleView.into());
@@ -136,12 +146,31 @@ where
     };
 
     let action = component.action_for(gesture).ok_or(Refusal::NoGesture)?;
+    let nothing = Outcome {
+        transition: NavTransition::None,
+        quit: false,
+    };
+
+    // What the button keeps running stops with any of its gestures, through
+    // the lock too: letting a key go is always safe.
+    if state.active().contains_key(&component.id) {
+        stop(&component.id, state, input, clock, background)?;
+        return Ok(nothing);
+    }
 
     // The lock, as the button's rule for this gesture says, before anything
     // is compiled: a key it blocks sends nothing.
     let rule = component.lock_rule_for(gesture);
     if !state.lock_allows(rule) {
         return Err(Refusal::LockEngaged.into());
+    }
+
+    if let Action::Hold(keys) = action {
+        // `build` keeps a hold to a single chord.
+        let chord = keys.steps()[0].clone();
+        hold_down(&chord, input, clock)?;
+        state.set_active(component.id.clone(), Activity::Holding { chord, missed: 0 });
+        return Ok(nothing);
     }
 
     // The split by step is the security guarantee: an app step only
@@ -152,7 +181,127 @@ where
     let mut plan = compile(action, rule, provider, state, template)?;
     plan.on_success
         .extend(after_press(&visible, component, action, state, template));
-    run_plan(&plan, state, template, input, clock)
+    let was_locked = state.is_locked();
+    let outcome = run_plan(&plan, state, template, input, clock)?;
+    if state.is_locked() && !was_locked {
+        release_all(state, input, clock, background)?;
+    }
+    Ok(outcome)
+}
+
+/// ReleaseAll — stops everything the buttons keep running, button by
+/// button in the order of their ids: every held chord goes up, its key
+/// first and its modifiers [`limits::MODIFIER_SETTLE`] later, and every
+/// loop is told to stop. What ran is forgotten even if a key does not go
+/// up; the first such error is returned once all were tried. The lock, a
+/// new template and the end of Plinth call it.
+pub fn release_all<I, C, B>(
+    state: &mut RuntimeState,
+    input: &I,
+    clock: &C,
+    background: &B,
+) -> Result<(), AppError>
+where
+    I: InputSender,
+    C: Clock,
+    B: Background + ?Sized,
+{
+    let ids: Vec<ComponentId> = state.active().keys().cloned().collect();
+    let mut first = Ok(());
+    for id in ids {
+        let stopped = stop(&id, state, input, clock, background);
+        if first.is_ok() {
+            first = stopped;
+        }
+    }
+    first
+}
+
+/// Stops what `id` keeps running and forgets it: a held chord goes up, as
+/// [`release_chord`] sends it, and a loop is told to stop.
+fn stop<I, C, B>(
+    id: &ComponentId,
+    state: &mut RuntimeState,
+    input: &I,
+    clock: &C,
+    background: &B,
+) -> Result<(), AppError>
+where
+    I: InputSender,
+    C: Clock,
+    B: Background + ?Sized,
+{
+    match state.clear_active(id) {
+        Some(Activity::Holding { chord, .. }) => release_chord(&chord, input, clock),
+        Some(Activity::Looping | Activity::Repeating) => {
+            background.stop(id);
+            Ok(())
+        }
+        None => Ok(()),
+    }
+}
+
+/// Puts `chord` down and leaves it there: its modifiers in one batch, then
+/// its key [`limits::MODIFIER_SETTLE`] later, so a game that reads the
+/// keyboard once per frame sees them. If the key does not go down, the
+/// modifiers go back up before the error is returned.
+fn hold_down<I: InputSender, C: Clock>(
+    chord: &KeyChord,
+    input: &I,
+    clock: &C,
+) -> Result<(), AppError> {
+    let modifiers = chord.modifiers();
+    if !modifiers.is_empty() {
+        input.emit(
+            &modifiers
+                .iter()
+                .copied()
+                .map(KeyEvent::down)
+                .collect::<Vec<_>>(),
+        )?;
+        clock.sleep(limits::MODIFIER_SETTLE);
+    }
+    if let Err(error) = input.emit(&[KeyEvent::down(chord.key())]) {
+        if !modifiers.is_empty() {
+            // The first error wins over a failed release.
+            let _ = input.emit(
+                &modifiers
+                    .iter()
+                    .rev()
+                    .copied()
+                    .map(KeyEvent::up)
+                    .collect::<Vec<_>>(),
+            );
+        }
+        return Err(error.into());
+    }
+    Ok(())
+}
+
+/// Lets `chord` go: its key up, then its modifiers up in reverse
+/// [`limits::MODIFIER_SETTLE`] later. The modifiers go up even if the key
+/// does not; the first error is returned.
+fn release_chord<I: InputSender, C: Clock>(
+    chord: &KeyChord,
+    input: &I,
+    clock: &C,
+) -> Result<(), AppError> {
+    let key = input.emit(&[KeyEvent::up(chord.key())]);
+    let modifiers = chord.modifiers();
+    let mods = if modifiers.is_empty() {
+        Ok(())
+    } else {
+        clock.sleep(limits::MODIFIER_SETTLE);
+        input.emit(
+            &modifiers
+                .iter()
+                .rev()
+                .copied()
+                .map(KeyEvent::up)
+                .collect::<Vec<_>>(),
+        )
+    };
+    key.and(mods).map_err(AppError::from)
 }
 
 /// What a press on `component` of `visible` that fired `action` does after
@@ -177,7 +326,7 @@ fn after_press(
     let sends_keys = match action {
         Action::Game(_) | Action::Keys(_) => true,
         Action::Sequence(sequence) => sequence.apps().next().is_none(),
-        Action::App(_) => false,
+        Action::App(_) | Action::Hold(_) => false,
     };
     let on_page = visible
         .page()
@@ -223,7 +372,7 @@ pub(crate) fn is_available(
     }
     match action {
         Action::App(a) => state.can(a, template, rule),
-        Action::Game(_) | Action::Keys(_) => true,
+        Action::Game(_) | Action::Keys(_) | Action::Hold(_) => true,
         Action::Sequence(sequence) => {
             let mut trial = state.clone();
             sequence
@@ -256,6 +405,7 @@ pub fn query_render_state(
             Action::Game(_) => ActionKind::Game,
             Action::Keys(_) => ActionKind::Keys,
             Action::Sequence(_) => ActionKind::Steps,
+            Action::Hold(_) => ActionKind::Hold,
         },
         long_press: c.long_press.as_ref().map(|_| GestureView {
             enabled: is_available(c, Gesture::LongPress, state, template),
@@ -264,6 +414,11 @@ pub fn query_render_state(
             enabled: is_available(c, Gesture::DoubleTap, state, template),
         }),
         enabled: is_available(c, Gesture::Tap, state, template),
+        active: state.active().get(&c.id).map(|activity| match activity {
+            Activity::Holding { .. } => ActiveView::Holding,
+            Activity::Looping => ActiveView::Looping,
+            Activity::Repeating => ActiveView::Repeating,
+        }),
     };
 
     // A state only holds pages of its template: the host rebuilds it with
@@ -326,11 +481,14 @@ pub fn query_render_state(
 #[cfg(all(test, feature = "testing"))]
 mod tests {
     use super::*;
-    use crate::ports::KeyEvent;
-    use crate::testing::{FakeClock, FakeInputSender, FakeKeybindProvider};
+    use crate::ports::{KeyEvent, NoBackground};
+    use crate::testing::{
+        Entry, FailingInputSender, FakeClock, FakeInputSender, FakeKeybindProvider, Timeline,
+    };
     use plinth_domain::testing::{ComponentBuilder, TemplateFixture};
     use plinth_domain::{
-        ActionCatalog, FolderId, KeyChord, KeyMacro, PageId, ScanCode, Sequence, SidebarSide, Step,
+        limits, ActionCatalog, Activity, FolderId, KeyChord, KeyMacro, PageId, ScanCode, Sequence,
+        SidebarSide, Step,
     };
 
     const M: u16 = 50;
@@ -405,6 +563,7 @@ mod tests {
             &input,
             &FakeKeybindProvider::new(vec![], ActionCatalog::from_actions([])),
             &FakeClock::new(),
+            &NoBackground,
         );
         (result, input.recorded())
     }
@@ -674,6 +833,7 @@ mod tests {
             &input,
             &FakeKeybindProvider::new(vec![], ActionCatalog::from_actions([])),
             &FakeClock::new(),
+            &NoBackground,
         );
 
         // The steps go home; the folder's `close` does not run after them.
@@ -728,5 +888,293 @@ mod tests {
             vec![row("once", true), row("twice", false), row("keys", true)]
         );
         assert_eq!(enabled(1), vec![row("last", false)]);
+    }
+
+    // --- A held key ---
+
+    const SHIFT: u16 = 42;
+    const A: u16 = 30;
+
+    /// A `hold` of `key`, with `modifiers` around it.
+    fn hold(modifiers: &[u16], key: u16) -> Action {
+        let modifiers = modifiers.iter().copied().map(ScanCode).collect();
+        Action::Hold(KeyMacro::new(vec![KeyChord::new(modifiers, ScanCode(key)).unwrap()]).unwrap())
+    }
+
+    /// `gesture` on `id` of `template`, seen on the view on screen, with the
+    /// keys and the waits going to one timeline: its result and what it
+    /// sent and waited.
+    fn press_timed(
+        template: &Template,
+        state: &mut RuntimeState,
+        id: &str,
+        gesture: Gesture,
+    ) -> (Result<Outcome, AppError>, Vec<Entry>) {
+        let timeline = Timeline::new();
+        let seen = state.nav().current();
+        let result = press(
+            &ComponentId::new(id),
+            gesture,
+            &seen,
+            template,
+            state,
+            &timeline,
+            &FakeKeybindProvider::new(vec![], ActionCatalog::from_actions([])),
+            &timeline,
+            &NoBackground,
+        );
+        (result, timeline.entries())
+    }
+
+    fn emit(events: Vec<KeyEvent>) -> Entry {
+        Entry::Emit(events)
+    }
+
+    fn down(code: u16) -> KeyEvent {
+        KeyEvent::down(ScanCode(code))
+    }
+
+    fn up(code: u16) -> KeyEvent {
+        KeyEvent::up(ScanCode(code))
+    }
+
+    /// `run`, a hold of shift+W with Q on its long press and M on its double
+    /// tap, `walk`, a hold of A, and the lock in the sidebar.
+    fn with_holds() -> Template {
+        TemplateFixture::new()
+            .page(vec![
+                ComponentBuilder::button("run")
+                    .tap(hold(&[SHIFT], W))
+                    .long_press(keys(Q))
+                    .double_tap(keys(M))
+                    .build(),
+                ComponentBuilder::button("walk")
+                    .at(0, 1)
+                    .tap(hold(&[], A))
+                    .build(),
+            ])
+            .sidebar(vec![ComponentBuilder::button("lock")
+                .tap(Action::App(AppAction::ToggleLock))
+                .build()])
+            .build()
+    }
+
+    fn holding(modifiers: &[u16], key: u16) -> Activity {
+        let modifiers = modifiers.iter().copied().map(ScanCode).collect();
+        Activity::Holding {
+            chord: KeyChord::new(modifiers, ScanCode(key)).unwrap(),
+            missed: 0,
+        }
+    }
+
+    #[test]
+    fn a_tap_holds_and_the_next_releases() {
+        let template = with_holds();
+        let mut state = RuntimeState::new(SidebarSide::Right, page_id(0));
+        let nothing = Outcome {
+            transition: NavTransition::None,
+            quit: false,
+        };
+
+        // The first tap puts the modifier down, waits for the game to see
+        // it, puts the key down and leaves both there.
+        let (result, sent) = press_timed(&template, &mut state, "run", Gesture::Tap);
+        assert_eq!(result.unwrap(), nothing);
+        assert_eq!(
+            sent,
+            vec![
+                emit(vec![down(SHIFT)]),
+                Entry::Sleep(limits::MODIFIER_SETTLE),
+                emit(vec![down(W)]),
+            ]
+        );
+        assert_eq!(
+            state.active().get(&ComponentId::new("run")),
+            Some(&holding(&[SHIFT], W))
+        );
+
+        // The next lets them go, the key first.
+        let (result, sent) = press_timed(&template, &mut state, "run", Gesture::Tap);
+        assert_eq!(result.unwrap(), nothing);
+        assert_eq!(
+            sent,
+            vec![
+                emit(vec![up(W)]),
+                Entry::Sleep(limits::MODIFIER_SETTLE),
+                emit(vec![up(SHIFT)]),
+            ]
+        );
+        assert!(state.active().is_empty(), "{:?}", state.active());
+
+        // A key without modifiers goes down and up alone, without a wait.
+        let (_, sent) = press_timed(&template, &mut state, "walk", Gesture::Tap);
+        assert_eq!(sent, vec![emit(vec![down(A)])]);
+        let (_, sent) = press_timed(&template, &mut state, "walk", Gesture::Tap);
+        assert_eq!(sent, vec![emit(vec![up(A)])]);
+        assert!(state.active().is_empty());
+    }
+
+    #[test]
+    fn any_gesture_releases_an_active_hold() {
+        let template = with_holds();
+        let mut state = RuntimeState::new(SidebarSide::Right, page_id(0));
+        let released = vec![
+            emit(vec![up(W)]),
+            Entry::Sleep(limits::MODIFIER_SETTLE),
+            emit(vec![up(SHIFT)]),
+        ];
+        for gesture in [Gesture::LongPress, Gesture::DoubleTap] {
+            press_timed(&template, &mut state, "run", Gesture::Tap)
+                .0
+                .unwrap();
+            // The gesture lets the key go, and sends nothing of its own.
+            let (result, sent) = press_timed(&template, &mut state, "run", gesture);
+            assert!(result.is_ok(), "{gesture}: {result:?}");
+            assert_eq!(sent, released, "{gesture}");
+            assert!(state.active().is_empty(), "{gesture}");
+            // With nothing held, the gesture fires its own action again.
+            let (_, sent) = press_timed(&template, &mut state, "run", gesture);
+            let own = if gesture == Gesture::LongPress { Q } else { M };
+            assert_eq!(sent, vec![emit(tap_of(own))], "{gesture}");
+        }
+    }
+
+    #[test]
+    fn locking_releases_everything() {
+        let template = with_holds();
+        let mut state = RuntimeState::new(SidebarSide::Right, page_id(0));
+        press_timed(&template, &mut state, "run", Gesture::Tap)
+            .0
+            .unwrap();
+        press_timed(&template, &mut state, "walk", Gesture::Tap)
+            .0
+            .unwrap();
+        assert_eq!(state.active().len(), 2);
+
+        // The lock goes on, and every held key goes up, button by button.
+        let (result, sent) = press_timed(&template, &mut state, "lock", Gesture::Tap);
+        assert!(result.is_ok(), "{result:?}");
+        assert!(state.is_locked());
+        assert_eq!(
+            sent,
+            vec![
+                emit(vec![up(W)]),
+                Entry::Sleep(limits::MODIFIER_SETTLE),
+                emit(vec![up(SHIFT)]),
+                emit(vec![up(A)]),
+            ]
+        );
+        assert!(state.active().is_empty(), "{:?}", state.active());
+
+        // A hold goes through the lock, as keys do; the lock going off
+        // leaves it held.
+        press_timed(&template, &mut state, "walk", Gesture::Tap)
+            .0
+            .unwrap();
+        let (_, sent) = press_timed(&template, &mut state, "lock", Gesture::Tap);
+        assert!(!state.is_locked());
+        assert_eq!(sent, vec![]);
+        assert_eq!(state.active().len(), 1);
+    }
+
+    #[test]
+    fn release_all_lets_go_of_every_key() {
+        let template = with_holds();
+        let mut state = RuntimeState::new(SidebarSide::Right, page_id(0));
+        press_timed(&template, &mut state, "run", Gesture::Tap)
+            .0
+            .unwrap();
+        press_timed(&template, &mut state, "walk", Gesture::Tap)
+            .0
+            .unwrap();
+
+        let timeline = Timeline::new();
+        release_all(&mut state, &timeline, &timeline, &NoBackground).unwrap();
+        assert_eq!(
+            timeline.entries(),
+            vec![
+                emit(vec![up(W)]),
+                Entry::Sleep(limits::MODIFIER_SETTLE),
+                emit(vec![up(SHIFT)]),
+                emit(vec![up(A)]),
+            ]
+        );
+        assert!(state.active().is_empty());
+
+        // Nothing is held any more: a second one sends nothing.
+        let timeline = Timeline::new();
+        release_all(&mut state, &timeline, &timeline, &NoBackground).unwrap();
+        assert_eq!(timeline.entries(), vec![]);
+    }
+
+    #[test]
+    fn a_hold_never_closes_its_folder() {
+        let raid = FolderId::new("raid").unwrap();
+        let template = TemplateFixture::new()
+            .page(vec![ComponentBuilder::button("open")
+                .tap(app(NavIntent::OpenFolder(raid.clone())))
+                .build()])
+            .folder(
+                "raid",
+                AfterPress::Close,
+                vec![vec![
+                    ComponentBuilder::button("run").tap(hold(&[], W)).build(),
+                    ComponentBuilder::button("back")
+                        .at(0, 1)
+                        .tap(app(NavIntent::Back))
+                        .build(),
+                ]],
+            )
+            .build();
+        let mut state = RuntimeState::new(SidebarSide::Right, page_id(0));
+        navigate(&mut state, &template, &NavIntent::OpenFolder(raid)).unwrap();
+        let in_raid = state.nav().current();
+
+        // Held and let go, the folder stays open: its button can be tapped again.
+        for sent in [vec![emit(vec![down(W)])], vec![emit(vec![up(W)])]] {
+            let (result, entries) = press_timed(&template, &mut state, "run", Gesture::Tap);
+            assert_eq!(result.unwrap().transition, NavTransition::None);
+            assert_eq!(entries, sent);
+            assert_eq!(state.nav().current(), in_raid);
+        }
+    }
+
+    #[test]
+    fn a_failed_send_leaves_nothing_held() {
+        let template = with_holds();
+        let mut state = RuntimeState::new(SidebarSide::Right, page_id(0));
+        let pressed = |state: &mut RuntimeState, input: &FailingInputSender| {
+            let seen = state.nav().current();
+            press(
+                &ComponentId::new("run"),
+                Gesture::Tap,
+                &seen,
+                &template,
+                state,
+                input,
+                &FakeKeybindProvider::new(vec![], ActionCatalog::from_actions([])),
+                &FakeClock::new(),
+                &NoBackground,
+            )
+        };
+
+        // The key does not go down: its modifier goes back up, and nothing is held.
+        let input = FailingInputSender::failing_at(2);
+        let result = pressed(&mut state, &input);
+        assert!(matches!(result, Err(AppError::Input(_))), "{result:?}");
+        assert_eq!(input.batches(), vec![vec![down(SHIFT)], vec![up(SHIFT)]]);
+        assert!(state.active().is_empty());
+
+        // Held, the key does not go up: its modifier still does, and it is forgotten.
+        let input = FailingInputSender::failing_at(3);
+        pressed(&mut state, &input).unwrap();
+        assert_eq!(state.active().len(), 1);
+        let result = pressed(&mut state, &input);
+        assert!(matches!(result, Err(AppError::Input(_))), "{result:?}");
+        assert_eq!(
+            input.batches(),
+            vec![vec![down(SHIFT)], vec![down(W)], vec![up(SHIFT)]]
+        );
+        assert!(state.active().is_empty());
     }
 }

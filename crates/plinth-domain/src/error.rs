@@ -232,10 +232,16 @@ pub enum InvalidCode {
     )]
     StepOutOfRange { field: &'static str, ms: u64 },
 
-    /// A step that holds a list of chords: only a single chord can be held.
-    /// The button is in `at`.
-    #[error("holds a list of keys; `hold_ms` takes a single key or chord")]
-    HoldNeedsOneChord,
+    /// A step's `hold_ms` or a button's `hold` (`field`) on a list of
+    /// chords: only a single chord can be held. The button is in `at`.
+    #[error("holds a list of keys; `{field}` takes a single key or chord")]
+    HoldNeedsOneChord { field: &'static str },
+
+    /// A button with more than one action that keeps running (`hold`,
+    /// `loop` or `repeat`), counting its tap and its gestures. The button
+    /// is in `at`.
+    #[error("can have only one of `hold`, `loop` or `repeat`")]
+    TwoRunningActions,
 
     /// A button's `steps` whose last step is a wait, which would do
     /// nothing. The button is in `at`.
@@ -322,7 +328,8 @@ impl std::fmt::Display for TemplateInvalid {
             (
                 code @ (InvalidCode::SequenceTooLong { .. }
                 | InvalidCode::StepOutOfRange { .. }
-                | InvalidCode::HoldNeedsOneChord
+                | InvalidCode::HoldNeedsOneChord { .. }
+                | InvalidCode::TwoRunningActions
                 | InvalidCode::SequenceEndsWithWait
                 | InvalidCode::SequenceTooSlow { .. }
                 | InvalidCode::NotAllowedInSteps { .. }
@@ -436,8 +443,16 @@ mod tests {
                 "`combo` has `wait_ms: 3001`; it must be from 1 to 3000",
             ),
             (
-                InvalidCode::HoldNeedsOneChord,
+                InvalidCode::HoldNeedsOneChord { field: "hold_ms" },
                 "`combo` holds a list of keys; `hold_ms` takes a single key or chord",
+            ),
+            (
+                InvalidCode::HoldNeedsOneChord { field: "hold" },
+                "`combo` holds a list of keys; `hold` takes a single key or chord",
+            ),
+            (
+                InvalidCode::TwoRunningActions,
+                "`combo` can have only one of `hold`, `loop` or `repeat`",
             ),
             (
                 InvalidCode::SequenceEndsWithWait,

@@ -148,6 +148,11 @@ function over(event: PointerEvent<HTMLButtonElement>): boolean {
  * While the long press is coming the button has `data-holding`, and for a
  * moment after it fired `data-fired`: panel.css draws them on its layer,
  * only when Rust says the long press is `enabled`.
+ *
+ * While Rust says the button keeps something running (`component.active`),
+ * it has `data-active` with its kind, `hold` for a key held down, and
+ * `data-active-effect` with how the template's `effects` draw it: panel.css
+ * gives `glow` its border.
  */
 export function PanelButton(props: {
   component: ComponentDto;
@@ -163,6 +168,7 @@ export function PanelButton(props: {
 }) {
   const images = usePanelStore((s) => s.images);
   const longPressMs = usePanelStore((s) => s.view?.gestures.longPressMs ?? null);
+  const holdEffect = usePanelStore((s) => s.view?.effects.hold ?? "glow");
   const doubleTapMs = usePanelStore((s) => s.view?.gestures.doubleTapMs ?? null);
   const { component } = props;
   const [holding, setHolding] = useState(false);
@@ -237,6 +243,8 @@ export function PanelButton(props: {
       data-app-action={component.appAction ?? undefined}
       data-holding={drawLongPress && holding ? "" : undefined}
       data-fired={drawLongPress && fired ? "" : undefined}
+      data-active={component.active?.kind}
+      data-active-effect={component.active === undefined ? undefined : holdEffect}
       aria-pressed={props.pressed}
       aria-disabled={component.enabled ? undefined : true}
       style={props.style}

@@ -32,11 +32,12 @@ pub use key::{
     SidebarSide, Stroke, VisualProps,
 };
 pub use nav::{DeckIndex, NavIntent, NavState, NavTransition};
-pub use runtime::{LockRule, RuntimeState};
+pub use runtime::{Activity, LockRule, RuntimeState};
 pub use step::{Sequence, Step};
 pub use template::{
-    AfterPress, Component, ComponentId, Container, Effects, Folder, LongPressEffect, Page,
-    PageTransition, PressEffect, Sidebar, Template, TemplateBuilder, TemplateMetadata, Visible,
+    AfterPress, Component, ComponentId, Container, Effects, Folder, HoldEffect, LongPressEffect,
+    Page, PageTransition, PressEffect, Sidebar, Template, TemplateBuilder, TemplateMetadata,
+    Visible,
 };
 pub use theme::{
     GridSize, Hundredths, PanelSize, Srgb8, Theme, ThemeCatalog, ThemeOverrides, TokenKind,

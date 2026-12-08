@@ -30,11 +30,11 @@ use std::time::Duration;
 use plinth_application::{TemplateError, TemplateSource};
 use plinth_domain::{
     Action, ActionCatalog, AfterPress, Component, ComponentId, ComponentPosition, DisplayName,
-    Effects, Folder, FolderId, GestureTimes, ImageAsset, ImageFacts, ImagePath, ImagePolicy,
-    ImageRef, ImageUse, InvalidCode, KeyMacro, Location, LongPressEffect, Page, PageId,
-    PageTransition, PressEffect, SchemaVersion, Sequence, Sidebar, SidebarSide, Step, Template,
-    TemplateBuilder, TemplateInvalid, TemplateMetadata, Theme, ThemeCatalog, ThemeOverrides,
-    TokenKind, TokenValue, VisualProps,
+    Effects, Folder, FolderId, GestureTimes, HoldEffect, ImageAsset, ImageFacts, ImagePath,
+    ImagePolicy, ImageRef, ImageUse, InvalidCode, KeyMacro, Location, LongPressEffect, Page,
+    PageId, PageTransition, PressEffect, SchemaVersion, Sequence, Sidebar, SidebarSide, Step,
+    Template, TemplateBuilder, TemplateInvalid, TemplateMetadata, Theme, ThemeCatalog,
+    ThemeOverrides, TokenKind, TokenValue, VisualProps,
 };
 use serde_json::Value;
 
@@ -354,18 +354,24 @@ impl FsTemplateSource {
     }
 
     /// What `node` fires, the button `id` itself for its tap or one of its
-    /// gestures: its `keys`, its `steps` or its `action`, the one it has
-    /// (the schema has already checked there is exactly one).
+    /// gestures: its `keys`, its `steps`, its `hold` or its `action`, the
+    /// one it has (the schema has already checked there is exactly one). A
+    /// `hold` maps as `keys` do; the domain keeps it to a single chord.
     fn map_action(&self, node: &Value, id: &ComponentId) -> Result<Action, TemplateError> {
-        Ok(match (node.get("keys"), node.get("steps")) {
-            (Some(keys), _) => Action::Keys(map_keys(keys)?),
-            (None, Some(steps)) => Action::Sequence(map_steps(id.as_str(), steps, &self.catalog)?),
-            (None, None) => {
-                // Check 2: the legality authority is the domain.
-                let action_raw = str_field(node, "action")?;
-                self.catalog.resolve(&action_raw).map_err(domain_err)?
-            }
-        })
+        Ok(
+            match (node.get("keys"), node.get("steps"), node.get("hold")) {
+                (Some(keys), _, _) => Action::Keys(map_keys(keys)?),
+                (None, Some(steps), _) => {
+                    Action::Sequence(map_steps(id.as_str(), steps, &self.catalog)?)
+                }
+                (None, None, Some(hold)) => Action::Hold(map_keys(hold)?),
+                (None, None, None) => {
+                    // Check 2: the legality authority is the domain.
+                    let action_raw = str_field(node, "action")?;
+                    self.catalog.resolve(&action_raw).map_err(domain_err)?
+                }
+            },
+        )
     }
 }
 
@@ -543,6 +549,13 @@ fn map_effects(node: Option<&Value>) -> Result<Effects, TemplateError> {
             }
         };
     }
+    if let Some(name) = opt_str(node, "hold") {
+        effects.hold = match name.as_str() {
+            "glow" => HoldEffect::Glow,
+            "none" => HoldEffect::None,
+            other => return Err(TemplateError(format!("unknown hold effect `{other}`"))),
+        };
+    }
     Ok(effects)
 }
 
@@ -675,7 +688,7 @@ fn map_step(
             Ok(Action::App(app)) => Ok(Step::App(app)),
             Ok(Action::Game(game)) => Ok(Step::Game(game)),
             // The catalog only resolves app and game actions.
-            Ok(Action::Keys(_) | Action::Sequence(_)) => {
+            Ok(Action::Keys(_) | Action::Sequence(_) | Action::Hold(_)) => {
                 Err(in_step(format!("`{raw}` cannot be a step")))
             }
             Err(e) => Err(in_step(e.to_string())),
@@ -1321,6 +1334,51 @@ sidebar: {{ default_side: right, components: [] }}
             err.0,
             "`btn` ends its steps with a wait, which does nothing"
         );
+    }
+
+    #[test]
+    fn maps_a_hold() {
+        let src = FsTemplateSource::new(catalog()).unwrap();
+        let chord = |text: &str| parse_chord(text).unwrap();
+        let held = |text: &str| Action::Hold(KeyMacro::new(vec![chord(text)]).unwrap());
+        let button = |body: &str| {
+            src.load_str(&with_component(body))
+                .map(|template| template.pages()[0].components()[0].clone())
+                .map_err(|e| e.0)
+        };
+
+        // On the tap: a key, or a chord.
+        assert_eq!(button(r#"hold: "w""#).unwrap().action, held("w"));
+        assert_eq!(
+            button(r#"hold: "shift+w""#).unwrap().action,
+            held("shift+w")
+        );
+        // On a long press and a double tap, with keys on the tap.
+        let both = button("keys: \"m\"\n        long_press: { hold: \"w\" }").unwrap();
+        assert_eq!(both.long_press, Some(held("w")));
+        let both = button("keys: \"m\"\n        double_tap: { hold: \"ctrl+a\" }").unwrap();
+        assert_eq!(both.double_tap, Some(held("ctrl+a")));
+
+        // A list reaches the builder, which refuses it with its message.
+        assert_eq!(
+            button(r#"hold: ["w", "a"]"#).unwrap_err(),
+            "`btn` holds a list of keys; `hold` takes a single key or chord"
+        );
+        // A hold is one kind of action: not with keys, steps or action.
+        for body in [
+            r#"hold: "w"
+        keys: "m""#,
+            r#"hold: "w"
+        action: "v_eject""#,
+            r#"long_press: { hold: "w", keys: "m" }
+        keys: "m""#,
+        ] {
+            let error = button(body).unwrap_err();
+            assert!(
+                error.starts_with("the template does not satisfy the schema"),
+                "{body}: {error}"
+            );
+        }
     }
 
     #[test]
@@ -2585,6 +2643,7 @@ sidebar: {{ default_side: right, components: [] }}
             page_transition: PageTransition::Slide,
             press: PressEffect::Lighten,
             long_press: plinth_domain::LongPressEffect::Fill,
+            hold: plinth_domain::HoldEffect::Glow,
         };
         assert_eq!(Effects::default(), slide_and_lighten);
         let src = FsTemplateSource::new(catalog()).unwrap();
@@ -2620,6 +2679,7 @@ sidebar: {{ default_side: right, components: [] }}
                     page_transition,
                     press,
                     long_press: plinth_domain::LongPressEffect::Fill,
+                    hold: plinth_domain::HoldEffect::Glow,
                 }),
                 "{block}"
             );
@@ -2675,6 +2735,43 @@ sidebar: {{ default_side: right, components: [] }}
                 error.starts_with(
                     "the template does not satisfy the schema at `/effects/long_press`"
                 ),
+                "{block}: {error}"
+            );
+        }
+    }
+
+    #[test]
+    fn maps_the_hold_effect() {
+        let src = FsTemplateSource::new(catalog()).unwrap();
+        let hold = |block: &str| {
+            src.load_str(&format!("{VALID}effects: {{ {block} }}\n"))
+                .map(|template| template.effects().hold)
+                .map_err(|e| e.0)
+        };
+        use plinth_domain::HoldEffect as H;
+        for (block, effect) in [
+            ("hold: glow", H::Glow),
+            ("hold: none", H::None),
+            ("press: sink", H::Glow),
+        ] {
+            assert_eq!(hold(block), Ok(effect), "{block}");
+        }
+        // Without `effects`, the glow.
+        assert_eq!(src.load_str(VALID).unwrap().effects().hold, H::Glow);
+        // The other effects keep theirs.
+        let both = src
+            .load_str(&format!(
+                "{VALID}effects: {{ long_press: none, hold: none }}\n"
+            ))
+            .unwrap()
+            .effects();
+        assert_eq!(both.long_press, plinth_domain::LongPressEffect::None);
+        assert_eq!(both.press, PressEffect::Lighten);
+        // Nothing outside the catalogue.
+        for block in ["hold: pulse", "hold: Glow", "hold: true"] {
+            let error = hold(block).unwrap_err();
+            assert!(
+                error.starts_with("the template does not satisfy the schema at `/effects/hold`"),
                 "{block}: {error}"
             );
         }

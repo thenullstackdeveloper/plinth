@@ -9,14 +9,14 @@ use std::sync::Arc;
 use plinth_application::ports::{DisplayPrefs, KeySize, Layout, Motion};
 use plinth_application::usecases::image_id;
 use plinth_application::{
-    navigate, press, query_render_state, ActionKind, AppError, Clock, ComponentView, ConfigStore,
-    CursorKeeper, GameKeybindProvider, GestureView, InputSender, NoCursorKeeper, Outcome, PageView,
-    Prefs,
+    navigate, press, query_render_state, release_all, ActionKind, ActiveView, AppError, Background,
+    Clock, ComponentView, ConfigStore, CursorKeeper, GameKeybindProvider, GestureView, InputSender,
+    NoBackground, NoCursorKeeper, Outcome, PageView, Prefs,
 };
 use plinth_domain::{
-    Action, AppAction, ComponentId, Effects, Gesture, GestureTimes, ImageRef, InvalidViewId,
-    LongPressEffect, NavIntent, NavTransition, PageTransition, PanelSize, PressEffect, Refusal,
-    RuntimeState, SidebarSide, Template, ViewKey,
+    Action, AppAction, ComponentId, Effects, Gesture, GestureTimes, HoldEffect, ImageRef,
+    InvalidViewId, LongPressEffect, NavIntent, NavTransition, PageTransition, PanelSize,
+    PressEffect, Refusal, RuntimeState, SidebarSide, Template, ViewKey,
 };
 use plinth_infra::template_dir::TemplatePackage;
 use plinth_infra::template_fs::FsTemplateSource;
@@ -248,6 +248,8 @@ pub struct EffectsDto {
     pub press: &'static str,
     /// `"fill"`, `"pulse"` or `"none"`.
     pub long_press: &'static str,
+    /// `"glow"` or `"none"`.
+    pub hold: &'static str,
 }
 
 /// The template's gesture times, in milliseconds.
@@ -306,6 +308,10 @@ impl From<Effects> for EffectsDto {
                 LongPressEffect::Pulse => "pulse",
                 LongPressEffect::None => "none",
             },
+            hold: match effects.hold {
+                HoldEffect::Glow => "glow",
+                HoldEffect::None => "none",
+            },
         }
     }
 }
@@ -336,7 +342,7 @@ pub struct ComponentDto {
     #[serde(skip_serializing_if = "is_one")]
     pub col_span: u16,
     pub label: Option<String>,
-    /// `"game"`, `"app"`, `"keys"` or `"steps"`.
+    /// `"game"`, `"app"`, `"keys"`, `"steps"` or `"hold"`.
     pub action_kind: &'static str,
     /// The app action a component triggers (`"toggle_lock"`, …), or `None`
     /// for a game action. Lets the UI tell the lock button apart.
@@ -368,6 +374,32 @@ pub struct ComponentDto {
     /// Whether a tap now would do what the key says: false when the lock
     /// or the view would refuse it. Always present.
     pub enabled: bool,
+    /// What the button keeps running now, such as `{ "kind": "hold" }`.
+    /// Left out when nothing.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub active: Option<ActiveDto>,
+}
+
+/// What a button keeps running, by its `kind`: only that, never its keys.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum ActiveDto {
+    /// It holds a key down until its next gesture.
+    Hold,
+    /// It runs a loop until its next gesture.
+    Loop,
+    /// It repeats while the finger stays on it.
+    Repeat,
+}
+
+impl From<ActiveView> for ActiveDto {
+    fn from(view: ActiveView) -> Self {
+        match view {
+            ActiveView::Holding => ActiveDto::Hold,
+            ActiveView::Looping => ActiveDto::Loop,
+            ActiveView::Repeating => ActiveDto::Repeat,
+        }
+    }
 }
 
 pub struct Panel<I, P, C, S>
@@ -409,6 +441,9 @@ where
     /// Puts the pointer back after a touch; `NoCursorKeeper` until the
     /// composition root sets the platform's.
     cursor: Arc<dyn CursorKeeper>,
+    /// Runs the buttons' loops; `NoBackground`, which runs none, until loops
+    /// arrive.
+    background: Arc<dyn Background>,
 }
 
 impl<I, P, C, S> Panel<I, P, C, S>
@@ -471,6 +506,7 @@ where
             clock,
             config,
             cursor: Arc::new(NoCursorKeeper),
+            background: Arc::new(NoBackground),
         })
     }
 
@@ -546,13 +582,29 @@ where
     }
 
     /// Puts `template`, named `name`, on screen: page 0, unlocked, on the
-    /// same side, with new image ids.
+    /// same side, with new image ids. What the template before kept running
+    /// is stopped first: its buttons are gone.
     fn put_template(&mut self, template: Template, name: Option<&str>) {
+        self.release_all();
         self.generation += 1;
         self.images = encode_images(&template, self.generation);
         self.template = template;
         self.state = RuntimeState::new(self.state.sidebar_side(), self.template.home().clone());
         self.template_name = name.map(str::to_string);
+    }
+
+    /// Stops everything the buttons keep running: every held key goes up
+    /// and every loop stops. A key that does not go up only goes to the log:
+    /// what was running is forgotten all the same.
+    pub fn release_all(&mut self) {
+        if let Err(e) = release_all(
+            &mut self.state,
+            &self.input,
+            &self.clock,
+            self.background.as_ref(),
+        ) {
+            eprintln!("plinth: could not release every key: {e}");
+        }
     }
 
     /// Where the panel goes, as last chosen.
@@ -661,6 +713,7 @@ where
             &self.input,
             &self.provider,
             &self.clock,
+            self.background.as_ref(),
         )
         .map_err(map_app_error)?;
         if self.state.sidebar_side() != side_before {
@@ -830,7 +883,7 @@ where
             .find_component(&ComponentId::new(view.id.as_str()))
             .and_then(|component| match &component.action {
                 Action::App(app) => Some(app_action_name(app)),
-                Action::Game(_) | Action::Keys(_) | Action::Sequence(_) => None,
+                Action::Game(_) | Action::Keys(_) | Action::Sequence(_) | Action::Hold(_) => None,
             });
         ComponentDto {
             id: view.id,
@@ -844,6 +897,7 @@ where
                 ActionKind::App => "app",
                 ActionKind::Keys => "keys",
                 ActionKind::Steps => "steps",
+                ActionKind::Hold => "hold",
             },
             app_action,
             image_id: view.image_id,
@@ -857,6 +911,7 @@ where
             long_press: view.long_press.map(GestureStateDto::from),
             double_tap: view.double_tap.map(GestureStateDto::from),
             enabled: view.enabled,
+            active: view.active.map(ActiveDto::from),
         }
     }
 }
@@ -2073,27 +2128,32 @@ sidebar:
         let effects = |panel: &TestPanel<InMemoryConfigStore>| {
             serde_json::to_value(panel.render()).unwrap()["effects"].clone()
         };
-        // Every template shows a long press coming with the fill.
+        // Every template shows a long press coming with the fill, and a held
+        // key with the glow.
         assert_eq!(
             effects(&panel_with(WOW_PHASE1_TEMPLATE)),
-            serde_json::json!({ "pageTransition": "slide", "press": "lighten", "longPress": "fill" })
+            serde_json::json!({ "pageTransition": "slide", "press": "lighten", "longPress": "fill", "hold": "glow" })
         );
         for (block, json) in [
             (
                 "page_transition: fade, press: sink",
-                serde_json::json!({ "pageTransition": "fade", "press": "sink", "longPress": "fill" }),
+                serde_json::json!({ "pageTransition": "fade", "press": "sink", "longPress": "fill", "hold": "glow" }),
             ),
             (
                 "page_transition: none, press: none",
-                serde_json::json!({ "pageTransition": "none", "press": "none", "longPress": "fill" }),
+                serde_json::json!({ "pageTransition": "none", "press": "none", "longPress": "fill", "hold": "glow" }),
             ),
             (
                 "long_press: pulse",
-                serde_json::json!({ "pageTransition": "slide", "press": "lighten", "longPress": "pulse" }),
+                serde_json::json!({ "pageTransition": "slide", "press": "lighten", "longPress": "pulse", "hold": "glow" }),
             ),
             (
                 "press: sink, long_press: none",
-                serde_json::json!({ "pageTransition": "slide", "press": "sink", "longPress": "none" }),
+                serde_json::json!({ "pageTransition": "slide", "press": "sink", "longPress": "none", "hold": "glow" }),
+            ),
+            (
+                "hold: none",
+                serde_json::json!({ "pageTransition": "slide", "press": "lighten", "longPress": "fill", "hold": "none" }),
             ),
         ] {
             let yaml = format!("{WOW_PHASE1_TEMPLATE}effects: {{ {block} }}\n");
@@ -2965,5 +3025,111 @@ sidebar:
         assert_eq!(panel.render().view.location.page_index, 1);
         assert_eq!(serde_json::to_value(panel.render()).unwrap(), before);
         assert_eq!(panel.config().saves(), 0);
+    }
+
+    // --- A held key ---
+
+    /// `run` holds shift+W and `map` taps M; the lock is in the sidebar.
+    const HOLD_TEMPLATE: &str = r#"schema_version: "1.0"
+metadata: { game: "World of Warcraft", version: "1.0", author: "plinth" }
+pages:
+  - id: main
+    components:
+      - { id: run, position: { row: 0, col: 0 }, hold: "shift+w", label: "Run" }
+      - { id: map, position: { row: 0, col: 1 }, keys: "m", label: "Map" }
+sidebar:
+  default_side: right
+  components:
+    - { id: lock, position: { row: 0, col: 0 }, action: "app.toggle_lock", label: "Lock" }
+"#;
+
+    const SHIFT: ScanCode = ScanCode(42);
+    const W: ScanCode = ScanCode(17);
+
+    #[test]
+    fn a_new_template_releases_what_is_held() {
+        let mut panel = panel_with(HOLD_TEMPLATE);
+        press_here(&mut panel, "run").unwrap();
+        assert_eq!(
+            panel.input().recorded(),
+            vec![KeyEvent::down(SHIFT), KeyEvent::down(W)]
+        );
+
+        // Another template: the key and its modifier go up before it shows.
+        panel
+            .switch_template("wow-demo.yaml", &single(WOW_DEMO_TEMPLATE))
+            .unwrap();
+        assert_eq!(
+            panel.input().recorded(),
+            vec![
+                KeyEvent::down(SHIFT),
+                KeyEvent::down(W),
+                KeyEvent::up(W),
+                KeyEvent::up(SHIFT),
+            ]
+        );
+        // Nothing is held any more: going back sends nothing more.
+        panel
+            .switch_template("hold.yaml", &single(HOLD_TEMPLATE))
+            .unwrap();
+        assert_eq!(panel.input().recorded().len(), 4);
+        // The same template for another display, kept on screen, holds on.
+        press_here(&mut panel, "run").unwrap();
+        panel
+            .show_for_display(PANEL_SIZE, Some("hold.yaml"), &single(HOLD_TEMPLATE))
+            .unwrap();
+        assert_eq!(panel.input().recorded().len(), 6);
+        // Another one for that display lets it go.
+        panel
+            .show_for_display(PANEL_SIZE, None, &single(WOW_DEMO_TEMPLATE))
+            .unwrap();
+        assert_eq!(
+            panel.input().recorded()[6..],
+            [KeyEvent::up(W), KeyEvent::up(SHIFT)]
+        );
+    }
+
+    #[test]
+    fn the_view_says_what_is_held() {
+        let mut panel = panel_with(HOLD_TEMPLATE);
+        let run = |panel: &TestPanel<InMemoryConfigStore>| {
+            shown(panel)["components"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|c| c["id"] == "run")
+                .unwrap()
+                .clone()
+        };
+        let view = serde_json::to_value(panel.render()).unwrap();
+        assert_eq!(view["effects"]["hold"], "glow");
+        assert_eq!(run(&panel)["actionKind"], "hold");
+        // Nothing held: no `active`.
+        assert_eq!(run(&panel).get("active"), None);
+
+        // Held: the answer of the press says so, and only of that button.
+        let answer = serde_json::to_value(answer_here(&mut panel, "run").unwrap().view).unwrap();
+        let components = answer["view"]["page"]["components"].as_array().unwrap();
+        assert_eq!(
+            components[0]["active"],
+            serde_json::json!({ "kind": "hold" })
+        );
+        assert_eq!(components[1].get("active"), None);
+        assert_eq!(run(&panel)["active"], serde_json::json!({ "kind": "hold" }));
+
+        // Let go: no `active` again.
+        answer_here(&mut panel, "run").unwrap();
+        assert_eq!(run(&panel).get("active"), None);
+
+        // Held, then the lock: let go too.
+        answer_here(&mut panel, "run").unwrap();
+        answer_here(&mut panel, "lock").unwrap();
+        assert_eq!(run(&panel).get("active"), None);
+
+        // A template's `effects.hold` reaches the view.
+        let none = HOLD_TEMPLATE.replace("sidebar:", "effects: { hold: none }\nsidebar:");
+        let panel = panel_with(&none);
+        let view = serde_json::to_value(panel.render()).unwrap();
+        assert_eq!(view["effects"]["hold"], "none");
     }
 }

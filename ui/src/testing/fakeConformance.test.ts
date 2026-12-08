@@ -5,6 +5,7 @@ import {
   fakeSetup,
   fakeWindow,
   FOLDERS_TEMPLATE,
+  HOLD_TEMPLATE,
   LOCK_RULES_TEMPLATE,
   type FakeOptions,
 } from "../../e2e/fakeBackend";
@@ -30,6 +31,7 @@ const TEMPLATES: Record<string, FakeOptions> = {
   },
   folders: FOLDERS_TEMPLATE,
   "lock-rules": LOCK_RULES_TEMPLATE,
+  hold: HOLD_TEMPLATE,
 };
 
 type CallStep = { call: string; args: Record<string, unknown>; answer: unknown };
