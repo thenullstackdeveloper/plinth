@@ -745,9 +745,14 @@ export const LongPressFill: Story = {
     const button = canvas.getByRole("button", { name: "Held" });
     const layer = longPressLayer(button);
     const firedAt: number[] = [];
+    // Whether the flash was already on the button when the press went out.
+    const flashingAtPress: boolean[] = [];
     const answer = usePanelStore.getState().view;
     mocked(invoke).mockImplementation(async () => {
       firedAt.push(performance.now());
+      flashingAtPress.push(
+        button.hasAttribute("data-fired") && getComputedStyle(layer).animationName === "plinth-long-press-flash",
+      );
       return answer;
     });
     const downAt = performance.now();
@@ -768,6 +773,8 @@ export const LongPressFill: Story = {
     await expect(button).not.toHaveAttribute("data-holding");
     await expect(invoke).toHaveBeenCalledWith("press", LONG_PRESS);
     await expect(firedAt[0] - downAt).toBeGreaterThanOrEqual(800);
+    // The flash shows when the key goes out, not a render later.
+    await expect(flashingAtPress).toEqual([true]);
     await userEvent.pointer({ keys: "[/MouseLeft]", target: button });
     await expect(invoke).toHaveBeenCalledTimes(1);
     await waitFor(() => expect(button).not.toHaveAttribute("data-fired"));

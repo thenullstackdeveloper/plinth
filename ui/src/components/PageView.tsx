@@ -180,6 +180,7 @@ export function PanelButton(props: {
   // Whether the pointer that went down was a finger.
   const touch = useRef(false);
   const flash = useRef<number | undefined>(undefined);
+  const element = useRef<HTMLButtonElement>(null);
   useEffect(() => () => window.clearTimeout(flash.current), []);
   const [gesture] = useState(() =>
     createGesture(
@@ -195,6 +196,15 @@ export function PanelButton(props: {
       {
         onTap: () => live.current.props.onPress(touch.current),
         onLongPress: () => {
+          // The flash goes on the button now, before the press goes out, not
+          // a render later: so it shows when the key does. The state keeps
+          // React in step and takes it off after the flash.
+          const button = element.current;
+          if (button !== null && live.current.props.component.longPress?.enabled === true) {
+            button.removeAttribute("data-holding");
+            button.setAttribute("data-fired", "");
+          }
+          setHolding(false);
           setFired(true);
           window.clearTimeout(flash.current);
           flash.current = window.setTimeout(() => setFired(false), FLASH_MS);
@@ -221,6 +231,7 @@ export function PanelButton(props: {
     .join(" ");
   return (
     <button
+      ref={element}
       type="button"
       className={className}
       data-app-action={component.appAction ?? undefined}
