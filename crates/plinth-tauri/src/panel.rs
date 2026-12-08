@@ -6,8 +6,9 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
+use plinth_application::ports::KeyStateReader;
 use plinth_application::ports::{DisplayPrefs, KeySize, Layout, Motion};
-use plinth_application::usecases::image_id;
+use plinth_application::usecases::{check_held, image_id, watches_held_keys};
 use plinth_application::{
     navigate, press, query_render_state, release_all, ActionKind, ActiveView, AppError, Background,
     Clock, ComponentView, ConfigStore, CursorKeeper, GameKeybindProvider, GestureView, InputSender,
@@ -18,6 +19,7 @@ use plinth_domain::{
     InvalidViewId, LongPressEffect, NavIntent, NavTransition, PageTransition, PanelSize,
     PressEffect, Refusal, RuntimeState, SidebarSide, Template, ViewKey,
 };
+use plinth_infra::key_state::NullKeyState;
 use plinth_infra::template_dir::TemplatePackage;
 use plinth_infra::template_fs::FsTemplateSource;
 use serde::{Deserialize, Serialize};
@@ -444,6 +446,13 @@ where
     /// Runs the buttons' loops; `NoBackground`, which runs none, until loops
     /// arrive.
     background: Arc<dyn Background>,
+    /// Tells whether the key of a `hold` is still down; `NullKeyState`,
+    /// always down, until the composition root sets the platform's.
+    key_state: Arc<dyn KeyStateReader>,
+    /// Wakes the thread that watches the held keys, after a press that
+    /// leaves one down to watch; does nothing until the composition root
+    /// sets it.
+    held_waker: Arc<dyn Fn() + Send + Sync>,
 }
 
 impl<I, P, C, S> Panel<I, P, C, S>
@@ -507,6 +516,8 @@ where
             config,
             cursor: Arc::new(NoCursorKeeper),
             background: Arc::new(NoBackground),
+            key_state: Arc::new(NullKeyState),
+            held_waker: Arc::new(|| {}),
         })
     }
 
@@ -685,6 +696,43 @@ where
         self.cursor = keeper;
     }
 
+    /// Sets what reads whether the key of a `hold` is still down.
+    pub fn set_key_state(&mut self, reader: Arc<dyn KeyStateReader>) {
+        self.key_state = reader;
+    }
+
+    /// Sets what wakes the thread that watches the held keys.
+    pub fn set_held_waker(&mut self, waker: Arc<dyn Fn() + Send + Sync>) {
+        self.held_waker = waker;
+    }
+
+    /// Reads whether the keys the buttons hold are still down, and forgets
+    /// the ones the user let go on the keyboard, as `check_held` does: their
+    /// key is never sent, only the modifiers Plinth put down around it go
+    /// up. Returns whether it forgot one, which changes the view. A modifier
+    /// that does not go up only goes to the log: the hold is forgotten all
+    /// the same.
+    pub fn check_held(&mut self) -> bool {
+        match check_held(
+            &mut self.state,
+            &self.template,
+            self.key_state.as_ref(),
+            &self.input,
+        ) {
+            Ok(changed) => changed,
+            Err(e) => {
+                eprintln!("plinth: could not release the modifiers of a key let go: {e}");
+                true
+            }
+        }
+    }
+
+    /// Whether a button holds a key whose release on the keyboard it
+    /// watches: what keeps the watching thread awake.
+    pub fn watches_held_keys(&self) -> bool {
+        watches_held_keys(&self.state, &self.template)
+    }
+
     /// A press on `component_id` by `gesture`, made on the view `seen` (its
     /// key in transport form); a key that does not parse is
     /// `PanelError::Action`. A press made with a finger (`touch`) first puts
@@ -718,6 +766,9 @@ where
         .map_err(map_app_error)?;
         if self.state.sidebar_side() != side_before {
             self.save_prefs();
+        }
+        if self.watches_held_keys() {
+            (self.held_waker)();
         }
         Ok(outcome)
     }
@@ -3087,6 +3138,46 @@ sidebar:
             panel.input().recorded()[6..],
             [KeyEvent::up(W), KeyEvent::up(SHIFT)]
         );
+    }
+
+    /// `run` of `HOLD_TEMPLATE`, but with `stop_on_key: false`.
+    fn kept_on_key() -> String {
+        HOLD_TEMPLATE.replace(
+            r#"hold: "shift+w", label"#,
+            r#"hold: "shift+w", stop_on_key: false, label"#,
+        )
+    }
+
+    #[test]
+    fn a_watched_hold_wakes_the_watcher() {
+        let wakes = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let woken = |template: &str| {
+            let mut panel = panel_with(template);
+            let counter = Arc::clone(&wakes);
+            panel.set_held_waker(Arc::new(move || {
+                counter.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            }));
+            panel
+        };
+        let count = || wakes.load(std::sync::atomic::Ordering::SeqCst);
+
+        // A press that leaves a hold to watch wakes it…
+        let mut panel = woken(HOLD_TEMPLATE);
+        press_here(&mut panel, "map").unwrap();
+        assert_eq!(count(), 0);
+        press_here(&mut panel, "run").unwrap();
+        assert_eq!(count(), 1);
+        assert!(panel.watches_held_keys());
+        // …the press that lets it go does not.
+        press_here(&mut panel, "run").unwrap();
+        assert_eq!(count(), 1);
+        assert!(!panel.watches_held_keys());
+
+        // A hold with `stop_on_key: false` has nothing to watch.
+        let mut panel = woken(&kept_on_key());
+        press_here(&mut panel, "run").unwrap();
+        assert_eq!(count(), 1);
+        assert!(!panel.watches_held_keys());
     }
 
     #[test]

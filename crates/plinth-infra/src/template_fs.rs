@@ -350,6 +350,7 @@ impl FsTemplateSource {
             double_tap,
             disabled_when_locked: node.get("disabled_when_locked").and_then(Value::as_bool),
             block_other_presses: node.get("block_other_presses").and_then(Value::as_bool),
+            stop_on_key: node.get("stop_on_key").and_then(Value::as_bool),
         })
     }
 
@@ -2738,6 +2739,41 @@ sidebar: {{ default_side: right, components: [] }}
                 "{block}: {error}"
             );
         }
+    }
+
+    #[test]
+    fn maps_stop_on_key() {
+        let src = FsTemplateSource::new(catalog()).unwrap();
+        let button = |body: &str| {
+            src.load_str(&with_component(body))
+                .map(|template| template.pages()[0].components()[0].clone())
+                .map_err(|e| e.0)
+        };
+
+        let written = |body: &str| button(body).unwrap().stop_on_key;
+        assert_eq!(
+            written("hold: \"w\"\n        stop_on_key: false"),
+            Some(false)
+        );
+        assert_eq!(
+            written("hold: \"w\"\n        stop_on_key: true"),
+            Some(true)
+        );
+        assert_eq!(written(r#"hold: "w""#), None);
+        // With the hold on a gesture too.
+        assert_eq!(
+            written("keys: \"m\"\n        long_press: { hold: \"w\" }\n        stop_on_key: false"),
+            Some(false)
+        );
+        // Without a hold, the builder refuses it with its message.
+        assert_eq!(
+            button("keys: \"m\"\n        stop_on_key: false").unwrap_err(),
+            "`btn` has `stop_on_key` but does not hold a key"
+        );
+        // It is the button's: not a gesture's.
+        assert!(
+            button("keys: \"m\"\n        long_press: { hold: \"w\", stop_on_key: false }").is_err()
+        );
     }
 
     #[test]

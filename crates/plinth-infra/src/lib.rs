@@ -14,6 +14,9 @@ pub mod input_uinput;
 pub mod input_windows;
 pub mod instance;
 pub mod key_names;
+pub mod key_state;
+#[cfg(target_os = "windows")]
+pub mod key_state_windows;
 pub mod keybinds_sc;
 pub mod keybinds_static;
 #[cfg(test)]

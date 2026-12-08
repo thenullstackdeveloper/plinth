@@ -61,6 +61,11 @@ pub struct Component {
     /// press on this button runs, a press on any button, this one too, is
     /// dropped. `None` when it does not say, which blocks.
     pub block_other_presses: Option<bool>,
+    /// What the template wrote for `stop_on_key`: whether the button stops
+    /// showing its `hold` as on when its key goes up on the keyboard.
+    /// `None` when it does not say, which stops. Only a button with a
+    /// `hold` can write it.
+    pub stop_on_key: Option<bool>,
 }
 
 impl Component {
@@ -69,6 +74,13 @@ impl Component {
     /// says nothing. When `false`, that press waits and runs once this one ends.
     pub fn blocks_other_presses(&self) -> bool {
         self.block_other_presses.unwrap_or(true)
+    }
+
+    /// Whether the button forgets its `hold` when its key goes up on the
+    /// keyboard, without sending anything: what its `stop_on_key` says,
+    /// `true` when it says nothing.
+    pub fn stops_on_key(&self) -> bool {
+        self.stop_on_key.unwrap_or(true)
     }
 
     /// What the lock does to a tap on this button: its
@@ -1127,7 +1139,7 @@ fn check_steps_time(component: &Component) -> Result<(), TemplateInvalid> {
 /// A button's `hold`, of any gesture, holds a single key or chord, and the
 /// button has at most one action that keeps running (`Action::Hold`),
 /// counting its tap and its gestures, so one gesture of it always stops
-/// what it runs.
+/// what it runs. Only a button with a `hold` can write `stop_on_key`.
 fn check_running(component: &Component) -> Result<(), TemplateInvalid> {
     let refuse = |code: InvalidCode| {
         Err(TemplateInvalid {
@@ -1147,6 +1159,9 @@ fn check_running(component: &Component) -> Result<(), TemplateInvalid> {
     }
     if running > 1 {
         return refuse(InvalidCode::TwoRunningActions);
+    }
+    if component.stop_on_key.is_some() && running == 0 {
+        return refuse(InvalidCode::StopOnKeyWithoutHold);
     }
     Ok(())
 }
@@ -1618,6 +1633,57 @@ mod tests {
             .double_tap(Action::App(AppAction::Navigate(NavIntent::NextPage)))
             .build();
         assert!(TemplateFixture::new().page(vec![one]).try_build().is_ok());
+    }
+
+    #[test]
+    fn stop_on_key_needs_a_hold() {
+        let built = |button: ComponentBuilder| {
+            TemplateFixture::new()
+                .page(vec![button.build()])
+                .try_build()
+                .err()
+        };
+        // Written on a button without a hold, either way, it is refused.
+        for stops in [true, false] {
+            assert_eq!(
+                built(
+                    ComponentBuilder::button("run")
+                        .tap(keys_m())
+                        .stop_on_key(stops)
+                ),
+                Some(TemplateInvalid {
+                    at: Location::Component(ComponentId::new("run")),
+                    code: InvalidCode::StopOnKeyWithoutHold,
+                }),
+                "{stops}"
+            );
+        }
+        // With a hold on the tap or on another gesture, it is a button.
+        assert_eq!(
+            built(
+                ComponentBuilder::button("run")
+                    .tap(hold_of(&[17]))
+                    .stop_on_key(false)
+            ),
+            None
+        );
+        assert_eq!(
+            built(
+                ComponentBuilder::button("run")
+                    .tap(keys_m())
+                    .long_press(hold_of(&[17]))
+                    .stop_on_key(true)
+            ),
+            None
+        );
+        // Unwritten, a button stops on its key.
+        let button = ComponentBuilder::button("run").tap(hold_of(&[17])).build();
+        assert!(button.stops_on_key());
+        let button = ComponentBuilder::button("run")
+            .tap(hold_of(&[17]))
+            .stop_on_key(false)
+            .build();
+        assert!(!button.stops_on_key());
     }
 
     #[test]

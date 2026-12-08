@@ -31,7 +31,9 @@ core.
   `Action::Keys(KeyMacro)` | `Action::Sequence(Sequence)` | `Action::Hold(KeyMacro)`, a key a
   gesture leaves down until the next gesture of its button. `build` keeps a hold to a single
   chord (`HoldNeedsOneChord`) and a button to one action that keeps running, counting every
-  gesture (`TwoRunningActions`). There is no `Raw(String)` variant →
+  gesture (`TwoRunningActions`); `Component::stop_on_key`, only on a button with a hold
+  (`StopOnKeyWithoutHold`), says whether its hold is forgotten when its key goes up on the
+  keyboard (`stops_on_key`, `true` by default). There is no `Raw(String)` variant →
   running an arbitrary command is **unrepresentable** by construction. This is the security
   boundary expressed as a type.
 - **`Step` / `Sequence`** (`step.rs`): a button's `steps`. A `Step` does exactly one thing:
@@ -133,7 +135,7 @@ core.
   with the text.
 
 ### `plinth-application` — use cases + ports
-- **Use cases**: `press`, `release_all`, `query_render_state`, `navigate`, `toggle_lock`, `switch_sidebar_side`, `load_template`, `refresh_keybinds`.
+- **Use cases**: `press`, `release_all`, `check_held`, `query_render_state`, `navigate`, `toggle_lock`, `switch_sidebar_side`, `load_template`, `refresh_keybinds`.
   `press` takes the `Gesture` it was made with: a gesture the button lacks is
   `Refusal::NoGesture`, before anything is sent; then the lock asks the gesture's rule, the
   gesture's action is compiled, and a folder's `after_press` looks at that action. The view
@@ -146,6 +148,12 @@ core.
   takes note of it; letting it go sends the key up and the modifiers `MODIFIER_SETTLE` later.
   `release_all` stops everything that runs, button by button: a held chord goes up and a loop is
   told to stop (`Background::stop`). `press` calls it when a press turns the lock on.
+  `check_held` reads, through `KeyStateReader`, the key of every chord a hold keeps down on a
+  button that stops on its key (never its modifiers), and forgets the hold once two readings in
+  a row see it up (`Activity::Holding::missed`; a reading that sees it down starts over). It
+  never sends the key, already up; the modifiers Plinth put down around it go up in reverse
+  order, so none stays down once nothing holds them. It answers whether it forgot one; `watches_held_keys` says whether it
+  has a key to read.
 - **`plan`**: a press as data. `compile` turns an action into a `Plan` (`TimedOp`s, each an
   `Op::Emit` batch of keys or an `Op::Apply` app action at its time from the start, plus
   `on_success`), and `run_plan` carries it out.
@@ -160,6 +168,10 @@ core.
     `start` a `LoopJob` (a compiled `Plan` of keys and waits, and its period), `stop` one and
     `stop_all`. Called with the panel taken, so `stop` never waits for a loop. `NoBackground`
     runs nothing; it is the panel's until loops arrive.
+  - `KeyStateReader` — whether a key is down on the keyboard now, whoever put it there. Asked
+    only for the key of a held chord, while it is held, with the panel taken. On Windows,
+    `key_state_windows`; elsewhere `key_state::NullKeyState`, which answers down, so a hold never
+    goes off by itself; it is also the panel's default.
   - `ConfigStore` — preferences (sidebar side, last template).
   - `WindowPlacement` — shows the panel window without activating it, restored if the system
     minimized it (as it does when the panel's display is removed): the panel never takes the
@@ -254,6 +266,11 @@ stays: `on_success` is applied with `LockRule::Blocks`.
   `LockFileInstance`, used on macOS and Linux, takes an exclusive lock (`File::try_lock`) on
   `dirs::config_dir()/plinth/plinth.lock`. Dropping the lock lets the mutex or the file go, and
   the system lets it go when the process ends.
+- `key_state_windows` — `WindowsKeyState` → `KeyStateReader` impl, on Windows only:
+  `GetAsyncKeyState` on the virtual key `MapVirtualKeyW(…, MAPVK_VSC_TO_VK)` gives for the
+  scancode. A left or right modifier reads as its generic key, down while either is. As in
+  `input_windows`, only evdev codes 1 to 88 are translated; any other reads down.
+  `key_state::NullKeyState`, every key down, is the reader of the other platforms.
 - `config_fs`, `clock`, `window_placement` (no-op on Linux).
 
 ### `plinth-tauri` (binary)
@@ -286,6 +303,13 @@ boundary and **only sends intent, never keys**.
   screen (`put_template`, from a switch or a change of display), and, on Tauri's
   `RunEvent::Exit`, `release_on_exit`, which waits for a running press to end. A Plinth killed
   without its exit leaves a held key down.
+- The thread `plinth-held-keys` watches the held keys: it sleeps (`park`) until a press leaves a
+  key held on a button that stops on its key (`Panel::press` calls the waker the composition
+  root set with `Panel::set_held_waker`, which unparks it), then every `WATCH_EVERY` (50 ms)
+  calls `watch_once`: it takes the panel's lock, calls `Panel::check_held` and, with the lock let
+  go, emits `panel-changed` if a hold was forgotten, so the UI asks for the view again. It goes
+  back to sleep when nothing is left to watch. The reader is `Panel::set_key_state`'s, the
+  platform's; a press that holds the lock for up to 3 seconds delays the next look.
 - `templates` + `tray` — read the built-in templates installed next to the executable and the
   user's in `%APPDATA%\plinth\templates` (never written), pick the startup template, and list
   both groups in the tray's `Templates` submenu, which switches templates, reads both folders

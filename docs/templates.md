@@ -140,6 +140,7 @@ A button:
 | `image` | no | an image that fills the face of the button. Not with `icon` |
 | `hide_label` | no | `true` hides the label from view; it stays the button's name |
 | `style` | no | the button's own colours over the theme |
+| `stop_on_key` | no | only with a [`hold`](#hold): `false` keeps it on when its key goes up on the keyboard |
 
 ### `position`
 
@@ -301,6 +302,15 @@ written as in `keys`, instead of `keys`, `action` or `steps`.
 - **The lock and folders:** a `hold` goes through the lock as keys do, unless
   `disabled_when_locked` says otherwise, and letting a held key go is never stopped by the lock.
   On a folder's page it never closes the folder, so its button can be tapped again.
+- **Let go on the keyboard:** while Plinth holds the key it reads it every 50 ms, and if it goes up
+  on the keyboard, as when the user taps it there, the button stops showing it as on within
+  150 ms, and the next gesture holds it again. Plinth never sends that key, already up; of a
+  chord such as `shift+w` it lets go of the modifiers it put down, so none stays down. Only the
+  key is read, not its modifiers. Two readings in a row must see it up, so one alone
+  right after it went down changes nothing. `stop_on_key: false` keeps the button on until its
+  next gesture, whatever the keyboard does. `stop_on_key` is only for a button with a `hold`, on
+  its tap or on a gesture: `` `x` has `stop_on_key` but does not hold a key ``. Plinth reads the
+  keyboard only on Windows; elsewhere a key always reads down.
 - **What it shows:** as the template's [`effects.hold`](#effects) says: with `glow`, the default,
   a held button has a fixed border of `color.button.toggled-background`.
 - **A gesture that waits:** a gesture that comes while a press that blocks the others runs (up to
@@ -518,6 +528,7 @@ in the tray menu closes at once.
 | `disabled_when_locked` | yes | yes | yes |
 | `block_other_presses` | yes | yes | yes |
 | `hold` | yes | yes | no |
+| `stop_on_key` | yes | yes | no |
 | `long_press` | yes | yes | no |
 | `double_tap` | yes | yes | no |
 
@@ -844,7 +855,7 @@ fits the 900×300 window, the reference size whatever display the panel is on:
 - `full/`, a folder template that uses every field of the format: a button image, a WebP icon,
   `hide_label`, a default and a page background, a `style`, spans, non-default `effects` and
   `gestures`, a `long_press` of keys, of an action and of steps, a `double_tap` on a button with
-  a long press, a `hold` on a tap and another on a `long_press`, a `name` on a page and on a
+  a long press, a `hold` on a tap with `stop_on_key: false` and another on a `long_press`, a `name` on a page and on a
   folder, a folder with a non-default `after_press`, `app.back` and `app.home`, `disabled_when_locked` on a key (`true`) and on a page button (`false`),
   `swipe_disabled_when_locked: false`, and `steps` with a held chord, a wait, a list of keys, a
   game action and a panel action.

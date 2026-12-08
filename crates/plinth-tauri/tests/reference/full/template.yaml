@@ -54,6 +54,7 @@ pages:
       - id: autorun
         position: { row: 0, col: 3 }
         hold: "w"
+        stop_on_key: false
         label: "Autorun"
       - id: sprint
         position: { row: 1, col: 3 }

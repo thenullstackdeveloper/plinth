@@ -6,13 +6,13 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use plinth_domain::{ActionCatalog, GameAction, KeyBinding, SidebarSide, Template};
+use plinth_domain::{ActionCatalog, GameAction, KeyBinding, ScanCode, SidebarSide, Template};
 
 use crate::ports::{
     Clock, ConfigError, ConfigStore, CursorKeeper, DisplayPrefs, DisplayWatcher,
-    GameKeybindProvider, InputError, InputSender, KeyEvent, KeySize, Layout, Motion,
-    PlacementError, Prefs, ProviderError, ResolveError, TemplateError, TemplateSource, WatchError,
-    WindowPlacement,
+    GameKeybindProvider, InputError, InputSender, KeyEvent, KeySize, KeyStateReader, Layout,
+    Motion, PlacementError, Prefs, ProviderError, ResolveError, TemplateError, TemplateSource,
+    WatchError, WindowPlacement,
 };
 
 /// An `InputSender` that records emitted events in order, without touching the OS.
@@ -80,6 +80,45 @@ impl InputSender for FailingInputSender {
         }
         self.batches.borrow_mut().push(events.to_vec());
         Ok(())
+    }
+}
+
+/// A `KeyStateReader` that answers "down" for every key but the ones the
+/// test lets go, and counts what it was asked.
+#[derive(Default)]
+pub struct FakeKeyState {
+    up: Mutex<Vec<ScanCode>>,
+    reads: AtomicUsize,
+}
+
+impl FakeKeyState {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// From now on `key` reads up, as if the user let it go.
+    pub fn release(&self, key: ScanCode) {
+        let mut up = self.up.lock().unwrap();
+        if !up.contains(&key) {
+            up.push(key);
+        }
+    }
+
+    /// From now on `key` reads down again.
+    pub fn press(&self, key: ScanCode) {
+        self.up.lock().unwrap().retain(|k| *k != key);
+    }
+
+    /// How many times a key was read.
+    pub fn reads(&self) -> usize {
+        self.reads.load(Ordering::SeqCst)
+    }
+}
+
+impl KeyStateReader for FakeKeyState {
+    fn is_down(&self, key: ScanCode) -> bool {
+        self.reads.fetch_add(1, Ordering::SeqCst);
+        !self.up.lock().unwrap().contains(&key)
     }
 }
 

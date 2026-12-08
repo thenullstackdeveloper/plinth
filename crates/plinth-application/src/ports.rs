@@ -107,6 +107,14 @@ pub trait Clock {
     fn sleep(&self, dur: Duration);
 }
 
+/// Tells whether a key is down on the keyboard now, whoever put it there:
+/// the user's own keyboard or Plinth. Asked only for the key of a chord a
+/// `hold` keeps down, never for its modifiers, and only while it is held.
+/// Asked from the thread that watches the held keys, with the panel taken.
+pub trait KeyStateReader: Send + Sync {
+    fn is_down(&self, key: ScanCode) -> bool;
+}
+
 /// What a loop sends, over and over: its body, already compiled to keys
 /// and waits only, and the time from the start of one turn to the start of
 /// the next. A body that takes longer starts its next turn as soon as it

@@ -243,6 +243,11 @@ pub enum InvalidCode {
     #[error("can have only one of `hold`, `loop` or `repeat`")]
     TwoRunningActions,
 
+    /// A button with `stop_on_key` and no `hold` on any of its gestures.
+    /// The button is in `at`.
+    #[error("has `stop_on_key` but does not hold a key")]
+    StopOnKeyWithoutHold,
+
     /// A button's `steps` whose last step is a wait, which would do
     /// nothing. The button is in `at`.
     #[error("ends its steps with a wait, which does nothing")]
@@ -330,6 +335,7 @@ impl std::fmt::Display for TemplateInvalid {
                 | InvalidCode::StepOutOfRange { .. }
                 | InvalidCode::HoldNeedsOneChord { .. }
                 | InvalidCode::TwoRunningActions
+                | InvalidCode::StopOnKeyWithoutHold
                 | InvalidCode::SequenceEndsWithWait
                 | InvalidCode::SequenceTooSlow { .. }
                 | InvalidCode::NotAllowedInSteps { .. }
@@ -453,6 +459,10 @@ mod tests {
             (
                 InvalidCode::TwoRunningActions,
                 "`combo` can have only one of `hold`, `loop` or `repeat`",
+            ),
+            (
+                InvalidCode::StopOnKeyWithoutHold,
+                "`combo` has `stop_on_key` but does not hold a key",
             ),
             (
                 InvalidCode::SequenceEndsWithWait,

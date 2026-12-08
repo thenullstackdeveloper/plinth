@@ -300,6 +300,10 @@ const GOLDEN: &[(&str, &str)] = &[
         r##"`slow` takes 3030 ms, more than the 3000 ms a press may take"##,
     ),
     (
+        "stop-on-key-without-hold.yaml",
+        r##"`run` has `stop_on_key` but does not hold a key"##,
+    ),
+    (
         "style-fixed-token.yaml",
         r##"invalid style on `map`: theme token `color.quit.background` is fixed and cannot be changed by a template"##,
     ),

@@ -17,8 +17,8 @@ use crate::view::{FolderId, PageId};
 
 /// A component built step by step. `button(id)` starts at row 0, column 0,
 /// one cell, with no label, icon or image, no style of its own, no
-/// `disabled_when_locked` nor `block_other_presses`, `app.next_page` as its tap action and no
-/// long press.
+/// `disabled_when_locked`, `block_other_presses` nor `stop_on_key`,
+/// `app.next_page` as its tap action and no long press.
 #[derive(Debug, Clone)]
 pub struct ComponentBuilder {
     component: Component,
@@ -42,6 +42,7 @@ impl ComponentBuilder {
                 double_tap: None,
                 disabled_when_locked: None,
                 block_other_presses: None,
+                stop_on_key: None,
             },
         }
     }
@@ -99,6 +100,12 @@ impl ComponentBuilder {
     /// What it writes for `disabled_when_locked`.
     pub fn disabled_when_locked(mut self, disabled: bool) -> Self {
         self.component.disabled_when_locked = Some(disabled);
+        self
+    }
+
+    /// What it writes for `stop_on_key`.
+    pub fn stop_on_key(mut self, stops: bool) -> Self {
+        self.component.stop_on_key = Some(stops);
         self
     }
 

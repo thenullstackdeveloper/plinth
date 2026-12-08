@@ -15,8 +15,8 @@ use crate::dto::{
 };
 use crate::plan::{compile, run_plan};
 use crate::ports::{
-    Background, Clock, GameKeybindProvider, InputSender, KeyEvent, ProviderError, ResolveError,
-    TemplateError, TemplateSource,
+    Background, Clock, GameKeybindProvider, InputSender, KeyEvent, KeyStateReader, ProviderError,
+    ResolveError, TemplateError, TemplateSource,
 };
 use crate::theme_css::{override_vars, theme_vars};
 
@@ -215,6 +215,108 @@ where
         }
     }
     first
+}
+
+/// How many readings in a row must see the key of a `hold` up before
+/// [`check_held`] forgets it: one alone may be the moment right after the
+/// key went down.
+const UP_READINGS_TO_FORGET: u8 = 2;
+
+/// CheckHeld — reads whether the key of every chord a `hold` keeps down is
+/// still down, and forgets the ones the user let go on the keyboard, so
+/// their buttons stop showing them as on. Only the main key of the chord is
+/// read, and only for a button that stops on its key
+/// ([`Component::stops_on_key`]). A hold is forgotten once
+/// `UP_READINGS_TO_FORGET` readings in a row see its key up; a reading that
+/// sees it down starts the count over. Its key is never sent: it is
+/// already up. The modifiers Plinth put down around it go up, in reverse
+/// order, so none stays down once nothing holds them; a single key sends
+/// nothing. Returns whether it forgot a hold, which changes the view. A
+/// hold is forgotten even if its modifiers do not go up; the first such
+/// error is returned once every hold was read, and it means a hold was
+/// forgotten.
+pub fn check_held<R, I>(
+    state: &mut RuntimeState,
+    template: &Template,
+    reader: &R,
+    input: &I,
+) -> Result<bool, AppError>
+where
+    R: KeyStateReader + ?Sized,
+    I: InputSender,
+{
+    let watched: Vec<(ComponentId, KeyChord, u8)> = watched_holds(state, template)
+        .map(|(id, chord, missed)| (id.clone(), chord.clone(), missed))
+        .collect();
+    let mut changed = false;
+    let mut first = Ok(());
+    for (id, chord, missed) in watched {
+        if reader.is_down(chord.key()) {
+            if missed != 0 {
+                state.set_active(id, Activity::Holding { chord, missed: 0 });
+            }
+        } else if missed + 1 >= UP_READINGS_TO_FORGET {
+            state.clear_active(&id);
+            changed = true;
+            let released = release_modifiers(&chord, input);
+            if first.is_ok() {
+                first = released;
+            }
+        } else {
+            state.set_active(
+                id,
+                Activity::Holding {
+                    chord,
+                    missed: missed + 1,
+                },
+            );
+        }
+    }
+    first.map(|()| changed)
+}
+
+/// Lets go of the modifiers of `chord`, in reverse order, in one batch,
+/// and never its key. Nothing for a single key.
+fn release_modifiers<I: InputSender>(chord: &KeyChord, input: &I) -> Result<(), AppError> {
+    let modifiers = chord.modifiers();
+    if modifiers.is_empty() {
+        return Ok(());
+    }
+    input.emit(
+        &modifiers
+            .iter()
+            .rev()
+            .copied()
+            .map(KeyEvent::up)
+            .collect::<Vec<_>>(),
+    )?;
+    Ok(())
+}
+
+/// Whether [`check_held`] has a key to read: a `hold` is down on a button
+/// that stops on its key.
+pub fn watches_held_keys(state: &RuntimeState, template: &Template) -> bool {
+    watched_holds(state, template).next().is_some()
+}
+
+/// The holds [`check_held`] reads: each id, its chord and how many readings
+/// in a row saw its key up, for the buttons that stop on their key.
+fn watched_holds<'a>(
+    state: &'a RuntimeState,
+    template: &'a Template,
+) -> impl Iterator<Item = (&'a ComponentId, &'a KeyChord, u8)> + 'a {
+    state
+        .active()
+        .iter()
+        .filter_map(|(id, activity)| match activity {
+            Activity::Holding { chord, missed } => Some((id, chord, *missed)),
+            Activity::Looping | Activity::Repeating => None,
+        })
+        .filter(|(id, _, _)| {
+            template
+                .find_component(id)
+                .is_none_or(Component::stops_on_key)
+        })
 }
 
 /// Stops what `id` keeps running and forgets it: a held chord goes up, as
@@ -483,7 +585,8 @@ mod tests {
     use super::*;
     use crate::ports::{KeyEvent, NoBackground};
     use crate::testing::{
-        Entry, FailingInputSender, FakeClock, FakeInputSender, FakeKeybindProvider, Timeline,
+        Entry, FailingInputSender, FakeClock, FakeInputSender, FakeKeyState, FakeKeybindProvider,
+        Timeline,
     };
     use plinth_domain::testing::{ComponentBuilder, TemplateFixture};
     use plinth_domain::{
@@ -965,6 +1068,135 @@ mod tests {
             chord: KeyChord::new(modifiers, ScanCode(key)).unwrap(),
             missed: 0,
         }
+    }
+
+    // --- A held key let go by hand ---
+
+    /// `run` holds shift+W and stops on its key, `stay` holds A with
+    /// `stop_on_key: false`; both are down, with nothing sent.
+    fn held_by_two() -> (Template, RuntimeState) {
+        let template = TemplateFixture::new()
+            .page(vec![
+                ComponentBuilder::button("run")
+                    .tap(hold(&[SHIFT], W))
+                    .build(),
+                ComponentBuilder::button("stay")
+                    .at(0, 1)
+                    .tap(hold(&[], A))
+                    .stop_on_key(false)
+                    .build(),
+            ])
+            .build();
+        let mut state = RuntimeState::new(SidebarSide::Right, page_id(0));
+        for id in ["run", "stay"] {
+            press_timed(&template, &mut state, id, Gesture::Tap)
+                .0
+                .unwrap();
+        }
+        (template, state)
+    }
+
+    #[test]
+    fn a_key_released_by_hand_is_forgotten() {
+        let (template, mut state) = held_by_two();
+        let reader = FakeKeyState::new();
+        let input = FakeInputSender::new();
+        let run = ComponentId::new("run");
+
+        // While W reads down, nothing changes.
+        assert!(!check_held(&mut state, &template, &reader, &input).unwrap());
+        assert_eq!(state.active().get(&run), Some(&holding(&[SHIFT], W)));
+
+        // Two readings in a row with W up forget it; the second says so.
+        reader.release(ScanCode(W));
+        assert!(!check_held(&mut state, &template, &reader, &input).unwrap());
+        assert!(check_held(&mut state, &template, &reader, &input).unwrap());
+        assert_eq!(state.active().get(&run), None);
+        // Only the key was read, never its modifier.
+        assert_eq!(reader.reads(), 3);
+        // Once forgotten, a tap holds it again instead of letting it go.
+        let (_, sent) = press_timed(&template, &mut state, "run", Gesture::Tap);
+        assert_eq!(
+            sent,
+            vec![
+                emit(vec![down(SHIFT)]),
+                Entry::Sleep(limits::MODIFIER_SETTLE),
+                emit(vec![down(W)]),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_chord_released_by_hand_lets_go_of_its_modifiers() {
+        let (template, mut state) = held_by_two();
+        let reader = FakeKeyState::new();
+        let input = FakeInputSender::new();
+        reader.release(ScanCode(W));
+
+        // The first up reading sends nothing.
+        assert!(!check_held(&mut state, &template, &reader, &input).unwrap());
+        assert!(input.recorded().is_empty());
+        // The second forgets the hold and lets go of the shift Plinth put
+        // down; W, already up, is never sent.
+        assert!(check_held(&mut state, &template, &reader, &input).unwrap());
+        assert_eq!(input.recorded(), vec![up(SHIFT)]);
+        assert!(!state.active().contains_key(&ComponentId::new("run")));
+        // Nothing is left to let go: the lock or another tap sends no more
+        // of it.
+        assert!(!check_held(&mut state, &template, &reader, &input).unwrap());
+        assert_eq!(input.recorded(), vec![up(SHIFT)]);
+    }
+
+    #[test]
+    fn one_up_reading_is_not_enough() {
+        let (template, mut state) = held_by_two();
+        let reader = FakeKeyState::new();
+        let input = FakeInputSender::new();
+        let run = ComponentId::new("run");
+
+        // An up, then a down: the count starts over.
+        reader.release(ScanCode(W));
+        assert!(!check_held(&mut state, &template, &reader, &input).unwrap());
+        assert_eq!(
+            state.active().get(&run),
+            Some(&Activity::Holding {
+                chord: KeyChord::new(vec![ScanCode(SHIFT)], ScanCode(W)).unwrap(),
+                missed: 1,
+            })
+        );
+        reader.press(ScanCode(W));
+        assert!(!check_held(&mut state, &template, &reader, &input).unwrap());
+        assert_eq!(state.active().get(&run), Some(&holding(&[SHIFT], W)));
+        // So one more up is not enough either.
+        reader.release(ScanCode(W));
+        assert!(!check_held(&mut state, &template, &reader, &input).unwrap());
+        assert!(state.active().contains_key(&run));
+        // The second one in a row is.
+        assert!(check_held(&mut state, &template, &reader, &input).unwrap());
+        assert!(!state.active().contains_key(&run));
+    }
+
+    #[test]
+    fn stop_on_key_false_keeps_it() {
+        let (template, mut state) = held_by_two();
+        let reader = FakeKeyState::new();
+        let input = FakeInputSender::new();
+        reader.release(ScanCode(A));
+
+        for _ in 0..4 {
+            assert!(!check_held(&mut state, &template, &reader, &input).unwrap());
+        }
+        // Only W of `run` was read, once a check: A never is, and it stays
+        // held.
+        assert_eq!(reader.reads(), 4);
+        assert!(input.recorded().is_empty());
+        assert_eq!(
+            state.active().get(&ComponentId::new("stay")),
+            Some(&holding(&[], A))
+        );
+        // Its next tap lets it go.
+        let (_, sent) = press_timed(&template, &mut state, "stay", Gesture::Tap);
+        assert_eq!(sent, vec![emit(vec![up(A)])]);
     }
 
     #[test]
