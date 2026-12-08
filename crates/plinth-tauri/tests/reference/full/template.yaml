@@ -10,6 +10,7 @@ effects:
   press: sink
   long_press: pulse
   hold: none
+  loop: glow
 gestures:
   long_press_ms: 700
   double_tap_ms: 250
@@ -93,6 +94,21 @@ pages:
           - keys: ["c", "b"]
           - action: "wow.world_map"
           - action: "app.go_to_page:spells"
+      - id: farm
+        position: { row: 0, col: 2 }
+        loop: { keys: "f", every_ms: 1500 }
+        label: "Farm"
+      - id: rotation
+        position: { row: 1, col: 2 }
+        keys: "r"
+        double_tap:
+          loop:
+            every_ms: 2000
+            steps:
+              - keys: "1"
+              - wait_ms: 250
+              - action: "wow.spellbook"
+        label: "Rotation"
 folders:
   - id: tools
     name: "Tools"

@@ -69,6 +69,10 @@
         "hold": {
           "enum": ["glow", "none"],
           "description": "How a button shows the key its hold keeps down: 'glow' (the default) gives it a fixed border of color.button.toggled-background, 'none' shows nothing."
+        },
+        "loop": {
+          "enum": ["pulse", "glow", "none"],
+          "description": "How a button shows the loop it runs: 'pulse' (the default) gives it a border of color.button.toggled-background that beats once a round, every every_ms but never more than twice a second, and stays fixed with Reduce motion; 'glow' gives it the fixed border of a hold; 'none' shows nothing."
         }
       }
     },
@@ -176,14 +180,37 @@
     },
     "gesture_action": {
       "type": "object",
-      "description": "What a gesture other than the tap fires: exactly one of keys, action, steps or hold, as a button's tap. Not app.quit or app.toggle_lock, and never on the quit button or the lock toggle.",
-      "oneOf": [{ "required": ["action"] }, { "required": ["keys"] }, { "required": ["steps"] }, { "required": ["hold"] }],
+      "description": "What a gesture other than the tap fires: exactly one of keys, action, steps, hold or loop, as a button's tap. Not app.quit or app.toggle_lock, and never on the quit button or the lock toggle.",
+      "oneOf": [{ "required": ["action"] }, { "required": ["keys"] }, { "required": ["steps"] }, { "required": ["hold"] }, { "required": ["loop"] }],
       "additionalProperties": false,
       "properties": {
         "action": { "$ref": "#/$defs/component/properties/action" },
         "keys": { "$ref": "#/$defs/component/properties/keys" },
         "steps": { "$ref": "#/$defs/component/properties/steps" },
-        "hold": { "$ref": "#/$defs/component/properties/hold" }
+        "hold": { "$ref": "#/$defs/component/properties/hold" },
+        "loop": { "$ref": "#/$defs/component/properties/loop" }
+      }
+    },
+    "loop": {
+      "type": "object",
+      "description": "A loop: exactly one of keys or steps, sent over and over, and every_ms between the starts of two rounds.",
+      "oneOf": [{ "required": ["keys"] }, { "required": ["steps"] }],
+      "required": ["every_ms"],
+      "additionalProperties": false,
+      "properties": {
+        "keys": {
+          "$ref": "#/$defs/component/properties/keys",
+          "description": "What each round sends: literal keys, as a button's keys."
+        },
+        "steps": {
+          "$ref": "#/$defs/component/properties/steps",
+          "description": "What each round sends: steps, as a button's steps, of keys, game actions and waits only; no panel action ('app.*'). A round cannot take more than 3000 ms."
+        },
+        "every_ms": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "From the start of one round to the start of the next, in milliseconds: at least 10, with no most. A round that takes longer starts the next as soon as it ends."
+        }
       }
     },
     "folder": {
@@ -219,7 +246,7 @@
     "component": {
       "type": "object",
       "required": ["id", "position"],
-      "oneOf": [{ "required": ["action"] }, { "required": ["keys"] }, { "required": ["steps"] }, { "required": ["hold"] }],
+      "oneOf": [{ "required": ["action"] }, { "required": ["keys"] }, { "required": ["steps"] }, { "required": ["hold"] }, { "required": ["loop"] }],
       "not": { "required": ["icon", "image"] },
       "additionalProperties": false,
       "properties": {
@@ -272,6 +299,10 @@
             }
           ]
         },
+        "loop": {
+          "$ref": "#/$defs/loop",
+          "description": "A loop a gesture starts, instead of keys, action, steps or hold: its keys or steps are sent at once and again every every_ms, away from the press, until the next gesture of the button, whichever it is, stops it instead of firing its own action; the lock, another template and closing Plinth stop it too, and so does a send that fails, which lets go of what that round put down. A button has at most one hold or loop, counting its tap, its long_press and its double_tap. It goes through the lock as keys do, and never closes its folder."
+        },
         "long_press": {
           "$ref": "#/$defs/gesture_action",
           "description": "What the button fires when it is held 400 ms (or the template's long_press_ms) with the finger or the mouse on it, instead of its tap: the long press fires at that moment, and lifting after it fires nothing more. Lifting before is a tap."
@@ -293,7 +324,7 @@
         },
         "disabled_when_locked": {
           "type": "boolean",
-          "description": "Whether the button stops working while the panel is locked: a blocked button sends nothing and shows dimmed. When absent, navigation (app.next_page, app.prev_page, app.go_to_page, app.open_folder, app.back, app.home) and app.quit are blocked, and so are steps with one of those navigations; keys, hold, other steps, game actions and app.switch_sidebar are not. Not true on app.toggle_lock, which always works."
+          "description": "Whether the button stops working while the panel is locked: a blocked button sends nothing and shows dimmed. When absent, navigation (app.next_page, app.prev_page, app.go_to_page, app.open_folder, app.back, app.home) and app.quit are blocked, and so are steps with one of those navigations; keys, hold, loop, other steps, game actions and app.switch_sidebar are not. Not true on app.toggle_lock, which always works."
         },
         "stop_on_key": {
           "type": "boolean",

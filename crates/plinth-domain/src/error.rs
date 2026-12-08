@@ -248,6 +248,19 @@ pub enum InvalidCode {
     #[error("has `stop_on_key` but does not hold a key")]
     StopOnKeyWithoutHold,
 
+    /// A loop whose `every_ms` is `ms`, under
+    /// `LoopAction::MIN_EVERY`. The button is in `at`.
+    #[error(
+        "repeats every {ms} ms; the least is {} ms",
+        crate::action::LoopAction::MIN_EVERY.as_millis()
+    )]
+    EveryTooShort { ms: u64 },
+
+    /// A loop with a panel step (`action`, as a template writes it): a loop
+    /// only sends keys. The button is in `at`.
+    #[error("cannot have `{action}` in its loop")]
+    NotAllowedInLoop { action: &'static str },
+
     /// A button's `steps` whose last step is a wait, which would do
     /// nothing. The button is in `at`.
     #[error("ends its steps with a wait, which does nothing")]
@@ -336,6 +349,8 @@ impl std::fmt::Display for TemplateInvalid {
                 | InvalidCode::HoldNeedsOneChord { .. }
                 | InvalidCode::TwoRunningActions
                 | InvalidCode::StopOnKeyWithoutHold
+                | InvalidCode::EveryTooShort { .. }
+                | InvalidCode::NotAllowedInLoop { .. }
                 | InvalidCode::SequenceEndsWithWait
                 | InvalidCode::SequenceTooSlow { .. }
                 | InvalidCode::NotAllowedInSteps { .. }
@@ -463,6 +478,16 @@ mod tests {
             (
                 InvalidCode::StopOnKeyWithoutHold,
                 "`combo` has `stop_on_key` but does not hold a key",
+            ),
+            (
+                InvalidCode::EveryTooShort { ms: 5 },
+                "`combo` repeats every 5 ms; the least is 10 ms",
+            ),
+            (
+                InvalidCode::NotAllowedInLoop {
+                    action: "app.next_page",
+                },
+                "`combo` cannot have `app.next_page` in its loop",
             ),
             (
                 InvalidCode::SequenceEndsWithWait,

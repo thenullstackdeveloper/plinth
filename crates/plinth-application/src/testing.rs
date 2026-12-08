@@ -6,13 +6,15 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use plinth_domain::{ActionCatalog, GameAction, KeyBinding, ScanCode, SidebarSide, Template};
+use plinth_domain::{
+    ActionCatalog, ComponentId, GameAction, KeyBinding, ScanCode, SidebarSide, Template,
+};
 
 use crate::ports::{
-    Clock, ConfigError, ConfigStore, CursorKeeper, DisplayPrefs, DisplayWatcher,
+    Background, Clock, ConfigError, ConfigStore, CursorKeeper, DisplayPrefs, DisplayWatcher,
     GameKeybindProvider, InputError, InputSender, KeyEvent, KeySize, KeyStateReader, Layout,
-    Motion, PlacementError, Prefs, ProviderError, ResolveError, TemplateError, TemplateSource,
-    WatchError, WindowPlacement,
+    LoopJob, Motion, PlacementError, Prefs, ProviderError, ResolveError, TemplateError,
+    TemplateSource, WatchError, WindowPlacement,
 };
 
 /// An `InputSender` that records emitted events in order, without touching the OS.
@@ -119,6 +121,51 @@ impl KeyStateReader for FakeKeyState {
     fn is_down(&self, key: ScanCode) -> bool {
         self.reads.fetch_add(1, Ordering::SeqCst);
         !self.up.lock().unwrap().contains(&key)
+    }
+}
+
+/// A `Background` that runs nothing and takes note of what it was asked:
+/// every loop started, with its job, every loop told to stop, and how many
+/// times every loop was told to stop at once.
+#[derive(Default)]
+pub struct RecordingBackground {
+    started: Mutex<Vec<(ComponentId, LoopJob)>>,
+    stopped: Mutex<Vec<ComponentId>>,
+    stops_of_all: AtomicUsize,
+}
+
+impl RecordingBackground {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// The loops started, oldest first, each with its job.
+    pub fn started(&self) -> Vec<(ComponentId, LoopJob)> {
+        self.started.lock().unwrap().clone()
+    }
+
+    /// The loops told to stop, oldest first.
+    pub fn stopped(&self) -> Vec<ComponentId> {
+        self.stopped.lock().unwrap().clone()
+    }
+
+    /// How many times every loop was told to stop at once.
+    pub fn stops_of_all(&self) -> usize {
+        self.stops_of_all.load(Ordering::SeqCst)
+    }
+}
+
+impl Background for RecordingBackground {
+    fn start(&self, id: ComponentId, job: LoopJob) {
+        self.started.lock().unwrap().push((id, job));
+    }
+
+    fn stop(&self, id: &ComponentId) {
+        self.stopped.lock().unwrap().push(id.clone());
+    }
+
+    fn stop_all(&self) {
+        self.stops_of_all.fetch_add(1, Ordering::SeqCst);
     }
 }
 

@@ -298,6 +298,42 @@ main:has(> .panel) {
   border-width: max(2px, var(--plinth-size-button-border-width));
 }
 
+/* A button whose loop runs (`data-active="loop"`), drawn as the template's
+   `effects.loop` says in `data-active-effect`: `glow` gives it the fixed
+   border of a held key; `pulse`, the default, the same border beating back
+   to the theme's once a round. A round lasts `--plinth-loop-period`, which
+   PageView.tsx keeps at 500ms or more, so it never flashes more than twice
+   a second (WCAG 2.3.1 allows three). `none` leaves it as any other
+   button. */
+.plinth-button[data-active="loop"]:is([data-active-effect="glow"], [data-active-effect="pulse"]) {
+  border-color: var(--plinth-color-button-toggled-background);
+  border-width: max(2px, var(--plinth-size-button-border-width));
+}
+
+.plinth-button[data-active="loop"][data-active-effect="pulse"] {
+  animation: plinth-loop-pulse var(--plinth-loop-period) ease-in-out infinite;
+}
+
+@keyframes plinth-loop-pulse {
+  50% {
+    border-color: var(--plinth-color-button-border);
+  }
+}
+
+/* With less motion the pulse does not beat: its border stays fixed, as a
+   glow. Less motion as for `sink`: the user's `Reduce motion`, or the
+   system's when the user follows it. The same selector and more, so it
+   wins. */
+@media (prefers-reduced-motion: reduce) {
+  .panel[data-motion="system"] .plinth-button[data-active="loop"][data-active-effect="pulse"] {
+    animation: none;
+  }
+}
+
+.panel[data-motion="reduced"] .plinth-button[data-active="loop"][data-active-effect="pulse"] {
+  animation: none;
+}
+
 /* A toggle that is on, such as the lock. */
 .plinth-button[aria-pressed="true"] {
   background-color: var(--plinth-color-button-toggled-background);

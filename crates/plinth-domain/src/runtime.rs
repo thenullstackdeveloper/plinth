@@ -34,14 +34,16 @@ pub enum LockRule {
 
 impl LockRule {
     /// The rule of a button that does not say: what the lock did before
-    /// templates could choose. Keys, a held key and game actions go through
-    /// it; for an
+    /// templates could choose. Keys, a held key, a loop and game actions go
+    /// through it; for an
     /// app action, as [`LockRule::default_for_app`]; a sequence is blocked
     /// if one of its steps navigates, and goes through if not.
     pub fn default_for(action: &Action) -> LockRule {
         match action {
             Action::App(app) => LockRule::default_for_app(app),
-            Action::Game(_) | Action::Keys(_) | Action::Hold(_) => LockRule::Allows,
+            Action::Game(_) | Action::Keys(_) | Action::Hold(_) | Action::Loop(_) => {
+                LockRule::Allows
+            }
             Action::Sequence(sequence) => {
                 if sequence
                     .apps()

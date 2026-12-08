@@ -11,6 +11,7 @@ import {
   HOLD_TEMPLATE,
   installFakeBackend,
   LOCK_RULES_TEMPLATE,
+  LOOP_TEMPLATE,
   spanning,
   viewKey,
 } from "./fakeBackend";
@@ -73,6 +74,56 @@ test("a hold button stays on until it is tapped again", async ({ page }) => {
     { componentId: "autorun", viewKey: "root/world" },
     { componentId: "lock", viewKey: "root/world" },
   ]);
+});
+
+test("a loop button pulses until it is tapped again", async ({ page }) => {
+  await installFakeBackend(page, LOOP_TEMPLATE);
+  await page.goto("/");
+  const farm = page.getByRole("button", { name: "Farm" });
+  const pulse = async () => farm.evaluate((el) => getComputedStyle(el).animationName);
+  await expect(farm).not.toHaveAttribute("data-active");
+  await expect.poll(pulse).toBe("none");
+
+  // A tap starts the loop: the button beats with the default `effects.loop`, a round every
+  // 100 ms but at most twice a second.
+  await farm.click();
+  await expect(farm).toHaveAttribute("data-active", "loop");
+  await expect(farm).toHaveAttribute("data-active-effect", "pulse");
+  await expect.poll(pulse).toBe("plinth-loop-pulse");
+  await expect(farm).toHaveCSS("animation-duration", "0.5s");
+  // It keeps beating, with nothing more sent.
+  await page.waitForTimeout(300);
+  await expect(farm).toHaveAttribute("data-active", "loop");
+
+  // The next tap stops it.
+  await farm.click();
+  await expect(farm).not.toHaveAttribute("data-active");
+  await expect.poll(pulse).toBe("none");
+
+  // Started again, the lock stops it.
+  await farm.click();
+  await expect(farm).toHaveAttribute("data-active", "loop");
+  await page.getByRole("button", { name: "Lock" }).click();
+  await expect(farm).not.toHaveAttribute("data-active");
+  const presses = (await calls(page)).filter((c) => c.cmd === "press").map((c) => c.args);
+  expect(presses).toEqual([
+    { componentId: "farm", viewKey: "root/world" },
+    { componentId: "farm", viewKey: "root/world" },
+    { componentId: "farm", viewKey: "root/world" },
+    { componentId: "lock", viewKey: "root/world" },
+  ]);
+});
+
+test("a running loop does not beat when the system asks for less motion", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await installFakeBackend(page, { ...LOOP_TEMPLATE, motion: "system" });
+  await page.goto("/");
+  const farm = page.getByRole("button", { name: "Farm" });
+  await farm.click();
+  await expect(farm).toHaveAttribute("data-active", "loop");
+  // A fixed border of `color.button.toggled-background` instead of the beat.
+  await expect(farm).toHaveCSS("animation-name", "none");
+  await expect(farm).toHaveCSS("border-top-color", "rgb(224, 176, 92)");
 });
 
 test("a swipe from a blank point changes page and selects no text", async ({ page }) => {

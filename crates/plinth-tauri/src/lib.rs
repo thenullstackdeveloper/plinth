@@ -2,18 +2,21 @@
 //! panel, manages it as Tauri state and opens the panel window.
 
 use std::sync::atomic::AtomicIsize;
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::mpsc::{self, Receiver};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::time::Duration;
 
 use plinth_application::ports::DisplayPrefs;
 use plinth_application::ports::KeyStateReader;
 use plinth_application::{Clock, ConfigStore, CursorKeeper, GameKeybindProvider, InputSender};
+use plinth_domain::ComponentId;
 use plinth_infra::clock::SystemClock;
 use plinth_infra::config_fs::FsConfigStore;
 use plinth_infra::keybinds_static::StaticKeybindProvider;
 use plinth_infra::template_dir::TemplateDir;
 use tauri::{Emitter, Manager, Runtime};
 
+pub mod background;
 pub mod commands;
 pub mod data_uri;
 pub mod displays;
@@ -26,6 +29,7 @@ pub mod templates;
 pub mod tray;
 pub mod window;
 
+use background::ThreadBackground;
 use panel::Panel;
 use press_gate::PressGate;
 use templates::{startup_display, TemplateFolders};
@@ -47,7 +51,8 @@ fn place_panel<R: Runtime>(
 /// What Plinth does as it ends: every key a button holds goes up and every
 /// loop stops, so nothing stays down in the game. It waits for a press that
 /// is running to end, and takes a panel a panicked thread left behind all
-/// the same.
+/// the same. Then, with the panel let go, it waits for the loops' threads
+/// to end, as long as their `Background::stop_all` waits.
 pub fn release_on_exit<I, P, C, S>(panel: &Mutex<Panel<I, P, C, S>>)
 where
     I: InputSender,
@@ -55,10 +60,44 @@ where
     C: Clock,
     S: ConfigStore,
 {
-    panel
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
-        .release_all();
+    let background = {
+        let mut panel = panel.lock().unwrap_or_else(PoisonError::into_inner);
+        panel.release_all();
+        panel.background()
+    };
+    background.stop_all();
+}
+
+/// Forgets on the panel every loop `failed` says stopped by itself after a
+/// send that failed, and once the panel is let go calls `emit` if one was
+/// still shown as running, so the view is asked for again. It never waits
+/// for a failure: it takes the ones already there. It takes a panel a
+/// panicked thread left behind all the same.
+pub fn forget_failed_loops<I, P, C, S>(
+    panel: &Mutex<Panel<I, P, C, S>>,
+    failed: &Receiver<ComponentId>,
+    emit: impl Fn(),
+) where
+    I: InputSender,
+    P: GameKeybindProvider,
+    C: Clock,
+    S: ConfigStore,
+{
+    let ids: Vec<ComponentId> = failed.try_iter().collect();
+    if ids.is_empty() {
+        return;
+    }
+    let mut changed = false;
+    {
+        let mut panel = panel.lock().unwrap_or_else(PoisonError::into_inner);
+        // Every one is forgotten, not only up to the first shown.
+        for id in &ids {
+            changed |= panel.loop_failed(id);
+        }
+    }
+    if changed {
+        emit();
+    }
 }
 
 /// How often the keys the buttons hold are read while one is held.
@@ -88,37 +127,57 @@ where
     watching
 }
 
-/// Starts the thread that watches the held keys of the managed panel: it
-/// sleeps until a press leaves a key held to watch, then looks every
-/// [`WATCH_EVERY`] while one is, and tells the UI when one was let go on
-/// the keyboard. The panel wakes it through its held waker.
-fn start_watching_held_keys(app: &tauri::AppHandle) -> std::io::Result<()> {
+/// Starts the thread that watches the held keys and the loops of the
+/// managed panel, and gives the panel its [`ThreadBackground`], whose loops
+/// send through their own `commands::platform_sender`. The thread sleeps
+/// until a press leaves a key held to watch or a loop fails, then forgets
+/// the loops that failed and looks at the held keys every [`WATCH_EVERY`]
+/// while one is held, and tells the UI when something stopped by itself.
+/// The panel wakes it through its held waker, and a failed loop through
+/// the background's.
+fn start_watching(app: &tauri::AppHandle) -> std::io::Result<()> {
+    let watcher: Arc<OnceLock<std::thread::Thread>> = Arc::new(OnceLock::new());
+    let wake: Arc<dyn Fn() + Send + Sync> = {
+        let watcher = Arc::clone(&watcher);
+        Arc::new(move || {
+            if let Some(thread) = watcher.get() {
+                thread.unpark();
+            }
+        })
+    };
+    let (failed, failures) = mpsc::channel();
+    let background = ThreadBackground::new(commands::platform_sender, failed, Arc::clone(&wake));
     let handle = app.clone();
-    let watcher = std::thread::Builder::new()
+    let thread = std::thread::Builder::new()
         .name("plinth-held-keys".into())
         .spawn(move || {
             let panel = handle.state::<Mutex<commands::AppPanel>>();
             let emit = || {
                 if let Err(e) = handle.emit(commands::PANEL_CHANGED_EVENT, ()) {
-                    eprintln!("plinth: could not tell the panel a key went up: {e}");
+                    eprintln!("plinth: could not tell the panel something stopped: {e}");
                 }
             };
             loop {
+                forget_failed_loops(&panel, &failures, emit);
                 if watch_once(&panel, emit) {
                     std::thread::sleep(WATCH_EVERY);
                 } else {
-                    // A press that holds a key unparks it; a wake-up
-                    // without one only looks once more.
+                    // A press that holds a key and a loop that fails unpark
+                    // it; a wake-up without one only looks once more.
                     std::thread::park();
                 }
             }
         })?
         .thread()
         .clone();
-    app.state::<Mutex<commands::AppPanel>>()
+    let _ = watcher.set(thread);
+    let mut panel = app
+        .state::<Mutex<commands::AppPanel>>()
+        .inner()
         .lock()
-        .unwrap_or_else(PoisonError::into_inner)
-        .set_held_waker(Arc::new(move || watcher.unpark()));
+        .unwrap_or_else(PoisonError::into_inner);
+    panel.set_background(Arc::new(background));
+    panel.set_held_waker(wake);
     Ok(())
 }
 
@@ -195,7 +254,7 @@ pub fn run() {
                 panel.key_size(),
             );
             app.manage(Mutex::new(panel));
-            start_watching_held_keys(app.handle())?;
+            start_watching(app.handle())?;
             app.manage(PressGate::new());
             app.manage(keeper);
             app.manage(folders);
@@ -255,8 +314,9 @@ pub fn run() {
 mod tests {
     use super::*;
     use plinth_application::testing::{
-        FakeClock, FakeInputSender, FakeKeyState, InMemoryConfigStore,
+        FakeClock, FakeInputSender, FakeKeyState, InMemoryConfigStore, RecordingBackground,
     };
+    use plinth_application::Background;
     use plinth_application::KeyEvent;
     use plinth_domain::{Gesture, ScanCode};
     use plinth_infra::template_dir::TemplatePackage;
@@ -351,5 +411,94 @@ sidebar:
         // Nothing is held any more.
         release_on_exit(&panel);
         assert_eq!(panel.lock().unwrap().input().recorded().len(), 2);
+    }
+
+    /// `farm` loops F every second.
+    const LOOP_TEMPLATE: &str = r#"schema_version: "1.0"
+metadata: { game: "World of Warcraft", version: "1.0", author: "plinth" }
+pages:
+  - id: main
+    components:
+      - { id: farm, position: { row: 0, col: 0 }, loop: { keys: "f", every_ms: 1000 }, label: "Farm" }
+sidebar:
+  default_side: right
+  components:
+    - { id: lock, position: { row: 0, col: 0 }, action: "app.toggle_lock", label: "Lock" }
+"#;
+
+    /// A panel on `LOOP_TEMPLATE` whose loops go to `background`.
+    fn loop_panel(
+        background: &Arc<RecordingBackground>,
+    ) -> Mutex<Panel<FakeInputSender, StaticKeybindProvider, FakeClock, InMemoryConfigStore>> {
+        let mut panel = Panel::new(
+            &TemplatePackage::single_file(LOOP_TEMPLATE),
+            StaticKeybindProvider::wow_defaults(),
+            FakeInputSender::new(),
+            FakeClock::new(),
+            InMemoryConfigStore::default(),
+            panel::PANEL_SIZE,
+        )
+        .expect("the template loads");
+        panel.set_background(Arc::clone(background) as Arc<dyn Background>);
+        Mutex::new(panel)
+    }
+
+    fn press_farm<I, P, C, S>(panel: &Mutex<Panel<I, P, C, S>>)
+    where
+        I: InputSender,
+        P: GameKeybindProvider,
+        C: Clock,
+        S: ConfigStore,
+    {
+        let mut panel = panel.lock().unwrap();
+        let seen = panel.render().view.key;
+        panel.press("farm", &seen, false, Gesture::Tap).unwrap();
+    }
+
+    #[test]
+    fn the_exit_stops_the_loops() {
+        let background = Arc::new(RecordingBackground::new());
+        let panel = loop_panel(&background);
+        press_farm(&panel);
+
+        // The loop is told to stop, then every loop is waited for.
+        release_on_exit(&panel);
+        assert_eq!(background.stopped(), vec![ComponentId::new("farm")]);
+        assert_eq!(background.stops_of_all(), 1);
+        // The panel is let go before the wait.
+        assert!(panel.try_lock().is_ok());
+    }
+
+    #[test]
+    fn a_failed_loop_is_forgotten_and_told() {
+        let background = Arc::new(RecordingBackground::new());
+        let panel = loop_panel(&background);
+        let (failed, failures) = mpsc::channel();
+        let emitted = std::cell::Cell::new(0);
+        let forget = || forget_failed_loops(&panel, &failures, || emitted.set(emitted.get() + 1));
+        let farm = ComponentId::new("farm");
+        let active = |panel: &Mutex<Panel<_, _, _, _>>| {
+            let view = serde_json::to_value(panel.lock().unwrap().render()).unwrap();
+            view["view"]["page"]["components"][0].get("active").cloned()
+        };
+
+        // Nothing failed: nothing told.
+        forget();
+        assert_eq!(emitted.get(), 0);
+
+        press_farm(&panel);
+        assert!(active(&panel).is_some());
+        // The loop failed: it is forgotten and the view told once, for two reports.
+        failed.send(farm.clone()).unwrap();
+        failed.send(farm.clone()).unwrap();
+        forget();
+        assert_eq!(emitted.get(), 1);
+        assert_eq!(active(&panel), None);
+        // A report of a loop no longer shown tells nothing.
+        failed.send(farm).unwrap();
+        forget();
+        assert_eq!(emitted.get(), 1);
+        // Nothing went to the keys: the background let go of them.
+        assert_eq!(panel.lock().unwrap().input().recorded(), vec![]);
     }
 }

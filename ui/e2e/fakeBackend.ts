@@ -39,6 +39,11 @@ export function keys(id: string, label: string, row: number, col: number): Compo
   return { id, row, col, label, actionKind: "keys", appAction: null, enabled: true };
 }
 
+/** A button whose tap starts a loop, in the cell `row`, `col`: its body is steps to the view. */
+export function loopButton(id: string, label: string, row: number, col: number): ComponentDto {
+  return { id, row, col, label, actionKind: "steps", appAction: null, enabled: true };
+}
+
 /** A button that holds a key, in the cell `row`, `col`. */
 export function hold(id: string, label: string, row: number, col: number): ComponentDto {
   return { id, row, col, label, actionKind: "hold", appAction: null, enabled: true };
@@ -113,7 +118,7 @@ export type FakeOptions = {
   images?: TemplateImages;
   /** The `backgroundId` of each page, by index, already resolved as Rust does; no background when absent. */
   backgrounds?: (string | undefined)[];
-  /** The template's effects; each one absent is its default, `slide`, `lighten`, `fill` and `glow`, as Rust resolves it. */
+  /** The template's effects; each one absent is its default, `slide`, `lighten`, `fill`, `glow` and `pulse`, as Rust resolves it. */
   effects?: Partial<Effects>;
   /** The template's gesture times; each one absent is its default, 400 and 300 ms, as Rust resolves it. */
   gestures?: Partial<Gestures>;
@@ -133,6 +138,11 @@ export type FakeOptions = {
    * `swipe_disabled_when_locked: false`; `false` when absent, as Rust's default.
    */
   swipeWhenLocked?: boolean;
+  /**
+   * Button id → the `every_ms` of the loop its tap starts. A loop's button is a `steps` one
+   * to the view, as Rust sends it, so the fake is told which buttons loop. None when absent.
+   */
+  loops?: Record<string, number>;
   /**
    * Button id → the `disabled_when_locked` its template writes. A button not named here follows
    * the default of its action, as Rust's `LockRule::default_for`: a move and quitting stop with the
@@ -169,6 +179,16 @@ export const LOCK_RULES_TEMPLATE: FakeOptions = {
 export const HOLD_TEMPLATE: FakeOptions = {
   pages: [[...DEFAULT_PAGES[0], hold("autorun", "Autorun", 0, 2)], DEFAULT_PAGES[1], DEFAULT_PAGES[2]],
   pageIds: DEFAULT_PAGE_IDS,
+};
+
+/**
+ * The default pages with a `Farm` button on `world` whose tap starts a loop of a round every
+ * 100 ms, as `loop: { keys: "f", every_ms: 100 }` gives it.
+ */
+export const LOOP_TEMPLATE: FakeOptions = {
+  pages: [[...DEFAULT_PAGES[0], loopButton("farm", "Farm", 0, 2)], DEFAULT_PAGES[1], DEFAULT_PAGES[2]],
+  pageIds: DEFAULT_PAGE_IDS,
+  loops: { farm: 100 },
 };
 
 /**
@@ -247,6 +267,8 @@ type TemplateData = {
   opens: Record<string, string>;
   /** Whether a swipe changes page with the lock on. */
   swipeWhenLocked: boolean;
+  /** Button id → the `every_ms` of the loop its tap starts. */
+  loops: Record<string, number>;
   /** Button id → the `disabled_when_locked` its template writes. */
   lockRules: Record<string, boolean>;
 };
@@ -259,7 +281,7 @@ function templateData(options: FakeOptions): TemplateData {
     sidebar: options.sidebar ?? SIDEBAR,
     theme: options.theme ?? defaultTheme,
     images: options.images ?? {},
-    effects: { pageTransition: "slide", press: "lighten", longPress: "fill", hold: "glow", ...options.effects },
+    effects: { pageTransition: "slide", press: "lighten", longPress: "fill", hold: "glow", loop: "pulse", ...options.effects },
     gestures: { longPressMs: 400, doubleTapMs: 300, ...options.gestures },
     folders: (options.folders ?? []).map((folder) => ({
       ...folder,
@@ -268,6 +290,7 @@ function templateData(options: FakeOptions): TemplateData {
     opens: options.opens ?? {},
     swipeWhenLocked: options.swipeWhenLocked ?? false,
     lockRules: options.lockRules ?? {},
+    loops: options.loops ?? {},
   };
 }
 
@@ -290,6 +313,8 @@ export type FakeCall = { cmd: string; args: unknown };
  * a folder page is followed by the folder's `after_press`. A button that
  * holds a key (`actionKind` `hold`) is `active` from one press to the next,
  * which any gesture makes; the lock going on and a new template let it go.
+ * A button `options.loops` names starts its loop with a tap and is `active`
+ * with its `everyMs` until its next gesture, the lock or a new template.
  * A new template is a new `generation`, with no folder open. A unit test replays
  * Rust's recorded answers against it. The pages, the sidebar and the
  * theme are built here, in Node, and handed to the page as an argument.
@@ -349,6 +374,8 @@ export function fakeWindow(
     motion: setup.motion ?? "always",
     /** The ids of the buttons whose key is held down, as Rust's `RuntimeState::active`. */
     held: new Set<string>(),
+    /** The buttons whose loop runs, each with its `every_ms`, as Rust's `RuntimeState::active`. */
+    looping: new Map<string, number>(),
   };
   const calls: { cmd: string; args: unknown }[] = [];
   let displaySettings: DisplaySettings = {
@@ -446,6 +473,7 @@ export function fakeWindow(
       ...c,
       enabled: available(c),
       ...(state.held.has(c.id) && { active: { kind: "hold" as const } }),
+      ...(state.looping.has(c.id) && { active: { kind: "loop" as const, everyMs: state.looping.get(c.id) ?? 0 } }),
     }));
   const gatedPage = (page: PageDto) => ({ ...page, components: gated(page.components) });
 
@@ -602,6 +630,11 @@ export function fakeWindow(
             state.held.delete(pressed.id);
             return view();
           }
+          // So does a button whose loop runs: it stops.
+          if (pressed && state.looping.has(pressed.id)) {
+            state.looping.delete(pressed.id);
+            return view();
+          }
           // A gesture other than the tap (`args.gesture`) answers the view unchanged: Rust refuses
           // one the button lacks, and the view does not say what a long press or a double tap does.
           if (args.gesture !== undefined) return view();
@@ -613,6 +646,12 @@ export function fakeWindow(
             state.held.add(pressed.id);
             return view();
           }
+          // A loop starts, and runs in Rust's background: no `after_press`.
+          const every = pressed === undefined ? undefined : data.loops[pressed.id];
+          if (pressed && every !== undefined) {
+            state.looping.set(pressed.id, every);
+            return view();
+          }
           // A key of the page sent (a game, keys or steps button): then its folder's
           // `after_press`, never for the sidebar's.
           if (pressed && pressed.actionKind !== "app") {
@@ -622,7 +661,10 @@ export function fakeWindow(
             case "toggle_lock":
               state.locked = !state.locked;
               // The lock going on lets every held key go.
-              if (state.locked) state.held.clear();
+              if (state.locked) {
+                state.held.clear();
+                state.looping.clear();
+              }
               break;
             case "switch_sidebar":
               state.sidebarSide = state.sidebarSide === "left" ? "right" : "left";
@@ -699,6 +741,7 @@ export function fakeWindow(
     state.locked = false;
     // The template before let its held keys go.
     state.held.clear();
+    state.looping.clear();
     emit("panel-changed", null);
   };
   /** A template picked in the tray that did not load: the backend keeps its own. */

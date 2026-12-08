@@ -11,7 +11,9 @@ use plinth_domain::{
     RuntimeState, ScanCode, Sequence, Step, Template,
 };
 
-use crate::ports::{Clock, GameKeybindProvider, InputSender, KeyEvent, KeyValue, ResolveError};
+use crate::ports::{
+    Clock, GameKeybindProvider, InputError, InputSender, KeyEvent, KeyValue, ResolveError,
+};
 use crate::usecases::{AppError, Outcome};
 
 /// What a press does, in order: the timed operations, then `on_success`
@@ -66,7 +68,8 @@ pub enum Op {
 /// `rule` does not stop keys here: `press` checks it before it compiles.
 ///
 /// A `hold` compiles to an empty plan: `press` holds its key down and lets
-/// it go, without a plan.
+/// it go, without a plan. A `loop` compiles to one round of its body, as a
+/// sequence: `build` keeps panel steps out of it.
 ///
 /// Each step does exactly one thing: an app step never reaches the input
 /// layer and a key step never touches the state. A plan may hold both.
@@ -90,6 +93,8 @@ pub fn compile<P: GameKeybindProvider>(
         Action::Sequence(sequence) => sequence_ops(sequence, rule, provider, state, template)?,
         // A held key is no plan: it has no end. `press` holds it and lets it go.
         Action::Hold(_) => Vec::new(),
+        // One round of a loop: `press` hands it to the `Background`.
+        Action::Loop(looped) => sequence_ops(&looped.body, rule, provider, state, template)?,
     };
     Ok(Plan {
         ops,
@@ -309,10 +314,82 @@ pub fn run_plan<I: InputSender, C: Clock>(
     Ok(outcome)
 }
 
+/// Sends `plan`, a plan of keys and waits only such as one round of a
+/// loop, as [`run_plan`] does without a state: each batch to `input` after
+/// a wait of the difference between its `at` and the one before (a wait of
+/// zero is never asked of the clock). A panel step has no state to change
+/// here, so `compile` never puts one in such a plan and this skips it.
+///
+/// No key is left down: a [`KeyTracker`] follows every batch that went
+/// out, and when one fails, the ups of the keys still down go out in one
+/// batch, the last one down first, before the error is returned. If that
+/// batch fails too, the first error is the one returned.
+pub fn send_plan<I, C>(plan: &Plan, input: &I, clock: &C) -> Result<(), InputError>
+where
+    I: InputSender + ?Sized,
+    C: Clock + ?Sized,
+{
+    send_plan_until(plan, input, |wait| {
+        clock.sleep(wait);
+        true
+    })
+    .map(|_| ())
+}
+
+/// How a plan sent by [`send_plan_until`] ended.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Sent {
+    /// Every batch went out.
+    Done,
+    /// A wait said to stop: what was down went up, and nothing else.
+    Stopped,
+}
+
+/// Sends `plan` as [`send_plan`] does, but each wait goes to `wait`, which
+/// waits that long and answers whether to go on: a stop may come in the
+/// middle of a wait. On a stop, the ups of the keys still down go out in
+/// one batch, the last one down first (a held key before its modifiers),
+/// nothing else of the plan is sent, and it answers [`Sent::Stopped`]. A
+/// send that fails releases and answers as [`send_plan`]; so does a failed
+/// release on a stop.
+pub fn send_plan_until<I, W>(plan: &Plan, input: &I, mut wait: W) -> Result<Sent, InputError>
+where
+    I: InputSender + ?Sized,
+    W: FnMut(Duration) -> bool,
+{
+    let mut tracker = KeyTracker::new();
+    let mut prev = Duration::ZERO;
+    for timed in &plan.ops {
+        let Op::Emit(events) = &timed.op else {
+            continue;
+        };
+        if timed.at > prev && !wait(timed.at - prev) {
+            let releases = tracker.releases();
+            if !releases.is_empty() {
+                input.emit(&releases)?;
+            }
+            return Ok(Sent::Stopped);
+        }
+        prev = timed.at;
+        if let Err(error) = input.emit(events) {
+            let releases = tracker.releases();
+            if !releases.is_empty() {
+                // The first error wins over a failed release.
+                let _ = input.emit(&releases);
+            }
+            return Err(error);
+        }
+        tracker.sent(events);
+    }
+    Ok(Sent::Done)
+}
+
 #[cfg(all(test, feature = "testing"))]
 mod tests {
     use super::*;
-    use crate::testing::{Entry, FailingInputSender, FakeClock, FakeKeybindProvider, Timeline};
+    use crate::testing::{
+        Entry, FailingInputSender, FakeClock, FakeInputSender, FakeKeybindProvider, Timeline,
+    };
     use plinth_domain::testing::{ComponentBuilder, TemplateFixture};
     use plinth_domain::{
         ActionCatalog, ActionId, KeyChord, KeyMacro, NavIntent, PageId, Refusal, ScanCode,
@@ -789,6 +866,108 @@ mod tests {
             matches!(&result, Err(AppError::Input(e)) if e.0 == "emit 2 failed"),
             "{result:?}"
         );
+    }
+
+    #[test]
+    fn send_plan_sends_each_batch_at_its_time() {
+        let plan = Plan {
+            ops: vec![
+                emit_at(ms(0), &[down(SHIFT)]),
+                emit_at(ms(40), &[down(M)]),
+                emit_at(ms(40), &[up(M)]),
+                emit_at(ms(100), &[up(SHIFT)]),
+            ],
+            on_success: vec![],
+        };
+        let timeline = Timeline::new();
+        send_plan(&plan, &timeline, &timeline).unwrap();
+        assert_eq!(
+            timeline.entries(),
+            vec![
+                Entry::Emit(vec![down(SHIFT)]),
+                Entry::Sleep(ms(40)),
+                Entry::Emit(vec![down(M)]),
+                Entry::Emit(vec![up(M)]),
+                Entry::Sleep(ms(60)),
+                Entry::Emit(vec![up(SHIFT)]),
+            ]
+        );
+        // A panel step has no state here: it is skipped, and its time with it.
+        let plan = Plan {
+            ops: vec![
+                emit_at(ms(0), &[down(2), up(2)]),
+                TimedOp {
+                    at: ms(10),
+                    op: Op::Apply(next_page(), LockRule::Allows),
+                },
+                emit_at(ms(30), &[down(3), up(3)]),
+            ],
+            on_success: vec![next_page()],
+        };
+        let timeline = Timeline::new();
+        send_plan(&plan, &timeline, &timeline).unwrap();
+        assert_eq!(
+            timeline.entries(),
+            vec![
+                Entry::Emit(vec![down(2), up(2)]),
+                Entry::Sleep(ms(30)),
+                Entry::Emit(vec![down(3), up(3)]),
+            ]
+        );
+    }
+
+    #[test]
+    fn send_plan_releases_what_is_down_when_a_send_fails() {
+        let plan = compiled(
+            &sequence(vec![held_step(chord(&[SHIFT], M), ms(800))]),
+            &on_page(0),
+        )
+        .unwrap();
+        // The third batch, M up, fails: M and shift are still down, so both go up, M first.
+        let input = FailingInputSender::failing_at(3);
+        let result = send_plan(&plan, &input, &FakeClock::new());
+        assert_eq!(
+            input.batches(),
+            vec![vec![down(SHIFT)], vec![down(M)], vec![up(M), up(SHIFT)]]
+        );
+        assert!(
+            matches!(&result, Err(e) if e.0 == "emit 3 failed"),
+            "{result:?}"
+        );
+        // The first batch fails: nothing is down, nothing more goes out.
+        let input = FailingInputSender::failing_at(1);
+        assert!(send_plan(&plan, &input, &FakeClock::new()).is_err());
+        assert_eq!(input.batches(), Vec::<Vec<KeyEvent>>::new());
+    }
+
+    #[test]
+    fn a_stopped_plan_lets_go_and_sends_nothing_more() {
+        let plan = compiled(
+            &sequence(vec![held_step(chord(&[SHIFT], M), ms(800)), tap_step(M)]),
+            &on_page(0),
+        )
+        .unwrap();
+        // Stopped in the wait while M is held: M and shift go up, M first,
+        // in one batch, and the rest of the plan is not sent.
+        let input = FakeInputSender::new();
+        let mut waits = Vec::new();
+        let sent = send_plan_until(&plan, &input, |wait| {
+            waits.push(wait);
+            waits.len() < 2
+        });
+        assert_eq!(sent.unwrap(), Sent::Stopped);
+        assert_eq!(waits, vec![ms(40), ms(800)]);
+        assert_eq!(
+            input.batches(),
+            vec![vec![down(SHIFT)], vec![down(M)], vec![up(M), up(SHIFT)]]
+        );
+        // Never stopped, it is sent whole, as `send_plan` sends it.
+        let input = FakeInputSender::new();
+        let sent = send_plan_until(&plan, &input, |_| true);
+        assert_eq!(sent.unwrap(), Sent::Done);
+        let whole = FakeInputSender::new();
+        send_plan(&plan, &whole, &FakeClock::new()).unwrap();
+        assert_eq!(input.batches(), whole.batches());
     }
 
     // --- Game and panel steps ---

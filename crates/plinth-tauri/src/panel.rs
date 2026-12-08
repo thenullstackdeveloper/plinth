@@ -8,15 +8,16 @@ use std::sync::Arc;
 
 use plinth_application::ports::KeyStateReader;
 use plinth_application::ports::{DisplayPrefs, KeySize, Layout, Motion};
-use plinth_application::usecases::{check_held, image_id, watches_held_keys};
+use plinth_application::usecases::{check_held, image_id, loop_failed, watches_held_keys};
 use plinth_application::{
     navigate, press, query_render_state, release_all, ActionKind, ActiveView, AppError, Background,
     Clock, ComponentView, ConfigStore, CursorKeeper, GameKeybindProvider, GestureView, InputSender,
     NoBackground, NoCursorKeeper, Outcome, PageView, Prefs,
 };
+use plinth_domain::template::LoopEffect;
 use plinth_domain::{
-    Action, AppAction, ComponentId, Effects, Gesture, GestureTimes, HoldEffect, ImageRef,
-    InvalidViewId, LongPressEffect, NavIntent, NavTransition, PageTransition, PanelSize,
+    Action, AppAction, Component, ComponentId, Effects, Gesture, GestureTimes, HoldEffect,
+    ImageRef, InvalidViewId, LongPressEffect, NavIntent, NavTransition, PageTransition, PanelSize,
     PressEffect, Refusal, RuntimeState, SidebarSide, Template, ViewKey,
 };
 use plinth_infra::key_state::NullKeyState;
@@ -252,6 +253,9 @@ pub struct EffectsDto {
     pub long_press: &'static str,
     /// `"glow"` or `"none"`.
     pub hold: &'static str,
+    /// `"pulse"`, `"glow"` or `"none"`.
+    #[serde(rename = "loop")]
+    pub loop_effect: &'static str,
 }
 
 /// The template's gesture times, in milliseconds.
@@ -313,6 +317,11 @@ impl From<Effects> for EffectsDto {
             hold: match effects.hold {
                 HoldEffect::Glow => "glow",
                 HoldEffect::None => "none",
+            },
+            loop_effect: match effects.loop_effect {
+                LoopEffect::Pulse => "pulse",
+                LoopEffect::Glow => "glow",
+                LoopEffect::None => "none",
             },
         }
     }
@@ -376,32 +385,53 @@ pub struct ComponentDto {
     /// Whether a tap now would do what the key says: false when the lock
     /// or the view would refuse it. Always present.
     pub enabled: bool,
-    /// What the button keeps running now, such as `{ "kind": "hold" }`.
-    /// Left out when nothing.
+    /// What the button keeps running now, such as `{ "kind": "hold" }` or
+    /// `{ "kind": "loop", "everyMs": 1000 }`. Left out when nothing.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub active: Option<ActiveDto>,
 }
 
-/// What a button keeps running, by its `kind`: only that, never its keys.
+/// What a button keeps running, by its `kind`, and for a loop how often a
+/// round starts, so the UI can beat with it: never its keys.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum ActiveDto {
     /// It holds a key down until its next gesture.
     Hold,
-    /// It runs a loop until its next gesture.
-    Loop,
+    /// It runs a loop until its next gesture, a round every `every_ms`.
+    Loop {
+        #[serde(rename = "everyMs")]
+        every_ms: u64,
+    },
     /// It repeats while the finger stays on it.
     Repeat,
 }
 
-impl From<ActiveView> for ActiveDto {
-    fn from(view: ActiveView) -> Self {
+impl ActiveDto {
+    /// What `view` says `component` keeps running; a loop's period is that
+    /// of the loop the button has, on any gesture (`build` allows one).
+    fn of(view: ActiveView, component: Option<&Component>) -> Self {
         match view {
             ActiveView::Holding => ActiveDto::Hold,
-            ActiveView::Looping => ActiveDto::Loop,
+            ActiveView::Looping => ActiveDto::Loop {
+                every_ms: component.and_then(loop_every_ms).unwrap_or(0),
+            },
             ActiveView::Repeating => ActiveDto::Repeat,
         }
     }
+}
+
+/// How often a round of the loop of `component` starts, in milliseconds,
+/// if it has one.
+fn loop_every_ms(component: &Component) -> Option<u64> {
+    component.actions().find_map(|(_, action)| match action {
+        Action::Loop(looped) => Some(u64::try_from(looped.every.as_millis()).unwrap_or(u64::MAX)),
+        Action::App(_)
+        | Action::Game(_)
+        | Action::Keys(_)
+        | Action::Sequence(_)
+        | Action::Hold(_) => None,
+    })
 }
 
 pub struct Panel<I, P, C, S>
@@ -443,8 +473,8 @@ where
     /// Puts the pointer back after a touch; `NoCursorKeeper` until the
     /// composition root sets the platform's.
     cursor: Arc<dyn CursorKeeper>,
-    /// Runs the buttons' loops; `NoBackground`, which runs none, until loops
-    /// arrive.
+    /// Runs the buttons' loops; `NoBackground`, which runs none, until the
+    /// composition root sets the app's.
     background: Arc<dyn Background>,
     /// Tells whether the key of a `hold` is still down; `NullKeyState`,
     /// always down, until the composition root sets the platform's.
@@ -696,6 +726,24 @@ where
         self.cursor = keeper;
     }
 
+    /// Sets what runs the buttons' loops.
+    pub fn set_background(&mut self, background: Arc<dyn Background>) {
+        self.background = background;
+    }
+
+    /// What runs the buttons' loops, to stop them all at the end without
+    /// the panel (see `release_on_exit`).
+    pub fn background(&self) -> Arc<dyn Background> {
+        Arc::clone(&self.background)
+    }
+
+    /// Forgets the loop of `id`, which stopped by itself after a send that
+    /// failed, as `loop_failed` does. Returns whether it was running, which
+    /// changes the view.
+    pub fn loop_failed(&mut self, id: &ComponentId) -> bool {
+        loop_failed(&mut self.state, id)
+    }
+
     /// Sets what reads whether the key of a `hold` is still down.
     pub fn set_key_state(&mut self, reader: Arc<dyn KeyStateReader>) {
         self.key_state = reader;
@@ -929,13 +977,17 @@ where
     }
 
     fn component_dto(&self, view: ComponentView) -> ComponentDto {
-        let app_action = self
+        let component = self
             .template
-            .find_component(&ComponentId::new(view.id.as_str()))
-            .and_then(|component| match &component.action {
-                Action::App(app) => Some(app_action_name(app)),
-                Action::Game(_) | Action::Keys(_) | Action::Sequence(_) | Action::Hold(_) => None,
-            });
+            .find_component(&ComponentId::new(view.id.as_str()));
+        let app_action = component.and_then(|component| match &component.action {
+            Action::App(app) => Some(app_action_name(app)),
+            Action::Game(_)
+            | Action::Keys(_)
+            | Action::Sequence(_)
+            | Action::Hold(_)
+            | Action::Loop(_) => None,
+        });
         ComponentDto {
             id: view.id,
             row: view.row,
@@ -962,7 +1014,7 @@ where
             long_press: view.long_press.map(GestureStateDto::from),
             double_tap: view.double_tap.map(GestureStateDto::from),
             enabled: view.enabled,
-            active: view.active.map(ActiveDto::from),
+            active: view.active.map(|active| ActiveDto::of(active, component)),
         }
     }
 }
@@ -1001,7 +1053,7 @@ mod tests {
     use super::*;
     use crate::templates::{columns_template, ten_columns_template};
     use plinth_application::testing::{
-        Entry, FakeClock, FakeInputSender, InMemoryConfigStore, Timeline,
+        Entry, FakeClock, FakeInputSender, InMemoryConfigStore, RecordingBackground, Timeline,
     };
     use plinth_application::{ConfigError, KeyEvent};
     use plinth_domain::{ActionCatalog, ActionId, DomainError, FolderId, PageId, ScanCode};
@@ -2179,32 +2231,40 @@ sidebar:
         let effects = |panel: &TestPanel<InMemoryConfigStore>| {
             serde_json::to_value(panel.render()).unwrap()["effects"].clone()
         };
-        // Every template shows a long press coming with the fill, and a held
-        // key with the glow.
+        // Every template shows a long press coming with the fill, a held
+        // key with the glow and a loop with the pulse.
         assert_eq!(
             effects(&panel_with(WOW_PHASE1_TEMPLATE)),
-            serde_json::json!({ "pageTransition": "slide", "press": "lighten", "longPress": "fill", "hold": "glow" })
+            serde_json::json!({ "pageTransition": "slide", "press": "lighten", "longPress": "fill", "hold": "glow", "loop": "pulse" })
         );
         for (block, json) in [
             (
                 "page_transition: fade, press: sink",
-                serde_json::json!({ "pageTransition": "fade", "press": "sink", "longPress": "fill", "hold": "glow" }),
+                serde_json::json!({ "pageTransition": "fade", "press": "sink", "longPress": "fill", "hold": "glow", "loop": "pulse" }),
             ),
             (
                 "page_transition: none, press: none",
-                serde_json::json!({ "pageTransition": "none", "press": "none", "longPress": "fill", "hold": "glow" }),
+                serde_json::json!({ "pageTransition": "none", "press": "none", "longPress": "fill", "hold": "glow", "loop": "pulse" }),
             ),
             (
                 "long_press: pulse",
-                serde_json::json!({ "pageTransition": "slide", "press": "lighten", "longPress": "pulse", "hold": "glow" }),
+                serde_json::json!({ "pageTransition": "slide", "press": "lighten", "longPress": "pulse", "hold": "glow", "loop": "pulse" }),
             ),
             (
                 "press: sink, long_press: none",
-                serde_json::json!({ "pageTransition": "slide", "press": "sink", "longPress": "none", "hold": "glow" }),
+                serde_json::json!({ "pageTransition": "slide", "press": "sink", "longPress": "none", "hold": "glow", "loop": "pulse" }),
             ),
             (
                 "hold: none",
-                serde_json::json!({ "pageTransition": "slide", "press": "lighten", "longPress": "fill", "hold": "none" }),
+                serde_json::json!({ "pageTransition": "slide", "press": "lighten", "longPress": "fill", "hold": "none", "loop": "pulse" }),
+            ),
+            (
+                "loop: glow",
+                serde_json::json!({ "pageTransition": "slide", "press": "lighten", "longPress": "fill", "hold": "glow", "loop": "glow" }),
+            ),
+            (
+                "hold: none, loop: none",
+                serde_json::json!({ "pageTransition": "slide", "press": "lighten", "longPress": "fill", "hold": "none", "loop": "none" }),
             ),
         ] {
             let yaml = format!("{WOW_PHASE1_TEMPLATE}effects: {{ {block} }}\n");
@@ -3222,5 +3282,94 @@ sidebar:
         let panel = panel_with(&none);
         let view = serde_json::to_value(panel.render()).unwrap();
         assert_eq!(view["effects"]["hold"], "none");
+    }
+
+    /// `farm` loops F every second on its tap, `spin` loops Q every 50 ms
+    /// on its double tap with M on its tap, and the lock.
+    const LOOP_TEMPLATE: &str = r#"schema_version: "1.0"
+metadata: { game: "World of Warcraft", version: "1.0", author: "plinth" }
+pages:
+  - id: main
+    components:
+      - { id: farm, position: { row: 0, col: 0 }, loop: { keys: "f", every_ms: 1000 }, label: "Farm" }
+      - { id: spin, position: { row: 0, col: 1 }, keys: "m", double_tap: { loop: { keys: "q", every_ms: 50 } }, label: "Spin" }
+sidebar:
+  default_side: right
+  components:
+    - { id: lock, position: { row: 0, col: 0 }, action: "app.toggle_lock", label: "Lock" }
+"#;
+
+    #[test]
+    fn the_view_says_what_loops() {
+        let background = Arc::new(RecordingBackground::new());
+        let mut panel = panel_with(LOOP_TEMPLATE);
+        panel.set_background(Arc::clone(&background) as Arc<dyn Background>);
+        let button = |panel: &TestPanel<InMemoryConfigStore>, id: &str| {
+            shown(panel)["components"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|c| c["id"] == id)
+                .unwrap()
+                .clone()
+        };
+        let view = serde_json::to_value(panel.render()).unwrap();
+        assert_eq!(view["effects"]["loop"], "pulse");
+        // A loop's body is steps to the view: never its keys.
+        assert_eq!(button(&panel, "farm")["actionKind"], "steps");
+        assert_eq!(button(&panel, "farm").get("active"), None);
+
+        // Started: the answer says so, with its period, and only of that button;
+        // the background got it, and the panel sent nothing itself.
+        let answer = serde_json::to_value(answer_here(&mut panel, "farm").unwrap().view).unwrap();
+        let components = answer["view"]["page"]["components"].as_array().unwrap();
+        assert_eq!(
+            components[0]["active"],
+            serde_json::json!({ "kind": "loop", "everyMs": 1000 })
+        );
+        assert_eq!(components[1].get("active"), None);
+        assert_eq!(background.started().len(), 1);
+        assert_eq!(panel.input().recorded(), vec![]);
+
+        // Started by a double tap, the period is that loop's.
+        let seen = panel.render().view.key;
+        panel
+            .answer_press("spin", &seen, false, Gesture::DoubleTap)
+            .unwrap();
+        assert_eq!(
+            button(&panel, "spin")["active"],
+            serde_json::json!({ "kind": "loop", "everyMs": 50 })
+        );
+
+        // A tap stops it; the lock stops the other.
+        answer_here(&mut panel, "spin").unwrap();
+        assert_eq!(button(&panel, "spin").get("active"), None);
+        answer_here(&mut panel, "lock").unwrap();
+        assert_eq!(button(&panel, "farm").get("active"), None);
+        assert_eq!(
+            background.stopped(),
+            vec![ComponentId::new("spin"), ComponentId::new("farm")]
+        );
+        assert_eq!(panel.input().recorded(), vec![]);
+
+        // A loop that failed on its own is forgotten, once; nothing else is.
+        answer_here(&mut panel, "lock").unwrap();
+        answer_here(&mut panel, "farm").unwrap();
+        assert!(!panel.loop_failed(&ComponentId::new("spin")));
+        assert!(panel.loop_failed(&ComponentId::new("farm")));
+        assert_eq!(button(&panel, "farm").get("active"), None);
+        assert!(!panel.loop_failed(&ComponentId::new("farm")));
+
+        // A new template stops what loops.
+        answer_here(&mut panel, "farm").unwrap();
+        panel
+            .switch_template("wow-demo.yaml", &single(WOW_DEMO_TEMPLATE))
+            .unwrap();
+        assert_eq!(background.stopped().len(), 3);
+
+        // A template's `effects.loop` reaches the view.
+        let glow = LOOP_TEMPLATE.replace("sidebar:", "effects: { loop: glow }\nsidebar:");
+        let view = serde_json::to_value(panel_with(&glow).render()).unwrap();
+        assert_eq!(view["effects"]["loop"], "glow");
     }
 }

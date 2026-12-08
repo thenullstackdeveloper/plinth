@@ -10,6 +10,7 @@
             "effects": {
               "hold": "glow",
               "longPress": "fill",
+              "loop": "pulse",
               "pageTransition": "slide",
               "press": "lighten"
             },
@@ -130,6 +131,7 @@
             "effects": {
               "hold": "glow",
               "longPress": "fill",
+              "loop": "pulse",
               "pageTransition": "slide",
               "press": "lighten"
             },
@@ -254,6 +256,7 @@
             "effects": {
               "hold": "glow",
               "longPress": "fill",
+              "loop": "pulse",
               "pageTransition": "slide",
               "press": "lighten"
             },
@@ -378,6 +381,7 @@
             "effects": {
               "hold": "glow",
               "longPress": "fill",
+              "loop": "pulse",
               "pageTransition": "slide",
               "press": "lighten"
             },
@@ -502,6 +506,7 @@
             "effects": {
               "hold": "glow",
               "longPress": "fill",
+              "loop": "pulse",
               "pageTransition": "slide",
               "press": "lighten"
             },
@@ -626,6 +631,7 @@
             "effects": {
               "hold": "glow",
               "longPress": "fill",
+              "loop": "pulse",
               "pageTransition": "slide",
               "press": "lighten"
             },
@@ -750,6 +756,7 @@
             "effects": {
               "hold": "glow",
               "longPress": "fill",
+              "loop": "pulse",
               "pageTransition": "slide",
               "press": "lighten"
             },
@@ -880,6 +887,7 @@
             "effects": {
               "hold": "glow",
               "longPress": "fill",
+              "loop": "pulse",
               "pageTransition": "slide",
               "press": "lighten"
             },
@@ -1000,6 +1008,7 @@
             "effects": {
               "hold": "glow",
               "longPress": "fill",
+              "loop": "pulse",
               "pageTransition": "slide",
               "press": "lighten"
             },
@@ -1123,6 +1132,7 @@
             "effects": {
               "hold": "glow",
               "longPress": "fill",
+              "loop": "pulse",
               "pageTransition": "slide",
               "press": "lighten"
             },
@@ -1247,6 +1257,7 @@
             "effects": {
               "hold": "glow",
               "longPress": "fill",
+              "loop": "pulse",
               "pageTransition": "slide",
               "press": "lighten"
             },
@@ -1370,6 +1381,7 @@
             "effects": {
               "hold": "glow",
               "longPress": "fill",
+              "loop": "pulse",
               "pageTransition": "slide",
               "press": "lighten"
             },
@@ -1493,6 +1505,7 @@
             "effects": {
               "hold": "glow",
               "longPress": "fill",
+              "loop": "pulse",
               "pageTransition": "slide",
               "press": "lighten"
             },
@@ -1623,6 +1636,7 @@
             "effects": {
               "hold": "glow",
               "longPress": "fill",
+              "loop": "pulse",
               "pageTransition": "slide",
               "press": "lighten"
             },
@@ -1743,6 +1757,7 @@
             "effects": {
               "hold": "glow",
               "longPress": "fill",
+              "loop": "pulse",
               "pageTransition": "slide",
               "press": "lighten"
             },
@@ -1866,6 +1881,7 @@
             "effects": {
               "hold": "glow",
               "longPress": "fill",
+              "loop": "pulse",
               "pageTransition": "slide",
               "press": "lighten"
             },
@@ -1995,6 +2011,7 @@
             "effects": {
               "hold": "glow",
               "longPress": "fill",
+              "loop": "pulse",
               "pageTransition": "slide",
               "press": "lighten"
             },
@@ -2115,6 +2132,7 @@
             "effects": {
               "hold": "glow",
               "longPress": "fill",
+              "loop": "pulse",
               "pageTransition": "slide",
               "press": "lighten"
             },
@@ -2244,6 +2262,7 @@
             "effects": {
               "hold": "glow",
               "longPress": "fill",
+              "loop": "pulse",
               "pageTransition": "slide",
               "press": "lighten"
             },
@@ -2364,6 +2383,7 @@
             "effects": {
               "hold": "glow",
               "longPress": "fill",
+              "loop": "pulse",
               "pageTransition": "slide",
               "press": "lighten"
             },
@@ -2488,6 +2508,7 @@
             "effects": {
               "hold": "glow",
               "longPress": "fill",
+              "loop": "pulse",
               "pageTransition": "slide",
               "press": "lighten"
             },
@@ -2614,6 +2635,7 @@
             "effects": {
               "hold": "glow",
               "longPress": "fill",
+              "loop": "pulse",
               "pageTransition": "slide",
               "press": "lighten"
             },
@@ -2740,6 +2762,7 @@
             "effects": {
               "hold": "glow",
               "longPress": "fill",
+              "loop": "pulse",
               "pageTransition": "slide",
               "press": "lighten"
             },
@@ -2878,6 +2901,7 @@
             "effects": {
               "hold": "glow",
               "longPress": "fill",
+              "loop": "pulse",
               "pageTransition": "slide",
               "press": "lighten"
             },
@@ -3019,6 +3043,7 @@
             "effects": {
               "hold": "glow",
               "longPress": "fill",
+              "loop": "pulse",
               "pageTransition": "slide",
               "press": "lighten"
             },
@@ -3160,6 +3185,7 @@
             "effects": {
               "hold": "glow",
               "longPress": "fill",
+              "loop": "pulse",
               "pageTransition": "slide",
               "press": "lighten"
             },
@@ -3301,6 +3327,7 @@
             "effects": {
               "hold": "glow",
               "longPress": "fill",
+              "loop": "pulse",
               "pageTransition": "slide",
               "press": "lighten"
             },
@@ -3442,6 +3469,7 @@
             "effects": {
               "hold": "glow",
               "longPress": "fill",
+              "loop": "pulse",
               "pageTransition": "slide",
               "press": "lighten"
             },
@@ -3583,6 +3611,7 @@
             "effects": {
               "hold": "glow",
               "longPress": "fill",
+              "loop": "pulse",
               "pageTransition": "slide",
               "press": "lighten"
             },
@@ -3724,6 +3753,7 @@
             "effects": {
               "hold": "glow",
               "longPress": "fill",
+              "loop": "pulse",
               "pageTransition": "slide",
               "press": "lighten"
             },
@@ -3871,6 +3901,7 @@
             "effects": {
               "hold": "glow",
               "longPress": "fill",
+              "loop": "pulse",
               "pageTransition": "slide",
               "press": "lighten"
             },
@@ -3991,6 +4022,7 @@
             "effects": {
               "hold": "glow",
               "longPress": "fill",
+              "loop": "pulse",
               "pageTransition": "slide",
               "press": "lighten"
             },
@@ -4114,6 +4146,7 @@
             "effects": {
               "hold": "glow",
               "longPress": "fill",
+              "loop": "pulse",
               "pageTransition": "slide",
               "press": "lighten"
             },
@@ -4238,6 +4271,7 @@
             "effects": {
               "hold": "glow",
               "longPress": "fill",
+              "loop": "pulse",
               "pageTransition": "slide",
               "press": "lighten"
             },
@@ -4361,6 +4395,7 @@
             "effects": {
               "hold": "glow",
               "longPress": "fill",
+              "loop": "pulse",
               "pageTransition": "slide",
               "press": "lighten"
             },
@@ -4484,6 +4519,7 @@
             "effects": {
               "hold": "glow",
               "longPress": "fill",
+              "loop": "pulse",
               "pageTransition": "slide",
               "press": "lighten"
             },
@@ -4607,6 +4643,7 @@
             "effects": {
               "hold": "glow",
               "longPress": "fill",
+              "loop": "pulse",
               "pageTransition": "slide",
               "press": "lighten"
             },
@@ -4736,6 +4773,7 @@
             "effects": {
               "hold": "glow",
               "longPress": "fill",
+              "loop": "pulse",
               "pageTransition": "slide",
               "press": "lighten"
             },
@@ -4865,6 +4903,7 @@
             "effects": {
               "hold": "glow",
               "longPress": "fill",
+              "loop": "pulse",
               "pageTransition": "slide",
               "press": "lighten"
             },
@@ -5011,6 +5050,7 @@
             "effects": {
               "hold": "glow",
               "longPress": "fill",
+              "loop": "pulse",
               "pageTransition": "slide",
               "press": "lighten"
             },
@@ -5143,6 +5183,7 @@
             "effects": {
               "hold": "glow",
               "longPress": "fill",
+              "loop": "pulse",
               "pageTransition": "slide",
               "press": "lighten"
             },
@@ -5276,6 +5317,7 @@
             "effects": {
               "hold": "glow",
               "longPress": "fill",
+              "loop": "pulse",
               "pageTransition": "slide",
               "press": "lighten"
             },
@@ -5409,6 +5451,7 @@
             "effects": {
               "hold": "glow",
               "longPress": "fill",
+              "loop": "pulse",
               "pageTransition": "slide",
               "press": "lighten"
             },
@@ -5556,6 +5599,7 @@
             "effects": {
               "hold": "glow",
               "longPress": "fill",
+              "loop": "pulse",
               "pageTransition": "slide",
               "press": "lighten"
             },
@@ -5688,6 +5732,7 @@
             "effects": {
               "hold": "glow",
               "longPress": "fill",
+              "loop": "pulse",
               "pageTransition": "slide",
               "press": "lighten"
             },
@@ -5827,6 +5872,7 @@
             "effects": {
               "hold": "glow",
               "longPress": "fill",
+              "loop": "pulse",
               "pageTransition": "slide",
               "press": "lighten"
             },
@@ -5956,6 +6002,7 @@
             "effects": {
               "hold": "glow",
               "longPress": "fill",
+              "loop": "pulse",
               "pageTransition": "slide",
               "press": "lighten"
             },
@@ -6102,6 +6149,7 @@
             "effects": {
               "hold": "glow",
               "longPress": "fill",
+              "loop": "pulse",
               "pageTransition": "slide",
               "press": "lighten"
             },
@@ -6234,6 +6282,7 @@
             "effects": {
               "hold": "glow",
               "longPress": "fill",
+              "loop": "pulse",
               "pageTransition": "slide",
               "press": "lighten"
             },
@@ -6380,6 +6429,7 @@
             "effects": {
               "hold": "glow",
               "longPress": "fill",
+              "loop": "pulse",
               "pageTransition": "slide",
               "press": "lighten"
             },
@@ -6512,6 +6562,7 @@
             "effects": {
               "hold": "glow",
               "longPress": "fill",
+              "loop": "pulse",
               "pageTransition": "slide",
               "press": "lighten"
             },
@@ -6644,6 +6695,7 @@
             "effects": {
               "hold": "glow",
               "longPress": "fill",
+              "loop": "pulse",
               "pageTransition": "slide",
               "press": "lighten"
             },
@@ -6790,6 +6842,7 @@
             "effects": {
               "hold": "glow",
               "longPress": "fill",
+              "loop": "pulse",
               "pageTransition": "slide",
               "press": "lighten"
             },
@@ -6922,6 +6975,7 @@
             "effects": {
               "hold": "glow",
               "longPress": "fill",
+              "loop": "pulse",
               "pageTransition": "slide",
               "press": "lighten"
             },
@@ -7060,6 +7114,7 @@
             "effects": {
               "hold": "glow",
               "longPress": "fill",
+              "loop": "pulse",
               "pageTransition": "slide",
               "press": "lighten"
             },
@@ -7189,6 +7244,7 @@
             "effects": {
               "hold": "glow",
               "longPress": "fill",
+              "loop": "pulse",
               "pageTransition": "slide",
               "press": "lighten"
             },
@@ -7335,6 +7391,7 @@
             "effects": {
               "hold": "glow",
               "longPress": "fill",
+              "loop": "pulse",
               "pageTransition": "slide",
               "press": "lighten"
             },
@@ -7481,6 +7538,7 @@
             "effects": {
               "hold": "glow",
               "longPress": "fill",
+              "loop": "pulse",
               "pageTransition": "slide",
               "press": "lighten"
             },
@@ -7633,6 +7691,7 @@
             "effects": {
               "hold": "glow",
               "longPress": "fill",
+              "loop": "pulse",
               "pageTransition": "slide",
               "press": "lighten"
             },
@@ -7762,6 +7821,7 @@
             "effects": {
               "hold": "glow",
               "longPress": "fill",
+              "loop": "pulse",
               "pageTransition": "slide",
               "press": "lighten"
             },
@@ -7908,6 +7968,7 @@
             "effects": {
               "hold": "glow",
               "longPress": "fill",
+              "loop": "pulse",
               "pageTransition": "slide",
               "press": "lighten"
             },
@@ -8040,6 +8101,7 @@
             "effects": {
               "hold": "glow",
               "longPress": "fill",
+              "loop": "pulse",
               "pageTransition": "slide",
               "press": "lighten"
             },
@@ -8172,6 +8234,7 @@
             "effects": {
               "hold": "glow",
               "longPress": "fill",
+              "loop": "pulse",
               "pageTransition": "slide",
               "press": "lighten"
             },
@@ -8304,6 +8367,7 @@
             "effects": {
               "hold": "glow",
               "longPress": "fill",
+              "loop": "pulse",
               "pageTransition": "slide",
               "press": "lighten"
             },
@@ -8442,6 +8506,7 @@
             "effects": {
               "hold": "glow",
               "longPress": "fill",
+              "loop": "pulse",
               "pageTransition": "slide",
               "press": "lighten"
             },
@@ -8580,6 +8645,7 @@
             "effects": {
               "hold": "glow",
               "longPress": "fill",
+              "loop": "pulse",
               "pageTransition": "slide",
               "press": "lighten"
             },
@@ -8721,6 +8787,7 @@
             "effects": {
               "hold": "glow",
               "longPress": "fill",
+              "loop": "pulse",
               "pageTransition": "slide",
               "press": "lighten"
             },
@@ -8862,6 +8929,7 @@
             "effects": {
               "hold": "glow",
               "longPress": "fill",
+              "loop": "pulse",
               "pageTransition": "slide",
               "press": "lighten"
             },
@@ -9012,6 +9080,7 @@
             "effects": {
               "hold": "glow",
               "longPress": "fill",
+              "loop": "pulse",
               "pageTransition": "slide",
               "press": "lighten"
             },
@@ -9162,6 +9231,7 @@
             "effects": {
               "hold": "glow",
               "longPress": "fill",
+              "loop": "pulse",
               "pageTransition": "slide",
               "press": "lighten"
             },
@@ -9304,6 +9374,7 @@
             "effects": {
               "hold": "glow",
               "longPress": "fill",
+              "loop": "pulse",
               "pageTransition": "slide",
               "press": "lighten"
             },
@@ -9445,6 +9516,7 @@
             "effects": {
               "hold": "glow",
               "longPress": "fill",
+              "loop": "pulse",
               "pageTransition": "slide",
               "press": "lighten"
             },
@@ -9586,6 +9658,7 @@
             "effects": {
               "hold": "glow",
               "longPress": "fill",
+              "loop": "pulse",
               "pageTransition": "slide",
               "press": "lighten"
             },
@@ -9733,6 +9806,7 @@
             "effects": {
               "hold": "glow",
               "longPress": "fill",
+              "loop": "pulse",
               "pageTransition": "slide",
               "press": "lighten"
             },
@@ -9862,6 +9936,7 @@
             "effects": {
               "hold": "glow",
               "longPress": "fill",
+              "loop": "pulse",
               "pageTransition": "slide",
               "press": "lighten"
             },
@@ -9997,6 +10072,7 @@
             "effects": {
               "hold": "glow",
               "longPress": "fill",
+              "loop": "pulse",
               "pageTransition": "slide",
               "press": "lighten"
             },
@@ -10129,6 +10205,7 @@
             "effects": {
               "hold": "glow",
               "longPress": "fill",
+              "loop": "pulse",
               "pageTransition": "slide",
               "press": "lighten"
             },
@@ -10264,6 +10341,7 @@
             "effects": {
               "hold": "glow",
               "longPress": "fill",
+              "loop": "pulse",
               "pageTransition": "slide",
               "press": "lighten"
             },
@@ -10388,6 +10466,7 @@
             "effects": {
               "hold": "glow",
               "longPress": "fill",
+              "loop": "pulse",
               "pageTransition": "slide",
               "press": "lighten"
             },
@@ -10524,6 +10603,7 @@
             "effects": {
               "hold": "glow",
               "longPress": "fill",
+              "loop": "pulse",
               "pageTransition": "slide",
               "press": "lighten"
             },
@@ -10656,6 +10736,7 @@
             "effects": {
               "hold": "glow",
               "longPress": "fill",
+              "loop": "pulse",
               "pageTransition": "slide",
               "press": "lighten"
             },
@@ -10791,6 +10872,7 @@
             "effects": {
               "hold": "glow",
               "longPress": "fill",
+              "loop": "pulse",
               "pageTransition": "slide",
               "press": "lighten"
             },
@@ -10926,6 +11008,7 @@
             "effects": {
               "hold": "glow",
               "longPress": "fill",
+              "loop": "pulse",
               "pageTransition": "slide",
               "press": "lighten"
             },

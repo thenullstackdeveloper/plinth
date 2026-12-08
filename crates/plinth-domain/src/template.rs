@@ -5,7 +5,7 @@
 //! cells, looks, references, folders, images) in one documented order,
 //! here and not in infra. An invalid `Template` cannot be constructed.
 
-use crate::action::{Action, AppAction, Ref};
+use crate::action::{Action, AppAction, LoopAction, Ref};
 use crate::error::{InvalidCode, Location, TemplateInvalid};
 use crate::gesture::{Gesture, GestureTimes};
 use crate::image::{ImageAsset, ImageRef};
@@ -404,20 +404,36 @@ pub enum HoldEffect {
     None,
 }
 
+/// How a button shows the loop it runs, from the template's closed
+/// catalogue.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LoopEffect {
+    /// A border of `color.button.toggled-background` that beats with the
+    /// loop, never more than twice a second; fixed with Reduce motion.
+    Pulse,
+    /// A fixed border of `color.button.toggled-background`, as a held key's.
+    Glow,
+    /// No visual sign.
+    None,
+}
+
 /// The template's effects, for every button and page: the change of page,
-/// the feedback of a press, the coming of a long press and a held key. The
-/// durations stay the theme's `motion.page-transition` and
-/// `motion.press-feedback`, and the template's `GestureTimes::long_press`.
+/// the feedback of a press, the coming of a long press, a held key and a
+/// running loop. The durations stay the theme's `motion.page-transition`
+/// and `motion.press-feedback`, and the template's
+/// `GestureTimes::long_press`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Effects {
     pub page_transition: PageTransition,
     pub press: PressEffect,
     pub long_press: LongPressEffect,
     pub hold: HoldEffect,
+    /// The template's `effects.loop` (`loop` is a keyword).
+    pub loop_effect: LoopEffect,
 }
 
 /// What a template without `effects` gets: the slide and the lighten of
-/// before the catalogue, the fill and the glow.
+/// before the catalogue, the fill, the glow and the pulse.
 impl Default for Effects {
     fn default() -> Self {
         Self {
@@ -425,6 +441,7 @@ impl Default for Effects {
             press: PressEffect::Lighten,
             long_press: LongPressEffect::Fill,
             hold: HoldEffect::Glow,
+            loop_effect: LoopEffect::Pulse,
         }
     }
 }
@@ -534,9 +551,11 @@ impl TemplateBuilder {
     ///    image, then no `disabled_when_locked: true` on the lock toggle,
     ///    then no gesture but the tap on the quit button or the lock toggle
     ///    and no `app.quit` or `app.toggle_lock` as a gesture's action, then
-    ///    no `steps` of any gesture longer than `limits::MAX_PLAN`, then a
-    ///    `hold` of a single key or chord and at most one action that keeps
-    ///    running on each button, counting its tap and its gestures, then
+    ///    no `steps` of any gesture or body of a loop longer than
+    ///    `limits::MAX_PLAN`, then a `hold` of a single key or chord, a
+    ///    `loop` with no panel step and at least `LoopAction::MIN_EVERY`
+    ///    between rounds, and at most one action that keeps running on each
+    ///    button, counting its tap and its gestures, then
     ///    what the sidebar allows;
     /// 5. every reference an action of any gesture makes
     ///    (`Action::references`) points to a page of the root or a folder
@@ -1114,13 +1133,15 @@ fn check_gestures(component: &Component) -> Result<(), TemplateInvalid> {
     Ok(())
 }
 
-/// The steps of each of a button's gestures take no more than
-/// `limits::MAX_PLAN`, counted with `Sequence::min_duration`; the message
-/// says how long they take.
+/// The steps of each of a button's gestures, and the body of a loop, take
+/// no more than `limits::MAX_PLAN`, counted with `Sequence::min_duration`;
+/// the message says how long they take.
 fn check_steps_time(component: &Component) -> Result<(), TemplateInvalid> {
     for (_, action) in component.actions() {
-        let Action::Sequence(sequence) = action else {
-            continue;
+        let sequence = match action {
+            Action::Sequence(sequence) => sequence,
+            Action::Loop(looped) => &looped.body,
+            Action::App(_) | Action::Game(_) | Action::Keys(_) | Action::Hold(_) => continue,
         };
         let took = sequence.min_duration();
         if took > limits::MAX_PLAN {
@@ -1136,10 +1157,12 @@ fn check_steps_time(component: &Component) -> Result<(), TemplateInvalid> {
     Ok(())
 }
 
-/// A button's `hold`, of any gesture, holds a single key or chord, and the
-/// button has at most one action that keeps running (`Action::Hold`),
-/// counting its tap and its gestures, so one gesture of it always stops
-/// what it runs. Only a button with a `hold` can write `stop_on_key`.
+/// A button's `hold`, of any gesture, holds a single key or chord; its
+/// `loop` starts a round every `LoopAction::MIN_EVERY` at the most often and
+/// has no panel step, as it only sends keys; and the button has at most one
+/// action that keeps running (`Action::Hold` or `Action::Loop`), counting
+/// its tap and its gestures, so one gesture of it always stops what it
+/// runs. Only a button with a `hold` can write `stop_on_key`.
 fn check_running(component: &Component) -> Result<(), TemplateInvalid> {
     let refuse = |code: InvalidCode| {
         Err(TemplateInvalid {
@@ -1148,19 +1171,35 @@ fn check_running(component: &Component) -> Result<(), TemplateInvalid> {
         })
     };
     let mut running = 0;
+    let mut holds = 0;
     for (_, action) in component.actions() {
-        let Action::Hold(keys) = action else {
-            continue;
-        };
-        if keys.steps().len() > 1 {
-            return refuse(InvalidCode::HoldNeedsOneChord { field: "hold" });
+        match action {
+            Action::Hold(keys) => {
+                if keys.steps().len() > 1 {
+                    return refuse(InvalidCode::HoldNeedsOneChord { field: "hold" });
+                }
+                holds += 1;
+            }
+            Action::Loop(looped) => {
+                if looped.every < LoopAction::MIN_EVERY {
+                    return refuse(InvalidCode::EveryTooShort {
+                        ms: u64::try_from(looped.every.as_millis()).unwrap_or(u64::MAX),
+                    });
+                }
+                if let Some(app) = looped.body.apps().next() {
+                    return refuse(InvalidCode::NotAllowedInLoop {
+                        action: app.reserved_name(),
+                    });
+                }
+            }
+            Action::App(_) | Action::Game(_) | Action::Keys(_) | Action::Sequence(_) => continue,
         }
         running += 1;
     }
     if running > 1 {
         return refuse(InvalidCode::TwoRunningActions);
     }
-    if component.stop_on_key.is_some() && running == 0 {
+    if component.stop_on_key.is_some() && holds == 0 {
         return refuse(InvalidCode::StopOnKeyWithoutHold);
     }
     Ok(())
@@ -1192,7 +1231,8 @@ fn is_way_back(component: &Component) -> bool {
     component.actions().any(|(_, action)| match action {
         Action::App(app) => leaves(app),
         Action::Sequence(sequence) => sequence.apps().any(leaves),
-        Action::Game(_) | Action::Keys(_) | Action::Hold(_) => false,
+        // A loop never moves: `build` refuses its panel steps.
+        Action::Game(_) | Action::Keys(_) | Action::Hold(_) | Action::Loop(_) => false,
     })
 }
 
@@ -1626,6 +1666,25 @@ mod tests {
                 .err(),
             refused
         );
+        // A hold and a loop, on the tap and the double tap.
+        let mixed = ComponentBuilder::button("run")
+            .tap(hold_of(&[17]))
+            .double_tap(loop_of(vec![key_step(30, 0)], 100))
+            .build();
+        assert_eq!(
+            TemplateFixture::new().page(vec![mixed]).try_build().err(),
+            refused
+        );
+        // Two loops, on the long press and the double tap.
+        let loops = ComponentBuilder::button("run")
+            .tap(keys_m())
+            .long_press(loop_of(vec![key_step(30, 0)], 100))
+            .double_tap(loop_of(vec![key_step(17, 0)], 100))
+            .build();
+        assert_eq!(
+            TemplateFixture::new().page(vec![loops]).try_build().err(),
+            refused
+        );
         // One hold, with other actions on the other gestures, is a button.
         let one = ComponentBuilder::button("run")
             .tap(hold_of(&[17]))
@@ -1684,6 +1743,151 @@ mod tests {
             .stop_on_key(false)
             .build();
         assert!(!button.stops_on_key());
+    }
+
+    /// A loop of `steps`, a round every `every_ms`.
+    fn loop_of(steps: Vec<crate::step::Step>, every_ms: u64) -> Action {
+        Action::Loop(crate::action::LoopAction {
+            body: crate::step::Sequence::new(steps).unwrap(),
+            every: std::time::Duration::from_millis(every_ms),
+        })
+    }
+
+    /// A step that taps `code`, or holds it `hold_ms`.
+    fn key_step(code: u16, hold_ms: u64) -> crate::step::Step {
+        crate::step::Step::Keys {
+            keys: KeyMacro::new(vec![KeyChord::single(ScanCode(code))]).unwrap(),
+            hold: std::time::Duration::from_millis(hold_ms),
+        }
+    }
+
+    /// `run` with `action` on `gesture`, M on its tap if that is another.
+    fn loop_button(gesture: Gesture, action: Action) -> Result<Template, TemplateInvalid> {
+        let button = if gesture == Gesture::Tap {
+            ComponentBuilder::button("run").tap(action)
+        } else {
+            with_gesture(
+                ComponentBuilder::button("run").tap(keys_m()),
+                gesture,
+                action,
+            )
+        };
+        TemplateFixture::new()
+            .page(vec![button.build()])
+            .try_build()
+    }
+
+    #[test]
+    fn every_ms_is_at_least_ten() {
+        for gesture in Gesture::ALL {
+            for every in [0, 1, 9] {
+                assert_eq!(
+                    loop_button(gesture, loop_of(vec![key_step(17, 0)], every)).err(),
+                    Some(TemplateInvalid {
+                        at: Location::Component(ComponentId::new("run")),
+                        code: InvalidCode::EveryTooShort { ms: every },
+                    }),
+                    "{gesture} {every}"
+                );
+            }
+            // Ten is the least, and there is no most.
+            for every in [10, 1000, 86_400_000] {
+                assert!(
+                    loop_button(gesture, loop_of(vec![key_step(17, 0)], every)).is_ok(),
+                    "{gesture} {every}"
+                );
+            }
+        }
+        let error = loop_button(Gesture::Tap, loop_of(vec![key_step(17, 0)], 5)).unwrap_err();
+        assert_eq!(
+            error.to_string(),
+            "`run` repeats every 5 ms; the least is 10 ms"
+        );
+    }
+
+    #[test]
+    fn a_loop_cannot_have_panel_steps() {
+        use crate::action::{ActionId, GameAction};
+        use crate::step::Step;
+        let page = PageId::declared("p0").unwrap();
+        let panel_steps = [
+            (AppAction::Navigate(NavIntent::NextPage), "app.next_page"),
+            (AppAction::Navigate(NavIntent::PrevPage), "app.prev_page"),
+            (
+                AppAction::Navigate(NavIntent::GoToPage(page)),
+                "app.go_to_page",
+            ),
+            (AppAction::Navigate(NavIntent::Home), "app.home"),
+            (AppAction::SwitchSidebarSide, "app.switch_sidebar"),
+        ];
+        for gesture in Gesture::ALL {
+            for (app, name) in &panel_steps {
+                // After a key, as its only step, on any gesture.
+                for steps in [
+                    vec![key_step(17, 0), Step::App(app.clone())],
+                    vec![Step::App(app.clone())],
+                ] {
+                    assert_eq!(
+                        loop_button(gesture, loop_of(steps, 100)).err(),
+                        Some(TemplateInvalid {
+                            at: Location::Component(ComponentId::new("run")),
+                            code: InvalidCode::NotAllowedInLoop { action: name },
+                        }),
+                        "{gesture} {name}"
+                    );
+                }
+            }
+            // Keys, game actions and waits make a loop.
+            let sends = vec![
+                key_step(17, 0),
+                Step::Wait(std::time::Duration::from_millis(100)),
+                Step::Game(GameAction(ActionId::new("v_eject"))),
+            ];
+            assert!(
+                loop_button(gesture, loop_of(sends, 100)).is_ok(),
+                "{gesture}"
+            );
+        }
+        let error = loop_button(
+            Gesture::Tap,
+            loop_of(vec![Step::App(AppAction::SwitchSidebarSide)], 100),
+        )
+        .unwrap_err();
+        assert_eq!(
+            error.to_string(),
+            "`run` cannot have `app.switch_sidebar` in its loop"
+        );
+    }
+
+    #[test]
+    fn a_loop_body_fits_three_seconds() {
+        // Q held 3000 ms, a gap of 30 ms, then M: 3030 ms, on any gesture.
+        for gesture in Gesture::ALL {
+            assert_eq!(
+                loop_button(
+                    gesture,
+                    loop_of(vec![key_step(16, 3000), key_step(50, 0)], 5000)
+                )
+                .err(),
+                Some(TemplateInvalid {
+                    at: Location::Component(ComponentId::new("run")),
+                    code: InvalidCode::SequenceTooSlow {
+                        ms: 3030,
+                        max: 3000
+                    },
+                }),
+                "{gesture}"
+            );
+            // 2970 + 30 is a round, even every 10 ms: the next starts when it ends.
+            assert!(
+                loop_button(
+                    gesture,
+                    loop_of(vec![key_step(16, 2970), key_step(50, 0)], 10)
+                )
+                .is_ok(),
+                "{gesture}"
+            );
+        }
     }
 
     #[test]
@@ -2296,6 +2500,7 @@ mod tests {
             press: PressEffect::Sink,
             long_press: LongPressEffect::Pulse,
             hold: HoldEffect::None,
+            loop_effect: LoopEffect::Glow,
         };
 
         let full = TemplateBuilder::new(SchemaVersion::V1_0, TemplateFixture::metadata())

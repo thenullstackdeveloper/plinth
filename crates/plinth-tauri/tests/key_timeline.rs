@@ -3,7 +3,8 @@
 //! its own, with the WoW default keybinds, and compared with `tests/key-timeline.json`. The pages
 //! of the folders are recorded too, each folder opened straight from the root. A button with a
 //! long press has another entry after its tap's, with `"gesture": "long_press"`, and one with a
-//! double tap another after those, with `"gesture": "double_tap"`.
+//! double tap another after those, with `"gesture": "double_tap"`. A gesture that starts a loop
+//! sends nothing itself: its entry holds what one round of the loop sends, and `"every_ms"`.
 //!
 //! The file is only rewritten with `PLINTH_UPDATE_FIXTURES=1`; any other run compares and never
 //! writes.
@@ -11,8 +12,11 @@
 use std::path::{Path, PathBuf};
 
 use plinth_application::ports::{DisplayPrefs, GameKeybindProvider, KeySize, Layout, Motion};
-use plinth_application::testing::{Entry, InMemoryConfigStore, Timeline};
-use plinth_application::{KeyValue, Prefs};
+use std::sync::Arc;
+
+use plinth_application::plan::send_plan;
+use plinth_application::testing::{Entry, InMemoryConfigStore, RecordingBackground, Timeline};
+use plinth_application::{Background, KeyValue, Prefs};
 use plinth_domain::{Gesture, SidebarSide};
 use plinth_infra::keybinds_static::StaticKeybindProvider;
 use plinth_infra::template_dir::{TemplateDir, TemplatePackage};
@@ -150,7 +154,8 @@ fn go_to(name: &str, panel: &mut TestPanel, deck: Option<&str>, page: usize) {
 }
 
 /// One press of `component` by `gesture` on a new panel, on page `page` of `deck` (`None`, the
-/// root): what it sent and waited.
+/// root): what it sent and waited, and for a loop it started, what one round of the loop sent
+/// and waited, and how often a round starts, in milliseconds.
 fn press(
     name: &str,
     package: &TemplatePackage,
@@ -159,17 +164,25 @@ fn press(
     page: usize,
     component: &str,
     gesture: Gesture,
-) -> Value {
+) -> (Value, Option<u64>) {
     let timeline = Timeline::new();
+    let background = Arc::new(RecordingBackground::new());
     let mut panel =
         panel(package, key_size, &timeline).unwrap_or_else(|e| panic!("{name} does not load: {e}"));
+    panel.set_background(Arc::clone(&background) as Arc<dyn Background>);
     go_to(name, &mut panel, deck, page);
     let seen = panel.render().view;
     timeline.clear();
     panel
         .answer_press(component, &seen.key, false, gesture)
         .unwrap_or_else(|e| panic!("{name}: `{component}` {gesture} on page {page}: {e}"));
-    timeline_json(&timeline.entries())
+    let mut every = None;
+    for (_, job) in background.started() {
+        send_plan(&job.plan, &timeline, &timeline)
+            .unwrap_or_else(|e| panic!("{name}: the loop of `{component}`: {e}"));
+        every = Some(u64::try_from(job.every.as_millis()).unwrap());
+    }
+    (timeline_json(&timeline.entries()), every)
 }
 
 /// The ids of the folders of `package`, in the order it declares them.
@@ -193,7 +206,8 @@ fn record_template(prefix: &str, folder: &str, name: &str) -> Vec<Value> {
         .unwrap_or_else(|e| panic!("{name} cannot be read: {}", e.0));
     let label = format!("{prefix}/{name}");
     let key_size = key_size_for(&label, &package);
-    let entry = |page: String, component: &str, gesture: Gesture, timeline: Value| {
+    let entry = |page: String, component: &str, gesture: Gesture, pressed: (Value, Option<u64>)| {
+        let (timeline, every) = pressed;
         let mut entry = json!({
             "template": label,
             "page": page,
@@ -205,6 +219,9 @@ fn record_template(prefix: &str, folder: &str, name: &str) -> Vec<Value> {
         }
         if key_size != KEY_SIZE {
             entry["keySize"] = json!(key_size_name(key_size));
+        }
+        if let Some(every) = every {
+            entry["every_ms"] = json!(every);
         }
         entry
     };

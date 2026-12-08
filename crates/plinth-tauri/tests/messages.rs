@@ -176,6 +176,18 @@ const GOLDEN: &[(&str, &str)] = &[
         r##"`lock` toggles the lock, so it cannot be disabled when locked"##,
     ),
     (
+        "loop-every-too-short.yaml",
+        r##"`farm` repeats every 5 ms; the least is 10 ms"##,
+    ),
+    (
+        "loop-panel-step.yaml",
+        r##"`farm` cannot have `app.next_page` in its loop"##,
+    ),
+    (
+        "loop-too-slow.yaml",
+        r##"`farm` takes 3030 ms, more than the 3000 ms a press may take"##,
+    ),
+    (
         "name-empty.yaml",
         r##"page `world` has an invalid name: it is empty"##,
     ),

@@ -717,7 +717,7 @@ function longPressStory({
   motion?: MotionMode;
 } = {}) {
   const view = viewWith([[button]], {
-    effects: { pageTransition: "slide", press: "lighten", longPress, hold: "glow" },
+    effects: { pageTransition: "slide", press: "lighten", longPress, hold: "glow", loop: "pulse" },
     gestures: { longPressMs, doubleTapMs: 300 },
     motion,
   });
@@ -861,7 +861,7 @@ function holdStory(hold: Effects["hold"]) {
     [
       inRow([holdComponent("autorun", "Autorun", true), holdComponent("walk", "Walk", false)]),
     ],
-    { effects: { pageTransition: "slide", press: "lighten", longPress: "fill", hold } },
+    { effects: { pageTransition: "slide", press: "lighten", longPress: "fill", hold, loop: "pulse" } },
   );
   return {
     render: () => <Panel />,
@@ -905,6 +905,134 @@ export const HoldNone: Story = {
     await expect(getComputedStyle(held).borderTopColor).toBe(BORDER);
     await expect(getComputedStyle(held).borderTopWidth).toBe("1px");
     await expect(getComputedStyle(held).boxShadow).toBe("none");
+  },
+};
+
+// --- A loop ---
+
+/** A button whose body is a loop, in the cell `at`; `everyMs` when Rust says it runs now. */
+function loopComponent(id: string, label: string, everyMs: number | null): ComponentDto {
+  return {
+    ...component(id, label),
+    actionKind: "steps",
+    ...(everyMs !== null && { active: { kind: "loop" as const, everyMs } }),
+  };
+}
+
+/**
+ * The whole panel with `Fast`, a loop Rust says runs a round every 100 ms,
+ * `Slow`, one every 2 s, and `Idle`, one that does not run now, under the
+ * template's `effects.loop` and the user's `motion`.
+ */
+function loopStory(loop: Effects["loop"], motion: MotionMode = "always") {
+  const view = viewWith(
+    [inRow([loopComponent("fast", "Fast", 100), loopComponent("slow", "Slow", 2000), loopComponent("idle", "Idle", null)])],
+    { effects: { pageTransition: "slide", press: "lighten", longPress: "fill", hold: "glow", loop }, motion },
+  );
+  return {
+    render: () => <Panel />,
+    beforeEach: () => {
+      usePanelStore.setState({ view });
+      mocked(invoke).mockResolvedValue(view);
+    },
+  } satisfies Story;
+}
+
+/** That `button` has the fixed border of `color.button.toggled-background`, at least 2px. */
+async function expectToggledBorder(button: HTMLElement) {
+  const style = getComputedStyle(button);
+  for (const side of [style.borderTopColor, style.borderRightColor, style.borderBottomColor, style.borderLeftColor]) {
+    await expect(side).toBe(TOGGLED);
+  }
+  await expect(style.borderTopStyle).toBe("solid");
+  await expect(parseFloat(style.borderTopWidth)).toBeGreaterThanOrEqual(2);
+}
+
+export const LoopPulse: Story = {
+  ...loopStory("pulse"),
+  play: async ({ canvas }) => {
+    const fast = canvas.getByRole("button", { name: "Fast" });
+    const slow = canvas.getByRole("button", { name: "Slow" });
+    // A running loop says so, and beats once a round, forever…
+    for (const button of [fast, slow]) {
+      await expect(button).toHaveAttribute("data-active", "loop");
+      await expect(button).toHaveAttribute("data-active-effect", "pulse");
+      const style = getComputedStyle(button);
+      await expect(style.animationName).toBe("plinth-loop-pulse");
+      await expect(style.animationIterationCount).toBe("infinite");
+      await expect(parseFloat(style.borderTopWidth)).toBeGreaterThanOrEqual(2);
+    }
+    // …every `everyMs`, but never faster than 500 ms: at most two flashes a second.
+    await expect(getComputedStyle(fast).animationDuration).toBe("0.5s");
+    await expect(getComputedStyle(slow).animationDuration).toBe("2s");
+    // The one that does not run keeps the theme's border, still.
+    const idle = canvas.getByRole("button", { name: "Idle" });
+    await expect(idle).not.toHaveAttribute("data-active");
+    await expect(getComputedStyle(idle).animationName).toBe("none");
+    await expect(getComputedStyle(idle).borderTopColor).toBe(BORDER);
+  },
+};
+
+export const LoopGlow: Story = {
+  ...loopStory("glow"),
+  play: async ({ canvas }) => {
+    const fast = canvas.getByRole("button", { name: "Fast" });
+    // The glow of a held key: a fixed border, no beat.
+    await expect(fast).toHaveAttribute("data-active", "loop");
+    await expect(fast).toHaveAttribute("data-active-effect", "glow");
+    await expectToggledBorder(fast);
+    await expect(getComputedStyle(fast).animationName).toBe("none");
+    await expect(getComputedStyle(canvas.getByRole("button", { name: "Idle" })).borderTopColor).toBe(BORDER);
+  },
+};
+
+export const LoopNone: Story = {
+  ...loopStory("none"),
+  play: async ({ canvas }) => {
+    const fast = canvas.getByRole("button", { name: "Fast" });
+    // Running, as the view says, but drawn as any other button.
+    await expect(fast).toHaveAttribute("data-active", "loop");
+    await expect(getComputedStyle(fast).borderTopColor).toBe(BORDER);
+    await expect(getComputedStyle(fast).animationName).toBe("none");
+  },
+};
+
+/**
+ * The rules of panel.css inside `@media (prefers-reduced-motion: reduce)`
+ * that apply to `el` as it is now: what the system's Reduce motion adds.
+ */
+function reducedMotionRules(el: Element): CSSStyleRule[] {
+  const rules: CSSStyleRule[] = [];
+  for (const sheet of Array.from(document.styleSheets)) {
+    for (const rule of Array.from(sheet.cssRules)) {
+      if (!(rule instanceof CSSMediaRule) || !rule.media.mediaText.includes("prefers-reduced-motion: reduce")) continue;
+      for (const inner of Array.from(rule.cssRules)) {
+        if (inner instanceof CSSStyleRule && el.matches(inner.selectorText)) rules.push(inner);
+      }
+    }
+  }
+  return rules;
+}
+
+export const LoopReduced: Story = {
+  ...loopStory("pulse", "reduced"),
+  play: async ({ canvas }) => {
+    const fast = canvas.getByRole("button", { name: "Fast" });
+    // With the user's `Reduce motion` the pulse does not beat: a fixed border.
+    await expect(fast).toHaveAttribute("data-active-effect", "pulse");
+    await expect(getComputedStyle(fast).animationName).toBe("none");
+    await expectToggledBorder(fast);
+
+    // Following the system (`system`), it beats while the system asks for motion…
+    const view = usePanelStore.getState().view;
+    if (view === null) throw new Error("no view");
+    usePanelStore.setState({ view: { ...view, motion: "system" } });
+    await waitFor(() => expect(getComputedStyle(fast).animationName).toBe("plinth-loop-pulse"));
+    // …and when it asks for less, a rule of its own stops the beat on that very button.
+    const stopping = reducedMotionRules(fast).filter((rule) => rule.style.animationName === "none");
+    await expect(stopping.length).toBeGreaterThan(0);
+    // The one that does not run has nothing to stop.
+    await expect(reducedMotionRules(canvas.getByRole("button", { name: "Idle" })).filter((r) => r.selectorText.includes("loop"))).toEqual([]);
   },
 };
 

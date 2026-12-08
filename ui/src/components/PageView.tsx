@@ -114,6 +114,17 @@ function backgroundOf(uri: string | null): CSSProperties {
 const FLASH_MS = 150;
 
 /**
+ * The shortest beat of a loop's `pulse`, in milliseconds: at most two flashes
+ * a second, under the three a second of WCAG 2.3.1.
+ */
+const MIN_PULSE_MS = 500;
+
+/** How long one beat of a loop's `pulse` lasts: its `everyMs`, never under {@link MIN_PULSE_MS}. */
+function loopPeriod(everyMs: number): string {
+  return `${Math.max(everyMs, MIN_PULSE_MS)}ms`;
+}
+
+/**
  * Whether the point of `event` falls on the button it was sent to, its edges
  * included. A finger's moves and lift reach the button it went down on even
  * after moving off it, so only the point tells.
@@ -150,9 +161,12 @@ function over(event: PointerEvent<HTMLButtonElement>): boolean {
  * only when Rust says the long press is `enabled`.
  *
  * While Rust says the button keeps something running (`component.active`),
- * it has `data-active` with its kind, `hold` for a key held down, and
- * `data-active-effect` with how the template's `effects` draw it: panel.css
- * gives `glow` its border.
+ * it has `data-active` with its kind, `hold` for a key held down or `loop`,
+ * and `data-active-effect` with how the template's `effects` draw it
+ * (`effects.hold` for a hold, `effects.loop` for a loop): panel.css gives
+ * `glow` its border and makes `pulse` beat. A loop's beat lasts
+ * `--plinth-loop-period`, its `everyMs` but never under `MIN_PULSE_MS`, so
+ * it never flashes more than twice a second.
  */
 export function PanelButton(props: {
   component: ComponentDto;
@@ -169,6 +183,7 @@ export function PanelButton(props: {
   const images = usePanelStore((s) => s.images);
   const longPressMs = usePanelStore((s) => s.view?.gestures.longPressMs ?? null);
   const holdEffect = usePanelStore((s) => s.view?.effects.hold ?? "glow");
+  const loopEffect = usePanelStore((s) => s.view?.effects.loop ?? "pulse");
   const doubleTapMs = usePanelStore((s) => s.view?.gestures.doubleTapMs ?? null);
   const { component } = props;
   const [holding, setHolding] = useState(false);
@@ -227,6 +242,12 @@ export function PanelButton(props: {
   const icon = image === null ? imageOf(images, component.iconId) : null;
   // The long press is drawn only while it would do what it says.
   const drawLongPress = component.longPress?.enabled === true;
+  const { active } = component;
+  const activeEffect = active === undefined ? undefined : active.kind === "loop" ? loopEffect : holdEffect;
+  const style =
+    active?.kind === "loop"
+      ? ({ ...props.style, "--plinth-loop-period": loopPeriod(active.everyMs) } as CSSProperties)
+      : props.style;
   const className = [
     "plinth-button",
     image !== null && "plinth-button--image",
@@ -243,11 +264,11 @@ export function PanelButton(props: {
       data-app-action={component.appAction ?? undefined}
       data-holding={drawLongPress && holding ? "" : undefined}
       data-fired={drawLongPress && fired ? "" : undefined}
-      data-active={component.active?.kind}
-      data-active-effect={component.active === undefined ? undefined : holdEffect}
+      data-active={active?.kind}
+      data-active-effect={activeEffect}
       aria-pressed={props.pressed}
       aria-disabled={component.enabled ? undefined : true}
-      style={props.style}
+      style={style}
       onPointerDown={(e) => {
         // Only the main button presses: never a right click.
         if (e.button !== 0) return;

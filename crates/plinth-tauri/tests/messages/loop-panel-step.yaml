@@ -1,0 +1,21 @@
+schema_version: "1.0"
+metadata: { game: "World of Warcraft", version: "1.0", author: "plinth" }
+pages:
+  - id: main
+    components:
+      - id: farm
+        position: { row: 0, col: 0 }
+        keys: "f"
+        double_tap:
+          loop:
+            every_ms: 1000
+            steps:
+              - keys: "f"
+              - action: "app.next_page"
+  - id: more
+    components:
+      - { id: back, position: { row: 0, col: 0 }, action: "app.prev_page", label: "Back" }
+sidebar:
+  default_side: right
+  components:
+    - { id: lock, position: { row: 0, col: 0 }, action: "app.toggle_lock", label: "Lock" }

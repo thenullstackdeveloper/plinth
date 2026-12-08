@@ -6,6 +6,7 @@
 //! anything outside this closed catalog.
 
 use std::fmt;
+use std::time::Duration;
 
 use crate::key::KeyMacro;
 use crate::nav::NavIntent;
@@ -64,6 +65,22 @@ impl AppAction {
             _ => None,
         }
     }
+
+    /// How a template writes it, without the page or the folder it names:
+    /// `app.next_page`, `app.go_to_page`, `app.open_folder`, ….
+    pub fn reserved_name(&self) -> &'static str {
+        match self {
+            AppAction::Navigate(NavIntent::NextPage) => "app.next_page",
+            AppAction::Navigate(NavIntent::PrevPage) => "app.prev_page",
+            AppAction::Navigate(NavIntent::GoToPage(_)) => "app.go_to_page",
+            AppAction::Navigate(NavIntent::OpenFolder(_)) => "app.open_folder",
+            AppAction::Navigate(NavIntent::Back) => "app.back",
+            AppAction::Navigate(NavIntent::Home) => "app.home",
+            AppAction::ToggleLock => "app.toggle_lock",
+            AppAction::SwitchSidebarSide => "app.switch_sidebar",
+            AppAction::Quit => "app.quit",
+        }
+    }
 }
 
 /// Game action: a semantic identifier that will be resolved to keys via the
@@ -77,8 +94,28 @@ impl fmt::Display for GameAction {
     }
 }
 
+/// What a gesture starts and its button runs over and over, away from the
+/// press, until the next gesture of the same button (`loop:`): its `body`
+/// is sent, and the next round starts `every` after the start of the one
+/// before, or as soon as it ends if it took longer.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LoopAction {
+    /// What one round sends: keys, game actions and waits.
+    /// `TemplateBuilder::build` refuses a panel step and a body that takes
+    /// longer than `limits::MAX_PLAN`.
+    pub body: Sequence,
+    /// From the start of one round to the start of the next.
+    /// `TemplateBuilder::build` refuses one under [`LoopAction::MIN_EVERY`].
+    pub every: Duration,
+}
+
+impl LoopAction {
+    /// The least time from the start of one round to the start of the next.
+    pub const MIN_EVERY: Duration = Duration::from_millis(10);
+}
+
 /// What a button does: an app action, a game action, literal keys, a
-/// sequence of steps, or a key held down. Each step does exactly one thing: an app step never
+/// sequence of steps, a key held down, or a loop. Each step does exactly one thing: an app step never
 /// injects keys and a key step never mutates state (enforced by `press` in
 /// the application layer); a sequence may combine both kinds.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -97,6 +134,9 @@ pub enum Action {
     /// gesture of the same button lets it go. `TemplateBuilder::build`
     /// refuses a list: only a single key or chord is held.
     Hold(KeyMacro),
+    /// A loop a gesture starts and the next gesture of the same button
+    /// stops (`loop:`), run away from the press.
+    Loop(LoopAction),
 }
 
 /// Something an action points to elsewhere in the template. Every kind of
@@ -115,6 +155,7 @@ impl Action {
         let (own, steps) = match self {
             Action::App(app) => (app_reference(app), None),
             Action::Sequence(sequence) => (None, Some(sequence.apps())),
+            Action::Loop(looped) => (None, Some(looped.body.apps())),
             Action::Game(_) | Action::Keys(_) | Action::Hold(_) => (None, None),
         };
         own.into_iter()
@@ -170,6 +211,17 @@ mod tests {
                 Action::Hold(KeyMacro::new(vec![KeyChord::single(ScanCode(17))]).unwrap()),
                 vec![],
             ),
+            (
+                Action::Loop(LoopAction {
+                    body: Sequence::new(vec![Step::Keys {
+                        keys: KeyMacro::new(vec![KeyChord::single(ScanCode(17))]).unwrap(),
+                        hold: Duration::ZERO,
+                    }])
+                    .unwrap(),
+                    every: Duration::from_millis(100),
+                }),
+                vec![],
+            ),
         ];
         for (action, expected) in &rows {
             assert_eq!(
@@ -178,6 +230,32 @@ mod tests {
                 "{action:?}"
             );
         }
+    }
+
+    #[test]
+    fn every_reserved_name_reads_back() {
+        for name in [
+            "app.next_page",
+            "app.prev_page",
+            "app.back",
+            "app.home",
+            "app.toggle_lock",
+            "app.switch_sidebar",
+            "app.quit",
+        ] {
+            let app = AppAction::from_reserved(name).unwrap();
+            assert_eq!(app.reserved_name(), name);
+        }
+        let page = PageId::declared("p2").unwrap();
+        let folder = FolderId::new("raid").unwrap();
+        assert_eq!(
+            AppAction::Navigate(NavIntent::GoToPage(page)).reserved_name(),
+            "app.go_to_page"
+        );
+        assert_eq!(
+            AppAction::Navigate(NavIntent::OpenFolder(folder)).reserved_name(),
+            "app.open_folder"
+        );
     }
 
     #[test]

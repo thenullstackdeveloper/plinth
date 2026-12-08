@@ -34,12 +34,15 @@ export type ComponentDto = {
   doubleTap?: { enabled: boolean };
   /** Whether a tap now would do what the key says: false when the lock or the view would refuse it. A key that is not enabled is dimmed but still presses: Rust decides what a press does. */
   enabled: boolean;
-  /** What the button keeps running now: a key it holds down. Absent when nothing. */
+  /** What the button keeps running now: a key it holds down, or a loop. Absent when nothing. */
   active?: ActiveDto;
 };
 
-/** What a button keeps running, by its kind, as Rust sends it: never its keys. */
-export type ActiveDto = { kind: "hold" };
+/**
+ * What a button keeps running, by its kind, as Rust sends it: never its keys.
+ * A loop says how often a round starts, in milliseconds, so the button can beat with it.
+ */
+export type ActiveDto = { kind: "hold" } | { kind: "loop"; everyMs: number };
 
 /** A gesture other than the tap, as the `press` command names it. A tap sends none. */
 export type GestureKind = "longPress" | "doubleTap";
@@ -64,15 +67,17 @@ export type PageDto = {
 
 /**
  * The template's effects, from the catalogue: how the page changes, how a
- * button reacts while held down, how it shows a long press coming and how it
- * shows the key its hold keeps down. The durations stay `pageTransitionMs`,
- * `motion.press-feedback` and `gestures.longPressMs`.
+ * button reacts while held down, how it shows a long press coming, how it
+ * shows the key its hold keeps down and how it shows the loop it runs. The
+ * durations stay `pageTransitionMs`, `motion.press-feedback` and
+ * `gestures.longPressMs`; a loop beats with its `everyMs`.
  */
 export type Effects = {
   pageTransition: "slide" | "fade" | "none";
   press: "lighten" | "sink" | "none";
   longPress: "fill" | "pulse" | "none";
   hold: "glow" | "none";
+  loop: "pulse" | "glow" | "none";
 };
 
 /** A view's key in transport form (`root/main`): the UI only sends it back. */

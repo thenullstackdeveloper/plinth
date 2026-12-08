@@ -15,8 +15,8 @@ use crate::dto::{
 };
 use crate::plan::{compile, run_plan};
 use crate::ports::{
-    Background, Clock, GameKeybindProvider, InputSender, KeyEvent, KeyStateReader, ProviderError,
-    ResolveError, TemplateError, TemplateSource,
+    Background, Clock, GameKeybindProvider, InputSender, KeyEvent, KeyStateReader, LoopJob,
+    ProviderError, ResolveError, TemplateError, TemplateSource,
 };
 use crate::theme_css::{override_vars, theme_vars};
 
@@ -109,8 +109,11 @@ pub struct Outcome {
 /// it with any gesture it has, instead of firing that gesture's action, and
 /// the lock never refuses that. A `hold` puts its chord down, the modifiers
 /// [`limits::MODIFIER_SETTLE`] before the key, leaves it there and takes
-/// note of it; it never does a folder's `after_press`. A press that puts
-/// the lock on stops everything that runs, as [`release_all`] does.
+/// note of it. A `loop` compiles one round of its body, refused as a
+/// sequence would be before anything starts, hands it to `background`
+/// with its `every`, sends nothing itself and takes note of it. Neither
+/// ever does a folder's `after_press`. A press that puts the lock on stops
+/// everything that runs, as [`release_all`] does.
 // What was pressed, how and where, then the state and the four ports, each
 // by name: grouping them would only hide which one a caller passes.
 #[allow(clippy::too_many_arguments)]
@@ -173,6 +176,21 @@ where
         return Ok(nothing);
     }
 
+    if let Action::Loop(looped) = action {
+        // One round of its body, compiled now so a body that cannot go
+        // through starts nothing; the background sends it over and over.
+        let plan = compile(action, rule, provider, state, template)?;
+        background.start(
+            component.id.clone(),
+            LoopJob {
+                plan,
+                every: looped.every,
+            },
+        );
+        state.set_active(component.id.clone(), Activity::Looping);
+        return Ok(nothing);
+    }
+
     // The split by step is the security guarantee: an app step only
     // mutates the `RuntimeState` (never injects keys); a game or key step
     // only emits keys (never touches navigation). `compile` refuses before
@@ -215,6 +233,19 @@ where
         }
     }
     first
+}
+
+/// LoopFailed — forgets the loop of `id`, which stopped by itself after a
+/// send that failed: the `Background` already let go of what that round
+/// put down. Returns whether `id` was looping, which changes the view;
+/// anything else `id` runs now, such as a loop started again since, is
+/// kept.
+pub fn loop_failed(state: &mut RuntimeState, id: &ComponentId) -> bool {
+    if state.active().get(id) != Some(&Activity::Looping) {
+        return false;
+    }
+    state.clear_active(id);
+    true
 }
 
 /// How many readings in a row must see the key of a `hold` up before
@@ -428,7 +459,7 @@ fn after_press(
     let sends_keys = match action {
         Action::Game(_) | Action::Keys(_) => true,
         Action::Sequence(sequence) => sequence.apps().next().is_none(),
-        Action::App(_) | Action::Hold(_) => false,
+        Action::App(_) | Action::Hold(_) | Action::Loop(_) => false,
     };
     let on_page = visible
         .page()
@@ -474,7 +505,7 @@ pub(crate) fn is_available(
     }
     match action {
         Action::App(a) => state.can(a, template, rule),
-        Action::Game(_) | Action::Keys(_) | Action::Hold(_) => true,
+        Action::Game(_) | Action::Keys(_) | Action::Hold(_) | Action::Loop(_) => true,
         Action::Sequence(sequence) => {
             let mut trial = state.clone();
             sequence
@@ -508,6 +539,8 @@ pub fn query_render_state(
             Action::Keys(_) => ActionKind::Keys,
             Action::Sequence(_) => ActionKind::Steps,
             Action::Hold(_) => ActionKind::Hold,
+            // A loop's body is a sequence of keys, game actions and waits.
+            Action::Loop(_) => ActionKind::Steps,
         },
         long_press: c.long_press.as_ref().map(|_| GestureView {
             enabled: is_available(c, Gesture::LongPress, state, template),
@@ -583,10 +616,11 @@ pub fn query_render_state(
 #[cfg(all(test, feature = "testing"))]
 mod tests {
     use super::*;
+    use crate::plan::{Op, Plan, TimedOp};
     use crate::ports::{KeyEvent, NoBackground};
     use crate::testing::{
         Entry, FailingInputSender, FakeClock, FakeInputSender, FakeKeyState, FakeKeybindProvider,
-        Timeline,
+        RecordingBackground, Timeline,
     };
     use plinth_domain::testing::{ComponentBuilder, TemplateFixture};
     use plinth_domain::{
@@ -1408,5 +1442,237 @@ mod tests {
             vec![vec![down(SHIFT)], vec![down(W)], vec![up(SHIFT)]]
         );
         assert!(state.active().is_empty());
+    }
+
+    // --- A loop ---
+
+    /// A loop of `steps`, a round every `every_ms`.
+    fn looping(steps: Vec<Step>, every_ms: u64) -> Action {
+        Action::Loop(plinth_domain::action::LoopAction {
+            body: Sequence::new(steps).unwrap(),
+            every: Duration::from_millis(every_ms),
+        })
+    }
+
+    /// A step that taps `code`, with `modifiers` around it.
+    fn tap_step(modifiers: &[u16], code: u16) -> Step {
+        let modifiers = modifiers.iter().copied().map(ScanCode).collect();
+        Step::Keys {
+            keys: KeyMacro::new(vec![KeyChord::new(modifiers, ScanCode(code)).unwrap()]).unwrap(),
+            hold: Duration::ZERO,
+        }
+    }
+
+    /// `farm`, M on its tap and a loop of Q every second on its double tap;
+    /// `spin`, a loop of shift+W, a wait of 100 ms and A every 500 ms on its
+    /// tap; `cast`, a loop of a game action no key is bound to; and the lock
+    /// in the sidebar.
+    fn with_loops() -> Template {
+        TemplateFixture::new()
+            .page(vec![
+                ComponentBuilder::button("farm")
+                    .tap(keys(M))
+                    .double_tap(looping(vec![tap_step(&[], Q)], 1000))
+                    .build(),
+                ComponentBuilder::button("spin")
+                    .at(0, 1)
+                    .tap(looping(
+                        vec![
+                            tap_step(&[SHIFT], W),
+                            Step::Wait(Duration::from_millis(100)),
+                            tap_step(&[], A),
+                        ],
+                        500,
+                    ))
+                    .build(),
+                ComponentBuilder::button("cast")
+                    .at(0, 2)
+                    .tap(looping(
+                        vec![Step::Game(plinth_domain::GameAction(
+                            plinth_domain::ActionId::new("v_eject"),
+                        ))],
+                        500,
+                    ))
+                    .build(),
+            ])
+            .sidebar(vec![ComponentBuilder::button("lock")
+                .tap(Action::App(AppAction::ToggleLock))
+                .build()])
+            .build()
+    }
+
+    /// `gesture` on `id` of `template`, seen on the view on screen, with its
+    /// loops going to `background`: its result and what it sent and waited
+    /// itself.
+    fn press_looping(
+        template: &Template,
+        state: &mut RuntimeState,
+        id: &str,
+        gesture: Gesture,
+        background: &RecordingBackground,
+    ) -> (Result<Outcome, AppError>, Vec<Entry>) {
+        let timeline = Timeline::new();
+        let seen = state.nav().current();
+        let result = press(
+            &ComponentId::new(id),
+            gesture,
+            &seen,
+            template,
+            state,
+            &timeline,
+            &FakeKeybindProvider::new(vec![], ActionCatalog::from_actions([])),
+            &timeline,
+            background,
+        );
+        (result, timeline.entries())
+    }
+
+    fn at(ms: u64, events: Vec<KeyEvent>) -> TimedOp {
+        TimedOp {
+            at: Duration::from_millis(ms),
+            op: Op::Emit(events),
+        }
+    }
+
+    #[test]
+    fn a_gesture_starts_a_loop_and_the_next_stops_it() {
+        let template = with_loops();
+        let mut state = RuntimeState::new(SidebarSide::Right, page_id(0));
+        let background = RecordingBackground::new();
+        let nothing = Outcome {
+            transition: NavTransition::None,
+            quit: false,
+        };
+        let farm = ComponentId::new("farm");
+
+        // The double tap hands one round of its body to the background,
+        // sends nothing itself, and takes note of the loop.
+        let (result, sent) = press_looping(
+            &template,
+            &mut state,
+            "farm",
+            Gesture::DoubleTap,
+            &background,
+        );
+        assert_eq!(result.unwrap(), nothing);
+        assert_eq!(sent, vec![]);
+        let one_round = LoopJob {
+            plan: Plan {
+                ops: vec![at(0, tap_of(Q))],
+                on_success: vec![],
+            },
+            every: Duration::from_millis(1000),
+        };
+        assert_eq!(background.started(), vec![(farm.clone(), one_round)]);
+        assert_eq!(state.active().get(&farm), Some(&Activity::Looping));
+
+        // The next gesture, any of them, stops it instead of firing its own
+        // action, and starts nothing.
+        let (result, sent) =
+            press_looping(&template, &mut state, "farm", Gesture::Tap, &background);
+        assert_eq!(result.unwrap(), nothing);
+        assert_eq!(sent, vec![]);
+        assert_eq!(background.stopped(), vec![farm.clone()]);
+        assert_eq!(background.started().len(), 1);
+        assert!(state.active().is_empty(), "{:?}", state.active());
+
+        // Stopped, the tap fires its own action again.
+        let (_, sent) = press_looping(&template, &mut state, "farm", Gesture::Tap, &background);
+        assert_eq!(sent, vec![emit(tap_of(M))]);
+
+        // A body of steps: each batch at its time, the wait in place of the gap.
+        press_looping(&template, &mut state, "spin", Gesture::Tap, &background)
+            .0
+            .unwrap();
+        let (id, job) = background.started().pop().unwrap();
+        assert_eq!(id, ComponentId::new("spin"));
+        assert_eq!(
+            job,
+            LoopJob {
+                plan: Plan {
+                    ops: vec![
+                        at(0, vec![down(SHIFT)]),
+                        at(40, vec![down(W)]),
+                        at(80, vec![up(W)]),
+                        at(120, vec![up(SHIFT)]),
+                        at(220, tap_of(A)),
+                    ],
+                    on_success: vec![],
+                },
+                every: Duration::from_millis(500),
+            }
+        );
+        // A long press, which `spin` does not have, is refused and stops nothing.
+        let (result, _) = press_looping(
+            &template,
+            &mut state,
+            "spin",
+            Gesture::LongPress,
+            &background,
+        );
+        assert!(
+            matches!(result, Err(AppError::Refused(Refusal::NoGesture))),
+            "{result:?}"
+        );
+        assert_eq!(
+            state.active().get(&ComponentId::new("spin")),
+            Some(&Activity::Looping)
+        );
+
+        // A body that does not compile starts nothing.
+        let (result, _) = press_looping(&template, &mut state, "cast", Gesture::Tap, &background);
+        assert!(
+            matches!(
+                result,
+                Err(AppError::Domain(DomainError::ActionNotBound(_)))
+            ),
+            "{result:?}"
+        );
+        assert_eq!(background.started().len(), 2);
+        assert_eq!(state.active().get(&ComponentId::new("cast")), None);
+    }
+
+    #[test]
+    fn release_all_stops_the_loops() {
+        let template = with_loops();
+        let mut state = RuntimeState::new(SidebarSide::Right, page_id(0));
+        let background = RecordingBackground::new();
+        for (id, gesture) in [("spin", Gesture::Tap), ("farm", Gesture::DoubleTap)] {
+            press_looping(&template, &mut state, id, gesture, &background)
+                .0
+                .unwrap();
+        }
+        assert_eq!(state.active().len(), 2);
+
+        // Every loop is told to stop, in the order of their ids, with no key sent.
+        let timeline = Timeline::new();
+        release_all(&mut state, &timeline, &timeline, &background).unwrap();
+        assert_eq!(timeline.entries(), vec![]);
+        assert_eq!(
+            background.stopped(),
+            vec![ComponentId::new("farm"), ComponentId::new("spin")]
+        );
+        assert!(state.active().is_empty());
+
+        // The lock does it too: a loop goes through the lock, as keys do,
+        // and the lock going on stops it.
+        press_looping(&template, &mut state, "spin", Gesture::Tap, &background)
+            .0
+            .unwrap();
+        let (result, sent) =
+            press_looping(&template, &mut state, "lock", Gesture::Tap, &background);
+        assert!(result.is_ok(), "{result:?}");
+        assert_eq!(sent, vec![]);
+        assert!(state.is_locked());
+        assert_eq!(background.stopped().len(), 3);
+        assert!(state.active().is_empty());
+        press_looping(&template, &mut state, "spin", Gesture::Tap, &background)
+            .0
+            .unwrap();
+        assert_eq!(background.started().len(), 4);
+        assert_eq!(
+            state.active().get(&ComponentId::new("spin")),
+            Some(&Activity::Looping)
+        );
     }
 }

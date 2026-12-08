@@ -28,6 +28,8 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use plinth_application::{TemplateError, TemplateSource};
+use plinth_domain::action::LoopAction;
+use plinth_domain::template::LoopEffect;
 use plinth_domain::{
     Action, ActionCatalog, AfterPress, Component, ComponentId, ComponentPosition, DisplayName,
     Effects, Folder, FolderId, GestureTimes, HoldEffect, ImageAsset, ImageFacts, ImagePath,
@@ -355,10 +357,14 @@ impl FsTemplateSource {
     }
 
     /// What `node` fires, the button `id` itself for its tap or one of its
-    /// gestures: its `keys`, its `steps`, its `hold` or its `action`, the
-    /// one it has (the schema has already checked there is exactly one). A
-    /// `hold` maps as `keys` do; the domain keeps it to a single chord.
+    /// gestures: its `keys`, its `steps`, its `hold`, its `loop` or its
+    /// `action`, the one it has (the schema has already checked there is
+    /// exactly one). A `hold` maps as `keys` do; the domain keeps it to a
+    /// single chord.
     fn map_action(&self, node: &Value, id: &ComponentId) -> Result<Action, TemplateError> {
+        if let Some(looped) = node.get("loop") {
+            return self.map_loop(looped, id).map(Action::Loop);
+        }
         Ok(
             match (node.get("keys"), node.get("steps"), node.get("hold")) {
                 (Some(keys), _, _) => Action::Keys(map_keys(keys)?),
@@ -373,6 +379,40 @@ impl FsTemplateSource {
                 }
             },
         )
+    }
+
+    /// The `loop` of the button `id`: its `keys` as the one step of its
+    /// body, a tap of them as a button's `keys`, or its `steps` as a
+    /// button's, and its `every_ms`. The domain keeps panel steps out of it
+    /// and `every_ms` at 10 or more.
+    fn map_loop(&self, node: &Value, id: &ComponentId) -> Result<LoopAction, TemplateError> {
+        let body = match node.get("keys") {
+            Some(keys) => Sequence::new(vec![Step::Keys {
+                keys: map_keys(keys)?,
+                hold: Duration::ZERO,
+            }])
+            .map_err(|code| {
+                domain_err(TemplateInvalid {
+                    at: Location::Component(id.clone()),
+                    code,
+                })
+            })?,
+            None => {
+                let steps = node.get("steps").ok_or_else(|| {
+                    TemplateError(format!(
+                        "`{}` has a loop with no keys or steps",
+                        id.as_str()
+                    ))
+                })?;
+                map_steps(id.as_str(), steps, &self.catalog)?
+            }
+        };
+        let every = node
+            .get("every_ms")
+            .and_then(Value::as_u64)
+            .map(Duration::from_millis)
+            .ok_or_else(|| TemplateError("invalid numeric field `every_ms`".into()))?;
+        Ok(LoopAction { body, every })
     }
 }
 
@@ -557,6 +597,14 @@ fn map_effects(node: Option<&Value>) -> Result<Effects, TemplateError> {
             other => return Err(TemplateError(format!("unknown hold effect `{other}`"))),
         };
     }
+    if let Some(name) = opt_str(node, "loop") {
+        effects.loop_effect = match name.as_str() {
+            "pulse" => LoopEffect::Pulse,
+            "glow" => LoopEffect::Glow,
+            "none" => LoopEffect::None,
+            other => return Err(TemplateError(format!("unknown loop effect `{other}`"))),
+        };
+    }
     Ok(effects)
 }
 
@@ -689,7 +737,7 @@ fn map_step(
             Ok(Action::App(app)) => Ok(Step::App(app)),
             Ok(Action::Game(game)) => Ok(Step::Game(game)),
             // The catalog only resolves app and game actions.
-            Ok(Action::Keys(_) | Action::Sequence(_) | Action::Hold(_)) => {
+            Ok(Action::Keys(_) | Action::Sequence(_) | Action::Hold(_) | Action::Loop(_)) => {
                 Err(in_step(format!("`{raw}` cannot be a step")))
             }
             Err(e) => Err(in_step(e.to_string())),
@@ -1372,6 +1420,98 @@ sidebar: {{ default_side: right, components: [] }}
             r#"hold: "w"
         action: "v_eject""#,
             r#"long_press: { hold: "w", keys: "m" }
+        keys: "m""#,
+        ] {
+            let error = button(body).unwrap_err();
+            assert!(
+                error.starts_with("the template does not satisfy the schema"),
+                "{body}: {error}"
+            );
+        }
+    }
+
+    #[test]
+    fn maps_a_loop() {
+        use plinth_domain::action::LoopAction;
+        let src = FsTemplateSource::new(catalog()).unwrap();
+        let button = |body: &str| {
+            src.load_str(&with_component(body))
+                .map(|template| template.pages()[0].components()[0].clone())
+                .map_err(|e| e.0)
+        };
+        let tap = |text: &str| Step::Keys {
+            keys: map_keys(&Value::String(text.into())).unwrap(),
+            hold: Duration::ZERO,
+        };
+        let looped = |steps: Vec<Step>, ms: u64| {
+            Action::Loop(LoopAction {
+                body: Sequence::new(steps).unwrap(),
+                every: Duration::from_millis(ms),
+            })
+        };
+
+        // Keys, one step or a list, as one step of the body.
+        assert_eq!(
+            button(r#"loop: { keys: "1", every_ms: 1000 }"#)
+                .unwrap()
+                .action,
+            looped(vec![tap("1")], 1000)
+        );
+        let list = map_keys(&serde_json::json!(["shift+1", "2"])).unwrap();
+        assert_eq!(
+            button(r#"loop: { keys: ["shift+1", "2"], every_ms: 10 }"#)
+                .unwrap()
+                .action,
+            looped(
+                vec![Step::Keys {
+                    keys: list,
+                    hold: Duration::ZERO
+                }],
+                10
+            )
+        );
+        // Steps, as a button's steps, on a long press and a double tap.
+        let steps = "keys: \"m\"\n        double_tap:\n          loop:\n            every_ms: 2000\n            steps:\n              - keys: \"1\"\n              - wait_ms: 100\n              - action: \"v_eject\"";
+        assert_eq!(
+            button(steps).unwrap().double_tap,
+            Some(looped(
+                vec![
+                    tap("1"),
+                    Step::Wait(Duration::from_millis(100)),
+                    Step::Game(plinth_domain::GameAction(ActionId::new("v_eject"))),
+                ],
+                2000
+            ))
+        );
+        let long =
+            button("keys: \"m\"\n        long_press: { loop: { keys: \"2\", every_ms: 500 } }")
+                .unwrap();
+        assert_eq!(long.long_press, Some(looped(vec![tap("2")], 500)));
+
+        // The domain's rules, with their messages.
+        assert_eq!(
+            button(r#"loop: { keys: "1", every_ms: 5 }"#).unwrap_err(),
+            "`btn` repeats every 5 ms; the least is 10 ms"
+        );
+        assert_eq!(
+            button(
+                r#"loop: { steps: [{ keys: "1" }, { action: "app.next_page" }], every_ms: 100 }"#
+            )
+            .unwrap_err(),
+            "`btn` cannot have `app.next_page` in its loop"
+        );
+        // The schema's: one of keys or steps, and every_ms, nothing else, and a loop
+        // is one kind of action.
+        for body in [
+            r#"loop: { keys: "1" }"#,
+            r#"loop: { every_ms: 100 }"#,
+            r#"loop: { keys: "1", steps: [{ keys: "2" }], every_ms: 100 }"#,
+            r#"loop: { action: "v_eject", every_ms: 100 }"#,
+            r#"loop: { keys: "1", every_ms: -1 }"#,
+            r#"loop: { keys: "1", every_ms: 100, hold_ms: 10 }"#,
+            r#"loop: { keys: "1", every_ms: 100 }
+        keys: "m""#,
+            r#"long_press: { loop: { keys: "1", every_ms: 100 }, keys: "m" }
         keys: "m""#,
         ] {
             let error = button(body).unwrap_err();
@@ -2645,6 +2785,7 @@ sidebar: {{ default_side: right, components: [] }}
             press: PressEffect::Lighten,
             long_press: plinth_domain::LongPressEffect::Fill,
             hold: plinth_domain::HoldEffect::Glow,
+            loop_effect: plinth_domain::template::LoopEffect::Pulse,
         };
         assert_eq!(Effects::default(), slide_and_lighten);
         let src = FsTemplateSource::new(catalog()).unwrap();
@@ -2681,6 +2822,7 @@ sidebar: {{ default_side: right, components: [] }}
                     press,
                     long_press: plinth_domain::LongPressEffect::Fill,
                     hold: plinth_domain::HoldEffect::Glow,
+                    loop_effect: plinth_domain::template::LoopEffect::Pulse,
                 }),
                 "{block}"
             );
@@ -2808,6 +2950,42 @@ sidebar: {{ default_side: right, components: [] }}
             let error = hold(block).unwrap_err();
             assert!(
                 error.starts_with("the template does not satisfy the schema at `/effects/hold`"),
+                "{block}: {error}"
+            );
+        }
+    }
+
+    #[test]
+    fn maps_the_loop_effect() {
+        let src = FsTemplateSource::new(catalog()).unwrap();
+        let looped = |block: &str| {
+            src.load_str(&format!("{VALID}effects: {{ {block} }}\n"))
+                .map(|template| template.effects().loop_effect)
+                .map_err(|e| e.0)
+        };
+        use plinth_domain::template::LoopEffect as L;
+        for (block, effect) in [
+            ("loop: pulse", L::Pulse),
+            ("loop: glow", L::Glow),
+            ("loop: none", L::None),
+            ("hold: none", L::Pulse),
+        ] {
+            assert_eq!(looped(block), Ok(effect), "{block}");
+        }
+        // Without `effects`, the pulse.
+        assert_eq!(src.load_str(VALID).unwrap().effects().loop_effect, L::Pulse);
+        // The other effects keep theirs.
+        let both = src
+            .load_str(&format!("{VALID}effects: {{ hold: none, loop: glow }}\n"))
+            .unwrap()
+            .effects();
+        assert_eq!(both.hold, plinth_domain::HoldEffect::None);
+        assert_eq!(both.press, PressEffect::Lighten);
+        // Nothing outside the catalogue.
+        for block in ["loop: fill", "loop: Pulse", "loop: true"] {
+            let error = looped(block).unwrap_err();
+            assert!(
+                error.starts_with("the template does not satisfy the schema at `/effects/loop`"),
                 "{block}: {error}"
             );
         }

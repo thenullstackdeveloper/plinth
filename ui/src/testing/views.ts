@@ -101,7 +101,7 @@ export function viewWith(
     // `motion.page-transition` in default-theme.json.
     pageTransitionMs: 200,
     // What Rust sends for a template without `effects`.
-    effects: { pageTransition: "slide", press: "lighten", longPress: "fill", hold: "glow" },
+    effects: { pageTransition: "slide", press: "lighten", longPress: "fill", hold: "glow", loop: "pulse" },
     // The default gesture times, in every template.
     gestures: { longPressMs: 400, doubleTapMs: 300 },
     // `Medium` keys, 80px, in the 900×300 window, filling the page area.

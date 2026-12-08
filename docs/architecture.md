@@ -29,9 +29,12 @@ core.
 ### `plinth-domain` — pure, game-agnostic
 - **`Action`**: a **closed** enum, `Action::App(AppAction)` | `Action::Game(GameAction)` |
   `Action::Keys(KeyMacro)` | `Action::Sequence(Sequence)` | `Action::Hold(KeyMacro)`, a key a
-  gesture leaves down until the next gesture of its button. `build` keeps a hold to a single
-  chord (`HoldNeedsOneChord`) and a button to one action that keeps running, counting every
-  gesture (`TwoRunningActions`); `Component::stop_on_key`, only on a button with a hold
+  gesture leaves down until the next gesture of its button | `Action::Loop(LoopAction)`, a body
+  (a `Sequence`) a gesture starts sending every `every` until the next gesture of its button.
+  `build` keeps a hold to a single chord (`HoldNeedsOneChord`), a loop to at least
+  `LoopAction::MIN_EVERY` (10 ms, `EveryTooShort`), to no panel step (`NotAllowedInLoop`) and to
+  a body within `MAX_PLAN` (`SequenceTooSlow`), and a button to one action that keeps running,
+  counting every gesture (`TwoRunningActions`); `Component::stop_on_key`, only on a button with a hold
   (`StopOnKeyWithoutHold`), says whether its hold is forgotten when its key goes up on the
   keyboard (`stops_on_key`, `true` by default). There is no `Raw(String)` variant →
   running an arbitrary command is **unrepresentable** by construction. This is the security
@@ -83,7 +86,7 @@ core.
   through `RuntimeState::apply`, whose first step, `permits`, is the one lock gate. It takes the
   button's `LockRule` (`Blocks` or `Allows`): what its `disabled_when_locked` says, or, when the
   template does not say, `LockRule::default_for` its action (navigation and quit are blocked,
-  keys, a hold, game actions and the sidebar side are not). While locked it refuses a `Blocks`; the
+  keys, a hold, a loop, game actions and the sidebar side are not). While locked it refuses a `Blocks`; the
   lock toggle always passes, so the panel can always be unlocked. `RuntimeState::lock_allows`
   is the one place that decides, for `permits`, a press and a key's availability. It answers with a
   `NavTransition` (`Next`, `Prev`, `Push`, `Pop`, `Replace` or `None`). A refused change is a
@@ -135,7 +138,7 @@ core.
   with the text.
 
 ### `plinth-application` — use cases + ports
-- **Use cases**: `press`, `release_all`, `check_held`, `query_render_state`, `navigate`, `toggle_lock`, `switch_sidebar_side`, `load_template`, `refresh_keybinds`.
+- **Use cases**: `press`, `release_all`, `check_held`, `loop_failed`, `query_render_state`, `navigate`, `toggle_lock`, `switch_sidebar_side`, `load_template`, `refresh_keybinds`.
   `press` takes the `Gesture` it was made with: a gesture the button lacks is
   `Refusal::NoGesture`, before anything is sent; then the lock asks the gesture's rule, the
   gesture's action is compiled, and a folder's `after_press` looks at that action. The view
@@ -146,6 +149,11 @@ core.
   the lock, instead of firing that gesture's action. A `Hold` is no plan (`compile` gives it an
   empty one): `press` puts its chord down, the modifiers `MODIFIER_SETTLE` before the key, and
   takes note of it; letting it go sends the key up and the modifiers `MODIFIER_SETTLE` later.
+  A `Loop` compiles to one round of its body, as a sequence (a game action with no key refuses
+  the gesture before anything starts); `press` hands it to `Background::start` as a `LoopJob`
+  with its `every`, sends nothing itself and takes note of it (`Activity::Looping`). The view
+  calls a loop's button `steps`. `loop_failed` forgets a loop that stopped by itself after a
+  send that failed, and says whether the view changed.
   `release_all` stops everything that runs, button by button: a held chord goes up and a loop is
   told to stop (`Background::stop`). `press` calls it when a press turns the lock on.
   `check_held` reads, through `KeyStateReader`, the key of every chord a hold keeps down on a
@@ -156,7 +164,11 @@ core.
   has a key to read.
 - **`plan`**: a press as data. `compile` turns an action into a `Plan` (`TimedOp`s, each an
   `Op::Emit` batch of keys or an `Op::Apply` app action at its time from the start, plus
-  `on_success`), and `run_plan` carries it out.
+  `on_success`), and `run_plan` carries it out. `send_plan` carries out a plan of keys and waits
+  only, such as one round of a loop, without a state; like `run_plan`, a `KeyTracker` lets go of
+  what is still down if a send fails. `send_plan_until` does the same with each wait handed to a
+  function that answers whether to go on: on a stop, what is down goes up and nothing else is
+  sent (`Sent::Stopped`). The application knows nothing of how the wait is cut.
 - **Outbound ports (traits)** — the consumer owns the interface:
   - `InputSender` — emits input events (uinput). *(heavyweight port: OS portability)*
   - `GameKeybindProvider` — resolves `GameAction` → binding by reading the game's config.
@@ -167,7 +179,7 @@ core.
   - `Background` — runs the loops of the buttons away from the press that started them:
     `start` a `LoopJob` (a compiled `Plan` of keys and waits, and its period), `stop` one and
     `stop_all`. Called with the panel taken, so `stop` never waits for a loop. `NoBackground`
-    runs nothing; it is the panel's until loops arrive.
+    runs nothing; it is the panel's default. The app's is `plinth-tauri`'s `ThreadBackground`.
   - `KeyStateReader` — whether a key is down on the keyboard now, whoever put it there. Asked
     only for the key of a held chord, while it is held, with the panel taken. On Windows,
     `key_state_windows`; elsewhere `key_state::NullKeyState`, which answers down, so a hold never
@@ -303,13 +315,29 @@ boundary and **only sends intent, never keys**.
   screen (`put_template`, from a switch or a change of display), and, on Tauri's
   `RunEvent::Exit`, `release_on_exit`, which waits for a running press to end. A Plinth killed
   without its exit leaves a held key down.
-- The thread `plinth-held-keys` watches the held keys: it sleeps (`park`) until a press leaves a
+- `background` — `ThreadBackground`, the app's `Background`: one thread per loop
+  (`plinth-loop-<id>`), each with its own sender from `commands::platform_sender`. A round sends
+  the job's plan with `send_plan_until`, whose every wait, inside the round, is a `recv_timeout`
+  on the thread's stop channel; between rounds the thread waits on it too, until the next start,
+  `every` after the start of the round before, or at once if the round took longer. `stop` and
+  `start` only signal, and the signal cuts any wait: a round stopped halfway lets go of what it
+  holds through its `KeyTracker` (a held key, then its modifiers, in one batch) and sends
+  nothing more, so a stop, the lock, another template or the exit leave no key down and take no
+  longer than one send. A send that fails ends the loop: `send_plan_until`
+  lets go of what that round put down, and the thread, which never takes the panel, sends the
+  id down a failure channel and wakes the watcher. `stop_all` signals every loop and waits for
+  their threads, at most `STOP_ALL_WAIT` (1 s); `release_on_exit` calls it after
+  `Panel::release_all`, with the panel let go.
+- The thread `plinth-held-keys` watches the held keys and the failed loops: it sleeps (`park`) until a press leaves a
   key held on a button that stops on its key (`Panel::press` calls the waker the composition
   root set with `Panel::set_held_waker`, which unparks it), then every `WATCH_EVERY` (50 ms)
   calls `watch_once`: it takes the panel's lock, calls `Panel::check_held` and, with the lock let
   go, emits `panel-changed` if a hold was forgotten, so the UI asks for the view again. It goes
   back to sleep when nothing is left to watch. The reader is `Panel::set_key_state`'s, the
-  platform's; a press that holds the lock for up to 3 seconds delays the next look.
+  platform's; a press that holds the lock for up to 3 seconds delays the next look. Before each
+  look, `forget_failed_loops` drains the failure channel of `ThreadBackground`, which unparks the
+  thread: `Panel::loop_failed` forgets each loop, and `panel-changed` goes out once if one was
+  shown as running.
 - `templates` + `tray` — read the built-in templates installed next to the executable and the
   user's in `%APPDATA%\plinth\templates` (never written), pick the startup template, and list
   both groups in the tray's `Templates` submenu, which switches templates, reads both folders
