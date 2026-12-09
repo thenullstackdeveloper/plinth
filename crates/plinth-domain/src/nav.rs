@@ -518,7 +518,8 @@ mod tests {
                     NavIntent::OpenFolder(_) | NavIntent::Back | NavIntent::Home,
                 )
                 | AppAction::SwitchSidebarSide
-                | AppAction::Quit => unreachable!("not in the alphabet: {action:?}"),
+                | AppAction::Quit
+                | AppAction::Launch(_) => unreachable!("not in the alphabet: {action:?}"),
             };
             assert_eq!(result.map(|_| ()), expected, "{action:?} on {state:?}");
             if let Ok(transition) = result {

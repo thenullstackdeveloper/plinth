@@ -10,7 +10,7 @@
 
 use std::collections::BTreeSet;
 
-use crate::action::{Action, ActionId, AppAction, GameAction};
+use crate::action::{Action, ActionId, AppAction, GameAction, LauncherName};
 use crate::error::{InvalidCode, TemplateInvalid};
 use crate::nav::NavIntent;
 use crate::view::{FolderId, PageId};
@@ -48,8 +48,11 @@ impl ActionCatalog {
     /// 3. `app.open_folder:<id>`, with a valid folder id →
     ///    `Action::App(Navigate(OpenFolder))` naming that folder, whether or
     ///    not the template has it: `build()` checks that.
-    /// 4. ID present in the game catalog → `Action::Game`.
-    /// 5. Otherwise → [`InvalidCode::UnknownAction`].
+    /// 4. `app.launch:<name>`, with a valid [`LauncherName`] →
+    ///    `Action::App(Launch)` naming that launcher, whether or not the
+    ///    user has it: the panel hides what it cannot open.
+    /// 5. ID present in the game catalog → `Action::Game`.
+    /// 6. Otherwise → [`InvalidCode::UnknownAction`].
     ///
     /// This is the security boundary: what doesn't fit isn't constructed.
     pub fn resolve(&self, raw: &str) -> Result<Action, TemplateInvalid> {
@@ -67,6 +70,12 @@ impl ActionCatalog {
             return Ok(Action::App(AppAction::Navigate(NavIntent::OpenFolder(
                 folder,
             ))));
+        }
+        if let Some(rest) = raw.strip_prefix("app.launch:") {
+            let name = LauncherName::new(rest).ok_or_else(|| {
+                TemplateInvalid::from(InvalidCode::UnknownAction(raw.to_string()))
+            })?;
+            return Ok(Action::App(AppAction::Launch(name)));
         }
         let id = ActionId::new(raw);
         if self.contains(&id) {

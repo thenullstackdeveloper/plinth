@@ -40,13 +40,20 @@ core.
   (`StopOnKeyWithoutHold`), says whether its hold is forgotten when its key goes up on the
   keyboard (`stops_on_key`, `true` by default). There is no `Raw(String)` variant →
   running an arbitrary command is **unrepresentable** by construction. This is the security
-  boundary expressed as a type.
+  boundary expressed as a type. `AppAction::Launch(LauncherName)` (`app.launch:<name>`) only
+  names a launcher: a `LauncherName` is 1 to 32 of `a-z`, `0-9`, `_` and `-`, so it can hold no
+  path or command, and what it opens lives outside the template, behind the `Launchers` port.
+- **`Template::shown`**: the template as the panel shows it with the launchers a predicate lets
+  through. A button whose tap opens another launcher goes, and its page keeps the grid it had
+  (a `Page` remembers the least grid it spans), so its cells stay empty; a `long_press` or a
+  `double_tap` that opens one goes and its button stays. Pure: the panel calls it with
+  `Launchers::shows`.
 - **`Step` / `Sequence`** (`step.rs`): a button's `steps`. A `Step` does exactly one thing:
   `Keys` (a `KeyMacro` and a `hold`, zero for a tap; only a single chord is held), `Wait`, `Game`
   (a `GameAction`, whose keys come from the provider) or `App` (an `AppAction`). A `Sequence` is
   1 to `MAX_SEQUENCE_STEPS` steps, each wait and hold within `MAX_STEP_MS`, never ending with a
-  wait, and never `Quit` or `ToggleLock`, which can only be a button's whole action
-  (`NotAllowedInSteps`); `Sequence::new` is the only way to one. `Sequence::min_duration` counts
+  wait, and never `Quit`, `ToggleLock` or `Launch`, which can only be the whole action of a
+  gesture (`NotAllowedInSteps`; a loop's body is a `Sequence`, so this holds there too); `Sequence::new` is the only way to one. `Sequence::min_duration` counts
   its keys with `KeyBinding::duration`, a game step as a tap, the gaps between steps that send
   keys and the waits, and `TemplateBuilder::build` refuses a sequence longer than `MAX_PLAN`
   (`SequenceTooSlow`, which says how long it takes). By default the lock lets a sequence through,
@@ -194,6 +201,14 @@ core.
     only for the key of a held chord, while it is held, with the panel taken. On Windows,
     `key_state_windows`; elsewhere `key_state::NullKeyState`, which answers down, so a hold never
     goes off by itself; it is also the panel's default.
+  - `Launchers` — what a template's `app.launch:<name>` opens: `shows` says whether a launcher
+    is on the panel (defined, not hidden by the user), `launch` opens it (`LaunchError`). A
+    press never opens one: `Outcome::launch` names it, `Panel::answer_press` hands it on in
+    `Answer::launch`, and the `press` command opens it with `Panel::launchers()` **once the
+    panel's lock is let go**, so the panel keeps answering while the application starts.
+    `NoLaunchers` shows none; it is the panel's default. The app's is `plinth-infra`'s
+    `TableLaunchers`; `ShowAllLaunchers`, in `testing`, shows every one and takes note of what
+    it opens.
   - `ConfigStore` — preferences (sidebar side, last template).
   - `WindowPlacement` — shows the panel window without activating it, restored if the system
     minimized it (as it does when the panel's display is removed): the panel never takes the
@@ -295,6 +310,12 @@ stays: `on_success` is applied with `LockRule::Blocks`.
   scancode. A left or right modifier reads as its generic key, down while either is. As in
   `input_windows`, only evdev codes 1 to 88 are translated; any other reads down.
   `key_state::NullKeyState`, every key down, is the reader of the other platforms.
+- `launchers` — reads `launchers.json`, next to `prefs.json` (`read_launchers`: `None` without
+  the file, an error for a file that is not valid), classifies each `target` as a link (it starts
+  with a scheme) or a program (`LaunchTarget`), and `TableLaunchers`, the `Launchers` impl over
+  the entries, with the function that opens a target injected. `platform_launchers` gives the
+  platform's: on Windows `launch_windows`, `ShellExecuteExW` with the verb `open`,
+  `SW_SHOWNORMAL` and `SEE_MASK_FLAG_NO_UI` (no error dialog of Windows); elsewhere it only logs.
 - `config_fs`, `clock`, `window_placement` (no-op on Linux).
 
 ### `plinth-tauri` (binary)
@@ -355,6 +376,12 @@ boundary and **only sends intent, never keys**.
   look, `forget_failed_loops` drains the failure channel of `ThreadBackground`, which unparks the
   thread: `Panel::loop_failed` forgets each loop or repeat, and `panel-changed` goes out once if one was
   shown as running.
+- The panel keeps the template as it was loaded (`full_template`) and the one it shows
+  (`template`, `Template::shown` with its `Launchers`). It prunes when a template goes on screen
+  and when the launchers change (`Panel::set_launchers`, at startup and with `Reload
+  templates`), never otherwise; new launchers keep the lock, the sidebar side and what the
+  buttons run, and the view, or go home if it is gone. The fit checks always go on
+  `full_template`, so a template that fits keeps fitting whatever launchers show.
 - `templates` + `tray` — read the built-in templates installed next to the executable and the
   user's in `%APPDATA%\plinth\templates` (never written), pick the startup template, and list
   both groups in the tray's `Templates` submenu, which switches templates, reads both folders
@@ -373,8 +400,9 @@ boundary and **only sends intent, never keys**.
   per frame sees them; the next step starts 30 ms after the chord ends. The rule is the same for
   a game's keybinds. They emit exactly those keys, without the catalog or a provider, and hold
   nothing but key codes.
-- **App actions** → navigate, toggle the lock, switch the sidebar side, quit. They **never touch
-  the game**; they live in the runtime and are safe by definition.
+- **App actions** → navigate, toggle the lock, switch the sidebar side, quit, open a launcher.
+  They **never touch the game**; they live in the runtime and are safe by definition. Quitting
+  and opening a launcher are only reported to the host.
 
 ## Security boundary (closed catalog)
 
@@ -387,6 +415,12 @@ Three checks, three places:
    be constructed** → it cannot reach `press`.
 3. **Business invariants** → domain (references (what `Action::references` names), lock,
    key bindings: one to 16 strokes, each a valid chord).
+
+A template never carries a path or a command. It may name a launcher (`app.launch:<name>`),
+which the catalog turns into `AppAction::Launch` only for a valid `LauncherName`; what a name
+opens is defined by the user in `launchers.json` or shipped by Plinth, and the user can hide it.
+A name no launcher shows is not on the panel, so an imported template cannot open anything the
+user did not set up.
 
 ## Design tokens and template themes
 

@@ -5,7 +5,7 @@
 //! cells, looks, references, folders, images) in one documented order,
 //! here and not in infra. An invalid `Template` cannot be constructed.
 
-use crate::action::{Action, AppAction, LoopAction, Ref};
+use crate::action::{Action, AppAction, LauncherName, LoopAction, Ref};
 use crate::error::{InvalidCode, Location, TemplateInvalid};
 use crate::gesture::{Gesture, GestureTimes};
 use crate::image::{ImageAsset, ImageRef};
@@ -127,11 +127,16 @@ impl Component {
     }
 }
 
-/// A page: a grid of components. It cannot be empty.
+/// A page: a grid of components. A template's page cannot be empty; one
+/// [`Template::shown`] left without its hidden launchers can.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Page {
     id: PageId,
     components: Vec<Component>,
+    /// The least grid the page spans: none for a page of a template, and
+    /// the template's grid for one [`Template::shown`] took buttons from,
+    /// so the holes they leave stay.
+    min_grid: GridSize,
     /// The page's own background, which replaces the template's default.
     background: Option<ImageRef>,
     /// The name people read for the page, apart from its id.
@@ -167,7 +172,8 @@ impl Page {
     }
 
     /// The rows and columns the page spans: the largest `row + row_span` and
-    /// `col + col_span`, where its last buttons end.
+    /// `col + col_span`, where its last buttons end, and at least the grid
+    /// of the template's page for one [`Template::shown`] took buttons from.
     pub fn grid_size(&self) -> GridSize {
         let end = |pick: fn(&ComponentPosition) -> (u16, u16)| {
             self.components
@@ -180,8 +186,22 @@ impl Page {
                 .unwrap_or(0)
         };
         GridSize {
-            rows: end(|p| (p.row, p.row_span)),
-            cols: end(|p| (p.col, p.col_span)),
+            rows: end(|p| (p.row, p.row_span)).max(self.min_grid.rows),
+            cols: end(|p| (p.col, p.col_span)).max(self.min_grid.cols),
+        }
+    }
+
+    /// The same page with only `components`, which may be none, over the
+    /// grid it spans now: what [`Template::shown`] keeps of it. With all of
+    /// its own, the page itself.
+    fn keeping(&self, components: Vec<Component>) -> Page {
+        if components == self.components {
+            return self.clone();
+        }
+        Page {
+            components,
+            min_grid: self.grid_size(),
+            ..self.clone()
         }
     }
 }
@@ -1037,6 +1057,52 @@ impl Template {
     }
 }
 
+impl Template {
+    /// The template as the panel shows it, with only the launchers `shows`
+    /// lets through: a button whose tap opens another launcher is not
+    /// there, and its cells stay empty, as every page keeps its grid; a
+    /// long press or a double tap that opens one is not there, and its
+    /// button stays with its other gestures. The rest is the template's.
+    /// Fit checks go on the template itself, so a template that fits keeps
+    /// fitting whatever is shown.
+    pub fn shown(&self, shows: impl Fn(&LauncherName) -> bool) -> Template {
+        let hidden = |action: &Action| matches!(action, Action::App(AppAction::Launch(name)) if !shows(name));
+        let keep = |components: &[Component]| -> Vec<Component> {
+            components
+                .iter()
+                .filter(|component| !hidden(&component.action))
+                .map(|component| {
+                    let mut component = component.clone();
+                    if component.long_press.as_ref().is_some_and(hidden) {
+                        component.long_press = None;
+                    }
+                    if component.double_tap.as_ref().is_some_and(hidden) {
+                        component.double_tap = None;
+                    }
+                    component
+                })
+                .collect()
+        };
+        let page = |page: &Page| page.keeping(keep(&page.components));
+        Template {
+            pages: self.pages.iter().map(page).collect(),
+            folders: self
+                .folders
+                .iter()
+                .map(|folder| Folder {
+                    pages: folder.pages.iter().map(page).collect(),
+                    ..folder.clone()
+                })
+                .collect(),
+            sidebar: Sidebar {
+                default_side: self.sidebar.default_side,
+                components: keep(&self.sidebar.components),
+            },
+            ..self.clone()
+        }
+    }
+}
+
 /// The root deck is the template's pages; a folder's deck, its pages. A
 /// folder the template does not have has none.
 impl DeckIndex for Template {
@@ -1061,6 +1127,7 @@ impl Page {
         Ok(Self {
             id,
             components,
+            min_grid: GridSize { rows: 0, cols: 0 },
             background: None,
             name: None,
         })
@@ -2535,6 +2602,97 @@ mod tests {
                 .tap(Action::App(AppAction::ToggleLock))
                 .build()])
             .build()
+    }
+
+    /// Whether a launcher is shown: only `x`.
+    fn only_x(name: &crate::action::LauncherName) -> bool {
+        name.as_str() == "x"
+    }
+
+    #[test]
+    fn shown_drops_the_buttons_of_hidden_launchers() {
+        use crate::testing::launch;
+        let template = TemplateFixture::new()
+            .page(vec![
+                ComponentBuilder::button("a").at(0, 0).tap(keys_m()).build(),
+                ComponentBuilder::button("launch_x")
+                    .at(0, 2)
+                    .tap(launch("x"))
+                    .build(),
+                ComponentBuilder::button("launch_y")
+                    .at(1, 2)
+                    .tap(launch("y"))
+                    .build(),
+            ])
+            .sidebar(vec![
+                ComponentBuilder::button("lock")
+                    .tap(Action::App(AppAction::ToggleLock))
+                    .build(),
+                ComponentBuilder::button("side_y")
+                    .at(1, 0)
+                    .tap(launch("y"))
+                    .build(),
+            ])
+            .build();
+        assert_eq!(
+            template.pages()[0].grid_size(),
+            GridSize { rows: 2, cols: 3 }
+        );
+
+        let shown = template.shown(only_x);
+
+        let page = &shown.pages()[0];
+        let ids: Vec<&str> = page.components().iter().map(|c| c.id.as_str()).collect();
+        assert_eq!(ids, vec!["a", "launch_x"]);
+        assert_eq!(page.components()[0], template.pages()[0].components()[0]);
+        assert_eq!(page.components()[1], template.pages()[0].components()[1]);
+        // The hole stays: the page keeps the grid of the template.
+        assert_eq!(page.grid_size(), GridSize { rows: 2, cols: 3 });
+        let sidebar: Vec<&str> = shown
+            .sidebar()
+            .components
+            .iter()
+            .map(|c| c.id.as_str())
+            .collect();
+        assert_eq!(sidebar, vec!["lock"]);
+        // Everything else is the template's.
+        assert_eq!(shown.page_count(), 1);
+        assert_eq!(shown.home(), template.home());
+        assert_eq!(shown.theme(), template.theme());
+        // With every launcher shown, nothing goes.
+        assert_eq!(template.shown(|_| true), template);
+    }
+
+    #[test]
+    fn shown_drops_only_a_hidden_gesture() {
+        use crate::testing::launch;
+        let template = TemplateFixture::new()
+            .page(vec![
+                ComponentBuilder::button("hidden_long")
+                    .at(0, 0)
+                    .tap(keys_m())
+                    .long_press(launch("y"))
+                    .build(),
+                ComponentBuilder::button("hidden_double")
+                    .at(0, 1)
+                    .tap(keys_m())
+                    .long_press(launch("x"))
+                    .double_tap(launch("y"))
+                    .build(),
+            ])
+            .build();
+
+        let shown = template.shown(only_x);
+
+        let components = shown.pages()[0].components();
+        assert_eq!(components.len(), 2);
+        let mut without_long = template.pages()[0].components()[0].clone();
+        without_long.long_press = None;
+        assert_eq!(components[0], without_long);
+        let mut without_double = template.pages()[0].components()[1].clone();
+        without_double.double_tap = None;
+        assert_eq!(components[1], without_double);
+        assert_eq!(components[1].long_press, Some(launch("x")));
     }
 
     #[test]

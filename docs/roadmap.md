@@ -104,8 +104,9 @@ The line is the same for every game: Plinth behaves like a hardware macro device
    something Plinth does. Reading the game's own keybind configuration read-only is allowed (that
    is how semantic actions are resolved).
 4. **Closed catalog for templates.** Templates may only describe panel actions, catalog game
-   actions, literal keys and sequences of these. Templates never launch programs; the user's own
-   launchers, added in the settings, may. Schema validation stays fully offline — the HTTP `$ref`
+   actions, literal keys, named launchers and sequences of these; a template never carries a path
+   or a command. Launchers are defined by the user or shipped by Plinth, and the user can hide
+   them. Schema validation stays fully offline — the HTTP `$ref`
    resolvers are disabled so a community template can never trigger a network request.
 
 ---
@@ -285,18 +286,22 @@ What each phase proves:
     - what happens when that application closes, and when two matching ones run at once;
     - that the watching stays inside the non-negotiable rules: reading which program runs is
       allowed, reading its memory never is.
-- **Launch programs from a key → RULE DECIDED (2026-12-02); whether to build it is still open.**
-  - **The idea.** A key opens a program or a shortcut (`.lnk`/`.exe`) and shows that program's
-    own icon, as a Stream Deck does.
-  - **The rule.** Non-negotiable rule 4 now says that templates never launch programs and that
-    the user's own launchers, added in the settings, may. A community template still can never
-    run anything on the machine of whoever imports it.
-  - **How it would keep that guarantee:** launchers never live in templates. The user picks a
-    program in the settings window and Plinth adds it as a key of a page of their own; an
-    imported template still cannot launch anything. The icon would come from the executable
-    itself (`SHGetFileInfo` / `ExtractIconEx`).
-  - **To settle before planning it:** where those keys live, and how they look next to a
-    template's pages.
+- **Launch programs from a key → DECIDED (2026-12-09): a template names a launcher; being built.**
+  - **The idea.** A key opens an application or a link (Discord, Steam, the browser…), as a
+    Stream Deck does.
+  - **The rule.** Non-negotiable rule 4 now says that a template may name a launcher and never
+    carries a path or a command. A community template still can never run anything of its own
+    on the machine of whoever imports it: a name only opens what that user's launchers say.
+  - **How it keeps that guarantee:** a button writes `action: "app.launch:<name>"`. What each
+    name opens lives in `launchers.json`, next to `prefs.json`, which the user writes and Plinth
+    only reads, at startup and with `Reload templates`. A launcher that is not defined, or that
+    the user hides, is not on the panel: its button is not drawn and its cells stay empty.
+  - **Done:** `app.launch:<name>` on a tap, a long press, a double tap and in the sidebar;
+    `launchers.json`; a launcher that is not defined or hidden is not on the panel. Opening one
+    brings its application to the front.
+  - **For the editor:** a screen to show, hide, order, add and remove launchers; and a key
+    showing the program's own icon, taken from the executable itself (`SHGetFileInfo` /
+    `ExtractIconEx`). Until then the icon comes from the template.
 - **Domain and trademark.** Verify availability of `plinth` (`.gg` / `.app` / `.io`) and
   trademark registration (USPTO / EUIPO) for software. No apparent conflict with control
   software, but the check is pending.

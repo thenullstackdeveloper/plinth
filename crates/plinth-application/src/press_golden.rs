@@ -431,7 +431,8 @@ fn a_sequence_sends_its_game_steps_and_moves_with_its_panel_steps() {
         result.unwrap(),
         Outcome {
             transition: plinth_domain::NavTransition::Next,
-            quit: false
+            quit: false,
+            launch: None,
         }
     );
     assert_eq!(state.nav().current(), view(1));

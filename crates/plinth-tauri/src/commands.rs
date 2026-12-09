@@ -101,11 +101,15 @@ pub enum ButtonInput<'a> {
 
 /// What [`press`] and [`release_press`] do, apart from Tauri. A press asks
 /// `gate` first: while a press on a button that blocks the others runs, it
-/// is dropped, sends nothing and answers `None` at once. A release never
-/// asks it: it waits for the panel's lock, which such a press holds, and
-/// then stops the repeat, as [`Panel::answer_release`] does, so a repeat
-/// never goes on sending because its release came during a long press. A
-/// poisoned lock is `Err` with its text, and so is a press that failed.
+/// is dropped, sends nothing and answers `None` at once. A press whose
+/// answer names a launcher opens it with [`Panel::launchers`] once the
+/// panel is let go, so the panel keeps answering while the application
+/// starts; a launcher that does not open is the press's error. A release
+/// never asks the gate: it waits for the panel's lock, which such a press
+/// holds, and then stops the repeat, as [`Panel::answer_release`] does, so a
+/// repeat never goes on sending because its release came during a long
+/// press. A poisoned lock is `Err` with its text, and so is a press that
+/// failed.
 pub fn answer_button<I, P, C, S>(
     panel: &Mutex<Panel<I, P, C, S>>,
     gate: &PressGate,
@@ -123,19 +127,33 @@ where
             view_key,
             touch,
             gesture,
-        } => gate
-            .run(
+        } => {
+            let pressed = gate.run(
                 panel,
                 |p| p.blocks_other_presses(component_id),
-                |p| p.answer_press(component_id, view_key, touch, gesture),
-            )?
-            .map(|answer| answer.map_err(|e| e.to_string()))
-            .transpose(),
+                |p| {
+                    p.answer_press(component_id, view_key, touch, gesture)
+                        .map(|answer| (answer, p.launchers()))
+                },
+            )?;
+            let Some(pressed) = pressed else {
+                return Ok(None);
+            };
+            let (answer, launchers) = pressed.map_err(|e| e.to_string())?;
+            // The panel is let go here.
+            if let Some(name) = &answer.launch {
+                launchers
+                    .launch(name)
+                    .map_err(|e| PanelError::Action(e.to_string()).to_string())?;
+            }
+            Ok(Some(answer))
+        }
         ButtonInput::Release { component_id } => {
             let mut panel = panel.lock().map_err(|e| e.to_string())?;
             Ok(Some(Answer {
                 view: panel.answer_release(component_id),
                 quit: false,
+                launch: None,
             }))
         }
     }
@@ -540,8 +558,8 @@ mod tests {
     use plinth_application::testing::{
         FakeClock, FakeCursorKeeper, FakeInputSender, InMemoryConfigStore, RecordingBackground,
     };
-    use plinth_application::Background;
-    use plinth_domain::ComponentId;
+    use plinth_application::{Background, LaunchError, Launchers};
+    use plinth_domain::{ComponentId, LauncherName};
     use plinth_infra::template_dir::TemplatePackage;
 
     #[test]
@@ -664,6 +682,118 @@ sidebar:
         assert_eq!(background.stopped(), vec![ComponentId::new("zoom")]);
         // The dropped press sent nothing, and neither did the repeat itself.
         assert_eq!(panel.lock().unwrap().input().recorded(), vec![]);
+    }
+
+    /// A launcher button `notes` and a key.
+    const LAUNCH_TEMPLATE: &str = r#"schema_version: "1.0"
+metadata: { game: "World of Warcraft", version: "1.0", author: "plinth" }
+pages:
+  - id: main
+    components:
+      - { id: notes, position: { row: 0, col: 0 }, action: "app.launch:notes", label: "Notes" }
+      - { id: plain, position: { row: 0, col: 1 }, keys: "m", label: "Plain" }
+sidebar:
+  default_side: right
+  components:
+    - { id: lock, position: { row: 0, col: 0 }, action: "app.toggle_lock", label: "Lock" }
+"#;
+
+    /// Launchers that show every launcher and, when one opens, take note of its name and of
+    /// whether the panel was free then. With `fails`, opening fails after that.
+    #[derive(Default)]
+    struct WatchingLaunchers {
+        panel: std::sync::OnceLock<std::sync::Weak<RepeatPanel>>,
+        opened: Mutex<Vec<(LauncherName, bool)>>,
+        fails: bool,
+    }
+
+    impl Launchers for WatchingLaunchers {
+        fn shows(&self, _name: &LauncherName) -> bool {
+            true
+        }
+
+        fn launch(&self, name: &LauncherName) -> Result<(), LaunchError> {
+            let free = self
+                .panel
+                .get()
+                .and_then(std::sync::Weak::upgrade)
+                .is_some_and(|panel| panel.try_lock().is_ok());
+            self.opened.lock().unwrap().push((name.clone(), free));
+            if self.fails {
+                return Err(LaunchError("not found".into()));
+            }
+            Ok(())
+        }
+    }
+
+    /// A panel of `LAUNCH_TEMPLATE` whose launchers are `launchers`, which watch it.
+    fn launch_panel(launchers: &Arc<WatchingLaunchers>) -> Arc<RepeatPanel> {
+        let panel = Panel::new(
+            &TemplatePackage::single_file(LAUNCH_TEMPLATE),
+            StaticKeybindProvider::wow_defaults(),
+            FakeInputSender::new(),
+            FakeClock::new(),
+            InMemoryConfigStore::default(),
+            PANEL_SIZE,
+        )
+        .expect("the template loads");
+        let panel = Arc::new(Mutex::new(panel));
+        launchers.panel.set(Arc::downgrade(&panel)).unwrap();
+        panel
+            .lock()
+            .unwrap()
+            .set_launchers(Arc::clone(launchers) as Arc<dyn Launchers>);
+        panel
+    }
+
+    /// A tap on `id`, through `answer_button`, seen on the view on screen.
+    fn tap(panel: &RepeatPanel, id: &str) -> Result<Option<Answer>, String> {
+        let seen = panel.lock().unwrap().render().view.key;
+        answer_button(
+            panel,
+            &PressGate::new(),
+            ButtonInput::Press {
+                component_id: id,
+                view_key: &seen,
+                touch: false,
+                gesture: Gesture::Tap,
+            },
+        )
+    }
+
+    #[test]
+    fn a_launch_button_opens_its_launcher() {
+        let notes = LauncherName::new("notes").unwrap();
+        let launchers = Arc::new(WatchingLaunchers::default());
+        let panel = launch_panel(&launchers);
+
+        let answer = tap(&panel, "notes").unwrap().expect("the gate is open");
+
+        // Opened once, with the panel let go.
+        assert_eq!(
+            *launchers.opened.lock().unwrap(),
+            vec![(notes.clone(), true)]
+        );
+        assert_eq!(answer.launch, Some(notes.clone()));
+        assert!(!answer.quit);
+        assert_eq!(answer.view.transition, "none");
+        assert!(panel.lock().unwrap().input().recorded().is_empty());
+
+        // A key opens nothing.
+        tap(&panel, "plain").unwrap();
+        assert_eq!(launchers.opened.lock().unwrap().len(), 1);
+
+        // A launcher that does not open is the press's error.
+        let failing = Arc::new(WatchingLaunchers {
+            fails: true,
+            ..WatchingLaunchers::default()
+        });
+        let panel = launch_panel(&failing);
+        assert_eq!(
+            tap(&panel, "notes").map(|answer| answer.is_some()),
+            Err("action: launcher error: not found".to_string())
+        );
+        assert_eq!(*failing.opened.lock().unwrap(), vec![(notes, true)]);
     }
 
     #[test]

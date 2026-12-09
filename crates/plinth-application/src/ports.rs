@@ -4,7 +4,9 @@
 
 use std::time::Duration;
 
-use plinth_domain::{ActionCatalog, ComponentId, GameAction, KeyBinding, ScanCode, Template};
+use plinth_domain::{
+    ActionCatalog, ComponentId, GameAction, KeyBinding, LauncherName, ScanCode, Template,
+};
 
 use crate::plan::Plan;
 
@@ -77,6 +79,10 @@ pub struct WatchError(pub String);
 #[error("single instance check failed: {0}")]
 pub struct InstanceError(pub String);
 
+#[derive(Debug, thiserror::Error)]
+#[error("launcher error: {0}")]
+pub struct LaunchError(pub String);
+
 /// Emits input events to the system. *(Real architectural weight: per-OS
 /// portability; the concrete impl depends on the operating system.)*
 pub trait InputSender {
@@ -146,6 +152,34 @@ impl Background for NoBackground {
     fn start(&self, _id: ComponentId, _job: LoopJob) {}
     fn stop(&self, _id: &ComponentId) {}
     fn stop_all(&self) {}
+}
+
+/// The launchers a template's `app.launch:<name>` opens, by name: the ones
+/// the user defined or Plinth ships. A template only names one; what it
+/// opens lives here, outside every template. Asked with the panel taken
+/// for `shows`, and once the panel is let go for `launch`.
+pub trait Launchers: Send + Sync {
+    /// Whether the launcher `name` is shown: defined, not hidden by the
+    /// user, and able to open. A button of one that is not shown is not on
+    /// the panel.
+    fn shows(&self, name: &LauncherName) -> bool;
+    /// Opens the launcher `name`. One that is not shown does not open.
+    fn launch(&self, name: &LauncherName) -> Result<(), LaunchError>;
+}
+
+/// `Launchers` with none: it shows no launcher and opens none. The default
+/// of the panel until the composition root reads the user's.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct NoLaunchers;
+
+impl Launchers for NoLaunchers {
+    fn shows(&self, _name: &LauncherName) -> bool {
+        false
+    }
+
+    fn launch(&self, name: &LauncherName) -> Result<(), LaunchError> {
+        Err(LaunchError(format!("no launcher `{name}`")))
+    }
 }
 
 /// Where the panel goes: the display the user chose, by its system name, and

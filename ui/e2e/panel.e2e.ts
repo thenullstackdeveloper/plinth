@@ -10,6 +10,8 @@ import {
   game,
   HOLD_TEMPLATE,
   installFakeBackend,
+  LAUNCH_TEMPLATE,
+  launched,
   LOCK_RULES_TEMPLATE,
   LOOP_TEMPLATE,
   REPEAT_TEMPLATE,
@@ -218,6 +220,30 @@ test("a press sends the key of the view it was seen on", async ({ page }) => {
   await expect
     .poll(async () => (await calls(page)).filter((c) => c.cmd === "press"))
     .toEqual([{ cmd: "press", args: { componentId: "bags", viewKey: "root/gear" } }]);
+});
+
+test("a launch button asks to open its launcher", async ({ page }) => {
+  await installFakeBackend(page, LAUNCH_TEMPLATE);
+  await page.goto("/");
+  const notes = page.getByRole("button", { name: "Notes" });
+  await expect(notes).not.toHaveAttribute("aria-disabled");
+
+  await notes.click();
+
+  await expect
+    .poll(async () => (await calls(page)).filter((c) => c.cmd === "press").map((c) => c.args))
+    .toEqual([{ componentId: "notes", viewKey: "root/world" }]);
+  expect(await launched(page)).toEqual(["notes"]);
+  // Opening an application leaves the panel where it was.
+  expect(await viewKey(page)).toBe("root/world");
+  await expect(page.getByRole("button", { name: "World map" })).toBeVisible();
+
+  // With the lock on, it is dimmed and opens nothing, as Rust's default for `app.launch`.
+  await page.getByRole("button", { name: "Lock" }).click();
+  await expect(notes).toHaveAttribute("aria-disabled", "true");
+  await notes.click({ force: true });
+  await expect.poll(async () => (await calls(page)).filter((c) => c.cmd === "press").length).toBe(3);
+  expect(await launched(page)).toEqual(["notes"]);
 });
 
 /** The default pages with a long press on World map. */

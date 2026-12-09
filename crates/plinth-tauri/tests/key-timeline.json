@@ -3250,6 +3250,12 @@
       ]
     },
     {
+      "component": "notes",
+      "page": "root/travel",
+      "template": "reference/full/",
+      "timeline": []
+    },
+    {
       "component": "tools_back",
       "page": "tools/main",
       "template": "reference/full/",
@@ -3273,6 +3279,13 @@
           ]
         }
       ]
+    },
+    {
+      "component": "hammer",
+      "gesture": "long_press",
+      "page": "tools/main",
+      "template": "reference/full/",
+      "timeline": []
     },
     {
       "component": "tools_home",

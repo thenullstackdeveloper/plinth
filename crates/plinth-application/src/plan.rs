@@ -272,8 +272,10 @@ impl KeyTracker {
 /// that batch fails too, the first error is the one returned.
 ///
 /// The outcome's transition is the last applied one, so the navigation of
-/// `on_success` sets it (`None` if nothing moved), and `quit` says whether a
-/// `Quit` was applied, which `on_success` never holds.
+/// `on_success` sets it (`None` if nothing moved), `quit` says whether a
+/// `Quit` was applied, which `on_success` never holds, and `launch` names the
+/// launcher of a `Launch` applied, which only a whole action is: the host
+/// opens it, never the plan.
 pub fn run_plan<I: InputSender, C: Clock>(
     plan: &Plan,
     state: &mut RuntimeState,
@@ -284,11 +286,15 @@ pub fn run_plan<I: InputSender, C: Clock>(
     let mut outcome = Outcome {
         transition: NavTransition::None,
         quit: false,
+        launch: None,
     };
     let mut apply =
         |app: &AppAction, rule: LockRule, state: &mut RuntimeState| -> Result<(), AppError> {
             outcome.transition = state.apply(app, template, rule)?;
             outcome.quit |= *app == AppAction::Quit;
+            if let AppAction::Launch(name) = app {
+                outcome.launch = Some(name.clone());
+            }
             Ok(())
         };
     let mut tracker = KeyTracker::new();

@@ -7,11 +7,12 @@
 
 use std::path::Path;
 use std::process::Command;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
 use plinth_application::ports::KeySize;
 use plinth_application::{Clock, ConfigStore, GameKeybindProvider, InputSender};
 use plinth_domain::PanelSize;
+use plinth_infra::launchers::{launchers_path, platform_launchers, read_launchers, TableLaunchers};
 use plinth_infra::template_dir::{TemplateDir, TemplatePackage};
 use tauri::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem, Submenu};
 use tauri::tray::{TrayIcon, TrayIconBuilder};
@@ -295,12 +296,55 @@ fn open_settings_window<R: Runtime>(app: &AppHandle<R>) {
 }
 
 /// Reads both templates folders again and puts a new menu on the tray icon,
-/// with the panel's template still checked. The panel does not change.
+/// with the panel's template still checked, and reads `launchers.json` again.
+/// The panel keeps its template; if what it shows changed with the
+/// launchers, the UI is told.
 fn reload_templates<R: Runtime>(app: &AppHandle<R>) {
-    match app.state::<Mutex<AppPanel>>().lock() {
-        Ok(panel) => rebuild_templates_menu(app, &panel),
-        Err(_) => eprintln!("plinth: the panel state is poisoned"),
+    let changed = match app.state::<Mutex<AppPanel>>().lock() {
+        Ok(mut panel) => {
+            let changed = reload_launchers(&mut panel, launchers_path().as_deref());
+            rebuild_templates_menu(app, &panel);
+            changed
+        }
+        Err(_) => {
+            eprintln!("plinth: the panel state is poisoned");
+            return;
+        }
+    };
+    if changed {
+        if let Err(e) = app.emit(PANEL_CHANGED_EVENT, ()) {
+            eprintln!("plinth: could not tell the UI the panel changed: {e}");
+        }
     }
+}
+
+/// The launchers of the `launchers.json` at `path`, opened as the running
+/// platform does. None without a path or a file; none either, with the
+/// reason in the log, for a file that is not valid: the panel does not
+/// guess what the user meant.
+pub fn user_launchers(path: Option<&Path>) -> TableLaunchers {
+    let entries = match path.map(read_launchers) {
+        Some(Ok(Some(entries))) => entries,
+        Some(Ok(None)) | None => Vec::new(),
+        Some(Err(e)) => {
+            eprintln!("plinth: {e}; no launcher is shown");
+            Vec::new()
+        }
+    };
+    platform_launchers(entries)
+}
+
+/// Reads the `launchers.json` at `path` again and gives its launchers to
+/// `panel` ([`Panel::set_launchers`]). Returns whether what the panel shows
+/// changed.
+pub fn reload_launchers<I, P, C, S>(panel: &mut Panel<I, P, C, S>, path: Option<&Path>) -> bool
+where
+    I: InputSender,
+    P: GameKeybindProvider,
+    C: Clock,
+    S: ConfigStore,
+{
+    panel.set_launchers(Arc::new(user_launchers(path)))
 }
 
 /// Reads both templates folders again and puts a new `Templates` menu on
@@ -465,6 +509,77 @@ mod tests {
         )
         .expect("the demo loads")
         .named(Some("wow-demo.yaml".into()))
+    }
+
+    /// A panel whose page has a button of the launcher `notes`.
+    fn notes_panel() -> TestPanel {
+        const NOTES: &str = r#"schema_version: "1.0"
+metadata: { game: "World of Warcraft", version: "1.0", author: "plinth" }
+pages:
+  - id: main
+    components:
+      - { id: notes, position: { row: 0, col: 0 }, action: "app.launch:notes", label: "Notes" }
+      - { id: map, position: { row: 0, col: 1 }, keys: "m", label: "Map" }
+sidebar:
+  default_side: right
+  components:
+    - { id: lock, position: { row: 0, col: 0 }, action: "app.toggle_lock", label: "Lock" }
+"#;
+        Panel::new(
+            &TemplatePackage::single_file(NOTES),
+            StaticKeybindProvider::wow_defaults(),
+            FakeInputSender::new(),
+            FakeClock::new(),
+            InMemoryConfigStore::default(),
+            PANEL_SIZE,
+        )
+        .expect("the template loads")
+    }
+
+    /// The ids of the buttons of the page on screen.
+    fn page_ids(panel: &TestPanel) -> Vec<String> {
+        panel
+            .render()
+            .view
+            .page
+            .components
+            .iter()
+            .map(|c| c.id.clone())
+            .collect()
+    }
+
+    #[test]
+    fn reload_reads_the_launchers_again() {
+        let (root, _) = folder("launchers", &[]);
+        let path = root.join("launchers.json");
+        let write = |text: &str| std::fs::write(&path, text).unwrap();
+        let mut panel = notes_panel();
+        assert_eq!(page_ids(&panel), vec!["map"]);
+
+        // No file: none, and nothing changes.
+        assert!(!reload_launchers(&mut panel, Some(&path)));
+        assert!(!reload_launchers(&mut panel, None));
+
+        write(r#"{ "launchers": [ { "name": "notes", "target": "notepad.exe" } ] }"#);
+        assert!(reload_launchers(&mut panel, Some(&path)));
+        assert_eq!(page_ids(&panel), vec!["notes", "map"]);
+        // Read again unchanged, it changes nothing.
+        assert!(!reload_launchers(&mut panel, Some(&path)));
+
+        write(
+            r#"{ "launchers": [ { "name": "notes", "target": "notepad.exe", "show": false } ] }"#,
+        );
+        assert!(reload_launchers(&mut panel, Some(&path)));
+        assert_eq!(page_ids(&panel), vec!["map"]);
+
+        // A file that is not valid shows none.
+        write(r#"{ "launchers": [ { "name": "notes", "target": "notepad.exe" } ] }"#);
+        assert!(reload_launchers(&mut panel, Some(&path)));
+        write(r#"{ "launchers": [ { "name": "notes", "target": "" } ] }"#);
+        assert!(reload_launchers(&mut panel, Some(&path)));
+        assert_eq!(page_ids(&panel), vec!["map"]);
+
+        std::fs::remove_dir_all(&root).unwrap();
     }
 
     /// A templates folder of its own, with `files` (`(name, yaml)`) in it.

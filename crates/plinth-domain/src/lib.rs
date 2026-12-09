@@ -19,7 +19,7 @@ pub mod testing;
 pub mod theme;
 pub mod view;
 
-pub use action::{Action, ActionId, AppAction, GameAction, Ref};
+pub use action::{Action, ActionId, AppAction, GameAction, LauncherName, Ref};
 pub use catalog::ActionCatalog;
 pub use error::{DomainError, InvalidCode, Location, Refusal, TemplateInvalid};
 pub use gesture::{Gesture, GestureTimes};
@@ -117,6 +117,77 @@ mod tests {
                 "`{raw}`"
             );
         }
+    }
+
+    fn launch(name: &str) -> AppAction {
+        AppAction::Launch(LauncherName::new(name).unwrap())
+    }
+
+    #[test]
+    fn launch_names_a_launcher() {
+        assert_eq!(
+            catalog().resolve("app.launch:discord"),
+            Ok(Action::App(launch("discord")))
+        );
+        let longest = "a".repeat(LauncherName::MAX_LEN);
+        for name in ["0", "steam_2", "battle-net", longest.as_str()] {
+            assert_eq!(
+                catalog().resolve(&format!("app.launch:{name}")),
+                Ok(Action::App(launch(name))),
+                "`{name}`"
+            );
+        }
+        assert_eq!(launch("discord").reserved_name(), "app.launch");
+    }
+
+    #[test]
+    fn a_launch_name_is_checked() {
+        let too_long = format!("app.launch:{}", "a".repeat(LauncherName::MAX_LEN + 1));
+        for raw in [
+            "app.launch:",
+            "app.launch:Discord",
+            r"app.launch:C:\x.exe",
+            "app.launch:a b",
+            "app.launch:_a",
+            "app.launch:-a",
+            "app.launch:discord://",
+            too_long.as_str(),
+        ] {
+            assert_eq!(
+                catalog().resolve(raw),
+                Err(InvalidCode::UnknownAction(raw.to_string()).into()),
+                "`{raw}`"
+            );
+        }
+    }
+
+    #[test]
+    fn a_launch_is_blocked_by_the_lock() {
+        let pages = three_pages();
+        let action = launch("notes");
+        let rule = LockRule::default_for(&Action::App(action.clone()));
+        assert_eq!(rule, LockRule::Blocks);
+
+        let mut locked = RuntimeState::new(SidebarSide::Right, page_id(0));
+        locked.toggle_lock();
+        let mut state = locked.clone();
+        assert_eq!(
+            state.apply(&action, &pages, rule),
+            Err(Refusal::LockEngaged)
+        );
+        assert_eq!(state, locked);
+        // A template may let it through, and then it opens without moving.
+        assert_eq!(
+            state.apply(&action, &pages, LockRule::Allows),
+            Ok(NavTransition::None)
+        );
+        assert_eq!(state, locked);
+        // Unlocked, it goes through and the view stays.
+        let mut open = RuntimeState::new(SidebarSide::Right, page_id(1));
+        let before = open.clone();
+        assert!(open.can(&action, &pages, rule));
+        assert_eq!(open.apply(&action, &pages, rule), Ok(NavTransition::None));
+        assert_eq!(open, before);
     }
 
     #[test]
@@ -373,6 +444,7 @@ mod tests {
             AppAction::ToggleLock,
             AppAction::SwitchSidebarSide,
             AppAction::Quit,
+            launch("notes"),
         ];
         let open = RuntimeState::new(SidebarSide::Right, page_id(0));
         let mut locked = open.clone();
@@ -381,7 +453,9 @@ mod tests {
         for action in &actions {
             // A new AppAction does not compile here until it says what the lock does.
             let expected = match action {
-                AppAction::Navigate(_) | AppAction::Quit => Err(Refusal::LockEngaged),
+                AppAction::Navigate(_) | AppAction::Quit | AppAction::Launch(_) => {
+                    Err(Refusal::LockEngaged)
+                }
                 AppAction::ToggleLock | AppAction::SwitchSidebarSide => Ok(()),
             };
             let rule = LockRule::default_for(&Action::App(action.clone()));

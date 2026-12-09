@@ -59,11 +59,12 @@ impl LockRule {
         }
     }
 
-    /// The rule of an app action that does not say: navigation and quit are
-    /// blocked, the lock itself and the sidebar side are not.
+    /// The rule of an app action that does not say: navigation, quit and
+    /// opening a launcher are blocked, the lock itself and the sidebar side
+    /// are not.
     pub fn default_for_app(action: &AppAction) -> LockRule {
         match action {
-            AppAction::Navigate(_) | AppAction::Quit => LockRule::Blocks,
+            AppAction::Navigate(_) | AppAction::Quit | AppAction::Launch(_) => LockRule::Blocks,
             AppAction::ToggleLock | AppAction::SwitchSidebarSide => LockRule::Allows,
         }
     }
@@ -133,7 +134,10 @@ impl RuntimeState {
     pub fn permits(&self, action: &AppAction, rule: LockRule) -> Result<(), Refusal> {
         match action {
             AppAction::ToggleLock => Ok(()),
-            AppAction::Navigate(_) | AppAction::SwitchSidebarSide | AppAction::Quit => {
+            AppAction::Navigate(_)
+            | AppAction::SwitchSidebarSide
+            | AppAction::Quit
+            | AppAction::Launch(_) => {
                 if self.lock_allows(rule) {
                     Ok(())
                 } else {
@@ -148,13 +152,17 @@ impl RuntimeState {
         self.permits(action, rule).is_ok()
             && match action {
                 AppAction::Navigate(intent) => self.nav.can(intent, decks),
-                AppAction::ToggleLock | AppAction::SwitchSidebarSide | AppAction::Quit => true,
+                AppAction::ToggleLock
+                | AppAction::SwitchSidebarSide
+                | AppAction::Quit
+                | AppAction::Launch(_) => true,
             }
     }
 
     /// `permits` with `rule` first, then the action. `ToggleLock`,
-    /// `SwitchSidebarSide` and `Quit` give `NavTransition::None`; the host
-    /// ends the app on a permitted `Quit`. A refusal changes nothing.
+    /// `SwitchSidebarSide`, `Quit` and `Launch` give `NavTransition::None`;
+    /// the host ends the app on a permitted `Quit` and opens the launcher
+    /// of a permitted `Launch`. A refusal changes nothing.
     pub fn apply(
         &mut self,
         action: &AppAction,
@@ -172,7 +180,7 @@ impl RuntimeState {
                 self.switch_sidebar();
                 Ok(NavTransition::None)
             }
-            AppAction::Quit => Ok(NavTransition::None),
+            AppAction::Quit | AppAction::Launch(_) => Ok(NavTransition::None),
         }
     }
 

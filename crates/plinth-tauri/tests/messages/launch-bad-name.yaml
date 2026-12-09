@@ -1,0 +1,10 @@
+schema_version: "1.0"
+metadata: { game: "World of Warcraft", version: "1.0", author: "plinth" }
+pages:
+  - id: main
+    components:
+      - { id: notes, position: { row: 0, col: 0 }, action: "app.launch:Notes" }
+sidebar:
+  default_side: right
+  components:
+    - { id: lock, position: { row: 0, col: 0 }, action: "app.toggle_lock", label: "Lock" }

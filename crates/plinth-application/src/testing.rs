@@ -7,14 +7,15 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use plinth_domain::{
-    ActionCatalog, ComponentId, GameAction, KeyBinding, ScanCode, SidebarSide, Template,
+    ActionCatalog, ComponentId, GameAction, KeyBinding, LauncherName, ScanCode, SidebarSide,
+    Template,
 };
 
 use crate::ports::{
     Background, Clock, ConfigError, ConfigStore, CursorKeeper, DisplayPrefs, DisplayWatcher,
-    GameKeybindProvider, InputError, InputSender, KeyEvent, KeySize, KeyStateReader, Layout,
-    LoopJob, Motion, PlacementError, Prefs, ProviderError, ResolveError, TemplateError,
-    TemplateSource, WatchError, WindowPlacement,
+    GameKeybindProvider, InputError, InputSender, KeyEvent, KeySize, KeyStateReader, LaunchError,
+    Launchers, Layout, LoopJob, Motion, PlacementError, Prefs, ProviderError, ResolveError,
+    TemplateError, TemplateSource, WatchError, WindowPlacement,
 };
 
 /// An `InputSender` that records emitted events in order, without touching the OS.
@@ -248,6 +249,35 @@ impl FakeCursorKeeper {
 impl CursorKeeper for FakeCursorKeeper {
     fn restore(&self) {
         self.restores.fetch_add(1, Ordering::SeqCst);
+    }
+}
+
+/// `Launchers` that shows every launcher and opens each by taking note of
+/// its name, in order, without opening anything.
+#[derive(Debug, Default)]
+pub struct ShowAllLaunchers {
+    launched: Mutex<Vec<LauncherName>>,
+}
+
+impl ShowAllLaunchers {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// The launchers it was asked to open, in order.
+    pub fn launched(&self) -> Vec<LauncherName> {
+        self.launched.lock().unwrap().clone()
+    }
+}
+
+impl Launchers for ShowAllLaunchers {
+    fn shows(&self, _name: &LauncherName) -> bool {
+        true
+    }
+
+    fn launch(&self, name: &LauncherName) -> Result<(), LaunchError> {
+        self.launched.lock().unwrap().push(name.clone());
+        Ok(())
     }
 }
 

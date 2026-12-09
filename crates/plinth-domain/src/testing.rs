@@ -3,7 +3,7 @@
 //! and not in every test. Only for tests: behind `cfg(test)` or the `testing`
 //! feature, never in a production build.
 
-use crate::action::{Action, AppAction};
+use crate::action::{Action, AppAction, LauncherName};
 use crate::error::TemplateInvalid;
 use crate::image::ImageRef;
 use crate::key::{ComponentPosition, SchemaVersion, SidebarSide, VisualProps};
@@ -14,6 +14,14 @@ use crate::template::{
 };
 use crate::theme::ThemeOverrides;
 use crate::view::{FolderId, PageId};
+
+/// The action `app.launch:<name>`, which opens the launcher `name`; panics
+/// if `name` is not a launcher name.
+pub fn launch(name: &str) -> Action {
+    Action::App(AppAction::Launch(
+        LauncherName::new(name).expect("a fixture launcher needs a valid name"),
+    ))
+}
 
 /// A component built step by step. `button(id)` starts at row 0, column 0,
 /// one cell, with no label, icon or image, no style of its own, no

@@ -6,8 +6,8 @@ use std::time::Duration;
 
 use plinth_domain::{
     limits, Action, Activity, AfterPress, AppAction, Component, ComponentId, DeckId, DeckIndex,
-    DomainError, Gesture, ImageRef, KeyChord, NavIntent, NavTransition, Refusal, RuntimeState,
-    Template, ViewKey, Visible,
+    DomainError, Gesture, ImageRef, KeyChord, LauncherName, NavIntent, NavTransition, Refusal,
+    RuntimeState, Template, ViewKey, Visible,
 };
 
 use crate::dto::{
@@ -77,12 +77,16 @@ pub fn switch_sidebar_side(state: &mut RuntimeState) {
     state.switch_sidebar();
 }
 
-/// What a press did: how the view changed, and whether the host must close
-/// the app. The engine never closes anything.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// What a press did: how the view changed, whether the host must close
+/// the app, and the launcher it must open. The engine never closes or opens
+/// anything.
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Outcome {
     pub transition: NavTransition,
     pub quit: bool,
+    /// The launcher a permitted `app.launch` names, for the host to open
+    /// once the panel is let go.
+    pub launch: Option<LauncherName>,
 }
 
 /// Press — the one use case of a press on a component, by any gesture.
@@ -99,6 +103,8 @@ pub struct Outcome {
 /// and the plan is run: each step does exactly one thing, an app step only
 /// changes the `RuntimeState` and a key step only sends keys; a button's
 /// `steps` may hold both kinds.
+/// `app.launch` goes through the same gate and sends nothing: the outcome
+/// names its launcher, and the host opens it.
 ///
 /// A gesture on a button of the page of a folder that sends keys and
 /// changes nothing (a game, key or steps action) then does what the
@@ -156,6 +162,7 @@ where
     let nothing = Outcome {
         transition: NavTransition::None,
         quit: false,
+        launch: None,
     };
 
     // What the button keeps running stops with any of its gestures, through
@@ -954,7 +961,8 @@ mod tests {
             result.unwrap(),
             Outcome {
                 transition: NavTransition::Replace,
-                quit: false
+                quit: false,
+                launch: None,
             }
         );
         assert_eq!(sent, vec![]);
@@ -967,7 +975,8 @@ mod tests {
             result.unwrap(),
             Outcome {
                 transition: NavTransition::Pop,
-                quit: false
+                quit: false,
+                launch: None,
             }
         );
         assert_eq!(sent, tap_of(Q));
@@ -1044,7 +1053,8 @@ mod tests {
             outcome.unwrap(),
             Outcome {
                 transition: NavTransition::Pop,
-                quit: false
+                quit: false,
+                launch: None,
             }
         );
         assert_eq!(state.nav().current(), ViewKey::root(page_id(0)));
@@ -1306,6 +1316,7 @@ mod tests {
         let nothing = Outcome {
             transition: NavTransition::None,
             quit: false,
+            launch: None,
         };
 
         // The first tap puts the modifier down, waits for the game to see
@@ -1608,6 +1619,7 @@ mod tests {
         let nothing = Outcome {
             transition: NavTransition::None,
             quit: false,
+            launch: None,
         };
         let farm = ComponentId::new("farm");
 
@@ -1792,6 +1804,7 @@ mod tests {
         let nothing = Outcome {
             transition: NavTransition::None,
             quit: false,
+            launch: None,
         };
         let zoom = ComponentId::new("zoom");
 

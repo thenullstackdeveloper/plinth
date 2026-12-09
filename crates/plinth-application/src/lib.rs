@@ -23,9 +23,10 @@ pub use dto::{
 pub use plan::{compile, run_plan, Op, Plan, TimedOp};
 pub use ports::{
     Background, Clock, ConfigError, ConfigStore, CursorKeeper, DisplayWatcher, GameKeybindProvider,
-    InputError, InputSender, InstanceError, InstanceLock, KeyEvent, KeyValue, LoopJob,
-    NoBackground, NoCursorKeeper, PlacementError, Prefs, ProviderError, ResolveError,
-    SingleInstance, TemplateError, TemplateSource, WatchError, WindowPlacement,
+    InputError, InputSender, InstanceError, InstanceLock, KeyEvent, KeyValue, LaunchError,
+    Launchers, LoopJob, NoBackground, NoCursorKeeper, NoLaunchers, PlacementError, Prefs,
+    ProviderError, ResolveError, SingleInstance, TemplateError, TemplateSource, WatchError,
+    WindowPlacement,
 };
 pub use usecases::{
     load_template, navigate, press, query_render_state, refresh_keybinds, release_all,
@@ -37,7 +38,7 @@ mod tests {
     use super::*;
     use crate::testing::*;
     use crate::usecases::image_id;
-    use plinth_domain::testing::{ComponentBuilder, TemplateFixture};
+    use plinth_domain::testing::{launch, ComponentBuilder, TemplateFixture};
     use plinth_domain::{
         Action, ActionCatalog, ActionId, AfterPress, AppAction, Component, ComponentId, DeckId,
         DomainError, Folder, FolderId, GameAction, Gesture, ImageAsset, ImageKind, ImagePath,
@@ -656,10 +657,111 @@ mod tests {
             outcome,
             Outcome {
                 transition: NavTransition::None,
-                quit: true
+                quit: true,
+                launch: None,
             }
         );
         assert!(input.recorded().is_empty());
+    }
+
+    fn notes() -> plinth_domain::LauncherName {
+        plinth_domain::LauncherName::new("notes").unwrap()
+    }
+
+    #[test]
+    fn a_launch_press_reports_its_launcher() {
+        let template = template_fixture()
+            .page(vec![comp("notes", 0, launch("notes"))])
+            .build();
+        let mut state = on_page(0);
+        navigate(&mut state, &template, &NavIntent::GoToPage(page_id(2))).unwrap();
+        let before = state.clone();
+        let input = FakeInputSender::new();
+        let clock = FakeClock::new();
+        let outcome = press(
+            &ComponentId::new("notes"),
+            Gesture::Tap,
+            &view(2),
+            &template,
+            &mut state,
+            &input,
+            &provider(),
+            &clock,
+            &NoBackground,
+        )
+        .unwrap();
+        assert_eq!(
+            outcome,
+            Outcome {
+                transition: NavTransition::None,
+                quit: false,
+                launch: Some(notes()),
+            }
+        );
+        // The engine only reports it: nothing sent, nothing waited, the view as it was.
+        assert!(input.recorded().is_empty());
+        assert!(clock.recorded_sleeps().is_empty());
+        assert_eq!(state, before);
+
+        // Any other press names none.
+        let mut state = on_page(0);
+        let other = press(
+            &ComponentId::new("lock_target"),
+            Gesture::Tap,
+            &view(0),
+            &template,
+            &mut state,
+            &FakeInputSender::new(),
+            &provider(),
+            &FakeClock::new(),
+            &NoBackground,
+        )
+        .unwrap();
+        assert_eq!(other.launch, None);
+    }
+
+    #[test]
+    fn a_launch_never_closes_its_folder() {
+        let template = TemplateFixture::new()
+            .page(vec![comp(
+                "open",
+                0,
+                Action::App(AppAction::Navigate(NavIntent::OpenFolder(
+                    FolderId::new("apps").unwrap(),
+                ))),
+            )])
+            .folder(
+                "apps",
+                AfterPress::Close,
+                vec![vec![
+                    comp("notes", 0, launch("notes")),
+                    comp("back", 1, Action::App(AppAction::Navigate(NavIntent::Back))),
+                ]],
+            )
+            .build();
+        let mut state = RuntimeState::new(SidebarSide::Right, page_id(0));
+        navigate(
+            &mut state,
+            &template,
+            &NavIntent::OpenFolder(FolderId::new("apps").unwrap()),
+        )
+        .unwrap();
+        let in_folder = state.nav().current();
+        let outcome = press(
+            &ComponentId::new("notes"),
+            Gesture::Tap,
+            &in_folder,
+            &template,
+            &mut state,
+            &FakeInputSender::new(),
+            &provider(),
+            &FakeClock::new(),
+            &NoBackground,
+        )
+        .unwrap();
+        assert_eq!(outcome.launch, Some(notes()));
+        assert_eq!(outcome.transition, NavTransition::None);
+        assert_eq!(state.nav().current(), in_folder);
     }
 
     #[test]
@@ -715,7 +817,8 @@ mod tests {
             outcome.unwrap(),
             Outcome {
                 transition: NavTransition::None,
-                quit: true
+                quit: true,
+                launch: None,
             }
         );
         assert!(state.is_locked());
@@ -755,7 +858,8 @@ mod tests {
             outcome.unwrap(),
             Outcome {
                 transition: NavTransition::Next,
-                quit: false
+                quit: false,
+                launch: None,
             }
         );
         assert_eq!(state.nav().current(), view(1));
@@ -781,7 +885,8 @@ mod tests {
             outcome,
             Outcome {
                 transition: NavTransition::None,
-                quit: false
+                quit: false,
+                launch: None,
             }
         );
     }
@@ -933,7 +1038,8 @@ mod tests {
             outcome,
             Outcome {
                 transition: NavTransition::None,
-                quit: false
+                quit: false,
+                launch: None,
             }
         );
     }
@@ -1275,14 +1381,16 @@ mod tests {
             tap("quit", &with_quit, &mut state),
             Outcome {
                 transition: NavTransition::None,
-                quit: true
+                quit: true,
+                launch: None,
             }
         );
         assert_eq!(
             tap("lock_target", &with_quit, &mut state),
             Outcome {
                 transition: NavTransition::None,
-                quit: false
+                quit: false,
+                launch: None,
             }
         );
 
@@ -1293,14 +1401,16 @@ mod tests {
             tap("next", &two_way, &mut state),
             Outcome {
                 transition: NavTransition::Next,
-                quit: false
+                quit: false,
+                launch: None,
             }
         );
         assert_eq!(
             tap("back", &two_way, &mut state),
             Outcome {
                 transition: NavTransition::Prev,
-                quit: false
+                quit: false,
+                launch: None,
             }
         );
     }
@@ -1455,6 +1565,7 @@ mod tests {
         Outcome {
             transition,
             quit: false,
+            launch: None,
         }
     }
 

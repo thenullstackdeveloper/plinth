@@ -3,7 +3,9 @@
 //! Non-negotiable security rule (see `docs/architecture.md`, security boundary):
 //! **there is no `Raw(String)` variant**. "Run an arbitrary command" is
 //! *unrepresentable* in the type system. A malicious template cannot describe
-//! anything outside this closed catalog.
+//! anything outside this closed catalog. A template may name a launcher
+//! ([`AppAction::Launch`]), never a path or a command: what a name opens is
+//! defined by the user or shipped by Plinth, outside every template.
 
 use std::fmt;
 use std::time::Duration;
@@ -36,6 +38,38 @@ impl fmt::Display for ActionId {
     }
 }
 
+/// The name a template gives a launcher (`app.launch:discord`): 1 to 32
+/// characters, lower-case letters, digits, `_` and `-`, starting with a
+/// letter or a digit. Only a name: what it opens is the launcher's, defined
+/// outside the template.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct LauncherName(String);
+
+impl LauncherName {
+    /// The most characters a name has.
+    pub const MAX_LEN: usize = 32;
+
+    /// `name` as a launcher name, or `None` if it is not one.
+    pub fn new(name: &str) -> Option<Self> {
+        let mut chars = name.chars();
+        let first = chars.next()?;
+        let valid_first = first.is_ascii_lowercase() || first.is_ascii_digit();
+        let valid_rest =
+            chars.all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_' || c == '-');
+        (valid_first && valid_rest && name.len() <= Self::MAX_LEN).then(|| Self(name.to_string()))
+    }
+
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+impl fmt::Display for LauncherName {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
 /// The app's own actions. A **closed** enum: they live inside the engine and are
 /// safe by definition — they never touch the game.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -46,13 +80,16 @@ pub enum AppAction {
     SwitchSidebarSide,
     /// Close the panel. The engine only reports it; the host closes the app.
     Quit,
+    /// Open the launcher of that name. The engine only reports it; the
+    /// host opens it, once the panel is let go.
+    Launch(LauncherName),
 }
 
 impl AppAction {
     /// Reserved identifiers a template uses to reference an app action. The
-    /// catalog recognizes them before game actions. `GoToPage` and
-    /// `OpenFolder` are not listed here because they carry a parameter
-    /// (parsed by the catalog).
+    /// catalog recognizes them before game actions. `GoToPage`,
+    /// `OpenFolder` and `Launch` are not listed here because they carry a
+    /// parameter (parsed by the catalog).
     pub fn from_reserved(raw: &str) -> Option<Self> {
         match raw {
             "app.next_page" => Some(AppAction::Navigate(NavIntent::NextPage)),
@@ -66,8 +103,9 @@ impl AppAction {
         }
     }
 
-    /// How a template writes it, without the page or the folder it names:
-    /// `app.next_page`, `app.go_to_page`, `app.open_folder`, ….
+    /// How a template writes it, without the page, the folder or the
+    /// launcher it names: `app.next_page`, `app.go_to_page`,
+    /// `app.open_folder`, `app.launch`, ….
     pub fn reserved_name(&self) -> &'static str {
         match self {
             AppAction::Navigate(NavIntent::NextPage) => "app.next_page",
@@ -79,6 +117,7 @@ impl AppAction {
             AppAction::ToggleLock => "app.toggle_lock",
             AppAction::SwitchSidebarSide => "app.switch_sidebar",
             AppAction::Quit => "app.quit",
+            AppAction::Launch(_) => "app.launch",
         }
     }
 }
@@ -189,7 +228,10 @@ fn app_reference(app: &AppAction) -> Option<Ref<'_>> {
             NavIntent::OpenFolder(folder) => Some(Ref::Folder(folder)),
             NavIntent::NextPage | NavIntent::PrevPage | NavIntent::Back | NavIntent::Home => None,
         },
-        AppAction::ToggleLock | AppAction::SwitchSidebarSide | AppAction::Quit => None,
+        AppAction::ToggleLock
+        | AppAction::SwitchSidebarSide
+        | AppAction::Quit
+        | AppAction::Launch(_) => None,
     }
 }
 

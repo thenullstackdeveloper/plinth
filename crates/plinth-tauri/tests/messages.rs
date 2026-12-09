@@ -172,6 +172,14 @@ const GOLDEN: &[(&str, &str)] = &[
         r##"unknown key name `f13` in `f13`"##,
     ),
     (
+        "launch-bad-name.yaml",
+        r##"unknown action: `app.launch:Notes` (not in the catalog)"##,
+    ),
+    (
+        "launch-in-steps.yaml",
+        r##"`x` cannot have `app.launch` in its steps"##,
+    ),
+    (
         "lock-disabled-when-locked.yaml",
         r##"`lock` toggles the lock, so it cannot be disabled when locked"##,
     ),

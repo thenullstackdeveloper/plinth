@@ -172,7 +172,7 @@
             "action": {
               "type": "string",
               "minLength": 1,
-              "description": "A game action, sent as the keys the game gives it, or a panel action ('app.*'), applied when the step is reached. Not app.quit or app.toggle_lock."
+              "description": "A game action, sent as the keys the game gives it, or a panel action ('app.*'), applied when the step is reached. Not app.quit, app.toggle_lock or app.launch."
             }
           }
         }
@@ -180,7 +180,7 @@
     },
     "gesture_action": {
       "type": "object",
-      "description": "What a gesture other than the tap fires: exactly one of keys, action, steps, hold or loop, as a button's tap. Not app.quit or app.toggle_lock, and never on the quit button or the lock toggle.",
+      "description": "What a gesture other than the tap fires: exactly one of keys, action, steps, hold or loop, as a button's tap. Not app.quit or app.toggle_lock, and never on the quit button or the lock toggle. Its action may be 'app.launch:<name>', which opens that launcher.",
       "oneOf": [{ "required": ["action"] }, { "required": ["keys"] }, { "required": ["steps"] }, { "required": ["hold"] }, { "required": ["loop"] }],
       "additionalProperties": false,
       "properties": {
@@ -282,7 +282,7 @@
         "action": {
           "type": "string",
           "minLength": 1,
-          "description": "Identifier resolvable by the catalog: 'app.*' for app actions (among them 'app.open_folder:<id>', 'app.back' and 'app.home', which open a folder, close the one on top and go back to the root), or a semantic game ID."
+          "description": "Identifier resolvable by the catalog: 'app.*' for app actions (among them 'app.open_folder:<id>', 'app.back' and 'app.home', which open a folder, close the one on top and go back to the root, and 'app.launch:<name>', which opens the launcher of that name, defined by the user or shipped by Plinth: 1 to 32 lower-case letters, digits, '_' or '-'), or a semantic game ID. A template never carries a path or a command."
         },
         "keys": {
           "description": "Literal keys sent on a tap: one step ('m', 'shift+1') or a list of up to 16 steps fired in order. A step is 'mod+...+key' with shift, ctrl or alt as modifiers.",

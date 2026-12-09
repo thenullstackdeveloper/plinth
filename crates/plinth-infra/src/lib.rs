@@ -19,6 +19,9 @@ pub mod key_state;
 pub mod key_state_windows;
 pub mod keybinds_sc;
 pub mod keybinds_static;
+#[cfg(target_os = "windows")]
+pub mod launch_windows;
+pub mod launchers;
 #[cfg(test)]
 mod schema_walk;
 pub mod strict_yaml;

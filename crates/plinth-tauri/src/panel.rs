@@ -14,13 +14,13 @@ use plinth_application::usecases::{
 use plinth_application::{
     navigate, press, query_render_state, release_all, ActionKind, ActiveView, AppError, Background,
     Clock, ComponentView, ConfigStore, CursorKeeper, GameKeybindProvider, GestureView, InputSender,
-    NoBackground, NoCursorKeeper, Outcome, PageView, Prefs,
+    Launchers, NoBackground, NoCursorKeeper, NoLaunchers, Outcome, PageView, Prefs,
 };
 use plinth_domain::template::LoopEffect;
 use plinth_domain::{
     Action, AppAction, Component, ComponentId, Effects, Gesture, GestureTimes, HoldEffect,
-    ImageRef, InvalidViewId, LongPressEffect, NavIntent, NavTransition, PageTransition, PanelSize,
-    PressEffect, Refusal, RuntimeState, SidebarSide, Template, ViewKey,
+    ImageRef, InvalidViewId, LauncherName, LongPressEffect, NavIntent, NavTransition,
+    PageTransition, PanelSize, PressEffect, Refusal, RuntimeState, SidebarSide, Template, ViewKey,
 };
 use plinth_infra::key_state::NullKeyState;
 use plinth_infra::template_dir::TemplatePackage;
@@ -204,13 +204,15 @@ pub struct ViewDto {
     pub page: PageViewDto,
 }
 
-/// What a panel command answers: the view to draw, and whether the app
-/// must quit. A press or a swipe the lock or the view refused is not an
-/// error: its answer is the unchanged view.
+/// What a panel command answers: the view to draw, whether the app must
+/// quit, and the launcher it must open once the panel is let go. A press or
+/// a swipe the lock or the view refused is not an error: its answer is the
+/// unchanged view.
 #[derive(Debug)]
 pub struct Answer {
     pub view: RenderView,
     pub quit: bool,
+    pub launch: Option<LauncherName>,
 }
 
 /// How the UI names a layout, in `GridDto.mode` and in the settings.
@@ -460,7 +462,16 @@ where
     C: Clock,
     S: ConfigStore,
 {
+    /// The template as it was loaded: what every fit check goes on, so a
+    /// template that fits keeps fitting whatever launchers show.
+    full_template: Template,
+    /// The template on screen: `full_template` with only the launchers
+    /// `launchers` shows (`Template::shown`). The view, the presses and the
+    /// navigation go on it.
     template: Template,
+    /// The launchers the buttons open; `NoLaunchers`, which shows none,
+    /// until the composition root sets the user's.
+    launchers: Arc<dyn Launchers>,
     /// The template on screen, by file name; `None` for the embedded one.
     template_name: Option<String>,
     /// The template the user last chose, as saved in the prefs. It only
@@ -547,8 +558,11 @@ where
         let state = RuntimeState::new(side, template.home().clone());
         let generation = 1;
         let images = encode_images(&template, generation);
+        let launchers: Arc<dyn Launchers> = Arc::new(NoLaunchers);
         Ok(Self {
-            template,
+            template: shown_with(&template, launchers.as_ref()),
+            full_template: template,
+            launchers,
             template_name: None,
             last_template,
             display,
@@ -648,7 +662,8 @@ where
         self.release_all();
         self.generation += 1;
         self.images = encode_images(&template, self.generation);
-        self.template = template;
+        self.template = shown_with(&template, self.launchers.as_ref());
+        self.full_template = template;
         self.state = RuntimeState::new(self.state.sidebar_side(), self.template.home().clone());
         self.template_name = name.map(str::to_string);
     }
@@ -697,7 +712,7 @@ where
     /// with the panel's key size. If it does not, it gives `check_fit_keys`'s
     /// reason and the size stays as it was.
     pub fn set_size(&mut self, size: PanelSize) -> Result<(), PanelError> {
-        self.template
+        self.full_template
             .check_fit_keys(size, self.key_size.px())
             .map_err(|e| PanelError::Template(e.to_string()))?;
         self.size = size;
@@ -709,7 +724,7 @@ where
     /// it does not fit, it gives `check_fit_keys`'s reason and nothing
     /// changes or is saved.
     pub fn set_key_size(&mut self, key: KeySize) -> Result<(), PanelError> {
-        self.template
+        self.full_template
             .check_fit_keys(self.size, key.px())
             .map_err(|e| PanelError::Template(e.to_string()))?;
         self.key_size = key;
@@ -743,6 +758,46 @@ where
     /// Sets what puts the pointer back after a touch.
     pub fn set_cursor_keeper(&mut self, keeper: Arc<dyn CursorKeeper>) {
         self.cursor = keeper;
+    }
+
+    /// Takes `launchers` as what the buttons open, and shows the template
+    /// with only the launchers it shows. The lock, the sidebar side and
+    /// what the buttons keep running stay; the panel stays on its view, or
+    /// goes home if that view is gone. Returns whether what is on screen
+    /// changed.
+    pub fn set_launchers(&mut self, launchers: Arc<dyn Launchers>) -> bool {
+        self.launchers = launchers;
+        let shown = shown_with(&self.full_template, self.launchers.as_ref());
+        if shown == self.template {
+            return false;
+        }
+        self.template = shown;
+        // A button that is gone cannot stop what it runs: everything stops.
+        let gone = self
+            .state
+            .active()
+            .keys()
+            .any(|id| self.template.find_component(id).is_none());
+        if gone {
+            self.release_all();
+        }
+        if self.template.visible(&self.state.nav().current()).is_none() {
+            let mut state =
+                RuntimeState::new(self.state.sidebar_side(), self.template.home().clone());
+            if self.state.is_locked() {
+                state.toggle_lock();
+            }
+            for (id, activity) in self.state.active() {
+                state.set_active(id.clone(), activity.clone());
+            }
+            self.state = state;
+        }
+        true
+    }
+
+    /// What the buttons open, to open one once the panel is let go.
+    pub fn launchers(&self) -> Arc<dyn Launchers> {
+        Arc::clone(&self.launchers)
     }
 
     /// Sets what runs the buttons' loops.
@@ -906,10 +961,12 @@ where
             Ok(outcome) => Ok(Answer {
                 view: self.render_with(outcome.transition),
                 quit: outcome.quit,
+                launch: outcome.launch,
             }),
             Err(PanelError::Blocked(_)) => Ok(Answer {
                 view: self.render(),
                 quit: false,
+                launch: None,
             }),
             Err(e) => Err(e),
         }
@@ -1065,6 +1122,11 @@ fn is_one(span: &u16) -> bool {
     *span == 1
 }
 
+/// `template` with only the launchers `launchers` shows, as the panel shows it.
+fn shown_with(template: &Template, launchers: &dyn Launchers) -> Template {
+    template.shown(|name| launchers.shows(name))
+}
+
 /// The images of `template` as `data:` URIs, by the ids `render` gives them.
 fn encode_images(template: &Template, generation: u64) -> BTreeMap<String, String> {
     template
@@ -1086,6 +1148,7 @@ fn app_action_name(action: &AppAction) -> &'static str {
         AppAction::ToggleLock => "toggle_lock",
         AppAction::SwitchSidebarSide => "switch_sidebar",
         AppAction::Quit => "quit",
+        AppAction::Launch(_) => "launch",
     }
 }
 
@@ -1094,11 +1157,13 @@ mod tests {
     use super::*;
     use crate::templates::{columns_template, ten_columns_template};
     use plinth_application::testing::{
-        Entry, FakeClock, FakeInputSender, InMemoryConfigStore, RecordingBackground, Timeline,
+        Entry, FakeClock, FakeInputSender, InMemoryConfigStore, RecordingBackground,
+        ShowAllLaunchers, Timeline,
     };
     use plinth_application::{ConfigError, KeyEvent};
     use plinth_domain::{ActionCatalog, ActionId, DomainError, FolderId, PageId, ScanCode};
     use plinth_infra::keybinds_static::StaticKeybindProvider;
+    use plinth_infra::launchers::{LaunchTarget, LauncherEntry, TableLaunchers};
 
     type TestPanel<S> = Panel<FakeInputSender, StaticKeybindProvider, FakeClock, S>;
 
@@ -1422,6 +1487,186 @@ mod tests {
         assert_eq!(panel.render().view.location.page_index, 0);
     }
 
+    /// Two pages: `main` with a launcher button `notes`, a key `map` whose long press opens
+    /// `music`, a button of `music` and one of `hidden`, over 2 rows and 3 columns; `more`
+    /// with a key that holds W. The sidebar has a launcher button too.
+    const LAUNCH_TEMPLATE: &str = r#"schema_version: "1.0"
+metadata: { game: "World of Warcraft", version: "1.0", author: "plinth" }
+pages:
+  - id: main
+    components:
+      - { id: notes, position: { row: 0, col: 0 }, action: "app.launch:notes", label: "Notes" }
+      - { id: map, position: { row: 0, col: 1 }, keys: "m", label: "Map", long_press: { action: "app.launch:music" } }
+      - { id: hidden, position: { row: 1, col: 0 }, action: "app.launch:hidden", label: "Hidden" }
+      - { id: music, position: { row: 1, col: 2 }, action: "app.launch:music", label: "Music" }
+  - id: more
+    components:
+      - { id: run, position: { row: 0, col: 0 }, hold: "w", label: "Run" }
+sidebar:
+  default_side: right
+  components:
+    - { id: lock, position: { row: 0, col: 0 }, action: "app.toggle_lock", label: "Lock" }
+    - { id: side, position: { row: 1, col: 0 }, action: "app.switch_sidebar", label: "Side" }
+    - { id: side_notes, position: { row: 2, col: 0 }, action: "app.launch:notes", label: "Notes" }
+"#;
+
+    /// Launchers of `entries`, each a name and whether the user shows it, that open nothing.
+    fn launchers_of(entries: &[(&str, bool)]) -> Arc<dyn Launchers> {
+        let entries = entries
+            .iter()
+            .map(|(name, show)| LauncherEntry {
+                name: LauncherName::new(name).unwrap(),
+                target: LaunchTarget::Program(format!("{name}.exe")),
+                args: Vec::new(),
+                show: *show,
+            })
+            .collect();
+        Arc::new(TableLaunchers::new(entries, Box::new(|_, _| Ok(()))))
+    }
+
+    /// The ids of `components`, as the UI reads them.
+    fn ids(components: &serde_json::Value) -> Vec<String> {
+        components
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|c| c["id"].as_str().unwrap().to_string())
+            .collect()
+    }
+
+    #[test]
+    fn a_hidden_launcher_is_not_in_the_view() {
+        let mut panel = panel_with(LAUNCH_TEMPLATE);
+        // With no launchers, none is on screen, and the page keeps its grid.
+        let page = shown(&panel);
+        assert_eq!(ids(&page["components"]), vec!["map"]);
+        assert_eq!(
+            (page["rows"].clone(), page["cols"].clone()),
+            (2.into(), 3.into())
+        );
+        assert!(page["components"][0].get("longPress").is_none());
+        assert_eq!(ids(&json(panel.render())["sidebar"]), vec!["lock", "side"]);
+
+        // `notes` is shown, `hidden` is not, and `music` is not defined.
+        assert!(panel.set_launchers(launchers_of(&[("notes", true), ("hidden", false)])));
+        let page = shown(&panel);
+        assert_eq!(ids(&page["components"]), vec!["notes", "map"]);
+        assert_eq!(page["components"][0]["appAction"], "launch");
+        assert_eq!(
+            (page["rows"].clone(), page["cols"].clone()),
+            (2.into(), 3.into())
+        );
+        assert!(page["components"][1].get("longPress").is_none());
+        assert_eq!(
+            ids(&json(panel.render())["sidebar"]),
+            vec!["lock", "side", "side_notes"]
+        );
+
+        // What is not on screen cannot be pressed, by any gesture.
+        assert!(matches!(
+            press_here(&mut panel, "music"),
+            Err(PanelError::Action(_))
+        ));
+        let seen = panel.render().view.key;
+        assert!(matches!(
+            panel.press("map", &seen, false, Gesture::LongPress),
+            Err(PanelError::Blocked(Refusal::NoGesture))
+        ));
+        assert!(panel.input().recorded().is_empty());
+    }
+
+    #[test]
+    fn new_launchers_keep_the_lock_and_the_page() {
+        let mut panel = panel_with(LAUNCH_TEMPLATE);
+        go_to(&mut panel, 1);
+        press_here(&mut panel, "side").unwrap();
+        press_here(&mut panel, "lock").unwrap();
+        // A hold goes through the lock; the lock going on would let it go.
+        press_here(&mut panel, "run").unwrap();
+        let before = json(panel.render());
+        let sent = panel.input().recorded();
+
+        assert!(panel.set_launchers(launchers_of(&[("notes", true)])));
+
+        let after = json(panel.render());
+        assert_eq!(after["view"]["key"], "root/more");
+        assert_eq!(after["locked"], true);
+        assert_eq!(after["sidebarSide"], before["sidebarSide"]);
+        assert_ne!(after["sidebarSide"], "right");
+        assert_eq!(after["generation"], before["generation"]);
+        assert_eq!(
+            after["view"]["page"]["components"][0]["active"],
+            serde_json::json!({ "kind": "hold" })
+        );
+        assert_eq!(ids(&after["sidebar"]), vec!["lock", "side", "side_notes"]);
+        // Nothing was let go or sent.
+        assert_eq!(panel.input().recorded(), sent);
+
+        // The same launchers again change nothing on screen.
+        assert!(!panel.set_launchers(launchers_of(&[("notes", true)])));
+        assert_eq!(json(panel.render()), after);
+    }
+
+    /// A template whose sidebar has `keys` keys and then a button of the launcher `x`.
+    fn sidebar_with_a_launcher(keys: usize) -> String {
+        let mut yaml = String::from(
+            r#"schema_version: "1.0"
+metadata: { game: "World of Warcraft", version: "1.0", author: "plinth" }
+pages:
+  - id: main
+    components:
+      - { id: map, position: { row: 0, col: 0 }, keys: "m", label: "Map" }
+sidebar:
+  default_side: right
+  components:
+"#,
+        );
+        for row in 0..keys {
+            yaml.push_str(&format!(
+                "    - {{ id: s{row}, position: {{ row: {row}, col: 0 }}, keys: \"{row}\" }}\n"
+            ));
+        }
+        yaml.push_str(&format!(
+            "    - {{ id: x, position: {{ row: {keys}, col: 0 }}, action: \"app.launch:x\" }}\n"
+        ));
+        yaml
+    }
+
+    #[test]
+    fn the_fit_is_checked_on_the_whole_template() {
+        // Five buttons need the 300px of the window; four, 248px.
+        let mut panel = panel_with(&sidebar_with_a_launcher(4));
+        assert_eq!(
+            ids(&json(panel.render())["sidebar"]),
+            vec!["s0", "s1", "s2", "s3"]
+        );
+        let shorter = PanelSize {
+            width: PANEL_SIZE.width,
+            height: PANEL_SIZE.height - 1,
+        };
+        assert!(matches!(
+            panel.set_size(shorter),
+            Err(PanelError::Template(_))
+        ));
+        assert_eq!(panel.size(), PANEL_SIZE);
+        panel.set_launchers(Arc::new(ShowAllLaunchers::new()));
+        assert_eq!(
+            panel.set_size(PANEL_SIZE).map_err(|e| e.to_string()),
+            Ok(())
+        );
+
+        // Six do not fit, even with the launcher hidden.
+        let six = Panel::new(
+            &single(&sidebar_with_a_launcher(5)),
+            StaticKeybindProvider::wow_defaults(),
+            FakeInputSender::new(),
+            FakeClock::new(),
+            small_keys(),
+            PANEL_SIZE,
+        );
+        assert!(matches!(six, Err(PanelError::Template(_))));
+    }
+
     #[test]
     fn quit_press_reports_quit() {
         let mut panel = panel_with(WOW_DEMO_TEMPLATE);
@@ -1429,7 +1674,8 @@ mod tests {
             press_here(&mut panel, "quit").unwrap(),
             Outcome {
                 transition: NavTransition::None,
-                quit: true
+                quit: true,
+                launch: None,
             }
         );
     }

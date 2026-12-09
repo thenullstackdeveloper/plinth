@@ -247,6 +247,11 @@ pub fn run() {
             .named(startup.name);
             panel.set_cursor_keeper(Arc::clone(&keeper));
             panel.set_key_state(platform_key_state());
+            // The user's launchers: none without `launchers.json`, and none,
+            // with the reason in the log, if it is not valid.
+            panel.set_launchers(Arc::new(tray::user_launchers(
+                plinth_infra::launchers::launchers_path().as_deref(),
+            )));
             let menu = tray::templates_menu_for(
                 &folders,
                 panel.template_name(),

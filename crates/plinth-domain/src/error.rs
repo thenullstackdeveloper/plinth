@@ -277,8 +277,9 @@ pub enum InvalidCode {
     #[error("takes {ms} ms, more than the {max} ms a press may take")]
     SequenceTooSlow { ms: u64, max: u64 },
 
-    /// A step that is `app.quit` or `app.toggle_lock` (`action`): either can
-    /// only be the whole action of a button. The button is in `at`.
+    /// A step that is `app.quit`, `app.toggle_lock` or `app.launch`
+    /// (`action`): each can only be the whole action of a gesture. The
+    /// button is in `at`.
     #[error("cannot have `{action}` in its steps")]
     NotAllowedInSteps { action: &'static str },
 
@@ -377,7 +378,9 @@ fn app_name(action: &AppAction) -> &'static str {
     match action {
         AppAction::Quit => "app.quit",
         AppAction::ToggleLock => "app.toggle_lock",
-        AppAction::Navigate(_) | AppAction::SwitchSidebarSide => "a panel action",
+        AppAction::Navigate(_) | AppAction::SwitchSidebarSide | AppAction::Launch(_) => {
+            "a panel action"
+        }
     }
 }
 

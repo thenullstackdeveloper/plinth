@@ -206,6 +206,10 @@ A button:
     the page cannot change, see [`disabled_when_locked`](#disabled_when_locked));
   - `app.switch_sidebar` (moves the sidebar to the other side);
   - `app.quit` (closes Plinth; refused while the panel is locked, unless the template says otherwise);
+  - `app.launch:<name>`, which opens the launcher of that name (`app.launch:discord`): an
+    application or a link defined in your [`launchers.json`](#launchers), never in the template.
+    A name is 1 to 32 lower-case letters, digits, `_` or `-`, starting with a letter or a digit;
+    any other is an unknown action: `` unknown action: `app.launch:Notes` (not in the catalog) ``;
   - a World of Warcraft action: `wow.world_map`, `wow.character`, `wow.bags`, `wow.spellbook`,
     `wow.quest_log` or `wow.talents`, sent with the game's default keys.
 
@@ -238,9 +242,10 @@ key, send keys, wait, send a game action, move the panel, in order.
     `` `held` holds a list of keys; `hold_ms` takes a single key or chord ``.
   - `wait_ms` pauses before the next step.
   - `action` is a game action, sent with the game's keys as a game button sends them, or a panel
-    action (`app.*`), applied when the step is reached. `app.quit` and `app.toggle_lock` can only
-    be a button's whole `action`, never a step:
-    `` `x` cannot have `app.quit` in its steps ``.
+    action (`app.*`), applied when the step is reached. `app.quit`, `app.toggle_lock` and
+    `app.launch` can only be the whole `action` of a gesture, never a step:
+    `` `x` cannot have `app.quit` in its steps ``, `` `x` cannot have `app.launch` in its steps ``.
+    A `loop`'s steps are steps too, so it gives the same message.
 - **The time between steps:** a step that sends keys (`keys` or a game action) starts 30 ms after
   the one that sends keys right before it ends; a wait takes the place of that gap, so after
   `wait_ms: 200` the next keys go out 200 ms after the last ones ended. A panel action takes no
@@ -533,6 +538,7 @@ fight cannot change page or close the panel. Each button can say whether it is o
   | `app.next_page`, `app.prev_page`, `app.go_to_page`, `app.open_folder`, `app.back`, `app.home` | blocked |
   | `steps` with one of those six among its steps | blocked |
   | `app.quit` | blocked |
+  | `app.launch:<name>` | blocked |
   | `keys`, `hold`, `loop`, `repeat`, any other `steps`, a game action, `app.switch_sidebar` | works |
   | `app.toggle_lock` | always works |
 
@@ -735,6 +741,52 @@ sidebar:
 Five buttons is as many as the sidebar holds below its indicator strip in the 900×300 window
 with the default theme, with no room to spare: a theme that raises `space.sidebar.gap` or
 `space.sidebar.padding` fits four.
+
+## Launchers
+
+A button can open an application or a link, such as Discord, Steam or the browser, with
+`action: "app.launch:<name>"`. The template only names the launcher: what each name opens is
+yours, in `launchers.json`, so a template you import can never run anything of its own.
+
+```yaml
+- { id: notes, position: { row: 0, col: 0 }, action: "app.launch:notes", label: "Notes" }
+```
+
+`launchers.json` sits next to `prefs.json`, in the `plinth` folder of your configuration folder
+(`%APPDATA%\plinth\` on Windows). Plinth reads it when it starts and when you pick
+`Reload templates` in the tray, and never writes it:
+
+```json
+{
+  "launchers": [
+    { "name": "notes", "target": "notepad.exe", "args": ["todo.txt"] },
+    { "name": "discord", "target": "discord://" },
+    { "name": "browser", "target": "https://www.example.com", "show": false }
+  ]
+}
+```
+
+| field | required | what it is |
+|---|---|---|
+| `name` | yes | what `app.launch:<name>` points to, with the rules of a launcher name; no two launchers share one |
+| `target` | yes | a link, if it starts with a scheme (`discord://`, `spotify:`, `https://…`), or else a program: a path to it or to a shortcut, or a bare name such as `calc.exe`, which Windows looks for |
+| `args` | no | what a program gets after its name, quoted where an argument has a space; a link takes none |
+| `show` | no | `false` hides the launcher; `true` when absent |
+
+- **What is not there is not shown:** a button whose tap opens a launcher that is not in the
+  file, or that has `show: false`, is not drawn, and its cells stay empty: the page keeps its
+  grid. A `long_press` or a `double_tap` that opens one is not there either, and its button
+  keeps its other gestures. So does a button of the sidebar.
+- **A file with an error shows none:** broken JSON, a field the format does not have, a name
+  written twice or not valid, or an empty `target` and no launcher is shown; the reason goes to
+  Plinth's log. Without the file, none is shown either.
+- **Where it can go:** the tap, a `long_press`, a `double_tap` and the sidebar. Not a step, and
+  so not a `loop`.
+- **What it does:** the application or the link opens and comes to the front, over the game.
+  The panel stays where it was. If it does not open, the panel shows why on its error card.
+- **The lock:** like moving through the pages, it does nothing while the panel is locked, unless
+  the button says `disabled_when_locked: false`.
+- **The icon:** the button's own `icon` or `image`, as any button.
 
 ## Backgrounds
 
@@ -956,8 +1008,8 @@ fits the 900×300 window, the reference size whatever display the panel is on:
   a long press, a `hold` on a tap with `stop_on_key: false` and another on a `long_press`, a
   `loop` of `keys` on a tap and another of `steps` on a `double_tap`, a `repeat`, a `name` on a
   page and on a folder, a folder with a non-default `after_press`, `app.back` and `app.home`, `disabled_when_locked` on a key (`true`) and on a page button (`false`),
-  `swipe_disabled_when_locked: false`, and `steps` with a held chord, a wait, a list of keys, a
-  game action and a panel action.
+  `swipe_disabled_when_locked: false`, `steps` with a held chord, a wait, a list of keys, a
+  game action and a panel action, and `app.launch` on a tap and on a `long_press`.
   It is also the most complete example of the format.
 
 They are a regression net that can be edited: when the format changes on purpose they are

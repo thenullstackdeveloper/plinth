@@ -259,9 +259,10 @@ Plinth behaves like a hardware macro keypad, never like a bot:
    exposes, but a reading only changes what the panel displays; it never fires an action.
 3. **It never touches the game.** Plinth does not read or change the game's memory and does
    not write its files. It only sends keys, as a keyboard would.
-4. **Templates can only press keys.** A template can describe panel actions, named game actions
-   and literal keys, nothing else: it cannot run a command or a program. Templates are checked
-   fully offline, so opening one never makes a network request.
+4. **Templates can only press keys and name launchers.** A template can describe panel actions,
+   named game actions, literal keys and the name of a launcher, nothing else: it never carries a
+   command or a path to a program. What a launcher opens is yours (or comes with Plinth), and you
+   can hide it. Templates are checked fully offline, so opening one never makes a network request.
 
 ## Status
 

@@ -170,7 +170,7 @@ describe("docs", () => {
       "The panel may show data the game exposes, including what an addon the user installed writes through the game's own addon API (logs, saved variables). A reading may choose what a key shows, including which action the next human gesture fires; it never fires one.",
       // Rule 3 stays as it was.
       "Never touch the game's memory or write its files.",
-      "Closed catalog for templates. Templates may only describe panel actions, catalog game actions, literal keys and sequences of these. Templates never launch programs; the user's own launchers, added in the settings, may. Schema validation stays fully offline",
+      "Closed catalog for templates. Templates may only describe panel actions, catalog game actions, literal keys, named launchers and sequences of these; a template never carries a path or a command. Launchers are defined by the user or shipped by Plinth, and the user can hide them. Schema validation stays fully offline",
     ]) {
       expect(roadmap, text).toContain(text);
     }
@@ -198,12 +198,16 @@ describe("docs", () => {
     for (const text of [
       "Pick the template when an application starts → PLANNED FOR LATER (2026-12-02), as smart profiles.",
       "It replaces the parked game auto-detection",
-      "Launch programs from a key → RULE DECIDED (2026-12-02); whether to build it is still open.",
-      "To settle before planning it: where those keys live, and how they look next to a template's pages.",
+      "Launch programs from a key → DECIDED (2026-12-09): a template names a launcher; being built.",
+      "For the editor: a screen to show, hide, order, add and remove launchers; and a key showing the program's own icon, taken from the executable itself",
     ]) {
       expect(plain(open), text).toContain(text);
     }
-    for (const text of ["→ OPEN (raised 2026-11-29)", "→ OPEN (raised 2026-11-30)"]) {
+    for (const text of [
+      "→ OPEN (raised 2026-11-29)",
+      "→ OPEN (raised 2026-11-30)",
+      "whether to build it is still open",
+    ]) {
       expect(plain(open), text).not.toContain(text);
     }
   });

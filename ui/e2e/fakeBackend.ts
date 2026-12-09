@@ -49,6 +49,11 @@ export function repeatButton(id: string, label: string, row: number, col: number
   return { id, row, col, label, actionKind: "keys", appAction: null, enabled: true, repeats: true };
 }
 
+/** A button that opens a launcher, in the cell `row`, `col`: which one, `FakeOptions.launches` says. */
+export function launcher(id: string, label: string, row: number, col: number): ComponentDto {
+  return app(id, label, "launch", row, col);
+}
+
 /** A button that holds a key, in the cell `row`, `col`. */
 export function hold(id: string, label: string, row: number, col: number): ComponentDto {
   return { id, row, col, label, actionKind: "hold", appAction: null, enabled: true };
@@ -161,6 +166,11 @@ export type FakeOptions = {
   lockRules?: Record<string, boolean>;
   /** How the panel moves, as the user chose it in the settings; `always`, Rust's default, when absent. */
   motion?: MotionMode;
+  /**
+   * Button id → the launcher it opens. A button's `appAction` is only `launch`, as Rust sends it,
+   * so the fake is told which launcher. None when absent.
+   */
+  launches?: Record<string, string>;
 };
 
 /**
@@ -189,6 +199,16 @@ export const LOCK_RULES_TEMPLATE: FakeOptions = {
 export const HOLD_TEMPLATE: FakeOptions = {
   pages: [[...DEFAULT_PAGES[0], hold("autorun", "Autorun", 0, 2)], DEFAULT_PAGES[1], DEFAULT_PAGES[2]],
   pageIds: DEFAULT_PAGE_IDS,
+};
+
+/**
+ * The default pages with a `Notes` button on `world` that opens the launcher `notes`, as
+ * `action: "app.launch:notes"` gives it when the user's launchers show it.
+ */
+export const LAUNCH_TEMPLATE: FakeOptions = {
+  pages: [[...DEFAULT_PAGES[0], launcher("notes", "Notes", 0, 2)], DEFAULT_PAGES[1], DEFAULT_PAGES[2]],
+  pageIds: DEFAULT_PAGE_IDS,
+  launches: { notes: "notes" },
 };
 
 /**
@@ -293,6 +313,8 @@ type TemplateData = {
   repeats: Record<string, number>;
   /** Button id → the `disabled_when_locked` its template writes. */
   lockRules: Record<string, boolean>;
+  /** Button id → the launcher it opens. */
+  launches: Record<string, string>;
 };
 
 /** `options` as the page gets them, with the defaults filled in and the grids computed. */
@@ -314,6 +336,7 @@ function templateData(options: FakeOptions): TemplateData {
     lockRules: options.lockRules ?? {},
     loops: options.loops ?? {},
     repeats: options.repeats ?? {},
+    launches: options.launches ?? {},
   };
 }
 
@@ -340,7 +363,9 @@ export type FakeCall = { cmd: string; args: unknown };
  * with its `everyMs` until its next gesture, the lock or a new template. A
  * button that `repeats` starts its repeat with the `down` gesture and is
  * `active` with its `everyMs` until `release_press`, `touch_ended`, the lock
- * or a new template; a tap on it only sends its keys.
+ * or a new template; a tap on it only sends its keys. A button that opens a
+ * launcher (`appAction` `launch`) answers the view unchanged and takes note of
+ * the launcher `options.launches` names for it, read back with `launched(page)`.
  * A new template is a new `generation`, with no folder open. A unit test replays
  * Rust's recorded answers against it. The pages, the sidebar and the
  * theme are built here, in Node, and handed to the page as an argument.
@@ -406,6 +431,8 @@ export function fakeWindow(
     repeating: new Map<string, number>(),
   };
   const calls: { cmd: string; args: unknown }[] = [];
+  /** The launchers Rust would open once a press answers, in order. */
+  const launched: string[] = [];
   let displaySettings: DisplaySettings = {
     monitor: null,
     fullScreen: false,
@@ -450,7 +477,7 @@ export function fakeWindow(
   /**
    * Whether the lock stops `c`, as Rust's `Component::lock_rule`: the lock itself never, whatever
    * the template writes; otherwise what the template writes, or the default of its action, which
-   * stops every move and quitting and nothing else.
+   * stops every move, quitting and opening a launcher, and nothing else.
    */
   const disabledWhenLocked = (c: ComponentDto): boolean => {
     if (c.appAction === "toggle_lock") return false;
@@ -464,6 +491,7 @@ export function fakeWindow(
       case "back":
       case "home":
       case "quit":
+      case "launch":
         return true;
       default:
         return false;
@@ -728,6 +756,10 @@ export function fakeWindow(
             case "go_to_page":
               // The view does not say which page the button goes to.
               throw new Error("the fake cannot press go_to_page");
+            case "launch":
+              // Rust answers the view unchanged and opens the launcher once the panel is let go.
+              launched.push(data.launches[pressed.id] ?? "");
+              break;
           }
           return view();
         }
@@ -785,6 +817,7 @@ export function fakeWindow(
     },
   };
   w.__plinthCalls = calls;
+  w.__plinthLaunched = launched;
   /** The key of the view the backend has on screen. */
   w.__plinthViewKey = () => key();
   /** A new template on the backend, a new generation on page 0 of the root and unlocked, announced like the tray does. */
@@ -830,6 +863,11 @@ export async function emitTemplateError(page: Page, error: TemplateError): Promi
 /** The key of the view on screen, as the backend holds it (`root/world`, `raid/p0`). */
 export function viewKey(page: Page): Promise<string> {
   return page.evaluate(() => (window as unknown as { __plinthViewKey: () => string }).__plinthViewKey());
+}
+
+/** The launchers the fake backend was asked to open, in order. */
+export function launched(page: Page): Promise<string[]> {
+  return page.evaluate(() => (window as unknown as { __plinthLaunched: string[] }).__plinthLaunched);
 }
 
 /** Everything the UI asked the fake backend, in order. */

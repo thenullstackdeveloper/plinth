@@ -17,7 +17,9 @@ use plinth_application::ports::{DisplayPrefs, GameKeybindProvider, KeySize, Layo
 use std::sync::Arc;
 
 use plinth_application::plan::send_plan;
-use plinth_application::testing::{Entry, InMemoryConfigStore, RecordingBackground, Timeline};
+use plinth_application::testing::{
+    Entry, InMemoryConfigStore, RecordingBackground, ShowAllLaunchers, Timeline,
+};
 use plinth_application::{Background, KeyValue, Prefs};
 use plinth_domain::{Gesture, SidebarSide};
 use plinth_infra::keybinds_static::StaticKeybindProvider;
@@ -67,13 +69,14 @@ fn config(key_size: KeySize) -> InMemoryConfigStore {
     })
 }
 
-/// A new panel on `package`, with both its sender and its clock writing to `timeline`.
+/// A new panel on `package`, with both its sender and its clock writing to `timeline`, and
+/// every launcher shown. A press that opens one sends nothing: its timeline is empty.
 fn panel(
     package: &TemplatePackage,
     key_size: KeySize,
     timeline: &Timeline,
 ) -> Result<TestPanel, String> {
-    Panel::new(
+    let mut panel = Panel::new(
         package,
         StaticKeybindProvider::wow_defaults(),
         timeline.clone(),
@@ -81,7 +84,9 @@ fn panel(
         config(key_size),
         PANEL_SIZE,
     )
-    .map_err(|e| e.to_string())
+    .map_err(|e| e.to_string())?;
+    panel.set_launchers(Arc::new(ShowAllLaunchers::new()));
+    Ok(panel)
 }
 
 /// The key size the template is recorded with: [`KEY_SIZE`] if it fits, else

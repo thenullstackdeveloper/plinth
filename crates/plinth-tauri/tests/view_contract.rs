@@ -8,9 +8,12 @@
 //! writes.
 
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use plinth_application::ports::{DisplayPrefs, KeySize, Layout, Motion};
-use plinth_application::testing::{FakeClock, FakeInputSender, InMemoryConfigStore};
+use plinth_application::testing::{
+    FakeClock, FakeInputSender, InMemoryConfigStore, ShowAllLaunchers,
+};
 use plinth_application::Prefs;
 use plinth_domain::{Gesture, SidebarSide};
 use plinth_infra::keybinds_static::StaticKeybindProvider;
@@ -379,8 +382,9 @@ fn sequences() -> Vec<Sequence> {
 
 type TestPanel = Panel<FakeInputSender, StaticKeybindProvider, FakeClock, InMemoryConfigStore>;
 
+/// A panel of `yaml` with every launcher shown.
 fn panel(yaml: &str) -> TestPanel {
-    Panel::new(
+    let mut panel = Panel::new(
         &TemplatePackage::single_file(yaml),
         StaticKeybindProvider::wow_defaults(),
         FakeInputSender::new(),
@@ -395,7 +399,9 @@ fn panel(yaml: &str) -> TestPanel {
         }),
         PANEL_SIZE,
     )
-    .expect("the template loads")
+    .expect("the template loads");
+    panel.set_launchers(Arc::new(ShowAllLaunchers::new()));
+    panel
 }
 
 /// A step as the file holds it: the call, its arguments as the UI sends them and the answer, or

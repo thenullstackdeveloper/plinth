@@ -22,7 +22,8 @@ pub enum Step {
     Wait(Duration),
     /// A game action, sent as the keys the game's provider gives it.
     Game(GameAction),
-    /// A panel action, applied to the state; never `Quit` or `ToggleLock`.
+    /// A panel action, applied to the state; never `Quit`, `ToggleLock` or
+    /// `Launch`.
     App(AppAction),
 }
 
@@ -44,8 +45,9 @@ impl Step {
 
 /// 1 to `limits::MAX_SEQUENCE_STEPS` steps, not ending with a wait, each
 /// wait and hold within `limits::MAX_STEP_MS`, a hold only of a single
-/// chord, and none of them `Quit` or `ToggleLock`, which can only be the
-/// whole action of a button.
+/// chord, and none of them `Quit`, `ToggleLock` or `Launch`, which can only
+/// be the whole action of a gesture. A loop's body is a `Sequence` too, so
+/// none of them is in a loop either.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Sequence(Vec<Step>);
 
@@ -86,6 +88,11 @@ impl Sequence {
                 Step::App(AppAction::ToggleLock) => {
                     return Err(InvalidCode::NotAllowedInSteps {
                         action: "app.toggle_lock",
+                    })
+                }
+                Step::App(AppAction::Launch(_)) => {
+                    return Err(InvalidCode::NotAllowedInSteps {
+                        action: "app.launch",
                     })
                 }
                 Step::Game(_) | Step::App(_) => {}
@@ -289,6 +296,43 @@ mod tests {
         ] {
             assert!(Sequence::new(vec![tap(M), Step::App(app)]).is_ok());
         }
+    }
+
+    fn launch() -> AppAction {
+        AppAction::Launch(crate::action::LauncherName::new("notes").unwrap())
+    }
+
+    #[test]
+    fn a_launch_cannot_be_a_step() {
+        assert_eq!(
+            Sequence::new(vec![tap(M), Step::App(launch())]),
+            Err(InvalidCode::NotAllowedInSteps {
+                action: "app.launch"
+            })
+        );
+        assert_eq!(
+            Sequence::new(vec![Step::App(launch())]),
+            Err(InvalidCode::NotAllowedInSteps {
+                action: "app.launch"
+            })
+        );
+    }
+
+    #[test]
+    fn a_launch_cannot_be_in_a_loop() {
+        // A loop's body is a sequence: the launch is refused as a step,
+        // before the loop's own check of its panel steps.
+        let body = Sequence::new(vec![tap(M), Step::Wait(ms(100)), Step::App(launch())]);
+        let looped = body.map(|body| crate::action::LoopAction {
+            body,
+            every: ms(500),
+        });
+        assert_eq!(
+            looped,
+            Err(InvalidCode::NotAllowedInSteps {
+                action: "app.launch"
+            })
+        );
     }
 
     #[test]

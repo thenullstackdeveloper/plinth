@@ -12,7 +12,11 @@ export type ComponentDto = {
   colSpan?: number;
   label: string | null;
   actionKind: "game" | "app" | "keys" | "steps" | "hold";
-  /** The app action the component triggers (`"toggle_lock"`, …), or null for game, key and steps buttons. */
+  /**
+   * The app action the component triggers (`"toggle_lock"`, `"launch"`, …), or null for game, key
+   * and steps buttons. A `"launch"` opens a launcher once its press answers; which one, the view
+   * does not say.
+   */
   appAction: string | null;
   /** The image that fills the button: a key of `fetchTemplateImages()`. Absent when it has none. */
   imageId?: string;
