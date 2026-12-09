@@ -41,8 +41,9 @@ impl Drop for EndOfLoop {
 /// A `Background` that runs each loop on a thread of its own:
 ///
 /// - a round sends the job's plan with [`send_plan_until`], and the next
-///   round starts `every` after the start of this one, or as soon as it
-///   ends if it took longer;
+///   round starts `every` after the planned start of this one, so a late
+///   wake-up does not add up round after round, or as soon as it ends if it
+///   took longer ([`Schedule`]);
 /// - every wait, inside a round and between rounds, is a `recv_timeout` on
 ///   the thread's stop channel, so a stop ends it at once: in the middle of
 ///   a round, the round lets go of what it holds (a held key, then its
@@ -142,6 +143,30 @@ impl Background for ThreadBackground {
     }
 }
 
+/// When each round of a loop starts.
+struct Schedule {
+    planned: Instant,
+    every: Duration,
+}
+
+impl Schedule {
+    fn new(start: Instant, every: Duration) -> Self {
+        Schedule {
+            planned: start,
+            every,
+        }
+    }
+
+    /// The start of the next round, given that the last one ended at `now`:
+    /// one period after the planned start of the last, so a late wake-up
+    /// does not push every round after it back, or `now` if that time has
+    /// gone by, and the rounds after it count from there.
+    fn after_round(&mut self, now: Instant) -> Instant {
+        self.planned = (self.planned + self.every).max(now);
+        self.planned
+    }
+}
+
 /// The rounds of one loop, until `stopped` says so or is dropped, or a send
 /// fails. A stop ends a wait inside a round too: the round lets go of what
 /// it holds and sends nothing more ([`send_plan_until`]).
@@ -156,8 +181,8 @@ fn run_loop(
     // Waits `time` unless a stop comes first: whether to go on.
     let wait =
         |time: Duration| matches!(stopped.recv_timeout(time), Err(RecvTimeoutError::Timeout));
+    let mut schedule = Schedule::new(Instant::now(), job.every);
     loop {
-        let started = Instant::now();
         let mut stop_seen = false;
         let sent = send_plan_until(&job.plan, sender, |time| {
             let go_on = wait(time);
@@ -182,7 +207,8 @@ fn run_loop(
                 return;
             }
         }
-        if !wait(job.every.saturating_sub(started.elapsed())) {
+        let next = schedule.after_round(Instant::now());
+        if !wait(next.saturating_duration_since(Instant::now())) {
             return;
         }
     }
@@ -290,17 +316,19 @@ mod tests {
         let farm = ComponentId::new("farm");
         background.start(farm.clone(), tapping(Q, 20));
 
-        // Three rounds, the first at once, each at least 20 ms after the one before.
+        // Three rounds, the first at once, the k-th no sooner than k periods
+        // after it: a round may follow a late one by less than a period.
         let rounds: Vec<(Instant, Vec<KeyEvent>)> = (0..3)
             .map(|_| batches.recv_timeout(PATIENCE).expect("a round in time"))
             .collect();
         for (_, events) in &rounds {
             assert_eq!(events, &vec![KeyEvent::down(Q), KeyEvent::up(Q)]);
         }
-        for pair in rounds.windows(2) {
-            let gap = pair[1].0 - pair[0].0;
-            assert!(gap >= Duration::from_millis(19), "{gap:?}");
-            assert!(gap < Duration::from_millis(500), "{gap:?}");
+        for (k, (at, _)) in rounds.iter().enumerate().skip(1) {
+            let since = *at - rounds[0].0;
+            let periods = Duration::from_millis(20 * k as u64);
+            assert!(since + Duration::from_millis(1) >= periods, "{since:?}");
+            assert!(since < periods + Duration::from_millis(500), "{since:?}");
         }
         background.stop(&farm);
         assert!(failures.try_recv().is_err());
@@ -505,5 +533,31 @@ mod tests {
         assert!(waited < Duration::from_millis(1500), "{waited:?}");
         // Let the thread go.
         drop(release);
+    }
+
+    /// Rounds that wake late, as `recv_timeout` does on Windows, keep their
+    /// planned times: the delay does not add up round after round.
+    #[test]
+    fn late_rounds_keep_the_planned_times() {
+        let t0 = Instant::now();
+        let ms = Duration::from_millis;
+        let mut schedule = Schedule::new(t0, ms(100));
+        // The first round ends 9 ms in; the second starts 8 ms late and ends
+        // 1 ms after; the third likewise.
+        assert_eq!(schedule.after_round(t0 + ms(9)), t0 + ms(100));
+        assert_eq!(schedule.after_round(t0 + ms(109)), t0 + ms(200));
+        assert_eq!(schedule.after_round(t0 + ms(209)), t0 + ms(300));
+    }
+
+    /// A round longer than the period starts the next one as soon as it
+    /// ends, and the rounds after it count from there, with no burst to
+    /// catch up.
+    #[test]
+    fn a_long_round_starts_the_next_at_once() {
+        let t0 = Instant::now();
+        let ms = Duration::from_millis;
+        let mut schedule = Schedule::new(t0, ms(100));
+        assert_eq!(schedule.after_round(t0 + ms(250)), t0 + ms(250));
+        assert_eq!(schedule.after_round(t0 + ms(260)), t0 + ms(350));
     }
 }

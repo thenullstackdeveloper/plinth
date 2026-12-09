@@ -348,7 +348,8 @@ A button can send something over and over until it is tapped again, such as a ke
   `loop` too, written as the button's own: `double_tap: { loop: { … } }`.
 - **`every_ms`:** from the start of one round to the start of the next, at least 10 and with no
   most: `` `x` repeats every 5 ms; the least is 10 ms ``. A round that takes longer than
-  `every_ms` starts the next as soon as it ends.
+  `every_ms` starts the next as soon as it ends. Rounds keep to their planned times: one that
+  starts a few milliseconds late does not push back the ones after it.
 - **What it sends:** `keys` as a button's `keys`, or `steps` of keys, game actions and waits, as
   a button's [`steps`](#steps). No panel action: `` `x` cannot have `app.next_page` in its loop ``.
   A round takes at most 3000 ms, as a press: `` `x` takes 3030 ms, more than the 3000 ms a press

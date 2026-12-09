@@ -336,10 +336,10 @@ boundary and **only sends intent, never keys**.
   (`plinth-loop-<id>`), each with its own sender from `commands::platform_sender`. A round sends
   the job's plan with `send_plan_until`, whose every wait, inside the round, is a `recv_timeout`
   on the thread's stop channel; between rounds the thread waits on it too, until the next start,
-  `every` after the start of the round before, or at once if the round took longer. `stop` and
-  `start` only signal, and the signal cuts any wait: a round stopped halfway lets go of what it
-  holds through its `KeyTracker` (a held key, then its modifiers, in one batch) and sends
-  nothing more, so a stop, the lock, another template or the exit leave no key down and take no
+  `every` after the planned start of the round before, so a late wake-up does not add up, or at
+  once if the round took longer. `stop` and `start` only signal, and the signal cuts any wait: a
+  round stopped halfway lets go of what it holds through its `KeyTracker` (a held key, then its
+  modifiers, in one batch) and sends nothing more, so a stop, the lock, another template or the exit leave no key down and take no
   longer than one send. A send that fails ends the loop: `send_plan_until`
   lets go of what that round put down, and the thread, which never takes the panel, sends the
   id down a failure channel and wakes the watcher. `stop_all` signals every loop and waits for
