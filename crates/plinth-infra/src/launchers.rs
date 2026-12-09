@@ -136,8 +136,10 @@ pub fn default_launchers() -> Vec<LauncherEntry> {
         .collect()
 }
 
-/// The launchers of a `launchers.json` text, in its order.
+/// The launchers of a `launchers.json` text, in its order. A byte-order
+/// mark at the start, as Windows PowerShell 5 writes one, is skipped.
 fn parse_launchers(text: &str) -> Result<Vec<LauncherEntry>, LaunchError> {
+    let text = text.strip_prefix('\u{feff}').unwrap_or(text);
     let file: LaunchersFile = serde_json::from_str(text)
         .map_err(|e| LaunchError(format!("{LAUNCHERS_FILE} is not valid: {e}")))?;
     let mut entries: Vec<LauncherEntry> = Vec::with_capacity(file.launchers.len());
@@ -366,6 +368,32 @@ mod tests {
             ])
         );
         assert_eq!(parse_launchers(r#"{ "launchers": [] }"#).unwrap(), vec![]);
+    }
+
+    /// Windows PowerShell 5 and Notepad's "UTF-8 with BOM" start the file
+    /// with a byte-order mark: it is read as if it were not there.
+    #[test]
+    fn a_file_with_a_byte_order_mark_is_read() {
+        let dir = folder_for("bom");
+        let path = dir.join(LAUNCHERS_FILE);
+        std::fs::write(
+            &path,
+            "\u{feff}{ \"launchers\": [ { \"name\": \"browser\", \"target\": \"https://example.com\" } ] }",
+        )
+        .unwrap();
+
+        let read = read_launchers(&path);
+        std::fs::remove_dir_all(&dir).unwrap();
+
+        assert_eq!(
+            read.unwrap(),
+            Some(vec![LauncherEntry {
+                name: name("browser"),
+                target: link("https://example.com"),
+                args: vec![],
+                show: true,
+            }])
+        );
     }
 
     #[test]
