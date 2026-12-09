@@ -587,7 +587,14 @@ main:has(> .panel) {
 }
 
 .template-error-card__close {
-  align-self: flex-end;
+  flex: none;
+  display: flex;
+  justify-content: flex-end;
+}
+
+/* Close is a panel button, as the quit dialog's: at least a finger's size. */
+.template-error-card__close > .plinth-button {
+  flex: none;
   min-height: var(--plinth-size-touch-min);
   min-width: var(--plinth-size-touch-min);
   padding: 0 var(--plinth-space-page-padding);

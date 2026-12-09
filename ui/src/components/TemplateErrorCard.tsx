@@ -1,18 +1,25 @@
-import type { TemplateError } from "../adapters/panelApi";
+import type { ComponentDto, TemplateError } from "../adapters/panelApi";
+import { PanelButton } from "./PageView";
+
+/** Close, as a panel button: it closes as the pointer lifts, as every panel button presses. */
+const CLOSE: ComponentDto = { id: "template_error_close", label: "Close", actionKind: "app", appAction: null, enabled: true, row: 0, col: 0 };
 
 /**
  * Why a template picked in the tray did not load: its name and the
  * validator's message, exactly as Rust sent them. Only `Close` dismisses it,
- * and it does not take the focus, since the panel never does.
+ * and it does not take the focus, since the panel never does. `Close` is a
+ * panel button, so it closes on the lift of a finger or a mouse, not on the
+ * browser's click: on a Windows touch screen the first tap after a swipe
+ * brings no click.
  */
 export function TemplateErrorCard({ error, onClose }: { error: TemplateError; onClose: () => void }) {
   return (
     <div className="template-error-card" role="alert">
       <p className="template-error-card__title">`{error.name}` did not load</p>
       <p className="template-error-card__message">{error.message}</p>
-      <button type="button" className="plinth-button template-error-card__close" onClick={onClose}>
-        Close
-      </button>
+      <div className="template-error-card__close">
+        <PanelButton component={CLOSE} label="Close" allowImage={false} onPress={() => onClose()} />
+      </div>
     </div>
   );
 }

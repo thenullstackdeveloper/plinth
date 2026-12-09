@@ -36,3 +36,20 @@ export const CloseCallsOnClose: Story = {
     await expect(args.onClose).toHaveBeenCalledTimes(1);
   },
 };
+
+/**
+ * A finger's lift closes it, with no click after it: on a Windows touch
+ * screen the first tap after a swipe brings no click, as every panel button
+ * knows (they all press as the pointer lifts).
+ */
+export const AFingerLiftCloses: Story = {
+  play: async ({ args, canvas }) => {
+    const close = canvas.getByRole("button", { name: "Close" });
+    const at = close.getBoundingClientRect();
+    const point = { clientX: at.left + at.width / 2, clientY: at.top + at.height / 2 };
+    const pointer = { pointerId: 7, pointerType: "touch", isPrimary: true, button: 0, bubbles: true, ...point };
+    close.dispatchEvent(new PointerEvent("pointerdown", { ...pointer, buttons: 1 }));
+    close.dispatchEvent(new PointerEvent("pointerup", { ...pointer, buttons: 0 }));
+    await expect(args.onClose).toHaveBeenCalledTimes(1);
+  },
+};
