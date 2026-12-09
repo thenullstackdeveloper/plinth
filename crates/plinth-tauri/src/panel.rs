@@ -555,12 +555,14 @@ where
             .map(|prefs| prefs.display.clone())
             .unwrap_or_default();
         let last_template = saved.and_then(|prefs| prefs.last_template);
-        let state = RuntimeState::new(side, template.home().clone());
         let generation = 1;
         let images = encode_images(&template, generation);
         let launchers: Arc<dyn Launchers> = Arc::new(NoLaunchers);
+        let shown = shown_with(&template, launchers.as_ref());
+        // Home is the first page left on screen, not the template's.
+        let state = RuntimeState::new(side, shown.home().clone());
         Ok(Self {
-            template: shown_with(&template, launchers.as_ref()),
+            template: shown,
             full_template: template,
             launchers,
             template_name: None,
@@ -761,10 +763,11 @@ where
     }
 
     /// Takes `launchers` as what the buttons open, and shows the template
-    /// with only the launchers it shows. The lock, the sidebar side and
+    /// with only the launchers it shows, without the pages and folders left
+    /// with nothing (`Template::shown`). The lock, the sidebar side and
     /// what the buttons keep running stay; the panel stays on its view, or
-    /// goes home if that view is gone. Returns whether what is on screen
-    /// changed.
+    /// goes home if that view is gone, or one it would go back to. Returns
+    /// whether what is on screen changed.
     pub fn set_launchers(&mut self, launchers: Arc<dyn Launchers>) -> bool {
         self.launchers = launchers;
         let shown = shown_with(&self.full_template, self.launchers.as_ref());
@@ -781,7 +784,7 @@ where
         if gone {
             self.release_all();
         }
-        if self.template.visible(&self.state.nav().current()).is_none() {
+        if self.leads_to_a_gone_view() {
             let mut state =
                 RuntimeState::new(self.state.sidebar_side(), self.template.home().clone());
             if self.state.is_locked() {
@@ -793,6 +796,22 @@ where
             self.state = state;
         }
         true
+    }
+
+    /// Whether a view the panel is on, or would go back to, is not in the
+    /// template on screen: the one on screen, the page of each folder open
+    /// under it and the page of the root under them.
+    fn leads_to_a_gone_view(&self) -> bool {
+        let mut nav = self.state.nav().clone();
+        loop {
+            if self.template.visible(&nav.current()).is_none() {
+                return true;
+            }
+            // `Back` closes the top folder; at the root it is an edge.
+            if nav.apply(&NavIntent::Back, &self.template).is_err() {
+                return false;
+            }
+        }
     }
 
     /// What the buttons open, to open one once the panel is let go.
@@ -1609,6 +1628,131 @@ sidebar:
         // The same launchers again change nothing on screen.
         assert!(!panel.set_launchers(launchers_of(&[("notes", true)])));
         assert_eq!(json(panel.render()), after);
+    }
+
+    /// Three pages: `main` with a key, `apps` with only the launchers `notes`
+    /// and `music`, `more` with a key; the sidebar has the lock and a button
+    /// that opens the folder `tools`, whose one page goes back.
+    const GONE_PAGE_TEMPLATE: &str = r#"schema_version: "1.0"
+metadata: { game: "World of Warcraft", version: "1.0", author: "plinth" }
+pages:
+  - id: main
+    components:
+      - { id: map, position: { row: 0, col: 0 }, keys: "m", label: "Map" }
+  - id: apps
+    components:
+      - { id: notes, position: { row: 0, col: 0 }, action: "app.launch:notes", label: "Notes" }
+      - { id: music, position: { row: 0, col: 1 }, action: "app.launch:music", label: "Music" }
+  - id: more
+    components:
+      - { id: run, position: { row: 0, col: 0 }, keys: "w", label: "Run" }
+folders:
+  - id: tools
+    pages:
+      - id: first
+        components:
+          - { id: tools_back, position: { row: 0, col: 0 }, action: "app.back", label: "Back" }
+sidebar:
+  default_side: right
+  components:
+    - { id: lock, position: { row: 0, col: 0 }, action: "app.toggle_lock", label: "Lock" }
+    - { id: tools, position: { row: 1, col: 0 }, action: "app.open_folder:tools", label: "Tools" }
+"#;
+
+    /// The key of the view on screen, its position and the pages of its
+    /// deck: what the page dots show.
+    fn dots<S: ConfigStore>(panel: &TestPanel<S>) -> (String, usize, usize) {
+        let view = panel.render().view;
+        (view.key, view.location.page_index, view.location.page_count)
+    }
+
+    #[test]
+    fn the_page_dots_and_the_swipe_skip_a_gone_page() {
+        let mut panel = panel_with(GONE_PAGE_TEMPLATE);
+        // No launcher is shown, so `apps` has nothing and is not there.
+        assert_eq!(dots(&panel), ("root/main".into(), 0, 2));
+        let view = panel.answer_navigate(&NavIntentDto::NextPage).unwrap();
+        assert_eq!(view.view.key, "root/more");
+        assert_eq!(view.transition, "next");
+        assert_eq!(dots(&panel), ("root/more".into(), 1, 2));
+        // `more` is the last page.
+        let view = panel.answer_navigate(&NavIntentDto::NextPage).unwrap();
+        assert_eq!(view.view.key, "root/more");
+        assert_eq!(view.transition, "none");
+        let view = panel.answer_navigate(&NavIntentDto::PrevPage).unwrap();
+        assert_eq!(view.view.key, "root/main");
+        // Nothing can take the panel to it.
+        assert!(matches!(
+            panel.navigate(&NavIntentDto::GoToPage {
+                page: "apps".into()
+            }),
+            Err(PanelError::Blocked(Refusal::NotAvailable))
+        ));
+        assert_eq!(dots(&panel), ("root/main".into(), 0, 2));
+
+        // With `notes` shown, `apps` is back between them.
+        assert!(panel.set_launchers(launchers_of(&[("notes", true)])));
+        assert_eq!(dots(&panel), ("root/main".into(), 0, 3));
+        panel.answer_navigate(&NavIntentDto::NextPage).unwrap();
+        assert_eq!(dots(&panel), ("root/apps".into(), 1, 3));
+        assert_eq!(ids(&shown(&panel)["components"]), vec!["notes"]);
+        // Its grid stays that of the template.
+        assert_eq!(shown(&panel)["cols"], 2);
+    }
+
+    #[test]
+    fn the_panel_opens_on_the_first_page_left() {
+        // With no launcher shown, the first page, `apps`, is not there.
+        let panel = panel_with(
+            r#"schema_version: "1.0"
+metadata: { game: "World of Warcraft", version: "1.0", author: "plinth" }
+pages:
+  - id: apps
+    components:
+      - { id: notes, position: { row: 0, col: 0 }, action: "app.launch:notes", label: "Notes" }
+  - id: main
+    components:
+      - { id: map, position: { row: 0, col: 0 }, keys: "m", label: "Map" }
+sidebar:
+  default_side: right
+  components:
+    - { id: lock, position: { row: 0, col: 0 }, action: "app.toggle_lock", label: "Lock" }
+"#,
+        );
+        assert_eq!(dots(&panel), ("root/main".into(), 0, 1));
+    }
+
+    #[test]
+    fn new_launchers_go_home_when_the_view_is_gone() {
+        let mut panel = panel_with(GONE_PAGE_TEMPLATE);
+        panel.set_launchers(launchers_of(&[("notes", true)]));
+        go_to(&mut panel, 1);
+        press_here(&mut panel, "lock").unwrap();
+        assert_eq!(dots(&panel), ("root/apps".into(), 1, 3));
+
+        assert!(panel.set_launchers(launchers_of(&[("notes", false)])));
+
+        let after = json(panel.render());
+        assert_eq!(after["view"]["key"], "root/main");
+        assert_eq!(after["view"]["location"]["pageCount"], 2);
+        assert_eq!(after["locked"], true);
+    }
+
+    #[test]
+    fn new_launchers_go_home_when_a_view_under_the_folder_is_gone() {
+        let mut panel = panel_with(GONE_PAGE_TEMPLATE);
+        panel.set_launchers(launchers_of(&[("notes", true)]));
+        go_to(&mut panel, 1);
+        press_here(&mut panel, "tools").unwrap();
+        assert_eq!(panel.render().view.key, "tools/first");
+
+        // The folder is still there, but the page it was opened over is not.
+        assert!(panel.set_launchers(launchers_of(&[])));
+
+        assert_eq!(dots(&panel), ("root/main".into(), 0, 2));
+        // Going back from there is an edge, not a page that is gone.
+        let view = panel.answer_navigate(&NavIntentDto::Back).unwrap();
+        assert_eq!(view.view.key, "root/main");
     }
 
     /// A template whose sidebar has `keys` keys and then a button of the launcher `x`.

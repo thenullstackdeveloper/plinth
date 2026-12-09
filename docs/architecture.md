@@ -44,10 +44,17 @@ core.
   names a launcher: a `LauncherName` is 1 to 32 of `a-z`, `0-9`, `_` and `-`, so it can hold no
   path or command, and what it opens lives outside the template, behind the `Launchers` port.
 - **`Template::shown`**: the template as the panel shows it with the launchers a predicate lets
-  through. A button whose tap opens another launcher goes, and its page keeps the grid it had
-  (a `Page` remembers the least grid it spans), so its cells stay empty; a `long_press` or a
-  `double_tap` that opens one goes and its button stays. Pure: the panel calls it with
-  `Launchers::shows`.
+  through, without what is left with nothing to show. In each pass an action goes when it opens
+  a hidden launcher or when it, or one of its steps, points to a page of the root or a folder
+  that is gone (`Action::references`): a button whose tap goes is not there, and its page keeps
+  the grid it had (a `Page` remembers the least grid it spans), so its cells stay empty; a
+  `long_press` or a `double_tap` that goes is not there and its button stays. Then a page with
+  no button goes (a navigation button counts), and a folder with no page, or with a page
+  without a way back (`is_way_back`, on the page or in the pruned sidebar), goes. Passes repeat
+  until one changes nothing. If no page of the root is left, the template's first stays, empty,
+  with its grid; `home` is the first page left. `DeckIndex`, `visible`, `views`,
+  `find_component` and `folder` read the pruned lists, so the page dots, the swipe and every
+  lookup follow. Pure: the panel calls it with `Launchers::shows`.
 - **`Step` / `Sequence`** (`step.rs`): a button's `steps`. A `Step` does exactly one thing:
   `Keys` (a `KeyMacro` and a `hold`, zero for a tap; only a single chord is held), `Wait`, `Game`
   (a `GameAction`, whose keys come from the provider) or `App` (an `AppAction`). A `Sequence` is
@@ -385,8 +392,11 @@ boundary and **only sends intent, never keys**.
 - The panel keeps the template as it was loaded (`full_template`) and the one it shows
   (`template`, `Template::shown` with its `Launchers`). It prunes when a template goes on screen
   and when the launchers change (`Panel::set_launchers`, at startup and with `Reload
-  templates`), never otherwise; new launchers keep the lock, the sidebar side and what the
-  buttons run, and the view, or go home if it is gone. The fit checks always go on
+  templates`), never otherwise. The panel opens on the pruned template's `home`. New launchers
+  keep the lock, the sidebar side and what the buttons run, and the view; they go home if any
+  view of the navigation is gone: the one on screen, the page of each folder open under it, or
+  the page of the root under them, so the state never points at a page that is not there. The
+  fit checks always go on
   `full_template`, so a template that fits keeps fitting whatever launchers show.
 - `templates` + `tray` — read the built-in templates installed next to the executable and the
   user's in `%APPDATA%\plinth\templates` (never written), pick the startup template, and list

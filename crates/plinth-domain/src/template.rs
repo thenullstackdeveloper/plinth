@@ -127,8 +127,9 @@ impl Component {
     }
 }
 
-/// A page: a grid of components. A template's page cannot be empty; one
-/// [`Template::shown`] left without its hidden launchers can.
+/// A page: a grid of components. A template's page cannot be empty; the
+/// one page of the root [`Template::shown`] keeps when no other is left
+/// can.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Page {
     id: PageId,
@@ -1059,47 +1060,114 @@ impl Template {
 
 impl Template {
     /// The template as the panel shows it, with only the launchers `shows`
-    /// lets through: a button whose tap opens another launcher is not
-    /// there, and its cells stay empty, as every page keeps its grid; a
-    /// long press or a double tap that opens one is not there, and its
-    /// button stays with its other gestures. The rest is the template's.
+    /// lets through, and without what is left with nothing to show.
+    ///
+    /// An action goes when it opens a launcher `shows` hides, or when it, or
+    /// one of its steps, points to a page or a folder that went. A button
+    /// whose tap goes is not there, and its cells stay empty, as every page
+    /// keeps its grid; a long press or a double tap that goes is not there,
+    /// and its button stays with its other gestures. A page left with no
+    /// button goes (a navigation button counts); a folder left with no page,
+    /// or with a page that has no way back (on the page or in the sidebar),
+    /// goes. That repeats until nothing changes. If no page of the root is
+    /// left, the template's first stays, empty, with its grid; `home` is
+    /// always the first page left. The rest is the template's.
+    ///
     /// Fit checks go on the template itself, so a template that fits keeps
     /// fitting whatever is shown.
     pub fn shown(&self, shows: impl Fn(&LauncherName) -> bool) -> Template {
-        let hidden = |action: &Action| matches!(action, Action::App(AppAction::Launch(name)) if !shows(name));
+        let mut parts = Shown {
+            pages: self.pages.clone(),
+            folders: self.folders.clone(),
+            sidebar: self.sidebar.clone(),
+        };
+        while let Some(next) = parts.pruned(&shows) {
+            parts = next;
+        }
+        if parts.pages.is_empty() {
+            // `build` refuses a template with no pages.
+            parts.pages.push(self.pages[0].keeping(Vec::new()));
+        }
+        Template {
+            pages: parts.pages,
+            folders: parts.folders,
+            sidebar: parts.sidebar,
+            ..self.clone()
+        }
+    }
+}
+
+/// What [`Template::shown`] prunes: the root's pages, the folders and the
+/// sidebar.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Shown {
+    pages: Vec<Page>,
+    folders: Vec<Folder>,
+    sidebar: Sidebar,
+}
+
+impl Shown {
+    /// One pass of [`Template::shown`] over these parts: the actions that
+    /// open a hidden launcher or point to what is not here go, then the
+    /// pages with no button and the folders with no page or with a page
+    /// without a way back. `None` when it changes nothing.
+    fn pruned(&self, shows: &impl Fn(&LauncherName) -> bool) -> Option<Shown> {
+        let gone = |action: &Action| {
+            matches!(action, Action::App(AppAction::Launch(name)) if !shows(name))
+                || action.references().any(|reference| match reference {
+                    Ref::Page(id) => !self.pages.iter().any(|page| page.id() == id),
+                    Ref::Folder(id) => !self.folders.iter().any(|folder| folder.id() == id),
+                })
+        };
         let keep = |components: &[Component]| -> Vec<Component> {
             components
                 .iter()
-                .filter(|component| !hidden(&component.action))
+                .filter(|component| !gone(&component.action))
                 .map(|component| {
                     let mut component = component.clone();
-                    if component.long_press.as_ref().is_some_and(hidden) {
+                    if component.long_press.as_ref().is_some_and(gone) {
                         component.long_press = None;
                     }
-                    if component.double_tap.as_ref().is_some_and(hidden) {
+                    if component.double_tap.as_ref().is_some_and(gone) {
                         component.double_tap = None;
                     }
                     component
                 })
                 .collect()
         };
-        let page = |page: &Page| page.keeping(keep(&page.components));
-        Template {
-            pages: self.pages.iter().map(page).collect(),
-            folders: self
-                .folders
+        let pages = |pages: &[Page]| -> Vec<Page> {
+            pages
                 .iter()
-                .map(|folder| Folder {
-                    pages: folder.pages.iter().map(page).collect(),
+                .map(|page| page.keeping(keep(&page.components)))
+                .filter(|page| !page.components.is_empty())
+                .collect()
+        };
+        let sidebar = Sidebar {
+            default_side: self.sidebar.default_side,
+            components: keep(&self.sidebar.components),
+        };
+        let in_sidebar = sidebar.components.iter().any(is_way_back);
+        let folders = self
+            .folders
+            .iter()
+            .filter_map(|folder| {
+                let pages = pages(&folder.pages);
+                let exits = in_sidebar
+                    || pages
+                        .iter()
+                        .all(|page| page.components.iter().any(is_way_back));
+                (!pages.is_empty() && exits).then(|| Folder {
+                    pages,
                     ..folder.clone()
                 })
-                .collect(),
-            sidebar: Sidebar {
-                default_side: self.sidebar.default_side,
-                components: keep(&self.sidebar.components),
-            },
-            ..self.clone()
-        }
+            })
+            .collect();
+        let next = Shown {
+            pages: pages(&self.pages),
+            folders,
+            sidebar,
+        };
+        (&next != self).then_some(next)
     }
 }
 
@@ -2693,6 +2761,258 @@ mod tests {
         without_double.double_tap = None;
         assert_eq!(components[1], without_double);
         assert_eq!(components[1].long_press, Some(launch("x")));
+    }
+
+    /// A button at `row`, `col` whose tap opens the hidden launcher `y`.
+    fn hidden_at(id: &str, row: u16, col: u16) -> Component {
+        ComponentBuilder::button(id)
+            .at(row, col)
+            .tap(crate::testing::launch("y"))
+            .build()
+    }
+
+    /// The action `app.go_to_page:p<n>`.
+    fn go_to_page(n: usize) -> Action {
+        Action::App(AppAction::Navigate(NavIntent::GoToPage(page_id(n))))
+    }
+
+    /// The action `app.open_folder:raid`.
+    fn open_raid() -> Action {
+        Action::App(AppAction::Navigate(NavIntent::OpenFolder(raid())))
+    }
+
+    /// The ids of the root's pages of `template`, in order.
+    fn root_ids(template: &Template) -> Vec<&str> {
+        template.pages().iter().map(|p| p.id().as_str()).collect()
+    }
+
+    /// The ids of the buttons of `page`, in order.
+    fn button_ids(page: &Page) -> Vec<&str> {
+        page.components().iter().map(|c| c.id.as_str()).collect()
+    }
+
+    /// The `home` button of a sidebar: every folder page's way back.
+    fn home_button() -> Component {
+        ComponentBuilder::button("home")
+            .tap(Action::App(AppAction::Navigate(NavIntent::Home)))
+            .build()
+    }
+
+    #[test]
+    fn a_page_with_nothing_shown_goes() {
+        let template = TemplateFixture::new()
+            .page(vec![ComponentBuilder::button("a").tap(keys_m()).build()])
+            .page(vec![hidden_at("y0", 0, 0), hidden_at("y1", 0, 1)])
+            .page(vec![ComponentBuilder::button("c").tap(keys_m()).build()])
+            .build();
+
+        let shown = template.shown(only_x);
+
+        assert_eq!(root_ids(&shown), vec!["p0", "p2"]);
+        assert_eq!(shown.pages()[0], template.pages()[0]);
+        assert_eq!(shown.pages()[1], template.pages()[2]);
+        // The navigation follows: two pages, and no view of the one gone.
+        assert_eq!(DeckIndex::page_count(&shown, &DeckId::Root), 2);
+        assert_eq!(shown.page_at(&DeckId::Root, 1), Some(&page_id(2)));
+        assert_eq!(shown.visible(&ViewKey::root(page_id(1))), None);
+        assert_eq!(shown.views().count(), 2);
+        assert_eq!(shown.find_component(&ComponentId::new("y0")), None);
+    }
+
+    #[test]
+    fn navigation_buttons_keep_a_page() {
+        let template = TemplateFixture::new()
+            .page(vec![ComponentBuilder::button("a").tap(keys_m()).build()])
+            .page(vec![
+                ComponentBuilder::button("next").at(0, 0).build(),
+                hidden_at("y", 0, 1),
+            ])
+            .build();
+
+        let shown = template.shown(only_x);
+
+        assert_eq!(root_ids(&shown), vec!["p0", "p1"]);
+        assert_eq!(button_ids(&shown.pages()[1]), vec!["next"]);
+    }
+
+    #[test]
+    fn an_empty_folder_and_its_openers_go() {
+        let template = TemplateFixture::new()
+            .page(vec![
+                ComponentBuilder::button("a").tap(keys_m()).build(),
+                open("open", "raid", 0, 1),
+            ])
+            .page(vec![ComponentBuilder::button("b")
+                .tap(keys_m())
+                .long_press(open_raid())
+                .build()])
+            .folder(
+                "raid",
+                AfterPress::Close,
+                vec![vec![hidden_at("y0", 0, 0)], vec![hidden_at("y1", 0, 0)]],
+            )
+            .sidebar(vec![
+                home_button(),
+                ComponentBuilder::button("side_open")
+                    .at(1, 0)
+                    .tap(open_raid())
+                    .build(),
+            ])
+            .build();
+
+        let shown = template.shown(only_x);
+
+        assert!(shown.folders().is_empty());
+        assert_eq!(shown.folder(&raid()), None);
+        assert_eq!(DeckIndex::page_count(&shown, &DeckId::Folder(raid())), 0);
+        assert_eq!(shown.visible(&in_raid(0)), None);
+        assert_eq!(button_ids(&shown.pages()[0]), vec!["a"]);
+        // Only the gesture that opens it goes from `b`.
+        assert_eq!(shown.pages()[1].components()[0].long_press, None);
+        assert_eq!(shown.pages()[1].components()[0].action, keys_m());
+        let sidebar: Vec<&str> = shown
+            .sidebar()
+            .components
+            .iter()
+            .map(|c| c.id.as_str())
+            .collect();
+        assert_eq!(sidebar, vec!["home"]);
+    }
+
+    #[test]
+    fn a_folder_page_left_without_a_way_back_takes_its_folder() {
+        let template = TemplateFixture::new()
+            .page(vec![
+                ComponentBuilder::button("a").tap(keys_m()).build(),
+                open("open", "raid", 0, 1),
+            ])
+            .page(vec![hidden_at("y", 0, 0)])
+            .folder(
+                "raid",
+                AfterPress::Close,
+                vec![
+                    vec![back("back0")],
+                    vec![
+                        ComponentBuilder::button("to_p1").tap(go_to_page(1)).build(),
+                        ComponentBuilder::button("k").at(0, 1).tap(keys_m()).build(),
+                    ],
+                ],
+            )
+            .sidebar(vec![ComponentBuilder::button("lock")
+                .tap(Action::App(AppAction::ToggleLock))
+                .build()])
+            .build();
+
+        let shown = template.shown(only_x);
+
+        assert_eq!(root_ids(&shown), vec!["p0"]);
+        assert!(shown.folders().is_empty());
+        assert_eq!(shown.visible(&in_raid(0)), None);
+        assert_eq!(button_ids(&shown.pages()[0]), vec!["a"]);
+    }
+
+    #[test]
+    fn go_to_page_to_a_gone_page_goes() {
+        use crate::step::{Sequence, Step};
+        let steps = Sequence::new(vec![
+            Step::Keys {
+                keys: KeyMacro::new(vec![KeyChord::single(ScanCode(50))]).unwrap(),
+                hold: std::time::Duration::ZERO,
+            },
+            Step::App(AppAction::Navigate(NavIntent::GoToPage(page_id(1)))),
+        ])
+        .unwrap();
+        let template = TemplateFixture::new()
+            .page(vec![
+                ComponentBuilder::button("a").tap(keys_m()).build(),
+                ComponentBuilder::button("to_p1")
+                    .at(0, 1)
+                    .tap(go_to_page(1))
+                    .build(),
+                ComponentBuilder::button("c")
+                    .at(0, 2)
+                    .tap(keys_m())
+                    .double_tap(go_to_page(1))
+                    .build(),
+                ComponentBuilder::button("steps")
+                    .at(0, 3)
+                    .tap(Action::Sequence(steps))
+                    .build(),
+                ComponentBuilder::button("to_p2")
+                    .at(0, 4)
+                    .tap(go_to_page(2))
+                    .build(),
+            ])
+            .page(vec![hidden_at("y", 0, 0)])
+            .page(vec![ComponentBuilder::button("d").tap(keys_m()).build()])
+            .build();
+
+        let shown = template.shown(only_x);
+
+        assert_eq!(root_ids(&shown), vec!["p0", "p2"]);
+        let page = &shown.pages()[0];
+        assert_eq!(button_ids(page), vec!["a", "c", "to_p2"]);
+        assert_eq!(page.components()[1].double_tap, None);
+        assert_eq!(page.components()[1].action, keys_m());
+        // The holes stay.
+        assert_eq!(page.grid_size(), GridSize { rows: 1, cols: 5 });
+    }
+
+    #[test]
+    fn it_repeats_until_nothing_changes() {
+        // Hiding `y` empties the folder; the folder going takes its opener,
+        // the only button of `p1`; `p1` going takes the button of `p2` that
+        // goes to it, the only one there.
+        let template = TemplateFixture::new()
+            .page(vec![ComponentBuilder::button("a").tap(keys_m()).build()])
+            .page(vec![open("open", "raid", 0, 0)])
+            .page(vec![ComponentBuilder::button("to_p1")
+                .tap(go_to_page(1))
+                .build()])
+            .folder("raid", AfterPress::Close, vec![vec![hidden_at("y", 0, 0)]])
+            .sidebar(vec![home_button()])
+            .build();
+
+        let shown = template.shown(only_x);
+
+        assert_eq!(root_ids(&shown), vec!["p0"]);
+        assert!(shown.folders().is_empty());
+        assert_eq!(shown.views().count(), 1);
+        // Pruning what is shown changes nothing more.
+        assert_eq!(shown.shown(only_x), shown);
+    }
+
+    #[test]
+    fn the_root_keeps_one_page() {
+        let template = TemplateFixture::new()
+            .page(vec![hidden_at("y0", 0, 0), hidden_at("y1", 1, 2)])
+            .page(vec![hidden_at("y2", 0, 0)])
+            .build();
+
+        let shown = template.shown(only_x);
+
+        assert_eq!(root_ids(&shown), vec!["p0"]);
+        let page = &shown.pages()[0];
+        assert!(page.components().is_empty());
+        assert_eq!(page.grid_size(), GridSize { rows: 2, cols: 3 });
+        assert_eq!(shown.home(), &page_id(0));
+        assert!(shown.visible(&ViewKey::root(page_id(0))).is_some());
+        assert_eq!(DeckIndex::page_count(&shown, &DeckId::Root), 1);
+    }
+
+    #[test]
+    fn home_is_the_first_page_left() {
+        let template = TemplateFixture::new()
+            .page(vec![hidden_at("y", 0, 0)])
+            .page(vec![ComponentBuilder::button("b").tap(keys_m()).build()])
+            .page(vec![ComponentBuilder::button("c").tap(keys_m()).build()])
+            .build();
+
+        let shown = template.shown(only_x);
+
+        assert_eq!(shown.home(), &page_id(1));
+        assert_eq!(shown.page_at(&DeckId::Root, 0), Some(&page_id(1)));
+        assert_eq!(shown.visible(&ViewKey::root(page_id(0))), None);
     }
 
     #[test]

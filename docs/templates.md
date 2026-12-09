@@ -778,6 +778,17 @@ yours, in `launchers.json`, so a template you import can never run anything of i
   its cells stay empty: the page keeps its grid. In the sidebar it leaves no gap: the sidebar is
   a list, and the buttons below it move up. A `long_press` or a `double_tap` that opens one is
   not there either, and its button keeps its other gestures, on a page or in the sidebar.
+- **Pages and folders left with nothing are not shown either:** a page with no button left
+  goes, and the page dots and the swipe skip it (a navigation button, such as `app.next_page`,
+  counts as a button). A folder with no page left, or with a page left without a way back
+  (`app.back`, `app.home` or `app.go_to_page`, on the page or in the sidebar), goes, and so do
+  the buttons that open it. A button whose tap goes to a page that went (`app.go_to_page`, or a
+  step of its `steps`) goes too; a `long_press` or a `double_tap` that does, only that gesture.
+  Each of these can take something else with it, so Plinth repeats until nothing more goes. The
+  panel opens on the first page left. If no page of the root is left, the first one stays, empty,
+  with its grid, and the sidebar. When the launchers change, the panel stays where it was, or
+  goes back to that first page if the page on screen went, or one a folder open on screen would
+  go back to.
 - **Installed:** a program given by its path (with a `\` or a `/`) only if the file is there;
   a bare program name such as `calc.exe` always, since Windows looks for it when it opens; an
   `http` or `https` link always; a link with any other scheme (`discord://`) only if an
