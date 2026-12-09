@@ -151,12 +151,17 @@ Templates are YAML files, read from two folders:
 
 - **Built-in**: the templates that come with Plinth, in the `templates` folder next to the
   program. Every new version of Plinth replaces them, so do not edit them there.
-  - **`desktop/`** holds everyday Windows shortcuts on two pages, each key with an icon from
-    [Lucide](https://lucide.dev). The first page edits: `Copy`, `Cut`, `Paste`, `Undo`, `Redo`,
-    `Select all`, `Find` and `Task Manager`. The second drives the browser, with the shortcuts of
-    Microsoft Edge: `New tab`, `Close tab`, `Reopen tab`, `Previous tab`, `Next tab`, `Reload`,
-    `Full screen`, `Address bar`, `History` and `Downloads`. It fits the 900×300 window with
-    every key size.
+  - **`desktop/`** holds everyday Windows shortcuts and launchers on four pages, each key with an
+    icon from [Lucide](https://lucide.dev). The first page edits: `Copy`, `Cut`, `Paste`,
+    `Undo`, `Redo`, `Select all`, `Find` and `Task Manager`. The second drives the browser, with
+    the shortcuts of Microsoft Edge: `New tab`, `Close tab`, `Reopen tab`, `Previous tab`,
+    `Next tab`, `Reload`, `Full screen`, `Address bar`, `History` and `Downloads`. The third,
+    `apps`, opens applications: `Browser`, `Explorer`, `Calculator`, `1Password`, `Gemini`,
+    `Slack`, `Telegram`, `WhatsApp`, `Discord` and `Spotify`; the fourth, `games`, opens `Steam`,
+    `Battle.net` and `Razer`. Each of these keys only names a launcher: without a
+    `launchers.json` of yours, Plinth opens them with its own list, and a key whose application
+    is not installed is not shown (see [Launchers](docs/templates.md#launchers)). It fits the
+    900×300 window with every key size.
   - **`v-rising/`** puts V Rising's out-of-combat shortcuts on the panel, with the default keys
     of V Rising 1.1, and an icon from [game-icons.net](https://game-icons.net) on every game key.
     `Menus` opens the character, map, build, spellbook, V Blood and clan windows, the chat and

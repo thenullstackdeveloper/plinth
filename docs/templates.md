@@ -18,7 +18,8 @@ Plinth reads templates from two folders, listed in two groups of the tray's `Tem
   to it. The tray's `Open templates folder` opens it, and creates it if it does not exist yet.
 
 `desktop/` is the template Plinth opens when none has been chosen yet: a folder template of two
-pages of Windows and Microsoft Edge shortcuts, each key with a PNG icon rendered from
+pages of Windows and Microsoft Edge shortcuts and two of launchers, `apps` and `games` (see
+[Launchers](#launchers)), each key with a PNG icon rendered from
 [Lucide](https://lucide.dev). It is a good example of a folder template with icons. `v-rising/`,
 V Rising's out-of-combat shortcuts on the default keys of V Rising 1.1, and the two World of
 Warcraft templates, `wow-default-keys.yaml` and `wow-demo.yaml`, stay in **Built-in**. If no
@@ -746,7 +747,8 @@ with the default theme, with no room to spare: a theme that raises `space.sideba
 
 A button can open an application or a link, such as Discord, Steam or the browser, with
 `action: "app.launch:<name>"`. The template only names the launcher: what each name opens is
-yours, in `launchers.json`, so a template you import can never run anything of its own.
+yours, in `launchers.json`, or Plinth's own list when there is no file, so a template you import
+can never run anything of its own.
 
 ```yaml
 - { id: notes, position: { row: 0, col: 0 }, action: "app.launch:notes", label: "Notes" }
@@ -799,7 +801,27 @@ yours, in `launchers.json`, so a template you import can never run anything of i
   `Reload templates` to see its button.
 - **A file with an error shows none:** broken JSON, a field the format does not have, a name
   written twice or not valid, or an empty `target` and no launcher is shown; the reason goes to
-  Plinth's log. Without the file, none is shown either.
+  Plinth's log. Plinth does not fall back on its own list then: it would not be what your file
+  says.
+- **Without the file, Plinth's own list:** these launchers, in this order, each shown if it is
+  installed. The pages `apps` and `games` of `desktop/` use them. A `launchers.json` replaces the
+  whole list: copy the ones you want to keep into it.
+
+  | name | target |
+  |---|---|
+  | `browser` | `https://www.google.com` |
+  | `explorer` | `explorer.exe` |
+  | `calculator` | `calc.exe` |
+  | `discord` | `discord://` |
+  | `spotify` | `spotify:` |
+  | `steam` | `steam://open/main` |
+  | `battlenet` | `battlenet://` |
+  | `slack` | `slack://open` |
+  | `telegram` | `tg://` |
+  | `whatsapp` | `whatsapp:` |
+  | `onepassword` | `onepassword:` |
+  | `razer` | `razer-synapse:` |
+  | `gemini` | `https://gemini.google.com` |
 - **Where it can go:** the tap, a `long_press`, a `double_tap` and the sidebar. Not a step, and
   so not a `loop`.
 - **What it does:** the application or the link opens and comes to the front, over the game.

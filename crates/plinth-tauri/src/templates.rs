@@ -201,7 +201,8 @@ mod tests {
     use super::*;
     use crate::panel::{WOW_DEFAULT_KEYS_TEMPLATE, WOW_DEMO_TEMPLATE, WOW_PHASE1_TEMPLATE};
     use plinth_domain::{
-        Action, AfterPress, ComponentId, ComponentPosition, DisplayName, FolderId, Template,
+        Action, AfterPress, AppAction, ComponentId, ComponentPosition, DisplayName, FolderId,
+        LauncherName, Template,
     };
     use plinth_infra::template_dir::TemplateAssets;
     use std::path::{Path, PathBuf};
@@ -759,7 +760,7 @@ mod tests {
     fn the_desktop_template_fits_every_key_size_in_the_window() {
         let template = load_desktop();
         let images = template.images();
-        assert_eq!(images.len(), 20, "one image per icon");
+        assert_eq!(images.len(), 33, "one image per icon");
         for image in images {
             assert_eq!(
                 (image.width, image.height),
@@ -771,13 +772,82 @@ mod tests {
         // One PNG per Lucide SVG copied into the repository, and no other.
         let lucide = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/icons/lucide");
         let svgs = stems(&lucide, "svg");
-        assert_eq!(svgs.len(), 20);
+        assert_eq!(svgs.len(), 33);
         assert_eq!(stems(&shipped_desktop().join("icons"), "png"), svgs);
         for key in [KeySize::Small, KeySize::Medium, KeySize::Large] {
             if let Err(error) = template.check_fit_keys(PANEL_SIZE, key.px()) {
                 panic!("`desktop/` must fit the window with {key:?} keys: {error}");
             }
         }
+    }
+
+    #[test]
+    fn the_desktop_template_has_apps_and_games() {
+        let template = load_desktop();
+        let pages: Vec<&str> = template
+            .pages()
+            .iter()
+            .map(|page| page.id().as_str())
+            .collect();
+        assert_eq!(pages, ["editing", "browser", "apps", "games"]);
+        // Each button of a page as (id, row, col, action, label, icon).
+        let buttons = |id: &str| -> Vec<(String, u16, u16, Action, String, String)> {
+            let page = template
+                .pages()
+                .iter()
+                .find(|page| page.id().as_str() == id)
+                .unwrap();
+            page.components()
+                .iter()
+                .map(|c| {
+                    let icon = c
+                        .visual
+                        .icon
+                        .map(|icon| template.images()[icon.0].path.as_str().to_string());
+                    (
+                        c.id.as_str().to_string(),
+                        c.position.row,
+                        c.position.col,
+                        c.action.clone(),
+                        c.visual.label.clone().unwrap_or_default(),
+                        icon.unwrap_or_default(),
+                    )
+                })
+                .collect()
+        };
+        let launcher = |row: u16, col: u16, name: &str, label: &str, icon: &str| {
+            (
+                format!("launch_{name}"),
+                row,
+                col,
+                Action::App(AppAction::Launch(LauncherName::new(name).unwrap())),
+                label.to_string(),
+                format!("icons/{icon}.png"),
+            )
+        };
+        assert_eq!(
+            buttons("apps"),
+            [
+                launcher(0, 0, "browser", "Browser", "globe"),
+                launcher(0, 1, "explorer", "Explorer", "folder"),
+                launcher(0, 2, "calculator", "Calculator", "calculator"),
+                launcher(0, 3, "onepassword", "1Password", "key-round"),
+                launcher(0, 4, "gemini", "Gemini", "sparkles"),
+                launcher(1, 0, "slack", "Slack", "message-square"),
+                launcher(1, 1, "telegram", "Telegram", "send"),
+                launcher(1, 2, "whatsapp", "WhatsApp", "phone"),
+                launcher(1, 3, "discord", "Discord", "message-circle"),
+                launcher(1, 4, "spotify", "Spotify", "headphones"),
+            ]
+        );
+        assert_eq!(
+            buttons("games"),
+            [
+                launcher(0, 0, "steam", "Steam", "gamepad-2"),
+                launcher(0, 1, "battlenet", "Battle.net", "swords"),
+                launcher(0, 2, "razer", "Razer", "mouse"),
+            ]
+        );
     }
 
     #[test]

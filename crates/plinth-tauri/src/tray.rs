@@ -12,7 +12,9 @@ use std::sync::{Arc, Mutex};
 use plinth_application::ports::KeySize;
 use plinth_application::{Clock, ConfigStore, GameKeybindProvider, InputSender};
 use plinth_domain::PanelSize;
-use plinth_infra::launchers::{launchers_path, platform_launchers, read_launchers, TableLaunchers};
+use plinth_infra::launchers::{
+    default_launchers, launchers_path, platform_launchers, read_launchers, TableLaunchers,
+};
 use plinth_infra::template_dir::{TemplateDir, TemplatePackage};
 use tauri::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem, Submenu};
 use tauri::tray::{TrayIcon, TrayIconBuilder};
@@ -319,13 +321,13 @@ fn reload_templates<R: Runtime>(app: &AppHandle<R>) {
 }
 
 /// The launchers of the `launchers.json` at `path`, opened as the running
-/// platform does. None without a path or a file; none either, with the
+/// platform does. Plinth's defaults without a path or a file; none, with the
 /// reason in the log, for a file that is not valid: the panel does not
 /// guess what the user meant.
 pub fn user_launchers(path: Option<&Path>) -> TableLaunchers {
     let entries = match path.map(read_launchers) {
         Some(Ok(Some(entries))) => entries,
-        Some(Ok(None)) | None => Vec::new(),
+        Some(Ok(None)) | None => default_launchers(),
         Some(Err(e)) => {
             eprintln!("plinth: {e}; no launcher is shown");
             Vec::new()
@@ -556,7 +558,7 @@ sidebar:
         let mut panel = notes_panel();
         assert_eq!(page_ids(&panel), vec!["map"]);
 
-        // No file: none, and nothing changes.
+        // No file: the defaults, which have no `notes`, and nothing changes.
         assert!(!reload_launchers(&mut panel, Some(&path)));
         assert!(!reload_launchers(&mut panel, None));
 
@@ -579,6 +581,57 @@ sidebar:
         assert!(reload_launchers(&mut panel, Some(&path)));
         assert_eq!(page_ids(&panel), vec!["map"]);
 
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    /// The names of the launchers of `launchers`, in their order.
+    fn launcher_names(launchers: &TableLaunchers) -> Vec<String> {
+        launchers
+            .entries()
+            .iter()
+            .map(|entry| entry.name.to_string())
+            .collect()
+    }
+
+    #[test]
+    fn no_file_means_the_defaults() {
+        let (root, _) = folder("defaults", &[]);
+        let path = root.join("launchers.json");
+        let defaults = default_launchers();
+        assert_eq!(defaults.len(), 13);
+
+        // No file, or no folder for it: the defaults, every one shown.
+        assert_eq!(user_launchers(Some(&path)).entries(), defaults.as_slice());
+        assert_eq!(user_launchers(None).entries(), defaults.as_slice());
+
+        // A file replaces the whole list.
+        std::fs::write(
+            &path,
+            r#"{ "launchers": [ { "name": "notes", "target": "notepad.exe" } ] }"#,
+        )
+        .unwrap();
+        assert_eq!(launcher_names(&user_launchers(Some(&path))), vec!["notes"]);
+
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn a_bad_file_means_none() {
+        let (root, _) = folder("bad-launchers", &[]);
+        let path = root.join("launchers.json");
+        for bad in [
+            "{ not json",
+            r#"{ "launchers": [ { "name": "discord", "target": "discord://", "colour": 1 } ] }"#,
+            r#"{ "launchers": [ { "name": "Discord", "target": "discord://" } ] }"#,
+            r#"{ "launchers": [ { "name": "steam", "target": "" } ] }"#,
+        ] {
+            std::fs::write(&path, bad).unwrap();
+            assert_eq!(
+                launcher_names(&user_launchers(Some(&path))),
+                Vec::<String>::new(),
+                "{bad}"
+            );
+        }
         std::fs::remove_dir_all(&root).unwrap();
     }
 

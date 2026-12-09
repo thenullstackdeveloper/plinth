@@ -10,6 +10,7 @@
 //! `args` and `show` are optional (`[]` and `true`); any other field, a
 //! name that is not a launcher name or is there twice, and an empty
 //! `target` make the whole file an error. The order of the list is kept.
+//! Without the file, Plinth uses its own list, [`default_launchers`].
 
 use std::path::{Path, PathBuf};
 
@@ -104,6 +105,35 @@ pub fn read_launchers(path: &Path) -> Result<Option<Vec<LauncherEntry>>, LaunchE
         Err(e) => return Err(LaunchError(format!("{LAUNCHERS_FILE} cannot be read: {e}"))),
     };
     parse_launchers(&text).map(Some)
+}
+
+/// The launchers Plinth uses when there is no `launchers.json`, in this
+/// order. A file, when there is one, replaces the whole list.
+pub fn default_launchers() -> Vec<LauncherEntry> {
+    const DEFAULTS: [(&str, &str); 13] = [
+        ("browser", "https://www.google.com"),
+        ("explorer", "explorer.exe"),
+        ("calculator", "calc.exe"),
+        ("discord", "discord://"),
+        ("spotify", "spotify:"),
+        ("steam", "steam://open/main"),
+        ("battlenet", "battlenet://"),
+        ("slack", "slack://open"),
+        ("telegram", "tg://"),
+        ("whatsapp", "whatsapp:"),
+        ("onepassword", "onepassword:"),
+        ("razer", "razer-synapse:"),
+        ("gemini", "https://gemini.google.com"),
+    ];
+    DEFAULTS
+        .iter()
+        .map(|(name, target)| LauncherEntry {
+            name: LauncherName::new(name).expect("a default launcher has a valid name"),
+            target: LaunchTarget::parse(target).expect("a default launcher has a target"),
+            args: Vec::new(),
+            show: true,
+        })
+        .collect()
 }
 
 /// The launchers of a `launchers.json` text, in its order.
@@ -535,6 +565,33 @@ mod tests {
         assert!(!launchers.shows(&name("undefined")));
         assert!(launchers.launch(&name("there")).is_ok());
         assert!(launchers.launch(&name("missing")).is_err());
+    }
+
+    #[test]
+    fn the_default_launchers() {
+        let defaults: Vec<(String, LaunchTarget, Vec<String>, bool)> = default_launchers()
+            .into_iter()
+            .map(|entry| (entry.name.to_string(), entry.target, entry.args, entry.show))
+            .collect();
+        let expected: Vec<(String, LaunchTarget, Vec<String>, bool)> = [
+            ("browser", link("https://www.google.com")),
+            ("explorer", program("explorer.exe")),
+            ("calculator", program("calc.exe")),
+            ("discord", link("discord://")),
+            ("spotify", link("spotify:")),
+            ("steam", link("steam://open/main")),
+            ("battlenet", link("battlenet://")),
+            ("slack", link("slack://open")),
+            ("telegram", link("tg://")),
+            ("whatsapp", link("whatsapp:")),
+            ("onepassword", link("onepassword:")),
+            ("razer", link("razer-synapse:")),
+            ("gemini", link("https://gemini.google.com")),
+        ]
+        .into_iter()
+        .map(|(name, target)| (name.to_string(), target, Vec::new(), true))
+        .collect();
+        assert_eq!(defaults, expected);
     }
 
     #[test]

@@ -831,6 +831,84 @@
       ]
     },
     {
+      "component": "launch_browser",
+      "page": "root/apps",
+      "template": "bundled/desktop/",
+      "timeline": []
+    },
+    {
+      "component": "launch_explorer",
+      "page": "root/apps",
+      "template": "bundled/desktop/",
+      "timeline": []
+    },
+    {
+      "component": "launch_calculator",
+      "page": "root/apps",
+      "template": "bundled/desktop/",
+      "timeline": []
+    },
+    {
+      "component": "launch_onepassword",
+      "page": "root/apps",
+      "template": "bundled/desktop/",
+      "timeline": []
+    },
+    {
+      "component": "launch_gemini",
+      "page": "root/apps",
+      "template": "bundled/desktop/",
+      "timeline": []
+    },
+    {
+      "component": "launch_slack",
+      "page": "root/apps",
+      "template": "bundled/desktop/",
+      "timeline": []
+    },
+    {
+      "component": "launch_telegram",
+      "page": "root/apps",
+      "template": "bundled/desktop/",
+      "timeline": []
+    },
+    {
+      "component": "launch_whatsapp",
+      "page": "root/apps",
+      "template": "bundled/desktop/",
+      "timeline": []
+    },
+    {
+      "component": "launch_discord",
+      "page": "root/apps",
+      "template": "bundled/desktop/",
+      "timeline": []
+    },
+    {
+      "component": "launch_spotify",
+      "page": "root/apps",
+      "template": "bundled/desktop/",
+      "timeline": []
+    },
+    {
+      "component": "launch_steam",
+      "page": "root/games",
+      "template": "bundled/desktop/",
+      "timeline": []
+    },
+    {
+      "component": "launch_battlenet",
+      "page": "root/games",
+      "template": "bundled/desktop/",
+      "timeline": []
+    },
+    {
+      "component": "launch_razer",
+      "page": "root/games",
+      "template": "bundled/desktop/",
+      "timeline": []
+    },
+    {
       "component": "lock",
       "page": "sidebar",
       "template": "bundled/desktop/",
