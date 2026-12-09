@@ -383,8 +383,13 @@ mod tests {
         };
         background.start(spin.clone(), job);
 
-        // The loop says it failed, once, and wakes the watcher.
+        // The loop says it failed, once, and wakes the watcher: the wake comes
+        // just after the report, so it is awaited, not read at once.
         assert_eq!(failures.recv_timeout(PATIENCE), Ok(spin));
+        let deadline = Instant::now() + PATIENCE;
+        while woken.load(Ordering::SeqCst) == 0 && Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(1));
+        }
         assert_eq!(woken.load(Ordering::SeqCst), 1);
         // What that round put down went up, the last one down first.
         let sent: Vec<Vec<KeyEvent>> = std::iter::from_fn(|| batches.try_recv().ok())
