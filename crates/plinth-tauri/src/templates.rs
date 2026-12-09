@@ -849,6 +849,27 @@ mod tests {
             .any(|c| c.id.as_str() == "blood_heal_main"));
     }
 
+    /// V Rising's autorun holds W on the first page until the button is used
+    /// again, and goes off by itself when W is let go on the keyboard.
+    #[test]
+    fn the_v_rising_autorun_holds_w() {
+        let package = shipped_dir().read("v-rising/").unwrap();
+        let source =
+            FsTemplateSource::new(StaticKeybindProvider::wow_defaults().catalog()).unwrap();
+        let template = source.load_package(&package).unwrap();
+        let autorun = template.pages()[0]
+            .components()
+            .iter()
+            .find(|c| c.id.as_str() == "autorun")
+            .expect("`v-rising/` has an autorun on its first page");
+        let w = plinth_domain::KeyChord::single(plinth_domain::ScanCode(17));
+        assert_eq!(
+            autorun.action,
+            Action::Hold(plinth_domain::KeyMacro::new(vec![w]).unwrap())
+        );
+        assert!(autorun.stops_on_key());
+    }
+
     #[test]
     fn the_v_rising_icons_come_from_the_manifest() {
         let package = shipped_dir().read("v-rising/").unwrap();

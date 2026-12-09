@@ -160,7 +160,8 @@ Templates are YAML files, read from two folders:
   - **`v-rising/`** puts V Rising's out-of-combat shortcuts on the panel, with the default keys
     of V Rising 1.1, and an icon from [game-icons.net](https://game-icons.net) on every game key.
     `Menus` opens the character, map, build, spellbook, V Blood and clan windows, the chat and
-    the console, and `Close`, and has `Blood heal`; `Emotes` sends `Alt+1` to `Alt+8`. From
+    the console, and `Close`, and has `Blood heal` and `Autorun`, which holds `W` until it is
+    tapped again or `W` is pressed on the keyboard; `Emotes` sends `Alt+1` to `Alt+8`. From
     `Menus`, `Powers` opens a folder with the slots of the vampire powers wheel as `Shift+1` to
     `Shift+=` send them: the forms on top (wolf, bear, rat) and the other powers below
     (domination, blood heal, offer vein); it goes back home after a power. V Rising gives a key

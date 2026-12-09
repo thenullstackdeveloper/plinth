@@ -963,6 +963,21 @@
       ]
     },
     {
+      "component": "autorun",
+      "page": "root/menus",
+      "template": "bundled/v-rising/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              17,
+              "down"
+            ]
+          ]
+        }
+      ]
+    },
+    {
       "component": "chat",
       "page": "root/menus",
       "template": "bundled/v-rising/",

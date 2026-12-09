@@ -13,6 +13,7 @@ pages:
       - { id: spellbook, position: { row: 0, col: 3 }, keys: "j", label: "Spellbook", icon: "icons/spell-book.png" }
       - { id: v_blood, position: { row: 0, col: 4 }, keys: "k", label: "V Blood", icon: "icons/blood.png" }
       - { id: clan, position: { row: 0, col: 5 }, keys: "p", label: "Clan", icon: "icons/minions.png" }
+      - { id: autorun, position: { row: 0, col: 6 }, hold: "w", label: "Autorun", icon: "icons/sprint.png" }
       - { id: chat, position: { row: 1, col: 0 }, keys: "enter", label: "Chat", icon: "icons/chat-bubble.png", disabled_when_locked: true }
       - { id: console, position: { row: 1, col: 1 }, keys: "`", label: "Console", icon: "icons/scroll-unfurled.png", disabled_when_locked: true }
       - { id: close_menu, position: { row: 1, col: 2 }, keys: "esc", label: "Close", icon: "icons/exit-door.png" }
