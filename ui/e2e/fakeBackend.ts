@@ -653,6 +653,8 @@ export function fakeWindow(
       switch (cmd) {
         case "render_state":
           return view();
+        case "launchers_error":
+          return null;
         case "template_images":
           return data.images;
         case "navigate": {

@@ -248,11 +248,12 @@ pub fn run() {
             panel.set_cursor_keeper(Arc::clone(&keeper));
             panel.set_key_state(platform_key_state());
             // The user's launchers: Plinth's defaults without
-            // `launchers.json`, and none, with the reason in the log, if it
-            // is not valid.
-            panel.set_launchers(Arc::new(tray::user_launchers(
-                plinth_infra::launchers::launchers_path().as_deref(),
-            )));
+            // `launchers.json`, and none if it is not valid; the panel keeps
+            // why until the UI asks (`launchers_error`), since it is not
+            // listening yet.
+            let loaded = tray::user_launchers(plinth_infra::launchers::launchers_path().as_deref());
+            panel.set_launchers(Arc::new(loaded.launchers));
+            panel.set_launchers_error(loaded.error.map(|error| error.message));
             let menu = tray::templates_menu_for(
                 &folders,
                 panel.template_name(),
@@ -296,6 +297,7 @@ pub fn run() {
             commands::press,
             commands::release_press,
             commands::touch_ended,
+            commands::launchers_error,
             commands::navigate,
             commands::list_displays,
             commands::display_settings,

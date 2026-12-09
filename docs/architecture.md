@@ -344,8 +344,10 @@ boundary and **only sends intent, never keys**.
   was seen on, from a finger `touch`, and for a long press, a double tap or the pointer going
   down on a button that repeats `gesture`: `longPress`, `doubleTap` or `down`; a tap sends
   none), `release_press` (the pointer that went down on a button that repeats lifted, left it
-  or was cancelled: its repeat stops), `touch_ended` (the last finger left the panel) and
-  `navigate` (an intent, such as the next page) for the panel, and
+  or was cancelled: its repeat stops), `touch_ended` (the last finger left the panel),
+  `navigate` (an intent, such as the next page) and `launchers_error` (why `launchers.json`
+  was not read at start, once: the UI asks as it starts, since nothing could tell it then; a
+  reload tells it with `template-error`) for the panel, and
   `list_displays`, `display_settings`, `set_display_settings`, `set_key_size`, `set_layout` and
   `set_motion` for the settings: the only calls the UI can make. `set_display_settings` refuses
   a display the template on screen does not fit, and `set_key_size` a key size it does not fit

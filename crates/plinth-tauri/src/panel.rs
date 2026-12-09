@@ -472,6 +472,9 @@ where
     /// The launchers the buttons open; `NoLaunchers`, which shows none,
     /// until the composition root sets the user's.
     launchers: Arc<dyn Launchers>,
+    /// Why `launchers.json` was not read, until the UI asks for it once
+    /// (`take_launchers_error`): at startup the UI is not listening yet.
+    launchers_error: Option<String>,
     /// The template on screen, by file name; `None` for the embedded one.
     template_name: Option<String>,
     /// The template the user last chose, as saved in the prefs. It only
@@ -565,6 +568,7 @@ where
             template: shown,
             full_template: template,
             launchers,
+            launchers_error: None,
             template_name: None,
             last_template,
             display,
@@ -812,6 +816,16 @@ where
                 return false;
             }
         }
+    }
+
+    /// Keeps why `launchers.json` was not read, or forgets it with `None`.
+    pub fn set_launchers_error(&mut self, error: Option<String>) {
+        self.launchers_error = error;
+    }
+
+    /// Why `launchers.json` was not read, once: a second call gives `None`.
+    pub fn take_launchers_error(&mut self) -> Option<String> {
+        self.launchers_error.take()
     }
 
     /// What the buttons open, to open one once the panel is let go.
@@ -1596,6 +1610,21 @@ sidebar:
             Err(PanelError::Blocked(Refusal::NoGesture))
         ));
         assert!(panel.input().recorded().is_empty());
+    }
+
+    #[test]
+    fn the_launchers_error_is_told_once() {
+        let mut panel = panel_with(LAUNCH_TEMPLATE);
+        assert_eq!(panel.take_launchers_error(), None);
+        panel.set_launchers_error(Some("launchers.json is not valid".into()));
+        assert_eq!(
+            panel.take_launchers_error(),
+            Some("launchers.json is not valid".into())
+        );
+        assert_eq!(panel.take_launchers_error(), None);
+        panel.set_launchers_error(Some("x".into()));
+        panel.set_launchers_error(None);
+        assert_eq!(panel.take_launchers_error(), None);
     }
 
     #[test]

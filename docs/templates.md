@@ -756,7 +756,8 @@ can never run anything of its own.
 
 `launchers.json` sits next to `prefs.json`, in the `plinth` folder of your configuration folder
 (`%APPDATA%\plinth\` on Windows). Plinth reads it when it starts and when you pick
-`Reload templates` in the tray, and never writes it:
+`Reload templates` in the tray, and never writes it. It is UTF-8, with or without the
+byte-order mark Windows PowerShell 5 puts at the start:
 
 ```json
 {
@@ -800,9 +801,10 @@ can never run anything of its own.
   at start and with `Reload templates`: install an application while Plinth is open and pick
   `Reload templates` to see its button.
 - **A file with an error shows none:** broken JSON, a field the format does not have, a name
-  written twice or not valid, or an empty `target` and no launcher is shown; the reason goes to
-  Plinth's log. Plinth does not fall back on its own list then: it would not be what your file
-  says.
+  written twice or not valid, or an empty `target` and no launcher is shown. The panel says why
+  on a card, `launchers.json` did not load, when Plinth starts and when you pick
+  `Reload templates`; mend the file and reload. Plinth does not fall back on its own list then:
+  it would not be what your file says.
 - **Without the file, Plinth's own list:** these launchers, in this order, each shown if it is
   installed. The pages `apps` and `games` of `desktop/` use them. A `launchers.json` replaces the
   whole list: copy the ones you want to keep into it.

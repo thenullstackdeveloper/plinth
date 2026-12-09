@@ -233,6 +233,15 @@ export const TEMPLATE_ERROR_EVENT = "template-error";
 /** Why a template did not load: its label in the tray menu and the validator's message. */
 export type TemplateError = { name: string; message: string };
 
+/**
+ * Why `launchers.json` was not read when Plinth started, once, or `null`:
+ * the panel asks as it starts, since Rust could not tell it then. A reload
+ * in the tray tells it with `template-error` instead.
+ */
+export function launchersError(): Promise<TemplateError | null> {
+  return invoke<TemplateError | null>("launchers_error");
+}
+
 /** Calls `handler` with every template that did not load; resolves to the function that stops listening. */
 export function onTemplateError(handler: (e: TemplateError) => void): Promise<() => void> {
   return listen<TemplateError>(TEMPLATE_ERROR_EVENT, (event) => handler(event.payload));

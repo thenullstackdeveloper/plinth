@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 
-import { onPanelChanged, onTemplateError, renderState, type ThemeVars } from "../adapters/panelApi";
+import { launchersError, onPanelChanged, onTemplateError, renderState, type ThemeVars } from "../adapters/panelApi";
 import { usePanelStore } from "../store/panelStore";
 import { themeStyle } from "../theme";
 import { Panel } from "./Panel";
@@ -73,6 +73,17 @@ function PanelApp() {
   // Show why a template picked in the tray did not load. The panel keeps its
   // template, so nothing is asked again.
   useEffect(() => subscription(onTemplateError(showTemplateError)), [showTemplateError]);
+
+  // Show why `launchers.json` was not read when Plinth started: nothing
+  // could tell the panel then. Without an answer, nothing is shown.
+  useEffect(() => {
+    launchersError().then(
+      (error) => {
+        if (error !== null) showTemplateError(error);
+      },
+      () => {},
+    );
+  }, [showTemplateError]);
 
   return (
     <main>

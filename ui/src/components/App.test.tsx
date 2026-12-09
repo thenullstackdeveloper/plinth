@@ -118,6 +118,36 @@ test("shows why a template did not load, over the panel, until Close", async () 
   expect(screen.queryByRole("alert")).toBeNull();
 });
 
+test("tells on start why launchers.json was not read", async () => {
+  const message = "launchers.json is not valid: expected value at line 1 column 1. No launcher is shown";
+  invokeMock.mockImplementation((command: string) => {
+    if (command === "render_state") return Promise.resolve(viewWith([[worldMap]]));
+    if (command === "launchers_error") return Promise.resolve({ name: "launchers.json", message });
+    return Promise.reject(new Error(`unexpected command ${command}`));
+  });
+  render(<App />);
+
+  const alert = await screen.findByRole("alert");
+  expect(alert.textContent).toContain("`launchers.json` did not load");
+  expect(alert.textContent).toContain(message);
+  expect(screen.getByRole("button", { name: "World map" })).toBeTruthy();
+  // Asked once, as the panel starts.
+  expect(invokeMock.mock.calls.filter(([command]) => command === "launchers_error")).toHaveLength(1);
+});
+
+test("shows no card when launchers.json was read", async () => {
+  invokeMock.mockImplementation((command: string) => {
+    if (command === "render_state") return Promise.resolve(viewWith([[worldMap]]));
+    if (command === "launchers_error") return Promise.resolve(null);
+    return Promise.reject(new Error(`unexpected command ${command}`));
+  });
+  render(<App />);
+  await screen.findByRole("button", { name: "World map" });
+  await act(async () => {});
+  expect(invokeMock.mock.calls.filter(([command]) => command === "launchers_error")).toHaveLength(1);
+  expect(screen.queryByRole("alert")).toBeNull();
+});
+
 // Two subscriptions: `panel-changed` and `template-error`.
 test("stops listening on unmount", async () => {
   backend(viewWith([[worldMap]]));

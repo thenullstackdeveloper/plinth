@@ -14,6 +14,7 @@ use plinth_application::{Clock, ConfigStore, GameKeybindProvider, InputSender};
 use plinth_domain::PanelSize;
 use plinth_infra::launchers::{
     default_launchers, launchers_path, platform_launchers, read_launchers, TableLaunchers,
+    LAUNCHERS_FILE,
 };
 use plinth_infra::template_dir::{TemplateDir, TemplatePackage};
 use tauri::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem, Submenu};
@@ -302,11 +303,11 @@ fn open_settings_window<R: Runtime>(app: &AppHandle<R>) {
 /// The panel keeps its template; if what it shows changed with the
 /// launchers, the UI is told.
 fn reload_templates<R: Runtime>(app: &AppHandle<R>) {
-    let changed = match app.state::<Mutex<AppPanel>>().lock() {
+    let (changed, error) = match app.state::<Mutex<AppPanel>>().lock() {
         Ok(mut panel) => {
-            let changed = reload_launchers(&mut panel, launchers_path().as_deref());
+            let reloaded = reload_launchers(&mut panel, launchers_path().as_deref());
             rebuild_templates_menu(app, &panel);
-            changed
+            reloaded
         }
         Err(_) => {
             eprintln!("plinth: the panel state is poisoned");
@@ -318,35 +319,68 @@ fn reload_templates<R: Runtime>(app: &AppHandle<R>) {
             eprintln!("plinth: could not tell the UI the panel changed: {e}");
         }
     }
+    if let Some(error) = error {
+        if let Err(e) = app.emit(TEMPLATE_ERROR_EVENT, &error) {
+            eprintln!("plinth: could not tell the UI why launchers.json was not read: {e}");
+        }
+    }
+}
+
+/// The launchers of the `launchers.json` at `path`, and why it was not read
+/// if it is not valid.
+pub struct LoadedLaunchers {
+    pub launchers: TableLaunchers,
+    /// For the error card: the file's name and the reason, with what it
+    /// means for the panel.
+    pub error: Option<TemplateErrorPayload>,
 }
 
 /// The launchers of the `launchers.json` at `path`, opened as the running
-/// platform does. Plinth's defaults without a path or a file; none, with the
-/// reason in the log, for a file that is not valid: the panel does not
-/// guess what the user meant.
-pub fn user_launchers(path: Option<&Path>) -> TableLaunchers {
-    let entries = match path.map(read_launchers) {
-        Some(Ok(Some(entries))) => entries,
-        Some(Ok(None)) | None => default_launchers(),
+/// platform does. Plinth's defaults without a path or a file; none for a
+/// file that is not valid, with the reason in `error` and in the log: the
+/// panel does not guess what the user meant.
+pub fn user_launchers(path: Option<&Path>) -> LoadedLaunchers {
+    let (entries, error) = match path.map(read_launchers) {
+        Some(Ok(Some(entries))) => (entries, None),
+        Some(Ok(None)) | None => (default_launchers(), None),
         Some(Err(e)) => {
             eprintln!("plinth: {e}; no launcher is shown");
-            Vec::new()
+            let error = TemplateErrorPayload {
+                name: LAUNCHERS_FILE.to_string(),
+                message: format!(
+                    "{}. No launcher is shown until it is mended and you pick Reload templates \
+                     in the tray.",
+                    e.0
+                ),
+            };
+            (Vec::new(), Some(error))
         }
     };
-    platform_launchers(entries)
+    LoadedLaunchers {
+        launchers: platform_launchers(entries),
+        error,
+    }
 }
 
 /// Reads the `launchers.json` at `path` again and gives its launchers to
 /// `panel` ([`Panel::set_launchers`]). Returns whether what the panel shows
-/// changed.
-pub fn reload_launchers<I, P, C, S>(panel: &mut Panel<I, P, C, S>, path: Option<&Path>) -> bool
+/// changed, and why the file was not read, if so, to tell the UI now; the
+/// panel keeps no reason of an earlier read.
+pub fn reload_launchers<I, P, C, S>(
+    panel: &mut Panel<I, P, C, S>,
+    path: Option<&Path>,
+) -> (bool, Option<TemplateErrorPayload>)
 where
     I: InputSender,
     P: GameKeybindProvider,
     C: Clock,
     S: ConfigStore,
 {
-    panel.set_launchers(Arc::new(user_launchers(path)))
+    let loaded = user_launchers(path);
+    (
+        panel.set_launchers(Arc::new(loaded.launchers)),
+        loaded.error,
+    )
 }
 
 /// Reads both templates folders again and puts a new `Templates` menu on
@@ -559,27 +593,35 @@ sidebar:
         assert_eq!(page_ids(&panel), vec!["map"]);
 
         // No file: the defaults, which have no `notes`, and nothing changes.
-        assert!(!reload_launchers(&mut panel, Some(&path)));
-        assert!(!reload_launchers(&mut panel, None));
+        assert!(!reload_launchers(&mut panel, Some(&path)).0);
+        assert!(!reload_launchers(&mut panel, None).0);
 
         write(r#"{ "launchers": [ { "name": "notes", "target": "notepad.exe" } ] }"#);
-        assert!(reload_launchers(&mut panel, Some(&path)));
+        assert!(reload_launchers(&mut panel, Some(&path)).0);
         assert_eq!(page_ids(&panel), vec!["notes", "map"]);
         // Read again unchanged, it changes nothing.
-        assert!(!reload_launchers(&mut panel, Some(&path)));
+        assert!(!reload_launchers(&mut panel, Some(&path)).0);
 
         write(
             r#"{ "launchers": [ { "name": "notes", "target": "notepad.exe", "show": false } ] }"#,
         );
-        assert!(reload_launchers(&mut panel, Some(&path)));
+        assert!(reload_launchers(&mut panel, Some(&path)).0);
         assert_eq!(page_ids(&panel), vec!["map"]);
 
         // A file that is not valid shows none.
         write(r#"{ "launchers": [ { "name": "notes", "target": "notepad.exe" } ] }"#);
-        assert!(reload_launchers(&mut panel, Some(&path)));
+        assert!(reload_launchers(&mut panel, Some(&path)).0);
         write(r#"{ "launchers": [ { "name": "notes", "target": "" } ] }"#);
-        assert!(reload_launchers(&mut panel, Some(&path)));
+        let (changed, error) = reload_launchers(&mut panel, Some(&path));
+        assert!(changed);
         assert_eq!(page_ids(&panel), vec!["map"]);
+        // And the reload says why, for the error card.
+        let error = error.expect("a file that is not valid says why");
+        assert_eq!(error.name, "launchers.json");
+        assert!(error.message.contains("empty target"), "{}", error.message);
+        // Mended, it says nothing.
+        write(r#"{ "launchers": [ { "name": "notes", "target": "notepad.exe" } ] }"#);
+        assert_eq!(reload_launchers(&mut panel, Some(&path)).1, None);
 
         std::fs::remove_dir_all(&root).unwrap();
     }
@@ -601,8 +643,14 @@ sidebar:
         assert_eq!(defaults.len(), 13);
 
         // No file, or no folder for it: the defaults, every one shown.
-        assert_eq!(user_launchers(Some(&path)).entries(), defaults.as_slice());
-        assert_eq!(user_launchers(None).entries(), defaults.as_slice());
+        assert_eq!(
+            user_launchers(Some(&path)).launchers.entries(),
+            defaults.as_slice()
+        );
+        assert_eq!(
+            user_launchers(None).launchers.entries(),
+            defaults.as_slice()
+        );
 
         // A file replaces the whole list.
         std::fs::write(
@@ -610,7 +658,13 @@ sidebar:
             r#"{ "launchers": [ { "name": "notes", "target": "notepad.exe" } ] }"#,
         )
         .unwrap();
-        assert_eq!(launcher_names(&user_launchers(Some(&path))), vec!["notes"]);
+        assert_eq!(
+            launcher_names(&user_launchers(Some(&path)).launchers),
+            vec!["notes"]
+        );
+        // A file that reads, or none, has nothing to say.
+        assert!(user_launchers(Some(&path)).error.is_none());
+        assert!(user_launchers(None).error.is_none());
 
         std::fs::remove_dir_all(&root).unwrap();
     }
@@ -626,10 +680,24 @@ sidebar:
             r#"{ "launchers": [ { "name": "steam", "target": "" } ] }"#,
         ] {
             std::fs::write(&path, bad).unwrap();
+            let loaded = user_launchers(Some(&path));
             assert_eq!(
-                launcher_names(&user_launchers(Some(&path))),
+                launcher_names(&loaded.launchers),
                 Vec::<String>::new(),
                 "{bad}"
+            );
+            // The card says which file and that none is shown.
+            let error = loaded.error.expect(bad);
+            assert_eq!(error.name, "launchers.json");
+            assert!(
+                error.message.starts_with("launchers.json"),
+                "{}",
+                error.message
+            );
+            assert!(
+                error.message.contains("No launcher is shown"),
+                "{}",
+                error.message
             );
         }
         std::fs::remove_dir_all(&root).unwrap();

@@ -71,6 +71,32 @@ pub fn render_state(panel: State<'_, Mutex<AppPanel>>) -> Result<RenderView, Str
     Ok(panel.render())
 }
 
+/// Why `launchers.json` was not read when Plinth started, for the error
+/// card, once: the UI asks as it starts, since nothing told it then. A
+/// reload tells it with [`TEMPLATE_ERROR_EVENT`] instead.
+pub fn launchers_error_of<I, P, C, S>(panel: &mut Panel<I, P, C, S>) -> Option<TemplateErrorPayload>
+where
+    I: InputSender,
+    P: GameKeybindProvider,
+    C: Clock,
+    S: ConfigStore,
+{
+    panel
+        .take_launchers_error()
+        .map(|message| TemplateErrorPayload {
+            name: plinth_infra::launchers::LAUNCHERS_FILE.to_string(),
+            message,
+        })
+}
+
+#[tauri::command]
+pub fn launchers_error(
+    panel: State<'_, Mutex<AppPanel>>,
+) -> Result<Option<TemplateErrorPayload>, String> {
+    let mut panel = panel.lock().map_err(|e| e.to_string())?;
+    Ok(launchers_error_of(&mut panel))
+}
+
 /// Image id → `data:` URI of the template on screen. The UI asks for it
 /// before `render_state`, at start and on every `panel-changed`, so the view
 /// itself only carries ids.
@@ -794,6 +820,23 @@ sidebar:
             Err("action: launcher error: not found".to_string())
         );
         assert_eq!(*failing.opened.lock().unwrap(), vec![(notes, true)]);
+    }
+
+    #[test]
+    fn the_launchers_error_names_the_file_once() {
+        let launchers = Arc::new(WatchingLaunchers::default());
+        let panel = launch_panel(&launchers);
+        let mut panel = panel.lock().unwrap();
+        assert_eq!(launchers_error_of(&mut panel), None);
+        panel.set_launchers_error(Some("launchers.json is not valid: x".into()));
+        assert_eq!(
+            launchers_error_of(&mut panel),
+            Some(TemplateErrorPayload {
+                name: "launchers.json".into(),
+                message: "launchers.json is not valid: x".into(),
+            })
+        );
+        assert_eq!(launchers_error_of(&mut panel), None);
     }
 
     #[test]
