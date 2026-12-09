@@ -202,7 +202,7 @@ core.
     `key_state_windows`; elsewhere `key_state::NullKeyState`, which answers down, so a hold never
     goes off by itself; it is also the panel's default.
   - `Launchers` — what a template's `app.launch:<name>` opens: `shows` says whether a launcher
-    is on the panel (defined, not hidden by the user), `launch` opens it (`LaunchError`). A
+    is on the panel (defined, not hidden by the user, and installed), `launch` opens it (`LaunchError`). A
     press never opens one: `Outcome::launch` names it, `Panel::answer_press` hands it on in
     `Answer::launch`, and the `press` command opens it with `Panel::launchers()` **once the
     panel's lock is let go**, so the panel keeps answering while the application starts.
@@ -313,9 +313,15 @@ stays: `on_success` is applied with `LockRule::Blocks`.
 - `launchers` — reads `launchers.json`, next to `prefs.json` (`read_launchers`: `None` without
   the file, an error for a file that is not valid), classifies each `target` as a link (it starts
   with a scheme) or a program (`LaunchTarget`), and `TableLaunchers`, the `Launchers` impl over
-  the entries, with the function that opens a target injected. `platform_launchers` gives the
-  platform's: on Windows `launch_windows`, `ShellExecuteExW` with the verb `open`,
-  `SW_SHOWNORMAL` and `SEE_MASK_FLAG_NO_UI` (no error dialog of Windows); elsewhere it only logs.
+  the entries, with the function that opens a target and the one that says whether it is
+  there injected. `is_available_with` is that rule, pure, with the file and registry checks
+  injected: a program path if the file exists, a bare program name always, an `http`/`https`
+  link always, another scheme (in lower case) if it is registered. `platform_launchers` gives
+  the platform's: on Windows `launch_windows`, `ShellExecuteExW` with the verb `open`,
+  `SW_SHOWNORMAL` and `SEE_MASK_FLAG_NO_UI` (no error dialog of Windows), and
+  `scheme_registered`, `HKEY_CLASSES_ROOT\<scheme>` with the value `URL Protocol`; elsewhere
+  opening only logs and every scheme counts as registered. Files are checked with
+  `Path::exists` everywhere.
 - `config_fs`, `clock`, `window_placement` (no-op on Linux).
 
 ### `plinth-tauri` (binary)

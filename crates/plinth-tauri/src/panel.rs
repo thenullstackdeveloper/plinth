@@ -1521,7 +1521,11 @@ sidebar:
                 show: *show,
             })
             .collect();
-        Arc::new(TableLaunchers::new(entries, Box::new(|_, _| Ok(()))))
+        Arc::new(TableLaunchers::new(
+            entries,
+            Box::new(|_, _| Ok(())),
+            Box::new(|_| true),
+        ))
     }
 
     /// The ids of `components`, as the UI reads them.

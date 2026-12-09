@@ -774,9 +774,18 @@ yours, in `launchers.json`, so a template you import can never run anything of i
 | `show` | no | `false` hides the launcher; `true` when absent |
 
 - **What is not there is not shown:** a button whose tap opens a launcher that is not in the
-  file, or that has `show: false`, is not drawn, and its cells stay empty: the page keeps its
-  grid. A `long_press` or a `double_tap` that opens one is not there either, and its button
-  keeps its other gestures. So does a button of the sidebar.
+  file, that has `show: false`, or whose application is not installed, is not drawn. On a page
+  its cells stay empty: the page keeps its grid. In the sidebar it leaves no gap: the sidebar is
+  a list, and the buttons below it move up. A `long_press` or a `double_tap` that opens one is
+  not there either, and its button keeps its other gestures, on a page or in the sidebar.
+- **Installed:** a program given by its path (with a `\` or a `/`) only if the file is there;
+  a bare program name such as `calc.exe` always, since Windows looks for it when it opens; an
+  `http` or `https` link always; a link with any other scheme (`discord://`) only if an
+  application is registered for that scheme, as Windows keeps under
+  `HKEY_CLASSES_ROOT\<scheme>` with the value `URL Protocol`. The scheme is read in lower case.
+  Off Windows every scheme counts as registered. Plinth checks when it reads `launchers.json`,
+  at start and with `Reload templates`: install an application while Plinth is open and pick
+  `Reload templates` to see its button.
 - **A file with an error shows none:** broken JSON, a field the format does not have, a name
   written twice or not valid, or an empty `target` and no launcher is shown; the reason goes to
   Plinth's log. Without the file, none is shown either.

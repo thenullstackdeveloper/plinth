@@ -142,16 +142,48 @@ fn parse_launchers(text: &str) -> Result<Vec<LauncherEntry>, LaunchError> {
 /// How a launcher's target is opened, with its arguments.
 pub type OpenTarget = Box<dyn Fn(&LaunchTarget, &[String]) -> Result<(), String> + Send + Sync>;
 
+/// Whether a launcher's target is there to open on this computer.
+pub type TargetAvailable = Box<dyn Fn(&LaunchTarget) -> bool + Send + Sync>;
+
+/// Whether `target` is there to open, with `file_exists` saying whether a
+/// path is a file and `scheme_registered` whether an application is
+/// registered for a scheme, given in lower case:
+/// - a program with a path (a `\` or a `/` in it), if the file exists;
+/// - a bare program name (`calc.exe`), always: Windows looks for it;
+/// - an `http` or `https` link, always: the browser opens it;
+/// - a link with any other scheme, if an application is registered for it.
+pub fn is_available_with(
+    target: &LaunchTarget,
+    file_exists: impl Fn(&str) -> bool,
+    scheme_registered: impl Fn(&str) -> bool,
+) -> bool {
+    match target {
+        LaunchTarget::Program(program) => !program.contains(['\\', '/']) || file_exists(program),
+        LaunchTarget::Link(link) => {
+            let scheme = link
+                .split_once(':')
+                .map_or(link.as_str(), |(scheme, _)| scheme)
+                .to_ascii_lowercase();
+            matches!(scheme.as_str(), "http" | "https") || scheme_registered(&scheme)
+        }
+    }
+}
+
 /// `Launchers` over a list of entries: it shows the ones the user shows and
 /// opens each with `open`.
 pub struct TableLaunchers {
     entries: Vec<LauncherEntry>,
     open: OpenTarget,
+    available: TargetAvailable,
 }
 
 impl TableLaunchers {
-    pub fn new(entries: Vec<LauncherEntry>, open: OpenTarget) -> Self {
-        Self { entries, open }
+    pub fn new(entries: Vec<LauncherEntry>, open: OpenTarget, available: TargetAvailable) -> Self {
+        Self {
+            entries,
+            open,
+            available,
+        }
     }
 
     /// The entries, in their order.
@@ -159,12 +191,12 @@ impl TableLaunchers {
         &self.entries
     }
 
-    /// The entry `name` if the user shows it.
+    /// The entry `name` if the user shows it and its target is there.
     fn shown(&self, name: &LauncherName) -> Option<&LauncherEntry> {
         self.entries
             .iter()
             .find(|entry| &entry.name == name)
-            .filter(|entry| entry.show)
+            .filter(|entry| entry.show && (self.available)(&entry.target))
     }
 }
 
@@ -199,9 +231,31 @@ pub fn command_line(args: &[String]) -> String {
 
 /// `TableLaunchers` over `entries` that opens them as the running platform
 /// does: on Windows through the shell (`launch_windows`); elsewhere it only
-/// logs what it would open.
+/// logs what it would open. A program path is there if the file exists; a
+/// scheme, on Windows, if the registry has an application for it, and on
+/// any other platform always.
 pub fn platform_launchers(entries: Vec<LauncherEntry>) -> TableLaunchers {
-    TableLaunchers::new(entries, Box::new(platform_open))
+    TableLaunchers::new(
+        entries,
+        Box::new(platform_open),
+        Box::new(|target| {
+            is_available_with(
+                target,
+                |path| Path::new(path).exists(),
+                platform_scheme_registered,
+            )
+        }),
+    )
+}
+
+#[cfg(target_os = "windows")]
+fn platform_scheme_registered(scheme: &str) -> bool {
+    crate::launch_windows::scheme_registered(scheme)
+}
+
+#[cfg(not(target_os = "windows"))]
+fn platform_scheme_registered(_scheme: &str) -> bool {
+    true
 }
 
 #[cfg(target_os = "windows")]
@@ -362,6 +416,7 @@ mod tests {
                 seen.lock().unwrap().push((target.clone(), args.to_vec()));
                 answer.clone()
             }),
+            Box::new(|_| true),
         );
         (table, opened)
     }
@@ -411,6 +466,75 @@ mod tests {
             failing.launch(&name("notes")).unwrap_err().0,
             "`notes` did not open: not found"
         );
+    }
+
+    /// Whether `target` is available when the files that exist are `files`
+    /// and the schemes registered are `schemes`.
+    fn available(target: LaunchTarget, files: &[&str], schemes: &[&str]) -> bool {
+        is_available_with(
+            &target,
+            |path| files.contains(&path),
+            |scheme| schemes.contains(&scheme),
+        )
+    }
+
+    #[test]
+    fn a_missing_program_is_not_available() {
+        for path in [r"C:\Games\a.exe", "D:/tools/a.lnk", r"\\server\share\a.exe"] {
+            assert!(!available(program(path), &[], &[]), "{path}");
+            assert!(available(program(path), &[path], &[]), "{path}");
+        }
+    }
+
+    #[test]
+    fn a_bare_program_name_is_available() {
+        for name in ["calc.exe", "notepad", "explorer.exe"] {
+            assert!(available(program(name), &[], &[]), "{name}");
+        }
+    }
+
+    #[test]
+    fn http_links_are_always_available() {
+        for link_target in [
+            "https://www.example.com",
+            "http://x",
+            "HTTPS://X",
+            "Http://x",
+        ] {
+            assert!(available(link(link_target), &[], &[]), "{link_target}");
+        }
+    }
+
+    #[test]
+    fn a_scheme_needs_its_handler() {
+        assert!(available(link("discord://"), &[], &["discord"]));
+        assert!(!available(link("discord://"), &[], &["steam"]));
+        assert!(!available(link("discord://"), &["discord://"], &[]));
+        // The scheme is asked for in lower case, whatever the target says.
+        assert!(available(link("Discord://"), &[], &["discord"]));
+        assert!(available(link("STEAM://open/main"), &[], &["steam"]));
+        assert!(available(link("ms-settings:"), &[], &["ms-settings"]));
+        // `https` is a link, but not the scheme `httpsx`.
+        assert!(!available(link("httpsx://a"), &[], &[]));
+    }
+
+    #[test]
+    fn shows_needs_show_and_availability() {
+        let launchers = TableLaunchers::new(
+            vec![
+                entry("there", program("there.exe"), &[], true),
+                entry("missing", program("missing.exe"), &[], true),
+                entry("hidden", program("there.exe"), &[], false),
+            ],
+            Box::new(|_, _| Ok(())),
+            Box::new(|target| target == &program("there.exe")),
+        );
+        assert!(launchers.shows(&name("there")));
+        assert!(!launchers.shows(&name("missing")));
+        assert!(!launchers.shows(&name("hidden")));
+        assert!(!launchers.shows(&name("undefined")));
+        assert!(launchers.launch(&name("there")).is_ok());
+        assert!(launchers.launch(&name("missing")).is_err());
     }
 
     #[test]
