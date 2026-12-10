@@ -3603,6 +3603,68 @@
       ]
     },
     {
+      "component": "hammer",
+      "language": "es",
+      "page": "tools/main",
+      "template": "reference/full/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              46,
+              "down"
+            ],
+            [
+              46,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "anvil",
+      "language": "es",
+      "page": "tools/more",
+      "template": "reference/full/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              36,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 100
+        },
+        {
+          "emit": [
+            [
+              36,
+              "up"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 30
+        },
+        {
+          "emit": [
+            [
+              50,
+              "down"
+            ],
+            [
+              50,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
       "component": "map",
       "page": "root/main",
       "template": "reference/minimal.yaml",

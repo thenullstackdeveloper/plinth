@@ -64,8 +64,12 @@ core.
   system's languages, in their order, the exact one and then its base; `Template::in_language`
   is the template with each button's tap and label from that language, through the private
   `localize`, and keeps each button's `languages`. `build` refuses a language that changes a tap
-  that is a `hold`, a `loop` or a `repeat` (`LanguageChangesARunningAction`). The long press and
-  the double tap never change by language.
+  that is a `hold`, a `loop` or a `repeat` (`LanguageChangesARunningAction`), and, as its last
+  step, runs every check again on the template as it is in each language it declares, in their
+  order (`localize` on a copy of the builder): what fails there is `InvalidCode::InLanguage`,
+  in the same place, written as the inner message followed by `` (language `es`)``. A language
+  entry gives at most one of `keys`, `action` or `steps`, which the schema enforces. The long
+  press and the double tap never change by language.
 - **`Step` / `Sequence`** (`step.rs`): a button's `steps`. A `Step` does exactly one thing:
   `Keys` (a `KeyMacro` and a `hold`, zero for a tap; only a single chord is held), `Wait`, `Game`
   (a `GameAction`, whose keys come from the provider) or `App` (an `AppAction`). A `Sequence` is

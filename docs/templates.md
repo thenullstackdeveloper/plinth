@@ -522,8 +522,16 @@ other languages:
 - **A language is written** `es`, `es-ES` or `pt-BR`: two or three lower-case letters, and
   optionally a dash and two upper-case letters. Any other spelling is refused:
   `` `map` has the language `Es`; a language is written like `es` or `es-ES` ``.
-- **An entry can give `label` and `keys`**, written as the button's own. What it does not give is
-  the button's: `fr` above keeps Ctrl+A. An entry takes nothing else, and the schema says where.
+- **An entry can give `label` and one of `keys`, `action` or `steps`**, written as the button's
+  own. What it does not give is the button's: `fr` above keeps Ctrl+A. An entry with two of
+  `keys`, `action` and `steps`, or with anything else, is refused by the schema, which says where.
+- **Each language is checked with the same rules.** Plinth checks the template as it is in each
+  language it declares, with every rule of this page, after it checks it as it is written. What
+  fails there has its usual message followed by the language:
+  `` invalid folder reference: boss (language `es`) ``. So a folder whose only `app.back` sends
+  keys in Spanish has no way back in Spanish, and is refused. What an entry's own `keys`,
+  `action` or `steps` break ends the same way:
+  `` `map` cannot have `app.quit` in its steps (language `es`) ``.
 - **Only the tap changes.** `long_press` and `double_tap` are the same in every language. A tap
   that is a `hold`, a `loop` or a `repeat` can change its label but not its keys:
   `` `run` cannot change its `hold`, `loop` or `repeat` by language ``.
@@ -1090,7 +1098,8 @@ fits the 900×300 window, the reference size whatever display the panel is on:
   page and on a folder, a folder with a non-default `after_press`, `app.back` and `app.home`, `disabled_when_locked` on a key (`true`) and on a page button (`false`),
   `swipe_disabled_when_locked: false`, `steps` with a held chord, a wait, a list of keys, a
   game action and a panel action, `app.launch` on a tap and on a `long_press`, and `languages`
-  with the Spanish keys and label of `select_all` (Ctrl+E) and `find` (Ctrl+B).
+  with the Spanish keys and label of `select_all` (Ctrl+E) and `find` (Ctrl+B), an `action` in
+  Spanish on `hammer` and `steps` in Spanish on `anvil`.
   It is also the most complete example of the format.
 
 They are a regression net that can be edited: when the format changes on purpose they are

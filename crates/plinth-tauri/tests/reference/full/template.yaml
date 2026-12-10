@@ -134,11 +134,26 @@ folders:
       - id: main
         components:
           - { id: tools_back, position: { row: 0, col: 0 }, action: "app.back", label: "Back" }
-          - { id: hammer, position: { row: 0, col: 1 }, keys: "h", label: "Hammer", long_press: { action: "app.launch:notes" } }
+          - id: hammer
+            position: { row: 0, col: 1 }
+            keys: "h"
+            label: "Hammer"
+            long_press: { action: "app.launch:notes" }
+            languages:
+              es: { action: "wow.character", label: "Martillo" }
       - id: more
         components:
           - { id: tools_home, position: { row: 0, col: 0 }, action: "app.home", label: "Home" }
-          - { id: anvil, position: { row: 0, col: 1 }, keys: "j", label: "Anvil" }
+          - id: anvil
+            position: { row: 0, col: 1 }
+            keys: "j"
+            label: "Anvil"
+            languages:
+              es:
+                steps:
+                  - keys: "j"
+                    hold_ms: 100
+                  - action: "wow.world_map"
 sidebar:
   default_side: left
   components:

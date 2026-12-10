@@ -334,9 +334,15 @@
         "label": { "type": "string" },
         "languages": {
           "type": "object",
-          "description": "What the button does and says in other languages, by language: 'es', 'es-ES', 'pt-BR' (two or three lower-case letters, and optionally a dash and two upper-case letters). Each entry can give a label and keys for the tap; what it does not give is the button's own. Plinth shows the whole template in one language: the first of the languages of Windows, in their order, that the template declares, exact ('es-ES') and then its base ('es'); with none, every button is its own. The long_press and the double_tap do not change by language, and a tap that is a hold, loop or repeat can only change its label.",
+          "description": "What the button does and says in other languages, by language: 'es', 'es-ES', 'pt-BR' (two or three lower-case letters, and optionally a dash and two upper-case letters). Each entry can give a label and at most one of keys, action or steps for the tap; what it does not give is the button's own. Plinth shows the whole template in one language: the first of the languages of Windows, in their order, that the template declares, exact ('es-ES') and then its base ('es'); with none, every button is its own. The long_press and the double_tap do not change by language, and a tap that is a hold, loop or repeat can only change its label.",
           "additionalProperties": {
             "type": "object",
+            "description": "What the button does and says in one language. Plinth checks the whole template in each language it declares with the same rules, and an error there ends with the language, as in ' (language `es`)'.",
+            "allOf": [
+              { "not": { "required": ["keys", "action"] } },
+              { "not": { "required": ["keys", "steps"] } },
+              { "not": { "required": ["action", "steps"] } }
+            ],
             "additionalProperties": false,
             "properties": {
               "label": { "type": "string" },
@@ -346,6 +352,14 @@
                   { "type": "string", "minLength": 1 },
                   { "type": "array", "minItems": 1, "maxItems": 16, "items": { "type": "string", "minLength": 1 } }
                 ]
+              },
+              "action": {
+                "$ref": "#/$defs/component/properties/action",
+                "description": "The action of the tap in this language, instead of the button's own: written as the button's action."
+              },
+              "steps": {
+                "$ref": "#/$defs/component/properties/steps",
+                "description": "The steps of the tap in this language, instead of the button's own: written as the button's steps."
               }
             }
           }

@@ -180,6 +180,14 @@ const GOLDEN: &[(&str, &str)] = &[
         r##"`run` cannot change its `hold`, `loop` or `repeat` by language"##,
     ),
     (
+        "language-quit-in-steps.yaml",
+        r##"`map` cannot have `app.quit` in its steps (language `es`)"##,
+    ),
+    (
+        "language-unknown-folder.yaml",
+        r##"invalid folder reference: boss (language `es`)"##,
+    ),
+    (
         "launch-bad-name.yaml",
         r##"unknown action: `app.launch:Notes` (not in the catalog)"##,
     ),
@@ -270,6 +278,10 @@ const GOLDEN: &[(&str, &str)] = &[
     (
         "schema-keys-and-action.yaml",
         r##"the template does not satisfy the schema at `/pages/0/components/0`: "##,
+    ),
+    (
+        "schema-language-two-actions.yaml",
+        r##"the template does not satisfy the schema at `/pages/0/components/0/languages/es`: "##,
     ),
     (
         "schema-long-press-ms-too-long.yaml",

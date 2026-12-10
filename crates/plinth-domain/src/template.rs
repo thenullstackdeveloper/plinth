@@ -596,7 +596,11 @@ impl TemplateBuilder {
     /// 7. every `ImageRef` (button image and icon, the backgrounds of every
     ///    page and the default one) points to one of `images`;
     /// 8. no language changes the action of a tap that is a `hold`, a
-    ///    `loop` or a `repeat`.
+    ///    `loop` or a `repeat`;
+    /// 9. each language the template declares, in their order: checks 1 to
+    ///    8 again, on the template as it is in that language, each button
+    ///    that declares it doing and saying what its entry gives. What fails
+    ///    there is `InvalidCode::InLanguage`, in the same place.
     ///
     /// Every check walks the root's pages, then each folder's pages in the
     /// order they are declared, then the sidebar.
@@ -604,14 +608,8 @@ impl TemplateBuilder {
     /// The declared version needs no check: a `SchemaVersion` is always
     /// one this Plinth reads.
     pub fn build(self) -> Result<Template, TemplateInvalid> {
-        self.check_pages()?;
-        self.check_ids()?;
-        self.check_overlaps()?;
-        self.check_looks_all()?;
-        self.check_references()?;
-        self.check_folders()?;
-        self.check_images()?;
-        self.check_language_running()?;
+        self.check_all()?;
+        self.check_languages()?;
         Ok(Template {
             schema_version: self.version,
             metadata: self.metadata,
@@ -625,6 +623,41 @@ impl TemplateBuilder {
             gestures: self.gestures,
             swipe_disabled_when_locked: self.swipe_disabled_when_locked,
         })
+    }
+
+    /// Checks 1 to 8 of [`TemplateBuilder::build`], in their order.
+    fn check_all(&self) -> Result<(), TemplateInvalid> {
+        self.check_pages()?;
+        self.check_ids()?;
+        self.check_overlaps()?;
+        self.check_looks_all()?;
+        self.check_references()?;
+        self.check_folders()?;
+        self.check_images()?;
+        self.check_language_running()
+    }
+
+    /// Checks 1 to 8 on the template in each language it declares, in
+    /// their order: what fails is that error in that language.
+    fn check_languages(&self) -> Result<(), TemplateInvalid> {
+        for language in declared_languages(&self.pages, &self.folders, &self.sidebar) {
+            let (pages, folders, sidebar) =
+                localize(&self.pages, &self.folders, &self.sidebar, &language);
+            let localized = TemplateBuilder {
+                pages,
+                folders,
+                sidebar,
+                ..self.clone()
+            };
+            localized.check_all().map_err(|error| TemplateInvalid {
+                at: error.at,
+                code: InvalidCode::InLanguage {
+                    language: language.as_str().to_string(),
+                    code: Box::new(error.code),
+                },
+            })?;
+        }
+        Ok(())
     }
 
     /// At least one page, page ids unique within each deck, and folder ids
@@ -1132,9 +1165,7 @@ impl Template {
 impl Template {
     /// Every language the template declares, on any button.
     pub fn languages(&self) -> BTreeSet<LanguageTag> {
-        self.components()
-            .flat_map(|component| component.languages.keys().cloned())
-            .collect()
+        declared_languages(&self.pages, &self.folders, &self.sidebar)
     }
 
     /// The one language the whole template is shown in, for the languages
@@ -1168,6 +1199,18 @@ impl Template {
             ..self.clone()
         }
     }
+}
+
+/// Every language a button of `pages`, `folders` or `sidebar` declares.
+fn declared_languages(
+    pages: &[Page],
+    folders: &[Folder],
+    sidebar: &Sidebar,
+) -> BTreeSet<LanguageTag> {
+    containers(pages, folders, sidebar)
+        .flat_map(|container| container.components().iter())
+        .flat_map(|component| component.languages.keys().cloned())
+        .collect()
 }
 
 /// `pages`, `folders` and `sidebar` in `language`: each button that declares
@@ -1591,12 +1634,22 @@ mod tests {
                     ComponentBuilder::button("b")
                         .at(0, if fixed >= 3 { 2 } else { 0 })
                         .build(),
-                    ComponentBuilder::button("jump")
-                        .at(0, 1)
-                        .tap(Action::App(AppAction::Navigate(NavIntent::GoToPage(
-                            page_id(if fixed >= 6 { 0 } else { 5 }),
-                        ))))
-                        .build(),
+                    {
+                        let jump = ComponentBuilder::button("jump").at(0, 1).tap(Action::App(
+                            AppAction::Navigate(NavIntent::GoToPage(page_id(if fixed >= 6 {
+                                0
+                            } else {
+                                5
+                            }))),
+                        ));
+                        if fixed >= 11 {
+                            jump.build()
+                        } else {
+                            let to_7 =
+                                Action::App(AppAction::Navigate(NavIntent::GoToPage(page_id(7))));
+                            jump.language("es", Some(to_7), None).build()
+                        }
+                    },
                     open("open_raid", "raid", 1, 0),
                     {
                         let run = ComponentBuilder::button("run").at(1, 2).tap(hold_of(&[17]));
@@ -1692,11 +1745,16 @@ mod tests {
                 at: Location::Component(ComponentId::new("run")),
                 code: InvalidCode::LanguageChangesARunningAction,
             },
+            in_language(
+                "es",
+                Location::Template,
+                InvalidCode::InvalidPageReference(page_id(7)),
+            ),
         ];
         for (fixed, error) in expected.into_iter().enumerate() {
             assert_eq!(attempt(fixed).err(), Some(error), "attempt({fixed})");
         }
-        assert!(attempt(10).is_ok(), "attempt(10): {:?}", attempt(10).err());
+        assert!(attempt(11).is_ok(), "attempt(11): {:?}", attempt(11).err());
 
         // No pages is found before two buttons with one id.
         let lock = || {
@@ -1901,6 +1959,184 @@ mod tests {
                 .build()])
             .try_build();
         assert!(tap_changes.is_ok(), "{tap_changes:?}");
+    }
+
+    /// `code`, found in the template as it is in `language`.
+    fn in_language(language: &str, at: Location, code: InvalidCode) -> TemplateInvalid {
+        TemplateInvalid {
+            at,
+            code: InvalidCode::InLanguage {
+                language: language.into(),
+                code: Box::new(code),
+            },
+        }
+    }
+
+    /// A tap that opens the folder `folder`.
+    fn open_folder(folder: &str) -> Action {
+        Action::App(AppAction::Navigate(NavIntent::OpenFolder(
+            FolderId::new(folder).unwrap(),
+        )))
+    }
+
+    #[test]
+    fn each_language_is_checked() {
+        let err = TemplateFixture::new()
+            .page(vec![ComponentBuilder::button("b")
+                .tap(keys_m())
+                .language("es", Some(open_folder("nada")), Some("Nada"))
+                .build()])
+            .try_build()
+            .unwrap_err();
+        assert_eq!(
+            err,
+            in_language(
+                "es",
+                Location::Template,
+                InvalidCode::InvalidFolderReference(FolderId::new("nada").unwrap()),
+            )
+        );
+        assert_eq!(
+            err.to_string(),
+            "invalid folder reference: nada (language `es`)"
+        );
+
+        // Each language in its order: `de` before `es`.
+        let both = TemplateFixture::new()
+            .page(vec![ComponentBuilder::button("b")
+                .tap(keys_m())
+                .language("es", Some(open_folder("nada")), None)
+                .language("de", Some(open_folder("nichts")), None)
+                .build()])
+            .try_build();
+        assert_eq!(
+            both.unwrap_err().to_string(),
+            "invalid folder reference: nichts (language `de`)"
+        );
+
+        // A language that changes only the label, or a tap that is fine in
+        // it, loads.
+        let fine = TemplateFixture::new()
+            .page(vec![
+                ComponentBuilder::button("b")
+                    .tap(keys_m())
+                    .language("es", Some(open_folder("raid")), None)
+                    .language("fr", None, Some("Carte"))
+                    .build(),
+                open("raid_open", "raid", 0, 1),
+            ])
+            .folder("raid", AfterPress::Close, vec![vec![back("raid_back")]])
+            .try_build();
+        assert!(fine.is_ok(), "{fine:?}");
+    }
+
+    #[test]
+    fn a_language_entry_takes_steps() {
+        use crate::step::Sequence;
+        let steps = |hold: u64| {
+            Action::Sequence(Sequence::new(vec![key_step(16, hold), key_step(50, 0)]).unwrap())
+        };
+        let template = |hold: u64| {
+            TemplateFixture::new()
+                .page(vec![ComponentBuilder::button("b")
+                    .tap(keys_m())
+                    .label("Map")
+                    .language("es", Some(steps(hold)), None)
+                    .build()])
+                .try_build()
+        };
+        let template_ok = template(100).unwrap();
+        let spanish = template_ok.in_language(Some(&tag("es")));
+        let b = spanish.find_component(&ComponentId::new("b")).unwrap();
+        assert_eq!(b.action, steps(100));
+        assert_eq!(b.visual.label.as_deref(), Some("Map"));
+        // Its steps take no more than a press may, in its language: Q held
+        // 3000 ms, a gap of 30 ms, then M.
+        let err = template(3000).unwrap_err();
+        assert_eq!(
+            err,
+            in_language(
+                "es",
+                Location::Component(ComponentId::new("b")),
+                InvalidCode::SequenceTooSlow {
+                    ms: 3030,
+                    max: 3000
+                },
+            )
+        );
+        assert_eq!(
+            err.to_string(),
+            "`b` takes 3030 ms, more than the 3000 ms a press may take (language `es`)"
+        );
+    }
+
+    #[test]
+    fn a_language_check_comes_last() {
+        let nowhere = || {
+            ComponentBuilder::button("nowhere")
+                .at(0, 1)
+                .tap(keys_m())
+                .language("es", Some(open_folder("nada")), None)
+                .build()
+        };
+        // The last check of every template, then a language.
+        let running = TemplateFixture::new()
+            .page(vec![
+                ComponentBuilder::button("run")
+                    .tap(hold_of(&[17]))
+                    .language("es", Some(ctrl(18)), None)
+                    .build(),
+                nowhere(),
+            ])
+            .try_build();
+        assert_eq!(
+            running,
+            Err(TemplateInvalid {
+                at: Location::Component(ComponentId::new("run")),
+                code: InvalidCode::LanguageChangesARunningAction,
+            })
+        );
+        // The first check of every template, then a language.
+        let twice = TemplateFixture::new()
+            .page(vec![ComponentBuilder::button("nowhere").build(), nowhere()])
+            .try_build();
+        assert_eq!(
+            twice,
+            Err(InvalidCode::DuplicateComponentId("nowhere".into()).into())
+        );
+    }
+
+    #[test]
+    fn a_language_cannot_take_a_folder_way_out() {
+        let template = |entry: Option<Action>| {
+            TemplateFixture::new()
+                .page(vec![open("open", "raid", 0, 0)])
+                .folder(
+                    "raid",
+                    AfterPress::Close,
+                    vec![vec![back_at("raid_back")
+                        .language("es", entry, Some("Volver"))
+                        .build()]],
+                )
+                .try_build()
+        };
+        let err = template(Some(keys_m())).unwrap_err();
+        assert_eq!(
+            err,
+            in_language(
+                "es",
+                Location::Template,
+                InvalidCode::FolderWithoutExit(in_raid(0)),
+            )
+        );
+        assert_eq!(
+            err.to_string(),
+            "page p0 of folder raid has no way back: put `app.back`, `app.home` or \
+             `app.go_to_page` on it or in the sidebar (language `es`)"
+        );
+        // Another way back in Spanish, or only a label, keeps the way out.
+        assert!(template(Some(Action::App(AppAction::Navigate(NavIntent::Home)))).is_ok());
+        assert!(template(None).is_ok());
     }
 
     #[test]

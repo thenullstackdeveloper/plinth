@@ -317,6 +317,16 @@ pub enum InvalidCode {
     #[error("cannot change its `hold`, `loop` or `repeat` by language")]
     LanguageChangesARunningAction,
 
+    /// What is wrong with the template as it is in `language`, with each
+    /// button that declares it doing and saying what its entry gives: the
+    /// error `code` of the same checks, in the same place. Written as that
+    /// error followed by ` (language `es`)`.
+    #[error("{code} (language `{language}`)")]
+    InLanguage {
+        language: String,
+        code: Box<InvalidCode>,
+    },
+
     /// A `schema_version` that is not `1` or `1.0`: another major version,
     /// any other minor, or `1.0` written another way.
     #[error("format {0} is not supported")]
@@ -343,6 +353,13 @@ impl From<InvalidCode> for TemplateInvalid {
 impl std::fmt::Display for TemplateInvalid {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match (&self.code, &self.at) {
+            (InvalidCode::InLanguage { language, code }, at) => {
+                let inner = TemplateInvalid {
+                    at: at.clone(),
+                    code: (**code).clone(),
+                };
+                write!(f, "{inner} (language `{language}`)")
+            }
             (InvalidCode::CellsOverlap { a, b }, Location::View(view)) => {
                 write!(f, "components `{a}` and `{b}` share a cell on {view}")
             }

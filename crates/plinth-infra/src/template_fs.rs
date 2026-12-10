@@ -359,8 +359,10 @@ impl FsTemplateSource {
     }
 
     /// The `languages` of the button `id`, by language: each language
-    /// checked by the domain, its `keys` mapped as the button's, and its
-    /// `label`. None when it has none.
+    /// checked by the domain, its `keys`, `action` or `steps` (the schema
+    /// lets through at most one) mapped as the button's, and its `label`.
+    /// What that mapping refuses names the language, as `InLanguage` does:
+    /// its message followed by `` (language `es`)``. None when it has none.
     fn map_languages(
         &self,
         node: &Value,
@@ -378,10 +380,14 @@ impl FsTemplateSource {
                         code,
                     })
                 })?;
-                let action = entry
-                    .get("keys")
-                    .map(|_| self.map_action(entry, id))
-                    .transpose()?;
+                let action = ["keys", "action", "steps"]
+                    .iter()
+                    .any(|field| entry.get(field).is_some())
+                    .then(|| self.map_action(entry, id))
+                    .transpose()
+                    .map_err(|TemplateError(message)| {
+                        TemplateError(format!("{message} (language `{language}`)"))
+                    })?;
                 let label = opt_str(entry, "label");
                 Ok((language, LanguageEntry { action, label }))
             })
@@ -2331,18 +2337,63 @@ sidebar: {{ default_side: right, components: [] }}
         .into();
         assert_eq!(mapped.languages, expected);
 
+        // An entry's `action` and `steps` are mapped as the button's.
+        let tap = |body: &str| button(body).unwrap().action;
+        let steps =
+            "steps: [{ keys: \"m\", hold_ms: 50 }, { wait_ms: 20 }, { action: \"v_eject\" }]";
+        let mapped = button(&format!(
+            "keys: \"m\"\n        languages:\n          es: {{ action: \"v_eject\" }}\n          de: {{ {steps}, label: \"Karte\" }}"
+        ))
+        .unwrap();
+        let expected: BTreeMap<LanguageTag, LanguageEntry> = [
+            (
+                tag("es"),
+                LanguageEntry {
+                    action: Some(tap(r#"action: "v_eject""#)),
+                    label: None,
+                },
+            ),
+            (
+                tag("de"),
+                LanguageEntry {
+                    action: Some(tap(steps)),
+                    label: Some("Karte".into()),
+                },
+            ),
+        ]
+        .into();
+        assert_eq!(mapped.languages, expected);
+        // Its action goes through the catalog, as the button's, and what
+        // fails names the language.
+        assert_eq!(
+            button("keys: \"m\"\n        languages: { es: { action: \"v_nope\" } }").unwrap_err(),
+            "unknown action: `v_nope` (not in the catalog) (language `es`)"
+        );
+        // Its steps follow the button's rules, with the language too.
+        assert_eq!(
+            button(
+                "keys: \"m\"\n        languages: { es: { steps: [{ keys: \"m\" }, { wait_ms: 20 }] } }"
+            )
+            .unwrap_err(),
+            "`btn` ends its steps with a wait, which does nothing (language `es`)"
+        );
+
         // A button without `languages` has none.
         assert!(button(r#"keys: "m""#).unwrap().languages.is_empty());
         // The keys of an entry go through the same names as the button's.
         assert_eq!(
             button("keys: \"m\"\n        languages: { es: { keys: \"f13\" } }").unwrap_err(),
-            "unknown key name `f13` in `f13`"
+            "unknown key name `f13` in `f13` (language `es`)"
         );
-        // An entry takes only `label` and `keys`, and the schema says where.
+        // An entry takes only `label` and one of `keys`, `action` or
+        // `steps`, and the schema says where.
         for entry in [
-            "{ action: \"v_eject\" }",
             "{ long_press: { keys: \"x\" } }",
+            "{ hold: \"x\" }",
             "{ keys: \"\" }",
+            "{ keys: \"x\", action: \"v_eject\" }",
+            "{ keys: \"x\", steps: [{ keys: \"x\" }] }",
+            "{ action: \"v_eject\", steps: [{ keys: \"x\" }] }",
         ] {
             let refused = button(&format!(
                 "keys: \"m\"\n        languages: {{ es: {entry} }}"
