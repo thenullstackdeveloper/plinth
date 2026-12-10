@@ -150,7 +150,10 @@ Then, with a finger:
 Templates are YAML files, read from two folders:
 
 - **Built-in**: the templates that come with Plinth, in the `templates` folder next to the
-  program. Every new version of Plinth replaces them, so do not edit them there.
+  program. Every new version of Plinth replaces them, so do not edit them there. On a Windows
+  whose interface is in Spanish, `desktop/` and `v-rising/` show every label, and `v-rising/`
+  the names of its pages and folders, in Spanish; their keys are the same in both languages (see
+  [`languages`](docs/templates.md#languages) to do the same in yours).
   - **`desktop/`** holds everyday Windows shortcuts and launchers on four pages, each key with an
     icon from [Lucide](https://lucide.dev). The first page edits: `Copy`, `Cut`, `Paste`,
     `Undo`, `Redo`, `Select all`, `Find` and `Task Manager`. The second drives the browser, with

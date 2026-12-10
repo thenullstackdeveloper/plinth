@@ -202,9 +202,10 @@ mod tests {
     use crate::panel::{WOW_DEFAULT_KEYS_TEMPLATE, WOW_DEMO_TEMPLATE, WOW_PHASE1_TEMPLATE};
     use plinth_domain::{
         Action, AfterPress, AppAction, ComponentId, ComponentPosition, DisplayName, FolderId,
-        LauncherName, Template,
+        LanguageEntry, LanguageTag, LauncherName, Template,
     };
     use plinth_infra::template_dir::TemplateAssets;
+    use std::collections::BTreeMap;
     use std::path::{Path, PathBuf};
 
     fn temp_root(test: &str) -> PathBuf {
@@ -1001,8 +1002,142 @@ mod tests {
         }
     }
 
-    /// What a button does and where it is, without how it looks.
-    type ButtonPlan = (ComponentId, ComponentPosition, Action, Option<String>);
+    /// Labels that read the same in Spanish: proper names, and words Spanish
+    /// uses as they are.
+    const SAME_IN_SPANISH: &[&str] = &[
+        "Discord",
+        "Steam",
+        "Battle.net",
+        "1Password",
+        "WhatsApp",
+        "Telegram",
+        "Slack",
+        "Spotify",
+        "Gemini",
+        "Razer",
+        "V Blood",
+        "Clan",
+        "Chat",
+    ];
+
+    /// The bundled template `name` with its icons.
+    fn load_bundled(name: &str) -> Template {
+        let package = shipped_dir().read(name).unwrap();
+        let source =
+            FsTemplateSource::new(StaticKeybindProvider::wow_defaults().catalog()).unwrap();
+        match source.load_package(&package) {
+            Ok(template) => template,
+            Err(error) => panic!("`{name}` must load: {}", error.0),
+        }
+    }
+
+    fn spanish() -> LanguageTag {
+        LanguageTag::parse("es").unwrap()
+    }
+
+    /// Every button with a label of `desktop/` and `v-rising/` has a Spanish
+    /// label, which only changes the label: a proper name stays as it is, and
+    /// any other label reads differently.
+    #[test]
+    fn every_bundled_button_speaks_spanish() {
+        for name in ["desktop/", "v-rising/"] {
+            let template = load_bundled(name);
+            let mut labelled = 0;
+            for component in template.components() {
+                let id = component.id.as_str();
+                let Some(label) = component.visual.label.as_deref() else {
+                    continue;
+                };
+                labelled += 1;
+                let entry = match component.languages.get(&spanish()) {
+                    Some(entry) => entry,
+                    None => panic!("`{name}` `{id}` has no Spanish entry"),
+                };
+                assert_eq!(entry.action, None, "`{name}` `{id}` changes its tap");
+                let spanish_label = match entry.label.as_deref() {
+                    Some(label) => label,
+                    None => panic!("`{name}` `{id}` has no Spanish label"),
+                };
+                if SAME_IN_SPANISH.contains(&label) {
+                    assert_eq!(spanish_label, label, "`{name}` `{id}`");
+                } else {
+                    assert_ne!(spanish_label, label, "`{name}` `{id}` is not translated");
+                }
+                let others: Vec<&LanguageTag> = component
+                    .languages
+                    .keys()
+                    .filter(|language| **language != spanish())
+                    .collect();
+                assert!(others.is_empty(), "`{name}` `{id}` has {others:?}");
+            }
+            assert!(labelled > 0, "`{name}` has no labels");
+            assert_eq!(
+                template.languages().into_iter().collect::<Vec<_>>(),
+                [spanish()],
+                "`{name}`"
+            );
+        }
+    }
+
+    /// Every page and folder of `desktop/` and `v-rising/` that has a name has
+    /// a Spanish one that reads differently; a page without a name has none.
+    #[test]
+    fn every_bundled_name_speaks_spanish() {
+        fn check(
+            template: &str,
+            place: &str,
+            name: Option<&DisplayName>,
+            names: &BTreeMap<LanguageTag, DisplayName>,
+        ) {
+            match name {
+                None => assert!(
+                    names.is_empty(),
+                    "`{template}` {place} has no name but has {names:?}"
+                ),
+                Some(name) => {
+                    let spanish_name = match names.get(&spanish()) {
+                        Some(spanish_name) => spanish_name,
+                        None => panic!("`{template}` {place} has no Spanish name"),
+                    };
+                    assert_ne!(spanish_name, name, "`{template}` {place} is not translated");
+                    assert_eq!(names.len(), 1, "`{template}` {place} has {names:?}");
+                }
+            }
+        }
+        let mut named = 0;
+        for template_name in ["desktop/", "v-rising/"] {
+            let template = load_bundled(template_name);
+            let pages = template.pages().iter().map(|page| (page, String::new()));
+            let folder_pages = template.folders().iter().flat_map(|folder| {
+                folder
+                    .pages()
+                    .iter()
+                    .map(move |page| (page, format!(" of folder `{}`", folder.id().as_str())))
+            });
+            for (page, of) in pages.chain(folder_pages) {
+                let place = format!("page `{}`{of}", page.id().as_str());
+                named += usize::from(page.name().is_some());
+                check(template_name, &place, page.name(), page.names());
+            }
+            for folder in template.folders() {
+                let place = format!("folder `{}`", folder.id().as_str());
+                named += usize::from(folder.name().is_some());
+                check(template_name, &place, folder.name(), folder.names());
+            }
+        }
+        // `v-rising/`: two pages, three folders and the page of each.
+        assert_eq!(named, 8);
+    }
+
+    /// What a button does and where it is, and its languages, without how it
+    /// looks.
+    type ButtonPlan = (
+        ComponentId,
+        ComponentPosition,
+        Action,
+        Option<String>,
+        BTreeMap<LanguageTag, LanguageEntry>,
+    );
 
     /// The buttons of each page, the root's and then each folder's, then
     /// those of the sidebar.
@@ -1016,6 +1151,7 @@ mod tests {
                         c.position,
                         c.action.clone(),
                         c.visual.label.clone(),
+                        c.languages.clone(),
                     )
                 })
                 .collect()

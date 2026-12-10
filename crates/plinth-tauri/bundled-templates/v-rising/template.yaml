@@ -6,74 +6,82 @@ metadata:
 pages:
   - id: menus
     name: "Menus"
+    languages: { es: { name: "Menús" } }
     components:
-      - { id: character, position: { row: 0, col: 0 }, keys: "tab", label: "Character", icon: "icons/character.png" }
-      - { id: map, position: { row: 0, col: 1 }, keys: "m", label: "Map", icon: "icons/treasure-map.png" }
-      - { id: build_menu, position: { row: 0, col: 2 }, keys: "b", label: "Build", icon: "icons/anvil.png" }
-      - { id: spellbook, position: { row: 0, col: 3 }, keys: "j", label: "Spellbook", icon: "icons/spell-book.png" }
-      - { id: v_blood, position: { row: 0, col: 4 }, keys: "k", label: "V Blood", icon: "icons/blood.png" }
-      - { id: clan, position: { row: 0, col: 5 }, keys: "p", label: "Clan", icon: "icons/minions.png" }
-      - { id: autorun, position: { row: 0, col: 6 }, hold: "w", label: "Autorun", icon: "icons/sprint.png" }
-      - { id: chat, position: { row: 1, col: 0 }, keys: "enter", label: "Chat", icon: "icons/chat-bubble.png", disabled_when_locked: true }
-      - { id: console, position: { row: 1, col: 1 }, keys: "`", label: "Console", icon: "icons/scroll-unfurled.png", disabled_when_locked: true }
-      - { id: close_menu, position: { row: 1, col: 2 }, keys: "esc", label: "Close", icon: "icons/exit-door.png" }
-      - { id: open_inventory, position: { row: 1, col: 3 }, action: "app.open_folder:inventory", label: "Inventory", icon: "icons/backpack.png" }
-      - { id: open_build, position: { row: 1, col: 4 }, action: "app.open_folder:build", label: "Build tools", icon: "icons/anvil.png" }
-      - { id: open_powers, position: { row: 1, col: 5 }, action: "app.open_folder:powers", label: "Powers", icon: "icons/vampire-cape.png" }
-      - { id: blood_heal_main, position: { row: 1, col: 6 }, keys: "shift+7", label: "Blood heal", icon: "icons/heart-drop.png" }
+      - { id: character, position: { row: 0, col: 0 }, keys: "tab", label: "Character", languages: { es: { label: "Personaje" } }, icon: "icons/character.png" }
+      - { id: map, position: { row: 0, col: 1 }, keys: "m", label: "Map", languages: { es: { label: "Mapa" } }, icon: "icons/treasure-map.png" }
+      - { id: build_menu, position: { row: 0, col: 2 }, keys: "b", label: "Build", languages: { es: { label: "Construir" } }, icon: "icons/anvil.png" }
+      - { id: spellbook, position: { row: 0, col: 3 }, keys: "j", label: "Spellbook", languages: { es: { label: "Libro de hechizos" } }, icon: "icons/spell-book.png" }
+      - { id: v_blood, position: { row: 0, col: 4 }, keys: "k", label: "V Blood", languages: { es: { label: "V Blood" } }, icon: "icons/blood.png" }
+      - { id: clan, position: { row: 0, col: 5 }, keys: "p", label: "Clan", languages: { es: { label: "Clan" } }, icon: "icons/minions.png" }
+      - { id: autorun, position: { row: 0, col: 6 }, hold: "w", label: "Autorun", languages: { es: { label: "Correr solo" } }, icon: "icons/sprint.png" }
+      - { id: chat, position: { row: 1, col: 0 }, keys: "enter", label: "Chat", languages: { es: { label: "Chat" } }, icon: "icons/chat-bubble.png", disabled_when_locked: true }
+      - { id: console, position: { row: 1, col: 1 }, keys: "`", label: "Console", languages: { es: { label: "Consola" } }, icon: "icons/scroll-unfurled.png", disabled_when_locked: true }
+      - { id: close_menu, position: { row: 1, col: 2 }, keys: "esc", label: "Close", languages: { es: { label: "Cerrar" } }, icon: "icons/exit-door.png" }
+      - { id: open_inventory, position: { row: 1, col: 3 }, action: "app.open_folder:inventory", label: "Inventory", languages: { es: { label: "Inventario" } }, icon: "icons/backpack.png" }
+      - { id: open_build, position: { row: 1, col: 4 }, action: "app.open_folder:build", label: "Build tools", languages: { es: { label: "Herramientas" } }, icon: "icons/anvil.png" }
+      - { id: open_powers, position: { row: 1, col: 5 }, action: "app.open_folder:powers", label: "Powers", languages: { es: { label: "Poderes" } }, icon: "icons/vampire-cape.png" }
+      - { id: blood_heal_main, position: { row: 1, col: 6 }, keys: "shift+7", label: "Blood heal", languages: { es: { label: "Curación" } }, icon: "icons/heart-drop.png" }
   - id: emotes
     name: "Emotes"
+    languages: { es: { name: "Gestos" } }
     components:
-      - { id: emote_1, position: { row: 0, col: 0 }, keys: "alt+1", label: "Emote 1", icon: "icons/vampire-dracula.png" }
-      - { id: emote_2, position: { row: 0, col: 1 }, keys: "alt+2", label: "Emote 2", icon: "icons/vampire-dracula.png" }
-      - { id: emote_3, position: { row: 0, col: 2 }, keys: "alt+3", label: "Emote 3", icon: "icons/vampire-dracula.png" }
-      - { id: emote_4, position: { row: 0, col: 3 }, keys: "alt+4", label: "Emote 4", icon: "icons/vampire-dracula.png" }
-      - { id: emote_5, position: { row: 1, col: 0 }, keys: "alt+5", label: "Emote 5", icon: "icons/vampire-dracula.png" }
-      - { id: emote_6, position: { row: 1, col: 1 }, keys: "alt+6", label: "Emote 6", icon: "icons/vampire-dracula.png" }
-      - { id: emote_7, position: { row: 1, col: 2 }, keys: "alt+7", label: "Emote 7", icon: "icons/vampire-dracula.png" }
-      - { id: emote_8, position: { row: 1, col: 3 }, keys: "alt+8", label: "Emote 8", icon: "icons/vampire-dracula.png" }
+      - { id: emote_1, position: { row: 0, col: 0 }, keys: "alt+1", label: "Emote 1", languages: { es: { label: "Gesto 1" } }, icon: "icons/vampire-dracula.png" }
+      - { id: emote_2, position: { row: 0, col: 1 }, keys: "alt+2", label: "Emote 2", languages: { es: { label: "Gesto 2" } }, icon: "icons/vampire-dracula.png" }
+      - { id: emote_3, position: { row: 0, col: 2 }, keys: "alt+3", label: "Emote 3", languages: { es: { label: "Gesto 3" } }, icon: "icons/vampire-dracula.png" }
+      - { id: emote_4, position: { row: 0, col: 3 }, keys: "alt+4", label: "Emote 4", languages: { es: { label: "Gesto 4" } }, icon: "icons/vampire-dracula.png" }
+      - { id: emote_5, position: { row: 1, col: 0 }, keys: "alt+5", label: "Emote 5", languages: { es: { label: "Gesto 5" } }, icon: "icons/vampire-dracula.png" }
+      - { id: emote_6, position: { row: 1, col: 1 }, keys: "alt+6", label: "Emote 6", languages: { es: { label: "Gesto 6" } }, icon: "icons/vampire-dracula.png" }
+      - { id: emote_7, position: { row: 1, col: 2 }, keys: "alt+7", label: "Emote 7", languages: { es: { label: "Gesto 7" } }, icon: "icons/vampire-dracula.png" }
+      - { id: emote_8, position: { row: 1, col: 3 }, keys: "alt+8", label: "Emote 8", languages: { es: { label: "Gesto 8" } }, icon: "icons/vampire-dracula.png" }
 folders:
   - id: powers
     name: "Powers"
+    languages: { es: { name: "Poderes" } }
     after_press: home
     pages:
       - id: powers_wheel
         name: "Powers"
+        languages: { es: { name: "Poderes" } }
         components:
-          - { id: wolf, position: { row: 0, col: 0 }, keys: "shift+1", label: "Wolf", icon: "icons/wolf-head.png" }
-          - { id: bear, position: { row: 0, col: 1 }, keys: "shift+2", label: "Bear", icon: "icons/bear-head.png" }
-          - { id: rat, position: { row: 0, col: 2 }, keys: "shift+=", label: "Rat", icon: "icons/rat.png" }
-          - { id: domination, position: { row: 1, col: 0 }, keys: "shift+5", label: "Domination", icon: "icons/brain.png" }
-          - { id: blood_heal, position: { row: 1, col: 1 }, keys: "shift+7", label: "Blood heal", icon: "icons/heart-drop.png" }
-          - { id: offer_vein, position: { row: 1, col: 2 }, keys: "shift+8", label: "Offer vein", icon: "icons/bleeding-wound.png" }
+          - { id: wolf, position: { row: 0, col: 0 }, keys: "shift+1", label: "Wolf", languages: { es: { label: "Lobo" } }, icon: "icons/wolf-head.png" }
+          - { id: bear, position: { row: 0, col: 1 }, keys: "shift+2", label: "Bear", languages: { es: { label: "Oso" } }, icon: "icons/bear-head.png" }
+          - { id: rat, position: { row: 0, col: 2 }, keys: "shift+=", label: "Rat", languages: { es: { label: "Rata" } }, icon: "icons/rat.png" }
+          - { id: domination, position: { row: 1, col: 0 }, keys: "shift+5", label: "Domination", languages: { es: { label: "Dominación" } }, icon: "icons/brain.png" }
+          - { id: blood_heal, position: { row: 1, col: 1 }, keys: "shift+7", label: "Blood heal", languages: { es: { label: "Curación" } }, icon: "icons/heart-drop.png" }
+          - { id: offer_vein, position: { row: 1, col: 2 }, keys: "shift+8", label: "Offer vein", languages: { es: { label: "Ofrecer vena" } }, icon: "icons/bleeding-wound.png" }
   - id: inventory
     name: "Inventory"
+    languages: { es: { name: "Inventario" } }
     after_press: stay
     pages:
       - id: inventory_actions
         name: "Inventory"
+        languages: { es: { name: "Inventario" } }
         components:
-          - { id: take_all, position: { row: 0, col: 0 }, keys: "q", label: "Take all", icon: "icons/chest.png" }
-          - { id: transfer_all, position: { row: 0, col: 1 }, keys: "e", label: "Transfer all", icon: "icons/knapsack.png" }
-          - { id: sort, position: { row: 0, col: 2 }, keys: "r", label: "Sort", icon: "icons/stack.png" }
-          - { id: drop, position: { row: 0, col: 3 }, keys: "space", label: "Drop", icon: "icons/drop-weapon.png" }
+          - { id: take_all, position: { row: 0, col: 0 }, keys: "q", label: "Take all", languages: { es: { label: "Tomar todo" } }, icon: "icons/chest.png" }
+          - { id: transfer_all, position: { row: 0, col: 1 }, keys: "e", label: "Transfer all", languages: { es: { label: "Transferir todo" } }, icon: "icons/knapsack.png" }
+          - { id: sort, position: { row: 0, col: 2 }, keys: "r", label: "Sort", languages: { es: { label: "Ordenar" } }, icon: "icons/stack.png" }
+          - { id: drop, position: { row: 0, col: 3 }, keys: "space", label: "Drop", languages: { es: { label: "Soltar" } }, icon: "icons/drop-weapon.png" }
   - id: build
     name: "Build"
+    languages: { es: { name: "Construcción" } }
     after_press: stay
     pages:
       - id: build_actions
         name: "Build"
+        languages: { es: { name: "Construcción" } }
         components:
-          - { id: rotate_left, position: { row: 0, col: 0 }, keys: "q", label: "Rotate left", icon: "icons/anticlockwise-rotation.png" }
-          - { id: rotate_right, position: { row: 0, col: 1 }, keys: "e", label: "Rotate right", icon: "icons/clockwise-rotation.png" }
-          - { id: repair, position: { row: 0, col: 2 }, keys: "r", label: "Repair", icon: "icons/hammer-nails.png" }
-          - { id: dismantle, position: { row: 0, col: 3 }, keys: "space", label: "Dismantle", icon: "icons/hammer-break.png" }
-          - { id: exit_build, position: { row: 0, col: 4 }, keys: "esc", label: "Exit build", icon: "icons/exit-door.png" }
+          - { id: rotate_left, position: { row: 0, col: 0 }, keys: "q", label: "Rotate left", languages: { es: { label: "Girar izquierda" } }, icon: "icons/anticlockwise-rotation.png" }
+          - { id: rotate_right, position: { row: 0, col: 1 }, keys: "e", label: "Rotate right", languages: { es: { label: "Girar derecha" } }, icon: "icons/clockwise-rotation.png" }
+          - { id: repair, position: { row: 0, col: 2 }, keys: "r", label: "Repair", languages: { es: { label: "Reparar" } }, icon: "icons/hammer-nails.png" }
+          - { id: dismantle, position: { row: 0, col: 3 }, keys: "space", label: "Dismantle", languages: { es: { label: "Desmontar" } }, icon: "icons/hammer-break.png" }
+          - { id: exit_build, position: { row: 0, col: 4 }, keys: "esc", label: "Exit build", languages: { es: { label: "Terminar" } }, icon: "icons/exit-door.png" }
 sidebar:
   default_side: right
   components:
-    - { id: lock, position: { row: 0, col: 0 }, action: "app.toggle_lock", label: "Lock", icon: "icons/lock.png" }
-    - { id: switch_side, position: { row: 1, col: 0 }, action: "app.switch_sidebar", label: "Switch side", icon: "icons/arrow-left-right.png", hide_label: true }
-    - { id: back, position: { row: 2, col: 0 }, action: "app.back", label: "Back", icon: "icons/undo-2.png" }
-    - { id: home, position: { row: 3, col: 0 }, action: "app.home", label: "Home", icon: "icons/castle.png" }
-    - { id: quit, position: { row: 4, col: 0 }, action: "app.quit", label: "Quit" }
+    - { id: lock, position: { row: 0, col: 0 }, action: "app.toggle_lock", label: "Lock", languages: { es: { label: "Bloquear" } }, icon: "icons/lock.png" }
+    - { id: switch_side, position: { row: 1, col: 0 }, action: "app.switch_sidebar", label: "Switch side", languages: { es: { label: "Cambiar de lado" } }, icon: "icons/arrow-left-right.png", hide_label: true }
+    - { id: back, position: { row: 2, col: 0 }, action: "app.back", label: "Back", languages: { es: { label: "Atrás" } }, icon: "icons/undo-2.png" }
+    - { id: home, position: { row: 3, col: 0 }, action: "app.home", label: "Home", languages: { es: { label: "Inicio" } }, icon: "icons/castle.png" }
+    - { id: quit, position: { row: 4, col: 0 }, action: "app.quit", label: "Quit", languages: { es: { label: "Salir" } } }
