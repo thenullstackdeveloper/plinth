@@ -155,7 +155,31 @@ mod win {
         use super::*;
         use std::sync::atomic::{AtomicUsize, Ordering};
         use std::sync::Arc;
-        use windows::Win32::UI::WindowsAndMessaging::{FindWindowW, IsWindowVisible, SendMessageW};
+        use windows::Win32::System::Threading::GetCurrentProcessId;
+        use windows::Win32::UI::WindowsAndMessaging::{
+            FindWindowExW, GetWindowThreadProcessId, IsWindowVisible, SendMessageW,
+        };
+
+        /// The hidden window of this process: a Plinth that is running has
+        /// one of the same class, and the message must not go to it.
+        fn own_hidden_window() -> Option<HWND> {
+            let mut after: Option<HWND> = None;
+            loop {
+                // SAFETY: the class name is static and `after` is a window
+                // this loop found, or none to start from the top.
+                let hwnd =
+                    unsafe { FindWindowExW(None, after, CLASS_NAME, PCWSTR::null()) }.ok()?;
+                let mut process = 0u32;
+                // SAFETY: `hwnd` was just found and `process` is a valid out
+                // parameter.
+                unsafe { GetWindowThreadProcessId(hwnd, Some(&mut process)) };
+                // SAFETY: it only reads the id of the calling process.
+                if process == unsafe { GetCurrentProcessId() } {
+                    return Some(hwnd);
+                }
+                after = Some(hwnd);
+            }
+        }
 
         #[test]
         fn the_hidden_window_passes_display_changes_on() {
@@ -167,9 +191,9 @@ mod win {
                 }))
                 .expect("the watcher starts");
 
-            // SAFETY: both strings are valid or null.
-            let hwnd = unsafe { FindWindowW(w!("PlinthDisplayWatcher"), PCWSTR::null()) }
-                .expect("the hidden window exists");
+            // Not the first window of the class: an installed Plinth that is
+            // open has one too, and may be found first.
+            let hwnd = own_hidden_window().expect("the hidden window exists");
             // SAFETY: `hwnd` is the window just found.
             assert!(!unsafe { IsWindowVisible(hwnd) }.as_bool());
 
