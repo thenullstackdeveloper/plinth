@@ -343,7 +343,7 @@
                 "trail": []
               },
               "page": {
-                "cols": 2,
+                "cols": 3,
                 "components": [
                   {
                     "actionKind": "game",
@@ -361,6 +361,15 @@
                     "enabled": true,
                     "id": "talents",
                     "label": "Talents",
+                    "row": 0
+                  },
+                  {
+                    "actionKind": "none",
+                    "appAction": null,
+                    "col": 2,
+                    "enabled": false,
+                    "id": "clock",
+                    "label": "–",
                     "row": 0
                   }
                 ],
@@ -468,7 +477,7 @@
                 "trail": []
               },
               "page": {
-                "cols": 2,
+                "cols": 3,
                 "components": [
                   {
                     "actionKind": "game",
@@ -486,6 +495,15 @@
                     "enabled": true,
                     "id": "talents",
                     "label": "Talents",
+                    "row": 0
+                  },
+                  {
+                    "actionKind": "none",
+                    "appAction": null,
+                    "col": 2,
+                    "enabled": false,
+                    "id": "clock",
+                    "label": "–",
                     "row": 0
                   }
                 ],
@@ -3290,7 +3308,7 @@
                 "trail": []
               },
               "page": {
-                "cols": 2,
+                "cols": 3,
                 "components": [
                   {
                     "actionKind": "game",
@@ -3308,6 +3326,15 @@
                     "enabled": true,
                     "id": "talents",
                     "label": "Talents",
+                    "row": 0
+                  },
+                  {
+                    "actionKind": "none",
+                    "appAction": null,
+                    "col": 2,
+                    "enabled": false,
+                    "id": "clock",
+                    "label": "–",
                     "row": 0
                   }
                 ],
@@ -3432,7 +3459,7 @@
                 "trail": []
               },
               "page": {
-                "cols": 2,
+                "cols": 3,
                 "components": [
                   {
                     "actionKind": "game",
@@ -3450,6 +3477,15 @@
                     "enabled": true,
                     "id": "talents",
                     "label": "Talents",
+                    "row": 0
+                  },
+                  {
+                    "actionKind": "none",
+                    "appAction": null,
+                    "col": 2,
+                    "enabled": false,
+                    "id": "clock",
+                    "label": "–",
                     "row": 0
                   }
                 ],
@@ -9336,7 +9372,7 @@
                 "trail": []
               },
               "page": {
-                "cols": 2,
+                "cols": 3,
                 "components": [
                   {
                     "actionKind": "game",
@@ -9354,6 +9390,15 @@
                     "enabled": true,
                     "id": "talents",
                     "label": "Talents",
+                    "row": 0
+                  },
+                  {
+                    "actionKind": "none",
+                    "appAction": null,
+                    "col": 2,
+                    "enabled": false,
+                    "id": "clock",
+                    "label": "–",
                     "row": 0
                   }
                 ],
@@ -9479,7 +9524,7 @@
                 "trail": []
               },
               "page": {
-                "cols": 2,
+                "cols": 3,
                 "components": [
                   {
                     "actionKind": "game",
@@ -9497,6 +9542,15 @@
                     "enabled": true,
                     "id": "talents",
                     "label": "Talents",
+                    "row": 0
+                  },
+                  {
+                    "actionKind": "none",
+                    "appAction": null,
+                    "col": 2,
+                    "enabled": false,
+                    "id": "clock",
+                    "label": "–",
                     "row": 0
                   }
                 ],
@@ -9621,7 +9675,7 @@
                 "trail": []
               },
               "page": {
-                "cols": 2,
+                "cols": 3,
                 "components": [
                   {
                     "actionKind": "game",
@@ -9639,6 +9693,15 @@
                     "enabled": true,
                     "id": "talents",
                     "label": "Talents",
+                    "row": 0
+                  },
+                  {
+                    "actionKind": "none",
+                    "appAction": null,
+                    "col": 2,
+                    "enabled": false,
+                    "id": "clock",
+                    "label": "–",
                     "row": 0
                   }
                 ],
@@ -9763,7 +9826,7 @@
                 "trail": []
               },
               "page": {
-                "cols": 2,
+                "cols": 3,
                 "components": [
                   {
                     "actionKind": "game",
@@ -9781,6 +9844,15 @@
                     "enabled": true,
                     "id": "talents",
                     "label": "Talents",
+                    "row": 0
+                  },
+                  {
+                    "actionKind": "none",
+                    "appAction": null,
+                    "col": 2,
+                    "enabled": false,
+                    "id": "clock",
+                    "label": "–",
                     "row": 0
                   }
                 ],

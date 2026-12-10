@@ -84,6 +84,10 @@ const GOLDEN: &[(&str, &str)] = &[
         r##"`x` cannot have `app.toggle_lock` in its long_press"##,
     ),
     (
+        "gesture-without-tap.yaml",
+        r##"`clock` has a `long_press` or a `double_tap` and no tap"##,
+    ),
+    (
         "hold-with-a-list.yaml",
         r##"`run` holds a list of keys; `hold` takes a single key or chord"##,
     ),
@@ -180,6 +184,10 @@ const GOLDEN: &[(&str, &str)] = &[
         r##"unknown key name `f13` in `f13`"##,
     ),
     (
+        "language-adds-a-tap.yaml",
+        r##"`clock` has no tap and its language `es` gives one"##,
+    ),
+    (
         "language-changes-a-running-action.yaml",
         r##"`run` cannot change its `hold`, `loop` or `repeat` by language"##,
     ),
@@ -226,6 +234,10 @@ const GOLDEN: &[(&str, &str)] = &[
     (
         "name-too-long.yaml",
         r##"page `party` of folder `marks` has an invalid name: it is longer than 24 characters"##,
+    ),
+    (
+        "nothing-to-do-or-show.yaml",
+        r##"`map` neither fires anything nor shows a source"##,
     ),
     (
         "page-id-duplicate.yaml",
@@ -314,6 +326,18 @@ const GOLDEN: &[(&str, &str)] = &[
     (
         "schema-unknown-field.yaml",
         r##"the template does not satisfy the schema at ``: "##,
+    ),
+    (
+        "show-bad-clock-format.yaml",
+        r##"`clock` has the clock format `hh:mm`; it is written with HH, mm, ss, dd, MM, yyyy and `:`, `/`, `-`, `.` or a space"##,
+    ),
+    (
+        "show-on-panel-action.yaml",
+        r##"`clock` cannot `show` a source: its tap is a panel action"##,
+    ),
+    (
+        "show-with-running-action.yaml",
+        r##"`clock` cannot `show` a source and `hold`, `loop` or `repeat`"##,
     ),
     (
         "sidebar-col-span.yaml",

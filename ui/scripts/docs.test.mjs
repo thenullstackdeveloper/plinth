@@ -167,10 +167,11 @@ describe("docs", () => {
       "A binding is a finite, bounded plan of steps: keys, game actions, panel actions and waits. Templates never run commands or programs.",
       "A human gesture on the panel fires one finite, bounded plan; nothing fires without one.",
       "No key without a human gesture. Every keystroke starts with a human gesture on the panel (tap, long press, double tap, a finger held down). A gesture may fire a sequence, hold keys or repeat them; what is held or repeated stops when the user stops it (lifting the finger, another gesture, or closing Plinth). Nothing is fired or stopped by game state.",
-      "The panel may show data the game exposes, including what an addon the user installed writes through the game's own addon API (logs, saved variables). A reading may choose what a key shows, including which action the next human gesture fires; it never fires one.",
-      // Rule 3 stays as it was.
+      "The panel may show data the game exposes, including what an addon the user installed writes through the game's own addon API (logs, saved variables), and data of the system Plinth reads itself (the time, the CPU load, the memory in use). A reading may choose what a key shows, including which action the next human gesture fires; it never fires one.",
       "Never touch the game's memory or write its files.",
-      "Closed catalog for templates. Templates may only describe panel actions, catalog game actions, literal keys, named launchers and sequences of these; a template never carries a path or a command. Launchers are defined by the user or shipped by Plinth, and the user can hide them. Schema validation stays fully offline",
+      "An interface the game publishes for other programs to read (a telemetry stream, a documented shared memory such as Assetto Corsa's, a local API) is a reading, not touching its memory.",
+      "Closed catalog for templates. Templates may only describe panel actions, catalog game actions, literal keys, named launchers, sequences of these and sources of data from Plinth's closed catalog; a template never carries a path or a command. Launchers are defined by the user or shipped by Plinth, and the user can hide them. Schema validation stays fully offline",
+      "Data the game or the system exposes may be read and shown, never acted on.",
     ]) {
       expect(roadmap, text).toContain(text);
     }
@@ -183,6 +184,8 @@ describe("docs", () => {
       "A reading may change what the panel displays",
       "Arbitrary commands or programs are unrepresentable",
       "keystrokes only",
+      "Data the game exposes may be read and shown",
+      "named launchers and sequences of these;",
     ]) {
       expect(roadmap, text).not.toContain(text);
     }

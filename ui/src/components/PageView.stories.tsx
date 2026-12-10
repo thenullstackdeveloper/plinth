@@ -696,6 +696,29 @@ export const AnUnavailableKeyIsDimmedAndStillPresses: Story = {
   },
 };
 
+export const AKeyWithNoTapIsAnImageOfItsValue: Story = {
+  args: {
+    page: pageOf(
+      inRow([{ ...component("clock", "13:05"), actionKind: "none", enabled: false }, component("bags", "Bags")]),
+      1,
+      2,
+    ),
+  },
+  play: async ({ canvas, canvasElement }) => {
+    await settled(canvasElement);
+    // Read as an image of its value, not a button…
+    const clock = canvas.getByRole("img", { name: "13:05" });
+    await expect(canvas.queryByRole("button", { name: "13:05" })).toBeNull();
+    await expect(clock).toHaveTextContent("13:05");
+    // …drawn as a key, never dimmed, and the pointer goes through it to the page.
+    await expect(clock).toHaveClass("plinth-button");
+    await expect(clock).not.toHaveAttribute("aria-disabled");
+    await expect(getComputedStyle(clock).opacity).toBe("1");
+    await expect(getComputedStyle(clock).pointerEvents).toBe("none");
+    await expect(canvas.getByRole("button", { name: "Bags" })).toBeVisible();
+  },
+};
+
 // --- The long press ---
 
 const held = withLongPress(component("held", "Held"));

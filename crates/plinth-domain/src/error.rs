@@ -317,6 +317,39 @@ pub enum InvalidCode {
     #[error("cannot change its `hold`, `loop` or `repeat` by language")]
     LanguageChangesARunningAction,
 
+    /// A clock `format` written with something other than `HH`, `mm`,
+    /// `ss`, `dd`, `MM`, `yyyy` and the separators `:`, `/`, `-`, `.` or a
+    /// space, or empty (`format`, as written). The button is in `at`.
+    #[error(
+        "has the clock format `{0}`; it is written with HH, mm, ss, dd, MM, yyyy and `:`, `/`, `-`, `.` or a space"
+    )]
+    BadClockFormat(String),
+
+    /// A button that shows a source and whose tap is a `hold`, a `loop` or
+    /// a `repeat`. The button is in `at`.
+    #[error("cannot `show` a source and `hold`, `loop` or `repeat`")]
+    ShowWithRunningAction,
+
+    /// A button that shows a source and whose tap is a panel action
+    /// (`app.*`, the quit button and the lock toggle among them). The
+    /// button is in `at`.
+    #[error("cannot `show` a source: its tap is a panel action")]
+    ShowOnPanelAction,
+
+    /// A button with no tap and nothing to show. The button is in `at`.
+    #[error("neither fires anything nor shows a source")]
+    NothingToDoOrShow,
+
+    /// A button with no tap and a `long_press` or a `double_tap`. The
+    /// button is in `at`.
+    #[error("has a `long_press` or a `double_tap` and no tap")]
+    GestureWithoutTap,
+
+    /// A button with no tap whose entry for `language` gives one: a button
+    /// that only shows stays so in every language. The button is in `at`.
+    #[error("has no tap and its language `{language}` gives one")]
+    LanguageAddsATap { language: String },
+
     /// What is wrong with the template as it is in `language`, with each
     /// button that declares it doing and saying what its entry gives: the
     /// error `code` of the same checks, in the same place. Written as that
@@ -393,7 +426,13 @@ impl std::fmt::Display for TemplateInvalid {
                 | InvalidCode::NotAllowedInGesture { .. }
                 | InvalidCode::OnlyTap { .. }
                 | InvalidCode::BadLanguage { .. }
-                | InvalidCode::LanguageChangesARunningAction),
+                | InvalidCode::LanguageChangesARunningAction
+                | InvalidCode::BadClockFormat(_)
+                | InvalidCode::ShowWithRunningAction
+                | InvalidCode::ShowOnPanelAction
+                | InvalidCode::NothingToDoOrShow
+                | InvalidCode::GestureWithoutTap
+                | InvalidCode::LanguageAddsATap { .. }),
                 Location::Component(id),
             ) => write!(f, "`{}` {code}", id.as_str()),
             (code, _) => std::fmt::Display::fmt(code, f),
@@ -579,6 +618,47 @@ mod tests {
             .to_string(),
             "the press takes 3030 ms, more than the 3000 ms a press may take"
         );
+    }
+
+    #[test]
+    fn a_show_error_names_the_button() {
+        let on = |code: InvalidCode| {
+            TemplateInvalid {
+                at: Location::Component(ComponentId::new("x")),
+                code,
+            }
+            .to_string()
+        };
+        for (code, text) in [
+            (
+                InvalidCode::ShowWithRunningAction,
+                "`x` cannot `show` a source and `hold`, `loop` or `repeat`",
+            ),
+            (
+                InvalidCode::ShowOnPanelAction,
+                "`x` cannot `show` a source: its tap is a panel action",
+            ),
+            (
+                InvalidCode::NothingToDoOrShow,
+                "`x` neither fires anything nor shows a source",
+            ),
+            (
+                InvalidCode::GestureWithoutTap,
+                "`x` has a `long_press` or a `double_tap` and no tap",
+            ),
+            (
+                InvalidCode::LanguageAddsATap {
+                    language: "es".into(),
+                },
+                "`x` has no tap and its language `es` gives one",
+            ),
+            (
+                InvalidCode::BadClockFormat("hh:mm".into()),
+                "`x` has the clock format `hh:mm`; it is written with HH, mm, ss, dd, MM, yyyy and `:`, `/`, `-`, `.` or a space",
+            ),
+        ] {
+            assert_eq!(on(code), text);
+        }
     }
 
     #[test]

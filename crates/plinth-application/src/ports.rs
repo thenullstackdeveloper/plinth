@@ -5,7 +5,7 @@
 use std::time::Duration;
 
 use plinth_domain::{
-    ActionCatalog, ComponentId, GameAction, KeyBinding, LauncherName, ScanCode, Template,
+    ActionCatalog, ComponentId, GameAction, KeyBinding, LauncherName, LocalTime, ScanCode, Template,
 };
 
 use crate::plan::Plan;
@@ -288,6 +288,30 @@ pub struct NoCursorKeeper;
 
 impl CursorKeeper for NoCursorKeeper {
     fn restore(&self) {}
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[error("could not read the system: {0}")]
+pub struct ReadError(pub String);
+
+/// Reads what the buttons show from the system Plinth runs on. Asked from
+/// the thread that reads the sources, with the panel taken, so every
+/// method answers at once. A reading never sends anything.
+pub trait SystemReadings: Send + Sync {
+    /// The local time of the system, as its clock and calendar show it.
+    fn local_time(&self) -> Result<LocalTime, ReadError>;
+}
+
+/// `SystemReadings` that read nothing: every reading fails, so every value
+/// shows as not read. The default of the panel, and the platforms Plinth
+/// does not read.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct NoReadings;
+
+impl SystemReadings for NoReadings {
+    fn local_time(&self) -> Result<LocalTime, ReadError> {
+        Err(ReadError("this platform is not read".into()))
+    }
 }
 
 /// Held by the only Plinth running; dropping it lets another one start.

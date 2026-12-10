@@ -137,7 +137,7 @@ fn the_full_reference_template_uses_every_feature() {
     );
     let navigates = |wanted: fn(&NavIntent) -> bool| {
         components.iter().any(
-            |c| matches!(&c.action, Action::App(AppAction::Navigate(intent)) if wanted(intent)),
+            |c| matches!(&c.action, Some(Action::App(AppAction::Navigate(intent))) if wanted(intent)),
         )
     };
     assert!(

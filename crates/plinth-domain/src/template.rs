@@ -15,6 +15,7 @@ use crate::key::{limits, ComponentPosition, SchemaVersion, SidebarSide, VisualPr
 use crate::language::{LanguageEntry, LanguageTag};
 use crate::nav::{DeckIndex, NavIntent};
 use crate::runtime::LockRule;
+use crate::show::{Reading, Show};
 use crate::theme::{GridSize, PanelSize, Theme, ThemeOverrides, LAYOUT_TOKENS};
 use crate::view::{DeckId, DisplayName, FolderId, PageId, ViewKey};
 
@@ -49,10 +50,14 @@ pub struct Component {
     /// The button's own colours, over the template's theme: only the tokens
     /// its `style` gives. Empty for a button that has none.
     pub style: ThemeOverrides,
-    /// What a tap fires: every button has it.
-    pub action: Action,
+    /// What a tap fires, `None` for a button that only shows a source:
+    /// it is not a button to press.
+    pub action: Option<Action>,
     /// What a long press fires, `None` for a button without one.
     pub long_press: Option<Action>,
+    /// The source whose value the button shows in its label, where it
+    /// says `{value}`; `None` for a button that shows none.
+    pub show: Option<Show>,
     /// What a double tap fires, `None` for a button without one.
     pub double_tap: Option<Action>,
     /// What the template wrote for `disabled_when_locked`: whether the
@@ -100,16 +105,20 @@ impl Component {
     /// What the lock does to `gesture` on this button: what its
     /// `disabled_when_locked` says, for every gesture, or the default of the
     /// gesture's own action when it says nothing. The lock toggle always
-    /// `Allows`, whatever it says, so the panel can always be unlocked. A
-    /// gesture the button does not have follows its tap.
+    /// `Allows`, whatever it says, so the panel can always be unlocked, and
+    /// so does a button with no tap, which fires nothing. A gesture the
+    /// button does not have follows its tap.
     pub fn lock_rule_for(&self, gesture: Gesture) -> LockRule {
-        if matches!(self.action, Action::App(AppAction::ToggleLock)) {
+        let Some(tap) = &self.action else {
+            return LockRule::Allows;
+        };
+        if matches!(tap, Action::App(AppAction::ToggleLock)) {
             return LockRule::Allows;
         }
         match self.disabled_when_locked {
             Some(true) => LockRule::Blocks,
             Some(false) => LockRule::Allows,
-            None => LockRule::default_for(self.action_for(gesture).unwrap_or(&self.action)),
+            None => LockRule::default_for(self.action_for(gesture).unwrap_or(tap)),
         }
     }
 
@@ -119,10 +128,13 @@ impl Component {
     /// `repeat`, and `None` for a gesture it does not have.
     pub fn action_for(&self, gesture: Gesture) -> Option<&Action> {
         match gesture {
-            Gesture::Tap => Some(&self.action),
+            Gesture::Tap => self.action.as_ref(),
             Gesture::LongPress => self.long_press.as_ref(),
             Gesture::DoubleTap => self.double_tap.as_ref(),
-            Gesture::Down => matches!(self.action, Action::Repeat(_)).then_some(&self.action),
+            Gesture::Down => self
+                .action
+                .as_ref()
+                .filter(|tap| matches!(tap, Action::Repeat(_))),
         }
     }
 
@@ -133,7 +145,36 @@ impl Component {
             .into_iter()
             .filter_map(|gesture| self.action_for(gesture).map(|action| (gesture, action)))
     }
+
+    /// The button with its face `index` applied, counting from 0: what the
+    /// checks of each face go on. A button has no faces yet, so it is the
+    /// button as it is written.
+    pub fn with_face(&self, _index: usize) -> Component {
+        self.clone()
+    }
+
+    /// The button as it shows for `reading`, the last reading of its
+    /// source: the face its `show` chooses, or the button as it is written,
+    /// with `{value}` in its label replaced by the value it shows
+    /// ([`Show::text`]). A button that shows no source is as it is written,
+    /// `{value}` and all. The view, the press and the lock go on it.
+    pub fn faced(&self, reading: Option<&Reading>) -> Component {
+        let Some(show) = &self.show else {
+            return self.clone();
+        };
+        let mut faced = match show.face_for(reading) {
+            Some(index) => self.with_face(index),
+            None => self.clone(),
+        };
+        if let Some(label) = &faced.visual.label {
+            faced.visual.label = Some(label.replace(VALUE, &show.text(reading)));
+        }
+        faced
+    }
 }
+
+/// Where a label shows the value of its button's source.
+pub const VALUE: &str = "{value}";
 
 /// A page: a grid of components. A template's page cannot be empty; the
 /// one page of the root [`Template::shown`] keeps when no other is left
@@ -626,12 +667,18 @@ impl TemplateBuilder {
     ///    folder has a way back on screen, by the actions of every gesture;
     /// 7. every `ImageRef` (button image and icon, the backgrounds of every
     ///    page and the default one) points to one of `images`;
-    /// 8. no language changes the action of a tap that is a `hold`, a
+    /// 8. what a button that shows a source, or has no tap, allows, each
+    ///    over every button before the next: no `show` on a tap that is a
+    ///    `hold`, a `loop` or a `repeat`, then none on a tap that is a panel
+    ///    action, then no button with neither a tap nor a `show`, then no
+    ///    `long_press` or `double_tap` without a tap, then no language that
+    ///    gives a tap to a button without one;
+    /// 9. no language changes the action of a tap that is a `hold`, a
     ///    `loop` or a `repeat`;
-    /// 9. each language the template declares, in their order: checks 1 to
-    ///    8 again, on the template as it is in that language, each button
-    ///    that declares it doing and saying what its entry gives. What fails
-    ///    there is `InvalidCode::InLanguage`, in the same place.
+    /// 10. each language the template declares, in their order: checks 1
+    ///     to 9 again, on the template as it is in that language, each
+    ///     button that declares it doing and saying what its entry gives.
+    ///     What fails there is `InvalidCode::InLanguage`, in the same place.
     ///
     /// Every check walks the root's pages, then each folder's pages in the
     /// order they are declared, then the sidebar.
@@ -656,7 +703,7 @@ impl TemplateBuilder {
         })
     }
 
-    /// Checks 1 to 8 of [`TemplateBuilder::build`], in their order.
+    /// Checks 1 to 9 of [`TemplateBuilder::build`], in their order.
     fn check_all(&self) -> Result<(), TemplateInvalid> {
         self.check_pages()?;
         self.check_ids()?;
@@ -665,10 +712,11 @@ impl TemplateBuilder {
         self.check_references()?;
         self.check_folders()?;
         self.check_images()?;
+        self.check_shows()?;
         self.check_language_running()
     }
 
-    /// Checks 1 to 8 on the template in each language it declares, in
+    /// Checks 1 to 9 on the template in each language it declares, in
     /// their order: what fails is that error in that language.
     fn check_languages(&self) -> Result<(), TemplateInvalid> {
         for language in declared_languages(&self.pages, &self.folders, &self.sidebar) {
@@ -880,6 +928,32 @@ impl TemplateBuilder {
         Ok(())
     }
 
+    /// What a button that shows a source, or has no tap, allows: each
+    /// check of step 8 of [`TemplateBuilder::build`] over every button, in
+    /// order, before the next.
+    fn check_shows(&self) -> Result<(), TemplateInvalid> {
+        let checks: [fn(&Component) -> Option<InvalidCode>; 5] = [
+            show_with_running_action,
+            show_on_panel_action,
+            nothing_to_do_or_show,
+            gesture_without_tap,
+            language_adds_a_tap,
+        ];
+        for check in checks {
+            for component in containers(&self.pages, &self.folders, &self.sidebar)
+                .flat_map(|c| c.components().iter())
+            {
+                if let Some(code) = check(component) {
+                    return Err(TemplateInvalid {
+                        at: Location::Component(component.id.clone()),
+                        code,
+                    });
+                }
+            }
+        }
+        Ok(())
+    }
+
     /// No language changes the action of a tap that keeps running: a
     /// `hold`, a `loop` or a `repeat` stays the same in every language, so
     /// only its label may change.
@@ -889,7 +963,7 @@ impl TemplateBuilder {
         {
             let running = matches!(
                 component.action,
-                Action::Hold(_) | Action::Loop(_) | Action::Repeat(_)
+                Some(Action::Hold(_) | Action::Loop(_) | Action::Repeat(_))
             );
             if running && component.languages.values().any(|e| e.action.is_some()) {
                 return Err(TemplateInvalid {
@@ -1271,7 +1345,7 @@ fn localize(
         let mut component = component.clone();
         if let Some(entry) = component.languages.get(language).cloned() {
             if let Some(action) = entry.action {
-                component.action = action;
+                component.action = Some(action);
             }
             if let Some(label) = entry.label {
                 component.visual.label = Some(label);
@@ -1328,7 +1402,8 @@ impl Shown {
         let keep = |components: &[Component]| -> Vec<Component> {
             components
                 .iter()
-                .filter(|component| !gone(&component.action))
+                // A button with no tap only shows: nothing of it can go.
+                .filter(|component| !component.action.as_ref().is_some_and(gone))
                 .map(|component| {
                     let mut component = component.clone();
                     if component.long_press.as_ref().is_some_and(gone) {
@@ -1413,7 +1488,7 @@ impl Page {
 /// neither, no colours of its own, and always its label.
 fn check_looks(component: &Component) -> Result<(), TemplateInvalid> {
     let visual = &component.visual;
-    if matches!(component.action, Action::App(AppAction::Quit)) {
+    if matches!(component.action, Some(Action::App(AppAction::Quit))) {
         for (field, used) in [
             ("icon", visual.icon.is_some()),
             ("image", visual.image.is_some()),
@@ -1437,7 +1512,7 @@ fn check_looks(component: &Component) -> Result<(), TemplateInvalid> {
 /// The lock toggle cannot be disabled when locked: that would leave the
 /// panel locked for good.
 fn check_lock_toggle(component: &Component) -> Result<(), TemplateInvalid> {
-    if matches!(component.action, Action::App(AppAction::ToggleLock))
+    if matches!(component.action, Some(Action::App(AppAction::ToggleLock)))
         && component.disabled_when_locked == Some(true)
     {
         return Err(TemplateInvalid {
@@ -1454,10 +1529,13 @@ fn check_lock_toggle(component: &Component) -> Result<(), TemplateInvalid> {
 fn check_gestures(component: &Component) -> Result<(), TemplateInvalid> {
     let only_tap = matches!(
         component.action,
-        Action::App(AppAction::Quit | AppAction::ToggleLock)
+        Some(Action::App(AppAction::Quit | AppAction::ToggleLock))
     );
     let at = || Location::Component(component.id.clone());
-    for (gesture, action) in component.actions().skip(1) {
+    for (gesture, action) in component
+        .actions()
+        .filter(|(gesture, _)| *gesture != Gesture::Tap)
+    {
         if only_tap {
             return Err(TemplateInvalid {
                 at: at(),
@@ -1564,6 +1642,50 @@ fn check_running(component: &Component) -> Result<(), TemplateInvalid> {
         return refuse(InvalidCode::StopOnKeyWithoutHold);
     }
     Ok(())
+}
+
+/// A button that shows a source cannot keep anything running with its tap:
+/// a `hold`, a `loop` or a `repeat`.
+fn show_with_running_action(component: &Component) -> Option<InvalidCode> {
+    let running = matches!(
+        component.action,
+        Some(Action::Hold(_) | Action::Loop(_) | Action::Repeat(_))
+    );
+    (component.show.is_some() && running).then_some(InvalidCode::ShowWithRunningAction)
+}
+
+/// A button that shows a source cannot have a panel action as its tap:
+/// quitting, the lock, navigation, the sidebar or a launcher.
+fn show_on_panel_action(component: &Component) -> Option<InvalidCode> {
+    let panel = matches!(component.action, Some(Action::App(_)));
+    (component.show.is_some() && panel).then_some(InvalidCode::ShowOnPanelAction)
+}
+
+/// A button has a tap, a source to show, or both.
+fn nothing_to_do_or_show(component: &Component) -> Option<InvalidCode> {
+    (component.action.is_none() && component.show.is_none())
+        .then_some(InvalidCode::NothingToDoOrShow)
+}
+
+/// A button without a tap has no other gesture either.
+fn gesture_without_tap(component: &Component) -> Option<InvalidCode> {
+    let gesture = component.long_press.is_some() || component.double_tap.is_some();
+    (component.action.is_none() && gesture).then_some(InvalidCode::GestureWithoutTap)
+}
+
+/// No language gives a tap to a button without one: a button that only
+/// shows stays so in every language. The first language that does is named.
+fn language_adds_a_tap(component: &Component) -> Option<InvalidCode> {
+    if component.action.is_some() {
+        return None;
+    }
+    component
+        .languages
+        .iter()
+        .find(|(_, entry)| entry.action.is_some())
+        .map(|(language, _)| InvalidCode::LanguageAddsATap {
+            language: language.as_str().to_string(),
+        })
 }
 
 /// The folders the buttons of `components` open, by any gesture, in their
@@ -1693,7 +1815,7 @@ mod tests {
                                 5
                             }))),
                         ));
-                        if fixed >= 11 {
+                        if fixed >= 12 {
                             jump.build()
                         } else {
                             let to_7 =
@@ -1704,7 +1826,7 @@ mod tests {
                     open("open_raid", "raid", 1, 0),
                     {
                         let run = ComponentBuilder::button("run").at(1, 2).tap(hold_of(&[17]));
-                        if fixed >= 10 {
+                        if fixed >= 11 {
                             run.build()
                         } else {
                             run.language("es", Some(keys_m()), None).build()
@@ -1720,6 +1842,15 @@ mod tests {
                             Action::App(AppAction::Navigate(NavIntent::NextPage))
                         })
                         .build(),
+                    {
+                        // Nothing to fire and, until mended, nothing to show.
+                        let idle = ComponentBuilder::button("idle").at(2, 0).no_tap();
+                        if fixed >= 10 {
+                            idle.show(clock_show()).build()
+                        } else {
+                            idle.build()
+                        }
+                    },
                 ],
             )
             .unwrap();
@@ -1793,6 +1924,10 @@ mod tests {
             InvalidCode::FolderWithoutExit(in_raid(0)).into(),
             InvalidCode::UnknownImage(0).into(),
             TemplateInvalid {
+                at: Location::Component(ComponentId::new("idle")),
+                code: InvalidCode::NothingToDoOrShow,
+            },
+            TemplateInvalid {
                 at: Location::Component(ComponentId::new("run")),
                 code: InvalidCode::LanguageChangesARunningAction,
             },
@@ -1805,7 +1940,7 @@ mod tests {
         for (fixed, error) in expected.into_iter().enumerate() {
             assert_eq!(attempt(fixed).err(), Some(error), "attempt({fixed})");
         }
-        assert!(attempt(11).is_ok(), "attempt(11): {:?}", attempt(11).err());
+        assert!(attempt(12).is_ok(), "attempt(12): {:?}", attempt(12).err());
 
         // No pages is found before two buttons with one id.
         let lock = || {
@@ -1824,6 +1959,178 @@ mod tests {
 
     fn tag(raw: &str) -> LanguageTag {
         LanguageTag::parse(raw).unwrap()
+    }
+
+    /// The clock in its own format, read as often as it says.
+    fn clock_show() -> Show {
+        Show {
+            source: crate::show::Source::Clock(crate::show::ClockFormat::default()),
+            every_ms: None,
+        }
+    }
+
+    /// 2026-12-10 at `hour`:`minute`.
+    fn time_at(hour: u8, minute: u8) -> Reading {
+        Reading::Time(crate::show::LocalTime {
+            year: 2026,
+            month: 12,
+            day: 10,
+            hour,
+            minute,
+            second: 0,
+        })
+    }
+
+    /// A template of one page with `button`, or what `build` says of it.
+    fn only(button: ComponentBuilder) -> Result<Template, TemplateInvalid> {
+        TemplateFixture::new()
+            .page(vec![button.build()])
+            .try_build()
+    }
+
+    fn on_button(id: &str, code: InvalidCode) -> TemplateInvalid {
+        TemplateInvalid {
+            at: Location::Component(ComponentId::new(id)),
+            code,
+        }
+    }
+
+    #[test]
+    fn a_button_that_shows_writes_its_value_in_its_label() {
+        let clock = ComponentBuilder::button("clock")
+            .no_tap()
+            .label("Hora {value}")
+            .show(clock_show())
+            .build();
+        let faced = clock.faced(Some(&time_at(13, 5)));
+        assert_eq!(faced.visual.label.as_deref(), Some("Hora 13:05"));
+        assert_eq!(
+            clock.faced(None).visual.label.as_deref(),
+            Some("Hora \u{2013}")
+        );
+        // The rest is the button's.
+        assert_eq!(faced.id, clock.id);
+        assert_eq!(faced.action, None);
+        // Without a label it stays without one: the view shows its id.
+        let unlabelled = ComponentBuilder::button("clock")
+            .no_tap()
+            .show(clock_show())
+            .build();
+        assert_eq!(unlabelled.faced(Some(&time_at(13, 5))), unlabelled);
+        // A button that shows nothing is as it is written, `{value}` and all.
+        let plain = ComponentBuilder::button("b").label("Hora {value}").build();
+        assert_eq!(plain.faced(Some(&time_at(13, 5))), plain);
+        assert_eq!(plain.with_face(0), plain);
+    }
+
+    #[test]
+    fn a_button_without_a_tap_fires_nothing() {
+        let mut clock = ComponentBuilder::button("clock")
+            .no_tap()
+            .show(clock_show())
+            .build();
+        for gesture in [
+            Gesture::Tap,
+            Gesture::LongPress,
+            Gesture::DoubleTap,
+            Gesture::Down,
+        ] {
+            assert_eq!(clock.action_for(gesture), None, "{gesture:?}");
+            assert_eq!(
+                clock.lock_rule_for(gesture),
+                LockRule::Allows,
+                "{gesture:?}"
+            );
+        }
+        assert_eq!(clock.actions().count(), 0);
+        clock.disabled_when_locked = Some(true);
+        assert_eq!(clock.lock_rule(), LockRule::Allows);
+    }
+
+    #[test]
+    fn shown_keeps_a_button_without_a_tap() {
+        use crate::testing::launch;
+        let template = TemplateFixture::new()
+            .page(vec![
+                ComponentBuilder::button("clock")
+                    .no_tap()
+                    .show(clock_show())
+                    .build(),
+                ComponentBuilder::button("hidden")
+                    .at(0, 1)
+                    .tap(launch("y"))
+                    .build(),
+            ])
+            .build();
+
+        let shown = template.shown(only_x);
+
+        let page = shown.pages()[0].components();
+        assert_eq!(page.len(), 1);
+        assert_eq!(page[0], template.pages()[0].components()[0]);
+    }
+
+    #[test]
+    fn a_button_that_shows_or_has_no_tap_keeps_its_rules() {
+        let shows = || ComponentBuilder::button("x").show(clock_show());
+        assert_eq!(
+            only(shows().tap(hold_of(&[17]))).unwrap_err(),
+            on_button("x", InvalidCode::ShowWithRunningAction)
+        );
+        assert_eq!(
+            only(shows().tap(repeat_of(100))).unwrap_err(),
+            on_button("x", InvalidCode::ShowWithRunningAction)
+        );
+        assert_eq!(
+            only(shows().tap(Action::App(AppAction::ToggleLock))).unwrap_err(),
+            on_button("x", InvalidCode::ShowOnPanelAction)
+        );
+        assert_eq!(
+            only(ComponentBuilder::button("x").no_tap()).unwrap_err(),
+            on_button("x", InvalidCode::NothingToDoOrShow)
+        );
+        assert_eq!(
+            only(shows().no_tap().long_press(keys_m())).unwrap_err(),
+            on_button("x", InvalidCode::GestureWithoutTap)
+        );
+        assert_eq!(
+            only(shows().no_tap().double_tap(keys_m())).unwrap_err(),
+            on_button("x", InvalidCode::GestureWithoutTap)
+        );
+        assert_eq!(
+            only(shows().no_tap().language("es", Some(keys_m()), None)).unwrap_err(),
+            on_button(
+                "x",
+                InvalidCode::LanguageAddsATap {
+                    language: "es".into()
+                }
+            )
+        );
+        // What they allow: only showing, showing over keys, and a label by
+        // language on a button without a tap.
+        assert!(only(shows().no_tap()).is_ok());
+        assert!(only(shows().tap(keys_m())).is_ok());
+        assert!(only(shows().no_tap().language("es", None, Some("Hora"))).is_ok());
+    }
+
+    #[test]
+    fn the_rules_of_a_button_that_shows_go_in_their_order() {
+        // `a` breaks the third, `b` the first: the first rule goes over
+        // every button before the next.
+        let built = TemplateFixture::new()
+            .page(vec![
+                ComponentBuilder::button("a").no_tap().build(),
+                ComponentBuilder::button("b")
+                    .at(0, 1)
+                    .show(clock_show())
+                    .tap(hold_of(&[17]))
+                    .build(),
+            ])
+            .try_build();
+        assert_eq!(
+            built.unwrap_err(),
+            on_button("b", InvalidCode::ShowWithRunningAction)
+        );
     }
 
     /// A tap of `ctrl` and the key `code`.
@@ -1915,7 +2222,7 @@ mod tests {
         for id in ["a", "c", "d"] {
             let before = template.find_component(&ComponentId::new(id)).unwrap();
             let after = spanish.find_component(&ComponentId::new(id)).unwrap();
-            assert_eq!(after.action, ctrl(18), "{id}");
+            assert_eq!(after.action, Some(ctrl(18)), "{id}");
             assert_eq!(
                 after.visual.label.as_deref(),
                 Some("Seleccionar todo"),
@@ -1960,7 +2267,7 @@ mod tests {
         let label_only = french
             .find_component(&ComponentId::new("label_only"))
             .unwrap();
-        assert_eq!(label_only.action, ctrl(30));
+        assert_eq!(label_only.action, Some(ctrl(30)));
         assert_eq!(label_only.long_press, Some(keys_m()));
         assert_eq!(
             label_only.visual.label.as_deref(),
@@ -1969,7 +2276,7 @@ mod tests {
         let keys_only = french
             .find_component(&ComponentId::new("keys_only"))
             .unwrap();
-        assert_eq!(keys_only.action, ctrl(16));
+        assert_eq!(keys_only.action, Some(ctrl(16)));
         assert_eq!(keys_only.visual.label.as_deref(), Some("Find"));
     }
 
@@ -2006,7 +2313,7 @@ mod tests {
             let labelled = template(None).unwrap();
             let spanish = labelled.in_language(Some(&tag("es")));
             let run = spanish.find_component(&ComponentId::new("run")).unwrap();
-            assert_eq!(run.action, action);
+            assert_eq!(run.action, Some(action.clone()));
             assert_eq!(run.visual.label.as_deref(), Some("Correr"));
         }
         // A running long press does not stop a language changing the tap.
@@ -2257,7 +2564,7 @@ mod tests {
         let template_ok = template(100).unwrap();
         let spanish = template_ok.in_language(Some(&tag("es")));
         let b = spanish.find_component(&ComponentId::new("b")).unwrap();
-        assert_eq!(b.action, steps(100));
+        assert_eq!(b.action, Some(steps(100)));
         assert_eq!(b.visual.label.as_deref(), Some("Map"));
         // Its steps take no more than a press may, in its language: Q held
         // 3000 ms, a gap of 30 ms, then M.
@@ -3629,7 +3936,7 @@ mod tests {
         assert_eq!(button_ids(&shown.pages()[0]), vec!["a"]);
         // Only the gesture that opens it goes from `b`.
         assert_eq!(shown.pages()[1].components()[0].long_press, None);
-        assert_eq!(shown.pages()[1].components()[0].action, keys_m());
+        assert_eq!(shown.pages()[1].components()[0].action, Some(keys_m()));
         let sidebar: Vec<&str> = shown
             .sidebar()
             .components
@@ -3713,7 +4020,7 @@ mod tests {
         let page = &shown.pages()[0];
         assert_eq!(button_ids(page), vec!["a", "c", "to_p2"]);
         assert_eq!(page.components()[1].double_tap, None);
-        assert_eq!(page.components()[1].action, keys_m());
+        assert_eq!(page.components()[1].action, Some(keys_m()));
         // The holes stay.
         assert_eq!(page.grid_size(), GridSize { rows: 1, cols: 5 });
     }

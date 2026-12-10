@@ -24,13 +24,13 @@ pub use plan::{compile, run_plan, Op, Plan, TimedOp};
 pub use ports::{
     Background, Clock, ConfigError, ConfigStore, CursorKeeper, DisplayWatcher, GameKeybindProvider,
     InputError, InputSender, InstanceError, InstanceLock, KeyEvent, KeyValue, LaunchError,
-    Launchers, LoopJob, NoBackground, NoCursorKeeper, NoLaunchers, PlacementError, Prefs,
-    ProviderError, ResolveError, SingleInstance, TemplateError, TemplateSource, WatchError,
-    WindowPlacement,
+    Launchers, LoopJob, NoBackground, NoCursorKeeper, NoLaunchers, NoReadings, PlacementError,
+    Prefs, ProviderError, ReadError, ResolveError, SingleInstance, SystemReadings, TemplateError,
+    TemplateSource, WatchError, WindowPlacement,
 };
 pub use usecases::{
-    load_template, navigate, press, query_render_state, refresh_keybinds, release_all,
-    switch_sidebar_side, toggle_lock, AppError, Outcome, MACRO_STEP_GAP,
+    load_template, navigate, press, query_render_state, read_sources, refresh_keybinds,
+    release_all, switch_sidebar_side, toggle_lock, AppError, Outcome, MACRO_STEP_GAP,
 };
 
 #[cfg(test)]

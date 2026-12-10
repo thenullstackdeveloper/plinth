@@ -11,7 +11,11 @@ export type ComponentDto = {
   /** The columns it covers from `col`. Absent when it is 1, as in the sidebar. */
   colSpan?: number;
   label: string | null;
-  actionKind: "game" | "app" | "keys" | "steps" | "hold";
+  /**
+   * What a tap does, by its nature only. `"none"` is a button with no tap: it only shows a value
+   * Rust reads, in its `label`, and is never pressed.
+   */
+  actionKind: "game" | "app" | "keys" | "steps" | "hold" | "none";
   /**
    * The app action the component triggers (`"toggle_lock"`, `"launch"`, …), or null for game, key
    * and steps buttons. A `"launch"` opens a launcher once its press answers; which one, the view
@@ -225,6 +229,17 @@ export const PANEL_CHANGED_EVENT = "panel-changed";
 /** Calls `handler` on every panel change; resolves to the function that stops listening. */
 export function onPanelChanged(handler: () => void): Promise<() => void> {
   return listen(PANEL_CHANGED_EVENT, () => handler());
+}
+
+/**
+ * Sent by Rust when the value or the face of a button on screen changed, as a clock that turns a
+ * minute: the UI asks for the view again, without the images.
+ */
+export const READINGS_CHANGED_EVENT = "panel-readings";
+
+/** Calls `handler` every time a value on screen changes; resolves to the function that stops listening. */
+export function onReadingsChanged(handler: () => void): Promise<() => void> {
+  return listen(READINGS_CHANGED_EVENT, () => handler());
 }
 
 /** Sent by Rust when a template picked in the tray does not load; the panel keeps its template. */

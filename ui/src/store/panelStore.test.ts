@@ -174,6 +174,7 @@ const STATE_KEYS = [
   "press",
   "pressButton",
   "quitPrompt",
+  "refresh",
   "releasePress",
   "showTemplateError",
   "templateError",
@@ -243,4 +244,41 @@ test("a failed release keeps the view and records the error", async () => {
 
   expect(usePanelStore.getState().view).toBe(view);
   expect(usePanelStore.getState().error).toBe("poisoned");
+});
+
+test("refresh keeps the view on screen with its new values, without the images", async () => {
+  const before = viewWith([[component("clock", "13:05")]]);
+  const after = viewWith([[component("clock", "13:06")]]);
+  usePanelStore.setState({ view: before, images: { t1i0: "data:image/png;base64,AA==" }, error: "kept" });
+  invokeMock.mockResolvedValue(after);
+
+  await usePanelStore.getState().refresh();
+
+  expect(invokeMock.mock.calls).toStrictEqual([["render_state"]]);
+  expect(usePanelStore.getState().view).toEqual(after);
+  // The images and an error a press left stay.
+  expect(usePanelStore.getState().images).toEqual({ t1i0: "data:image/png;base64,AA==" });
+  expect(usePanelStore.getState().error).toBe("kept");
+});
+
+test("refresh drops a view of another page or template", async () => {
+  const before = viewWith([[component("clock", "13:05")], [component("b")]]);
+  usePanelStore.setState({ view: before });
+
+  // Another page: a change of page is on its way and wins.
+  invokeMock.mockResolvedValue(viewWith([[component("clock", "13:06")], [component("b")]], { at: 1 }));
+  await usePanelStore.getState().refresh();
+  expect(usePanelStore.getState().view).toBe(before);
+
+  // The same page of another template: its images are not here yet.
+  invokeMock.mockResolvedValue({ ...viewWith([[component("clock", "13:06")], [component("b")]]), generation: 2 });
+  await usePanelStore.getState().refresh();
+  expect(usePanelStore.getState().view).toBe(before);
+  expect(invokeMock.mock.calls.filter(([command]) => command === "template_images")).toEqual([]);
+});
+
+test("refresh before the first view keeps none", async () => {
+  invokeMock.mockResolvedValue(viewWith([[component("clock", "13:06")]]));
+  await usePanelStore.getState().refresh();
+  expect(usePanelStore.getState().view).toBeNull();
 });

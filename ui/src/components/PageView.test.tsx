@@ -258,3 +258,36 @@ test("a right button does not press", () => {
   fireEvent.pointerUp(worldMap, { pointerId: 1, pointerType: "mouse", button: 2 });
   expect(presses()).toEqual([]);
 });
+
+/** A button with no tap that shows `label`, in the cell `at`, `enabled` as Rust sends it: never. */
+function readout(id: string, label: string, at = { row: 0, col: 0 }): ComponentDto {
+  return { ...component(id, label, at), actionKind: "none", enabled: false };
+}
+
+test("a button with no tap is an image of its label, not a button", () => {
+  showing(inRow([readout("clock", "13:05"), component("world_map", "World map")]), 1, 2);
+
+  const clock = screen.getByRole("img", { name: "13:05" });
+  expect(clock.tagName).not.toBe("BUTTON");
+  expect(screen.queryByRole("button", { name: "13:05" })).toBeNull();
+  // Never dimmed: there is nothing to make available.
+  expect(clock.hasAttribute("aria-disabled")).toBe(false);
+  expect(clock.textContent).toBe("13:05");
+  expect(clock.style.gridColumn).toBe("1 / span 1");
+  // Its neighbour is still a button.
+  expect(screen.getByRole("button", { name: "World map" })).toBeTruthy();
+});
+
+test("a button with no tap never presses", () => {
+  showing([readout("clock", "13:05")], 1, 1);
+  const clock = screen.getByRole("img", { name: "13:05" });
+
+  for (const pointerType of ["mouse", "touch"]) {
+    fireEvent.pointerDown(clock, { pointerId: 1, pointerType, clientX: 50, clientY: 50 });
+    fireEvent.pointerUp(clock, { pointerId: 1, pointerType, clientX: 50, clientY: 50 });
+  }
+  fireEvent.click(clock, { detail: 0 });
+  fireEvent.click(clock, { detail: 1 });
+
+  expect(presses()).toEqual([]);
+});

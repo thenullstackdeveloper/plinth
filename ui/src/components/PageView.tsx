@@ -173,8 +173,20 @@ function over(event: PointerEvent<HTMLButtonElement>): boolean {
  * and makes `pulse` beat. A beat lasts `--plinth-loop-period`, its
  * `everyMs` but never under `MIN_PULSE_MS`, so it never flashes more than
  * twice a second.
+ *
+ * A button with no tap (`actionKind: "none"`) only shows: it is drawn the
+ * same, but is not a `button` (see `PanelReadout`).
  */
-export function PanelButton(props: {
+export function PanelButton(props: PanelButtonProps) {
+  return props.component.actionKind === "none" ? (
+    <PanelReadout component={props.component} label={props.label} allowImage={props.allowImage} style={props.style} />
+  ) : (
+    <PressableButton {...props} />
+  );
+}
+
+/** What a `PanelButton` is drawn from. */
+type PanelButtonProps = {
   component: ComponentDto;
   /** The button's name, shown unless the component hides it. */
   label: string;
@@ -185,7 +197,47 @@ export function PanelButton(props: {
   onPress: (touch: boolean, gesture?: GestureKind) => void;
   /** Whether a drag took the pointer, so no long press fires: never when absent, as in the sidebar. */
   ignore?: () => boolean;
-}) {
+};
+
+/**
+ * A button with no tap (`actionKind: "none"`), which only shows a value Rust
+ * reads: drawn as a `PanelButton`, with its image or icon and its label, but
+ * not a `button`. It is never pressed and never dimmed, whatever `enabled`
+ * says, and a screen reader reads it as an image named by its label, as it
+ * reads `SidebarIndicator`. The pointer goes through it to the page, so it
+ * shows no press feedback and a swipe that starts on it still moves the page.
+ */
+function PanelReadout(props: { component: ComponentDto; label: string; allowImage: boolean; style?: CSSProperties }) {
+  const images = usePanelStore((s) => s.images);
+  const { component } = props;
+  const image = props.allowImage ? imageOf(images, component.imageId) : null;
+  const icon = image === null ? imageOf(images, component.iconId) : null;
+  const className = [
+    "plinth-button",
+    image !== null && "plinth-button--image",
+    icon !== null && "plinth-button--icon",
+  ]
+    .filter(Boolean)
+    .join(" ");
+  return (
+    <div
+      className={className}
+      role="img"
+      aria-label={props.label}
+      data-readout=""
+      style={{ ...props.style, pointerEvents: "none" }}
+    >
+      {image !== null && <img className="plinth-button__image" src={image} alt="" draggable={false} />}
+      {icon !== null && <img className="plinth-button__icon" src={icon} alt="" draggable={false} />}
+      <span className={component.hideLabel === true ? "plinth-visually-hidden" : "plinth-button__label"}>
+        {props.label}
+      </span>
+    </div>
+  );
+}
+
+/** A `PanelButton` with a tap: a real `button`, as described there. */
+function PressableButton(props: PanelButtonProps) {
   const images = usePanelStore((s) => s.images);
   const longPressMs = usePanelStore((s) => s.view?.gestures.longPressMs ?? null);
   const holdEffect = usePanelStore((s) => s.view?.effects.hold ?? "glow");

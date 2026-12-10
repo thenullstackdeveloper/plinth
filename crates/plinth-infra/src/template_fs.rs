@@ -12,6 +12,11 @@
 //! the catalog decides what a template may change. A button's `style` takes
 //! the same path, and the catalog keeps it to the four colours of a button.
 //!
+//! A button's optional `show` names a source from Plinth's closed catalogue;
+//! the schema lists every source, and the domain parses the clock's
+//! `format`. A button without a tap maps to one with no action: the domain
+//! decides whether it may be.
+//!
 //! The optional `effects` pick the change of page, the press feedback and
 //! the long-press feedback from a closed catalogue; the schema lists every
 //! name it allows. The optional `gestures` change the long press and double
@@ -31,12 +36,12 @@ use plinth_application::{TemplateError, TemplateSource};
 use plinth_domain::action::{LoopAction, RepeatAction};
 use plinth_domain::template::LoopEffect;
 use plinth_domain::{
-    Action, ActionCatalog, AfterPress, Component, ComponentId, ComponentPosition, DisplayName,
-    Effects, Folder, FolderId, GestureTimes, HoldEffect, ImageAsset, ImageFacts, ImagePath,
-    ImagePolicy, ImageRef, ImageUse, InvalidCode, KeyMacro, LanguageEntry, LanguageTag, Location,
-    LongPressEffect, Page, PageId, PageTransition, PressEffect, SchemaVersion, Sequence, Sidebar,
-    SidebarSide, Step, Template, TemplateBuilder, TemplateInvalid, TemplateMetadata, Theme,
-    ThemeCatalog, ThemeOverrides, TokenKind, TokenValue, VisualProps,
+    Action, ActionCatalog, AfterPress, ClockFormat, Component, ComponentId, ComponentPosition,
+    DisplayName, Effects, Folder, FolderId, GestureTimes, HoldEffect, ImageAsset, ImageFacts,
+    ImagePath, ImagePolicy, ImageRef, ImageUse, InvalidCode, KeyMacro, LanguageEntry, LanguageTag,
+    Location, LongPressEffect, Page, PageId, PageTransition, PressEffect, SchemaVersion, Sequence,
+    Show, Sidebar, SidebarSide, Source, Step, Template, TemplateBuilder, TemplateInvalid,
+    TemplateMetadata, Theme, ThemeCatalog, ThemeOverrides, TokenKind, TokenValue, VisualProps,
 };
 use serde_json::Value;
 
@@ -322,7 +327,13 @@ impl FsTemplateSource {
             row_span: opt_u16_field(pos, "row_span")?.unwrap_or(1),
             col_span: opt_u16_field(pos, "col_span")?.unwrap_or(1),
         };
-        let action = self.map_action(node, &id)?;
+        // A button with none of the fields of a tap has none.
+        let action = TAP_FIELDS
+            .iter()
+            .any(|field| node.get(field).is_some())
+            .then(|| self.map_action(node, &id))
+            .transpose()?;
+        let show = map_show(node, &id)?;
         let long_press = node
             .get("long_press")
             .map(|gesture| self.map_action(gesture, &id))
@@ -356,6 +367,7 @@ impl FsTemplateSource {
             style,
             action,
             long_press,
+            show,
             double_tap,
             disabled_when_locked: node.get("disabled_when_locked").and_then(Value::as_bool),
             block_other_presses: node.get("block_other_presses").and_then(Value::as_bool),
@@ -461,6 +473,45 @@ impl FsTemplateSource {
             .ok_or_else(|| TemplateError("invalid numeric field `every_ms`".into()))?;
         Ok(LoopAction { body, every })
     }
+}
+
+/// The fields of a button that give it a tap; the schema lets through at
+/// most one.
+const TAP_FIELDS: [&str; 6] = ["action", "keys", "steps", "hold", "loop", "repeat"];
+
+/// The `show` of the button `id`, if it has one: its `source`, with its
+/// `params`, and its `every_ms`. The schema has already checked the
+/// source is one of the catalogue and the params are its own; a clock
+/// `format` the domain does not read is refused on the button.
+fn map_show(node: &Value, id: &ComponentId) -> Result<Option<Show>, TemplateError> {
+    let Some(show) = node.get("show") else {
+        return Ok(None);
+    };
+    let params = show.get("params");
+    let source = match str_field(show, "source")?.as_str() {
+        "clock" => {
+            let format = match params.and_then(|params| opt_str(params, "format")) {
+                Some(raw) => ClockFormat::parse(&raw).map_err(|code| {
+                    domain_err(TemplateInvalid {
+                        at: Location::Component(id.clone()),
+                        code,
+                    })
+                })?,
+                None => ClockFormat::default(),
+            };
+            Source::Clock(format)
+        }
+        other => return Err(TemplateError(format!("unknown source `{other}`"))),
+    };
+    let every_ms = show
+        .get("every_ms")
+        .map(|raw| {
+            raw.as_u64()
+                .and_then(|ms| u32::try_from(ms).ok())
+                .ok_or_else(|| TemplateError("invalid numeric field `every_ms`".into()))
+        })
+        .transpose()?;
+    Ok(Some(Show { source, every_ms }))
 }
 
 /// A button's `repeat`: its `keys`, as a button's `keys`, and its
@@ -1264,7 +1315,7 @@ sidebar: {{ default_side: right, components: [] }}
 
     fn keys_of(template: &Template) -> KeyMacro {
         match &template.pages()[0].components()[0].action {
-            Action::Keys(keys) => keys.clone(),
+            Some(Action::Keys(keys)) => keys.clone(),
             other => panic!("expected Action::Keys, got {other:?}"),
         }
     }
@@ -1296,11 +1347,110 @@ sidebar: {{ default_side: right, components: [] }}
 
     #[test]
     fn rejects_component_without_action_or_keys() {
+        // The schema lets a button without a tap through, for one that only
+        // shows; the domain refuses one that neither fires nor shows.
         let src = FsTemplateSource::new(catalog()).unwrap();
         let err = src
             .load_str(&with_component(r#"label: "Nothing""#))
             .unwrap_err();
-        assert!(err.0.contains("does not satisfy the schema"), "{}", err.0);
+        assert_eq!(err.0, "`btn` neither fires anything nor shows a source");
+    }
+
+    // --- Show ---
+
+    #[test]
+    fn loads_a_button_that_only_shows() {
+        let src = FsTemplateSource::new(catalog()).unwrap();
+        let button = |body: &str| {
+            src.load_str(&with_component(body))
+                .map(|template| template.pages()[0].components()[0].clone())
+                .map_err(|e| e.0)
+        };
+
+        let clock = button("label: \"{value}\"\n        show: { source: clock }").unwrap();
+        assert_eq!(clock.action, None);
+        assert_eq!(clock.visual.label.as_deref(), Some("{value}"));
+        assert_eq!(
+            clock.show,
+            Some(Show {
+                source: Source::Clock(ClockFormat::default()),
+                every_ms: None,
+            })
+        );
+
+        let date =
+            button("show: { source: clock, params: { format: \"dd/MM/yyyy\" }, every_ms: 60000 }")
+                .unwrap();
+        assert_eq!(
+            date.show,
+            Some(Show {
+                source: Source::Clock(ClockFormat::parse("dd/MM/yyyy").unwrap()),
+                every_ms: Some(60000),
+            })
+        );
+
+        // With a tap that sends keys, it shows and presses.
+        let both = button("keys: \"m\"\n        show: { source: clock }").unwrap();
+        assert!(both.action.is_some());
+        assert!(both.show.is_some());
+    }
+
+    #[test]
+    fn a_button_that_shows_keeps_the_rules_of_a_button() {
+        let src = FsTemplateSource::new(catalog()).unwrap();
+        let refused = |body: &str| src.load_str(&with_component(body)).unwrap_err().0;
+        for (body, message) in [
+            (
+                "hold: \"w\"\n        show: { source: clock }",
+                "`btn` cannot `show` a source and `hold`, `loop` or `repeat`",
+            ),
+            (
+                "action: \"app.toggle_lock\"\n        show: { source: clock }",
+                "`btn` cannot `show` a source: its tap is a panel action",
+            ),
+            (
+                "show: { source: clock }\n        long_press: { keys: \"m\" }",
+                "`btn` has a `long_press` or a `double_tap` and no tap",
+            ),
+            (
+                "show: { source: clock }\n        languages: { es: { keys: \"a\" } }",
+                "`btn` has no tap and its language `es` gives one",
+            ),
+            (
+                "show: { source: clock, params: { format: \"hh:mm\" } }",
+                "`btn` has the clock format `hh:mm`; it is written with HH, mm, ss, dd, MM, yyyy and `:`, `/`, `-`, `.` or a space",
+            ),
+        ] {
+            assert_eq!(refused(body), message, "{body}");
+        }
+    }
+
+    #[test]
+    fn the_schema_closes_show() {
+        let src = FsTemplateSource::new(catalog()).unwrap();
+        for body in [
+            "show: { source: clock, every_ms: 400 }",
+            "show: { source: clock, every_ms: 60001 }",
+            "show: { source: weather }",
+            "show: { source: clock, params: { zone: x } }",
+            "show: { source: clock, params: { format: \"\" } }",
+            "show: { every_ms: 1000 }",
+            "show: { source: clock, label: \"x\" }",
+        ] {
+            let err = src.load_str(&with_component(body)).unwrap_err();
+            assert!(
+                err.0.contains("does not satisfy the schema"),
+                "{body}: {}",
+                err.0
+            );
+        }
+        // At the edges, it loads.
+        for body in [
+            "show: { source: clock, every_ms: 500 }",
+            "show: { source: clock, every_ms: 60000 }",
+        ] {
+            assert!(src.load_str(&with_component(body)).is_ok(), "{body}");
+        }
     }
 
     #[test]
@@ -1348,7 +1498,7 @@ sidebar: {{ default_side: right, components: [] }}
 
     fn sequence_of(template: &Template) -> Sequence {
         match &template.pages()[0].components()[0].action {
-            Action::Sequence(sequence) => sequence.clone(),
+            Some(Action::Sequence(sequence)) => sequence.clone(),
             other => panic!("expected Action::Sequence, got {other:?}"),
         }
     }
@@ -1580,10 +1730,10 @@ sidebar: {{ default_side: right, components: [] }}
         };
 
         // On the tap: a key, or a chord.
-        assert_eq!(button(r#"hold: "w""#).unwrap().action, held("w"));
+        assert_eq!(button(r#"hold: "w""#).unwrap().action, Some(held("w")));
         assert_eq!(
             button(r#"hold: "shift+w""#).unwrap().action,
-            held("shift+w")
+            Some(held("shift+w"))
         );
         // On a long press and a double tap, with keys on the tap.
         let both = button("keys: \"m\"\n        long_press: { hold: \"w\" }").unwrap();
@@ -1638,20 +1788,20 @@ sidebar: {{ default_side: right, components: [] }}
             button(r#"loop: { keys: "1", every_ms: 1000 }"#)
                 .unwrap()
                 .action,
-            looped(vec![tap("1")], 1000)
+            Some(looped(vec![tap("1")], 1000))
         );
         let list = map_keys(&serde_json::json!(["shift+1", "2"])).unwrap();
         assert_eq!(
             button(r#"loop: { keys: ["shift+1", "2"], every_ms: 10 }"#)
                 .unwrap()
                 .action,
-            looped(
+            Some(looped(
                 vec![Step::Keys {
                     keys: list,
                     hold: Duration::ZERO
                 }],
                 10
-            )
+            ))
         );
         // Steps, as a button's steps, on a long press and a double tap.
         let steps = "keys: \"m\"\n        double_tap:\n          loop:\n            every_ms: 2000\n            steps:\n              - keys: \"1\"\n              - wait_ms: 100\n              - action: \"v_eject\"";
@@ -1726,13 +1876,13 @@ sidebar: {{ default_side: right, components: [] }}
             button(r#"repeat: { keys: "1", every_ms: 100 }"#)
                 .unwrap()
                 .action,
-            repeated(serde_json::json!("1"), 100)
+            Some(repeated(serde_json::json!("1"), 100))
         );
         assert_eq!(
             button(r#"repeat: { keys: ["shift+1", "2"], every_ms: 10 }"#)
                 .unwrap()
                 .action,
-            repeated(serde_json::json!(["shift+1", "2"]), 10)
+            Some(repeated(serde_json::json!(["shift+1", "2"]), 10))
         );
 
         // The domain's rules, with their messages.
@@ -2423,7 +2573,7 @@ sidebar: {{ default_side: right, components: [] }}
             "          pt-BR: { keys: [\"ctrl+a\", \"ctrl+e\"] }",
         ))
         .unwrap();
-        assert_eq!(mapped.action, ctrl(30));
+        assert_eq!(mapped.action, Some(ctrl(30)));
         assert_eq!(mapped.visual.label.as_deref(), Some("Select all"));
         let expected: BTreeMap<LanguageTag, LanguageEntry> = [
             (
@@ -2458,7 +2608,7 @@ sidebar: {{ default_side: right, components: [] }}
         assert_eq!(mapped.languages, expected);
 
         // An entry's `action` and `steps` are mapped as the button's.
-        let tap = |body: &str| button(body).unwrap().action;
+        let tap = |body: &str| button(body).unwrap().action.unwrap();
         let steps =
             "steps: [{ keys: \"m\", hold_ms: 50 }, { wait_ms: 20 }, { action: \"v_eject\" }]";
         let mapped = button(&format!(

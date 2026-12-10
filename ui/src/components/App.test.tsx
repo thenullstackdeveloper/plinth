@@ -98,6 +98,21 @@ test("reloads the view when the panel changes", async () => {
   expect(invokeMock.mock.calls.filter(([command]) => command === "render_state")).toHaveLength(2);
 });
 
+test("redraws a value that changed, without asking for the images", async () => {
+  backend(viewWith([[component("clock", "13:05")]]));
+  render(<App />);
+  await screen.findByText("13:05");
+  expect(listenMock).toHaveBeenCalledWith("panel-readings", expect.any(Function));
+  const images = () => invokeMock.mock.calls.filter(([command]) => command === "template_images");
+  const asked = images().length;
+
+  backend(viewWith([[component("clock", "13:06")]]));
+  await act(async () => emit("panel-readings"));
+
+  expect(await screen.findByText("13:06")).toBeTruthy();
+  expect(images()).toHaveLength(asked);
+});
+
 test("shows why a template did not load, over the panel, until Close", async () => {
   backend(viewWith([[worldMap]]));
   render(<App />);
@@ -148,13 +163,13 @@ test("shows no card when launchers.json was read", async () => {
   expect(screen.queryByRole("alert")).toBeNull();
 });
 
-// Two subscriptions: `panel-changed` and `template-error`.
+// Three subscriptions: `panel-changed`, `panel-readings` and `template-error`.
 test("stops listening on unmount", async () => {
   backend(viewWith([[worldMap]]));
   const { unmount } = render(<App />);
   await screen.findByRole("button", { name: "World map" });
   unmount();
-  expect(unlisten).toHaveBeenCalledTimes(2);
+  expect(unlisten).toHaveBeenCalledTimes(3);
 });
 
 test("stops listening when unmounted before listen resolves", async () => {
@@ -166,9 +181,9 @@ test("stops listening when unmounted before listen resolves", async () => {
   const { unmount } = render(<App />);
   unmount();
   expect(unlisten).not.toHaveBeenCalled();
-  expect(resolvers).toHaveLength(2);
+  expect(resolvers).toHaveLength(3);
   await act(async () => resolvers.forEach((resolve) => resolve(unlisten)));
-  expect(unlisten).toHaveBeenCalledTimes(2);
+  expect(unlisten).toHaveBeenCalledTimes(3);
 });
 
 test("renders the settings view on #settings and not the panel", async () => {

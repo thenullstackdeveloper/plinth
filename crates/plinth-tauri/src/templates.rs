@@ -790,7 +790,7 @@ mod tests {
             .iter()
             .map(|page| page.id().as_str())
             .collect();
-        assert_eq!(pages, ["editing", "browser", "apps", "games"]);
+        assert_eq!(pages, ["editing", "browser", "apps", "games", "system"]);
         // Each button of a page as (id, row, col, action, label, icon).
         let buttons = |id: &str| -> Vec<(String, u16, u16, Action, String, String)> {
             let page = template
@@ -809,7 +809,7 @@ mod tests {
                         c.id.as_str().to_string(),
                         c.position.row,
                         c.position.col,
-                        c.action.clone(),
+                        c.action.clone().expect("every button of `apps` has a tap"),
                         c.visual.label.clone().unwrap_or_default(),
                         icon.unwrap_or_default(),
                     )
@@ -936,7 +936,7 @@ mod tests {
         let w = plinth_domain::KeyChord::single(plinth_domain::ScanCode(17));
         assert_eq!(
             autorun.action,
-            Action::Hold(plinth_domain::KeyMacro::new(vec![w]).unwrap())
+            Some(Action::Hold(plinth_domain::KeyMacro::new(vec![w]).unwrap()))
         );
         assert!(autorun.stops_on_key());
     }
@@ -1018,6 +1018,7 @@ mod tests {
         "V Blood",
         "Clan",
         "Chat",
+        "{value}",
     ];
 
     /// The bundled template `name` with its icons.
@@ -1125,8 +1126,9 @@ mod tests {
                 check(template_name, &place, folder.name(), folder.names());
             }
         }
-        // `v-rising/`: two pages, three folders and the page of each.
-        assert_eq!(named, 8);
+        // `desktop/`: the page `system`; `v-rising/`: two pages, three
+        // folders and the page of each.
+        assert_eq!(named, 9);
     }
 
     /// What a button does and where it is, and its languages, without how it
@@ -1134,7 +1136,8 @@ mod tests {
     type ButtonPlan = (
         ComponentId,
         ComponentPosition,
-        Action,
+        Option<Action>,
+        Option<plinth_domain::Show>,
         Option<String>,
         BTreeMap<LanguageTag, LanguageEntry>,
     );
@@ -1150,6 +1153,7 @@ mod tests {
                         c.id.clone(),
                         c.position,
                         c.action.clone(),
+                        c.show.clone(),
                         c.visual.label.clone(),
                         c.languages.clone(),
                     )

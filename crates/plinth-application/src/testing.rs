@@ -7,16 +7,57 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use plinth_domain::{
-    ActionCatalog, ComponentId, GameAction, KeyBinding, LauncherName, ScanCode, SidebarSide,
-    Template,
+    ActionCatalog, ComponentId, GameAction, KeyBinding, LauncherName, LocalTime, ScanCode,
+    SidebarSide, Template,
 };
 
 use crate::ports::{
     Background, Clock, ConfigError, ConfigStore, CursorKeeper, DisplayPrefs, DisplayWatcher,
     GameKeybindProvider, InputError, InputSender, KeyEvent, KeySize, KeyStateReader, LaunchError,
-    Launchers, Layout, LoopJob, Motion, PlacementError, Prefs, ProviderError, ResolveError,
-    TemplateError, TemplateSource, WatchError, WindowPlacement,
+    Launchers, Layout, LoopJob, Motion, PlacementError, Prefs, ProviderError, ReadError,
+    ResolveError, SystemReadings, TemplateError, TemplateSource, WatchError, WindowPlacement,
 };
+
+/// `SystemReadings` that answer what the test sets, and count how many
+/// times each method was asked. Until a time is set, `local_time` fails.
+#[derive(Default)]
+pub struct FakeReadings {
+    time: Mutex<Option<LocalTime>>,
+    local_time_calls: AtomicUsize,
+}
+
+impl FakeReadings {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Readings whose local time is `time`.
+    pub fn at(time: LocalTime) -> Self {
+        let readings = Self::new();
+        readings.set_time(Some(time));
+        readings
+    }
+
+    /// From now on `local_time` answers `time`, or fails with `None`.
+    pub fn set_time(&self, time: Option<LocalTime>) {
+        *self.time.lock().unwrap() = time;
+    }
+
+    /// How many times `local_time` was asked.
+    pub fn local_time_calls(&self) -> usize {
+        self.local_time_calls.load(Ordering::SeqCst)
+    }
+}
+
+impl SystemReadings for FakeReadings {
+    fn local_time(&self) -> Result<LocalTime, ReadError> {
+        self.local_time_calls.fetch_add(1, Ordering::SeqCst);
+        self.time
+            .lock()
+            .unwrap()
+            .ok_or_else(|| ReadError("the clock was not set".into()))
+    }
+}
 
 /// An `InputSender` that records emitted events in order, without touching the OS.
 #[derive(Default)]

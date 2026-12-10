@@ -6,8 +6,8 @@ use std::time::Duration;
 
 use plinth_domain::{
     limits, Action, Activity, AfterPress, AppAction, Component, ComponentId, DeckId, DeckIndex,
-    DomainError, Gesture, ImageRef, KeyChord, LauncherName, NavIntent, NavTransition, Refusal,
-    RuntimeState, Template, ViewKey, Visible,
+    DomainError, Gesture, ImageRef, KeyChord, LauncherName, NavIntent, NavTransition, Reading,
+    Refusal, RuntimeState, Source, Template, ViewKey, Visible,
 };
 
 use crate::dto::{
@@ -16,7 +16,7 @@ use crate::dto::{
 use crate::plan::{compile, run_plan};
 use crate::ports::{
     Background, Clock, GameKeybindProvider, InputSender, KeyEvent, KeyStateReader, LoopJob,
-    ProviderError, ResolveError, TemplateError, TemplateSource,
+    ProviderError, ResolveError, SystemReadings, TemplateError, TemplateSource,
 };
 use crate::theme_css::{override_vars, theme_vars};
 
@@ -91,6 +91,9 @@ pub struct Outcome {
 
 /// Press — the one use case of a press on a component, by any gesture.
 ///
+/// The button is pressed as it shows for the last reading of its source
+/// ([`Component::faced`]); a button with no tap has no gesture.
+///
 /// `seen` is the view the press was made on. Before anything is sent it is
 /// refused if `seen` is not the view on screen (`StaleView`) or the
 /// component is not in it (`NotVisible`); a component the template does not
@@ -157,6 +160,7 @@ where
         }
         None => return Err(DomainError::UnknownComponent(component.as_str().to_string()).into()),
     };
+    let component = &component.faced(state.reading(&component.id));
 
     let action = component.action_for(gesture).ok_or(Refusal::NoGesture)?;
     let nothing = Outcome {
@@ -586,47 +590,86 @@ pub(crate) fn is_available(
     }
 }
 
+/// ReadSources — reads the sources of the buttons `due` shows, and keeps
+/// each reading in `state`: what the port gives, or `Reading::Unavailable`
+/// when it fails. Each method of `readings` is asked once at the most,
+/// however many buttons need it. An id the template does not have, or of a
+/// button that shows nothing, is skipped. Returns whether the value or the
+/// face of a button changed, which changes the view. It never sends
+/// anything: a reading only chooses what a button shows.
+pub fn read_sources<R: SystemReadings + ?Sized>(
+    due: &[ComponentId],
+    template: &Template,
+    state: &mut RuntimeState,
+    readings: &R,
+) -> bool {
+    let mut time = None;
+    let mut changed = false;
+    for id in due {
+        let Some(show) = template.find_component(id).and_then(|c| c.show.as_ref()) else {
+            continue;
+        };
+        let reading = match &show.source {
+            Source::Clock(_) => time
+                .get_or_insert_with(|| readings.local_time().map(Reading::Time))
+                .clone()
+                .unwrap_or(Reading::Unavailable),
+        };
+        let before = state.reading(id);
+        changed |= show.text(before) != show.text(Some(&reading))
+            || show.face_for(before) != show.face_for(Some(&reading));
+        state.set_reading(id.clone(), reading);
+    }
+    changed
+}
+
 /// QueryRenderState — projects the current state into a DTO for the UI.
 /// `generation` is the host's count of loaded templates, for the image ids.
+/// Each button is drawn as it shows for the last reading of its source
+/// ([`Component::faced`]).
 pub fn query_render_state(
     template: &Template,
     state: &RuntimeState,
     generation: u64,
 ) -> RenderState {
-    let to_view = |c: &Component| ComponentView {
-        id: c.id.as_str().to_string(),
-        row: c.position.row,
-        col: c.position.col,
-        row_span: c.position.row_span,
-        col_span: c.position.col_span,
-        label: c.visual.label.clone(),
-        icon_id: c.visual.icon.map(|icon| image_id(generation, icon)),
-        image_id: c.visual.image.map(|image| image_id(generation, image)),
-        hide_label: c.visual.hide_label,
-        style: override_vars(&c.style),
-        action_kind: match c.action {
-            Action::App(_) => ActionKind::App,
-            Action::Game(_) => ActionKind::Game,
-            Action::Keys(_) => ActionKind::Keys,
-            Action::Sequence(_) => ActionKind::Steps,
-            Action::Hold(_) => ActionKind::Hold,
-            // A loop's body is a sequence of keys, game actions and waits.
-            Action::Loop(_) => ActionKind::Steps,
-            // A repeat sends its keys.
-            Action::Repeat(_) => ActionKind::Keys,
-        },
-        long_press: c.long_press.as_ref().map(|_| GestureView {
-            enabled: is_available(c, Gesture::LongPress, state, template),
-        }),
-        double_tap: c.double_tap.as_ref().map(|_| GestureView {
-            enabled: is_available(c, Gesture::DoubleTap, state, template),
-        }),
-        enabled: is_available(c, Gesture::Tap, state, template),
-        active: state.active().get(&c.id).map(|activity| match activity {
-            Activity::Holding { .. } => ActiveView::Holding,
-            Activity::Looping => ActiveView::Looping,
-            Activity::Repeating => ActiveView::Repeating,
-        }),
+    let to_view = |c: &Component| {
+        let c = &c.faced(state.reading(&c.id));
+        ComponentView {
+            id: c.id.as_str().to_string(),
+            row: c.position.row,
+            col: c.position.col,
+            row_span: c.position.row_span,
+            col_span: c.position.col_span,
+            label: c.visual.label.clone(),
+            icon_id: c.visual.icon.map(|icon| image_id(generation, icon)),
+            image_id: c.visual.image.map(|image| image_id(generation, image)),
+            hide_label: c.visual.hide_label,
+            style: override_vars(&c.style),
+            action_kind: match c.action {
+                None => ActionKind::None,
+                Some(Action::App(_)) => ActionKind::App,
+                Some(Action::Game(_)) => ActionKind::Game,
+                Some(Action::Keys(_)) => ActionKind::Keys,
+                Some(Action::Sequence(_)) => ActionKind::Steps,
+                Some(Action::Hold(_)) => ActionKind::Hold,
+                // A loop's body is a sequence of keys, game actions and waits.
+                Some(Action::Loop(_)) => ActionKind::Steps,
+                // A repeat sends its keys.
+                Some(Action::Repeat(_)) => ActionKind::Keys,
+            },
+            long_press: c.long_press.as_ref().map(|_| GestureView {
+                enabled: is_available(c, Gesture::LongPress, state, template),
+            }),
+            double_tap: c.double_tap.as_ref().map(|_| GestureView {
+                enabled: is_available(c, Gesture::DoubleTap, state, template),
+            }),
+            enabled: is_available(c, Gesture::Tap, state, template),
+            active: state.active().get(&c.id).map(|activity| match activity {
+                Activity::Holding { .. } => ActiveView::Holding,
+                Activity::Looping => ActiveView::Looping,
+                Activity::Repeating => ActiveView::Repeating,
+            }),
+        }
     };
 
     // A state only holds pages of its template: the host rebuilds it with
@@ -1919,5 +1962,211 @@ mod tests {
         assert_eq!(sent, vec![emit(tap_of(Q))]);
         assert_eq!(background.started(), vec![]);
         assert!(state.active().is_empty(), "{:?}", state.active());
+    }
+
+    /// 2026-12-10 at `hour`:`minute`:`second`.
+    fn local(hour: u8, minute: u8, second: u8) -> plinth_domain::LocalTime {
+        plinth_domain::LocalTime {
+            year: 2026,
+            month: 12,
+            day: 10,
+            hour,
+            minute,
+            second,
+        }
+    }
+
+    /// The clock in the format `format`.
+    fn clock_in(format: &str) -> plinth_domain::Show {
+        plinth_domain::Show {
+            source: Source::Clock(plinth_domain::ClockFormat::parse(format).unwrap()),
+            every_ms: None,
+        }
+    }
+
+    /// A page with two clocks, `clock` in `HH:mm` and `date` in
+    /// `dd/MM/yyyy`, neither with a tap, and `b`, which sends M.
+    fn with_clocks() -> Template {
+        TemplateFixture::new()
+            .page(vec![
+                ComponentBuilder::button("clock")
+                    .no_tap()
+                    .label("{value}")
+                    .show(clock_in("HH:mm"))
+                    .build(),
+                ComponentBuilder::button("date")
+                    .at(0, 1)
+                    .no_tap()
+                    .label("{value}")
+                    .show(clock_in("dd/MM/yyyy"))
+                    .build(),
+                ComponentBuilder::button("b").at(0, 2).tap(keys(M)).build(),
+            ])
+            .build()
+    }
+
+    fn ids(raw: &[&str]) -> Vec<ComponentId> {
+        raw.iter().map(|id| ComponentId::new(*id)).collect()
+    }
+
+    #[test]
+    fn read_sources_keeps_each_reading() {
+        use crate::testing::FakeReadings;
+        let template = with_clocks();
+        let mut state = RuntimeState::new(SidebarSide::Right, page_id(0));
+        let readings = FakeReadings::at(local(13, 5, 0));
+
+        assert!(read_sources(
+            &ids(&["clock"]),
+            &template,
+            &mut state,
+            &readings
+        ));
+
+        assert_eq!(
+            state.reading(&ComponentId::new("clock")),
+            Some(&Reading::Time(local(13, 5, 0)))
+        );
+        // Only what is due is read.
+        assert_eq!(state.reading(&ComponentId::new("date")), None);
+        // A button that shows nothing, or one the template lacks, is skipped.
+        assert!(!read_sources(
+            &ids(&["b", "gone"]),
+            &template,
+            &mut state,
+            &readings
+        ));
+        assert_eq!(state.readings().len(), 1);
+    }
+
+    #[test]
+    fn read_sources_tells_only_a_change_of_what_shows() {
+        use crate::testing::FakeReadings;
+        let template = with_clocks();
+        let mut state = RuntimeState::new(SidebarSide::Right, page_id(0));
+        let readings = FakeReadings::at(local(13, 5, 0));
+        read_sources(&ids(&["clock"]), &template, &mut state, &readings);
+
+        // 13:05:30 still shows 13:05: kept, but nothing to tell.
+        readings.set_time(Some(local(13, 5, 30)));
+        assert!(!read_sources(
+            &ids(&["clock"]),
+            &template,
+            &mut state,
+            &readings
+        ));
+        assert_eq!(
+            state.reading(&ComponentId::new("clock")),
+            Some(&Reading::Time(local(13, 5, 30)))
+        );
+        // 13:06 does.
+        readings.set_time(Some(local(13, 6, 0)));
+        assert!(read_sources(
+            &ids(&["clock"]),
+            &template,
+            &mut state,
+            &readings
+        ));
+    }
+
+    #[test]
+    fn a_failed_reading_is_unavailable() {
+        use crate::testing::FakeReadings;
+        let template = with_clocks();
+        let mut state = RuntimeState::new(SidebarSide::Right, page_id(0));
+        let readings = FakeReadings::at(local(13, 5, 0));
+        read_sources(&ids(&["clock"]), &template, &mut state, &readings);
+
+        readings.set_time(None);
+        assert!(read_sources(
+            &ids(&["clock"]),
+            &template,
+            &mut state,
+            &readings
+        ));
+        assert_eq!(
+            state.reading(&ComponentId::new("clock")),
+            Some(&Reading::Unavailable)
+        );
+        // Not read and unavailable show the same dash: nothing to tell.
+        let mut fresh = RuntimeState::new(SidebarSide::Right, page_id(0));
+        assert!(!read_sources(
+            &ids(&["clock"]),
+            &template,
+            &mut fresh,
+            &readings
+        ));
+        assert_eq!(
+            fresh.reading(&ComponentId::new("clock")),
+            Some(&Reading::Unavailable)
+        );
+    }
+
+    #[test]
+    fn each_reading_is_asked_once_per_round() {
+        use crate::testing::FakeReadings;
+        let template = with_clocks();
+        let mut state = RuntimeState::new(SidebarSide::Right, page_id(0));
+        let readings = FakeReadings::at(local(13, 5, 0));
+
+        read_sources(&ids(&["clock", "date"]), &template, &mut state, &readings);
+
+        assert_eq!(readings.local_time_calls(), 1);
+        assert_eq!(
+            state.reading(&ComponentId::new("date")),
+            Some(&Reading::Time(local(13, 5, 0)))
+        );
+        // Nothing due, nothing asked.
+        read_sources(&[], &template, &mut state, &readings);
+        assert_eq!(readings.local_time_calls(), 1);
+    }
+
+    #[test]
+    fn a_button_without_a_tap_is_not_pressed() {
+        let template = with_clocks();
+        let mut state = RuntimeState::new(SidebarSide::Right, page_id(0));
+        let before = state.clone();
+
+        for gesture in [
+            Gesture::Tap,
+            Gesture::LongPress,
+            Gesture::DoubleTap,
+            Gesture::Down,
+        ] {
+            let (result, sent) = press_with(&template, &mut state, "clock", gesture);
+            assert!(
+                matches!(result, Err(AppError::Refused(Refusal::NoGesture))),
+                "{gesture}: {result:?}"
+            );
+            assert_eq!(sent, vec![], "{gesture}");
+        }
+        assert_eq!(state, before);
+    }
+
+    #[test]
+    fn the_view_shows_the_value_of_a_button_without_a_tap() {
+        use crate::testing::FakeReadings;
+        let template = with_clocks();
+        let mut state = RuntimeState::new(SidebarSide::Right, page_id(0));
+        let button = |state: &RuntimeState, id: &str| {
+            query_render_state(&template, state, 1)
+                .view
+                .page
+                .components
+                .into_iter()
+                .find(|c| c.id == id)
+                .unwrap()
+        };
+
+        let clock = button(&state, "clock");
+        assert_eq!(clock.action_kind, ActionKind::None);
+        assert!(!clock.enabled);
+        assert_eq!(clock.label.as_deref(), Some("\u{2013}"));
+        assert_eq!(button(&state, "b").action_kind, ActionKind::Keys);
+
+        let readings = FakeReadings::at(local(13, 5, 9));
+        read_sources(&ids(&["clock", "date"]), &template, &mut state, &readings);
+        assert_eq!(button(&state, "clock").label.as_deref(), Some("13:05"));
+        assert_eq!(button(&state, "date").label.as_deref(), Some("10/12/2026"));
     }
 }

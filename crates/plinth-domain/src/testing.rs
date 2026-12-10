@@ -11,6 +11,7 @@ use crate::image::ImageRef;
 use crate::key::{ComponentPosition, SchemaVersion, SidebarSide, VisualProps};
 use crate::language::{LanguageEntry, LanguageTag};
 use crate::nav::NavIntent;
+use crate::show::Show;
 use crate::template::{
     AfterPress, Component, ComponentId, Folder, Page, Sidebar, Template, TemplateBuilder,
     TemplateMetadata,
@@ -29,7 +30,8 @@ pub fn launch(name: &str) -> Action {
 /// A component built step by step. `button(id)` starts at row 0, column 0,
 /// one cell, with no label, icon or image, no style of its own, no
 /// `disabled_when_locked`, `block_other_presses` nor `stop_on_key`,
-/// `app.next_page` as its tap action, no long press and no languages.
+/// `app.next_page` as its tap action, no long press, nothing to show and no
+/// languages.
 #[derive(Debug, Clone)]
 pub struct ComponentBuilder {
     component: Component,
@@ -48,8 +50,9 @@ impl ComponentBuilder {
                 },
                 visual: VisualProps::default(),
                 style: ThemeOverrides::default(),
-                action: Action::App(AppAction::Navigate(NavIntent::NextPage)),
+                action: Some(Action::App(AppAction::Navigate(NavIntent::NextPage))),
                 long_press: None,
+                show: None,
                 double_tap: None,
                 disabled_when_locked: None,
                 block_other_presses: None,
@@ -75,7 +78,19 @@ impl ComponentBuilder {
 
     /// The action a tap fires.
     pub fn tap(mut self, action: Action) -> Self {
-        self.component.action = action;
+        self.component.action = Some(action);
+        self
+    }
+
+    /// No tap: a button that fires nothing when tapped.
+    pub fn no_tap(mut self) -> Self {
+        self.component.action = None;
+        self
+    }
+
+    /// The source it shows.
+    pub fn show(mut self, show: Show) -> Self {
+        self.component.show = Some(show);
         self
     }
 

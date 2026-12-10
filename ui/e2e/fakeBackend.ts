@@ -60,13 +60,22 @@ export function hold(id: string, label: string, row: number, col: number): Compo
 }
 
 /**
- * Three pages of two buttons side by side: a copy, by hand, of the pages of
- * `crates/plinth-tauri/tests/fixtures/view-contract.yaml`, the template of the contract.
+ * A button with no tap that only shows a value, in the cell `row`, `col`: `label` is the value
+ * Rust has read, an en dash before any reading. Never `enabled`, as Rust sends it.
+ */
+export function readout(id: string, label: string, row: number, col: number): ComponentDto {
+  return { id, row, col, label, actionKind: "none", appAction: null, enabled: false };
+}
+
+/**
+ * Three pages of two buttons side by side, the last with a clock after them: a copy, by hand,
+ * of the pages of `crates/plinth-tauri/tests/fixtures/view-contract.yaml`, the template of the
+ * contract. The clock is not read there, so it shows an en dash.
  */
 const DEFAULT_PAGES: ComponentDto[][] = [
   [game("world_map", "World map", 0, 0), game("character", "Character", 0, 1)],
   [game("bags", "Bags", 0, 0), game("spellbook", "Spellbook", 0, 1)],
-  [game("quest_log", "Quest log", 0, 0), game("talents", "Talents", 0, 1)],
+  [game("quest_log", "Quest log", 0, 0), game("talents", "Talents", 0, 1), readout("clock", "\u2013", 0, 2)],
 ];
 
 /** The ids of `DEFAULT_PAGES`, as `crates/plinth-tauri/tests/fixtures/view-contract.yaml` declares them. */
@@ -376,7 +385,10 @@ export type FakeCall = { cmd: string; args: unknown };
  * `display_settings` does after; every view carries the motion. Every listener is kept
  * with its event, so `emitPanelChanged` can change the template and fire
  * `panel-changed`, and `emitTemplateError` fire `template-error`, as the
- * tray does.
+ * tray does, and `emitReadings` give buttons new labels and fire
+ * `panel-readings`, as Rust's reading thread does. A button with no tap
+ * (`actionKind` `none`) is never `enabled`, and every press on it answers the
+ * view unchanged.
  */
 export async function installFakeBackend(page: Page, options: FakeOptions = {}): Promise<void> {
   await page.addInitScript(fakeWindow, fakeSetup(options));
@@ -429,6 +441,8 @@ export function fakeWindow(
     looping: new Map<string, number>(),
     /** The buttons whose repeat runs, each with its `every_ms`, as Rust's `RuntimeState::active`. */
     repeating: new Map<string, number>(),
+    /** The label each button shows for its last reading, by its id, as Rust's `RuntimeState::readings`. */
+    values: new Map<string, string>(),
   };
   const calls: { cmd: string; args: unknown }[] = [];
   /** The launchers Rust would open once a press answers, in order. */
@@ -506,6 +520,8 @@ export function fakeWindow(
    * opening a folder a folder of that id. The rest is always available.
    */
   const available = (c: ComponentDto): boolean => {
+    // A button with no tap has nothing to make available.
+    if (c.actionKind === "none") return false;
     if (!lockAllows(c)) return false;
     switch (c.appAction) {
       case "next_page":
@@ -523,10 +539,14 @@ export function fakeWindow(
   };
   /** Whether a swipe now would change page, as Rust's `canSwipe`: always unlocked, and locked only if the template lets it. */
   const canSwipe = () => !state.locked || data.swipeWhenLocked;
-  /** `components` with `enabled` as the state on screen gives it, and `active` on those that hold their key. */
+  /**
+   * `components` with `enabled` as the state on screen gives it, `active` on those that hold their
+   * key, and the label of their last reading on those that were read.
+   */
   const gated = (components: ComponentDto[]) =>
     components.map((c) => ({
       ...c,
+      ...(state.values.has(c.id) && { label: state.values.get(c.id) ?? null }),
       enabled: available(c),
       ...(state.held.has(c.id) && { active: { kind: "hold" as const } }),
       ...(state.looping.has(c.id) && { active: { kind: "loop" as const, everyMs: state.looping.get(c.id) ?? 0 } }),
@@ -684,6 +704,8 @@ export function fakeWindow(
           // Only what is on screen can be pressed: the page shown and the sidebar.
           const onPage = deck().pages[deck().page]?.components ?? [];
           const pressed = [...onPage, ...data.sidebar].find((c) => c.id === args.componentId);
+          // A button with no tap has no gesture: Rust refuses every press on it.
+          if (pressed?.actionKind === "none") return view();
           // The pointer going down on a button that repeats starts it, or starts it over, through
           // the lock as keys go; Rust sends its keys until `release_press`. Any other button has
           // nothing for it, and Rust refuses it.
@@ -833,7 +855,14 @@ export function fakeWindow(
     state.held.clear();
     state.looping.clear();
     state.repeating.clear();
+    // Nothing of the new template has been read.
+    state.values.clear();
     emit("panel-changed", null);
+  };
+  /** New readings: each button of `labels` shows its label, announced as Rust's reading thread does. */
+  w.__plinthReadings = (labels: Record<string, string>) => {
+    for (const [id, label] of Object.entries(labels)) state.values.set(id, label);
+    emit("panel-readings", null);
   };
   /** A template picked in the tray that did not load: the backend keeps its own. */
   w.__plinthTemplateError = (error: unknown) => emit("template-error", error);
@@ -859,6 +888,18 @@ export async function emitTemplateError(page: Page, error: TemplateError): Promi
   await page.evaluate(
     (payload) => (window as unknown as { __plinthTemplateError: (e: TemplateError) => void }).__plinthTemplateError(payload),
     error,
+  );
+}
+
+/**
+ * Gives each button of `labels` that label, as a new reading of what it shows would, and fires
+ * `panel-readings`, as Rust's reading thread does when a value on screen changes.
+ */
+export async function emitReadings(page: Page, labels: Record<string, string>): Promise<void> {
+  await page.evaluate(
+    (values) =>
+      (window as unknown as { __plinthReadings: (v: Record<string, string>) => void }).__plinthReadings(values),
+    labels,
   );
 }
 

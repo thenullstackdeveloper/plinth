@@ -23,6 +23,7 @@ pub mod language;
 #[cfg(target_os = "windows")]
 pub mod launch_windows;
 pub mod launchers;
+pub mod readings;
 #[cfg(test)]
 mod schema_walk;
 pub mod strict_yaml;

@@ -1,6 +1,13 @@
 import { useEffect, useState } from "react";
 
-import { launchersError, onPanelChanged, onTemplateError, renderState, type ThemeVars } from "../adapters/panelApi";
+import {
+  launchersError,
+  onPanelChanged,
+  onReadingsChanged,
+  onTemplateError,
+  renderState,
+  type ThemeVars,
+} from "../adapters/panelApi";
 import { usePanelStore } from "../store/panelStore";
 import { themeStyle } from "../theme";
 import { Panel } from "./Panel";
@@ -57,6 +64,7 @@ function SettingsApp() {
 function PanelApp() {
   const error = usePanelStore((s) => s.error);
   const load = usePanelStore((s) => s.load);
+  const refresh = usePanelStore((s) => s.refresh);
   const theme = usePanelStore((s) => s.view?.theme);
   const templateError = usePanelStore((s) => s.templateError);
   const showTemplateError = usePanelStore((s) => s.showTemplateError);
@@ -69,6 +77,10 @@ function PanelApp() {
   // Redraw when Rust changes the panel on its own (a template picked in the
   // tray).
   useEffect(() => subscription(onPanelChanged(() => void load())), [load]);
+
+  // Redraw when a value a button shows changes (a clock that turns a
+  // minute), without asking for the images again.
+  useEffect(() => subscription(onReadingsChanged(() => void refresh())), [refresh]);
 
   // Show why a template picked in the tray did not load. The panel keeps its
   // template, so nothing is asked again.

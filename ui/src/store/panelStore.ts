@@ -27,6 +27,12 @@ type PanelState = {
   quitPrompt: QuitPrompt | null;
   load(): Promise<void>;
   /**
+   * Asks for the view again, without the images: a value on screen changed. The view that comes
+   * is kept only if it is still of the view on screen, its `key` and `generation`, so it never
+   * undoes a change of page or of template on its way. A failure keeps the view.
+   */
+  refresh(): Promise<void>;
+  /**
    * A press on `componentId`, made on the view of key `viewKey`: whoever
    * presses says which view it saw, whether a finger made it (`touch`), and
    * which `gesture` made it, none for a tap.
@@ -86,6 +92,18 @@ export const usePanelStore = create<PanelState>()((set, get) => ({
     const images = await fetchSafeImages();
     try {
       set({ view: await panelApi.renderState(), images, error: null });
+    } catch (reason) {
+      set({ error: String(reason) });
+    }
+  },
+
+  // Only the view: an error a press left stays on screen until the next press or load.
+  refresh: async () => {
+    try {
+      const view = await panelApi.renderState();
+      const shown = get().view;
+      if (shown === null || view.view.key !== shown.view.key || view.generation !== shown.generation) return;
+      set({ view });
     } catch (reason) {
       set({ error: String(reason) });
     }

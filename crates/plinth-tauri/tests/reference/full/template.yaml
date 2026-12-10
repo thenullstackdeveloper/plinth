@@ -145,6 +145,10 @@ folders:
             long_press: { action: "app.launch:notes" }
             languages:
               es: { action: "wow.character", label: "Martillo" }
+          - id: clock
+            position: { row: 0, col: 2 }
+            label: "{value}"
+            show: { source: clock, params: { format: "HH:mm:ss" }, every_ms: 1500 }
       - id: more
         components:
           - { id: tools_home, position: { row: 0, col: 0 }, action: "app.home", label: "Home" }

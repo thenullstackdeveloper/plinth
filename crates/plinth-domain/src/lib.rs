@@ -13,6 +13,7 @@ pub mod key;
 pub mod language;
 pub mod nav;
 pub mod runtime;
+pub mod show;
 pub mod step;
 pub mod template;
 #[cfg(any(test, feature = "testing"))]
@@ -35,6 +36,7 @@ pub use key::{
 pub use language::{LanguageEntry, LanguageTag};
 pub use nav::{DeckIndex, NavIntent, NavState, NavTransition};
 pub use runtime::{Activity, LockRule, RuntimeState};
+pub use show::{ClockFormat, LocalTime, Reading, Show, Source};
 pub use step::{Sequence, Step};
 pub use template::{
     AfterPress, Component, ComponentId, Container, Effects, Folder, HoldEffect, LongPressEffect,

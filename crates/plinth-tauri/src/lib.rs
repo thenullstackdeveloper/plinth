@@ -8,7 +8,9 @@ use std::time::Duration;
 
 use plinth_application::ports::DisplayPrefs;
 use plinth_application::ports::KeyStateReader;
-use plinth_application::{Clock, ConfigStore, CursorKeeper, GameKeybindProvider, InputSender};
+use plinth_application::{
+    Clock, ConfigStore, CursorKeeper, GameKeybindProvider, InputSender, SystemReadings,
+};
 use plinth_domain::{ComponentId, LanguageTag};
 use plinth_infra::clock::SystemClock;
 use plinth_infra::config_fs::FsConfigStore;
@@ -25,6 +27,7 @@ mod instance;
 mod packaging;
 pub mod panel;
 pub mod press_gate;
+pub mod readings;
 pub mod templates;
 pub mod tray;
 pub mod window;
@@ -193,6 +196,18 @@ fn platform_key_state() -> Arc<dyn KeyStateReader> {
     Arc::new(plinth_infra::key_state::NullKeyState)
 }
 
+/// What reads the system the buttons show on the running platform. Only
+/// Windows is read; elsewhere every value shows as not read.
+#[cfg(target_os = "windows")]
+fn platform_readings() -> Arc<dyn SystemReadings> {
+    Arc::new(plinth_infra::readings::WindowsReadings::new())
+}
+
+#[cfg(not(target_os = "windows"))]
+fn platform_readings() -> Arc<dyn SystemReadings> {
+    Arc::new(plinth_application::NoReadings)
+}
+
 pub fn run() {
     // A second Plinth ends here, before any window or tray icon exists.
     let _instance = match instance::startup(instance::platform_single_instance().as_ref()) {
@@ -247,6 +262,7 @@ pub fn run() {
             .named(startup.name);
             panel.set_cursor_keeper(Arc::clone(&keeper));
             panel.set_key_state(platform_key_state());
+            panel.set_readings(platform_readings());
             // The languages of the user interface, read once: every
             // template is shown in the one it takes for them.
             panel.set_languages(
@@ -270,6 +286,7 @@ pub fn run() {
             );
             app.manage(Mutex::new(panel));
             start_watching(app.handle())?;
+            readings::start_reading(app.handle())?;
             app.manage(PressGate::new());
             app.manage(keeper);
             app.manage(folders);

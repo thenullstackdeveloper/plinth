@@ -17,6 +17,7 @@ pages:
     components:
       - { id: quest_log, position: { row: 0, col: 0 }, action: "wow.quest_log", label: "Quest log" }
       - { id: talents, position: { row: 0, col: 1 }, action: "wow.talents", label: "Talents" }
+      - { id: clock, position: { row: 0, col: 2 }, label: "{value}", show: { source: clock } }
 sidebar:
   default_side: right
   components:

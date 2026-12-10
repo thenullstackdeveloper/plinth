@@ -155,7 +155,8 @@ Templates are YAML files, read from two folders:
   the names of its pages and folders, in Spanish; their keys are the same in both languages (see
   [`languages`](docs/templates.md#languages) to do the same in yours).
   - **`desktop/`** holds everyday Windows shortcuts and launchers on four pages, each key with an
-    icon from [Lucide](https://lucide.dev). The first page edits: `Copy`, `Cut`, `Paste`,
+    icon from [Lucide](https://lucide.dev), and a fifth, `system`, whose keys show the time and
+    the date (see [`show`](docs/templates.md#show)). The first page edits: `Copy`, `Cut`, `Paste`,
     `Undo`, `Redo`, `Select all`, `Find` and `Task Manager`. The second drives the browser, with
     the shortcuts of Microsoft Edge: `New tab`, `Close tab`, `Reopen tab`, `Previous tab`,
     `Next tab`, `Reload`, `Full screen`, `Address bar`, `History` and `Downloads`. The third,

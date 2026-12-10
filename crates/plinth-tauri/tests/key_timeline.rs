@@ -348,8 +348,12 @@ fn record_template(prefix: &str, folder: &str, name: &str) -> Vec<Value> {
 }
 
 /// The gestures `component` has, the tap first, and the pointer going down on a button that
-/// repeats.
+/// repeats. None for a button with no tap (`actionKind: "none"`): it only shows, and is not
+/// pressed.
 fn gestures(component: &ComponentDto) -> Vec<Gesture> {
+    if component.action_kind == "none" {
+        return Vec::new();
+    }
     let mut gestures = vec![Gesture::Tap];
     if component.repeats {
         gestures.push(Gesture::Down);

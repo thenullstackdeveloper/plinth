@@ -18,9 +18,10 @@ Plinth reads templates from two folders, listed in two groups of the tray's `Tem
   to it. The tray's `Open templates folder` opens it, and creates it if it does not exist yet.
 
 `desktop/` is the template Plinth opens when none has been chosen yet: a folder template of two
-pages of Windows and Microsoft Edge shortcuts and two of launchers, `apps` and `games` (see
+pages of Windows and Microsoft Edge shortcuts, two of launchers, `apps` and `games` (see
 [Launchers](#launchers)), each key with a PNG icon rendered from
-[Lucide](https://lucide.dev). It is a good example of a folder template with icons. `v-rising/`,
+[Lucide](https://lucide.dev), and `system`, whose keys show the time and the date (see
+[`show`](#show)). It is a good example of a folder template with icons. `v-rising/`,
 V Rising's out-of-combat shortcuts on the default keys of V Rising 1.1, and the two World of
 Warcraft templates, `wow-default-keys.yaml` and `wow-demo.yaml`, stay in **Built-in**. If no
 template of either folder loads, Plinth opens the same `desktop` buttons without their icons, a
@@ -135,7 +136,7 @@ A button:
 |---|---|---|
 | `id` | yes | a name for the button, unique in the whole template |
 | `position` | yes | its cell in the page's grid, and how many cells it covers |
-| `keys`, `action`, `steps`, `hold`, `loop` or `repeat` | one of the six | what it does; never two of them |
+| `keys`, `action`, `steps`, `hold`, `loop` or `repeat` | at most one of the six | what it does; never two of them. A button with none only shows a source: see [`show`](#show) |
 | `long_press` | no | what it does when it is held instead: one of `keys`, `action`, `steps`, `hold` or `loop` |
 | `double_tap` | no | what it does when it is tapped twice instead: one of `keys`, `action`, `steps`, `hold` or `loop` |
 | `label` | no | its text. Without one, the button shows and is named by its `id` |
@@ -144,6 +145,7 @@ A button:
 | `hide_label` | no | `true` hides the label from view; it stays the button's name |
 | `style` | no | the button's own colours over the theme |
 | `stop_on_key` | no | only with a [`hold`](#hold): `false` keeps it on when its key goes up on the keyboard |
+| `show` | no | a value Plinth reads, such as the time, written into its label: see [`show`](#show) |
 
 ### `position`
 
@@ -570,6 +572,55 @@ other languages:
   in English with Spanish added second shows the template as it is written. So a panel never
   shows two of its languages at once.
 
+### `show`
+
+A button can show a value Plinth reads itself, written into its label where the label says
+`{value}`:
+
+```yaml
+- id: clock
+  position: { row: 0, col: 0 }
+  label: "{value}"
+  show: { source: clock }
+
+- id: date
+  position: { row: 0, col: 1 }
+  label: "Today {value}"
+  languages: { es: { label: "Hoy {value}" } }
+  show: { source: clock, params: { format: "dd/MM/yyyy" }, every_ms: 60000 }
+```
+
+- **`source`** says where the value comes from, from Plinth's closed catalogue: `clock`, the
+  local time of Windows. Any other is refused by the schema.
+- **`params`** holds what the source takes. `clock` takes `format`, how it writes the time:
+  `HH` (the hour, 00 to 23), `mm`, `ss`, `dd`, `MM` and `yyyy`, with `:`, `/`, `-`, `.` or a
+  space between them; `HH:mm` when absent. There are no names of days or months: they depend
+  on the language. Anything else in it is refused:
+  `` `clock` has the clock format `hh:mm`; it is written with HH, mm, ss, dd, MM, yyyy and `:`, `/`, `-`, `.` or a space ``.
+- **`every_ms`** is how often the value is read again, from 500 to 60000 milliseconds; 1000 for
+  `clock` when absent. Only the buttons of the page on screen and of the sidebar are read: a
+  button that comes on screen is read at once, and then every `every_ms`. The panel is redrawn
+  only when what a button shows changes, so a clock in `HH:mm` redraws once a minute.
+- **`{value}` goes in the `label`**, the button's own and those of its `languages`, so it is
+  translated as any label. A label without `{value}` does not show the value; `{value}` on a
+  button without `show` shows as it is written. A button with `show` and no `label` shows its
+  `id`. A value not read yet, or that cannot be read, shows as an en dash (`–`): on a system
+  other than Windows, always.
+- **A button with `show` may have no tap.** Without `keys`, `action`, `steps`, `hold`, `loop` or
+  `repeat`, it only shows: it is drawn as any button, with its `icon` or `image`, but it is not
+  pressed, the lock never dims it, and a screen reader reads it as an image named by its label.
+  A button with neither a tap nor `show` is refused:
+  `` `map` neither fires anything nor shows a source ``. One without a tap has no `long_press`
+  or `double_tap` either: `` `clock` has a `long_press` or a `double_tap` and no tap ``, and no
+  language gives it one: `` `clock` has no tap and its language `es` gives one ``.
+- **With a tap, it shows and presses** as any button, but not with a tap that keeps running or
+  that is a panel action:
+  `` `clock` cannot `show` a source and `hold`, `loop` or `repeat` `` and
+  `` `clock` cannot `show` a source: its tap is a panel action ``. So the quit button and the
+  lock toggle never show a source.
+- **A reading never fires anything.** It only changes what the button shows; every key still
+  starts with a human gesture.
+
 ### `style`
 
 A page button can change its own four colours over the template's `theme`:
@@ -700,6 +751,7 @@ in the tray menu closes at once.
 | `stop_on_key` | yes | yes | no |
 | `long_press` | yes | yes | no |
 | `double_tap` | yes | yes | no |
+| `show` | yes | yes | no |
 
 `disabled_when_locked` is never `true` on the lock button (`app.toggle_lock`), and the lock
 button takes no `long_press` or `double_tap` either.

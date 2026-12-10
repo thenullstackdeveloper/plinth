@@ -203,6 +203,14 @@ core.
   never sends the key, already up; the modifiers Plinth put down around it go up in reverse
   order, so none stays down once nothing holds them. It answers whether it forgot one; `watches_held_keys` says whether it
   has a key to read.
+  `read_sources` reads, through `SystemReadings`, the source of each button it is given that
+  shows one (`Component::show`), asking each method of the port once at the most however many
+  buttons need it, keeps each reading in `RuntimeState::readings` (`Reading::Unavailable` when
+  it fails) and answers whether the value or the face of a button changed. It takes no
+  `InputSender`: a reading never sends a key. `press` and `query_render_state` work on each
+  button as it shows for its last reading (`Component::faced`, which writes the value where the
+  label says `{value}`); a button with no tap (`Component::action` is `None`) has no gesture, and
+  its view has `ActionKind::None`.
 - **`plan`**: a press as data. `compile` turns an action into a `Plan` (`TimedOp`s, each an
   `Op::Emit` batch of keys or an `Op::Apply` app action at its time from the start, plus
   `on_success`), and `run_plan` carries it out. `send_plan` carries out a plan of keys and waits
@@ -225,6 +233,12 @@ core.
     only for the key of a held chord, while it is held, with the panel taken. On Windows,
     `key_state_windows`; elsewhere `key_state::NullKeyState`, which answers down, so a hold never
     goes off by itself; it is also the panel's default.
+  - `SystemReadings` — what the buttons show of the system Plinth runs on: `local_time`
+    (`ReadError` when it cannot be read). Asked from the reading thread, with the panel taken,
+    so every method answers at once. `NoReadings` reads nothing (every value shows as not
+    read); it is the panel's default and the reader of every platform but Windows, whose is
+    `plinth-infra`'s `WindowsReadings`. `FakeReadings`, in `testing`, answers what a test sets
+    and counts the calls of each method.
   - `Launchers` — what a template's `app.launch:<name>` opens: `shows` says whether a launcher
     is on the panel (defined, not hidden by the user, and installed), `launch` opens it (`LaunchError`). A
     press never opens one: `Outcome::launch` names it, `Panel::answer_press` hands it on in
@@ -329,6 +343,9 @@ stays: `on_success` is applied with `LockRule::Blocks`.
   `LockFileInstance`, used on macOS and Linux, takes an exclusive lock (`File::try_lock`) on
   `dirs::config_dir()/plinth/plinth.lock`. Dropping the lock lets the mutex or the file go, and
   the system lets it go when the process ends.
+- `readings` — `WindowsReadings` → `SystemReadings` impl, on Windows only: `local_time` with
+  `GetLocalTime`, its `SYSTEMTIME` turned into a `LocalTime` by `local_time_of`, which refuses a
+  field out of its range.
 - `key_state_windows` — `WindowsKeyState` → `KeyStateReader` impl, on Windows only:
   `GetAsyncKeyState` on the virtual key `MapVirtualKeyW(…, MAPVK_VSC_TO_VK)` gives for the
   scancode. A left or right modifier reads as its generic key, down while either is. As in
@@ -417,6 +434,15 @@ boundary and **only sends intent, never keys**.
   look, `forget_failed_loops` drains the failure channel of `ThreadBackground`, which unparks the
   thread: `Panel::loop_failed` forgets each loop or repeat, and `panel-changed` goes out once if one was
   shown as running.
+- `readings` — the thread `plinth-readings`, started with `plinth-held-keys`, reads what the
+  buttons show: every `READ_EVERY` (100 ms), always, `read_once` takes the panel's lock, calls
+  `Panel::read_due` and, with the lock let go, emits `panel-readings` if what a button shows
+  changed; the UI asks for the view again, without the images. `Panel::read_due` asks its
+  `Schedule` which buttons of the view on screen (its page and the sidebar) are due, each every
+  its `Show::every` (a button that comes on screen is due at once), and hands them to
+  `read_sources` with the reader `Panel::set_readings` set, the platform's. A new template
+  clears the `Schedule`; new launchers or languages keep the readings of the buttons that stay.
+  It never calls the `InputSender`.
 - The panel keeps the template as it was loaded (`full_template`) and the one it shows
   (`template`, `Template::shown` with its `Launchers`). It prunes when a template goes on screen
   and when the launchers change (`Panel::set_launchers`, at startup and with `Reload

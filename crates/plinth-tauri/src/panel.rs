@@ -5,6 +5,7 @@
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 use plinth_application::ports::KeyStateReader;
 use plinth_application::ports::{DisplayPrefs, KeySize, Layout, Motion};
@@ -12,9 +13,10 @@ use plinth_application::usecases::{
     check_held, image_id, loop_failed, release_repeat, stop_repeats, watches_held_keys,
 };
 use plinth_application::{
-    navigate, press, query_render_state, release_all, ActionKind, ActiveView, AppError, Background,
-    Clock, ComponentView, ConfigStore, CursorKeeper, GameKeybindProvider, GestureView, InputSender,
-    Launchers, NoBackground, NoCursorKeeper, NoLaunchers, Outcome, PageView, Prefs,
+    navigate, press, query_render_state, read_sources, release_all, ActionKind, ActiveView,
+    AppError, Background, Clock, ComponentView, ConfigStore, CursorKeeper, GameKeybindProvider,
+    GestureView, InputSender, Launchers, NoBackground, NoCursorKeeper, NoLaunchers, NoReadings,
+    Outcome, PageView, Prefs, SystemReadings,
 };
 use plinth_domain::template::LoopEffect;
 use plinth_domain::{
@@ -28,6 +30,7 @@ use plinth_infra::template_fs::FsTemplateSource;
 use serde::{Deserialize, Serialize};
 
 use crate::data_uri;
+use crate::readings::Schedule;
 
 /// The phase 1 template: one page with the WoW world map button.
 pub const WOW_PHASE1_TEMPLATE: &str = include_str!("../templates/wow-phase1.yaml");
@@ -360,7 +363,8 @@ pub struct ComponentDto {
     #[serde(skip_serializing_if = "is_one")]
     pub col_span: u16,
     pub label: Option<String>,
-    /// `"game"`, `"app"`, `"keys"`, `"steps"` or `"hold"`.
+    /// `"game"`, `"app"`, `"keys"`, `"steps"` or `"hold"`, or `"none"` for
+    /// a button with no tap, which only shows and is not pressed.
     pub action_kind: &'static str,
     /// The app action a component triggers (`"toggle_lock"`, …), or `None`
     /// for a game action. Lets the UI tell the lock button apart.
@@ -521,6 +525,11 @@ where
     /// leaves one down to watch; does nothing until the composition root
     /// sets it.
     held_waker: Arc<dyn Fn() + Send + Sync>,
+    /// Reads what the buttons show; `NoReadings`, which reads nothing,
+    /// until the composition root sets the platform's.
+    readings: Arc<dyn SystemReadings>,
+    /// When each button on screen that shows a source is read next.
+    schedule: Schedule,
 }
 
 impl<I, P, C, S> Panel<I, P, C, S>
@@ -594,6 +603,8 @@ where
             background: Arc::new(NoBackground),
             key_state: Arc::new(NullKeyState),
             held_waker: Arc::new(|| {}),
+            readings: Arc::new(NoReadings),
+            schedule: Schedule::new(),
         })
     }
 
@@ -669,10 +680,12 @@ where
     }
 
     /// Puts `template`, named `name`, on screen: page 0, unlocked, on the
-    /// same side, with new image ids. What the template before kept running
+    /// same side, with new image ids, nothing read and every button that
+    /// shows a source due at once. What the template before kept running
     /// is stopped first: its buttons are gone.
     fn put_template(&mut self, template: Template, name: Option<&str>) {
         self.release_all();
+        self.schedule.clear();
         self.generation += 1;
         self.images = encode_images(&template, self.generation);
         self.template = shown_with(&template, &self.languages, self.launchers.as_ref());
@@ -793,7 +806,8 @@ where
     }
 
     /// Shows the template again with the panel's languages and launchers.
-    /// The lock, the sidebar side and what the buttons keep running stay;
+    /// The lock, the sidebar side, what the buttons keep running and the
+    /// readings of the buttons that stay, stay;
     /// the panel stays on its view, or goes home if that view is gone, or
     /// one it would go back to. Returns whether what is on screen changed.
     fn refresh_shown(&mut self) -> bool {
@@ -823,6 +837,11 @@ where
             }
             for (id, activity) in self.state.active() {
                 state.set_active(id.clone(), activity.clone());
+            }
+            for (id, reading) in self.state.readings() {
+                if self.template.find_component(id).is_some() {
+                    state.set_reading(id.clone(), reading.clone());
+                }
             }
             self.state = state;
         }
@@ -894,6 +913,40 @@ where
     /// have lost. Returns whether one ran, which changes the view.
     pub fn stop_repeats(&mut self) -> bool {
         stop_repeats(&mut self.state, self.background.as_ref())
+    }
+
+    /// Sets what reads what the buttons show.
+    pub fn set_readings(&mut self, readings: Arc<dyn SystemReadings>) {
+        self.readings = readings;
+    }
+
+    /// Reads the sources of the buttons of the view on screen, its page and
+    /// the sidebar, that are due at `now` ([`Schedule::due`]), as
+    /// `read_sources` does. Returns whether what a button shows changed,
+    /// which changes the view. It never sends anything.
+    pub fn read_due(&mut self, now: Instant) -> bool {
+        let visible: Vec<(ComponentId, Duration)> = self
+            .template
+            .visible(&self.state.nav().current())
+            .map(|visible| {
+                visible
+                    .containers()
+                    .iter()
+                    .flat_map(|container| container.components().iter())
+                    .filter_map(|c| Some((c.id.clone(), c.show.as_ref()?.every()?)))
+                    .collect()
+            })
+            .unwrap_or_default();
+        let due = self.schedule.due(now, &visible);
+        if due.is_empty() {
+            return false;
+        }
+        read_sources(
+            &due,
+            &self.template,
+            &mut self.state,
+            self.readings.as_ref(),
+        )
     }
 
     /// Sets what reads whether the key of a `hold` is still down.
@@ -1131,20 +1184,26 @@ where
     }
 
     fn component_dto(&self, view: ComponentView) -> ComponentDto {
+        // The button as it shows now: the tap of its face is the one pressed.
         let component = self
             .template
-            .find_component(&ComponentId::new(view.id.as_str()));
+            .find_component(&ComponentId::new(view.id.as_str()))
+            .map(|component| component.faced(self.state.reading(&component.id)));
+        let component = component.as_ref();
         let app_action = component.and_then(|component| match &component.action {
-            Action::App(app) => Some(app_action_name(app)),
-            Action::Game(_)
-            | Action::Keys(_)
-            | Action::Sequence(_)
-            | Action::Hold(_)
-            | Action::Loop(_)
-            | Action::Repeat(_) => None,
+            Some(Action::App(app)) => Some(app_action_name(app)),
+            Some(
+                Action::Game(_)
+                | Action::Keys(_)
+                | Action::Sequence(_)
+                | Action::Hold(_)
+                | Action::Loop(_)
+                | Action::Repeat(_),
+            )
+            | None => None,
         });
         let repeats =
-            component.is_some_and(|component| matches!(component.action, Action::Repeat(_)));
+            component.is_some_and(|component| matches!(component.action, Some(Action::Repeat(_))));
         ComponentDto {
             id: view.id,
             row: view.row,
@@ -1158,6 +1217,7 @@ where
                 ActionKind::Keys => "keys",
                 ActionKind::Steps => "steps",
                 ActionKind::Hold => "hold",
+                ActionKind::None => "none",
             },
             app_action,
             image_id: view.image_id,
@@ -4115,5 +4175,154 @@ sidebar:
         answer_here(&mut panel, "zoom").unwrap();
         assert_eq!(panel.input().recorded().len(), 2);
         assert_eq!(background.started().len(), 3);
+    }
+
+    /// The built-in `desktop/`, with its icons.
+    fn desktop() -> TemplatePackage {
+        plinth_infra::template_dir::TemplateDir::new(
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("bundled-templates"),
+        )
+        .read("desktop/")
+        .unwrap()
+    }
+
+    /// 2026-12-10 at 13:05:09.
+    fn five_past_one() -> plinth_domain::LocalTime {
+        plinth_domain::LocalTime {
+            year: 2026,
+            month: 12,
+            day: 10,
+            hour: 13,
+            minute: 5,
+            second: 9,
+        }
+    }
+
+    /// The panel on `desktop/`'s page `system`, reading from `readings`.
+    fn on_system(
+        readings: &Arc<plinth_application::testing::FakeReadings>,
+    ) -> TestPanel<InMemoryConfigStore> {
+        let mut panel = panel_of(&desktop(), small_keys());
+        panel.set_readings(Arc::clone(readings) as Arc<dyn SystemReadings>);
+        panel
+            .answer_navigate(&NavIntentDto::GoToPage {
+                page: "system".into(),
+            })
+            .unwrap();
+        panel
+    }
+
+    /// The button `id` of the page on screen, as the UI reads it.
+    fn button_of<S: ConfigStore>(panel: &TestPanel<S>, id: &str) -> serde_json::Value {
+        shown(panel)["components"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|c| c["id"] == id)
+            .unwrap_or_else(|| panic!("`{id}` is not on screen"))
+            .clone()
+    }
+
+    #[test]
+    fn the_system_page_shows_the_time_and_the_date() {
+        let readings = Arc::new(plinth_application::testing::FakeReadings::at(
+            five_past_one(),
+        ));
+        let mut panel = on_system(&readings);
+        // Not read yet: a dash, and nothing to press.
+        let clock = button_of(&panel, "clock");
+        assert_eq!(clock["label"], "\u{2013}");
+        assert_eq!(clock["actionKind"], "none");
+        assert_eq!(clock["appAction"], serde_json::Value::Null);
+        assert_eq!(clock["enabled"], false);
+
+        assert!(panel.read_due(Instant::now()));
+
+        assert_eq!(button_of(&panel, "clock")["label"], "13:05");
+        assert_eq!(button_of(&panel, "date")["label"], "10/12/2026");
+        // One reading of the clock for both, and no key sent.
+        assert_eq!(readings.local_time_calls(), 1);
+        assert_eq!(panel.input().recorded(), vec![]);
+        // A tap on it sends nothing either.
+        let answer = answer_here(&mut panel, "clock").unwrap();
+        assert_eq!(answer.view.transition, "none");
+        assert_eq!(panel.input().recorded(), vec![]);
+    }
+
+    #[test]
+    fn only_the_buttons_on_screen_are_read_when_due() {
+        let readings = Arc::new(plinth_application::testing::FakeReadings::at(
+            five_past_one(),
+        ));
+        let mut panel = panel_of(&desktop(), small_keys());
+        panel.set_readings(Arc::clone(&readings) as Arc<dyn SystemReadings>);
+        let start = Instant::now();
+        // On the first page, nothing shows a source: nothing is read.
+        assert!(!panel.read_due(start));
+        assert_eq!(readings.local_time_calls(), 0);
+
+        panel
+            .answer_navigate(&NavIntentDto::GoToPage {
+                page: "system".into(),
+            })
+            .unwrap();
+        assert!(panel.read_due(start));
+        // Within the clock's second, nothing is due.
+        assert!(!panel.read_due(start + Duration::from_millis(999)));
+        assert_eq!(readings.local_time_calls(), 1);
+        // At it, the clock is read, and the same minute changes nothing.
+        assert!(!panel.read_due(start + Duration::from_millis(1000)));
+        assert_eq!(readings.local_time_calls(), 2);
+    }
+
+    #[test]
+    fn a_new_template_reads_its_buttons_at_once() {
+        let readings = Arc::new(plinth_application::testing::FakeReadings::at(
+            five_past_one(),
+        ));
+        let mut panel = on_system(&readings);
+        let start = Instant::now();
+        assert!(panel.read_due(start));
+
+        panel
+            .switch_template("builtin:desktop/", &desktop())
+            .unwrap();
+        panel
+            .answer_navigate(&NavIntentDto::GoToPage {
+                page: "system".into(),
+            })
+            .unwrap();
+        // Nothing read on the new template, though the time is the same.
+        assert_eq!(button_of(&panel, "clock")["label"], "\u{2013}");
+        assert!(panel.read_due(start + Duration::from_millis(1)));
+        assert_eq!(readings.local_time_calls(), 2);
+        assert_eq!(button_of(&panel, "clock")["label"], "13:05");
+        assert_eq!(button_of(&panel, "date")["label"], "10/12/2026");
+    }
+
+    #[test]
+    fn new_launchers_keep_what_was_read() {
+        let readings = Arc::new(plinth_application::testing::FakeReadings::at(
+            five_past_one(),
+        ));
+        let mut panel = on_system(&readings);
+        panel.set_launchers(Arc::new(ShowAllLaunchers::new()));
+        panel.read_due(Instant::now());
+        // On `games`, which only opens launchers: hiding them takes it, and
+        // the panel goes home.
+        panel
+            .answer_navigate(&NavIntentDto::GoToPage {
+                page: "games".into(),
+            })
+            .unwrap();
+        assert!(panel.set_launchers(Arc::new(NoLaunchers)));
+        assert_eq!(panel.render().view.key, "root/editing");
+
+        panel
+            .answer_navigate(&NavIntentDto::GoToPage {
+                page: "system".into(),
+            })
+            .unwrap();
+        assert_eq!(button_of(&panel, "clock")["label"], "13:05");
     }
 }

@@ -1,6 +1,6 @@
 //! `RuntimeState`: the **single mutable entity** of the domain. Root of the
-//! second aggregate. Where the panel is, the lock, the sidebar side and what
-//! the buttons keep running.
+//! second aggregate. Where the panel is, the lock, the sidebar side, what
+//! the buttons keep running and the last reading of what they show.
 
 use std::collections::BTreeMap;
 
@@ -8,6 +8,7 @@ use crate::action::{Action, AppAction};
 use crate::error::Refusal;
 use crate::key::{KeyChord, SidebarSide};
 use crate::nav::{DeckIndex, NavState, NavTransition};
+use crate::show::Reading;
 use crate::template::ComponentId;
 use crate::view::PageId;
 
@@ -78,18 +79,37 @@ pub struct RuntimeState {
     sidebar_side: SidebarSide,
     /// What each button keeps running, by its id.
     active: BTreeMap<ComponentId, Activity>,
+    /// The last reading of the source each button shows, by its id.
+    readings: BTreeMap<ComponentId, Reading>,
 }
 
 impl RuntimeState {
     /// Unlocked, on `sidebar_side`, at `home` of the root deck, with nothing
-    /// running.
+    /// running and nothing read.
     pub fn new(sidebar_side: SidebarSide, home: PageId) -> Self {
         Self {
             nav: NavState::new(home),
             locked: false,
             sidebar_side,
             active: BTreeMap::new(),
+            readings: BTreeMap::new(),
         }
+    }
+
+    /// The last reading of the source `id` shows, if it was read.
+    pub fn reading(&self, id: &ComponentId) -> Option<&Reading> {
+        self.readings.get(id)
+    }
+
+    /// The last reading of every button that was read, by its id.
+    pub fn readings(&self) -> &BTreeMap<ComponentId, Reading> {
+        &self.readings
+    }
+
+    /// Takes `reading` as the last reading of the source `id` shows, in
+    /// place of the one before.
+    pub fn set_reading(&mut self, id: ComponentId, reading: Reading) {
+        self.readings.insert(id, reading);
     }
 
     /// What the buttons keep running, by their ids.

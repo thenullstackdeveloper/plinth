@@ -43,7 +43,7 @@ Differentiators versus the competition (GameGlass, Touch Portal, Macro Deck…):
 | **Template format** | **YAML** as the authoring format, **with a JSON Schema as the contract/source of truth**. |
 | **Template bindings** | A button binds to a **semantic game action** (resolved from the game's real keybinds) **or to a literal key or macro** (a finite key sequence). A binding is a finite, bounded plan of steps: keys, game actions, panel actions and waits. Templates never run commands or programs. |
 | **Game detection (MVP)** | **Manual selection**. Auto-detection is deferred. |
-| **Security** | A human gesture on the panel fires one finite, bounded plan; nothing fires without one. Data the game exposes may be read and shown, never acted on. Never touch the game's memory, never write its files. See [Non-negotiable rules](#non-negotiable-rules). |
+| **Security** | A human gesture on the panel fires one finite, bounded plan; nothing fires without one. Data the game or the system exposes may be read and shown, never acted on. Never touch the game's memory, never write its files. See [Non-negotiable rules](#non-negotiable-rules). |
 | **"Store" v0** | A GitHub repository with Pull Requests. Zero backend. |
 
 ### Why this stack (rationale, in brief)
@@ -97,15 +97,18 @@ The line is the same for every game: Plinth behaves like a hardware macro device
    another gesture, or closing Plinth). Nothing is fired or stopped by game state.
 2. **Read and show, never act on readings.** The panel may show data the game exposes,
    including what an addon the user installed writes through the game's own addon API (logs,
-   saved variables). A reading may choose what a key shows, including which action the next
-   human gesture fires; it never fires one.
+   saved variables), and data of the system Plinth reads itself (the time, the CPU load, the
+   memory in use). A reading may choose what a key shows, including which action the next human
+   gesture fires; it never fires one.
 3. **Never touch the game's memory or write its files.** Plinth only injects input. Settings the
    user changes themself — Star Citizen's `USER.cfg`, WoW's display mode — are setup steps, not
    something Plinth does. Reading the game's own keybind configuration read-only is allowed (that
-   is how semantic actions are resolved).
+   is how semantic actions are resolved). An interface the game publishes for other programs to
+   read (a telemetry stream, a documented shared memory such as Assetto Corsa's, a local API) is a
+   reading, not touching its memory.
 4. **Closed catalog for templates.** Templates may only describe panel actions, catalog game
-   actions, literal keys, named launchers and sequences of these; a template never carries a path
-   or a command. Launchers are defined by the user or shipped by Plinth, and the user can hide
+   actions, literal keys, named launchers, sequences of these and sources of data from Plinth's
+   closed catalog; a template never carries a path or a command. Launchers are defined by the user or shipped by Plinth, and the user can hide
    them. Schema validation stays fully offline — the HTTP `$ref`
    resolvers are disabled so a community template can never trigger a network request.
 

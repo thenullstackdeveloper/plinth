@@ -277,7 +277,7 @@
     "component": {
       "type": "object",
       "required": ["id", "position"],
-      "oneOf": [{ "required": ["action"] }, { "required": ["keys"] }, { "required": ["steps"] }, { "required": ["hold"] }, { "required": ["loop"] }, { "required": ["repeat"] }],
+      "oneOf": [{ "required": ["action"] }, { "required": ["keys"] }, { "required": ["steps"] }, { "required": ["hold"] }, { "required": ["loop"] }, { "required": ["repeat"] }, { "not": { "anyOf": [{ "required": ["action"] }, { "required": ["keys"] }, { "required": ["steps"] }, { "required": ["hold"] }, { "required": ["loop"] }, { "required": ["repeat"] }] } }],
       "not": { "required": ["icon", "image"] },
       "additionalProperties": false,
       "properties": {
@@ -347,9 +347,40 @@
           "description": "What the button fires when it is tapped twice within gestures.double_tap_ms (300 when absent), instead of its tap. Only a button with a double_tap waits: a single tap on it is sent once that time has passed. Enter and Space are always a tap at once."
         },
         "label": { "type": "string" },
+        "show": {
+          "type": "object",
+          "description": "A value Plinth reads itself, written into the label where it says {value}, in the button's own label and in those of its languages; a label without {value} does not show it. A button with show may have no tap: then it only shows, is never pressed or dimmed, and screen readers read it as an image with its label. With a tap, it shows and presses as any button; not with a tap that is a hold, loop or repeat, nor a panel action (app.*). A value not read yet, or that cannot be read, shows as an en dash. Only the buttons of the view on screen are read. A reading never fires anything.",
+          "required": ["source"],
+          "additionalProperties": false,
+          "properties": {
+            "source": {
+              "enum": ["clock"],
+              "description": "Where the value comes from, from Plinth's closed catalogue: clock, the local time of Windows."
+            },
+            "params": {
+              "type": "object",
+              "description": "What the source takes, if anything.",
+              "additionalProperties": false,
+              "properties": {
+                "format": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 32,
+                  "description": "How clock writes the time: HH (hour, 00 to 23), mm, ss, dd, MM and yyyy, with ':', '/', '-', '.' or a space between them; HH:mm when absent. No names of days or months."
+                }
+              }
+            },
+            "every_ms": {
+              "type": "integer",
+              "minimum": 500,
+              "maximum": 60000,
+              "description": "How often the source is read again while the button is on screen, in milliseconds, from 500 to 60000; 1000 for clock when absent."
+            }
+          }
+        },
         "languages": {
           "type": "object",
-          "description": "What the button does and says in other languages, by language: 'es', 'es-ES', 'pt-BR' (two or three lower-case letters, and optionally a dash and two upper-case letters). Each entry can give a label and at most one of keys, action or steps for the tap; what it does not give is the button's own. Plinth shows the whole template in one language: the first of the languages of Windows, in their order, that the template declares, exact ('es-ES') and then its base ('es'); with none, every button is its own. The long_press and the double_tap do not change by language, and a tap that is a hold, loop or repeat can only change its label.",
+          "description": "What the button does and says in other languages, by language: 'es', 'es-ES', 'pt-BR' (two or three lower-case letters, and optionally a dash and two upper-case letters). Each entry can give a label and at most one of keys, action or steps for the tap; what it does not give is the button's own. Plinth shows the whole template in one language: the first of the languages of Windows, in their order, that the template declares, exact ('es-ES') and then its base ('es'); with none, every button is its own. The long_press and the double_tap do not change by language, a tap that is a hold, loop or repeat can only change its label, and a button without a tap takes none from a language.",
           "additionalProperties": {
             "type": "object",
             "description": "What the button does and says in one language. Plinth checks the whole template in each language it declares with the same rules, and an error there ends with the language, as in ' (language `es`)'.",

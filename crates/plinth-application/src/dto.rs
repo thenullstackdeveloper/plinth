@@ -21,6 +21,8 @@ pub enum ActionKind {
     /// A key a gesture holds down until the next gesture. The UI never sees
     /// which.
     Hold,
+    /// No tap: the button only shows a value and is not pressed.
+    None,
 }
 
 /// What a button keeps running, as the UI sees it: only its kind, never
