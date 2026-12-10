@@ -687,6 +687,26 @@
       ]
     },
     {
+      "component": "full_screen",
+      "page": "root/browser",
+      "press": 2,
+      "template": "bundled/desktop/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              87,
+              "down"
+            ],
+            [
+              87,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
       "component": "address_bar",
       "page": "root/browser",
       "template": "bundled/desktop/",
@@ -3480,6 +3500,74 @@
             ],
             [
               36,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "light",
+      "page": "tools/more",
+      "template": "reference/full/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              38,
+              "down"
+            ],
+            [
+              38,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "light",
+      "page": "tools/more",
+      "press": 2,
+      "template": "reference/full/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              42,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              38,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              38,
+              "up"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              42,
               "up"
             ]
           ]

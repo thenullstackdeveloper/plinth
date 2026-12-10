@@ -156,11 +156,14 @@ Templates are YAML files, read from two folders:
   [`languages`](docs/templates.md#languages) to do the same in yours).
   - **`desktop/`** holds everyday Windows shortcuts and launchers on four pages, each key with an
     icon from [Lucide](https://lucide.dev), and a fifth, `system`, whose keys show the time, the
-    date, the CPU load and the memory in use, in percent and in GB (see
-    [`show`](docs/templates.md#show)). The first page edits: `Copy`, `Cut`, `Paste`,
+    date, the CPU load and the memory in use, in percent and in GB, the CPU turning red above
+    80 % and the memory above 85 % (see [`show`](docs/templates.md#show)). The first page edits: `Copy`, `Cut`, `Paste`,
     `Undo`, `Redo`, `Select all`, `Find` and `Task Manager`. The second drives the browser, with
     the shortcuts of Microsoft Edge: `New tab`, `Close tab`, `Reopen tab`, `Previous tab`,
-    `Next tab`, `Reload`, `Full screen`, `Address bar`, `History` and `Downloads`. The third,
+    `Next tab`, `Reload`, `Full screen`, `Address bar`, `History` and `Downloads`; `Full screen`
+    sends F11 on every tap and reads `Exit full screen` after one, until the next; it only counts
+    its own taps, so full screen changed with the keyboard leaves it saying the opposite until it
+    changes once more that way or the template is loaded again. The third,
     `apps`, opens applications: `Browser`, `Explorer`, `Calculator`, `1Password`, `Gemini`,
     `Slack`, `Telegram`, `WhatsApp`, `Discord` and `Spotify`; the fourth, `games`, opens `Steam`,
     `Battle.net` and `Razer`. Each of these keys only names a launcher: without a
@@ -265,8 +268,10 @@ Plinth behaves like a hardware macro keypad, never like a bot:
 
 1. **No key without a gesture.** Every keystroke starts with a person's gesture on the panel: a
    tap, a long press, a double tap. Nothing is triggered by what happens in the game.
-2. **It never acts on what it reads.** The panel may one day show data a game officially
-   exposes, but a reading only changes what the panel displays; it never fires an action.
+2. **It never acts on what it reads.** The panel shows data Plinth reads itself (the time, the
+   CPU load, the memory in use) and may one day show data a game officially exposes, but a
+   reading only changes what a key displays and which keys its next tap sends; it never fires an
+   action.
 3. **It never touches the game.** Plinth does not read or change the game's memory and does
    not write its files. It only sends keys, as a keyboard would.
 4. **Templates can only press keys and name launchers.** A template can describe panel actions,

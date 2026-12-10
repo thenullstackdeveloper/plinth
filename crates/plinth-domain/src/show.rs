@@ -60,8 +60,12 @@ pub enum Condition {
 impl Condition {
     /// Whether `reading` meets the condition: never with no reading or
     /// one that could not be read. A share compares as it is; GB compare
-    /// with their decimal, so `Above(24)` takes 24.1 and not 24.0.
+    /// with their decimal, so `Above(24)` takes 24.1 and not 24.0. `Value`
+    /// takes the state of a toggle that is the same.
     pub fn met_by(&self, reading: Option<&Reading>) -> bool {
+        if let (Condition::Value(on), Some(Reading::Toggle(state))) = (self, reading) {
+            return on == state;
+        }
         // The reading and the number, both in tenths for GB.
         let (read, limit) = match (self, reading) {
             (Condition::Above(n) | Condition::Below(n), Some(Reading::Percent(p))) => {
@@ -92,6 +96,10 @@ impl Condition {
 /// catalogue.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Source {
+    /// The state of the button itself, `on` or `off`, which switches with
+    /// each tap it sends. It is not read: it starts `off` with each
+    /// template loaded.
+    SelfToggle,
     /// The local time of the system, written as its format says.
     Clock(ClockFormat),
     /// The load of the whole CPU since it was last read, in percent.
@@ -114,6 +122,7 @@ impl Source {
     /// How a template writes the source.
     pub fn name(&self) -> &'static str {
         match self {
+            Source::SelfToggle => "self.toggle",
             Source::Clock(_) => "clock",
             Source::SystemCpu => "system.cpu",
             Source::SystemMemory(_) => "system.memory",
@@ -121,22 +130,24 @@ impl Source {
     }
 
     /// Whether a face of this source may take `condition`: `when` for
-    /// the CPU and the memory, `value` for none of these sources; the
-    /// clock shows text and takes no faces at all.
+    /// the CPU and the memory, `value` for `self.toggle`; the clock shows
+    /// text and takes no faces at all.
     pub fn takes(&self, condition: &Condition) -> bool {
         match condition {
             Condition::Above(_) | Condition::Below(_) => {
                 matches!(self, Source::SystemCpu | Source::SystemMemory(_))
             }
-            Condition::Value(_) => false,
+            Condition::Value(_) => matches!(self, Source::SelfToggle),
         }
     }
 
-    /// How often the source is read again when the template does not say.
-    fn default_every(&self) -> Duration {
+    /// How often the source is read again when the template does not say:
+    /// never for `self.toggle`, which changes on a tap.
+    fn default_every(&self) -> Option<Duration> {
         match self {
-            Source::Clock(_) => Duration::from_millis(1000),
-            Source::SystemCpu | Source::SystemMemory(_) => Duration::from_millis(2000),
+            Source::SelfToggle => None,
+            Source::Clock(_) => Some(Duration::from_millis(1000)),
+            Source::SystemCpu | Source::SystemMemory(_) => Some(Duration::from_millis(2000)),
         }
     }
 }
@@ -152,6 +163,9 @@ pub enum Reading {
     Percent(u8),
     /// The memory in use, in tenths of a GB.
     Gigabytes { tenths: u32 },
+    /// The state of a button that switches with each tap: `on` (`true`)
+    /// or `off`.
+    Toggle(bool),
 }
 
 /// The memory of the system: how much there is, and how much is free.
@@ -209,13 +223,28 @@ pub struct LocalTime {
 /// What a value that was not read, or could not be, shows: an en dash.
 pub const NO_VALUE: &str = "\u{2013}";
 
+/// The state of a toggle not switched yet.
+const OFF: &Reading = &Reading::Toggle(false);
+
 impl Show {
+    /// `reading` as the source has it: a toggle with no state yet is off.
+    fn as_read<'a>(&self, reading: Option<&'a Reading>) -> Option<&'a Reading> {
+        match (&self.source, reading) {
+            (Source::SelfToggle, None) => Some(OFF),
+            _ => reading,
+        }
+    }
+
     /// The value the button shows for `reading`: the time in its format for
     /// the clock, the percent for the CPU and the memory, or the GB in use
-    /// with one decimal, and [`NO_VALUE`] for a value not read yet, that
-    /// could not be read, or of another source.
+    /// with one decimal, `on` or `off` for a toggle (`off` until it is
+    /// switched), and [`NO_VALUE`] for a value not read yet, that could not
+    /// be read, or of another source.
     pub fn text(&self, reading: Option<&Reading>) -> String {
-        match (&self.source, reading) {
+        match (&self.source, self.as_read(reading)) {
+            (Source::SelfToggle, Some(Reading::Toggle(on))) => {
+                if *on { "on" } else { "off" }.to_string()
+            }
             (Source::Clock(format), Some(Reading::Time(time))) => format.write(time),
             (
                 Source::SystemCpu | Source::SystemMemory(MemoryUnit::Percent),
@@ -229,9 +258,11 @@ impl Show {
     }
 
     /// Which of the button's faces `reading` chooses, counting from 0: the
-    /// first whose condition it meets ([`Condition::met_by`]). `None`, when
-    /// it meets none, keeps the button as it is written.
+    /// first whose condition it meets ([`Condition::met_by`]), a toggle
+    /// not switched yet counting as `off`. `None`, when it meets none,
+    /// keeps the button as it is written.
     pub fn face_for(&self, reading: Option<&Reading>) -> Option<usize> {
+        let reading = self.as_read(reading);
         self.faces
             .iter()
             .position(|face| face.condition.met_by(reading))
@@ -239,12 +270,14 @@ impl Show {
 
     /// How often the source is read again: its `every_ms`, or the
     /// source's own, 1000 ms for the clock and 2000 ms for the CPU and the
-    /// memory.
+    /// memory. `None` for `self.toggle`: it is never read, it changes on a
+    /// tap.
     pub fn every(&self) -> Option<Duration> {
-        Some(self.every_ms.map_or_else(
-            || self.source.default_every(),
-            |ms| Duration::from_millis(u64::from(ms)),
-        ))
+        let own = self.source.default_every()?;
+        Some(
+            self.every_ms
+                .map_or(own, |ms| Duration::from_millis(u64::from(ms))),
+        )
     }
 }
 
@@ -612,5 +645,42 @@ mod tests {
         assert!(!Source::Clock(ClockFormat::default()).takes(&when));
         // A value meets no `when` that has no number to compare.
         assert!(!when.met_by(Some(&Reading::Time(at_time()))));
+        // `self.toggle` takes `value`, and only it.
+        assert_eq!(Source::SelfToggle.name(), "self.toggle");
+        assert!(Source::SelfToggle.takes(&value));
+        assert!(Source::SelfToggle.takes(&Condition::Value(false)));
+        assert!(!Source::SelfToggle.takes(&when));
+        assert!(!Source::SelfToggle.takes(&Condition::Below(2)));
+        assert!(!Source::Clock(ClockFormat::default()).takes(&value));
+    }
+
+    #[test]
+    fn a_toggle_is_off_until_it_is_switched() {
+        let toggle = with_faces(
+            Source::SelfToggle,
+            &[Condition::Value(true), Condition::Value(false)],
+        );
+        // Not switched yet, it is off: the `off` face from the start.
+        assert_eq!(toggle.face_for(None), Some(1));
+        assert_eq!(toggle.text(None), "off");
+        assert_eq!(toggle.face_for(Some(&Reading::Toggle(true))), Some(0));
+        assert_eq!(toggle.text(Some(&Reading::Toggle(true))), "on");
+        assert_eq!(toggle.face_for(Some(&Reading::Toggle(false))), Some(1));
+        assert_eq!(toggle.text(Some(&Reading::Toggle(false))), "off");
+        // Only an `on` face: none while it is off.
+        let on_only = with_faces(Source::SelfToggle, &[Condition::Value(true)]);
+        assert_eq!(on_only.face_for(None), None);
+        assert_eq!(on_only.face_for(Some(&Reading::Toggle(true))), Some(0));
+        // A reading of another kind is not a toggle's.
+        assert_eq!(on_only.face_for(Some(&Reading::Percent(90))), None);
+        // It is never read again: it changes on a tap.
+        assert_eq!(toggle.every(), None);
+        // A state is no number: it meets no `when`, and a share meets no
+        // `value`.
+        assert!(!Condition::Above(0).met_by(Some(&Reading::Toggle(true))));
+        assert!(!Condition::Value(true).met_by(Some(&Reading::Percent(90))));
+        // The CPU not read meets no `value`, as no `when`.
+        let cpu = with_faces(Source::SystemCpu, &[Condition::Value(false)]);
+        assert_eq!(cpu.face_for(None), None);
     }
 }

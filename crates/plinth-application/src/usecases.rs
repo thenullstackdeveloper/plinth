@@ -127,6 +127,11 @@ pub struct Outcome {
 /// once and starts nothing. None of them ever does a folder's
 /// `after_press`. A press that puts the lock on stops everything that
 /// runs, as [`release_all`] does.
+///
+/// A button that shows `self.toggle` switches its state
+/// ([`RuntimeState::switch_toggle`]) only when its tap went out: not when
+/// the lock refuses it, a key fails to go out, it only stops what the
+/// button runs, or by another gesture.
 // What was pressed, how and where, then the state and the four ports, each
 // by name: grouping them would only hide which one a caller passes.
 #[allow(clippy::too_many_arguments)]
@@ -232,6 +237,11 @@ where
         .extend(after_press(&visible, component, action, state, template));
     let was_locked = state.is_locked();
     let outcome = run_plan(&plan, state, template, input, clock)?;
+    // A button of two states switches once its tap went out.
+    let toggles = matches!(&component.show, Some(show) if show.source == Source::SelfToggle);
+    if gesture == Gesture::Tap && toggles {
+        state.switch_toggle(&component.id);
+    }
     if state.is_locked() && !was_locked {
         release_all(state, input, clock, background)?;
     }
@@ -618,6 +628,8 @@ pub fn read_sources<R: SystemReadings + ?Sized>(
             continue;
         };
         let reading = match &show.source {
+            // Not read: it changes on a tap.
+            Source::SelfToggle => continue,
             Source::Clock(_) => time
                 .get_or_insert_with(|| readings.local_time().map(Reading::Time))
                 .clone()
@@ -2497,5 +2509,240 @@ mod tests {
         assert!(read_at(90));
         assert!(!read_at(95));
         assert!(read_at(30));
+    }
+
+    // --- A button of two states ---
+
+    /// F11, the key of `full_screen`.
+    const F11: u16 = 87;
+    /// Esc.
+    const ESC: u16 = 1;
+
+    /// A face for the state `on` that changes nothing else.
+    fn face_on(on: bool) -> plinth_domain::show::Face {
+        plinth_domain::show::Face {
+            condition: plinth_domain::show::Condition::Value(on),
+            ..face_above(0)
+        }
+    }
+
+    /// `self.toggle`, with `faces`.
+    fn toggle_with(faces: Vec<plinth_domain::show::Face>) -> plinth_domain::Show {
+        plinth_domain::Show {
+            source: Source::SelfToggle,
+            every_ms: None,
+            faces,
+        }
+    }
+
+    /// `full_screen`, as `desktop` has it: F11, "Full screen", and "Exit
+    /// full screen" while it is on.
+    fn full_screen() -> ComponentBuilder {
+        ComponentBuilder::button("full_screen")
+            .tap(keys(F11))
+            .label("Full screen")
+            .show(toggle_with(vec![plinth_domain::show::Face {
+                label: Some("Exit full screen".into()),
+                ..face_on(true)
+            }]))
+    }
+
+    /// The label `id` shows on the page on screen.
+    fn label_of(template: &Template, state: &RuntimeState, id: &str) -> Option<String> {
+        query_render_state(template, state, 1)
+            .view
+            .page
+            .components
+            .into_iter()
+            .find(|c| c.id == id)
+            .unwrap()
+            .label
+    }
+
+    #[test]
+    fn a_tap_switches_full_screen_on_and_off() {
+        let template = TemplateFixture::new()
+            .page(vec![full_screen().build()])
+            .build();
+        let mut state = RuntimeState::new(SidebarSide::Right, page_id(0));
+        let id = ComponentId::new("full_screen");
+        assert_eq!(state.reading(&id), None);
+        assert_eq!(
+            label_of(&template, &state, "full_screen").as_deref(),
+            Some("Full screen")
+        );
+
+        let (result, sent) = press_with(&template, &mut state, "full_screen", Gesture::Tap);
+        assert!(result.is_ok(), "{result:?}");
+        assert_eq!(sent, tap_of(F11));
+        assert_eq!(state.reading(&id), Some(&Reading::Toggle(true)));
+        assert_eq!(
+            label_of(&template, &state, "full_screen").as_deref(),
+            Some("Exit full screen")
+        );
+
+        let (result, sent) = press_with(&template, &mut state, "full_screen", Gesture::Tap);
+        assert!(result.is_ok(), "{result:?}");
+        assert_eq!(sent, tap_of(F11));
+        assert_eq!(state.reading(&id), Some(&Reading::Toggle(false)));
+        assert_eq!(
+            label_of(&template, &state, "full_screen").as_deref(),
+            Some("Full screen")
+        );
+    }
+
+    #[test]
+    fn a_tap_refused_or_not_sent_does_not_switch() {
+        let template = TemplateFixture::new()
+            .page(vec![full_screen().disabled_when_locked(true).build()])
+            .build();
+        let id = ComponentId::new("full_screen");
+
+        // The lock refuses it.
+        let mut state = RuntimeState::new(SidebarSide::Right, page_id(0));
+        state.toggle_lock();
+        let (result, sent) = press_with(&template, &mut state, "full_screen", Gesture::Tap);
+        assert!(
+            matches!(result, Err(AppError::Refused(Refusal::LockEngaged))),
+            "{result:?}"
+        );
+        assert_eq!(sent, vec![]);
+        assert_eq!(state.reading(&id), None);
+
+        // Its keys do not go out.
+        let mut state = RuntimeState::new(SidebarSide::Right, page_id(0));
+        let input = FailingInputSender::failing_at(1);
+        let seen = state.nav().current();
+        let result = press(
+            &id,
+            Gesture::Tap,
+            &seen,
+            &template,
+            &mut state,
+            &input,
+            &FakeKeybindProvider::new(vec![], ActionCatalog::from_actions([])),
+            &FakeClock::new(),
+            &NoBackground,
+        );
+        assert!(matches!(result, Err(AppError::Input(_))), "{result:?}");
+        assert_eq!(state.reading(&id), None);
+    }
+
+    #[test]
+    fn only_a_tap_switches_a_toggle() {
+        let template = TemplateFixture::new()
+            .page(vec![full_screen()
+                .long_press(keys(Q))
+                .double_tap(keys(M))
+                .build()])
+            .build();
+        let mut state = RuntimeState::new(SidebarSide::Right, page_id(0));
+        let id = ComponentId::new("full_screen");
+
+        let (result, sent) = press_with(&template, &mut state, "full_screen", Gesture::LongPress);
+        assert!(result.is_ok(), "{result:?}");
+        assert_eq!(sent, tap_of(Q));
+        let (result, sent) = press_with(&template, &mut state, "full_screen", Gesture::DoubleTap);
+        assert!(result.is_ok(), "{result:?}");
+        assert_eq!(sent, tap_of(M));
+        assert_eq!(state.reading(&id), None);
+    }
+
+    #[test]
+    fn the_tap_that_stops_a_hold_does_not_switch() {
+        let hold_w = Action::Hold(KeyMacro::new(vec![KeyChord::single(ScanCode(W))]).unwrap());
+        let template = TemplateFixture::new()
+            .page(vec![full_screen().long_press(hold_w).build()])
+            .build();
+        let mut state = RuntimeState::new(SidebarSide::Right, page_id(0));
+        let id = ComponentId::new("full_screen");
+
+        let (result, sent) = press_with(&template, &mut state, "full_screen", Gesture::LongPress);
+        assert!(result.is_ok(), "{result:?}");
+        assert_eq!(sent, vec![KeyEvent::down(ScanCode(W))]);
+        assert!(state.active().contains_key(&id));
+
+        // The tap only lets W go.
+        let (result, sent) = press_with(&template, &mut state, "full_screen", Gesture::Tap);
+        assert!(result.is_ok(), "{result:?}");
+        assert_eq!(sent, vec![KeyEvent::up(ScanCode(W))]);
+        assert!(state.active().is_empty());
+        assert_eq!(state.reading(&id), None);
+        // The next one switches it.
+        let (_, sent) = press_with(&template, &mut state, "full_screen", Gesture::Tap);
+        assert_eq!(sent, tap_of(F11));
+        assert_eq!(state.reading(&id), Some(&Reading::Toggle(true)));
+    }
+
+    #[test]
+    fn a_face_of_a_state_gives_its_look_and_its_keys() {
+        // On, the tap sends Esc; off, from the start, it says so.
+        let template = TemplateFixture::new()
+            .page(vec![ComponentBuilder::button("mode")
+                .tap(keys(F11))
+                .label("Mode")
+                .show(toggle_with(vec![
+                    plinth_domain::show::Face {
+                        tap: Some(keys(ESC)),
+                        label: Some("Leave".into()),
+                        ..face_on(true)
+                    },
+                    plinth_domain::show::Face {
+                        label: Some("Enter {value}".into()),
+                        ..face_on(false)
+                    },
+                ]))
+                .build()])
+            .build();
+        let mut state = RuntimeState::new(SidebarSide::Right, page_id(0));
+        assert_eq!(
+            label_of(&template, &state, "mode").as_deref(),
+            Some("Enter off")
+        );
+
+        assert_eq!(
+            press_with(&template, &mut state, "mode", Gesture::Tap).1,
+            tap_of(F11)
+        );
+        assert_eq!(
+            label_of(&template, &state, "mode").as_deref(),
+            Some("Leave")
+        );
+        assert_eq!(
+            press_with(&template, &mut state, "mode", Gesture::Tap).1,
+            tap_of(ESC)
+        );
+        assert_eq!(
+            label_of(&template, &state, "mode").as_deref(),
+            Some("Enter off")
+        );
+    }
+
+    #[test]
+    fn read_sources_never_reads_a_toggle() {
+        use crate::testing::FakeReadings;
+        let template = TemplateFixture::new()
+            .page(vec![full_screen().build()])
+            .build();
+        let mut state = RuntimeState::new(SidebarSide::Right, page_id(0));
+        let id = ComponentId::new("full_screen");
+        state.switch_toggle(&id);
+        let readings = FakeReadings::new();
+
+        assert!(!read_sources(
+            &ids(&["full_screen"]),
+            &template,
+            &mut state,
+            &readings
+        ));
+        assert_eq!(state.reading(&id), Some(&Reading::Toggle(true)));
+        assert_eq!(
+            (
+                readings.local_time_calls(),
+                readings.cpu_load_calls(),
+                readings.memory_calls()
+            ),
+            (0, 0, 0)
+        );
     }
 }

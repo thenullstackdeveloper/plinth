@@ -183,6 +183,18 @@ folders:
                   - keys: "j"
                     hold_ms: 100
                   - action: "wow.world_map"
+          - id: light
+            position: { row: 0, col: 2 }
+            keys: "l"
+            label: "Light {value}"
+            show:
+              source: self.toggle
+              states:
+                - value: on
+                  label: "Light on"
+                  keys: "shift+l"
+                - value: off
+                  label: "Light off"
 sidebar:
   default_side: left
   components:

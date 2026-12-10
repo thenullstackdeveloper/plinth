@@ -1,0 +1,10 @@
+schema_version: "1.0"
+metadata: { game: "World of Warcraft", version: "1.0", author: "plinth" }
+pages:
+  - id: main
+    components:
+      - { id: mode, position: { row: 0, col: 0 }, keys: "f11", label: "Mode", show: { source: self.toggle, every_ms: 1000 } }
+sidebar:
+  default_side: right
+  components:
+    - { id: lock, position: { row: 0, col: 0 }, action: "app.toggle_lock", label: "Lock" }

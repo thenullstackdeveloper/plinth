@@ -6,7 +6,9 @@
 //! double tap another after those, with `"gesture": "double_tap"`. A button that repeats has
 //! another after its tap's, with `"gesture": "down"`, the pointer going down on it. A gesture that
 //! starts a loop or a repeat sends nothing itself: its entry holds what one round of it sends,
-//! and `"every_ms"`. After a template's entries, for each language it declares, a button whose
+//! and `"every_ms"`. A button that shows `self.toggle` has another entry right after its tap's, with
+//! `"press": 2`: a second tap on the same panel, in the state the first one switched it to. After a
+//! template's entries, for each language it declares, a button whose
 //! tap changes in that language has one more entry, with `"language"`: its tap on a panel in that
 //! language.
 //!
@@ -23,7 +25,7 @@ use plinth_application::testing::{
     Entry, InMemoryConfigStore, RecordingBackground, ShowAllLaunchers, Timeline,
 };
 use plinth_application::{Background, KeyValue, Prefs};
-use plinth_domain::{ComponentId, Gesture, LanguageTag, SidebarSide, Template};
+use plinth_domain::{ComponentId, Gesture, LanguageTag, SidebarSide, Source, Template};
 use plinth_infra::keybinds_static::StaticKeybindProvider;
 use plinth_infra::template_dir::{TemplateDir, TemplatePackage};
 use plinth_infra::template_fs::FsTemplateSource;
@@ -162,9 +164,10 @@ fn go_to(name: &str, panel: &mut TestPanel, deck: Option<&str>, page: usize) {
     );
 }
 
-/// One press of `component` by `gesture` on a new panel in `languages`, on page `page` of `deck`
-/// (`None`, the root): what it sent and waited, and for a loop or a repeat it started, what one
-/// round of it sent and waited, and how often a round starts, in milliseconds.
+/// `presses` presses of `component` by `gesture`, one after the other on a new panel in
+/// `languages`, on page `page` of `deck` (`None`, the root): what the last one sent and waited,
+/// and for a loop or a repeat it started, what one round of it sent and waited, and how often a
+/// round starts, in milliseconds.
 #[allow(clippy::too_many_arguments)]
 fn press(
     name: &str,
@@ -175,6 +178,7 @@ fn press(
     page: usize,
     component: &str,
     gesture: Gesture,
+    presses: usize,
 ) -> (Value, Option<u64>) {
     let timeline = Timeline::new();
     let background = Arc::new(RecordingBackground::new());
@@ -183,11 +187,13 @@ fn press(
     panel.set_languages(languages.to_vec());
     panel.set_background(Arc::clone(&background) as Arc<dyn Background>);
     go_to(name, &mut panel, deck, page);
-    let seen = panel.render().view;
-    timeline.clear();
-    panel
-        .answer_press(component, &seen.key, false, gesture)
-        .unwrap_or_else(|e| panic!("{name}: `{component}` {gesture} on page {page}: {e}"));
+    for _ in 0..presses {
+        let seen = panel.render().view;
+        timeline.clear();
+        panel
+            .answer_press(component, &seen.key, false, gesture)
+            .unwrap_or_else(|e| panic!("{name}: `{component}` {gesture} on page {page}: {e}"));
+    }
     let mut every = None;
     for (_, job) in background.started() {
         send_plan(&job.plan, &timeline, &timeline)
@@ -204,13 +210,23 @@ fn load(package: &TemplatePackage) -> Template {
 }
 
 /// A button on screen: the folder of its deck (`None`, the root), its page's position in the
-/// deck, the key of its view (`sidebar` for the sidebar), its id and its gestures.
+/// deck, the key of its view (`sidebar` for the sidebar), its id, its gestures and whether it
+/// shows `self.toggle`.
 struct Button {
     deck: Option<String>,
     page: usize,
     view: String,
     id: String,
     gestures: Vec<Gesture>,
+    toggles: bool,
+}
+
+/// Whether the button `id` of `template` shows `self.toggle`.
+fn toggles(template: &Template, id: &str) -> bool {
+    template
+        .find_component(&ComponentId::new(id))
+        .and_then(|component| component.show.as_ref())
+        .is_some_and(|show| show.source == Source::SelfToggle)
 }
 
 /// Every button of `package` on a panel in `languages`: the root's pages in order with their
@@ -223,7 +239,8 @@ fn buttons(
     languages: &[LanguageTag],
 ) -> Vec<Button> {
     let mut buttons = Vec::new();
-    let folders: Vec<String> = load(package)
+    let template = load(package);
+    let folders: Vec<String> = template
         .folders()
         .iter()
         .map(|folder| folder.id().as_str().to_string())
@@ -250,6 +267,7 @@ fn buttons(
                     view: view.key.clone(),
                     id: component.id.clone(),
                     gestures: gestures(component),
+                    toggles: toggles(&template, &component.id),
                 });
             }
         }
@@ -263,6 +281,7 @@ fn buttons(
             view: "sidebar".to_string(),
             id: component.id.clone(),
             gestures: gestures(component),
+            toggles: toggles(&template, &component.id),
         });
     }
     buttons
@@ -270,7 +289,8 @@ fn buttons(
 
 /// Every button of one template, as [`buttons`] walks them. A button with a long press or a
 /// double tap is pressed again by each, right after its tap: the long press first; a button that
-/// repeats, by the pointer going down. Then, for each language the template declares, in order,
+/// repeats, by the pointer going down. A button that shows `self.toggle` is tapped twice on one
+/// panel right after its tap, and the second tap is recorded with `"press": 2`. Then, for each language the template declares, in order,
 /// the tap of every button that changes in it, on a panel in that language, with `"language"`.
 fn record_template(prefix: &str, folder: &str, name: &str) -> Vec<Value> {
     let package = TemplateDir::new(manifest_dir().join(folder))
@@ -303,7 +323,7 @@ fn record_template(prefix: &str, folder: &str, name: &str) -> Vec<Value> {
         }
         entry
     };
-    let pressed = |button: &Button, gesture: Gesture, languages: &[LanguageTag]| {
+    let pressed = |button: &Button, gesture: Gesture, languages: &[LanguageTag], presses: usize| {
         press(
             &label,
             &package,
@@ -313,6 +333,7 @@ fn record_template(prefix: &str, folder: &str, name: &str) -> Vec<Value> {
             button.page,
             &button.id,
             gesture,
+            presses,
         )
     };
 
@@ -323,8 +344,13 @@ fn record_template(prefix: &str, folder: &str, name: &str) -> Vec<Value> {
                 &button,
                 gesture,
                 None,
-                pressed(&button, gesture, &[]),
+                pressed(&button, gesture, &[], 1),
             ));
+            if gesture == Gesture::Tap && button.toggles {
+                let mut second = entry(&button, gesture, None, pressed(&button, gesture, &[], 2));
+                second["press"] = json!(2);
+                entries.push(second);
+            }
         }
     }
     let template = load(&package);
@@ -340,7 +366,7 @@ fn record_template(prefix: &str, folder: &str, name: &str) -> Vec<Value> {
             if tap(&template, &button.id) == tap(&in_language, &button.id) {
                 continue;
             }
-            let timeline = pressed(&button, Gesture::Tap, &languages);
+            let timeline = pressed(&button, Gesture::Tap, &languages, 1);
             entries.push(entry(&button, Gesture::Tap, Some(&language), timeline));
         }
     }

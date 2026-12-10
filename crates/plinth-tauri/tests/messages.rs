@@ -332,6 +332,14 @@ const GOLDEN: &[(&str, &str)] = &[
         r##"`clock` has the clock format `hh:mm`; it is written with HH, mm, ss, dd, MM, yyyy and `:`, `/`, `-`, `.` or a space"##,
     ),
     (
+        "show-condition-value-for-cpu.yaml",
+        r##"`cpu` has a state with `value` for `system.cpu`, which takes `when`"##,
+    ),
+    (
+        "show-condition-when-for-toggle.yaml",
+        r##"`mode` has a state with `when` for `self.toggle`, which takes `value`"##,
+    ),
+    (
         "show-in-state.yaml",
         r##"`cpu` takes 3030 ms, more than the 3000 ms a press may take (state 2)"##,
     ),
@@ -348,12 +356,20 @@ const GOLDEN: &[(&str, &str)] = &[
         r##"`clock` gives `unit` to `clock`, which does not take it"##,
     ),
     (
+        "show-refresh-not-for-source.yaml",
+        r##"`mode` gives `every_ms` to `self.toggle`, which changes on a tap"##,
+    ),
+    (
         "show-state-adds-a-tap.yaml",
         r##"`cpu` has a state with a tap and no tap of its own"##,
     ),
     (
         "show-states-not-for-source.yaml",
         r##"`clock` has `states` for `clock`, which shows text"##,
+    ),
+    (
+        "show-toggle-without-tap.yaml",
+        r##"`mode` shows `self.toggle` and has no tap to switch it"##,
     ),
     (
         "show-with-running-action.yaml",

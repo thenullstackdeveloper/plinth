@@ -534,7 +534,7 @@ const TAP_FIELDS: [&str; 6] = ["action", "keys", "steps", "hold", "loop", "repea
 
 /// The sources of the catalogue, as a template writes them; the schema
 /// lists the same.
-const SOURCES: [&str; 3] = ["clock", "system.cpu", "system.memory"];
+const SOURCES: [&str; 4] = ["self.toggle", "clock", "system.cpu", "system.memory"];
 
 /// The `params` a source may take: `format` only for `clock`, `unit` only
 /// for `system.memory`.
@@ -571,6 +571,7 @@ fn map_show(node: &Value, id: &ComponentId) -> Result<Option<Show>, TemplateErro
     }
     let param = |name: &str| params.and_then(|params| opt_str(params, name));
     let source = match source_name {
+        "self.toggle" => Source::SelfToggle,
         "clock" => Source::Clock(match param("format") {
             Some(raw) => ClockFormat::parse(&raw).map_err(on_button)?,
             None => ClockFormat::default(),
@@ -598,9 +599,17 @@ fn map_show(node: &Value, id: &ComponentId) -> Result<Option<Show>, TemplateErro
     }))
 }
 
-/// The condition of a face: its `when`, with `above` or `below` (the
-/// schema has already checked there is exactly one).
+/// The condition of a face: its `value`, `on` or `off`, or its `when`,
+/// with `above` or `below` (the schema has already checked there is
+/// exactly one of each).
 fn map_condition(state: &Value) -> Result<Condition, TemplateError> {
+    if let Some(value) = state.get("value") {
+        return match value.as_str() {
+            Some("on") => Ok(Condition::Value(true)),
+            Some("off") => Ok(Condition::Value(false)),
+            _ => Err(TemplateError("a state's `value` is `on` or `off`".into())),
+        };
+    }
     let when = state
         .get("when")
         .ok_or_else(|| TemplateError("a state has no `when`".into()))?;
@@ -1734,6 +1743,92 @@ sidebar: {{ default_side: right, components: [] }}
     }
 
     #[test]
+    fn loads_a_button_of_two_states() {
+        let src = FsTemplateSource::new(catalog()).unwrap();
+        let template = src
+            .load_str(&with_component(
+                r#"keys: "f11"
+        label: "Full screen"
+        show:
+          source: self.toggle
+          states:
+            - value: on
+              label: "Exit full screen"
+              keys: "esc"
+            - value: off
+              languages: { es: { label: "Apagado" } }"#,
+            ))
+            .map_err(|e| e.0)
+            .unwrap();
+        let show = template.pages()[0].components()[0].show.clone().unwrap();
+        assert_eq!(show.source, Source::SelfToggle);
+        assert_eq!(show.every_ms, None);
+        assert_eq!(
+            show.faces
+                .iter()
+                .map(|face| face.condition)
+                .collect::<Vec<_>>(),
+            vec![Condition::Value(true), Condition::Value(false)]
+        );
+        assert_eq!(show.faces[0].label.as_deref(), Some("Exit full screen"));
+        assert_eq!(
+            show.faces[0].tap,
+            Some(Action::Keys(
+                map_keys(&Value::String("esc".into())).unwrap()
+            ))
+        );
+        assert_eq!(
+            show.faces[1].languages,
+            BTreeMap::from([(LanguageTag::parse("es").unwrap(), "Apagado".to_string())])
+        );
+        // Without states, it loads too.
+        let plain = src
+            .load_str(&with_component(
+                "keys: \"f11\"\n        show: { source: self.toggle }",
+            ))
+            .map_err(|e| e.0)
+            .unwrap();
+        assert_eq!(
+            plain.pages()[0].components()[0]
+                .show
+                .as_ref()
+                .unwrap()
+                .source,
+            Source::SelfToggle
+        );
+    }
+
+    #[test]
+    fn a_toggle_keeps_the_rules_of_a_button() {
+        let src = FsTemplateSource::new(catalog()).unwrap();
+        let refused = |body: &str| src.load_str(&with_component(body)).unwrap_err().0;
+        for (body, message) in [
+            (
+                "show: { source: self.toggle }",
+                "`btn` shows `self.toggle` and has no tap to switch it",
+            ),
+            (
+                "keys: \"m\"\n        show: { source: self.toggle, every_ms: 1000 }",
+                "`btn` gives `every_ms` to `self.toggle`, which changes on a tap",
+            ),
+            (
+                "keys: \"m\"\n        show: { source: self.toggle, states: [{ when: { above: 80 } }] }",
+                "`btn` has a state with `when` for `self.toggle`, which takes `value`",
+            ),
+            (
+                "keys: \"m\"\n        show: { source: system.cpu, states: [{ value: on }] }",
+                "`btn` has a state with `value` for `system.cpu`, which takes `when`",
+            ),
+            (
+                "keys: \"m\"\n        show: { source: self.toggle, params: { unit: gb } }",
+                "`btn` gives `unit` to `self.toggle`, which does not take it",
+            ),
+        ] {
+            assert_eq!(refused(body), message, "{body}");
+        }
+    }
+
+    #[test]
     fn a_state_keeps_the_rules_of_a_button() {
         let src = FsTemplateSource::new(catalog()).unwrap();
         let refused = |body: &str| src.load_str(&with_component(body)).unwrap_err().0;
@@ -1782,8 +1877,10 @@ sidebar: {{ default_side: right, components: [] }}
             "{ when: { above: 1 }, hold: \"w\" }",
             "{ when: { above: 1 }, loop: { keys: \"w\", every_ms: 100 } }",
             "{ when: { above: 1 }, repeat: { keys: \"w\", every_ms: 100 } }",
-            "{ value: on }",
             "{ when: { above: 1 }, value: on }",
+            "{ value: maybe }",
+            "{ value: true }",
+            "{ value: \"\" }",
             "{ when: { above: 1 }, languages: { es: { keys: \"a\" } } }",
             "{ when: { above: 1 }, keys: \"a\", action: \"v_eject\" }",
             "{ when: { above: 1 }, long_press: { keys: \"a\" } }",
@@ -1796,6 +1893,12 @@ sidebar: {{ default_side: right, components: [] }}
                 err.0
             );
         }
+        // `value` gets through the schema on any source: the domain says
+        // which takes it.
+        let err = src
+            .load_str(&with_component(&states("{ value: on }")))
+            .unwrap_err();
+        assert!(!err.0.contains("does not satisfy the schema"), "{}", err.0);
         // At the edges, it loads.
         let eight = ["{ when: { above: 1 } }"; 8].join(", ");
         for faces in [

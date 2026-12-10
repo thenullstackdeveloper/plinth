@@ -349,17 +349,17 @@
         "label": { "type": "string" },
         "show": {
           "type": "object",
-          "description": "A value Plinth reads itself, written into the label where it says {value}, in the button's own label and in those of its languages; a label without {value} does not show it. A button with show may have no tap: then it only shows, is never pressed or dimmed, and screen readers read it as an image with its label. With a tap, it shows and presses as any button; not with a tap that is a hold, loop or repeat, nor a panel action (app.*). A value not read yet, or that cannot be read, shows as an en dash. Only the buttons of the view on screen are read. A reading never fires anything.",
+          "description": "A value Plinth reads itself, written into the label where it says {value}, in the button's own label and in those of its languages; a label without {value} does not show it. A button with show may have no tap: then it only shows, is never pressed or dimmed, and screen readers read it as an image with its label. With a tap, it shows and presses as any button; not with a tap that is a hold, loop or repeat, nor a panel action (app.*). A value not read yet, or that cannot be read, shows as an en dash. Only the buttons of the view on screen are read. A reading never fires anything; only a tap switches self.toggle.",
           "required": ["source"],
           "additionalProperties": false,
           "properties": {
             "source": {
-              "enum": ["clock", "system.cpu", "system.memory"],
-              "description": "Where the value comes from, from Plinth's closed catalogue: clock, the local time of Windows; system.cpu, the load of the whole CPU since it was last read, 0 to 100; system.memory, the memory in use, 0 to 100 or in GB as its unit says. Percents and GB are rounded to the nearest, a half up."
+              "enum": ["self.toggle", "clock", "system.cpu", "system.memory"],
+              "description": "Where the value comes from, from Plinth's closed catalogue: self.toggle, the state of the button itself, on or off, which starts off with each template loaded and switches with each tap that goes out (not when the lock refuses it, a key fails, the tap only stops what the button keeps running, nor by a long_press or a double_tap); it needs a tap and is never read, so it takes no every_ms; clock, the local time of Windows; system.cpu, the load of the whole CPU since it was last read, 0 to 100; system.memory, the memory in use, 0 to 100 or in GB as its unit says. Percents and GB are rounded to the nearest, a half up."
             },
             "params": {
               "type": "object",
-              "description": "What the source takes, if anything: format only for clock, unit only for system.memory; system.cpu takes none.",
+              "description": "What the source takes, if anything: format only for clock, unit only for system.memory; self.toggle and system.cpu take none.",
               "additionalProperties": false,
               "properties": {
                 "format": {
@@ -378,16 +378,16 @@
               "type": "integer",
               "minimum": 500,
               "maximum": 60000,
-              "description": "How often the source is read again while the button is on screen, in milliseconds, from 500 to 60000; when absent, 1000 for clock and 2000 for system.cpu and system.memory."
+              "description": "How often the source is read again while the button is on screen, in milliseconds, from 500 to 60000; when absent, 1000 for clock and 2000 for system.cpu and system.memory. Not for self.toggle, which changes on a tap."
             },
             "states": {
               "type": "array",
               "minItems": 1,
               "maxItems": 8,
-              "description": "The faces of the button, from 1 to 8, for system.cpu and system.memory (clock shows text and takes none): each has a condition and what changes while the reading meets it. The first face whose condition the reading meets is the one shown; with none, or with no reading, the button is as it is written outside show. Plinth checks the whole template with every button in its first face, then in its second, and so on, with the same rules, and an error there ends with the face, as in ' (state 2)'.",
+              "description": "The faces of the button, from 1 to 8, for self.toggle, system.cpu and system.memory (clock shows text and takes none): each has a condition, value for self.toggle and when for the others, and what changes while the reading meets it. The first face whose condition the reading meets is the one shown; with none, or with no reading, the button is as it is written outside show. Plinth checks the whole template with every button in its first face, then in its second, and so on, with the same rules, and an error there ends with the face, as in ' (state 2)'.",
               "items": {
                 "type": "object",
-                "required": ["when"],
+                "oneOf": [{ "required": ["when"] }, { "required": ["value"] }],
                 "additionalProperties": false,
                 "not": { "required": ["icon", "image"] },
                 "allOf": [
@@ -396,9 +396,13 @@
                   { "not": { "required": ["action", "steps"] } }
                 ],
                 "properties": {
+                  "value": {
+                    "enum": ["on", "off"],
+                    "description": "The condition of a face of self.toggle: the state, on or off, it is shown in. Before the first tap the button is off, so an off face is shown from the start."
+                  },
                   "when": {
                     "type": "object",
-                    "description": "The condition of the face: exactly one of above or below, a whole number from 0 to 100000. above: 80 is a reading greater than 80, below: 30 one less than 30; with unit: gb the GB are compared with their decimal, so above: 24 takes 24.1 and not 24.0. A value not read, or that cannot be read, meets none.",
+                    "description": "The condition of a face of system.cpu or system.memory: exactly one of above or below, a whole number from 0 to 100000. above: 80 is a reading greater than 80, below: 30 one less than 30; with unit: gb the GB are compared with their decimal, so above: 24 takes 24.1 and not 24.0. A value not read, or that cannot be read, meets none.",
                     "minProperties": 1,
                     "maxProperties": 1,
                     "additionalProperties": false,

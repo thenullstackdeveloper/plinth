@@ -21,7 +21,9 @@ Plinth reads templates from two folders, listed in two groups of the tray's `Tem
 pages of Windows and Microsoft Edge shortcuts, two of launchers, `apps` and `games` (see
 [Launchers](#launchers)), each key with a PNG icon rendered from
 [Lucide](https://lucide.dev), and `system`, whose keys show the time, the date, the CPU load and
-the memory in use, the CPU in red above 80 % and the memory above 85 % (see [`show`](#show)). It is a good example of a folder template with icons. `v-rising/`,
+the memory in use, the CPU in red above 80 % and the memory above 85 % (see [`show`](#show)). Its
+`full_screen` key, on the `browser` page, is a key of two states: it sends F11 and says
+`Exit full screen` while full screen is on. It is a good example of a folder template with icons. `v-rising/`,
 V Rising's out-of-combat shortcuts on the default keys of V Rising 1.1, and the two World of
 Warcraft templates, `wow-default-keys.yaml` and `wow-demo.yaml`, stay in **Built-in**. If no
 template of either folder loads, Plinth opens the same `desktop` buttons without their icons, a
@@ -598,6 +600,18 @@ A button can show a value Plinth reads itself, written into its label where the 
   position: { row: 0, col: 3 }
   label: "{value} GB"
   show: { source: system.memory, params: { unit: gb } }
+
+- id: full_screen
+  position: { row: 1, col: 1 }
+  keys: "f11"
+  label: "Full screen"
+  languages: { es: { label: "Pantalla completa" } }
+  show:
+    source: self.toggle
+    states:
+      - value: on
+        label: "Exit full screen"
+        languages: { es: { label: "Salir de pantalla completa" } }
 ```
 
 - **`source`** says where the value comes from, from Plinth's closed catalogue. Any other is
@@ -605,6 +619,7 @@ A button can show a value Plinth reads itself, written into its label where the 
 
   | `source` | `{value}` | `params` | `every_ms` when absent |
   |---|---|---|---|
+  | `self.toggle` | the state of the button itself, `on` or `off`, never translated | none | never read: see [A button of two states](#a-button-of-two-states) |
   | `clock` | the local time of Windows | `format` | 1000 |
   | `system.cpu` | the load of the whole CPU since it was last read, a whole number from 0 to 100 | none | 2000 |
   | `system.memory` | the memory in use, a whole number from 0 to 100, or the GB in use with one decimal (`7.0`) | `unit` | 2000 |
@@ -617,10 +632,12 @@ A button can show a value Plinth reads itself, written into its label where the 
   space between them; `HH:mm` when absent. There are no names of days or months: they depend
   on the language. Anything else in it is refused:
   `` `clock` has the clock format `hh:mm`; it is written with HH, mm, ss, dd, MM, yyyy and `:`, `/`, `-`, `.` or a space ``.
-  `system.memory` takes `unit`: `percent`, the default, or `gb`. A param given to a source that
-  does not take it is refused: `` `clock` gives `unit` to `clock`, which does not take it ``.
+  `system.memory` takes `unit`: `percent`, the default, or `gb`. `self.toggle` and `system.cpu`
+  take none. A param given to a source that does not take it is refused:
+  `` `clock` gives `unit` to `clock`, which does not take it ``.
 - **`every_ms`** is how often the value is read again, from 500 to 60000 milliseconds; when
-  absent, 1000 for `clock` and 2000 for `system.cpu` and `system.memory`. Only the buttons of the page on screen and of the sidebar are read: a
+  absent, 1000 for `clock` and 2000 for `system.cpu` and `system.memory`; `self.toggle` is never
+  read. Only the buttons of the page on screen and of the sidebar are read: a
   button that comes on screen is read at once, and then every `every_ms`. The panel is redrawn
   only when what a button shows changes, so a clock in `HH:mm` redraws once a minute.
 - **`{value}` goes in the `label`**, the button's own and those of its `languages`, so it is
@@ -641,7 +658,8 @@ A button can show a value Plinth reads itself, written into its label where the 
   `` `clock` cannot `show` a source: its tap is a panel action ``. So the quit button and the
   lock toggle never show a source.
 - **`states` gives the button faces** that the reading chooses, from 1 to 8, for `system.cpu`
-  and `system.memory`:
+  and `system.memory` with `when`, and for `self.toggle` with `value` (see
+  [A button of two states](#a-button-of-two-states)):
 
   ```yaml
   - id: cpu
@@ -679,6 +697,8 @@ A button can show a value Plinth reads itself, written into its label where the 
     `` `cpu` has a state whose tap is a panel action; a state only sends keys ``. A button
     without a tap gets none from a face: `` `cpu` has a state with a tap and no tap of its own ``.
     `clock` shows text, so it has no faces: `` `clock` has `states` for `clock`, which shows text ``.
+    Each source takes its own condition: `` `mode` has a state with `when` for `self.toggle`, which takes `value` ``
+    and `` `cpu` has a state with `value` for `system.cpu`, which takes `when` ``.
     Plinth checks the whole template again with every button in its first face, then in its
     second, and so on, with the same rules as any button, and an error there ends with the
     face, counting from 1: `` `cpu` takes 3030 ms, more than the 3000 ms a press may take (state 2) ``.
@@ -686,6 +706,31 @@ A button can show a value Plinth reads itself, written into its label where the 
     the sidebar.
 - **A reading never fires anything.** It only changes what the button shows, and which keys
   the next tap sends; every key still starts with a human gesture.
+
+#### A button of two states
+
+`source: self.toggle` gives a button a state of its own, `on` or `off`, that switches with each
+tap, and its faces say how it looks and what it sends in each one, with **`value`**: `on` or
+`off`.
+
+- **It starts `off`** with each template loaded: when Plinth opens, and when another template is
+  chosen. It is not kept between sessions. Before the first tap there is no state, which counts
+  as `off`, so a `value: off` face is shown from the start. `{value}` writes `on` or `off`, as
+  they are, in every language.
+- **Only a tap that goes out switches it.** It does not switch when the lock refuses the tap,
+  when a key fails to go out, nor when the tap only stops what the button keeps running (a
+  `hold` of its `long_press`, for one). A `long_press` or a `double_tap` fire their own action
+  and leave the state as it is.
+- **It stays** when the page or the folder changes, when the lock goes on or off, and when the
+  launchers or the language change.
+- **It does not know the game or Windows.** Plinth only counts its own taps: if full screen is
+  turned off with the keyboard, or by the program itself, the button still says
+  `Exit full screen`. Each tap still sends F11 and switches the button, so from then on it says
+  the opposite of what the screen does, until full screen changes once more outside Plinth or the
+  template is loaded again, which starts it `off`.
+- **It needs a tap and is never read:**
+  `` `mode` shows `self.toggle` and has no tap to switch it `` and
+  `` `mode` gives `every_ms` to `self.toggle`, which changes on a tap ``.
 
 ### `style`
 

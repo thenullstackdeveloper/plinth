@@ -112,6 +112,13 @@ impl RuntimeState {
         self.readings.insert(id, reading);
     }
 
+    /// Switches the state of the button `id` that shows `self.toggle`:
+    /// from `off`, or no state yet, to `on`, and from `on` back to `off`.
+    pub fn switch_toggle(&mut self, id: &ComponentId) {
+        let on = self.readings.get(id) == Some(&Reading::Toggle(true));
+        self.readings.insert(id.clone(), Reading::Toggle(!on));
+    }
+
     /// What the buttons keep running, by their ids.
     pub fn active(&self) -> &BTreeMap<ComponentId, Activity> {
         &self.active
@@ -212,5 +219,27 @@ impl RuntimeState {
     /// Switches the sidebar side. Always legal.
     pub fn switch_sidebar(&mut self) {
         self.sidebar_side = self.sidebar_side.flip();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_toggle_switches_from_off_to_on_and_back() {
+        let mut state = RuntimeState::new(SidebarSide::Right, PageId::declared("p0").unwrap());
+        let id = ComponentId::new("full_screen");
+        let other = ComponentId::new("other");
+        // No state yet is off: it switches on.
+        assert_eq!(state.reading(&id), None);
+        state.switch_toggle(&id);
+        assert_eq!(state.reading(&id), Some(&Reading::Toggle(true)));
+        state.switch_toggle(&id);
+        assert_eq!(state.reading(&id), Some(&Reading::Toggle(false)));
+        state.switch_toggle(&id);
+        assert_eq!(state.reading(&id), Some(&Reading::Toggle(true)));
+        // Only its own.
+        assert_eq!(state.reading(&other), None);
     }
 }

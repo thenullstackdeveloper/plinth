@@ -355,6 +355,16 @@ pub enum InvalidCode {
     #[error("has a `long_press` or a `double_tap` and no tap")]
     GestureWithoutTap,
 
+    /// A button that shows `self.toggle` with no tap to switch it. The
+    /// button is in `at`.
+    #[error("shows `self.toggle` and has no tap to switch it")]
+    ToggleWithoutTap,
+
+    /// A button that shows `self.toggle` with an `every_ms`: it is not
+    /// read, it changes on a tap. The button is in `at`.
+    #[error("gives `every_ms` to `self.toggle`, which changes on a tap")]
+    RefreshNotForSource,
+
     /// A button with no tap whose entry for `language` gives one: a button
     /// that only shows stays so in every language. The button is in `at`.
     #[error("has no tap and its language `{language}` gives one")]
@@ -488,6 +498,8 @@ impl std::fmt::Display for TemplateInvalid {
                 | InvalidCode::ShowOnPanelAction
                 | InvalidCode::NothingToDoOrShow
                 | InvalidCode::GestureWithoutTap
+                | InvalidCode::ToggleWithoutTap
+                | InvalidCode::RefreshNotForSource
                 | InvalidCode::LanguageAddsATap { .. }
                 | InvalidCode::StatesNotForSource { .. }
                 | InvalidCode::ConditionNotForSource { .. }
@@ -715,6 +727,14 @@ mod tests {
             (
                 InvalidCode::GestureWithoutTap,
                 "`x` has a `long_press` or a `double_tap` and no tap",
+            ),
+            (
+                InvalidCode::ToggleWithoutTap,
+                "`x` shows `self.toggle` and has no tap to switch it",
+            ),
+            (
+                InvalidCode::RefreshNotForSource,
+                "`x` gives `every_ms` to `self.toggle`, which changes on a tap",
             ),
             (
                 InvalidCode::LanguageAddsATap {

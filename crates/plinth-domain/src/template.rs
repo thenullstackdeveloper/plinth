@@ -690,8 +690,9 @@ impl TemplateBuilder {
     ///    over every button before the next: no `show` on a tap that is a
     ///    `hold`, a `loop` or a `repeat`, then none on a tap that is a panel
     ///    action, then no button with neither a tap nor a `show`, then no
-    ///    `long_press` or `double_tap` without a tap, then no `states` for
-    ///    the clock, then no face with a condition its source does not
+    ///    `long_press` or `double_tap` without a tap, then no `self.toggle`
+    ///    without a tap, then no `every_ms` for `self.toggle`, then no
+    ///    `states` for the clock, then no face with a condition its source does not
     ///    take, then no face with a tap on a button without one, then no
     ///    face whose tap is a panel action or has a panel step, then no
     ///    language that gives a tap to a button without one;
@@ -999,11 +1000,13 @@ impl TemplateBuilder {
     /// check of step 8 of [`TemplateBuilder::build`] over every button, in
     /// order, before the next.
     fn check_shows(&self) -> Result<(), TemplateInvalid> {
-        let checks: [fn(&Component) -> Option<InvalidCode>; 9] = [
+        let checks: [fn(&Component) -> Option<InvalidCode>; 11] = [
             show_with_running_action,
             show_on_panel_action,
             nothing_to_do_or_show,
             gesture_without_tap,
+            toggle_without_tap,
+            refresh_not_for_source,
             states_not_for_source,
             condition_not_for_source,
             state_adds_a_tap,
@@ -1784,6 +1787,25 @@ fn gesture_without_tap(component: &Component) -> Option<InvalidCode> {
     (component.action.is_none() && gesture).then_some(InvalidCode::GestureWithoutTap)
 }
 
+/// A button that shows `self.toggle` has a tap to switch it.
+fn toggle_without_tap(component: &Component) -> Option<InvalidCode> {
+    let toggle = matches!(
+        component.show,
+        Some(Show {
+            source: Source::SelfToggle,
+            ..
+        })
+    );
+    (toggle && component.action.is_none()).then_some(InvalidCode::ToggleWithoutTap)
+}
+
+/// `self.toggle` is not read again: it has no `every_ms`.
+fn refresh_not_for_source(component: &Component) -> Option<InvalidCode> {
+    let show = component.show.as_ref()?;
+    (show.source == Source::SelfToggle && show.every_ms.is_some())
+        .then_some(InvalidCode::RefreshNotForSource)
+}
+
 /// The faces of the button, none for a button that shows no source.
 fn faces(component: &Component) -> &[Face] {
     component
@@ -1803,7 +1825,7 @@ fn states_not_for_source(component: &Component) -> Option<InvalidCode> {
 }
 
 /// Each face has a condition its source takes: `when` for the CPU and the
-/// memory. The first face that does not is named by its kind of condition.
+/// memory, `value` for `self.toggle`. The first face that does not is named by its kind of condition.
 fn condition_not_for_source(component: &Component) -> Option<InvalidCode> {
     let show = component.show.as_ref()?;
     show.faces
@@ -2587,6 +2609,130 @@ mod tests {
         // a tap.
         assert!(only(cpu(vec![face(Condition::Above(80))]).no_tap()).is_ok());
         assert!(only(cpu(vec![tapping(ctrl(1)), tapping(q_then_m(100))]).tap(keys_m())).is_ok());
+    }
+
+    /// `self.toggle`, with `faces`, read as often as it says.
+    fn toggle_show(every_ms: Option<u32>, faces: Vec<Face>) -> Show {
+        Show {
+            source: crate::show::Source::SelfToggle,
+            every_ms,
+            faces,
+        }
+    }
+
+    #[test]
+    fn a_toggle_keeps_its_rules() {
+        let toggle = |every_ms: Option<u32>, faces: Vec<Face>| {
+            ComponentBuilder::button("x").show(toggle_show(every_ms, faces))
+        };
+        // No tap to switch it, before an `every_ms`.
+        assert_eq!(
+            only(toggle(Some(1000), vec![]).no_tap()).unwrap_err(),
+            on_button("x", InvalidCode::ToggleWithoutTap)
+        );
+        assert_eq!(
+            only(toggle(Some(1000), vec![]).tap(keys_m())).unwrap_err(),
+            on_button("x", InvalidCode::RefreshNotForSource)
+        );
+        // Before the faces: an `every_ms` on a toggle whose face has `when`.
+        assert_eq!(
+            only(toggle(Some(1000), vec![face(Condition::Above(80))]).tap(keys_m())).unwrap_err(),
+            on_button("x", InvalidCode::RefreshNotForSource)
+        );
+        assert_eq!(
+            only(
+                toggle(
+                    None,
+                    vec![face(Condition::Value(true)), face(Condition::Above(80))]
+                )
+                .tap(keys_m())
+            )
+            .unwrap_err(),
+            on_button(
+                "x",
+                InvalidCode::ConditionNotForSource {
+                    condition: "when",
+                    source_name: "self.toggle"
+                }
+            )
+        );
+        // What it allows: a tap and faces with `value`, which may send keys.
+        let on_keys = Face {
+            tap: Some(ctrl(1)),
+            label: Some("On".into()),
+            ..face(Condition::Value(true))
+        };
+        assert!(only(toggle(None, vec![]).tap(keys_m())).is_ok());
+        assert!(
+            only(toggle(None, vec![on_keys, face(Condition::Value(false))]).tap(keys_m())).is_ok()
+        );
+        // A toggle without a tap breaks the rule of the toggle, not the
+        // one of a button with nothing to do: it shows.
+        assert_eq!(
+            only(toggle(None, vec![]).no_tap().long_press(keys_m())).unwrap_err(),
+            on_button("x", InvalidCode::GestureWithoutTap)
+        );
+    }
+
+    #[test]
+    fn a_toggle_shows_its_face_for_its_state() {
+        let button = ComponentBuilder::button("full_screen")
+            .tap(keys_m())
+            .label("Full screen {value}")
+            .show(toggle_show(
+                None,
+                vec![Face {
+                    label: Some("Exit full screen {value}".into()),
+                    tap: Some(ctrl(1)),
+                    ..face(Condition::Value(true))
+                }],
+            ))
+            .build();
+        let off = button.faced(None);
+        assert_eq!(off.visual.label.as_deref(), Some("Full screen off"));
+        assert_eq!(off.action, Some(keys_m()));
+        let on = button.faced(Some(&Reading::Toggle(true)));
+        assert_eq!(on.visual.label.as_deref(), Some("Exit full screen on"));
+        assert_eq!(on.action, Some(ctrl(1)));
+        let back = button.faced(Some(&Reading::Toggle(false)));
+        assert_eq!(back.visual.label.as_deref(), Some("Full screen off"));
+    }
+
+    #[test]
+    fn a_face_in_a_folder_is_checked() {
+        let slow = Face {
+            tap: Some(q_then_m(3000)),
+            ..face(Condition::Above(50))
+        };
+        let in_folder = |faces: Vec<Face>| {
+            TemplateFixture::new()
+                .page(vec![open("open_raid", "raid", 0, 0)])
+                .folder(
+                    "raid",
+                    AfterPress::Stay,
+                    vec![vec![
+                        back("raid_back"),
+                        ComponentBuilder::button("x")
+                            .at(0, 1)
+                            .tap(keys_m())
+                            .show(cpu_show(faces))
+                            .build(),
+                    ]],
+                )
+                .try_build()
+        };
+        assert_eq!(
+            in_folder(vec![face(Condition::Above(80)), slow]).unwrap_err(),
+            in_state(
+                2,
+                "x",
+                InvalidCode::SequenceTooSlow {
+                    ms: 3030,
+                    max: 3000
+                }
+            )
+        );
+        assert!(in_folder(vec![face(Condition::Above(80))]).is_ok());
     }
 
     /// A template of one page with `button` and the images `a.png` and

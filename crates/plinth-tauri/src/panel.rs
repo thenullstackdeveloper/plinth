@@ -922,8 +922,10 @@ where
 
     /// Reads the sources of the buttons of the view on screen, its page and
     /// the sidebar, that are due at `now` ([`Schedule::due`]), as
-    /// `read_sources` does. Returns whether what a button shows changed,
-    /// which changes the view. It never sends anything.
+    /// `read_sources` does. A button of `self.toggle` is never due: it has
+    /// no refresh ([`plinth_domain::Show::every`]), it changes on a tap.
+    /// Returns whether what a button shows changed, which changes the view.
+    /// It never sends anything.
     pub fn read_due(&mut self, now: Instant) -> bool {
         let visible: Vec<(ComponentId, Duration)> = self
             .template
@@ -4455,5 +4457,148 @@ sidebar:
             .clone();
         assert_eq!(clock["label"], "13:05");
         assert_eq!(panel.input().recorded(), vec![]);
+    }
+
+    /// The panel on `page` of `desktop/`, its launchers shown.
+    fn on_desktop_page(page: &str) -> TestPanel<InMemoryConfigStore> {
+        let mut panel = panel_of(&desktop(), small_keys());
+        panel.set_launchers(Arc::new(ShowAllLaunchers::new()));
+        go_to_page(&mut panel, page);
+        panel
+    }
+
+    fn go_to_page<S: ConfigStore>(panel: &mut TestPanel<S>, page: &str) {
+        panel
+            .answer_navigate(&NavIntentDto::GoToPage { page: page.into() })
+            .unwrap();
+    }
+
+    /// The label `full_screen` shows.
+    fn full_screen_label<S: ConfigStore>(panel: &TestPanel<S>) -> serde_json::Value {
+        button_of(panel, "full_screen")["label"].clone()
+    }
+
+    #[test]
+    fn full_screen_switches_with_each_tap() {
+        let f11 = vec![KeyEvent::down(ScanCode(87)), KeyEvent::up(ScanCode(87))];
+        let mut panel = on_desktop_page("browser");
+        assert_eq!(full_screen_label(&panel), "Full screen");
+
+        press_here(&mut panel, "full_screen").unwrap();
+        assert_eq!(panel.input().recorded(), f11);
+        assert_eq!(full_screen_label(&panel), "Exit full screen");
+        // It keeps its icon, and its tap, in both states.
+        assert!(button_of(&panel, "full_screen")["iconId"].is_string());
+        assert_eq!(button_of(&panel, "full_screen")["actionKind"], "keys");
+
+        press_here(&mut panel, "full_screen").unwrap();
+        assert_eq!(panel.input().recorded(), [f11.clone(), f11].concat());
+        assert_eq!(full_screen_label(&panel), "Full screen");
+
+        // In Spanish.
+        panel.set_languages(languages(&["es-ES"]));
+        assert_eq!(full_screen_label(&panel), "Pantalla completa");
+        press_here(&mut panel, "full_screen").unwrap();
+        assert_eq!(full_screen_label(&panel), "Salir de pantalla completa");
+    }
+
+    #[test]
+    fn a_toggle_stays_on_across_pages_and_new_launchers() {
+        let mut panel = on_desktop_page("browser");
+        press_here(&mut panel, "full_screen").unwrap();
+
+        // Another page and back.
+        go_to_page(&mut panel, "editing");
+        go_to_page(&mut panel, "browser");
+        assert_eq!(full_screen_label(&panel), "Exit full screen");
+
+        // On `games`, which only opens launchers: hiding them takes it, and
+        // the panel goes home.
+        go_to_page(&mut panel, "games");
+        assert!(panel.set_launchers(Arc::new(NoLaunchers)));
+        assert_eq!(panel.render().view.key, "root/editing");
+        go_to_page(&mut panel, "browser");
+        assert_eq!(full_screen_label(&panel), "Exit full screen");
+    }
+
+    #[test]
+    fn a_new_template_starts_a_toggle_off() {
+        let mut panel = on_desktop_page("browser");
+        press_here(&mut panel, "full_screen").unwrap();
+        assert_eq!(full_screen_label(&panel), "Exit full screen");
+
+        panel
+            .switch_template("builtin:desktop/", &desktop())
+            .unwrap();
+        go_to_page(&mut panel, "browser");
+        assert_eq!(full_screen_label(&panel), "Full screen");
+    }
+
+    #[test]
+    fn a_toggle_is_never_read() {
+        let readings = Arc::new(plinth_application::testing::FakeReadings::at(
+            five_past_one(),
+        ));
+        let mut panel = on_desktop_page("browser");
+        panel.set_readings(Arc::clone(&readings) as Arc<dyn SystemReadings>);
+        press_here(&mut panel, "full_screen").unwrap();
+
+        let start = Instant::now();
+        assert!(!panel.read_due(start));
+        assert!(!panel.read_due(start + Duration::from_millis(60_000)));
+        assert_eq!(
+            (
+                readings.local_time_calls(),
+                readings.cpu_load_calls(),
+                readings.memory_calls()
+            ),
+            (0, 0, 0)
+        );
+        assert_eq!(full_screen_label(&panel), "Exit full screen");
+    }
+
+    #[test]
+    fn a_face_says_its_label_in_the_language_of_windows() {
+        let mut panel = panel_with(
+            r##"
+schema_version: "1.0"
+metadata: { game: "World of Warcraft", version: "1.0", author: "plinth" }
+pages:
+  - id: main
+    components:
+      - id: cpu
+        position: { row: 0, col: 0 }
+        label: "CPU {value}%"
+        languages: { es: { label: "Procesador {value}%" } }
+        show:
+          source: system.cpu
+          states:
+            - when: { above: 80 }
+              label: "Hot {value}%"
+              languages: { es: { label: "Caliente {value}%" } }
+sidebar:
+  default_side: right
+  components:
+    - { id: lock, position: { row: 0, col: 0 }, action: "app.toggle_lock", label: "Lock" }
+"##,
+        );
+        panel.set_languages(languages(&["es-ES"]));
+        let readings = Arc::new(plinth_application::testing::FakeReadings::new());
+        panel.set_readings(Arc::clone(&readings) as Arc<dyn SystemReadings>);
+
+        readings.set_cpu_load(Ok(Some(90)));
+        let start = Instant::now();
+        assert!(panel.read_due(start));
+        assert_eq!(button_of(&panel, "cpu")["label"], "Caliente 90%");
+
+        readings.set_cpu_load(Ok(Some(10)));
+        assert!(panel.read_due(start + Duration::from_millis(2000)));
+        assert_eq!(button_of(&panel, "cpu")["label"], "Procesador 10%");
+
+        // In English, the face's own.
+        panel.set_languages(languages(&["en-US"]));
+        readings.set_cpu_load(Ok(Some(90)));
+        assert!(panel.read_due(start + Duration::from_millis(4000)));
+        assert_eq!(button_of(&panel, "cpu")["label"], "Hot 90%");
     }
 }
