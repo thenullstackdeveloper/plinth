@@ -15,7 +15,7 @@ use crate::key::{limits, ComponentPosition, SchemaVersion, SidebarSide, VisualPr
 use crate::language::{LanguageEntry, LanguageTag};
 use crate::nav::{DeckIndex, NavIntent};
 use crate::runtime::LockRule;
-use crate::show::{Reading, Show};
+use crate::show::{Face, Reading, Show, Source};
 use crate::theme::{GridSize, PanelSize, Theme, ThemeOverrides, LAYOUT_TOKENS};
 use crate::view::{DeckId, DisplayName, FolderId, PageId, ViewKey};
 
@@ -146,11 +146,30 @@ impl Component {
             .filter_map(|gesture| self.action_for(gesture).map(|action| (gesture, action)))
     }
 
-    /// The button with its face `index` applied, counting from 0: what the
-    /// checks of each face go on. A button has no faces yet, so it is the
-    /// button as it is written.
-    pub fn with_face(&self, _index: usize) -> Component {
-        self.clone()
+    /// The button with its face `index` applied, counting from 0: the
+    /// face's label, icon, image and tap instead of the button's, where it
+    /// gives them, and its style over the button's, token by token. A face
+    /// the button does not have leaves it as it is written. What the checks
+    /// of each face go on.
+    pub fn with_face(&self, index: usize) -> Component {
+        let mut faced = self.clone();
+        let Some(face) = self.show.as_ref().and_then(|show| show.faces.get(index)) else {
+            return faced;
+        };
+        if let Some(label) = &face.label {
+            faced.visual.label = Some(label.clone());
+        }
+        if face.icon.is_some() {
+            faced.visual.icon = face.icon;
+        }
+        if face.image.is_some() {
+            faced.visual.image = face.image;
+        }
+        faced.style = self.style.merged(&face.style);
+        if let Some(tap) = &face.tap {
+            faced.action = Some(tap.clone());
+        }
+        faced
     }
 
     /// The button as it shows for `reading`, the last reading of its
@@ -671,13 +690,21 @@ impl TemplateBuilder {
     ///    over every button before the next: no `show` on a tap that is a
     ///    `hold`, a `loop` or a `repeat`, then none on a tap that is a panel
     ///    action, then no button with neither a tap nor a `show`, then no
-    ///    `long_press` or `double_tap` without a tap, then no language that
-    ///    gives a tap to a button without one;
-    /// 9. no language changes the action of a tap that is a `hold`, a
-    ///    `loop` or a `repeat`;
-    /// 10. each language the template declares, in their order: checks 1
-    ///     to 9 again, on the template as it is in that language, each
-    ///     button that declares it doing and saying what its entry gives.
+    ///    `long_press` or `double_tap` without a tap, then no `states` for
+    ///    the clock, then no face with a condition its source does not
+    ///    take, then no face with a tap on a button without one, then no
+    ///    face whose tap is a panel action or has a panel step, then no
+    ///    language that gives a tap to a button without one;
+    /// 9. each face, counting from the first: checks 1 to 8 again, on the
+    ///    template with every button that has that face in it
+    ///    ([`Component::with_face`]). What fails there is
+    ///    `InvalidCode::InState`, in the same place;
+    /// 10. no language changes the action of a tap that is a `hold`, a
+    ///     `loop` or a `repeat`;
+    /// 11. each language the template declares, in their order: checks 1
+    ///     to 10 again, on the template as it is in that language, each
+    ///     button that declares it doing and saying what its entry gives,
+    ///     and each face saying the label its own entry gives.
     ///     What fails there is `InvalidCode::InLanguage`, in the same place.
     ///
     /// Every check walks the root's pages, then each folder's pages in the
@@ -703,8 +730,16 @@ impl TemplateBuilder {
         })
     }
 
-    /// Checks 1 to 9 of [`TemplateBuilder::build`], in their order.
+    /// Checks 1 to 10 of [`TemplateBuilder::build`], in their order.
     fn check_all(&self) -> Result<(), TemplateInvalid> {
+        self.check_up_to_shows()?;
+        self.check_faces()?;
+        self.check_language_running()
+    }
+
+    /// Checks 1 to 8 of [`TemplateBuilder::build`], in their order: what
+    /// each face is checked again with.
+    fn check_up_to_shows(&self) -> Result<(), TemplateInvalid> {
         self.check_pages()?;
         self.check_ids()?;
         self.check_overlaps()?;
@@ -712,11 +747,43 @@ impl TemplateBuilder {
         self.check_references()?;
         self.check_folders()?;
         self.check_images()?;
-        self.check_shows()?;
-        self.check_language_running()
+        self.check_shows()
     }
 
-    /// Checks 1 to 9 on the template in each language it declares, in
+    /// Checks 1 to 8 on the template with each button in its first face,
+    /// then in its second, and so on to the most faces a button has: what
+    /// fails is that error in that face, counting from 1. A button without
+    /// that face stays as it is written.
+    fn check_faces(&self) -> Result<(), TemplateInvalid> {
+        let most = containers(&self.pages, &self.folders, &self.sidebar)
+            .flat_map(|c| c.components().iter())
+            .filter_map(|component| component.show.as_ref())
+            .map(|show| show.faces.len())
+            .max()
+            .unwrap_or(0);
+        for index in 0..most {
+            let (pages, folders, sidebar) =
+                each_button(&self.pages, &self.folders, &self.sidebar, |component| {
+                    component.with_face(index)
+                });
+            let faced = TemplateBuilder {
+                pages,
+                folders,
+                sidebar,
+                ..self.clone()
+            };
+            faced.check_up_to_shows().map_err(|error| TemplateInvalid {
+                at: error.at,
+                code: InvalidCode::InState {
+                    state: index + 1,
+                    code: Box::new(error.code),
+                },
+            })?;
+        }
+        Ok(())
+    }
+
+    /// Checks 1 to 10 on the template in each language it declares, in
     /// their order: what fails is that error in that language.
     fn check_languages(&self) -> Result<(), TemplateInvalid> {
         for language in declared_languages(&self.pages, &self.folders, &self.sidebar) {
@@ -932,11 +999,15 @@ impl TemplateBuilder {
     /// check of step 8 of [`TemplateBuilder::build`] over every button, in
     /// order, before the next.
     fn check_shows(&self) -> Result<(), TemplateInvalid> {
-        let checks: [fn(&Component) -> Option<InvalidCode>; 5] = [
+        let checks: [fn(&Component) -> Option<InvalidCode>; 9] = [
             show_with_running_action,
             show_on_panel_action,
             nothing_to_do_or_show,
             gesture_without_tap,
+            states_not_for_source,
+            condition_not_for_source,
+            state_adds_a_tap,
+            panel_action_in_state,
             language_adds_a_tap,
         ];
         for check in checks {
@@ -1318,7 +1389,13 @@ fn declared_languages(
 ) -> BTreeSet<LanguageTag> {
     let buttons = containers(pages, folders, sidebar)
         .flat_map(|container| container.components().iter())
-        .flat_map(|component| component.languages.keys());
+        .flat_map(|component| {
+            component.languages.keys().chain(
+                faces(component)
+                    .iter()
+                    .flat_map(|face| face.languages.keys()),
+            )
+        });
     let page_names = pages
         .iter()
         .chain(folders.iter().flat_map(|folder| folder.pages.iter()))
@@ -1331,10 +1408,37 @@ fn declared_languages(
         .collect()
 }
 
+/// `pages`, `folders` and `sidebar` with each button as `button` makes it,
+/// and the rest as it is.
+fn each_button(
+    pages: &[Page],
+    folders: &[Folder],
+    sidebar: &Sidebar,
+    button: impl Fn(&Component) -> Component,
+) -> (Vec<Page>, Vec<Folder>, Sidebar) {
+    let page = |page: &Page| Page {
+        components: page.components.iter().map(&button).collect(),
+        ..page.clone()
+    };
+    let pages = pages.iter().map(page).collect();
+    let folders = folders
+        .iter()
+        .map(|folder| Folder {
+            pages: folder.pages.iter().map(page).collect(),
+            ..folder.clone()
+        })
+        .collect();
+    let sidebar = Sidebar {
+        default_side: sidebar.default_side,
+        components: sidebar.components.iter().map(&button).collect(),
+    };
+    (pages, folders, sidebar)
+}
+
 /// `pages`, `folders` and `sidebar` in `language`: each button that declares
 /// it with the action of its tap and its label from its entry, where the
-/// entry says them, and each page and folder that names itself in it with
-/// that name.
+/// entry says them, each face that declares it with the label its entry
+/// gives, and each page and folder that names itself in it with that name.
 fn localize(
     pages: &[Page],
     folders: &[Folder],
@@ -1349,6 +1453,13 @@ fn localize(
             }
             if let Some(label) = entry.label {
                 component.visual.label = Some(label);
+            }
+        }
+        if let Some(show) = &mut component.show {
+            for face in &mut show.faces {
+                if let Some(label) = face.languages.get(language) {
+                    face.label = Some(label.clone());
+                }
             }
         }
         component
@@ -1673,6 +1784,57 @@ fn gesture_without_tap(component: &Component) -> Option<InvalidCode> {
     (component.action.is_none() && gesture).then_some(InvalidCode::GestureWithoutTap)
 }
 
+/// The faces of the button, none for a button that shows no source.
+fn faces(component: &Component) -> &[Face] {
+    component
+        .show
+        .as_ref()
+        .map_or(&[], |show| show.faces.as_slice())
+}
+
+/// The clock shows text: it has no faces.
+fn states_not_for_source(component: &Component) -> Option<InvalidCode> {
+    let show = component.show.as_ref()?;
+    (matches!(show.source, Source::Clock(_)) && !show.faces.is_empty()).then(|| {
+        InvalidCode::StatesNotForSource {
+            source_name: show.source.name(),
+        }
+    })
+}
+
+/// Each face has a condition its source takes: `when` for the CPU and the
+/// memory. The first face that does not is named by its kind of condition.
+fn condition_not_for_source(component: &Component) -> Option<InvalidCode> {
+    let show = component.show.as_ref()?;
+    show.faces
+        .iter()
+        .find(|face| !show.source.takes(&face.condition))
+        .map(|face| InvalidCode::ConditionNotForSource {
+            condition: face.condition.written(),
+            source_name: show.source.name(),
+        })
+}
+
+/// No face gives a tap to a button without one: a button that only shows
+/// stays so with every reading.
+fn state_adds_a_tap(component: &Component) -> Option<InvalidCode> {
+    (component.action.is_none() && faces(component).iter().any(|face| face.tap.is_some()))
+        .then_some(InvalidCode::StateAddsATap)
+}
+
+/// The tap of a face only sends keys: it is no panel action and has no
+/// panel step.
+fn panel_action_in_state(component: &Component) -> Option<InvalidCode> {
+    faces(component)
+        .iter()
+        .any(|face| match &face.tap {
+            Some(Action::App(_)) => true,
+            Some(Action::Sequence(sequence)) => sequence.apps().next().is_some(),
+            _ => false,
+        })
+        .then_some(InvalidCode::PanelActionInState)
+}
+
 /// No language gives a tap to a button without one: a button that only
 /// shows stays so in every language. The first language that does is named.
 fn language_adds_a_tap(component: &Component) -> Option<InvalidCode> {
@@ -1761,6 +1923,7 @@ mod tests {
     use crate::image::ImageRef;
     use crate::image::{ImageKind, ImagePath};
     use crate::key::{KeyChord, KeyMacro, ScanCode};
+    use crate::show::Condition;
     use crate::testing::{ComponentBuilder, TemplateFixture};
     use crate::theme::{Srgb8, ThemeCatalog, TokenPath, TokenRule, TokenSpec, TokenValue};
     use crate::view::FolderId;
@@ -1815,7 +1978,7 @@ mod tests {
                                 5
                             }))),
                         ));
-                        if fixed >= 12 {
+                        if fixed >= 13 {
                             jump.build()
                         } else {
                             let to_7 =
@@ -1826,7 +1989,7 @@ mod tests {
                     open("open_raid", "raid", 1, 0),
                     {
                         let run = ComponentBuilder::button("run").at(1, 2).tap(hold_of(&[17]));
-                        if fixed >= 11 {
+                        if fixed >= 12 {
                             run.build()
                         } else {
                             run.language("es", Some(keys_m()), None).build()
@@ -1843,10 +2006,19 @@ mod tests {
                         })
                         .build(),
                     {
-                        // Nothing to fire and, until mended, nothing to show.
+                        // Nothing to fire and, until mended, nothing to show;
+                        // then a face with an icon over its image.
                         let idle = ComponentBuilder::button("idle").at(2, 0).no_tap();
                         if fixed >= 10 {
-                            idle.show(clock_show()).build()
+                            let idle = idle.show(cpu_show(vec![Face {
+                                icon: Some(ImageRef(0)),
+                                ..face(Condition::Above(80))
+                            }]));
+                            if fixed >= 11 {
+                                idle.build()
+                            } else {
+                                idle.image(ImageRef(0)).build()
+                            }
                         } else {
                             idle.build()
                         }
@@ -1927,6 +2099,7 @@ mod tests {
                 at: Location::Component(ComponentId::new("idle")),
                 code: InvalidCode::NothingToDoOrShow,
             },
+            in_state(1, "idle", InvalidCode::IconWithImage),
             TemplateInvalid {
                 at: Location::Component(ComponentId::new("run")),
                 code: InvalidCode::LanguageChangesARunningAction,
@@ -1940,7 +2113,7 @@ mod tests {
         for (fixed, error) in expected.into_iter().enumerate() {
             assert_eq!(attempt(fixed).err(), Some(error), "attempt({fixed})");
         }
-        assert!(attempt(12).is_ok(), "attempt(12): {:?}", attempt(12).err());
+        assert!(attempt(13).is_ok(), "attempt(13): {:?}", attempt(13).err());
 
         // No pages is found before two buttons with one id.
         let lock = || {
@@ -1966,7 +2139,69 @@ mod tests {
         Show {
             source: crate::show::Source::Clock(crate::show::ClockFormat::default()),
             every_ms: None,
+            faces: Vec::new(),
         }
+    }
+
+    /// A face with `condition` that changes nothing else.
+    fn face(condition: Condition) -> Face {
+        Face {
+            condition,
+            label: None,
+            icon: None,
+            image: None,
+            style: ThemeOverrides::default(),
+            tap: None,
+            languages: BTreeMap::new(),
+        }
+    }
+
+    /// The CPU, with `faces`.
+    fn cpu_show(faces: Vec<Face>) -> Show {
+        Show {
+            source: crate::show::Source::SystemCpu,
+            every_ms: None,
+            faces,
+        }
+    }
+
+    /// A style of the colours `tokens` give, each `#rrggbb` written as its
+    /// three numbers.
+    fn style_of(tokens: &[(&str, (u8, u8, u8))]) -> ThemeOverrides {
+        let specs = crate::theme::STYLE_TOKENS
+            .iter()
+            .map(|path| TokenSpec {
+                path: TokenPath::new(path).unwrap(),
+                default: TokenValue::Color(Srgb8 { r: 0, g: 0, b: 0 }),
+                themeable: true,
+                rule: TokenRule::Any,
+            })
+            .collect();
+        ThemeCatalog::new(specs)
+            .unwrap()
+            .resolve_partial(
+                tokens
+                    .iter()
+                    .map(|(path, (r, g, b))| {
+                        (
+                            path.to_string(),
+                            TokenValue::Color(Srgb8 {
+                                r: *r,
+                                g: *g,
+                                b: *b,
+                            }),
+                        )
+                    })
+                    .collect(),
+            )
+            .unwrap()
+    }
+
+    /// Steps of Q held `hold` ms and then M: `hold` + 30 ms.
+    fn q_then_m(hold: u64) -> Action {
+        Action::Sequence(
+            crate::step::Sequence::new(vec![key_step(16, hold), key_step(50, 0)]).unwrap(),
+        )
     }
 
     /// 2026-12-10 at `hour`:`minute`.
@@ -2130,6 +2365,318 @@ mod tests {
         assert_eq!(
             built.unwrap_err(),
             on_button("b", InvalidCode::ShowWithRunningAction)
+        );
+    }
+
+    const BACKGROUND: &str = "color.button.background";
+    const TEXT: &str = "color.button.text";
+    const BORDER: &str = "color.button.border";
+
+    #[test]
+    fn a_face_changes_what_it_says_and_keeps_the_rest() {
+        let button = ComponentBuilder::button("cpu")
+            .tap(keys_m())
+            .label("CPU {value}%")
+            .icon(ImageRef(0))
+            .disabled_when_locked(true)
+            .build();
+        let mut button = button;
+        button.style = style_of(&[(BACKGROUND, (1, 1, 1)), (TEXT, (2, 2, 2))]);
+        let hot = Face {
+            label: Some("Hot {value}%".into()),
+            icon: Some(ImageRef(1)),
+            style: style_of(&[(BORDER, (3, 3, 3)), (BACKGROUND, (122, 31, 31))]),
+            tap: Some(ctrl(1)),
+            ..face(Condition::Above(80))
+        };
+        let pictured = Face {
+            image: Some(ImageRef(2)),
+            ..face(Condition::Below(10))
+        };
+        button.show = Some(cpu_show(vec![hot, pictured]));
+
+        let first = button.with_face(0);
+        assert_eq!(first.visual.label.as_deref(), Some("Hot {value}%"));
+        assert_eq!(first.visual.icon, Some(ImageRef(1)));
+        assert_eq!(first.visual.image, None);
+        assert_eq!(first.action, Some(ctrl(1)));
+        assert_eq!(
+            first.style,
+            style_of(&[
+                (BACKGROUND, (122, 31, 31)),
+                (TEXT, (2, 2, 2)),
+                (BORDER, (3, 3, 3)),
+            ])
+        );
+        // What it does not say is the button's.
+        assert_eq!(first.id, button.id);
+        assert_eq!(first.position, button.position);
+        assert_eq!(first.disabled_when_locked, Some(true));
+        assert_eq!(first.show, button.show);
+
+        let second = button.with_face(1);
+        assert_eq!(second.visual.label.as_deref(), Some("CPU {value}%"));
+        assert_eq!(second.visual.icon, Some(ImageRef(0)));
+        assert_eq!(second.visual.image, Some(ImageRef(2)));
+        assert_eq!(second.action, Some(keys_m()));
+        assert_eq!(second.style, button.style);
+        // A face it does not have leaves it as it is.
+        assert_eq!(button.with_face(2), button);
+
+        // The reading chooses the face, then writes its value.
+        let faced = button.faced(Some(&Reading::Percent(90)));
+        assert_eq!(faced.visual.label.as_deref(), Some("Hot 90%"));
+        assert_eq!(faced.action, Some(ctrl(1)));
+        assert_eq!(faced.visual.icon, Some(ImageRef(1)));
+        let cool = button.faced(Some(&Reading::Percent(50)));
+        assert_eq!(cool.visual.label.as_deref(), Some("CPU 50%"));
+        assert_eq!(cool.action, Some(keys_m()));
+        assert_eq!(cool.style, button.style);
+        assert_eq!(
+            button.faced(Some(&Reading::Percent(5))).visual.image,
+            Some(ImageRef(2))
+        );
+        assert_eq!(
+            button.faced(None).visual.label.as_deref(),
+            Some("CPU \u{2013}%")
+        );
+    }
+
+    #[test]
+    fn a_face_says_its_label_in_its_language() {
+        let mut spanish_face = face(Condition::Above(80));
+        spanish_face.label = Some("Hot".into());
+        spanish_face
+            .languages
+            .insert(tag("es"), "Caliente {value}".into());
+        let own_face = Face {
+            label: Some("Busy".into()),
+            ..face(Condition::Above(50))
+        };
+        let template = TemplateFixture::new()
+            .page(vec![ComponentBuilder::button("cpu")
+                .tap(keys_m())
+                .label("CPU")
+                .language("es", None, Some("Procesador"))
+                .show(cpu_show(vec![spanish_face, own_face]))
+                .build()])
+            .build();
+        let spanish = template.in_language(Some(&tag("es")));
+        let cpu = spanish.find_component(&ComponentId::new("cpu")).unwrap();
+        // The face's in the language, then the face's own, then the
+        // button's in the language.
+        assert_eq!(
+            cpu.faced(Some(&Reading::Percent(90)))
+                .visual
+                .label
+                .as_deref(),
+            Some("Caliente 90")
+        );
+        assert_eq!(
+            cpu.faced(Some(&Reading::Percent(60)))
+                .visual
+                .label
+                .as_deref(),
+            Some("Busy")
+        );
+        assert_eq!(
+            cpu.faced(Some(&Reading::Percent(10)))
+                .visual
+                .label
+                .as_deref(),
+            Some("Procesador")
+        );
+        // As written, the face says its own label.
+        let english = template.find_component(&ComponentId::new("cpu")).unwrap();
+        assert_eq!(
+            english
+                .faced(Some(&Reading::Percent(90)))
+                .visual
+                .label
+                .as_deref(),
+            Some("Hot")
+        );
+        // A language only a face declares is the template's too.
+        let only_face = TemplateFixture::new()
+            .page(vec![ComponentBuilder::button("cpu")
+                .tap(keys_m())
+                .label("CPU")
+                .show(cpu_show(vec![Face {
+                    languages: BTreeMap::from([(tag("fr"), "Chaud".to_string())]),
+                    ..face(Condition::Above(80))
+                }]))
+                .build()])
+            .build();
+        assert_eq!(only_face.languages(), BTreeSet::from([tag("fr")]));
+        let french = only_face.in_language(Some(&tag("fr")));
+        let cpu = french.find_component(&ComponentId::new("cpu")).unwrap();
+        assert_eq!(
+            cpu.faced(Some(&Reading::Percent(90)))
+                .visual
+                .label
+                .as_deref(),
+            Some("Chaud")
+        );
+    }
+
+    #[test]
+    fn a_face_keeps_the_rules_of_its_button() {
+        let cpu = |faces: Vec<Face>| ComponentBuilder::button("x").show(cpu_show(faces));
+        let tapping = |tap: Action| Face {
+            tap: Some(tap),
+            ..face(Condition::Above(80))
+        };
+        // The clock shows text, so it has no faces, whatever they say.
+        assert_eq!(
+            only(ComponentBuilder::button("x").tap(keys_m()).show(Show {
+                faces: vec![face(Condition::Above(80))],
+                ..clock_show()
+            }))
+            .unwrap_err(),
+            on_button(
+                "x",
+                InvalidCode::StatesNotForSource {
+                    source_name: "clock"
+                }
+            )
+        );
+        assert_eq!(
+            only(
+                cpu(vec![
+                    face(Condition::Above(80)),
+                    face(Condition::Value(true))
+                ])
+                .tap(keys_m())
+            )
+            .unwrap_err(),
+            on_button(
+                "x",
+                InvalidCode::ConditionNotForSource {
+                    condition: "value",
+                    source_name: "system.cpu"
+                }
+            )
+        );
+        assert_eq!(
+            only(cpu(vec![tapping(keys_m())]).no_tap()).unwrap_err(),
+            on_button("x", InvalidCode::StateAddsATap)
+        );
+        let home = Action::App(AppAction::Navigate(NavIntent::Home));
+        // Before a panel action, a tap on a button without one.
+        assert_eq!(
+            only(cpu(vec![tapping(home.clone())]).no_tap()).unwrap_err(),
+            on_button("x", InvalidCode::StateAddsATap)
+        );
+        assert_eq!(
+            only(cpu(vec![face(Condition::Below(5)), tapping(home)]).tap(keys_m())).unwrap_err(),
+            on_button("x", InvalidCode::PanelActionInState)
+        );
+        let home_step = Action::Sequence(
+            crate::step::Sequence::new(vec![
+                key_step(50, 0),
+                crate::step::Step::App(AppAction::Navigate(NavIntent::Home)),
+            ])
+            .unwrap(),
+        );
+        assert_eq!(
+            only(cpu(vec![tapping(home_step)]).tap(keys_m())).unwrap_err(),
+            on_button("x", InvalidCode::PanelActionInState)
+        );
+        // What they allow: a face over a button without a tap that changes
+        // only what it shows, and keys, steps of keys or a game action over
+        // a tap.
+        assert!(only(cpu(vec![face(Condition::Above(80))]).no_tap()).is_ok());
+        assert!(only(cpu(vec![tapping(ctrl(1)), tapping(q_then_m(100))]).tap(keys_m())).is_ok());
+    }
+
+    /// A template of one page with `button` and the images `a.png` and
+    /// `b.png`, or what `build` says of it.
+    fn with_images(button: ComponentBuilder) -> Result<Template, TemplateInvalid> {
+        TemplateFixture::new()
+            .page(vec![button.build()])
+            .builder()
+            .images(vec![image("a.png"), image("b.png")])
+            .build()
+    }
+
+    fn in_state(state: usize, id: &str, code: InvalidCode) -> TemplateInvalid {
+        TemplateInvalid {
+            at: Location::Component(ComponentId::new(id)),
+            code: InvalidCode::InState {
+                state,
+                code: Box::new(code),
+            },
+        }
+    }
+
+    #[test]
+    fn each_face_is_checked() {
+        let iconic = Face {
+            icon: Some(ImageRef(1)),
+            ..face(Condition::Above(80))
+        };
+        let slow = |hold: u64| Face {
+            tap: Some(q_then_m(hold)),
+            ..face(Condition::Above(50))
+        };
+        // An icon over a button with an image, in the first face.
+        let pictured = |faces: Vec<Face>| {
+            ComponentBuilder::button("x")
+                .tap(keys_m())
+                .image(ImageRef(0))
+                .show(cpu_show(faces))
+        };
+        let err = with_images(pictured(vec![iconic.clone()])).unwrap_err();
+        assert_eq!(err, in_state(1, "x", InvalidCode::IconWithImage));
+        assert_eq!(
+            err.to_string(),
+            "`x` has both an icon and an image; a button shows one or the other (state 1)"
+        );
+        // Steps longer than a press, in the second.
+        let plain = |faces: Vec<Face>| {
+            ComponentBuilder::button("x")
+                .tap(keys_m())
+                .show(cpu_show(faces))
+        };
+        let err = with_images(plain(vec![iconic.clone(), slow(3000)])).unwrap_err();
+        assert_eq!(
+            err,
+            in_state(
+                2,
+                "x",
+                InvalidCode::SequenceTooSlow {
+                    ms: 3030,
+                    max: 3000
+                }
+            )
+        );
+        assert_eq!(
+            err.to_string(),
+            "`x` takes 3030 ms, more than the 3000 ms a press may take (state 2)"
+        );
+        assert!(with_images(plain(vec![iconic, slow(2970)])).is_ok());
+
+        // An image in the sidebar, in a face.
+        let in_sidebar = TemplateFixture::new()
+            .page(vec![ComponentBuilder::button("a").tap(keys_m()).build()])
+            .sidebar(vec![ComponentBuilder::button("x")
+                .tap(keys_m())
+                .show(cpu_show(vec![Face {
+                    image: Some(ImageRef(0)),
+                    ..face(Condition::Above(80))
+                }]))
+                .build()])
+            .builder()
+            .images(vec![image("a.png")])
+            .build();
+        let err = in_sidebar.unwrap_err();
+        assert_eq!(
+            err,
+            in_state(1, "x", InvalidCode::NotAllowedInSidebar { field: "image" })
+        );
+        assert_eq!(
+            err.to_string(),
+            "`x` is in the sidebar, which does not allow `image` (state 1)"
         );
     }
 

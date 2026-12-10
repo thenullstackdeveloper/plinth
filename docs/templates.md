@@ -21,7 +21,7 @@ Plinth reads templates from two folders, listed in two groups of the tray's `Tem
 pages of Windows and Microsoft Edge shortcuts, two of launchers, `apps` and `games` (see
 [Launchers](#launchers)), each key with a PNG icon rendered from
 [Lucide](https://lucide.dev), and `system`, whose keys show the time, the date, the CPU load and
-the memory in use (see [`show`](#show)). It is a good example of a folder template with icons. `v-rising/`,
+the memory in use, the CPU in red above 80 % and the memory above 85 % (see [`show`](#show)). It is a good example of a folder template with icons. `v-rising/`,
 V Rising's out-of-combat shortcuts on the default keys of V Rising 1.1, and the two World of
 Warcraft templates, `wow-default-keys.yaml` and `wow-demo.yaml`, stay in **Built-in**. If no
 template of either folder loads, Plinth opens the same `desktop` buttons without their icons, a
@@ -640,8 +640,52 @@ A button can show a value Plinth reads itself, written into its label where the 
   `` `clock` cannot `show` a source and `hold`, `loop` or `repeat` `` and
   `` `clock` cannot `show` a source: its tap is a panel action ``. So the quit button and the
   lock toggle never show a source.
-- **A reading never fires anything.** It only changes what the button shows; every key still
-  starts with a human gesture.
+- **`states` gives the button faces** that the reading chooses, from 1 to 8, for `system.cpu`
+  and `system.memory`:
+
+  ```yaml
+  - id: cpu
+    position: { row: 0, col: 2 }
+    keys: "ctrl+shift+esc"
+    label: "CPU {value}%"
+    languages: { es: { label: "CPU {value}%" } }
+    show:
+      source: system.cpu
+      states:
+        - when: { above: 80 }
+          label: "Busy {value}%"
+          languages: { es: { label: "Ocupada {value}%" } }
+          style: { color.button.background: "#7a1f1f" }
+        - when: { below: 10 }
+          icon: "icons/moon.png"
+  ```
+
+  - **`when`** is the condition of a face: exactly one of **`above`** or **`below`**, a whole
+    number from 0 to 100000. `above: 80` is a reading greater than 80 and `below: 30` one less
+    than 30; with `unit: gb` the GB are compared with their decimal, so `above: 24` takes 24.1
+    and not 24.0. The first face whose condition the reading meets is the one shown; with none,
+    or with a value not read yet or that cannot be read, the button is as it is written outside
+    `show`.
+  - **A face can change** the `label` (with `{value}` as the button's), the `icon`, the `image`,
+    the `style`, merged over the button's own token by token, and what the next tap sends, with
+    one of `keys`, `action` or `steps`. What it does not say is the button's. The `long_press`
+    and the `double_tap` do not change with the face.
+  - **Its `languages`** only take a `label`. The label shown is, first to last: the face's in
+    the language of Windows, the face's own, the button's in that language, the button's own.
+    The tap goes the same way: the face's, if it gives one; else the language's; else the
+    button's.
+  - **A face keeps the rules of the button.** Its tap only sends keys: a game action, `keys` or
+    `steps` without a panel action:
+    `` `cpu` has a state whose tap is a panel action; a state only sends keys ``. A button
+    without a tap gets none from a face: `` `cpu` has a state with a tap and no tap of its own ``.
+    `clock` shows text, so it has no faces: `` `clock` has `states` for `clock`, which shows text ``.
+    Plinth checks the whole template again with every button in its first face, then in its
+    second, and so on, with the same rules as any button, and an error there ends with the
+    face, counting from 1: `` `cpu` takes 3030 ms, more than the 3000 ms a press may take (state 2) ``.
+    So a face cannot put an `icon` on a button with an `image`, nor an `image` or a `style` in
+    the sidebar.
+- **A reading never fires anything.** It only changes what the button shows, and which keys
+  the next tap sends; every key still starts with a human gesture.
 
 ### `style`
 

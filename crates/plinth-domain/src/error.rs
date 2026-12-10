@@ -360,6 +360,44 @@ pub enum InvalidCode {
     #[error("has no tap and its language `{language}` gives one")]
     LanguageAddsATap { language: String },
 
+    /// A button with `states` for a source that takes none (`source_name`,
+    /// as the template writes it): the clock shows text. The button is in
+    /// `at`. Not named `source`: the error derive takes a field so named
+    /// for the error that caused this one.
+    #[error("has `states` for `{source_name}`, which shows text")]
+    StatesNotForSource { source_name: &'static str },
+
+    /// A face whose kind of condition (`condition`: `when` or `value`) its
+    /// source (`source_name`) does not take, as the template writes them.
+    /// The button is in `at`.
+    #[error(
+        "has a state with `{condition}` for `{source_name}`, which takes `{}`",
+        other_condition(condition)
+    )]
+    ConditionNotForSource {
+        condition: &'static str,
+        source_name: &'static str,
+    },
+
+    /// A face with a tap on a button with no tap of its own: a button that
+    /// only shows stays so with every reading. The button is in `at`.
+    #[error("has a state with a tap and no tap of its own")]
+    StateAddsATap,
+
+    /// A face whose tap is a panel action, or `steps` with one: a face only
+    /// sends keys. The button is in `at`.
+    #[error("has a state whose tap is a panel action; a state only sends keys")]
+    PanelActionInState,
+
+    /// What is wrong with the template with each button in its face
+    /// `state`, counting from 1: the error `code` of the same checks, in the
+    /// same place. Written as that error followed by ` (state 2)`.
+    #[error("{code} (state {state})")]
+    InState {
+        state: usize,
+        code: Box<InvalidCode>,
+    },
+
     /// What is wrong with the template as it is in `language`, with each
     /// button that declares it doing and saying what its entry gives: the
     /// error `code` of the same checks, in the same place. Written as that
@@ -403,6 +441,13 @@ impl std::fmt::Display for TemplateInvalid {
                 };
                 write!(f, "{inner} (language `{language}`)")
             }
+            (InvalidCode::InState { state, code }, at) => {
+                let inner = TemplateInvalid {
+                    at: at.clone(),
+                    code: (**code).clone(),
+                };
+                write!(f, "{inner} (state {state})")
+            }
             (InvalidCode::CellsOverlap { a, b }, Location::View(view)) => {
                 write!(f, "components `{a}` and `{b}` share a cell on {view}")
             }
@@ -443,7 +488,11 @@ impl std::fmt::Display for TemplateInvalid {
                 | InvalidCode::ShowOnPanelAction
                 | InvalidCode::NothingToDoOrShow
                 | InvalidCode::GestureWithoutTap
-                | InvalidCode::LanguageAddsATap { .. }),
+                | InvalidCode::LanguageAddsATap { .. }
+                | InvalidCode::StatesNotForSource { .. }
+                | InvalidCode::ConditionNotForSource { .. }
+                | InvalidCode::StateAddsATap
+                | InvalidCode::PanelActionInState),
                 Location::Component(id),
             ) => write!(f, "`{}` {code}", id.as_str()),
             (code, _) => std::fmt::Display::fmt(code, f),
@@ -452,6 +501,16 @@ impl std::fmt::Display for TemplateInvalid {
 }
 
 impl std::error::Error for TemplateInvalid {}
+
+/// The kind of condition a face takes when it cannot take `condition`:
+/// `when` instead of `value`, and `value` instead of `when`.
+fn other_condition(condition: &str) -> &'static str {
+    if condition == "value" {
+        "when"
+    } else {
+        "value"
+    }
+}
 
 /// How a template writes the two app actions a gesture cannot fire.
 fn app_name(action: &AppAction) -> &'static str {
@@ -673,6 +732,51 @@ mod tests {
                     source_name: "clock",
                 },
                 "`x` gives `unit` to `clock`, which does not take it",
+            ),
+            (
+                InvalidCode::StatesNotForSource {
+                    source_name: "clock",
+                },
+                "`x` has `states` for `clock`, which shows text",
+            ),
+            (
+                InvalidCode::ConditionNotForSource {
+                    condition: "when",
+                    source_name: "self.toggle",
+                },
+                "`x` has a state with `when` for `self.toggle`, which takes `value`",
+            ),
+            (
+                InvalidCode::ConditionNotForSource {
+                    condition: "value",
+                    source_name: "system.cpu",
+                },
+                "`x` has a state with `value` for `system.cpu`, which takes `when`",
+            ),
+            (
+                InvalidCode::StateAddsATap,
+                "`x` has a state with a tap and no tap of its own",
+            ),
+            (
+                InvalidCode::PanelActionInState,
+                "`x` has a state whose tap is a panel action; a state only sends keys",
+            ),
+            (
+                InvalidCode::InState {
+                    state: 2,
+                    code: Box::new(InvalidCode::SequenceTooSlow {
+                        ms: 3030,
+                        max: 3000,
+                    }),
+                },
+                "`x` takes 3030 ms, more than the 3000 ms a press may take (state 2)",
+            ),
+            (
+                InvalidCode::InState {
+                    state: 1,
+                    code: Box::new(InvalidCode::IconWithImage),
+                },
+                "`x` has both an icon and an image; a button shows one or the other (state 1)",
             ),
         ] {
             assert_eq!(on(code), text);

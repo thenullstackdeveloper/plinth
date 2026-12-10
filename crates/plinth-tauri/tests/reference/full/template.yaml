@@ -70,6 +70,23 @@ pages:
         label: "Select all"
         languages:
           es: { keys: "ctrl+e", label: "Seleccionar todo" }
+        show:
+          source: system.cpu
+          states:
+            - when: { above: 80 }
+              label: "Busy {value}%"
+              icon: "images/glow.webp"
+              style: { color.button.background: "#7a1f1f" }
+              keys: "ctrl+shift+esc"
+              languages:
+                es: { label: "Ocupado {value}%" }
+            - when: { below: 10 }
+              image: "images/stone.png"
+              action: "wow.spellbook"
+            - when: { above: 50 }
+              steps:
+                - keys: "ctrl+a"
+                - action: "wow.world_map"
       - id: find
         position: { row: 2, col: 3 }
         keys: "ctrl+f"

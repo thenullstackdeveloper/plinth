@@ -595,9 +595,11 @@ pub(crate) fn is_available(
 /// when it fails. Each method of `readings` is asked once at the most,
 /// however many buttons need it: the memory in percent and in GB share one
 /// reading. A CPU load with no time measured shows as not read. An id the
-/// template does not have, or of a button that shows nothing, is skipped. Returns whether the value or the
-/// face of a button changed, which changes the view. It never sends
-/// anything: a reading only chooses what a button shows.
+/// template does not have, or of a button that shows nothing, is skipped.
+/// Returns whether a button shows otherwise, its face or the value its
+/// label writes ([`Component::faced`]), which changes the view: a value its
+/// label does not write changes nothing. It never sends anything: a reading
+/// only chooses what a button shows.
 pub fn read_sources<R: SystemReadings + ?Sized>(
     due: &[ComponentId],
     template: &Template,
@@ -609,7 +611,10 @@ pub fn read_sources<R: SystemReadings + ?Sized>(
     let mut memory = None;
     let mut changed = false;
     for id in due {
-        let Some(show) = template.find_component(id).and_then(|c| c.show.as_ref()) else {
+        let Some(component) = template.find_component(id) else {
+            continue;
+        };
+        let Some(show) = &component.show else {
             continue;
         };
         let reading = match &show.source {
@@ -632,9 +637,7 @@ pub fn read_sources<R: SystemReadings + ?Sized>(
                 Err(_) => Reading::Unavailable,
             },
         };
-        let before = state.reading(id);
-        changed |= show.text(before) != show.text(Some(&reading))
-            || show.face_for(before) != show.face_for(Some(&reading));
+        changed |= component.faced(state.reading(id)) != component.faced(Some(&reading));
         state.set_reading(id.clone(), reading);
     }
     changed
@@ -1998,6 +2001,7 @@ mod tests {
         plinth_domain::Show {
             source: Source::Clock(plinth_domain::ClockFormat::parse(format).unwrap()),
             every_ms: None,
+            faces: Vec::new(),
         }
     }
 
@@ -2150,6 +2154,7 @@ mod tests {
             .show(plinth_domain::Show {
                 source,
                 every_ms: None,
+                faces: Vec::new(),
             })
             .build()
     }
@@ -2354,5 +2359,143 @@ mod tests {
         read_sources(&ids(&["clock", "date"]), &template, &mut state, &readings);
         assert_eq!(button(&state, "clock").label.as_deref(), Some("13:05"));
         assert_eq!(button(&state, "date").label.as_deref(), Some("10/12/2026"));
+    }
+
+    /// A face above `above` that changes nothing else.
+    fn face_above(above: u32) -> plinth_domain::show::Face {
+        plinth_domain::show::Face {
+            condition: plinth_domain::show::Condition::Above(above),
+            label: None,
+            icon: None,
+            image: None,
+            style: plinth_domain::ThemeOverrides::default(),
+            tap: None,
+            languages: std::collections::BTreeMap::new(),
+        }
+    }
+
+    /// The CPU, with `faces`.
+    fn cpu_with(faces: Vec<plinth_domain::show::Face>) -> plinth_domain::Show {
+        plinth_domain::Show {
+            source: Source::SystemCpu,
+            every_ms: None,
+            faces,
+        }
+    }
+
+    /// Ctrl+Shift+Esc, as the keys of a tap.
+    fn task_manager() -> Action {
+        Action::Keys(
+            KeyMacro::new(vec![KeyChord::new(
+                vec![ScanCode(29), ScanCode(42)],
+                ScanCode(1),
+            )
+            .unwrap()])
+            .unwrap(),
+        )
+    }
+
+    const B: u16 = 48;
+
+    /// `cpu`: a tap of A, B in `es`, and a face above 80 that sends
+    /// Ctrl+Shift+Esc; `hot` always sends Ctrl+Shift+Esc.
+    fn with_a_hot_face() -> Template {
+        TemplateFixture::new()
+            .page(vec![
+                ComponentBuilder::button("cpu")
+                    .tap(keys(A))
+                    .language("es", Some(keys(B)), None)
+                    .show(cpu_with(vec![plinth_domain::show::Face {
+                        tap: Some(task_manager()),
+                        ..face_above(80)
+                    }]))
+                    .build(),
+                ComponentBuilder::button("hot")
+                    .at(0, 1)
+                    .tap(task_manager())
+                    .build(),
+            ])
+            .build()
+    }
+
+    #[test]
+    fn a_tap_fires_the_keys_of_its_face() {
+        let template = with_a_hot_face();
+        let mut state = RuntimeState::new(SidebarSide::Right, page_id(0));
+        let (_, hot) = press_with(&template, &mut state, "hot", Gesture::Tap);
+        assert!(!hot.is_empty());
+        let cpu = ComponentId::new("cpu");
+
+        // Not read yet, the button's own.
+        let (result, sent) = press_with(&template, &mut state, "cpu", Gesture::Tap);
+        assert!(result.is_ok(), "{result:?}");
+        assert_eq!(sent, tap_of(A));
+        state.set_reading(cpu.clone(), Reading::Percent(90));
+        let (result, sent) = press_with(&template, &mut state, "cpu", Gesture::Tap);
+        assert!(result.is_ok(), "{result:?}");
+        assert_eq!(sent, hot);
+        state.set_reading(cpu.clone(), Reading::Percent(10));
+        assert_eq!(
+            press_with(&template, &mut state, "cpu", Gesture::Tap).1,
+            tap_of(A)
+        );
+
+        // In Spanish, the face goes over the language.
+        let spanish = template.in_language(Some(&plinth_domain::LanguageTag::parse("es").unwrap()));
+        assert_eq!(
+            press_with(&spanish, &mut state, "cpu", Gesture::Tap).1,
+            tap_of(B)
+        );
+        state.set_reading(cpu, Reading::Percent(90));
+        assert_eq!(press_with(&spanish, &mut state, "cpu", Gesture::Tap).1, hot);
+    }
+
+    /// A style with the background `#7a1f1f`.
+    fn red_background() -> plinth_domain::ThemeOverrides {
+        use plinth_domain::{Srgb8, ThemeCatalog, TokenPath, TokenRule, TokenSpec, TokenValue};
+        let background = "color.button.background";
+        let red = TokenValue::Color(Srgb8 {
+            r: 0x7a,
+            g: 0x1f,
+            b: 0x1f,
+        });
+        ThemeCatalog::new(vec![TokenSpec {
+            path: TokenPath::new(background).unwrap(),
+            default: red.clone(),
+            themeable: true,
+            rule: TokenRule::Any,
+        }])
+        .unwrap()
+        .resolve_partial(vec![(background.to_string(), red)])
+        .unwrap()
+    }
+
+    #[test]
+    fn read_sources_tells_a_change_of_face() {
+        use crate::testing::FakeReadings;
+        // A label without `{value}`, and a face that only turns it red.
+        let template = TemplateFixture::new()
+            .page(vec![ComponentBuilder::button("cpu")
+                .no_tap()
+                .label("CPU")
+                .show(cpu_with(vec![plinth_domain::show::Face {
+                    style: red_background(),
+                    ..face_above(80)
+                }]))
+                .build()])
+            .build();
+        let mut state = RuntimeState::new(SidebarSide::Right, page_id(0));
+        let readings = FakeReadings::new();
+        let mut read_at = |load: u8| {
+            readings.set_cpu_load(Ok(Some(load)));
+            read_sources(&ids(&["cpu"]), &template, &mut state, &readings)
+        };
+
+        // What it shows does not change with the load, only with the face.
+        assert!(!read_at(10));
+        assert!(!read_at(20));
+        assert!(read_at(90));
+        assert!(!read_at(95));
+        assert!(read_at(30));
     }
 }

@@ -379,6 +379,75 @@
               "minimum": 500,
               "maximum": 60000,
               "description": "How often the source is read again while the button is on screen, in milliseconds, from 500 to 60000; when absent, 1000 for clock and 2000 for system.cpu and system.memory."
+            },
+            "states": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 8,
+              "description": "The faces of the button, from 1 to 8, for system.cpu and system.memory (clock shows text and takes none): each has a condition and what changes while the reading meets it. The first face whose condition the reading meets is the one shown; with none, or with no reading, the button is as it is written outside show. Plinth checks the whole template with every button in its first face, then in its second, and so on, with the same rules, and an error there ends with the face, as in ' (state 2)'.",
+              "items": {
+                "type": "object",
+                "required": ["when"],
+                "additionalProperties": false,
+                "not": { "required": ["icon", "image"] },
+                "allOf": [
+                  { "not": { "required": ["keys", "action"] } },
+                  { "not": { "required": ["keys", "steps"] } },
+                  { "not": { "required": ["action", "steps"] } }
+                ],
+                "properties": {
+                  "when": {
+                    "type": "object",
+                    "description": "The condition of the face: exactly one of above or below, a whole number from 0 to 100000. above: 80 is a reading greater than 80, below: 30 one less than 30; with unit: gb the GB are compared with their decimal, so above: 24 takes 24.1 and not 24.0. A value not read, or that cannot be read, meets none.",
+                    "minProperties": 1,
+                    "maxProperties": 1,
+                    "additionalProperties": false,
+                    "properties": {
+                      "above": { "type": "integer", "minimum": 0, "maximum": 100000 },
+                      "below": { "type": "integer", "minimum": 0, "maximum": 100000 }
+                    }
+                  },
+                  "label": {
+                    "type": "string",
+                    "description": "The label while the face is shown, instead of the button's; {value} is written in it as in the button's."
+                  },
+                  "icon": {
+                    "$ref": "#/$defs/component/properties/icon",
+                    "description": "The icon while the face is shown, instead of the button's: not with image, on the face or on the button."
+                  },
+                  "image": {
+                    "$ref": "#/$defs/component/properties/image",
+                    "description": "The image while the face is shown, instead of the button's: not with icon, on the face or on the button, and not in the sidebar."
+                  },
+                  "style": {
+                    "$ref": "#/$defs/component/properties/style",
+                    "description": "The colours while the face is shown, over the button's own style, token by token. Not in the sidebar."
+                  },
+                  "keys": {
+                    "$ref": "#/$defs/component/properties/keys",
+                    "description": "The keys the tap sends while the face is shown, instead of the button's tap. Only on a button with a tap."
+                  },
+                  "action": {
+                    "$ref": "#/$defs/component/properties/action",
+                    "description": "The game action the tap fires while the face is shown, instead of the button's tap; never a panel action (app.*). Only on a button with a tap."
+                  },
+                  "steps": {
+                    "$ref": "#/$defs/component/properties/steps",
+                    "description": "The steps the tap fires while the face is shown, instead of the button's tap; no panel action (app.*) among them. Only on a button with a tap."
+                  },
+                  "languages": {
+                    "type": "object",
+                    "description": "The label of the face in other languages, by language, written as the button's languages: only label. In a language, the face's label in it comes first, then the face's own, then the button's in it, then the button's own.",
+                    "additionalProperties": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "label": { "type": "string" }
+                      }
+                    }
+                  }
+                }
+              }
             }
           }
         },

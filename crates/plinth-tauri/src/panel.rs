@@ -4325,4 +4325,135 @@ sidebar:
             .unwrap();
         assert_eq!(button_of(&panel, "clock")["label"], "13:05");
     }
+
+    #[test]
+    fn the_cpu_turns_red_above_eighty() {
+        let readings = Arc::new(plinth_application::testing::FakeReadings::new());
+        let mut panel = on_system(&readings);
+        let background = |panel: &TestPanel<InMemoryConfigStore>, id: &str| {
+            button_of(panel, id)["style"]["--plinth-color-button-background"].clone()
+        };
+        let red = serde_json::json!("#7a1f1f");
+
+        readings.set_cpu_load(Ok(Some(90)));
+        assert!(panel.read_due(Instant::now()));
+        assert_eq!(button_of(&panel, "cpu")["label"], "CPU 90%");
+        assert_eq!(background(&panel, "cpu"), red);
+        // The face is the button's: still nothing to press.
+        assert_eq!(button_of(&panel, "cpu")["actionKind"], "none");
+
+        let mut panel = on_system(&readings);
+        readings.set_cpu_load(Ok(Some(10)));
+        assert!(panel.read_due(Instant::now()));
+        assert_eq!(button_of(&panel, "cpu")["label"], "CPU 10%");
+        assert_eq!(background(&panel, "cpu"), serde_json::Value::Null);
+    }
+
+    #[test]
+    fn a_face_gives_the_keys_its_tap_sends() {
+        // `cpu` sends M, and Ctrl+Shift+Esc above 80.
+        let mut panel = panel_with(
+            r##"
+schema_version: "1.0"
+metadata: { game: "World of Warcraft", version: "1.0", author: "plinth" }
+pages:
+  - id: main
+    components:
+      - id: cpu
+        position: { row: 0, col: 0 }
+        keys: "m"
+        label: "CPU {value}%"
+        show:
+          source: system.cpu
+          states:
+            - when: { above: 80 }
+              keys: "ctrl+shift+esc"
+              style: { color.button.background: "#7a1f1f" }
+sidebar:
+  default_side: right
+  components:
+    - { id: lock, position: { row: 0, col: 0 }, action: "app.toggle_lock", label: "Lock" }
+"##,
+        );
+        let readings = Arc::new(plinth_application::testing::FakeReadings::new());
+        panel.set_readings(Arc::clone(&readings) as Arc<dyn SystemReadings>);
+        readings.set_cpu_load(Ok(Some(90)));
+        assert!(panel.read_due(Instant::now()));
+        let cpu = button_of(&panel, "cpu");
+        assert_eq!(cpu["actionKind"], "keys");
+        assert_eq!(cpu["appAction"], serde_json::Value::Null);
+        assert_eq!(cpu["repeats"], serde_json::Value::Null);
+        assert_eq!(cpu["enabled"], true);
+        press_here(&mut panel, "cpu").unwrap();
+        let sent = panel.input().recorded();
+        assert!(sent.contains(&KeyEvent::down(ScanCode(1))), "{sent:?}");
+        assert!(!sent.contains(&KeyEvent::down(ScanCode(50))), "{sent:?}");
+    }
+
+    #[test]
+    fn each_source_is_read_every_its_own_time() {
+        let readings = Arc::new(plinth_application::testing::FakeReadings::at(
+            five_past_one(),
+        ));
+        let mut panel = on_system(&readings);
+        let start = Instant::now();
+        assert!(panel.read_due(start));
+        assert_eq!(button_of(&panel, "date")["label"], "10/12/2026");
+
+        // Midnight passes: the clock reads it a second later; the date, read
+        // every minute, does not yet.
+        let next_day = plinth_domain::LocalTime {
+            day: 11,
+            hour: 0,
+            minute: 0,
+            second: 1,
+            ..five_past_one()
+        };
+        readings.set_time(Some(next_day));
+        assert!(panel.read_due(start + Duration::from_millis(1000)));
+        assert_eq!(button_of(&panel, "clock")["label"], "00:00");
+        assert_eq!(button_of(&panel, "date")["label"], "10/12/2026");
+        assert!(!panel.read_due(start + Duration::from_millis(59_999)));
+        assert_eq!(button_of(&panel, "date")["label"], "10/12/2026");
+        // At its minute, it does.
+        assert!(panel.read_due(start + Duration::from_millis(60_000)));
+        assert_eq!(button_of(&panel, "date")["label"], "11/12/2026");
+    }
+
+    #[test]
+    fn a_button_of_the_sidebar_that_shows_is_read() {
+        let mut panel = panel_with(
+            r#"
+schema_version: "1.0"
+metadata: { game: "World of Warcraft", version: "1.0", author: "plinth" }
+pages:
+  - id: main
+    components:
+      - { id: map, position: { row: 0, col: 0 }, keys: "m", label: "Map" }
+sidebar:
+  default_side: right
+  components:
+    - { id: lock, position: { row: 0, col: 0 }, action: "app.toggle_lock", label: "Lock" }
+    - { id: clock, position: { row: 1, col: 0 }, label: "{value}", show: { source: clock } }
+"#,
+        );
+        let readings = Arc::new(plinth_application::testing::FakeReadings::at(
+            five_past_one(),
+        ));
+        panel.set_readings(Arc::clone(&readings) as Arc<dyn SystemReadings>);
+
+        assert!(panel.read_due(Instant::now()));
+
+        assert_eq!(readings.local_time_calls(), 1);
+        let sidebar = serde_json::to_value(panel.render()).unwrap()["sidebar"].clone();
+        let clock = sidebar
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|c| c["id"] == "clock")
+            .unwrap()
+            .clone();
+        assert_eq!(clock["label"], "13:05");
+        assert_eq!(panel.input().recorded(), vec![]);
+    }
 }

@@ -35,6 +35,7 @@ use std::time::Duration;
 
 use plinth_application::{TemplateError, TemplateSource};
 use plinth_domain::action::{LoopAction, RepeatAction};
+use plinth_domain::show::{Condition, Face};
 use plinth_domain::template::LoopEffect;
 use plinth_domain::{
     Action, ActionCatalog, AfterPress, ClockFormat, Component, ComponentId, ComponentPosition,
@@ -335,7 +336,14 @@ impl FsTemplateSource {
             .any(|field| node.get(field).is_some())
             .then(|| self.map_action(node, &id))
             .transpose()?;
-        let show = map_show(node, &id)?;
+        let show = map_show(node, &id)?
+            .map(|show| {
+                Ok::<_, TemplateError>(Show {
+                    faces: self.map_faces(node, &id, images)?,
+                    ..show
+                })
+            })
+            .transpose()?;
         let long_press = node
             .get("long_press")
             .map(|gesture| self.map_action(gesture, &id))
@@ -410,6 +418,49 @@ impl FsTemplateSource {
                     })?;
                 let label = opt_str(entry, "label");
                 Ok((language, LanguageEntry { action, label }))
+            })
+            .collect()
+    }
+
+    /// The faces of the button `id`, its `show.states` in order: each with
+    /// its condition, and its `label`, `icon`, `image`, `style`, the tap of
+    /// its `keys`, `action` or `steps` (the schema lets through at most one)
+    /// and the labels of its `languages`, each mapped as the button's. None
+    /// when it has none.
+    fn map_faces(
+        &self,
+        node: &Value,
+        id: &ComponentId,
+        images: &mut ImageLoader<'_>,
+    ) -> Result<Vec<Face>, TemplateError> {
+        let Some(states) = node
+            .get("show")
+            .and_then(|show| show.get("states"))
+            .and_then(Value::as_array)
+        else {
+            return Ok(Vec::new());
+        };
+        states
+            .iter()
+            .map(|state| {
+                let tap = ["keys", "action", "steps"]
+                    .iter()
+                    .any(|field| state.get(field).is_some())
+                    .then(|| self.map_action(state, id))
+                    .transpose()?;
+                Ok(Face {
+                    condition: map_condition(state)?,
+                    label: opt_str(state, "label"),
+                    icon: opt_str(state, "icon")
+                        .map(|raw| images.load(&raw, ImageUse::Icon))
+                        .transpose()?,
+                    image: opt_str(state, "image")
+                        .map(|raw| images.load(&raw, ImageUse::ButtonImage))
+                        .transpose()?,
+                    style: self.map_style(state, id)?,
+                    tap,
+                    languages: map_face_languages(state, id)?,
+                })
             })
             .collect()
     }
@@ -540,7 +591,59 @@ fn map_show(node: &Value, id: &ComponentId) -> Result<Option<Show>, TemplateErro
                 .ok_or_else(|| TemplateError("invalid numeric field `every_ms`".into()))
         })
         .transpose()?;
-    Ok(Some(Show { source, every_ms }))
+    Ok(Some(Show {
+        source,
+        every_ms,
+        faces: Vec::new(),
+    }))
+}
+
+/// The condition of a face: its `when`, with `above` or `below` (the
+/// schema has already checked there is exactly one).
+fn map_condition(state: &Value) -> Result<Condition, TemplateError> {
+    let when = state
+        .get("when")
+        .ok_or_else(|| TemplateError("a state has no `when`".into()))?;
+    let number = |field: &str| {
+        when.get(field)
+            .map(|raw| {
+                raw.as_u64()
+                    .and_then(|n| u32::try_from(n).ok())
+                    .ok_or_else(|| TemplateError(format!("invalid numeric field `{field}`")))
+            })
+            .transpose()
+    };
+    match (number("above")?, number("below")?) {
+        (Some(above), None) => Ok(Condition::Above(above)),
+        (None, Some(below)) => Ok(Condition::Below(below)),
+        _ => Err(TemplateError(
+            "a state's `when` takes one of `above` or `below`".into(),
+        )),
+    }
+}
+
+/// The labels of a face's `languages`, by language, each language checked
+/// by the domain as a button's. An entry without a label gives none.
+fn map_face_languages(
+    state: &Value,
+    id: &ComponentId,
+) -> Result<BTreeMap<LanguageTag, String>, TemplateError> {
+    let Some(entries) = state.get("languages").and_then(Value::as_object) else {
+        return Ok(BTreeMap::new());
+    };
+    let mut labels = BTreeMap::new();
+    for (raw, entry) in entries {
+        let language = LanguageTag::parse(raw).map_err(|code| {
+            domain_err(TemplateInvalid {
+                at: Location::Component(id.clone()),
+                code,
+            })
+        })?;
+        if let Some(label) = opt_str(entry, "label") {
+            labels.insert(language, label);
+        }
+    }
+    Ok(labels)
 }
 
 /// A button's `repeat`: its `keys`, as a button's `keys`, and its
@@ -1404,6 +1507,7 @@ sidebar: {{ default_side: right, components: [] }}
             Some(Show {
                 source: Source::Clock(ClockFormat::default()),
                 every_ms: None,
+                faces: Vec::new(),
             })
         );
 
@@ -1415,6 +1519,7 @@ sidebar: {{ default_side: right, components: [] }}
             Some(Show {
                 source: Source::Clock(ClockFormat::parse("dd/MM/yyyy").unwrap()),
                 every_ms: Some(60000),
+                faces: Vec::new(),
             })
         );
 
@@ -1434,7 +1539,11 @@ sidebar: {{ default_side: right, components: [] }}
                 .unwrap()
                 .unwrap()
         };
-        let show = |source: Source, every_ms: Option<u32>| Show { source, every_ms };
+        let show = |source: Source, every_ms: Option<u32>| Show {
+            source,
+            every_ms,
+            faces: Vec::new(),
+        };
 
         assert_eq!(
             shown("show: { source: system.cpu }"),
@@ -1547,6 +1656,155 @@ sidebar: {{ default_side: right, components: [] }}
             "show: { source: clock, every_ms: 60000 }",
         ] {
             assert!(src.load_str(&with_component(body)).is_ok(), "{body}");
+        }
+    }
+
+    #[test]
+    fn loads_the_states_of_a_button() {
+        let src = FsTemplateSource::new(catalog()).unwrap();
+        let template = src
+            .load_str(&with_component(
+                r##"keys: "m"
+        label: "CPU {value}%"
+        show:
+          source: system.cpu
+          states:
+            - when: { above: 80 }
+              label: "Hot {value}%"
+              style: { color.button.background: "#7a1f1f" }
+              keys: "ctrl+shift+esc"
+              languages: { es: { label: "Caliente {value}%" } }
+            - when: { below: 10 }
+              action: "v_eject"
+            - when: { above: 50 }
+              steps:
+                - keys: "m"
+                - wait_ms: 100
+                - keys: "b"
+            - when: { below: 100000 }"##,
+            ))
+            .map_err(|e| e.0)
+            .unwrap();
+        let button = &template.pages()[0].components()[0];
+        let faces = &button.show.as_ref().unwrap().faces;
+        assert_eq!(faces.len(), 4);
+        assert_eq!(
+            faces.iter().map(|face| face.condition).collect::<Vec<_>>(),
+            vec![
+                Condition::Above(80),
+                Condition::Below(10),
+                Condition::Above(50),
+                Condition::Below(100_000),
+            ]
+        );
+        let hot = &faces[0];
+        assert_eq!(hot.label.as_deref(), Some("Hot {value}%"));
+        assert_eq!(
+            hot.style
+                .get("color.button.background")
+                .map(ToString::to_string)
+                .as_deref(),
+            Some("#7a1f1f")
+        );
+        let keys_of_tap = |action: &Option<Action>| match action {
+            Some(Action::Keys(keys)) => keys.clone(),
+            other => panic!("expected keys, got {other:?}"),
+        };
+        assert_eq!(
+            keys_of_tap(&hot.tap),
+            map_keys(&Value::String("ctrl+shift+esc".into())).unwrap()
+        );
+        assert_eq!(
+            hot.languages,
+            BTreeMap::from([(
+                LanguageTag::parse("es").unwrap(),
+                "Caliente {value}%".to_string()
+            )])
+        );
+        assert!(matches!(faces[1].tap, Some(Action::Game(_))));
+        assert!(matches!(faces[2].tap, Some(Action::Sequence(_))));
+        // What a face does not say, it does not have.
+        let bare = &faces[3];
+        assert_eq!(
+            (&bare.label, bare.icon, bare.image, &bare.tap),
+            (&None, None, None, &None)
+        );
+        assert!(bare.style.is_empty() && bare.languages.is_empty());
+        assert!(hot.icon.is_none() && hot.image.is_none());
+    }
+
+    #[test]
+    fn a_state_keeps_the_rules_of_a_button() {
+        let src = FsTemplateSource::new(catalog()).unwrap();
+        let refused = |body: &str| src.load_str(&with_component(body)).unwrap_err().0;
+        for (body, message) in [
+            (
+                "keys: \"m\"\n        show: { source: clock, states: [{ when: { above: 1 } }] }",
+                "`btn` has `states` for `clock`, which shows text",
+            ),
+            (
+                "show: { source: system.cpu, states: [{ when: { above: 80 }, keys: \"m\" }] }",
+                "`btn` has a state with a tap and no tap of its own",
+            ),
+            (
+                "keys: \"m\"\n        show: { source: system.cpu, states: [{ when: { above: 80 }, action: \"app.home\" }] }",
+                "`btn` has a state whose tap is a panel action; a state only sends keys",
+            ),
+            (
+                "keys: \"m\"\n        show: { source: system.cpu, states: [{ when: { above: 80 }, steps: [{ keys: \"m\" }, { action: \"app.next_page\" }] }] }",
+                "`btn` has a state whose tap is a panel action; a state only sends keys",
+            ),
+            (
+                "keys: \"m\"\n        show: { source: system.memory, states: [{ when: { above: 80 } }, { when: { below: 5 }, steps: [{ keys: \"q\", hold_ms: 3000 }, { keys: \"m\" }] }] }",
+                "`btn` takes 3030 ms, more than the 3000 ms a press may take (state 2)",
+            ),
+        ] {
+            assert_eq!(refused(body), message, "{body}");
+        }
+    }
+
+    #[test]
+    fn the_schema_closes_states() {
+        let src = FsTemplateSource::new(catalog()).unwrap();
+        let states = |faces: &str| {
+            format!("keys: \"m\"\n        show: {{ source: system.cpu, states: [{faces}] }}")
+        };
+        let nine = ["{ when: { above: 1 } }"; 9].join(", ");
+        for faces in [
+            nine.as_str(),
+            "",
+            "{ when: {} }",
+            "{ when: { above: 1, below: 2 } }",
+            "{ when: { above: -1 } }",
+            "{ when: { below: 100001 } }",
+            "{ when: { equals: 1 } }",
+            "{ label: \"x\" }",
+            "{ when: { above: 1 }, hold: \"w\" }",
+            "{ when: { above: 1 }, loop: { keys: \"w\", every_ms: 100 } }",
+            "{ when: { above: 1 }, repeat: { keys: \"w\", every_ms: 100 } }",
+            "{ value: on }",
+            "{ when: { above: 1 }, value: on }",
+            "{ when: { above: 1 }, languages: { es: { keys: \"a\" } } }",
+            "{ when: { above: 1 }, keys: \"a\", action: \"v_eject\" }",
+            "{ when: { above: 1 }, long_press: { keys: \"a\" } }",
+            "{ when: { above: 1 }, icon: \"a.png\", image: \"b.png\" }",
+        ] {
+            let err = src.load_str(&with_component(&states(faces))).unwrap_err();
+            assert!(
+                err.0.contains("does not satisfy the schema"),
+                "{faces}: {}",
+                err.0
+            );
+        }
+        // At the edges, it loads.
+        let eight = ["{ when: { above: 1 } }"; 8].join(", ");
+        for faces in [
+            eight.as_str(),
+            "{ when: { above: 0 } }",
+            "{ when: { below: 100000 } }",
+        ] {
+            let loaded = src.load_str(&with_component(&states(faces)));
+            assert!(loaded.is_ok(), "{faces}: {loaded:?}");
         }
     }
 

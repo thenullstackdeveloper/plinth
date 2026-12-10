@@ -332,12 +332,28 @@ const GOLDEN: &[(&str, &str)] = &[
         r##"`clock` has the clock format `hh:mm`; it is written with HH, mm, ss, dd, MM, yyyy and `:`, `/`, `-`, `.` or a space"##,
     ),
     (
+        "show-in-state.yaml",
+        r##"`cpu` takes 3030 ms, more than the 3000 ms a press may take (state 2)"##,
+    ),
+    (
         "show-on-panel-action.yaml",
         r##"`clock` cannot `show` a source: its tap is a panel action"##,
     ),
     (
+        "show-panel-action-in-state.yaml",
+        r##"`cpu` has a state whose tap is a panel action; a state only sends keys"##,
+    ),
+    (
         "show-param-not-for-source.yaml",
         r##"`clock` gives `unit` to `clock`, which does not take it"##,
+    ),
+    (
+        "show-state-adds-a-tap.yaml",
+        r##"`cpu` has a state with a tap and no tap of its own"##,
+    ),
+    (
+        "show-states-not-for-source.yaml",
+        r##"`clock` has `states` for `clock`, which shows text"##,
     ),
     (
         "show-with-running-action.yaml",

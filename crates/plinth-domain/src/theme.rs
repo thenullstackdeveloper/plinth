@@ -272,6 +272,20 @@ impl ThemeOverrides {
     pub fn iter(&self) -> impl Iterator<Item = (&TokenPath, &TokenValue)> {
         self.0.iter().map(|(path, value)| (path, value))
     }
+
+    /// These tokens with `over` on top, token by token: each token `over`
+    /// gives takes its value, in its place here or after these; the others
+    /// keep theirs.
+    pub fn merged(&self, over: &ThemeOverrides) -> ThemeOverrides {
+        let mut merged = self.0.clone();
+        for (path, value) in &over.0 {
+            match merged.iter_mut().find(|(own, _)| own == path) {
+                Some((_, own)) => *own = value.clone(),
+                None => merged.push((path.clone(), value.clone())),
+            }
+        }
+        ThemeOverrides(merged)
+    }
 }
 
 /// The closed set of tokens: a template can only change what is here.
@@ -782,6 +796,46 @@ mod tests {
             twice,
             Err(InvalidCode::DuplicateToken(BUTTON_BACKGROUND.into()).into())
         );
+    }
+
+    #[test]
+    fn a_style_merges_over_another_token_by_token() {
+        const TEXT: &str = "color.button.text";
+        const BORDER: &str = "color.button.border";
+        let catalog = ThemeCatalog::new(vec![
+            spec(BUTTON_BACKGROUND, colour(0, 0, 0)),
+            spec(TEXT, colour(0, 0, 0)),
+            spec(BORDER, colour(0, 0, 0)),
+        ])
+        .unwrap();
+        let style = |tokens: &[(&str, TokenValue)]| {
+            catalog
+                .resolve_partial(
+                    tokens
+                        .iter()
+                        .map(|(name, value)| (name.to_string(), value.clone()))
+                        .collect(),
+                )
+                .unwrap()
+        };
+        let button = style(&[
+            (BUTTON_BACKGROUND, colour(1, 1, 1)),
+            (TEXT, colour(2, 2, 2)),
+        ]);
+        let face = style(&[
+            (BORDER, colour(3, 3, 3)),
+            (BUTTON_BACKGROUND, colour(4, 4, 4)),
+        ]);
+        assert_eq!(
+            button.merged(&face),
+            style(&[
+                (BUTTON_BACKGROUND, colour(4, 4, 4)),
+                (TEXT, colour(2, 2, 2)),
+                (BORDER, colour(3, 3, 3)),
+            ])
+        );
+        assert_eq!(button.merged(&ThemeOverrides::default()), button);
+        assert_eq!(ThemeOverrides::default().merged(&face), face);
     }
 
     #[test]

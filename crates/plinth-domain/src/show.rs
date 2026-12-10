@@ -4,17 +4,88 @@
 //!
 //! A reading only chooses what a button shows; it never fires anything.
 
+use std::collections::BTreeMap;
 use std::time::Duration;
 
+use crate::action::Action;
 use crate::error::InvalidCode;
+use crate::image::ImageRef;
+use crate::language::LanguageTag;
+use crate::theme::ThemeOverrides;
 
-/// What a button shows: its source and how often it is read again.
+/// What a button shows: its source, how often it is read again, and the
+/// faces the reading chooses.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Show {
     pub source: Source,
     /// How often the source is read again, in milliseconds, as the template
     /// writes it: `None` takes the source's own (see [`Show::every`]).
     pub every_ms: Option<u32>,
+    /// The faces of the button, in the order the template writes them: the
+    /// first whose condition the reading meets is the one it shows. Empty
+    /// for a button that is always as it is written.
+    pub faces: Vec<Face>,
+}
+
+/// One face of a button: its condition and what it changes while the
+/// reading meets it. What it does not say is the button's own.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Face {
+    pub condition: Condition,
+    /// The label instead of the button's, `{value}` and all.
+    pub label: Option<String>,
+    /// The icon instead of the button's.
+    pub icon: Option<ImageRef>,
+    /// The image instead of the button's.
+    pub image: Option<ImageRef>,
+    /// The colours over the button's own, token by token.
+    pub style: ThemeOverrides,
+    /// What a tap fires instead of the button's own tap; only keys.
+    pub tap: Option<Action>,
+    /// Its label in each language it declares, over its own `label`.
+    pub languages: BTreeMap<LanguageTag, String>,
+}
+
+/// When a face is the one shown, from a closed set.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Condition {
+    /// The state of a button that switches with each tap: `on` or `off`.
+    Value(bool),
+    /// A reading greater than this: a percent, or whole GB.
+    Above(u32),
+    /// A reading less than this: a percent, or whole GB.
+    Below(u32),
+}
+
+impl Condition {
+    /// Whether `reading` meets the condition: never with no reading or
+    /// one that could not be read. A share compares as it is; GB compare
+    /// with their decimal, so `Above(24)` takes 24.1 and not 24.0.
+    pub fn met_by(&self, reading: Option<&Reading>) -> bool {
+        // The reading and the number, both in tenths for GB.
+        let (read, limit) = match (self, reading) {
+            (Condition::Above(n) | Condition::Below(n), Some(Reading::Percent(p))) => {
+                (u64::from(*p), u64::from(*n))
+            }
+            (Condition::Above(n) | Condition::Below(n), Some(Reading::Gigabytes { tenths })) => {
+                (u64::from(*tenths), u64::from(*n) * 10)
+            }
+            _ => return false,
+        };
+        match self {
+            Condition::Above(_) => read > limit,
+            Condition::Below(_) => read < limit,
+            Condition::Value(_) => false,
+        }
+    }
+
+    /// How a template writes this kind of condition: `value` or `when`.
+    pub fn written(&self) -> &'static str {
+        match self {
+            Condition::Value(_) => "value",
+            Condition::Above(_) | Condition::Below(_) => "when",
+        }
+    }
 }
 
 /// Where the value a button shows comes from, from Plinth's closed
@@ -40,6 +111,27 @@ pub enum MemoryUnit {
 }
 
 impl Source {
+    /// How a template writes the source.
+    pub fn name(&self) -> &'static str {
+        match self {
+            Source::Clock(_) => "clock",
+            Source::SystemCpu => "system.cpu",
+            Source::SystemMemory(_) => "system.memory",
+        }
+    }
+
+    /// Whether a face of this source may take `condition`: `when` for
+    /// the CPU and the memory, `value` for none of these sources; the
+    /// clock shows text and takes no faces at all.
+    pub fn takes(&self, condition: &Condition) -> bool {
+        match condition {
+            Condition::Above(_) | Condition::Below(_) => {
+                matches!(self, Source::SystemCpu | Source::SystemMemory(_))
+            }
+            Condition::Value(_) => false,
+        }
+    }
+
     /// How often the source is read again when the template does not say.
     fn default_every(&self) -> Duration {
         match self {
@@ -136,10 +228,13 @@ impl Show {
         }
     }
 
-    /// Which of the button's faces `reading` chooses, counting from 0:
-    /// `None` keeps the button as it is written. A button has no faces yet.
-    pub fn face_for(&self, _reading: Option<&Reading>) -> Option<usize> {
-        None
+    /// Which of the button's faces `reading` chooses, counting from 0: the
+    /// first whose condition it meets ([`Condition::met_by`]). `None`, when
+    /// it meets none, keeps the button as it is written.
+    pub fn face_for(&self, reading: Option<&Reading>) -> Option<usize> {
+        self.faces
+            .iter()
+            .position(|face| face.condition.met_by(reading))
     }
 
     /// How often the source is read again: its `every_ms`, or the
@@ -308,6 +403,7 @@ mod tests {
         Show {
             source: Source::Clock(ClockFormat::default()),
             every_ms,
+            faces: Vec::new(),
         }
     }
 
@@ -331,6 +427,7 @@ mod tests {
         Show {
             source,
             every_ms: None,
+            faces: Vec::new(),
         }
     }
 
@@ -433,15 +530,87 @@ mod tests {
         let own = Show {
             source: Source::SystemCpu,
             every_ms: Some(500),
+            faces: Vec::new(),
         };
         assert_eq!(own.every(), Some(Duration::from_millis(500)));
         assert_eq!(MemoryUnit::default(), MemoryUnit::Percent);
     }
 
+    /// A face with `condition` that changes nothing else.
+    fn face(condition: Condition) -> Face {
+        Face {
+            condition,
+            label: None,
+            icon: None,
+            image: None,
+            style: ThemeOverrides::default(),
+            tap: None,
+            languages: BTreeMap::new(),
+        }
+    }
+
+    fn with_faces(source: Source, conditions: &[Condition]) -> Show {
+        Show {
+            faces: conditions.iter().copied().map(face).collect(),
+            ..system(source)
+        }
+    }
+
     #[test]
-    fn a_button_has_no_faces_yet() {
-        let show = clock(None);
-        assert_eq!(show.face_for(None), None);
-        assert_eq!(show.face_for(Some(&Reading::Time(at(13, 5, 9)))), None);
+    fn the_first_face_the_reading_meets_is_chosen() {
+        let cpu = with_faces(
+            Source::SystemCpu,
+            &[Condition::Above(80), Condition::Above(50)],
+        );
+        let at = |percent: u8| cpu.face_for(Some(&Reading::Percent(percent)));
+        assert_eq!(at(81), Some(0));
+        assert_eq!(at(60), Some(1));
+        assert_eq!(at(51), Some(1));
+        assert_eq!(at(50), None);
+        assert_eq!(cpu.face_for(Some(&Reading::Unavailable)), None);
+        assert_eq!(cpu.face_for(None), None);
+
+        let below = with_faces(Source::SystemCpu, &[Condition::Below(30)]);
+        assert_eq!(below.face_for(Some(&Reading::Percent(29))), Some(0));
+        assert_eq!(below.face_for(Some(&Reading::Percent(30))), None);
+        assert_eq!(below.face_for(None), None);
+
+        let gb = with_faces(
+            Source::SystemMemory(MemoryUnit::Gb),
+            &[Condition::Above(24), Condition::Below(2)],
+        );
+        let tenths = |tenths: u32| gb.face_for(Some(&Reading::Gigabytes { tenths }));
+        assert_eq!(tenths(241), Some(0));
+        assert_eq!(tenths(240), None);
+        assert_eq!(tenths(19), Some(1));
+        assert_eq!(tenths(20), None);
+        // A button without faces is always as it is written.
+        assert_eq!(clock(None).face_for(Some(&Reading::Time(at_time()))), None);
+    }
+
+    fn at_time() -> LocalTime {
+        at(13, 5, 9)
+    }
+
+    #[test]
+    fn a_condition_fits_its_source() {
+        for (source, name) in [
+            (Source::Clock(ClockFormat::default()), "clock"),
+            (Source::SystemCpu, "system.cpu"),
+            (Source::SystemMemory(MemoryUnit::Gb), "system.memory"),
+        ] {
+            assert_eq!(source.name(), name);
+        }
+        let when = Condition::Above(80);
+        let value = Condition::Value(true);
+        assert_eq!((when.written(), value.written()), ("when", "value"));
+        assert!(Source::SystemCpu.takes(&when));
+        assert!(Source::SystemCpu.takes(&Condition::Below(2)));
+        assert!(Source::SystemMemory(MemoryUnit::Percent).takes(&when));
+        assert!(!Source::SystemCpu.takes(&value));
+        assert!(!Source::SystemMemory(MemoryUnit::Gb).takes(&value));
+        assert!(!Source::Clock(ClockFormat::default()).takes(&when));
+        // A value meets no `when` that has no number to compare.
+        assert!(!when.met_by(Some(&Reading::Time(at_time()))));
     }
 }
