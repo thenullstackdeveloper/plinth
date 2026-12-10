@@ -354,12 +354,12 @@
           "additionalProperties": false,
           "properties": {
             "source": {
-              "enum": ["clock"],
-              "description": "Where the value comes from, from Plinth's closed catalogue: clock, the local time of Windows."
+              "enum": ["clock", "system.cpu", "system.memory"],
+              "description": "Where the value comes from, from Plinth's closed catalogue: clock, the local time of Windows; system.cpu, the load of the whole CPU since it was last read, 0 to 100; system.memory, the memory in use, 0 to 100 or in GB as its unit says. Percents and GB are rounded to the nearest, a half up."
             },
             "params": {
               "type": "object",
-              "description": "What the source takes, if anything.",
+              "description": "What the source takes, if anything: format only for clock, unit only for system.memory; system.cpu takes none.",
               "additionalProperties": false,
               "properties": {
                 "format": {
@@ -367,6 +367,10 @@
                   "minLength": 1,
                   "maxLength": 32,
                   "description": "How clock writes the time: HH (hour, 00 to 23), mm, ss, dd, MM and yyyy, with ':', '/', '-', '.' or a space between them; HH:mm when absent. No names of days or months."
+                },
+                "unit": {
+                  "enum": ["percent", "gb"],
+                  "description": "How system.memory writes the memory in use: percent (the default), 0 to 100, or gb, the GB in use with one decimal, 7.0, with 1 GB = 1024³ bytes."
                 }
               }
             },
@@ -374,7 +378,7 @@
               "type": "integer",
               "minimum": 500,
               "maximum": 60000,
-              "description": "How often the source is read again while the button is on screen, in milliseconds, from 500 to 60000; 1000 for clock when absent."
+              "description": "How often the source is read again while the button is on screen, in milliseconds, from 500 to 60000; when absent, 1000 for clock and 2000 for system.cpu and system.memory."
             }
           }
         },

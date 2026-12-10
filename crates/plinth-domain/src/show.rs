@@ -23,6 +23,20 @@ pub struct Show {
 pub enum Source {
     /// The local time of the system, written as its format says.
     Clock(ClockFormat),
+    /// The load of the whole CPU since it was last read, in percent.
+    SystemCpu,
+    /// The memory in use, in percent or in GB as its unit says.
+    SystemMemory(MemoryUnit),
+}
+
+/// How `system.memory` writes the memory in use.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum MemoryUnit {
+    /// In percent of the whole memory, 0 to 100.
+    #[default]
+    Percent,
+    /// In GB in use, with one decimal (1 GB = 1024³ bytes).
+    Gb,
 }
 
 impl Source {
@@ -30,6 +44,7 @@ impl Source {
     fn default_every(&self) -> Duration {
         match self {
             Source::Clock(_) => Duration::from_millis(1000),
+            Source::SystemCpu | Source::SystemMemory(_) => Duration::from_millis(2000),
         }
     }
 }
@@ -41,6 +56,51 @@ pub enum Reading {
     Unavailable,
     /// The local time.
     Time(LocalTime),
+    /// A share, 0 to 100: the CPU load or the memory in use.
+    Percent(u8),
+    /// The memory in use, in tenths of a GB.
+    Gigabytes { tenths: u32 },
+}
+
+/// The memory of the system: how much there is, and how much is free.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct MemoryUse {
+    pub total_bytes: u64,
+    pub available_bytes: u64,
+}
+
+/// The bytes of a GB, as Windows counts the memory: 1024³.
+const BYTES_PER_GB: u64 = 1024 * 1024 * 1024;
+
+impl MemoryUse {
+    /// The bytes in use: what is not available, none if more is available
+    /// than there is.
+    fn used_bytes(&self) -> u64 {
+        self.total_bytes.saturating_sub(self.available_bytes)
+    }
+
+    /// The share of the memory in use, 0 to 100, rounded to the nearest
+    /// with a half up; 0 with no memory at all.
+    pub fn percent(&self) -> u8 {
+        let share = rounded_ratio(u128::from(self.used_bytes()) * 100, self.total_bytes.into());
+        u8::try_from(share.min(100)).unwrap_or(100)
+    }
+
+    /// The memory in use in tenths of a GB (1024³ bytes), rounded to the
+    /// nearest with a half up.
+    pub fn used_tenths_of_gb(&self) -> u32 {
+        let tenths = rounded_ratio(u128::from(self.used_bytes()) * 10, BYTES_PER_GB.into());
+        u32::try_from(tenths).unwrap_or(u32::MAX)
+    }
+}
+
+/// `numerator / denominator` rounded to the nearest with a half up; 0 for a
+/// denominator of 0.
+fn rounded_ratio(numerator: u128, denominator: u128) -> u128 {
+    if denominator == 0 {
+        return 0;
+    }
+    (numerator * 2 + denominator) / (denominator * 2)
 }
 
 /// The local time of the system, as its calendar and its clock show it.
@@ -59,12 +119,20 @@ pub const NO_VALUE: &str = "\u{2013}";
 
 impl Show {
     /// The value the button shows for `reading`: the time in its format for
-    /// the clock, and [`NO_VALUE`] for a value not read yet or that could
-    /// not be read.
+    /// the clock, the percent for the CPU and the memory, or the GB in use
+    /// with one decimal, and [`NO_VALUE`] for a value not read yet, that
+    /// could not be read, or of another source.
     pub fn text(&self, reading: Option<&Reading>) -> String {
         match (&self.source, reading) {
             (Source::Clock(format), Some(Reading::Time(time))) => format.write(time),
-            (Source::Clock(_), Some(Reading::Unavailable) | None) => NO_VALUE.to_string(),
+            (
+                Source::SystemCpu | Source::SystemMemory(MemoryUnit::Percent),
+                Some(Reading::Percent(percent)),
+            ) => percent.to_string(),
+            (Source::SystemMemory(MemoryUnit::Gb), Some(Reading::Gigabytes { tenths })) => {
+                format!("{}.{}", tenths / 10, tenths % 10)
+            }
+            _ => NO_VALUE.to_string(),
         }
     }
 
@@ -75,7 +143,8 @@ impl Show {
     }
 
     /// How often the source is read again: its `every_ms`, or the
-    /// source's own, 1000 ms for the clock.
+    /// source's own, 1000 ms for the clock and 2000 ms for the CPU and the
+    /// memory.
     pub fn every(&self) -> Option<Duration> {
         Some(self.every_ms.map_or_else(
             || self.source.default_every(),
@@ -254,6 +323,119 @@ mod tests {
     fn a_source_is_read_again_every_its_time() {
         assert_eq!(clock(None).every(), Some(Duration::from_millis(1000)));
         assert_eq!(clock(Some(1500)).every(), Some(Duration::from_millis(1500)));
+    }
+
+    const GIB: u64 = 1024 * 1024 * 1024;
+
+    fn system(source: Source) -> Show {
+        Show {
+            source,
+            every_ms: None,
+        }
+    }
+
+    #[test]
+    fn the_memory_in_use_is_a_percent_and_gigabytes() {
+        let memory = MemoryUse {
+            total_bytes: 32 * GIB,
+            available_bytes: 8 * GIB,
+        };
+        assert_eq!(memory.percent(), 75);
+        assert_eq!(memory.used_tenths_of_gb(), 240);
+        let percent = system(Source::SystemMemory(MemoryUnit::Percent));
+        let gb = system(Source::SystemMemory(MemoryUnit::Gb));
+        assert_eq!(
+            percent.text(Some(&Reading::Percent(memory.percent()))),
+            "75"
+        );
+        assert_eq!(
+            gb.text(Some(&Reading::Gigabytes {
+                tenths: memory.used_tenths_of_gb()
+            })),
+            "24.0"
+        );
+        let third = MemoryUse {
+            total_bytes: 3,
+            available_bytes: 2,
+        };
+        assert_eq!(third.percent(), 33);
+    }
+
+    #[test]
+    fn the_memory_in_use_rounds_half_up() {
+        // 1 of 200 bytes is 0.5 %: 1. 199 of 200 is 99.5 %: 100.
+        let of_200 = |used: u64| MemoryUse {
+            total_bytes: 200,
+            available_bytes: 200 - used,
+        };
+        assert_eq!(of_200(1).percent(), 1);
+        assert_eq!(of_200(199).percent(), 100);
+        assert_eq!(of_200(0).percent(), 0);
+        assert_eq!(of_200(200).percent(), 100);
+        // Just under a half rounds down: 0.49 %.
+        let under = MemoryUse {
+            total_bytes: 10_000,
+            available_bytes: 10_000 - 49,
+        };
+        assert_eq!(under.percent(), 0);
+        // Half a tenth of a GB in use (0.05 GB, the first whole byte at or
+        // above it) is 0.1; a byte less is 0.0.
+        let gb = |used: u64| MemoryUse {
+            total_bytes: 32 * GIB,
+            available_bytes: 32 * GIB - used,
+        };
+        let half_a_tenth = GIB.div_ceil(20);
+        assert_eq!(gb(half_a_tenth).used_tenths_of_gb(), 1);
+        assert_eq!(gb(half_a_tenth - 1).used_tenths_of_gb(), 0);
+        assert_eq!(gb(7 * GIB + GIB / 2).used_tenths_of_gb(), 75);
+        // More free than there is counts as none in use; no memory, 0 %.
+        let odd = MemoryUse {
+            total_bytes: 10,
+            available_bytes: 11,
+        };
+        assert_eq!((odd.percent(), odd.used_tenths_of_gb()), (0, 0));
+        let none = MemoryUse {
+            total_bytes: 0,
+            available_bytes: 0,
+        };
+        assert_eq!(none.percent(), 0);
+    }
+
+    #[test]
+    fn the_cpu_and_the_memory_show_their_reading() {
+        let cpu = system(Source::SystemCpu);
+        assert_eq!(cpu.text(Some(&Reading::Percent(17))), "17");
+        assert_eq!(cpu.text(Some(&Reading::Percent(100))), "100");
+        assert_eq!(cpu.text(None), "\u{2013}");
+        assert_eq!(cpu.text(Some(&Reading::Unavailable)), "\u{2013}");
+        let gb = system(Source::SystemMemory(MemoryUnit::Gb));
+        assert_eq!(gb.text(Some(&Reading::Gigabytes { tenths: 7 })), "0.7");
+        assert_eq!(gb.text(Some(&Reading::Gigabytes { tenths: 311 })), "31.1");
+        assert_eq!(gb.text(None), "\u{2013}");
+        // A reading of another kind is not the source's: a dash.
+        assert_eq!(gb.text(Some(&Reading::Percent(75))), "\u{2013}");
+        assert_eq!(
+            cpu.text(Some(&Reading::Gigabytes { tenths: 240 })),
+            "\u{2013}"
+        );
+        assert_eq!(clock(None).text(Some(&Reading::Percent(17))), "\u{2013}");
+    }
+
+    #[test]
+    fn the_cpu_and_the_memory_are_read_every_two_seconds() {
+        let two = Some(Duration::from_millis(2000));
+        assert_eq!(system(Source::SystemCpu).every(), two);
+        assert_eq!(
+            system(Source::SystemMemory(MemoryUnit::Percent)).every(),
+            two
+        );
+        assert_eq!(system(Source::SystemMemory(MemoryUnit::Gb)).every(), two);
+        let own = Show {
+            source: Source::SystemCpu,
+            every_ms: Some(500),
+        };
+        assert_eq!(own.every(), Some(Duration::from_millis(500)));
+        assert_eq!(MemoryUnit::default(), MemoryUnit::Percent);
     }
 
     #[test]

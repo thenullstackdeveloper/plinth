@@ -744,6 +744,61 @@ mod tests {
         }
     }
 
+    /// The labels the page `system` of `template` shows once its buttons
+    /// are read with the CPU at 17 % and 24 GiB in use of 32 GiB, and how
+    /// many times each reading was asked.
+    fn system_page_read(template: &Template) -> (BTreeMap<String, String>, (usize, usize)) {
+        use plinth_application::testing::FakeReadings;
+        use plinth_application::{query_render_state, read_sources};
+        use plinth_domain::{MemoryUse, PageId, RuntimeState, SidebarSide};
+        const GIB: u64 = 1024 * 1024 * 1024;
+
+        let system = PageId::declared("system").unwrap();
+        let mut state = RuntimeState::new(SidebarSide::Right, system.clone());
+        let readings = FakeReadings::new();
+        readings.set_cpu_load(Ok(Some(17)));
+        readings.set_memory(Some(MemoryUse {
+            total_bytes: 32 * GIB,
+            available_bytes: 8 * GIB,
+        }));
+        let page = template
+            .pages()
+            .iter()
+            .find(|page| *page.id() == system)
+            .expect("no page `system`");
+        let due: Vec<ComponentId> = page
+            .components()
+            .iter()
+            .filter(|c| c.show.is_some())
+            .map(|c| c.id.clone())
+            .collect();
+        read_sources(&due, template, &mut state, &readings);
+        let labels = query_render_state(template, &state, 1)
+            .view
+            .page
+            .components
+            .into_iter()
+            .map(|c| (c.id, c.label.unwrap_or_default()))
+            .collect();
+        (labels, (readings.cpu_load_calls(), readings.memory_calls()))
+    }
+
+    #[test]
+    fn the_system_page_shows_the_cpu_and_the_memory() {
+        let source =
+            FsTemplateSource::new(StaticKeybindProvider::wow_defaults().catalog()).unwrap();
+        let fallback = source.load_str(DESKTOP_FALLBACK_TEMPLATE).unwrap();
+        for (name, template) in [("desktop/", load_desktop()), ("fallback", fallback)] {
+            let (labels, calls) = system_page_read(&template);
+            let label = |id: &str| labels.get(id).map(String::as_str);
+            assert_eq!(label("cpu"), Some("CPU 17%"), "{name}");
+            assert_eq!(label("memory"), Some("RAM 75%"), "{name}");
+            assert_eq!(label("memory_gb"), Some("24.0 GB"), "{name}");
+            // One reading of the CPU and one of the memory for the page.
+            assert_eq!(calls, (1, 1), "{name}");
+        }
+    }
+
     /// The file names, without their extension, of the files of `dir` that
     /// end in `.{extension}`, sorted.
     fn stems(dir: &Path, extension: &str) -> Vec<String> {
@@ -1019,6 +1074,9 @@ mod tests {
         "Clan",
         "Chat",
         "{value}",
+        "CPU {value}%",
+        "RAM {value}%",
+        "{value} GB",
     ];
 
     /// The bundled template `name` with its icons.

@@ -325,6 +325,16 @@ pub enum InvalidCode {
     )]
     BadClockFormat(String),
 
+    /// A `params` entry (`param`) given to a source (`source_name`) that
+    /// does not take it, as the template writes them. The button is in
+    /// `at`. Not named `source`: the error derive takes a field so named
+    /// for the error that caused this one.
+    #[error("gives `{param}` to `{source_name}`, which does not take it")]
+    ParamNotForSource {
+        param: &'static str,
+        source_name: &'static str,
+    },
+
     /// A button that shows a source and whose tap is a `hold`, a `loop` or
     /// a `repeat`. The button is in `at`.
     #[error("cannot `show` a source and `hold`, `loop` or `repeat`")]
@@ -428,6 +438,7 @@ impl std::fmt::Display for TemplateInvalid {
                 | InvalidCode::BadLanguage { .. }
                 | InvalidCode::LanguageChangesARunningAction
                 | InvalidCode::BadClockFormat(_)
+                | InvalidCode::ParamNotForSource { .. }
                 | InvalidCode::ShowWithRunningAction
                 | InvalidCode::ShowOnPanelAction
                 | InvalidCode::NothingToDoOrShow
@@ -655,6 +666,13 @@ mod tests {
             (
                 InvalidCode::BadClockFormat("hh:mm".into()),
                 "`x` has the clock format `hh:mm`; it is written with HH, mm, ss, dd, MM, yyyy and `:`, `/`, `-`, `.` or a space",
+            ),
+            (
+                InvalidCode::ParamNotForSource {
+                    param: "unit",
+                    source_name: "clock",
+                },
+                "`x` gives `unit` to `clock`, which does not take it",
             ),
         ] {
             assert_eq!(on(code), text);

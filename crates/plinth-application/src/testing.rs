@@ -7,8 +7,8 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use plinth_domain::{
-    ActionCatalog, ComponentId, GameAction, KeyBinding, LauncherName, LocalTime, ScanCode,
-    SidebarSide, Template,
+    ActionCatalog, ComponentId, GameAction, KeyBinding, LauncherName, LocalTime, MemoryUse,
+    ScanCode, SidebarSide, Template,
 };
 
 use crate::ports::{
@@ -19,11 +19,27 @@ use crate::ports::{
 };
 
 /// `SystemReadings` that answer what the test sets, and count how many
-/// times each method was asked. Until a time is set, `local_time` fails.
-#[derive(Default)]
+/// times each method was asked. Until a value is set, its method fails.
 pub struct FakeReadings {
     time: Mutex<Option<LocalTime>>,
+    cpu_load: Mutex<Result<Option<u8>, ReadError>>,
+    memory: Mutex<Option<MemoryUse>>,
     local_time_calls: AtomicUsize,
+    cpu_load_calls: AtomicUsize,
+    memory_calls: AtomicUsize,
+}
+
+impl Default for FakeReadings {
+    fn default() -> Self {
+        Self {
+            time: Mutex::new(None),
+            cpu_load: Mutex::new(Err(ReadError("the CPU load was not set".into()))),
+            memory: Mutex::new(None),
+            local_time_calls: AtomicUsize::new(0),
+            cpu_load_calls: AtomicUsize::new(0),
+            memory_calls: AtomicUsize::new(0),
+        }
+    }
 }
 
 impl FakeReadings {
@@ -47,6 +63,26 @@ impl FakeReadings {
     pub fn local_time_calls(&self) -> usize {
         self.local_time_calls.load(Ordering::SeqCst)
     }
+
+    /// From now on `cpu_load` answers `load`.
+    pub fn set_cpu_load(&self, load: Result<Option<u8>, ReadError>) {
+        *self.cpu_load.lock().unwrap() = load;
+    }
+
+    /// How many times `cpu_load` was asked.
+    pub fn cpu_load_calls(&self) -> usize {
+        self.cpu_load_calls.load(Ordering::SeqCst)
+    }
+
+    /// From now on `memory` answers `memory`, or fails with `None`.
+    pub fn set_memory(&self, memory: Option<MemoryUse>) {
+        *self.memory.lock().unwrap() = memory;
+    }
+
+    /// How many times `memory` was asked.
+    pub fn memory_calls(&self) -> usize {
+        self.memory_calls.load(Ordering::SeqCst)
+    }
 }
 
 impl SystemReadings for FakeReadings {
@@ -56,6 +92,19 @@ impl SystemReadings for FakeReadings {
             .lock()
             .unwrap()
             .ok_or_else(|| ReadError("the clock was not set".into()))
+    }
+
+    fn cpu_load(&self) -> Result<Option<u8>, ReadError> {
+        self.cpu_load_calls.fetch_add(1, Ordering::SeqCst);
+        self.cpu_load.lock().unwrap().clone()
+    }
+
+    fn memory(&self) -> Result<MemoryUse, ReadError> {
+        self.memory_calls.fetch_add(1, Ordering::SeqCst);
+        self.memory
+            .lock()
+            .unwrap()
+            .ok_or_else(|| ReadError("the memory was not set".into()))
     }
 }
 

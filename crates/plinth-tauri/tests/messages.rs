@@ -336,6 +336,10 @@ const GOLDEN: &[(&str, &str)] = &[
         r##"`clock` cannot `show` a source: its tap is a panel action"##,
     ),
     (
+        "show-param-not-for-source.yaml",
+        r##"`clock` gives `unit` to `clock`, which does not take it"##,
+    ),
+    (
         "show-with-running-action.yaml",
         r##"`clock` cannot `show` a source and `hold`, `loop` or `repeat`"##,
     ),

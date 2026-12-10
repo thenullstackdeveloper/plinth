@@ -36,7 +36,7 @@ pub use key::{
 pub use language::{LanguageEntry, LanguageTag};
 pub use nav::{DeckIndex, NavIntent, NavState, NavTransition};
 pub use runtime::{Activity, LockRule, RuntimeState};
-pub use show::{ClockFormat, LocalTime, Reading, Show, Source};
+pub use show::{ClockFormat, LocalTime, MemoryUnit, MemoryUse, Reading, Show, Source};
 pub use step::{Sequence, Step};
 pub use template::{
     AfterPress, Component, ComponentId, Container, Effects, Folder, HoldEffect, LongPressEffect,

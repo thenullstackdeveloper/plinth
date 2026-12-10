@@ -13,7 +13,8 @@
 //! the same path, and the catalog keeps it to the four colours of a button.
 //!
 //! A button's optional `show` names a source from Plinth's closed catalogue;
-//! the schema lists every source, and the domain parses the clock's
+//! the schema lists every source and the shape of each param, the mapping
+//! keeps each param to its source, and the domain parses the clock's
 //! `format`. A button without a tap maps to one with no action: the domain
 //! decides whether it may be.
 //!
@@ -39,9 +40,10 @@ use plinth_domain::{
     Action, ActionCatalog, AfterPress, ClockFormat, Component, ComponentId, ComponentPosition,
     DisplayName, Effects, Folder, FolderId, GestureTimes, HoldEffect, ImageAsset, ImageFacts,
     ImagePath, ImagePolicy, ImageRef, ImageUse, InvalidCode, KeyMacro, LanguageEntry, LanguageTag,
-    Location, LongPressEffect, Page, PageId, PageTransition, PressEffect, SchemaVersion, Sequence,
-    Show, Sidebar, SidebarSide, Source, Step, Template, TemplateBuilder, TemplateInvalid,
-    TemplateMetadata, Theme, ThemeCatalog, ThemeOverrides, TokenKind, TokenValue, VisualProps,
+    Location, LongPressEffect, MemoryUnit, Page, PageId, PageTransition, PressEffect,
+    SchemaVersion, Sequence, Show, Sidebar, SidebarSide, Source, Step, Template, TemplateBuilder,
+    TemplateInvalid, TemplateMetadata, Theme, ThemeCatalog, ThemeOverrides, TokenKind, TokenValue,
+    VisualProps,
 };
 use serde_json::Value;
 
@@ -479,28 +481,55 @@ impl FsTemplateSource {
 /// most one.
 const TAP_FIELDS: [&str; 6] = ["action", "keys", "steps", "hold", "loop", "repeat"];
 
+/// The sources of the catalogue, as a template writes them; the schema
+/// lists the same.
+const SOURCES: [&str; 3] = ["clock", "system.cpu", "system.memory"];
+
+/// The `params` a source may take: `format` only for `clock`, `unit` only
+/// for `system.memory`.
+const SOURCE_PARAMS: [(&str, &str); 2] = [("format", "clock"), ("unit", "system.memory")];
+
 /// The `show` of the button `id`, if it has one: its `source`, with its
 /// `params`, and its `every_ms`. The schema has already checked the
-/// source is one of the catalogue and the params are its own; a clock
-/// `format` the domain does not read is refused on the button.
+/// source is one of the catalogue and each param has its shape; a param
+/// given to a source that does not take it, and a clock `format` the
+/// domain does not read, are refused on the button.
 fn map_show(node: &Value, id: &ComponentId) -> Result<Option<Show>, TemplateError> {
     let Some(show) = node.get("show") else {
         return Ok(None);
     };
+    let on_button = |code: InvalidCode| {
+        domain_err(TemplateInvalid {
+            at: Location::Component(id.clone()),
+            code,
+        })
+    };
     let params = show.get("params");
-    let source = match str_field(show, "source")?.as_str() {
-        "clock" => {
-            let format = match params.and_then(|params| opt_str(params, "format")) {
-                Some(raw) => ClockFormat::parse(&raw).map_err(|code| {
-                    domain_err(TemplateInvalid {
-                        at: Location::Component(id.clone()),
-                        code,
-                    })
-                })?,
-                None => ClockFormat::default(),
-            };
-            Source::Clock(format)
-        }
+    let written = str_field(show, "source")?;
+    let source_name = SOURCES
+        .into_iter()
+        .find(|source| *source == written)
+        .ok_or_else(|| TemplateError(format!("unknown source `{written}`")))?;
+    if let Some((param, _)) = SOURCE_PARAMS.into_iter().find(|(param, takes_it)| {
+        params.is_some_and(|params| params.get(param).is_some()) && *takes_it != source_name
+    }) {
+        return Err(on_button(InvalidCode::ParamNotForSource {
+            param,
+            source_name,
+        }));
+    }
+    let param = |name: &str| params.and_then(|params| opt_str(params, name));
+    let source = match source_name {
+        "clock" => Source::Clock(match param("format") {
+            Some(raw) => ClockFormat::parse(&raw).map_err(on_button)?,
+            None => ClockFormat::default(),
+        }),
+        "system.cpu" => Source::SystemCpu,
+        "system.memory" => Source::SystemMemory(match param("unit").as_deref() {
+            None | Some("percent") => MemoryUnit::Percent,
+            Some("gb") => MemoryUnit::Gb,
+            Some(other) => return Err(TemplateError(format!("unknown unit `{other}`"))),
+        }),
         other => return Err(TemplateError(format!("unknown source `{other}`"))),
     };
     let every_ms = show
@@ -1396,6 +1425,71 @@ sidebar: {{ default_side: right, components: [] }}
     }
 
     #[test]
+    fn loads_the_cpu_and_the_memory() {
+        let src = FsTemplateSource::new(catalog()).unwrap();
+        let shown = |body: &str| {
+            src.load_str(&with_component(body))
+                .map(|template| template.pages()[0].components()[0].show.clone())
+                .map_err(|e| e.0)
+                .unwrap()
+                .unwrap()
+        };
+        let show = |source: Source, every_ms: Option<u32>| Show { source, every_ms };
+
+        assert_eq!(
+            shown("show: { source: system.cpu }"),
+            show(Source::SystemCpu, None)
+        );
+        assert_eq!(
+            shown("show: { source: system.cpu, every_ms: 5000 }"),
+            show(Source::SystemCpu, Some(5000))
+        );
+        assert_eq!(
+            shown("show: { source: system.memory }"),
+            show(Source::SystemMemory(MemoryUnit::Percent), None)
+        );
+        assert_eq!(
+            shown("show: { source: system.memory, params: { unit: percent } }"),
+            show(Source::SystemMemory(MemoryUnit::Percent), None)
+        );
+        assert_eq!(
+            shown("show: { source: system.memory, params: { unit: gb } }"),
+            show(Source::SystemMemory(MemoryUnit::Gb), None)
+        );
+        // No params at all is no params.
+        assert_eq!(
+            shown("show: { source: system.cpu, params: {} }"),
+            show(Source::SystemCpu, None)
+        );
+    }
+
+    #[test]
+    fn a_param_is_only_given_to_its_source() {
+        let src = FsTemplateSource::new(catalog()).unwrap();
+        let refused = |body: &str| src.load_str(&with_component(body)).unwrap_err().0;
+        for (body, message) in [
+            (
+                "show: { source: system.cpu, params: { format: \"HH\" } }",
+                "`btn` gives `format` to `system.cpu`, which does not take it",
+            ),
+            (
+                "show: { source: clock, params: { unit: gb } }",
+                "`btn` gives `unit` to `clock`, which does not take it",
+            ),
+            (
+                "show: { source: system.cpu, params: { unit: percent } }",
+                "`btn` gives `unit` to `system.cpu`, which does not take it",
+            ),
+            (
+                "show: { source: system.memory, params: { format: \"HH:mm\" } }",
+                "`btn` gives `format` to `system.memory`, which does not take it",
+            ),
+        ] {
+            assert_eq!(refused(body), message, "{body}");
+        }
+    }
+
+    #[test]
     fn a_button_that_shows_keeps_the_rules_of_a_button() {
         let src = FsTemplateSource::new(catalog()).unwrap();
         let refused = |body: &str| src.load_str(&with_component(body)).unwrap_err().0;
@@ -1436,6 +1530,9 @@ sidebar: {{ default_side: right, components: [] }}
             "show: { source: clock, params: { format: \"\" } }",
             "show: { every_ms: 1000 }",
             "show: { source: clock, label: \"x\" }",
+            "show: { source: system.memory, params: { unit: tb } }",
+            "show: { source: system.memory, params: { unit: GB } }",
+            "show: { source: system.gpu }",
         ] {
             let err = src.load_str(&with_component(body)).unwrap_err();
             assert!(

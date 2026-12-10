@@ -1,4 +1,5 @@
-//! `SystemReadings` on Windows: the local time with `GetLocalTime`.
+//! `SystemReadings` on Windows: the local time with `GetLocalTime`, the CPU
+//! load with `GetSystemTimes` and the memory with `GlobalMemoryStatusEx`.
 //! Elsewhere Plinth reads nothing (`NoReadings`), and every value shows as
 //! not read.
 
@@ -30,25 +31,90 @@ pub fn local_time_of(
     })
 }
 
+/// The time the CPU has spent idle, in the kernel (idle included, as
+/// `GetSystemTimes` counts it) and in user mode since the system started,
+/// in any one unit.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CpuTimes {
+    pub idle: u64,
+    pub kernel: u64,
+    pub user: u64,
+}
+
+/// The load of the CPU between two samples, 0 to 100: the share of the
+/// time measured, kernel and user, that was not idle, rounded to the
+/// nearest with a half up. `None` if no time was measured between them.
+pub fn cpu_load_between(previous: CpuTimes, next: CpuTimes) -> Option<u8> {
+    let idle = u128::from(next.idle.saturating_sub(previous.idle));
+    let total = u128::from(next.kernel.saturating_sub(previous.kernel))
+        + u128::from(next.user.saturating_sub(previous.user));
+    if total == 0 {
+        return None;
+    }
+    let busy = total.saturating_sub(idle);
+    let load = (busy * 200 + total) / (total * 2);
+    Some(u8::try_from(load.min(100)).unwrap_or(100))
+}
+
 #[cfg(target_os = "windows")]
 pub use windows_readings::WindowsReadings;
 
 #[cfg(target_os = "windows")]
 mod windows_readings {
+    use std::sync::Mutex;
+
     use plinth_application::{ReadError, SystemReadings};
-    use plinth_domain::LocalTime;
-    use windows::Win32::System::SystemInformation::GetLocalTime;
+    use plinth_domain::{LocalTime, MemoryUse};
+    use windows::Win32::Foundation::FILETIME;
+    use windows::Win32::System::SystemInformation::{
+        GetLocalTime, GlobalMemoryStatusEx, MEMORYSTATUSEX,
+    };
+    use windows::Win32::System::Threading::GetSystemTimes;
 
-    use super::local_time_of;
+    use super::{cpu_load_between, local_time_of, CpuTimes};
 
-    /// Reads the system Plinth runs on, on Windows.
-    #[derive(Debug, Default)]
-    pub struct WindowsReadings;
+    /// Reads the system Plinth runs on, on Windows. Keeps the last sample
+    /// of the CPU times, so each `cpu_load` measures since the one before.
+    #[derive(Debug)]
+    pub struct WindowsReadings {
+        last_cpu: Mutex<Option<CpuTimes>>,
+    }
 
     impl WindowsReadings {
+        /// Takes a first sample of the CPU times, so the first `cpu_load`
+        /// measures from now.
         pub fn new() -> Self {
-            Self
+            Self {
+                last_cpu: Mutex::new(cpu_times().ok()),
+            }
         }
+    }
+
+    impl Default for WindowsReadings {
+        fn default() -> Self {
+            Self::new()
+        }
+    }
+
+    /// A `FILETIME` as one number of 100 ns.
+    fn ticks(time: FILETIME) -> u64 {
+        (u64::from(time.dwHighDateTime) << 32) | u64::from(time.dwLowDateTime)
+    }
+
+    /// The CPU times of the whole system now.
+    fn cpu_times() -> Result<CpuTimes, ReadError> {
+        let mut idle = FILETIME::default();
+        let mut kernel = FILETIME::default();
+        let mut user = FILETIME::default();
+        // SAFETY: the three pointers are to `FILETIME`s this frame owns,
+        // which `GetSystemTimes` only writes.
+        unsafe { GetSystemTimes(Some(&mut idle), Some(&mut kernel), Some(&mut user)) }
+            .map_err(|e| ReadError(format!("GetSystemTimes failed: {e}")))?;
+        Ok(CpuTimes {
+            idle: ticks(idle),
+            kernel: ticks(kernel),
+            user: ticks(user),
+        })
     }
 
     impl SystemReadings for WindowsReadings {
@@ -65,6 +131,33 @@ mod windows_readings {
                 now.wSecond,
             )
             .ok_or_else(|| ReadError("Windows gave a local time out of range".into()))
+        }
+
+        fn cpu_load(&self) -> Result<Option<u8>, ReadError> {
+            let next = cpu_times()?;
+            let mut last = self
+                .last_cpu
+                .lock()
+                .map_err(|_| ReadError("the last CPU sample was poisoned".into()))?;
+            let load = last.and_then(|previous| cpu_load_between(previous, next));
+            *last = Some(next);
+            Ok(load)
+        }
+
+        fn memory(&self) -> Result<MemoryUse, ReadError> {
+            let mut status = MEMORYSTATUSEX {
+                dwLength: u32::try_from(std::mem::size_of::<MEMORYSTATUSEX>())
+                    .map_err(|_| ReadError("MEMORYSTATUSEX does not fit its length".into()))?,
+                ..Default::default()
+            };
+            // SAFETY: `status` is a `MEMORYSTATUSEX` this frame owns, with
+            // its `dwLength` set as the call asks; it only writes it.
+            unsafe { GlobalMemoryStatusEx(&mut status) }
+                .map_err(|e| ReadError(format!("GlobalMemoryStatusEx failed: {e}")))?;
+            Ok(MemoryUse {
+                total_bytes: status.ullTotalPhys,
+                available_bytes: status.ullAvailPhys,
+            })
         }
     }
 
@@ -83,12 +176,74 @@ mod windows_readings {
                 "{now:?}"
             );
         }
+
+        #[test]
+        fn the_cpu_load_is_read_since_the_sample_before() {
+            let readings = WindowsReadings::new();
+            std::thread::sleep(std::time::Duration::from_millis(200));
+            let load = readings.cpu_load().unwrap();
+            assert!(matches!(load, Some(0..=100)), "{load:?}");
+        }
+
+        #[test]
+        fn the_memory_is_read() {
+            let memory = WindowsReadings::new().memory().unwrap();
+            assert!(memory.total_bytes > 0, "{memory:?}");
+            assert!(memory.available_bytes <= memory.total_bytes, "{memory:?}");
+        }
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn times(idle: u64, kernel: u64, user: u64) -> CpuTimes {
+        CpuTimes { idle, kernel, user }
+    }
+
+    #[test]
+    fn the_cpu_load_is_the_share_not_idle() {
+        let start = times(1_000, 5_000, 3_000);
+        // 50 idle of 200: 75 %.
+        assert_eq!(
+            cpu_load_between(start, times(1_050, 5_100, 3_100)),
+            Some(75)
+        );
+        // All idle, none idle.
+        assert_eq!(cpu_load_between(start, times(1_100, 5_100, 3_000)), Some(0));
+        assert_eq!(
+            cpu_load_between(start, times(1_000, 5_100, 3_100)),
+            Some(100)
+        );
+    }
+
+    #[test]
+    fn the_cpu_load_rounds_half_up() {
+        let start = times(0, 0, 0);
+        // 175 idle of 200: 12.5 %, 13. 1751 of 2000: 12.45 %, 12.
+        assert_eq!(cpu_load_between(start, times(175, 100, 100)), Some(13));
+        assert_eq!(
+            cpu_load_between(start, times(1_751, 1_000, 1_000)),
+            Some(12)
+        );
+        // 1 idle of 200: 99.5 %, 100.
+        assert_eq!(cpu_load_between(start, times(1, 100, 100)), Some(100));
+    }
+
+    #[test]
+    fn no_time_measured_is_no_load() {
+        let start = times(1_000, 5_000, 3_000);
+        assert_eq!(cpu_load_between(start, start), None);
+        // Counters that went back measure no time either.
+        assert_eq!(cpu_load_between(start, times(900, 4_000, 2_000)), None);
+    }
+
+    #[test]
+    fn more_idle_than_measured_is_no_load() {
+        let start = times(1_000, 5_000, 3_000);
+        assert_eq!(cpu_load_between(start, times(1_500, 5_100, 3_100)), Some(0));
+    }
 
     #[test]
     fn a_system_time_in_range_is_a_local_time() {

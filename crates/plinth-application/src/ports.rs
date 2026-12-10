@@ -5,7 +5,8 @@
 use std::time::Duration;
 
 use plinth_domain::{
-    ActionCatalog, ComponentId, GameAction, KeyBinding, LauncherName, LocalTime, ScanCode, Template,
+    ActionCatalog, ComponentId, GameAction, KeyBinding, LauncherName, LocalTime, MemoryUse,
+    ScanCode, Template,
 };
 
 use crate::plan::Plan;
@@ -300,6 +301,13 @@ pub struct ReadError(pub String);
 pub trait SystemReadings: Send + Sync {
     /// The local time of the system, as its clock and calendar show it.
     fn local_time(&self) -> Result<LocalTime, ReadError>;
+
+    /// The load of the whole CPU since the call before, 0 to 100: `None`
+    /// if no time has passed that can be measured.
+    fn cpu_load(&self) -> Result<Option<u8>, ReadError>;
+
+    /// How much memory the system has, and how much of it is free.
+    fn memory(&self) -> Result<MemoryUse, ReadError>;
 }
 
 /// `SystemReadings` that read nothing: every reading fails, so every value
@@ -310,8 +318,21 @@ pub struct NoReadings;
 
 impl SystemReadings for NoReadings {
     fn local_time(&self) -> Result<LocalTime, ReadError> {
-        Err(ReadError("this platform is not read".into()))
+        Err(not_read())
     }
+
+    fn cpu_load(&self) -> Result<Option<u8>, ReadError> {
+        Err(not_read())
+    }
+
+    fn memory(&self) -> Result<MemoryUse, ReadError> {
+        Err(not_read())
+    }
+}
+
+/// What every reading of `NoReadings` fails with.
+fn not_read() -> ReadError {
+    ReadError("this platform is not read".into())
 }
 
 /// Held by the only Plinth running; dropping it lets another one start.
@@ -334,6 +355,15 @@ mod tests {
         assert_eq!(KeySize::Medium.px(), 80);
         assert_eq!(KeySize::Large.px(), 96);
         assert_eq!(KeySize::default(), KeySize::Small);
+    }
+
+    #[test]
+    fn no_readings_reads_nothing() {
+        let readings: &dyn SystemReadings = &NoReadings;
+        let not_read = ReadError("this platform is not read".into());
+        assert_eq!(readings.local_time(), Err(not_read.clone()));
+        assert_eq!(readings.cpu_load(), Err(not_read.clone()));
+        assert_eq!(readings.memory(), Err(not_read));
     }
 
     #[test]

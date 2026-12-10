@@ -20,8 +20,8 @@ Plinth reads templates from two folders, listed in two groups of the tray's `Tem
 `desktop/` is the template Plinth opens when none has been chosen yet: a folder template of two
 pages of Windows and Microsoft Edge shortcuts, two of launchers, `apps` and `games` (see
 [Launchers](#launchers)), each key with a PNG icon rendered from
-[Lucide](https://lucide.dev), and `system`, whose keys show the time and the date (see
-[`show`](#show)). It is a good example of a folder template with icons. `v-rising/`,
+[Lucide](https://lucide.dev), and `system`, whose keys show the time, the date, the CPU load and
+the memory in use (see [`show`](#show)). It is a good example of a folder template with icons. `v-rising/`,
 V Rising's out-of-combat shortcuts on the default keys of V Rising 1.1, and the two World of
 Warcraft templates, `wow-default-keys.yaml` and `wow-demo.yaml`, stay in **Built-in**. If no
 template of either folder loads, Plinth opens the same `desktop` buttons without their icons, a
@@ -588,17 +588,39 @@ A button can show a value Plinth reads itself, written into its label where the 
   label: "Today {value}"
   languages: { es: { label: "Hoy {value}" } }
   show: { source: clock, params: { format: "dd/MM/yyyy" }, every_ms: 60000 }
+
+- id: cpu
+  position: { row: 0, col: 2 }
+  label: "CPU {value}%"
+  show: { source: system.cpu }
+
+- id: memory_gb
+  position: { row: 0, col: 3 }
+  label: "{value} GB"
+  show: { source: system.memory, params: { unit: gb } }
 ```
 
-- **`source`** says where the value comes from, from Plinth's closed catalogue: `clock`, the
-  local time of Windows. Any other is refused by the schema.
+- **`source`** says where the value comes from, from Plinth's closed catalogue. Any other is
+  refused by the schema.
+
+  | `source` | `{value}` | `params` | `every_ms` when absent |
+  |---|---|---|---|
+  | `clock` | the local time of Windows | `format` | 1000 |
+  | `system.cpu` | the load of the whole CPU since it was last read, a whole number from 0 to 100 | none | 2000 |
+  | `system.memory` | the memory in use, a whole number from 0 to 100, or the GB in use with one decimal (`7.0`) | `unit` | 2000 |
+
+  Percents and GB are rounded to the nearest, a half up, and a GB is 1024³ bytes. The first
+  reading of the CPU after its button comes back on screen is the load since it was last read,
+  which may be minutes; the next one is the load of its last `every_ms`.
 - **`params`** holds what the source takes. `clock` takes `format`, how it writes the time:
   `HH` (the hour, 00 to 23), `mm`, `ss`, `dd`, `MM` and `yyyy`, with `:`, `/`, `-`, `.` or a
   space between them; `HH:mm` when absent. There are no names of days or months: they depend
   on the language. Anything else in it is refused:
   `` `clock` has the clock format `hh:mm`; it is written with HH, mm, ss, dd, MM, yyyy and `:`, `/`, `-`, `.` or a space ``.
-- **`every_ms`** is how often the value is read again, from 500 to 60000 milliseconds; 1000 for
-  `clock` when absent. Only the buttons of the page on screen and of the sidebar are read: a
+  `system.memory` takes `unit`: `percent`, the default, or `gb`. A param given to a source that
+  does not take it is refused: `` `clock` gives `unit` to `clock`, which does not take it ``.
+- **`every_ms`** is how often the value is read again, from 500 to 60000 milliseconds; when
+  absent, 1000 for `clock` and 2000 for `system.cpu` and `system.memory`. Only the buttons of the page on screen and of the sidebar are read: a
   button that comes on screen is read at once, and then every `every_ms`. The panel is redrawn
   only when what a button shows changes, so a clock in `HH:mm` redraws once a minute.
 - **`{value}` goes in the `label`**, the button's own and those of its `languages`, so it is

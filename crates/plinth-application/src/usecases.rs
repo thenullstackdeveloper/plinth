@@ -6,8 +6,8 @@ use std::time::Duration;
 
 use plinth_domain::{
     limits, Action, Activity, AfterPress, AppAction, Component, ComponentId, DeckId, DeckIndex,
-    DomainError, Gesture, ImageRef, KeyChord, LauncherName, NavIntent, NavTransition, Reading,
-    Refusal, RuntimeState, Source, Template, ViewKey, Visible,
+    DomainError, Gesture, ImageRef, KeyChord, LauncherName, MemoryUnit, NavIntent, NavTransition,
+    Reading, Refusal, RuntimeState, Source, Template, ViewKey, Visible,
 };
 
 use crate::dto::{
@@ -593,8 +593,9 @@ pub(crate) fn is_available(
 /// ReadSources — reads the sources of the buttons `due` shows, and keeps
 /// each reading in `state`: what the port gives, or `Reading::Unavailable`
 /// when it fails. Each method of `readings` is asked once at the most,
-/// however many buttons need it. An id the template does not have, or of a
-/// button that shows nothing, is skipped. Returns whether the value or the
+/// however many buttons need it: the memory in percent and in GB share one
+/// reading. A CPU load with no time measured shows as not read. An id the
+/// template does not have, or of a button that shows nothing, is skipped. Returns whether the value or the
 /// face of a button changed, which changes the view. It never sends
 /// anything: a reading only chooses what a button shows.
 pub fn read_sources<R: SystemReadings + ?Sized>(
@@ -604,6 +605,8 @@ pub fn read_sources<R: SystemReadings + ?Sized>(
     readings: &R,
 ) -> bool {
     let mut time = None;
+    let mut cpu = None;
+    let mut memory = None;
     let mut changed = false;
     for id in due {
         let Some(show) = template.find_component(id).and_then(|c| c.show.as_ref()) else {
@@ -614,6 +617,20 @@ pub fn read_sources<R: SystemReadings + ?Sized>(
                 .get_or_insert_with(|| readings.local_time().map(Reading::Time))
                 .clone()
                 .unwrap_or(Reading::Unavailable),
+            // No time measured since the last reading shows as not read.
+            Source::SystemCpu => match cpu.get_or_insert_with(|| readings.cpu_load()) {
+                Ok(Some(load)) => Reading::Percent((*load).min(100)),
+                Ok(None) | Err(_) => Reading::Unavailable,
+            },
+            Source::SystemMemory(unit) => match memory.get_or_insert_with(|| readings.memory()) {
+                Ok(memory) => match unit {
+                    MemoryUnit::Percent => Reading::Percent(memory.percent()),
+                    MemoryUnit::Gb => Reading::Gigabytes {
+                        tenths: memory.used_tenths_of_gb(),
+                    },
+                },
+                Err(_) => Reading::Unavailable,
+            },
         };
         let before = state.reading(id);
         changed |= show.text(before) != show.text(Some(&reading))
@@ -2119,6 +2136,175 @@ mod tests {
         // Nothing due, nothing asked.
         read_sources(&[], &template, &mut state, &readings);
         assert_eq!(readings.local_time_calls(), 1);
+    }
+
+    const GIB: u64 = 1024 * 1024 * 1024;
+
+    /// A button `id` at row 0, column `col`, with no tap, that shows
+    /// `source` in a label `label`.
+    fn showing(id: &str, col: u16, label: &str, source: Source) -> plinth_domain::Component {
+        ComponentBuilder::button(id)
+            .at(0, col)
+            .no_tap()
+            .label(label)
+            .show(plinth_domain::Show {
+                source,
+                every_ms: None,
+            })
+            .build()
+    }
+
+    /// A page with two CPU loads, `cpu` and `cpu_too`, and the memory in
+    /// percent, `memory`, and in GB, `memory_gb`.
+    fn with_system() -> Template {
+        use plinth_domain::MemoryUnit;
+        TemplateFixture::new()
+            .page(vec![
+                showing("cpu", 0, "CPU {value}%", Source::SystemCpu),
+                showing("cpu_too", 1, "{value}", Source::SystemCpu),
+                showing(
+                    "memory",
+                    2,
+                    "RAM {value}%",
+                    Source::SystemMemory(MemoryUnit::Percent),
+                ),
+                showing(
+                    "memory_gb",
+                    3,
+                    "{value} GB",
+                    Source::SystemMemory(MemoryUnit::Gb),
+                ),
+            ])
+            .build()
+    }
+
+    /// 24 GiB in use of 32 GiB.
+    fn three_quarters() -> plinth_domain::MemoryUse {
+        plinth_domain::MemoryUse {
+            total_bytes: 32 * GIB,
+            available_bytes: 8 * GIB,
+        }
+    }
+
+    #[test]
+    fn two_cpu_buttons_ask_the_cpu_load_once() {
+        use crate::testing::FakeReadings;
+        let template = with_system();
+        let mut state = RuntimeState::new(SidebarSide::Right, page_id(0));
+        let readings = FakeReadings::new();
+        readings.set_cpu_load(Ok(Some(17)));
+
+        assert!(read_sources(
+            &ids(&["cpu", "cpu_too"]),
+            &template,
+            &mut state,
+            &readings
+        ));
+
+        assert_eq!(readings.cpu_load_calls(), 1);
+        assert_eq!(readings.memory_calls(), 0);
+        assert_eq!(readings.local_time_calls(), 0);
+        for id in ["cpu", "cpu_too"] {
+            assert_eq!(
+                state.reading(&ComponentId::new(id)),
+                Some(&Reading::Percent(17)),
+                "{id}"
+            );
+        }
+    }
+
+    #[test]
+    fn the_memory_in_percent_and_in_gb_asks_the_memory_once() {
+        use crate::testing::FakeReadings;
+        let template = with_system();
+        let mut state = RuntimeState::new(SidebarSide::Right, page_id(0));
+        let readings = FakeReadings::new();
+        readings.set_memory(Some(three_quarters()));
+
+        assert!(read_sources(
+            &ids(&["memory", "memory_gb"]),
+            &template,
+            &mut state,
+            &readings
+        ));
+
+        assert_eq!(readings.memory_calls(), 1);
+        assert_eq!(readings.cpu_load_calls(), 0);
+        assert_eq!(
+            state.reading(&ComponentId::new("memory")),
+            Some(&Reading::Percent(75))
+        );
+        assert_eq!(
+            state.reading(&ComponentId::new("memory_gb")),
+            Some(&Reading::Gigabytes { tenths: 240 })
+        );
+        // A round with nothing of the memory due does not ask it.
+        read_sources(&ids(&["cpu"]), &template, &mut state, &readings);
+        assert_eq!(readings.memory_calls(), 1);
+        assert_eq!(readings.cpu_load_calls(), 1);
+    }
+
+    #[test]
+    fn a_cpu_load_not_measured_yet_shows_a_dash() {
+        use crate::testing::FakeReadings;
+        let template = with_system();
+        let mut state = RuntimeState::new(SidebarSide::Right, page_id(0));
+        let readings = FakeReadings::new();
+        let label = |state: &RuntimeState, id: &str| {
+            query_render_state(&template, state, 1)
+                .view
+                .page
+                .components
+                .into_iter()
+                .find(|c| c.id == id)
+                .unwrap()
+                .label
+        };
+
+        readings.set_cpu_load(Ok(Some(17)));
+        readings.set_memory(Some(three_quarters()));
+        read_sources(
+            &ids(&["cpu", "memory", "memory_gb"]),
+            &template,
+            &mut state,
+            &readings,
+        );
+        assert_eq!(label(&state, "cpu").as_deref(), Some("CPU 17%"));
+        assert_eq!(label(&state, "memory").as_deref(), Some("RAM 75%"));
+        assert_eq!(label(&state, "memory_gb").as_deref(), Some("24.0 GB"));
+
+        // No time measured since the last reading: a dash, and the view
+        // changes.
+        readings.set_cpu_load(Ok(None));
+        assert!(read_sources(
+            &ids(&["cpu"]),
+            &template,
+            &mut state,
+            &readings
+        ));
+        assert_eq!(
+            state.reading(&ComponentId::new("cpu")),
+            Some(&Reading::Unavailable)
+        );
+        assert_eq!(label(&state, "cpu").as_deref(), Some("CPU \u{2013}%"));
+
+        // A failure is a dash too, for the CPU and for the memory.
+        readings.set_cpu_load(Err(crate::ports::ReadError("no".into())));
+        readings.set_memory(None);
+        read_sources(
+            &ids(&["cpu", "memory", "memory_gb"]),
+            &template,
+            &mut state,
+            &readings,
+        );
+        assert_eq!(label(&state, "cpu").as_deref(), Some("CPU \u{2013}%"));
+        assert_eq!(label(&state, "memory").as_deref(), Some("RAM \u{2013}%"));
+        assert_eq!(label(&state, "memory_gb").as_deref(), Some("\u{2013} GB"));
+
+        // A load over 100, which the port never gives, shows as 100.
+        readings.set_cpu_load(Ok(Some(150)));
+        read_sources(&ids(&["cpu"]), &template, &mut state, &readings);
+        assert_eq!(label(&state, "cpu").as_deref(), Some("CPU 100%"));
     }
 
     #[test]

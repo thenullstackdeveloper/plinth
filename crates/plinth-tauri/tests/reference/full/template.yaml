@@ -149,6 +149,10 @@ folders:
             position: { row: 0, col: 2 }
             label: "{value}"
             show: { source: clock, params: { format: "HH:mm:ss" }, every_ms: 1500 }
+          - id: memory
+            position: { row: 0, col: 3 }
+            label: "{value} GB"
+            show: { source: system.memory, params: { unit: gb } }
       - id: more
         components:
           - { id: tools_home, position: { row: 0, col: 0 }, action: "app.home", label: "Home" }
