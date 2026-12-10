@@ -55,6 +55,17 @@ core.
   with its grid; `home` is the first page left. `DeckIndex`, `visible`, `views`,
   `find_component` and `folder` read the pruned lists, so the page dots, the swipe and every
   lookup follow. Pure: the panel calls it with `Launchers::shows`.
+- **Languages** (`language.rs`): a `LanguageTag` is `es`, `es-ES` or `pt-BR` (`parse`, which
+  refuses any other spelling with `BadLanguage`; `from_system`, which takes a name of the system
+  as it is or else its first part, `es` of `es-419`; `base`, `es` of `es-ES`).
+  `Component::languages` maps each language a button declares to a `LanguageEntry`, the action
+  of its tap and its label, each `None` to keep the button's own. `Template::languages` is every
+  language declared; `Template::language_for` picks one for the whole template from the
+  system's languages, in their order, the exact one and then its base; `Template::in_language`
+  is the template with each button's tap and label from that language, through the private
+  `localize`, and keeps each button's `languages`. `build` refuses a language that changes a tap
+  that is a `hold`, a `loop` or a `repeat` (`LanguageChangesARunningAction`). The long press and
+  the double tap never change by language.
 - **`Step` / `Sequence`** (`step.rs`): a button's `steps`. A `Step` does exactly one thing:
   `Keys` (a `KeyMacro` and a `hold`, zero for a tap; only a single chord is held), `Wait`, `Game`
   (a `GameAction`, whose keys come from the provider) or `App` (an `AppAction`). A `Sequence` is
@@ -329,6 +340,15 @@ stays: `on_success` is applied with `LockRule::Blocks`.
   `scheme_registered`, `HKEY_CLASSES_ROOT\<scheme>` with the value `URL Protocol`; elsewhere
   opening only logs and every scheme counts as registered. Files are checked with
   `Path::exists` everywhere.
+- `language` — `ui_languages`, the languages of the user interface, the preferred first, as the
+  system names them: on Windows `GetUserPreferredUILanguages` with `MUI_LANGUAGE_NAME` (a list
+  of nul-ended names that ends with an empty one); elsewhere the `LANG` variable, through the
+  pure `languages_from_lang` (`es_ES.UTF-8` is `es-ES`; `C`, `POSIX` or nothing is none). The
+  composition root reads them once, at start, turns each into a `LanguageTag` with
+  `from_system` and gives them to the panel (`Panel::set_languages`), which shows every template
+  in `in_language(language_for(...))` before `shown`; `set_languages` and `set_launchers` both
+  recompute what is on screen with `refresh_shown`, which keeps the lock, the side, the view and
+  what the buttons keep running.
 - `config_fs`, `clock`, `window_placement` (no-op on Linux).
 
 ### `plinth-tauri` (binary)
@@ -469,7 +489,9 @@ second game = a new implementation of the port, without touching the core.
   count of restores, `InMemoryTemplateSource`) → the whole dispatch
   logic, from the compiled `Plan` to what it sends, is tested **without uinput, without SC,
   without root** (CI-safe). `Timeline` also records what every button of the built-in and the
-  reference templates sends (`crates/plinth-tauri/tests/key-timeline.json`).
+  reference templates sends (`crates/plinth-tauri/tests/key-timeline.json`), and, after each
+  template's entries, the tap of each button that changes in a language the template declares,
+  on a panel in that language (`"language"`).
 - **Infra**: the real uinput adapter is covered by an `#[ignore]` integration test (needs
   `/dev/uinput`), run on the developer's machine, not in CI.
 - **UI** (`ui/`), three layers, none of them using the network:

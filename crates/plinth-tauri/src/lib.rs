@@ -9,7 +9,7 @@ use std::time::Duration;
 use plinth_application::ports::DisplayPrefs;
 use plinth_application::ports::KeyStateReader;
 use plinth_application::{Clock, ConfigStore, CursorKeeper, GameKeybindProvider, InputSender};
-use plinth_domain::ComponentId;
+use plinth_domain::{ComponentId, LanguageTag};
 use plinth_infra::clock::SystemClock;
 use plinth_infra::config_fs::FsConfigStore;
 use plinth_infra::keybinds_static::StaticKeybindProvider;
@@ -247,6 +247,14 @@ pub fn run() {
             .named(startup.name);
             panel.set_cursor_keeper(Arc::clone(&keeper));
             panel.set_key_state(platform_key_state());
+            // The languages of the user interface, read once: every
+            // template is shown in the one it takes for them.
+            panel.set_languages(
+                plinth_infra::language::ui_languages()
+                    .iter()
+                    .filter_map(|name| LanguageTag::from_system(name))
+                    .collect(),
+            );
             // The user's launchers: Plinth's defaults without
             // `launchers.json`, and none if it is not valid; the panel keeps
             // why until the UI asks (`launchers_error`), since it is not

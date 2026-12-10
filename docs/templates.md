@@ -503,6 +503,41 @@ A button shows a label, an icon, an image, or a combination:
   its box, never cropped.
 - Both are paths to images in the template's folder: see [Images](#images).
 
+### `languages`
+
+Some applications translate their shortcuts: Notepad in Spanish selects everything with Ctrl+E,
+not Ctrl+A, and finds with Ctrl+B. A button can say what its tap sends and what its label says in
+other languages:
+
+```yaml
+- id: select_all
+  position: { row: 0, col: 0 }
+  keys: "ctrl+a"
+  label: "Select all"
+  languages:
+    es: { keys: "ctrl+e", label: "Seleccionar todo" }
+    fr: { label: "Tout sélectionner" }
+```
+
+- **A language is written** `es`, `es-ES` or `pt-BR`: two or three lower-case letters, and
+  optionally a dash and two upper-case letters. Any other spelling is refused:
+  `` `map` has the language `Es`; a language is written like `es` or `es-ES` ``.
+- **An entry can give `label` and `keys`**, written as the button's own. What it does not give is
+  the button's: `fr` above keeps Ctrl+A. An entry takes nothing else, and the schema says where.
+- **Only the tap changes.** `long_press` and `double_tap` are the same in every language. A tap
+  that is a `hold`, a `loop` or a `repeat` can change its label but not its keys:
+  `` `run` cannot change its `hold`, `loop` or `repeat` by language ``.
+- **The language is the one of Windows**: Plinth reads the languages of the Windows interface
+  when it starts, in the order the user put them (on other systems, the `LANG` variable:
+  `es_ES.UTF-8` is `es-ES`). A Windows language with a script or a region of digits, like
+  `sr-Latn-RS` or `es-419`, counts as its first part, `sr` or `es`. A change of language takes
+  effect the next time Plinth starts.
+- **One language for the whole template.** Plinth goes through the languages of Windows in their
+  order and, for each, looks for the exact one (`es-ES`) and then its base (`es`) among the
+  languages the template declares on any button. The first it finds is the one of every button;
+  a button that does not declare it is its own. When the template declares none of them, every
+  button is its own. So a panel never mixes two languages.
+
 ### `style`
 
 A page button can change its own four colours over the template's `theme`:
@@ -619,6 +654,7 @@ in the tray menu closes at once.
 | field | page button | sidebar button | quit button |
 |---|---|---|---|
 | `label` | yes | yes | yes |
+| `languages` | yes | yes | yes |
 | `icon` | yes | yes | no |
 | `hide_label` | yes | yes | no |
 | `image` | yes | no | no |
@@ -1053,7 +1089,8 @@ fits the 900×300 window, the reference size whatever display the panel is on:
   `loop` of `keys` on a tap and another of `steps` on a `double_tap`, a `repeat`, a `name` on a
   page and on a folder, a folder with a non-default `after_press`, `app.back` and `app.home`, `disabled_when_locked` on a key (`true`) and on a page button (`false`),
   `swipe_disabled_when_locked: false`, `steps` with a held chord, a wait, a list of keys, a
-  game action and a panel action, and `app.launch` on a tap and on a `long_press`.
+  game action and a panel action, `app.launch` on a tap and on a `long_press`, and `languages`
+  with the Spanish keys and label of `select_all` (Ctrl+E) and `find` (Ctrl+B).
   It is also the most complete example of the format.
 
 They are a regression net that can be edited: when the format changes on purpose they are

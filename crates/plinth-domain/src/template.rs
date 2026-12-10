@@ -5,11 +5,14 @@
 //! cells, looks, references, folders, images) in one documented order,
 //! here and not in infra. An invalid `Template` cannot be constructed.
 
+use std::collections::{BTreeMap, BTreeSet};
+
 use crate::action::{Action, AppAction, LauncherName, LoopAction, Ref};
 use crate::error::{InvalidCode, Location, TemplateInvalid};
 use crate::gesture::{Gesture, GestureTimes};
 use crate::image::{ImageAsset, ImageRef};
 use crate::key::{limits, ComponentPosition, SchemaVersion, SidebarSide, VisualProps};
+use crate::language::{LanguageEntry, LanguageTag};
 use crate::nav::{DeckIndex, NavIntent};
 use crate::runtime::LockRule;
 use crate::theme::{GridSize, PanelSize, Theme, ThemeOverrides, LAYOUT_TOKENS};
@@ -66,6 +69,11 @@ pub struct Component {
     /// `None` when it does not say, which stops. Only a button with a
     /// `hold` can write it.
     pub stop_on_key: Option<bool>,
+    /// What the button does and says in each language it declares: the
+    /// action of its tap and its label, each one its own when the entry does
+    /// not say. Its long press and its double tap do not change by
+    /// language. Empty for a button with none.
+    pub languages: BTreeMap<LanguageTag, LanguageEntry>,
 }
 
 impl Component {
@@ -586,7 +594,9 @@ impl TemplateBuilder {
     /// 6. folders: first every folder is reached, then every page of a
     ///    folder has a way back on screen, by the actions of every gesture;
     /// 7. every `ImageRef` (button image and icon, the backgrounds of every
-    ///    page and the default one) points to one of `images`.
+    ///    page and the default one) points to one of `images`;
+    /// 8. no language changes the action of a tap that is a `hold`, a
+    ///    `loop` or a `repeat`.
     ///
     /// Every check walks the root's pages, then each folder's pages in the
     /// order they are declared, then the sidebar.
@@ -601,6 +611,7 @@ impl TemplateBuilder {
         self.check_references()?;
         self.check_folders()?;
         self.check_images()?;
+        self.check_language_running()?;
         Ok(Template {
             schema_version: self.version,
             metadata: self.metadata,
@@ -800,6 +811,27 @@ impl TemplateBuilder {
                 if in_folder && !in_sidebar && !page.components().iter().any(is_way_back) {
                     return Err(InvalidCode::FolderWithoutExit(key).into());
                 }
+            }
+        }
+        Ok(())
+    }
+
+    /// No language changes the action of a tap that keeps running: a
+    /// `hold`, a `loop` or a `repeat` stays the same in every language, so
+    /// only its label may change.
+    fn check_language_running(&self) -> Result<(), TemplateInvalid> {
+        for component in containers(&self.pages, &self.folders, &self.sidebar)
+            .flat_map(|c| c.components().iter())
+        {
+            let running = matches!(
+                component.action,
+                Action::Hold(_) | Action::Loop(_) | Action::Repeat(_)
+            );
+            if running && component.languages.values().any(|e| e.action.is_some()) {
+                return Err(TemplateInvalid {
+                    at: Location::Component(component.id.clone()),
+                    code: InvalidCode::LanguageChangesARunningAction,
+                });
             }
         }
         Ok(())
@@ -1095,6 +1127,87 @@ impl Template {
             ..self.clone()
         }
     }
+}
+
+impl Template {
+    /// Every language the template declares, on any button.
+    pub fn languages(&self) -> BTreeSet<LanguageTag> {
+        self.components()
+            .flat_map(|component| component.languages.keys().cloned())
+            .collect()
+    }
+
+    /// The one language the whole template is shown in, for the languages
+    /// of the system in `preferred`, in their order: for each, the exact one
+    /// (`es-ES`) if the template declares it, and then its base (`es`). The
+    /// first the template declares wins; `None` when it declares none of
+    /// them, so every button is its own.
+    pub fn language_for(&self, preferred: &[LanguageTag]) -> Option<LanguageTag> {
+        let declared = self.languages();
+        preferred.iter().find_map(|language| {
+            [language.clone(), language.base()]
+                .into_iter()
+                .find(|candidate| declared.contains(candidate))
+        })
+    }
+
+    /// The template in `language`: each button that declares it takes the
+    /// action of its tap and its label from it, where it says them, and
+    /// keeps its `languages`. `None`, or a language a button does not
+    /// declare, leaves it as it is.
+    pub fn in_language(&self, language: Option<&LanguageTag>) -> Template {
+        let Some(language) = language else {
+            return self.clone();
+        };
+        let (pages, folders, sidebar) =
+            localize(&self.pages, &self.folders, &self.sidebar, language);
+        Template {
+            pages,
+            folders,
+            sidebar,
+            ..self.clone()
+        }
+    }
+}
+
+/// `pages`, `folders` and `sidebar` in `language`: each button that declares
+/// it with the action of its tap and its label from its entry, where the
+/// entry says them.
+fn localize(
+    pages: &[Page],
+    folders: &[Folder],
+    sidebar: &Sidebar,
+    language: &LanguageTag,
+) -> (Vec<Page>, Vec<Folder>, Sidebar) {
+    let component = |component: &Component| -> Component {
+        let mut component = component.clone();
+        if let Some(entry) = component.languages.get(language).cloned() {
+            if let Some(action) = entry.action {
+                component.action = action;
+            }
+            if let Some(label) = entry.label {
+                component.visual.label = Some(label);
+            }
+        }
+        component
+    };
+    let page = |page: &Page| Page {
+        components: page.components.iter().map(component).collect(),
+        ..page.clone()
+    };
+    let pages = pages.iter().map(page).collect();
+    let folders = folders
+        .iter()
+        .map(|folder| Folder {
+            pages: folder.pages.iter().map(page).collect(),
+            ..folder.clone()
+        })
+        .collect();
+    let sidebar = Sidebar {
+        default_side: sidebar.default_side,
+        components: sidebar.components.iter().map(component).collect(),
+    };
+    (pages, folders, sidebar)
 }
 
 /// What [`Template::shown`] prunes: the root's pages, the folders and the
@@ -1485,6 +1598,14 @@ mod tests {
                         ))))
                         .build(),
                     open("open_raid", "raid", 1, 0),
+                    {
+                        let run = ComponentBuilder::button("run").at(1, 2).tap(hold_of(&[17]));
+                        if fixed >= 10 {
+                            run.build()
+                        } else {
+                            run.language("es", Some(keys_m()), None).build()
+                        }
+                    },
                     ComponentBuilder::button("open_marks")
                         .at(1, 1)
                         .tap(if fixed >= 7 {
@@ -1567,11 +1688,15 @@ mod tests {
             InvalidCode::FolderUnreachable(FolderId::new("marks").unwrap()).into(),
             InvalidCode::FolderWithoutExit(in_raid(0)).into(),
             InvalidCode::UnknownImage(0).into(),
+            TemplateInvalid {
+                at: Location::Component(ComponentId::new("run")),
+                code: InvalidCode::LanguageChangesARunningAction,
+            },
         ];
         for (fixed, error) in expected.into_iter().enumerate() {
             assert_eq!(attempt(fixed).err(), Some(error), "attempt({fixed})");
         }
-        assert!(attempt(9).is_ok(), "attempt(9): {:?}", attempt(9).err());
+        assert!(attempt(10).is_ok(), "attempt(10): {:?}", attempt(10).err());
 
         // No pages is found before two buttons with one id.
         let lock = || {
@@ -1586,6 +1711,196 @@ mod tests {
             })
             .build();
         assert_eq!(empty, Err(InvalidCode::EmptyTemplate.into()));
+    }
+
+    fn tag(raw: &str) -> LanguageTag {
+        LanguageTag::parse(raw).unwrap()
+    }
+
+    /// A tap of `ctrl` and the key `code`.
+    fn ctrl(code: u16) -> Action {
+        Action::Keys(
+            KeyMacro::new(vec![
+                KeyChord::new(vec![ScanCode(29)], ScanCode(code)).unwrap()
+            ])
+            .unwrap(),
+        )
+    }
+
+    /// A template whose one button, `b`, declares each of `languages` with
+    /// only a label.
+    fn declaring(languages: &[&str]) -> Template {
+        let button = languages
+            .iter()
+            .fold(ComponentBuilder::button("b"), |button, language| {
+                button.language(language, None, Some(language))
+            });
+        TemplateFixture::new().page(vec![button.build()]).build()
+    }
+
+    #[test]
+    fn language_for_follows_windows_order() {
+        let tags = |raw: &[&str]| raw.iter().map(|t| tag(t)).collect::<Vec<_>>();
+        let es_en = declaring(&["es", "en"]);
+        assert_eq!(es_en.languages(), [tag("en"), tag("es")].into());
+        // Windows in Spanish, then English: Spanish, by its base.
+        assert_eq!(
+            es_en.language_for(&tags(&["es-ES", "en-US"])),
+            Some(tag("es"))
+        );
+        // The same languages the other way round: English.
+        assert_eq!(
+            es_en.language_for(&tags(&["en-US", "es-ES"])),
+            Some(tag("en"))
+        );
+        // The exact one before its base.
+        let exact = declaring(&["en", "en-US"]);
+        assert_eq!(exact.language_for(&tags(&["en-US"])), Some(tag("en-US")));
+        assert_eq!(
+            declaring(&["en"]).language_for(&tags(&["en-US"])),
+            Some(tag("en"))
+        );
+        // A language the template does not declare, nor its base: none.
+        assert_eq!(es_en.language_for(&tags(&["pt-BR"])), None);
+        assert_eq!(es_en.language_for(&[]), None);
+        // A template without languages declares none.
+        let none = TemplateFixture::new()
+            .page(vec![ComponentBuilder::button("b").build()])
+            .build();
+        assert!(none.languages().is_empty());
+        assert_eq!(none.language_for(&tags(&["es-ES"])), None);
+    }
+
+    /// `select_all`, in the root, a folder and the sidebar: Ctrl+A,
+    /// "Select all", and in Spanish Ctrl+E, "Seleccionar todo".
+    fn select_all(id: &str) -> ComponentBuilder {
+        ComponentBuilder::button(id)
+            .tap(ctrl(30))
+            .label("Select all")
+            .language("es", Some(ctrl(18)), Some("Seleccionar todo"))
+    }
+
+    #[test]
+    fn in_language_changes_keys_and_label() {
+        let template = TemplateFixture::new()
+            .page(vec![select_all("a").build(), back_at("b").at(0, 1).build()])
+            .folder(
+                "raid",
+                AfterPress::Close,
+                vec![vec![back("raid_back"), select_all("c").at(0, 1).build()]],
+            )
+            .sidebar(vec![
+                ComponentBuilder::button("open").tap(open_raid()).build(),
+                select_all("d").at(1, 0).build(),
+            ])
+            .build();
+        let spanish = template.in_language(Some(&tag("es")));
+        for id in ["a", "c", "d"] {
+            let before = template.find_component(&ComponentId::new(id)).unwrap();
+            let after = spanish.find_component(&ComponentId::new(id)).unwrap();
+            assert_eq!(after.action, ctrl(18), "{id}");
+            assert_eq!(
+                after.visual.label.as_deref(),
+                Some("Seleccionar todo"),
+                "{id}"
+            );
+            // The rest is the button's, its languages too.
+            assert_eq!(after.languages, before.languages, "{id}");
+            assert_eq!(after.position, before.position, "{id}");
+        }
+        // A language no button declares, or none, changes nothing.
+        assert_eq!(template.in_language(Some(&tag("fr"))), template);
+        assert_eq!(template.in_language(None), template);
+        // The rest of the template stays.
+        assert_eq!(spanish.home(), template.home());
+        assert_eq!(spanish.folders().len(), 1);
+    }
+
+    /// A button that goes back, `id`, at row 0 and column 0.
+    fn back_at(id: &str) -> ComponentBuilder {
+        ComponentBuilder::button(id).tap(Action::App(AppAction::Navigate(NavIntent::Back)))
+    }
+
+    #[test]
+    fn a_language_entry_keeps_what_it_does_not_say() {
+        let template = TemplateFixture::new()
+            .page(vec![
+                ComponentBuilder::button("label_only")
+                    .tap(ctrl(30))
+                    .label("Select all")
+                    .long_press(keys_m())
+                    .language("fr", None, Some("Tout sélectionner"))
+                    .build(),
+                ComponentBuilder::button("keys_only")
+                    .at(0, 1)
+                    .tap(ctrl(33))
+                    .label("Find")
+                    .language("fr", Some(ctrl(16)), None)
+                    .build(),
+            ])
+            .build();
+        let french = template.in_language(Some(&tag("fr")));
+        let label_only = french
+            .find_component(&ComponentId::new("label_only"))
+            .unwrap();
+        assert_eq!(label_only.action, ctrl(30));
+        assert_eq!(label_only.long_press, Some(keys_m()));
+        assert_eq!(
+            label_only.visual.label.as_deref(),
+            Some("Tout sélectionner")
+        );
+        let keys_only = french
+            .find_component(&ComponentId::new("keys_only"))
+            .unwrap();
+        assert_eq!(keys_only.action, ctrl(16));
+        assert_eq!(keys_only.visual.label.as_deref(), Some("Find"));
+    }
+
+    #[test]
+    fn a_running_action_cannot_change_by_language() {
+        let running = [
+            hold_of(&[17]),
+            loop_of(vec![key_step(33, 0)], 100),
+            repeat_of(100),
+        ];
+        for action in running {
+            let template = |entry: Option<Action>| {
+                TemplateFixture::new()
+                    .page(vec![ComponentBuilder::button("run")
+                        .tap(action.clone())
+                        .language("es", entry, Some("Correr"))
+                        .build()])
+                    .try_build()
+            };
+            let err = template(Some(ctrl(18))).unwrap_err();
+            assert_eq!(
+                err,
+                TemplateInvalid {
+                    at: Location::Component(ComponentId::new("run")),
+                    code: InvalidCode::LanguageChangesARunningAction,
+                },
+                "{action:?}"
+            );
+            assert_eq!(
+                err.to_string(),
+                "`run` cannot change its `hold`, `loop` or `repeat` by language"
+            );
+            // Its label can change.
+            let labelled = template(None).unwrap();
+            let spanish = labelled.in_language(Some(&tag("es")));
+            let run = spanish.find_component(&ComponentId::new("run")).unwrap();
+            assert_eq!(run.action, action);
+            assert_eq!(run.visual.label.as_deref(), Some("Correr"));
+        }
+        // A running long press does not stop a language changing the tap.
+        let tap_changes = TemplateFixture::new()
+            .page(vec![ComponentBuilder::button("run")
+                .tap(keys_m())
+                .long_press(hold_of(&[17]))
+                .language("es", Some(ctrl(18)), None)
+                .build()])
+            .try_build();
+        assert!(tap_changes.is_ok(), "{tap_changes:?}");
     }
 
     #[test]

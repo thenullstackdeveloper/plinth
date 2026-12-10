@@ -23,7 +23,7 @@
 //! its extension and the limits of its use, and kept once per file. A
 //! template brings at most 64 distinct image files and 16 MiB between them.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -33,10 +33,10 @@ use plinth_domain::template::LoopEffect;
 use plinth_domain::{
     Action, ActionCatalog, AfterPress, Component, ComponentId, ComponentPosition, DisplayName,
     Effects, Folder, FolderId, GestureTimes, HoldEffect, ImageAsset, ImageFacts, ImagePath,
-    ImagePolicy, ImageRef, ImageUse, InvalidCode, KeyMacro, Location, LongPressEffect, Page,
-    PageId, PageTransition, PressEffect, SchemaVersion, Sequence, Sidebar, SidebarSide, Step,
-    Template, TemplateBuilder, TemplateInvalid, TemplateMetadata, Theme, ThemeCatalog,
-    ThemeOverrides, TokenKind, TokenValue, VisualProps,
+    ImagePolicy, ImageRef, ImageUse, InvalidCode, KeyMacro, LanguageEntry, LanguageTag, Location,
+    LongPressEffect, Page, PageId, PageTransition, PressEffect, SchemaVersion, Sequence, Sidebar,
+    SidebarSide, Step, Template, TemplateBuilder, TemplateInvalid, TemplateMetadata, Theme,
+    ThemeCatalog, ThemeOverrides, TokenKind, TokenValue, VisualProps,
 };
 use serde_json::Value;
 
@@ -332,6 +332,7 @@ impl FsTemplateSource {
             .map(|raw| images.load(&raw, ImageUse::Icon))
             .transpose()?;
         let style = self.map_style(node, &id)?;
+        let languages = self.map_languages(node, &id)?;
         let visual = VisualProps {
             label: opt_str(node, "label"),
             icon,
@@ -353,7 +354,38 @@ impl FsTemplateSource {
             disabled_when_locked: node.get("disabled_when_locked").and_then(Value::as_bool),
             block_other_presses: node.get("block_other_presses").and_then(Value::as_bool),
             stop_on_key: node.get("stop_on_key").and_then(Value::as_bool),
+            languages,
         })
+    }
+
+    /// The `languages` of the button `id`, by language: each language
+    /// checked by the domain, its `keys` mapped as the button's, and its
+    /// `label`. None when it has none.
+    fn map_languages(
+        &self,
+        node: &Value,
+        id: &ComponentId,
+    ) -> Result<BTreeMap<LanguageTag, LanguageEntry>, TemplateError> {
+        let Some(entries) = node.get("languages").and_then(Value::as_object) else {
+            return Ok(BTreeMap::new());
+        };
+        entries
+            .iter()
+            .map(|(raw, entry)| {
+                let language = LanguageTag::parse(raw).map_err(|code| {
+                    domain_err(TemplateInvalid {
+                        at: Location::Component(id.clone()),
+                        code,
+                    })
+                })?;
+                let action = entry
+                    .get("keys")
+                    .map(|_| self.map_action(entry, id))
+                    .transpose()?;
+                let label = opt_str(entry, "label");
+                Ok((language, LanguageEntry { action, label }))
+            })
+            .collect()
     }
 
     /// What `node` fires, the button `id` itself for its tap or one of its
@@ -2237,6 +2269,111 @@ sidebar: {{ default_side: right, components: [] }}
     }
 
     /// `with_component` for a button that sends `m`, plus `extra` lines.
+    #[test]
+    fn maps_languages() {
+        let src = FsTemplateSource::new(catalog()).unwrap();
+        let button = |body: &str| {
+            src.load_str(&with_component(body))
+                .map(|template| template.pages()[0].components()[0].clone())
+                .map_err(|e| e.0)
+        };
+        let ctrl = |key: u16| {
+            Action::Keys(
+                KeyMacro::new(vec![plinth_domain::KeyChord::new(
+                    vec![ScanCode(29)],
+                    ScanCode(key),
+                )
+                .unwrap()])
+                .unwrap(),
+            )
+        };
+        let tag = |raw: &str| LanguageTag::parse(raw).unwrap();
+
+        let mapped = button(concat!(
+            "keys: \"ctrl+a\"\n        label: \"Select all\"\n",
+            "        languages:\n",
+            "          es: { keys: \"ctrl+e\", label: \"Seleccionar todo\" }\n",
+            "          fr-FR: { label: \"Tout sélectionner\" }\n",
+            "          pt-BR: { keys: [\"ctrl+a\", \"ctrl+e\"] }",
+        ))
+        .unwrap();
+        assert_eq!(mapped.action, ctrl(30));
+        assert_eq!(mapped.visual.label.as_deref(), Some("Select all"));
+        let expected: BTreeMap<LanguageTag, LanguageEntry> = [
+            (
+                tag("es"),
+                LanguageEntry {
+                    action: Some(ctrl(18)),
+                    label: Some("Seleccionar todo".into()),
+                },
+            ),
+            (
+                tag("fr-FR"),
+                LanguageEntry {
+                    action: None,
+                    label: Some("Tout sélectionner".into()),
+                },
+            ),
+            (
+                tag("pt-BR"),
+                LanguageEntry {
+                    action: Some(Action::Keys(
+                        KeyMacro::new(vec![
+                            plinth_domain::KeyChord::new(vec![ScanCode(29)], ScanCode(30)).unwrap(),
+                            plinth_domain::KeyChord::new(vec![ScanCode(29)], ScanCode(18)).unwrap(),
+                        ])
+                        .unwrap(),
+                    )),
+                    label: None,
+                },
+            ),
+        ]
+        .into();
+        assert_eq!(mapped.languages, expected);
+
+        // A button without `languages` has none.
+        assert!(button(r#"keys: "m""#).unwrap().languages.is_empty());
+        // The keys of an entry go through the same names as the button's.
+        assert_eq!(
+            button("keys: \"m\"\n        languages: { es: { keys: \"f13\" } }").unwrap_err(),
+            "unknown key name `f13` in `f13`"
+        );
+        // An entry takes only `label` and `keys`, and the schema says where.
+        for entry in [
+            "{ action: \"v_eject\" }",
+            "{ long_press: { keys: \"x\" } }",
+            "{ keys: \"\" }",
+        ] {
+            let refused = button(&format!(
+                "keys: \"m\"\n        languages: {{ es: {entry} }}"
+            ))
+            .unwrap_err();
+            assert!(
+                refused.starts_with(
+                    "the template does not satisfy the schema at `/pages/0/components/0/languages/es"
+                ),
+                "{entry}: {refused}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_bad_language_is_refused() {
+        let src = FsTemplateSource::new(catalog()).unwrap();
+        for language in ["Es", "es_ES", "español", "e", "es-es"] {
+            let yaml = with_component(&format!(
+                "keys: \"m\"\n        languages: {{ \"{language}\": {{ label: \"x\" }} }}"
+            ));
+            assert_eq!(
+                src.load_str(&yaml).unwrap_err().0,
+                format!(
+                    "`btn` has the language `{language}`; a language is written like `es` or `es-ES`"
+                ),
+                "{language}"
+            );
+        }
+    }
+
     fn keys_button(extra: &[&str]) -> String {
         let lines: String = extra
             .iter()

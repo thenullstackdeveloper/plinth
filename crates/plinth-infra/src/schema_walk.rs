@@ -69,7 +69,8 @@ pub(crate) fn property_pointers(schema: &Value) -> BTreeSet<String> {
 
 /// Where `instance` uses a property of `schema`: one pair of the property's
 /// pointer in the schema and the key's pointer in the instance. A property
-/// reached through a `$ref` hangs from the `$ref`'s target.
+/// reached through a `$ref` hangs from the `$ref`'s target, and one of the
+/// value of a map's entry from its `additionalProperties`.
 pub(crate) fn property_sites(schema: &Value, instance: &Value) -> BTreeSet<(String, String)> {
     let mut sites = BTreeSet::new();
     visit(schema, schema, "", instance, "", &mut sites);
@@ -106,17 +107,26 @@ fn visit(
     }
     match instance {
         Value::Object(entries) => {
-            let Some(properties) = object.get("properties").and_then(Value::as_object) else {
-                return;
-            };
+            let properties = object.get("properties").and_then(Value::as_object);
+            let additional = object.get("additionalProperties");
             for (key, value) in entries {
-                let Some(property) = properties.get(key) else {
-                    continue;
-                };
-                let property_at = format!("{at}/properties/{}", escape(key));
                 let key_at = format!("{instance_at}/{}", escape(key));
-                sites.insert((property_at.clone(), key_at.clone()));
-                visit(root, property, &property_at, value, &key_at, sites);
+                match properties.and_then(|properties| properties.get(key)) {
+                    Some(property) => {
+                        let property_at = format!("{at}/properties/{}", escape(key));
+                        sites.insert((property_at.clone(), key_at.clone()));
+                        visit(root, property, &property_at, value, &key_at, sites);
+                    }
+                    // A key the properties do not name is an entry of the
+                    // map `additionalProperties` describes, not a property:
+                    // only the properties of its value are sites.
+                    None => {
+                        if let Some(additional) = additional {
+                            let additional_at = format!("{at}/additionalProperties");
+                            visit(root, additional, &additional_at, value, &key_at, sites);
+                        }
+                    }
+                }
             }
         }
         Value::Array(elements) => {
@@ -184,5 +194,35 @@ mod tests {
         .map(|(schema, instance)| (schema.to_string(), instance.to_string()))
         .collect();
         assert_eq!(property_sites(&sample(), &instance), expected);
+    }
+
+    #[test]
+    fn property_sites_follow_additional_properties() {
+        let schema = json!({
+          "type": "object",
+          "properties": {
+            "m": {
+              "type": "object",
+              "properties": { "fixed": { "type": "string" } },
+              "additionalProperties": {
+                "type": "object",
+                "properties": { "v": { "type": "string" } }
+              }
+            }
+          }
+        });
+        assert!(
+            property_pointers(&schema).contains("/properties/m/additionalProperties/properties/v")
+        );
+        let instance = json!({"m": {"fixed": "f", "es": {"v": "x"}, "fr": {}}});
+        let expected: BTreeSet<(String, String)> = [
+            ("/properties/m", "/m"),
+            ("/properties/m/properties/fixed", "/m/fixed"),
+            ("/properties/m/additionalProperties/properties/v", "/m/es/v"),
+        ]
+        .into_iter()
+        .map(|(schema, instance)| (schema.to_string(), instance.to_string()))
+        .collect();
+        assert_eq!(property_sites(&schema, &instance), expected);
     }
 }

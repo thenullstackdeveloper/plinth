@@ -24,6 +24,10 @@ const GOLDEN: &[(&str, &str)] = &[
         r##"unknown action: `wow.nope` (not in the catalog)"##,
     ),
     (
+        "bad-language.yaml",
+        r##"`map` has the language `Es`; a language is written like `es` or `es-ES`"##,
+    ),
+    (
         "cells-overlap.yaml",
         r##"components `map` and `other` share a cell on page main"##,
     ),
@@ -170,6 +174,10 @@ const GOLDEN: &[(&str, &str)] = &[
     (
         "keys-unknown-name.yaml",
         r##"unknown key name `f13` in `f13`"##,
+    ),
+    (
+        "language-changes-a-running-action.yaml",
+        r##"`run` cannot change its `hold`, `loop` or `repeat` by language"##,
     ),
     (
         "launch-bad-name.yaml",

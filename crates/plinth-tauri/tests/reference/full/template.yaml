@@ -48,7 +48,7 @@ pages:
           color.button.border: "#d08770"
           color.button.pressed-background: "#9a2f3b"
       - id: next
-        position: { row: 2, col: 0, col_span: 3 }
+        position: { row: 2, col: 0, col_span: 2 }
         action: "app.next_page"
         label: "More"
         disabled_when_locked: false
@@ -62,6 +62,18 @@ pages:
         keys: "z"
         long_press: { hold: "shift+w" }
         label: "Sprint"
+      - id: select_all
+        position: { row: 2, col: 2 }
+        keys: "ctrl+a"
+        label: "Select all"
+        languages:
+          es: { keys: "ctrl+e", label: "Seleccionar todo" }
+      - id: find
+        position: { row: 2, col: 3 }
+        keys: "ctrl+f"
+        label: "Find"
+        languages:
+          es: { keys: "ctrl+b", label: "Buscar" }
   - id: travel
     background:
       image: "images/glow.webp"

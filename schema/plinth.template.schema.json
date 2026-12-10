@@ -332,6 +332,24 @@
           "description": "What the button fires when it is tapped twice within gestures.double_tap_ms (300 when absent), instead of its tap. Only a button with a double_tap waits: a single tap on it is sent once that time has passed. Enter and Space are always a tap at once."
         },
         "label": { "type": "string" },
+        "languages": {
+          "type": "object",
+          "description": "What the button does and says in other languages, by language: 'es', 'es-ES', 'pt-BR' (two or three lower-case letters, and optionally a dash and two upper-case letters). Each entry can give a label and keys for the tap; what it does not give is the button's own. Plinth shows the whole template in one language: the first of the languages of Windows, in their order, that the template declares, exact ('es-ES') and then its base ('es'); with none, every button is its own. The long_press and the double_tap do not change by language, and a tap that is a hold, loop or repeat can only change its label.",
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "label": { "type": "string" },
+              "keys": {
+                "description": "The keys the tap sends in this language, instead of the button's own: written as the button's keys.",
+                "oneOf": [
+                  { "type": "string", "minLength": 1 },
+                  { "type": "array", "minItems": 1, "maxItems": 16, "items": { "type": "string", "minLength": 1 } }
+                ]
+              }
+            }
+          }
+        },
         "icon": {
           "type": "string",
           "minLength": 1,

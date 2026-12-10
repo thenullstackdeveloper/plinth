@@ -19,6 +19,7 @@ pub mod key_state;
 pub mod key_state_windows;
 pub mod keybinds_sc;
 pub mod keybinds_static;
+pub mod language;
 #[cfg(target_os = "windows")]
 pub mod launch_windows;
 pub mod launchers;

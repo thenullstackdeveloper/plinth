@@ -3,10 +3,13 @@
 //! and not in every test. Only for tests: behind `cfg(test)` or the `testing`
 //! feature, never in a production build.
 
+use std::collections::BTreeMap;
+
 use crate::action::{Action, AppAction, LauncherName};
 use crate::error::TemplateInvalid;
 use crate::image::ImageRef;
 use crate::key::{ComponentPosition, SchemaVersion, SidebarSide, VisualProps};
+use crate::language::{LanguageEntry, LanguageTag};
 use crate::nav::NavIntent;
 use crate::template::{
     AfterPress, Component, ComponentId, Folder, Page, Sidebar, Template, TemplateBuilder,
@@ -26,7 +29,7 @@ pub fn launch(name: &str) -> Action {
 /// A component built step by step. `button(id)` starts at row 0, column 0,
 /// one cell, with no label, icon or image, no style of its own, no
 /// `disabled_when_locked`, `block_other_presses` nor `stop_on_key`,
-/// `app.next_page` as its tap action and no long press.
+/// `app.next_page` as its tap action, no long press and no languages.
 #[derive(Debug, Clone)]
 pub struct ComponentBuilder {
     component: Component,
@@ -51,6 +54,7 @@ impl ComponentBuilder {
                 disabled_when_locked: None,
                 block_other_presses: None,
                 stop_on_key: None,
+                languages: BTreeMap::new(),
             },
         }
     }
@@ -114,6 +118,21 @@ impl ComponentBuilder {
     /// What it writes for `stop_on_key`.
     pub fn stop_on_key(mut self, stops: bool) -> Self {
         self.component.stop_on_key = Some(stops);
+        self
+    }
+
+    /// What it does and says in `language`, which must be written like
+    /// `es` or `es-ES`: the action of its tap and its label, each `None` to
+    /// keep its own.
+    pub fn language(mut self, language: &str, action: Option<Action>, label: Option<&str>) -> Self {
+        let language = LanguageTag::parse(language).expect("a fixture language needs a valid tag");
+        self.component.languages.insert(
+            language,
+            LanguageEntry {
+                action,
+                label: label.map(str::to_string),
+            },
+        );
         self
     }
 

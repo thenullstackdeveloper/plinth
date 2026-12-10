@@ -6,7 +6,9 @@
 //! double tap another after those, with `"gesture": "double_tap"`. A button that repeats has
 //! another after its tap's, with `"gesture": "down"`, the pointer going down on it. A gesture that
 //! starts a loop or a repeat sends nothing itself: its entry holds what one round of it sends,
-//! and `"every_ms"`.
+//! and `"every_ms"`. After a template's entries, for each language it declares, a button whose
+//! tap changes in that language has one more entry, with `"language"`: its tap on a panel in that
+//! language.
 //!
 //! The file is only rewritten with `PLINTH_UPDATE_FIXTURES=1`; any other run compares and never
 //! writes.
@@ -21,7 +23,7 @@ use plinth_application::testing::{
     Entry, InMemoryConfigStore, RecordingBackground, ShowAllLaunchers, Timeline,
 };
 use plinth_application::{Background, KeyValue, Prefs};
-use plinth_domain::{Gesture, SidebarSide};
+use plinth_domain::{ComponentId, Gesture, LanguageTag, SidebarSide, Template};
 use plinth_infra::keybinds_static::StaticKeybindProvider;
 use plinth_infra::template_dir::{TemplateDir, TemplatePackage};
 use plinth_infra::template_fs::FsTemplateSource;
@@ -160,13 +162,15 @@ fn go_to(name: &str, panel: &mut TestPanel, deck: Option<&str>, page: usize) {
     );
 }
 
-/// One press of `component` by `gesture` on a new panel, on page `page` of `deck` (`None`, the
-/// root): what it sent and waited, and for a loop or a repeat it started, what one round of it
-/// sent and waited, and how often a round starts, in milliseconds.
+/// One press of `component` by `gesture` on a new panel in `languages`, on page `page` of `deck`
+/// (`None`, the root): what it sent and waited, and for a loop or a repeat it started, what one
+/// round of it sent and waited, and how often a round starts, in milliseconds.
+#[allow(clippy::too_many_arguments)]
 fn press(
     name: &str,
     package: &TemplatePackage,
     key_size: KeySize,
+    languages: &[LanguageTag],
     deck: Option<&str>,
     page: usize,
     component: &str,
@@ -176,6 +180,7 @@ fn press(
     let background = Arc::new(RecordingBackground::new());
     let mut panel =
         panel(package, key_size, &timeline).unwrap_or_else(|e| panic!("{name} does not load: {e}"));
+    panel.set_languages(languages.to_vec());
     panel.set_background(Arc::clone(&background) as Arc<dyn Background>);
     go_to(name, &mut panel, deck, page);
     let seen = panel.render().view;
@@ -192,53 +197,42 @@ fn press(
     (timeline_json(&timeline.entries()), every)
 }
 
-/// The ids of the folders of `package`, in the order it declares them.
-fn folder_ids(package: &TemplatePackage) -> Vec<String> {
+/// The template of `package`, as the panel loads it.
+fn load(package: &TemplatePackage) -> Template {
     let source = FsTemplateSource::new(StaticKeybindProvider::wow_defaults().catalog()).unwrap();
-    let template = source.load_package(package).unwrap();
-    template
+    source.load_package(package).unwrap()
+}
+
+/// A button on screen: the folder of its deck (`None`, the root), its page's position in the
+/// deck, the key of its view (`sidebar` for the sidebar), its id and its gestures.
+struct Button {
+    deck: Option<String>,
+    page: usize,
+    view: String,
+    id: String,
+    gestures: Vec<Gesture>,
+}
+
+/// Every button of `package` on a panel in `languages`: the root's pages in order with their
+/// components in the template's order, then each folder's pages the same way, then its sidebar
+/// once, on the root's page 0.
+fn buttons(
+    label: &str,
+    package: &TemplatePackage,
+    key_size: KeySize,
+    languages: &[LanguageTag],
+) -> Vec<Button> {
+    let mut buttons = Vec::new();
+    let folders: Vec<String> = load(package)
         .folders()
         .iter()
         .map(|folder| folder.id().as_str().to_string())
-        .collect()
-}
-
-/// Every button of one template: the root's pages in order with their components in the
-/// template's order, then each folder's pages the same way, then its sidebar once, pressed on
-/// the root's page 0. A button with a long press or a double tap is pressed again by each, right
-/// after its tap: the long press first; a button that repeats, by the pointer going down.
-fn record_template(prefix: &str, folder: &str, name: &str) -> Vec<Value> {
-    let package = TemplateDir::new(manifest_dir().join(folder))
-        .read(name)
-        .unwrap_or_else(|e| panic!("{name} cannot be read: {}", e.0));
-    let label = format!("{prefix}/{name}");
-    let key_size = key_size_for(&label, &package);
-    let entry = |page: String, component: &str, gesture: Gesture, pressed: (Value, Option<u64>)| {
-        let (timeline, every) = pressed;
-        let mut entry = json!({
-            "template": label,
-            "page": page,
-            "component": component,
-            "timeline": timeline,
-        });
-        if gesture != Gesture::Tap {
-            entry["gesture"] = json!(gesture.to_string());
-        }
-        if key_size != KEY_SIZE {
-            entry["keySize"] = json!(key_size_name(key_size));
-        }
-        if let Some(every) = every {
-            entry["every_ms"] = json!(every);
-        }
-        entry
-    };
-
-    let mut entries = Vec::new();
-    let folders = folder_ids(&package);
-    let decks = std::iter::once(None).chain(folders.iter().map(|id| Some(id.as_str())));
+        .collect();
+    let decks = std::iter::once(None).chain(folders.into_iter().map(Some));
     for deck in decks {
-        let mut probe = panel(&package, key_size, &Timeline::new()).unwrap();
-        go_to(&label, &mut probe, deck, 0);
+        let mut probe = panel(package, key_size, &Timeline::new()).unwrap();
+        probe.set_languages(languages.to_vec());
+        go_to(label, &mut probe, deck.as_deref(), 0);
         let page_count = probe.render().view.location.page_count;
         for page in 0..page_count {
             if page > 0 {
@@ -250,34 +244,104 @@ fn record_template(prefix: &str, folder: &str, name: &str) -> Vec<Value> {
                 "{label}: swiped to page {page}"
             );
             for component in &view.page.components {
-                for gesture in gestures(component) {
-                    let timeline = press(
-                        &label,
-                        &package,
-                        key_size,
-                        deck,
-                        page,
-                        &component.id,
-                        gesture,
-                    );
-                    entries.push(entry(view.key.clone(), &component.id, gesture, timeline));
-                }
+                buttons.push(Button {
+                    deck: deck.clone(),
+                    page,
+                    view: view.key.clone(),
+                    id: component.id.clone(),
+                    gestures: gestures(component),
+                });
             }
         }
     }
-    let sidebar = panel(&package, key_size, &Timeline::new())
-        .unwrap()
-        .render()
-        .sidebar;
-    for component in &sidebar {
-        for gesture in gestures(component) {
-            let timeline = press(&label, &package, key_size, None, 0, &component.id, gesture);
+    let mut probe = panel(package, key_size, &Timeline::new()).unwrap();
+    probe.set_languages(languages.to_vec());
+    for component in &probe.render().sidebar {
+        buttons.push(Button {
+            deck: None,
+            page: 0,
+            view: "sidebar".to_string(),
+            id: component.id.clone(),
+            gestures: gestures(component),
+        });
+    }
+    buttons
+}
+
+/// Every button of one template, as [`buttons`] walks them. A button with a long press or a
+/// double tap is pressed again by each, right after its tap: the long press first; a button that
+/// repeats, by the pointer going down. Then, for each language the template declares, in order,
+/// the tap of every button that changes in it, on a panel in that language, with `"language"`.
+fn record_template(prefix: &str, folder: &str, name: &str) -> Vec<Value> {
+    let package = TemplateDir::new(manifest_dir().join(folder))
+        .read(name)
+        .unwrap_or_else(|e| panic!("{name} cannot be read: {}", e.0));
+    let label = format!("{prefix}/{name}");
+    let key_size = key_size_for(&label, &package);
+    let entry = |button: &Button,
+                 gesture: Gesture,
+                 language: Option<&LanguageTag>,
+                 pressed: (Value, Option<u64>)| {
+        let (timeline, every) = pressed;
+        let mut entry = json!({
+            "template": label,
+            "page": button.view,
+            "component": button.id,
+            "timeline": timeline,
+        });
+        if gesture != Gesture::Tap {
+            entry["gesture"] = json!(gesture.to_string());
+        }
+        if let Some(language) = language {
+            entry["language"] = json!(language.as_str());
+        }
+        if key_size != KEY_SIZE {
+            entry["keySize"] = json!(key_size_name(key_size));
+        }
+        if let Some(every) = every {
+            entry["every_ms"] = json!(every);
+        }
+        entry
+    };
+    let pressed = |button: &Button, gesture: Gesture, languages: &[LanguageTag]| {
+        press(
+            &label,
+            &package,
+            key_size,
+            languages,
+            button.deck.as_deref(),
+            button.page,
+            &button.id,
+            gesture,
+        )
+    };
+
+    let mut entries = Vec::new();
+    for button in buttons(&label, &package, key_size, &[]) {
+        for &gesture in &button.gestures {
             entries.push(entry(
-                "sidebar".to_string(),
-                &component.id,
+                &button,
                 gesture,
-                timeline,
+                None,
+                pressed(&button, gesture, &[]),
             ));
+        }
+    }
+    let template = load(&package);
+    for language in template.languages() {
+        let in_language = template.in_language(Some(&language));
+        let tap = |template: &Template, id: &str| {
+            template
+                .find_component(&ComponentId::new(id))
+                .map(|component| component.action.clone())
+        };
+        let languages = [language.clone()];
+        for button in buttons(&label, &package, key_size, &languages) {
+            if tap(&template, &button.id) == tap(&in_language, &button.id) {
+                continue;
+            }
+            let timeline = pressed(&button, Gesture::Tap, &languages);
+            entries.push(entry(&button, Gesture::Tap, Some(&language), timeline));
         }
     }
     entries

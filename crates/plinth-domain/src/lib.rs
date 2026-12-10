@@ -10,6 +10,7 @@ pub mod error;
 pub mod gesture;
 pub mod image;
 pub mod key;
+pub mod language;
 pub mod nav;
 pub mod runtime;
 pub mod step;
@@ -31,6 +32,7 @@ pub use key::{
     limits, ComponentPosition, KeyBinding, KeyChord, KeyMacro, ScanCode, SchemaVersion,
     SidebarSide, Stroke, VisualProps,
 };
+pub use language::{LanguageEntry, LanguageTag};
 pub use nav::{DeckIndex, NavIntent, NavState, NavTransition};
 pub use runtime::{Activity, LockRule, RuntimeState};
 pub use step::{Sequence, Step};

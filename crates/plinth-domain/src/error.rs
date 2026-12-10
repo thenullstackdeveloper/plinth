@@ -306,6 +306,17 @@ pub enum InvalidCode {
         max: u64,
     },
 
+    /// A language a template writes that is not like `es` or `es-ES`
+    /// (`language`, as written). The button is in `at`.
+    #[error("has the language `{language}`; a language is written like `es` or `es-ES`")]
+    BadLanguage { language: String },
+
+    /// A button whose tap is a `hold`, a `loop` or a `repeat` with a
+    /// language that changes its keys or its action: what keeps running
+    /// does not change by language. The button is in `at`.
+    #[error("cannot change its `hold`, `loop` or `repeat` by language")]
+    LanguageChangesARunningAction,
+
     /// A `schema_version` that is not `1` or `1.0`: another major version,
     /// any other minor, or `1.0` written another way.
     #[error("format {0} is not supported")]
@@ -363,7 +374,9 @@ impl std::fmt::Display for TemplateInvalid {
                 | InvalidCode::SequenceTooSlow { .. }
                 | InvalidCode::NotAllowedInSteps { .. }
                 | InvalidCode::NotAllowedInGesture { .. }
-                | InvalidCode::OnlyTap { .. }),
+                | InvalidCode::OnlyTap { .. }
+                | InvalidCode::BadLanguage { .. }
+                | InvalidCode::LanguageChangesARunningAction),
                 Location::Component(id),
             ) => write!(f, "`{}` {code}", id.as_str()),
             (code, _) => std::fmt::Display::fmt(code, f),

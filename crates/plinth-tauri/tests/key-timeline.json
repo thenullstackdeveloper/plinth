@@ -2950,6 +2950,102 @@
       ]
     },
     {
+      "component": "select_all",
+      "page": "root/spells",
+      "template": "reference/full/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              29,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              30,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              30,
+              "up"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              29,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "find",
+      "page": "root/spells",
+      "template": "reference/full/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              29,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              33,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              33,
+              "up"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              29,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
       "component": "world_map",
       "page": "root/travel",
       "template": "reference/full/",
@@ -3407,6 +3503,104 @@
       "page": "sidebar",
       "template": "reference/full/",
       "timeline": []
+    },
+    {
+      "component": "select_all",
+      "language": "es",
+      "page": "root/spells",
+      "template": "reference/full/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              29,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              18,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              18,
+              "up"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              29,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "find",
+      "language": "es",
+      "page": "root/spells",
+      "template": "reference/full/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              29,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              48,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              48,
+              "up"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              29,
+              "up"
+            ]
+          ]
+        }
+      ]
     },
     {
       "component": "map",

@@ -19,7 +19,7 @@ use plinth_application::{
 use plinth_domain::template::LoopEffect;
 use plinth_domain::{
     Action, AppAction, Component, ComponentId, Effects, Gesture, GestureTimes, HoldEffect,
-    ImageRef, InvalidViewId, LauncherName, LongPressEffect, NavIntent, NavTransition,
+    ImageRef, InvalidViewId, LanguageTag, LauncherName, LongPressEffect, NavIntent, NavTransition,
     PageTransition, PanelSize, PressEffect, Refusal, RuntimeState, SidebarSide, Template, ViewKey,
 };
 use plinth_infra::key_state::NullKeyState;
@@ -465,10 +465,15 @@ where
     /// The template as it was loaded: what every fit check goes on, so a
     /// template that fits keeps fitting whatever launchers show.
     full_template: Template,
-    /// The template on screen: `full_template` with only the launchers
+    /// The template on screen: `full_template` in the language it takes
+    /// for `languages` (`Template::language_for`), with only the launchers
     /// `launchers` shows (`Template::shown`). The view, the presses and the
     /// navigation go on it.
     template: Template,
+    /// The languages of the user interface, the one the user prefers first;
+    /// none, so every button is its own, until the composition root sets
+    /// them. Every template is shown in them.
+    languages: Vec<LanguageTag>,
     /// The launchers the buttons open; `NoLaunchers`, which shows none,
     /// until the composition root sets the user's.
     launchers: Arc<dyn Launchers>,
@@ -561,12 +566,14 @@ where
         let generation = 1;
         let images = encode_images(&template, generation);
         let launchers: Arc<dyn Launchers> = Arc::new(NoLaunchers);
-        let shown = shown_with(&template, launchers.as_ref());
+        let languages = Vec::new();
+        let shown = shown_with(&template, &languages, launchers.as_ref());
         // Home is the first page left on screen, not the template's.
         let state = RuntimeState::new(side, shown.home().clone());
         Ok(Self {
             template: shown,
             full_template: template,
+            languages,
             launchers,
             launchers_error: None,
             template_name: None,
@@ -668,7 +675,7 @@ where
         self.release_all();
         self.generation += 1;
         self.images = encode_images(&template, self.generation);
-        self.template = shown_with(&template, self.launchers.as_ref());
+        self.template = shown_with(&template, &self.languages, self.launchers.as_ref());
         self.full_template = template;
         self.state = RuntimeState::new(self.state.sidebar_side(), self.template.home().clone());
         self.template_name = name.map(str::to_string);
@@ -768,13 +775,33 @@ where
 
     /// Takes `launchers` as what the buttons open, and shows the template
     /// with only the launchers it shows, without the pages and folders left
-    /// with nothing (`Template::shown`). The lock, the sidebar side and
-    /// what the buttons keep running stay; the panel stays on its view, or
-    /// goes home if that view is gone, or one it would go back to. Returns
-    /// whether what is on screen changed.
+    /// with nothing (`Template::shown`), as [`Panel::refresh_shown`] does.
+    /// Returns whether what is on screen changed.
     pub fn set_launchers(&mut self, launchers: Arc<dyn Launchers>) -> bool {
         self.launchers = launchers;
-        let shown = shown_with(&self.full_template, self.launchers.as_ref());
+        self.refresh_shown()
+    }
+
+    /// Takes `languages`, the languages of the user interface with the one
+    /// the user prefers first, and shows the template, and every template
+    /// after it, in the one it takes for them (`Template::language_for`), as
+    /// [`Panel::refresh_shown`] does. Returns whether what is on screen
+    /// changed.
+    pub fn set_languages(&mut self, languages: Vec<LanguageTag>) -> bool {
+        self.languages = languages;
+        self.refresh_shown()
+    }
+
+    /// Shows the template again with the panel's languages and launchers.
+    /// The lock, the sidebar side and what the buttons keep running stay;
+    /// the panel stays on its view, or goes home if that view is gone, or
+    /// one it would go back to. Returns whether what is on screen changed.
+    fn refresh_shown(&mut self) -> bool {
+        let shown = shown_with(
+            &self.full_template,
+            &self.languages,
+            self.launchers.as_ref(),
+        );
         if shown == self.template {
             return false;
         }
@@ -1155,9 +1182,16 @@ fn is_one(span: &u16) -> bool {
     *span == 1
 }
 
-/// `template` with only the launchers `launchers` shows, as the panel shows it.
-fn shown_with(template: &Template, launchers: &dyn Launchers) -> Template {
-    template.shown(|name| launchers.shows(name))
+/// `template` in the language it takes for `languages`, with only the
+/// launchers `launchers` shows, as the panel shows it.
+fn shown_with(
+    template: &Template,
+    languages: &[LanguageTag],
+    launchers: &dyn Launchers,
+) -> Template {
+    template
+        .in_language(template.language_for(languages).as_ref())
+        .shown(|name| launchers.shows(name))
 }
 
 /// The images of `template` as `data:` URIs, by the ids `render` gives them.
@@ -1657,6 +1691,126 @@ sidebar:
         // The same launchers again change nothing on screen.
         assert!(!panel.set_launchers(launchers_of(&[("notes", true)])));
         assert_eq!(json(panel.render()), after);
+    }
+
+    /// Two pages: `main` with a key, `edit` with `select_all` (Ctrl+A, and
+    /// Ctrl+E in Spanish) and `run`, which holds W and changes only its label
+    /// in Spanish; the sidebar has the lock and the side.
+    const LANGUAGE_TEMPLATE: &str = r#"schema_version: "1.0"
+metadata: { game: "World of Warcraft", version: "1.0", author: "plinth" }
+pages:
+  - id: main
+    components:
+      - { id: map, position: { row: 0, col: 0 }, keys: "m", label: "Map" }
+  - id: edit
+    components:
+      - id: select_all
+        position: { row: 0, col: 0 }
+        keys: "ctrl+a"
+        label: "Select all"
+        languages:
+          es: { keys: "ctrl+e", label: "Seleccionar todo" }
+      - { id: run, position: { row: 0, col: 1 }, hold: "w", label: "Run", languages: { es: { label: "Correr" } } }
+sidebar:
+  default_side: right
+  components:
+    - { id: lock, position: { row: 0, col: 0 }, action: "app.toggle_lock", label: "Lock" }
+    - { id: side, position: { row: 1, col: 0 }, action: "app.switch_sidebar", label: "Side" }
+"#;
+
+    fn languages(tags: &[&str]) -> Vec<LanguageTag> {
+        tags.iter()
+            .map(|tag| LanguageTag::parse(tag).unwrap())
+            .collect()
+    }
+
+    /// The labels of the page on screen, as the UI reads them.
+    fn labels<S: ConfigStore>(panel: &TestPanel<S>) -> Vec<String> {
+        shown(panel)["components"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|c| c["label"].as_str().unwrap().to_string())
+            .collect()
+    }
+
+    #[test]
+    fn the_view_speaks_the_language_of_windows() {
+        let mut panel = panel_with(LANGUAGE_TEMPLATE);
+        go_to(&mut panel, 1);
+        // Before the system's languages are known, every button is its own.
+        assert_eq!(labels(&panel), vec!["Select all", "Run"]);
+
+        assert!(panel.set_languages(languages(&["es-ES", "en-US"])));
+        assert_eq!(labels(&panel), vec!["Seleccionar todo", "Correr"]);
+        // The same languages again change nothing on screen.
+        assert!(!panel.set_languages(languages(&["es-ES", "en-US"])));
+
+        assert!(panel.set_languages(languages(&["en-US"])));
+        assert_eq!(labels(&panel), vec!["Select all", "Run"]);
+
+        // Another template is shown in the languages the panel keeps.
+        panel.set_languages(languages(&["es-ES"]));
+        panel
+            .switch_template("languages.yaml", &single(LANGUAGE_TEMPLATE))
+            .unwrap();
+        go_to(&mut panel, 1);
+        assert_eq!(labels(&panel), vec!["Seleccionar todo", "Correr"]);
+
+        // A template without languages is the same in any.
+        let mut plain = panel_with(WOW_PHASE1_TEMPLATE);
+        assert!(!plain.set_languages(languages(&["es-ES"])));
+    }
+
+    #[test]
+    fn a_press_sends_the_keys_of_the_language() {
+        let ctrl = |key: u16| {
+            vec![
+                KeyEvent::down(ScanCode(29)),
+                KeyEvent::down(ScanCode(key)),
+                KeyEvent::up(ScanCode(key)),
+                KeyEvent::up(ScanCode(29)),
+            ]
+        };
+        let mut panel = panel_with(LANGUAGE_TEMPLATE);
+        panel.set_languages(languages(&["es-ES"]));
+        go_to(&mut panel, 1);
+        press_here(&mut panel, "select_all").unwrap();
+        assert_eq!(panel.input().recorded(), ctrl(18));
+
+        let mut panel = panel_with(LANGUAGE_TEMPLATE);
+        panel.set_languages(languages(&["en-US"]));
+        go_to(&mut panel, 1);
+        press_here(&mut panel, "select_all").unwrap();
+        assert_eq!(panel.input().recorded(), ctrl(30));
+    }
+
+    #[test]
+    fn set_languages_keeps_the_lock_and_the_page() {
+        let mut panel = panel_with(LANGUAGE_TEMPLATE);
+        go_to(&mut panel, 1);
+        press_here(&mut panel, "side").unwrap();
+        press_here(&mut panel, "lock").unwrap();
+        // A hold goes through the lock; the lock going on would let it go.
+        press_here(&mut panel, "run").unwrap();
+        let before = json(panel.render());
+        let sent = panel.input().recorded();
+
+        assert!(panel.set_languages(languages(&["es-ES"])));
+
+        let after = json(panel.render());
+        assert_eq!(after["view"]["key"], "root/edit");
+        assert_eq!(after["locked"], true);
+        assert_eq!(after["sidebarSide"], before["sidebarSide"]);
+        assert_ne!(after["sidebarSide"], "right");
+        assert_eq!(after["generation"], before["generation"]);
+        assert_eq!(
+            after["view"]["page"]["components"][1]["active"],
+            serde_json::json!({ "kind": "hold" })
+        );
+        assert_eq!(after["view"]["page"]["components"][1]["label"], "Correr");
+        // Nothing was let go or sent.
+        assert_eq!(panel.input().recorded(), sent);
     }
 
     /// Three pages: `main` with a key, `apps` with only the launchers `notes`
