@@ -28,6 +28,10 @@ const GOLDEN: &[(&str, &str)] = &[
         r##"`map` has the language `Es`; a language is written like `es` or `es-ES`"##,
     ),
     (
+        "bad-page-language.yaml",
+        r##"page `main` has the language `Es`; a language is written like `es` or `es-ES`"##,
+    ),
+    (
         "cells-overlap.yaml",
         r##"components `map` and `other` share a cell on page main"##,
     ),

@@ -1762,6 +1762,57 @@ sidebar:
         assert!(!plain.set_languages(languages(&["es-ES"])));
     }
 
+    /// A named page, a page without a name and a folder, each with a name
+    /// in Spanish.
+    const NAMES_TEMPLATE: &str = r#"schema_version: "1.0"
+metadata: { game: "World of Warcraft", version: "1.0", author: "plinth" }
+pages:
+  - id: main
+    name: "Main"
+    languages: { es: { name: "Principal" } }
+    components:
+      - { id: open_raid, position: { row: 0, col: 0 }, action: "app.open_folder:raid", label: "Raid" }
+folders:
+  - id: raid
+    name: "Raid"
+    languages: { es: { name: "Banda" } }
+    pages:
+      - id: boss
+        languages: { es: { name: "Jefe" } }
+        components:
+          - { id: raid_back, position: { row: 0, col: 0 }, action: "app.back", label: "Back" }
+sidebar:
+  default_side: right
+  components:
+    - { id: lock, position: { row: 0, col: 0 }, action: "app.toggle_lock", label: "Lock" }
+"#;
+
+    #[test]
+    fn the_trail_speaks_the_language() {
+        let location = |panel: &TestPanel<InMemoryConfigStore>| {
+            let location = &json(panel.render())["view"]["location"];
+            (location["pageName"].clone(), location["trail"].clone())
+        };
+        for (system, main, raid, boss) in [
+            ("es-ES", "Principal", "Banda", serde_json::json!("Jefe")),
+            ("en-US", "Main", "Raid", serde_json::Value::Null),
+        ] {
+            let mut panel = panel_with(NAMES_TEMPLATE);
+            panel.set_languages(languages(&[system]));
+            assert_eq!(
+                location(&panel),
+                (serde_json::json!(main), serde_json::json!([])),
+                "{system}"
+            );
+            let raid_open = location_after(&mut panel, &["raid"]);
+            assert_eq!(
+                (raid_open["pageName"].clone(), raid_open["trail"].clone()),
+                (boss, serde_json::json!([{ "id": "raid", "name": raid }])),
+                "{system}"
+            );
+        }
+    }
+
     #[test]
     fn a_press_sends_the_keys_of_the_language() {
         let ctrl = |key: u16| {

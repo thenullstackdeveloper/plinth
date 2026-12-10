@@ -59,11 +59,13 @@ core.
   refuses any other spelling with `BadLanguage`; `from_system`, which takes a name of the system
   as it is or else its first part, `es` of `es-419`; `base`, `es` of `es-ES`).
   `Component::languages` maps each language a button declares to a `LanguageEntry`, the action
-  of its tap and its label, each `None` to keep the button's own. `Template::languages` is every
-  language declared; `Template::language_for` picks one for the whole template from the
-  system's languages, in their order, the exact one and then its base; `Template::in_language`
-  is the template with each button's tap and label from that language, through the private
-  `localize`, and keeps each button's `languages`. `build` refuses a language that changes a tap
+  of its tap and its label, each `None` to keep the button's own; `Page::names` and
+  `Folder::names` map a language to a `DisplayName` (`with_names`). `Template::languages` is
+  every language declared, on a button, a page or a folder; `Template::language_for` picks one
+  for the whole template from the system's languages, in their order, the exact one and then its
+  base; `Template::in_language` is the template with each button's tap and label, and each page's
+  and folder's name, from that language, through the private `localize`, and keeps each button's
+  `languages` and each page's and folder's names. `build` refuses a language that changes a tap
   that is a `hold`, a `loop` or a `repeat` (`LanguageChangesARunningAction`), and, as its last
   step, runs every check again on the template as it is in each language it declares, in their
   order (`localize` on a copy of the builder): what fails there is `InvalidCode::InLanguage`,

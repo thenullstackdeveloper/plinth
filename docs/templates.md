@@ -117,6 +117,8 @@ pages:
   An empty name (or only spaces), a longer one or one with a line break is refused, naming the
   page: `` page `world` has an invalid name: it is empty ``; in a folder,
   `` page `party` of folder `marks` has an invalid name: it is longer than 24 characters ``.
+- `languages` is optional: the page's name in other languages, also for a page without a
+  `name` of its own: `languages: { es: { name: "Hechizos" } }`. See [`languages`](#languages).
 - The pages are shown in the order they are listed; the first is where the panel opens.
 
 A button:
@@ -532,6 +534,26 @@ other languages:
   keys in Spanish has no way back in Spanish, and is refused. What an entry's own `keys`,
   `action` or `steps` break ends the same way:
   `` `map` cannot have `app.quit` in its steps (language `es`) ``.
+- **A page and a folder can change their name**, and only their name, with an entry that holds
+  a `name` and nothing else:
+
+  ```yaml
+  pages:
+    - id: spells
+      name: "Spells"
+      languages:
+        es: { name: "Hechizos" }
+    - id: travel
+      languages:
+        es: { name: "Viajes" }
+  ```
+
+  In Spanish, `spells` is "Hechizos" and `travel`, which has no `name` of its own, "Viajes"; in
+  any other language, "Spells" and none. The name follows the rules of a `name`, and what it
+  breaks ends with the language:
+  `` page `spells` has an invalid name: it is empty (language `es`) ``. A language written
+  another way names the page or the folder:
+  `` page `main` has the language `Es`; a language is written like `es` or `es-ES` ``.
 - **Only the tap changes.** `long_press` and `double_tap` are the same in every language. A tap
   that is a `hold`, a `loop` or a `repeat` can change its label but not its keys:
   `` `run` cannot change its `hold`, `loop` or `repeat` by language ``.
@@ -542,9 +564,9 @@ other languages:
   effect the next time Plinth starts.
 - **One language for the whole template.** Plinth goes through the languages of Windows in their
   order and, for each, looks for the exact one (`es-ES`) and then its base (`es`) among the
-  languages the template declares on any button. The first it finds is the one of every button;
-  a button that does not declare it is its own. When the template declares none of them, every
-  button is its own. So a panel never mixes two languages.
+  languages the template declares on any button, page or folder. The first it finds is the one
+  of every button, page and folder; one that does not declare it is its own. When the template
+  declares none of them, every button is its own. So a panel never mixes two languages.
 
 ### `style`
 
@@ -709,6 +731,7 @@ folders:
 |---|---|---|
 | `id` | yes | the folder's name, which `app.open_folder:<id>` points to |
 | `name` | no | its name for people, which the sidebar's strip shows while it is open; without one, the strip shows its `id` |
+| `languages` | no | its name in other languages, as a page's: see [`languages`](#languages) |
 | `after_press` | no | what the folder does after one of its keys is sent |
 | `pages` | yes | its pages, at least one, written like those of `pages`; it opens on the first |
 
@@ -1099,7 +1122,8 @@ fits the 900×300 window, the reference size whatever display the panel is on:
   `swipe_disabled_when_locked: false`, `steps` with a held chord, a wait, a list of keys, a
   game action and a panel action, `app.launch` on a tap and on a `long_press`, and `languages`
   with the Spanish keys and label of `select_all` (Ctrl+E) and `find` (Ctrl+B), an `action` in
-  Spanish on `hammer` and `steps` in Spanish on `anvil`.
+  Spanish on `hammer`, `steps` in Spanish on `anvil`, and a Spanish `name` on the page `spells`
+  and on the folder `tools`.
   It is also the most complete example of the format.
 
 They are a regression net that can be edited: when the format changes on purpose they are

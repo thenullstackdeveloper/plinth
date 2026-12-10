@@ -245,10 +245,12 @@ impl FsTemplateSource {
         let mut pages = Vec::with_capacity(nodes.len());
         for page_node in nodes {
             let id = map_page_id(page_node)?;
-            let name = map_name(page_node, || match folder {
+            let place = || match folder {
                 None => format!("page `{id}`"),
                 Some(folder) => format!("page `{id}` of folder `{folder}`"),
-            })?;
+            };
+            let name = map_name(page_node, place)?;
+            let names = map_names(page_node, place)?;
             let own = map_background(page_node, images)?;
             let comps = page_node
                 .get("components")
@@ -259,7 +261,8 @@ impl FsTemplateSource {
                 Page::new(id, components)
                     .map_err(domain_err)?
                     .with_background(own)
-                    .with_name(name),
+                    .with_name(name)
+                    .with_names(names),
             );
         }
         Ok(pages)
@@ -273,7 +276,9 @@ impl FsTemplateSource {
         images: &mut ImageLoader<'_>,
     ) -> Result<Folder, TemplateError> {
         let id = map_folder_id(node)?;
-        let name = map_name(node, || format!("folder `{id}`"))?;
+        let place = || format!("folder `{id}`");
+        let name = map_name(node, place)?;
+        let names = map_names(node, place)?;
         let after_press = match opt_str(node, "after_press").as_deref() {
             None | Some("close") => AfterPress::Close,
             Some("home") => AfterPress::Home,
@@ -287,7 +292,8 @@ impl FsTemplateSource {
         let pages = self.map_pages(pages_node, Some(&id), images)?;
         Ok(Folder::new(id, after_press, pages)
             .map_err(domain_err)?
-            .with_name(name))
+            .with_name(name)
+            .with_names(names))
     }
 
     fn map_components(
@@ -874,6 +880,33 @@ fn map_name(
     })
 }
 
+/// The node's `languages`, a page's or a folder's: its name by language,
+/// each language checked by the domain and each name as `map_name` maps
+/// it. What fails names the `place` (``folder `raid` ``), and a name that
+/// fails ends with its language, as `InLanguage` does. None when it has
+/// none.
+fn map_names(
+    node: &Value,
+    place: impl Fn() -> String,
+) -> Result<BTreeMap<LanguageTag, DisplayName>, TemplateError> {
+    let Some(entries) = node.get("languages").and_then(Value::as_object) else {
+        return Ok(BTreeMap::new());
+    };
+    let mut names = BTreeMap::new();
+    for (raw, entry) in entries {
+        let language =
+            LanguageTag::parse(raw).map_err(|code| TemplateError(format!("{} {code}", place())))?;
+        let name = map_name(entry, &place).map_err(|TemplateError(message)| {
+            TemplateError(format!("{message} (language `{language}`)"))
+        })?;
+        // The schema asks every entry for its `name`.
+        if let Some(name) = name {
+            names.insert(language, name);
+        }
+    }
+    Ok(names)
+}
+
 fn domain_err(e: TemplateInvalid) -> TemplateError {
     TemplateError(e.to_string())
 }
@@ -1094,6 +1127,93 @@ sidebar: { default_side: right, components: [] }
         );
         assert_eq!(name(folder("marks").name()), None);
         assert_eq!(name(folder("marks").pages()[0].name()), None);
+    }
+
+    #[test]
+    fn maps_page_and_folder_languages() {
+        let with = |main: &str, raid: &str, boss: &str| {
+            WITH_FOLDERS
+                .replace("  - id: main\n", &format!("  - id: main\n{main}"))
+                .replace("  - id: raid\n", &format!("  - id: raid\n{raid}"))
+                .replace("      - id: boss\n", &format!("      - id: boss\n{boss}"))
+        };
+        let src = FsTemplateSource::new(catalog()).unwrap();
+        let load = |yaml: String| src.load_str(&yaml).map_err(|e| e.0);
+        let tag = |raw: &str| LanguageTag::parse(raw).unwrap();
+        let names = |entries: &[(&str, &str)]| -> BTreeMap<LanguageTag, DisplayName> {
+            entries
+                .iter()
+                .map(|(language, name)| (tag(language), DisplayName::new(name).unwrap()))
+                .collect()
+        };
+
+        let template = load(with(
+            "    name: \"Main\"\n    languages: { es: { name: \"Principal\" }, fr-FR: { name: \"Accueil\" } }\n",
+            "    languages: { es: { name: \"Banda\" } }\n",
+            "        languages: { es: { name: \" Jefe \" } }\n",
+        ))
+        .unwrap();
+        let folder = |id: &str| template.folder(&FolderId::new(id).unwrap()).unwrap();
+        assert_eq!(
+            template.pages()[0].names(),
+            &names(&[("es", "Principal"), ("fr-FR", "Accueil")])
+        );
+        assert_eq!(
+            template.pages()[0].name().map(DisplayName::as_str),
+            Some("Main")
+        );
+        // A folder and a page without a `name` of their own take one by
+        // language, kept as written.
+        assert_eq!(folder("raid").names(), &names(&[("es", "Banda")]));
+        assert_eq!(folder("raid").name(), None);
+        assert_eq!(
+            folder("raid").pages()[1].names(),
+            &names(&[("es", " Jefe ")])
+        );
+        // Without `languages`, none.
+        assert!(folder("raid").pages()[0].names().is_empty());
+        assert!(folder("marks").names().is_empty());
+
+        // A bad language names the page or the folder it is on.
+        let bad = "languages: { Es: { name: \"x\" } }\n";
+        assert_eq!(
+            load(with(&format!("    {bad}"), "", "")).unwrap_err(),
+            "page `main` has the language `Es`; a language is written like `es` or `es-ES`"
+        );
+        assert_eq!(
+            load(with("", &format!("    {bad}"), "")).unwrap_err(),
+            "folder `raid` has the language `Es`; a language is written like `es` or `es-ES`"
+        );
+        assert_eq!(
+            load(with("", "", &format!("        {bad}"))).unwrap_err(),
+            "page `boss` of folder `raid` has the language `Es`; a language is written like `es` or `es-ES`"
+        );
+        // A name by language follows the rules of a name, and what fails
+        // names the language.
+        assert_eq!(
+            load(with("    languages: { es: { name: \" \" } }\n", "", "")).unwrap_err(),
+            "page `main` has an invalid name: it is empty (language `es`)"
+        );
+        assert_eq!(
+            load(with(
+                "",
+                "    languages: { es: { name: \"Una banda de veinticinco jugadores\" } }\n",
+                ""
+            ))
+            .unwrap_err(),
+            "folder `raid` has an invalid name: it is longer than 24 characters (language `es`)"
+        );
+        // An entry takes only a `name`, and needs it; the schema says where.
+        for entry in ["{ label: \"x\" }", "{ name: \"x\", keys: \"m\" }", "{}"] {
+            let refused =
+                load(with(&format!("    languages: {{ es: {entry} }}\n"), "", "")).unwrap_err();
+            assert!(
+                refused.starts_with(
+                    "the template does not satisfy the schema at `/pages/0/languages/es"
+                ),
+                "{entry}: {refused}"
+            );
+        }
     }
 
     #[test]

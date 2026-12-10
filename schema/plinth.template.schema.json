@@ -229,6 +229,19 @@
         }
       }
     },
+    "names": {
+      "type": "object",
+      "description": "The name people read for the page or folder in other languages, by language: 'es', 'es-ES', 'pt-BR' (two or three lower-case letters, and optionally a dash and two upper-case letters). In a language it names, the page or folder shows that name, also when it has no name of its own; a name by language counts as a language the template declares, as a button's does.",
+      "additionalProperties": {
+        "type": "object",
+        "description": "The name in one language, with the rules of a name: 1 to 24 characters, on one line. A name that breaks them ends its message with the language, as in ' (language `es`)'.",
+        "required": ["name"],
+        "additionalProperties": false,
+        "properties": {
+          "name": { "type": "string" }
+        }
+      }
+    },
     "folder": {
       "type": "object",
       "required": ["id", "pages"],
@@ -236,6 +249,7 @@
       "properties": {
         "id": { "type": "string", "minLength": 1 },
         "name": { "type": "string" },
+        "languages": { "$ref": "#/$defs/names" },
         "after_press": { "enum": ["close", "home", "stay"] },
         "pages": {
           "type": "array",
@@ -251,6 +265,7 @@
       "properties": {
         "id": { "type": "string", "minLength": 1 },
         "name": { "type": "string" },
+        "languages": { "$ref": "#/$defs/names" },
         "background": { "$ref": "#/$defs/background" },
         "components": {
           "type": "array",

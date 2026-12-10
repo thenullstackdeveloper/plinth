@@ -150,6 +150,8 @@ pub struct Page {
     background: Option<ImageRef>,
     /// The name people read for the page, apart from its id.
     name: Option<DisplayName>,
+    /// The name people read for the page in other languages, by language.
+    names: BTreeMap<LanguageTag, DisplayName>,
 }
 
 impl Page {
@@ -178,6 +180,19 @@ impl Page {
     /// The page's display name, if its template gives one.
     pub fn name(&self) -> Option<&DisplayName> {
         self.name.as_ref()
+    }
+
+    /// The same page with its display names in other languages, by
+    /// language: in one of them it shows that name, with or without a
+    /// `name` of its own.
+    pub fn with_names(mut self, names: BTreeMap<LanguageTag, DisplayName>) -> Self {
+        self.names = names;
+        self
+    }
+
+    /// The page's display names in other languages, by language.
+    pub fn names(&self) -> &BTreeMap<LanguageTag, DisplayName> {
+        &self.names
     }
 
     /// The rows and columns the page spans: the largest `row + row_span` and
@@ -237,6 +252,8 @@ pub struct Folder {
     pages: Vec<Page>,
     /// The name people read for the folder, apart from its id.
     name: Option<DisplayName>,
+    /// The name people read for the folder in other languages, by language.
+    names: BTreeMap<LanguageTag, DisplayName>,
 }
 
 impl Folder {
@@ -256,6 +273,7 @@ impl Folder {
             after_press,
             pages,
             name: None,
+            names: BTreeMap::new(),
         })
     }
 
@@ -280,6 +298,19 @@ impl Folder {
     /// The folder's display name, if its template gives one.
     pub fn name(&self) -> Option<&DisplayName> {
         self.name.as_ref()
+    }
+
+    /// The same folder with its display names in other languages, by
+    /// language: in one of them it shows that name, with or without a
+    /// `name` of its own.
+    pub fn with_names(mut self, names: BTreeMap<LanguageTag, DisplayName>) -> Self {
+        self.names = names;
+        self
+    }
+
+    /// The folder's display names in other languages, by language.
+    pub fn names(&self) -> &BTreeMap<LanguageTag, DisplayName> {
+        &self.names
     }
 }
 
@@ -1163,7 +1194,8 @@ impl Template {
 }
 
 impl Template {
-    /// Every language the template declares, on any button.
+    /// Every language the template declares, on any button, page or
+    /// folder.
     pub fn languages(&self) -> BTreeSet<LanguageTag> {
         declared_languages(&self.pages, &self.folders, &self.sidebar)
     }
@@ -1184,8 +1216,9 @@ impl Template {
 
     /// The template in `language`: each button that declares it takes the
     /// action of its tap and its label from it, where it says them, and
-    /// keeps its `languages`. `None`, or a language a button does not
-    /// declare, leaves it as it is.
+    /// keeps its `languages`; each page and folder that names itself in it
+    /// takes that name, and keeps its names. `None`, or a language a button,
+    /// page or folder does not declare, leaves it as it is.
     pub fn in_language(&self, language: Option<&LanguageTag>) -> Template {
         let Some(language) = language else {
             return self.clone();
@@ -1201,21 +1234,32 @@ impl Template {
     }
 }
 
-/// Every language a button of `pages`, `folders` or `sidebar` declares.
+/// Every language a button of `pages`, `folders` or `sidebar` declares, or
+/// the name of one of its pages or folders.
 fn declared_languages(
     pages: &[Page],
     folders: &[Folder],
     sidebar: &Sidebar,
 ) -> BTreeSet<LanguageTag> {
-    containers(pages, folders, sidebar)
+    let buttons = containers(pages, folders, sidebar)
         .flat_map(|container| container.components().iter())
-        .flat_map(|component| component.languages.keys().cloned())
+        .flat_map(|component| component.languages.keys());
+    let page_names = pages
+        .iter()
+        .chain(folders.iter().flat_map(|folder| folder.pages.iter()))
+        .flat_map(|page| page.names.keys());
+    let folder_names = folders.iter().flat_map(|folder| folder.names.keys());
+    buttons
+        .chain(page_names)
+        .chain(folder_names)
+        .cloned()
         .collect()
 }
 
 /// `pages`, `folders` and `sidebar` in `language`: each button that declares
 /// it with the action of its tap and its label from its entry, where the
-/// entry says them.
+/// entry says them, and each page and folder that names itself in it with
+/// that name.
 fn localize(
     pages: &[Page],
     folders: &[Folder],
@@ -1234,8 +1278,12 @@ fn localize(
         }
         component
     };
+    let named = |name: &Option<DisplayName>, names: &BTreeMap<LanguageTag, DisplayName>| {
+        names.get(language).cloned().or_else(|| name.clone())
+    };
     let page = |page: &Page| Page {
         components: page.components.iter().map(component).collect(),
+        name: named(&page.name, &page.names),
         ..page.clone()
     };
     let pages = pages.iter().map(page).collect();
@@ -1243,6 +1291,7 @@ fn localize(
         .iter()
         .map(|folder| Folder {
             pages: folder.pages.iter().map(page).collect(),
+            name: named(&folder.name, &folder.names),
             ..folder.clone()
         })
         .collect();
@@ -1354,6 +1403,7 @@ impl Page {
             min_grid: GridSize { rows: 0, cols: 0 },
             background: None,
             name: None,
+            names: BTreeMap::new(),
         })
     }
 }
@@ -1959,6 +2009,156 @@ mod tests {
                 .build()])
             .try_build();
         assert!(tap_changes.is_ok(), "{tap_changes:?}");
+    }
+
+    fn display(raw: &str) -> DisplayName {
+        DisplayName::new(raw).unwrap()
+    }
+
+    /// Display names by language, from `(language, name)` pairs.
+    fn names(entries: &[(&str, &str)]) -> BTreeMap<LanguageTag, DisplayName> {
+        entries
+            .iter()
+            .map(|(language, name)| (tag(language), display(name)))
+            .collect()
+    }
+
+    /// A page `id` with one button, `button`, that sends `m`.
+    fn page_of(id: &str, button: &str) -> Page {
+        Page::new(
+            PageId::declared(id).unwrap(),
+            vec![ComponentBuilder::button(button).tap(keys_m()).build()],
+        )
+        .unwrap()
+    }
+
+    /// A page `id` of a folder whose one button, `raid_back`, goes back.
+    fn back_page(id: &str) -> Page {
+        Page::new(
+            PageId::declared(id).unwrap(),
+            vec![ComponentBuilder::button("raid_back")
+                .tap(Action::App(AppAction::Navigate(NavIntent::Back)))
+                .build()],
+        )
+        .unwrap()
+    }
+
+    /// A template whose one root button, `open`, opens `raid`.
+    fn raid_template(raid: Folder) -> Template {
+        TemplateFixture::new()
+            .page(vec![ComponentBuilder::button("open")
+                .tap(open_raid())
+                .build()])
+            .builder()
+            .folders(vec![raid])
+            .build()
+            .unwrap()
+    }
+
+    /// The display name of `name`, as text.
+    fn shown_name(name: Option<&DisplayName>) -> Option<&str> {
+        name.map(DisplayName::as_str)
+    }
+
+    #[test]
+    fn a_page_name_changes_by_language() {
+        let spells = page_of("spells", "a")
+            .with_name(Some(display("Spells")))
+            .with_names(names(&[("es", "Hechizos"), ("fr", "Sorts")]));
+        let template = TemplateFixture::new()
+            .builder()
+            .pages(vec![spells, page_of("travel", "b")])
+            .build()
+            .unwrap();
+        let spanish = template.in_language(Some(&tag("es")));
+        assert_eq!(shown_name(spanish.pages()[0].name()), Some("Hechizos"));
+        assert_eq!(
+            shown_name(template.in_language(Some(&tag("fr"))).pages()[0].name()),
+            Some("Sorts")
+        );
+        // The rest of the page stays, its names too.
+        assert_eq!(spanish.pages()[0].names(), template.pages()[0].names());
+        assert_eq!(
+            spanish.pages()[0].components(),
+            template.pages()[0].components()
+        );
+        // A page that does not name itself in that language keeps its own.
+        assert_eq!(spanish.pages()[1], template.pages()[1]);
+        // A language the page does not declare, or none, changes nothing.
+        assert_eq!(template.in_language(Some(&tag("de"))), template);
+        assert_eq!(template.in_language(None), template);
+    }
+
+    #[test]
+    fn a_folder_name_changes_by_language() {
+        let template = raid_template(
+            Folder::new(
+                FolderId::new("raid").unwrap(),
+                AfterPress::Close,
+                vec![back_page("boss").with_names(names(&[("es", "Jefe")]))],
+            )
+            .unwrap()
+            .with_name(Some(display("Raid")))
+            .with_names(names(&[("es", "Banda")])),
+        );
+        let spanish = template.in_language(Some(&tag("es")));
+        let folder = &spanish.folders()[0];
+        assert_eq!(shown_name(folder.name()), Some("Banda"));
+        assert_eq!(shown_name(folder.pages()[0].name()), Some("Jefe"));
+        // The rest of the folder stays, its names too.
+        assert_eq!(folder.names(), template.folders()[0].names());
+        assert_eq!(folder.after_press(), AfterPress::Close);
+        assert_eq!(folder.id(), template.folders()[0].id());
+        // In a language it does not declare, its own name.
+        let english = template.in_language(Some(&tag("en")));
+        assert_eq!(shown_name(english.folders()[0].name()), Some("Raid"));
+        assert_eq!(shown_name(english.folders()[0].pages()[0].name()), None);
+    }
+
+    #[test]
+    fn a_page_without_a_name_takes_one_by_language() {
+        let unnamed = page_of("edit", "a").with_names(names(&[("es", "Edición")]));
+        let template = TemplateFixture::new()
+            .builder()
+            .pages(vec![unnamed])
+            .build()
+            .unwrap();
+        assert_eq!(shown_name(template.pages()[0].name()), None);
+        let spanish = template.in_language(Some(&tag("es")));
+        assert_eq!(shown_name(spanish.pages()[0].name()), Some("Edición"));
+        // Without the language, still none.
+        let english = template.in_language(Some(&tag("en")));
+        assert_eq!(shown_name(english.pages()[0].name()), None);
+    }
+
+    #[test]
+    fn a_name_counts_as_a_declared_language() {
+        let preferred = [tag("es-ES"), tag("en-US")];
+        // Its only `es` is in the name of a page.
+        let page_only = TemplateFixture::new()
+            .builder()
+            .pages(vec![
+                page_of("main", "a"),
+                page_of("edit", "b").with_names(names(&[("es", "Edición")])),
+            ])
+            .build()
+            .unwrap();
+        assert_eq!(page_only.languages(), [tag("es")].into());
+        assert_eq!(page_only.language_for(&preferred), Some(tag("es")));
+        // Its only `fr` is in the name of a folder, and its only `de` in
+        // the name of one of its pages.
+        let folder_only = raid_template(
+            Folder::new(
+                FolderId::new("raid").unwrap(),
+                AfterPress::Close,
+                vec![back_page("boss").with_names(names(&[("de", "Boss")]))],
+            )
+            .unwrap()
+            .with_names(names(&[("fr", "Raid")])),
+        );
+        assert_eq!(folder_only.languages(), [tag("de"), tag("fr")].into());
+        assert_eq!(folder_only.language_for(&[tag("fr-FR")]), Some(tag("fr")));
+        assert_eq!(folder_only.language_for(&[tag("de-AT")]), Some(tag("de")));
     }
 
     /// `code`, found in the template as it is in `language`.
