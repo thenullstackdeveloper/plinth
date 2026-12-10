@@ -562,11 +562,13 @@ other languages:
   `es_ES.UTF-8` is `es-ES`). A Windows language with a script or a region of digits, like
   `sr-Latn-RS` or `es-419`, counts as its first part, `sr` or `es`. A change of language takes
   effect the next time Plinth starts.
-- **One language for the whole template.** Plinth goes through the languages of Windows in their
-  order and, for each, looks for the exact one (`es-ES`) and then its base (`es`) among the
-  languages the template declares on any button, page or folder. The first it finds is the one
-  of every button, page and folder; one that does not declare it is its own. When the template
-  declares none of them, every button is its own. So a panel never mixes two languages.
+- **One language for the whole template.** Only the first language of Windows counts, the one
+  Windows shows itself in: Plinth looks for it exact (`es-ES`) and then its base (`es`) among the
+  languages the template declares on any button, page or folder. If it finds it, it is the
+  language of every button, page and folder that declares it; one that does not keep its own
+  keys, label or name. If the template does not declare it, every button is its own: a Windows
+  in English with Spanish added second shows the template as it is written. So a panel never
+  shows two of its languages at once.
 
 ### `style`
 

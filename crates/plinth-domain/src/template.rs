@@ -1201,17 +1201,18 @@ impl Template {
     }
 
     /// The one language the whole template is shown in, for the languages
-    /// of the system in `preferred`, in their order: for each, the exact one
-    /// (`es-ES`) if the template declares it, and then its base (`es`). The
-    /// first the template declares wins; `None` when it declares none of
-    /// them, so every button is its own.
+    /// of the system in `preferred`: only the first counts, the one the
+    /// system shows itself in. Its exact form (`es-ES`) if the template
+    /// declares it, else its base (`es`); `None` when the template declares
+    /// neither, so every button is its own. The languages after the first
+    /// are the system's own fallbacks: a system in English with Spanish
+    /// added second shows an English template as written.
     pub fn language_for(&self, preferred: &[LanguageTag]) -> Option<LanguageTag> {
         let declared = self.languages();
-        preferred.iter().find_map(|language| {
-            [language.clone(), language.base()]
-                .into_iter()
-                .find(|candidate| declared.contains(candidate))
-        })
+        let language = preferred.first()?;
+        [language.clone(), language.base()]
+            .into_iter()
+            .find(|candidate| declared.contains(candidate))
     }
 
     /// The template in `language`: each button that declares it takes the
@@ -1868,6 +1869,14 @@ mod tests {
             declaring(&["en"]).language_for(&tags(&["en-US"])),
             Some(tag("en"))
         );
+        // Only the first language of Windows counts: in English with
+        // Spanish added second, a template that declares only Spanish stays
+        // as written, as Windows shows itself in English.
+        assert_eq!(
+            declaring(&["es"]).language_for(&tags(&["en-GB", "es-ES"])),
+            None
+        );
+        assert_eq!(es_en.language_for(&tags(&["pt-BR", "es-ES"])), None);
         // A language the template does not declare, nor its base: none.
         assert_eq!(es_en.language_for(&tags(&["pt-BR"])), None);
         assert_eq!(es_en.language_for(&[]), None);

@@ -14,12 +14,12 @@ pages:
       - { id: spellbook, position: { row: 0, col: 3 }, keys: "j", label: "Spellbook", languages: { es: { label: "Libro de hechizos" } }, icon: "icons/spell-book.png" }
       - { id: v_blood, position: { row: 0, col: 4 }, keys: "k", label: "V Blood", languages: { es: { label: "V Blood" } }, icon: "icons/blood.png" }
       - { id: clan, position: { row: 0, col: 5 }, keys: "p", label: "Clan", languages: { es: { label: "Clan" } }, icon: "icons/minions.png" }
-      - { id: autorun, position: { row: 0, col: 6 }, hold: "w", label: "Autorun", languages: { es: { label: "Correr solo" } }, icon: "icons/sprint.png" }
+      - { id: autorun, position: { row: 0, col: 6 }, hold: "w", label: "Autorun", languages: { es: { label: "Autocorrer" } }, icon: "icons/sprint.png" }
       - { id: chat, position: { row: 1, col: 0 }, keys: "enter", label: "Chat", languages: { es: { label: "Chat" } }, icon: "icons/chat-bubble.png", disabled_when_locked: true }
       - { id: console, position: { row: 1, col: 1 }, keys: "`", label: "Console", languages: { es: { label: "Consola" } }, icon: "icons/scroll-unfurled.png", disabled_when_locked: true }
       - { id: close_menu, position: { row: 1, col: 2 }, keys: "esc", label: "Close", languages: { es: { label: "Cerrar" } }, icon: "icons/exit-door.png" }
       - { id: open_inventory, position: { row: 1, col: 3 }, action: "app.open_folder:inventory", label: "Inventory", languages: { es: { label: "Inventario" } }, icon: "icons/backpack.png" }
-      - { id: open_build, position: { row: 1, col: 4 }, action: "app.open_folder:build", label: "Build tools", languages: { es: { label: "Herramientas" } }, icon: "icons/anvil.png" }
+      - { id: open_build, position: { row: 1, col: 4 }, action: "app.open_folder:build", label: "Build tools", languages: { es: { label: "Herr. de construcción" } }, icon: "icons/anvil.png" }
       - { id: open_powers, position: { row: 1, col: 5 }, action: "app.open_folder:powers", label: "Powers", languages: { es: { label: "Poderes" } }, icon: "icons/vampire-cape.png" }
       - { id: blood_heal_main, position: { row: 1, col: 6 }, keys: "shift+7", label: "Blood heal", languages: { es: { label: "Curación" } }, icon: "icons/heart-drop.png" }
   - id: emotes
@@ -72,11 +72,11 @@ folders:
         name: "Build"
         languages: { es: { name: "Construcción" } }
         components:
-          - { id: rotate_left, position: { row: 0, col: 0 }, keys: "q", label: "Rotate left", languages: { es: { label: "Girar izquierda" } }, icon: "icons/anticlockwise-rotation.png" }
-          - { id: rotate_right, position: { row: 0, col: 1 }, keys: "e", label: "Rotate right", languages: { es: { label: "Girar derecha" } }, icon: "icons/clockwise-rotation.png" }
+          - { id: rotate_left, position: { row: 0, col: 0 }, keys: "q", label: "Rotate left", languages: { es: { label: "Girar a la izq." } }, icon: "icons/anticlockwise-rotation.png" }
+          - { id: rotate_right, position: { row: 0, col: 1 }, keys: "e", label: "Rotate right", languages: { es: { label: "Girar a la der." } }, icon: "icons/clockwise-rotation.png" }
           - { id: repair, position: { row: 0, col: 2 }, keys: "r", label: "Repair", languages: { es: { label: "Reparar" } }, icon: "icons/hammer-nails.png" }
           - { id: dismantle, position: { row: 0, col: 3 }, keys: "space", label: "Dismantle", languages: { es: { label: "Desmontar" } }, icon: "icons/hammer-break.png" }
-          - { id: exit_build, position: { row: 0, col: 4 }, keys: "esc", label: "Exit build", languages: { es: { label: "Terminar" } }, icon: "icons/exit-door.png" }
+          - { id: exit_build, position: { row: 0, col: 4 }, keys: "esc", label: "Exit build", languages: { es: { label: "Salir de construcción" } }, icon: "icons/exit-door.png" }
 sidebar:
   default_side: right
   components:

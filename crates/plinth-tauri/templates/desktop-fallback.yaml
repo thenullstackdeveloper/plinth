@@ -16,7 +16,7 @@ pages:
       - { id: redo, position: { row: 0, col: 4 }, keys: "ctrl+y", label: "Redo", languages: { es: { label: "Rehacer" } } }
       - { id: select_all, position: { row: 1, col: 0 }, keys: "ctrl+a", label: "Select all", languages: { es: { label: "Seleccionar todo" } } }
       - { id: find, position: { row: 1, col: 1 }, keys: "ctrl+f", label: "Find", languages: { es: { label: "Buscar" } } }
-      - { id: task_manager, position: { row: 1, col: 2 }, keys: "ctrl+shift+esc", label: "Task Manager", languages: { es: { label: "Administrador" } } }
+      - { id: task_manager, position: { row: 1, col: 2 }, keys: "ctrl+shift+esc", label: "Task Manager", languages: { es: { label: "Administrador de tareas" } } }
   - id: browser
     components:
       - { id: new_tab, position: { row: 0, col: 0 }, keys: "ctrl+t", label: "New tab", languages: { es: { label: "Nueva pestaña" } } }
