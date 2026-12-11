@@ -8,12 +8,16 @@
 //! **Scancodes:** the API takes a virtual key, and `win_keys::key_read` says
 //! which. A key of the main block (evdev codes 1 to 88, numerically the
 //! Set-1 scancodes) is translated as before with
-//! `MapVirtualKeyW(…, MAPVK_VSC_TO_VK)`, by the keyboard layout in use; a
-//! left or right modifier reads as its generic virtual key (`VK_SHIFT`), down
-//! while either of them is: a key reads up only when it surely is. A key of
-//! the extended cluster (arrows, navigation keys) reads by its own fixed
-//! virtual key (`VK_UP`), down while any of its keys is. A code `win_keys`
-//! has no row for cannot be sent, and reads as down if it is ever asked.
+//! `MapVirtualKeyW(…, MAPVK_VSC_TO_VK)`, by the keyboard layout in use, and
+//! the left shift, ctrl and alt read as their generic virtual key
+//! (`VK_SHIFT`), down while either side is. Every other key reads by its own
+//! fixed virtual key: the numpad, the locks and the right shift of the main
+//! block, and every key past it (arrows, navigation keys, Win, the right ctrl
+//! and alt, Print Screen, Menu, F13 to F24, the media keys). A numpad digit or
+//! its dot reads by two, the numpad one and the navigation one Windows gives
+//! it with Num Lock off (`VK_NUMPAD8` and `VK_UP`), and is down while either
+//! is. A key reads up only when it surely is. A code `win_keys` has no row
+//! for cannot be sent, and reads as down if it is ever asked.
 
 use plinth_application::ports::KeyStateReader;
 use plinth_domain::ScanCode;

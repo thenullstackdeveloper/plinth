@@ -12,13 +12,16 @@
 //!
 //! **Which scancode:** the domain carries evdev scancodes; `win_keys::scan_event`
 //! gives the Set-1 scancode each one is sent as, and whether it is an
-//! E0-prefixed key of the extended cluster (arrows, navigation keys), sent
-//! with `KEYEVENTF_EXTENDEDKEY`: without that flag Windows takes it for the
-//! numpad key with the same scancode. The main block (evdev codes 1-88:
-//! letters, digits, F1-F12, left-hand modifiers, space, enter, escape) is
-//! numerically the Set-1 scancodes and goes unchanged, without the flag. A
-//! code `win_keys` has no row for returns an error instead of silently
-//! sending the wrong key.
+//! E0-prefixed key, sent with `KEYEVENTF_EXTENDEDKEY`: the arrows and the
+//! navigation keys, numpad enter and divide, the right ctrl and alt, Win,
+//! Print Screen, Menu and the media keys. Without that flag Windows takes it
+//! for another key with the same scancode (an arrow for a numpad digit, a
+//! media key for a letter). The main block (evdev codes 1-88: letters,
+//! digits, F1-F12, the numpad, the locks, the modifiers but the right ctrl
+//! and alt) is numerically the Set-1 scancodes and goes unchanged, without the
+//! flag, and so do F13 to F24, whose scancodes are 0x64-0x6E and 0x76. A code
+//! `win_keys` has no row for returns an error instead of silently sending the
+//! wrong key.
 
 use plinth_application::{InputError, InputSender, KeyEvent};
 use windows::Win32::UI::Input::KeyboardAndMouse::{

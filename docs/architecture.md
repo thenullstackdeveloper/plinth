@@ -349,13 +349,15 @@ stays: `on_success` is applied with `LockRule::Blocks`.
 - `key_state_windows` — `WindowsKeyState` → `KeyStateReader` impl, on Windows only:
   `GetAsyncKeyState` on the virtual key `win_keys::key_read` gives for the scancode: for the main
   block (evdev codes 1 to 88), the one `MapVirtualKeyW(…, MAPVK_VSC_TO_VK)` gives by the layout
-  in use, and a left or right modifier reads as its generic key, down while either is; for an
-  arrow or a navigation key, its own fixed virtual key (`VK_UP`). A code `win_keys` has no row
-  for reads down.
+  in use, and the left shift, ctrl and alt read as their generic key, down while either side is;
+  for the numpad, the locks, the right shift and every key past the main block, its own fixed
+  virtual key (`VK_UP`), and for a numpad digit or its dot also the navigation key it is with Num
+  Lock off, down while either is. A code `win_keys` has no row for reads down.
 - `win_keys` — the table of how each evdev scancode is sent and read on Windows, plain Rust with
   no Win32 call, so its tests run on every platform: `win_key` gives a code's Set-1 scancode,
   whether it is E0-prefixed (sent with `KEYEVENTF_EXTENDEDKEY`; without it Windows takes an
-  arrow for the numpad key with the same scancode) and its virtual key; `scan_event` is what
+  arrow for the numpad key with the same scancode, and a media key for a letter), its fixed
+  virtual key, if it has one, and the one a numpad digit is with Num Lock off; `scan_event` is what
   `input_windows` hands `SendInput` for one event, and `key_read` how `key_state_windows` reads
   a key. Codes 1 to 88 are numerically the Set-1 scancodes and go unchanged; a code without a
   row is an `InputError`. Every name of `key_names::KEY_NAMES` has a row, and a test holds it.

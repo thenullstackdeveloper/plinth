@@ -136,8 +136,8 @@ pub fn scan_event(event: &KeyEvent) -> Result<ScanEvent, InputError> {
     let code = event.code.get();
     let key = win_key(event.code).ok_or_else(|| {
         InputError(format!(
-            "scancode {code} is outside the pass-through range (1-88); \
-             extended keys are not translated yet"
+            "scancode {code} has no Windows key: \
+             Plinth does not know how to send it"
         ))
     })?;
     Ok(ScanEvent {
@@ -490,8 +490,8 @@ mod tests {
         let err = scan_event(&KeyEvent::down(ScanCode::new(200))).unwrap_err();
         assert_eq!(
             err.0,
-            "scancode 200 is outside the pass-through range (1-88); \
-             extended keys are not translated yet"
+            "scancode 200 has no Windows key: \
+             Plinth does not know how to send it"
         );
     }
 
