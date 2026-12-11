@@ -193,8 +193,10 @@ A button:
 - **`keys`** is what the button presses, as literal keys: one step (`"m"`), a chord with `shift`,
   `ctrl` or `alt` (`"shift+1"`), or a list of up to 16 steps sent in order, 30 ms apart
   (`["c", "b"]`). Keys are letters, digits, `f1` to `f12`, `space`, `enter`, `esc`, `tab`,
-  `backspace` and the punctuation keys of the main block. A modifier written twice in a chord is
-  refused.
+  `backspace`, the punctuation keys of the main block, the arrows `up`, `down`, `left` and
+  `right`, and `home`, `end`, `pageup`, `pagedown`, `insert` and `delete` (the keys of the
+  navigation block, not the numpad's: `["left", "shift+right"]`, `hold: "up"`). A modifier
+  written twice in a chord is refused.
 - **A chord takes its time:** its modifiers go down 40 ms before the key, the key stays down
   40 ms, and the modifiers come up 40 ms after it, so a game that reads the keyboard once per
   frame sees them. A chord takes 120 ms, and the next step of a list starts 30 ms after it ends
@@ -1287,8 +1289,9 @@ fits the 900×300 window, the reference size whatever display the panel is on:
   `swipe_disabled_when_locked: false`, `steps` with a held chord, a wait, a list of keys, a
   game action and a panel action, `app.launch` on a tap and on a `long_press`, and `languages`
   with the Spanish keys and label of `select_all` (Ctrl+E) and `find` (Ctrl+B), an `action` in
-  Spanish on `hammer`, `steps` in Spanish on `anvil`, and a Spanish `name` on the page `spells`
-  and on the folder `tools`.
+  Spanish on `hammer`, `steps` in Spanish on `anvil`, a Spanish `name` on the page `spells`
+  and on the folder `tools`, and a page `keys` with the arrows in a list of `keys`
+  (`["left", "shift+right"]`) and in a `hold` (`"up"`).
   It is also the most complete example of the format.
 
 They are a regression net that can be edited: when the format changes on purpose they are

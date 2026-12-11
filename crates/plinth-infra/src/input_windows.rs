@@ -10,19 +10,23 @@
 //! `ScanCode` model and makes the result independent of the user's keyboard
 //! layout, which is what games bind against.
 //!
-//! **Known limitation:** the domain carries evdev scancodes. For the main block
-//! (letters, digits, F1-F12, left-hand modifiers, space, enter, escape) evdev
-//! codes and Windows Set-1 scancodes are numerically identical, so they are
-//! passed through unchanged. The extended cluster (arrows, navigation keys,
-//! right-hand modifiers, numpad enter) uses E0-prefixed scancodes on Windows
-//! with different numbering, and is **not** translated yet - emitting one of
-//! those returns an error instead of silently sending the wrong key.
+//! **Which scancode:** the domain carries evdev scancodes; `win_keys::scan_event`
+//! gives the Set-1 scancode each one is sent as, and whether it is an
+//! E0-prefixed key of the extended cluster (arrows, navigation keys), sent
+//! with `KEYEVENTF_EXTENDEDKEY`: without that flag Windows takes it for the
+//! numpad key with the same scancode. The main block (evdev codes 1-88:
+//! letters, digits, F1-F12, left-hand modifiers, space, enter, escape) is
+//! numerically the Set-1 scancodes and goes unchanged, without the flag. A
+//! code `win_keys` has no row for returns an error instead of silently
+//! sending the wrong key.
 
-use plinth_application::{InputError, InputSender, KeyEvent, KeyValue};
+use plinth_application::{InputError, InputSender, KeyEvent};
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYEVENTF_KEYUP, KEYEVENTF_SCANCODE,
-    VIRTUAL_KEY,
+    SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYEVENTF_EXTENDEDKEY, KEYEVENTF_KEYUP,
+    KEYEVENTF_SCANCODE, VIRTUAL_KEY,
 };
+
+use crate::win_keys::{scan_event, ScanEvent};
 
 /// Sends key events through the Win32 `SendInput` API.
 #[derive(Default)]
@@ -34,21 +38,14 @@ impl WindowsInputSender {
     }
 }
 
-/// evdev codes above this belong to the extended cluster, whose Windows
-/// scancodes are E0-prefixed and numbered differently.
-const MAX_PASSTHROUGH_CODE: u16 = 88;
-
 fn to_input(event: &KeyEvent) -> Result<INPUT, InputError> {
-    let code = event.code.get();
-    if code == 0 || code > MAX_PASSTHROUGH_CODE {
-        return Err(InputError(format!(
-            "scancode {code} is outside the pass-through range (1-{MAX_PASSTHROUGH_CODE}); \
-             extended keys are not translated yet"
-        )));
-    }
+    let ScanEvent { scan, extended, up } = scan_event(event)?;
 
     let mut flags = KEYEVENTF_SCANCODE;
-    if matches!(event.value, KeyValue::Up) {
+    if extended {
+        flags |= KEYEVENTF_EXTENDEDKEY;
+    }
+    if up {
         flags |= KEYEVENTF_KEYUP;
     }
 
@@ -57,7 +54,7 @@ fn to_input(event: &KeyEvent) -> Result<INPUT, InputError> {
         Anonymous: INPUT_0 {
             ki: KEYBDINPUT {
                 wVk: VIRTUAL_KEY(0),
-                wScan: code,
+                wScan: scan,
                 dwFlags: flags,
                 time: 0,
                 dwExtraInfo: 0,
@@ -111,8 +108,20 @@ mod tests {
     }
 
     #[test]
-    fn rejects_untranslated_extended_keys() {
-        // evdev KEY_UP (103) is an extended key on Windows.
-        assert!(to_input(&KeyEvent::down(ScanCode::new(103))).is_err());
+    fn marks_extended_keys() {
+        // evdev KEY_UP (103) is E0 48 on Windows.
+        let input = to_input(&KeyEvent::up(ScanCode::new(103))).unwrap();
+        // SAFETY: as above.
+        let ki = unsafe { input.Anonymous.ki };
+        assert_eq!(ki.wScan, 0x48);
+        assert_eq!(
+            ki.dwFlags,
+            KEYEVENTF_SCANCODE | KEYEVENTF_EXTENDEDKEY | KEYEVENTF_KEYUP
+        );
+    }
+
+    #[test]
+    fn rejects_a_code_without_a_windows_key() {
+        assert!(to_input(&KeyEvent::down(ScanCode::new(200))).is_err());
     }
 }

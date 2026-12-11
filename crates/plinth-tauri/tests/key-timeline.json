@@ -3450,6 +3450,84 @@
       "timeline": []
     },
     {
+      "component": "arrows",
+      "page": "root/keys",
+      "template": "reference/full/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              105,
+              "down"
+            ],
+            [
+              105,
+              "up"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 30
+        },
+        {
+          "emit": [
+            [
+              42,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              106,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              106,
+              "up"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              42,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "walk_up",
+      "page": "root/keys",
+      "template": "reference/full/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              103,
+              "down"
+            ]
+          ]
+        }
+      ]
+    },
+    {
       "component": "tools_back",
       "page": "tools/main",
       "template": "reference/full/",

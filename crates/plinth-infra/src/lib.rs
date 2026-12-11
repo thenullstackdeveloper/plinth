@@ -30,4 +30,5 @@ pub mod strict_yaml;
 pub mod template_dir;
 pub mod template_fs;
 pub mod theme_scalars;
+pub mod win_keys;
 pub mod window_placement;

@@ -347,9 +347,18 @@ stays: `on_success` is applied with `LockRule::Blocks`.
   `GetLocalTime`, its `SYSTEMTIME` turned into a `LocalTime` by `local_time_of`, which refuses a
   field out of its range.
 - `key_state_windows` — `WindowsKeyState` → `KeyStateReader` impl, on Windows only:
-  `GetAsyncKeyState` on the virtual key `MapVirtualKeyW(…, MAPVK_VSC_TO_VK)` gives for the
-  scancode. A left or right modifier reads as its generic key, down while either is. As in
-  `input_windows`, only evdev codes 1 to 88 are translated; any other reads down.
+  `GetAsyncKeyState` on the virtual key `win_keys::key_read` gives for the scancode: for the main
+  block (evdev codes 1 to 88), the one `MapVirtualKeyW(…, MAPVK_VSC_TO_VK)` gives by the layout
+  in use, and a left or right modifier reads as its generic key, down while either is; for an
+  arrow or a navigation key, its own fixed virtual key (`VK_UP`). A code `win_keys` has no row
+  for reads down.
+- `win_keys` — the table of how each evdev scancode is sent and read on Windows, plain Rust with
+  no Win32 call, so its tests run on every platform: `win_key` gives a code's Set-1 scancode,
+  whether it is E0-prefixed (sent with `KEYEVENTF_EXTENDEDKEY`; without it Windows takes an
+  arrow for the numpad key with the same scancode) and its virtual key; `scan_event` is what
+  `input_windows` hands `SendInput` for one event, and `key_read` how `key_state_windows` reads
+  a key. Codes 1 to 88 are numerically the Set-1 scancodes and go unchanged; a code without a
+  row is an `InputError`. Every name of `key_names::KEY_NAMES` has a row, and a test holds it.
   `key_state::NullKeyState`, every key down, is the reader of the other platforms.
 - `launchers` — reads `launchers.json`, next to `prefs.json` (`read_launchers`: `None` without
   the file, an error for a file that is not valid), classifies each `target` as a link (it starts

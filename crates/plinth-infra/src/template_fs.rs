@@ -1939,8 +1939,42 @@ sidebar: {{ default_side: right, components: [] }}
     #[test]
     fn rejects_unknown_key_name_in_a_template() {
         let src = FsTemplateSource::new(catalog()).unwrap();
-        let err = src.load_str(&with_component(r#"keys: "up""#)).unwrap_err();
-        assert!(err.0.contains("`up`"), "{}", err.0);
+        let err = src.load_str(&with_component(r#"keys: "f25""#)).unwrap_err();
+        assert!(
+            err.0.contains("unknown key name `f25` in `f25`"),
+            "{}",
+            err.0
+        );
+    }
+
+    #[test]
+    fn loads_the_arrows_in_keys_and_in_a_hold() {
+        let src = FsTemplateSource::new(catalog()).unwrap();
+
+        let list = src
+            .load_str(&with_component(r#"keys: ["left", "shift+right"]"#))
+            .unwrap();
+        let keys = keys_of(&list);
+        let chords: Vec<_> = keys
+            .steps()
+            .iter()
+            .map(|c| (c.modifiers().to_vec(), c.key()))
+            .collect();
+        assert_eq!(
+            chords,
+            vec![
+                (vec![], ScanCode::new(105)),
+                (vec![ScanCode::new(42)], ScanCode::new(106)),
+            ]
+        );
+
+        let held = src.load_str(&with_component(r#"hold: "up""#)).unwrap();
+        assert_eq!(
+            held.pages()[0].components()[0].action,
+            Some(Action::Hold(
+                KeyMacro::new(vec![plinth_domain::KeyChord::single(ScanCode::new(103))]).unwrap()
+            ))
+        );
     }
 
     #[test]

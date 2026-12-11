@@ -145,6 +145,16 @@ pages:
         repeat: { keys: "shift+z", every_ms: 120 }
         label: "Zoom"
       - { id: notes, position: { row: 2, col: 2 }, action: "app.launch:notes", label: "Notes" }
+  - id: keys
+    components:
+      - id: arrows
+        position: { row: 0, col: 0 }
+        keys: ["left", "shift+right"]
+        label: "Arrows"
+      - id: walk_up
+        position: { row: 0, col: 1 }
+        hold: "up"
+        label: "Walk up"
 folders:
   - id: tools
     name: "Tools"
