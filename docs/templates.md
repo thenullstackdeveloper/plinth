@@ -17,15 +17,17 @@ Plinth reads templates from two folders, listed in two groups of the tray's `Tem
 - **My templates**: yours, in **`%APPDATA%\plinth\templates`** on Windows. Plinth never writes
   to it. The tray's `Open templates folder` opens it, and creates it if it does not exist yet.
 
-`desktop/` is the template Plinth opens when none has been chosen yet: a folder template of two
-pages of Windows and Microsoft Edge shortcuts, the first ending with `Show desktop` (`win+d`) and
-`Screenshot` (`win+shift+s`), two of launchers, `apps` and `games` (see
-[Launchers](#launchers)), `media`, with the media keys (previous, play/pause, next, stop, volume
-down, mute and volume up), each key with a PNG icon rendered from
-[Lucide](https://lucide.dev), and `system`, whose keys show the time, the date, the CPU load and
-the memory in use, the CPU in red above 80 % and the memory above 85 % (see [`show`](#show)). Its
-`full_screen` key, on the `browser` page, is a key of two states: it sends F11 and says
-`Exit full screen` while full screen is on. It is a good example of a folder template with icons. `v-rising/`,
+`desktop/` is the template Plinth opens when none has been chosen yet, a folder template for
+everyday use with a PNG icon on each key rendered from [Lucide](https://lucide.dev). It opens on
+one page, `home`, with the time, the CPU load and the memory in use, the CPU in red above 80 %
+and the memory above 85 % (see [`show`](#show)), `Volume down` and `Volume up`, and a key for
+each of its five folders, which stay open after a key (see [Folders](#folders)): `apps` and
+`games`, of launchers (see [Launchers](#launchers)); `browser`, Microsoft Edge shortcuts, whose
+`full_screen` key is a key of two states: it sends F11 and says `Exit full screen` while full
+screen is on; `windows` («Escritorio» in Spanish), Windows shortcuts ending with `Show desktop`
+(`win+d`) and `Screenshot` (`win+shift+s`); and `media`, the media keys (previous, play/pause,
+next, stop and mute). `Back`, first in the sidebar, leaves a folder, and is dimmed on `home`.
+It is a good example of a folder template with icons and folders. `v-rising/`,
 V Rising's out-of-combat shortcuts on the default keys of V Rising 1.1, and the two World of
 Warcraft templates, `wow-default-keys.yaml` and `wow-demo.yaml`, stay in **Built-in**. If no
 template of either folder loads, Plinth opens the same `desktop` buttons without their icons, a
@@ -1062,7 +1064,7 @@ byte-order mark Windows PowerShell 5 puts at the start:
   `Reload templates`; mend the file and reload. Plinth does not fall back on its own list then:
   it would not be what your file says.
 - **Without the file, Plinth's own list:** these launchers, in this order, each shown if it is
-  installed. The pages `apps` and `games` of `desktop/` use them. A `launchers.json` replaces the
+  installed. The folders `apps` and `games` of `desktop/` use them. A `launchers.json` replaces the
   whole list: copy the ones you want to keep into it.
 
   | name | target |

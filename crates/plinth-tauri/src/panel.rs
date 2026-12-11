@@ -4200,18 +4200,55 @@ sidebar:
         }
     }
 
-    /// The panel on `desktop/`'s page `system`, reading from `readings`.
+    /// A page `system` with the time, the date, the CPU load, red above 80,
+    /// and the memory in use, red above 85, in percent and in GB.
+    const SYSTEM_TEMPLATE: &str = r##"
+schema_version: "1"
+metadata: { game: "Windows", version: "system", author: "plinth" }
+pages:
+  - id: system
+    components:
+      - { id: clock, position: { row: 0, col: 0 }, label: "{value}", show: { source: clock } }
+      - { id: date, position: { row: 0, col: 1 }, label: "{value}", show: { source: clock, params: { format: "dd/MM/yyyy" }, every_ms: 60000 } }
+      - { id: cpu, position: { row: 0, col: 2 }, label: "CPU {value}%", show: { source: system.cpu, states: [{ when: { above: 80 }, style: { color.button.background: "#7a1f1f" } }] } }
+      - { id: memory, position: { row: 0, col: 3 }, label: "RAM {value}%", show: { source: system.memory, states: [{ when: { above: 85 }, style: { color.button.background: "#7a1f1f" } }] } }
+      - { id: memory_gb, position: { row: 0, col: 4 }, label: "{value} GB", show: { source: system.memory, params: { unit: gb } } }
+sidebar:
+  default_side: right
+  components:
+    - { id: lock, position: { row: 0, col: 0 }, action: "app.toggle_lock", label: "Lock" }
+"##;
+
+    /// The panel on the page of [`SYSTEM_TEMPLATE`], reading from `readings`.
     fn on_system(
         readings: &Arc<plinth_application::testing::FakeReadings>,
     ) -> TestPanel<InMemoryConfigStore> {
-        let mut panel = panel_of(&desktop(), small_keys());
+        let mut panel = panel_with(SYSTEM_TEMPLATE);
         panel.set_readings(Arc::clone(readings) as Arc<dyn SystemReadings>);
         panel
-            .answer_navigate(&NavIntentDto::GoToPage {
-                page: "system".into(),
+    }
+
+    /// The panel on `desktop/`'s page `home`, reading from `readings`, its
+    /// launchers shown.
+    fn on_home(
+        readings: &Arc<plinth_application::testing::FakeReadings>,
+    ) -> TestPanel<InMemoryConfigStore> {
+        let mut panel = panel_of(&desktop(), small_keys());
+        panel.set_launchers(Arc::new(ShowAllLaunchers::new()));
+        panel.set_readings(Arc::clone(readings) as Arc<dyn SystemReadings>);
+        panel
+    }
+
+    fn open_folder<S: ConfigStore>(panel: &mut TestPanel<S>, folder: &str) {
+        panel
+            .answer_navigate(&NavIntentDto::OpenFolder {
+                folder: folder.into(),
             })
             .unwrap();
-        panel
+    }
+
+    fn back<S: ConfigStore>(panel: &mut TestPanel<S>) {
+        panel.answer_navigate(&NavIntentDto::Back).unwrap();
     }
 
     /// The button `id` of the page on screen, as the UI reads it.
@@ -4256,19 +4293,34 @@ sidebar:
         let readings = Arc::new(plinth_application::testing::FakeReadings::at(
             five_past_one(),
         ));
-        let mut panel = panel_of(&desktop(), small_keys());
-        panel.set_readings(Arc::clone(&readings) as Arc<dyn SystemReadings>);
+        let mut panel = on_home(&readings);
         let start = Instant::now();
-        // On the first page, nothing shows a source: nothing is read.
+        // In the folder `windows`, nothing shows a source: nothing is read,
+        // though `home` below it does.
+        open_folder(&mut panel, "windows");
+        assert_eq!(panel.render().view.key, "windows/main");
         assert!(!panel.read_due(start));
-        assert_eq!(readings.local_time_calls(), 0);
+        assert_eq!(
+            (
+                readings.local_time_calls(),
+                readings.cpu_load_calls(),
+                readings.memory_calls()
+            ),
+            (0, 0, 0)
+        );
 
-        panel
-            .answer_navigate(&NavIntentDto::GoToPage {
-                page: "system".into(),
-            })
-            .unwrap();
+        // Back on `home`: the time, the CPU and the memory.
+        back(&mut panel);
         assert!(panel.read_due(start));
+        assert_eq!(
+            (
+                readings.local_time_calls(),
+                readings.cpu_load_calls(),
+                readings.memory_calls()
+            ),
+            (1, 1, 1)
+        );
+        assert_eq!(button_of(&panel, "clock")["label"], "13:05");
         // Within the clock's second, nothing is due.
         assert!(!panel.read_due(start + Duration::from_millis(999)));
         assert_eq!(readings.local_time_calls(), 1);
@@ -4287,12 +4339,7 @@ sidebar:
         assert!(panel.read_due(start));
 
         panel
-            .switch_template("builtin:desktop/", &desktop())
-            .unwrap();
-        panel
-            .answer_navigate(&NavIntentDto::GoToPage {
-                page: "system".into(),
-            })
+            .switch_template("system.yaml", &single(SYSTEM_TEMPLATE))
             .unwrap();
         // Nothing read on the new template, though the time is the same.
         assert_eq!(button_of(&panel, "clock")["label"], "\u{2013}");
@@ -4307,31 +4354,20 @@ sidebar:
         let readings = Arc::new(plinth_application::testing::FakeReadings::at(
             five_past_one(),
         ));
-        let mut panel = on_system(&readings);
-        panel.set_launchers(Arc::new(ShowAllLaunchers::new()));
+        let mut panel = on_home(&readings);
         panel.read_due(Instant::now());
-        // On `games`, which only opens launchers: hiding them takes it, and
+        // In `games`, which only opens launchers: hiding them takes it, and
         // the panel goes home.
-        panel
-            .answer_navigate(&NavIntentDto::GoToPage {
-                page: "games".into(),
-            })
-            .unwrap();
+        open_folder(&mut panel, "games");
         assert!(panel.set_launchers(Arc::new(NoLaunchers)));
-        assert_eq!(panel.render().view.key, "root/editing");
-
-        panel
-            .answer_navigate(&NavIntentDto::GoToPage {
-                page: "system".into(),
-            })
-            .unwrap();
+        assert_eq!(panel.render().view.key, "root/home");
         assert_eq!(button_of(&panel, "clock")["label"], "13:05");
     }
 
     #[test]
     fn the_cpu_turns_red_above_eighty() {
         let readings = Arc::new(plinth_application::testing::FakeReadings::new());
-        let mut panel = on_system(&readings);
+        let mut panel = on_home(&readings);
         let background = |panel: &TestPanel<InMemoryConfigStore>, id: &str| {
             button_of(panel, id)["style"]["--plinth-color-button-background"].clone()
         };
@@ -4339,12 +4375,13 @@ sidebar:
 
         readings.set_cpu_load(Ok(Some(90)));
         assert!(panel.read_due(Instant::now()));
+        assert_eq!(panel.render().view.key, "root/home");
         assert_eq!(button_of(&panel, "cpu")["label"], "CPU 90%");
         assert_eq!(background(&panel, "cpu"), red);
         // The face is the button's: still nothing to press.
         assert_eq!(button_of(&panel, "cpu")["actionKind"], "none");
 
-        let mut panel = on_system(&readings);
+        let mut panel = on_home(&readings);
         readings.set_cpu_load(Ok(Some(10)));
         assert!(panel.read_due(Instant::now()));
         assert_eq!(button_of(&panel, "cpu")["label"], "CPU 10%");
@@ -4459,18 +4496,12 @@ sidebar:
         assert_eq!(panel.input().recorded(), vec![]);
     }
 
-    /// The panel on `page` of `desktop/`, its launchers shown.
-    fn on_desktop_page(page: &str) -> TestPanel<InMemoryConfigStore> {
+    /// The panel in the folder `folder` of `desktop/`, its launchers shown.
+    fn in_desktop_folder(folder: &str) -> TestPanel<InMemoryConfigStore> {
         let mut panel = panel_of(&desktop(), small_keys());
         panel.set_launchers(Arc::new(ShowAllLaunchers::new()));
-        go_to_page(&mut panel, page);
+        open_folder(&mut panel, folder);
         panel
-    }
-
-    fn go_to_page<S: ConfigStore>(panel: &mut TestPanel<S>, page: &str) {
-        panel
-            .answer_navigate(&NavIntentDto::GoToPage { page: page.into() })
-            .unwrap();
     }
 
     /// The label `full_screen` shows.
@@ -4481,7 +4512,7 @@ sidebar:
     #[test]
     fn full_screen_switches_with_each_tap() {
         let f11 = vec![KeyEvent::down(ScanCode(87)), KeyEvent::up(ScanCode(87))];
-        let mut panel = on_desktop_page("browser");
+        let mut panel = in_desktop_folder("browser");
         assert_eq!(full_screen_label(&panel), "Full screen");
 
         press_here(&mut panel, "full_screen").unwrap();
@@ -4504,33 +4535,36 @@ sidebar:
 
     #[test]
     fn a_toggle_stays_on_across_pages_and_new_launchers() {
-        let mut panel = on_desktop_page("browser");
+        let mut panel = in_desktop_folder("browser");
         press_here(&mut panel, "full_screen").unwrap();
 
-        // Another page and back.
-        go_to_page(&mut panel, "editing");
-        go_to_page(&mut panel, "browser");
+        // Another folder and back.
+        back(&mut panel);
+        open_folder(&mut panel, "windows");
+        back(&mut panel);
+        open_folder(&mut panel, "browser");
         assert_eq!(full_screen_label(&panel), "Exit full screen");
 
-        // On `games`, which only opens launchers: hiding them takes it, and
+        // In `games`, which only opens launchers: hiding them takes it, and
         // the panel goes home.
-        go_to_page(&mut panel, "games");
+        back(&mut panel);
+        open_folder(&mut panel, "games");
         assert!(panel.set_launchers(Arc::new(NoLaunchers)));
-        assert_eq!(panel.render().view.key, "root/editing");
-        go_to_page(&mut panel, "browser");
+        assert_eq!(panel.render().view.key, "root/home");
+        open_folder(&mut panel, "browser");
         assert_eq!(full_screen_label(&panel), "Exit full screen");
     }
 
     #[test]
     fn a_new_template_starts_a_toggle_off() {
-        let mut panel = on_desktop_page("browser");
+        let mut panel = in_desktop_folder("browser");
         press_here(&mut panel, "full_screen").unwrap();
         assert_eq!(full_screen_label(&panel), "Exit full screen");
 
         panel
             .switch_template("builtin:desktop/", &desktop())
             .unwrap();
-        go_to_page(&mut panel, "browser");
+        open_folder(&mut panel, "browser");
         assert_eq!(full_screen_label(&panel), "Full screen");
     }
 
@@ -4539,7 +4573,7 @@ sidebar:
         let readings = Arc::new(plinth_application::testing::FakeReadings::at(
             five_past_one(),
         ));
-        let mut panel = on_desktop_page("browser");
+        let mut panel = in_desktop_folder("browser");
         panel.set_readings(Arc::clone(&readings) as Arc<dyn SystemReadings>);
         press_here(&mut panel, "full_screen").unwrap();
 

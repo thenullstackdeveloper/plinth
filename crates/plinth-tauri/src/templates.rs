@@ -202,7 +202,7 @@ mod tests {
     use crate::panel::{WOW_DEFAULT_KEYS_TEMPLATE, WOW_DEMO_TEMPLATE, WOW_PHASE1_TEMPLATE};
     use plinth_domain::{
         Action, AfterPress, AppAction, ComponentId, ComponentPosition, DisplayName, FolderId,
-        LanguageEntry, LanguageTag, LauncherName, Template,
+        LanguageEntry, LanguageTag, NavIntent, Template,
     };
     use plinth_infra::template_dir::TemplateAssets;
     use std::collections::BTreeMap;
@@ -744,17 +744,17 @@ mod tests {
         }
     }
 
-    /// The labels the page `system` of `template` shows once its buttons
-    /// are read with the CPU at 17 % and 24 GiB in use of 32 GiB, and how
-    /// many times each reading was asked.
-    fn system_page_read(template: &Template) -> (BTreeMap<String, String>, (usize, usize)) {
+    /// The labels the page `home` of `template` shows once its buttons are
+    /// read with the CPU at 17 % and 24 GiB in use of 32 GiB, and how many
+    /// times each reading was asked.
+    fn home_page_read(template: &Template) -> (BTreeMap<String, String>, (usize, usize)) {
         use plinth_application::testing::FakeReadings;
         use plinth_application::{query_render_state, read_sources};
         use plinth_domain::{MemoryUse, PageId, RuntimeState, SidebarSide};
         const GIB: u64 = 1024 * 1024 * 1024;
 
-        let system = PageId::declared("system").unwrap();
-        let mut state = RuntimeState::new(SidebarSide::Right, system.clone());
+        let home = PageId::declared("home").unwrap();
+        let mut state = RuntimeState::new(SidebarSide::Right, home.clone());
         let readings = FakeReadings::new();
         readings.set_cpu_load(Ok(Some(17)));
         readings.set_memory(Some(MemoryUse {
@@ -764,8 +764,8 @@ mod tests {
         let page = template
             .pages()
             .iter()
-            .find(|page| *page.id() == system)
-            .expect("no page `system`");
+            .find(|page| *page.id() == home)
+            .expect("no page `home`");
         let due: Vec<ComponentId> = page
             .components()
             .iter()
@@ -784,16 +784,15 @@ mod tests {
     }
 
     #[test]
-    fn the_system_page_shows_the_cpu_and_the_memory() {
+    fn the_home_shows_the_cpu_and_the_memory() {
         let source =
             FsTemplateSource::new(StaticKeybindProvider::wow_defaults().catalog()).unwrap();
         let fallback = source.load_str(DESKTOP_FALLBACK_TEMPLATE).unwrap();
         for (name, template) in [("desktop/", load_desktop()), ("fallback", fallback)] {
-            let (labels, calls) = system_page_read(&template);
+            let (labels, calls) = home_page_read(&template);
             let label = |id: &str| labels.get(id).map(String::as_str);
             assert_eq!(label("cpu"), Some("CPU 17%"), "{name}");
             assert_eq!(label("memory"), Some("RAM 75%"), "{name}");
-            assert_eq!(label("memory_gb"), Some("24.0 GB"), "{name}");
             // One reading of the CPU and one of the memory for the page.
             assert_eq!(calls, (1, 1), "{name}");
         }
@@ -816,7 +815,7 @@ mod tests {
     fn the_desktop_template_fits_every_key_size_in_the_window() {
         let template = load_desktop();
         let images = template.images();
-        assert_eq!(images.len(), 42, "one image per icon");
+        assert_eq!(images.len(), 46, "one image per icon");
         for image in images {
             assert_eq!(
                 (image.width, image.height),
@@ -828,7 +827,7 @@ mod tests {
         // One PNG per Lucide SVG copied into the repository, and no other.
         let lucide = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/icons/lucide");
         let svgs = stems(&lucide, "svg");
-        assert_eq!(svgs.len(), 42);
+        assert_eq!(svgs.len(), 46);
         assert_eq!(stems(&shipped_desktop().join("icons"), "png"), svgs);
         for key in [KeySize::Small, KeySize::Medium, KeySize::Large] {
             if let Err(error) = template.check_fit_keys(PANEL_SIZE, key.px()) {
@@ -837,225 +836,545 @@ mod tests {
         }
     }
 
+    /// A button as the tests of `desktop/` compare it: (id, row, col, tap,
+    /// what it shows, label, Spanish label, icon).
+    type DesktopButton = (
+        String,
+        u16,
+        u16,
+        Option<Action>,
+        Option<plinth_domain::Show>,
+        String,
+        String,
+        String,
+    );
+
+    /// Each button of `components` of `template`, as [`DesktopButton`].
+    fn desktop_buttons(
+        template: &Template,
+        components: &[plinth_domain::Component],
+    ) -> Vec<DesktopButton> {
+        components
+            .iter()
+            .map(|c| {
+                let icon = c
+                    .visual
+                    .icon
+                    .map(|icon| template.images()[icon.0].path.as_str().to_string());
+                let spanish_label = c
+                    .languages
+                    .get(&spanish())
+                    .and_then(|entry| entry.label.clone());
+                (
+                    c.id.as_str().to_string(),
+                    c.position.row,
+                    c.position.col,
+                    c.action.clone(),
+                    c.show.clone(),
+                    c.visual.label.clone().unwrap_or_default(),
+                    spanish_label.unwrap_or_default(),
+                    icon.unwrap_or_default(),
+                )
+            })
+            .collect()
+    }
+
+    /// The button `id` at (`row`, `col`) that does what `what` says in a
+    /// template (`keys: "ctrl+c"`, `action: "app.launch:steam"` or a `show`),
+    /// read by the strict reader, with its labels and its icon, if any.
+    fn desktop_button(
+        id: &str,
+        (row, col): (u16, u16),
+        what: &str,
+        (label, spanish_label): (&str, &str),
+        icon: &str,
+    ) -> DesktopButton {
+        let yaml = format!(
+            r#"
+schema_version: "1"
+metadata: {{ game: "Windows", version: "test", author: "plinth" }}
+pages:
+  - id: main
+    components:
+      - {{ id: {id}, position: {{ row: 0, col: 0 }}, {what}, label: "x" }}
+sidebar:
+  default_side: right
+  components:
+    - {{ id: lock, position: {{ row: 0, col: 0 }}, action: "app.toggle_lock", label: "Lock" }}
+"#
+        );
+        let source =
+            FsTemplateSource::new(StaticKeybindProvider::wow_defaults().catalog()).unwrap();
+        let template = match source.load_str(&yaml) {
+            Ok(template) => template,
+            Err(error) => panic!("`{what}` must load: {}", error.0),
+        };
+        let button = &template.pages()[0].components()[0];
+        (
+            id.to_string(),
+            row,
+            col,
+            button.action.clone(),
+            button.show.clone(),
+            label.to_string(),
+            spanish_label.to_string(),
+            if icon.is_empty() {
+                String::new()
+            } else {
+                format!("icons/{icon}.png")
+            },
+        )
+    }
+
+    /// A button of `desktop/` that opens the folder `folder`.
+    fn opens(
+        id: &str,
+        cell: (u16, u16),
+        folder: &str,
+        labels: (&str, &str),
+        icon: &str,
+    ) -> DesktopButton {
+        let mut button = desktop_button(id, cell, "keys: \"a\"", labels, icon);
+        button.3 = Some(Action::App(AppAction::Navigate(NavIntent::OpenFolder(
+            FolderId::new(folder).unwrap(),
+        ))));
+        button
+    }
+
+    /// `desktop/` opens on one page, `home`, with what is looked at and
+    /// pressed most, and a button for each of its five folders; the sidebar
+    /// starts with `back`.
     #[test]
-    fn the_desktop_template_has_apps_and_games() {
+    fn the_desktop_template_has_a_home() {
         let template = load_desktop();
         let pages: Vec<&str> = template
             .pages()
             .iter()
             .map(|page| page.id().as_str())
             .collect();
+        assert_eq!(pages, ["home"]);
+        let home = &template.pages()[0];
+        assert_eq!(home.name(), None);
+        assert!(home.names().is_empty());
+        let b = desktop_button;
         assert_eq!(
-            pages,
-            ["editing", "browser", "apps", "games", "media", "system"]
-        );
-        // Each button of a page as (id, row, col, action, label, icon).
-        let buttons = |id: &str| -> Vec<(String, u16, u16, Action, String, String)> {
-            let page = template
-                .pages()
-                .iter()
-                .find(|page| page.id().as_str() == id)
-                .unwrap();
-            page.components()
-                .iter()
-                .map(|c| {
-                    let icon = c
-                        .visual
-                        .icon
-                        .map(|icon| template.images()[icon.0].path.as_str().to_string());
-                    (
-                        c.id.as_str().to_string(),
-                        c.position.row,
-                        c.position.col,
-                        c.action.clone().expect("every button of `apps` has a tap"),
-                        c.visual.label.clone().unwrap_or_default(),
-                        icon.unwrap_or_default(),
-                    )
-                })
-                .collect()
-        };
-        let launcher = |row: u16, col: u16, name: &str, label: &str, icon: &str| {
-            (
-                format!("launch_{name}"),
-                row,
-                col,
-                Action::App(AppAction::Launch(LauncherName::new(name).unwrap())),
-                label.to_string(),
-                format!("icons/{icon}.png"),
-            )
-        };
-        assert_eq!(
-            buttons("apps"),
+            desktop_buttons(&template, home.components()),
             [
-                launcher(0, 0, "browser", "Browser", "globe"),
-                launcher(0, 1, "explorer", "Explorer", "folder"),
-                launcher(0, 2, "calculator", "Calculator", "calculator"),
-                launcher(0, 3, "onepassword", "1Password", "key-round"),
-                launcher(0, 4, "gemini", "Gemini", "sparkles"),
-                launcher(1, 0, "slack", "Slack", "message-square"),
-                launcher(1, 1, "telegram", "Telegram", "send"),
-                launcher(1, 2, "whatsapp", "WhatsApp", "phone"),
-                launcher(1, 3, "discord", "Discord", "message-circle"),
-                launcher(1, 4, "spotify", "Spotify", "headphones"),
+                b(
+                    "clock",
+                    (0, 0),
+                    "show: { source: clock }",
+                    ("{value}", "{value}"),
+                    ""
+                ),
+                b(
+                    "cpu",
+                    (0, 1),
+                    r##"show: { source: system.cpu, states: [{ when: { above: 80 }, style: { color.button.background: "#7a1f1f" } }] }"##,
+                    ("CPU {value}%", "CPU {value}%"),
+                    ""
+                ),
+                b(
+                    "memory",
+                    (0, 2),
+                    r##"show: { source: system.memory, states: [{ when: { above: 85 }, style: { color.button.background: "#7a1f1f" } }] }"##,
+                    ("RAM {value}%", "RAM {value}%"),
+                    ""
+                ),
+                b(
+                    "volume_down",
+                    (0, 3),
+                    "keys: \"volumedown\"",
+                    ("Volume down", "Bajar volumen"),
+                    "volume-1"
+                ),
+                b(
+                    "volume_up",
+                    (0, 4),
+                    "keys: \"volumeup\"",
+                    ("Volume up", "Subir volumen"),
+                    "volume-2"
+                ),
+                opens(
+                    "open_apps",
+                    (1, 0),
+                    "apps",
+                    ("Apps", "Aplicaciones"),
+                    "layout-grid"
+                ),
+                opens(
+                    "open_games",
+                    (1, 1),
+                    "games",
+                    ("Games", "Juegos"),
+                    "gamepad-2"
+                ),
+                opens(
+                    "open_browser",
+                    (1, 2),
+                    "browser",
+                    ("Browser", "Navegador"),
+                    "globe"
+                ),
+                opens(
+                    "open_windows",
+                    (1, 3),
+                    "windows",
+                    ("Windows", "Escritorio"),
+                    "app-window"
+                ),
+                opens(
+                    "open_media",
+                    (1, 4),
+                    "media",
+                    ("Media", "Multimedia"),
+                    "audio-lines"
+                ),
             ]
         );
+        // The sidebar: `back`, dimmed on the home page, then as before.
+        let sidebar = &template.sidebar().components;
+        let app = |action: AppAction| Some(Action::App(action));
+        let sidebar_buttons = desktop_buttons(&template, sidebar);
+        let side =
+            |id: &str, row: u16, action, labels: (&str, &str), icon: &str| -> DesktopButton {
+                (
+                    id.to_string(),
+                    row,
+                    0,
+                    app(action),
+                    None,
+                    labels.0.to_string(),
+                    labels.1.to_string(),
+                    icon.to_string(),
+                )
+            };
         assert_eq!(
-            buttons("games"),
+            sidebar_buttons,
             [
-                launcher(0, 0, "steam", "Steam", "gamepad-2"),
-                launcher(0, 1, "battlenet", "Battle.net", "swords"),
-                launcher(0, 2, "razer", "Razer", "mouse"),
+                side(
+                    "back",
+                    0,
+                    AppAction::Navigate(NavIntent::Back),
+                    ("Back", "Atrás"),
+                    "icons/arrow-left.png"
+                ),
+                side(
+                    "lock",
+                    1,
+                    AppAction::ToggleLock,
+                    ("Lock", "Bloquear"),
+                    "icons/lock.png"
+                ),
+                side(
+                    "switch_side",
+                    2,
+                    AppAction::SwitchSidebarSide,
+                    ("Switch side", "Cambiar de lado"),
+                    "icons/arrow-left-right.png"
+                ),
+                side("quit", 3, AppAction::Quit, ("Quit", "Salir"), ""),
+            ]
+        );
+        let hidden: Vec<(&str, bool)> = sidebar
+            .iter()
+            .map(|c| (c.id.as_str(), c.visual.hide_label))
+            .collect();
+        assert_eq!(
+            hidden,
+            [
+                ("back", false),
+                ("lock", false),
+                ("switch_side", true),
+                ("quit", false)
             ]
         );
     }
 
-    /// The page `media` of `desktop/` sends the media keys, and `editing`
-    /// ends with two shortcuts of Win, each key with its icon and its
-    /// Spanish label.
+    /// Each folder of `desktop/` holds, on its one page `main`, the buttons
+    /// of the page it replaces, each where it was, sending what it sent,
+    /// with its labels and its icon; it stays open after a press.
     #[test]
-    fn the_desktop_template_has_media_keys_and_win_shortcuts() {
-        use plinth_domain::{KeyChord, KeyMacro, ScanCode};
+    fn the_desktop_folders_keep_their_buttons() {
         let template = load_desktop();
-        let page = |id: &str| {
-            template
+        let b = desktop_button;
+        let keys = |raw: &str| format!("keys: \"{raw}\"");
+        let launch = |name: &str| format!("action: \"app.launch:{name}\"");
+        let launcher =
+            |id: &str, cell, name: &str, labels, icon| b(id, cell, &launch(name), labels, icon);
+        let key = |id: &str, cell, raw: &str, labels, icon| b(id, cell, &keys(raw), labels, icon);
+        let expected: [(&str, (&str, &str), Vec<DesktopButton>); 5] = [
+            (
+                "apps",
+                ("Apps", "Aplicaciones"),
+                vec![
+                    launcher(
+                        "launch_browser",
+                        (0, 0),
+                        "browser",
+                        ("Browser", "Navegador"),
+                        "globe",
+                    ),
+                    launcher(
+                        "launch_explorer",
+                        (0, 1),
+                        "explorer",
+                        ("Explorer", "Explorador"),
+                        "folder",
+                    ),
+                    launcher(
+                        "launch_calculator",
+                        (0, 2),
+                        "calculator",
+                        ("Calculator", "Calculadora"),
+                        "calculator",
+                    ),
+                    launcher(
+                        "launch_onepassword",
+                        (0, 3),
+                        "onepassword",
+                        ("1Password", "1Password"),
+                        "key-round",
+                    ),
+                    launcher(
+                        "launch_gemini",
+                        (0, 4),
+                        "gemini",
+                        ("Gemini", "Gemini"),
+                        "sparkles",
+                    ),
+                    launcher(
+                        "launch_slack",
+                        (1, 0),
+                        "slack",
+                        ("Slack", "Slack"),
+                        "message-square",
+                    ),
+                    launcher(
+                        "launch_telegram",
+                        (1, 1),
+                        "telegram",
+                        ("Telegram", "Telegram"),
+                        "send",
+                    ),
+                    launcher(
+                        "launch_whatsapp",
+                        (1, 2),
+                        "whatsapp",
+                        ("WhatsApp", "WhatsApp"),
+                        "phone",
+                    ),
+                    launcher(
+                        "launch_discord",
+                        (1, 3),
+                        "discord",
+                        ("Discord", "Discord"),
+                        "message-circle",
+                    ),
+                    launcher(
+                        "launch_spotify",
+                        (1, 4),
+                        "spotify",
+                        ("Spotify", "Spotify"),
+                        "headphones",
+                    ),
+                ],
+            ),
+            (
+                "games",
+                ("Games", "Juegos"),
+                vec![
+                    launcher(
+                        "launch_steam",
+                        (0, 0),
+                        "steam",
+                        ("Steam", "Steam"),
+                        "gamepad-2",
+                    ),
+                    launcher(
+                        "launch_battlenet",
+                        (0, 1),
+                        "battlenet",
+                        ("Battle.net", "Battle.net"),
+                        "swords",
+                    ),
+                    launcher("launch_razer", (0, 2), "razer", ("Razer", "Razer"), "mouse"),
+                ],
+            ),
+            (
+                "browser",
+                ("Browser", "Navegador"),
+                vec![
+                    key(
+                        "new_tab",
+                        (0, 0),
+                        "ctrl+t",
+                        ("New tab", "Nueva pestaña"),
+                        "plus",
+                    ),
+                    key(
+                        "close_tab",
+                        (0, 1),
+                        "ctrl+w",
+                        ("Close tab", "Cerrar pestaña"),
+                        "x",
+                    ),
+                    key(
+                        "reopen_tab",
+                        (0, 2),
+                        "ctrl+shift+t",
+                        ("Reopen tab", "Reabrir pestaña"),
+                        "rotate-ccw",
+                    ),
+                    key(
+                        "previous_tab",
+                        (0, 3),
+                        "ctrl+shift+tab",
+                        ("Previous tab", "Pestaña anterior"),
+                        "arrow-left-to-line",
+                    ),
+                    key(
+                        "next_tab",
+                        (0, 4),
+                        "ctrl+tab",
+                        ("Next tab", "Pestaña siguiente"),
+                        "arrow-right-to-line",
+                    ),
+                    key("reload", (1, 0), "f5", ("Reload", "Recargar"), "refresh-cw"),
+                    b(
+                        "full_screen",
+                        (1, 1),
+                        r#"keys: "f11", show: { source: self.toggle, states: [{ value: on, label: "Exit full screen", languages: { es: { label: "Salir de pantalla completa" } } }] }"#,
+                        ("Full screen", "Pantalla completa"),
+                        "maximize",
+                    ),
+                    key(
+                        "address_bar",
+                        (1, 2),
+                        "ctrl+l",
+                        ("Address bar", "Dirección web"),
+                        "link",
+                    ),
+                    key(
+                        "history",
+                        (1, 3),
+                        "ctrl+h",
+                        ("History", "Historial"),
+                        "clock",
+                    ),
+                    key(
+                        "downloads",
+                        (1, 4),
+                        "ctrl+j",
+                        ("Downloads", "Descargas"),
+                        "download",
+                    ),
+                ],
+            ),
+            (
+                "windows",
+                ("Windows", "Escritorio"),
+                vec![
+                    key("copy", (0, 0), "ctrl+c", ("Copy", "Copiar"), "copy"),
+                    key("cut", (0, 1), "ctrl+x", ("Cut", "Cortar"), "scissors"),
+                    key(
+                        "paste",
+                        (0, 2),
+                        "ctrl+v",
+                        ("Paste", "Pegar"),
+                        "clipboard-paste",
+                    ),
+                    key("undo", (0, 3), "ctrl+z", ("Undo", "Deshacer"), "undo-2"),
+                    key("redo", (0, 4), "ctrl+y", ("Redo", "Rehacer"), "redo-2"),
+                    key(
+                        "select_all",
+                        (1, 0),
+                        "ctrl+a",
+                        ("Select all", "Seleccionar todo"),
+                        "square-dashed",
+                    ),
+                    key("find", (1, 1), "ctrl+f", ("Find", "Buscar"), "search"),
+                    key(
+                        "task_manager",
+                        (1, 2),
+                        "ctrl+shift+esc",
+                        ("Task Manager", "Administrador de tareas"),
+                        "activity",
+                    ),
+                    key(
+                        "show_desktop",
+                        (1, 3),
+                        "win+d",
+                        ("Show desktop", "Mostrar escritorio"),
+                        "monitor",
+                    ),
+                    key(
+                        "screenshot",
+                        (1, 4),
+                        "win+shift+s",
+                        ("Screenshot", "Recorte"),
+                        "crop",
+                    ),
+                ],
+            ),
+            (
+                "media",
+                ("Media", "Multimedia"),
+                vec![
+                    key(
+                        "prev_track",
+                        (0, 0),
+                        "prevtrack",
+                        ("Previous", "Anterior"),
+                        "skip-back",
+                    ),
+                    key(
+                        "play_pause",
+                        (0, 1),
+                        "playpause",
+                        ("Play/Pause", "Reproducir/Pausa"),
+                        "play",
+                    ),
+                    key(
+                        "next_track",
+                        (0, 2),
+                        "nexttrack",
+                        ("Next", "Siguiente"),
+                        "skip-forward",
+                    ),
+                    key("stop_media", (0, 3), "stop", ("Stop", "Detener"), "square"),
+                    key("mute", (1, 1), "mute", ("Mute", "Silenciar"), "volume-x"),
+                ],
+            ),
+        ];
+        let folders: Vec<&str> = template
+            .folders()
+            .iter()
+            .map(|folder| folder.id().as_str())
+            .collect();
+        assert_eq!(folders, ["apps", "games", "browser", "windows", "media"]);
+        for (folder, (id, (name, spanish_name), buttons)) in template.folders().iter().zip(expected)
+        {
+            assert_eq!(folder.id().as_str(), id);
+            assert_eq!(folder.name().map(DisplayName::as_str), Some(name), "{id}");
+            assert_eq!(
+                folder.names().get(&spanish()).map(DisplayName::as_str),
+                Some(spanish_name),
+                "{id}"
+            );
+            assert_eq!(folder.after_press(), AfterPress::Stay, "{id}");
+            let pages: Vec<(&str, Option<&DisplayName>)> = folder
                 .pages()
                 .iter()
-                .find(|page| page.id().as_str() == id)
-                .unwrap_or_else(|| panic!("`desktop/` has no page `{id}`"))
-        };
-        let media = page("media");
-        assert_eq!(media.name().map(DisplayName::as_str), Some("Media"));
-        assert_eq!(
-            media.names().get(&spanish()).map(DisplayName::as_str),
-            Some("Multimedia")
-        );
-        // Each button of a page as (id, row, col, action, label, Spanish label, icon).
-        type Key = (String, u16, u16, Action, String, String, String);
-        let buttons = |id: &str| -> Vec<Key> {
-            page(id)
-                .components()
-                .iter()
-                .map(|c| {
-                    let icon = c
-                        .visual
-                        .icon
-                        .map(|icon| template.images()[icon.0].path.as_str().to_string());
-                    let spanish_label = c
-                        .languages
-                        .get(&spanish())
-                        .and_then(|entry| entry.label.clone());
-                    (
-                        c.id.as_str().to_string(),
-                        c.position.row,
-                        c.position.col,
-                        c.action.clone().expect("every button here has a tap"),
-                        c.visual.label.clone().unwrap_or_default(),
-                        spanish_label.unwrap_or_default(),
-                        icon.unwrap_or_default(),
-                    )
-                })
-                .collect()
-        };
-        let key = |id: &str,
-                   (row, col): (u16, u16),
-                   modifiers: &[u16],
-                   code: u16,
-                   labels: (&str, &str),
-                   icon: &str|
-         -> Key {
-            let chord = KeyChord::new(
-                modifiers.iter().copied().map(ScanCode).collect(),
-                ScanCode(code),
-            )
-            .unwrap();
-            (
-                id.to_string(),
-                row,
-                col,
-                Action::Keys(KeyMacro::new(vec![chord]).unwrap()),
-                labels.0.to_string(),
-                labels.1.to_string(),
-                format!("icons/{icon}.png"),
-            )
-        };
-        assert_eq!(
-            buttons("media"),
-            [
-                key(
-                    "prev_track",
-                    (0, 0),
-                    &[],
-                    165,
-                    ("Previous", "Anterior"),
-                    "skip-back"
-                ),
-                key(
-                    "play_pause",
-                    (0, 1),
-                    &[],
-                    164,
-                    ("Play/Pause", "Reproducir/Pausa"),
-                    "play"
-                ),
-                key(
-                    "next_track",
-                    (0, 2),
-                    &[],
-                    163,
-                    ("Next", "Siguiente"),
-                    "skip-forward"
-                ),
-                key(
-                    "stop_media",
-                    (0, 3),
-                    &[],
-                    166,
-                    ("Stop", "Detener"),
-                    "square"
-                ),
-                key(
-                    "volume_down",
-                    (1, 0),
-                    &[],
-                    114,
-                    ("Volume down", "Bajar volumen"),
-                    "volume-1"
-                ),
-                key("mute", (1, 1), &[], 113, ("Mute", "Silenciar"), "volume-x"),
-                key(
-                    "volume_up",
-                    (1, 2),
-                    &[],
-                    115,
-                    ("Volume up", "Subir volumen"),
-                    "volume-2"
-                ),
-            ]
-        );
-        // Win+D and Win+Shift+S, after the eight keys `editing` had.
-        let editing = buttons("editing");
-        assert_eq!(editing.len(), 10);
-        assert_eq!(
-            editing[8..],
-            [
-                key(
-                    "show_desktop",
-                    (1, 3),
-                    &[125],
-                    32,
-                    ("Show desktop", "Mostrar escritorio"),
-                    "monitor"
-                ),
-                key(
-                    "screenshot",
-                    (1, 4),
-                    &[125, 42],
-                    31,
-                    ("Screenshot", "Recorte"),
-                    "crop"
-                ),
-            ]
-        );
+                .map(|page| (page.id().as_str(), page.name()))
+                .collect();
+            assert_eq!(pages, [("main", None)], "{id}");
+            assert_eq!(
+                desktop_buttons(&template, folder.pages()[0].components()),
+                buttons,
+                "{id}"
+            );
+        }
     }
 
     #[test]
@@ -1336,9 +1655,9 @@ mod tests {
                 check(template_name, &place, folder.name(), folder.names());
             }
         }
-        // `desktop/`: the pages `media` and `system`; `v-rising/`: two
-        // pages, three folders and the page of each.
-        assert_eq!(named, 10);
+        // `desktop/`: its five folders; `v-rising/`: two pages, three
+        // folders and the page of each.
+        assert_eq!(named, 13);
     }
 
     /// What a button does and where it is, and its languages, without how it
@@ -1400,14 +1719,38 @@ mod tests {
                 .collect()
         };
         assert_eq!(names(&fallback), names(&desktop));
+        // Each folder: its id, its names, what a press does to it and its
+        // pages; their buttons are in `button_plans`.
+        let folders = |template: &Template| -> Vec<_> {
+            template
+                .folders()
+                .iter()
+                .map(|folder| {
+                    let pages: Vec<_> = folder
+                        .pages()
+                        .iter()
+                        .map(|page| {
+                            (
+                                page.id().clone(),
+                                page.name().cloned(),
+                                page.names().clone(),
+                            )
+                        })
+                        .collect();
+                    (
+                        folder.id().clone(),
+                        folder.name().cloned(),
+                        folder.names().clone(),
+                        folder.after_press(),
+                        pages,
+                    )
+                })
+                .collect()
+        };
+        assert_eq!(folders(&fallback), folders(&desktop));
         assert_eq!(fallback.metadata().game, desktop.metadata().game);
         assert!(fallback.images().is_empty());
-        let components = fallback
-            .pages()
-            .iter()
-            .flat_map(|page| page.components())
-            .chain(&fallback.sidebar().components);
-        for component in components {
+        for component in fallback.components() {
             assert_eq!(component.visual.icon, None, "{}", component.id.as_str());
         }
     }

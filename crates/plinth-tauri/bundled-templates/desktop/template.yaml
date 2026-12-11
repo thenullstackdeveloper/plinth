@@ -4,70 +4,96 @@ metadata:
   version: "desktop"
   author: "thenullstackdeveloper"
 pages:
-  - id: editing
+  - id: home
     components:
-      - { id: copy, position: { row: 0, col: 0 }, keys: "ctrl+c", label: "Copy", languages: { es: { label: "Copiar" } }, icon: "icons/copy.png" }
-      - { id: cut, position: { row: 0, col: 1 }, keys: "ctrl+x", label: "Cut", languages: { es: { label: "Cortar" } }, icon: "icons/scissors.png" }
-      - { id: paste, position: { row: 0, col: 2 }, keys: "ctrl+v", label: "Paste", languages: { es: { label: "Pegar" } }, icon: "icons/clipboard-paste.png" }
-      - { id: undo, position: { row: 0, col: 3 }, keys: "ctrl+z", label: "Undo", languages: { es: { label: "Deshacer" } }, icon: "icons/undo-2.png" }
-      - { id: redo, position: { row: 0, col: 4 }, keys: "ctrl+y", label: "Redo", languages: { es: { label: "Rehacer" } }, icon: "icons/redo-2.png" }
-      - { id: select_all, position: { row: 1, col: 0 }, keys: "ctrl+a", label: "Select all", languages: { es: { label: "Seleccionar todo" } }, icon: "icons/square-dashed.png" }
-      - { id: find, position: { row: 1, col: 1 }, keys: "ctrl+f", label: "Find", languages: { es: { label: "Buscar" } }, icon: "icons/search.png" }
-      - { id: task_manager, position: { row: 1, col: 2 }, keys: "ctrl+shift+esc", label: "Task Manager", languages: { es: { label: "Administrador de tareas" } }, icon: "icons/activity.png" }
-      - { id: show_desktop, position: { row: 1, col: 3 }, keys: "win+d", label: "Show desktop", languages: { es: { label: "Mostrar escritorio" } }, icon: "icons/monitor.png" }
-      - { id: screenshot, position: { row: 1, col: 4 }, keys: "win+shift+s", label: "Screenshot", languages: { es: { label: "Recorte" } }, icon: "icons/crop.png" }
-  - id: browser
-    components:
-      - { id: new_tab, position: { row: 0, col: 0 }, keys: "ctrl+t", label: "New tab", languages: { es: { label: "Nueva pestaña" } }, icon: "icons/plus.png" }
-      - { id: close_tab, position: { row: 0, col: 1 }, keys: "ctrl+w", label: "Close tab", languages: { es: { label: "Cerrar pestaña" } }, icon: "icons/x.png" }
-      - { id: reopen_tab, position: { row: 0, col: 2 }, keys: "ctrl+shift+t", label: "Reopen tab", languages: { es: { label: "Reabrir pestaña" } }, icon: "icons/rotate-ccw.png" }
-      - { id: previous_tab, position: { row: 0, col: 3 }, keys: "ctrl+shift+tab", label: "Previous tab", languages: { es: { label: "Pestaña anterior" } }, icon: "icons/arrow-left-to-line.png" }
-      - { id: next_tab, position: { row: 0, col: 4 }, keys: "ctrl+tab", label: "Next tab", languages: { es: { label: "Pestaña siguiente" } }, icon: "icons/arrow-right-to-line.png" }
-      - { id: reload, position: { row: 1, col: 0 }, keys: "f5", label: "Reload", languages: { es: { label: "Recargar" } }, icon: "icons/refresh-cw.png" }
-      - { id: full_screen, position: { row: 1, col: 1 }, keys: "f11", label: "Full screen", languages: { es: { label: "Pantalla completa" } }, icon: "icons/maximize.png", show: { source: self.toggle, states: [{ value: on, label: "Exit full screen", languages: { es: { label: "Salir de pantalla completa" } } }] } }
-      - { id: address_bar, position: { row: 1, col: 2 }, keys: "ctrl+l", label: "Address bar", languages: { es: { label: "Dirección web" } }, icon: "icons/link.png" }
-      - { id: history, position: { row: 1, col: 3 }, keys: "ctrl+h", label: "History", languages: { es: { label: "Historial" } }, icon: "icons/clock.png" }
-      - { id: downloads, position: { row: 1, col: 4 }, keys: "ctrl+j", label: "Downloads", languages: { es: { label: "Descargas" } }, icon: "icons/download.png" }
+      - { id: clock, position: { row: 0, col: 0 }, label: "{value}", languages: { es: { label: "{value}" } }, show: { source: clock } }
+      - { id: cpu, position: { row: 0, col: 1 }, label: "CPU {value}%", languages: { es: { label: "CPU {value}%" } }, show: { source: system.cpu, states: [{ when: { above: 80 }, style: { color.button.background: "#7a1f1f" } }] } }
+      - { id: memory, position: { row: 0, col: 2 }, label: "RAM {value}%", languages: { es: { label: "RAM {value}%" } }, show: { source: system.memory, states: [{ when: { above: 85 }, style: { color.button.background: "#7a1f1f" } }] } }
+      - { id: volume_down, position: { row: 0, col: 3 }, keys: "volumedown", label: "Volume down", languages: { es: { label: "Bajar volumen" } }, icon: "icons/volume-1.png" }
+      - { id: volume_up, position: { row: 0, col: 4 }, keys: "volumeup", label: "Volume up", languages: { es: { label: "Subir volumen" } }, icon: "icons/volume-2.png" }
+      - { id: open_apps, position: { row: 1, col: 0 }, action: "app.open_folder:apps", label: "Apps", languages: { es: { label: "Aplicaciones" } }, icon: "icons/layout-grid.png" }
+      - { id: open_games, position: { row: 1, col: 1 }, action: "app.open_folder:games", label: "Games", languages: { es: { label: "Juegos" } }, icon: "icons/gamepad-2.png" }
+      - { id: open_browser, position: { row: 1, col: 2 }, action: "app.open_folder:browser", label: "Browser", languages: { es: { label: "Navegador" } }, icon: "icons/globe.png" }
+      - { id: open_windows, position: { row: 1, col: 3 }, action: "app.open_folder:windows", label: "Windows", languages: { es: { label: "Escritorio" } }, icon: "icons/app-window.png" }
+      - { id: open_media, position: { row: 1, col: 4 }, action: "app.open_folder:media", label: "Media", languages: { es: { label: "Multimedia" } }, icon: "icons/audio-lines.png" }
+folders:
   - id: apps
-    components:
-      - { id: launch_browser, position: { row: 0, col: 0 }, action: "app.launch:browser", label: "Browser", languages: { es: { label: "Navegador" } }, icon: "icons/globe.png" }
-      - { id: launch_explorer, position: { row: 0, col: 1 }, action: "app.launch:explorer", label: "Explorer", languages: { es: { label: "Explorador" } }, icon: "icons/folder.png" }
-      - { id: launch_calculator, position: { row: 0, col: 2 }, action: "app.launch:calculator", label: "Calculator", languages: { es: { label: "Calculadora" } }, icon: "icons/calculator.png" }
-      - { id: launch_onepassword, position: { row: 0, col: 3 }, action: "app.launch:onepassword", label: "1Password", languages: { es: { label: "1Password" } }, icon: "icons/key-round.png" }
-      - { id: launch_gemini, position: { row: 0, col: 4 }, action: "app.launch:gemini", label: "Gemini", languages: { es: { label: "Gemini" } }, icon: "icons/sparkles.png" }
-      - { id: launch_slack, position: { row: 1, col: 0 }, action: "app.launch:slack", label: "Slack", languages: { es: { label: "Slack" } }, icon: "icons/message-square.png" }
-      - { id: launch_telegram, position: { row: 1, col: 1 }, action: "app.launch:telegram", label: "Telegram", languages: { es: { label: "Telegram" } }, icon: "icons/send.png" }
-      - { id: launch_whatsapp, position: { row: 1, col: 2 }, action: "app.launch:whatsapp", label: "WhatsApp", languages: { es: { label: "WhatsApp" } }, icon: "icons/phone.png" }
-      - { id: launch_discord, position: { row: 1, col: 3 }, action: "app.launch:discord", label: "Discord", languages: { es: { label: "Discord" } }, icon: "icons/message-circle.png" }
-      - { id: launch_spotify, position: { row: 1, col: 4 }, action: "app.launch:spotify", label: "Spotify", languages: { es: { label: "Spotify" } }, icon: "icons/headphones.png" }
+    name: "Apps"
+    languages: { es: { name: "Aplicaciones" } }
+    after_press: stay
+    pages:
+      - id: main
+        components:
+          - { id: launch_browser, position: { row: 0, col: 0 }, action: "app.launch:browser", label: "Browser", languages: { es: { label: "Navegador" } }, icon: "icons/globe.png" }
+          - { id: launch_explorer, position: { row: 0, col: 1 }, action: "app.launch:explorer", label: "Explorer", languages: { es: { label: "Explorador" } }, icon: "icons/folder.png" }
+          - { id: launch_calculator, position: { row: 0, col: 2 }, action: "app.launch:calculator", label: "Calculator", languages: { es: { label: "Calculadora" } }, icon: "icons/calculator.png" }
+          - { id: launch_onepassword, position: { row: 0, col: 3 }, action: "app.launch:onepassword", label: "1Password", languages: { es: { label: "1Password" } }, icon: "icons/key-round.png" }
+          - { id: launch_gemini, position: { row: 0, col: 4 }, action: "app.launch:gemini", label: "Gemini", languages: { es: { label: "Gemini" } }, icon: "icons/sparkles.png" }
+          - { id: launch_slack, position: { row: 1, col: 0 }, action: "app.launch:slack", label: "Slack", languages: { es: { label: "Slack" } }, icon: "icons/message-square.png" }
+          - { id: launch_telegram, position: { row: 1, col: 1 }, action: "app.launch:telegram", label: "Telegram", languages: { es: { label: "Telegram" } }, icon: "icons/send.png" }
+          - { id: launch_whatsapp, position: { row: 1, col: 2 }, action: "app.launch:whatsapp", label: "WhatsApp", languages: { es: { label: "WhatsApp" } }, icon: "icons/phone.png" }
+          - { id: launch_discord, position: { row: 1, col: 3 }, action: "app.launch:discord", label: "Discord", languages: { es: { label: "Discord" } }, icon: "icons/message-circle.png" }
+          - { id: launch_spotify, position: { row: 1, col: 4 }, action: "app.launch:spotify", label: "Spotify", languages: { es: { label: "Spotify" } }, icon: "icons/headphones.png" }
   - id: games
-    components:
-      - { id: launch_steam, position: { row: 0, col: 0 }, action: "app.launch:steam", label: "Steam", languages: { es: { label: "Steam" } }, icon: "icons/gamepad-2.png" }
-      - { id: launch_battlenet, position: { row: 0, col: 1 }, action: "app.launch:battlenet", label: "Battle.net", languages: { es: { label: "Battle.net" } }, icon: "icons/swords.png" }
-      - { id: launch_razer, position: { row: 0, col: 2 }, action: "app.launch:razer", label: "Razer", languages: { es: { label: "Razer" } }, icon: "icons/mouse.png" }
+    name: "Games"
+    languages: { es: { name: "Juegos" } }
+    after_press: stay
+    pages:
+      - id: main
+        components:
+          - { id: launch_steam, position: { row: 0, col: 0 }, action: "app.launch:steam", label: "Steam", languages: { es: { label: "Steam" } }, icon: "icons/gamepad-2.png" }
+          - { id: launch_battlenet, position: { row: 0, col: 1 }, action: "app.launch:battlenet", label: "Battle.net", languages: { es: { label: "Battle.net" } }, icon: "icons/swords.png" }
+          - { id: launch_razer, position: { row: 0, col: 2 }, action: "app.launch:razer", label: "Razer", languages: { es: { label: "Razer" } }, icon: "icons/mouse.png" }
+  - id: browser
+    name: "Browser"
+    languages: { es: { name: "Navegador" } }
+    after_press: stay
+    pages:
+      - id: main
+        components:
+          - { id: new_tab, position: { row: 0, col: 0 }, keys: "ctrl+t", label: "New tab", languages: { es: { label: "Nueva pestaña" } }, icon: "icons/plus.png" }
+          - { id: close_tab, position: { row: 0, col: 1 }, keys: "ctrl+w", label: "Close tab", languages: { es: { label: "Cerrar pestaña" } }, icon: "icons/x.png" }
+          - { id: reopen_tab, position: { row: 0, col: 2 }, keys: "ctrl+shift+t", label: "Reopen tab", languages: { es: { label: "Reabrir pestaña" } }, icon: "icons/rotate-ccw.png" }
+          - { id: previous_tab, position: { row: 0, col: 3 }, keys: "ctrl+shift+tab", label: "Previous tab", languages: { es: { label: "Pestaña anterior" } }, icon: "icons/arrow-left-to-line.png" }
+          - { id: next_tab, position: { row: 0, col: 4 }, keys: "ctrl+tab", label: "Next tab", languages: { es: { label: "Pestaña siguiente" } }, icon: "icons/arrow-right-to-line.png" }
+          - { id: reload, position: { row: 1, col: 0 }, keys: "f5", label: "Reload", languages: { es: { label: "Recargar" } }, icon: "icons/refresh-cw.png" }
+          - { id: full_screen, position: { row: 1, col: 1 }, keys: "f11", label: "Full screen", languages: { es: { label: "Pantalla completa" } }, icon: "icons/maximize.png", show: { source: self.toggle, states: [{ value: on, label: "Exit full screen", languages: { es: { label: "Salir de pantalla completa" } } }] } }
+          - { id: address_bar, position: { row: 1, col: 2 }, keys: "ctrl+l", label: "Address bar", languages: { es: { label: "Dirección web" } }, icon: "icons/link.png" }
+          - { id: history, position: { row: 1, col: 3 }, keys: "ctrl+h", label: "History", languages: { es: { label: "Historial" } }, icon: "icons/clock.png" }
+          - { id: downloads, position: { row: 1, col: 4 }, keys: "ctrl+j", label: "Downloads", languages: { es: { label: "Descargas" } }, icon: "icons/download.png" }
+  - id: windows
+    name: "Windows"
+    languages: { es: { name: "Escritorio" } }
+    after_press: stay
+    pages:
+      - id: main
+        components:
+          - { id: copy, position: { row: 0, col: 0 }, keys: "ctrl+c", label: "Copy", languages: { es: { label: "Copiar" } }, icon: "icons/copy.png" }
+          - { id: cut, position: { row: 0, col: 1 }, keys: "ctrl+x", label: "Cut", languages: { es: { label: "Cortar" } }, icon: "icons/scissors.png" }
+          - { id: paste, position: { row: 0, col: 2 }, keys: "ctrl+v", label: "Paste", languages: { es: { label: "Pegar" } }, icon: "icons/clipboard-paste.png" }
+          - { id: undo, position: { row: 0, col: 3 }, keys: "ctrl+z", label: "Undo", languages: { es: { label: "Deshacer" } }, icon: "icons/undo-2.png" }
+          - { id: redo, position: { row: 0, col: 4 }, keys: "ctrl+y", label: "Redo", languages: { es: { label: "Rehacer" } }, icon: "icons/redo-2.png" }
+          - { id: select_all, position: { row: 1, col: 0 }, keys: "ctrl+a", label: "Select all", languages: { es: { label: "Seleccionar todo" } }, icon: "icons/square-dashed.png" }
+          - { id: find, position: { row: 1, col: 1 }, keys: "ctrl+f", label: "Find", languages: { es: { label: "Buscar" } }, icon: "icons/search.png" }
+          - { id: task_manager, position: { row: 1, col: 2 }, keys: "ctrl+shift+esc", label: "Task Manager", languages: { es: { label: "Administrador de tareas" } }, icon: "icons/activity.png" }
+          - { id: show_desktop, position: { row: 1, col: 3 }, keys: "win+d", label: "Show desktop", languages: { es: { label: "Mostrar escritorio" } }, icon: "icons/monitor.png" }
+          - { id: screenshot, position: { row: 1, col: 4 }, keys: "win+shift+s", label: "Screenshot", languages: { es: { label: "Recorte" } }, icon: "icons/crop.png" }
   - id: media
     name: "Media"
     languages: { es: { name: "Multimedia" } }
-    components:
-      - { id: prev_track, position: { row: 0, col: 0 }, keys: "prevtrack", label: "Previous", languages: { es: { label: "Anterior" } }, icon: "icons/skip-back.png" }
-      - { id: play_pause, position: { row: 0, col: 1 }, keys: "playpause", label: "Play/Pause", languages: { es: { label: "Reproducir/Pausa" } }, icon: "icons/play.png" }
-      - { id: next_track, position: { row: 0, col: 2 }, keys: "nexttrack", label: "Next", languages: { es: { label: "Siguiente" } }, icon: "icons/skip-forward.png" }
-      - { id: stop_media, position: { row: 0, col: 3 }, keys: "stop", label: "Stop", languages: { es: { label: "Detener" } }, icon: "icons/square.png" }
-      - { id: volume_down, position: { row: 1, col: 0 }, keys: "volumedown", label: "Volume down", languages: { es: { label: "Bajar volumen" } }, icon: "icons/volume-1.png" }
-      - { id: mute, position: { row: 1, col: 1 }, keys: "mute", label: "Mute", languages: { es: { label: "Silenciar" } }, icon: "icons/volume-x.png" }
-      - { id: volume_up, position: { row: 1, col: 2 }, keys: "volumeup", label: "Volume up", languages: { es: { label: "Subir volumen" } }, icon: "icons/volume-2.png" }
-  - id: system
-    name: "System"
-    languages: { es: { name: "Sistema" } }
-    components:
-      - { id: clock, position: { row: 0, col: 0 }, label: "{value}", languages: { es: { label: "{value}" } }, show: { source: clock } }
-      - { id: date, position: { row: 0, col: 1 }, label: "{value}", languages: { es: { label: "{value}" } }, show: { source: clock, params: { format: "dd/MM/yyyy" }, every_ms: 60000 } }
-      - { id: cpu, position: { row: 0, col: 2 }, label: "CPU {value}%", languages: { es: { label: "CPU {value}%" } }, show: { source: system.cpu, states: [{ when: { above: 80 }, style: { color.button.background: "#7a1f1f" } }] } }
-      - { id: memory, position: { row: 0, col: 3 }, label: "RAM {value}%", languages: { es: { label: "RAM {value}%" } }, show: { source: system.memory, states: [{ when: { above: 85 }, style: { color.button.background: "#7a1f1f" } }] } }
-      - { id: memory_gb, position: { row: 0, col: 4 }, label: "{value} GB", languages: { es: { label: "{value} GB" } }, show: { source: system.memory, params: { unit: gb } } }
+    after_press: stay
+    pages:
+      - id: main
+        components:
+          - { id: prev_track, position: { row: 0, col: 0 }, keys: "prevtrack", label: "Previous", languages: { es: { label: "Anterior" } }, icon: "icons/skip-back.png" }
+          - { id: play_pause, position: { row: 0, col: 1 }, keys: "playpause", label: "Play/Pause", languages: { es: { label: "Reproducir/Pausa" } }, icon: "icons/play.png" }
+          - { id: next_track, position: { row: 0, col: 2 }, keys: "nexttrack", label: "Next", languages: { es: { label: "Siguiente" } }, icon: "icons/skip-forward.png" }
+          - { id: stop_media, position: { row: 0, col: 3 }, keys: "stop", label: "Stop", languages: { es: { label: "Detener" } }, icon: "icons/square.png" }
+          - { id: mute, position: { row: 1, col: 1 }, keys: "mute", label: "Mute", languages: { es: { label: "Silenciar" } }, icon: "icons/volume-x.png" }
 sidebar:
   default_side: right
   components:
-    - { id: lock, position: { row: 0, col: 0 }, action: "app.toggle_lock", label: "Lock", languages: { es: { label: "Bloquear" } }, icon: "icons/lock.png" }
-    - { id: switch_side, position: { row: 1, col: 0 }, action: "app.switch_sidebar", label: "Switch side", languages: { es: { label: "Cambiar de lado" } }, icon: "icons/arrow-left-right.png", hide_label: true }
-    - { id: quit, position: { row: 2, col: 0 }, action: "app.quit", label: "Quit", languages: { es: { label: "Salir" } } }
+    - { id: back, position: { row: 0, col: 0 }, action: "app.back", label: "Back", languages: { es: { label: "Atrás" } }, icon: "icons/arrow-left.png" }
+    - { id: lock, position: { row: 1, col: 0 }, action: "app.toggle_lock", label: "Lock", languages: { es: { label: "Bloquear" } }, icon: "icons/lock.png" }
+    - { id: switch_side, position: { row: 2, col: 0 }, action: "app.switch_sidebar", label: "Switch side", languages: { es: { label: "Cambiar de lado" } }, icon: "icons/arrow-left-right.png", hide_label: true }
+    - { id: quit, position: { row: 3, col: 0 }, action: "app.quit", label: "Quit", languages: { es: { label: "Salir" } } }

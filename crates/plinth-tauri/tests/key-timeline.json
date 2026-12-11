@@ -1,391 +1,18 @@
 {
   "templates": [
     {
-      "component": "copy",
-      "page": "root/editing",
+      "component": "volume_down",
+      "page": "root/home",
       "template": "bundled/desktop/",
       "timeline": [
         {
           "emit": [
             [
-              29,
-              "down"
-            ]
-          ]
-        },
-        {
-          "sleep_ms": 40
-        },
-        {
-          "emit": [
-            [
-              46,
-              "down"
-            ]
-          ]
-        },
-        {
-          "sleep_ms": 40
-        },
-        {
-          "emit": [
-            [
-              46,
-              "up"
-            ]
-          ]
-        },
-        {
-          "sleep_ms": 40
-        },
-        {
-          "emit": [
-            [
-              29,
-              "up"
-            ]
-          ]
-        }
-      ]
-    },
-    {
-      "component": "cut",
-      "page": "root/editing",
-      "template": "bundled/desktop/",
-      "timeline": [
-        {
-          "emit": [
-            [
-              29,
-              "down"
-            ]
-          ]
-        },
-        {
-          "sleep_ms": 40
-        },
-        {
-          "emit": [
-            [
-              45,
-              "down"
-            ]
-          ]
-        },
-        {
-          "sleep_ms": 40
-        },
-        {
-          "emit": [
-            [
-              45,
-              "up"
-            ]
-          ]
-        },
-        {
-          "sleep_ms": 40
-        },
-        {
-          "emit": [
-            [
-              29,
-              "up"
-            ]
-          ]
-        }
-      ]
-    },
-    {
-      "component": "paste",
-      "page": "root/editing",
-      "template": "bundled/desktop/",
-      "timeline": [
-        {
-          "emit": [
-            [
-              29,
-              "down"
-            ]
-          ]
-        },
-        {
-          "sleep_ms": 40
-        },
-        {
-          "emit": [
-            [
-              47,
-              "down"
-            ]
-          ]
-        },
-        {
-          "sleep_ms": 40
-        },
-        {
-          "emit": [
-            [
-              47,
-              "up"
-            ]
-          ]
-        },
-        {
-          "sleep_ms": 40
-        },
-        {
-          "emit": [
-            [
-              29,
-              "up"
-            ]
-          ]
-        }
-      ]
-    },
-    {
-      "component": "undo",
-      "page": "root/editing",
-      "template": "bundled/desktop/",
-      "timeline": [
-        {
-          "emit": [
-            [
-              29,
-              "down"
-            ]
-          ]
-        },
-        {
-          "sleep_ms": 40
-        },
-        {
-          "emit": [
-            [
-              44,
-              "down"
-            ]
-          ]
-        },
-        {
-          "sleep_ms": 40
-        },
-        {
-          "emit": [
-            [
-              44,
-              "up"
-            ]
-          ]
-        },
-        {
-          "sleep_ms": 40
-        },
-        {
-          "emit": [
-            [
-              29,
-              "up"
-            ]
-          ]
-        }
-      ]
-    },
-    {
-      "component": "redo",
-      "page": "root/editing",
-      "template": "bundled/desktop/",
-      "timeline": [
-        {
-          "emit": [
-            [
-              29,
-              "down"
-            ]
-          ]
-        },
-        {
-          "sleep_ms": 40
-        },
-        {
-          "emit": [
-            [
-              21,
-              "down"
-            ]
-          ]
-        },
-        {
-          "sleep_ms": 40
-        },
-        {
-          "emit": [
-            [
-              21,
-              "up"
-            ]
-          ]
-        },
-        {
-          "sleep_ms": 40
-        },
-        {
-          "emit": [
-            [
-              29,
-              "up"
-            ]
-          ]
-        }
-      ]
-    },
-    {
-      "component": "select_all",
-      "page": "root/editing",
-      "template": "bundled/desktop/",
-      "timeline": [
-        {
-          "emit": [
-            [
-              29,
-              "down"
-            ]
-          ]
-        },
-        {
-          "sleep_ms": 40
-        },
-        {
-          "emit": [
-            [
-              30,
-              "down"
-            ]
-          ]
-        },
-        {
-          "sleep_ms": 40
-        },
-        {
-          "emit": [
-            [
-              30,
-              "up"
-            ]
-          ]
-        },
-        {
-          "sleep_ms": 40
-        },
-        {
-          "emit": [
-            [
-              29,
-              "up"
-            ]
-          ]
-        }
-      ]
-    },
-    {
-      "component": "find",
-      "page": "root/editing",
-      "template": "bundled/desktop/",
-      "timeline": [
-        {
-          "emit": [
-            [
-              29,
-              "down"
-            ]
-          ]
-        },
-        {
-          "sleep_ms": 40
-        },
-        {
-          "emit": [
-            [
-              33,
-              "down"
-            ]
-          ]
-        },
-        {
-          "sleep_ms": 40
-        },
-        {
-          "emit": [
-            [
-              33,
-              "up"
-            ]
-          ]
-        },
-        {
-          "sleep_ms": 40
-        },
-        {
-          "emit": [
-            [
-              29,
-              "up"
-            ]
-          ]
-        }
-      ]
-    },
-    {
-      "component": "task_manager",
-      "page": "root/editing",
-      "template": "bundled/desktop/",
-      "timeline": [
-        {
-          "emit": [
-            [
-              29,
+              114,
               "down"
             ],
             [
-              42,
-              "down"
-            ]
-          ]
-        },
-        {
-          "sleep_ms": 40
-        },
-        {
-          "emit": [
-            [
-              1,
-              "down"
-            ]
-          ]
-        },
-        {
-          "sleep_ms": 40
-        },
-        {
-          "emit": [
-            [
-              1,
-              "up"
-            ]
-          ]
-        },
-        {
-          "sleep_ms": 40
-        },
-        {
-          "emit": [
-            [
-              42,
-              "up"
-            ],
-            [
-              29,
+              114,
               "up"
             ]
           ]
@@ -393,47 +20,18 @@
       ]
     },
     {
-      "component": "show_desktop",
-      "page": "root/editing",
+      "component": "volume_up",
+      "page": "root/home",
       "template": "bundled/desktop/",
       "timeline": [
         {
           "emit": [
             [
-              125,
+              115,
               "down"
-            ]
-          ]
-        },
-        {
-          "sleep_ms": 40
-        },
-        {
-          "emit": [
+            ],
             [
-              32,
-              "down"
-            ]
-          ]
-        },
-        {
-          "sleep_ms": 40
-        },
-        {
-          "emit": [
-            [
-              32,
-              "up"
-            ]
-          ]
-        },
-        {
-          "sleep_ms": 40
-        },
-        {
-          "emit": [
-            [
-              125,
+              115,
               "up"
             ]
           ]
@@ -441,64 +39,116 @@
       ]
     },
     {
-      "component": "screenshot",
-      "page": "root/editing",
+      "component": "open_apps",
+      "page": "root/home",
       "template": "bundled/desktop/",
-      "timeline": [
-        {
-          "emit": [
-            [
-              125,
-              "down"
-            ],
-            [
-              42,
-              "down"
-            ]
-          ]
-        },
-        {
-          "sleep_ms": 40
-        },
-        {
-          "emit": [
-            [
-              31,
-              "down"
-            ]
-          ]
-        },
-        {
-          "sleep_ms": 40
-        },
-        {
-          "emit": [
-            [
-              31,
-              "up"
-            ]
-          ]
-        },
-        {
-          "sleep_ms": 40
-        },
-        {
-          "emit": [
-            [
-              42,
-              "up"
-            ],
-            [
-              125,
-              "up"
-            ]
-          ]
-        }
-      ]
+      "timeline": []
+    },
+    {
+      "component": "open_games",
+      "page": "root/home",
+      "template": "bundled/desktop/",
+      "timeline": []
+    },
+    {
+      "component": "open_browser",
+      "page": "root/home",
+      "template": "bundled/desktop/",
+      "timeline": []
+    },
+    {
+      "component": "open_windows",
+      "page": "root/home",
+      "template": "bundled/desktop/",
+      "timeline": []
+    },
+    {
+      "component": "open_media",
+      "page": "root/home",
+      "template": "bundled/desktop/",
+      "timeline": []
+    },
+    {
+      "component": "launch_browser",
+      "page": "apps/main",
+      "template": "bundled/desktop/",
+      "timeline": []
+    },
+    {
+      "component": "launch_explorer",
+      "page": "apps/main",
+      "template": "bundled/desktop/",
+      "timeline": []
+    },
+    {
+      "component": "launch_calculator",
+      "page": "apps/main",
+      "template": "bundled/desktop/",
+      "timeline": []
+    },
+    {
+      "component": "launch_onepassword",
+      "page": "apps/main",
+      "template": "bundled/desktop/",
+      "timeline": []
+    },
+    {
+      "component": "launch_gemini",
+      "page": "apps/main",
+      "template": "bundled/desktop/",
+      "timeline": []
+    },
+    {
+      "component": "launch_slack",
+      "page": "apps/main",
+      "template": "bundled/desktop/",
+      "timeline": []
+    },
+    {
+      "component": "launch_telegram",
+      "page": "apps/main",
+      "template": "bundled/desktop/",
+      "timeline": []
+    },
+    {
+      "component": "launch_whatsapp",
+      "page": "apps/main",
+      "template": "bundled/desktop/",
+      "timeline": []
+    },
+    {
+      "component": "launch_discord",
+      "page": "apps/main",
+      "template": "bundled/desktop/",
+      "timeline": []
+    },
+    {
+      "component": "launch_spotify",
+      "page": "apps/main",
+      "template": "bundled/desktop/",
+      "timeline": []
+    },
+    {
+      "component": "launch_steam",
+      "page": "games/main",
+      "template": "bundled/desktop/",
+      "timeline": []
+    },
+    {
+      "component": "launch_battlenet",
+      "page": "games/main",
+      "template": "bundled/desktop/",
+      "timeline": []
+    },
+    {
+      "component": "launch_razer",
+      "page": "games/main",
+      "template": "bundled/desktop/",
+      "timeline": []
     },
     {
       "component": "new_tab",
-      "page": "root/browser",
+      "page": "browser/main",
       "template": "bundled/desktop/",
       "timeline": [
         {
@@ -546,7 +196,7 @@
     },
     {
       "component": "close_tab",
-      "page": "root/browser",
+      "page": "browser/main",
       "template": "bundled/desktop/",
       "timeline": [
         {
@@ -594,7 +244,7 @@
     },
     {
       "component": "reopen_tab",
-      "page": "root/browser",
+      "page": "browser/main",
       "template": "bundled/desktop/",
       "timeline": [
         {
@@ -650,7 +300,7 @@
     },
     {
       "component": "previous_tab",
-      "page": "root/browser",
+      "page": "browser/main",
       "template": "bundled/desktop/",
       "timeline": [
         {
@@ -706,7 +356,7 @@
     },
     {
       "component": "next_tab",
-      "page": "root/browser",
+      "page": "browser/main",
       "template": "bundled/desktop/",
       "timeline": [
         {
@@ -754,7 +404,7 @@
     },
     {
       "component": "reload",
-      "page": "root/browser",
+      "page": "browser/main",
       "template": "bundled/desktop/",
       "timeline": [
         {
@@ -773,7 +423,7 @@
     },
     {
       "component": "full_screen",
-      "page": "root/browser",
+      "page": "browser/main",
       "template": "bundled/desktop/",
       "timeline": [
         {
@@ -792,7 +442,7 @@
     },
     {
       "component": "full_screen",
-      "page": "root/browser",
+      "page": "browser/main",
       "press": 2,
       "template": "bundled/desktop/",
       "timeline": [
@@ -812,7 +462,7 @@
     },
     {
       "component": "address_bar",
-      "page": "root/browser",
+      "page": "browser/main",
       "template": "bundled/desktop/",
       "timeline": [
         {
@@ -860,7 +510,7 @@
     },
     {
       "component": "history",
-      "page": "root/browser",
+      "page": "browser/main",
       "template": "bundled/desktop/",
       "timeline": [
         {
@@ -908,7 +558,7 @@
     },
     {
       "component": "downloads",
-      "page": "root/browser",
+      "page": "browser/main",
       "template": "bundled/desktop/",
       "timeline": [
         {
@@ -955,86 +605,504 @@
       ]
     },
     {
-      "component": "launch_browser",
-      "page": "root/apps",
+      "component": "copy",
+      "page": "windows/main",
       "template": "bundled/desktop/",
-      "timeline": []
+      "timeline": [
+        {
+          "emit": [
+            [
+              29,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              46,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              46,
+              "up"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              29,
+              "up"
+            ]
+          ]
+        }
+      ]
     },
     {
-      "component": "launch_explorer",
-      "page": "root/apps",
+      "component": "cut",
+      "page": "windows/main",
       "template": "bundled/desktop/",
-      "timeline": []
+      "timeline": [
+        {
+          "emit": [
+            [
+              29,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              45,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              45,
+              "up"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              29,
+              "up"
+            ]
+          ]
+        }
+      ]
     },
     {
-      "component": "launch_calculator",
-      "page": "root/apps",
+      "component": "paste",
+      "page": "windows/main",
       "template": "bundled/desktop/",
-      "timeline": []
+      "timeline": [
+        {
+          "emit": [
+            [
+              29,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              47,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              47,
+              "up"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              29,
+              "up"
+            ]
+          ]
+        }
+      ]
     },
     {
-      "component": "launch_onepassword",
-      "page": "root/apps",
+      "component": "undo",
+      "page": "windows/main",
       "template": "bundled/desktop/",
-      "timeline": []
+      "timeline": [
+        {
+          "emit": [
+            [
+              29,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              44,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              44,
+              "up"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              29,
+              "up"
+            ]
+          ]
+        }
+      ]
     },
     {
-      "component": "launch_gemini",
-      "page": "root/apps",
+      "component": "redo",
+      "page": "windows/main",
       "template": "bundled/desktop/",
-      "timeline": []
+      "timeline": [
+        {
+          "emit": [
+            [
+              29,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              21,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              21,
+              "up"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              29,
+              "up"
+            ]
+          ]
+        }
+      ]
     },
     {
-      "component": "launch_slack",
-      "page": "root/apps",
+      "component": "select_all",
+      "page": "windows/main",
       "template": "bundled/desktop/",
-      "timeline": []
+      "timeline": [
+        {
+          "emit": [
+            [
+              29,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              30,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              30,
+              "up"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              29,
+              "up"
+            ]
+          ]
+        }
+      ]
     },
     {
-      "component": "launch_telegram",
-      "page": "root/apps",
+      "component": "find",
+      "page": "windows/main",
       "template": "bundled/desktop/",
-      "timeline": []
+      "timeline": [
+        {
+          "emit": [
+            [
+              29,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              33,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              33,
+              "up"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              29,
+              "up"
+            ]
+          ]
+        }
+      ]
     },
     {
-      "component": "launch_whatsapp",
-      "page": "root/apps",
+      "component": "task_manager",
+      "page": "windows/main",
       "template": "bundled/desktop/",
-      "timeline": []
+      "timeline": [
+        {
+          "emit": [
+            [
+              29,
+              "down"
+            ],
+            [
+              42,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              1,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              1,
+              "up"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              42,
+              "up"
+            ],
+            [
+              29,
+              "up"
+            ]
+          ]
+        }
+      ]
     },
     {
-      "component": "launch_discord",
-      "page": "root/apps",
+      "component": "show_desktop",
+      "page": "windows/main",
       "template": "bundled/desktop/",
-      "timeline": []
+      "timeline": [
+        {
+          "emit": [
+            [
+              125,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              32,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              32,
+              "up"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              125,
+              "up"
+            ]
+          ]
+        }
+      ]
     },
     {
-      "component": "launch_spotify",
-      "page": "root/apps",
+      "component": "screenshot",
+      "page": "windows/main",
       "template": "bundled/desktop/",
-      "timeline": []
-    },
-    {
-      "component": "launch_steam",
-      "page": "root/games",
-      "template": "bundled/desktop/",
-      "timeline": []
-    },
-    {
-      "component": "launch_battlenet",
-      "page": "root/games",
-      "template": "bundled/desktop/",
-      "timeline": []
-    },
-    {
-      "component": "launch_razer",
-      "page": "root/games",
-      "template": "bundled/desktop/",
-      "timeline": []
+      "timeline": [
+        {
+          "emit": [
+            [
+              125,
+              "down"
+            ],
+            [
+              42,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              31,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              31,
+              "up"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              42,
+              "up"
+            ],
+            [
+              125,
+              "up"
+            ]
+          ]
+        }
+      ]
     },
     {
       "component": "prev_track",
-      "page": "root/media",
+      "page": "media/main",
       "template": "bundled/desktop/",
       "timeline": [
         {
@@ -1053,7 +1121,7 @@
     },
     {
       "component": "play_pause",
-      "page": "root/media",
+      "page": "media/main",
       "template": "bundled/desktop/",
       "timeline": [
         {
@@ -1072,7 +1140,7 @@
     },
     {
       "component": "next_track",
-      "page": "root/media",
+      "page": "media/main",
       "template": "bundled/desktop/",
       "timeline": [
         {
@@ -1091,7 +1159,7 @@
     },
     {
       "component": "stop_media",
-      "page": "root/media",
+      "page": "media/main",
       "template": "bundled/desktop/",
       "timeline": [
         {
@@ -1102,25 +1170,6 @@
             ],
             [
               166,
-              "up"
-            ]
-          ]
-        }
-      ]
-    },
-    {
-      "component": "volume_down",
-      "page": "root/media",
-      "template": "bundled/desktop/",
-      "timeline": [
-        {
-          "emit": [
-            [
-              114,
-              "down"
-            ],
-            [
-              114,
               "up"
             ]
           ]
@@ -1129,7 +1178,7 @@
     },
     {
       "component": "mute",
-      "page": "root/media",
+      "page": "media/main",
       "template": "bundled/desktop/",
       "timeline": [
         {
@@ -1147,23 +1196,10 @@
       ]
     },
     {
-      "component": "volume_up",
-      "page": "root/media",
+      "component": "back",
+      "page": "sidebar",
       "template": "bundled/desktop/",
-      "timeline": [
-        {
-          "emit": [
-            [
-              115,
-              "down"
-            ],
-            [
-              115,
-              "up"
-            ]
-          ]
-        }
-      ]
+      "timeline": []
     },
     {
       "component": "lock",
