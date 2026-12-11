@@ -80,7 +80,9 @@ get; with **Fixed keys**, every key is exactly `key`. The sums are:
 - sidebar width: `size.sidebar.width − 2·space.sidebar.padding ≥ size.touch.min`.
 
 `rows` and `cols` are the largest `row + row_span` and `col + col_span` of the page, where its
-farthest button ends. Solved for the count, the page holds
+farthest button ends, and never less than the page's `grid`, its own or the template's (see
+[`position`](templates.md#position)), so a `grid` that does not fit is refused the same way.
+Solved for the count, the page holds
 `⌊(900 − size.sidebar.width − 2·space.page.padding + space.page.gap) / (key + space.page.gap)⌋`
 columns and `⌊(300 − 2·space.page.padding + space.page.gap) / (key + space.page.gap)⌋` rows of
 keys; with **Fixed keys** the panel shows all of them, the ones without a button as empty

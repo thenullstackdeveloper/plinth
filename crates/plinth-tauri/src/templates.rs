@@ -202,7 +202,7 @@ mod tests {
     use crate::panel::{WOW_DEFAULT_KEYS_TEMPLATE, WOW_DEMO_TEMPLATE, WOW_PHASE1_TEMPLATE};
     use plinth_domain::{
         Action, AfterPress, AppAction, ComponentId, ComponentPosition, DisplayName, FolderId,
-        LanguageEntry, LanguageTag, NavIntent, Template,
+        GridSize, LanguageEntry, LanguageTag, NavIntent, Template,
     };
     use plinth_infra::template_dir::TemplateAssets;
     use std::collections::BTreeMap;
@@ -784,6 +784,33 @@ mod tests {
         (labels, (readings.cpu_load_calls(), readings.memory_calls()))
     }
 
+    /// The rows and columns the panel is sent for the page `main` of the
+    /// folder `folder`, once it is opened from `home`.
+    fn folder_grid(template: &Template, folder: &str) -> (u32, u32) {
+        use plinth_application::{navigate, query_render_state};
+        use plinth_domain::{PageId, RuntimeState, SidebarSide};
+
+        let mut state = RuntimeState::new(SidebarSide::Right, PageId::declared("home").unwrap());
+        let open = NavIntent::OpenFolder(FolderId::new(folder).unwrap());
+        navigate(&mut state, template, &open).unwrap();
+        let page = query_render_state(template, &state, 1).view.page;
+        (page.rows, page.cols)
+    }
+
+    #[test]
+    fn the_desktop_folders_are_two_rows_of_five() {
+        let source =
+            FsTemplateSource::new(StaticKeybindProvider::wow_defaults().catalog()).unwrap();
+        let fallback = source.load_str(DESKTOP_FALLBACK_TEMPLATE).unwrap();
+        for (name, template) in [("desktop/", load_desktop()), ("fallback", fallback)] {
+            // `games` has three buttons in one row and `media` five: both
+            // keep the grid of the others, with keys of the same size.
+            for folder in ["apps", "games", "browser", "windows", "media"] {
+                assert_eq!(folder_grid(&template, folder), (2, 5), "{name}: {folder}");
+            }
+        }
+    }
+
     #[test]
     fn the_home_shows_the_cpu_and_the_memory() {
         let source =
@@ -1344,7 +1371,7 @@ sidebar:
                         "skip-forward",
                     ),
                     key("stop_media", (0, 3), "stop", ("Stop", "Detener"), "square"),
-                    key("mute", (1, 1), "mute", ("Mute", "Silenciar"), "volume-x"),
+                    key("mute", (0, 4), "mute", ("Mute", "Silenciar"), "volume-x"),
                 ],
             ),
         ];
@@ -1745,6 +1772,17 @@ sidebar:
             pages,
             expected.iter().map(Vec::as_slice).collect::<Vec<_>>()
         );
+        // Every page, the root's and each folder's, is two rows of five,
+        // however few its buttons.
+        let folder_pages = template.folders().iter().flat_map(|f| f.pages());
+        for page in template.pages().iter().chain(folder_pages) {
+            assert_eq!(
+                page.grid_size(),
+                GridSize { rows: 2, cols: 5 },
+                "{}",
+                page.id().as_str()
+            );
+        }
 
         // The folders: `once` closes after a key, `stay` stays open; each
         // has one page, `main`, with `x` and `y`.
@@ -2087,6 +2125,7 @@ sidebar:
                         page.id().clone(),
                         page.name().cloned(),
                         page.names().clone(),
+                        page.grid_size(),
                     )
                 })
                 .collect()
@@ -2107,6 +2146,7 @@ sidebar:
                                 page.id().clone(),
                                 page.name().cloned(),
                                 page.names().clone(),
+                                page.grid_size(),
                             )
                         })
                         .collect();

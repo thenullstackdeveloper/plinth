@@ -202,9 +202,10 @@ pub const VALUE: &str = "{value}";
 pub struct Page {
     id: PageId,
     components: Vec<Component>,
-    /// The least grid the page spans: none for a page of a template, and
-    /// the template's grid for one [`Template::shown`] took buttons from,
-    /// so the holes they leave stay.
+    /// The least grid the page spans: the `grid` its template declares
+    /// for it, its own or the template's, or none; and the grid it spanned
+    /// for one [`Template::shown`] took buttons from, so the holes they
+    /// leave stay.
     min_grid: GridSize,
     /// The page's own background, which replaces the template's default.
     background: Option<ImageRef>,
@@ -228,6 +229,16 @@ impl Page {
     /// template's default.
     pub fn with_background(mut self, background: Option<ImageRef>) -> Self {
         self.background = background;
+        self
+    }
+
+    /// The same page with the least grid it spans, its template's `grid`
+    /// or its own: its buttons can make it larger, never smaller. None
+    /// leaves the page as it is.
+    pub fn with_min_grid(mut self, grid: Option<GridSize>) -> Self {
+        if let Some(grid) = grid {
+            self.min_grid = grid;
+        }
         self
     }
 
@@ -256,8 +267,9 @@ impl Page {
     }
 
     /// The rows and columns the page spans: the largest `row + row_span` and
-    /// `col + col_span`, where its last buttons end, and at least the grid
-    /// of the template's page for one [`Template::shown`] took buttons from.
+    /// `col + col_span`, where its last buttons end, and at least its
+    /// declared `grid` and the grid of the template's page for one
+    /// [`Template::shown`] took buttons from.
     pub fn grid_size(&self) -> GridSize {
         let end = |pick: fn(&ComponentPosition) -> (u16, u16)| {
             self.components
@@ -4716,6 +4728,52 @@ mod tests {
         assert_eq!(page.components()[1].action, Some(keys_m()));
         // The holes stay.
         assert_eq!(page.grid_size(), GridSize { rows: 1, cols: 5 });
+    }
+
+    #[test]
+    fn a_declared_grid_is_the_least_a_page_spans() {
+        let page = |row: u16, col: u16| {
+            Page::new(
+                page_id(0),
+                vec![ComponentBuilder::button("a").at(row, col).build()],
+            )
+            .unwrap()
+        };
+        let two_by_five = Some(GridSize { rows: 2, cols: 5 });
+
+        assert_eq!(
+            page(0, 0).with_min_grid(two_by_five).grid_size(),
+            GridSize { rows: 2, cols: 5 }
+        );
+        // A button beyond the declared grid makes the page larger.
+        assert_eq!(
+            page(2, 6).with_min_grid(two_by_five).grid_size(),
+            GridSize { rows: 3, cols: 7 }
+        );
+        // No grid: the farthest button, as before.
+        assert_eq!(
+            page(0, 0).with_min_grid(None).grid_size(),
+            GridSize { rows: 1, cols: 1 }
+        );
+    }
+
+    #[test]
+    fn a_page_that_loses_buttons_keeps_its_declared_grid() {
+        let mut template = TemplateFixture::new()
+            .page(vec![
+                ComponentBuilder::button("a").tap(keys_m()).build(),
+                hidden_at("y", 0, 1),
+            ])
+            .build();
+        template.pages[0] = template.pages[0]
+            .clone()
+            .with_min_grid(Some(GridSize { rows: 2, cols: 5 }));
+
+        let shown = template.shown(only_x);
+
+        let page = &shown.pages()[0];
+        assert_eq!(button_ids(page), vec!["a"]);
+        assert_eq!(page.grid_size(), GridSize { rows: 2, cols: 5 });
     }
 
     #[test]

@@ -40,6 +40,10 @@ const GOLDEN: &[(&str, &str)] = &[
         r##"duplicate component identifier: `map`"##,
     ),
     (
+        "fit-page-grid.yaml",
+        r##"the theme does not fit the panel: page grid height needs 304px but only 300px are available"##,
+    ),
+    (
         "fit-page-height.yaml",
         r##"the theme does not fit the panel: page grid height needs 304px but only 300px are available"##,
     ),

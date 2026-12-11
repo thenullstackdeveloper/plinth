@@ -115,6 +115,7 @@ schema_version: "1.0"
 | `folders` | no | decks of pages that open over the pages: see [Folders](#folders) |
 | `sidebar` | yes | the column of buttons beside the pages |
 | `background` | no | the default background of every page: see [Backgrounds](#backgrounds) |
+| `grid` | no | the least rows and columns of every page: see [`position`](#position) |
 | `effects` | no | the change of page, the press feedback and the long-press feedback: see [Effects](#effects) |
 | `gestures` | no | how long a long press and a double tap take: see [Gestures](#gestures) |
 | `swipe_disabled_when_locked` | no | whether the lock stops the swipe: see [The swipe and the lock](#the-swipe-and-the-lock) |
@@ -126,7 +127,7 @@ otherwise keep the last one without a word.
 ## Pages and buttons
 
 `pages` is a list; each page has an `id`, `components`, its buttons (at least one), and may have
-its own `background` and a `name`:
+its own `background`, its own `grid` and a `name`:
 
 ```yaml
 pages:
@@ -149,6 +150,8 @@ pages:
   `` page `party` of folder `marks` has an invalid name: it is longer than 24 characters ``.
 - `languages` is optional: the page's name in other languages, also for a page without a
   `name` of its own: `languages: { es: { name: "Hechizos" } }`. See [`languages`](#languages).
+- `grid` is optional: the least rows and columns of the page, `grid: { rows: 2, cols: 5 }`,
+  instead of the template's `grid`. See [`position`](#position).
 - The pages are shown in the order they are listed; the first is where the panel opens.
 
 A button:
@@ -185,8 +188,8 @@ A button:
   `` components `a` and `b` share a cell on page main ``, naming the page by its `id`.
 - The page is laid out in one of two ways, chosen in **Plinth settings**:
   - **Fill screen**, the default: the page's own rows and columns stretch over the whole page
-    area, with no empty cells, and the icon and the text grow with the button. The key size is
-    the smallest a key can get.
+    area, and the icon and the text grow with the button; a cell with no button is left blank,
+    with no empty slot drawn. The key size is the smallest a key can get.
   - **Fixed keys**: a grid of **square keys** of one size, as many as fit the panel, centred on
     the page; a cell with no button shows as an empty slot, seen but not a button. The key size
     is the side of every key.
@@ -201,8 +204,25 @@ A button:
   (key + space.page.gap)⌋` rows. In the 900×300 window with the default sizes that is 10×3
   `Small` keys, 8×3 `Medium` keys and 7×2 `Large` keys.
 - A page's grid is as large as its farthest button: the largest `row + row_span` rows and
-  `col + col_span` columns. A page that needs more rows or columns than fit is **rejected, not
-  cut**, and shows as `(invalid)` with its reason (the exact sums are in
+  `col + col_span` columns, and never less than its `grid`, so a page of few buttons does not
+  stretch them over the whole page with **Fill screen**:
+
+  ```yaml
+  grid: { rows: 2, cols: 5 }      # every page, the root's and each folder's
+  pages:
+    - id: games
+      components: [ … ]           # three buttons in a row: still 2×5, keys of the usual size
+    - id: wide
+      grid: { rows: 1, cols: 3 }  # this page's own, instead of the template's
+      components: [ … ]
+  ```
+
+  `grid` at the top level holds for every page, the root's and each folder's; `grid` on a page
+  replaces it for that page. `rows` goes from 1 to 4 and `cols` from 1 to 10, and both are
+  required. A button beyond the `grid` makes the page larger, never smaller. A page with no
+  `grid` of its own or above is as large as its farthest button. A page or a `grid` that needs
+  more rows or columns than fit is **rejected, not cut**, and shows as `(invalid)` with its
+  reason, the same as for buttons (the exact sums are in
   [Theming a template](theming.md#the-template-has-to-fit-the-panel)). The template format does
   not change with the key size: a template that fits `Medium` keys fits `Small` ones too.
 - A template is checked against the size of the panel as it is: 900×300 as a window, or the

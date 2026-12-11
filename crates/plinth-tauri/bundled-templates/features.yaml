@@ -3,6 +3,7 @@ metadata:
   game: "Windows"
   version: "features"
   author: "thenullstackdeveloper"
+grid: { rows: 2, cols: 5 }
 # One page for each thing a button can do, to try with Notepad in front: every
 # key it sends goes to the window in front. Each new function gets its page here.
 pages:

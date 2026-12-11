@@ -39,9 +39,9 @@ use plinth_domain::show::{Condition, Face};
 use plinth_domain::template::LoopEffect;
 use plinth_domain::{
     Action, ActionCatalog, AfterPress, ClockFormat, Component, ComponentId, ComponentPosition,
-    DisplayName, Effects, Folder, FolderId, GestureTimes, HoldEffect, ImageAsset, ImageFacts,
-    ImagePath, ImagePolicy, ImageRef, ImageUse, InvalidCode, KeyMacro, LanguageEntry, LanguageTag,
-    Location, LongPressEffect, MemoryUnit, Page, PageId, PageTransition, PressEffect,
+    DisplayName, Effects, Folder, FolderId, GestureTimes, GridSize, HoldEffect, ImageAsset,
+    ImageFacts, ImagePath, ImagePolicy, ImageRef, ImageUse, InvalidCode, KeyMacro, LanguageEntry,
+    LanguageTag, Location, LongPressEffect, MemoryUnit, Page, PageId, PageTransition, PressEffect,
     SchemaVersion, Sequence, Show, Sidebar, SidebarSide, Source, Step, Template, TemplateBuilder,
     TemplateInvalid, TemplateMetadata, Theme, ThemeCatalog, ThemeOverrides, TokenKind, TokenValue,
     VisualProps,
@@ -138,14 +138,16 @@ impl FsTemplateSource {
             .get("pages")
             .and_then(Value::as_array)
             .ok_or_else(|| TemplateError("missing `pages`".into()))?;
-        let pages = self.map_pages(pages_node, None, images)?;
+        // The least grid of every page that does not declare its own.
+        let grid = map_grid(doc)?;
+        let pages = self.map_pages(pages_node, None, grid, images)?;
         let folders = doc
             .get("folders")
             .and_then(Value::as_array)
             .map(Vec::as_slice)
             .unwrap_or_default()
             .iter()
-            .map(|node| self.map_folder(node, images))
+            .map(|node| self.map_folder(node, grid, images))
             .collect::<Result<Vec<_>, _>>()?;
 
         let sidebar_node = doc
@@ -243,11 +245,13 @@ impl FsTemplateSource {
         Ok(overrides)
     }
 
-    /// The pages of a deck, the root's or `folder`'s, in order.
+    /// The pages of a deck, the root's or `folder`'s, in order. `grid` is
+    /// the template's, the least grid of a page without its own.
     fn map_pages(
         &self,
         nodes: &[Value],
         folder: Option<&FolderId>,
+        grid: Option<GridSize>,
         images: &mut ImageLoader<'_>,
     ) -> Result<Vec<Page>, TemplateError> {
         let mut pages = Vec::with_capacity(nodes.len());
@@ -260,6 +264,7 @@ impl FsTemplateSource {
             let name = map_name(page_node, place)?;
             let names = map_names(page_node, place)?;
             let own = map_background(page_node, images)?;
+            let page_grid = map_grid(page_node)?.or(grid);
             let comps = page_node
                 .get("components")
                 .and_then(Value::as_array)
@@ -269,6 +274,7 @@ impl FsTemplateSource {
                 Page::new(id, components)
                     .map_err(domain_err)?
                     .with_background(own)
+                    .with_min_grid(page_grid)
                     .with_name(name)
                     .with_names(names),
             );
@@ -277,10 +283,12 @@ impl FsTemplateSource {
     }
 
     /// A folder: its id, its name, what it does after a key is sent
-    /// (`close` when it does not say) and its pages.
+    /// (`close` when it does not say) and its pages, over the template's
+    /// `grid`.
     fn map_folder(
         &self,
         node: &Value,
+        grid: Option<GridSize>,
         images: &mut ImageLoader<'_>,
     ) -> Result<Folder, TemplateError> {
         let id = map_folder_id(node)?;
@@ -297,7 +305,7 @@ impl FsTemplateSource {
             .get("pages")
             .and_then(Value::as_array)
             .ok_or_else(|| TemplateError("a folder has no `pages`".into()))?;
-        let pages = self.map_pages(pages_node, Some(&id), images)?;
+        let pages = self.map_pages(pages_node, Some(&id), grid, images)?;
         Ok(Folder::new(id, after_press, pages)
             .map_err(domain_err)?
             .with_name(name)
@@ -1145,6 +1153,18 @@ fn str_field(node: &Value, key: &str) -> Result<String, TemplateError> {
 
 fn opt_str(node: &Value, key: &str) -> Option<String> {
     node.get(key).and_then(Value::as_str).map(str::to_string)
+}
+
+/// The `grid` of a template or a page, if it declares one.
+fn map_grid(node: &Value) -> Result<Option<GridSize>, TemplateError> {
+    node.get("grid")
+        .map(|grid| {
+            Ok(GridSize {
+                rows: u32::from(u16_field(grid, "rows")?),
+                cols: u32::from(u16_field(grid, "cols")?),
+            })
+        })
+        .transpose()
 }
 
 /// `u16_field` for a field that may be absent.
@@ -3811,6 +3831,82 @@ sidebar: {{ default_side: right, components: [] }}
             Some("components `a` and `b` share a cell on page main")
         );
         assert!(src.load_str(&with_positions(", col_span: 2", "")).is_ok());
+    }
+
+    /// A root page of one button and a folder `raid` of one page of one
+    /// button, opened from the sidebar; `top`, `root` and `folder` go
+    /// before `pages`, the root page's `components` and the folder page's.
+    fn with_grids(top: &str, root: &str, folder: &str) -> String {
+        format!(
+            "schema_version: \"1\"\nmetadata: {{ game: WoW, version: \"1\", author: dev }}\n{top}pages:\n  - id: main\n    {root}components:\n      - {{ id: a, position: {{ row: 0, col: 0 }}, keys: \"m\" }}\nfolders:\n  - id: raid\n    pages:\n      - id: main\n        {folder}components:\n          - {{ id: back, position: {{ row: 0, col: 0 }}, action: \"app.back\" }}\nsidebar:\n  default_side: right\n  components:\n    - {{ id: open, position: {{ row: 0, col: 0 }}, action: \"app.open_folder:raid\" }}\n"
+        )
+    }
+
+    #[test]
+    fn a_grid_is_the_least_each_page_spans() {
+        use plinth_domain::GridSize;
+        let src = FsTemplateSource::new(catalog()).unwrap();
+        let grids = |top: &str, root: &str, folder: &str| -> (GridSize, GridSize) {
+            let template = src.load_str(&with_grids(top, root, folder)).unwrap();
+            (
+                template.pages()[0].grid_size(),
+                template.folders()[0].pages()[0].grid_size(),
+            )
+        };
+        let size = |rows, cols| GridSize { rows, cols };
+        let top = "grid: { rows: 2, cols: 5 }\n";
+        let own = "grid: { rows: 1, cols: 3 }\n    ";
+        let own_in_folder = "grid: { rows: 1, cols: 3 }\n        ";
+
+        // Without `grid`, each page spans its one button, as before.
+        assert_eq!(grids("", "", ""), (size(1, 1), size(1, 1)));
+        // The template's grid holds for the root's pages and the folders'.
+        assert_eq!(grids(top, "", ""), (size(2, 5), size(2, 5)));
+        // A page's own grid replaces the template's, in a folder too.
+        assert_eq!(grids(top, own, own_in_folder), (size(1, 3), size(1, 3)));
+        assert_eq!(grids(top, own, ""), (size(1, 3), size(2, 5)));
+        assert_eq!(grids("", "", own_in_folder), (size(1, 1), size(1, 3)));
+        // The widest and tallest grid the schema takes.
+        assert_eq!(
+            grids("grid: { rows: 4, cols: 10 }\n", "", ""),
+            (size(4, 10), size(4, 10))
+        );
+        assert_eq!(
+            grids("grid: { rows: 1, cols: 1 }\n", "", ""),
+            (size(1, 1), size(1, 1))
+        );
+    }
+
+    #[test]
+    fn a_grid_out_of_its_range_is_rejected_by_the_schema() {
+        let src = FsTemplateSource::new(catalog()).unwrap();
+        for (grid, at) in [
+            ("{ rows: 0, cols: 5 }", "/rows"),
+            ("{ rows: 5, cols: 5 }", "/rows"),
+            ("{ rows: 2, cols: 0 }", "/cols"),
+            ("{ rows: 2, cols: 11 }", "/cols"),
+            ("{ rows: 2 }", ""),
+            ("{ rows: 2, cols: 5, gap: 1 }", ""),
+        ] {
+            let top = src
+                .load_str(&with_grids(&format!("grid: {grid}\n"), "", ""))
+                .unwrap_err()
+                .0;
+            assert!(
+                top.contains(&format!("does not satisfy the schema at `/grid{at}`")),
+                "{grid}: {top}"
+            );
+            let page = src
+                .load_str(&with_grids("", &format!("grid: {grid}\n    "), ""))
+                .unwrap_err()
+                .0;
+            assert!(
+                page.contains(&format!(
+                    "does not satisfy the schema at `/pages/0/grid{at}`"
+                )),
+                "{grid}: {page}"
+            );
+        }
     }
 
     #[test]

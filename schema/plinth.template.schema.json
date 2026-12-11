@@ -45,6 +45,7 @@
       }
     },
     "background": { "$ref": "#/$defs/background" },
+    "grid": { "$ref": "#/$defs/grid" },
     "swipe_disabled_when_locked": {
       "type": "boolean",
       "description": "Whether a swipe stops changing page while the panel is locked. When absent it does; false lets the swipe change page whether the panel is locked or not."
@@ -242,6 +243,16 @@
         }
       }
     },
+    "grid": {
+      "type": "object",
+      "description": "The least grid a page spans, so a page of few buttons does not stretch them over the whole page. At the root it holds for every page, the root's and each folder's; on a page it replaces the root's for that page. A button beyond it makes the page larger, never smaller; a grid that does not fit the panel is refused like any page that does not fit.",
+      "required": ["rows", "cols"],
+      "additionalProperties": false,
+      "properties": {
+        "rows": { "type": "integer", "minimum": 1, "maximum": 4, "description": "The least rows of the page." },
+        "cols": { "type": "integer", "minimum": 1, "maximum": 10, "description": "The least columns of the page." }
+      }
+    },
     "folder": {
       "type": "object",
       "required": ["id", "pages"],
@@ -267,6 +278,7 @@
         "name": { "type": "string" },
         "languages": { "$ref": "#/$defs/names" },
         "background": { "$ref": "#/$defs/background" },
+        "grid": { "$ref": "#/$defs/grid" },
         "components": {
           "type": "array",
           "minItems": 1,
