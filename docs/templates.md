@@ -18,8 +18,10 @@ Plinth reads templates from two folders, listed in two groups of the tray's `Tem
   to it. The tray's `Open templates folder` opens it, and creates it if it does not exist yet.
 
 `desktop/` is the template Plinth opens when none has been chosen yet: a folder template of two
-pages of Windows and Microsoft Edge shortcuts, two of launchers, `apps` and `games` (see
-[Launchers](#launchers)), each key with a PNG icon rendered from
+pages of Windows and Microsoft Edge shortcuts, the first ending with `Show desktop` (`win+d`) and
+`Screenshot` (`win+shift+s`), two of launchers, `apps` and `games` (see
+[Launchers](#launchers)), `media`, with the media keys (previous, play/pause, next, stop, volume
+down, mute and volume up), each key with a PNG icon rendered from
 [Lucide](https://lucide.dev), and `system`, whose keys show the time, the date, the CPU load and
 the memory in use, the CPU in red above 80 % and the memory above 85 % (see [`show`](#show)). Its
 `full_screen` key, on the `browser` page, is a key of two states: it sends F11 and says

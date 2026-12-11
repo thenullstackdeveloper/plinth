@@ -816,7 +816,7 @@ mod tests {
     fn the_desktop_template_fits_every_key_size_in_the_window() {
         let template = load_desktop();
         let images = template.images();
-        assert_eq!(images.len(), 33, "one image per icon");
+        assert_eq!(images.len(), 42, "one image per icon");
         for image in images {
             assert_eq!(
                 (image.width, image.height),
@@ -828,7 +828,7 @@ mod tests {
         // One PNG per Lucide SVG copied into the repository, and no other.
         let lucide = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/icons/lucide");
         let svgs = stems(&lucide, "svg");
-        assert_eq!(svgs.len(), 33);
+        assert_eq!(svgs.len(), 42);
         assert_eq!(stems(&shipped_desktop().join("icons"), "png"), svgs);
         for key in [KeySize::Small, KeySize::Medium, KeySize::Large] {
             if let Err(error) = template.check_fit_keys(PANEL_SIZE, key.px()) {
@@ -845,7 +845,10 @@ mod tests {
             .iter()
             .map(|page| page.id().as_str())
             .collect();
-        assert_eq!(pages, ["editing", "browser", "apps", "games", "system"]);
+        assert_eq!(
+            pages,
+            ["editing", "browser", "apps", "games", "media", "system"]
+        );
         // Each button of a page as (id, row, col, action, label, icon).
         let buttons = |id: &str| -> Vec<(String, u16, u16, Action, String, String)> {
             let page = template
@@ -902,6 +905,155 @@ mod tests {
                 launcher(0, 0, "steam", "Steam", "gamepad-2"),
                 launcher(0, 1, "battlenet", "Battle.net", "swords"),
                 launcher(0, 2, "razer", "Razer", "mouse"),
+            ]
+        );
+    }
+
+    /// The page `media` of `desktop/` sends the media keys, and `editing`
+    /// ends with two shortcuts of Win, each key with its icon and its
+    /// Spanish label.
+    #[test]
+    fn the_desktop_template_has_media_keys_and_win_shortcuts() {
+        use plinth_domain::{KeyChord, KeyMacro, ScanCode};
+        let template = load_desktop();
+        let page = |id: &str| {
+            template
+                .pages()
+                .iter()
+                .find(|page| page.id().as_str() == id)
+                .unwrap_or_else(|| panic!("`desktop/` has no page `{id}`"))
+        };
+        let media = page("media");
+        assert_eq!(media.name().map(DisplayName::as_str), Some("Media"));
+        assert_eq!(
+            media.names().get(&spanish()).map(DisplayName::as_str),
+            Some("Multimedia")
+        );
+        // Each button of a page as (id, row, col, action, label, Spanish label, icon).
+        type Key = (String, u16, u16, Action, String, String, String);
+        let buttons = |id: &str| -> Vec<Key> {
+            page(id)
+                .components()
+                .iter()
+                .map(|c| {
+                    let icon = c
+                        .visual
+                        .icon
+                        .map(|icon| template.images()[icon.0].path.as_str().to_string());
+                    let spanish_label = c
+                        .languages
+                        .get(&spanish())
+                        .and_then(|entry| entry.label.clone());
+                    (
+                        c.id.as_str().to_string(),
+                        c.position.row,
+                        c.position.col,
+                        c.action.clone().expect("every button here has a tap"),
+                        c.visual.label.clone().unwrap_or_default(),
+                        spanish_label.unwrap_or_default(),
+                        icon.unwrap_or_default(),
+                    )
+                })
+                .collect()
+        };
+        let key = |id: &str,
+                   (row, col): (u16, u16),
+                   modifiers: &[u16],
+                   code: u16,
+                   labels: (&str, &str),
+                   icon: &str|
+         -> Key {
+            let chord = KeyChord::new(
+                modifiers.iter().copied().map(ScanCode).collect(),
+                ScanCode(code),
+            )
+            .unwrap();
+            (
+                id.to_string(),
+                row,
+                col,
+                Action::Keys(KeyMacro::new(vec![chord]).unwrap()),
+                labels.0.to_string(),
+                labels.1.to_string(),
+                format!("icons/{icon}.png"),
+            )
+        };
+        assert_eq!(
+            buttons("media"),
+            [
+                key(
+                    "prev_track",
+                    (0, 0),
+                    &[],
+                    165,
+                    ("Previous", "Anterior"),
+                    "skip-back"
+                ),
+                key(
+                    "play_pause",
+                    (0, 1),
+                    &[],
+                    164,
+                    ("Play/Pause", "Reproducir/Pausa"),
+                    "play"
+                ),
+                key(
+                    "next_track",
+                    (0, 2),
+                    &[],
+                    163,
+                    ("Next", "Siguiente"),
+                    "skip-forward"
+                ),
+                key(
+                    "stop_media",
+                    (0, 3),
+                    &[],
+                    166,
+                    ("Stop", "Detener"),
+                    "square"
+                ),
+                key(
+                    "volume_down",
+                    (1, 0),
+                    &[],
+                    114,
+                    ("Volume down", "Bajar volumen"),
+                    "volume-1"
+                ),
+                key("mute", (1, 1), &[], 113, ("Mute", "Silenciar"), "volume-x"),
+                key(
+                    "volume_up",
+                    (1, 2),
+                    &[],
+                    115,
+                    ("Volume up", "Subir volumen"),
+                    "volume-2"
+                ),
+            ]
+        );
+        // Win+D and Win+Shift+S, after the eight keys `editing` had.
+        let editing = buttons("editing");
+        assert_eq!(editing.len(), 10);
+        assert_eq!(
+            editing[8..],
+            [
+                key(
+                    "show_desktop",
+                    (1, 3),
+                    &[125],
+                    32,
+                    ("Show desktop", "Mostrar escritorio"),
+                    "monitor"
+                ),
+                key(
+                    "screenshot",
+                    (1, 4),
+                    &[125, 42],
+                    31,
+                    ("Screenshot", "Recorte"),
+                    "crop"
+                ),
             ]
         );
     }
@@ -1184,9 +1336,9 @@ mod tests {
                 check(template_name, &place, folder.name(), folder.names());
             }
         }
-        // `desktop/`: the page `system`; `v-rising/`: two pages, three
-        // folders and the page of each.
-        assert_eq!(named, 9);
+        // `desktop/`: the pages `media` and `system`; `v-rising/`: two
+        // pages, three folders and the page of each.
+        assert_eq!(named, 10);
     }
 
     /// What a button does and where it is, and its languages, without how it
@@ -1234,6 +1386,20 @@ mod tests {
         };
         let desktop = load_desktop();
         assert_eq!(button_plans(&fallback), button_plans(&desktop));
+        let names = |template: &Template| -> Vec<_> {
+            template
+                .pages()
+                .iter()
+                .map(|page| {
+                    (
+                        page.id().clone(),
+                        page.name().cloned(),
+                        page.names().clone(),
+                    )
+                })
+                .collect()
+        };
+        assert_eq!(names(&fallback), names(&desktop));
         assert_eq!(fallback.metadata().game, desktop.metadata().game);
         assert!(fallback.images().is_empty());
         let components = fallback

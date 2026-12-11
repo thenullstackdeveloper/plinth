@@ -393,6 +393,110 @@
       ]
     },
     {
+      "component": "show_desktop",
+      "page": "root/editing",
+      "template": "bundled/desktop/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              125,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              32,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              32,
+              "up"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              125,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "screenshot",
+      "page": "root/editing",
+      "template": "bundled/desktop/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              125,
+              "down"
+            ],
+            [
+              42,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              31,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              31,
+              "up"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              42,
+              "up"
+            ],
+            [
+              125,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
       "component": "new_tab",
       "page": "root/browser",
       "template": "bundled/desktop/",
@@ -927,6 +1031,139 @@
       "page": "root/games",
       "template": "bundled/desktop/",
       "timeline": []
+    },
+    {
+      "component": "prev_track",
+      "page": "root/media",
+      "template": "bundled/desktop/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              165,
+              "down"
+            ],
+            [
+              165,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "play_pause",
+      "page": "root/media",
+      "template": "bundled/desktop/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              164,
+              "down"
+            ],
+            [
+              164,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "next_track",
+      "page": "root/media",
+      "template": "bundled/desktop/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              163,
+              "down"
+            ],
+            [
+              163,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "stop_media",
+      "page": "root/media",
+      "template": "bundled/desktop/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              166,
+              "down"
+            ],
+            [
+              166,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "volume_down",
+      "page": "root/media",
+      "template": "bundled/desktop/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              114,
+              "down"
+            ],
+            [
+              114,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "mute",
+      "page": "root/media",
+      "template": "bundled/desktop/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              113,
+              "down"
+            ],
+            [
+              113,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "volume_up",
+      "page": "root/media",
+      "template": "bundled/desktop/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              115,
+              "down"
+            ],
+            [
+              115,
+              "up"
+            ]
+          ]
+        }
+      ]
     },
     {
       "component": "lock",

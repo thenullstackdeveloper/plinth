@@ -154,11 +154,12 @@ Templates are YAML files, read from two folders:
   whose interface is in Spanish, `desktop/` and `v-rising/` show every label, and `v-rising/`
   the names of its pages and folders, in Spanish; their keys are the same in both languages (see
   [`languages`](docs/templates.md#languages) to do the same in yours).
-  - **`desktop/`** holds everyday Windows shortcuts and launchers on four pages, each key with an
-    icon from [Lucide](https://lucide.dev), and a fifth, `system`, whose keys show the time, the
-    date, the CPU load and the memory in use, in percent and in GB, the CPU turning red above
+  - **`desktop/`** holds everyday Windows shortcuts, launchers and media keys on five pages, each
+    key with an icon from [Lucide](https://lucide.dev), and a sixth, `system`, whose keys show
+    the time, the date, the CPU load and the memory in use, in percent and in GB, the CPU turning red above
     80 % and the memory above 85 % (see [`show`](docs/templates.md#show)). The first page edits: `Copy`, `Cut`, `Paste`,
-    `Undo`, `Redo`, `Select all`, `Find` and `Task Manager`. The second drives the browser, with
+    `Undo`, `Redo`, `Select all`, `Find`, `Task Manager`, `Show desktop` (Win+D) and `Screenshot`
+    (Win+Shift+S). The second drives the browser, with
     the shortcuts of Microsoft Edge: `New tab`, `Close tab`, `Reopen tab`, `Previous tab`,
     `Next tab`, `Reload`, `Full screen`, `Address bar`, `History` and `Downloads`; `Full screen`
     sends F11 on every tap and reads `Exit full screen` after one, until the next; it only counts
@@ -168,8 +169,10 @@ Templates are YAML files, read from two folders:
     `Slack`, `Telegram`, `WhatsApp`, `Discord` and `Spotify`; the fourth, `games`, opens `Steam`,
     `Battle.net` and `Razer`. Each of these keys only names a launcher: without a
     `launchers.json` of yours, Plinth opens them with its own list, and a key whose application
-    is not installed is not shown (see [Launchers](docs/templates.md#launchers)). It fits the
-    900×300 window with every key size.
+    is not installed is not shown (see [Launchers](docs/templates.md#launchers)). The fifth,
+    `media` ("Multimedia" in Spanish), sends the media keys: `Previous`, `Play/Pause`, `Next`,
+    `Stop`, `Volume down`, `Mute` and `Volume up`; they act on what Windows plays, not on the
+    game. It fits the 900×300 window with every key size.
   - **`v-rising/`** puts V Rising's out-of-combat shortcuts on the panel, with the default keys
     of V Rising 1.1, and an icon from [game-icons.net](https://game-icons.net) on every game key.
     `Menus` opens the character, map, build, spellbook, V Blood and clan windows, the chat and

@@ -14,6 +14,8 @@ pages:
       - { id: select_all, position: { row: 1, col: 0 }, keys: "ctrl+a", label: "Select all", languages: { es: { label: "Seleccionar todo" } }, icon: "icons/square-dashed.png" }
       - { id: find, position: { row: 1, col: 1 }, keys: "ctrl+f", label: "Find", languages: { es: { label: "Buscar" } }, icon: "icons/search.png" }
       - { id: task_manager, position: { row: 1, col: 2 }, keys: "ctrl+shift+esc", label: "Task Manager", languages: { es: { label: "Administrador de tareas" } }, icon: "icons/activity.png" }
+      - { id: show_desktop, position: { row: 1, col: 3 }, keys: "win+d", label: "Show desktop", languages: { es: { label: "Mostrar escritorio" } }, icon: "icons/monitor.png" }
+      - { id: screenshot, position: { row: 1, col: 4 }, keys: "win+shift+s", label: "Screenshot", languages: { es: { label: "Recorte" } }, icon: "icons/crop.png" }
   - id: browser
     components:
       - { id: new_tab, position: { row: 0, col: 0 }, keys: "ctrl+t", label: "New tab", languages: { es: { label: "Nueva pestaña" } }, icon: "icons/plus.png" }
@@ -43,6 +45,17 @@ pages:
       - { id: launch_steam, position: { row: 0, col: 0 }, action: "app.launch:steam", label: "Steam", languages: { es: { label: "Steam" } }, icon: "icons/gamepad-2.png" }
       - { id: launch_battlenet, position: { row: 0, col: 1 }, action: "app.launch:battlenet", label: "Battle.net", languages: { es: { label: "Battle.net" } }, icon: "icons/swords.png" }
       - { id: launch_razer, position: { row: 0, col: 2 }, action: "app.launch:razer", label: "Razer", languages: { es: { label: "Razer" } }, icon: "icons/mouse.png" }
+  - id: media
+    name: "Media"
+    languages: { es: { name: "Multimedia" } }
+    components:
+      - { id: prev_track, position: { row: 0, col: 0 }, keys: "prevtrack", label: "Previous", languages: { es: { label: "Anterior" } }, icon: "icons/skip-back.png" }
+      - { id: play_pause, position: { row: 0, col: 1 }, keys: "playpause", label: "Play/Pause", languages: { es: { label: "Reproducir/Pausa" } }, icon: "icons/play.png" }
+      - { id: next_track, position: { row: 0, col: 2 }, keys: "nexttrack", label: "Next", languages: { es: { label: "Siguiente" } }, icon: "icons/skip-forward.png" }
+      - { id: stop_media, position: { row: 0, col: 3 }, keys: "stop", label: "Stop", languages: { es: { label: "Detener" } }, icon: "icons/square.png" }
+      - { id: volume_down, position: { row: 1, col: 0 }, keys: "volumedown", label: "Volume down", languages: { es: { label: "Bajar volumen" } }, icon: "icons/volume-1.png" }
+      - { id: mute, position: { row: 1, col: 1 }, keys: "mute", label: "Mute", languages: { es: { label: "Silenciar" } }, icon: "icons/volume-x.png" }
+      - { id: volume_up, position: { row: 1, col: 2 }, keys: "volumeup", label: "Volume up", languages: { es: { label: "Subir volumen" } }, icon: "icons/volume-2.png" }
   - id: system
     name: "System"
     languages: { es: { name: "Sistema" } }
