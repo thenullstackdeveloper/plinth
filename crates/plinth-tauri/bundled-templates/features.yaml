@@ -1,0 +1,114 @@
+schema_version: "1"
+metadata:
+  game: "Windows"
+  version: "features"
+  author: "thenullstackdeveloper"
+# One page for each thing a button can do, to try with Notepad in front: every
+# key it sends goes to the window in front. Each new function gets its page here.
+pages:
+  - id: keys
+    name: "Keys"
+    languages: { es: { name: "Teclas" } }
+    components:
+      - { id: one_key, position: { row: 0, col: 0 }, keys: "a", label: "One key", languages: { es: { label: "Una tecla" } } }
+      - { id: chord, position: { row: 0, col: 1 }, keys: "shift+a", label: "Chord", languages: { es: { label: "Combinación" } } }
+      - { id: word, position: { row: 0, col: 2 }, keys: ["h", "o", "l", "a"], label: "Word", languages: { es: { label: "Palabra" } } }
+      - { id: arrows, position: { row: 0, col: 3 }, keys: ["left", "left"], label: "Left twice", languages: { es: { label: "Dos a la izquierda" } } }
+      - { id: explorer, position: { row: 0, col: 4 }, keys: "win+e", label: "Explorer", languages: { es: { label: "Explorador" } } }
+  - id: steps
+    name: "Steps"
+    languages: { es: { name: "Pasos" } }
+    components:
+      - id: slow_word
+        position: { row: 0, col: 0 }
+        steps:
+          - keys: "h"
+          - wait_ms: 300
+          - keys: "o"
+          - wait_ms: 300
+          - keys: "l"
+          - wait_ms: 300
+          - keys: "a"
+        label: "Slow word"
+        languages: { es: { label: "Palabra lenta" } }
+      - id: held_key
+        position: { row: 0, col: 1 }
+        steps:
+          - keys: "a"
+            hold_ms: 800
+        label: "Held key"
+        languages: { es: { label: "Tecla mantenida" } }
+  - id: running
+    name: "Hold and repeat"
+    languages: { es: { name: "Mantener y repetir" } }
+    components:
+      - { id: shift_held, position: { row: 0, col: 0 }, hold: "shift", label: "Hold Shift", languages: { es: { label: "Mantener Mayús" } } }
+      - { id: dot_loop, position: { row: 0, col: 1 }, loop: { keys: ".", every_ms: 500 }, label: "Dot loop", languages: { es: { label: "Bucle de puntos" } } }
+      - { id: erase, position: { row: 0, col: 2 }, repeat: { keys: "backspace", every_ms: 100 }, label: "Erase", languages: { es: { label: "Borrar" } } }
+  - id: gestures
+    name: "Gestures"
+    languages: { es: { name: "Gestos" } }
+    components:
+      - id: abc
+        position: { row: 0, col: 0 }
+        keys: "a"
+        long_press: { keys: "b" }
+        double_tap: { keys: "c" }
+        label: "Tap, hold, twice"
+        languages: { es: { label: "Toque, mantener, doble" } }
+  - id: widgets
+    name: "Readings"
+    languages: { es: { name: "Lecturas" } }
+    components:
+      - { id: clock_seconds, position: { row: 0, col: 0 }, label: "{value}", languages: { es: { label: "{value}" } }, show: { source: clock, params: { format: "HH:mm:ss" } } }
+      - { id: date, position: { row: 0, col: 1 }, label: "{value}", languages: { es: { label: "{value}" } }, show: { source: clock, params: { format: "dd/MM/yyyy" }, every_ms: 60000 } }
+      - { id: cpu, position: { row: 0, col: 2 }, label: "CPU {value}%", languages: { es: { label: "CPU {value}%" } }, show: { source: system.cpu, states: [{ when: { above: 80 }, style: { color.button.background: "#7a1f1f" } }] } }
+      - { id: memory_gb, position: { row: 0, col: 3 }, label: "{value} GB", languages: { es: { label: "{value} GB" } }, show: { source: system.memory, params: { unit: gb } } }
+      - id: caps
+        position: { row: 0, col: 4 }
+        keys: "capslock"
+        label: "Caps off"
+        languages: { es: { label: "Mayús desactivadas" } }
+        show:
+          source: self.toggle
+          states:
+            - value: on
+              label: "Caps on"
+              languages: { es: { label: "Mayús activadas" } }
+  - id: folders
+    name: "Folders"
+    languages: { es: { name: "Carpetas" } }
+    components:
+      - { id: open_once, position: { row: 0, col: 0 }, action: "app.open_folder:once", label: "Once", languages: { es: { label: "Una vez" } } }
+      - { id: open_stay, position: { row: 0, col: 1 }, action: "app.open_folder:stay", label: "Stay", languages: { es: { label: "Se queda" } } }
+  - id: launchers
+    name: "Launchers"
+    languages: { es: { name: "Lanzadores" } }
+    components:
+      - { id: calculator, position: { row: 0, col: 0 }, action: "app.launch:calculator", label: "Calculator", languages: { es: { label: "Calculadora" } } }
+      - { id: files, position: { row: 0, col: 1 }, action: "app.launch:explorer", label: "Files", languages: { es: { label: "Archivos" } } }
+folders:
+  - id: once
+    name: "Once"
+    languages: { es: { name: "Una vez" } }
+    after_press: close
+    pages:
+      - id: main
+        components:
+          - { id: once_x, position: { row: 0, col: 0 }, keys: "x", label: "Send x", languages: { es: { label: "Enviar x" } } }
+          - { id: once_y, position: { row: 0, col: 1 }, keys: "y", label: "Send y", languages: { es: { label: "Enviar y" } } }
+  - id: stay
+    name: "Stay"
+    languages: { es: { name: "Se queda" } }
+    after_press: stay
+    pages:
+      - id: main
+        components:
+          - { id: stay_x, position: { row: 0, col: 0 }, keys: "x", label: "Send x", languages: { es: { label: "Enviar x" } } }
+          - { id: stay_y, position: { row: 0, col: 1 }, keys: "y", label: "Send y", languages: { es: { label: "Enviar y" } } }
+sidebar:
+  default_side: right
+  components:
+    - { id: back, position: { row: 0, col: 0 }, action: "app.back", label: "Back", languages: { es: { label: "Atrás" } } }
+    - { id: lock, position: { row: 1, col: 0 }, action: "app.toggle_lock", label: "Lock", languages: { es: { label: "Bloquear" } } }
+    - { id: quit, position: { row: 2, col: 0 }, action: "app.quit", label: "Quit", languages: { es: { label: "Salir" } } }

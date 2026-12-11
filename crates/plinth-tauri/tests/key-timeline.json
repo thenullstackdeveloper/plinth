@@ -1220,6 +1220,600 @@
       "timeline": []
     },
     {
+      "component": "one_key",
+      "page": "root/keys",
+      "template": "bundled/features.yaml",
+      "timeline": [
+        {
+          "emit": [
+            [
+              30,
+              "down"
+            ],
+            [
+              30,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "chord",
+      "page": "root/keys",
+      "template": "bundled/features.yaml",
+      "timeline": [
+        {
+          "emit": [
+            [
+              42,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              30,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              30,
+              "up"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              42,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "word",
+      "page": "root/keys",
+      "template": "bundled/features.yaml",
+      "timeline": [
+        {
+          "emit": [
+            [
+              35,
+              "down"
+            ],
+            [
+              35,
+              "up"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 30
+        },
+        {
+          "emit": [
+            [
+              24,
+              "down"
+            ],
+            [
+              24,
+              "up"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 30
+        },
+        {
+          "emit": [
+            [
+              38,
+              "down"
+            ],
+            [
+              38,
+              "up"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 30
+        },
+        {
+          "emit": [
+            [
+              30,
+              "down"
+            ],
+            [
+              30,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "arrows",
+      "page": "root/keys",
+      "template": "bundled/features.yaml",
+      "timeline": [
+        {
+          "emit": [
+            [
+              105,
+              "down"
+            ],
+            [
+              105,
+              "up"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 30
+        },
+        {
+          "emit": [
+            [
+              105,
+              "down"
+            ],
+            [
+              105,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "explorer",
+      "page": "root/keys",
+      "template": "bundled/features.yaml",
+      "timeline": [
+        {
+          "emit": [
+            [
+              125,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              18,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              18,
+              "up"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              125,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "slow_word",
+      "page": "root/steps",
+      "template": "bundled/features.yaml",
+      "timeline": [
+        {
+          "emit": [
+            [
+              35,
+              "down"
+            ],
+            [
+              35,
+              "up"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 300
+        },
+        {
+          "emit": [
+            [
+              24,
+              "down"
+            ],
+            [
+              24,
+              "up"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 300
+        },
+        {
+          "emit": [
+            [
+              38,
+              "down"
+            ],
+            [
+              38,
+              "up"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 300
+        },
+        {
+          "emit": [
+            [
+              30,
+              "down"
+            ],
+            [
+              30,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "held_key",
+      "page": "root/steps",
+      "template": "bundled/features.yaml",
+      "timeline": [
+        {
+          "emit": [
+            [
+              30,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 800
+        },
+        {
+          "emit": [
+            [
+              30,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "shift_held",
+      "page": "root/running",
+      "template": "bundled/features.yaml",
+      "timeline": [
+        {
+          "emit": [
+            [
+              42,
+              "down"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "dot_loop",
+      "every_ms": 500,
+      "page": "root/running",
+      "template": "bundled/features.yaml",
+      "timeline": [
+        {
+          "emit": [
+            [
+              52,
+              "down"
+            ],
+            [
+              52,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "erase",
+      "page": "root/running",
+      "template": "bundled/features.yaml",
+      "timeline": [
+        {
+          "emit": [
+            [
+              14,
+              "down"
+            ],
+            [
+              14,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "erase",
+      "every_ms": 100,
+      "gesture": "down",
+      "page": "root/running",
+      "template": "bundled/features.yaml",
+      "timeline": [
+        {
+          "emit": [
+            [
+              14,
+              "down"
+            ],
+            [
+              14,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "abc",
+      "page": "root/gestures",
+      "template": "bundled/features.yaml",
+      "timeline": [
+        {
+          "emit": [
+            [
+              30,
+              "down"
+            ],
+            [
+              30,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "abc",
+      "gesture": "long_press",
+      "page": "root/gestures",
+      "template": "bundled/features.yaml",
+      "timeline": [
+        {
+          "emit": [
+            [
+              48,
+              "down"
+            ],
+            [
+              48,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "abc",
+      "gesture": "double_tap",
+      "page": "root/gestures",
+      "template": "bundled/features.yaml",
+      "timeline": [
+        {
+          "emit": [
+            [
+              46,
+              "down"
+            ],
+            [
+              46,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "caps",
+      "page": "root/widgets",
+      "template": "bundled/features.yaml",
+      "timeline": [
+        {
+          "emit": [
+            [
+              58,
+              "down"
+            ],
+            [
+              58,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "caps",
+      "page": "root/widgets",
+      "press": 2,
+      "template": "bundled/features.yaml",
+      "timeline": [
+        {
+          "emit": [
+            [
+              58,
+              "down"
+            ],
+            [
+              58,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "open_once",
+      "page": "root/folders",
+      "template": "bundled/features.yaml",
+      "timeline": []
+    },
+    {
+      "component": "open_stay",
+      "page": "root/folders",
+      "template": "bundled/features.yaml",
+      "timeline": []
+    },
+    {
+      "component": "calculator",
+      "page": "root/launchers",
+      "template": "bundled/features.yaml",
+      "timeline": []
+    },
+    {
+      "component": "files",
+      "page": "root/launchers",
+      "template": "bundled/features.yaml",
+      "timeline": []
+    },
+    {
+      "component": "once_x",
+      "page": "once/main",
+      "template": "bundled/features.yaml",
+      "timeline": [
+        {
+          "emit": [
+            [
+              45,
+              "down"
+            ],
+            [
+              45,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "once_y",
+      "page": "once/main",
+      "template": "bundled/features.yaml",
+      "timeline": [
+        {
+          "emit": [
+            [
+              21,
+              "down"
+            ],
+            [
+              21,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "stay_x",
+      "page": "stay/main",
+      "template": "bundled/features.yaml",
+      "timeline": [
+        {
+          "emit": [
+            [
+              45,
+              "down"
+            ],
+            [
+              45,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "stay_y",
+      "page": "stay/main",
+      "template": "bundled/features.yaml",
+      "timeline": [
+        {
+          "emit": [
+            [
+              21,
+              "down"
+            ],
+            [
+              21,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "back",
+      "page": "sidebar",
+      "template": "bundled/features.yaml",
+      "timeline": []
+    },
+    {
+      "component": "lock",
+      "page": "sidebar",
+      "template": "bundled/features.yaml",
+      "timeline": []
+    },
+    {
+      "component": "quit",
+      "page": "sidebar",
+      "template": "bundled/features.yaml",
+      "timeline": []
+    },
+    {
       "component": "character",
       "page": "root/menus",
       "template": "bundled/v-rising/",

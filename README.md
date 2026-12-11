@@ -151,8 +151,9 @@ Templates are YAML files, read from two folders:
 
 - **Built-in**: the templates that come with Plinth, in the `templates` folder next to the
   program. Every new version of Plinth replaces them, so do not edit them there. On a Windows
-  whose interface is in Spanish, `desktop/` and `v-rising/` show every label, the names of
-  their folders and those of `v-rising/`'s pages in Spanish; their keys are the same in both languages (see
+  whose interface is in Spanish, `desktop/`, `features` and `v-rising/` show every label, the
+  names of their folders and those of the pages of `features` and `v-rising/` in Spanish; their
+  keys are the same in both languages (see
   [`languages`](docs/templates.md#languages) to do the same in yours).
   - **`desktop/`** is for everyday use, each key with an icon from
     [Lucide](https://lucide.dev). It opens on one page, `home`: the time, the CPU load and the
@@ -174,6 +175,16 @@ Templates are YAML files, read from two folders:
     (Win+Shift+S). `Media` ("Multimedia" in Spanish) sends the media keys: `Previous`,
     `Play/Pause`, `Next`, `Stop` and `Mute`; they and the volume keys act on what Windows plays,
     not on the game. It fits the 900×300 window with every key size.
+  - **`features`** shows every function of the format, one page each, to try them with Notepad
+    in front, where every key it sends goes: `Keys` (a key, a chord, a word typed as a list, the
+    left arrow twice and Win+E), `Steps` (a word typed slowly, a key held 800 ms), `Hold and
+    repeat` (Shift held until the next tap, a `.` every half second until the next tap, and
+    Backspace while the key is held), `Gestures` (`a` on a tap, `b` on a long press, `c` on a
+    double tap), `Readings` (the time with seconds, the date, the CPU load, red above 80, the
+    memory in GB, and Caps Lock, which reads `Caps on` after a tap), `Folders` (one that closes
+    after a key and one that stays open until `Back`) and `Launchers` (the calculator and the
+    file explorer). Each new function of the format gets a page here, not in `desktop/` (see
+    [The built-in templates](docs/templates.md#the-built-in-templates)).
   - **`v-rising/`** puts V Rising's out-of-combat shortcuts on the panel, with the default keys
     of V Rising 1.1, and an icon from [game-icons.net](https://game-icons.net) on every game key.
     `Menus` opens the character, map, build, spellbook, V Blood and clan windows, the chat and

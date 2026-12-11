@@ -370,6 +370,7 @@ mod tests {
             dir.list().unwrap(),
             vec![
                 "desktop/",
+                "features.yaml",
                 "v-rising/",
                 "wow-default-keys.yaml",
                 "wow-demo.yaml"
@@ -1528,6 +1529,376 @@ sidebar:
         }
     }
 
+    // --- `features.yaml`: one page for each thing a button can do ---
+
+    /// The button `id` at (`row`, `col`) that does what `what` says in a
+    /// template (`keys: "a"`, `hold: "shift"`, a `show`, …), with its label
+    /// and its Spanish label, read by the strict reader.
+    fn features_button(
+        id: &str,
+        (row, col): (u16, u16),
+        what: &str,
+        (label, spanish_label): (&str, &str),
+    ) -> plinth_domain::Component {
+        let yaml = format!(
+            r#"
+schema_version: "1"
+metadata: {{ game: "Windows", version: "test", author: "plinth" }}
+pages:
+  - id: main
+    components:
+      - {{ id: {id}, position: {{ row: {row}, col: {col} }}, {what}, label: "{label}", languages: {{ es: {{ label: "{spanish_label}" }} }} }}
+sidebar:
+  default_side: right
+  components:
+    - {{ id: test_lock, position: {{ row: 0, col: 0 }}, action: "app.toggle_lock", label: "Lock" }}
+"#
+        );
+        let source =
+            FsTemplateSource::new(StaticKeybindProvider::wow_defaults().catalog()).unwrap();
+        match source.load_str(&yaml) {
+            Ok(template) => template.pages()[0].components()[0].clone(),
+            Err(error) => panic!("`{what}` must load: {}", error.0),
+        }
+    }
+
+    /// A button of `features.yaml` that opens the folder `folder`.
+    fn features_opens(
+        id: &str,
+        cell: (u16, u16),
+        folder: &str,
+        labels: (&str, &str),
+    ) -> plinth_domain::Component {
+        let mut button = features_button(id, cell, "keys: \"a\"", labels);
+        button.action = Some(Action::App(AppAction::Navigate(NavIntent::OpenFolder(
+            FolderId::new(folder).unwrap(),
+        ))));
+        button
+    }
+
+    /// `features.yaml` shows each thing a button can do on a page of its
+    /// own, named in English and in Spanish, with two folders that close or
+    /// stay after a key, and `back`, `lock` and `quit` in the sidebar.
+    #[test]
+    fn the_features_template_shows_every_function() {
+        let template = load_bundled("features.yaml");
+        if let Err(error) = template.check_fit_keys(PANEL_SIZE, KeySize::Small.px()) {
+            panic!("`features.yaml` must fit the window with Small keys: {error}");
+        }
+        assert!(template.images().is_empty());
+        assert_eq!(template.metadata().game, "Windows");
+        assert_eq!(template.metadata().version, "features");
+        let names = |page: &plinth_domain::Page| {
+            (
+                page.id().as_str().to_string(),
+                page.name().map(|name| name.as_str().to_string()),
+                page.names()
+                    .get(&spanish())
+                    .map(|name| name.as_str().to_string()),
+            )
+        };
+        let named = |id: &str, name: &str, spanish_name: &str| {
+            (
+                id.to_string(),
+                Some(name.to_string()),
+                Some(spanish_name.to_string()),
+            )
+        };
+        assert_eq!(
+            template.pages().iter().map(names).collect::<Vec<_>>(),
+            [
+                named("keys", "Keys", "Teclas"),
+                named("steps", "Steps", "Pasos"),
+                named("running", "Hold and repeat", "Mantener y repetir"),
+                named("gestures", "Gestures", "Gestos"),
+                named("widgets", "Readings", "Lecturas"),
+                named("folders", "Folders", "Carpetas"),
+                named("launchers", "Launchers", "Lanzadores"),
+            ]
+        );
+        let b = features_button;
+        let expected: [Vec<plinth_domain::Component>; 7] = [
+            vec![
+                b("one_key", (0, 0), "keys: \"a\"", ("One key", "Una tecla")),
+                b(
+                    "chord",
+                    (0, 1),
+                    "keys: \"shift+a\"",
+                    ("Chord", "Combinación"),
+                ),
+                b(
+                    "word",
+                    (0, 2),
+                    r#"keys: ["h", "o", "l", "a"]"#,
+                    ("Word", "Palabra"),
+                ),
+                b(
+                    "arrows",
+                    (0, 3),
+                    r#"keys: ["left", "left"]"#,
+                    ("Left twice", "Dos a la izquierda"),
+                ),
+                b(
+                    "explorer",
+                    (0, 4),
+                    "keys: \"win+e\"",
+                    ("Explorer", "Explorador"),
+                ),
+            ],
+            vec![
+                b(
+                    "slow_word",
+                    (0, 0),
+                    r#"steps: [{ keys: "h" }, { wait_ms: 300 }, { keys: "o" }, { wait_ms: 300 }, { keys: "l" }, { wait_ms: 300 }, { keys: "a" }]"#,
+                    ("Slow word", "Palabra lenta"),
+                ),
+                b(
+                    "held_key",
+                    (0, 1),
+                    r#"steps: [{ keys: "a", hold_ms: 800 }]"#,
+                    ("Held key", "Tecla mantenida"),
+                ),
+            ],
+            vec![
+                b(
+                    "shift_held",
+                    (0, 0),
+                    "hold: \"shift\"",
+                    ("Hold Shift", "Mantener Mayús"),
+                ),
+                b(
+                    "dot_loop",
+                    (0, 1),
+                    r#"loop: { keys: ".", every_ms: 500 }"#,
+                    ("Dot loop", "Bucle de puntos"),
+                ),
+                b(
+                    "erase",
+                    (0, 2),
+                    r#"repeat: { keys: "backspace", every_ms: 100 }"#,
+                    ("Erase", "Borrar"),
+                ),
+            ],
+            vec![b(
+                "abc",
+                (0, 0),
+                r#"keys: "a", long_press: { keys: "b" }, double_tap: { keys: "c" }"#,
+                ("Tap, hold, twice", "Toque, mantener, doble"),
+            )],
+            vec![
+                b(
+                    "clock_seconds",
+                    (0, 0),
+                    r#"show: { source: clock, params: { format: "HH:mm:ss" } }"#,
+                    ("{value}", "{value}"),
+                ),
+                b(
+                    "date",
+                    (0, 1),
+                    r#"show: { source: clock, params: { format: "dd/MM/yyyy" }, every_ms: 60000 }"#,
+                    ("{value}", "{value}"),
+                ),
+                b(
+                    "cpu",
+                    (0, 2),
+                    r##"show: { source: system.cpu, states: [{ when: { above: 80 }, style: { color.button.background: "#7a1f1f" } }] }"##,
+                    ("CPU {value}%", "CPU {value}%"),
+                ),
+                b(
+                    "memory_gb",
+                    (0, 3),
+                    "show: { source: system.memory, params: { unit: gb } }",
+                    ("{value} GB", "{value} GB"),
+                ),
+                b(
+                    "caps",
+                    (0, 4),
+                    r#"keys: "capslock", show: { source: self.toggle, states: [{ value: on, label: "Caps on", languages: { es: { label: "Mayús activadas" } } }] }"#,
+                    ("Caps off", "Mayús desactivadas"),
+                ),
+            ],
+            vec![
+                features_opens("open_once", (0, 0), "once", ("Once", "Una vez")),
+                features_opens("open_stay", (0, 1), "stay", ("Stay", "Se queda")),
+            ],
+            vec![
+                b(
+                    "calculator",
+                    (0, 0),
+                    "action: \"app.launch:calculator\"",
+                    ("Calculator", "Calculadora"),
+                ),
+                b(
+                    "files",
+                    (0, 1),
+                    "action: \"app.launch:explorer\"",
+                    ("Files", "Archivos"),
+                ),
+            ],
+        ];
+        let pages: Vec<&[plinth_domain::Component]> = template
+            .pages()
+            .iter()
+            .map(|page| page.components())
+            .collect();
+        assert_eq!(
+            pages,
+            expected.iter().map(Vec::as_slice).collect::<Vec<_>>()
+        );
+
+        // The folders: `once` closes after a key, `stay` stays open; each
+        // has one page, `main`, with `x` and `y`.
+        let folders: Vec<_> = template
+            .folders()
+            .iter()
+            .map(|folder| {
+                let pages: Vec<_> = folder
+                    .pages()
+                    .iter()
+                    .map(|page| (page.id().as_str().to_string(), page.components().to_vec()))
+                    .collect();
+                (
+                    folder.id().as_str().to_string(),
+                    folder.name().map(|name| name.as_str().to_string()),
+                    folder
+                        .names()
+                        .get(&spanish())
+                        .map(|name| name.as_str().to_string()),
+                    folder.after_press(),
+                    pages,
+                )
+            })
+            .collect();
+        let folder = |id: &str, names: (&str, &str), after_press, keys: [(&str, &str); 2]| {
+            let buttons = keys
+                .iter()
+                .enumerate()
+                .map(|(col, (button, key))| {
+                    b(
+                        button,
+                        (0, col as u16),
+                        &format!("keys: \"{key}\""),
+                        (&format!("Send {key}"), &format!("Enviar {key}")),
+                    )
+                })
+                .collect();
+            (
+                id.to_string(),
+                Some(names.0.to_string()),
+                Some(names.1.to_string()),
+                after_press,
+                vec![("main".to_string(), buttons)],
+            )
+        };
+        assert_eq!(
+            folders,
+            [
+                folder(
+                    "once",
+                    ("Once", "Una vez"),
+                    AfterPress::Close,
+                    [("once_x", "x"), ("once_y", "y")]
+                ),
+                folder(
+                    "stay",
+                    ("Stay", "Se queda"),
+                    AfterPress::Stay,
+                    [("stay_x", "x"), ("stay_y", "y")]
+                ),
+            ]
+        );
+
+        // The sidebar: the way back from the folders, the lock and quit.
+        assert_eq!(
+            template.sidebar().default_side,
+            plinth_domain::SidebarSide::Right
+        );
+        assert_eq!(
+            template.sidebar().components,
+            [
+                b("back", (0, 0), "action: \"app.back\"", ("Back", "Atrás")),
+                b(
+                    "lock",
+                    (1, 0),
+                    "action: \"app.toggle_lock\"",
+                    ("Lock", "Bloquear")
+                ),
+                b("quit", (2, 0), "action: \"app.quit\"", ("Quit", "Salir")),
+            ]
+        );
+    }
+
+    /// The page `widgets` of `features.yaml`, read on 2026-12-10 at 13:05:09
+    /// with the CPU at 90 % and 24 GiB in use of 32 GiB, shows the time with
+    /// its seconds, the date, the CPU in red and the GB in use.
+    #[test]
+    fn the_features_readings_show_what_they_read() {
+        use plinth_application::testing::FakeReadings;
+        use plinth_application::{query_render_state, read_sources};
+        use plinth_domain::{LocalTime, MemoryUse, PageId, RuntimeState, SidebarSide};
+        const GIB: u64 = 1024 * 1024 * 1024;
+
+        let template = load_bundled("features.yaml");
+        let widgets = PageId::declared("widgets").unwrap();
+        let mut state = RuntimeState::new(SidebarSide::Right, widgets.clone());
+        let readings = FakeReadings::at(LocalTime {
+            year: 2026,
+            month: 12,
+            day: 10,
+            hour: 13,
+            minute: 5,
+            second: 9,
+        });
+        readings.set_cpu_load(Ok(Some(90)));
+        readings.set_memory(Some(MemoryUse {
+            total_bytes: 32 * GIB,
+            available_bytes: 8 * GIB,
+        }));
+        let page = template
+            .pages()
+            .iter()
+            .find(|page| *page.id() == widgets)
+            .expect("no page `widgets`");
+        let due: Vec<ComponentId> = page
+            .components()
+            .iter()
+            .filter(|c| c.show.is_some())
+            .map(|c| c.id.clone())
+            .collect();
+        read_sources(&due, &template, &mut state, &readings);
+        let shown: BTreeMap<String, (String, Vec<(String, String)>)> =
+            query_render_state(&template, &state, 1)
+                .view
+                .page
+                .components
+                .into_iter()
+                .map(|c| {
+                    let style = c
+                        .style
+                        .into_iter()
+                        .map(|var| (var.name, var.value))
+                        .collect();
+                    (c.id, (c.label.unwrap_or_default(), style))
+                })
+                .collect();
+        let label = |id: &str| shown.get(id).map(|(label, _)| label.as_str());
+        let style = |id: &str| shown.get(id).map(|(_, style)| style.clone());
+        assert_eq!(label("clock_seconds"), Some("13:05:09"));
+        assert_eq!(label("date"), Some("10/12/2026"));
+        assert_eq!(label("cpu"), Some("CPU 90%"));
+        assert_eq!(
+            style("cpu"),
+            Some(vec![(
+                "--plinth-color-button-background".to_string(),
+                "#7a1f1f".to_string()
+            )])
+        );
+        assert_eq!(label("memory_gb"), Some("24.0 GB"));
+        // The key of two states is never read: it starts off.
+        assert_eq!(label("caps"), Some("Caps off"));
+        assert_eq!(style("clock_seconds"), Some(vec![]));
+    }
+
     /// Labels that read the same in Spanish: proper names, and words Spanish
     /// uses as they are.
     const SAME_IN_SPANISH: &[&str] = &[
@@ -1565,12 +1936,12 @@ sidebar:
         LanguageTag::parse("es").unwrap()
     }
 
-    /// Every button with a label of `desktop/` and `v-rising/` has a Spanish
-    /// label, which only changes the label: a proper name stays as it is, and
-    /// any other label reads differently.
+    /// Every button with a label of `desktop/`, `features.yaml` and
+    /// `v-rising/` has a Spanish label, which only changes the label: a proper
+    /// name stays as it is, and any other label reads differently.
     #[test]
     fn every_bundled_button_speaks_spanish() {
-        for name in ["desktop/", "v-rising/"] {
+        for name in ["desktop/", "features.yaml", "v-rising/"] {
             let template = load_bundled(name);
             let mut labelled = 0;
             for component in template.components() {
@@ -1609,8 +1980,9 @@ sidebar:
         }
     }
 
-    /// Every page and folder of `desktop/` and `v-rising/` that has a name has
-    /// a Spanish one that reads differently; a page without a name has none.
+    /// Every page and folder of `desktop/`, `features.yaml` and `v-rising/`
+    /// that has a name has a Spanish one that reads differently; a page
+    /// without a name has none.
     #[test]
     fn every_bundled_name_speaks_spanish() {
         fn check(
@@ -1635,7 +2007,7 @@ sidebar:
             }
         }
         let mut named = 0;
-        for template_name in ["desktop/", "v-rising/"] {
+        for template_name in ["desktop/", "features.yaml", "v-rising/"] {
             let template = load_bundled(template_name);
             let pages = template.pages().iter().map(|page| (page, String::new()));
             let folder_pages = template.folders().iter().flat_map(|folder| {
@@ -1655,9 +2027,10 @@ sidebar:
                 check(template_name, &place, folder.name(), folder.names());
             }
         }
-        // `desktop/`: its five folders; `v-rising/`: two pages, three
-        // folders and the page of each.
-        assert_eq!(named, 13);
+        // `desktop/`: its five folders; `features.yaml`: its seven pages and
+        // two folders; `v-rising/`: two pages, three folders and the page of
+        // each.
+        assert_eq!(named, 22);
     }
 
     /// What a button does and where it is, and its languages, without how it

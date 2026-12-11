@@ -29,8 +29,9 @@ screen is on; `windows` («Escritorio» in Spanish), Windows shortcuts ending wi
 next, stop and mute). `Back`, first in the sidebar, leaves a folder, and is dimmed on `home`.
 It is a good example of a folder template with icons and folders. `v-rising/`,
 V Rising's out-of-combat shortcuts on the default keys of V Rising 1.1, and the two World of
-Warcraft templates, `wow-default-keys.yaml` and `wow-demo.yaml`, stay in **Built-in**. If no
-template of either folder loads, Plinth opens the same `desktop` buttons without their icons, a
+Warcraft templates, `wow-default-keys.yaml` and `wow-demo.yaml`, stay in **Built-in**, and so
+does `features.yaml`, a page for each thing a button can do (see
+[The built-in templates](#the-built-in-templates)). If no template of either folder loads, Plinth opens the same `desktop` buttons without their icons, a
 copy built into the program, so the panel always starts.
 
 The menu is read when Plinth starts. After adding, renaming or fixing a template, pick
@@ -61,6 +62,28 @@ A folder counts as a template only if:
       fireball.png
       frost.webp
 ```
+
+## The built-in templates
+
+Each built-in template has one job, and a new function of the format is shown where that job
+says:
+
+- **`desktop/`** is for everyday use: what is looked at and pressed most on its page `home`, and
+  the rest one tap away in its folders. It only gains a key that is worth having every day.
+- **`features.yaml`** shows and tries every function of the format, one page each, without
+  images: `keys` (a key, a chord, a list, the arrows and a `win` chord); `steps` (a word typed
+  with waits, a key held 800 ms); `running`, «Hold and repeat» (a [`hold`](#hold) of Shift, a
+  [`loop`](#loop) of `.` every 500 ms, and a [`repeat`](#repeat) of Backspace while held);
+  `gestures` (a tap, a [`long_press`](#long_press) and a [`double_tap`](#double_tap) on one
+  key); `widgets`, «Readings» (the time with seconds, the date, the CPU in red above 80, the
+  memory in GB and Caps Lock as [a button of two states](#a-button-of-two-states)); `folders`
+  (one that closes after a key and one that stays open, left with `Back` in the sidebar); and
+  `launchers` (the calculator and the file explorer). Every key it sends goes to the window in
+  front, so it is tried with Notepad in front. **Each new function is shown with a page of its
+  own in `features.yaml`, not in `desktop/`.**
+- **`v-rising/`**, **`wow-demo.yaml`** and **`wow-default-keys.yaml`** are for their games.
+- **`full/`**, in `crates/plinth-tauri/tests/reference/`, is the reference the tests load (see
+  [The reference templates](#the-reference-templates)). It is not installed.
 
 ## The format version
 
