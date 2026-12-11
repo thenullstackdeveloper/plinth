@@ -1978,6 +1978,25 @@ sidebar: {{ default_side: right, components: [] }}
     }
 
     #[test]
+    fn loads_win_in_a_chord_and_a_numpad_key_in_a_hold() {
+        let src = FsTemplateSource::new(catalog()).unwrap();
+
+        let peek = src.load_str(&with_component(r#"keys: "win+d""#)).unwrap();
+        let keys = keys_of(&peek);
+        let chord = &keys.steps()[0];
+        assert_eq!(chord.modifiers(), &[ScanCode::new(125)]);
+        assert_eq!(chord.key(), ScanCode::new(32));
+
+        let held = src.load_str(&with_component(r#"hold: "num8""#)).unwrap();
+        assert_eq!(
+            held.pages()[0].components()[0].action,
+            Some(Action::Hold(
+                KeyMacro::new(vec![plinth_domain::KeyChord::single(ScanCode::new(72))]).unwrap()
+            ))
+        );
+    }
+
+    #[test]
     fn rejects_repeated_modifier_in_a_template() {
         let src = FsTemplateSource::new(catalog()).unwrap();
         let err = src
@@ -3144,8 +3163,8 @@ sidebar: {{ default_side: right, components: [] }}
         assert!(button(r#"keys: "m""#).unwrap().languages.is_empty());
         // The keys of an entry go through the same names as the button's.
         assert_eq!(
-            button("keys: \"m\"\n        languages: { es: { keys: \"f13\" } }").unwrap_err(),
-            "unknown key name `f13` in `f13` (language `es`)"
+            button("keys: \"m\"\n        languages: { es: { keys: \"f25\" } }").unwrap_err(),
+            "unknown key name `f25` in `f25` (language `es`)"
         );
         // An entry takes only `label` and one of `keys`, `action` or
         // `steps`, and the schema says where.

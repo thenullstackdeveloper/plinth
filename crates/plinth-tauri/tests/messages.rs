@@ -177,11 +177,11 @@ const GOLDEN: &[(&str, &str)] = &[
     ),
     (
         "keys-not-a-modifier.yaml",
-        r##"`a` in `a+b` is not a modifier (shift, ctrl, alt)"##,
+        r##"`a` in `a+b` is not a modifier (shift, ctrl, alt, win)"##,
     ),
     (
         "keys-unknown-name.yaml",
-        r##"unknown key name `f13` in `f13`"##,
+        r##"unknown key name `f25` in `f25`"##,
     ),
     (
         "language-adds-a-tap.yaml",

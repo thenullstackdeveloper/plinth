@@ -191,12 +191,32 @@ A button:
   Released outside the button, or with the press cancelled (a swipe), it fires nothing. Only the main mouse button presses; from the keyboard, `Enter` or `Space` on a
   focused button presses it too.
 - **`keys`** is what the button presses, as literal keys: one step (`"m"`), a chord with `shift`,
-  `ctrl` or `alt` (`"shift+1"`), or a list of up to 16 steps sent in order, 30 ms apart
-  (`["c", "b"]`). Keys are letters, digits, `f1` to `f12`, `space`, `enter`, `esc`, `tab`,
-  `backspace`, the punctuation keys of the main block, the arrows `up`, `down`, `left` and
-  `right`, and `home`, `end`, `pageup`, `pagedown`, `insert` and `delete` (the keys of the
-  navigation block, not the numpad's: `["left", "shift+right"]`, `hold: "up"`). A modifier
-  written twice in a chord is refused.
+  `ctrl`, `alt` or `win` (`"shift+1"`, `"win+d"`), or a list of up to 16 steps sent in order,
+  30 ms apart (`["c", "b"]`). A modifier written twice in a chord is refused. The keys are:
+  - letters, digits, `f1` to `f24`, `space`, `enter`, `esc`, `tab`, `backspace` and the
+    punctuation keys of the main block;
+  - the modifiers `shift`, `ctrl`, `alt` and `win` (the left-hand ones), and `rshift`, `rctrl`
+    and `ralt`, which are keys of their own and never modifiers of a chord (`ralt+a` is
+    refused);
+  - the arrows `up`, `down`, `left` and `right`, and `home`, `end`, `pageup`, `pagedown`,
+    `insert` and `delete` (the keys of the navigation block, not the numpad's:
+    `["left", "shift+right"]`, `hold: "up"`);
+  - the numpad: `num0` to `num9`, `nummultiply`, `numminus`, `numplus`, `numdivide`,
+    `numdecimal` and `numenter`, its operators written in words because `+` joins the keys of
+    a chord;
+  - `capslock`, `numlock`, `scrolllock`, `printscreen` and `menu`;
+  - the media keys `mute`, `volumedown`, `volumeup`, `playpause`, `nexttrack`, `prevtrack` and
+    `stop`.
+- **Some keys do what the keyboard does with them:**
+  - `ralt` comes as AltGr with a layout that has it (a left Ctrl and the right Alt);
+  - `printscreen` opens the Snipping Tool on Windows 11 by default and copies nothing; on Linux
+    it is SysRq, so `alt+printscreen` held leaves Alt+SysRq down and a key typed then may run a
+    command of the kernel's SysRq, if it is on;
+  - `win` alone opens Start, and `alt` or `menu` alone leave the window in front in its menu;
+    a `hold: "win"` keeps Win down until the button's next gesture, so every key typed then is
+    a Win shortcut;
+  - with Num Lock on, Windows can turn `shift+num8` into the navigation key (`up`);
+  - the media keys act on Windows, on the player it picks, not on the game.
 - **A chord takes its time:** its modifiers go down 40 ms before the key, the key stays down
   40 ms, and the modifiers come up 40 ms after it, so a game that reads the keyboard once per
   frame sees them. A chord takes 120 ms, and the next step of a list starts 30 ms after it ends
@@ -1291,7 +1311,8 @@ fits the 900×300 window, the reference size whatever display the panel is on:
   with the Spanish keys and label of `select_all` (Ctrl+E) and `find` (Ctrl+B), an `action` in
   Spanish on `hammer`, `steps` in Spanish on `anvil`, a Spanish `name` on the page `spells`
   and on the folder `tools`, and a page `keys` with the arrows in a list of `keys`
-  (`["left", "shift+right"]`) and in a `hold` (`"up"`).
+  (`["left", "shift+right"]`) and in a `hold` (`"up"`), `win` in a chord (`"win+d"`), a numpad
+  key in a `hold` (`"num8"`) and a media key (`"volumeup"`).
   It is also the most complete example of the format.
 
 They are a regression net that can be edited: when the format changes on purpose they are

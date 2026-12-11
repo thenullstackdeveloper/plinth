@@ -234,12 +234,16 @@ sidebar:
   characters on one line.
 - **A button** has an `id`, a grid `position` and either `keys` or `action`, plus an optional
   `label`.
-- **`keys`** is one key (`"m"`), a chord with `shift`, `ctrl` or `alt` (`"shift+1"`), or a list
-  of up to 16 of them, sent in order. Keys are letters, digits, `f1` to `f12`, `space`, `enter`,
-  `esc`, `tab`, `backspace`, the punctuation keys of the main block, the arrows (`up`, `down`,
-  `left`, `right`) and `home`, `end`, `pageup`, `pagedown`, `insert` and `delete`; the numpad is
-  not supported yet. A chord holds its modifiers 40 ms before and after the key, so games
-  that read the keyboard once per frame see them: it takes 120 ms.
+- **`keys`** is one key (`"m"`), a chord with `shift`, `ctrl`, `alt` or `win` (`"shift+1"`,
+  `"win+d"`), or a list of up to 16 of them, sent in order. Keys are letters, digits, `f1` to
+  `f24`, `space`, `enter`, `esc`, `tab`, `backspace`, the punctuation keys of the main block, the
+  arrows (`up`, `down`, `left`, `right`), `home`, `end`, `pageup`, `pagedown`, `insert` and
+  `delete`, the numpad (`num0` to `num9`, `nummultiply`, `numminus`, `numplus`, `numdivide`,
+  `numdecimal`, `numenter`), `rshift`, `rctrl` and `ralt` (keys of their own, not modifiers),
+  `capslock`, `numlock`, `scrolllock`, `printscreen`, `menu` and the media keys (`mute`,
+  `volumedown`, `volumeup`, `playpause`, `nexttrack`, `prevtrack`, `stop`). A chord holds its
+  modifiers 40 ms before and after the key, so games that read the keyboard once per frame see
+  them: it takes 120 ms.
 - **`action`** is one of the panel's own actions (`app.next_page`, `app.prev_page`,
   `app.go_to_page:<id>` for the page with that `id`, `app.toggle_lock`, `app.switch_sidebar`, `app.quit`)
   or a named World of Warcraft action (`wow.world_map`, `wow.character`, `wow.bags`,

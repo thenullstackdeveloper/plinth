@@ -300,7 +300,7 @@
           "description": "Identifier resolvable by the catalog: 'app.*' for app actions (among them 'app.open_folder:<id>', 'app.back' and 'app.home', which open a folder, close the one on top and go back to the root, and 'app.launch:<name>', which opens the launcher of that name, defined by the user or shipped by Plinth: 1 to 32 lower-case letters, digits, '_' or '-'), or a semantic game ID. A template never carries a path or a command."
         },
         "keys": {
-          "description": "Literal keys sent on a tap: one step ('m', 'shift+1') or a list of up to 16 steps fired in order. A step is 'mod+...+key' with shift, ctrl or alt as modifiers.",
+          "description": "Literal keys sent on a tap: one step ('m', 'shift+1') or a list of up to 16 steps fired in order. A step is 'mod+...+key' with shift, ctrl, alt or win as modifiers.",
           "oneOf": [
             { "type": "string", "minLength": 1 },
             {
