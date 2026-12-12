@@ -301,7 +301,7 @@ Plinth behaves like a hardware macro keypad, never like a bot:
 
 ## Status
 
-Version 0.24.0: the minimum viable product on Windows, with the Desktop template by default
+Version 0.25.0: the minimum viable product on Windows, with the Desktop template by default
 and the World of Warcraft ones built in, the template format in development; it freezes before
 community templates open ([`docs/templates.md`](docs/templates.md)), templates you can add, reload and debug from the
 tray, the panel on the display of your choice, full screen or as a window, following that
