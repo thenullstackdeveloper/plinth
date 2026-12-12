@@ -1254,13 +1254,22 @@ Only a template **in a folder** can reference images: in a single-file template 
 
 ### Formats
 
-**PNG and WebP, static only.** Plinth recognises an image by its bytes, and the extension has to
-match them. Refused:
+**PNG, WebP, JPEG and GIF, still or animated.** An animated GIF, APNG or WebP plays on the
+panel as it is; nothing is converted. Plinth recognises an image by its bytes, and the extension
+has to match them: `.png`, `.webp`, `.jpg` or `.jpeg` for a JPEG, and `.gif`. Refused:
 
-- an animated image: an APNG, or an animated WebP;
-- SVG (it can carry scripts), GIF, JPEG and anything else;
-- a file whose bytes are not what its extension says: `` `x.webp` is not a webp file ``;
-- a malformed header, or a width or height of 0: `` `x.png` is not supported: zero size ``.
+- SVG (it can carry scripts) and any other format;
+- a file whose bytes are not what its extension says: `` `x.webp` is not a webp file ``,
+  `` `x.png` is not a png file `` for a GIF named `x.png`;
+- a malformed header, or a width or height of 0: `` `x.png` is not supported: zero size ``,
+  `` `x.gif` is not supported: truncated ``;
+- a JPEG that is not baseline, extended or progressive of 8 bits (lossless, hierarchical,
+  arithmetic or 12 bits), which the window may not paint:
+  `` `x.jpg` is not supported: unsupported JPEG ``.
+
+Plinth reads the size from the header (a JPEG's first frame header, a GIF's logical screen)
+and walks a GIF's blocks to the end: a GIF with more than one image is animated. It decodes no
+pixel; the window does.
 
 ### Paths
 
@@ -1269,7 +1278,7 @@ An image path is relative to the template's folder and uses `/`, like `images/fi
 - 1 to 4 parts, each starting with a letter or a digit and holding only letters, digits, `.`,
   `_` and `-`, up to 64 characters;
 - no `..`, no drive, no leading `/` or `\`;
-- it ends in `.png` or `.webp`, in lower case;
+- it ends in `.png`, `.webp`, `.jpg`, `.jpeg` or `.gif`, in lower case;
 - no part is a name Windows reserves for a device (`con`, `prn`, `aux`, `nul`, `com1` to `com9`,
   `lpt1` to `lpt9`), in any case and with any extension.
 
@@ -1288,7 +1297,8 @@ symbolic link or a junction, that it stays inside the folder, and that it is a r
   does not count.
 - A file used in several places counts once, but has to meet the limits of each use: an image
   that is fine as a background can be too large for an icon.
-- The width and height are read from the image's header.
+- The same limits hold for every format, still or animated. The width and height are read from
+  the image's header, and the file size counts every frame of an animation.
 
 ### Messages
 
@@ -1299,7 +1309,7 @@ symbolic link or a junction, that it stays inside the folder, and that it is a r
 | a folder, not a file | `` `images/x.png` is not a regular file `` |
 | too large for its use | `` `images/x.png` is too large for an icon: 512x512 > 256x256 `` |
 | bytes and extension differ | `` `images/x.png` is not a png file `` |
-| animated or malformed | `` `images/x.png` is not supported: animated `` |
+| malformed | `` `images/x.gif` is not supported: truncated `` |
 | too many or too heavy | `the template's images exceed 64 files or 16 MiB` |
 | `icon` and `image` together | ``the template does not satisfy the schema at `/pages/0/components/0` `` … |
 
@@ -1347,8 +1357,9 @@ The reference templates are in
 fits the 900×300 window, the reference size whatever display the panel is on:
 
 - `minimal.yaml`, the smallest template that loads;
-- `full/`, a folder template that uses every field of the format: a button image, a WebP icon,
-  `hide_label`, a default and a page background, a `style`, spans, non-default `effects` and
+- `full/`, a folder template that uses every field of the format: a button image (an animated
+  GIF), a WebP icon and a JPEG one, `hide_label`, a default and a page background, a `style`,
+  spans, non-default `effects` and
   `gestures`, a `long_press` of keys, of an action and of steps, a `double_tap` on a button with
   a long press, a `hold` on a tap with `stop_on_key: false` and another on a `long_press`, a
   `loop` of `keys` on a tap and another of `steps` on a `double_tap`, a `repeat`, a `name` on a

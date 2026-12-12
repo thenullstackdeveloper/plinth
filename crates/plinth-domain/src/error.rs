@@ -173,8 +173,9 @@ pub enum InvalidCode {
         limit: String,
     },
 
-    /// An image file Plinth reads but a template may not use: animated, or
-    /// breaking the rules of its format. `reason` says which.
+    /// An image file that starts like a format Plinth reads but breaks its
+    /// rules, or uses a variant of it Plinth does not take. `reason` says
+    /// which.
     #[error("`{path}` is not supported: {reason}")]
     ImageNotSupported { path: String, reason: &'static str },
 

@@ -2913,8 +2913,9 @@ sidebar: {{ default_side: right, components: [] }}
     }
 
     #[test]
-    fn a_png_whose_bytes_are_no_image_is_a_format_mismatch() {
-        let folder = image_folder("no-image", &[("x.png", b"GIF89a\x01\x00\x01\x00".to_vec())]);
+    fn a_gif_named_png_is_a_format_mismatch() {
+        use crate::image_check::test_images::gif;
+        let folder = image_folder("gif-as-png", &[("x.png", gif(1, 1, 1))]);
         let src = FsTemplateSource::new(catalog()).unwrap();
         let yaml = with_component("keys: \"m\"\n        image: \"x.png\"");
 
@@ -3045,6 +3046,82 @@ sidebar: {{ default_side: right, components: [] }}
         let webp = &template.images()[63];
         assert_eq!(webp.kind, plinth_domain::ImageKind::Webp);
         assert_eq!((webp.width, webp.height), (3, 2));
+        let _ = std::fs::remove_dir_all(folder);
+    }
+
+    #[test]
+    fn loads_jpeg_gif_and_animated_images() {
+        use crate::image_check::test_images::{chunk, gif, idat, ihdr, jpeg, png_from};
+        use plinth_domain::ImageKind;
+        // `acTL`: two frames, played forever.
+        let apng = png_from(&[
+            ihdr(3, 2),
+            chunk(b"acTL", &[0, 0, 0, 2, 0, 0, 0, 0]),
+            idat(3, 2),
+            chunk(b"IEND", &[]),
+        ]);
+        let folder = image_folder(
+            "formats",
+            &[
+                ("img/glow.png", apng),
+                ("img/spin.gif", gif(3, 2, 2)),
+                ("img/still.gif", gif(4, 4, 1)),
+                ("img/photo.jpg", jpeg(0xC0, 8, 40, 30)),
+                ("img/scan.jpeg", jpeg(0xC2, 8, 20, 10)),
+            ],
+        );
+        let button = |id: &str, col: u32, look: &str| {
+            format!(
+                "      - {{ id: {id}, position: {{ row: 0, col: {col} }}, keys: \"m\", {look} }}\n"
+            )
+        };
+        let yaml = format!(
+            "schema_version: \"1\"\nmetadata: {{ game: WoW, version: \"1\", author: dev }}\nbackground: {{ image: \"img/glow.png\" }}\npages:\n  - id: main\n    components:\n{}{}{}{}sidebar: {{ default_side: right, components: [] }}\n",
+            button("spin", 0, r#"image: "img/spin.gif""#),
+            button("still", 1, r#"image: "img/still.gif""#),
+            button("photo", 2, r#"icon: "img/photo.jpg""#),
+            button("scan", 3, r#"icon: "img/scan.jpeg", hide_label: true"#),
+        );
+
+        let template = load_in(&folder, yaml).unwrap();
+
+        let image_of = |id: &str| {
+            let component = template.pages()[0]
+                .components()
+                .iter()
+                .find(|c| c.id.as_str() == id)
+                .unwrap();
+            let image = component.visual.image.or(component.visual.icon).unwrap();
+            let asset = &template.images()[image.0];
+            (
+                asset.path.as_str(),
+                asset.kind,
+                (asset.width, asset.height),
+                asset.animated,
+            )
+        };
+        assert_eq!(
+            image_of("spin"),
+            ("img/spin.gif", ImageKind::Gif, (3, 2), true)
+        );
+        assert_eq!(
+            image_of("still"),
+            ("img/still.gif", ImageKind::Gif, (4, 4), false)
+        );
+        assert_eq!(
+            image_of("photo"),
+            ("img/photo.jpg", ImageKind::Jpeg, (40, 30), false)
+        );
+        assert_eq!(
+            image_of("scan"),
+            ("img/scan.jpeg", ImageKind::Jpeg, (20, 10), false)
+        );
+        let background = template.page_background(&root_view(0)).unwrap();
+        let glow = &template.images()[background.0];
+        assert_eq!(
+            (glow.path.as_str(), glow.kind, glow.animated),
+            ("img/glow.png", ImageKind::Png, true)
+        );
         let _ = std::fs::remove_dir_all(folder);
     }
 
@@ -3620,7 +3697,7 @@ sidebar: {{ default_side: right, components: [] }}
             .unwrap_err();
         assert_eq!(
             err.0,
-            "`texto` is not a valid image path: it must end in `.png` or `.webp`, in lower case"
+            "`texto` is not a valid image path: it must end in `.png`, `.webp`, `.jpg`, `.jpeg` or `.gif`, in lower case"
         );
     }
 

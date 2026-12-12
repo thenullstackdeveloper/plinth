@@ -1,8 +1,9 @@
-//! What an image file really is, read from its header: the format, the
-//! size its header declares, how many bytes it has and whether it is
-//! animated. Nothing is decoded, and nothing is decided here: the domain's
-//! `ImagePolicy` decides from these facts what a template may use, and the
-//! webview decodes the rest.
+//! What an image file really is, read from its header and the structure
+//! around its pixels: the format (PNG, WebP, JPEG or GIF), the size it
+//! declares, how many bytes it has and whether it is animated. No pixel is
+//! decoded, and nothing is decided here: the domain's `ImagePolicy` decides
+//! from these facts what a template may use, and the webview decodes the
+//! rest.
 
 use plinth_domain::{ImageFacts, ImageKind};
 
@@ -31,11 +32,27 @@ const PNG_SIGNATURE: &[u8] = b"\x89PNG\r\n\x1a\n";
 /// (extended). An extended file with its animation flag, or any file with
 /// an `ANIM` or `ANMF` chunk, is animated, and the reading stops at the
 /// first of them.
+///
+/// A JPEG starts with `FF D8` and takes its size from its first frame
+/// header, which has to be baseline, extended sequential or progressive
+/// (`C0`, `C1` or `C2`) of 8 bits: any other is an `unsupported JPEG`,
+/// because the webview may not paint it. A JPEG is never animated.
+///
+/// A GIF is a `GIF87a` or a `GIF89a` and takes its size from its logical
+/// screen. Its blocks are walked until the trailer or the end of the bytes,
+/// and more than one image in them makes it animated.
 pub fn describe(bytes: &[u8]) -> Result<ImageFacts, ImageError> {
     let (kind, width, height, animated) = if let Some(chunks) = bytes.strip_prefix(PNG_SIGNATURE) {
         describe_png(chunks)?
     } else if bytes.len() >= 12 && &bytes[..4] == b"RIFF" && &bytes[8..12] == b"WEBP" {
         describe_webp(bytes)?
+    } else if let Some(markers) = bytes.strip_prefix(JPEG_START) {
+        describe_jpeg(markers)?
+    } else if let Some(blocks) = GIF_SIGNATURES
+        .iter()
+        .find_map(|signature| bytes.strip_prefix(*signature))
+    {
+        describe_gif(blocks)?
     } else {
         return Err(ImageError::NotAnImage);
     };
@@ -211,6 +228,121 @@ fn describe_webp(bytes: &[u8]) -> Result<Header, ImageError> {
     Ok((ImageKind::Webp, width, height, false))
 }
 
+/// The start-of-image marker every JPEG begins with.
+const JPEG_START: &[u8] = &[0xFF, 0xD8];
+
+fn be16(bytes: &[u8]) -> u32 {
+    u32::from(u16::from_be_bytes([bytes[0], bytes[1]]))
+}
+
+/// The markers after the start, until the first frame header (`SOFn`).
+/// Each is `FF`, maybe after more `FF` of fill, and its code; all but the
+/// restarts and `TEM` carry a segment whose 16-bit length counts itself.
+fn describe_jpeg(mut rest: &[u8]) -> Result<Header, ImageError> {
+    let truncated = ImageError::Malformed("truncated");
+    let no_frame = ImageError::Malformed("no frame header");
+    loop {
+        let (&first, after) = rest.split_first().ok_or(truncated)?;
+        if first != 0xFF {
+            return Err(no_frame);
+        }
+        let fill = after.iter().take_while(|&&b| b == 0xFF).count();
+        let (&code, after) = after[fill..].split_first().ok_or(truncated)?;
+        rest = after;
+        match code {
+            // A restart or `TEM`: a marker alone.
+            0x01 | 0xD0..=0xD7 => continue,
+            // Another start, the end, a scan or a stuffed zero before any frame.
+            0x00 | 0xD8 | 0xD9 | 0xDA => return Err(no_frame),
+            _ => {}
+        }
+        let len = rest
+            .get(..2)
+            .map(be16)
+            .and_then(|len| usize::try_from(len).ok())
+            .ok_or(truncated)?;
+        let segment = rest.get(2..len).ok_or(truncated)?;
+        rest = &rest[len..];
+        match code {
+            // Baseline, extended sequential and progressive, with Huffman codes.
+            0xC0..=0xC2 => {
+                // The precision, then the height and the width.
+                let header = segment.get(..5).ok_or(truncated)?;
+                if header[0] != 8 {
+                    return Err(ImageError::Malformed("unsupported JPEG"));
+                }
+                let (height, width) = (be16(&header[1..3]), be16(&header[3..5]));
+                if width == 0 || height == 0 {
+                    return Err(ImageError::Malformed("zero size"));
+                }
+                return Ok((ImageKind::Jpeg, width, height, false));
+            }
+            // Lossless, hierarchical, or with arithmetic codes.
+            0xC3 | 0xC5..=0xC7 | 0xC9..=0xCB | 0xCD..=0xCF => {
+                return Err(ImageError::Malformed("unsupported JPEG"));
+            }
+            _ => {}
+        }
+    }
+}
+
+const GIF_SIGNATURES: [&[u8]; 2] = [b"GIF87a", b"GIF89a"];
+
+/// The bytes after a colour table, if `packed` says one follows: its flag in
+/// the top bit, and its size, `2^(n + 1)` colours of 3 bytes, in the low 3.
+fn skip_colour_table(rest: &[u8], packed: u8) -> Result<&[u8], ImageError> {
+    if packed & 0x80 == 0 {
+        return Ok(rest);
+    }
+    let len = 3usize << ((packed & 0x07) + 1);
+    rest.get(len..).ok_or(ImageError::Malformed("truncated"))
+}
+
+/// The bytes after a run of sub-blocks: each its length in one byte, then
+/// its data, until one of length 0.
+fn skip_sub_blocks(mut rest: &[u8]) -> Result<&[u8], ImageError> {
+    let truncated = ImageError::Malformed("truncated");
+    loop {
+        let (&len, after) = rest.split_first().ok_or(truncated)?;
+        if len == 0 {
+            return Ok(after);
+        }
+        rest = after.get(usize::from(len)..).ok_or(truncated)?;
+    }
+}
+
+/// The logical screen after the signature, its colour table, then the
+/// blocks: extensions (`21`) and images (`2C`), until the trailer (`3B`) or
+/// the end of the bytes.
+fn describe_gif(rest: &[u8]) -> Result<Header, ImageError> {
+    let truncated = ImageError::Malformed("truncated");
+    // The width, the height, the flags, the background colour and the aspect.
+    let (screen, rest) = rest.split_at_checked(7).ok_or(truncated)?;
+    let (width, height) = (le16(&screen[0..2]), le16(&screen[2..4]));
+    if width == 0 || height == 0 {
+        return Err(ImageError::Malformed("zero size"));
+    }
+    let mut rest = skip_colour_table(rest, screen[4])?;
+    let mut images = 0usize;
+    while let Some((&introducer, after)) = rest.split_first() {
+        rest = match introducer {
+            0x3B => break,
+            // The label, then the sub-blocks.
+            0x21 => skip_sub_blocks(after.get(1..).ok_or(truncated)?)?,
+            // The position, the size and the flags, maybe a colour table, the
+            // LZW code size, then the data in sub-blocks.
+            0x2C => {
+                images += 1;
+                let (descriptor, after) = after.split_at_checked(9).ok_or(truncated)?;
+                let after = skip_colour_table(after, descriptor[8])?;
+                skip_sub_blocks(after.get(1..).ok_or(truncated)?)?
+            }
+            _ => return Err(ImageError::Malformed("unknown block")),
+        };
+    }
+    Ok((ImageKind::Gif, width, height, images > 1))
+}
+
 /// Small, valid images built byte by byte, for the tests of this crate.
 #[cfg(test)]
 pub(crate) mod test_images {
@@ -336,11 +468,71 @@ pub(crate) mod test_images {
     pub fn webp_image(width: u32, height: u32) -> Vec<u8> {
         webp(&[(b"VP8L", vp8l(width, height))])
     }
+
+    /// A JPEG marker and its segment: `FF`, the code, then the length
+    /// (which counts itself) and `data`.
+    pub fn segment(code: u8, data: &[u8]) -> Vec<u8> {
+        let mut out = vec![0xFF, code];
+        out.extend_from_slice(&u16::try_from(data.len() + 2).unwrap().to_be_bytes());
+        out.extend_from_slice(data);
+        out
+    }
+
+    /// The markers of a JPEG with no image data: the start, a JFIF `APP0`,
+    /// the frame header `FF <sof>` of `precision` bits, `width` × `height`
+    /// and three components, a scan header and the end.
+    pub fn jpeg(sof: u8, precision: u8, width: u16, height: u16) -> Vec<u8> {
+        let mut frame = vec![precision];
+        frame.extend_from_slice(&height.to_be_bytes());
+        frame.extend_from_slice(&width.to_be_bytes());
+        frame.extend_from_slice(&[3, 1, 0x22, 0, 2, 0x11, 1, 3, 0x11, 1]);
+        let mut out = vec![0xFF, 0xD8];
+        out.extend(segment(0xE0, b"JFIF\0\x01\x01\0\0\x01\0\x01\0\0"));
+        out.extend(segment(sof, &frame));
+        out.extend(segment(0xDA, &[3, 1, 0, 2, 0x11, 3, 0x11, 0, 63, 0]));
+        out.extend_from_slice(&[0xFF, 0xD9]);
+        out
+    }
+
+    /// The image data of a 1 × 1 GIF of colour 0: the LZW minimum code size,
+    /// then the codes clear, 0 and end in one sub-block, and the terminator.
+    const GIF_PIXEL: [u8; 5] = [2, 2, 0x44, 0x01, 0];
+
+    /// A GIF89a of `width` × `height` with a global table of two colours, a
+    /// comment, and `frames` frames, each a graphic control extension and an
+    /// image of the whole screen; with more than one, a `NETSCAPE2.0` loop
+    /// before them. Each frame holds the data of a 1 × 1 image: `describe`
+    /// never decodes it.
+    pub fn gif(width: u16, height: u16, frames: usize) -> Vec<u8> {
+        let mut out = b"GIF89a".to_vec();
+        out.extend_from_slice(&width.to_le_bytes());
+        out.extend_from_slice(&height.to_le_bytes());
+        // A global table of 2 colours, black and white.
+        out.extend_from_slice(&[0x80, 0, 0, 0, 0, 0, 0xFF, 0xFF, 0xFF]);
+        out.extend_from_slice(b"\x21\xFE\x05hello\x00");
+        if frames > 1 {
+            out.extend_from_slice(b"\x21\xFF\x0BNETSCAPE2.0\x03\x01\x00\x00\x00");
+        }
+        for _ in 0..frames {
+            // A delay of 10 hundredths.
+            out.extend_from_slice(&[0x21, 0xF9, 4, 0, 10, 0, 0, 0]);
+            out.push(0x2C);
+            out.extend_from_slice(&[0, 0, 0, 0]);
+            out.extend_from_slice(&width.to_le_bytes());
+            out.extend_from_slice(&height.to_le_bytes());
+            out.push(0);
+            out.extend_from_slice(&GIF_PIXEL);
+        }
+        out.push(0x3B);
+        out
+    }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::test_images::{chunk, idat, ihdr, png, png_from, vp8l, vp8x, webp, webp_image};
+    use super::test_images::{
+        chunk, gif, idat, ihdr, jpeg, png, png_from, segment, vp8l, vp8x, webp, webp_image,
+    };
     use super::*;
 
     #[test]
@@ -403,7 +595,11 @@ mod tests {
     fn describe_rejects_bytes_that_are_not_an_image() {
         for bytes in [
             &b""[..],
-            b"GIF89a\x01\x00\x01\x00",
+            b"GIF88a\x01\x00\x01\x00",
+            b"GIF8",
+            b"\xFF",
+            b"\xFF\xD9",
+            b"BM\x3a\x00\x00\x00",
             b"<svg xmlns=\"http://www.w3.org/2000/svg\"/>",
             &PNG_SIGNATURE[..7],
         ] {
@@ -572,4 +768,194 @@ mod tests {
             ))
         );
     }
+
+    #[test]
+    fn describe_reads_a_baseline_and_a_progressive_jpeg() {
+        // Baseline, extended sequential and progressive, all of 8 bits.
+        for sof in [0xC0, 0xC1, 0xC2] {
+            let bytes = jpeg(sof, 8, 40, 30);
+            assert_eq!(
+                describe(&bytes),
+                still(&bytes, ImageKind::Jpeg, 40, 30),
+                "SOF {sof:#x}"
+            );
+        }
+        // Fill bytes before a marker, and markers without a segment, are skipped.
+        let mut padded = vec![0xFF, 0xD8, 0xFF, 0xFF, 0xD0, 0xFF, 0x01];
+        padded.extend_from_slice(&jpeg(0xC0, 8, 40, 30)[2..]);
+        assert_eq!(
+            describe(&padded),
+            still(&padded, ImageKind::Jpeg, 40, 30),
+            "padded"
+        );
+    }
+
+    #[test]
+    fn describe_rejects_a_jpeg_the_webview_may_not_paint() {
+        // Lossless, hierarchical and arithmetic frames.
+        for sof in [0xC3, 0xC5, 0xC6, 0xC7, 0xC9, 0xCA, 0xCB, 0xCD, 0xCE, 0xCF] {
+            assert_eq!(
+                describe(&jpeg(sof, 8, 40, 30)),
+                Err(ImageError::Malformed("unsupported JPEG")),
+                "SOF {sof:#x}"
+            );
+        }
+        // Another precision than 8 bits.
+        for precision in [12, 16] {
+            assert_eq!(
+                describe(&jpeg(0xC0, precision, 40, 30)),
+                Err(ImageError::Malformed("unsupported JPEG")),
+                "{precision} bits"
+            );
+        }
+    }
+
+    #[test]
+    fn describe_rejects_a_jpeg_cut_before_its_frame_header() {
+        let whole = jpeg(0xC0, 8, 40, 30);
+        // The frame header starts after SOI (2) and APP0 (18).
+        let sof = 20;
+        assert_eq!(&whole[sof..sof + 2], &[0xFF, 0xC0]);
+        for len in [2, 3, 4, 10, sof, sof + 1, sof + 3, sof + 8] {
+            assert_eq!(
+                describe(&whole[..len]),
+                Err(ImageError::Malformed("truncated")),
+                "cut at {len}"
+            );
+        }
+        // A frame header too short to hold the size.
+        let mut short = vec![0xFF, 0xD8];
+        short.extend(segment(0xC0, &[8, 0, 30]));
+        assert_eq!(
+            describe(&short),
+            Err(ImageError::Malformed("truncated")),
+            "short SOF"
+        );
+    }
+
+    #[test]
+    fn describe_rejects_a_jpeg_without_a_frame_header() {
+        let mut scan_first = vec![0xFF, 0xD8];
+        scan_first.extend(segment(0xDA, &[1, 1, 0, 0, 63, 0]));
+        let mut not_a_marker = vec![0xFF, 0xD8];
+        not_a_marker.extend_from_slice(&[0x12, 0x34]);
+        for (case, bytes) in [
+            ("end", vec![0xFF, 0xD8, 0xFF, 0xD9]),
+            ("scan", scan_first),
+            ("no marker", not_a_marker),
+        ] {
+            assert_eq!(
+                describe(&bytes),
+                Err(ImageError::Malformed("no frame header")),
+                "{case}"
+            );
+        }
+        assert_eq!(
+            describe(&jpeg(0xC0, 8, 0, 30)),
+            Err(ImageError::Malformed("zero size"))
+        );
+        assert_eq!(
+            describe(&jpeg(0xC2, 8, 40, 0)),
+            Err(ImageError::Malformed("zero size"))
+        );
+    }
+
+    #[test]
+    fn describe_reads_a_still_and_an_animated_gif() {
+        let one = gif(40, 30, 1);
+        assert_eq!(describe(&one), still(&one, ImageKind::Gif, 40, 30), "one");
+        let mut old = one.clone();
+        old[..6].copy_from_slice(b"GIF87a");
+        assert_eq!(describe(&old), still(&old, ImageKind::Gif, 40, 30), "87a");
+        // Without the trailer, the bytes end after the last block.
+        let open = &one[..one.len() - 1];
+        assert_eq!(describe(open), still(open, ImageKind::Gif, 40, 30), "open");
+
+        let two = gif(3, 2, 2);
+        assert_eq!(describe(&two), animated(ImageKind::Gif, &two), "two");
+        let three = gif(3, 2, 3);
+        assert_eq!(describe(&three), animated(ImageKind::Gif, &three), "three");
+        // Nothing after the trailer is read.
+        let mut tail = one.clone();
+        tail.extend_from_slice(b"\x2C\xFF\xFF");
+        assert_eq!(
+            describe(&tail),
+            still(&tail, ImageKind::Gif, 40, 30),
+            "tail"
+        );
+    }
+
+    #[test]
+    fn describe_reads_a_gif_with_a_local_colour_table() {
+        let mut bytes = gif(3, 2, 1);
+        // No global table: the frame brings its own of 4 colours.
+        bytes[10] = 0;
+        bytes.drain(13..19);
+        let frame = bytes.iter().position(|&b| b == 0x2C).unwrap();
+        bytes[frame + 9] = 0x81;
+        bytes.splice(frame + 10..frame + 10, [7u8; 12]);
+        assert_eq!(describe(&bytes), still(&bytes, ImageKind::Gif, 3, 2));
+        // Two such frames are an animation.
+        let one = bytes[frame - 8..bytes.len() - 1].to_vec();
+        let mut two = bytes[..bytes.len() - 1].to_vec();
+        two.extend_from_slice(&one);
+        two.push(0x3B);
+        assert_eq!(describe(&two), animated(ImageKind::Gif, &two));
+    }
+
+    #[test]
+    fn describe_rejects_a_gif_cut_inside_a_block() {
+        let whole = gif(3, 2, 2);
+        // Every cut that is not between two blocks breaks one: after the
+        // signature, the screen of 7 bytes and the table of 6 come the
+        // comment, the loop, and a control and an image for each frame.
+        let between: Vec<usize> = {
+            let mut at = 6 + 7 + 6;
+            let mut ends = vec![at];
+            for len in [9, 19, 8, 10 + GIF_FRAME_DATA, 8, 10 + GIF_FRAME_DATA] {
+                at += len;
+                ends.push(at);
+            }
+            ends
+        };
+        assert_eq!(between.last(), Some(&(whole.len() - 1)));
+        for len in 6..whole.len() - 1 {
+            let cut = &whole[..len];
+            if between.contains(&len) {
+                assert!(describe(cut).is_ok(), "cut at {len}");
+            } else {
+                assert_eq!(
+                    describe(cut),
+                    Err(ImageError::Malformed("truncated")),
+                    "cut at {len}"
+                );
+            }
+        }
+        // A sub-block that declares more bytes than the file has.
+        let mut long = gif(3, 2, 1);
+        let comment = long.iter().position(|&b| b == 0xFE).unwrap();
+        long[comment + 1] = 0xF0;
+        assert_eq!(describe(&long), Err(ImageError::Malformed("truncated")));
+    }
+
+    #[test]
+    fn describe_rejects_a_gif_with_an_unknown_block_or_zero_size() {
+        let mut unknown = gif(3, 2, 1);
+        let end = unknown.len() - 1;
+        unknown.insert(end, 0x00);
+        assert_eq!(
+            describe(&unknown),
+            Err(ImageError::Malformed("unknown block"))
+        );
+        for (width, height) in [(0, 2), (3, 0)] {
+            assert_eq!(
+                describe(&gif(width, height, 1)),
+                Err(ImageError::Malformed("zero size")),
+                "{width}x{height}"
+            );
+        }
+    }
+
+    /// The bytes of a frame's image data in `gif`.
+    const GIF_FRAME_DATA: usize = 5;
 }

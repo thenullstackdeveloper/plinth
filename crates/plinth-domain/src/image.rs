@@ -8,20 +8,25 @@ use std::sync::Arc;
 
 use crate::error::{InvalidCode, TemplateInvalid};
 
-/// The image formats a template may use. Both are static raster formats that
-/// cannot carry scripts.
+/// The image formats a template may use: raster formats that cannot carry
+/// scripts, still or animated.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum ImageKind {
     Png,
     Webp,
+    Jpeg,
+    Gif,
 }
 
 impl ImageKind {
-    /// The lower-case name, as in the file extension.
+    /// The lower-case name, as in the file extension (`jpeg` for both
+    /// `.jpg` and `.jpeg`).
     pub fn name(self) -> &'static str {
         match self {
             ImageKind::Png => "png",
             ImageKind::Webp => "webp",
+            ImageKind::Jpeg => "jpeg",
+            ImageKind::Gif => "gif",
         }
     }
 }
@@ -39,8 +44,9 @@ const RESERVED: &[&str] = &[
 
 /// A path to an image, relative to the template's folder: 1 to 4 parts
 /// separated by `/`, each starting with a letter or a digit and holding only
-/// letters, digits, `.`, `_` and `-`, and ending in `.png` or `.webp`. It
-/// cannot climb out of the folder, name a drive or a Windows device.
+/// letters, digits, `.`, `_` and `-`, and ending in `.png`, `.webp`, `.jpg`,
+/// `.jpeg` or `.gif`. It cannot climb out of the folder, name a drive or a
+/// Windows device.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct ImagePath(String);
 
@@ -65,9 +71,10 @@ impl ImagePath {
                 "each part must start with a letter or a digit and hold only letters, digits, `.`, `_` and `-`, up to 64 characters",
             ));
         }
-        let file = parts[parts.len() - 1];
-        if !(file.ends_with(".png") || file.ends_with(".webp")) {
-            return Err(invalid("it must end in `.png` or `.webp`, in lower case"));
+        if kind_of(parts[parts.len() - 1]).is_none() {
+            return Err(invalid(
+                "it must end in `.png`, `.webp`, `.jpg`, `.jpeg` or `.gif`, in lower case",
+            ));
         }
         if parts.iter().any(|part| is_reserved(part)) {
             return Err(invalid("it uses a name Windows reserves for a device"));
@@ -81,16 +88,24 @@ impl ImagePath {
 
     /// The format the extension promises.
     pub fn kind(&self) -> ImageKind {
-        if self.0.ends_with(".webp") {
-            ImageKind::Webp
-        } else {
-            ImageKind::Png
-        }
+        kind_of(&self.0).unwrap_or(ImageKind::Png)
     }
 
     /// The parts between the `/`, in order.
     pub fn parts(&self) -> impl Iterator<Item = &str> {
         self.0.split('/')
+    }
+}
+
+/// The format a file name's extension promises, in lower case only.
+fn kind_of(file: &str) -> Option<ImageKind> {
+    let (_, extension) = file.rsplit_once('.')?;
+    match extension {
+        "png" => Some(ImageKind::Png),
+        "webp" => Some(ImageKind::Webp),
+        "jpg" | "jpeg" => Some(ImageKind::Jpeg),
+        "gif" => Some(ImageKind::Gif),
+        _ => None,
     }
 }
 
@@ -171,8 +186,6 @@ pub struct ImageFacts {
 /// Why `ImagePolicy` refuses an image, without the path or the use.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ImageProblem {
-    /// The file holds an animation.
-    Animated,
     /// The file is not in the format its extension promises.
     FormatMismatch { expected: ImageKind },
     /// The file is larger than its use allows, by its header (`WxH`) or by
@@ -185,10 +198,6 @@ impl ImageProblem {
     pub fn into_code(self, path: &ImagePath, use_: ImageUse) -> InvalidCode {
         let path = path.as_str().to_string();
         match self {
-            ImageProblem::Animated => InvalidCode::ImageNotSupported {
-                path,
-                reason: "animated",
-            },
             ImageProblem::FormatMismatch { expected } => InvalidCode::ImageFormatMismatch {
                 path,
                 kind: expected,
@@ -203,16 +212,13 @@ impl ImageProblem {
     }
 }
 
-/// Which images a template may use, decided from their facts alone.
+/// Which images a template may use, decided from their facts alone. An
+/// animated image is used like a still one.
 pub struct ImagePolicy;
 
 impl ImagePolicy {
-    /// Animated, then format against the path's extension, then dimensions,
-    /// then bytes.
+    /// Format against the path's extension, then dimensions, then bytes.
     pub fn check(path: &ImagePath, facts: &ImageFacts, use_: ImageUse) -> Result<(), ImageProblem> {
-        if facts.animated {
-            return Err(ImageProblem::Animated);
-        }
         let expected = path.kind();
         if facts.kind != expected {
             return Err(ImageProblem::FormatMismatch { expected });
@@ -269,12 +275,15 @@ mod tests {
     use super::*;
 
     #[test]
-    fn image_path_accepts_a_relative_png_path() {
+    fn image_path_accepts_a_relative_image_path() {
         for raw in [
             "x.png",
             "img/buttons/fire_ball-2.png",
             "a/b/c/d.webp",
             "1.png",
+            "img/photo.jpg",
+            "img/photo.jpeg",
+            "img/spin.gif",
         ] {
             let path = ImagePath::parse(raw).unwrap_or_else(|e| panic!("`{raw}`: {e}"));
             assert_eq!(path.as_str(), raw);
@@ -284,6 +293,13 @@ mod tests {
             ImagePath::parse("a/x.webp").unwrap().kind(),
             ImageKind::Webp
         );
+        for (raw, kind) in [
+            ("x.jpg", ImageKind::Jpeg),
+            ("x.jpeg", ImageKind::Jpeg),
+            ("x.gif", ImageKind::Gif),
+        ] {
+            assert_eq!(ImagePath::parse(raw).unwrap().kind(), kind, "`{raw}`");
+        }
         let nested = ImagePath::parse("a/b/x.png").unwrap();
         let parts: Vec<&str> = nested.parts().collect();
         assert_eq!(parts, vec!["a", "b", "x.png"]);
@@ -292,7 +308,8 @@ mod tests {
     #[test]
     fn image_path_rejects() {
         const PART: &str = "each part must start with a letter or a digit and hold only letters, digits, `.`, `_` and `-`, up to 64 characters";
-        const EXTENSION: &str = "it must end in `.png` or `.webp`, in lower case";
+        const EXTENSION: &str =
+            "it must end in `.png`, `.webp`, `.jpg`, `.jpeg` or `.gif`, in lower case";
         const RESERVED_NAME: &str = "it uses a name Windows reserves for a device";
         let long = format!("{}.png", "a".repeat(61));
         for (raw, reason) in [
@@ -301,7 +318,10 @@ mod tests {
             ("C:x.png", PART),
             ("a\\x.png", PART),
             ("x.PNG", EXTENSION),
-            ("x.gif", EXTENSION),
+            ("x.JPG", EXTENSION),
+            ("x.bmp", EXTENSION),
+            ("x.svg", EXTENSION),
+            ("x.jpe", EXTENSION),
             ("a/b/c/d/e.png", "it has more than 4 parts"),
             ("nul.png", RESERVED_NAME),
             ("COM1.png", RESERVED_NAME),
@@ -344,44 +364,135 @@ mod tests {
     }
 
     #[test]
-    fn the_policy_checks_animation_first() {
+    fn the_policy_accepts_an_animated_image() {
         let mib = 1024 * 1024;
-        let animated = ImageFacts {
+        let animated = |kind: ImageKind| ImageFacts {
+            kind,
             animated: true,
-            ..facts(1, 1, 10)
+            ..facts(1024, 1024, mib)
         };
-        let webp = ImageFacts {
-            kind: ImageKind::Webp,
-            ..animated
-        };
-        for (case, facts) in [
-            ("alone", animated),
-            ("and another format", webp),
-            (
-                "and too wide",
-                ImageFacts {
-                    width: 1025,
-                    ..animated
-                },
-            ),
-            (
-                "and too heavy",
-                ImageFacts {
-                    byte_len: mib + 1,
-                    ..animated
-                },
-            ),
-            (
-                "and everything",
-                ImageFacts {
-                    width: 1025,
-                    height: 1025,
-                    byte_len: mib + 1,
-                    ..webp
-                },
-            ),
+        for (raw, kind) in [
+            ("img/x.png", ImageKind::Png),
+            ("img/x.webp", ImageKind::Webp),
+            ("img/x.gif", ImageKind::Gif),
         ] {
-            assert_eq!(check(facts), Err(ImageProblem::Animated), "animated {case}");
+            let path = ImagePath::parse(raw).unwrap();
+            assert_eq!(
+                ImagePolicy::check(&path, &animated(kind), ImageUse::ButtonImage),
+                Ok(()),
+                "`{raw}`"
+            );
+            // An animation is still held to the format and the limits.
+            assert_eq!(
+                ImagePolicy::check(
+                    &path,
+                    &ImageFacts {
+                        width: 1025,
+                        ..animated(kind)
+                    },
+                    ImageUse::ButtonImage
+                ),
+                Err(ImageProblem::TooLarge {
+                    measured: "1025x1024".into(),
+                    limit: "1024x1024".into(),
+                }),
+                "`{raw}` too wide"
+            );
+        }
+        assert_eq!(
+            ImagePolicy::check(
+                &ImagePath::parse("img/x.png").unwrap(),
+                &animated(ImageKind::Gif),
+                ImageUse::ButtonImage
+            ),
+            Err(ImageProblem::FormatMismatch {
+                expected: ImageKind::Png
+            })
+        );
+    }
+
+    #[test]
+    fn a_gif_path_with_png_bytes_is_not_a_gif_file() {
+        let gif = ImagePath::parse("x.gif").unwrap();
+        let problem = ImagePolicy::check(&gif, &facts(1, 1, 10), ImageUse::Icon).unwrap_err();
+        assert_eq!(
+            problem,
+            ImageProblem::FormatMismatch {
+                expected: ImageKind::Gif
+            }
+        );
+        assert_eq!(
+            problem.into_code(&gif, ImageUse::Icon).to_string(),
+            "`x.gif` is not a gif file"
+        );
+        let jpg = ImagePath::parse("x.jpg").unwrap();
+        assert_eq!(
+            ImagePolicy::check(&jpg, &facts(1, 1, 10), ImageUse::Icon)
+                .unwrap_err()
+                .into_code(&jpg, ImageUse::Icon)
+                .to_string(),
+            "`x.jpg` is not a jpeg file"
+        );
+    }
+
+    #[test]
+    fn the_limits_of_each_use_hold_for_jpeg_and_gif() {
+        for (raw, kind) in [
+            ("img/x.jpg", ImageKind::Jpeg),
+            ("img/x.gif", ImageKind::Gif),
+        ] {
+            let path = ImagePath::parse(raw).unwrap();
+            for use_ in [ImageUse::Icon, ImageUse::ButtonImage, ImageUse::Background] {
+                let limits = use_.limits();
+                let at_limit = ImageFacts {
+                    kind,
+                    ..facts(limits.max_width, limits.max_height, limits.max_bytes)
+                };
+                assert_eq!(
+                    ImagePolicy::check(&path, &at_limit, use_),
+                    Ok(()),
+                    "`{raw}` as {use_}"
+                );
+                for (case, over, measured) in [
+                    (
+                        "too wide",
+                        ImageFacts {
+                            width: limits.max_width + 1,
+                            ..at_limit
+                        },
+                        format!("{}x{}", limits.max_width + 1, limits.max_height),
+                    ),
+                    (
+                        "too tall",
+                        ImageFacts {
+                            height: limits.max_height + 1,
+                            ..at_limit
+                        },
+                        format!("{}x{}", limits.max_width, limits.max_height + 1),
+                    ),
+                ] {
+                    assert_eq!(
+                        ImagePolicy::check(&path, &over, use_),
+                        Err(ImageProblem::TooLarge {
+                            measured,
+                            limit: format!("{}x{}", limits.max_width, limits.max_height),
+                        }),
+                        "`{raw}` as {use_}, {case}"
+                    );
+                }
+                let heavy = ImageFacts {
+                    byte_len: limits.max_bytes + 1,
+                    ..at_limit
+                };
+                assert_eq!(
+                    ImagePolicy::check(&path, &heavy, use_),
+                    Err(ImageProblem::TooLarge {
+                        measured: format!("{} bytes", limits.max_bytes + 1),
+                        limit: format!("{} bytes", limits.max_bytes),
+                    }),
+                    "`{raw}` as {use_}, too heavy"
+                );
+            }
         }
     }
 
@@ -463,12 +574,6 @@ mod tests {
     #[test]
     fn each_problem_keeps_its_message() {
         let webp = ImagePath::parse("img/big.webp").unwrap();
-        assert_eq!(
-            ImageProblem::Animated
-                .into_code(&path(), ImageUse::Icon)
-                .to_string(),
-            "`img/big.png` is not supported: animated"
-        );
         assert_eq!(
             ImageProblem::FormatMismatch {
                 expected: ImageKind::Webp

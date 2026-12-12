@@ -8,7 +8,7 @@ import { blankPoint, box, swipe } from "./gestures";
  * on, before the panel loads: what Rust would send as a `data:` URI. A WebP
  * at quality 1 is lossless.
  */
-async function drawnImage(page: Page, size: number, type: "image/png" | "image/webp"): Promise<string> {
+async function drawnImage(page: Page, size: number, type: "image/png" | "image/webp" | "image/jpeg"): Promise<string> {
   return page.evaluate(
     ([side, format]) => {
       const canvas = document.createElement("canvas");
@@ -57,7 +57,7 @@ test("a button image fills the button and keeps its name", async ({ page }) => {
   expect(drawn.width).toBeCloseTo(face.width - 2 * border, 1);
   expect(drawn.height).toBeCloseTo(face.height - 2 * border, 1);
 
-  // The button without an image has none, nor the one whose image is not a PNG or a WebP.
+  // The button without an image has none, nor the one whose image is an SVG.
   await expect(page.getByRole("button", { name: "Character" }).locator("img")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Bags" }).locator("img")).toHaveCount(0);
 });
@@ -101,6 +101,35 @@ test("a webp button image renders", async ({ page }) => {
   const image = page.getByRole("button", { name: "Fireball" }).locator("img");
   await expect(image).toHaveAttribute("src", webp);
   await expect.poll(() => image.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(6);
+});
+
+/**
+ * A GIF of 4 × 4 in two frames, red then blue, each shown half a second and
+ * played forever, as Rust would send it.
+ */
+const ANIMATED_GIF =
+  "data:image/gif;base64,R0lGODlhBAAEAIEAAMgoKChQyAAAAAAAACH/C05FVFNDQVBFMi4wAwEAAAAh+QQAMgAAACwAAAAABAAEAAACCgQIECBAgAABAgUAIfkEADIAAAAsAAAAAAQABAAAAgpMmDBhwoQJEyYFADs=";
+
+test("an animated gif button image and a jpeg icon render", async ({ page }) => {
+  const jpeg = await drawnImage(page, 6, "image/jpeg");
+  expect(jpeg).toMatch(/^data:image\/jpeg;base64,/);
+  await installFakeBackend(page, {
+    pages: [
+      [
+        { ...game("fireball", "Fireball", 0, 0), imageId: "t1i0" },
+        { ...game("frostbolt", "Frostbolt", 0, 1), iconId: "t1i1" },
+      ],
+    ],
+    images: { t1i0: ANIMATED_GIF, t1i1: jpeg },
+  });
+  await page.goto("/");
+
+  const gif = page.getByRole("button", { name: "Fireball" }).locator("img");
+  await expect(gif).toHaveAttribute("src", ANIMATED_GIF);
+  await expect.poll(() => gif.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(4);
+  const icon = page.getByRole("button", { name: "Frostbolt" }).locator("img");
+  await expect(icon).toHaveAttribute("src", jpeg);
+  await expect.poll(() => icon.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(6);
 });
 
 test("icon_with_label_icon_alone_and_hidden_label", async ({ page }) => {

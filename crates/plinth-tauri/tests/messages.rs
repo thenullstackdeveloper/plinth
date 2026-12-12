@@ -104,12 +104,28 @@ const GOLDEN: &[(&str, &str)] = &[
         r##"`images/big.png` is too large for a button image: 1025x1025 > 1024x1024"##,
     ),
     (
+        "image-gif-named-png/",
+        r##"`images/x.png` is not a png file"##,
+    ),
+    (
+        "image-gif-truncated/",
+        r##"`images/x.gif` is not supported: truncated"##,
+    ),
+    (
         "image-icon-too-large/",
         r##"`images/big.png` is too large for an icon: 512x512 > 256x256"##,
     ),
     (
         "image-in-single-file.yaml",
         r##"a single-file template cannot reference images; put it in a folder with template.yaml"##,
+    ),
+    (
+        "image-jpeg-truncated/",
+        r##"`images/x.jpg` is not supported: truncated"##,
+    ),
+    (
+        "image-jpeg-unsupported/",
+        r##"`images/x.jpg` is not supported: unsupported JPEG"##,
     ),
     (
         "image-not-an-image/",
@@ -121,7 +137,7 @@ const GOLDEN: &[(&str, &str)] = &[
     ),
     (
         "image-path-extension.yaml",
-        r##"`fire` is not a valid image path: it must end in `.png` or `.webp`, in lower case"##,
+        r##"`fire` is not a valid image path: it must end in `.png`, `.webp`, `.jpg`, `.jpeg` or `.gif`, in lower case"##,
     ),
     (
         "image-path-parent.yaml",
@@ -134,10 +150,6 @@ const GOLDEN: &[(&str, &str)] = &[
     (
         "image-path-too-many-parts.yaml",
         r##"`a/b/c/d/e.png` is not a valid image path: it has more than 4 parts"##,
-    ),
-    (
-        "image-png-animated/",
-        r##"`images/x.png` is not supported: animated"##,
     ),
     (
         "image-png-first-chunk/",
@@ -154,10 +166,6 @@ const GOLDEN: &[(&str, &str)] = &[
     (
         "image-png-zero-size/",
         r##"`images/x.png` is not supported: zero size"##,
-    ),
-    (
-        "image-webp-animated/",
-        r##"`images/x.webp` is not supported: animated"##,
     ),
     (
         "image-webp-first-chunk/",

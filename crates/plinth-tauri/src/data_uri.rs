@@ -25,11 +25,13 @@ pub fn base64(bytes: &[u8]) -> String {
     out
 }
 
-/// The image as `data:image/<png|webp>;base64,…`.
+/// The image as `data:image/<png|webp|jpeg|gif>;base64,…`.
 pub fn of(asset: &ImageAsset) -> String {
     let mime = match asset.kind {
         ImageKind::Png => "image/png",
         ImageKind::Webp => "image/webp",
+        ImageKind::Jpeg => "image/jpeg",
+        ImageKind::Gif => "image/gif",
     };
     format!("data:{mime};base64,{}", base64(&asset.bytes))
 }
@@ -37,6 +39,49 @@ pub fn of(asset: &ImageAsset) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn asset(path: &str, kind: ImageKind, bytes: &[u8]) -> ImageAsset {
+        ImageAsset {
+            path: plinth_domain::ImagePath::parse(path).unwrap(),
+            kind,
+            width: 1,
+            height: 1,
+            animated: false,
+            bytes: bytes.into(),
+        }
+    }
+
+    #[test]
+    fn each_format_has_its_own_mime_type() {
+        for (path, kind, bytes, expected) in [
+            (
+                "x.png",
+                ImageKind::Png,
+                &b"\x89PNG"[..],
+                "data:image/png;base64,iVBORw==",
+            ),
+            (
+                "x.webp",
+                ImageKind::Webp,
+                b"RIFF",
+                "data:image/webp;base64,UklGRg==",
+            ),
+            (
+                "x.jpg",
+                ImageKind::Jpeg,
+                b"\xFF\xD8\xFF",
+                "data:image/jpeg;base64,/9j/",
+            ),
+            (
+                "x.gif",
+                ImageKind::Gif,
+                b"GIF89a",
+                "data:image/gif;base64,R0lGODlh",
+            ),
+        ] {
+            assert_eq!(of(&asset(path, kind, bytes)), expected, "{path}");
+        }
+    }
 
     #[test]
     fn base64_matches_rfc4648_vectors() {
