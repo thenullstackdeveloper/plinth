@@ -1360,7 +1360,7 @@ sidebar:
                         "play_pause",
                         (0, 1),
                         "playpause",
-                        ("Play/Pause", "Reproducir/Pausa"),
+                        ("Play/Pause", "Reproducir / Pausa"),
                         "play",
                     ),
                     key(

@@ -90,7 +90,7 @@ folders:
       - id: main
         components:
           - { id: prev_track, position: { row: 0, col: 0 }, keys: "prevtrack", label: "Previous", languages: { es: { label: "Anterior" } } }
-          - { id: play_pause, position: { row: 0, col: 1 }, keys: "playpause", label: "Play/Pause", languages: { es: { label: "Reproducir/Pausa" } } }
+          - { id: play_pause, position: { row: 0, col: 1 }, keys: "playpause", label: "Play/Pause", languages: { es: { label: "Reproducir / Pausa" } } }
           - { id: next_track, position: { row: 0, col: 2 }, keys: "nexttrack", label: "Next", languages: { es: { label: "Siguiente" } } }
           - { id: stop_media, position: { row: 0, col: 3 }, keys: "stop", label: "Stop", languages: { es: { label: "Detener" } } }
           - { id: mute, position: { row: 0, col: 4 }, keys: "mute", label: "Mute", languages: { es: { label: "Silenciar" } } }
