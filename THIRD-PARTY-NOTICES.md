@@ -37,6 +37,7 @@ its source code is; the licence texts follow.
 | cfg-if | 1.0.4 | MIT OR Apache-2.0 | https://crates.io/crates/cfg-if/1.0.4 |
 | color_quant | 1.1.0 | MIT | https://crates.io/crates/color_quant/1.1.0 |
 | const-oid | 0.10.3 | Apache-2.0 OR MIT | https://crates.io/crates/const-oid/0.10.3 |
+| constant_time_eq | 0.6.2 | CC0-1.0 OR MIT-0 OR Apache-2.0 | https://crates.io/crates/constant_time_eq/0.6.2 |
 | cookie | 0.18.2 | MIT OR Apache-2.0 | https://crates.io/crates/cookie/0.18.2 |
 | cpufeatures | 0.3.1 | MIT OR Apache-2.0 | https://crates.io/crates/cpufeatures/0.3.1 |
 | crc32fast | 1.5.5 | MIT OR Apache-2.0 | https://crates.io/crates/crc32fast/1.5.5 |
@@ -163,8 +164,10 @@ its source code is; the licence texts follow.
 | regex | 1.12.3 | MIT OR Apache-2.0 | https://crates.io/crates/regex/1.12.3 |
 | regex-automata | 0.4.14 | MIT OR Apache-2.0 | https://crates.io/crates/regex-automata/0.4.14 |
 | regex-syntax | 0.8.10 | MIT OR Apache-2.0 | https://crates.io/crates/regex-syntax/0.8.10 |
+| rfd | 0.18.0 | MIT | https://crates.io/crates/rfd/0.18.0 |
 | rustc-hash | 2.1.3 | Apache-2.0 OR MIT | https://crates.io/crates/rustc-hash/2.1.3 |
 | rustc_version | 0.4.1 | MIT OR Apache-2.0 | https://crates.io/crates/rustc_version/0.4.1 |
+| rustversion | 1.0.22 | MIT OR Apache-2.0 | https://crates.io/crates/rustversion/1.0.22 |
 | ryu | 1.0.23 | Apache-2.0 OR BSL-1.0 | https://crates.io/crates/ryu/1.0.23 |
 | same-file | 1.0.6 | Unlicense OR MIT | https://crates.io/crates/same-file/1.0.6 |
 | schemars | 0.8.22 | MIT | https://crates.io/crates/schemars/0.8.22 |
@@ -224,6 +227,7 @@ its source code is; the licence texts follow.
 | tracing | 0.1.44 | MIT | https://crates.io/crates/tracing/0.1.44 |
 | tracing-core | 0.1.36 | MIT | https://crates.io/crates/tracing-core/0.1.36 |
 | tray-icon | 0.25.1 | MIT OR Apache-2.0 | https://crates.io/crates/tray-icon/0.25.1 |
+| typed-path | 0.13.0 | MIT OR Apache-2.0 | https://crates.io/crates/typed-path/0.13.0 |
 | typeid | 1.0.3 | MIT OR Apache-2.0 | https://crates.io/crates/typeid/1.0.3 |
 | typenum | 1.20.1 | MIT OR Apache-2.0 | https://crates.io/crates/typenum/1.20.1 |
 | unicode-general-category | 1.1.0 | Apache-2.0 | https://crates.io/crates/unicode-general-category/1.1.0 |
@@ -270,9 +274,12 @@ its source code is; the licence texts follow.
 | zerocopy | 0.8.50 | BSD-2-Clause OR Apache-2.0 OR MIT | https://crates.io/crates/zerocopy/0.8.50 |
 | zerofrom | 0.1.8 | Unicode-3.0 | https://crates.io/crates/zerofrom/0.1.8 |
 | zerofrom-derive | 0.1.7 | Unicode-3.0 | https://crates.io/crates/zerofrom-derive/0.1.7 |
+| zeroize | 1.9.2 | Apache-2.0 OR MIT | https://crates.io/crates/zeroize/1.9.2 |
+| zeroize_derive | 1.5.0 | Apache-2.0 OR MIT | https://crates.io/crates/zeroize_derive/1.5.0 |
 | zerotrie | 0.2.4 | Unicode-3.0 | https://crates.io/crates/zerotrie/0.2.4 |
 | zerovec | 0.11.6 | Unicode-3.0 | https://crates.io/crates/zerovec/0.11.6 |
 | zerovec-derive | 0.11.3 | Unicode-3.0 | https://crates.io/crates/zerovec-derive/0.11.3 |
+| zip | 9.9.0 | MIT | https://crates.io/crates/zip/9.9.0 |
 | zmij | 1.0.21 | MIT | https://crates.io/crates/zmij/1.0.21 |
 
 ## JavaScript packages
@@ -932,7 +939,7 @@ THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND 
 
 ### Licence text 6
 
-Used by: allocator-api2 0.2.21, anyhow 1.0.104, cargo_toml 1.0.1, dirs 6.0.0, dirs 7.0.0, dirs-sys 0.5.0, dtoa 1.0.11, dunce 1.0.5, dyn-clone 1.0.20, erased-serde 0.4.11, fdeflate 0.3.7, ident_case 1.0.1, image 0.25.10, image-webp 0.2.5, itoa 1.0.18, libc 0.2.186, miniz_oxide 0.8.9, miniz_oxide 0.9.1, num-cmp 0.1.0, num-conv 0.2.2, pin-project-lite 0.2.18, proc-macro2 1.0.106, quote 1.0.45, raw-window-handle 0.6.2, ref-cast 1.0.25, ref-cast-impl 1.0.25, rustc-hash 2.1.3, ryu 1.0.23, semver 1.0.28, serde 1.0.228, serde-untagged 0.1.9, serde_core 1.0.228, serde_derive 1.0.228, serde_derive_internals 0.29.1, serde_json 1.0.154, serde_repr 0.1.21, shlex 2.0.1, syn 2.0.117, syn 3.0.10, tauri 2.12.7, tauri-build 2.7.6, tauri-codegen 2.7.6, tauri-macros 2.7.6, tauri-runtime 2.12.4, tauri-runtime-wry 2.12.5, tauri-utils 2.10.4, thiserror 2.0.18, thiserror-impl 2.0.18, time 0.3.55, time-core 0.1.9, time-macros 0.2.32, typeid 1.0.3, unicode-ident 1.0.24
+Used by: allocator-api2 0.2.21, anyhow 1.0.104, cargo_toml 1.0.1, constant_time_eq 0.6.2, dirs 6.0.0, dirs 7.0.0, dirs-sys 0.5.0, dtoa 1.0.11, dunce 1.0.5, dyn-clone 1.0.20, erased-serde 0.4.11, fdeflate 0.3.7, ident_case 1.0.1, image 0.25.10, image-webp 0.2.5, itoa 1.0.18, libc 0.2.186, miniz_oxide 0.8.9, miniz_oxide 0.9.1, num-cmp 0.1.0, num-conv 0.2.2, pin-project-lite 0.2.18, proc-macro2 1.0.106, quote 1.0.45, raw-window-handle 0.6.2, ref-cast 1.0.25, ref-cast-impl 1.0.25, rustc-hash 2.1.3, rustversion 1.0.22, ryu 1.0.23, semver 1.0.28, serde 1.0.228, serde-untagged 0.1.9, serde_core 1.0.228, serde_derive 1.0.228, serde_derive_internals 0.29.1, serde_json 1.0.154, serde_repr 0.1.21, shlex 2.0.1, syn 2.0.117, syn 3.0.10, tauri 2.12.7, tauri-build 2.7.6, tauri-codegen 2.7.6, tauri-macros 2.7.6, tauri-runtime 2.12.4, tauri-runtime-wry 2.12.5, tauri-utils 2.10.4, thiserror 2.0.18, thiserror-impl 2.0.18, time 0.3.55, time-core 0.1.9, time-macros 0.2.32, typed-path 0.13.0, typeid 1.0.3, unicode-ident 1.0.24
 
 ````text
 Apache License
@@ -5959,6 +5966,64 @@ THE SOFTWARE.
 
 ### Licence text 52
 
+Used by: rfd 0.18.0
+
+````text
+MIT License
+
+Copyright (c) 2020 Bilal Elmoussaoui
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+````
+
+### Licence text 53
+
+Used by: rfd 0.18.0
+
+````text
+MIT License
+
+Copyright (c) 2022 Bartłomiej Maryńczak
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+````
+
+### Licence text 54
+
 Used by: same-file 1.0.6, winapi-util 0.1.11
 
 ````text
@@ -5986,7 +6051,7 @@ THE SOFTWARE.
 
 ````
 
-### Licence text 53
+### Licence text 55
 
 Used by: schemars 0.8.22, schemars_derive 0.8.22
 
@@ -6015,7 +6080,7 @@ SOFTWARE.
 
 ````
 
-### Licence text 54
+### Licence text 56
 
 Used by: schemars_derive 0.8.22
 
@@ -6076,7 +6141,7 @@ fn is_meta_character(c: char) -> bool {
 
 ````
 
-### Licence text 55
+### Licence text 57
 
 Used by: serde_spanned 1.1.3, toml 1.2.1+spec-1.1.0, toml_datetime 1.1.3+spec-1.1.0, toml_parser 1.1.5+spec-1.1.0, toml_writer 1.2.0+spec-1.1.0
 
@@ -6286,7 +6351,7 @@ Used by: serde_spanned 1.1.3, toml 1.2.1+spec-1.1.0, toml_datetime 1.1.3+spec-1.
 
 ````
 
-### Licence text 56
+### Licence text 58
 
 Used by: serde_yaml_ng 0.10.0
 
@@ -6316,7 +6381,7 @@ SOFTWARE.
 
 ````
 
-### Licence text 57
+### Licence text 59
 
 Used by: serialize-to-javascript 0.1.2, serialize-to-javascript-impl 0.1.2
 
@@ -6525,7 +6590,7 @@ Used by: serialize-to-javascript 0.1.2, serialize-to-javascript-impl 0.1.2
 
 ````
 
-### Licence text 58
+### Licence text 60
 
 Used by: simd-adler32 0.3.10
 
@@ -6554,9 +6619,9 @@ SOFTWARE.
 
 ````
 
-### Licence text 59
+### Licence text 61
 
-Used by: siphasher 1.0.4, utf8_iter 1.0.4
+Used by: siphasher 1.0.4, utf8_iter 1.0.4, zeroize 1.9.2, zeroize_derive 1.5.0
 
 ````text
 
@@ -6764,7 +6829,7 @@ Used by: siphasher 1.0.4, utf8_iter 1.0.4
 
 ````
 
-### Licence text 60
+### Licence text 62
 
 Used by: softbuffer 0.4.8
 
@@ -6973,7 +7038,7 @@ Apache License
 
 ````
 
-### Licence text 61
+### Licence text 63
 
 Used by: strsim 0.11.1
 
@@ -7004,7 +7069,7 @@ SOFTWARE.
 
 ````
 
-### Licence text 62
+### Licence text 64
 
 Used by: synstructure 0.13.2
 
@@ -7019,7 +7084,7 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 
 ````
 
-### Licence text 63
+### Licence text 65
 
 Used by: tauri-winres 0.3.7
 
@@ -7055,7 +7120,7 @@ DEALINGS IN THE SOFTWARE.
 
 ````
 
-### Licence text 64
+### Licence text 66
 
 Used by: tokio 1.54.1
 
@@ -7084,7 +7149,7 @@ SOFTWARE.
 
 ````
 
-### Licence text 65
+### Licence text 67
 
 Used by: tracing 0.1.44, tracing-core 0.1.36
 
@@ -7117,9 +7182,9 @@ DEALINGS IN THE SOFTWARE.
 
 ````
 
-### Licence text 66
+### Licence text 68
 
-Used by: tracing-core 0.1.36
+Used by: tracing-core 0.1.36, zip 9.9.0
 
 ````text
 The MIT License (MIT)
@@ -7146,7 +7211,7 @@ SOFTWARE.
 
 ````
 
-### Licence text 67
+### Licence text 69
 
 Used by: typenum 1.20.1
 
@@ -7354,7 +7419,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 ````
 
-### Licence text 68
+### Licence text 70
 
 Used by: unicode-ident 1.0.24
 
@@ -7401,7 +7466,7 @@ authorization of the copyright holder.
 
 ````
 
-### Licence text 69
+### Licence text 71
 
 Used by: urlpattern 0.6.0
 
@@ -7430,7 +7495,7 @@ SOFTWARE.
 
 ````
 
-### Licence text 70
+### Licence text 72
 
 Used by: vswhom 0.1.0, vswhom-sys 0.1.3
 
@@ -7460,7 +7525,7 @@ SOFTWARE.
 
 ````
 
-### Licence text 71
+### Licence text 73
 
 Used by: web-time 1.1.0
 
@@ -7669,7 +7734,7 @@ Used by: web-time 1.1.0
 
 ````
 
-### Licence text 72
+### Licence text 74
 
 Used by: windows 0.62.2, windows-collections 0.3.2, windows-core 0.62.2, windows-future 0.3.2, windows-implement 0.60.2, windows-interface 0.59.3, windows-link 0.2.1, windows-numerics 0.3.1, windows-result 0.4.1, windows-strings 0.5.1, windows-sys 0.61.2, windows-threading 0.2.1, windows-version 0.1.7
 
@@ -7878,7 +7943,7 @@ Used by: windows 0.62.2, windows-collections 0.3.2, windows-core 0.62.2, windows
 
 ````
 
-### Licence text 73
+### Licence text 75
 
 Used by: winnow 1.0.5
 
@@ -7904,7 +7969,7 @@ WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ````
 
-### Licence text 74
+### Licence text 76
 
 Used by: winreg 0.56.0
 
@@ -7931,7 +7996,7 @@ THE SOFTWARE.
 
 ````
 
-### Licence text 75
+### Licence text 77
 
 Used by: zerocopy 0.8.50
 
@@ -8141,7 +8206,7 @@ Used by: zerocopy 0.8.50
 
 ````
 
-### Licence text 76
+### Licence text 78
 
 Used by: @tauri-apps/api 2.12.5
 
@@ -8326,7 +8391,7 @@ Used by: @tauri-apps/api 2.12.5
 
 ````
 
-### Licence text 77
+### Licence text 79
 
 Used by: @tauri-apps/api 2.12.5
 
@@ -8355,7 +8420,7 @@ SOFTWARE.
 
 ````
 
-### Licence text 78
+### Licence text 80
 
 Used by: @types/react 19.3.0
 
@@ -8384,7 +8449,7 @@ Used by: @types/react 19.3.0
 
 ````
 
-### Licence text 79
+### Licence text 81
 
 Used by: csstype 3.2.4
 
@@ -8411,7 +8476,7 @@ SOFTWARE.
 
 ````
 
-### Licence text 80
+### Licence text 82
 
 Used by: framer-motion 14.14.0
 
@@ -8440,7 +8505,7 @@ SOFTWARE.
 
 ````
 
-### Licence text 81
+### Licence text 83
 
 Used by: motion 14.14.0, motion-dom 14.14.0, motion-utils 14.7.0
 
@@ -8469,7 +8534,7 @@ SOFTWARE.
 
 ````
 
-### Licence text 82
+### Licence text 84
 
 Used by: react 19.3.1, react-dom 19.3.1, scheduler 0.28.0, use-sync-external-store 1.7.0
 
@@ -8498,7 +8563,7 @@ SOFTWARE.
 
 ````
 
-### Licence text 83
+### Licence text 85
 
 Used by: tslib 2.9.1
 
@@ -8517,7 +8582,7 @@ OTHER TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR
 PERFORMANCE OF THIS SOFTWARE.
 ````
 
-### Licence text 84
+### Licence text 86
 
 Used by: zustand 5.1.0
 

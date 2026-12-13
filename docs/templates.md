@@ -14,8 +14,10 @@ Plinth reads templates from two folders, listed in two groups of the tray's `Tem
 
 - **Built-in**: the templates that come with Plinth, in the `templates` folder next to the
   program. Every new version replaces them; to change one, copy it into your folder.
-- **My templates**: yours, in **`%APPDATA%\plinth\templates`** on Windows. Plinth never writes
-  to it. The tray's `Open templates folder` opens it, and creates it if it does not exist yet.
+- **My templates**: yours, in **`%APPDATA%\plinth\templates`** on Windows. Plinth writes to it
+  only when you import a Stream Deck profile and pick it as the place for the template (see
+  [Importing a Stream Deck profile](#importing-a-stream-deck-profile)). The tray's
+  `Open templates folder` opens it, and creates it if it does not exist yet.
 
 `desktop/` is the template Plinth opens when none has been chosen yet, a folder template for
 everyday use with a PNG icon on each key rendered from [Lucide](https://lucide.dev). It opens on
@@ -110,7 +112,7 @@ schema_version: "1.0"
 | field | required | what it is |
 |---|---|---|
 | `schema_version` | yes | the format version, quoted: see above |
-| `metadata` | yes | `game`, `version` and `author`, all text and all required |
+| `metadata` | yes | `game`, `version` and `author`, all text and all required, and `imported_from` on an imported template: see [Importing a Stream Deck profile](#importing-a-stream-deck-profile) |
 | `pages` | yes | the pages, at least one; the panel opens on the first |
 | `folders` | no | decks of pages that open over the pages: see [Folders](#folders) |
 | `sidebar` | yes | the column of buttons beside the pages |
@@ -1338,6 +1340,59 @@ symbolic link or a junction, that it stays inside the folder, and that it is a r
 | an SVG without its namespace | `` `images/x.svg` is not supported: no SVG namespace `` |
 | too many or too heavy | `the template's images exceed 64 files or 16 MiB` |
 | `icon` and `image` together | ``the template does not satisfy the schema at `/pages/0/components/0` `` … |
+
+## Importing a Stream Deck profile
+
+A profile of Elgato's Stream Deck app, a `.streamDeckProfile` file it exports, can become a
+template without writing any YAML. Pick **Import Stream Deck profile…** in the tray's
+`Templates` menu, above `Reload templates`, and choose the file. Plinth reads it, translates it
+and checks the template it makes against the panel, as it checks any template, before anything
+is written. A window then shows the profile, the template it makes, with how many pages and
+buttons, and every key it left out or changed, with why. **Import** asks for a folder, which
+starts at your templates folder when it exists, and writes the template there; **Cancel**, or
+closing the window, writes nothing. Cancelling either file dialog does nothing.
+
+- **What is imported**: the profile's pages, in order, as `page_1`, `page_2`…, each key in the
+  same cell, and every keyboard shortcut (**Hotkey**) as `keys`. A shortcut's key is read by
+  its Qt key code. Cmd becomes Ctrl and Option becomes Alt in a profile made on macOS, and each
+  shortcut whose Cmd became Ctrl is listed as changed, since a shortcut of a macOS app may do
+  something else on Windows; in a profile made on Windows, Cmd is the Windows key. A key's
+  title is its `label`, on one line; a shortcut without a title shows its keys (`ctrl+c`). The
+  grid is the one of the profile's device, cut to what the panel takes with your key size; the
+  sidebar has `Back`, `Home`, `Lock`, `Side` and `Quit`.
+- **What is left out**: a plugin's action, any other Stream Deck action (for now), a shortcut
+  whose key Plinth does not know, the dials and the touch strip, and the profile's default
+  page. A page left with nothing is left out too, and the next one keeps its number. A
+  shortcut with more than one key combination keeps the first. A key left out leaves its cell
+  empty.
+- **Where it goes**: a folder named as the profile, with only letters, digits, `.`, `_`, `-`
+  and spaces, at most 56 characters (`Stream Deck` when nothing is left). Plinth never writes
+  over a folder: if that name is taken, it is `<name> 2`, `<name> 3`… The template is written
+  to a hidden folder first and renamed once complete. Imported elsewhere, move the folder to
+  your templates folder to pick it in the tray.
+- **The report**: next to `template.yaml`, `import-report.json` lists every key left out or
+  changed, with its page, its cell (`"row,col"`), its title, the reason, and the action as the
+  profile wrote it (`UUID`, `Name`, `Plugin` and `Settings`), so nothing of the profile is lost.
+- **The mark**: `metadata` of an imported template has `imported_from`, with `app`, the app the
+  profile comes from (only `streamdeck`), `format`, the profile's format (`"3.0"`), and
+  `profile`, its name. All three are required in it and it takes nothing else. Plinth does not
+  behave differently for it: it tells an imported template, whose images may be someone
+  else's, and its report apart.
+
+```yaml
+metadata:
+  game: MESH
+  version: "1"
+  author: Stream Deck
+  imported_from: { app: streamdeck, format: "3.0", profile: MESH }
+```
+
+A profile that cannot be imported says why: `` `x.streamDeckProfile` is not a Stream Deck
+profile ``, `has nothing Plinth can import`, `has a file outside its folder`, `has too many
+files` (more than 4096), `is too large to import` (more than 64 MiB, as a file or unpacked),
+`has a file too large to import` (more than 16 MiB, or a manifest of more than 1 MiB), or `is
+a Stream Deck profile of version 1.0, which Plinth cannot import yet`. Profiles of format 3.0
+are imported; older formats are not yet.
 
 ## When a template is refused
 

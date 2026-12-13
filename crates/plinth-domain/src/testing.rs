@@ -237,6 +237,7 @@ impl TemplateFixture {
             game: "TestGame".into(),
             version: "4.0".into(),
             author: "dev".into(),
+            imported_from: None,
         }
     }
 

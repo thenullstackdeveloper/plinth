@@ -1,7 +1,8 @@
 //! The system tray icon. Its `Templates` submenu lists the built-in templates
-//! and the user's own in two groups, picks the one the panel shows, reads both
-//! folders again (`Reload templates`) and opens the user's folder (`Open
-//! templates folder`). `Settings…` opens the settings window. Its `Quit`
+//! and the user's own in two groups, picks the one the panel shows, imports a
+//! Stream Deck profile (`Import Stream Deck profile…`), reads both folders
+//! again (`Reload templates`) and opens the user's folder (`Open templates
+//! folder`). `Settings…` opens the settings window. Its `Quit`
 //! always closes the panel: it is the way out that never depends on the panel
 //! window or on the lock.
 
@@ -22,6 +23,7 @@ use tauri::tray::{TrayIcon, TrayIconBuilder};
 use tauri::{AppHandle, Emitter, Manager, Runtime};
 
 use crate::commands::{AppPanel, TemplateErrorPayload, PANEL_CHANGED_EVENT, TEMPLATE_ERROR_EVENT};
+use crate::import::start_import;
 use crate::panel::Panel;
 use crate::templates::{
     check_with_wow_catalog, loads_with_wow_catalog, TemplateFolders, BUILTIN_PREFIX,
@@ -36,6 +38,9 @@ pub const TRAY_SETTINGS_ID: &str = "settings";
 
 /// Id of the tray menu's quit item.
 pub const TRAY_QUIT_ID: &str = "quit";
+
+/// Id of the item that imports a Stream Deck profile.
+pub const TRAY_IMPORT_ID: &str = "import-profile";
 
 /// Id of the item that reads the templates folder again and rebuilds the menu.
 pub const TRAY_RELOAD_ID: &str = "reload-templates";
@@ -107,7 +112,8 @@ pub enum MenuLine {
 
 /// The `Templates` submenu: the `Built-in` group, a separator, the `My
 /// templates` group (a disabled `(none)` when the user has none), a
-/// separator, then `Reload templates` and `Open templates folder`.
+/// separator, then `Import Stream Deck profile…`, `Reload templates` and
+/// `Open templates folder`.
 pub fn templates_menu_model(
     builtin: Vec<TemplateMenuEntry>,
     user: Vec<TemplateMenuEntry>,
@@ -126,6 +132,10 @@ pub fn templates_menu_model(
     }
     lines.extend(user.into_iter().map(MenuLine::Template));
     lines.push(MenuLine::Separator);
+    lines.push(MenuLine::Action {
+        id: TRAY_IMPORT_ID.into(),
+        label: "Import Stream Deck profile…".into(),
+    });
     lines.push(MenuLine::Action {
         id: TRAY_RELOAD_ID.into(),
         label: "Reload templates".into(),
@@ -272,6 +282,8 @@ pub fn build_tray<R: Runtime, M: Manager<R>>(
             let id = event.id().as_ref();
             if id == TRAY_QUIT_ID {
                 app.exit(0);
+            } else if id == TRAY_IMPORT_ID {
+                start_import(app);
             } else if id == TRAY_RELOAD_ID {
                 reload_templates(app);
             } else if id == TRAY_OPEN_FOLDER_ID {
@@ -934,12 +946,16 @@ sidebar:
     }
 
     #[test]
-    fn the_menu_ends_with_reload_and_open_folder() {
+    fn the_menu_ends_with_import_reload_and_open_folder() {
         let model = templates_menu_model(vec![entry("a.yaml")], vec![entry("b.yaml")]);
         assert_eq!(
-            model[model.len() - 3..],
+            model[model.len() - 4..],
             [
                 MenuLine::Separator,
+                MenuLine::Action {
+                    id: "import-profile".into(),
+                    label: "Import Stream Deck profile…".into(),
+                },
                 MenuLine::Action {
                     id: "reload-templates".into(),
                     label: "Reload templates".into(),
@@ -976,6 +992,10 @@ sidebar:
         );
         let tail = [
             MenuLine::Separator,
+            MenuLine::Action {
+                id: TRAY_IMPORT_ID.into(),
+                label: "Import Stream Deck profile…".into(),
+            },
             MenuLine::Action {
                 id: TRAY_RELOAD_ID.into(),
                 label: "Reload templates".into(),

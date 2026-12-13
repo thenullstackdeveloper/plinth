@@ -1,0 +1,649 @@
+//! Importing a Stream Deck profile from the tray. The user picks a
+//! `.streamDeckProfile`; Plinth reads it, translates it and writes the
+//! template to a work folder in the system's cache, where the loader checks
+//! it as it checks any template ([`prepare_import`]). The `import` window
+//! shows what was left out or changed. Only on `Import`, and in the folder
+//! the user picks then, is the template written: to a hidden folder first,
+//! renamed once complete, and never over a folder that exists
+//! ([`finish_import`]). Cancelling, closing the window or importing deletes
+//! the work folder ([`cancel_import`]).
+//!
+//! The native dialogs are [`RfdPicker`]'s: each is made on the main thread
+//! and waited for on a blocking task, never in an event handler.
+
+use std::future::Future;
+use std::io::Read;
+use std::path::{Path, PathBuf};
+use std::pin::Pin;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Mutex;
+
+use plinth_application::ports::KeySize;
+use plinth_domain::PanelSize;
+use plinth_infra::launchers::{default_launchers, launchers_path, read_launchers, LauncherEntry};
+use plinth_infra::streamdeck::{
+    read_profile, translate, ImportOptions, LaunchKind, ProfileError, Translation,
+    MAX_PROFILE_BYTES,
+};
+use plinth_infra::template_dir::{TemplateDir, TemplatePackage, FOLDER_TEMPLATE_FILE};
+use serde::Serialize;
+use tauri::{AppHandle, Manager, Runtime};
+
+use crate::commands::AppPanel;
+use crate::templates::{check_with_wow_catalog, TemplateFolders};
+use crate::tray::rebuild_templates_menu;
+use crate::window::{build_import_window, IMPORT_WINDOW_LABEL};
+
+/// The report written next to an imported template.
+pub const REPORT_FILE: &str = "import-report.json";
+
+/// Where the dialogs of the import come from: the system's, or a test's.
+pub trait ProfilePicker: Send + Sync {
+    /// The profile the user picked, or `None` if they cancelled.
+    fn pick_profile(&self) -> Option<PathBuf>;
+    /// The folder the user picked to import into, starting at `start` when
+    /// given, or `None` if they cancelled.
+    fn pick_folder(&self, start: Option<&Path>) -> Option<PathBuf>;
+}
+
+/// The system's file dialogs. Each one is made on the main thread and
+/// waited for on the calling thread, which must not be the main one.
+pub struct RfdPicker<R: Runtime> {
+    app: AppHandle<R>,
+}
+
+impl<R: Runtime> RfdPicker<R> {
+    pub fn new(app: AppHandle<R>) -> Self {
+        Self { app }
+    }
+
+    /// Makes the dialog `open` gives on the main thread and waits here for
+    /// what the user picks.
+    fn wait_for(&self, open: impl FnOnce() -> Dialog + Send + 'static) -> Option<PathBuf> {
+        let (sender, receiver) = std::sync::mpsc::channel();
+        if let Err(e) = self.app.run_on_main_thread(move || {
+            let _ = sender.send(open());
+        }) {
+            eprintln!("plinth: could not open the dialog: {e}");
+            return None;
+        }
+        let dialog = receiver.recv().ok()?;
+        tauri::async_runtime::block_on(dialog).map(|file| file.path().to_path_buf())
+    }
+}
+
+/// A dialog as `rfd` gives it: a future of the file or folder picked.
+type Dialog = Pin<Box<dyn Future<Output = Option<rfd::FileHandle>> + Send>>;
+
+impl<R: Runtime> ProfilePicker for RfdPicker<R> {
+    fn pick_profile(&self) -> Option<PathBuf> {
+        self.wait_for(|| {
+            Box::pin(
+                rfd::AsyncFileDialog::new()
+                    .set_title("Import Stream Deck profile")
+                    .add_filter("Stream Deck profile", &["streamDeckProfile"])
+                    .pick_file(),
+            )
+        })
+    }
+
+    fn pick_folder(&self, start: Option<&Path>) -> Option<PathBuf> {
+        let start = start.map(Path::to_path_buf);
+        self.wait_for(move || {
+            let mut dialog =
+                rfd::AsyncFileDialog::new().set_title("Choose where to put the template");
+            if let Some(start) = start {
+                dialog = dialog.set_directory(start);
+            }
+            Box::pin(dialog.pick_folder())
+        })
+    }
+}
+
+/// The largest grid, up to 4×10, a template of one button that covers it
+/// all and the sidebar of an imported one loads with on a panel of `size`
+/// with keys of `key`: rows, then columns.
+pub fn max_grid(size: PanelSize, key: KeySize) -> (u8, u8) {
+    let fits = |rows: u8, cols: u8| {
+        check_with_wow_catalog(
+            &TemplatePackage::single_file(grid_template(rows, cols)),
+            size,
+            key,
+        )
+        .is_ok()
+    };
+    let rows = (1..=4).rev().find(|&rows| fits(rows, 1)).unwrap_or(1);
+    let cols = (1..=10).rev().find(|&cols| fits(rows, cols)).unwrap_or(1);
+    (rows, cols)
+}
+
+/// A template of `rows` by `cols` keys, all covered by one button, with
+/// the sidebar of an imported template.
+fn grid_template(rows: u8, cols: u8) -> String {
+    format!(
+        r#"schema_version: "1"
+metadata: {{ game: "Stream Deck", version: "1", author: "Stream Deck" }}
+grid: {{ rows: {rows}, cols: {cols} }}
+pages:
+  - id: page_1
+    components:
+      - {{ id: all, position: {{ row: 0, col: 0, row_span: {rows}, col_span: {cols} }}, keys: "a", label: "All" }}
+sidebar:
+  default_side: right
+  components:
+    - {{ id: side_back, position: {{ row: 0, col: 0 }}, action: "app.back", label: "Back" }}
+    - {{ id: side_home, position: {{ row: 1, col: 0 }}, action: "app.home", label: "Home" }}
+    - {{ id: side_lock, position: {{ row: 2, col: 0 }}, action: "app.toggle_lock", label: "Lock" }}
+    - {{ id: side_side, position: {{ row: 3, col: 0 }}, action: "app.switch_sidebar", label: "Side" }}
+    - {{ id: side_quit, position: {{ row: 4, col: 0 }}, action: "app.quit", label: "Quit" }}
+"#
+    )
+}
+
+/// A profile translated and checked, waiting for the user's answer.
+#[derive(Debug, Clone, PartialEq)]
+pub struct PendingImport {
+    /// The profile's file name, as messages name it.
+    pub file_name: String,
+    pub translation: Translation,
+    /// The work folder the template was written to and checked in.
+    pub staging: PathBuf,
+}
+
+/// The import the window shows, as Tauri state: none, one ready, or why
+/// the profile picked cannot be imported.
+pub type ImportState = Mutex<Option<Result<PendingImport, String>>>;
+
+/// Reads the profile at `profile`, translates it for a panel of `size` with
+/// keys of `key` and the user's `launchers`, writes the template to
+/// `staging_root/<folder name>/` and checks it there as the panel would.
+/// Every error names the file; a profile that is refused, or a template
+/// that does not load, leaves no work folder behind.
+pub fn prepare_import(
+    profile: &Path,
+    size: PanelSize,
+    key: KeySize,
+    launchers: Vec<LauncherEntry>,
+    staging_root: &Path,
+) -> Result<PendingImport, String> {
+    let file_name = profile.file_name().map_or_else(
+        || profile.display().to_string(),
+        |name| name.to_string_lossy().into_owned(),
+    );
+    let named = |why: String| format!("`{file_name}` {why}");
+    let bytes = read_capped(profile).map_err(named)?;
+    let sd = read_profile(&bytes).map_err(|e| named(e.to_string()))?;
+    let (max_rows, max_cols) = max_grid(size, key);
+    let options = ImportOptions {
+        max_rows,
+        max_cols,
+        launchers,
+    };
+    let translation = translate(&sd, &options).map_err(|e| named(e.to_string()))?;
+    let staging = staging_root.join(&translation.folder_name);
+    write_template(&staging, &translation, false).map_err(|e| {
+        remove_folder(&staging);
+        named(format!("could not be prepared: {e}"))
+    })?;
+    let checked = TemplateDir::new(staging_root.to_path_buf())
+        .read(&format!("{}/", translation.folder_name))
+        .map_err(|e| e.0)
+        .and_then(|package| check_with_wow_catalog(&package, size, key));
+    if let Err(why) = checked {
+        remove_folder(&staging);
+        return Err(named(format!("does not make a template that loads: {why}")));
+    }
+    Ok(PendingImport {
+        file_name,
+        translation,
+        staging,
+    })
+}
+
+/// The bytes of the file at `path`, at most [`MAX_PROFILE_BYTES`].
+fn read_capped(path: &Path) -> Result<Vec<u8>, String> {
+    let file = std::fs::File::open(path).map_err(|e| format!("could not be read: {e}"))?;
+    let mut bytes = Vec::new();
+    file.take(MAX_PROFILE_BYTES + 1)
+        .read_to_end(&mut bytes)
+        .map_err(|e| format!("could not be read: {e}"))?;
+    if u64::try_from(bytes.len()).unwrap_or(u64::MAX) > MAX_PROFILE_BYTES {
+        return Err(ProfileError::TooLarge.to_string());
+    }
+    Ok(bytes)
+}
+
+/// Writes `translation`'s template to the folder `dir`, made anew, with
+/// `import-report.json` when `report`.
+fn write_template(dir: &Path, translation: &Translation, report: bool) -> std::io::Result<()> {
+    if std::fs::symlink_metadata(dir).is_ok() {
+        std::fs::remove_dir_all(dir)?;
+    }
+    std::fs::create_dir_all(dir)?;
+    std::fs::write(dir.join(FOLDER_TEMPLATE_FILE), &translation.yaml)?;
+    if report {
+        std::fs::write(dir.join(REPORT_FILE), &translation.report_json)?;
+    }
+    Ok(())
+}
+
+/// Deletes the folder `dir`, if it is there. A failure goes to the log.
+fn remove_folder(dir: &Path) {
+    match std::fs::remove_dir_all(dir) {
+        Ok(()) => {}
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+        Err(e) => eprintln!("plinth: could not delete `{}`: {e}", dir.display()),
+    }
+}
+
+/// Writes the template of `pending` to a new folder of `dest`, named as
+/// the profile, or `<name> 2`, `<name> 3`… when that one exists: first to
+/// `.<name>.importing`, then renamed. Says where it went, and whether that
+/// is `my_templates`, where the tray lists it. `accepted` are the
+/// launchers the user accepted and `launchers_file` the `launchers.json`
+/// they go to; with no launcher proposed, the file is not touched.
+pub fn finish_import(
+    pending: &PendingImport,
+    dest: &Path,
+    my_templates: &Path,
+    accepted: &[String],
+    launchers_file: Option<&Path>,
+) -> Result<ImportDoneDto, String> {
+    // No launcher is proposed yet, so none is accepted and the file stays.
+    let _ = (accepted, launchers_file);
+    let base = &pending.translation.folder_name;
+    let failed = |e: std::io::Error| format!("The template could not be written: {e}");
+    let target = dest.join(free_name(dest, base));
+    let temporary = dest.join(format!(".{base}.importing"));
+    if let Err(e) = write_template(&temporary, &pending.translation, true) {
+        remove_folder(&temporary);
+        return Err(failed(e));
+    }
+    if let Err(e) = std::fs::rename(&temporary, &target) {
+        remove_folder(&temporary);
+        return Err(failed(e));
+    }
+    Ok(ImportDoneDto {
+        path: Some(target.display().to_string()),
+        in_my_templates: same_folder(dest, my_templates),
+        launchers_error: None,
+    })
+}
+
+/// `base`, or the first of `base 2`, `base 3`… that is not in `dest`.
+fn free_name(dest: &Path, base: &str) -> String {
+    let taken = |name: &str| std::fs::symlink_metadata(dest.join(name)).is_ok();
+    if !taken(base) {
+        return base.to_string();
+    }
+    (2u32..)
+        .map(|n| format!("{base} {n}"))
+        .find(|name| !taken(name))
+        .expect("a free name")
+}
+
+/// Whether `a` and `b` are the same folder.
+fn same_folder(a: &Path, b: &Path) -> bool {
+    match (a.canonicalize(), b.canonicalize()) {
+        (Ok(a), Ok(b)) => a == b,
+        _ => a == b,
+    }
+}
+
+/// Lets `pending` go: its work folder is deleted.
+pub fn cancel_import(pending: PendingImport) {
+    remove_folder(&pending.staging);
+}
+
+/// What the `import` window shows: the profile, the template it makes and
+/// every note; or only why it cannot be imported, in `error`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ImportSummaryDto {
+    pub profile: String,
+    pub folder_name: String,
+    pub pages: u32,
+    pub buttons: u32,
+    pub notes: Vec<NoteDto>,
+    pub launchers: Vec<LauncherDto>,
+    pub error: Option<String>,
+}
+
+/// A note as the window shows it: `kind` is `"lost"` or `"changed"`, and
+/// `position` is `"row,col"`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NoteDto {
+    pub kind: String,
+    pub page: String,
+    pub position: Option<String>,
+    pub title: String,
+    pub reason: String,
+}
+
+/// A launcher the template proposes: `kind` is `"link"` or `"program"`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LauncherDto {
+    pub name: String,
+    pub target: String,
+    pub kind: String,
+}
+
+/// What `Import` did: where the template went, or `None` if the folder
+/// dialog was cancelled; whether that is the user's templates folder; and
+/// why `launchers.json` was not written, if so.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ImportDoneDto {
+    pub path: Option<String>,
+    pub in_my_templates: bool,
+    pub launchers_error: Option<String>,
+}
+
+/// The window's summary of `import`.
+pub fn import_summary_of(import: &Result<PendingImport, String>) -> ImportSummaryDto {
+    let pending = match import {
+        Ok(pending) => pending,
+        Err(error) => {
+            return ImportSummaryDto {
+                profile: String::new(),
+                folder_name: String::new(),
+                pages: 0,
+                buttons: 0,
+                notes: Vec::new(),
+                launchers: Vec::new(),
+                error: Some(error.clone()),
+            }
+        }
+    };
+    let translation = &pending.translation;
+    let profile = serde_json::from_str::<serde_json::Value>(&translation.report_json)
+        .ok()
+        .and_then(|report| report["profile"].as_str().map(str::to_string))
+        .unwrap_or_default();
+    ImportSummaryDto {
+        profile,
+        folder_name: translation.folder_name.clone(),
+        pages: translation.pages,
+        buttons: translation.buttons,
+        notes: translation
+            .notes
+            .iter()
+            .map(|note| NoteDto {
+                kind: note.kind.as_str().into(),
+                page: note.page.clone(),
+                position: note.position.map(|(row, col)| format!("{row},{col}")),
+                title: note.title.clone(),
+                reason: note.reason.message(),
+            })
+            .collect(),
+        launchers: translation
+            .launchers
+            .iter()
+            .map(|launcher| LauncherDto {
+                name: launcher.name.clone(),
+                target: launcher.target.clone(),
+                kind: match launcher.kind {
+                    LaunchKind::Link => "link",
+                    LaunchKind::Program => "program",
+                }
+                .into(),
+            })
+            .collect(),
+        error: None,
+    }
+}
+
+/// The launchers the user has now: those of `launchers.json`, Plinth's
+/// own without the file, and none when it is not valid.
+fn current_launchers() -> Vec<LauncherEntry> {
+    match launchers_path().as_deref().map(read_launchers) {
+        Some(Ok(Some(entries))) => entries,
+        Some(Ok(None)) | None => default_launchers(),
+        Some(Err(_)) => Vec::new(),
+    }
+}
+
+/// Set while a profile is being picked and prepared, so a second click on
+/// the tray does not open a second dialog.
+static PICKING: AtomicBool = AtomicBool::new(false);
+
+/// The tray's `Import Stream Deck profile…`: brings the `import` window to
+/// the front if it is open. Otherwise, on a blocking task, asks for a
+/// profile, prepares it and opens the window on it. A dialog cancelled does
+/// nothing.
+pub fn start_import<R: Runtime>(app: &AppHandle<R>) {
+    let app = app.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        if let Some(window) = app.get_webview_window(IMPORT_WINDOW_LABEL) {
+            if let Err(e) = window.show().and_then(|()| window.set_focus()) {
+                eprintln!("plinth: could not bring the import window to the front: {e}");
+            }
+            return;
+        }
+        if PICKING.swap(true, Ordering::SeqCst) {
+            return;
+        }
+        let picked = RfdPicker::new(app.clone()).pick_profile();
+        if let Some(profile) = picked {
+            let prepared = prepare_for(&app, &profile);
+            replace_pending(&app, Some(prepared));
+            if let Err(e) = build_import_window(&app) {
+                eprintln!("plinth: could not open the import window: {e}");
+                replace_pending(&app, None);
+            }
+        }
+        PICKING.store(false, Ordering::SeqCst);
+    });
+}
+
+/// [`prepare_import`] for the panel's size and key size, in the work
+/// folder of the system's cache.
+fn prepare_for<R: Runtime>(app: &AppHandle<R>, profile: &Path) -> Result<PendingImport, String> {
+    let (size, key) = {
+        let panel = app.state::<Mutex<AppPanel>>();
+        let panel = panel.lock().map_err(|e| e.to_string())?;
+        (panel.size(), panel.key_size())
+    };
+    let staging_root = app
+        .path()
+        .cache_dir()
+        .map_err(|e| format!("There is no folder to prepare the import in: {e}"))?
+        .join("plinth")
+        .join("import");
+    prepare_import(profile, size, key, current_launchers(), &staging_root)
+}
+
+/// Puts `next` as the import the window shows; the one before, if ready,
+/// is cancelled.
+fn replace_pending<R: Runtime>(app: &AppHandle<R>, next: Option<Result<PendingImport, String>>) {
+    let state = app.state::<ImportState>();
+    let previous = match state.lock() {
+        Ok(mut current) => std::mem::replace(&mut *current, next),
+        Err(_) => {
+            eprintln!("plinth: the import state is poisoned");
+            return;
+        }
+    };
+    if let Some(Ok(pending)) = previous {
+        cancel_import(pending);
+    }
+}
+
+/// Lets go of the import the window shows, deleting its work folder: when
+/// the window is cancelled or closed.
+pub fn discard_pending<R: Runtime>(app: &AppHandle<R>) {
+    replace_pending(app, None);
+}
+
+/// `Import`: asks for the folder, starting at the user's templates folder
+/// if it exists, and writes the template there. Then the work folder goes
+/// and the tray lists the templates again. A folder dialog cancelled
+/// changes nothing: the window still offers `Import`.
+pub async fn accept_import<R: Runtime>(
+    app: &AppHandle<R>,
+    accepted: Vec<String>,
+) -> Result<ImportDoneDto, String> {
+    let pending = {
+        let state = app.state::<ImportState>();
+        let current = state.lock().map_err(|e| e.to_string())?;
+        match &*current {
+            Some(Ok(pending)) => pending.clone(),
+            Some(Err(error)) => return Err(error.clone()),
+            None => return Err("No profile is being imported.".into()),
+        }
+    };
+    let my_templates = app.state::<TemplateFolders>().user.root().to_path_buf();
+    let handle = app.clone();
+    let done = tauri::async_runtime::spawn_blocking(move || {
+        let start = my_templates.is_dir().then(|| my_templates.clone());
+        match RfdPicker::new(handle).pick_folder(start.as_deref()) {
+            Some(dest) => finish_import(
+                &pending,
+                &dest,
+                &my_templates,
+                &accepted,
+                launchers_path().as_deref(),
+            ),
+            None => Ok(ImportDoneDto {
+                path: None,
+                in_my_templates: false,
+                launchers_error: None,
+            }),
+        }
+    })
+    .await
+    .map_err(|e| e.to_string())??;
+    if done.path.is_some() {
+        discard_pending(app);
+        match app.state::<Mutex<AppPanel>>().lock() {
+            Ok(panel) => rebuild_templates_menu(app, &panel),
+            Err(_) => eprintln!("plinth: the panel state is poisoned"),
+        }
+    }
+    Ok(done)
+}
+
+/// `Cancel`, or `Close` once imported: lets the import go and closes the
+/// window.
+pub fn cancel_and_close<R: Runtime>(app: &AppHandle<R>) {
+    discard_pending(app);
+    if let Some(window) = app.get_webview_window(IMPORT_WINDOW_LABEL) {
+        if let Err(e) = window.close() {
+            eprintln!("plinth: could not close the import window: {e}");
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use plinth_infra::streamdeck::{Note, NoteKind, NoteReason, ProposedLauncher};
+
+    fn pending() -> PendingImport {
+        PendingImport {
+            file_name: "MESH.streamDeckProfile".into(),
+            translation: Translation {
+                folder_name: "MESH".into(),
+                yaml: String::new(),
+                images: Vec::new(),
+                notes: vec![
+                    Note {
+                        kind: NoteKind::Lost,
+                        page: "page_1".into(),
+                        position: Some((0, 2)),
+                        title: "Sky".into(),
+                        reason: NoteReason::Unsupported {
+                            action: "com.elgato.streamdeck.system.text".into(),
+                        },
+                        action: None,
+                    },
+                    Note {
+                        kind: NoteKind::Changed,
+                        page: "profile".into(),
+                        position: None,
+                        title: "Start".into(),
+                        reason: NoteReason::ExtraHotkeys,
+                        action: None,
+                    },
+                ],
+                launchers: vec![ProposedLauncher {
+                    name: "elgato-com".into(),
+                    target: "https://elgato.com".into(),
+                    kind: LaunchKind::Link,
+                }],
+                report_json: r#"{"profile": "MESH LIVE", "version": "3.0", "notes": []}"#.into(),
+                pages: 2,
+                buttons: 7,
+            },
+            staging: PathBuf::from("staging"),
+        }
+    }
+
+    #[test]
+    fn the_summary_shows_the_profile_and_every_note() {
+        let summary = import_summary_of(&Ok(pending()));
+        assert_eq!(
+            summary,
+            ImportSummaryDto {
+                profile: "MESH LIVE".into(),
+                folder_name: "MESH".into(),
+                pages: 2,
+                buttons: 7,
+                notes: vec![
+                    NoteDto {
+                        kind: "lost".into(),
+                        page: "page_1".into(),
+                        position: Some("0,2".into()),
+                        title: "Sky".into(),
+                        reason: "A Stream Deck action Plinth cannot translate yet \
+                                 (com.elgato.streamdeck.system.text)."
+                            .into(),
+                    },
+                    NoteDto {
+                        kind: "changed".into(),
+                        page: "profile".into(),
+                        position: None,
+                        title: "Start".into(),
+                        reason: "It had more than one key combination: only the first is kept."
+                            .into(),
+                    },
+                ],
+                launchers: vec![LauncherDto {
+                    name: "elgato-com".into(),
+                    target: "https://elgato.com".into(),
+                    kind: "link".into(),
+                }],
+                error: None,
+            }
+        );
+        let json = serde_json::to_value(&summary).unwrap();
+        assert_eq!(json["folderName"], "MESH");
+        assert_eq!(json["error"], serde_json::Value::Null);
+    }
+
+    #[test]
+    fn the_summary_of_a_refused_profile_is_only_why() {
+        let summary = import_summary_of(&Err("`x` is not a Stream Deck profile".into()));
+        assert_eq!(
+            summary.error.as_deref(),
+            Some("`x` is not a Stream Deck profile")
+        );
+        assert!(summary.notes.is_empty());
+        assert_eq!((summary.pages, summary.buttons), (0, 0));
+    }
+
+    #[test]
+    fn the_answer_of_import_is_camel_case() {
+        let done = ImportDoneDto {
+            path: Some("x".into()),
+            in_my_templates: true,
+            launchers_error: None,
+        };
+        assert_eq!(
+            serde_json::to_value(done).unwrap(),
+            serde_json::json!({ "path": "x", "inMyTemplates": true, "launchersError": null })
+        );
+    }
+}

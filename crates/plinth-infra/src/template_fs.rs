@@ -37,6 +37,7 @@ use plinth_application::{TemplateError, TemplateSource};
 use plinth_domain::action::{LoopAction, RepeatAction};
 use plinth_domain::show::{Condition, Face};
 use plinth_domain::template::LoopEffect;
+use plinth_domain::template::{ImportApp, ImportedFrom};
 use plinth_domain::{
     Action, ActionCatalog, AfterPress, ClockFormat, Component, ComponentId, ComponentPosition,
     DisplayName, Effects, Folder, FolderId, GestureTimes, GridSize, HoldEffect, ImageAsset,
@@ -128,6 +129,10 @@ impl FsTemplateSource {
             game: str_field(meta_node, "game")?,
             version: str_field(meta_node, "version")?,
             author: str_field(meta_node, "author")?,
+            imported_from: meta_node
+                .get("imported_from")
+                .map(map_imported_from)
+                .transpose()?,
         };
 
         // The default background first, then each page's own, the root's
@@ -1151,6 +1156,19 @@ fn str_field(node: &Value, key: &str) -> Result<String, TemplateError> {
         .ok_or_else(|| TemplateError(format!("missing text field `{key}`")))
 }
 
+/// `metadata.imported_from`: the app, the profile's format and its name.
+fn map_imported_from(node: &Value) -> Result<ImportedFrom, TemplateError> {
+    let app = match str_field(node, "app")?.as_str() {
+        "streamdeck" => ImportApp::StreamDeck,
+        other => return Err(TemplateError(format!("unknown import app `{other}`"))),
+    };
+    Ok(ImportedFrom {
+        app,
+        format: str_field(node, "format")?,
+        profile: str_field(node, "profile")?,
+    })
+}
+
 fn opt_str(node: &Value, key: &str) -> Option<String> {
     node.get(key).and_then(Value::as_str).map(str::to_string)
 }
@@ -1215,6 +1233,55 @@ sidebar:
         let template = src.load_str(VALID).unwrap();
         assert_eq!(template.page_count(), 1);
         assert_eq!(template.metadata().game, "Star Citizen");
+    }
+
+    /// `VALID` with `extra` added to its `metadata`.
+    fn with_metadata(extra: &str) -> String {
+        VALID.replace(
+            "  author: \"dev\"\n",
+            &format!("  author: \"dev\"\n{extra}"),
+        )
+    }
+
+    #[test]
+    fn the_import_mark_is_read_into_the_metadata() {
+        let src = FsTemplateSource::new(catalog()).unwrap();
+        let marked = src
+            .load_str(&with_metadata(
+                "  imported_from: { app: streamdeck, format: \"3.0\", profile: \"MESH\" }\n",
+            ))
+            .unwrap();
+        assert_eq!(
+            marked.metadata().imported_from,
+            Some(ImportedFrom {
+                app: ImportApp::StreamDeck,
+                format: "3.0".into(),
+                profile: "MESH".into(),
+            })
+        );
+        // Without it, a template was not imported.
+        assert_eq!(src.load_str(VALID).unwrap().metadata().imported_from, None);
+    }
+
+    #[test]
+    fn the_schema_refuses_a_wrong_import_mark() {
+        let src = FsTemplateSource::new(catalog()).unwrap();
+        for mark in [
+            "{ app: opendeck, format: \"3.0\", profile: \"MESH\" }",
+            "{ app: streamdeck, format: \"3.0\" }",
+            "{ app: streamdeck, format: \"3.0\", profile: \"MESH\", device: \"XL\" }",
+        ] {
+            let error = src
+                .load_str(&with_metadata(&format!("  imported_from: {mark}\n")))
+                .unwrap_err();
+            assert!(
+                error.0.starts_with(
+                    "the template does not satisfy the schema at `/metadata/imported_from"
+                ),
+                "{mark}: {}",
+                error.0
+            );
+        }
     }
 
     #[test]

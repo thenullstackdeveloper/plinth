@@ -1,0 +1,210 @@
+//! Stream Deck profiles (`.streamDeckProfile`) as Plinth templates: an
+//! adapter of a foreign format. [`read_profile`] reads the ZIP, which is
+//! untrusted input, within limits of size and number of files; [`translate`]
+//! turns what it read into a template's YAML and says, note by note, what
+//! was left out or changed. Neither writes anything: the template is
+//! written, and checked with the loader, by whoever imports it.
+
+mod keys;
+pub mod model;
+pub mod testing;
+mod translate;
+mod yaml;
+mod zip;
+
+use std::fmt;
+
+use crate::launchers::LauncherEntry;
+
+pub use model::{SdAction, SdHotkey, SdOs, SdPage, SdProfile};
+pub use translate::translate;
+pub use zip::{read_profile, MAX_ENTRIES, MAX_ENTRY_BYTES, MAX_JSON_BYTES, MAX_PROFILE_BYTES};
+
+/// Why a profile cannot be imported. Each message starts with a verb, so
+/// the file's name goes before it: "`x.streamDeckProfile` is not a Stream
+/// Deck profile".
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ProfileError {
+    /// Not a ZIP, or a ZIP without a profile's manifest.
+    NotAProfile,
+    /// A profile of a format Plinth does not read (`"1.0"`).
+    Version(String),
+    /// An entry whose path leaves the archive's folder (`../x`).
+    OutsideFolder,
+    /// More than [`MAX_ENTRIES`] entries.
+    TooManyFiles,
+    /// More than [`MAX_PROFILE_BYTES`], packed or unpacked.
+    TooLarge,
+    /// An entry of more than [`MAX_ENTRY_BYTES`], or a manifest of more
+    /// than [`MAX_JSON_BYTES`].
+    FileTooLarge,
+    /// A file of the profile Plinth reads but cannot make sense of.
+    BadFile { path: String, why: String },
+    /// No page has a button Plinth can translate.
+    NothingToImport,
+}
+
+impl fmt::Display for ProfileError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            ProfileError::NotAProfile => write!(f, "is not a Stream Deck profile"),
+            ProfileError::Version(version) => write!(
+                f,
+                "is a Stream Deck profile of version {version}, which Plinth cannot import yet"
+            ),
+            ProfileError::OutsideFolder => write!(f, "has a file outside its folder"),
+            ProfileError::TooManyFiles => write!(f, "has too many files"),
+            ProfileError::TooLarge => write!(f, "is too large to import"),
+            ProfileError::FileTooLarge => write!(f, "has a file too large to import"),
+            ProfileError::BadFile { path, why } => {
+                write!(f, "has a file Plinth cannot read, `{path}`: {why}")
+            }
+            ProfileError::NothingToImport => write!(f, "has nothing Plinth can import"),
+        }
+    }
+}
+
+impl std::error::Error for ProfileError {}
+
+/// What a translation is made for: the largest grid the panel takes, and
+/// the launchers the user has now.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ImportOptions {
+    pub max_rows: u8,
+    pub max_cols: u8,
+    pub launchers: Vec<LauncherEntry>,
+}
+
+/// A profile as a template: the folder it goes in, its YAML and images,
+/// what was left out or changed, the launchers it proposes, and the report
+/// that goes next to it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Translation {
+    /// The template folder's name, from the profile's.
+    pub folder_name: String,
+    pub yaml: String,
+    /// Each image's path in the folder and its bytes.
+    pub images: Vec<(String, Vec<u8>)>,
+    pub notes: Vec<Note>,
+    pub launchers: Vec<ProposedLauncher>,
+    /// `import-report.json`: the profile, its format and every note, with
+    /// the action each one is about as the profile wrote it.
+    pub report_json: String,
+    /// The pages of the template.
+    pub pages: u32,
+    /// The buttons of its pages, the sidebar's left out.
+    pub buttons: u32,
+}
+
+/// Something of the profile that the template leaves out or changes.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Note {
+    pub kind: NoteKind,
+    /// The id of the template page where it was (`page_2`), or `"profile"`
+    /// for the profile as a whole.
+    pub page: String,
+    /// Its cell in Plinth, `(row, col)`, when it was a button.
+    pub position: Option<(u8, u8)>,
+    /// What the user sees on it: its title, or the name of its action.
+    pub title: String,
+    pub reason: NoteReason,
+    /// The action, as the profile wrote it, when it was one.
+    pub action: Option<SdAction>,
+}
+
+/// Whether a note is about something left out or something changed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NoteKind {
+    Lost,
+    Changed,
+}
+
+impl NoteKind {
+    /// `"lost"` or `"changed"`, as the report and the window write it.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            NoteKind::Lost => "lost",
+            NoteKind::Changed => "changed",
+        }
+    }
+}
+
+/// Why something was left out or changed.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum NoteReason {
+    /// An action of a plugin, which Plinth does not run (lost).
+    Plugin { plugin: String, action: String },
+    /// A Stream Deck action Plinth does not translate (lost).
+    Unsupported { action: String },
+    /// A shortcut whose key Plinth does not know (lost).
+    UnknownKey { qt: i64, vk: i64 },
+    /// A shortcut with more than one key combination: the first is kept
+    /// (changed).
+    ExtraHotkeys,
+    /// A shortcut whose Cmd became Ctrl (changed).
+    CmdBecameCtrl { original: String },
+    /// The profile's default page, which had buttons (lost).
+    DefaultPageIgnored,
+    /// A page left with nothing to import (lost).
+    EmptyPage,
+    /// A controller of dials or of a touch strip, with actions (lost).
+    Dial,
+}
+
+impl NoteReason {
+    /// Whether it is about something left out or something changed.
+    pub fn kind(&self) -> NoteKind {
+        match self {
+            NoteReason::ExtraHotkeys | NoteReason::CmdBecameCtrl { .. } => NoteKind::Changed,
+            NoteReason::Plugin { .. }
+            | NoteReason::Unsupported { .. }
+            | NoteReason::UnknownKey { .. }
+            | NoteReason::DefaultPageIgnored
+            | NoteReason::EmptyPage
+            | NoteReason::Dial => NoteKind::Lost,
+        }
+    }
+
+    /// The reason in a sentence, as the window and the report show it.
+    pub fn message(&self) -> String {
+        match self {
+            NoteReason::Plugin { plugin, action } => {
+                format!("An action of the plugin {plugin} ({action}): Plinth does not run plugins.")
+            }
+            NoteReason::Unsupported { action } => {
+                format!("A Stream Deck action Plinth cannot translate yet ({action}).")
+            }
+            NoteReason::UnknownKey { qt, vk } => {
+                format!("A key Plinth does not know (Qt key {qt}, virtual key {vk}).")
+            }
+            NoteReason::ExtraHotkeys => {
+                "It had more than one key combination: only the first is kept.".into()
+            }
+            NoteReason::CmdBecameCtrl { original } => format!(
+                "Its Cmd became Ctrl (it was {original}): a shortcut of a macOS app may do \
+                 something else here."
+            ),
+            NoteReason::DefaultPageIgnored => "The profile's default page is not imported.".into(),
+            NoteReason::EmptyPage => {
+                "The page had nothing Plinth can import, so it is left out.".into()
+            }
+            NoteReason::Dial => "Dials and touch strips are not imported.".into(),
+        }
+    }
+}
+
+/// A launcher the template needs: a link or a program, which the user
+/// accepts one by one.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ProposedLauncher {
+    pub name: String,
+    pub target: String,
+    pub kind: LaunchKind,
+}
+
+/// What a proposed launcher opens.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LaunchKind {
+    Link,
+    Program,
+}

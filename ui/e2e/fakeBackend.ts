@@ -6,6 +6,8 @@ import type {
   DisplaySettings,
   Effects,
   Gestures,
+  ImportDone,
+  ImportSummary,
   KeyGrid,
   KeySize,
   LayoutMode,
@@ -180,6 +182,43 @@ export type FakeOptions = {
    * so the fake is told which launcher. None when absent.
    */
   launches?: Record<string, string>;
+  /** What `import_summary` answers, for the import window; `DEFAULT_IMPORT_SUMMARY` when absent. */
+  importSummary?: ImportSummary;
+  /** What `import_accept` answers; `DEFAULT_IMPORT_DONE`, a template written to My templates, when absent. */
+  importDone?: ImportDone;
+};
+
+/** A profile whose import left out a plugin's key and changed a shortcut's Cmd to Ctrl. */
+export const DEFAULT_IMPORT_SUMMARY: ImportSummary = {
+  profile: "MESH",
+  folderName: "MESH",
+  pages: 2,
+  buttons: 16,
+  notes: [
+    {
+      kind: "lost",
+      page: "page_2",
+      position: "0,1",
+      title: "Sky",
+      reason: "An action of the plugin Weather (com.example.weather.now): Plinth does not run plugins.",
+    },
+    {
+      kind: "changed",
+      page: "page_1",
+      position: "0,0",
+      title: "Copy",
+      reason: "Its Cmd became Ctrl (it was cmd+c): a shortcut of a macOS app may do something else here.",
+    },
+  ],
+  launchers: [],
+  error: null,
+};
+
+/** The template written to the user's templates folder. */
+export const DEFAULT_IMPORT_DONE: ImportDone = {
+  path: "%APPDATA%\\plinth\\templates\\MESH",
+  inMyTemplates: true,
+  launchersError: null,
 };
 
 /**
@@ -388,7 +427,9 @@ export type FakeCall = { cmd: string; args: unknown };
  * tray does, and `emitReadings` give buttons new labels and fire
  * `panel-readings`, as Rust's reading thread does. A button with no tap
  * (`actionKind` `none`) is never `enabled`, and every press on it answers the
- * view unchanged.
+ * view unchanged. The import window's `import_summary` answers with
+ * `options.importSummary`, `import_accept` with `options.importDone`, and
+ * `import_cancel` with nothing.
  */
 export async function installFakeBackend(page: Page, options: FakeOptions = {}): Promise<void> {
   await page.addInitScript(fakeWindow, fakeSetup(options));
@@ -399,6 +440,8 @@ export type FakeSetup = Pick<FakeOptions, "sidebarSide" | "failPress" | "motion"
   data: TemplateData;
   displays: Display[];
   grid: KeyGrid;
+  importSummary: ImportSummary;
+  importDone: ImportDone;
 };
 
 /** The setup of a fake backend for `options`. */
@@ -410,6 +453,8 @@ export function fakeSetup(options: FakeOptions = {}): FakeSetup {
     displays: options.displays ?? DEFAULT_DISPLAYS,
     grid: options.grid ?? DEFAULT_GRID,
     motion: options.motion ?? "always",
+    importSummary: options.importSummary ?? DEFAULT_IMPORT_SUMMARY,
+    importDone: options.importDone ?? DEFAULT_IMPORT_DONE,
   };
 }
 
@@ -818,6 +863,12 @@ export function fakeWindow(
           state.motion = (args as { motion: MotionMode }).motion;
           displaySettings = { ...displaySettings, motion: state.motion };
           return displaySettings;
+        case "import_summary":
+          return setup.importSummary;
+        case "import_accept":
+          return setup.importDone;
+        case "import_cancel":
+          return null;
         // The event id is the handler's callback id, as `mockIPC` does.
         case "plugin:event|listen": {
           const { event, handler } = args as { event: string; handler: number };

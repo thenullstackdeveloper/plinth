@@ -16,6 +16,10 @@ use serde::Serialize;
 use tauri::{AppHandle, Emitter, LogicalSize, Manager, Runtime, State};
 
 use crate::displays::place_panel_at;
+use crate::import::{
+    accept_import, cancel_and_close, import_summary_of, ImportDoneDto, ImportState,
+    ImportSummaryDto,
+};
 use crate::panel::{
     layout_name, motion_name, Answer, GestureDto, NavIntentDto, Panel, PanelError, RenderView,
 };
@@ -575,6 +579,34 @@ pub async fn fit_settings_window(height: f64, app: AppHandle) -> Result<(), Stri
         ))
         .map_err(|e| e.to_string())?;
     window.center().map_err(|e| e.to_string())
+}
+
+/// What the import window shows: the profile being imported and what was
+/// left out or changed, or why it cannot be imported.
+#[tauri::command]
+pub async fn import_summary(state: State<'_, ImportState>) -> Result<ImportSummaryDto, String> {
+    let current = state.lock().map_err(|e| e.to_string())?;
+    current
+        .as_ref()
+        .map(import_summary_of)
+        .ok_or_else(|| "No profile is being imported.".to_string())
+}
+
+/// `Import`: asks where to put the template and writes it there, with the
+/// launchers in `launchers` accepted.
+#[tauri::command]
+pub async fn import_accept(
+    launchers: Vec<String>,
+    app: AppHandle,
+) -> Result<ImportDoneDto, String> {
+    accept_import(&app, launchers).await
+}
+
+/// `Cancel` and `Close`: lets the import go and closes the window.
+#[tauri::command]
+pub async fn import_cancel(app: AppHandle) -> Result<(), String> {
+    cancel_and_close(&app);
+    Ok(())
 }
 
 #[cfg(test)]

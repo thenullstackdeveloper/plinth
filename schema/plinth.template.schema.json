@@ -19,7 +19,18 @@
       "properties": {
         "game": { "type": "string" },
         "version": { "type": "string" },
-        "author": { "type": "string" }
+        "author": { "type": "string" },
+        "imported_from": {
+          "type": "object",
+          "description": "Where an imported template came from, as the importer writes it. Plinth does not change how the template behaves for it; it tells an imported template apart, with an import-report.json next to it.",
+          "required": ["app", "format", "profile"],
+          "additionalProperties": false,
+          "properties": {
+            "app": { "enum": ["streamdeck"], "description": "The app the profile was made with." },
+            "format": { "type": "string", "description": "The profile's format, as the app writes it (\"3.0\")." },
+            "profile": { "type": "string", "description": "The profile's name." }
+          }
+        }
       }
     },
     "pages": {

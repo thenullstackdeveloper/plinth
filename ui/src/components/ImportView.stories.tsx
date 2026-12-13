@@ -1,0 +1,164 @@
+import type { Meta, StoryObj } from "@storybook/react-vite";
+import { invoke } from "@tauri-apps/api/core";
+import { expect, mocked, waitFor, within } from "storybook/test";
+
+import type { ImportDone, ImportSummary } from "../adapters/panelApi";
+import { ImportView } from "./ImportView";
+
+/** A profile with a plugin's key and a text left out, and a shortcut whose Cmd became Ctrl. */
+const SUMMARY: ImportSummary = {
+  profile: "MESH LIVE",
+  folderName: "MESH LIVE",
+  pages: 2,
+  buttons: 14,
+  notes: [
+    {
+      kind: "lost",
+      page: "page_1",
+      position: "0,2",
+      title: "Sky",
+      reason: "An action of the plugin Weather (com.example.weather.now): Plinth does not run plugins.",
+    },
+    {
+      kind: "lost",
+      page: "page_2",
+      position: null,
+      title: "",
+      reason: "The page had nothing Plinth can import, so it is left out.",
+    },
+    {
+      kind: "changed",
+      page: "page_1",
+      position: "1,0",
+      title: "Copy",
+      reason: "Its Cmd became Ctrl (it was cmd+c): a shortcut of a macOS app may do something else here.",
+    },
+  ],
+  launchers: [],
+  error: null,
+};
+
+const REFUSED: ImportSummary = {
+  profile: "",
+  folderName: "",
+  pages: 0,
+  buttons: 0,
+  notes: [],
+  launchers: [],
+  error: "`old.streamDeckProfile` is a Stream Deck profile of version 1.0, which Plinth cannot import yet",
+};
+
+/** The backend as the Tauri commands answer: the summary, `done` for `import_accept`, and nothing for `import_cancel`. */
+function backend(summary: ImportSummary, done: ImportDone) {
+  mocked(invoke).mockImplementation(async (cmd: string) => {
+    if (cmd === "import_summary") return summary;
+    if (cmd === "import_accept") return done;
+    if (cmd === "import_cancel") return undefined;
+    throw new Error(`unexpected command ${cmd}`);
+  });
+}
+
+/** Whether `cmd` was sent, and with what. */
+function sent(cmd: string): unknown[] {
+  return mocked(invoke)
+    .mock.calls.filter(([c]) => c === cmd)
+    .map(([, args]) => args);
+}
+
+const IN_MY_TEMPLATES: ImportDone = {
+  path: "%APPDATA%\\plinth\\templates\\MESH LIVE",
+  inMyTemplates: true,
+  launchersError: null,
+};
+
+const meta = {
+  component: ImportView,
+  // Inside the import window, 560 wide (`import_window_spec` in
+  // crates/plinth-tauri/src/window.rs), on the settings window's frame.
+  decorators: [
+    (Story) => (
+      <main className="settings" style={{ width: 560, alignSelf: "flex-start" }}>
+        <Story />
+      </main>
+    ),
+  ],
+  beforeEach: () => {
+    mocked(invoke).mockReset();
+    backend(SUMMARY, IN_MY_TEMPLATES);
+  },
+} satisfies Meta<typeof ImportView>;
+
+export default meta;
+type Story = StoryObj<typeof meta>;
+
+export const LossesAndChanges: Story = {
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByText("MESH LIVE", { selector: "strong:first-child" })).toBeVisible();
+    await expect(canvas.getByText(/with 2 pages and 14 buttons/)).toBeVisible();
+    const lost = within(canvas.getByRole("region", { name: "Left out" }));
+    await expect(lost.getAllByRole("listitem")).toHaveLength(2);
+    await expect(lost.getByText("Sky")).toBeVisible();
+    await expect(lost.getByText("page_1, row 0, column 2")).toBeVisible();
+    await expect(lost.getByText(/Plinth does not run plugins/)).toBeVisible();
+    // A page has no cell, and a note with no title says so.
+    await expect(lost.getByText("Untitled")).toBeVisible();
+    await expect(lost.getByText("page_2")).toBeVisible();
+    const changed = within(canvas.getByRole("region", { name: "Changed" }));
+    await expect(changed.getByText(/Its Cmd became Ctrl/)).toBeVisible();
+    await expect(canvas.getByRole("button", { name: "Import" })).toBeEnabled();
+    await expect(canvas.getByRole("button", { name: "Cancel" })).toBeEnabled();
+  },
+};
+
+export const Refused: Story = {
+  beforeEach: () => {
+    backend(REFUSED, IN_MY_TEMPLATES);
+  },
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByRole("alert")).toHaveTextContent("which Plinth cannot import yet");
+    await expect(canvas.queryByRole("button", { name: "Import" })).toBeNull();
+    await expect(canvas.queryByRole("region")).toBeNull();
+    await expect(canvas.getByRole("button", { name: "Close" })).toBeEnabled();
+  },
+};
+
+export const Imported: Story = {
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(await canvas.findByRole("button", { name: "Import" }));
+    await waitFor(() => expect(sent("import_accept")).toEqual([{ launchers: [] }]));
+    const status = await canvas.findByRole("status");
+    await expect(status).toHaveTextContent(IN_MY_TEMPLATES.path!);
+    await expect(status).toHaveTextContent("It is in My templates, in the tray menu.");
+    await expect(canvas.queryByRole("button", { name: "Import" })).toBeNull();
+    await expect(canvas.queryByRole("region")).toBeNull();
+    await userEvent.click(canvas.getByRole("button", { name: "Close" }));
+    await waitFor(() => expect(sent("import_cancel")).toHaveLength(1));
+  },
+};
+
+export const ImportedElsewhere: Story = {
+  beforeEach: () => {
+    backend(SUMMARY, { path: "D:\\Decks\\MESH LIVE", inMyTemplates: false, launchersError: null });
+  },
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(await canvas.findByRole("button", { name: "Import" }));
+    const status = await canvas.findByRole("status");
+    await expect(status).toHaveTextContent("D:\\Decks\\MESH LIVE");
+    await expect(status).toHaveTextContent("move it to My templates");
+  },
+};
+
+export const FolderNotPicked: Story = {
+  beforeEach: () => {
+    backend(SUMMARY, { path: null, inMyTemplates: false, launchersError: null });
+  },
+  play: async ({ canvas, userEvent }) => {
+    const accept = await canvas.findByRole("button", { name: "Import" });
+    await userEvent.click(accept);
+    await waitFor(() => expect(sent("import_accept")).toHaveLength(1));
+    // Nothing was written: the summary and Import stay.
+    await waitFor(() => expect(accept).toBeEnabled());
+    await expect(canvas.queryByRole("status")).toBeNull();
+    await expect(canvas.getByRole("region", { name: "Left out" })).toBeVisible();
+  },
+};

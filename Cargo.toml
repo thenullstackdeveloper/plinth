@@ -33,3 +33,5 @@ dirs = "6"
 evdev = "0.13"
 tauri = "=2.12.7"
 tauri-build = "=2.7.6"
+zip = { version = "9.9.0", default-features = false, features = ["deflate-flate2"] }
+rfd = { version = "0.18.0", default-features = false, features = ["common-controls-v6"] }

@@ -2,7 +2,9 @@
 //! (`%APPDATA%\plinth\templates` on Windows), or the built-in one installed
 //! next to the executable.
 //!
-//! Plinth only reads it, so whatever the user edits there stays. A template
+//! Plinth only reads it, but for a Stream Deck profile the user imports and
+//! chooses to put there, which never goes over a folder that is there: so
+//! whatever the user edits there stays. A template
 //! is a plain `.yaml` file of the folder (`x.yaml`) or a folder of its own
 //! with a `template.yaml` inside (`x/`); only a folder can bring images.
 

@@ -39,6 +39,28 @@ pub struct TemplateMetadata {
     pub game: String,
     pub version: String,
     pub author: String,
+    /// Where an imported template came from; `None` for one written by
+    /// hand. Plinth does not behave differently for it: it marks a template
+    /// whose images may be someone else's and that has an
+    /// `import-report.json` next to it.
+    pub imported_from: Option<ImportedFrom>,
+}
+
+/// The app and the profile a template was imported from.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ImportedFrom {
+    pub app: ImportApp,
+    /// The format of the profile, as the app writes it (`"3.0"`).
+    pub format: String,
+    /// The profile's name.
+    pub profile: String,
+}
+
+/// An app Plinth imports profiles from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ImportApp {
+    /// Elgato's Stream Deck (`streamdeck`).
+    StreamDeck,
 }
 
 /// An actionable panel component.

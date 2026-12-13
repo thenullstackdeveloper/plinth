@@ -383,6 +383,11 @@ stays: `on_success` is applied with `LockRule::Blocks`.
   in `in_language(language_for(...))` before `shown`; `set_languages` and `set_launchers` both
   recompute what is on screen with `refresh_shown`, which keeps the lock, the side, the view and
   what the buttons keep running.
+- `streamdeck` — Stream Deck profiles, a foreign format: `read_profile` reads the ZIP of a
+  `.streamDeckProfile` within limits (64 MiB, 4096 entries, 16 MiB an entry, 1 MiB a manifest,
+  no path outside its folder, `__MACOSX/` and `.DS_Store` skipped); `translate` makes the YAML
+  of a template, with `serde_yaml_ng`, and a note for each key left out or changed, and
+  `import-report.json`. Writes nothing. `testing::ProfileBuilder` makes the profiles of the tests.
 - `config_fs`, `clock`, `window_placement` (no-op on Linux).
 
 ### `plinth-tauri` (binary)
@@ -464,9 +469,18 @@ boundary and **only sends intent, never keys**.
   fit checks always go on
   `full_template`, so a template that fits keeps fitting whatever launchers show.
 - `templates` + `tray` — read the built-in templates installed next to the executable and the
-  user's in `%APPDATA%\plinth\templates` (never written), pick the startup template, and list
-  both groups in the tray's `Templates` submenu, which switches templates, reads both folders
-  again and opens the user's. Templates are checked against the panel's size; at start, a saved
+  user's in `%APPDATA%\plinth\templates` (written only by an import the user accepts, and only
+  when they pick it), pick the startup template, and list both groups in the tray's `Templates`
+  submenu, which switches templates, imports a Stream Deck profile, reads both folders again and
+  opens the user's.
+- `import` — imports a Stream Deck profile: `prepare_import` reads and translates it
+  (`plinth_infra::streamdeck`), writes the template to a work folder in the system's cache and
+  checks it there with the loader; `finish_import` writes it to the folder the user picks, to a
+  hidden folder first and then renamed, never over one that exists, with `import-report.json`;
+  `cancel_import` deletes the work folder. The dialogs are `RfdPicker`'s (`rfd`), behind the
+  `ProfilePicker` trait: made on the main thread and waited for on a blocking task. The
+  `import` window (`#import`) shows the summary (`import_summary`) and answers with
+  `import_accept` or `import_cancel`; closing it cancels. Templates are checked against the panel's size; at start, a saved
   display on which no template fits gives way to the window on the primary display.
 - Packaged as an NSIS installer (`pnpm --dir ui release`), with `LICENSE`,
   `THIRD-PARTY-NOTICES.md` and the built-in templates (`templates`) next to the executable.

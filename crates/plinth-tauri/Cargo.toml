@@ -24,6 +24,7 @@ serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
 tauri = { workspace = true, features = ["tray-icon"] }
+rfd.workspace = true
 
 [build-dependencies]
 tauri-build.workspace = true

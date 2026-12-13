@@ -318,3 +318,50 @@ export function setMotion(motion: MotionMode): Promise<DisplaySettings> {
 export function fitSettingsWindow(height: number): Promise<void> {
   return invoke<void>("fit_settings_window", { height });
 }
+
+/** Something of a Stream Deck profile the import left out (`lost`) or changed, where it was (`page`, and `"row,col"` for a key) and why. */
+export type ImportNote = {
+  kind: "lost" | "changed";
+  page: string;
+  position: string | null;
+  title: string;
+  reason: string;
+};
+
+/** A launcher the imported template proposes: a link or a program, and exactly what it opens. */
+export type ImportLauncher = { name: string; target: string; kind: "link" | "program" };
+
+/**
+ * The profile being imported: its name, the template folder it makes, how many pages and buttons
+ * it has, and every note; or only why it cannot be imported, in `error`.
+ */
+export type ImportSummary = {
+  profile: string;
+  folderName: string;
+  pages: number;
+  buttons: number;
+  notes: ImportNote[];
+  launchers: ImportLauncher[];
+  error: string | null;
+};
+
+/**
+ * What `Import` did: where the template went, or null when the folder was not picked; whether
+ * that is the user's templates folder; and why `launchers.json` was not written, if so.
+ */
+export type ImportDone = { path: string | null; inMyTemplates: boolean; launchersError: string | null };
+
+/** The profile the import window shows. */
+export function importSummary(): Promise<ImportSummary> {
+  return invoke<ImportSummary>("import_summary");
+}
+
+/** Asks where to put the template and writes it, with the launchers named in `launchers` accepted. */
+export function importAccept(launchers: string[]): Promise<ImportDone> {
+  return invoke<ImportDone>("import_accept", { launchers });
+}
+
+/** Lets the import go and closes its window. */
+export function importCancel(): Promise<void> {
+  return invoke<void>("import_cancel");
+}

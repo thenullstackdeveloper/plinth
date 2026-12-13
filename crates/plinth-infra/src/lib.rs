@@ -27,6 +27,7 @@ pub mod launchers;
 pub mod readings;
 #[cfg(test)]
 mod schema_walk;
+pub mod streamdeck;
 pub mod strict_yaml;
 pub mod template_dir;
 pub mod template_fs;

@@ -10,6 +10,7 @@ import {
 } from "../adapters/panelApi";
 import { usePanelStore } from "../store/panelStore";
 import { themeStyle } from "../theme";
+import { ImportView } from "./ImportView";
 import { Panel } from "./Panel";
 import { SettingsView } from "./SettingsView";
 import { TemplateErrorCard } from "./TemplateErrorCard";
@@ -32,31 +33,55 @@ function subscription(subscribe: Promise<() => void>): () => void {
 }
 
 /**
- * The settings window loads the same page on `#settings`; the panel window
- * loads it with no hash. Each view has its own hooks.
+ * The settings window loads the same page on `#settings`, and the import
+ * window on `#import`; the panel window loads it with no hash. Each view has
+ * its own hooks.
  */
 export function App() {
-  return window.location.hash === "#settings" ? <SettingsApp /> : <PanelApp />;
+  switch (window.location.hash) {
+    case "#settings":
+      return <SettingsApp />;
+    case "#import":
+      return <ImportApp />;
+    default:
+      return <PanelApp />;
+  }
 }
 
 /**
- * The settings window, on the panel's theme. It asks for the view once, only
- * for its tokens, and listens to no event: that window has no permission to.
+ * The panel's theme, asked for once, only for its tokens: the other windows
+ * listen to no event, as they have no permission to. Without it they still
+ * work, on the browser's colours.
  */
-function SettingsApp() {
+function usePanelTheme(): ThemeVars {
   const [theme, setTheme] = useState<ThemeVars>({});
 
   useEffect(() => {
-    // Without the theme the settings still work, on the browser's colours.
     renderState().then(
       (view) => setTheme(view.theme),
       () => {},
     );
   }, []);
 
+  return theme;
+}
+
+/** The settings window, on the panel's theme. */
+function SettingsApp() {
+  const theme = usePanelTheme();
   return (
     <main className="settings" style={themeStyle(theme)}>
       <SettingsView />
+    </main>
+  );
+}
+
+/** The window of a Stream Deck profile being imported, on the panel's theme. */
+function ImportApp() {
+  const theme = usePanelTheme();
+  return (
+    <main className="settings" style={themeStyle(theme)}>
+      <ImportView />
     </main>
   );
 }

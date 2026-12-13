@@ -2,8 +2,9 @@
 //! keyboard focus from the game. On Windows `focusable(false)` becomes
 //! `WS_EX_NOACTIVATE`, and `focused(false)` shows it without activating it.
 //!
-//! It also places the panel on the display the user chose ([`placement`])
-//! and opens the settings window where they choose it.
+//! It also places the panel on the display the user chose ([`placement`]),
+//! opens the settings window where they choose it, and the window of a
+//! Stream Deck profile being imported.
 
 use plinth_application::ports::DisplayPrefs;
 use plinth_domain::PanelSize;
@@ -299,9 +300,67 @@ pub fn build_settings_window<R: Runtime, M: Manager<R>>(
     Ok(window)
 }
 
+/// Label of the window that shows a Stream Deck profile being imported.
+pub const IMPORT_WINDOW_LABEL: &str = "import";
+
+/// How the import window is built: like the settings window, a little
+/// wider for the notes.
+pub fn import_window_spec() -> SettingsWindowSpec {
+    SettingsWindowSpec {
+        title: "Import Stream Deck profile",
+        width: 560.0,
+        height: 640.0,
+        ..settings_window_spec()
+    }
+}
+
+/// Opens the import window as [`import_window_spec`] says: centred, above
+/// the panel and focused. The UI shows the import on `#import`. If it is
+/// already open, it is shown and focused.
+pub fn build_import_window<R: Runtime, M: Manager<R>>(
+    manager: &M,
+) -> tauri::Result<WebviewWindow<R>> {
+    if let Some(window) = manager.get_webview_window(IMPORT_WINDOW_LABEL) {
+        window.show()?;
+        window.set_focus()?;
+        return Ok(window);
+    }
+    let spec = import_window_spec();
+    let mut builder = WebviewWindowBuilder::new(
+        manager,
+        IMPORT_WINDOW_LABEL,
+        WebviewUrl::App("index.html#import".into()),
+    )
+    .title(spec.title)
+    .inner_size(spec.width, spec.height)
+    .resizable(spec.resizable)
+    .decorations(spec.decorations)
+    .always_on_top(spec.always_on_top);
+    if spec.centered {
+        builder = builder.center();
+    }
+    let window = builder.build()?;
+    if let Err(e) = window.set_focus() {
+        eprintln!("plinth: could not focus the import window: {e}");
+    }
+    Ok(window)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_import_window_is_a_wider_settings_window() {
+        let spec = import_window_spec();
+        assert_eq!(IMPORT_WINDOW_LABEL, "import");
+        assert_eq!(spec.title, "Import Stream Deck profile");
+        assert_eq!((spec.width, spec.height), (560.0, 640.0));
+        assert!(spec.always_on_top);
+        assert!(spec.centered);
+        assert!(spec.decorations);
+        assert!(spec.resizable);
+    }
 
     #[test]
     fn panel_window_spec_never_takes_focus() {

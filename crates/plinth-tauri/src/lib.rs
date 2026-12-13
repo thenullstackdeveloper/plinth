@@ -22,6 +22,7 @@ pub mod background;
 pub mod commands;
 pub mod data_uri;
 pub mod displays;
+pub mod import;
 mod instance;
 #[cfg(test)]
 mod packaging;
@@ -217,8 +218,8 @@ pub fn run() {
     tauri::Builder::default()
         .setup(|app| {
             // The built-in templates are installed next to the executable
-            // and renewed with every version; the user's own are never
-            // written by Plinth.
+            // and renewed with every version; Plinth writes in the user's
+            // own only to import a profile, and only if the user picks it.
             let folders = TemplateFolders {
                 builtin: TemplateDir::new(app.path().resource_dir()?.join("templates")),
                 user: TemplateDir::at_default_location()?,
@@ -291,6 +292,7 @@ pub fn run() {
             app.manage(keeper);
             app.manage(folders);
             app.manage(Mutex::new(displays::PanelPlace::default()));
+            app.manage(import::ImportState::default());
             let main = window::build_panel_window(app)?;
             #[cfg(target_os = "windows")]
             if let Some(hwnd) = displays::panel_hwnd(&main) {
@@ -305,7 +307,8 @@ pub fn run() {
             Ok(())
         })
         // The panel is only ever moved by Plinth: if the system moves it,
-        // it is put back.
+        // it is put back. The import window, however it is closed, lets its
+        // import go.
         .on_window_event(|window, event| {
             if window.label() == "main"
                 && matches!(
@@ -314,6 +317,11 @@ pub fn run() {
                 )
             {
                 displays::on_panel_moved(window.app_handle());
+            }
+            if window.label() == window::IMPORT_WINDOW_LABEL
+                && matches!(event, tauri::WindowEvent::Destroyed)
+            {
+                import::discard_pending(window.app_handle());
             }
         })
         .invoke_handler(tauri::generate_handler![
@@ -330,7 +338,10 @@ pub fn run() {
             commands::set_key_size,
             commands::set_layout,
             commands::set_motion,
-            commands::fit_settings_window
+            commands::fit_settings_window,
+            commands::import_summary,
+            commands::import_accept,
+            commands::import_cancel
         ])
         .build(tauri::generate_context!())
         .expect("error while building the Plinth panel")

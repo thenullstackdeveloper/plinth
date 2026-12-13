@@ -3,6 +3,7 @@ metadata:
   game: "World of Warcraft"
   version: "reference-full"
   author: "thenullstackdeveloper"
+  imported_from: { app: streamdeck, format: "3.0", profile: "reference-full" }
 background:
   image: "images/stone.png"
 grid: { rows: 2, cols: 5 }

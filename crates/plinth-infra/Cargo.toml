@@ -16,6 +16,7 @@ jsonschema.workspace = true
 quick-xml.workspace = true
 image.workspace = true
 dirs.workspace = true
+zip.workspace = true
 
 [target.'cfg(target_os = "linux")'.dependencies]
 evdev.workspace = true
