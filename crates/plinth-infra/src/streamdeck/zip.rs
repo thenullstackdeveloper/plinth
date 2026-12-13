@@ -7,7 +7,15 @@
 //! Format 3.0 has `package.json` at the root and the profile in
 //! `Profiles/<UUID>.sdProfile/`; the older formats have the profile's
 //! folder at the root. Inside it, `manifest.json` names the pages, and each
-//! page is `Profiles/<PAGE UUID>/manifest.json`.
+//! page is `Profiles/<folder>/manifest.json`. In format 3.0 the folder is
+//! the page's UUID in upper case; in format 2.0 it is the UUID's 16 bytes in
+//! base32 with the app's alphabet, which has no `U`, without the padding
+//! and with a `Z` after it.
+//!
+//! The system a profile was made on is the `OSType` of `package.json` in
+//! format 3.0. Format 2.0 does not say it: a profile made on Windows writes
+//! the empty slots of its shortcuts with `NativeCode` 146, and one made on
+//! macOS with `-1`; with no empty slot to tell by, it is read as macOS.
 
 use std::collections::BTreeMap;
 use std::io::{Cursor, Read};
@@ -16,7 +24,9 @@ use ::zip::ZipArchive;
 use serde::Deserialize;
 use serde_json::Value;
 
-use super::model::{SdAction, SdController, SdOs, SdPage, SdPlaced, SdProfile};
+use super::model::{
+    SdAction, SdController, SdOs, SdPage, SdPlaced, SdProfile, WINDOWS_EMPTY_NATIVE,
+};
 use super::ProfileError;
 
 /// The largest profile, as a file and unpacked: 64 MiB.
@@ -31,8 +41,14 @@ pub const MAX_ENTRY_BYTES: u64 = 16 * 1024 * 1024;
 /// The largest manifest: 1 MiB.
 pub const MAX_JSON_BYTES: u64 = 1024 * 1024;
 
-/// The only format this Plinth reads.
+/// The format with `package.json` and pages' folders named by UUID.
 const FORMAT_3: &str = "3.0";
+
+/// The formats this Plinth reads.
+const FORMATS: [&str; 2] = ["2.0", FORMAT_3];
+
+/// The base32 alphabet of format 2.0's folders: no `U`.
+const FOLDER_BASE32: &[u8; 32] = b"0123456789ABCDEFGHIJKLMNOPQRSTVW";
 
 type Archive<'a> = ZipArchive<Cursor<&'a [u8]>>;
 
@@ -62,30 +78,44 @@ pub fn read_profile(bytes: &[u8]) -> Result<SdProfile, ProfileError> {
     let manifest: RawRoot = read_json(&mut archive, &files, &format!("{root}manifest.json"))?
         .ok_or(ProfileError::NotAProfile)?;
     let version = manifest.version.ok_or(ProfileError::NotAProfile)?;
-    if version != FORMAT_3 {
+    if !FORMATS.contains(&version.as_str()) {
         return Err(ProfileError::Version(version));
     }
 
     let package: Option<RawPackage> = read_json(&mut archive, &files, "package.json")?;
-    let os = match package.as_ref().and_then(|p| p.os_type.as_deref()) {
-        Some("Windows") => SdOs::Windows,
-        _ => SdOs::MacOs,
-    };
     let device_model = manifest
         .device
         .and_then(|device| device.model)
-        .or_else(|| package.and_then(|p| p.device_model))
+        .or_else(|| package.as_ref().and_then(|p| p.device_model.clone()))
         .unwrap_or_default();
+
+    // Each page's manifest, by the page's UUID in lower case. A folder whose
+    // name is no UUID is no page.
+    let manifests: BTreeMap<String, String> = files
+        .keys()
+        .filter_map(|path| {
+            let folder = path
+                .strip_prefix(&format!("{root}Profiles/"))?
+                .strip_suffix("/manifest.json")
+                .filter(|folder| !folder.contains('/'))?;
+            let uuid = if version == FORMAT_3 {
+                folder.to_lowercase()
+            } else {
+                folder_uuid(folder)?
+            };
+            Some((uuid, path.clone()))
+        })
+        .collect();
 
     let listed = manifest.pages.unwrap_or_default();
     let page_uuids = listed.pages.unwrap_or_default();
     let default_uuid = listed.default.filter(|uuid| !uuid.is_empty());
     let mut pages = Vec::with_capacity(page_uuids.len());
     for uuid in &page_uuids {
-        pages.push(read_page(&mut archive, &files, &root, uuid)?);
+        pages.push(read_page(&mut archive, &files, &manifests, uuid)?);
     }
     let default_page = match &default_uuid {
-        Some(uuid) => Some(read_page(&mut archive, &files, &root, uuid)?),
+        Some(uuid) => Some(read_page(&mut archive, &files, &manifests, uuid)?),
         None => None,
     };
     let known: Vec<String> = page_uuids
@@ -93,20 +123,23 @@ pub fn read_profile(bytes: &[u8]) -> Result<SdProfile, ProfileError> {
         .chain(&default_uuid)
         .map(|uuid| uuid.to_lowercase())
         .collect();
-    let others: Vec<String> = files
+    let others: Vec<&String> = manifests
         .keys()
-        .filter_map(|path| {
-            path.strip_prefix(&format!("{root}Profiles/"))?
-                .strip_suffix("/manifest.json")
-                .filter(|folder| !folder.contains('/'))
-                .map(str::to_lowercase)
-        })
         .filter(|uuid| !known.contains(uuid))
         .collect();
     let mut other_pages = Vec::with_capacity(others.len());
-    for uuid in &others {
-        other_pages.push(read_page(&mut archive, &files, &root, uuid)?);
+    for uuid in others {
+        other_pages.push(read_page(&mut archive, &files, &manifests, uuid)?);
     }
+
+    let os = if version == FORMAT_3 {
+        match package.as_ref().and_then(|p| p.os_type.as_deref()) {
+            Some("Windows") => SdOs::Windows,
+            _ => SdOs::MacOs,
+        }
+    } else {
+        os_of_empty_slots(pages.iter().chain(&default_page).chain(&other_pages))
+    };
 
     Ok(SdProfile {
         version,
@@ -190,15 +223,59 @@ fn read_json<T: for<'de> Deserialize<'de>>(
         .map_err(|e| bad(e.to_string()))
 }
 
-/// The page `uuid` of the profile at `root`. A page the archive does not
-/// have is read as an empty one.
+/// The UUID, in lower case, of the page whose format 2.0 folder is
+/// `folder`: 26 characters of [`FOLDER_BASE32`] and a `Z`. The last
+/// character holds the UUID's last three bits and two of padding.
+fn folder_uuid(folder: &str) -> Option<String> {
+    let digits = folder.strip_suffix('Z')?.as_bytes();
+    if digits.len() != 26 {
+        return None;
+    }
+    let mut value: u128 = 0;
+    for (i, digit) in digits.iter().enumerate() {
+        let five = u128::try_from(FOLDER_BASE32.iter().position(|c| c == digit)?).ok()?;
+        value = if i < 25 {
+            value << 5 | five
+        } else {
+            value << 3 | five >> 2
+        };
+    }
+    let hex = format!("{value:032x}");
+    Some(format!(
+        "{}-{}-{}-{}-{}",
+        &hex[..8],
+        &hex[8..12],
+        &hex[12..16],
+        &hex[16..20],
+        &hex[20..]
+    ))
+}
+
+/// The system a profile of format 2.0 was made on, by the empty slots of
+/// the shortcuts on its pages: Windows when any has `NativeCode` 146.
+fn os_of_empty_slots<'a>(pages: impl Iterator<Item = &'a SdPage>) -> SdOs {
+    let windows = pages
+        .flat_map(|page| &page.controllers)
+        .flat_map(|controller| &controller.actions)
+        .flat_map(|placed| placed.action.hotkeys())
+        .any(|slot| slot.is_empty() && slot.native_code == Some(WINDOWS_EMPTY_NATIVE));
+    if windows {
+        SdOs::Windows
+    } else {
+        SdOs::MacOs
+    }
+}
+
+/// The page `uuid`, whose manifest `manifests` has by UUID. A page the
+/// archive does not have is read as an empty one.
 fn read_page(
     archive: &mut Archive<'_>,
     files: &BTreeMap<String, usize>,
-    root: &str,
+    manifests: &BTreeMap<String, String>,
     uuid: &str,
 ) -> Result<SdPage, ProfileError> {
-    let path = format!("{root}Profiles/{}/manifest.json", uuid.to_uppercase());
+    let uuid = uuid.to_lowercase();
+    let path = manifests.get(&uuid).cloned().unwrap_or_default();
     let raw: RawPage = read_json(archive, files, &path)?.unwrap_or_default();
     let mut controllers = Vec::new();
     for controller in raw.controllers.unwrap_or_default() {
@@ -220,7 +297,7 @@ fn read_page(
         });
     }
     Ok(SdPage {
-        uuid: uuid.to_lowercase(),
+        uuid,
         name: raw.name.unwrap_or_default(),
         controllers,
     })
@@ -286,7 +363,8 @@ struct RawController {
 mod tests {
     use super::*;
     use crate::streamdeck::testing::{
-        action, hotkey, page_uuid, titled, zip_of, PageBuilder, ProfileBuilder, Slot,
+        action, hotkey, hotkey_on_windows, hotkey_slots, page_uuid, titled, zip_of, PageBuilder,
+        ProfileBuilder, Slot,
     };
 
     const MIB: usize = 1024 * 1024;
@@ -390,10 +468,127 @@ mod tests {
             message(&ProfileBuilder::v3().version("1.0").build()),
             "is a Stream Deck profile of version 1.0, which Plinth cannot import yet"
         );
+    }
+
+    /// A page of the Lights Out sample: in the standard base32hex, its
+    /// folder would have a `U` and a `V`.
+    const LIGHTS: &str = "cca21b93-64c5-4578-8a58-a6c35df9a5f2";
+
+    /// A v2 profile whose one page is `LIGHTS`, with a hotkey.
+    fn v2_lights() -> ProfileBuilder {
+        ProfileBuilder::v2().name("Lights").model("20GAA9901").page(
+            PageBuilder::new()
+                .uuid(LIGHTS)
+                .name("Main")
+                .key(1, 2, hotkey(Slot::qt(68))),
+        )
+    }
+
+    #[test]
+    fn a_v2_profile_is_read_with_its_pages_as_a_v3_is() {
+        let builder = v2_lights();
+        // The profile's folder at the root, and the page's in the app's base32.
         assert_eq!(
-            message(&ProfileBuilder::v3().version("2.0").build()),
-            "is a Stream Deck profile of version 2.0, which Plinth cannot import yet"
+            builder.page_folder(LIGHTS),
+            format!("{}Profiles/PIH1N4R4OL2NH2IOKR1LRVD5V8Z/", builder.root())
         );
+        assert!(builder.root().ends_with(".sdProfile/") && !builder.root().contains("Profiles/"));
+        let folder = "abcdef01-0000-4000-8000-000000000001";
+        let bytes = builder
+            .clone()
+            .entry(
+                &format!("{}manifest.json", builder.page_folder(folder)),
+                br#"{"Controllers":[],"Name":"Folder"}"#.to_vec(),
+            )
+            // A folder whose name is too short for a UUID is no page.
+            .entry(
+                &format!(
+                    "{}Profiles/PIH1N4R4OL2NH2IOKR1LRVD5VZ/manifest.json",
+                    builder.root()
+                ),
+                br#"{"Controllers":[],"Name":"Short"}"#.to_vec(),
+            )
+            .build();
+        let profile = read_profile(&bytes).unwrap();
+        assert_eq!(profile.version, "2.0");
+        assert_eq!(profile.name, "Lights");
+        assert_eq!(profile.device_model, "20GAA9901");
+        assert_eq!(profile.pages.len(), 1);
+        assert_eq!(profile.pages[0].uuid, LIGHTS);
+        assert_eq!(profile.pages[0].name, "Main");
+        let cells: Vec<(u8, u8)> = profile.pages[0].controllers[0]
+            .actions
+            .iter()
+            .map(|a| (a.col, a.row))
+            .collect();
+        assert_eq!(cells, [(1, 2)]);
+        assert_eq!(profile.default_page.unwrap().uuid, page_uuid(0));
+        // A folder no one lists is another page, by the UUID its name holds.
+        assert_eq!(profile.other_pages.len(), 1);
+        assert_eq!(profile.other_pages[0].uuid, folder);
+        assert_eq!(profile.other_pages[0].name, "Folder");
+    }
+
+    #[test]
+    fn a_v2_named_in_the_standard_base32hex_does_not_resolve_its_pages() {
+        let builder = v2_lights().base32hex_folders();
+        assert_eq!(
+            builder.page_folder(LIGHTS),
+            format!("{}Profiles/PIH1N4R4OL2NH2IOKR1LRUD5U8Z/", builder.root())
+        );
+        let profile = read_profile(&builder.build()).unwrap();
+        assert_eq!(profile.pages[0].uuid, LIGHTS);
+        assert!(profile.pages[0].controllers.is_empty());
+        assert!(profile.other_pages.is_empty());
+    }
+
+    #[test]
+    fn the_system_is_the_package_s_in_v3_and_the_empty_slots_in_v2() {
+        let os = |builder: ProfileBuilder| read_profile(&builder.build()).unwrap().os;
+        let text = PageBuilder::new().key(0, 0, action("com.elgato.streamdeck.system.text", "T"));
+        let on_windows = text
+            .clone()
+            .key(1, 0, hotkey_on_windows(Slot::qt(68).vk(68)));
+        let on_macos = text.clone().key(1, 0, hotkey(Slot::qt(68)));
+        let full = text
+            .clone()
+            .key(1, 0, hotkey_slots([Slot::qt(68).vk(68); 4]));
+        // v3: what `package.json` says, whatever the slots.
+        assert_eq!(
+            os(ProfileBuilder::v3().os("Windows").page(on_macos.clone())),
+            SdOs::Windows
+        );
+        assert_eq!(
+            os(ProfileBuilder::v3().os("macOS").page(on_windows.clone())),
+            SdOs::MacOs
+        );
+        assert_eq!(
+            os(ProfileBuilder::v3().page(on_windows.clone())),
+            SdOs::MacOs
+        );
+        // v2: Windows when an empty slot has `NativeCode` 146, on any page.
+        assert_eq!(
+            os(ProfileBuilder::v2()
+                .page(text.clone())
+                .page(on_windows.clone())),
+            SdOs::Windows
+        );
+        assert_eq!(
+            os(ProfileBuilder::v2()
+                .page(text.clone())
+                .default_page(on_windows)),
+            SdOs::Windows
+        );
+        assert_eq!(os(ProfileBuilder::v2().page(on_macos)), SdOs::MacOs);
+        // No empty slot to tell by: macOS, even when a key's own code is 146.
+        assert_eq!(os(ProfileBuilder::v2().page(full)), SdOs::MacOs);
+        let own_146 = Slot {
+            native: 146,
+            ..Slot::qt(68)
+        };
+        let own = text.clone().key(1, 0, hotkey_slots([own_146; 4]));
+        assert_eq!(os(ProfileBuilder::v2().page(own)), SdOs::MacOs);
+        assert_eq!(os(ProfileBuilder::v2().page(text)), SdOs::MacOs);
     }
 
     #[test]

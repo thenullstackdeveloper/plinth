@@ -11,9 +11,10 @@ use plinth_application::GameKeybindProvider;
 use plinth_domain::template::{ImportApp, ImportedFrom};
 use plinth_infra::keybinds_static::StaticKeybindProvider;
 use plinth_infra::streamdeck::testing::{
-    action, hotkey, titled, with_plugin, with_settings, PageBuilder, ProfileBuilder, Slot,
+    action, hotkey, hotkey_on_windows, titled, with_plugin, with_settings, PageBuilder,
+    ProfileBuilder, Slot,
 };
-use plinth_infra::streamdeck::{read_profile, translate, ImportOptions};
+use plinth_infra::streamdeck::{read_profile, translate, ImportOptions, SdOs};
 use plinth_infra::template_dir::{TemplateDir, TemplatePackage};
 use plinth_infra::template_fs::FsTemplateSource;
 use plinth_tauri_lib::import::{
@@ -110,6 +111,28 @@ fn mesh() -> ProfileBuilder {
         )
 }
 
+/// A Stream Deck of 3×5 keys in format 2.0, made on Windows: letters on
+/// the first two rows and the numpad on the third, by their virtual keys.
+fn lights() -> ProfileBuilder {
+    let mut full = PageBuilder::new();
+    for row in 0..3u8 {
+        for col in 0..5u8 {
+            let slot = if row < 2 {
+                let letter = 0x41 + i64::from(row * 5 + col);
+                Slot::qt(letter).vk(letter)
+            } else {
+                // `Key_0`… for Qt, `VK_NUMPAD0`… for Windows.
+                Slot::qt(0x30 + i64::from(col)).vk(96 + i64::from(col))
+            };
+            full = full.key(col, row, hotkey_on_windows(slot));
+        }
+    }
+    ProfileBuilder::v2()
+        .name("Lights")
+        .model("20GAA9901")
+        .page(full)
+}
+
 fn prepared(folders: &Folders, key: KeySize) -> PendingImport {
     let path = folders.profile("MESH.streamDeckProfile", &mesh().build());
     prepare_import(&path, PANEL_SIZE, key, Vec::new(), &folders.staging()).unwrap()
@@ -138,6 +161,46 @@ fn a_profile_of_three_by_five_loads_with_small_and_medium_keys() {
             check_with_wow_catalog(&package, PANEL_SIZE, key),
             Ok(()),
             "{key:?}"
+        );
+    }
+}
+
+#[test]
+fn a_v2_profile_of_five_by_three_loads_with_small_and_medium_keys() {
+    let profile = read_profile(&lights().build()).unwrap();
+    assert_eq!(profile.os, SdOs::Windows);
+    for key in [KeySize::Small, KeySize::Medium] {
+        let (max_rows, max_cols) = max_grid(PANEL_SIZE, key);
+        let options = ImportOptions {
+            max_rows,
+            max_cols,
+            launchers: Vec::new(),
+        };
+        let translation = translate(&profile, &options).unwrap();
+        assert_eq!((translation.pages, translation.buttons), (1, 15), "{key:?}");
+        assert!(translation.notes.is_empty(), "{:?}", translation.notes);
+        assert!(
+            translation.yaml.contains("keys: num4"),
+            "{}",
+            translation.yaml
+        );
+        let package = TemplatePackage::single_file(translation.yaml);
+        assert_eq!(
+            check_with_wow_catalog(&package, PANEL_SIZE, key),
+            Ok(()),
+            "{key:?}"
+        );
+        let template = FsTemplateSource::new(StaticKeybindProvider::wow_defaults().catalog())
+            .unwrap()
+            .load_package(&package)
+            .unwrap();
+        assert_eq!(
+            template.metadata().imported_from,
+            Some(ImportedFrom {
+                app: ImportApp::StreamDeck,
+                format: "2.0".into(),
+                profile: "Lights".into(),
+            })
         );
     }
 }

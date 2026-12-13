@@ -1,5 +1,6 @@
 //! A Stream Deck shortcut as Plinth `keys`: the key by its `Qt::Key`
-//! (`QTKeyCode`), the modifiers by their flags. The Qt codes are those of
+//! (`QTKeyCode`), or by its Win32 virtual key (`VKeyCode`) in a profile
+//! made on Windows, and the modifiers by their flags. The Qt codes are those of
 //! `qnamespace.h` in Qt 6.8; a letter, a digit or a sign is its ASCII code
 //! (an upper-case letter), and a sign typed with Shift is the sign itself,
 //! not its key, so it goes to its key on a US keyboard with `shift`.
@@ -98,6 +99,78 @@ pub fn qt_key(code: i64) -> Option<(&'static str, bool)> {
     }
 }
 
+/// The Plinth key of the Win32 virtual key `code`, by the `VK_` constants
+/// of `Win32/UI/Input/KeyboardAndMouse`. A virtual key is the physical key:
+/// Shift, when it is pressed, is one of the shortcut's modifiers.
+pub fn vk_key(code: i64) -> Option<&'static str> {
+    let key = match code {
+        8 => "backspace",
+        9 => "tab",
+        13 => "enter",
+        16 | 160 => "shift",
+        17 | 162 => "ctrl",
+        18 | 164 => "alt",
+        20 => "capslock",
+        27 => "esc",
+        32 => "space",
+        33 => "pageup",
+        34 => "pagedown",
+        35 => "end",
+        36 => "home",
+        37 => "left",
+        38 => "up",
+        39 => "right",
+        40 => "down",
+        44 => "printscreen",
+        45 => "insert",
+        46 => "delete",
+        // `0`-`9`.
+        48..=57 => DIGITS[usize::try_from(code - 48).ok()?],
+        // `A`-`Z`.
+        65..=90 => LETTERS[usize::try_from(code - 65).ok()?],
+        91 | 92 => "win",
+        93 => "menu",
+        // `VK_NUMPAD0`-`VK_NUMPAD9`.
+        96..=105 => NUMPAD[usize::try_from(code - 96).ok()?],
+        106 => "nummultiply",
+        107 => "numplus",
+        109 => "numminus",
+        110 => "numdecimal",
+        111 => "numdivide",
+        // `VK_F1`-`VK_F24`.
+        112..=135 => F_KEYS[usize::try_from(code - 112).ok()?],
+        144 => "numlock",
+        145 => "scrolllock",
+        161 => "rshift",
+        163 => "rctrl",
+        165 => "ralt",
+        173 => "mute",
+        174 => "volumedown",
+        175 => "volumeup",
+        176 => "nexttrack",
+        177 => "prevtrack",
+        178 => "stop",
+        179 => "playpause",
+        186 => ";",
+        187 => "=",
+        188 => ",",
+        189 => "-",
+        190 => ".",
+        191 => "/",
+        192 => "`",
+        219 => "[",
+        220 => "\\",
+        221 => "]",
+        222 => "'",
+        _ => return None,
+    };
+    Some(key)
+}
+
+const NUMPAD: [&str; 10] = [
+    "num0", "num1", "num2", "num3", "num4", "num5", "num6", "num7", "num8", "num9",
+];
+
 const DIGITS: [&str; 10] = ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9"];
 
 const LETTERS: [&str; 26] = [
@@ -112,15 +185,24 @@ const F_KEYS: [&str; 24] = [
 
 /// The shortcut of `hotkey`, made on `os`, as Plinth `keys`: the
 /// modifiers `ctrl`, `shift`, `alt` and the one of Cmd, in that order and
-/// each once, then the key. Cmd is `win` on Windows and `ctrl` elsewhere,
-/// and then the shortcut as written comes along. A key Plinth does not know
-/// is [`NoteReason::UnknownKey`], with both its codes.
+/// each once, then the key. The key is its virtual key on Windows, when the
+/// table has it, and its Qt key otherwise; elsewhere `VKeyCode` is the
+/// system's own code, so only the Qt key is read. Cmd is `win` on Windows
+/// and `ctrl` elsewhere, and then the shortcut as written comes along. A
+/// key Plinth does not know is [`NoteReason::UnknownKey`], with both its
+/// codes.
 pub fn hotkey_keys(hotkey: &SdHotkey, os: SdOs) -> Result<Chord, NoteReason> {
     let unknown = || NoteReason::UnknownKey {
         qt: hotkey.qt_key_code.unwrap_or(QT_KEY_UNKNOWN),
         vk: hotkey.v_key_code.unwrap_or(-1),
     };
-    let (key, typed_with_shift) = hotkey.qt_key_code.and_then(qt_key).ok_or_else(unknown)?;
+    let by_vk = match os {
+        SdOs::Windows => hotkey.v_key_code.and_then(vk_key).map(|key| (key, false)),
+        SdOs::MacOs => None,
+    };
+    let (key, typed_with_shift) = by_vk
+        .or_else(|| hotkey.qt_key_code.and_then(qt_key))
+        .ok_or_else(unknown)?;
     let shift = hotkey.shift() || typed_with_shift;
     let cmd = match os {
         SdOs::Windows => "win",
@@ -240,6 +322,186 @@ mod tests {
                 vk: -1
             })
         );
+    }
+
+    /// A slot of a profile made on Windows with the virtual key `code` and
+    /// no Qt key, so only the virtual key can tell it.
+    fn vk(code: i64) -> SdHotkey {
+        SdHotkey {
+            v_key_code: Some(code),
+            native_code: Some(code),
+            ..qt(QT_KEY_UNKNOWN)
+        }
+    }
+
+    fn on_windows(hotkey: SdHotkey) -> String {
+        hotkey_keys(&hotkey, SdOs::Windows).unwrap().keys
+    }
+
+    #[test]
+    fn virtual_keys_become_plinth_keys_on_windows() {
+        let table = [
+            (37, "left"),
+            (121, "f10"),
+            (135, "f24"),
+            (189, "-"),
+            (221, "]"),
+            (13, "enter"),
+            (96, "num0"),
+            (107, "numplus"),
+            (179, "playpause"),
+        ];
+        for (code, key) in table {
+            assert_eq!(on_windows(vk(code)), key, "VK {code}");
+        }
+        // The virtual key wins over the Qt key: the numpad's 0 is `Key_0`
+        // for Qt, and `+` typed with Shift is the `=` key.
+        assert_eq!(
+            on_windows(SdHotkey {
+                v_key_code: Some(96),
+                ..qt(48)
+            }),
+            "num0"
+        );
+        let plus = SdHotkey {
+            key_shift: Some(true),
+            v_key_code: Some(187),
+            ..qt(43)
+        };
+        assert_eq!(on_windows(plus), "shift+=");
+    }
+
+    #[test]
+    fn a_virtual_key_not_in_the_table_uses_the_qt_key() {
+        // `VK_CLEAR`, 12, is not in the table.
+        let clear_d = SdHotkey {
+            v_key_code: Some(12),
+            ..qt(68)
+        };
+        assert_eq!(on_windows(clear_d), "d");
+        // Neither knows the key: both codes go with the note.
+        assert_eq!(
+            hotkey_keys(&vk(12), SdOs::Windows),
+            Err(NoteReason::UnknownKey {
+                qt: QT_KEY_UNKNOWN,
+                vk: 12
+            })
+        );
+    }
+
+    #[test]
+    fn virtual_keys_are_read_only_on_windows() {
+        // On macOS the field holds the Mac's own key code: R is 15 there.
+        let r = SdHotkey {
+            v_key_code: Some(15),
+            ..qt(82)
+        };
+        assert_eq!(keys(r), "r");
+        let left = SdHotkey {
+            v_key_code: Some(37),
+            ..qt(68)
+        };
+        assert_eq!(keys(left), "d");
+    }
+
+    #[test]
+    fn cmd_is_the_windows_key_on_windows_with_no_note() {
+        // Ctrl and Cmd, as bits only.
+        let ctrl_win_1 = SdHotkey {
+            key_modifiers: Some(10),
+            ..vk(49)
+        };
+        assert_eq!(
+            hotkey_keys(&ctrl_win_1, SdOs::Windows),
+            Ok(Chord {
+                keys: "ctrl+win+1".into(),
+                cmd_became_ctrl: None,
+            })
+        );
+    }
+
+    #[test]
+    fn the_virtual_keys_are_those_of_win32() {
+        // `VK_` constants of the `windows` crate 0.62.2, and their keys.
+        let mut table: Vec<(i64, String)> = [
+            (8, "backspace"),
+            (9, "tab"),
+            (13, "enter"),
+            (16, "shift"),
+            (17, "ctrl"),
+            (18, "alt"),
+            (20, "capslock"),
+            (27, "esc"),
+            (32, "space"),
+            (33, "pageup"),
+            (34, "pagedown"),
+            (35, "end"),
+            (36, "home"),
+            (37, "left"),
+            (38, "up"),
+            (39, "right"),
+            (40, "down"),
+            (44, "printscreen"),
+            (45, "insert"),
+            (46, "delete"),
+            (91, "win"),
+            (92, "win"),
+            (93, "menu"),
+            (106, "nummultiply"),
+            (107, "numplus"),
+            (109, "numminus"),
+            (110, "numdecimal"),
+            (111, "numdivide"),
+            (144, "numlock"),
+            (145, "scrolllock"),
+            (160, "shift"),
+            (161, "rshift"),
+            (162, "ctrl"),
+            (163, "rctrl"),
+            (164, "alt"),
+            (165, "ralt"),
+            (173, "mute"),
+            (174, "volumedown"),
+            (175, "volumeup"),
+            (176, "nexttrack"),
+            (177, "prevtrack"),
+            (178, "stop"),
+            (179, "playpause"),
+            (186, ";"),
+            (187, "="),
+            (188, ","),
+            (189, "-"),
+            (190, "."),
+            (191, "/"),
+            (192, "`"),
+            (219, "["),
+            (220, "\\"),
+            (221, "]"),
+            (222, "'"),
+        ]
+        .into_iter()
+        .map(|(code, key)| (code, key.to_string()))
+        .collect();
+        table.extend((0..10).map(|n| (48 + n, n.to_string())));
+        table.extend(('a'..='z').zip(65..).map(|(c, code)| (code, c.to_string())));
+        table.extend((0..10).map(|n| (96 + n, format!("num{n}"))));
+        table.extend((1..=24).map(|n| (111 + n, format!("f{n}"))));
+        for (code, key) in &table {
+            assert_eq!(vk_key(*code), Some(key.as_str()), "VK {code}");
+        }
+        assert_eq!(table.len(), 124);
+    }
+
+    #[test]
+    fn every_virtual_key_of_the_table_is_a_plinth_key() {
+        let mut known = 0;
+        for code in -1..=300 {
+            if let Some(key) = vk_key(code) {
+                parse_chord(key).unwrap_or_else(|e| panic!("VK {code} → {key}: {}", e.0));
+                known += 1;
+            }
+        }
+        assert_eq!(known, 124);
     }
 
     #[test]

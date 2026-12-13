@@ -18,7 +18,7 @@ pub enum SdOs {
 /// A profile: its name, its format and the pages it holds.
 #[derive(Debug, Clone, PartialEq)]
 pub struct SdProfile {
-    /// The format, as the root manifest writes it (`"3.0"`).
+    /// The format, as the root manifest writes it (`"2.0"`, `"3.0"`).
     pub version: String,
     /// The profile's `Name`; empty when it has none.
     pub name: String,
@@ -150,6 +150,10 @@ pub struct SdHotkey {
 
 /// `Qt::Key_unknown`: the key of an empty slot.
 pub const QT_KEY_UNKNOWN: i64 = 0x01ff_ffff;
+
+/// The `NativeCode` of an empty slot in a profile made on Windows; one
+/// made on macOS writes `-1`.
+pub const WINDOWS_EMPTY_NATIVE: i64 = 146;
 
 impl SdHotkey {
     /// A slot with no key: `Qt::Key_unknown` (or none) and no virtual key.

@@ -2,6 +2,10 @@
 //! of anyone else is ever kept with Plinth. It writes only the fields a test
 //! asks for, as the app would lay them out, and every entry of the ZIP has
 //! the same date, so the same profile is always the same bytes.
+//!
+//! Format 3.0 names a page's folder by its UUID in upper case; format 2.0
+//! by the UUID's 16 bytes in base32, with the alphabet the app uses, which
+//! has no `U`, its padding left out and a `Z` added.
 
 use std::io::{Cursor, Write};
 
@@ -15,6 +19,12 @@ use super::model::QT_KEY_UNKNOWN;
 fn fixed_date() -> DateTime {
     DateTime::from_date_and_time(2026, 12, 13, 0, 0, 0).expect("a date ZIP can hold")
 }
+
+/// The base32 alphabet of the app's format 2.0 folders: no `U`.
+const APP_BASE32: &[u8; 32] = b"0123456789ABCDEFGHIJKLMNOPQRSTVW";
+
+/// The standard base32hex alphabet, which the app does not use.
+const BASE32HEX: &[u8; 32] = b"0123456789ABCDEFGHIJKLMNOPQRSTUV";
 
 /// The UUID of the `n`th page a builder makes, in lower case.
 pub fn page_uuid(n: usize) -> String {
@@ -32,6 +42,7 @@ pub struct ProfileBuilder {
     default_page: Option<PageBuilder>,
     manifest: bool,
     extra: Vec<(String, Vec<u8>)>,
+    alphabet: &'static [u8; 32],
 }
 
 impl ProfileBuilder {
@@ -46,7 +57,21 @@ impl ProfileBuilder {
             default_page: None,
             manifest: true,
             extra: Vec::new(),
+            alphabet: APP_BASE32,
         }
+    }
+
+    /// A profile of format `2.0` with no page: the `.sdProfile` folder at
+    /// the root, no `package.json`, and each page's folder in base32.
+    pub fn v2() -> Self {
+        Self::v3().version("2.0")
+    }
+
+    /// Names the folders of a format 2.0 profile in the standard base32hex,
+    /// which the app does not use, instead of the app's base32.
+    pub fn base32hex_folders(mut self) -> Self {
+        self.alphabet = BASE32HEX;
+        self
     }
 
     /// The profile's `Version`. Any but `3.0` is laid out as the older
@@ -110,9 +135,16 @@ impl ProfileBuilder {
         }
     }
 
-    /// The folder of a page in the archive, from the profile's root.
+    /// The folder of a page in the archive, from the profile's root: the
+    /// UUID in upper case in format 3.0, and in base32 and `Z` in the
+    /// others.
     pub fn page_folder(&self, uuid: &str) -> String {
-        format!("{}Profiles/{}/", self.root(), uuid.to_uppercase())
+        let folder = if self.version == "3.0" {
+            uuid.to_uppercase()
+        } else {
+            format!("{}Z", base32(&uuid_bytes(uuid), self.alphabet))
+        };
+        format!("{}Profiles/{folder}/", self.root())
     }
 
     /// The profile as the bytes of a `.streamDeckProfile`.
@@ -129,8 +161,17 @@ impl ProfileBuilder {
             }
             files.push(("package.json".into(), json_bytes(&Value::Object(package))));
         }
-        let uuids: Vec<String> = (1..=self.pages.len()).map(page_uuid).collect();
-        let default_uuid = page_uuid(0);
+        let uuids: Vec<String> = self
+            .pages
+            .iter()
+            .zip(1..)
+            .map(|(page, n)| page.uuid.clone().unwrap_or_else(|| page_uuid(n)))
+            .collect();
+        let default_uuid = self
+            .default_page
+            .as_ref()
+            .and_then(|page| page.uuid.clone())
+            .unwrap_or_else(|| page_uuid(0));
         if self.manifest {
             let mut manifest = Map::new();
             if let Some(model) = &self.model {
@@ -141,7 +182,7 @@ impl ProfileBuilder {
             }
             manifest.insert(
                 "Pages".into(),
-                json!({ "Current": page_uuid(0), "Default": default_uuid, "Pages": uuids }),
+                json!({ "Current": default_uuid, "Default": default_uuid, "Pages": uuids }),
             );
             manifest.insert("Version".into(), json!(self.version));
             files.push((
@@ -161,6 +202,38 @@ impl ProfileBuilder {
         files.extend(self.extra.iter().cloned());
         zip_of(&files)
     }
+}
+
+/// The 16 bytes of `uuid`, written with or without its dashes.
+fn uuid_bytes(uuid: &str) -> [u8; 16] {
+    let hex: Vec<u8> = uuid
+        .chars()
+        .filter(|c| *c != '-')
+        .map(|c| u8::try_from(c.to_digit(16).expect("a UUID is hexadecimal")).expect("a digit"))
+        .collect();
+    assert_eq!(hex.len(), 32, "a UUID has 32 digits: {uuid}");
+    let mut bytes = [0u8; 16];
+    for (byte, pair) in bytes.iter_mut().zip(hex.chunks(2)) {
+        *byte = pair[0] << 4 | pair[1];
+    }
+    bytes
+}
+
+/// `bytes` in base32 with `alphabet`, five bits a character, the last
+/// one padded with zeros, and no `=`.
+fn base32(bytes: &[u8], alphabet: &[u8; 32]) -> String {
+    let bits: Vec<u8> = bytes
+        .iter()
+        .flat_map(|byte| (0..8).rev().map(move |shift| byte >> shift & 1))
+        .collect();
+    bits.chunks(5)
+        .map(|chunk| {
+            let value = (0..5).fold(0usize, |value, i| {
+                value << 1 | usize::from(chunk.get(i).copied().unwrap_or(0))
+            });
+            char::from(alphabet[value])
+        })
+        .collect()
 }
 
 /// A ZIP of `files`, by path: every folder above a file first, stored,
@@ -202,6 +275,7 @@ pub fn zip_of(files: &[(String, Vec<u8>)]) -> Vec<u8> {
 /// A page to build: its name and the actions of its controllers.
 #[derive(Debug, Clone, Default)]
 pub struct PageBuilder {
+    uuid: Option<String>,
     name: Option<String>,
     keys: Vec<(u8, u8, Value)>,
     controllers: Vec<(String, Value)>,
@@ -211,6 +285,12 @@ impl PageBuilder {
     /// A page with no name and no action.
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// The page's UUID, instead of the one the profile gives its place.
+    pub fn uuid(mut self, uuid: &str) -> Self {
+        self.uuid = Some(uuid.into());
+        self
     }
 
     /// The page's `Name`.
@@ -305,6 +385,23 @@ impl Slot {
         Self::qt(QT_KEY_UNKNOWN)
     }
 
+    /// An empty slot, as a profile made on Windows writes it: its
+    /// `NativeCode` is 146.
+    pub fn empty_on_windows() -> Self {
+        Self {
+            native: 146,
+            ..Self::empty()
+        }
+    }
+
+    /// The Win32 virtual key `vk`, as a profile made on Windows writes it:
+    /// its `NativeCode` is the same.
+    pub fn vk(mut self, vk: i64) -> Self {
+        self.vk = vk;
+        self.native = vk;
+        self
+    }
+
     pub fn ctrl(mut self) -> Self {
         self.ctrl = true;
         self
@@ -355,4 +452,11 @@ pub fn hotkey_slots(slots: [Slot; 4]) -> Value {
         action("com.elgato.streamdeck.system.hotkey", "Hotkey"),
         json!({ "Coalesce": true, "Hotkeys": hotkeys }),
     )
+}
+
+/// A hotkey that presses `slot`, the other three slots empty as a profile
+/// made on Windows writes them.
+pub fn hotkey_on_windows(slot: Slot) -> Value {
+    let empty = Slot::empty_on_windows();
+    hotkey_slots([slot, empty, empty, empty])
 }

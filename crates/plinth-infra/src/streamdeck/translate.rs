@@ -327,8 +327,8 @@ mod tests {
     use super::*;
     use crate::streamdeck::read_profile;
     use crate::streamdeck::testing::{
-        action, hotkey, hotkey_slots, titled, with_plugin, with_settings, PageBuilder,
-        ProfileBuilder, Slot,
+        action, hotkey, hotkey_on_windows, hotkey_slots, titled, with_plugin, with_settings,
+        PageBuilder, ProfileBuilder, Slot,
     };
     use crate::streamdeck::NoteKind;
 
@@ -433,6 +433,38 @@ mod tests {
         assert!(translation.notes.is_empty(), "{:?}", translation.notes);
         assert_eq!(report(&translation)["profile"], "MESH");
         assert_eq!(report(&translation)["version"], "3.0");
+    }
+
+    #[test]
+    fn a_v2_profile_of_windows_becomes_a_template_by_its_virtual_keys() {
+        let translation = translated(
+            ProfileBuilder::v2().name("Lights").model("20GAA9901").page(
+                PageBuilder::new()
+                    // The numpad's 0: `Key_0` for Qt, `VK_NUMPAD0` for Windows.
+                    .key(0, 0, titled(hotkey_on_windows(Slot::qt(48).vk(96)), "Zero"))
+                    .key(1, 0, hotkey_on_windows(Slot::qt(49).vk(49).ctrl().cmd())),
+            ),
+        );
+        let doc = yaml(&translation);
+        let metadata: serde_yaml_ng::Value = serde_yaml_ng::from_str(
+            "{ game: Lights, version: '1', author: Stream Deck, \
+               imported_from: { app: streamdeck, format: '2.0', profile: Lights } }",
+        )
+        .unwrap();
+        assert_eq!(doc["metadata"], metadata);
+        assert_eq!(doc["grid"]["rows"].as_u64(), Some(3));
+        assert_eq!(doc["grid"]["cols"].as_u64(), Some(5));
+        let s = |text: &str| text.to_string();
+        assert_eq!(
+            buttons(&doc, 0),
+            [
+                (s("page_1_r0_c0"), 0, 0, s("Zero"), s("num0")),
+                (s("page_1_r0_c1"), 0, 1, s("ctrl+win+1"), s("ctrl+win+1")),
+            ]
+        );
+        // Cmd is the Windows key on Windows: nothing changed.
+        assert!(translation.notes.is_empty(), "{:?}", translation.notes);
+        assert_eq!(report(&translation)["version"], "2.0");
     }
 
     #[test]
