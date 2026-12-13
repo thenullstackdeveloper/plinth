@@ -1254,22 +1254,39 @@ Only a template **in a folder** can reference images: in a single-file template 
 
 ### Formats
 
-**PNG, WebP, JPEG and GIF, still or animated.** An animated GIF, APNG or WebP plays on the
-panel as it is; nothing is converted. Plinth recognises an image by its bytes, and the extension
-has to match them: `.png`, `.webp`, `.jpg` or `.jpeg` for a JPEG, and `.gif`. Refused:
+**PNG, WebP, JPEG, GIF and SVG, still or animated.** An animated GIF, APNG or WebP plays on
+the panel as it is, and so does an animated SVG; nothing is converted. Plinth recognises an
+image by its bytes, and the extension has to match them: `.png`, `.webp`, `.jpg` or `.jpeg` for
+a JPEG, `.gif` and `.svg`. Refused:
 
-- SVG (it can carry scripts) and any other format;
+- any other format, and a `.svg` that is not XML or whose root is not `svg`:
+  `` `x.svg` is not a svg file ``;
 - a file whose bytes are not what its extension says: `` `x.webp` is not a webp file ``,
-  `` `x.png` is not a png file `` for a GIF named `x.png`;
+  `` `x.png` is not a png file `` for a GIF or an SVG named `x.png`;
 - a malformed header, or a width or height of 0: `` `x.png` is not supported: zero size ``,
   `` `x.gif` is not supported: truncated ``;
 - a JPEG that is not baseline, extended or progressive of 8 bits (lossless, hierarchical,
   arithmetic or 12 bits), which the window may not paint:
-  `` `x.jpg` is not supported: unsupported JPEG ``.
+  `` `x.jpg` is not supported: unsupported JPEG ``;
+- an SVG whose root does not declare `xmlns="http://www.w3.org/2000/svg"`, which the window does
+  not paint as an image: `` `x.svg` is not supported: no SVG namespace ``.
 
 Plinth reads the size from the header (a JPEG's first frame header, a GIF's logical screen)
 and walks a GIF's blocks to the end: a GIF with more than one image is animated. It decodes no
 pixel; the window does.
+
+**SVG.** The size of an SVG is its root's `width` and `height` when both are numbers, in pixels
+with an optional `px` and decimals rounded up (`width="48.5px"` is 49); otherwise the last two
+numbers of its `viewBox`, separated by spaces or commas (`viewBox="0 0 24 24"` is 24×24). An SVG
+with neither, or sized only in other units (`2em`, `100%`) without a `viewBox`, is refused with
+`` `x.svg` is not supported: zero size ``. An `animate`, `animateTransform`, `animateMotion` or
+`set` element, or a CSS `@keyframes`, makes it animated.
+
+An SVG can carry scripts and links, so Plinth only ever paints it as an image: an `<img>` or a
+CSS background with a `data:image/svg+xml;base64,…` URI, never its markup in the page. In that
+mode the window's engine (Chromium's WebView2) runs none of its scripts and loads nothing
+outside it: an image, font or stylesheet it links to is not shown. That is the engine's
+behaviour, not a check of Plinth.
 
 ### Paths
 
@@ -1278,7 +1295,7 @@ An image path is relative to the template's folder and uses `/`, like `images/fi
 - 1 to 4 parts, each starting with a letter or a digit and holding only letters, digits, `.`,
   `_` and `-`, up to 64 characters;
 - no `..`, no drive, no leading `/` or `\`;
-- it ends in `.png`, `.webp`, `.jpg`, `.jpeg` or `.gif`, in lower case;
+- it ends in `.png`, `.webp`, `.jpg`, `.jpeg`, `.gif` or `.svg`, in lower case;
 - no part is a name Windows reserves for a device (`con`, `prn`, `aux`, `nul`, `com1` to `com9`,
   `lpt1` to `lpt9`), in any case and with any extension.
 
@@ -1297,8 +1314,9 @@ symbolic link or a junction, that it stays inside the folder, and that it is a r
   does not count.
 - A file used in several places counts once, but has to meet the limits of each use: an image
   that is fine as a background can be too large for an icon.
-- The same limits hold for every format, still or animated. The width and height are read from
-  the image's header, and the file size counts every frame of an animation.
+- The same limits hold for every format, still or animated, SVG included. The width and height
+  are read from the image's header (an SVG's root), and the file size counts every frame of an
+  animation.
 
 ### Messages
 
@@ -1310,6 +1328,7 @@ symbolic link or a junction, that it stays inside the folder, and that it is a r
 | too large for its use | `` `images/x.png` is too large for an icon: 512x512 > 256x256 `` |
 | bytes and extension differ | `` `images/x.png` is not a png file `` |
 | malformed | `` `images/x.gif` is not supported: truncated `` |
+| an SVG without its namespace | `` `images/x.svg` is not supported: no SVG namespace `` |
 | too many or too heavy | `the template's images exceed 64 files or 16 MiB` |
 | `icon` and `image` together | ``the template does not satisfy the schema at `/pages/0/components/0` `` … |
 
@@ -1358,10 +1377,10 @@ fits the 900×300 window, the reference size whatever display the panel is on:
 
 - `minimal.yaml`, the smallest template that loads;
 - `full/`, a folder template that uses every field of the format: a button image (an animated
-  GIF), a WebP icon and a JPEG one, `hide_label`, a default and a page background, a `style`,
-  spans, non-default `effects` and
-  `gestures`, a `long_press` of keys, of an action and of steps, a `double_tap` on a button with
-  a long press, a `hold` on a tap with `stop_on_key: false` and another on a `long_press`, a
+  GIF), a WebP icon, a JPEG one and an SVG one, `hide_label`, a default and a page background,
+  a `style`, spans, non-default `effects` and `gestures`, a `long_press` of keys, of an action
+  and of steps, a `double_tap` on a button with a long press, a `hold` on a tap with
+  `stop_on_key: false` and another on a `long_press`, a
   `loop` of `keys` on a tap and another of `steps` on a `double_tap`, a `repeat`, a `name` on a
   page and on a folder, a folder with a non-default `after_press`, `app.back` and `app.home`, `disabled_when_locked` on a key (`true`) and on a page button (`false`),
   `swipe_disabled_when_locked: false`, `steps` with a held chord, a wait, a list of keys, a

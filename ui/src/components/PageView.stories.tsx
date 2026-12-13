@@ -626,9 +626,9 @@ export const PageBackground: Story = {
     await expect(cover.height).toBeCloseTo(area.height, 1);
     await expect(canvas.getByRole("button", { name: "World map" })).toBeVisible();
     await expect(canvas.getByRole("button", { name: "Bags" })).toBeVisible();
-    // A URI that is not a PNG or a WebP never becomes a background, even if
+    // A URI that `safeImageSrc` refuses never becomes a background, even if
     // it reached the table, nor does an id the table does not have.
-    usePanelStore.setState({ images: { t1i0: "data:image/svg+xml;base64,PHN2Zy8+" } });
+    usePanelStore.setState({ images: { t1i0: "data:image/bmp;base64,Qk0=" } });
     await waitFor(() => expect(getComputedStyle(slide).backgroundImage).toBe("none"));
     usePanelStore.setState({ images: { t1i0: uri } });
     await waitFor(() => expect(getComputedStyle(slide).backgroundImage).toBe(`url("${uri}")`));

@@ -137,7 +137,7 @@ const GOLDEN: &[(&str, &str)] = &[
     ),
     (
         "image-path-extension.yaml",
-        r##"`fire` is not a valid image path: it must end in `.png`, `.webp`, `.jpg`, `.jpeg` or `.gif`, in lower case"##,
+        r##"`fire` is not a valid image path: it must end in `.png`, `.webp`, `.jpg`, `.jpeg`, `.gif` or `.svg`, in lower case"##,
     ),
     (
         "image-path-parent.yaml",
@@ -166,6 +166,18 @@ const GOLDEN: &[(&str, &str)] = &[
     (
         "image-png-zero-size/",
         r##"`images/x.png` is not supported: zero size"##,
+    ),
+    (
+        "image-svg-named-png/",
+        r##"`images/x.png` is not a png file"##,
+    ),
+    (
+        "image-svg-no-namespace/",
+        r##"`images/x.svg` is not supported: no SVG namespace"##,
+    ),
+    (
+        "image-svg-no-size/",
+        r##"`images/x.svg` is not supported: zero size"##,
     ),
     (
         "image-webp-first-chunk/",
@@ -665,6 +677,28 @@ fn a_missing_image_could_not_be_read() {
             std::io::Error::from_raw_os_error(2)
         ))
     );
+}
+
+#[test]
+fn an_svg_loads_and_xml_of_another_root_is_not_a_svg_file() {
+    let root = built_dir("svg", &button(r#"keys: "m", image: "images/x.svg""#), "");
+    let file = root.join("case").join("images").join("x.svg");
+    std::fs::write(
+        &file,
+        r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><rect width="24" height="24"/></svg>"#,
+    )
+    .unwrap();
+    assert_eq!(refusal(&read_case(&root)), Ok(()));
+    std::fs::write(
+        &file,
+        r#"<html xmlns="http://www.w3.org/1999/xhtml"><body/></html>"#,
+    )
+    .unwrap();
+    assert_eq!(
+        refusal(&read_case(&root)),
+        Err("`images/x.svg` is not a svg file".to_string())
+    );
+    let _ = std::fs::remove_dir_all(&root);
 }
 
 #[test]

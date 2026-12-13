@@ -8,14 +8,15 @@ use std::sync::Arc;
 
 use crate::error::{InvalidCode, TemplateInvalid};
 
-/// The image formats a template may use: raster formats that cannot carry
-/// scripts, still or animated.
+/// The image formats a template may use, still or animated: four raster
+/// formats and SVG, which the window only ever paints as an image.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum ImageKind {
     Png,
     Webp,
     Jpeg,
     Gif,
+    Svg,
 }
 
 impl ImageKind {
@@ -27,6 +28,7 @@ impl ImageKind {
             ImageKind::Webp => "webp",
             ImageKind::Jpeg => "jpeg",
             ImageKind::Gif => "gif",
+            ImageKind::Svg => "svg",
         }
     }
 }
@@ -45,7 +47,7 @@ const RESERVED: &[&str] = &[
 /// A path to an image, relative to the template's folder: 1 to 4 parts
 /// separated by `/`, each starting with a letter or a digit and holding only
 /// letters, digits, `.`, `_` and `-`, and ending in `.png`, `.webp`, `.jpg`,
-/// `.jpeg` or `.gif`. It cannot climb out of the folder, name a drive or a
+/// `.jpeg`, `.gif` or `.svg`. It cannot climb out of the folder, name a drive or a
 /// Windows device.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct ImagePath(String);
@@ -73,7 +75,7 @@ impl ImagePath {
         }
         if kind_of(parts[parts.len() - 1]).is_none() {
             return Err(invalid(
-                "it must end in `.png`, `.webp`, `.jpg`, `.jpeg` or `.gif`, in lower case",
+                "it must end in `.png`, `.webp`, `.jpg`, `.jpeg`, `.gif` or `.svg`, in lower case",
             ));
         }
         if parts.iter().any(|part| is_reserved(part)) {
@@ -105,6 +107,7 @@ fn kind_of(file: &str) -> Option<ImageKind> {
         "webp" => Some(ImageKind::Webp),
         "jpg" | "jpeg" => Some(ImageKind::Jpeg),
         "gif" => Some(ImageKind::Gif),
+        "svg" => Some(ImageKind::Svg),
         _ => None,
     }
 }
@@ -284,6 +287,7 @@ mod tests {
             "img/photo.jpg",
             "img/photo.jpeg",
             "img/spin.gif",
+            "img/icons/glow.svg",
         ] {
             let path = ImagePath::parse(raw).unwrap_or_else(|e| panic!("`{raw}`: {e}"));
             assert_eq!(path.as_str(), raw);
@@ -297,6 +301,7 @@ mod tests {
             ("x.jpg", ImageKind::Jpeg),
             ("x.jpeg", ImageKind::Jpeg),
             ("x.gif", ImageKind::Gif),
+            ("x.svg", ImageKind::Svg),
         ] {
             assert_eq!(ImagePath::parse(raw).unwrap().kind(), kind, "`{raw}`");
         }
@@ -309,7 +314,7 @@ mod tests {
     fn image_path_rejects() {
         const PART: &str = "each part must start with a letter or a digit and hold only letters, digits, `.`, `_` and `-`, up to 64 characters";
         const EXTENSION: &str =
-            "it must end in `.png`, `.webp`, `.jpg`, `.jpeg` or `.gif`, in lower case";
+            "it must end in `.png`, `.webp`, `.jpg`, `.jpeg`, `.gif` or `.svg`, in lower case";
         const RESERVED_NAME: &str = "it uses a name Windows reserves for a device";
         let long = format!("{}.png", "a".repeat(61));
         for (raw, reason) in [
@@ -320,7 +325,8 @@ mod tests {
             ("x.PNG", EXTENSION),
             ("x.JPG", EXTENSION),
             ("x.bmp", EXTENSION),
-            ("x.svg", EXTENSION),
+            ("x.SVG", EXTENSION),
+            ("x.svgz", EXTENSION),
             ("x.jpe", EXTENSION),
             ("a/b/c/d/e.png", "it has more than 4 parts"),
             ("nul.png", RESERVED_NAME),
@@ -436,10 +442,39 @@ mod tests {
     }
 
     #[test]
-    fn the_limits_of_each_use_hold_for_jpeg_and_gif() {
+    fn an_svg_path_with_png_bytes_is_not_a_svg_file() {
+        let svg = ImagePath::parse("x.svg").unwrap();
+        let problem = ImagePolicy::check(&svg, &facts(1, 1, 10), ImageUse::Icon).unwrap_err();
+        assert_eq!(
+            problem,
+            ImageProblem::FormatMismatch {
+                expected: ImageKind::Svg
+            }
+        );
+        assert_eq!(
+            problem.into_code(&svg, ImageUse::Icon).to_string(),
+            "`x.svg` is not a svg file"
+        );
+        // And an SVG named `.png` is not a PNG.
+        let png = ImagePath::parse("x.png").unwrap();
+        let svg_facts = ImageFacts {
+            kind: ImageKind::Svg,
+            ..facts(1, 1, 10)
+        };
+        assert_eq!(
+            ImagePolicy::check(&png, &svg_facts, ImageUse::Icon),
+            Err(ImageProblem::FormatMismatch {
+                expected: ImageKind::Png
+            })
+        );
+    }
+
+    #[test]
+    fn the_limits_of_each_use_hold_for_jpeg_gif_and_svg() {
         for (raw, kind) in [
             ("img/x.jpg", ImageKind::Jpeg),
             ("img/x.gif", ImageKind::Gif),
+            ("img/x.svg", ImageKind::Svg),
         ] {
             let path = ImagePath::parse(raw).unwrap();
             for use_ in [ImageUse::Icon, ImageUse::ButtonImage, ImageUse::Background] {

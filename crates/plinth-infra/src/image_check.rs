@@ -1,11 +1,14 @@
 //! What an image file really is, read from its header and the structure
-//! around its pixels: the format (PNG, WebP, JPEG or GIF), the size it
-//! declares, how many bytes it has and whether it is animated. No pixel is
-//! decoded, and nothing is decided here: the domain's `ImagePolicy` decides
-//! from these facts what a template may use, and the webview decodes the
-//! rest.
+//! around its pixels, or from the markup of an SVG: the format (PNG, WebP,
+//! JPEG, GIF or SVG), the size it declares, how many bytes it has and
+//! whether it is animated. No pixel is decoded, and nothing is decided here:
+//! the domain's `ImagePolicy` decides from these facts what a template may
+//! use, and the webview decodes the rest.
 
 use plinth_domain::{ImageFacts, ImageKind};
+use quick_xml::events::{BytesStart, Event};
+use quick_xml::name::{Namespace, ResolveResult};
+use quick_xml::reader::NsReader;
 
 /// Bytes that cannot be described.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
@@ -41,6 +44,12 @@ const PNG_SIGNATURE: &[u8] = b"\x89PNG\r\n\x1a\n";
 /// A GIF is a `GIF87a` or a `GIF89a` and takes its size from its logical
 /// screen. Its blocks are walked until the trailer or the end of the bytes,
 /// and more than one image in them makes it animated.
+///
+/// Any other bytes are read as an SVG: well-formed XML in UTF-8 whose root
+/// is `svg`, which must be in the SVG namespace (the webview paints no other
+/// as an image). Its size is its `width` and `height` when both are numbers,
+/// or else the last two numbers of its `viewBox`. An animation element or a
+/// CSS `@keyframes` makes it animated.
 pub fn describe(bytes: &[u8]) -> Result<ImageFacts, ImageError> {
     let (kind, width, height, animated) = if let Some(chunks) = bytes.strip_prefix(PNG_SIGNATURE) {
         describe_png(chunks)?
@@ -54,7 +63,7 @@ pub fn describe(bytes: &[u8]) -> Result<ImageFacts, ImageError> {
     {
         describe_gif(blocks)?
     } else {
-        return Err(ImageError::NotAnImage);
+        describe_svg(bytes)?
     };
     Ok(ImageFacts {
         kind,
@@ -343,6 +352,116 @@ fn describe_gif(rest: &[u8]) -> Result<Header, ImageError> {
     Ok((ImageKind::Gif, width, height, images > 1))
 }
 
+const SVG_NAMESPACE: &[u8] = b"http://www.w3.org/2000/svg";
+
+/// The SVG elements that animate it.
+const SVG_ANIMATIONS: [&[u8]; 4] = [b"animate", b"animateTransform", b"animateMotion", b"set"];
+
+/// Bytes that are not well-formed XML in UTF-8 with an `svg` root are no
+/// image. Before and after the root, only the declaration, a doctype,
+/// comments, processing instructions and white space may come.
+fn describe_svg(bytes: &[u8]) -> Result<Header, ImageError> {
+    let text = std::str::from_utf8(bytes).map_err(|_| ImageError::NotAnImage)?;
+    let mut reader = NsReader::from_str(text);
+    // The root's size, once read, and whether it is in the SVG namespace.
+    let mut root: Option<(Option<(u32, u32)>, bool)> = None;
+    let mut depth = 0usize;
+    let mut animated = false;
+    loop {
+        let (namespace, event) = reader
+            .read_resolved_event()
+            .map_err(|_| ImageError::NotAnImage)?;
+        let in_svg = namespace == ResolveResult::Bound(Namespace(SVG_NAMESPACE));
+        match event {
+            Event::Start(ref element) | Event::Empty(ref element) => {
+                if depth == 0 {
+                    if root.is_some() || element.local_name().as_ref() != b"svg" {
+                        return Err(ImageError::NotAnImage);
+                    }
+                    root = Some((svg_size(element)?, in_svg));
+                }
+                animated |= SVG_ANIMATIONS.contains(&element.local_name().as_ref());
+                if matches!(event, Event::Start(_)) {
+                    depth += 1;
+                }
+            }
+            Event::End(_) => depth = depth.saturating_sub(1),
+            Event::Text(ref text) if depth == 0 => {
+                if !text.iter().all(u8::is_ascii_whitespace) {
+                    return Err(ImageError::NotAnImage);
+                }
+            }
+            Event::Text(ref text) => animated |= has_keyframes(text),
+            Event::CData(ref data) if depth > 0 => animated |= has_keyframes(data),
+            Event::CData(_) | Event::GeneralRef(_) if depth == 0 => {
+                return Err(ImageError::NotAnImage);
+            }
+            Event::Eof => break,
+            _ => {}
+        }
+    }
+    let Some((size, in_svg)) = root.filter(|_| depth == 0) else {
+        return Err(ImageError::NotAnImage);
+    };
+    if !in_svg {
+        return Err(ImageError::Malformed("no SVG namespace"));
+    }
+    let (width, height) = size.ok_or(ImageError::Malformed("zero size"))?;
+    Ok((ImageKind::Svg, width, height, animated))
+}
+
+fn has_keyframes(text: &[u8]) -> bool {
+    text.windows(b"@keyframes".len())
+        .any(|window| window == b"@keyframes")
+}
+
+/// The size of the root, in whole pixels, if it has one other than zero: its
+/// `width` and `height` if both are numbers, or else the last two numbers of
+/// its `viewBox`. An attribute that breaks XML makes it no image.
+fn svg_size(root: &BytesStart<'_>) -> Result<Option<(u32, u32)>, ImageError> {
+    let (mut width, mut height, mut view_box) = (None, None, None);
+    for attribute in root.attributes() {
+        let attribute = attribute.map_err(|_| ImageError::NotAnImage)?;
+        let value = std::str::from_utf8(&attribute.value).map_err(|_| ImageError::NotAnImage)?;
+        match attribute.key.as_ref() {
+            b"width" => width = svg_length(value),
+            b"height" => height = svg_length(value),
+            b"viewBox" => view_box = svg_view_box(value),
+            _ => {}
+        }
+    }
+    let size = match (width, height) {
+        (Some(width), Some(height)) => Some((width, height)),
+        _ => view_box,
+    };
+    // `as` saturates: a size too large for `u32` is too large for any use.
+    Ok(size
+        .map(|(width, height)| (width.ceil() as u32, height.ceil() as u32))
+        .filter(|&(width, height)| width > 0 && height > 0))
+}
+
+/// A length of the root in pixels: a number that is not negative, maybe
+/// followed by `px`.
+fn svg_length(value: &str) -> Option<f64> {
+    let value = value.trim();
+    let number: f64 = value.strip_suffix("px").unwrap_or(value).parse().ok()?;
+    (number.is_finite() && number >= 0.0).then_some(number)
+}
+
+/// The width and height of a `viewBox`: the last two of its four numbers,
+/// separated by white space or commas.
+fn svg_view_box(value: &str) -> Option<(f64, f64)> {
+    let numbers = value
+        .split(|c: char| c.is_ascii_whitespace() || c == ',')
+        .filter(|part| !part.is_empty())
+        .map(|part| part.parse::<f64>().ok().filter(|n| n.is_finite()))
+        .collect::<Option<Vec<f64>>>()?;
+    match numbers[..] {
+        [_, _, width, height] => Some((width, height)),
+        _ => None,
+    }
+}
+
 /// Small, valid images built byte by byte, for the tests of this crate.
 #[cfg(test)]
 pub(crate) mod test_images {
@@ -600,7 +719,7 @@ mod tests {
             b"\xFF",
             b"\xFF\xD9",
             b"BM\x3a\x00\x00\x00",
-            b"<svg xmlns=\"http://www.w3.org/2000/svg\"/>",
+            b"plain text",
             &PNG_SIGNATURE[..7],
         ] {
             assert_eq!(describe(bytes), Err(ImageError::NotAnImage), "{bytes:?}");
@@ -958,4 +1077,149 @@ mod tests {
 
     /// The bytes of a frame's image data in `gif`.
     const GIF_FRAME_DATA: usize = 5;
+
+    /// An `svg` root in the SVG namespace with `attributes` and `body`.
+    fn svg(attributes: &str, body: &str) -> Vec<u8> {
+        format!(r#"<svg xmlns="http://www.w3.org/2000/svg" {attributes}>{body}</svg>"#).into_bytes()
+    }
+
+    #[test]
+    fn describe_reads_the_size_of_an_svg() {
+        for (attributes, width, height) in [
+            (r#"width="48" height="32""#, 48, 32),
+            // Decimals round up, and `px` is the unit already.
+            (r#"width="48.5px" height="32""#, 49, 32),
+            (r#"width=" 7.01 " height="1e1""#, 8, 10),
+            // Without both numbers, the last two of `viewBox`.
+            (r#"viewBox="0 0 24 24""#, 24, 24),
+            (r#"viewBox="0,0,24,24""#, 24, 24),
+            (r#"viewBox=" -4 -4, 40.2  30 ""#, 41, 30),
+            (r#"width="48" viewBox="0 0 24 16""#, 24, 16),
+            (r#"width="100%" height="100%" viewBox="0 0 24 16""#, 24, 16),
+            (r#"width="2em" height="32" viewBox="0 0 24 16""#, 24, 16),
+            (r#"width="-1" height="32" viewBox="0 0 24 16""#, 24, 16),
+        ] {
+            let bytes = svg(attributes, "<rect width=\"1\" height=\"1\"/>");
+            assert_eq!(
+                describe(&bytes),
+                still(&bytes, ImageKind::Svg, width, height),
+                "{attributes}"
+            );
+        }
+        // A root without content, and what may come before and after it.
+        for text in [
+            r#"<svg xmlns="http://www.w3.org/2000/svg" width="5" height="6"/>"#,
+            concat!(
+                "\u{feff}<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n",
+                "<!DOCTYPE svg PUBLIC \"-//W3C//DTD SVG 1.1//EN\" ",
+                "\"http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd\">\n",
+                "<!-- drawn by hand -->\n",
+                "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"5\" height=\"6\">",
+                "<g><title>x</title></g></svg>\n<!-- end -->\n",
+            ),
+            r#"<s:svg xmlns:s="http://www.w3.org/2000/svg" width="5" height="6"></s:svg>"#,
+        ] {
+            assert_eq!(
+                describe(text.as_bytes()),
+                still(text.as_bytes(), ImageKind::Svg, 5, 6),
+                "{text}"
+            );
+        }
+    }
+
+    #[test]
+    fn describe_rejects_an_svg_without_a_size() {
+        for attributes in [
+            "",
+            r#"width="48""#,
+            r#"width="2em" height="2em""#,
+            r#"width="100%" height="100%""#,
+            r#"width="0" height="32" viewBox="0 0 24 24""#,
+            r#"width="48" height="0.0px""#,
+            r#"width="-1" height="32""#,
+            r#"width="inf" height="32""#,
+            r#"viewBox="0 0 24""#,
+            r#"viewBox="0 0 24 24 24""#,
+            r#"viewBox="0 0 24 x""#,
+            r#"viewBox="0 0 0 24""#,
+            r#"viewBox="0 0 24 -24""#,
+            r#"viewBox="0 0 NaN 24""#,
+            r#"viewBox="0 0 inf 24""#,
+        ] {
+            assert_eq!(
+                describe(&svg(attributes, "")),
+                Err(ImageError::Malformed("zero size")),
+                "{attributes}"
+            );
+        }
+    }
+
+    #[test]
+    fn describe_rejects_an_svg_without_its_namespace() {
+        for text in [
+            r#"<svg width="48" height="32"/>"#,
+            r#"<svg xmlns="http://www.w3.org/1999/xhtml" width="48" height="32"/>"#,
+            r#"<x:svg xmlns:x="http://example.com/svg" width="48" height="32"/>"#,
+            r#"<svg/>"#,
+        ] {
+            assert_eq!(
+                describe(text.as_bytes()),
+                Err(ImageError::Malformed("no SVG namespace")),
+                "{text}"
+            );
+        }
+    }
+
+    #[test]
+    fn describe_takes_text_that_is_not_an_svg_for_no_image() {
+        let well_sized = r#"xmlns="http://www.w3.org/2000/svg" width="4" height="4""#;
+        for text in [
+            r#"<html xmlns="http://www.w3.org/1999/xhtml"><svg xmlns="http://www.w3.org/2000/svg" width="4" height="4"/></html>"#.to_string(),
+            r#"<svgx xmlns="http://www.w3.org/2000/svg" width="4" height="4"/>"#.to_string(),
+            // Not well-formed: unclosed, mismatched, two roots, text around the root.
+            format!("<svg {well_sized}>"),
+            format!("<svg {well_sized}><g></svg>"),
+            format!("<svg {well_sized}><g></h></svg>"),
+            format!("<svg {well_sized}/><svg {well_sized}/>"),
+            format!("text <svg {well_sized}/>"),
+            format!("<svg {well_sized}/> text"),
+            format!("<svg {well_sized}/>&amp;"),
+            format!("<svg {well_sized}/><![CDATA[x]]>"),
+            format!(r#"<svg {well_sized} width="5"/>"#),
+            format!("<svg {well_sized} width/>"),
+        ] {
+            assert_eq!(
+                describe(text.as_bytes()),
+                Err(ImageError::NotAnImage),
+                "{text}"
+            );
+        }
+        // Bytes that are not UTF-8.
+        let mut latin = svg(r#"width="4" height="4""#, "");
+        latin.insert(5, 0xE9);
+        assert_eq!(describe(&latin), Err(ImageError::NotAnImage));
+    }
+
+    #[test]
+    fn describe_reports_an_animated_svg() {
+        let still_svg = svg(
+            r#"width="4" height="4""#,
+            "<rect width=\"4\" height=\"4\"/>",
+        );
+        assert_eq!(
+            describe(&still_svg),
+            still(&still_svg, ImageKind::Svg, 4, 4)
+        );
+        for body in [
+            r#"<rect width="4" height="4"><animate attributeName="x" to="2" dur="1s"/></rect>"#,
+            r#"<g><animateTransform attributeName="transform" type="rotate" to="90" dur="1s"/></g>"#,
+            r#"<circle r="1"><animateMotion path="M0,0 L2,2" dur="1s"></animateMotion></circle>"#,
+            r#"<rect width="4" height="4"><set attributeName="fill" to="red" begin="1s"/></rect>"#,
+            "<style>@keyframes spin { to { transform: rotate(1turn) } }</style>",
+            "<style><![CDATA[@keyframes spin { to { opacity: 0 } }]]></style>",
+        ] {
+            let bytes = svg(r#"width="3" height="2""#, body);
+            assert_eq!(describe(&bytes), animated(ImageKind::Svg, &bytes), "{body}");
+        }
+    }
 }

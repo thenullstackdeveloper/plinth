@@ -3697,7 +3697,7 @@ sidebar: {{ default_side: right, components: [] }}
             .unwrap_err();
         assert_eq!(
             err.0,
-            "`texto` is not a valid image path: it must end in `.png`, `.webp`, `.jpg`, `.jpeg` or `.gif`, in lower case"
+            "`texto` is not a valid image path: it must end in `.png`, `.webp`, `.jpg`, `.jpeg`, `.gif` or `.svg`, in lower case"
         );
     }
 

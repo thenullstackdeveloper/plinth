@@ -120,7 +120,7 @@
           "type": "string",
           "minLength": 1,
           "maxLength": 259,
-          "description": "A PNG, WebP, JPEG or GIF, still or animated: a path relative to the template's folder, like 'img/stone.png'."
+          "description": "A PNG, WebP, JPEG, GIF or SVG, still or animated: a path relative to the template's folder, like 'img/stone.png'."
         }
       }
     },
@@ -503,7 +503,7 @@
           "type": "string",
           "minLength": 1,
           "maxLength": 259,
-          "description": "A small PNG, WebP, JPEG or GIF, still or animated, next to the label, or alone with hide_label: a path relative to the template's folder, like 'img/fire.png'. Not together with image, and not on the quit button."
+          "description": "A small PNG, WebP, JPEG, GIF or SVG, still or animated, next to the label, or alone with hide_label: a path relative to the template's folder, like 'img/fire.png'. Not together with image, and not on the quit button."
         },
         "hide_label": {
           "type": "boolean",
@@ -538,7 +538,7 @@
           "type": "string",
           "minLength": 1,
           "maxLength": 259,
-          "description": "A PNG, WebP, JPEG or GIF, still or animated, that fills the face of the button: a path relative to the template's folder, like 'img/fire.png'. Only a template in a folder (with a template.yaml) can reference images. Not together with icon, not in the sidebar and not on the quit button."
+          "description": "A PNG, WebP, JPEG, GIF or SVG, still or animated, that fills the face of the button: a path relative to the template's folder, like 'img/fire.png'. Only a template in a folder (with a template.yaml) can reference images. Not together with icon, not in the sidebar and not on the quit button."
         }
       }
     }

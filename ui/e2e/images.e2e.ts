@@ -26,6 +26,14 @@ async function drawnImage(page: Page, size: number, type: "image/png" | "image/w
 
 const drawnPng = (page: Page, size: number) => drawnImage(page, size, "image/png");
 
+/** `markup` as Rust sends an SVG: `data:image/svg+xml;base64,…`. */
+const svgUri = (markup: string) => `data:image/svg+xml;base64,${btoa(markup)}`;
+
+/** A red SVG square of 10 × 10. */
+const SQUARE_SVG = svgUri(
+  '<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><rect width="10" height="10" fill="#c0392b"/></svg>',
+);
+
 test("a button image fills the button and keeps its name", async ({ page }) => {
   const png = await drawnPng(page, 8);
   await installFakeBackend(page, {
@@ -33,11 +41,11 @@ test("a button image fills the button and keeps its name", async ({ page }) => {
       [
         { ...game("fireball", "Fireball", 0, 0), imageId: "t1i0" },
         game("character", "Character", 0, 1),
-        // An SVG can carry a script: the store drops it, so it is never painted.
+        // An SVG is painted too, as an image like the others.
         { ...game("bags", "Bags", 0, 2), imageId: "t1i1" },
       ],
     ],
-    images: { t1i0: png, t1i1: "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciLz4=" },
+    images: { t1i0: png, t1i1: SQUARE_SVG },
   });
   await page.goto("/");
 
@@ -57,9 +65,11 @@ test("a button image fills the button and keeps its name", async ({ page }) => {
   expect(drawn.width).toBeCloseTo(face.width - 2 * border, 1);
   expect(drawn.height).toBeCloseTo(face.height - 2 * border, 1);
 
-  // The button without an image has none, nor the one whose image is an SVG.
+  // The button without an image has none; the one whose image is an SVG has its own.
   await expect(page.getByRole("button", { name: "Character" }).locator("img")).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Bags" }).locator("img")).toHaveCount(0);
+  const svg = page.getByRole("button", { name: "Bags" }).locator("img");
+  await expect(svg).toHaveAttribute("src", SQUARE_SVG);
+  await expect.poll(() => svg.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(10);
 });
 
 test("the panel asks for the template images once at start and after a template change", async ({ page }) => {
@@ -130,6 +140,35 @@ test("an animated gif button image and a jpeg icon render", async ({ page }) => 
   const icon = page.getByRole("button", { name: "Frostbolt" }).locator("img");
   await expect(icon).toHaveAttribute("src", jpeg);
   await expect.poll(() => icon.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(6);
+});
+
+test("an svg with a script reaches the page only as an image", async ({ page }) => {
+  const scripted = svgUri(
+    [
+      '<svg xmlns="http://www.w3.org/2000/svg" width="12" height="8">',
+      '<rect id="from-svg" width="12" height="8" fill="#2980b9"/>',
+      "<script>document.title = 'svg ran';</script>",
+      "</svg>",
+    ].join(""),
+  );
+  expect(scripted).toMatch(/^data:image\/svg\+xml;base64,/);
+  await installFakeBackend(page, {
+    pages: [[{ ...game("fireball", "Fireball", 0, 0), imageId: "t1i0" }]],
+    backgrounds: ["t1i0"],
+    images: { t1i0: scripted },
+  });
+  await page.goto("/");
+
+  const image = page.getByRole("button", { name: "Fireball" }).locator("img");
+  await expect(image).toHaveAttribute("src", scripted);
+  await expect.poll(() => image.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(12);
+  // As a page background, it is a CSS image too.
+  expect(await page.locator(".page-slide").evaluate((el) => getComputedStyle(el).backgroundImage)).toBe(
+    `url("${scripted}")`,
+  );
+  // None of its nodes enters the page.
+  await expect(page.locator("#from-svg")).toHaveCount(0);
+  await expect(page.locator("svg")).toHaveCount(0);
 });
 
 test("icon_with_label_icon_alone_and_hidden_label", async ({ page }) => {

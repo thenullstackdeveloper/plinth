@@ -25,13 +25,14 @@ pub fn base64(bytes: &[u8]) -> String {
     out
 }
 
-/// The image as `data:image/<png|webp|jpeg|gif>;base64,…`.
+/// The image as `data:image/<png|webp|jpeg|gif|svg+xml>;base64,…`.
 pub fn of(asset: &ImageAsset) -> String {
     let mime = match asset.kind {
         ImageKind::Png => "image/png",
         ImageKind::Webp => "image/webp",
         ImageKind::Jpeg => "image/jpeg",
         ImageKind::Gif => "image/gif",
+        ImageKind::Svg => "image/svg+xml",
     };
     format!("data:{mime};base64,{}", base64(&asset.bytes))
 }
@@ -77,6 +78,12 @@ mod tests {
                 ImageKind::Gif,
                 b"GIF89a",
                 "data:image/gif;base64,R0lGODlh",
+            ),
+            (
+                "x.svg",
+                ImageKind::Svg,
+                b"<svg",
+                "data:image/svg+xml;base64,PHN2Zw==",
             ),
         ] {
             assert_eq!(of(&asset(path, kind, bytes)), expected, "{path}");
