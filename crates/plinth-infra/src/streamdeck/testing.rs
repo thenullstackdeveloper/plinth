@@ -524,3 +524,49 @@ pub fn hotkey_on_windows(slot: Slot) -> Value {
     let empty = Slot::empty_on_windows();
     hotkey_slots([slot, empty, empty, empty])
 }
+
+/// A multi action that runs `children` in order, as the app writes it: its
+/// actions in the first of two lists, the second one empty.
+pub fn multi_action(children: Vec<Value>) -> Value {
+    let mut routine = with_settings(
+        action("com.elgato.streamdeck.multiactions.routine", "Multi Action"),
+        json!({}),
+    );
+    routine["Actions"] = json!([{ "Actions": children }, { "Actions": [] }]);
+    routine
+}
+
+/// The step of a multi action that waits `ms` milliseconds.
+pub fn delay(ms: i64) -> Value {
+    with_settings(
+        action("com.elgato.streamdeck.multiactions.delay", "Delay"),
+        json!({ "delay": ms }),
+    )
+}
+
+/// A shortcut of two states that presses `first` in its first state and
+/// `second` in its second, the other two slots empty.
+pub fn hotkey_switch(first: Slot, second: Slot) -> Value {
+    let hotkeys: Vec<Value> = [first, second, Slot::empty(), Slot::empty()]
+        .iter()
+        .map(Slot::json)
+        .collect();
+    with_settings(
+        action("com.elgato.streamdeck.system.hotkeyswitch", "Hotkey Switch"),
+        json!({ "Coalesce": true, "Hotkeys": hotkeys }),
+    )
+}
+
+/// `action` with one state for each of `titles`: with that `Title`, or
+/// `{}` for `None`.
+pub fn with_titles(mut action: Value, titles: &[Option<&str>]) -> Value {
+    let states: Vec<Value> = titles
+        .iter()
+        .map(|title| match title {
+            Some(title) => json!({ "Title": title }),
+            None => json!({}),
+        })
+        .collect();
+    action["States"] = Value::Array(states);
+    action
+}

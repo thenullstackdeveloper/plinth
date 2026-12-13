@@ -1376,6 +1376,20 @@ closing the window, writes nothing. Cancelling either file dialog does nothing.
 - **Moving through pages**: **Next Page** and **Previous Page** are `app.next_page` and
   `app.prev_page`, and **Go to Page** goes to that page of the profile, counted from 1
   (`app.go_to_page:page_2`, or the first part of it, `page_2a`).
+- **Multi actions**: a **Multi Action** of shortcuts and waits (**Delay**) is a button with
+  [`steps`](#steps), in the same order: each shortcut a `keys` step and each wait a `wait_ms`
+  step (`[{keys: "ctrl+c"}, {wait_ms: 200}, {keys: "ctrl+v"}]`). The waits at its end do
+  nothing, so they are left out. Its title is the `label`, or `Multi Action` without one. A
+  multi action with anything else in it (a plugin's action, a page or a folder, any other
+  Stream Deck action), a wait longer than 3000 ms, more than 16 steps, or that takes more than
+  the 3000 ms a press may take, counted as the panel counts it (a chord with modifiers takes
+  120 ms, and two keys in a row are 30 ms apart), is left out whole, with why.
+- **Buttons of two states**: a **Hotkey Switch** is a
+  [button of two states](#a-button-of-two-states): `keys` from its first key combination and
+  `show: { source: self.toggle }` with two faces, `value: off` with the label of its first
+  state and `value: on` with the label of its second, each by the same rules as a key's
+  title. The Stream Deck presses its second key combination in its second state; when that
+  is another one, the button is listed as changed and both states press the first.
 - **A page larger than the panel** is split into pages that fit: bands of as many rows as the
   panel takes, from the top, and in each band blocks of as many columns, from the left, in
   that order, each key moved to its place in its part. A part with no key is not there. A page
@@ -1385,10 +1399,11 @@ closing the window, writes nothing. Cancelling either file dialog does nothing.
   4×8 keys with large keys, which take 2×7, is four pages: rows 0-1 by columns 0-6, rows 0-1 by
   column 7, rows 2-3 by columns 0-6, and rows 2-3 by column 7.
 - **What is left out**: a plugin's action, any other Stream Deck action (for now), a shortcut
-  whose key Plinth does not know, the dials and the touch strip, and the profile's default
-  page. A page left with nothing is left out too, and the next one keeps its number. A folder
-  no key of the template opens, a key that goes to a page the template does not have, and a
-  key that opens a folder left with nothing are left out. A shortcut with more than one key
+  whose key Plinth does not know, a multi action that does not fit in `steps`, the dials and
+  the touch strip, and the profile's default page. A page left with nothing is left out too,
+  and the next one keeps its number. A folder no key of the template opens, a key that goes
+  to a page the template does not have, and a key that opens a folder left with nothing are
+  left out. A shortcut with more than one key
   combination keeps the first. A key left out leaves its cell empty.
 - **Where it goes**: a folder named as the profile, with only letters, digits, `.`, `_`, `-`
   and spaces, at most 56 characters (`Stream Deck` when nothing is left). Plinth never writes
@@ -1397,8 +1412,10 @@ closing the window, writes nothing. Cancelling either file dialog does nothing.
   your templates folder to pick it in the tray.
 - **The report**: next to `template.yaml`, `import-report.json` lists every key left out or
   changed, with its page, its cell (`"row,col"`; on a page split in parts, the part and the
-  cell in it, or the page and its cell in the profile when that part has no key), its title, the reason, and the action as the
-  profile wrote it (`UUID`, `Name`, `Plugin` and `Settings`), so nothing of the profile is lost.
+  cell in it, or the page and its cell in the profile when that part has no key), its title,
+  the reason, and the action as the profile wrote it (`UUID`, `Name`, `Plugin` and `Settings`,
+  and `Actions`, the actions of a multi action, when it has them), so nothing of the profile is
+  lost.
 - **The mark**: `metadata` of an imported template has `imported_from`, with `app`, the app the
   profile comes from (only `streamdeck`), `format`, the profile's format (`"2.0"` or `"3.0"`),
   and `profile`, its name. All three are required in it and it takes nothing else. Plinth does

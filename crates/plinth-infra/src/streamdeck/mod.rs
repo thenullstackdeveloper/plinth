@@ -154,13 +154,21 @@ pub enum NoteReason {
     /// A key that went to the page `index` of the profile, from 1, which
     /// the template does not have (lost).
     GoToMissing { index: u32 },
+    /// A multi action that cannot be a button's `steps`, and `why`, in a
+    /// sentence after "it" (lost).
+    StepsDontFit { why: String },
+    /// A shortcut of two states whose second state pressed another key:
+    /// both press the first one (changed).
+    ToggleSecondKey,
 }
 
 impl NoteReason {
     /// Whether it is about something left out or something changed.
     pub fn kind(&self) -> NoteKind {
         match self {
-            NoteReason::ExtraHotkeys | NoteReason::CmdBecameCtrl { .. } => NoteKind::Changed,
+            NoteReason::ExtraHotkeys
+            | NoteReason::CmdBecameCtrl { .. }
+            | NoteReason::ToggleSecondKey => NoteKind::Changed,
             NoteReason::Plugin { .. }
             | NoteReason::Unsupported { .. }
             | NoteReason::UnknownKey { .. }
@@ -168,7 +176,8 @@ impl NoteReason {
             | NoteReason::EmptyPage
             | NoteReason::Dial
             | NoteReason::OrphanFolder
-            | NoteReason::GoToMissing { .. } => NoteKind::Lost,
+            | NoteReason::GoToMissing { .. }
+            | NoteReason::StepsDontFit { .. } => NoteKind::Lost,
         }
     }
 
@@ -202,6 +211,12 @@ impl NoteReason {
             NoteReason::GoToMissing { index } => {
                 format!("It went to page {index}, which the template does not have.")
             }
+            NoteReason::StepsDontFit { why } => {
+                format!("Its multi action does not fit in a button's steps: it {why}.")
+            }
+            NoteReason::ToggleSecondKey => "Its second state pressed another key: both states \
+                 press the first one."
+                .into(),
         }
     }
 }

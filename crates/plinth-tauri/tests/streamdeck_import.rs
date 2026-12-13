@@ -12,10 +12,11 @@ use plinth_domain::template::{ImportApp, ImportedFrom};
 use plinth_domain::theme::PanelSize;
 use plinth_infra::keybinds_static::StaticKeybindProvider;
 use plinth_infra::streamdeck::testing::{
-    action, back_to_parent, folder_uuid, go_to_page, hotkey, hotkey_on_windows, open_folder,
-    titled, with_plugin, with_settings, PageBuilder, ProfileBuilder, Slot,
+    action, back_to_parent, delay, folder_uuid, go_to_page, hotkey, hotkey_on_windows,
+    hotkey_switch, multi_action, next_page, open_folder, titled, with_plugin, with_settings,
+    with_titles, PageBuilder, ProfileBuilder, Slot,
 };
-use plinth_infra::streamdeck::{read_profile, translate, ImportOptions, SdOs};
+use plinth_infra::streamdeck::{read_profile, translate, ImportOptions, NoteReason, SdOs};
 use plinth_infra::template_dir::{TemplateDir, TemplatePackage};
 use plinth_infra::template_fs::FsTemplateSource;
 use plinth_tauri_lib::import::{
@@ -236,6 +237,78 @@ fn a_profile_of_eight_by_eight_loads_split_with_every_key_size() {
     assert_eq!(checked(&profile, KeySize::Medium), Ok(ids(3)));
     // Bands of 2 rows (four) by blocks of 7 and 1 columns.
     assert_eq!(checked(&profile, KeySize::Large), Ok(ids(8)));
+}
+
+#[test]
+fn multi_actions_and_buttons_of_two_states_load_with_every_key_size() {
+    let ctrl = |qt: i64| hotkey(Slot::qt(qt).ctrl());
+    let (c, v, m) = (67, 86, 77);
+    let copy_wait_paste = |ms: i64| multi_action(vec![ctrl(c), delay(ms), ctrl(v)]);
+    let weather = with_plugin(
+        action("com.example.weather.now", "Weather"),
+        "Weather",
+        "com.example.weather",
+    );
+    let many: Vec<Value> = (0..17).map(|n| hotkey(Slot::qt(0x41 + n))).collect();
+    let profile = ProfileBuilder::v3().model("20GBA9901").page(
+        PageBuilder::new()
+            .key(0, 0, copy_wait_paste(200))
+            .key(1, 0, multi_action(vec![hotkey(Slot::qt(68)), delay(500)]))
+            // Two chords of 120 ms and 2760 ms: 3000 ms, as long as a press
+            // may take; with 2761 ms, the panel would refuse the template.
+            .key(2, 0, copy_wait_paste(2760))
+            .key(3, 0, copy_wait_paste(2761))
+            .key(4, 0, copy_wait_paste(11_300))
+            .key(0, 1, multi_action(vec![ctrl(c), weather]))
+            .key(1, 1, multi_action(vec![ctrl(c), next_page()]))
+            .key(2, 1, multi_action(many))
+            .key(
+                3,
+                1,
+                multi_action(vec![ctrl(c), delay(1450), delay(1450), ctrl(v)]),
+            )
+            .key(
+                4,
+                1,
+                with_titles(
+                    hotkey_switch(Slot::qt(m), Slot::qt(m)),
+                    &[Some("Walk"), Some("Mount")],
+                ),
+            )
+            .key(
+                0,
+                2,
+                with_titles(
+                    hotkey_switch(Slot::qt(m), Slot::qt(78)),
+                    &[Some("Walk"), None],
+                ),
+            ),
+    );
+    let translation = translate(
+        &read_profile(&profile.build()).unwrap(),
+        &ImportOptions {
+            max_rows: 3,
+            max_cols: 10,
+            launchers: Vec::new(),
+        },
+    )
+    .unwrap();
+    assert_eq!(translation.buttons, 5);
+    assert!(translation.yaml.contains("wait_ms: 2760"));
+    assert!(!translation.yaml.contains("wait_ms: 2761"));
+    let left_out = translation
+        .notes
+        .iter()
+        .filter(|note| matches!(note.reason, NoteReason::StepsDontFit { .. }))
+        .count();
+    assert_eq!(left_out, 6, "{:?}", translation.notes);
+    for key in [KeySize::Small, KeySize::Medium, KeySize::Large] {
+        assert!(
+            checked(&profile, key).is_ok(),
+            "{key:?}: {:?}",
+            checked(&profile, key)
+        );
+    }
 }
 
 fn prepared(folders: &Folders, key: KeySize) -> PendingImport {

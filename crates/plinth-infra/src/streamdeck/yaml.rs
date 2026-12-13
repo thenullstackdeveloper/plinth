@@ -11,6 +11,8 @@ pub struct TemplateYaml {
     pub grid: GridYaml,
     pub pages: Vec<PageYaml>,
     pub sidebar: SidebarYaml,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub folders: Vec<FolderYaml>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -49,6 +51,33 @@ pub struct ButtonYaml {
     pub keys: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub action: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub steps: Option<Vec<StepYaml>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub show: Option<ShowYaml>,
+}
+
+/// One step of a button's `steps`: keys, or a wait.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(untagged)]
+pub enum StepYaml {
+    Keys { keys: String },
+    Wait { wait_ms: u64 },
+}
+
+/// A button's `show`: a source and the faces it chooses.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct ShowYaml {
+    pub source: String,
+    pub states: Vec<FaceYaml>,
+}
+
+/// A face of a button of two states: its `value`, `on` or `off`, and its
+/// label.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct FaceYaml {
+    pub value: String,
+    pub label: String,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -61,6 +90,15 @@ pub struct PositionYaml {
 pub struct SidebarYaml {
     pub default_side: String,
     pub components: Vec<ButtonYaml>,
+}
+
+/// A folder of the template: it stays open after a key, as the profile's.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct FolderYaml {
+    pub id: String,
+    pub name: String,
+    pub after_press: String,
+    pub pages: Vec<PageYaml>,
 }
 
 /// `template` as YAML.

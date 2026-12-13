@@ -4,25 +4,39 @@
 //! the keys that move through pages and folders the panel's own actions;
 //! any other action is left out, and so is a page left with nothing. Each
 //! page a key opens as a folder becomes `folder_<N>`, numbered breadth
-//! first. A page larger than the panel is split into parts that fit. Every
+//! first. A multi action of shortcuts and waits becomes `steps`, and a
+//! shortcut of two states a button of two states (`self.toggle`). A page
+//! larger than the panel is split into parts that fit. Every
 //! button left out or changed is a [`Note`], with its action as the profile
 //! wrote it. The sidebar is always the same five buttons.
 
 use std::collections::BTreeMap;
+use std::time::Duration;
 
-use serde::Serialize;
+use plinth_domain::{limits, InvalidCode, KeyMacro, Sequence, Step};
+use serde::Deserialize;
 use serde_json::{json, Value};
 
 use super::keys::hotkey_keys;
-use super::model::{SdAction, SdOs, SdPage, SdPlaced, SdProfile};
+use super::model::{SdAction, SdOs, SdPage, SdPlaced, SdProfile, SdState};
 use super::yaml::{
-    to_yaml, ButtonYaml, GridYaml, ImportedFromYaml, MetadataYaml, PageYaml, PositionYaml,
-    SidebarYaml, TemplateYaml,
+    to_yaml, ButtonYaml, FaceYaml, FolderYaml, GridYaml, ImportedFromYaml, MetadataYaml, PageYaml,
+    PositionYaml, ShowYaml, SidebarYaml, StepYaml, TemplateYaml,
 };
 use super::{ImportOptions, Note, NoteReason, ProfileError, Translation};
+use crate::key_names::parse_chord;
 
 /// The action of a keyboard shortcut.
 const HOTKEY: &str = "com.elgato.streamdeck.system.hotkey";
+
+/// The action of a shortcut of two states: the first slot in the first
+/// state, the second slot in the second.
+const HOTKEY_SWITCH: &str = "com.elgato.streamdeck.system.hotkeyswitch";
+
+/// The action that runs other actions in order, and the one that waits
+/// `Settings.delay` milliseconds among them.
+const MULTI_ACTION: &str = "com.elgato.streamdeck.multiactions.routine";
+const DELAY: &str = "com.elgato.streamdeck.multiactions.delay";
 
 /// The action that opens a folder, `Settings.ProfileUUID`.
 const OPEN_FOLDER: &str = "com.elgato.streamdeck.profile.openchild";
@@ -61,22 +75,6 @@ const SIDEBAR: [(&str, &str, &str); 5] = [
     ("side_quit", "Quit", "app.quit"),
 ];
 
-/// The template's folders, written after the rest of the template: both
-/// are mappings at the top, so one follows the other as one mapping.
-#[derive(Debug, Clone, PartialEq, Serialize)]
-struct FoldersYaml {
-    folders: Vec<FolderYaml>,
-}
-
-/// A folder of the template: it stays open after a key, as the profile's.
-#[derive(Debug, Clone, PartialEq, Serialize)]
-struct FolderYaml {
-    id: String,
-    name: String,
-    after_press: String,
-    pages: Vec<PageYaml>,
-}
-
 /// A page of the profile that a key of the template opens as a folder.
 struct Folder<'a> {
     /// Its UUID, in lower case.
@@ -91,6 +89,7 @@ struct Folder<'a> {
 enum Does {
     Keys(String),
     Action(String),
+    Steps(Vec<StepYaml>),
     /// `app.go_to_page` to the page of `Pages.Pages` at this place, from 0,
     /// whose id is known once every page is split.
     GoTo(usize),
@@ -102,6 +101,8 @@ struct Key {
     col: u8,
     label: String,
     does: Does,
+    /// Its faces, for a button of two states.
+    show: Option<ShowYaml>,
 }
 
 /// Which pages of `Pages.Pages`, and which folders, by their place, the
@@ -282,29 +283,23 @@ pub fn translate(
                     label: label.into(),
                     keys: None,
                     action: Some(action.into()),
+                    steps: None,
+                    show: None,
                 })
                 .collect(),
         },
+        folders: folders_yaml,
     };
     let all_pages = template
         .pages
         .iter()
-        .chain(folders_yaml.iter().flat_map(|folder| &folder.pages));
+        .chain(template.folders.iter().flat_map(|folder| &folder.pages));
     let (pages, buttons) = all_pages.fold((0usize, 0usize), |(pages, buttons), page| {
         (pages + 1, buttons + page.components.len())
     });
-    let mut yaml = to_yaml(&template);
-    if !folders_yaml.is_empty() {
-        yaml.push_str(
-            &serde_yaml_ng::to_string(&FoldersYaml {
-                folders: folders_yaml,
-            })
-            .expect("folders of strings and numbers are YAML"),
-        );
-    }
     Ok(Translation {
         folder_name: folder_name(&profile.name),
-        yaml,
+        yaml: to_yaml(&template),
         images: Vec::new(),
         report_json: report_json(name, &profile.version, &notes),
         notes,
@@ -466,10 +461,23 @@ fn translate_key(
         col: placed.col,
         label,
         does,
+        show: None,
     };
     let panel = |does: &str| Ok((key(shown.clone(), Does::Action(does.into())), Vec::new()));
     match uuid {
-        HOTKEY => {}
+        HOTKEY | HOTKEY_SWITCH => {}
+        MULTI_ACTION => {
+            return match multi_action_steps(action, context.os) {
+                Ok((steps, changed)) => {
+                    let changes = changed
+                        .into_iter()
+                        .map(|reason| note(&shown, reason))
+                        .collect();
+                    Ok((key(shown.clone(), Does::Steps(steps)), changes))
+                }
+                Err(why) => Err(Box::new(note(&shown, NoteReason::StepsDontFit { why }))),
+            };
+        }
         BACK_TO_PARENT => return panel("app.back"),
         NEXT_PAGE => return panel("app.next_page"),
         PREVIOUS_PAGE => return panel("app.prev_page"),
@@ -516,13 +524,125 @@ fn translate_key(
     let chord = hotkey_keys(&first, context.os).map_err(|reason| Box::new(note(&shown, reason)))?;
     let label = titled.unwrap_or_else(|| chord.keys.clone());
     let mut changes = Vec::new();
-    if slots.iter().skip(1).any(|slot| !slot.is_empty()) {
+    // A shortcut of two states presses its second slot in its second state.
+    let switch = uuid == HOTKEY_SWITCH;
+    if switch {
+        let second = slots.get(1).copied().unwrap_or_default();
+        let second = hotkey_keys(&second, context.os).map(|chord| chord.keys);
+        if second.as_deref() != Ok(chord.keys.as_str()) {
+            changes.push(note(&label, NoteReason::ToggleSecondKey));
+        }
+    }
+    let extra = if switch { 2 } else { 1 };
+    if slots.iter().skip(extra).any(|slot| !slot.is_empty()) {
         changes.push(note(&label, NoteReason::ExtraHotkeys));
     }
     if let Some(original) = chord.cmd_became_ctrl {
         changes.push(note(&label, NoteReason::CmdBecameCtrl { original }));
     }
-    Ok((key(label, Does::Keys(chord.keys)), changes))
+    let show = switch.then(|| {
+        let face = |state: usize, value: &str| FaceYaml {
+            value: value.into(),
+            label: action
+                .states
+                .as_ref()
+                .and_then(|states| states.get(state))
+                .and_then(state_title)
+                .unwrap_or_else(|| chord.keys.clone()),
+        };
+        ShowYaml {
+            source: "self.toggle".into(),
+            states: vec![face(0, "off"), face(1, "on")],
+        }
+    });
+    let mut button = key(label, Does::Keys(chord.keys.clone()));
+    button.show = show;
+    Ok((button, changes))
+}
+
+/// The `steps` of the multi action `action` of a profile made on `os`, and
+/// what changed in its shortcuts; or why it does not fit in a button's
+/// `steps`, after "it". Only shortcuts and waits are steps, and the waits
+/// at its end, which do nothing, are left out; the rest is the panel's
+/// own rules: `Sequence::new` and `Sequence::min_duration`.
+fn multi_action_steps(
+    action: &SdAction,
+    os: SdOs,
+) -> Result<(Vec<StepYaml>, Vec<NoteReason>), String> {
+    let children = action
+        .children
+        .as_ref()
+        .and_then(|groups| groups.get(0))
+        .and_then(|group| group.get("Actions"))
+        .and_then(Value::as_array)
+        .map(Vec::as_slice)
+        .unwrap_or_default();
+    let mut written = Vec::new();
+    let mut steps = Vec::new();
+    let mut changes = Vec::new();
+    for child in children {
+        let child = SdAction::deserialize(child)
+            .map_err(|_| "has an action Plinth cannot read".to_string())?;
+        match child.uuid() {
+            HOTKEY => {
+                let slots = child.hotkeys();
+                let first = slots.first().copied().unwrap_or_default();
+                let chord = hotkey_keys(&first, os).map_err(|reason| match reason {
+                    NoteReason::UnknownKey { qt, vk } => format!(
+                        "has a shortcut whose key Plinth does not know (Qt key {qt}, virtual \
+                         key {vk})"
+                    ),
+                    other => other.message(),
+                })?;
+                if slots.iter().skip(1).any(|slot| !slot.is_empty()) {
+                    changes.push(NoteReason::ExtraHotkeys);
+                }
+                if let Some(original) = chord.cmd_became_ctrl {
+                    changes.push(NoteReason::CmdBecameCtrl { original });
+                }
+                let parsed = parse_chord(&chord.keys)
+                    .map_err(|error| format!("has a shortcut Plinth cannot send ({})", error.0))?;
+                steps.push(Step::Keys {
+                    keys: KeyMacro::new(vec![parsed]).expect("one chord is a macro"),
+                    hold: Duration::ZERO,
+                });
+                written.push(StepYaml::Keys { keys: chord.keys });
+            }
+            DELAY => {
+                let ms = child
+                    .settings
+                    .as_ref()
+                    .and_then(|settings| settings.get("delay"))
+                    .and_then(Value::as_u64)
+                    .ok_or_else(|| "has a wait Plinth cannot read".to_string())?;
+                steps.push(Step::Wait(Duration::from_millis(ms)));
+                written.push(StepYaml::Wait { wait_ms: ms });
+            }
+            other => {
+                return Err(format!(
+                    "has an action that is not a shortcut or a wait ({other})"
+                ))
+            }
+        }
+    }
+    while matches!(written.last(), Some(StepYaml::Wait { .. })) {
+        written.pop();
+        steps.pop();
+    }
+    if steps.is_empty() {
+        return Err("sends no keys".into());
+    }
+    let sequence = Sequence::new(steps).map_err(|code| code.to_string())?;
+    let took = sequence.min_duration();
+    if took > limits::MAX_PLAN {
+        let ms = |time: Duration| u64::try_from(time.as_millis()).unwrap_or(u64::MAX);
+        return Err(InvalidCode::SequenceTooSlow {
+            ms: ms(took),
+            max: ms(limits::MAX_PLAN),
+        }
+        .to_string());
+    }
+    Ok((written, changes))
 }
 
 /// The page a `page.goto` goes to, `Settings.PageIndex`, from 1; 0 when it
@@ -628,14 +748,15 @@ impl Part {
             .keys
             .into_iter()
             .map(|key| {
-                let (keys, action) = match key.does {
-                    Does::Keys(keys) => (Some(keys), None),
-                    Does::Action(action) => (None, Some(action)),
+                let (keys, action, steps) = match key.does {
+                    Does::Keys(keys) => (Some(keys), None, None),
+                    Does::Action(action) => (None, Some(action), None),
+                    Does::Steps(steps) => (None, None, Some(steps)),
                     Does::GoTo(place) => {
                         let target = first_parts[place]
                             .as_deref()
                             .expect("a page the template keeps has a part");
-                        (None, Some(format!("app.go_to_page:{target}")))
+                        (None, Some(format!("app.go_to_page:{target}")), None)
                     }
                 };
                 ButtonYaml {
@@ -647,6 +768,8 @@ impl Part {
                     label: key.label,
                     keys,
                     action,
+                    steps,
+                    show: key.show,
                 }
             })
             .collect();
@@ -670,7 +793,12 @@ fn page_note(page: &str, title: &str, reason: NoteReason) -> Note {
 /// each one space: `"Screen\n\n\n\nShot"` is `"Screen Shot"`. `None` when
 /// it has none, or only spaces.
 fn title_of(action: &SdAction) -> Option<String> {
-    let title = action.first_state()?.title.as_deref()?;
+    state_title(action.first_state()?)
+}
+
+/// The title of `state` on one line, as [`title_of`] writes it.
+fn state_title(state: &SdState) -> Option<String> {
+    let title = state.title.as_deref()?;
     let joined = title.split_whitespace().collect::<Vec<_>>().join(" ");
     (!joined.is_empty()).then_some(joined)
 }
@@ -745,7 +873,8 @@ pub(crate) fn folder_name(name: &str) -> String {
     }
 }
 
-/// `import-report.json`: the profile, its format and every note.
+/// `import-report.json`: the profile, its format and every note, with its
+/// action as the profile wrote it, and its `Actions` when it has them.
 fn report_json(profile: &str, version: &str, notes: &[Note]) -> String {
     let notes: Vec<Value> = notes
         .iter()
@@ -756,12 +885,19 @@ fn report_json(profile: &str, version: &str, notes: &[Note]) -> String {
                 "position": note.position.map(|(row, col)| format!("{row},{col}")),
                 "title": note.title,
                 "reason": note.reason.message(),
-                "action": note.action.as_ref().map(|action| json!({
-                    "UUID": action.uuid,
-                    "Name": action.name,
-                    "Plugin": action.plugin,
-                    "Settings": action.settings,
-                })),
+                "action": note.action.as_ref().map(|action| {
+                    let mut written = json!({
+                        "UUID": action.uuid,
+                        "Name": action.name,
+                        "Plugin": action.plugin,
+                        "Settings": action.settings,
+                    });
+                    // The actions of a multi action, only when it has them.
+                    if let Some(children) = &action.children {
+                        written["Actions"] = children.clone();
+                    }
+                    written
+                }),
             })
         })
         .collect();
@@ -776,9 +912,9 @@ mod tests {
     use super::*;
     use crate::streamdeck::read_profile;
     use crate::streamdeck::testing::{
-        action, back_to_parent, folder_uuid, go_to_page, hotkey, hotkey_on_windows, hotkey_slots,
-        next_page, open_folder, previous_page, titled, with_plugin, with_settings, PageBuilder,
-        ProfileBuilder, Slot,
+        action, back_to_parent, delay, folder_uuid, go_to_page, hotkey, hotkey_on_windows,
+        hotkey_slots, hotkey_switch, multi_action, next_page, open_folder, previous_page, titled,
+        with_plugin, with_settings, with_titles, PageBuilder, ProfileBuilder, Slot,
     };
     use crate::streamdeck::NoteKind;
 
@@ -1733,5 +1869,242 @@ mod tests {
         assert_eq!(folder_name("¡¿?"), "Stream Deck");
         assert_eq!(folder_name(""), "Stream Deck");
         assert_eq!(folder_name(&"a".repeat(80)).len(), 56);
+    }
+
+    /// `text` as YAML.
+    fn yaml_of(text: &str) -> serde_yaml_ng::Value {
+        serde_yaml_ng::from_str(text).unwrap()
+    }
+
+    const CTRL_V: i64 = 86;
+
+    /// A second page with a shortcut, so a profile always has something
+    /// to import.
+    fn and_a_page(builder: ProfileBuilder) -> ProfileBuilder {
+        builder.page(PageBuilder::new().key(0, 0, hotkey(Slot::qt(88))))
+    }
+
+    #[test]
+    fn a_multi_action_of_shortcuts_and_waits_becomes_steps() {
+        let copy_paste = multi_action(vec![
+            hotkey(Slot::qt(CTRL_C).ctrl()),
+            delay(200),
+            hotkey(Slot::qt(CTRL_V).ctrl()),
+        ]);
+        let translation = translated(and_a_page(
+            ProfileBuilder::v3().page(
+                PageBuilder::new()
+                    .key(0, 0, titled(copy_paste, "Copy\nPaste"))
+                    // The waits at its end do nothing, and are left out.
+                    .key(
+                        1,
+                        0,
+                        multi_action(vec![hotkey(Slot::qt(68)), delay(500), delay(300)]),
+                    )
+                    .key(
+                        2,
+                        0,
+                        multi_action(vec![hotkey(Slot::qt(CTRL_C).cmd()), delay(100)]),
+                    ),
+            ),
+        ));
+        let doc = yaml(&translation);
+        let page = &doc["pages"][0]["components"];
+        assert_eq!(page[0]["id"].as_str(), Some("page_1_r0_c0"));
+        assert_eq!(page[0]["label"].as_str(), Some("Copy Paste"));
+        assert_eq!(
+            page[0]["steps"],
+            yaml_of("[{keys: ctrl+c}, {wait_ms: 200}, {keys: ctrl+v}]")
+        );
+        assert!(page[0]["keys"].is_null() && page[0]["action"].is_null());
+        assert_eq!(page[1]["label"].as_str(), Some("Multi Action"));
+        assert_eq!(page[1]["steps"], yaml_of("[{keys: d}]"));
+        assert_eq!(page[2]["steps"], yaml_of("[{keys: ctrl+c}]"));
+        // A shortcut in it whose Cmd became Ctrl says so, as on a key.
+        assert_eq!(
+            reasons(&translation),
+            [NoteReason::CmdBecameCtrl {
+                original: "cmd+c".into()
+            }]
+        );
+        assert_eq!(translation.notes[0].position, Some((0, 2)));
+        assert_eq!(translation.buttons, 4);
+    }
+
+    #[test]
+    fn a_multi_action_that_does_not_fit_in_steps_is_left_out() {
+        let ctrl = |qt: i64| hotkey(Slot::qt(qt).ctrl());
+        let weather = with_plugin(
+            action("com.example.weather.now", "Weather"),
+            "Weather",
+            "com.example.weather",
+        );
+        let many: Vec<Value> = (0..17).map(|n| hotkey(Slot::qt(0x41 + n))).collect();
+        let translation = translated(and_a_page(
+            ProfileBuilder::v3().page(
+                PageBuilder::new()
+                    .key(
+                        0,
+                        0,
+                        titled(
+                            multi_action(vec![ctrl(CTRL_C), delay(11_300), ctrl(CTRL_V)]),
+                            "Slow",
+                        ),
+                    )
+                    .key(1, 0, multi_action(vec![ctrl(CTRL_C), weather]))
+                    .key(2, 0, multi_action(vec![ctrl(CTRL_C), next_page()]))
+                    .key(3, 0, multi_action(many))
+                    // Two chords of 120 ms each and 2900 ms of waits: 3140 ms.
+                    .key(
+                        4,
+                        0,
+                        multi_action(vec![ctrl(CTRL_C), delay(1450), delay(1450), ctrl(CTRL_V)]),
+                    )
+                    // Two bare keys take no time: 2900 ms, which fits.
+                    .key(
+                        0,
+                        1,
+                        multi_action(vec![
+                            hotkey(Slot::qt(68)),
+                            delay(1450),
+                            delay(1450),
+                            hotkey(Slot::qt(69)),
+                        ]),
+                    ),
+            ),
+        ));
+        let why = |why: &str| NoteReason::StepsDontFit { why: why.into() };
+        assert_eq!(
+            reasons(&translation),
+            [
+                why("has `wait_ms: 11300`; it must be from 1 to 3000"),
+                why("has an action that is not a shortcut or a wait (com.example.weather.now)"),
+                why("has an action that is not a shortcut or a wait (com.elgato.streamdeck.page.next)"),
+                why("has 17 steps, more than 16"),
+                why("takes 3140 ms, more than the 3000 ms a press may take"),
+            ]
+        );
+        assert!(translation.notes.iter().all(|n| n.kind == NoteKind::Lost));
+        let cells: Vec<Cell> = translation.notes.iter().map(|n| n.position).collect();
+        assert_eq!(
+            cells,
+            [
+                Some((0, 0)),
+                Some((0, 1)),
+                Some((0, 2)),
+                Some((0, 3)),
+                Some((0, 4))
+            ]
+        );
+        assert_eq!(translation.notes[0].title, "Slow");
+        assert_eq!(translation.notes[1].title, "Multi Action");
+        let report = report(&translation);
+        assert_eq!(
+            report["notes"][0]["reason"],
+            "Its multi action does not fit in a button's steps: it has `wait_ms: 11300`; \
+             it must be from 1 to 3000."
+        );
+        assert_eq!(
+            report["notes"][0]["action"]["UUID"],
+            "com.elgato.streamdeck.multiactions.routine"
+        );
+        let doc = yaml(&translation);
+        let page = &doc["pages"][0]["components"];
+        assert_eq!(page.as_sequence().unwrap().len(), 1);
+        assert_eq!(page[0]["id"].as_str(), Some("page_1_r1_c0"));
+        assert_eq!(
+            page[0]["steps"],
+            yaml_of("[{keys: d}, {wait_ms: 1450}, {wait_ms: 1450}, {keys: e}]")
+        );
+    }
+
+    #[test]
+    fn a_multi_action_left_out_keeps_its_actions_in_the_report() {
+        let weather = with_settings(
+            with_plugin(
+                action("com.example.weather.now", "Weather"),
+                "Weather",
+                "com.example.weather",
+            ),
+            json!({ "city": "Madrid" }),
+        );
+        let routine = multi_action(vec![hotkey(Slot::qt(CTRL_C).ctrl()), delay(200), weather]);
+        let written = routine["Actions"].clone();
+        let translation = translated(and_a_page(
+            ProfileBuilder::v3().page(PageBuilder::new().key(0, 0, routine)),
+        ));
+        let report = report(&translation);
+        let note = &report["notes"][0];
+        assert_eq!(
+            note["action"]["UUID"],
+            "com.elgato.streamdeck.multiactions.routine"
+        );
+        // Its actions as the profile wrote them, the plugin's settings too.
+        assert_eq!(note["action"]["Actions"], written);
+        assert_eq!(
+            note["action"]["Actions"][0]["Actions"][2]["Settings"],
+            json!({ "city": "Madrid" })
+        );
+        // An action without `Actions` has no such key.
+        let plain = translated(and_a_page(ProfileBuilder::v3().page(
+            PageBuilder::new().key(0, 0, action("com.elgato.streamdeck.system.text", "Text")),
+        )));
+        let note = &self::report(&plain)["notes"][0]["action"];
+        assert!(note.get("Actions").is_none(), "{note}");
+    }
+
+    #[test]
+    fn a_hotkey_switch_becomes_a_button_of_two_states() {
+        const M: i64 = 77;
+        let translation = translated(and_a_page(
+            ProfileBuilder::v3().page(
+                PageBuilder::new()
+                    .key(
+                        0,
+                        0,
+                        with_titles(
+                            hotkey_switch(Slot::qt(M), Slot::qt(M)),
+                            &[Some("Walk"), Some("Mount")],
+                        ),
+                    )
+                    // Another key in its second slot; no title in its second
+                    // state.
+                    .key(
+                        1,
+                        0,
+                        with_titles(
+                            hotkey_switch(Slot::qt(M), Slot::qt(78)),
+                            &[Some("Walk"), None],
+                        ),
+                    ),
+            ),
+        ));
+        let doc = yaml(&translation);
+        let page = &doc["pages"][0]["components"];
+        assert_eq!(page[0]["keys"].as_str(), Some("m"));
+        assert_eq!(page[0]["label"].as_str(), Some("Walk"));
+        assert_eq!(
+            page[0]["show"],
+            yaml_of(
+                "{ source: self.toggle, states: [{ value: 'off', label: Walk }, \
+                   { value: 'on', label: Mount }] }"
+            )
+        );
+        assert_eq!(page[1]["keys"].as_str(), Some("m"));
+        assert_eq!(
+            page[1]["show"],
+            yaml_of(
+                "{ source: self.toggle, states: [{ value: 'off', label: Walk }, \
+                   { value: 'on', label: m }] }"
+            )
+        );
+        assert_eq!(reasons(&translation), [NoteReason::ToggleSecondKey]);
+        let note = &translation.notes[0];
+        assert_eq!(note.kind, NoteKind::Changed);
+        assert_eq!((note.position, note.title.as_str()), (Some((0, 1)), "Walk"));
+        assert_eq!(
+            report(&translation)["notes"][0]["reason"],
+            "Its second state pressed another key: both states press the first one."
+        );
     }
 }
