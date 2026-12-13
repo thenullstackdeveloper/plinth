@@ -142,6 +142,21 @@ test("an animated gif button image and a jpeg icon render", async ({ page }) => 
   await expect.poll(() => icon.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(6);
 });
 
+test("with reduce motion an animated gif shows its first frame", async ({ page }) => {
+  // Its first frame as Rust sends it: a PNG of the same size, by the GIF's id and `-still`.
+  const still = await drawnPng(page, 4);
+  await installFakeBackend(page, {
+    pages: [[{ ...game("fireball", "Fireball", 0, 0), imageId: "t1i0" }]],
+    images: { t1i0: ANIMATED_GIF, "t1i0-still": still },
+    motion: "reduced",
+  });
+  await page.goto("/");
+
+  const image = page.getByRole("button", { name: "Fireball" }).locator("img");
+  await expect(image).toHaveAttribute("src", still);
+  await expect.poll(() => image.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(4);
+});
+
 test("an svg with a script reaches the page only as an image", async ({ page }) => {
   const scripted = svgUri(
     [

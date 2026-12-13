@@ -28,6 +28,7 @@ serde_yaml_ng = "0.10"
 # template must never be able to trigger a network request during validation.
 jsonschema = { version = "0.46", default-features = false }
 quick-xml = { version = "0.40", features = ["serialize"] }
+image = { version = "0.25.10", default-features = false, features = ["gif", "png", "webp"] }
 dirs = "6"
 evdev = "0.13"
 tauri = "=2.12.7"

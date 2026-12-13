@@ -24,6 +24,7 @@ use plinth_domain::{
     ImageRef, InvalidViewId, LanguageTag, LauncherName, LongPressEffect, NavIntent, NavTransition,
     PageTransition, PanelSize, PressEffect, Refusal, RuntimeState, SidebarSide, Template, ViewKey,
 };
+use plinth_infra::image_still::first_frame_png;
 use plinth_infra::key_state::NullKeyState;
 use plinth_infra::template_dir::TemplatePackage;
 use plinth_infra::template_fs::FsTemplateSource;
@@ -1257,13 +1258,26 @@ fn shown_with(
 }
 
 /// The images of `template` as `data:` URIs, by the ids `render` gives them.
+/// An animated GIF, APNG or WebP also has its first frame, a PNG, by its id
+/// and `-still`: what the UI paints in its place when the user reduces
+/// motion. One whose frames cannot be read has none, and stays animated.
 fn encode_images(template: &Template, generation: u64) -> BTreeMap<String, String> {
-    template
-        .images()
-        .iter()
-        .enumerate()
-        .map(|(index, asset)| (image_id(generation, ImageRef(index)), data_uri::of(asset)))
-        .collect()
+    let mut images = BTreeMap::new();
+    for (index, asset) in template.images().iter().enumerate() {
+        let id = image_id(generation, ImageRef(index));
+        let still = asset
+            .animated
+            .then(|| first_frame_png(&asset.bytes, asset.kind))
+            .flatten();
+        if let Some(still) = still {
+            images.insert(
+                format!("{id}-still"),
+                format!("data:image/png;base64,{}", data_uri::base64(&still)),
+            );
+        }
+        images.insert(id, data_uri::of(asset));
+    }
+    images
 }
 
 fn app_action_name(action: &AppAction) -> &'static str {
@@ -1290,7 +1304,9 @@ mod tests {
         ShowAllLaunchers, Timeline,
     };
     use plinth_application::{ConfigError, KeyEvent};
-    use plinth_domain::{ActionCatalog, ActionId, DomainError, FolderId, PageId, ScanCode};
+    use plinth_domain::{
+        ActionCatalog, ActionId, DomainError, FolderId, ImageKind, PageId, ScanCode,
+    };
     use plinth_infra::keybinds_static::StaticKeybindProvider;
     use plinth_infra::launchers::{LaunchTarget, LauncherEntry, TableLaunchers};
 
@@ -3693,6 +3709,63 @@ sidebar:
             .switch_template("wow-demo.yaml", &single(WOW_DEMO_TEMPLATE))
             .unwrap();
         assert!(panel.template_images().is_empty());
+        let _ = std::fs::remove_dir_all(folder);
+    }
+
+    #[test]
+    fn an_animated_image_has_its_first_frame_by_a_still_id() {
+        // Two frames of 8 × 8, red on the left then on the right.
+        let gif = include_bytes!("../tests/reference/full/images/fire.gif").to_vec();
+        let png = png_header(2, 2, 1);
+        // A GIF of one 1 × 1 frame: still, so it plays nothing to stop.
+        let dot = b"GIF89a\x01\x00\x01\x00\x80\x00\x00\x00\x00\x00\xff\xff\xff\x2c\x00\x00\x00\x00\x01\x00\x01\x00\x00\x02\x02\x44\x01\x00\x3b".to_vec();
+        let folder = image_folder(
+            "still-ids",
+            &[
+                ("fire.gif", gif.clone()),
+                ("plain.png", png.clone()),
+                ("dot.gif", dot.clone()),
+            ],
+        );
+        let package = folder_package(
+            &folder,
+            image_template(&[
+                ("one", "fire.gif"),
+                ("two", "plain.png"),
+                ("three", "dot.gif"),
+            ]),
+        );
+        let panel = panel_of(&package, small_keys());
+
+        let still = first_frame_png(&gif, ImageKind::Gif).expect("the first frame of fire.gif");
+        assert!(still.starts_with(b"\x89PNG\r\n\x1a\n"));
+        let expected: BTreeMap<String, String> = [
+            (
+                "t1i0".to_string(),
+                format!("data:image/gif;base64,{}", data_uri::base64(&gif)),
+            ),
+            (
+                "t1i0-still".to_string(),
+                format!("data:image/png;base64,{}", data_uri::base64(&still)),
+            ),
+            (
+                "t1i1".to_string(),
+                format!("data:image/png;base64,{}", data_uri::base64(&png)),
+            ),
+            (
+                "t1i2".to_string(),
+                format!("data:image/gif;base64,{}", data_uri::base64(&dot)),
+            ),
+        ]
+        .into();
+        // Only the animated GIF has one, not the still PNG nor the still
+        // GIF; the view still names it by its own id.
+        assert!(first_frame_png(&dot, ImageKind::Gif).is_some());
+        assert_eq!(panel.template_images(), expected);
+        assert_eq!(
+            image_ids(&panel.render()),
+            vec![Some("t1i0"), Some("t1i1"), Some("t1i2"), None]
+        );
         let _ = std::fs::remove_dir_all(folder);
     }
 

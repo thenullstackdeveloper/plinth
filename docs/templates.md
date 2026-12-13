@@ -1272,8 +1272,15 @@ a JPEG, `.gif` and `.svg`. Refused:
   not paint as an image: `` `x.svg` is not supported: no SVG namespace ``.
 
 Plinth reads the size from the header (a JPEG's first frame header, a GIF's logical screen)
-and walks a GIF's blocks to the end: a GIF with more than one image is animated. It decodes no
-pixel; the window does.
+and walks a GIF's blocks to the end: a GIF with more than one image is animated. Loading a
+template decodes no pixel; the window does.
+
+**Reduce motion.** With **Reduce motion**, or the system's when Plinth follows it, an animated
+GIF, APNG or WebP stands still on its first frame, as the animation shows it, on a button, as an
+icon and as a background. Plinth decodes that frame when the template goes on screen and sends it
+as a PNG of the same size along with the image; it does not count towards the 16 MiB of the
+template. An animated image whose frames Plinth cannot read (an APNG of 16 bits per channel, for
+one) keeps playing, and so does an animated SVG, which is never paused.
 
 **SVG.** The size of an SVG is its root's `width` and `height` when both are numbers, in pixels
 with an optional `px` and decimals rounded up (`width="48.5px"` is 49); otherwise the last two

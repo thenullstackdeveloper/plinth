@@ -1,3 +1,5 @@
+import type { TemplateImages } from "./adapters/panelApi";
+
 /**
  * The only image sources the panel paints: a PNG, a WebP, a JPEG, a GIF or
  * an SVG inlined as base64. Nothing that could fetch (`https:`, a path) or
@@ -14,4 +16,19 @@ const SAFE_IMAGE = /^data:image\/(png|webp|jpeg|gif|svg\+xml);base64,[A-Za-z0-9+
  */
 export function safeImageSrc(uri: string | null | undefined): string | null {
   return typeof uri === "string" && SAFE_IMAGE.test(uri) ? uri : null;
+}
+
+/**
+ * The images to paint: `images` as they are, or, with `reduced`, each id
+ * that has a first frame (its `-still`, a PNG Rust adds for an animated GIF,
+ * APNG or WebP) mapped to that frame instead. Everything else stays.
+ */
+export function stillImages(images: TemplateImages, reduced: boolean): TemplateImages {
+  if (!reduced) return images;
+  const painted: TemplateImages = { ...images };
+  for (const id of Object.keys(images)) {
+    const still = `${id}-still`;
+    if (Object.hasOwn(images, still)) painted[id] = images[still];
+  }
+  return painted;
 }

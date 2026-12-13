@@ -22,7 +22,7 @@ import type {
 } from "../adapters/panelApi";
 import { createDragGuard } from "../dragGuard";
 import { createGesture } from "../gesture";
-import { safeImageSrc } from "../image";
+import { safeImageSrc, stillImages } from "../image";
 import {
   animationKey,
   isReduced,
@@ -99,6 +99,18 @@ function cellsOf(component: ComponentDto): CSSProperties {
 /** The URI of image `id`, only if the table has it: the store kept only the URIs `safeImageSrc` lets through. */
 function imageOf(images: TemplateImages, id: string | undefined): string | null {
   return id !== undefined && Object.hasOwn(images, id) ? images[id] : null;
+}
+
+/**
+ * The store's images as a key paints them: with motion reduced, as
+ * `PageView` reads it from the user's `motion` in the view and the system,
+ * each animated image as its first frame.
+ */
+function useKeyImages(): TemplateImages {
+  const images = usePanelStore((s) => s.images);
+  const motion = usePanelStore((s) => s.view?.motion ?? "system");
+  // The system's `null` before its preference is known: as if not reduced.
+  return stillImages(images, isReduced(motion, useReducedMotion() ?? false));
 }
 
 /**
@@ -208,7 +220,7 @@ type PanelButtonProps = {
  * shows no press feedback and a swipe that starts on it still moves the page.
  */
 function PanelReadout(props: { component: ComponentDto; label: string; allowImage: boolean; style?: CSSProperties }) {
-  const images = usePanelStore((s) => s.images);
+  const images = useKeyImages();
   const { component } = props;
   const image = props.allowImage ? imageOf(images, component.imageId) : null;
   const icon = image === null ? imageOf(images, component.iconId) : null;
@@ -238,7 +250,7 @@ function PanelReadout(props: { component: ComponentDto; label: string; allowImag
 
 /** A `PanelButton` with a tap: a real `button`, as described there. */
 function PressableButton(props: PanelButtonProps) {
-  const images = usePanelStore((s) => s.images);
+  const images = useKeyImages();
   const longPressMs = usePanelStore((s) => s.view?.gestures.longPressMs ?? null);
   const holdEffect = usePanelStore((s) => s.view?.effects.hold ?? "glow");
   const loopEffect = usePanelStore((s) => s.view?.effects.loop ?? "pulse");
@@ -419,13 +431,14 @@ export function PageView(props: {
 }) {
   const pressButton = usePanelStore((s) => s.pressButton);
   const navigate = usePanelStore((s) => s.navigate);
-  const images = usePanelStore((s) => s.images);
   const sectionRef = useRef<HTMLElement>(null);
   const guard = useRef(createDragGuard()).current;
   const { components, rows, cols, backgroundId } = props.page;
   const kind = props.transition ?? "slide";
   // The system's `null` before its preference is known: as if not reduced.
   const reduced = isReduced(props.motion, useReducedMotion() ?? false);
+  // An animated background stands still on its first frame with motion reduced.
+  const images = stillImages(usePanelStore((s) => s.images), reduced);
   const move = viewChange(props.change, kind, reduced);
   // Only fixed keys show the cells without a button, on all the keys.
   const slots =

@@ -7,6 +7,7 @@ pub mod cursor;
 pub mod design_tokens;
 pub mod display_watch;
 pub mod image_check;
+pub mod image_still;
 pub mod input_log;
 #[cfg(target_os = "linux")]
 pub mod input_uinput;

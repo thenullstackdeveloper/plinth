@@ -637,6 +637,55 @@ export const PageBackground: Story = {
   },
 };
 
+/**
+ * A GIF of 4 × 4 in two frames, red then blue, played forever: an animated
+ * image as Rust sends it, with its first frame by its id and `-still`.
+ */
+const ANIMATED_GIF =
+  "data:image/gif;base64,R0lGODlhBAAEAIEAAMgoKChQyAAAAAAAACH/C05FVFNDQVBFMi4wAwEAAAAh+QQAMgAAACwAAAAABAAEAAACCgQIECBAgAABAgUAIfkEADIAAAAsAAAAAAQABAAAAgpMmDBhwoQJEyYFADs=";
+
+export const AnAnimatedImageStandsStillWithReducedMotion: Story = {
+  // The same animated image on a button, as the icon of a key with no tap, and behind the page.
+  args: {
+    page: {
+      ...pageOf(inRow([withImage(worldMap, "t1i0"), withIcon({ ...bags, actionKind: "none" }, "t1i0")]), 1, 2),
+      backgroundId: "t1i0",
+    },
+    motion: "reduced",
+  },
+  beforeEach: () => {
+    usePanelStore.setState({
+      view: viewWith([[worldMap]], { motion: "reduced" }),
+      images: { t1i0: ANIMATED_GIF, "t1i0-still": drawnPng() },
+    });
+  },
+  play: async ({ canvas, canvasElement }) => {
+    const still = usePanelStore.getState().images["t1i0-still"];
+    const image = partOf<HTMLImageElement>(canvas.getByRole("button", { name: "World map" }), "img.plinth-button__image");
+    const icon = partOf<HTMLImageElement>(canvas.getByRole("img", { name: "Bags" }), "img.plinth-button__icon");
+    // With `Reduce motion`, each shows the first frame.
+    await expect(image.getAttribute("src")).toBe(still);
+    await expect(icon.getAttribute("src")).toBe(still);
+    await expect(getComputedStyle(partOf(canvasElement, ".page-slide")).backgroundImage).toBe(`url("${still}")`);
+    // When the panel moves again, the keys show the animation.
+    const view = usePanelStore.getState().view;
+    if (view === null) throw new Error("no view");
+    usePanelStore.setState({ view: { ...view, motion: "always" } });
+    await waitFor(() => expect(image.getAttribute("src")).toBe(ANIMATED_GIF));
+    await expect(icon.getAttribute("src")).toBe(ANIMATED_GIF);
+  },
+};
+
+export const AnAnimatedBackgroundMovesWithMotion: Story = {
+  args: { page: { ...pageOf([worldMap]), backgroundId: "t1i0" }, motion: "always" },
+  beforeEach: () => {
+    usePanelStore.setState({ images: { t1i0: ANIMATED_GIF, "t1i0-still": drawnPng() } });
+  },
+  play: async ({ canvasElement }) => {
+    await expect(getComputedStyle(partOf(canvasElement, ".page-slide")).backgroundImage).toBe(`url("${ANIMATED_GIF}")`);
+  },
+};
+
 /** `color.button.*` of the button's own `style`, as Rust writes them. */
 const OWN_STYLE = {
   "--plinth-color-button-background": "#7a1f2b",

@@ -252,3 +252,26 @@ export const IconOnly: Story = {
     await expect(switchButton.querySelector(".plinth-button__label")).toBeVisible();
   },
 };
+
+/** A GIF of 4 × 4 in two frames, red then blue, as Rust sends an animated image. */
+const ANIMATED_GIF =
+  "data:image/gif;base64,R0lGODlhBAAEAIEAAMgoKChQyAAAAAAAACH/C05FVFNDQVBFMi4wAwEAAAAh+QQAMgAAACwAAAAABAAEAAACCgQIECBAgAABAgUAIfkEADIAAAAsAAAAAAQABAAAAgpMmDBhwoQJEyYFADs=";
+
+export const AnAnimatedIconStandsStillWithReducedMotion: Story = {
+  args: { components: [withIcon(lock, "t1i0"), switchSide, quit] },
+  beforeEach: () => {
+    const view = viewWith([], { sidebar: [withIcon(lock, "t1i0"), switchSide, quit], motion: "reduced" });
+    usePanelStore.setState({ view, images: { t1i0: ANIMATED_GIF, "t1i0-still": drawnPng() } });
+  },
+  play: async ({ canvas }) => {
+    const icon = canvas.getByRole("button", { name: "Lock" }).querySelector<HTMLImageElement>("img.plinth-button__icon");
+    if (!icon) throw new Error("no icon");
+    // With `Reduce motion`, the first frame…
+    await expect(icon.getAttribute("src")).toBe(usePanelStore.getState().images["t1i0-still"]);
+    // …and the animation when the panel moves again.
+    const view = usePanelStore.getState().view;
+    if (view === null) throw new Error("no view");
+    usePanelStore.setState({ view: { ...view, motion: "always" } });
+    await waitFor(() => expect(icon.getAttribute("src")).toBe(ANIMATED_GIF));
+  },
+};
