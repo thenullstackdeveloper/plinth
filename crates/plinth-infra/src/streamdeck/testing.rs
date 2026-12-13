@@ -31,6 +31,11 @@ pub fn page_uuid(n: usize) -> String {
     format!("{n:08x}-0000-4000-8000-{n:012x}")
 }
 
+/// The UUID of the `n`th folder a builder makes, in lower case.
+pub fn folder_uuid(n: usize) -> String {
+    format!("{n:08x}-0000-4000-9000-{n:012x}")
+}
+
 /// A profile to build: its format, name, system, device and pages.
 #[derive(Debug, Clone)]
 pub struct ProfileBuilder {
@@ -40,6 +45,7 @@ pub struct ProfileBuilder {
     model: Option<String>,
     pages: Vec<PageBuilder>,
     default_page: Option<PageBuilder>,
+    folders: Vec<PageBuilder>,
     manifest: bool,
     extra: Vec<(String, Vec<u8>)>,
     alphabet: &'static [u8; 32],
@@ -55,6 +61,7 @@ impl ProfileBuilder {
             model: None,
             pages: Vec::new(),
             default_page: None,
+            folders: Vec::new(),
             manifest: true,
             extra: Vec::new(),
             alphabet: APP_BASE32,
@@ -110,6 +117,14 @@ impl ProfileBuilder {
     /// empty page, as the app writes it.
     pub fn default_page(mut self, page: PageBuilder) -> Self {
         self.default_page = Some(page);
+        self
+    }
+
+    /// One more page that `Pages.Pages` does not list: a folder, which a
+    /// key opens with [`open_folder`]. Its UUID is the page's own, or
+    /// [`folder_uuid`] of its place among the folders, from 1.
+    pub fn folder(mut self, page: PageBuilder) -> Self {
+        self.folders.push(page);
         self
     }
 
@@ -191,8 +206,14 @@ impl ProfileBuilder {
             ));
         }
         let default_page = self.default_page.clone().unwrap_or_default();
+        let folders = self
+            .folders
+            .iter()
+            .zip(1..)
+            .map(|(page, n)| (page.uuid.clone().unwrap_or_else(|| folder_uuid(n)), page));
         let pages = std::iter::once((default_uuid, &default_page))
-            .chain(uuids.into_iter().zip(&self.pages));
+            .chain(uuids.into_iter().zip(&self.pages))
+            .chain(folders);
         for (uuid, page) in pages {
             files.push((
                 format!("{}manifest.json", self.page_folder(&uuid)),
@@ -352,6 +373,49 @@ pub fn with_plugin(mut action: Value, name: &str, uuid: &str) -> Value {
 pub fn with_settings(mut action: Value, settings: Value) -> Value {
     action["Settings"] = settings;
     action
+}
+
+/// A key that opens the folder of `uuid`, as the app writes it.
+pub fn open_folder(uuid: &str) -> Value {
+    with_settings(
+        action("com.elgato.streamdeck.profile.openchild", "Create Folder"),
+        json!({ "ProfileUUID": uuid }),
+    )
+}
+
+/// The key that closes a folder, as the app puts it on each folder's page.
+pub fn back_to_parent() -> Value {
+    with_settings(
+        action(
+            "com.elgato.streamdeck.profile.backtoparent",
+            "Parent Folder",
+        ),
+        json!({}),
+    )
+}
+
+/// The key that goes to the next page.
+pub fn next_page() -> Value {
+    with_settings(
+        action("com.elgato.streamdeck.page.next", "Next Page"),
+        json!({}),
+    )
+}
+
+/// The key that goes to the previous page.
+pub fn previous_page() -> Value {
+    with_settings(
+        action("com.elgato.streamdeck.page.previous", "Previous Page"),
+        json!({}),
+    )
+}
+
+/// The key that goes to the page `index` of `Pages.Pages`, from 1.
+pub fn go_to_page(index: i64) -> Value {
+    with_settings(
+        action("com.elgato.streamdeck.page.goto", "Go to Page"),
+        json!({ "PageIndex": index }),
+    )
 }
 
 /// One slot of a hotkey: a key by its `Qt::Key`, with no modifier.

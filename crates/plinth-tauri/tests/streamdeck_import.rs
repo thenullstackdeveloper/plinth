@@ -9,10 +9,11 @@ use std::path::{Path, PathBuf};
 use plinth_application::ports::KeySize;
 use plinth_application::GameKeybindProvider;
 use plinth_domain::template::{ImportApp, ImportedFrom};
+use plinth_domain::theme::PanelSize;
 use plinth_infra::keybinds_static::StaticKeybindProvider;
 use plinth_infra::streamdeck::testing::{
-    action, hotkey, hotkey_on_windows, titled, with_plugin, with_settings, PageBuilder,
-    ProfileBuilder, Slot,
+    action, back_to_parent, folder_uuid, go_to_page, hotkey, hotkey_on_windows, open_folder,
+    titled, with_plugin, with_settings, PageBuilder, ProfileBuilder, Slot,
 };
 use plinth_infra::streamdeck::{read_profile, translate, ImportOptions, SdOs};
 use plinth_infra::template_dir::{TemplateDir, TemplatePackage};
@@ -131,6 +132,110 @@ fn lights() -> ProfileBuilder {
         .name("Lights")
         .model("20GAA9901")
         .page(full)
+}
+
+/// A page of `rows` by `cols` keys, every key a letter.
+fn full_page(rows: u8, cols: u8) -> PageBuilder {
+    let mut page = PageBuilder::new();
+    for row in 0..rows {
+        for col in 0..cols {
+            page = page.key(
+                col,
+                row,
+                hotkey(Slot::qt(0x41 + i64::from(row * cols + col) % 26)),
+            );
+        }
+    }
+    page
+}
+
+/// `profile` translated for the panel with `key` and checked as the panel
+/// checks a template; once it passes, the ids of its pages, those of
+/// `pages` and then those of each folder.
+fn checked(profile: &ProfileBuilder, key: KeySize) -> Result<Vec<String>, String> {
+    let (max_rows, max_cols) = max_grid(PANEL_SIZE, key);
+    let options = ImportOptions {
+        max_rows,
+        max_cols,
+        launchers: Vec::new(),
+    };
+    let translation = translate(&read_profile(&profile.build()).unwrap(), &options).unwrap();
+    let pages = translation.pages as usize;
+    let package = TemplatePackage::single_file(translation.yaml);
+    check_with_wow_catalog(&package, PANEL_SIZE, key)?;
+    let template = FsTemplateSource::new(StaticKeybindProvider::wow_defaults().catalog())
+        .unwrap()
+        .load_package(&package)
+        .unwrap();
+    let ids: Vec<String> = template
+        .pages()
+        .iter()
+        .chain(template.folders().iter().flat_map(|folder| folder.pages()))
+        .map(|page| page.id().as_str().to_string())
+        .collect();
+    assert_eq!(ids.len(), pages);
+    Ok(ids)
+}
+
+#[test]
+fn a_profile_of_four_by_eight_with_a_folder_loads_split_with_every_key_size() {
+    // A Stream Deck XL: its first page full, a key on the second that
+    // opens a full folder, whose only way back is its first key.
+    let profile = ProfileBuilder::v3()
+        .model("20GAT9902")
+        .page(full_page(4, 8))
+        .page(
+            PageBuilder::new()
+                .key(0, 0, titled(open_folder(&folder_uuid(1)), "Tools"))
+                .key(7, 3, go_to_page(1)),
+        )
+        .folder(full_page(4, 8).key(0, 0, back_to_parent()));
+    let s = |ids: &[&str]| ids.iter().map(|id| id.to_string()).collect::<Vec<_>>();
+    let two_parts = s(&[
+        "page_1a",
+        "page_1b",
+        "page_2a",
+        "page_2b",
+        "folder_1_p1a",
+        "folder_1_p1b",
+    ]);
+    assert_eq!(checked(&profile, KeySize::Small), Ok(two_parts.clone()));
+    assert_eq!(checked(&profile, KeySize::Medium), Ok(two_parts));
+    // With large keys, 2×7: four parts of each full page, and the folder's
+    // last three have the sidebar's `Back` and `Home` as their way back.
+    assert_eq!(
+        checked(&profile, KeySize::Large),
+        Ok(s(&[
+            "page_1a",
+            "page_1b",
+            "page_1c",
+            "page_1d",
+            "page_2a",
+            "page_2b",
+            "folder_1_p1a",
+            "folder_1_p1b",
+            "folder_1_p1c",
+            "folder_1_p1d",
+        ]))
+    );
+}
+
+#[test]
+fn a_profile_of_eight_by_eight_loads_split_with_every_key_size() {
+    // A Stream Deck Mobile: 8×8 keys.
+    let profile = ProfileBuilder::v3()
+        .model("VSD2/WiFi")
+        .page(full_page(8, 8));
+    let ids = |n: usize| -> Vec<String> {
+        (0..n)
+            .map(|part| format!("page_1{}", char::from(b'a' + u8::try_from(part).unwrap())))
+            .collect()
+    };
+    // Bands of 3 rows (3 + 3 + 2) by one block of 8 or 10 columns.
+    assert_eq!(checked(&profile, KeySize::Small), Ok(ids(3)));
+    assert_eq!(checked(&profile, KeySize::Medium), Ok(ids(3)));
+    // Bands of 2 rows (four) by blocks of 7 and 1 columns.
+    assert_eq!(checked(&profile, KeySize::Large), Ok(ids(8)));
 }
 
 fn prepared(folders: &Folders, key: KeySize) -> PendingImport {
@@ -365,12 +470,18 @@ fn a_profile_refused_leaves_nothing() {
         prepare("empty.streamDeckProfile", &nothing, KeySize::Small),
         "`empty.streamDeckProfile` has nothing Plinth can import"
     );
-    // Three rows do not fit with large keys: the template is translated,
-    // checked, refused, and its work folder goes.
-    let too_tall = prepare("MESH.streamDeckProfile", &mesh().build(), KeySize::Large);
+    // Not even one key fits a panel this small: the template is
+    // translated, checked, refused, and its work folder goes.
+    let path = folders.profile("MESH.streamDeckProfile", &mesh().build());
+    let tiny = PanelSize {
+        width: 60,
+        height: 40,
+    };
+    let too_small =
+        prepare_import(&path, tiny, KeySize::Large, Vec::new(), &folders.staging()).unwrap_err();
     assert!(
-        too_tall.starts_with("`MESH.streamDeckProfile` does not make a template that loads: "),
-        "{too_tall}"
+        too_small.starts_with("`MESH.streamDeckProfile` does not make a template that loads: "),
+        "{too_small}"
     );
     let missing = prepare_import(
         &folders.profiles().join("gone.streamDeckProfile"),

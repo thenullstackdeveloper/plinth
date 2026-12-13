@@ -1362,21 +1362,42 @@ closing the window, writes nothing. Cancelling either file dialog does nothing.
   Option becomes Alt in a profile made on macOS, and each shortcut whose Cmd became Ctrl is
   listed as changed, since a shortcut of a macOS app may do something else on Windows; in a
   profile made on Windows, Cmd is the Windows key. A key's title is its `label`, on one line; a
-  shortcut without a title shows its keys (`ctrl+c`). The grid is the one of the profile's
-  device, cut to what the panel takes with your key size; the sidebar has `Back`, `Home`,
-  `Lock`, `Side` and `Quit`.
+  shortcut without a title shows its keys (`ctrl+c`), and any other key the name of its action.
+  The grid is the one of the profile's device, cut to what the panel takes with your key size;
+  the sidebar has `Back`, `Home`, `Lock`, `Side` and `Quit`.
+- **Folders**: each page a key opens as a folder (**Create Folder**) is a
+  [folder](#folders) `folder_1`, `folder_2`…, which stays open after a key
+  (`after_press: stay`), and its key opens it (`app.open_folder:folder_1`). They are numbered
+  breadth first: first those the profile's pages open, in the order of the pages and, on each
+  page, by row and then by column; then those these folders open, the same way. A folder is
+  named by the first line of the title of the first key that opens it, at most 24 characters,
+  or `Folder 1` when that key has no title. Its page is `folder_1_p1`. Its key to go back
+  (**Parent Folder**) is `app.back`.
+- **Moving through pages**: **Next Page** and **Previous Page** are `app.next_page` and
+  `app.prev_page`, and **Go to Page** goes to that page of the profile, counted from 1
+  (`app.go_to_page:page_2`, or the first part of it, `page_2a`).
+- **A page larger than the panel** is split into pages that fit: bands of as many rows as the
+  panel takes, from the top, and in each band blocks of as many columns, from the left, in
+  that order, each key moved to its place in its part. A part with no key is not there. A page
+  in one part keeps its id; one in more gains `a`, `b`, `c`… (`page_1a`, `page_1b`, or
+  `folder_2_p1a` in a folder). On the root they are pages one after the other; in a folder,
+  pages of the folder, whose way back is the sidebar's `Back` and `Home`. A Stream Deck XL of
+  4×8 keys with large keys, which take 2×7, is four pages: rows 0-1 by columns 0-6, rows 0-1 by
+  column 7, rows 2-3 by columns 0-6, and rows 2-3 by column 7.
 - **What is left out**: a plugin's action, any other Stream Deck action (for now), a shortcut
   whose key Plinth does not know, the dials and the touch strip, and the profile's default
-  page. A page left with nothing is left out too, and the next one keeps its number. A
-  shortcut with more than one key combination keeps the first. A key left out leaves its cell
-  empty.
+  page. A page left with nothing is left out too, and the next one keeps its number. A folder
+  no key of the template opens, a key that goes to a page the template does not have, and a
+  key that opens a folder left with nothing are left out. A shortcut with more than one key
+  combination keeps the first. A key left out leaves its cell empty.
 - **Where it goes**: a folder named as the profile, with only letters, digits, `.`, `_`, `-`
   and spaces, at most 56 characters (`Stream Deck` when nothing is left). Plinth never writes
   over a folder: if that name is taken, it is `<name> 2`, `<name> 3`… The template is written
   to a hidden folder first and renamed once complete. Imported elsewhere, move the folder to
   your templates folder to pick it in the tray.
 - **The report**: next to `template.yaml`, `import-report.json` lists every key left out or
-  changed, with its page, its cell (`"row,col"`), its title, the reason, and the action as the
+  changed, with its page, its cell (`"row,col"`; on a page split in parts, the part and the
+  cell in it, or the page and its cell in the profile when that part has no key), its title, the reason, and the action as the
   profile wrote it (`UUID`, `Name`, `Plugin` and `Settings`), so nothing of the profile is lost.
 - **The mark**: `metadata` of an imported template has `imported_from`, with `app`, the app the
   profile comes from (only `streamdeck`), `format`, the profile's format (`"2.0"` or `"3.0"`),

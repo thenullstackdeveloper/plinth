@@ -149,6 +149,11 @@ pub enum NoteReason {
     EmptyPage,
     /// A controller of dials or of a touch strip, with actions (lost).
     Dial,
+    /// A folder no key of the template opens (lost).
+    OrphanFolder,
+    /// A key that went to the page `index` of the profile, from 1, which
+    /// the template does not have (lost).
+    GoToMissing { index: u32 },
 }
 
 impl NoteReason {
@@ -161,7 +166,9 @@ impl NoteReason {
             | NoteReason::UnknownKey { .. }
             | NoteReason::DefaultPageIgnored
             | NoteReason::EmptyPage
-            | NoteReason::Dial => NoteKind::Lost,
+            | NoteReason::Dial
+            | NoteReason::OrphanFolder
+            | NoteReason::GoToMissing { .. } => NoteKind::Lost,
         }
     }
 
@@ -189,6 +196,12 @@ impl NoteReason {
                 "The page had nothing Plinth can import, so it is left out.".into()
             }
             NoteReason::Dial => "Dials and touch strips are not imported.".into(),
+            NoteReason::OrphanFolder => {
+                "No key of the template opens this folder, so it is left out.".into()
+            }
+            NoteReason::GoToMissing { index } => {
+                format!("It went to page {index}, which the template does not have.")
+            }
         }
     }
 }

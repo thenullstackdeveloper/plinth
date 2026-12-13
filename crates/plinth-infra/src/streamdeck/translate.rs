@@ -1,10 +1,16 @@
 //! [`translate`]: a profile as a template. The pages of `Pages.Pages`
 //! become `page_1`, `page_2`… by their place in it, and each key a button
-//! `<page>_r<row>_c<col>` in the same cell. A shortcut becomes `keys`; any
-//! other action is left out, and so is a page left with nothing. Every
+//! `<page>_r<row>_c<col>` in the same cell. A shortcut becomes `keys`, and
+//! the keys that move through pages and folders the panel's own actions;
+//! any other action is left out, and so is a page left with nothing. Each
+//! page a key opens as a folder becomes `folder_<N>`, numbered breadth
+//! first. A page larger than the panel is split into parts that fit. Every
 //! button left out or changed is a [`Note`], with its action as the profile
 //! wrote it. The sidebar is always the same five buttons.
 
+use std::collections::BTreeMap;
+
+use serde::Serialize;
 use serde_json::{json, Value};
 
 use super::keys::hotkey_keys;
@@ -18,6 +24,19 @@ use super::{ImportOptions, Note, NoteReason, ProfileError, Translation};
 /// The action of a keyboard shortcut.
 const HOTKEY: &str = "com.elgato.streamdeck.system.hotkey";
 
+/// The action that opens a folder, `Settings.ProfileUUID`.
+const OPEN_FOLDER: &str = "com.elgato.streamdeck.profile.openchild";
+
+/// The action that closes a folder.
+const BACK_TO_PARENT: &str = "com.elgato.streamdeck.profile.backtoparent";
+
+/// The actions that go to the next and the previous page.
+const NEXT_PAGE: &str = "com.elgato.streamdeck.page.next";
+const PREVIOUS_PAGE: &str = "com.elgato.streamdeck.page.previous";
+
+/// The action that goes to the page `Settings.PageIndex`, from 1.
+const GO_TO_PAGE: &str = "com.elgato.streamdeck.page.goto";
+
 /// What the actions of the app itself start with; any other is a plugin's.
 const BUILT_IN: &str = "com.elgato.streamdeck.";
 
@@ -26,6 +45,9 @@ const STREAM_DECK: &str = "Stream Deck";
 
 /// The longest template folder name a profile's name gives.
 const MAX_FOLDER_CHARS: usize = 56;
+
+/// The longest name a folder takes from the key that opens it.
+const MAX_FOLDER_NAME_CHARS: usize = 24;
 
 /// The controller of a page's keys; any other is dials or a touch strip.
 const KEYPAD: &str = "Keypad";
@@ -39,6 +61,74 @@ const SIDEBAR: [(&str, &str, &str); 5] = [
     ("side_quit", "Quit", "app.quit"),
 ];
 
+/// The template's folders, written after the rest of the template: both
+/// are mappings at the top, so one follows the other as one mapping.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+struct FoldersYaml {
+    folders: Vec<FolderYaml>,
+}
+
+/// A folder of the template: it stays open after a key, as the profile's.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+struct FolderYaml {
+    id: String,
+    name: String,
+    after_press: String,
+    pages: Vec<PageYaml>,
+}
+
+/// A page of the profile that a key of the template opens as a folder.
+struct Folder<'a> {
+    /// Its UUID, in lower case.
+    uuid: String,
+    /// Its name: the first line of the title of the first key that opens
+    /// it, or `Folder <N>`.
+    name: String,
+    page: &'a SdPage,
+}
+
+/// What a key does, once translated.
+enum Does {
+    Keys(String),
+    Action(String),
+    /// `app.go_to_page` to the page of `Pages.Pages` at this place, from 0,
+    /// whose id is known once every page is split.
+    GoTo(usize),
+}
+
+/// A key translated, in the cell it has in the profile.
+struct Key {
+    row: u8,
+    col: u8,
+    label: String,
+    does: Does,
+}
+
+/// Which pages of `Pages.Pages`, and which folders, by their place, the
+/// template has: those with a key.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Kept {
+    pages: Vec<bool>,
+    folders: Vec<bool>,
+}
+
+/// What a key needs to know to be translated: the system of the profile,
+/// and the pages and folders it can go to.
+struct Context<'a> {
+    os: SdOs,
+    kept: &'a Kept,
+    /// The place of each folder, by its UUID.
+    folders: &'a BTreeMap<String, usize>,
+}
+
+/// Every page and folder translated, and the notes of what was left out or
+/// changed in them.
+struct Translated {
+    pages: Vec<Vec<Key>>,
+    folders: Vec<Vec<Key>>,
+    notes: Vec<Note>,
+}
+
 /// `profile` as a template for a panel that takes `options.max_rows` by
 /// `options.max_cols` keys, or why it has nothing to import.
 pub fn translate(
@@ -50,17 +140,51 @@ pub fn translate(
     } else {
         profile.name.as_str()
     };
-    let mut notes = Vec::new();
-    let mut pages = Vec::new();
-    for (index, page) in profile.pages.iter().enumerate() {
-        let id = format!("page_{}", index + 1);
-        let components = translate_page(&id, page, profile.os, &mut notes);
-        if components.is_empty() {
-            notes.push(page_note(&id, &page.name, NoteReason::EmptyPage));
-        } else {
-            pages.push(PageYaml { id, components });
+    let folders = number_folders(profile);
+    let places: BTreeMap<String, usize> = folders
+        .iter()
+        .enumerate()
+        .map(|(place, folder)| (folder.uuid.clone(), place))
+        .collect();
+
+    // A key that goes to a page or a folder the template does not have is
+    // left out, which can leave its own page with nothing: translate again
+    // until what the template has stays the same. Each round only leaves
+    // more out, so it ends.
+    let mut kept = Kept {
+        pages: vec![true; profile.pages.len()],
+        folders: vec![true; folders.len()],
+    };
+    let translated = loop {
+        let context = Context {
+            os: profile.os,
+            kept: &kept,
+            folders: &places,
+        };
+        let translated = translate_all(profile, &folders, &context);
+        let now = Kept {
+            pages: translated
+                .pages
+                .iter()
+                .map(|keys| !keys.is_empty())
+                .collect(),
+            folders: translated
+                .folders
+                .iter()
+                .map(|keys| !keys.is_empty())
+                .collect(),
+        };
+        if now == kept {
+            break translated;
         }
-    }
+        kept = now;
+    };
+    let Translated {
+        pages: page_keys,
+        folders: folder_keys,
+        mut notes,
+    } = translated;
+
     if let Some(default) = &profile.default_page {
         if has_actions(default) {
             notes.push(page_note(
@@ -70,9 +194,64 @@ pub fn translate(
             ));
         }
     }
-    if pages.is_empty() {
+    for page in &profile.other_pages {
+        if !places.contains_key(&page.uuid) {
+            notes.push(page_note("profile", &page.name, NoteReason::OrphanFolder));
+        }
+    }
+
+    let cut = Cut {
+        rows: options.max_rows.max(1),
+        cols: options.max_cols.max(1),
+    };
+    let page_parts: Vec<Vec<Part>> = page_keys
+        .into_iter()
+        .zip(1..)
+        .map(|(keys, n)| cut.split(&format!("page_{n}"), keys))
+        .collect();
+    let folder_parts: Vec<Vec<Part>> = folder_keys
+        .into_iter()
+        .zip(1..)
+        .map(|(keys, n)| cut.split(&format!("folder_{n}_p1"), keys))
+        .collect();
+    if page_parts.iter().all(Vec::is_empty) {
         return Err(ProfileError::NothingToImport);
     }
+    for note in &mut notes {
+        let parts = page_parts
+            .iter()
+            .chain(&folder_parts)
+            .find(|parts| parts.first().is_some_and(|part| part.of_page == note.page));
+        if let (Some(parts), Some((row, col))) = (parts, note.position) {
+            if let Some((id, row, col)) = cut.place(parts, row, col) {
+                note.page = id;
+                note.position = Some((row, col));
+            }
+        }
+    }
+    let first_parts: Vec<Option<String>> = page_parts
+        .iter()
+        .map(|parts| parts.first().map(|part| part.id.clone()))
+        .collect();
+    let pages_yaml = |parts: Vec<Vec<Part>>| -> Vec<PageYaml> {
+        parts
+            .into_iter()
+            .flatten()
+            .map(|part| part.into_yaml(&first_parts))
+            .collect()
+    };
+    let folders_yaml: Vec<FolderYaml> = folders
+        .iter()
+        .zip(folder_parts)
+        .zip(1..)
+        .filter(|((_, parts), _)| !parts.is_empty())
+        .map(|((folder, parts), n)| FolderYaml {
+            id: format!("folder_{n}"),
+            name: folder.name.clone(),
+            after_press: "stay".into(),
+            pages: pages_yaml(vec![parts]),
+        })
+        .collect();
 
     let (rows, cols) = profile_grid(profile);
     let template = TemplateYaml {
@@ -88,10 +267,10 @@ pub fn translate(
             },
         },
         grid: GridYaml {
-            rows: rows.min(options.max_rows).max(1),
-            cols: cols.min(options.max_cols).max(1),
+            rows: rows.min(cut.rows),
+            cols: cols.min(cut.cols),
         },
-        pages,
+        pages: pages_yaml(page_parts),
         sidebar: SidebarYaml {
             default_side: "right".into(),
             components: SIDEBAR
@@ -107,28 +286,142 @@ pub fn translate(
                 .collect(),
         },
     };
-    let buttons = template
+    let all_pages = template
         .pages
         .iter()
-        .map(|page| page.components.len())
-        .sum::<usize>();
+        .chain(folders_yaml.iter().flat_map(|folder| &folder.pages));
+    let (pages, buttons) = all_pages.fold((0usize, 0usize), |(pages, buttons), page| {
+        (pages + 1, buttons + page.components.len())
+    });
+    let mut yaml = to_yaml(&template);
+    if !folders_yaml.is_empty() {
+        yaml.push_str(
+            &serde_yaml_ng::to_string(&FoldersYaml {
+                folders: folders_yaml,
+            })
+            .expect("folders of strings and numbers are YAML"),
+        );
+    }
     Ok(Translation {
         folder_name: folder_name(&profile.name),
-        yaml: to_yaml(&template),
+        yaml,
         images: Vec::new(),
         report_json: report_json(name, &profile.version, &notes),
         notes,
         launchers: Vec::new(),
-        pages: u32::try_from(template.pages.len()).unwrap_or(u32::MAX),
+        pages: u32::try_from(pages).unwrap_or(u32::MAX),
         buttons: u32::try_from(buttons).unwrap_or(u32::MAX),
     })
 }
 
-/// The buttons of `page`, whose id is `id`, with a note in `notes` for
-/// each key left out or changed, and one for each controller of dials or
-/// of a touch strip that has actions.
-fn translate_page(id: &str, page: &SdPage, os: SdOs, notes: &mut Vec<Note>) -> Vec<ButtonYaml> {
-    let mut buttons = Vec::new();
+/// The folders of `profile`: each page a key of the template opens,
+/// breadth first. First those the pages of `Pages.Pages` open, in their
+/// order and, on each page, by row and then by column; then those these
+/// folders open, the same way, and so on.
+fn number_folders(profile: &SdProfile) -> Vec<Folder<'_>> {
+    let mut folders = Vec::new();
+    for page in &profile.pages {
+        open_from(profile, page, &mut folders);
+    }
+    let mut next = 0;
+    while let Some(page) = folders.get(next).map(|folder: &Folder<'_>| folder.page) {
+        open_from(profile, page, &mut folders);
+        next += 1;
+    }
+    folders
+}
+
+/// Adds to `folders` each page of `profile` that a key of `page` opens and
+/// that is not in them yet, by row and then by column.
+fn open_from<'a>(profile: &'a SdProfile, page: &SdPage, folders: &mut Vec<Folder<'a>>) {
+    for placed in keys_of(page) {
+        let Some(uuid) = folder_opened(&placed.action) else {
+            continue;
+        };
+        if folders.iter().any(|folder| folder.uuid == uuid) {
+            continue;
+        }
+        let Some(opened) = profile.other_pages.iter().find(|page| page.uuid == uuid) else {
+            continue;
+        };
+        let number = folders.len() + 1;
+        folders.push(Folder {
+            uuid,
+            name: folder_name_of(&placed.action).unwrap_or_else(|| format!("Folder {number}")),
+            page: opened,
+        });
+    }
+}
+
+/// The keys of `page`, by row and then by column.
+fn keys_of(page: &SdPage) -> impl Iterator<Item = &SdPlaced> {
+    page.controllers
+        .iter()
+        .filter(|controller| controller.kind == KEYPAD)
+        .flat_map(|controller| &controller.actions)
+}
+
+/// The UUID, in lower case, of the folder `action` opens, if it opens one.
+fn folder_opened(action: &SdAction) -> Option<String> {
+    if action.uuid() != OPEN_FOLDER {
+        return None;
+    }
+    action
+        .settings
+        .as_ref()?
+        .get("ProfileUUID")?
+        .as_str()
+        .map(str::to_lowercase)
+}
+
+/// A folder's name from the key that opens it: the first line of its
+/// title with text, at most 24 characters.
+fn folder_name_of(action: &SdAction) -> Option<String> {
+    let title = action.first_state()?.title.as_deref()?;
+    let line = title.lines().map(str::trim).find(|line| !line.is_empty())?;
+    let name: String = line.chars().take(MAX_FOLDER_NAME_CHARS).collect();
+    Some(name.trim_end().to_string())
+}
+
+/// The pages of `Pages.Pages` and the folders of `folders`, each as its
+/// keys, with the notes of each in that order.
+fn translate_all(profile: &SdProfile, folders: &[Folder<'_>], context: &Context<'_>) -> Translated {
+    let mut notes = Vec::new();
+    let deck = |id: String, page: &SdPage, notes: &mut Vec<Note>| {
+        let keys = translate_page(&id, page, context, notes);
+        if keys.is_empty() {
+            notes.push(page_note(&id, &page.name, NoteReason::EmptyPage));
+        }
+        keys
+    };
+    let pages = profile
+        .pages
+        .iter()
+        .zip(1..)
+        .map(|(page, n)| deck(format!("page_{n}"), page, &mut notes))
+        .collect();
+    let folders = folders
+        .iter()
+        .zip(1..)
+        .map(|(folder, n)| deck(format!("folder_{n}_p1"), folder.page, &mut notes))
+        .collect();
+    Translated {
+        pages,
+        folders,
+        notes,
+    }
+}
+
+/// The keys of `page`, whose id is `id`, with a note in `notes` for each
+/// key left out or changed, and one for each controller of dials or of a
+/// touch strip that has actions.
+fn translate_page(
+    id: &str,
+    page: &SdPage,
+    context: &Context<'_>,
+    notes: &mut Vec<Note>,
+) -> Vec<Key> {
+    let mut keys = Vec::new();
     for controller in &page.controllers {
         if controller.kind != KEYPAD {
             if !controller.actions.is_empty() {
@@ -137,25 +430,25 @@ fn translate_page(id: &str, page: &SdPage, os: SdOs, notes: &mut Vec<Note>) -> V
             continue;
         }
         for placed in &controller.actions {
-            match translate_key(id, placed, os) {
-                Ok((button, changes)) => {
-                    buttons.push(button);
+            match translate_key(id, placed, context) {
+                Ok((key, changes)) => {
+                    keys.push(key);
                     notes.extend(changes);
                 }
                 Err(lost) => notes.push(*lost),
             }
         }
     }
-    buttons
+    keys
 }
 
-/// The button of the key `placed` on the page `page`, and the notes of
-/// what changed in it; or the note of why it is left out.
+/// The key `placed` of the page `page`, and the notes of what changed in
+/// it; or the note of why it is left out.
 fn translate_key(
     page: &str,
     placed: &SdPlaced,
-    os: SdOs,
-) -> Result<(ButtonYaml, Vec<Note>), Box<Note>> {
+    context: &Context<'_>,
+) -> Result<(Key, Vec<Note>), Box<Note>> {
     let action = &placed.action;
     let uuid = action.uuid();
     let note = |title: &str, reason: NoteReason| Note {
@@ -168,22 +461,59 @@ fn translate_key(
     };
     let titled = title_of(action);
     let shown = titled.clone().unwrap_or_else(|| action.name().to_string());
-    if uuid != HOTKEY {
-        let reason = if uuid.is_empty() || uuid.starts_with(BUILT_IN) {
-            NoteReason::Unsupported {
-                action: uuid.to_string(),
-            }
-        } else {
-            NoteReason::Plugin {
-                plugin: plugin_name(action),
-                action: uuid.to_string(),
-            }
-        };
-        return Err(Box::new(note(&shown, reason)));
+    let key = |label: String, does: Does| Key {
+        row: placed.row,
+        col: placed.col,
+        label,
+        does,
+    };
+    let panel = |does: &str| Ok((key(shown.clone(), Does::Action(does.into())), Vec::new()));
+    match uuid {
+        HOTKEY => {}
+        BACK_TO_PARENT => return panel("app.back"),
+        NEXT_PAGE => return panel("app.next_page"),
+        PREVIOUS_PAGE => return panel("app.prev_page"),
+        GO_TO_PAGE => {
+            let index = page_index(action);
+            let place = usize::try_from(index).ok().and_then(|n| n.checked_sub(1));
+            return match place.filter(|&place| context.kept.pages.get(place) == Some(&true)) {
+                Some(place) => Ok((key(shown.clone(), Does::GoTo(place)), Vec::new())),
+                None => Err(Box::new(note(&shown, NoteReason::GoToMissing { index }))),
+            };
+        }
+        OPEN_FOLDER => {
+            let place = folder_opened(action).and_then(|uuid| context.folders.get(&uuid).copied());
+            return match place {
+                Some(place) if context.kept.folders[place] => {
+                    panel(&format!("app.open_folder:folder_{}", place + 1))
+                }
+                // The folder's page has nothing to import.
+                Some(_) => Err(Box::new(note(&shown, NoteReason::EmptyPage))),
+                None => Err(Box::new(note(
+                    &shown,
+                    NoteReason::Unsupported {
+                        action: uuid.to_string(),
+                    },
+                ))),
+            };
+        }
+        _ => {
+            let reason = if uuid.is_empty() || uuid.starts_with(BUILT_IN) {
+                NoteReason::Unsupported {
+                    action: uuid.to_string(),
+                }
+            } else {
+                NoteReason::Plugin {
+                    plugin: plugin_name(action),
+                    action: uuid.to_string(),
+                }
+            };
+            return Err(Box::new(note(&shown, reason)));
+        }
     }
     let slots = action.hotkeys();
     let first = slots.first().copied().unwrap_or_default();
-    let chord = hotkey_keys(&first, os).map_err(|reason| Box::new(note(&shown, reason)))?;
+    let chord = hotkey_keys(&first, context.os).map_err(|reason| Box::new(note(&shown, reason)))?;
     let label = titled.unwrap_or_else(|| chord.keys.clone());
     let mut changes = Vec::new();
     if slots.iter().skip(1).any(|slot| !slot.is_empty()) {
@@ -192,17 +522,136 @@ fn translate_key(
     if let Some(original) = chord.cmd_became_ctrl {
         changes.push(note(&label, NoteReason::CmdBecameCtrl { original }));
     }
-    let button = ButtonYaml {
-        id: format!("{page}_r{}_c{}", placed.row, placed.col),
-        position: PositionYaml {
-            row: placed.row,
-            col: placed.col,
-        },
-        label,
-        keys: Some(chord.keys),
-        action: None,
-    };
-    Ok((button, changes))
+    Ok((key(label, Does::Keys(chord.keys)), changes))
+}
+
+/// The page a `page.goto` goes to, `Settings.PageIndex`, from 1; 0 when it
+/// has none, or one below 0.
+fn page_index(action: &SdAction) -> u32 {
+    action
+        .settings
+        .as_ref()
+        .and_then(|settings| settings.get("PageIndex"))
+        .and_then(Value::as_i64)
+        .map_or(0, |index| u32::try_from(index.max(0)).unwrap_or(u32::MAX))
+}
+
+/// How a page is cut to fit the panel: bands of `rows` rows from the top
+/// and, in each band, blocks of `cols` columns from the left.
+#[derive(Debug, Clone, Copy)]
+struct Cut {
+    rows: u8,
+    cols: u8,
+}
+
+/// One part of a page cut to fit the panel, with its keys in its own cells.
+struct Part {
+    /// The id of the page it is a part of.
+    of_page: String,
+    /// Its own id: the page's when the page is in one part, and the page's
+    /// with `a`, `b`, `c`… when it is in more.
+    id: String,
+    /// Its band and its block.
+    band: u8,
+    block: u8,
+    keys: Vec<Key>,
+}
+
+impl Cut {
+    /// The band and the block of the cell at `row`, `col`.
+    fn part_of(self, row: u8, col: u8) -> (u8, u8) {
+        (row / self.rows, col / self.cols)
+    }
+
+    /// The parts of the page `id` with `keys`, in order: by band from the
+    /// top, and in each band by block from the left. A part with no key is
+    /// not there.
+    fn split(self, id: &str, keys: Vec<Key>) -> Vec<Part> {
+        let mut parts: BTreeMap<(u8, u8), Vec<Key>> = BTreeMap::new();
+        for mut key in keys {
+            let part = self.part_of(key.row, key.col);
+            key.row %= self.rows;
+            key.col %= self.cols;
+            parts.entry(part).or_default().push(key);
+        }
+        let several = parts.len() > 1;
+        parts
+            .into_iter()
+            .enumerate()
+            .map(|(index, ((band, block), mut keys))| {
+                keys.sort_by_key(|key| (key.row, key.col));
+                Part {
+                    of_page: id.to_string(),
+                    id: if several {
+                        format!("{id}{}", part_suffix(index))
+                    } else {
+                        id.to_string()
+                    },
+                    band,
+                    block,
+                    keys,
+                }
+            })
+            .collect()
+    }
+
+    /// The part of `parts` the cell at `row`, `col` of their page falls in,
+    /// and the cell in it; none when that part is not there.
+    fn place(self, parts: &[Part], row: u8, col: u8) -> Option<(String, u8, u8)> {
+        let (band, block) = self.part_of(row, col);
+        parts
+            .iter()
+            .find(|part| (part.band, part.block) == (band, block))
+            .map(|part| (part.id.clone(), row % self.rows, col % self.cols))
+    }
+}
+
+/// The suffix of the part at `index`, from 0: `a` to `z`, then `aa`, `ab`…
+fn part_suffix(index: usize) -> String {
+    let mut suffix = Vec::new();
+    let mut n = index + 1;
+    while n > 0 {
+        n -= 1;
+        suffix.push(b'a' + u8::try_from(n % 26).expect("below 26"));
+        n /= 26;
+    }
+    suffix.reverse();
+    String::from_utf8(suffix).expect("ASCII")
+}
+
+impl Part {
+    /// The part as a page, its `app.go_to_page` keys going to the first
+    /// part of their page, as `first_parts` gives it.
+    fn into_yaml(self, first_parts: &[Option<String>]) -> PageYaml {
+        let id = self.id;
+        let components = self
+            .keys
+            .into_iter()
+            .map(|key| {
+                let (keys, action) = match key.does {
+                    Does::Keys(keys) => (Some(keys), None),
+                    Does::Action(action) => (None, Some(action)),
+                    Does::GoTo(place) => {
+                        let target = first_parts[place]
+                            .as_deref()
+                            .expect("a page the template keeps has a part");
+                        (None, Some(format!("app.go_to_page:{target}")))
+                    }
+                };
+                ButtonYaml {
+                    id: format!("{id}_r{}_c{}", key.row, key.col),
+                    position: PositionYaml {
+                        row: key.row,
+                        col: key.col,
+                    },
+                    label: key.label,
+                    keys,
+                    action,
+                }
+            })
+            .collect();
+        PageYaml { id, components }
+    }
 }
 
 /// A note about a whole page, or a part of it, that has no cell.
@@ -327,8 +776,9 @@ mod tests {
     use super::*;
     use crate::streamdeck::read_profile;
     use crate::streamdeck::testing::{
-        action, hotkey, hotkey_on_windows, hotkey_slots, titled, with_plugin, with_settings,
-        PageBuilder, ProfileBuilder, Slot,
+        action, back_to_parent, folder_uuid, go_to_page, hotkey, hotkey_on_windows, hotkey_slots,
+        next_page, open_folder, previous_page, titled, with_plugin, with_settings, PageBuilder,
+        ProfileBuilder, Slot,
     };
     use crate::streamdeck::NoteKind;
 
@@ -702,6 +1152,577 @@ mod tests {
         assert_eq!(one_key(Some("VSD2/WiFi")), (3, 8));
         // A device Plinth does not know: the last row and column used.
         assert_eq!(one_key(None), (2, 7));
+    }
+
+    /// A note's cell, `(row, col)`.
+    type Cell = Option<(u8, u8)>;
+
+    fn translated_for(builder: ProfileBuilder, max_rows: u8, max_cols: u8) -> Translation {
+        let options = ImportOptions {
+            max_rows,
+            max_cols,
+            launchers: Vec::new(),
+        };
+        translate(&read_profile(&builder.build()).unwrap(), &options).unwrap()
+    }
+
+    /// The ids of the items of `list` (`pages`, or a folder's `pages`).
+    fn ids(list: &serde_yaml_ng::Value) -> Vec<String> {
+        list.as_sequence()
+            .map(|items| {
+                items
+                    .iter()
+                    .map(|item| item["id"].as_str().unwrap().to_string())
+                    .collect()
+            })
+            .unwrap_or_default()
+    }
+
+    /// Each button of `page` as `(id, row, col, label, what it does)`, what
+    /// it does being its `keys` or its `action`.
+    fn does(page: &serde_yaml_ng::Value) -> Vec<(String, u64, u64, String, String)> {
+        page["components"]
+            .as_sequence()
+            .map(|buttons| {
+                buttons
+                    .iter()
+                    .map(|b| {
+                        (
+                            b["id"].as_str().unwrap().to_string(),
+                            b["position"]["row"].as_u64().unwrap(),
+                            b["position"]["col"].as_u64().unwrap(),
+                            b["label"].as_str().unwrap().to_string(),
+                            b["keys"]
+                                .as_str()
+                                .or(b["action"].as_str())
+                                .unwrap()
+                                .to_string(),
+                        )
+                    })
+                    .collect()
+            })
+            .unwrap_or_default()
+    }
+
+    /// Of every button of the root pages, the page, row and column of the
+    /// one whose keys are `keys`.
+    fn where_is(doc: &serde_yaml_ng::Value, keys: &str) -> Option<(String, u64, u64)> {
+        doc["pages"].as_sequence()?.iter().find_map(|page| {
+            does(page)
+                .into_iter()
+                .find(|b| b.4 == keys)
+                .map(|b| (page["id"].as_str().unwrap().to_string(), b.1, b.2))
+        })
+    }
+
+    #[test]
+    fn a_key_that_opens_a_folder_opens_it_and_its_back_goes_back() {
+        let translation = translated(
+            ProfileBuilder::v3()
+                .model("20GBA9901")
+                .page(PageBuilder::new().key(0, 0, hotkey(Slot::qt(68))).key(
+                    1,
+                    0,
+                    titled(open_folder(&folder_uuid(1)), "Tools\nand more"),
+                ))
+                .folder(PageBuilder::new().key(0, 0, back_to_parent()).key(
+                    1,
+                    0,
+                    hotkey(Slot::qt(72)),
+                )),
+        );
+        let doc = yaml(&translation);
+        let s = |text: &str| text.to_string();
+        assert_eq!(
+            does(&doc["pages"][0]),
+            [
+                (s("page_1_r0_c0"), 0, 0, s("d"), s("d")),
+                (
+                    s("page_1_r0_c1"),
+                    0,
+                    1,
+                    s("Tools and more"),
+                    s("app.open_folder:folder_1")
+                ),
+            ]
+        );
+        assert_eq!(ids(&doc["folders"]), ["folder_1"]);
+        let folder = &doc["folders"][0];
+        assert_eq!(folder["name"].as_str(), Some("Tools"));
+        assert_eq!(folder["after_press"].as_str(), Some("stay"));
+        assert_eq!(ids(&folder["pages"]), ["folder_1_p1"]);
+        assert_eq!(
+            does(&folder["pages"][0]),
+            [
+                (
+                    s("folder_1_p1_r0_c0"),
+                    0,
+                    0,
+                    s("Parent Folder"),
+                    s("app.back")
+                ),
+                (s("folder_1_p1_r0_c1"), 0, 1, s("h"), s("h")),
+            ]
+        );
+        assert!(translation.notes.is_empty(), "{:?}", translation.notes);
+        assert_eq!((translation.pages, translation.buttons), (2, 4));
+    }
+
+    #[test]
+    fn folders_are_numbered_breadth_first_by_row_and_column() {
+        let (outer, first, nested, later) = (
+            folder_uuid(1),
+            folder_uuid(2),
+            "abcdef03-0000-4000-9000-00000000000c".to_string(),
+            folder_uuid(4),
+        );
+        let translation = translated(
+            ProfileBuilder::v3()
+                .model("20GBA9901")
+                .page(
+                    PageBuilder::new()
+                        // Row 0, column 3 is written before row 0, column 1.
+                        .key(3, 0, titled(open_folder(&outer), "Outer"))
+                        .key(1, 0, titled(open_folder(&first), "First")),
+                )
+                .page(PageBuilder::new().key(0, 0, titled(open_folder(&later), "Later")))
+                .folder(PageBuilder::new().key(0, 0, back_to_parent()))
+                .folder(PageBuilder::new().key(0, 0, back_to_parent()).key(
+                    1,
+                    0,
+                    // The app writes the UUID in lower case; any case opens it.
+                    titled(open_folder(&nested.to_uppercase()), "Nested"),
+                ))
+                .folder(PageBuilder::new().uuid(&nested).key(0, 0, back_to_parent()))
+                .folder(PageBuilder::new().key(0, 0, back_to_parent())),
+        );
+        let doc = yaml(&translation);
+        assert_eq!(
+            ids(&doc["folders"]),
+            ["folder_1", "folder_2", "folder_3", "folder_4"]
+        );
+        let names: Vec<&str> = doc["folders"]
+            .as_sequence()
+            .unwrap()
+            .iter()
+            .map(|folder| folder["name"].as_str().unwrap())
+            .collect();
+        // The pages first, by row and column, then the folders they open.
+        assert_eq!(names, ["First", "Outer", "Later", "Nested"]);
+        let opens = |page: &serde_yaml_ng::Value| -> Vec<String> {
+            does(page).into_iter().map(|b| b.4).collect()
+        };
+        assert_eq!(
+            opens(&doc["pages"][0]),
+            ["app.open_folder:folder_1", "app.open_folder:folder_2"]
+        );
+        assert_eq!(opens(&doc["pages"][1]), ["app.open_folder:folder_3"]);
+        // The folder inside a folder is opened by it.
+        assert_eq!(
+            opens(&doc["folders"][0]["pages"][0]),
+            ["app.back", "app.open_folder:folder_4"]
+        );
+        assert!(translation.notes.is_empty(), "{:?}", translation.notes);
+    }
+
+    #[test]
+    fn a_folder_no_key_opens_is_left_out() {
+        let translation = translated(
+            ProfileBuilder::v3()
+                .page(PageBuilder::new().key(0, 0, hotkey(Slot::qt(68))))
+                .folder(
+                    PageBuilder::new()
+                        .name("Lonely")
+                        .key(0, 0, back_to_parent())
+                        .key(1, 0, open_folder(&folder_uuid(2))),
+                )
+                // Only the lonely folder opens it: no key of the template does.
+                .folder(
+                    PageBuilder::new()
+                        .name("Deeper")
+                        .key(0, 0, back_to_parent()),
+                )
+                .default_page(PageBuilder::new().key(0, 0, open_folder(&folder_uuid(3))))
+                .folder(
+                    PageBuilder::new()
+                        .name("Default's")
+                        .key(0, 0, back_to_parent()),
+                ),
+        );
+        let doc = yaml(&translation);
+        assert_eq!(ids(&doc["folders"]), Vec::<String>::new());
+        assert!(doc.get("folders").is_none(), "{}", translation.yaml);
+        let orphans: Vec<(&str, Cell, &str, NoteKind)> = translation
+            .notes
+            .iter()
+            .filter(|note| note.reason == NoteReason::OrphanFolder)
+            .map(|note| {
+                (
+                    note.page.as_str(),
+                    note.position,
+                    note.title.as_str(),
+                    note.kind,
+                )
+            })
+            .collect();
+        let mut titles: Vec<&str> = orphans.iter().map(|orphan| orphan.2).collect();
+        titles.sort_unstable();
+        assert_eq!(titles, ["Deeper", "Default's", "Lonely"]);
+        assert!(orphans
+            .iter()
+            .all(|orphan| (orphan.0, orphan.1, orphan.3) == ("profile", None, NoteKind::Lost)));
+        assert_eq!(
+            NoteReason::OrphanFolder.message(),
+            "No key of the template opens this folder, so it is left out."
+        );
+    }
+
+    #[test]
+    fn a_folder_is_named_by_the_first_line_of_its_key_or_by_its_number() {
+        let translation = translated(
+            ProfileBuilder::v3()
+                .page(
+                    PageBuilder::new()
+                        .key(0, 0, open_folder(&folder_uuid(1)))
+                        .key(
+                            1,
+                            0,
+                            titled(
+                                open_folder(&folder_uuid(2)),
+                                "\nA very long folder titles here\nand more",
+                            ),
+                        ),
+                )
+                .folder(PageBuilder::new().key(0, 0, back_to_parent()))
+                .folder(PageBuilder::new().key(0, 0, back_to_parent())),
+        );
+        let doc = yaml(&translation);
+        assert_eq!(doc["folders"][0]["name"].as_str(), Some("Folder 1"));
+        assert_eq!(
+            doc["folders"][1]["name"].as_str(),
+            Some("A very long folder title")
+        );
+        // A key without a title is named by its action.
+        assert_eq!(does(&doc["pages"][0])[0].3, "Create Folder");
+    }
+
+    #[test]
+    fn a_folder_with_nothing_to_import_is_left_out_with_its_key() {
+        let translation = translated(
+            ProfileBuilder::v3()
+                .page(
+                    PageBuilder::new()
+                        .key(0, 0, hotkey(Slot::qt(68)))
+                        .key(1, 0, titled(open_folder(&folder_uuid(1)), "Weather"))
+                        .key(
+                            2,
+                            0,
+                            titled(open_folder("abcdef01-0000-4000-8000-0000000000ff"), "Gone"),
+                        ),
+                )
+                .folder(PageBuilder::new().key(0, 0, action("com.example.weather.now", "Sky"))),
+        );
+        let doc = yaml(&translation);
+        assert!(doc.get("folders").is_none(), "{}", translation.yaml);
+        assert_eq!(does(&doc["pages"][0]).len(), 1);
+        let notes: Vec<(&str, Cell, &str, NoteReason)> = translation
+            .notes
+            .iter()
+            .map(|n| {
+                (
+                    n.page.as_str(),
+                    n.position,
+                    n.title.as_str(),
+                    n.reason.clone(),
+                )
+            })
+            .collect();
+        assert_eq!(
+            notes,
+            [
+                // The key of the folder, whose page has nothing to import.
+                ("page_1", Some((0, 1)), "Weather", NoteReason::EmptyPage),
+                // A key of a folder the profile does not have.
+                (
+                    "page_1",
+                    Some((0, 2)),
+                    "Gone",
+                    NoteReason::Unsupported {
+                        action: "com.elgato.streamdeck.profile.openchild".into()
+                    }
+                ),
+                (
+                    "folder_1_p1",
+                    Some((0, 0)),
+                    "Sky",
+                    NoteReason::Plugin {
+                        plugin: "com.example.weather".into(),
+                        action: "com.example.weather.now".into()
+                    }
+                ),
+                ("folder_1_p1", None, "", NoteReason::EmptyPage),
+            ]
+        );
+    }
+
+    #[test]
+    fn next_previous_and_go_to_page_become_panel_actions() {
+        let translation = translated(
+            ProfileBuilder::v3()
+                .model("20GBA9901")
+                .page(
+                    PageBuilder::new()
+                        .key(0, 0, next_page())
+                        .key(1, 0, previous_page())
+                        .key(2, 0, titled(go_to_page(2), "Two"))
+                        .key(3, 0, titled(go_to_page(9), "Nine")),
+                )
+                .page(PageBuilder::new().key(0, 0, hotkey(Slot::qt(68)))),
+        );
+        let doc = yaml(&translation);
+        let s = |text: &str| text.to_string();
+        assert_eq!(
+            does(&doc["pages"][0]),
+            [
+                (s("page_1_r0_c0"), 0, 0, s("Next Page"), s("app.next_page")),
+                (
+                    s("page_1_r0_c1"),
+                    0,
+                    1,
+                    s("Previous Page"),
+                    s("app.prev_page")
+                ),
+                (
+                    s("page_1_r0_c2"),
+                    0,
+                    2,
+                    s("Two"),
+                    s("app.go_to_page:page_2")
+                ),
+            ]
+        );
+        assert_eq!(
+            reasons(&translation),
+            [NoteReason::GoToMissing { index: 9 }]
+        );
+        let missing = &translation.notes[0];
+        assert_eq!(
+            (
+                missing.page.as_str(),
+                missing.position,
+                missing.title.as_str()
+            ),
+            ("page_1", Some((0, 3)), "Nine")
+        );
+        assert_eq!(missing.kind, NoteKind::Lost);
+        assert_eq!(
+            missing.reason.message(),
+            "It went to page 9, which the template does not have."
+        );
+    }
+
+    #[test]
+    fn going_to_a_page_left_out_or_split_goes_to_what_the_template_has() {
+        let translation = translated_for(
+            ProfileBuilder::v3()
+                .model("20GAT9902")
+                .page(
+                    PageBuilder::new()
+                        .key(0, 0, go_to_page(2))
+                        .key(1, 0, go_to_page(3))
+                        .key(2, 0, go_to_page(0)),
+                )
+                .page(PageBuilder::new().key(0, 0, hotkey(Slot::qt(68))).key(
+                    0,
+                    3,
+                    hotkey(Slot::qt(69)),
+                ))
+                // Its only key goes to a page with nothing: it has nothing.
+                .page(PageBuilder::new().key(0, 0, go_to_page(4)))
+                .page(PageBuilder::new().key(0, 0, action("com.example.x", "X"))),
+            3,
+            10,
+        );
+        let doc = yaml(&translation);
+        assert_eq!(ids(&doc["pages"]), ["page_1", "page_2a", "page_2b"]);
+        let actions: Vec<String> = does(&doc["pages"][0]).into_iter().map(|b| b.4).collect();
+        assert_eq!(actions, ["app.go_to_page:page_2a"]);
+        let missing: Vec<NoteReason> = reasons(&translation)
+            .into_iter()
+            .filter(|reason| matches!(reason, NoteReason::GoToMissing { .. }))
+            .collect();
+        assert_eq!(
+            missing,
+            [
+                NoteReason::GoToMissing { index: 3 },
+                NoteReason::GoToMissing { index: 0 },
+                NoteReason::GoToMissing { index: 4 },
+            ]
+        );
+    }
+
+    /// A page of 4×8 keys, each sending its own key: `a` to `z` and then
+    /// `0` to `5`, row by row.
+    fn four_by_eight() -> PageBuilder {
+        let mut page = PageBuilder::new();
+        for row in 0..4u8 {
+            for col in 0..8u8 {
+                page = page.key(col, row, hotkey(Slot::qt(cell_qt(row, col))));
+            }
+        }
+        page
+    }
+
+    fn cell_qt(row: u8, col: u8) -> i64 {
+        let n = i64::from(row * 8 + col);
+        if n < 26 {
+            0x41 + n
+        } else {
+            0x30 + n - 26
+        }
+    }
+
+    fn cell_keys(row: u8, col: u8) -> String {
+        char::from(u8::try_from(cell_qt(row, col)).unwrap())
+            .to_ascii_lowercase()
+            .to_string()
+    }
+
+    #[test]
+    fn a_page_larger_than_the_panel_is_split_in_bands_then_blocks() {
+        let profile = || {
+            ProfileBuilder::v3()
+                .model("20GAT9902")
+                .page(four_by_eight())
+        };
+        let three = translated_for(profile(), 3, 10);
+        let doc = yaml(&three);
+        assert_eq!(doc["grid"]["rows"].as_u64(), Some(3));
+        assert_eq!(doc["grid"]["cols"].as_u64(), Some(8));
+        assert_eq!(ids(&doc["pages"]), ["page_1a", "page_1b"]);
+        for row in 0..4u8 {
+            for col in 0..8u8 {
+                let expected = if row < 3 {
+                    ("page_1a".to_string(), u64::from(row), u64::from(col))
+                } else {
+                    ("page_1b".to_string(), 0, u64::from(col))
+                };
+                assert_eq!(where_is(&doc, &cell_keys(row, col)), Some(expected));
+            }
+        }
+        assert_eq!(does(&doc["pages"][1])[0].0, "page_1b_r0_c0");
+        assert_eq!((three.pages, three.buttons), (2, 32));
+
+        let two = translated_for(profile(), 2, 7);
+        let doc = yaml(&two);
+        assert_eq!(doc["grid"]["rows"].as_u64(), Some(2));
+        assert_eq!(doc["grid"]["cols"].as_u64(), Some(7));
+        assert_eq!(
+            ids(&doc["pages"]),
+            ["page_1a", "page_1b", "page_1c", "page_1d"]
+        );
+        for row in 0..4u8 {
+            for col in 0..8u8 {
+                let page = match (row < 2, col < 7) {
+                    (true, true) => "page_1a",
+                    (true, false) => "page_1b",
+                    (false, true) => "page_1c",
+                    (false, false) => "page_1d",
+                };
+                assert_eq!(
+                    where_is(&doc, &cell_keys(row, col)),
+                    Some((page.to_string(), u64::from(row % 2), u64::from(col % 7)))
+                );
+            }
+        }
+        let sizes: Vec<usize> = (0..4).map(|page| does(&doc["pages"][page]).len()).collect();
+        assert_eq!(sizes, [14, 2, 14, 2]);
+    }
+
+    #[test]
+    fn an_empty_part_of_a_page_does_not_exist() {
+        // On 4×8 keys cut to 2×7, the four parts are rows 0-1 and 2-3 by
+        // columns 0-6 and 7; only the first and the last have keys.
+        let translation = translated_for(
+            ProfileBuilder::v3().model("20GAT9902").page(
+                PageBuilder::new()
+                    .key(0, 0, hotkey(Slot::qt(68)))
+                    .key(7, 3, hotkey(Slot::qt(69)))
+                    .key(6, 3, titled(action("com.example.x", "X"), "Plugin"))
+                    .key(0, 2, titled(action("com.example.y", "Y"), "Alone"))
+                    .key(7, 2, titled(action("com.example.z", "Z"), "Moved")),
+            ),
+            2,
+            7,
+        );
+        let doc = yaml(&translation);
+        assert_eq!(ids(&doc["pages"]), ["page_1a", "page_1b"]);
+        assert_eq!(where_is(&doc, "e"), Some(("page_1b".into(), 1, 0)));
+        let notes: Vec<(&str, Cell, &str)> = translation
+            .notes
+            .iter()
+            .map(|n| (n.page.as_str(), n.position, n.title.as_str()))
+            .collect();
+        // A key left out of a part that is there names the part and its
+        // cell in it; one of a part that is not there keeps the page's id
+        // and its cell in the profile.
+        assert_eq!(
+            notes,
+            [
+                ("page_1", Some((2, 0)), "Alone"),
+                ("page_1b", Some((0, 0)), "Moved"),
+                ("page_1", Some((3, 6)), "Plugin")
+            ]
+        );
+
+        // A single part with keys keeps the page's id.
+        let one = translated_for(
+            ProfileBuilder::v3().model("20GAT9902").page(
+                PageBuilder::new()
+                    .key(7, 3, hotkey(Slot::qt(68)))
+                    .key(7, 2, hotkey(Slot::qt(69))),
+            ),
+            2,
+            7,
+        );
+        let doc = yaml(&one);
+        assert_eq!(ids(&doc["pages"]), ["page_1"]);
+        assert_eq!(where_is(&doc, "d"), Some(("page_1".into(), 1, 0)));
+        assert_eq!(does(&doc["pages"][0])[1].0, "page_1_r1_c0");
+    }
+
+    #[test]
+    fn a_split_folder_keeps_every_part_as_its_pages() {
+        let mut folder = four_by_eight();
+        folder = folder.key(0, 0, back_to_parent());
+        let translation = translated_for(
+            ProfileBuilder::v3()
+                .model("20GAT9902")
+                .page(PageBuilder::new().key(0, 0, open_folder(&folder_uuid(1))))
+                .folder(folder),
+            2,
+            7,
+        );
+        let doc = yaml(&translation);
+        assert_eq!(ids(&doc["pages"]), ["page_1"]);
+        assert_eq!(
+            ids(&doc["folders"][0]["pages"]),
+            [
+                "folder_1_p1a",
+                "folder_1_p1b",
+                "folder_1_p1c",
+                "folder_1_p1d"
+            ]
+        );
+        let first = does(&doc["folders"][0]["pages"][0]);
+        assert_eq!(first[0].0, "folder_1_p1a_r0_c0");
+        assert_eq!(first[0].4, "app.back");
+        let d = does(&doc["folders"][0]["pages"][3]);
+        assert_eq!(
+            (d[1].0.as_str(), d[1].4.clone()),
+            ("folder_1_p1d_r1_c0", cell_keys(3, 7))
+        );
+        assert_eq!((translation.pages, translation.buttons), (5, 33));
     }
 
     #[test]
