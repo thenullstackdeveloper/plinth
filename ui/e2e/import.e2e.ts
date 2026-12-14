@@ -12,6 +12,9 @@ test("the import window lists what was left out and changed, with why", async ({
   await page.goto("/#import");
   await expect(page.getByRole("heading", { name: "Import Stream Deck profile" })).toBeVisible();
   await expect(page.getByText(/with 2 pages and 16 buttons/)).toBeVisible();
+  await expect(
+    page.getByText("Shortcuts are imported as the profile sends them: an app in another language may use other keys."),
+  ).toBeVisible();
   const lost = page.getByRole("region", { name: "Left out" });
   await expect(lost.getByRole("listitem")).toHaveCount(1);
   await expect(lost.getByRole("listitem")).toContainText("Sky");

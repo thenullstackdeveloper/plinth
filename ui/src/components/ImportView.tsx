@@ -156,6 +156,9 @@ export function ImportView() {
             {summary.buttons === 1 ? "1 button" : `${summary.buttons} buttons`}.
           </p>
           {summary.notes.length === 0 && <p>Everything in the profile is imported.</p>}
+          <p className="import-view__summary">
+            Shortcuts are imported as the profile sends them: an app in another language may use other keys.
+          </p>
           <NoteList heading="Left out" notes={lost} />
           <NoteList heading="Changed" notes={changed} />
           <LauncherList launchers={summary.launchers} ticked={ticked} onTick={tick} />

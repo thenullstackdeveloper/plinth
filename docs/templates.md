@@ -1364,7 +1364,9 @@ the window, writes nothing. Cancelling either file dialog does nothing.
   `NativeCode` Windows writes there (146), and as made on macOS otherwise. Cmd becomes Ctrl and
   Option becomes Alt in a profile made on macOS, and each shortcut whose Cmd became Ctrl is
   listed as changed, since a shortcut of a macOS app may do something else on Windows; in a
-  profile made on Windows, Cmd is the Windows key. A key's title is its `label`, on one line; a
+  profile made on Windows, Cmd is the Windows key. A shortcut is the key the profile sends, not
+  what it does: an app in another language may use other keys (Spanish Notepad selects all with
+  Ctrl+E, not Ctrl+A), and the import window says so. A key's title is its `label`, on one line; a
   shortcut without a title shows its keys (`ctrl+c`), and any other key the name of its action.
   The grid is the one of the profile's device, cut to what the panel takes with your key size;
   the sidebar has `Back`, `Home`, `Lock`, `Side` and `Quit`.
