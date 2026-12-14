@@ -262,10 +262,15 @@ fn base32(bytes: &[u8], alphabet: &[u8; 32]) -> String {
 }
 
 /// A ZIP of `files`, by path: every folder above a file first, stored,
-/// then the files, deflated, all with the same date.
+/// then the files, deflated, all with the same date. Every entry says it was
+/// made on Unix, whatever system builds it: left to the default, `zip` marks
+/// the entries made on Windows as DOS ones, with the DOS folder bit, and the
+/// same profile would not come out byte for byte the same everywhere.
 pub fn zip_of(files: &[(String, Vec<u8>)]) -> Vec<u8> {
     let mut writer = ZipWriter::new(Cursor::new(Vec::new()));
-    let dated = SimpleFileOptions::default().last_modified_time(fixed_date());
+    let dated = SimpleFileOptions::default()
+        .last_modified_time(fixed_date())
+        .system(::zip::System::Unix);
     let mut folders: Vec<String> = Vec::new();
     for (path, _) in files {
         let mut end = 0;
