@@ -4,6 +4,8 @@
 //! field of a state or of an action's `Settings` may be missing, since the
 //! app leaves out what was never set.
 
+use std::collections::BTreeMap;
+
 use serde::Deserialize;
 use serde_json::Value;
 
@@ -34,12 +36,17 @@ pub struct SdProfile {
     pub other_pages: Vec<SdPage>,
 }
 
-/// One page: its UUID in lower case, its name and its controllers.
+/// One page: its UUID in lower case, its name, its controllers and the
+/// images their states use.
 #[derive(Debug, Clone, PartialEq)]
 pub struct SdPage {
     pub uuid: String,
     pub name: String,
     pub controllers: Vec<SdController>,
+    /// The bytes of each image its states use, by the path a state writes
+    /// (`Images/ABC.png`), read from next to the page's manifest. An image
+    /// the archive does not have is not here.
+    pub images: BTreeMap<String, Vec<u8>>,
 }
 
 /// The actions of one controller of a page: the keys (`"Keypad"`), the

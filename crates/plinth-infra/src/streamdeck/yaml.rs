@@ -2,6 +2,8 @@
 //! into YAML: only the parts of the format an imported template uses, each
 //! written only when it has something.
 
+use std::collections::BTreeMap;
+
 use serde::Serialize;
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -53,6 +55,14 @@ pub struct ButtonYaml {
     pub action: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub steps: Option<Vec<StepYaml>>,
+    /// `images/<id>.<ext>`, in the template's folder.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub image: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub hide_label: Option<bool>,
+    /// The button's own colours, by token (`color.button.text`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub style: Option<BTreeMap<String, String>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub show: Option<ShowYaml>,
 }
@@ -72,12 +82,14 @@ pub struct ShowYaml {
     pub states: Vec<FaceYaml>,
 }
 
-/// A face of a button of two states: its `value`, `on` or `off`, and its
-/// label.
+/// A face of a button of two states: its `value`, `on` or `off`, its
+/// label and its image.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct FaceYaml {
     pub value: String,
     pub label: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub image: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]

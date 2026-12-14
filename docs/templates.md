@@ -1390,6 +1390,19 @@ closing the window, writes nothing. Cancelling either file dialog does nothing.
   state and `value: on` with the label of its second, each by the same rules as a key's
   title. The Stream Deck presses its second key combination in its second state; when that
   is another one, the button is listed as changed and both states press the first.
+- **Images and titles**: the image of a key, which the app keeps next to its page
+  (`Images/<ID>.png`), is copied as it is, never converted or resized, to
+  `images/<button id>.<ext>` (`images/page_1_r0_c0.png`), with its extension in lower case and
+  `.jpeg` as `.jpg`. A button of two states has the image of each state on its face: the first
+  as the button's, the second as `images/<button id>_on.<ext>`. Each is checked as any button's
+  `image` (see [Images](#images)): one missing from the profile, of another format, whose bytes
+  are not what its extension says, or larger than 1024×1024 or 1 MiB leaves its button without
+  it, listed as changed with why; so does one that would take the template past 64 images or
+  16 MiB, counted in the template's order, its pages first and then its folders. A page's own
+  icon is not imported. A key whose title is hidden (**Show Title** off) and that has its image
+  is `hide_label: true`, so the image shows alone and the title stays its name; a title colour
+  other than white is `style: { color.button.text: "#ef7063" }`, as `#rrggbb` in lower case
+  (`#rgb` is written in full), and anything else is ignored.
 - **A page larger than the panel** is split into pages that fit: bands of as many rows as the
   panel takes, from the top, and in each band blocks of as many columns, from the left, in
   that order, each key moved to its place in its part. A part with no key is not there. A page
@@ -1404,13 +1417,14 @@ closing the window, writes nothing. Cancelling either file dialog does nothing.
   and the next one keeps its number. A folder no key of the template opens, a key that goes
   to a page the template does not have, and a key that opens a folder left with nothing are
   left out. A shortcut with more than one key
-  combination keeps the first. A key left out leaves its cell empty.
+  combination keeps the first, and a key whose image cannot be imported keeps its title. A key
+  left out leaves its cell empty.
 - **Where it goes**: a folder named as the profile, with only letters, digits, `.`, `_`, `-`
   and spaces, at most 56 characters (`Stream Deck` when nothing is left). Plinth never writes
   over a folder: if that name is taken, it is `<name> 2`, `<name> 3`… The template is written
   to a hidden folder first and renamed once complete. Imported elsewhere, move the folder to
   your templates folder to pick it in the tray.
-- **The report**: next to `template.yaml`, `import-report.json` lists every key left out or
+- **The report**: next to `template.yaml` and its `images/`, `import-report.json` lists every key left out or
   changed, with its page, its cell (`"row,col"`; on a page split in parts, the part and the
   cell in it, or the page and its cell in the profile when that part has no key), its title,
   the reason, and the action as the profile wrote it (`UUID`, `Name`, `Plugin` and `Settings`,

@@ -13,8 +13,8 @@ use plinth_domain::theme::PanelSize;
 use plinth_infra::keybinds_static::StaticKeybindProvider;
 use plinth_infra::streamdeck::testing::{
     action, back_to_parent, delay, folder_uuid, go_to_page, hotkey, hotkey_on_windows,
-    hotkey_switch, multi_action, next_page, open_folder, titled, with_plugin, with_settings,
-    with_titles, PageBuilder, ProfileBuilder, Slot,
+    hotkey_switch, multi_action, next_page, open_folder, png, png_of_len, titled, with_image,
+    with_plugin, with_settings, with_state, with_titles, PageBuilder, ProfileBuilder, Slot,
 };
 use plinth_infra::streamdeck::{read_profile, translate, ImportOptions, NoteReason, SdOs};
 use plinth_infra::template_dir::{TemplateDir, TemplatePackage};
@@ -570,4 +570,164 @@ fn a_profile_refused_leaves_nothing() {
     );
     assert!(names(&folders.staging()).is_empty());
     assert!(names(&folders.my_templates()).is_empty());
+}
+
+/// A valid SVG of 72×72.
+const SVG: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" width="72" height="72"/>"#;
+
+/// The files under `dir/images`, sorted, with their bytes.
+fn images_in(dir: &Path) -> Vec<(String, Vec<u8>)> {
+    let images = dir.join("images");
+    names(&images)
+        .into_iter()
+        .map(|name| {
+            let bytes = std::fs::read(images.join(&name)).unwrap();
+            (name, bytes)
+        })
+        .collect()
+}
+
+#[test]
+fn importing_writes_the_images_and_what_is_written_loads() {
+    let folders = Folders::new("images");
+    let (key_png, off, on) = (png(72, 72), png(72, 72), png(36, 36));
+    let switch = with_state(
+        with_image(
+            with_titles(
+                hotkey_switch(Slot::qt(77), Slot::qt(77)),
+                &[Some("Walk"), Some("Mount")],
+            ),
+            "Images/OFF.png",
+        ),
+        1,
+        "Image",
+        json!("Images/ON.png"),
+    );
+    let hidden = with_state(
+        with_image(titled(hotkey(Slot::qt(68)), "Dash"), "Images/DASH.png"),
+        0,
+        "ShowTitle",
+        json!(false),
+    );
+    let red = with_state(
+        with_image(titled(hotkey(Slot::qt(69)), "Use"), "Images/USE.svg"),
+        0,
+        "TitleColor",
+        json!("#EF7063"),
+    );
+    let profile = ProfileBuilder::v3()
+        .name("Pictures")
+        .model("20GBA9901")
+        .page(
+            PageBuilder::new()
+                .key(0, 0, hidden)
+                .key(1, 0, red)
+                .key(2, 0, switch)
+                .image("Images/DASH.png", key_png.clone())
+                .image("Images/USE.svg", SVG.to_vec())
+                .image("Images/OFF.png", off.clone())
+                .image("Images/ON.png", on.clone()),
+        );
+    let path = folders.profile("Pictures.streamDeckProfile", &profile.build());
+    let pending = prepare_import(
+        &path,
+        PANEL_SIZE,
+        KeySize::Small,
+        Vec::new(),
+        &folders.staging(),
+    );
+    assert!(pending.is_ok(), "{pending:?}");
+    let pending = pending.unwrap();
+    let expected = vec![
+        ("page_1_r0_c0.png".to_string(), key_png),
+        ("page_1_r0_c1.svg".to_string(), SVG.to_vec()),
+        ("page_1_r0_c2.png".to_string(), off),
+        ("page_1_r0_c2_on.png".to_string(), on),
+    ];
+    // The work folder has them, so the template was checked with them.
+    assert_eq!(images_in(&pending.staging), expected);
+
+    let done = finish_import(
+        &pending,
+        &folders.my_templates(),
+        &folders.my_templates(),
+        &[],
+        None,
+    )
+    .unwrap();
+    let written = folders.my_templates().join("Pictures");
+    assert_eq!(done.path, Some(written.display().to_string()));
+    assert_eq!(names(&written), ["images", REPORT_FILE, "template.yaml"]);
+    assert_eq!(images_in(&written), expected);
+    let package = TemplateDir::new(folders.my_templates())
+        .read("Pictures/")
+        .unwrap();
+    assert_eq!(
+        check_with_wow_catalog(&package, PANEL_SIZE, KeySize::Small),
+        Ok(())
+    );
+    let template = FsTemplateSource::new(StaticKeybindProvider::wow_defaults().catalog())
+        .unwrap()
+        .load_package(&package)
+        .unwrap();
+    assert_eq!(template.images().len(), 4);
+    assert!(package.yaml.contains("hide_label: true"));
+    assert!(package.yaml.contains("color.button.text: '#ef7063'"));
+}
+
+#[test]
+fn the_image_limits_are_the_loader_s() {
+    let folders = Folders::new("limits");
+    let prepare = |name: &str, profile: &ProfileBuilder| {
+        let path = folders.profile(name, &profile.build());
+        prepare_import(
+            &path,
+            PANEL_SIZE,
+            KeySize::Small,
+            Vec::new(),
+            &folders.staging(),
+        )
+    };
+    // 65 keys with an image: the template takes 64, and loads with them.
+    let mut full = PageBuilder::new();
+    for row in 0..8u8 {
+        for col in 0..8u8 {
+            let image = format!("Images/K{row}{col}.png");
+            full = full
+                .key(col, row, with_image(hotkey(Slot::qt(65)), &image))
+                .image(&image, png(1, 1));
+        }
+    }
+    let many = ProfileBuilder::v3()
+        .name("Many")
+        .model("VSD2/WiFi")
+        .page(full)
+        .page(
+            PageBuilder::new()
+                .key(0, 0, with_image(hotkey(Slot::qt(66)), "Images/LAST.png"))
+                .image("Images/LAST.png", png(1, 1)),
+        );
+    let pending = prepare("Many.streamDeckProfile", &many);
+    assert!(pending.is_ok(), "{pending:?}");
+    let pending = pending.unwrap();
+    assert_eq!(pending.translation.images.len(), 64);
+    assert_eq!(names(&pending.staging.join("images")).len(), 64);
+
+    // Images of a million bytes: the template takes 16, 16 000 000 bytes,
+    // and loads with them.
+    let big = png_of_len(72, 72, 1_000_000);
+    let mut page = PageBuilder::new();
+    for n in 0..17u8 {
+        let image = format!("Images/B{n}.png");
+        page = page
+            .key(n % 10, n / 10, with_image(hotkey(Slot::qt(65)), &image))
+            .image(&image, big.clone());
+    }
+    let heavy = ProfileBuilder::v3()
+        .name("Heavy")
+        .model("20GBA9901")
+        .page(page);
+    let pending = prepare("Heavy.streamDeckProfile", &heavy);
+    assert!(pending.is_ok(), "{pending:?}");
+    assert_eq!(pending.unwrap().translation.images.len(), 16);
 }

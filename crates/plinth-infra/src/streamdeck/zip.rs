@@ -2,7 +2,8 @@
 //! ZIP from anywhere, so it is read within limits: the whole file and what
 //! it unpacks to, the number of entries and the size of each one. An entry
 //! whose path leaves the archive is refused, and macOS's `__MACOSX/` and
-//! `.DS_Store` are skipped. Only the manifests are read.
+//! `.DS_Store` are skipped. Only the manifests are read, and the images
+//! their keys use.
 //!
 //! Format 3.0 has `package.json` at the root and the profile in
 //! `Profiles/<UUID>.sdProfile/`; the older formats have the profile's
@@ -296,11 +297,58 @@ fn read_page(
             actions,
         });
     }
+    let images = read_images(archive, files, &path, &controllers)?;
     Ok(SdPage {
         uuid,
         name: raw.name.unwrap_or_default(),
         controllers,
+        images,
     })
+}
+
+/// The images the states of `controllers` use, each read once from next
+/// to the page's manifest at `manifest`, by the path the state writes. One
+/// the archive does not have is left out.
+fn read_images(
+    archive: &mut Archive<'_>,
+    files: &BTreeMap<String, usize>,
+    manifest: &str,
+    controllers: &[SdController],
+) -> Result<BTreeMap<String, Vec<u8>>, ProfileError> {
+    let mut images = BTreeMap::new();
+    let Some(folder) = manifest.strip_suffix("manifest.json") else {
+        return Ok(images);
+    };
+    let used = controllers
+        .iter()
+        .flat_map(|controller| &controller.actions)
+        .flat_map(|placed| placed.action.states.iter().flatten())
+        .filter_map(|state| state.image.as_deref())
+        .filter(|image| !image.is_empty());
+    for image in used {
+        if images.contains_key(image) {
+            continue;
+        }
+        let path = format!("{folder}{image}");
+        let Some(&index) = files.get(&path) else {
+            continue;
+        };
+        let bad = |why: String| ProfileError::BadFile {
+            path: path.clone(),
+            why,
+        };
+        let mut entry = archive.by_index(index).map_err(|e| bad(e.to_string()))?;
+        let mut bytes = Vec::new();
+        (&mut entry)
+            .take(MAX_ENTRY_BYTES + 1)
+            .read_to_end(&mut bytes)
+            .map_err(|e| bad(e.to_string()))?;
+        if u64::try_from(bytes.len()).unwrap_or(u64::MAX) > MAX_ENTRY_BYTES {
+            return Err(ProfileError::FileTooLarge);
+        }
+        images.insert(image.to_string(), bytes);
+    }
+    Ok(images)
 }
 
 /// `"col,row"` as `(col, row)`.
@@ -363,9 +411,10 @@ struct RawController {
 mod tests {
     use super::*;
     use crate::streamdeck::testing::{
-        action, hotkey, hotkey_on_windows, hotkey_slots, page_uuid, titled, zip_of, PageBuilder,
-        ProfileBuilder, Slot,
+        action, hotkey, hotkey_on_windows, hotkey_slots, hotkey_switch, page_uuid, titled,
+        with_image, with_state, zip_of, PageBuilder, ProfileBuilder, Slot,
     };
+    use serde_json::json;
 
     const MIB: usize = 1024 * 1024;
 
@@ -429,6 +478,55 @@ mod tests {
         assert!(profile.other_pages.is_empty());
         // Without `OSType`, a profile is read as one of macOS.
         assert_eq!(read_profile(&two_pages().build()).unwrap().os, SdOs::MacOs);
+    }
+
+    #[test]
+    fn the_images_a_page_uses_are_read_from_next_to_it() {
+        let switch = with_state(
+            with_image(hotkey_switch(Slot::qt(68), Slot::qt(68)), "Images/OFF.png"),
+            1,
+            "Image",
+            json!("Images/ON.png"),
+        );
+        let builder = ProfileBuilder::v3()
+            .page(
+                PageBuilder::new()
+                    .key(0, 0, with_image(hotkey(Slot::qt(68)), "Images/ABC.png"))
+                    .key(1, 0, switch)
+                    // Not in the archive: not read.
+                    .key(2, 0, with_image(hotkey(Slot::qt(69)), "Images/GONE.png"))
+                    .image("Images/ABC.png", b"abc".to_vec())
+                    .image("Images/OFF.png", b"off".to_vec())
+                    .image("Images/ON.png", b"on".to_vec())
+                    // No state uses it: not read.
+                    .image("Images/UNUSED.png", b"unused".to_vec()),
+            )
+            // The second page's own `Images/ABC.png`, not the first's.
+            .page(
+                PageBuilder::new()
+                    .key(0, 0, with_image(hotkey(Slot::qt(68)), "Images/ABC.png"))
+                    .image("Images/ABC.png", b"second".to_vec()),
+            );
+        let profile = read_profile(&builder.build()).unwrap();
+        let images = |page: usize| -> Vec<(String, Vec<u8>)> {
+            profile.pages[page]
+                .images
+                .iter()
+                .map(|(path, bytes)| (path.clone(), bytes.clone()))
+                .collect()
+        };
+        assert_eq!(
+            images(0),
+            [
+                ("Images/ABC.png".to_string(), b"abc".to_vec()),
+                ("Images/OFF.png".to_string(), b"off".to_vec()),
+                ("Images/ON.png".to_string(), b"on".to_vec()),
+            ]
+        );
+        assert_eq!(
+            images(1),
+            [("Images/ABC.png".to_string(), b"second".to_vec())]
+        );
     }
 
     #[test]

@@ -214,13 +214,32 @@ fn read_capped(path: &Path) -> Result<Vec<u8>, String> {
 }
 
 /// Writes `translation`'s template to the folder `dir`, made anew, with
-/// `import-report.json` when `report`.
+/// its images and, when `report`, `import-report.json`.
 fn write_template(dir: &Path, translation: &Translation, report: bool) -> std::io::Result<()> {
     if std::fs::symlink_metadata(dir).is_ok() {
         std::fs::remove_dir_all(dir)?;
     }
     std::fs::create_dir_all(dir)?;
     std::fs::write(dir.join(FOLDER_TEMPLATE_FILE), &translation.yaml)?;
+    for (path, bytes) in &translation.images {
+        // `images/<button id>.<ext>`, as the translation names them: only
+        // plain names, so nothing is written out of `dir`.
+        let relative = Path::new(path);
+        if !relative
+            .components()
+            .all(|part| matches!(part, std::path::Component::Normal(_)))
+        {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::InvalidInput,
+                format!("`{path}` is not a path inside the template"),
+            ));
+        }
+        let file = dir.join(relative);
+        if let Some(parent) = file.parent() {
+            std::fs::create_dir_all(parent)?;
+        }
+        std::fs::write(file, bytes)?;
+    }
     if report {
         std::fs::write(dir.join(REPORT_FILE), &translation.report_json)?;
     }

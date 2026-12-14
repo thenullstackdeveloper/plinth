@@ -215,10 +215,14 @@ impl ProfileBuilder {
             .chain(uuids.into_iter().zip(&self.pages))
             .chain(folders);
         for (uuid, page) in pages {
+            let folder = self.page_folder(&uuid);
             files.push((
-                format!("{}manifest.json", self.page_folder(&uuid)),
+                format!("{folder}manifest.json"),
                 json_bytes(&page.manifest()),
             ));
+            for (path, bytes) in &page.files {
+                files.push((format!("{folder}{path}"), bytes.clone()));
+            }
         }
         files.extend(self.extra.iter().cloned());
         zip_of(&files)
@@ -300,6 +304,7 @@ pub struct PageBuilder {
     name: Option<String>,
     keys: Vec<(u8, u8, Value)>,
     controllers: Vec<(String, Value)>,
+    files: Vec<(String, Vec<u8>)>,
 }
 
 impl PageBuilder {
@@ -334,6 +339,13 @@ impl PageBuilder {
         self
     }
 
+    /// A file next to the page's manifest, at `path` from its folder
+    /// (`Images/ABC.png`), as the app keeps the images of its keys.
+    pub fn image(mut self, path: &str, bytes: Vec<u8>) -> Self {
+        self.files.push((path.into(), bytes));
+        self
+    }
+
     fn manifest(&self) -> Value {
         let mut actions = Map::new();
         for (col, row, action) in &self.keys {
@@ -361,6 +373,26 @@ pub fn action(uuid: &str, name: &str) -> Value {
 pub fn titled(mut action: Value, title: &str) -> Value {
     action["States"] = json!([{ "Title": title }]);
     action
+}
+
+/// `action` with `field` of its state `state`, from 0, set to `value`; the
+/// states before it are made `{}` when it has none.
+pub fn with_state(mut action: Value, state: usize, field: &str, value: Value) -> Value {
+    if !action["States"].is_array() {
+        action["States"] = json!([]);
+    }
+    let states = action["States"].as_array_mut().expect("an array");
+    while states.len() <= state {
+        states.push(json!({}));
+    }
+    states[state][field] = value;
+    action
+}
+
+/// `action` with `image` (`Images/ABC.png`) as the `Image` of its first
+/// state.
+pub fn with_image(action: Value, image: &str) -> Value {
+    with_state(action, 0, "Image", json!(image))
 }
 
 /// `action` with `Plugin` written as the app writes it.
@@ -569,4 +601,81 @@ pub fn with_titles(mut action: Value, titles: &[Option<&str>]) -> Value {
         .collect();
     action["States"] = Value::Array(states);
     action
+}
+
+/// CRC-32 (ISO-HDLC), as PNG uses it.
+fn crc32(bytes: &[u8]) -> u32 {
+    let mut crc = 0xFFFF_FFFFu32;
+    for &byte in bytes {
+        crc ^= u32::from(byte);
+        for _ in 0..8 {
+            crc = if crc & 1 == 1 {
+                crc >> 1 ^ 0xEDB8_8320
+            } else {
+                crc >> 1
+            };
+        }
+    }
+    !crc
+}
+
+/// A PNG chunk: its length, its type, `data` and its CRC.
+fn png_chunk(kind: &[u8; 4], data: &[u8]) -> Vec<u8> {
+    let mut out = u32::try_from(data.len())
+        .expect("a chunk fits in 4 GiB")
+        .to_be_bytes()
+        .to_vec();
+    out.extend_from_slice(kind);
+    out.extend_from_slice(data);
+    let mut covered = kind.to_vec();
+    covered.extend_from_slice(data);
+    out.extend_from_slice(&crc32(&covered).to_be_bytes());
+    out
+}
+
+/// A valid PNG of `width` by `height` pixels, all opaque grey: 8-bit RGBA,
+/// its pixels in one zlib stream of stored blocks.
+pub fn png(width: u32, height: u32) -> Vec<u8> {
+    png_of_len(width, height, 0)
+}
+
+/// [`png`] made `len` bytes long with a `tEXt` chunk of spaces after its
+/// header, or as it is when `len` is smaller than it.
+pub fn png_of_len(width: u32, height: u32, len: usize) -> Vec<u8> {
+    let mut header = width.to_be_bytes().to_vec();
+    header.extend_from_slice(&height.to_be_bytes());
+    header.extend_from_slice(&[8, 6, 0, 0, 0]);
+    let row: Vec<u8> = std::iter::once(0u8)
+        .chain((0..width).flat_map(|_| [128u8, 128, 128, 255]))
+        .collect();
+    let raw: Vec<u8> = (0..height).flat_map(|_| row.clone()).collect();
+    let mut zlib = vec![0x78, 0x01];
+    let blocks: Vec<&[u8]> = raw.chunks(65535).collect();
+    for (i, block) in blocks.iter().enumerate() {
+        zlib.push(u8::from(i + 1 == blocks.len()));
+        let size = u16::try_from(block.len()).expect("a block of at most 65535 bytes");
+        zlib.extend_from_slice(&size.to_le_bytes());
+        zlib.extend_from_slice(&(!size).to_le_bytes());
+        zlib.extend_from_slice(block);
+    }
+    let (mut a, mut b) = (1u32, 0u32);
+    for &byte in &raw {
+        a = (a + u32::from(byte)) % 65521;
+        b = (b + a) % 65521;
+    }
+    zlib.extend_from_slice(&(b << 16 | a).to_be_bytes());
+
+    let ihdr = png_chunk(b"IHDR", &header);
+    let rest = [png_chunk(b"IDAT", &zlib), png_chunk(b"IEND", &[])].concat();
+    let mut out = b"\x89PNG\r\n\x1a\n".to_vec();
+    out.extend(ihdr);
+    // A chunk is 12 bytes and its keyword `Comment` and a zero 8 more.
+    let short = len.saturating_sub(out.len() + rest.len());
+    if short >= 20 {
+        let mut text = b"Comment\0".to_vec();
+        text.resize(short - 12, b' ');
+        out.extend(png_chunk(b"tEXt", &text));
+    }
+    out.extend(rest);
+    out
 }

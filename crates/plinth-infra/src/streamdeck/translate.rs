@@ -6,14 +6,19 @@
 //! page a key opens as a folder becomes `folder_<N>`, numbered breadth
 //! first. A multi action of shortcuts and waits becomes `steps`, and a
 //! shortcut of two states a button of two states (`self.toggle`). A page
-//! larger than the panel is split into parts that fit. Every
+//! larger than the panel is split into parts that fit. The image of each
+//! key is copied as it is to `images/<button id>.<ext>`, checked as the
+//! loader checks a button's image and within the template's limits, and a
+//! hidden title or a coloured one becomes `hide_label` or `style`. Every
 //! button left out or changed is a [`Note`], with its action as the profile
 //! wrote it. The sidebar is always the same five buttons.
 
 use std::collections::BTreeMap;
 use std::time::Duration;
 
-use plinth_domain::{limits, InvalidCode, KeyMacro, Sequence, Step};
+use plinth_domain::{
+    limits, ImagePath, ImagePolicy, ImageProblem, ImageUse, InvalidCode, KeyMacro, Sequence, Step,
+};
 use serde::Deserialize;
 use serde_json::{json, Value};
 
@@ -24,6 +29,7 @@ use super::yaml::{
     PositionYaml, ShowYaml, SidebarYaml, StepYaml, TemplateYaml,
 };
 use super::{ImportOptions, Note, NoteReason, ProfileError, Translation};
+use crate::image_check::{describe, ImageError};
 use crate::key_names::parse_chord;
 
 /// The action of a keyboard shortcut.
@@ -66,6 +72,19 @@ const MAX_FOLDER_NAME_CHARS: usize = 24;
 /// The controller of a page's keys; any other is dials or a touch strip.
 const KEYPAD: &str = "Keypad";
 
+/// The most image files a template may bring, and the most bytes between
+/// them: the loader's own limits (`template_fs.rs`, `MAX_TEMPLATE_IMAGES`
+/// and `MAX_TEMPLATE_IMAGE_BYTES`), which a template past them breaks.
+const MAX_TEMPLATE_IMAGES: usize = 64;
+const MAX_TEMPLATE_IMAGE_BYTES: u64 = 16 * 1024 * 1024;
+
+/// The colour of a title the app writes when it was never changed, which
+/// is the theme's own: no `style` for it.
+const WHITE: &str = "#ffffff";
+
+/// The token of a button's text colour in its `style`.
+const TEXT_COLOR: &str = "color.button.text";
+
 /// The sidebar of every imported template: id, label and action.
 const SIDEBAR: [(&str, &str, &str); 5] = [
     ("side_back", "Back", "app.back"),
@@ -103,6 +122,58 @@ struct Key {
     does: Does,
     /// Its faces, for a button of two states.
     show: Option<ShowYaml>,
+    /// The image of its first state, and of its second for a button of two
+    /// states, checked; each is written once the key's id is known.
+    image: Option<Picture>,
+    on_image: Option<Picture>,
+    /// Whether its first state hides its title.
+    title_hidden: bool,
+    /// The colour of its title, `#rrggbb`, when it is not white.
+    text_color: Option<String>,
+    /// The action, for a note about its image.
+    action: Option<Box<SdAction>>,
+}
+
+/// An image of a key that a button can have: its extension, in lower
+/// case and `jpg` for `jpeg`, and its bytes.
+struct Picture {
+    extension: String,
+    bytes: Vec<u8>,
+}
+
+/// The images of the template, as they are written into it: in order, each
+/// file once, within the template's limits. `notes` has one for each image
+/// left out by them.
+#[derive(Default)]
+struct ImageSet {
+    files: Vec<(String, Vec<u8>)>,
+    bytes: u64,
+    notes: Vec<Note>,
+}
+
+impl ImageSet {
+    /// `picture` as the file `images/<id>.<extension>`, and its path; none,
+    /// with a note about `key` on the page `page`, when the template would
+    /// pass its limits with it.
+    fn add(&mut self, picture: Picture, id: &str, page: &str, key: &Key) -> Option<String> {
+        let size = u64::try_from(picture.bytes.len()).unwrap_or(u64::MAX);
+        let total = self.bytes.saturating_add(size);
+        if self.files.len() + 1 > MAX_TEMPLATE_IMAGES || total > MAX_TEMPLATE_IMAGE_BYTES {
+            self.notes.push(Note {
+                kind: NoteReason::ImageLimit.kind(),
+                page: page.to_string(),
+                position: Some((key.row, key.col)),
+                title: key.label.clone(),
+                reason: NoteReason::ImageLimit,
+                action: key.action.as_deref().cloned(),
+            });
+            return None;
+        }
+        let path = format!("images/{id}.{}", picture.extension);
+        self.bytes = total;
+        self.files.push((path.clone(), picture.bytes));
+        Some(path)
+    }
 }
 
 /// Which pages of `Pages.Pages`, and which folders, by their place, the
@@ -234,13 +305,17 @@ pub fn translate(
         .iter()
         .map(|parts| parts.first().map(|part| part.id.clone()))
         .collect();
-    let pages_yaml = |parts: Vec<Vec<Part>>| -> Vec<PageYaml> {
+    // The images go in the order of the template: its pages, then its
+    // folders, so the ones past its limits are the last.
+    let mut images = ImageSet::default();
+    let mut pages_yaml = |parts: Vec<Vec<Part>>| -> Vec<PageYaml> {
         parts
             .into_iter()
             .flatten()
-            .map(|part| part.into_yaml(&first_parts))
+            .map(|part| part.into_yaml(&first_parts, &mut images))
             .collect()
     };
+    let root_pages = pages_yaml(page_parts);
     let folders_yaml: Vec<FolderYaml> = folders
         .iter()
         .zip(folder_parts)
@@ -253,6 +328,7 @@ pub fn translate(
             pages: pages_yaml(vec![parts]),
         })
         .collect();
+    notes.append(&mut images.notes);
 
     let (rows, cols) = profile_grid(profile);
     let template = TemplateYaml {
@@ -271,7 +347,7 @@ pub fn translate(
             rows: rows.min(cut.rows),
             cols: cols.min(cut.cols),
         },
-        pages: pages_yaml(page_parts),
+        pages: root_pages,
         sidebar: SidebarYaml {
             default_side: "right".into(),
             components: SIDEBAR
@@ -284,6 +360,9 @@ pub fn translate(
                     keys: None,
                     action: Some(action.into()),
                     steps: None,
+                    image: None,
+                    hide_label: None,
+                    style: None,
                     show: None,
                 })
                 .collect(),
@@ -300,7 +379,7 @@ pub fn translate(
     Ok(Translation {
         folder_name: folder_name(&profile.name),
         yaml: to_yaml(&template),
-        images: Vec::new(),
+        images: images.files,
         report_json: report_json(name, &profile.version, &notes),
         notes,
         launchers: Vec::new(),
@@ -425,7 +504,7 @@ fn translate_page(
             continue;
         }
         for placed in &controller.actions {
-            match translate_key(id, placed, context) {
+            match translate_key(id, placed, context, &page.images) {
                 Ok((key, changes)) => {
                     keys.push(key);
                     notes.extend(changes);
@@ -437,9 +516,133 @@ fn translate_page(
     keys
 }
 
-/// The key `placed` of the page `page`, and the notes of what changed in
+/// The key `placed` of the page `page`, with the images of its states from
+/// `images` and the look of its title, and the notes of what changed in
 /// it; or the note of why it is left out.
 fn translate_key(
+    page: &str,
+    placed: &SdPlaced,
+    context: &Context<'_>,
+    images: &BTreeMap<String, Vec<u8>>,
+) -> Result<(Key, Vec<Note>), Box<Note>> {
+    let (mut key, mut changes) = translate_action(page, placed, context)?;
+    let action = &placed.action;
+    let states = action.states.as_deref().unwrap_or_default();
+    let first = states.first();
+    let mut picture_of = |state: Option<&SdState>| {
+        picture(state, images).unwrap_or_else(|why| {
+            let reason = NoteReason::ImageRejected { why };
+            changes.push(Note {
+                kind: reason.kind(),
+                page: page.to_string(),
+                position: Some((placed.row, placed.col)),
+                title: key.label.clone(),
+                reason,
+                action: Some(action.clone()),
+            });
+            None
+        })
+    };
+    let image = picture_of(first);
+    let on_image = if key.show.is_some() {
+        picture_of(states.get(1))
+    } else {
+        None
+    };
+    key.image = image;
+    key.on_image = on_image;
+    key.title_hidden = first.and_then(|state| state.show_title) == Some(false);
+    key.text_color = first.and_then(|state| text_color(state.title_color.as_deref()?));
+    if key.image.is_some() || key.on_image.is_some() {
+        key.action = Some(Box::new(action.clone()));
+    }
+    Ok((key, changes))
+}
+
+/// The image `state` uses, from `images`, if a button can have it: none
+/// when it uses none, or why it cannot, after the image's path.
+fn picture(
+    state: Option<&SdState>,
+    images: &BTreeMap<String, Vec<u8>>,
+) -> Result<Option<Picture>, String> {
+    let Some(source) = state
+        .and_then(|state| state.image.as_deref())
+        .filter(|image| !image.is_empty())
+    else {
+        return Ok(None);
+    };
+    let not_a_format = || format!("`{source}` is not a PNG, WebP, JPEG, GIF or SVG file");
+    let extension = source
+        .rsplit_once('.')
+        .map(|(_, extension)| extension.to_ascii_lowercase())
+        .ok_or_else(not_a_format)?;
+    let extension = if extension == "jpeg" {
+        "jpg".to_string()
+    } else {
+        extension
+    };
+    let path =
+        ImagePath::parse(&format!("images/image.{extension}")).map_err(|_| not_a_format())?;
+    let bytes = images
+        .get(source)
+        .ok_or_else(|| format!("`{source}` is not in the profile"))?;
+    let named = source.to_string();
+    let facts = describe(bytes).map_err(|error| match error {
+        ImageError::NotAnImage => InvalidCode::ImageFormatMismatch {
+            path: named.clone(),
+            kind: path.kind(),
+        }
+        .to_string(),
+        ImageError::Malformed(reason) => InvalidCode::ImageNotSupported {
+            path: named.clone(),
+            reason,
+        }
+        .to_string(),
+    })?;
+    ImagePolicy::check(&path, &facts, ImageUse::ButtonImage).map_err(|problem| {
+        match problem {
+            ImageProblem::FormatMismatch { expected } => InvalidCode::ImageFormatMismatch {
+                path: named.clone(),
+                kind: expected,
+            },
+            ImageProblem::TooLarge { measured, limit } => InvalidCode::ImageTooLarge {
+                path: named.clone(),
+                use_: ImageUse::ButtonImage,
+                measured,
+                limit,
+            },
+        }
+        .to_string()
+    })?;
+    Ok(Some(Picture {
+        extension,
+        bytes: bytes.clone(),
+    }))
+}
+
+/// A title's colour as a button's text colour, `#rrggbb` in lower case:
+/// none for white, which is the theme's, or for anything but `#rgb` or
+/// `#rrggbb`.
+fn text_color(raw: &str) -> Option<String> {
+    let digits = raw.strip_prefix('#')?;
+    if !digits.chars().all(|c| c.is_ascii_hexdigit()) {
+        return None;
+    }
+    let digits = digits.to_ascii_lowercase();
+    let color = match digits.len() {
+        3 => format!(
+            "#{}",
+            digits.chars().flat_map(|c| [c, c]).collect::<String>()
+        ),
+        6 => format!("#{digits}"),
+        _ => return None,
+    };
+    (color != WHITE).then_some(color)
+}
+
+/// The key `placed` of the page `page` as what it does, and the notes of
+/// what changed in it; or the note of why it is left out.
+fn translate_action(
     page: &str,
     placed: &SdPlaced,
     context: &Context<'_>,
@@ -462,6 +665,11 @@ fn translate_key(
         label,
         does,
         show: None,
+        image: None,
+        on_image: None,
+        title_hidden: false,
+        text_color: None,
+        action: None,
     };
     let panel = |does: &str| Ok((key(shown.clone(), Does::Action(does.into())), Vec::new()));
     match uuid {
@@ -543,6 +751,7 @@ fn translate_key(
     let show = switch.then(|| {
         let face = |state: usize, value: &str| FaceYaml {
             value: value.into(),
+            image: None,
             label: action
                 .states
                 .as_ref()
@@ -741,38 +950,63 @@ fn part_suffix(index: usize) -> String {
 
 impl Part {
     /// The part as a page, its `app.go_to_page` keys going to the first
-    /// part of their page, as `first_parts` gives it.
-    fn into_yaml(self, first_parts: &[Option<String>]) -> PageYaml {
+    /// part of their page, as `first_parts` gives it, and their images
+    /// added to `images`.
+    fn into_yaml(self, first_parts: &[Option<String>], images: &mut ImageSet) -> PageYaml {
         let id = self.id;
-        let components = self
-            .keys
-            .into_iter()
-            .map(|key| {
-                let (keys, action, steps) = match key.does {
-                    Does::Keys(keys) => (Some(keys), None, None),
-                    Does::Action(action) => (None, Some(action), None),
-                    Does::Steps(steps) => (None, None, Some(steps)),
-                    Does::GoTo(place) => {
-                        let target = first_parts[place]
-                            .as_deref()
-                            .expect("a page the template keeps has a part");
-                        (None, Some(format!("app.go_to_page:{target}")), None)
+        let components =
+            self.keys
+                .into_iter()
+                .map(|mut key| {
+                    let button = format!("{id}_r{}_c{}", key.row, key.col);
+                    let image = key
+                        .image
+                        .take()
+                        .and_then(|picture| images.add(picture, &button, &id, &key));
+                    let on_image = key.on_image.take().and_then(|picture| {
+                        images.add(picture, &format!("{button}_on"), &id, &key)
+                    });
+                    if let Some(show) = &mut key.show {
+                        for face in &mut show.states {
+                            face.image = match face.value.as_str() {
+                                "on" => on_image.clone(),
+                                _ => image.clone(),
+                            };
+                        }
                     }
-                };
-                ButtonYaml {
-                    id: format!("{id}_r{}_c{}", key.row, key.col),
-                    position: PositionYaml {
-                        row: key.row,
-                        col: key.col,
-                    },
-                    label: key.label,
-                    keys,
-                    action,
-                    steps,
-                    show: key.show,
-                }
-            })
-            .collect();
+                    let hide_label = (key.title_hidden && image.is_some()).then_some(true);
+                    let style = key
+                        .text_color
+                        .take()
+                        .map(|color| BTreeMap::from([(TEXT_COLOR.to_string(), color)]));
+                    let (keys, action, steps) = match key.does {
+                        Does::Keys(keys) => (Some(keys), None, None),
+                        Does::Action(action) => (None, Some(action), None),
+                        Does::Steps(steps) => (None, None, Some(steps)),
+                        Does::GoTo(place) => {
+                            let target = first_parts[place]
+                                .as_deref()
+                                .expect("a page the template keeps has a part");
+                            (None, Some(format!("app.go_to_page:{target}")), None)
+                        }
+                    };
+                    ButtonYaml {
+                        id: button,
+                        position: PositionYaml {
+                            row: key.row,
+                            col: key.col,
+                        },
+                        label: key.label,
+                        keys,
+                        action,
+                        steps,
+                        image,
+                        hide_label,
+                        style,
+                        show: key.show,
+                    }
+                })
+                .collect();
         PageYaml { id, components }
     }
 }
@@ -914,7 +1148,8 @@ mod tests {
     use crate::streamdeck::testing::{
         action, back_to_parent, delay, folder_uuid, go_to_page, hotkey, hotkey_on_windows,
         hotkey_slots, hotkey_switch, multi_action, next_page, open_folder, previous_page, titled,
-        with_plugin, with_settings, with_titles, PageBuilder, ProfileBuilder, Slot,
+        with_image, with_plugin, with_settings, with_state, with_titles, PageBuilder,
+        ProfileBuilder, Slot,
     };
     use crate::streamdeck::NoteKind;
 
@@ -2106,5 +2341,299 @@ mod tests {
             report(&translation)["notes"][0]["reason"],
             "Its second state pressed another key: both states press the first one."
         );
+    }
+
+    /// A valid SVG of 72×72.
+    const SVG: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" width="72" height="72"/>"#;
+
+    /// The `image` of each button of `page`, in order; `-` for none.
+    fn images_of(page: &serde_yaml_ng::Value) -> Vec<String> {
+        page["components"]
+            .as_sequence()
+            .unwrap()
+            .iter()
+            .map(|b| b["image"].as_str().unwrap_or("-").to_string())
+            .collect()
+    }
+
+    #[test]
+    fn a_key_s_image_is_copied_as_it_is_with_its_extension() {
+        use crate::image_check::test_images::{gif, jpeg, png};
+        let (p, j, g) = (png(72, 72), jpeg(0xC0, 8, 72, 72), gif(72, 72, 1));
+        let key = |qt: i64, image: &str| with_image(hotkey(Slot::qt(qt)), image);
+        // An XL of 4×8 keys on a panel of 3×10: the fourth row is `page_1b`.
+        let translation = translated(
+            ProfileBuilder::v3().model("20GAT9902").page(
+                PageBuilder::new()
+                    .key(0, 0, key(65, "Images/ABC.png"))
+                    .key(1, 0, key(66, "Images/J.jpeg"))
+                    .key(2, 0, key(67, "Images/G.GIF"))
+                    .key(3, 0, key(68, "Images/S.svg"))
+                    .key(4, 0, hotkey(Slot::qt(69)))
+                    .key(0, 3, key(70, "Images/ABC.png"))
+                    .image("Images/ABC.png", p.clone())
+                    .image("Images/J.jpeg", j.clone())
+                    .image("Images/G.GIF", g.clone())
+                    .image("Images/S.svg", SVG.to_vec()),
+            ),
+        );
+        let doc = yaml(&translation);
+        assert_eq!(
+            images_of(&doc["pages"][0]),
+            [
+                "images/page_1a_r0_c0.png",
+                "images/page_1a_r0_c1.jpg",
+                "images/page_1a_r0_c2.gif",
+                "images/page_1a_r0_c3.svg",
+                "-",
+            ]
+        );
+        assert_eq!(images_of(&doc["pages"][1]), ["images/page_1b_r0_c0.png"]);
+        let s = |text: &str| text.to_string();
+        assert_eq!(
+            translation.images,
+            [
+                (s("images/page_1a_r0_c0.png"), p.clone()),
+                (s("images/page_1a_r0_c1.jpg"), j),
+                (s("images/page_1a_r0_c2.gif"), g),
+                (s("images/page_1a_r0_c3.svg"), SVG.to_vec()),
+                (s("images/page_1b_r0_c0.png"), p),
+            ]
+        );
+        assert_eq!(reasons(&translation), []);
+    }
+
+    #[test]
+    fn an_image_missing_too_large_or_not_what_it_says_is_left_out() {
+        use crate::image_check::test_images::{chunk, gif, ihdr, png_from};
+        let key = |qt: i64, image: &str| {
+            with_state(
+                with_image(titled(hotkey(Slot::qt(qt)), "Key"), image),
+                0,
+                "ShowTitle",
+                json!(false),
+            )
+        };
+        let translation = translated(
+            ProfileBuilder::v3().model("20GBA9901").page(
+                PageBuilder::new()
+                    .key(0, 0, key(65, "Images/GONE.png"))
+                    .key(1, 0, key(66, "Images/BIG.png"))
+                    .key(2, 0, key(67, "Images/GIF.png"))
+                    .key(3, 0, key(68, "Images/OLD.bmp"))
+                    .key(4, 0, key(69, "Images/BAD.png"))
+                    .image(
+                        "Images/BIG.png",
+                        png_from(&[ihdr(2000, 2000), chunk(b"IEND", &[])]),
+                    )
+                    .image("Images/GIF.png", gif(72, 72, 1))
+                    .image("Images/OLD.bmp", b"BM".to_vec())
+                    .image("Images/BAD.png", b"\x89PNG\r\n\x1a\n".to_vec()),
+            ),
+        );
+        let doc = yaml(&translation);
+        let page = &doc["pages"][0];
+        // Every key is kept, without its image, and its title shows.
+        assert_eq!(images_of(page), ["-", "-", "-", "-", "-"]);
+        for button in page["components"].as_sequence().unwrap() {
+            assert_eq!(button["label"].as_str(), Some("Key"));
+            assert!(button["hide_label"].is_null(), "{button:?}");
+        }
+        assert!(translation.images.is_empty());
+        let why = |text: &str| NoteReason::ImageRejected { why: text.into() };
+        assert_eq!(
+            reasons(&translation),
+            [
+                why("`Images/GONE.png` is not in the profile"),
+                why("`Images/BIG.png` is too large for a button image: 2000x2000 > 1024x1024"),
+                why("`Images/GIF.png` is not a png file"),
+                why("`Images/OLD.bmp` is not a PNG, WebP, JPEG, GIF or SVG file"),
+                why("`Images/BAD.png` is not supported: truncated"),
+            ]
+        );
+        let note = &translation.notes[1];
+        assert_eq!(note.kind, NoteKind::Changed);
+        assert_eq!(
+            (note.page.as_str(), note.position),
+            ("page_1", Some((0, 1)))
+        );
+        assert_eq!(note.title, "Key");
+        assert_eq!(
+            report(&translation)["notes"][0]["reason"],
+            "Its image is left out: `Images/GONE.png` is not in the profile."
+        );
+    }
+
+    #[test]
+    fn images_past_the_template_s_limits_are_left_out() {
+        use crate::image_check::test_images::png;
+        // 65 keys of one image each: 64 on an 8×8 page and one on the next.
+        let mut full = PageBuilder::new();
+        for row in 0..8u8 {
+            for col in 0..8u8 {
+                let image = format!("Images/K{row}{col}.png");
+                full = full
+                    .key(col, row, with_image(hotkey(Slot::qt(65)), &image))
+                    .image(&image, png(1, 1));
+            }
+        }
+        let translation = translated(
+            ProfileBuilder::v3().model("VSD2/WiFi").page(full).page(
+                PageBuilder::new()
+                    .key(0, 0, with_image(hotkey(Slot::qt(66)), "Images/LAST.png"))
+                    .image("Images/LAST.png", png(1, 1)),
+            ),
+        );
+        assert_eq!(translation.images.len(), 64);
+        assert_eq!(reasons(&translation), [NoteReason::ImageLimit]);
+        let note = &translation.notes[0];
+        assert_eq!(note.kind, NoteKind::Changed);
+        assert_eq!(
+            (note.page.as_str(), note.position),
+            ("page_2", Some((0, 0)))
+        );
+        let doc = yaml(&translation);
+        let last = doc["pages"].as_sequence().unwrap().last().unwrap();
+        assert_eq!(last["id"].as_str(), Some("page_2"));
+        assert_eq!(images_of(last), ["-"]);
+        assert_eq!(
+            report(&translation)["notes"][0]["reason"],
+            "Its image is left out: the template's images would exceed 64 files or 16 MiB."
+        );
+
+        // 17 images of a million bytes: the seventeenth would pass 16 MiB,
+        // and a small one after it still fits.
+        let big = crate::streamdeck::testing::png_of_len(72, 72, 1_000_000);
+        assert_eq!(big.len(), 1_000_000);
+        let mut page = PageBuilder::new();
+        for n in 0..17u8 {
+            let image = format!("Images/B{n}.png");
+            page = page
+                .key(n % 10, n / 10, with_image(hotkey(Slot::qt(65)), &image))
+                .image(&image, big.clone());
+        }
+        page = page
+            .key(9, 2, with_image(hotkey(Slot::qt(66)), "Images/SMALL.png"))
+            .image("Images/SMALL.png", png(1, 1));
+        let translation = translated(ProfileBuilder::v3().model("20GBA9901").page(page));
+        let doc = yaml(&translation);
+        let images = images_of(&doc["pages"][0]);
+        assert_eq!(images.len(), 18);
+        assert_eq!(images[15], "images/page_1_r1_c5.png");
+        assert_eq!(images[16], "-");
+        assert_eq!(images[17], "images/page_1_r2_c9.png");
+        assert_eq!(translation.images.len(), 17);
+        assert_eq!(reasons(&translation), [NoteReason::ImageLimit]);
+        assert_eq!(translation.notes[0].position, Some((1, 6)));
+    }
+
+    #[test]
+    fn the_two_faces_of_a_hotkey_switch_have_their_own_images() {
+        use crate::image_check::test_images::png;
+        const M: i64 = 77;
+        let switch = with_state(
+            with_image(
+                with_titles(
+                    hotkey_switch(Slot::qt(M), Slot::qt(M)),
+                    &[Some("Walk"), Some("Mount")],
+                ),
+                "Images/OFF.png",
+            ),
+            1,
+            "Image",
+            json!("Images/ON.png"),
+        );
+        let (off, on) = (png(72, 72), png(36, 36));
+        let translation = translated(
+            ProfileBuilder::v3().model("20GBA9901").page(
+                PageBuilder::new()
+                    .key(0, 0, switch)
+                    .image("Images/OFF.png", off.clone())
+                    .image("Images/ON.png", on.clone()),
+            ),
+        );
+        let doc = yaml(&translation);
+        let button = &doc["pages"][0]["components"][0];
+        assert_eq!(button["image"].as_str(), Some("images/page_1_r0_c0.png"));
+        assert_eq!(
+            button["show"],
+            yaml_of(
+                "{ source: self.toggle, states: [\
+                   { value: 'off', label: Walk, image: images/page_1_r0_c0.png }, \
+                   { value: 'on', label: Mount, image: images/page_1_r0_c0_on.png }] }"
+            )
+        );
+        let s = |text: &str| text.to_string();
+        assert_eq!(
+            translation.images,
+            [
+                (s("images/page_1_r0_c0.png"), off),
+                (s("images/page_1_r0_c0_on.png"), on),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_hidden_title_and_its_colour_become_hide_label_and_style() {
+        use crate::image_check::test_images::png;
+        let key = |qt: i64| titled(hotkey(Slot::qt(qt)), "Key");
+        let hidden = |action: Value| with_state(action, 0, "ShowTitle", json!(false));
+        let shown = |action: Value| with_state(action, 0, "ShowTitle", json!(true));
+        let colour =
+            |action: Value, colour: &str| with_state(action, 0, "TitleColor", json!(colour));
+        let translation = translated(
+            ProfileBuilder::v3().model("20GBA9901").page(
+                PageBuilder::new()
+                    .key(0, 0, hidden(with_image(key(65), "Images/A.png")))
+                    .key(1, 0, hidden(key(66)))
+                    .key(2, 0, shown(with_image(key(67), "Images/A.png")))
+                    .key(3, 0, colour(key(68), "#EF7063"))
+                    .key(4, 0, colour(key(69), "#ffffff"))
+                    .key(0, 1, colour(key(70), "#FFF"))
+                    .key(1, 1, colour(key(71), "#AbC"))
+                    .key(2, 1, colour(key(72), ""))
+                    .key(3, 1, colour(key(73), "red"))
+                    .key(4, 1, colour(key(74), "#12345"))
+                    .image("Images/A.png", png(72, 72)),
+            ),
+        );
+        let doc = yaml(&translation);
+        let page = doc["pages"][0]["components"].as_sequence().unwrap();
+        let hide: Vec<Option<bool>> = page.iter().map(|b| b["hide_label"].as_bool()).collect();
+        assert_eq!(
+            hide,
+            [
+                Some(true),
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None
+            ]
+        );
+        let styles: Vec<serde_yaml_ng::Value> = page.iter().map(|b| b["style"].clone()).collect();
+        let none = serde_yaml_ng::Value::Null;
+        assert_eq!(
+            styles,
+            [
+                none.clone(),
+                none.clone(),
+                none.clone(),
+                yaml_of("{ color.button.text: '#ef7063' }"),
+                none.clone(),
+                none.clone(),
+                yaml_of("{ color.button.text: '#aabbcc' }"),
+                none.clone(),
+                none.clone(),
+                none,
+            ]
+        );
+        // The label stays: a hidden title is still the button's name.
+        assert_eq!(page[0]["label"].as_str(), Some("Key"));
+        assert_eq!(reasons(&translation), []);
     }
 }

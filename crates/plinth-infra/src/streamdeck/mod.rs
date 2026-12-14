@@ -160,6 +160,11 @@ pub enum NoteReason {
     /// A shortcut of two states whose second state pressed another key:
     /// both press the first one (changed).
     ToggleSecondKey,
+    /// An image the button cannot have, and `why`: it is not in the
+    /// profile, or not an image a button takes (changed).
+    ImageRejected { why: String },
+    /// An image past the template's 64 images or 16 MiB (changed).
+    ImageLimit,
 }
 
 impl NoteReason {
@@ -168,7 +173,9 @@ impl NoteReason {
         match self {
             NoteReason::ExtraHotkeys
             | NoteReason::CmdBecameCtrl { .. }
-            | NoteReason::ToggleSecondKey => NoteKind::Changed,
+            | NoteReason::ToggleSecondKey
+            | NoteReason::ImageRejected { .. }
+            | NoteReason::ImageLimit => NoteKind::Changed,
             NoteReason::Plugin { .. }
             | NoteReason::Unsupported { .. }
             | NoteReason::UnknownKey { .. }
@@ -216,6 +223,10 @@ impl NoteReason {
             }
             NoteReason::ToggleSecondKey => "Its second state pressed another key: both states \
                  press the first one."
+                .into(),
+            NoteReason::ImageRejected { why } => format!("Its image is left out: {why}."),
+            NoteReason::ImageLimit => "Its image is left out: the template's images would \
+                 exceed 64 files or 16 MiB."
                 .into(),
         }
     }
