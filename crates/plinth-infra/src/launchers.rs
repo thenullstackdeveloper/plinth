@@ -1,7 +1,10 @@
 //! `Launchers` from `launchers.json`, next to `prefs.json` in
 //! `dirs::config_dir()/plinth/`: what each name a template's
 //! `app.launch:<name>` points to opens. Plinth reads the file at startup and
-//! with "Reload templates", and never writes it.
+//! with "Reload templates". It writes it only when the user imports a Stream
+//! Deck profile whose keys open links or programs: [`merge_launchers`] adds
+//! them after what is there, shown only if the user ticked them, and
+//! [`launchers_json`] writes the list back.
 //!
 //! ```json
 //! { "launchers": [ { "name": "discord", "target": "discord://", "args": [], "show": true } ] }
@@ -16,7 +19,9 @@ use std::path::{Path, PathBuf};
 
 use plinth_application::{LaunchError, Launchers};
 use plinth_domain::LauncherName;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
+
+use crate::streamdeck::ProposedLauncher;
 
 /// The file's name, in the folder of `prefs.json`.
 pub const LAUNCHERS_FILE: &str = "launchers.json";
@@ -60,6 +65,15 @@ impl LaunchTarget {
         } else {
             LaunchTarget::Program(target.to_string())
         })
+    }
+}
+
+impl LaunchTarget {
+    /// The target as the file writes it.
+    pub fn as_str(&self) -> &str {
+        match self {
+            LaunchTarget::Link(target) | LaunchTarget::Program(target) => target,
+        }
     }
 }
 
@@ -169,6 +183,72 @@ fn parse_launchers(text: &str) -> Result<Vec<LauncherEntry>, LaunchError> {
         });
     }
     Ok(entries)
+}
+
+/// The launchers the user has, `current` (Plinth's own list when there is no
+/// file), with each of `proposed` after them: shown if its name is in
+/// `accepted`, hidden if not. A proposed launcher whose name is already
+/// there, or that is not a launcher, is left out, so the list stays one
+/// `launchers.json` can hold.
+pub fn merge_launchers(
+    current: Option<Vec<LauncherEntry>>,
+    proposed: &[ProposedLauncher],
+    accepted: &[String],
+) -> Vec<LauncherEntry> {
+    let mut entries = current.unwrap_or_else(default_launchers);
+    for launcher in proposed {
+        let Some(name) = LauncherName::new(&launcher.name) else {
+            continue;
+        };
+        let Some(target) = LaunchTarget::parse(&launcher.target) else {
+            continue;
+        };
+        if entries.iter().any(|entry| entry.name == name) {
+            continue;
+        }
+        let show = accepted.iter().any(|accepted| accepted == &launcher.name);
+        entries.push(LauncherEntry {
+            name,
+            target,
+            args: Vec::new(),
+            show,
+        });
+    }
+    entries
+}
+
+/// `entries` as the text of `launchers.json`, in their order: `args` only
+/// when a launcher has them, and `show` always.
+pub fn launchers_json(entries: &[LauncherEntry]) -> String {
+    let file = WrittenFile {
+        launchers: entries
+            .iter()
+            .map(|entry| WrittenEntry {
+                name: entry.name.as_str(),
+                target: entry.target.as_str(),
+                args: &entry.args,
+                show: entry.show,
+            })
+            .collect(),
+    };
+    let mut text = serde_json::to_string_pretty(&file).expect("launchers are JSON");
+    text.push('\n');
+    text
+}
+
+/// The file as [`launchers_json`] writes it.
+#[derive(Serialize)]
+struct WrittenFile<'a> {
+    launchers: Vec<WrittenEntry<'a>>,
+}
+
+#[derive(Serialize)]
+struct WrittenEntry<'a> {
+    name: &'a str,
+    target: &'a str,
+    #[serde(skip_serializing_if = "<[String]>::is_empty")]
+    args: &'a [String],
+    show: bool,
 }
 
 /// How a launcher's target is opened, with its arguments.
@@ -304,6 +384,7 @@ fn platform_open(target: &LaunchTarget, args: &[String]) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::streamdeck::LaunchKind;
     use std::sync::{Arc, Mutex};
 
     fn name(name: &str) -> LauncherName {
@@ -620,6 +701,90 @@ mod tests {
         .map(|(name, target)| (name.to_string(), target, Vec::new(), true))
         .collect();
         assert_eq!(defaults, expected);
+    }
+
+    fn proposed(name: &str, target: &str, kind: LaunchKind) -> ProposedLauncher {
+        ProposedLauncher {
+            name: name.into(),
+            target: target.into(),
+            kind,
+        }
+    }
+
+    /// A link and a program, as a profile proposes them.
+    fn two_proposed() -> Vec<ProposedLauncher> {
+        vec![
+            proposed("elgato-com", "https://elgato.com", LaunchKind::Link),
+            proposed("obs64", r"C:\Tools\obs64.exe", LaunchKind::Program),
+        ]
+    }
+
+    #[test]
+    fn without_a_file_the_proposed_go_after_plinth_s_own_list() {
+        let merged = merge_launchers(None, &two_proposed(), &["obs64".to_string()]);
+        let mut expected = default_launchers();
+        expected.push(entry("elgato-com", link("https://elgato.com"), &[], false));
+        expected.push(entry("obs64", program(r"C:\Tools\obs64.exe"), &[], true));
+        assert_eq!(merged, expected);
+    }
+
+    #[test]
+    fn with_a_file_the_proposed_go_after_what_it_has() {
+        let mine = vec![
+            entry("notes", program("notepad.exe"), &["todo.txt"], true),
+            entry("discord", link("discord://"), &[], false),
+        ];
+        let merged = merge_launchers(
+            Some(mine.clone()),
+            &two_proposed(),
+            &["elgato-com".to_string(), "obs64".to_string()],
+        );
+        let mut expected = mine;
+        expected.push(entry("elgato-com", link("https://elgato.com"), &[], true));
+        expected.push(entry("obs64", program(r"C:\Tools\obs64.exe"), &[], true));
+        assert_eq!(merged, expected);
+
+        // None ticked: every proposed one is there, hidden.
+        let hidden = merge_launchers(Some(Vec::new()), &two_proposed(), &[]);
+        assert_eq!(
+            hidden.iter().map(|entry| entry.show).collect::<Vec<_>>(),
+            [false, false]
+        );
+        // A name already there, or not a launcher name, is not added again.
+        let taken = merge_launchers(
+            Some(vec![entry("obs64", program("obs.exe"), &[], true)]),
+            &[
+                proposed("obs64", r"C:\Tools\obs64.exe", LaunchKind::Program),
+                proposed("Not A Name", "https://x.com", LaunchKind::Link),
+            ],
+            &["obs64".to_string()],
+        );
+        assert_eq!(taken, vec![entry("obs64", program("obs.exe"), &[], true)]);
+    }
+
+    #[test]
+    fn the_file_written_reads_back_the_same() {
+        let mut entries = merge_launchers(None, &two_proposed(), &["elgato-com".to_string()]);
+        entries.push(entry(
+            "notes",
+            program(r"C:\Program Files\Notes\notes.exe"),
+            &["a b.txt", "\"quoted\""],
+            false,
+        ));
+        let text = launchers_json(&entries);
+        assert_eq!(parse_launchers(&text).map_err(|e| e.0), Ok(entries));
+        assert!(text.ends_with("}\n"), "{text}");
+        // `args` only when there are some, `show` always.
+        let first: serde_json::Value = serde_json::from_str(&text).unwrap();
+        assert_eq!(
+            first["launchers"][0],
+            serde_json::json!({ "name": "browser", "target": "https://www.google.com", "show": true })
+        );
+        assert_eq!(first["launchers"][14]["show"], false);
+        assert_eq!(
+            first["launchers"][15]["args"],
+            serde_json::json!(["a b.txt", "\"quoted\""])
+        );
     }
 
     #[test]

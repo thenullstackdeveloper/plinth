@@ -165,6 +165,9 @@ pub enum NoteReason {
     ImageRejected { why: String },
     /// An image past the template's 64 images or 16 MiB (changed).
     ImageLimit,
+    /// A key that opens `target`, which is not a web link or a program on a
+    /// Windows drive without arguments, so no launcher can open it (lost).
+    NotAWindowsTarget { target: String },
 }
 
 impl NoteReason {
@@ -184,7 +187,8 @@ impl NoteReason {
             | NoteReason::Dial
             | NoteReason::OrphanFolder
             | NoteReason::GoToMissing { .. }
-            | NoteReason::StepsDontFit { .. } => NoteKind::Lost,
+            | NoteReason::StepsDontFit { .. }
+            | NoteReason::NotAWindowsTarget { .. } => NoteKind::Lost,
         }
     }
 
@@ -228,6 +232,10 @@ impl NoteReason {
             NoteReason::ImageLimit => "Its image is left out: the template's images would \
                  exceed 64 files or 16 MiB."
                 .into(),
+            NoteReason::NotAWindowsTarget { target } => format!(
+                "It opens `{target}`, and a launcher opens only a web link or a program on a \
+                 Windows drive, without arguments."
+            ),
         }
     }
 }

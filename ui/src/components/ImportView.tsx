@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 
 import {
   type ImportDone,
+  type ImportLauncher,
   type ImportNote,
   type ImportSummary,
   importAccept,
@@ -35,6 +36,43 @@ function NoteList(props: { heading: string; notes: ImportNote[] }) {
   );
 }
 
+/**
+ * The launchers the template's keys open, each with its name, exactly what it opens and a
+ * warning, and a box to tick, unticked until the user ticks it. Nothing when there are none.
+ */
+function LauncherList(props: {
+  launchers: ImportLauncher[];
+  ticked: ReadonlySet<string>;
+  onTick: (name: string, ticked: boolean) => void;
+}) {
+  if (props.launchers.length === 0) return null;
+  return (
+    <section className="import-view__notes" aria-label="Launchers">
+      <h2 className="import-view__heading">Launchers</h2>
+      <p className="import-view__summary">
+        Keys of the template open these. Import adds them all to your launchers.json, and shows only the ones you
+        tick.
+      </p>
+      <ul className="import-view__list">
+        {props.launchers.map((launcher) => (
+          <li className="import-view__note" key={launcher.name}>
+            <label className="settings-view__option">
+              <input
+                type="checkbox"
+                checked={props.ticked.has(launcher.name)}
+                onChange={(event) => props.onTick(launcher.name, event.target.checked)}
+              />
+              <span className="import-view__note-title">{launcher.name}</span>
+            </label>
+            <code className="import-view__note-place">{launcher.target}</code>
+            <span className="import-view__note-reason">Opens something outside Plinth</span>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 /** What was written and where, once imported. */
 function Imported(props: { done: ImportDone }) {
   return (
@@ -55,9 +93,10 @@ function Imported(props: { done: ImportDone }) {
 }
 
 /**
- * The import window: the Stream Deck profile being imported, the template it makes and every
- * key left out or changed, as Rust prepared it. `Import` asks where to put the template and shows
- * where it went; a folder not picked changes nothing. `Cancel` lets the import go and closes the
+ * The import window: the Stream Deck profile being imported, the template it makes, every key
+ * left out or changed and the launchers it proposes, as Rust prepared it. `Import` asks where to
+ * put the template and shows where it went, sending the launchers ticked, in their order; a
+ * folder not picked changes nothing. `Cancel` lets the import go and closes the
  * window, and so does `Close` once imported. A profile that cannot be imported shows only why,
  * with no `Import`.
  */
@@ -66,6 +105,7 @@ export function ImportView() {
   const [done, setDone] = useState<ImportDone | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [ticked, setTicked] = useState<ReadonlySet<string>>(new Set());
 
   useEffect(() => {
     importSummary().then(setSummary, (e: unknown) => setFailure(String(e)));
@@ -74,7 +114,8 @@ export function ImportView() {
   const accept = () => {
     setBusy(true);
     setFailure(null);
-    importAccept([])
+    const launchers = (summary?.launchers ?? []).map((launcher) => launcher.name).filter((name) => ticked.has(name));
+    importAccept(launchers)
       .then(
         (answer) => {
           if (answer.path !== null) setDone(answer);
@@ -82,6 +123,14 @@ export function ImportView() {
         (e: unknown) => setFailure(String(e)),
       )
       .finally(() => setBusy(false));
+  };
+  const tick = (name: string, on: boolean) => {
+    setTicked((before) => {
+      const after = new Set(before);
+      if (on) after.add(name);
+      else after.delete(name);
+      return after;
+    });
   };
   const close = () => {
     importCancel().catch((e: unknown) => setFailure(String(e)));
@@ -109,6 +158,7 @@ export function ImportView() {
           {summary.notes.length === 0 && <p>Everything in the profile is imported.</p>}
           <NoteList heading="Left out" notes={lost} />
           <NoteList heading="Changed" notes={changed} />
+          <LauncherList launchers={summary.launchers} ticked={ticked} onTick={tick} />
         </>
       )}
       {done !== null && <Imported done={done} />}

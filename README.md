@@ -221,8 +221,12 @@ versions copied the two World of Warcraft templates into your folder; those copi
 To bring a Stream Deck profile over, pick **Import Stream Deck profile…** in the tray's
 `Templates` menu and choose the `.streamDeckProfile` file the Stream Deck app exported. Plinth
 shows the template it makes and every key it left out or changed, with why, before it writes
-anything; **Import** asks where to put it. Pages and keyboard shortcuts are imported; plugins and
-other actions are left out, and `import-report.json`, next to the template, keeps them whole.
+anything; **Import** asks where to put it. Pages, folders, keyboard shortcuts, multi actions of
+shortcuts and waits, buttons of two states, key images and title colours are imported. A key that
+opens a website or a program becomes a launcher, which the window lists with exactly what it
+opens, unticked: **Import** adds them to your `launchers.json`, and shows only the ones you tick.
+Plugins and other actions are left out, and `import-report.json`, next to the template, keeps
+them whole.
 See [Importing a Stream Deck profile](docs/templates.md#importing-a-stream-deck-profile).
 
 To write your own, copy a built-in template into your folder, give it a new name ending in

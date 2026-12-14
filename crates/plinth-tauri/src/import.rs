@@ -5,8 +5,10 @@
 //! shows what was left out or changed. Only on `Import`, and in the folder
 //! the user picks then, is the template written: to a hidden folder first,
 //! renamed once complete, and never over a folder that exists
-//! ([`finish_import`]). Cancelling, closing the window or importing deletes
-//! the work folder ([`cancel_import`]).
+//! ([`finish_import`]). The launchers its keys need go to `launchers.json`
+//! then, shown only if the user ticked them, and only then is that file
+//! written. Cancelling, closing the window or importing deletes the work
+//! folder ([`cancel_import`]).
 //!
 //! The native dialogs are [`RfdPicker`]'s: each is made on the main thread
 //! and waited for on a blocking task, never in an event handler.
@@ -20,18 +22,21 @@ use std::sync::Mutex;
 
 use plinth_application::ports::KeySize;
 use plinth_domain::PanelSize;
-use plinth_infra::launchers::{default_launchers, launchers_path, read_launchers, LauncherEntry};
+use plinth_infra::launchers::{
+    default_launchers, launchers_json, launchers_path, merge_launchers, read_launchers,
+    LauncherEntry,
+};
 use plinth_infra::streamdeck::{
-    read_profile, translate, ImportOptions, LaunchKind, ProfileError, Translation,
-    MAX_PROFILE_BYTES,
+    read_profile, translate, ImportOptions, LaunchKind, ProfileError, ProposedLauncher,
+    Translation, MAX_PROFILE_BYTES,
 };
 use plinth_infra::template_dir::{TemplateDir, TemplatePackage, FOLDER_TEMPLATE_FILE};
 use serde::Serialize;
-use tauri::{AppHandle, Manager, Runtime};
+use tauri::{AppHandle, Emitter, Manager, Runtime};
 
-use crate::commands::AppPanel;
+use crate::commands::{AppPanel, PANEL_CHANGED_EVENT};
 use crate::templates::{check_with_wow_catalog, TemplateFolders};
-use crate::tray::rebuild_templates_menu;
+use crate::tray::{rebuild_templates_menu, reload_launchers};
 use crate::window::{build_import_window, IMPORT_WINDOW_LABEL};
 
 /// The report written next to an imported template.
@@ -258,9 +263,11 @@ fn remove_folder(dir: &Path) {
 /// Writes the template of `pending` to a new folder of `dest`, named as
 /// the profile, or `<name> 2`, `<name> 3`… when that one exists: first to
 /// `.<name>.importing`, then renamed. Says where it went, and whether that
-/// is `my_templates`, where the tray lists it. `accepted` are the
-/// launchers the user accepted and `launchers_file` the `launchers.json`
-/// they go to; with no launcher proposed, the file is not touched.
+/// is `my_templates`, where the tray lists it. Then every launcher the
+/// template proposes goes to `launchers_file` ([`add_launchers`]), shown if
+/// its name is in `accepted`; with none proposed, the file is not touched.
+/// The template is written even when the launchers cannot be, and
+/// `launchers_error` says why.
 pub fn finish_import(
     pending: &PendingImport,
     dest: &Path,
@@ -268,8 +275,6 @@ pub fn finish_import(
     accepted: &[String],
     launchers_file: Option<&Path>,
 ) -> Result<ImportDoneDto, String> {
-    // No launcher is proposed yet, so none is accepted and the file stays.
-    let _ = (accepted, launchers_file);
     let base = &pending.translation.folder_name;
     let failed = |e: std::io::Error| format!("The template could not be written: {e}");
     let target = dest.join(free_name(dest, base));
@@ -282,11 +287,52 @@ pub fn finish_import(
         remove_folder(&temporary);
         return Err(failed(e));
     }
+    let proposed = &pending.translation.launchers;
+    let launchers_error = if proposed.is_empty() {
+        None
+    } else {
+        match launchers_file {
+            Some(file) => add_launchers(file, proposed, accepted).err(),
+            None => Some(format!(
+                "There is no folder for {}, so the template's launchers were not added.",
+                plinth_infra::launchers::LAUNCHERS_FILE
+            )),
+        }
+    };
     Ok(ImportDoneDto {
         path: Some(target.display().to_string()),
         in_my_templates: same_folder(dest, my_templates),
-        launchers_error: None,
+        launchers_error,
     })
+}
+
+/// Adds `proposed` to the `launchers.json` at `file`, after what it has, or
+/// after Plinth's own list when there is no file ([`merge_launchers`]):
+/// written to a file next to it first, then renamed over it. A file that
+/// is not valid is left as it is, and so is a file that cannot be read:
+/// the error says why.
+fn add_launchers(
+    file: &Path,
+    proposed: &[ProposedLauncher],
+    accepted: &[String],
+) -> Result<(), String> {
+    let current = read_launchers(file)
+        .map_err(|e| format!("{}, so the template's launchers were not added to it.", e.0))?;
+    let text = launchers_json(&merge_launchers(current, proposed, accepted));
+    let name = plinth_infra::launchers::LAUNCHERS_FILE;
+    let failed = |e: std::io::Error| {
+        format!("{name} could not be written ({e}), so the template's launchers were not added.")
+    };
+    if let Some(folder) = file.parent() {
+        std::fs::create_dir_all(folder).map_err(failed)?;
+    }
+    let temporary = file.with_file_name(format!(".{name}.importing"));
+    let written = std::fs::write(&temporary, text).and_then(|()| std::fs::rename(&temporary, file));
+    if let Err(e) = written {
+        let _ = std::fs::remove_file(&temporary);
+        return Err(failed(e));
+    }
+    Ok(())
 }
 
 /// `base`, or the first of `base 2`, `base 3`… that is not in `dest`.
@@ -497,9 +543,11 @@ pub fn discard_pending<R: Runtime>(app: &AppHandle<R>) {
 }
 
 /// `Import`: asks for the folder, starting at the user's templates folder
-/// if it exists, and writes the template there. Then the work folder goes
-/// and the tray lists the templates again. A folder dialog cancelled
-/// changes nothing: the window still offers `Import`.
+/// if it exists, and writes the template there, and its launchers to
+/// `launchers.json`. Then the work folder goes, the panel reads the
+/// launchers again when they were written, and the tray lists the
+/// templates again. A folder dialog cancelled changes nothing: the window
+/// still offers `Import`.
 pub async fn accept_import<R: Runtime>(
     app: &AppHandle<R>,
     accepted: Vec<String>,
@@ -513,6 +561,7 @@ pub async fn accept_import<R: Runtime>(
             None => return Err("No profile is being imported.".into()),
         }
     };
+    let proposes_launchers = !pending.translation.launchers.is_empty();
     let my_templates = app.state::<TemplateFolders>().user.root().to_path_buf();
     let handle = app.clone();
     let done = tauri::async_runtime::spawn_blocking(move || {
@@ -536,9 +585,23 @@ pub async fn accept_import<R: Runtime>(
     .map_err(|e| e.to_string())??;
     if done.path.is_some() {
         discard_pending(app);
-        match app.state::<Mutex<AppPanel>>().lock() {
-            Ok(panel) => rebuild_templates_menu(app, &panel),
-            Err(_) => eprintln!("plinth: the panel state is poisoned"),
+        let launchers_changed = match app.state::<Mutex<AppPanel>>().lock() {
+            Ok(mut panel) => {
+                let changed = proposes_launchers
+                    && done.launchers_error.is_none()
+                    && reload_launchers(&mut panel, launchers_path().as_deref()).0;
+                rebuild_templates_menu(app, &panel);
+                changed
+            }
+            Err(_) => {
+                eprintln!("plinth: the panel state is poisoned");
+                false
+            }
+        };
+        if launchers_changed {
+            if let Err(e) = app.emit(PANEL_CHANGED_EVENT, ()) {
+                eprintln!("plinth: could not tell the UI the panel changed: {e}");
+            }
         }
     }
     Ok(done)

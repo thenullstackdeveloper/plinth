@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { invoke } from "@tauri-apps/api/core";
 import { expect, mocked, waitFor, within } from "storybook/test";
 
-import type { ImportDone, ImportSummary } from "../adapters/panelApi";
+import type { ImportDone, ImportLauncher, ImportSummary } from "../adapters/panelApi";
 import { ImportView } from "./ImportView";
 
 /** A profile with a plugin's key and a text left out, and a shortcut whose Cmd became Ctrl. */
@@ -37,6 +37,12 @@ const SUMMARY: ImportSummary = {
   launchers: [],
   error: null,
 };
+
+/** A link and a program the template opens, which the user has not got yet. */
+const LAUNCHERS: ImportLauncher[] = [
+  { name: "example-com", target: "https://example.com", kind: "link" },
+  { name: "obs64", target: "C:\\Tools\\obs64.exe", kind: "program" },
+];
 
 const REFUSED: ImportSummary = {
   profile: "",
@@ -160,5 +166,45 @@ export const FolderNotPicked: Story = {
     await waitFor(() => expect(accept).toBeEnabled());
     await expect(canvas.queryByRole("status")).toBeNull();
     await expect(canvas.getByRole("region", { name: "Left out" })).toBeVisible();
+  },
+};
+
+export const Launchers: Story = {
+  beforeEach: () => {
+    backend({ ...SUMMARY, launchers: LAUNCHERS }, IN_MY_TEMPLATES);
+  },
+  play: async ({ canvas, userEvent }) => {
+    const launchers = within(await canvas.findByRole("region", { name: "Launchers" }));
+    const items = launchers.getAllByRole("listitem");
+    await expect(items).toHaveLength(2);
+    // Each one with exactly what it opens and the warning, unticked.
+    for (const [index, launcher] of LAUNCHERS.entries()) {
+      const item = within(items[index]);
+      await expect(item.getByText(launcher.target, { exact: true })).toBeVisible();
+      await expect(item.getByText("Opens something outside Plinth")).toBeVisible();
+      await expect(item.getByRole("checkbox", { name: launcher.name })).not.toBeChecked();
+    }
+    await userEvent.click(launchers.getByRole("checkbox", { name: "obs64" }));
+    await expect(launchers.getByRole("checkbox", { name: "obs64" })).toBeChecked();
+    await userEvent.click(canvas.getByRole("button", { name: "Import" }));
+    await waitFor(() => expect(sent("import_accept")).toEqual([{ launchers: ["obs64"] }]));
+  },
+};
+
+export const LaunchersNotAdded: Story = {
+  beforeEach: () => {
+    backend(
+      { ...SUMMARY, launchers: LAUNCHERS },
+      {
+        ...IN_MY_TEMPLATES,
+        launchersError: "launchers.json is not valid: expected value at line 1 column 1; its launchers were not added.",
+      },
+    );
+  },
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(await canvas.findByRole("button", { name: "Import" }));
+    await expect(await canvas.findByRole("status")).toHaveTextContent("It is in My templates");
+    await expect(canvas.getByRole("alert")).toHaveTextContent("launchers.json is not valid");
+    await expect(canvas.queryByRole("region", { name: "Launchers" })).toBeNull();
   },
 };

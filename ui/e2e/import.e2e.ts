@@ -38,6 +38,27 @@ test("Import asks for the folder and shows where the template went", async ({ pa
   await expect.poll(async () => (await importCalls(page)).at(-1)?.cmd).toBe("import_cancel");
 });
 
+test("each launcher shows what it opens, unticked, and Import sends only the ticked ones", async ({ page }) => {
+  await installFakeBackend(page);
+  await page.goto("/#import");
+  const launchers = page.getByRole("region", { name: "Launchers" });
+  await expect(launchers.getByRole("listitem")).toHaveCount(DEFAULT_IMPORT_SUMMARY.launchers.length);
+  for (const [index, launcher] of DEFAULT_IMPORT_SUMMARY.launchers.entries()) {
+    const item = launchers.getByRole("listitem").nth(index);
+    await expect(item).toContainText(launcher.name);
+    await expect(item).toContainText(launcher.target);
+    await expect(item).toContainText("Opens something outside Plinth");
+    await expect(item.getByRole("checkbox", { name: launcher.name })).not.toBeChecked();
+  }
+  await launchers.getByRole("checkbox", { name: "notepad" }).check();
+  await page.getByRole("button", { name: "Import" }).click();
+  await expect(page.getByRole("status")).toContainText(DEFAULT_IMPORT_DONE.path!);
+  await expect.poll(() => importCalls(page)).toEqual([
+    { cmd: "import_summary", args: {} },
+    { cmd: "import_accept", args: { launchers: ["notepad"] } },
+  ]);
+});
+
 test("Cancel lets the import go", async ({ page }) => {
   await installFakeBackend(page);
   await page.goto("/#import");

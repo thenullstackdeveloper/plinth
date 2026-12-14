@@ -297,8 +297,11 @@ What each phase proves:
     on the machine of whoever imports it: a name only opens what that user's launchers say.
   - **How it keeps that guarantee:** a button writes `action: "app.launch:<name>"`. What each
     name opens lives in `launchers.json`, next to `prefs.json`, which the user writes and Plinth
-    only reads, at startup and with `Reload templates`. A launcher that is not defined, or that
-    the user hides, is not on the panel: its button is not drawn and its cells stay empty.
+    reads, at startup and with `Reload templates`. Plinth writes it only when the user imports a
+    Stream Deck profile whose keys open links or programs: the window lists each one with exactly
+    what it opens, and with **Import** they are added after what the file has, shown only if the
+    user ticked them, one by one. A launcher that is not defined, or that the user hides, is not
+    on the panel: its button is not drawn and its cells stay empty.
   - **Done:** `app.launch:<name>` on a tap, a long press, a double tap and in the sidebar;
     `launchers.json`; a launcher that is not defined or hidden is not on the panel. Opening one
     brings its application to the front.

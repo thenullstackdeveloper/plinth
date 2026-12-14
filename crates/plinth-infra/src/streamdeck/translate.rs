@@ -9,7 +9,10 @@
 //! larger than the panel is split into parts that fit. The image of each
 //! key is copied as it is to `images/<button id>.<ext>`, checked as the
 //! loader checks a button's image and within the template's limits, and a
-//! hidden title or a coloured one becomes `hide_label` or `style`. Every
+//! hidden title or a coloured one becomes `hide_label` or `style`. A key
+//! that opens a web link or a program on a Windows drive opens a launcher
+//! (`app.launch:<name>`): the user's own when they have one for its target,
+//! or one the translation proposes, which the user accepts or not. Every
 //! button left out or changed is a [`Note`], with its action as the profile
 //! wrote it. The sidebar is always the same five buttons.
 
@@ -17,7 +20,8 @@ use std::collections::BTreeMap;
 use std::time::Duration;
 
 use plinth_domain::{
-    limits, ImagePath, ImagePolicy, ImageProblem, ImageUse, InvalidCode, KeyMacro, Sequence, Step,
+    limits, ImagePath, ImagePolicy, ImageProblem, ImageUse, InvalidCode, KeyMacro, LauncherName,
+    Sequence, Step,
 };
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -28,9 +32,12 @@ use super::yaml::{
     to_yaml, ButtonYaml, FaceYaml, FolderYaml, GridYaml, ImportedFromYaml, MetadataYaml, PageYaml,
     PositionYaml, ShowYaml, SidebarYaml, StepYaml, TemplateYaml,
 };
-use super::{ImportOptions, Note, NoteReason, ProfileError, Translation};
+use super::{
+    ImportOptions, LaunchKind, Note, NoteReason, ProfileError, ProposedLauncher, Translation,
+};
 use crate::image_check::{describe, ImageError};
 use crate::key_names::parse_chord;
+use crate::launchers::{LaunchTarget, LauncherEntry};
 
 /// The action of a keyboard shortcut.
 const HOTKEY: &str = "com.elgato.streamdeck.system.hotkey";
@@ -57,6 +64,13 @@ const PREVIOUS_PAGE: &str = "com.elgato.streamdeck.page.previous";
 /// The action that goes to the page `Settings.PageIndex`, from 1.
 const GO_TO_PAGE: &str = "com.elgato.streamdeck.page.goto";
 
+/// The actions that open a website (`Settings.path`), a file or a program
+/// (`Settings.path`, in literal quotes) and an application
+/// (`Settings.exec`, with its `Settings.args`).
+const WEBSITE: &str = "com.elgato.streamdeck.system.website";
+const OPEN: &str = "com.elgato.streamdeck.system.open";
+const OPEN_APP: &str = "com.elgato.streamdeck.system.openapp";
+
 /// What the actions of the app itself start with; any other is a plugin's.
 const BUILT_IN: &str = "com.elgato.streamdeck.";
 
@@ -65,6 +79,11 @@ const STREAM_DECK: &str = "Stream Deck";
 
 /// The longest template folder name a profile's name gives.
 const MAX_FOLDER_CHARS: usize = 56;
+
+/// The longest name a proposed launcher takes from its target, before any
+/// `-2`, `-3`…, and the name of one whose target gives none.
+const MAX_LAUNCHER_CHARS: usize = 30;
+const LAUNCHER: &str = "launcher";
 
 /// The longest name a folder takes from the key that opens it.
 const MAX_FOLDER_NAME_CHARS: usize = 24;
@@ -185,20 +204,187 @@ struct Kept {
 }
 
 /// What a key needs to know to be translated: the system of the profile,
-/// and the pages and folders it can go to.
+/// the pages and folders it can go to, and the user's launchers.
 struct Context<'a> {
     os: SdOs,
     kept: &'a Kept,
     /// The place of each folder, by its UUID.
     folders: &'a BTreeMap<String, usize>,
+    launchers: &'a [LauncherEntry],
 }
 
-/// Every page and folder translated, and the notes of what was left out or
-/// changed in them.
+/// Every page and folder translated, the notes of what was left out or
+/// changed in them, and the launchers their keys need.
 struct Translated {
     pages: Vec<Vec<Key>>,
     folders: Vec<Vec<Key>>,
     notes: Vec<Note>,
+    launchers: Vec<ProposedLauncher>,
+}
+
+/// The launchers the keys of a template open: the user's own, `current`,
+/// when they have one for a key's target, and those it proposes, in the
+/// order of the keys, for the rest.
+struct LauncherSet<'a> {
+    current: &'a [LauncherEntry],
+    proposed: Vec<ProposedLauncher>,
+}
+
+impl LauncherSet<'_> {
+    /// The name of the launcher that opens `target`: one of the user's with
+    /// the same target, the one already proposed for it, or a new one,
+    /// proposed. A link is the same only as it is written; a program, in
+    /// any case. A new name is made from the target and, if the user or
+    /// another proposed launcher has it, followed by `-2`, `-3`…
+    fn name_for(&mut self, target: &str, kind: LaunchKind) -> String {
+        let same = |other: &str| match kind {
+            LaunchKind::Link => other == target,
+            LaunchKind::Program => other.eq_ignore_ascii_case(target),
+        };
+        let mine = self
+            .current
+            .iter()
+            .find(|entry| match (&entry.target, kind) {
+                (LaunchTarget::Link(other), LaunchKind::Link)
+                | (LaunchTarget::Program(other), LaunchKind::Program) => same(other),
+                _ => false,
+            });
+        if let Some(entry) = mine {
+            return entry.name.to_string();
+        }
+        if let Some(launcher) = self
+            .proposed
+            .iter()
+            .find(|launcher| launcher.kind == kind && same(&launcher.target))
+        {
+            return launcher.name.clone();
+        }
+        let base = launcher_name(target, kind);
+        let taken = |name: &str| {
+            self.current.iter().any(|entry| entry.name.as_str() == name)
+                || self.proposed.iter().any(|launcher| launcher.name == name)
+        };
+        let name = std::iter::once(base.clone())
+            .chain((2u32..).map(|n| {
+                let suffix = format!("-{n}");
+                let room = LauncherName::MAX_LEN - suffix.len();
+                format!("{}{suffix}", base.chars().take(room).collect::<String>())
+            }))
+            .find(|name| !taken(name))
+            .expect("a free name");
+        self.proposed.push(ProposedLauncher {
+            name: name.clone(),
+            target: target.to_string(),
+            kind,
+        });
+        name
+    }
+}
+
+/// The name a launcher of `target` takes: a link's host without `www.`,
+/// its dots as `-`, or a program's file name without its extension; in
+/// lower case, anything but `a-z`, `0-9`, `_` and `-` as `-`, from its first
+/// letter or digit, at most 30 characters, and `launcher` when nothing is
+/// left.
+fn launcher_name(target: &str, kind: LaunchKind) -> String {
+    let raw = match kind {
+        LaunchKind::Link => {
+            let rest = target.split_once("://").map_or(target, |(_, rest)| rest);
+            let authority = rest.split(['/', '?', '#']).next().unwrap_or_default();
+            let host = authority
+                .rsplit_once('@')
+                .map_or(authority, |(_, host)| host);
+            let host = host.split(':').next().unwrap_or_default().to_lowercase();
+            host.strip_prefix("www.").unwrap_or(&host).replace('.', "-")
+        }
+        LaunchKind::Program => {
+            let file = target.rsplit(['\\', '/']).next().unwrap_or_default();
+            file.rsplit_once('.')
+                .map_or(file, |(stem, _)| stem)
+                .to_lowercase()
+        }
+    };
+    let name: String = raw
+        .chars()
+        .map(|c| {
+            if c.is_ascii_lowercase() || c.is_ascii_digit() || matches!(c, '_' | '-') {
+                c
+            } else {
+                '-'
+            }
+        })
+        .skip_while(|c| !c.is_ascii_alphanumeric())
+        .take(MAX_LAUNCHER_CHARS)
+        .collect();
+    if name.is_empty() {
+        LAUNCHER.into()
+    } else {
+        name
+    }
+}
+
+/// What the key of `action` opens, as a launcher's target and its kind: a
+/// website's `http` or `https` link, or a program on a Windows drive
+/// (`C:\…`), the path of `system.open` without its literal quotes or the
+/// `exec` of `system.openapp`. Anything else, or an application opened with
+/// arguments, is what it opens, for the note of why it is left out.
+fn launch_target(action: &SdAction) -> Result<(String, LaunchKind), String> {
+    let settings = action.settings.as_ref();
+    let text = |key: &str| {
+        settings
+            .and_then(|settings| settings.get(key))
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .trim()
+    };
+    let program = |path: &str| {
+        let bytes = path.as_bytes();
+        let on_a_drive = bytes.len() >= 3
+            && bytes[0].is_ascii_alphabetic()
+            && bytes[1] == b':'
+            && bytes[2] == b'\\';
+        if on_a_drive {
+            Ok((path.to_string(), LaunchKind::Program))
+        } else {
+            Err(path.to_string())
+        }
+    };
+    match action.uuid() {
+        WEBSITE => {
+            let link = text("path");
+            let lower = link.to_ascii_lowercase();
+            if lower.starts_with("http://") || lower.starts_with("https://") {
+                Ok((link.to_string(), LaunchKind::Link))
+            } else {
+                Err(link.to_string())
+            }
+        }
+        OPEN => program(unquoted(text("path"))),
+        _ => {
+            let exec = unquoted(text("exec"));
+            let args = match settings.and_then(|settings| settings.get("args")) {
+                Some(Value::String(args)) => args.trim().to_string(),
+                Some(Value::Array(args)) => args
+                    .iter()
+                    .map(|arg| arg.as_str().map_or_else(|| arg.to_string(), str::to_string))
+                    .collect::<Vec<_>>()
+                    .join(" "),
+                _ => String::new(),
+            };
+            if args.is_empty() {
+                program(exec)
+            } else {
+                Err(format!("{exec} {args}"))
+            }
+        }
+    }
+}
+
+/// `text` without the double quotes around it, if it has them.
+fn unquoted(text: &str) -> &str {
+    text.strip_prefix('"')
+        .and_then(|text| text.strip_suffix('"'))
+        .unwrap_or(text)
 }
 
 /// `profile` as a template for a panel that takes `options.max_rows` by
@@ -232,6 +418,7 @@ pub fn translate(
             os: profile.os,
             kept: &kept,
             folders: &places,
+            launchers: &options.launchers,
         };
         let translated = translate_all(profile, &folders, &context);
         let now = Kept {
@@ -255,6 +442,7 @@ pub fn translate(
         pages: page_keys,
         folders: folder_keys,
         mut notes,
+        launchers,
     } = translated;
 
     if let Some(default) = &profile.default_page {
@@ -382,7 +570,7 @@ pub fn translate(
         images: images.files,
         report_json: report_json(name, &profile.version, &notes),
         notes,
-        launchers: Vec::new(),
+        launchers,
         pages: u32::try_from(pages).unwrap_or(u32::MAX),
         buttons: u32::try_from(buttons).unwrap_or(u32::MAX),
     })
@@ -461,8 +649,12 @@ fn folder_name_of(action: &SdAction) -> Option<String> {
 /// keys, with the notes of each in that order.
 fn translate_all(profile: &SdProfile, folders: &[Folder<'_>], context: &Context<'_>) -> Translated {
     let mut notes = Vec::new();
-    let deck = |id: String, page: &SdPage, notes: &mut Vec<Note>| {
-        let keys = translate_page(&id, page, context, notes);
+    let mut launchers = LauncherSet {
+        current: context.launchers,
+        proposed: Vec::new(),
+    };
+    let mut deck = |id: String, page: &SdPage, notes: &mut Vec<Note>| {
+        let keys = translate_page(&id, page, context, &mut launchers, notes);
         if keys.is_empty() {
             notes.push(page_note(&id, &page.name, NoteReason::EmptyPage));
         }
@@ -483,6 +675,7 @@ fn translate_all(profile: &SdProfile, folders: &[Folder<'_>], context: &Context<
         pages,
         folders,
         notes,
+        launchers: launchers.proposed,
     }
 }
 
@@ -493,6 +686,7 @@ fn translate_page(
     id: &str,
     page: &SdPage,
     context: &Context<'_>,
+    launchers: &mut LauncherSet<'_>,
     notes: &mut Vec<Note>,
 ) -> Vec<Key> {
     let mut keys = Vec::new();
@@ -504,7 +698,7 @@ fn translate_page(
             continue;
         }
         for placed in &controller.actions {
-            match translate_key(id, placed, context, &page.images) {
+            match translate_key(id, placed, context, launchers, &page.images) {
                 Ok((key, changes)) => {
                     keys.push(key);
                     notes.extend(changes);
@@ -523,9 +717,10 @@ fn translate_key(
     page: &str,
     placed: &SdPlaced,
     context: &Context<'_>,
+    launchers: &mut LauncherSet<'_>,
     images: &BTreeMap<String, Vec<u8>>,
 ) -> Result<(Key, Vec<Note>), Box<Note>> {
-    let (mut key, mut changes) = translate_action(page, placed, context)?;
+    let (mut key, mut changes) = translate_action(page, placed, context, launchers)?;
     let action = &placed.action;
     let states = action.states.as_deref().unwrap_or_default();
     let first = states.first();
@@ -641,11 +836,13 @@ fn text_color(raw: &str) -> Option<String> {
 }
 
 /// The key `placed` of the page `page` as what it does, and the notes of
-/// what changed in it; or the note of why it is left out.
+/// what changed in it; or the note of why it is left out. A key that opens
+/// something takes its launcher's name from `launchers`.
 fn translate_action(
     page: &str,
     placed: &SdPlaced,
     context: &Context<'_>,
+    launchers: &mut LauncherSet<'_>,
 ) -> Result<(Key, Vec<Note>), Box<Note>> {
     let action = &placed.action;
     let uuid = action.uuid();
@@ -684,6 +881,17 @@ fn translate_action(
                     Ok((key(shown.clone(), Does::Steps(steps)), changes))
                 }
                 Err(why) => Err(Box::new(note(&shown, NoteReason::StepsDontFit { why }))),
+            };
+        }
+        WEBSITE | OPEN | OPEN_APP => {
+            return match launch_target(action) {
+                Ok((target, kind)) => {
+                    panel(&format!("app.launch:{}", launchers.name_for(&target, kind)))
+                }
+                Err(target) => Err(Box::new(note(
+                    &shown,
+                    NoteReason::NotAWindowsTarget { target },
+                ))),
             };
         }
         BACK_TO_PARENT => return panel("app.back"),
@@ -1144,6 +1352,7 @@ fn report_json(profile: &str, version: &str, notes: &[Note]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::launchers::LauncherEntry;
     use crate::streamdeck::read_profile;
     use crate::streamdeck::testing::{
         action, back_to_parent, delay, folder_uuid, go_to_page, hotkey, hotkey_on_windows,
@@ -1151,7 +1360,7 @@ mod tests {
         with_image, with_plugin, with_settings, with_state, with_titles, PageBuilder,
         ProfileBuilder, Slot,
     };
-    use crate::streamdeck::NoteKind;
+    use crate::streamdeck::{LaunchKind, NoteKind, ProposedLauncher};
 
     const CTRL_C: i64 = 67;
 
@@ -2635,5 +2844,244 @@ mod tests {
         // The label stays: a hidden title is still the button's name.
         assert_eq!(page[0]["label"].as_str(), Some("Key"));
         assert_eq!(reasons(&translation), []);
+    }
+
+    fn website(path: &str) -> Value {
+        with_settings(
+            action(WEBSITE, "Website"),
+            json!({ "openInBrowser": true, "path": path }),
+        )
+    }
+
+    /// `system.open` of `path`, which the app writes in literal quotes.
+    fn open(path: &str) -> Value {
+        with_settings(
+            action(OPEN, "Open"),
+            json!({ "path": format!("\"{path}\"") }),
+        )
+    }
+
+    fn open_app(exec: &str, args: &str) -> Value {
+        with_settings(
+            action(OPEN_APP, "Open Application"),
+            json!({ "app_name": "App", "args": args, "bundle_id": exec, "exec": exec }),
+        )
+    }
+
+    fn translated_with(builder: ProfileBuilder, launchers: Vec<LauncherEntry>) -> Translation {
+        let options = ImportOptions {
+            launchers,
+            ..options()
+        };
+        translate(&read_profile(&builder.build()).unwrap(), &options).unwrap()
+    }
+
+    /// The `(id, action)` of each button of the page `page`.
+    fn actions(doc: &serde_yaml_ng::Value, page: usize) -> Vec<(String, String)> {
+        doc["pages"][page]["components"]
+            .as_sequence()
+            .unwrap()
+            .iter()
+            .map(|b| {
+                (
+                    b["id"].as_str().unwrap().to_string(),
+                    b["action"].as_str().unwrap_or_default().to_string(),
+                )
+            })
+            .collect()
+    }
+
+    fn link(name: &str, target: &str) -> ProposedLauncher {
+        ProposedLauncher {
+            name: name.into(),
+            target: target.into(),
+            kind: LaunchKind::Link,
+        }
+    }
+
+    fn program(name: &str, target: &str) -> ProposedLauncher {
+        ProposedLauncher {
+            name: name.into(),
+            target: target.into(),
+            kind: LaunchKind::Program,
+        }
+    }
+
+    #[test]
+    fn links_and_programs_become_launchers_to_propose() {
+        let translation = translated(
+            ProfileBuilder::v3()
+                .model("20GBA9901")
+                .page(
+                    PageBuilder::new()
+                        .key(0, 0, titled(website("https://elgato.com"), "Elgato"))
+                        .key(1, 0, open(r"C:\Tools\obs64.exe"))
+                        .key(2, 0, open_app(r"D:\Games\Steam\steam.exe", "")),
+                )
+                .page(PageBuilder::new().key(0, 0, hotkey(Slot::qt(CTRL_C).ctrl()))),
+        );
+        let s = |text: &str| text.to_string();
+        assert_eq!(
+            actions(&yaml(&translation), 0),
+            [
+                (s("page_1_r0_c0"), s("app.launch:elgato-com")),
+                (s("page_1_r0_c1"), s("app.launch:obs64")),
+                (s("page_1_r0_c2"), s("app.launch:steam")),
+            ]
+        );
+        assert_eq!(
+            translation.launchers,
+            [
+                link("elgato-com", "https://elgato.com"),
+                program("obs64", r"C:\Tools\obs64.exe"),
+                program("steam", r"D:\Games\Steam\steam.exe"),
+            ]
+        );
+        let doc = yaml(&translation);
+        let labels: Vec<&str> = doc["pages"][0]["components"]
+            .as_sequence()
+            .unwrap()
+            .iter()
+            .map(|b| b["label"].as_str().unwrap())
+            .collect();
+        assert_eq!(labels, ["Elgato", "Open", "Open Application"]);
+        assert_eq!(reasons(&translation), []);
+    }
+
+    #[test]
+    fn what_no_launcher_can_open_is_left_out() {
+        let translation = translated(
+            ProfileBuilder::v3().model("20GBA9901").page(
+                PageBuilder::new()
+                    .key(0, 0, hotkey(Slot::qt(CTRL_C).ctrl()))
+                    .key(1, 0, open("/Applications/Safari.app"))
+                    .key(2, 0, open_app(r"C:\Tools\obs64.exe", "--startreplaybuffer"))
+                    .key(3, 0, website("elgato.com"))
+                    .key(4, 0, open(r"\\server\share\tool.exe")),
+            ),
+        );
+        let lost = |target: &str| NoteReason::NotAWindowsTarget {
+            target: target.into(),
+        };
+        assert_eq!(
+            reasons(&translation),
+            [
+                lost("/Applications/Safari.app"),
+                lost(r"C:\Tools\obs64.exe --startreplaybuffer"),
+                lost("elgato.com"),
+                lost(r"\\server\share\tool.exe"),
+            ]
+        );
+        assert!(translation
+            .notes
+            .iter()
+            .all(|note| note.kind == NoteKind::Lost));
+        assert_eq!(translation.notes[0].position, Some((0, 1)));
+        assert_eq!(
+            translation.notes[0].reason.message(),
+            "It opens `/Applications/Safari.app`, and a launcher opens only a web link or a \
+             program on a Windows drive, without arguments."
+        );
+        assert!(translation.launchers.is_empty());
+        assert_eq!(actions(&yaml(&translation), 0).len(), 1);
+        // The report keeps the action as the profile wrote it.
+        assert_eq!(
+            report(&translation)["notes"][0]["action"]["Settings"]["path"],
+            "\"/Applications/Safari.app\""
+        );
+    }
+
+    #[test]
+    fn a_target_the_user_has_uses_their_launcher() {
+        let mut launchers = crate::launchers::default_launchers();
+        launchers.push(LauncherEntry {
+            name: plinth_domain::LauncherName::new("obs").unwrap(),
+            target: crate::launchers::LaunchTarget::Program(r"C:\Tools\OBS64.exe".into()),
+            args: Vec::new(),
+            show: false,
+        });
+        let translation = translated_with(
+            ProfileBuilder::v3()
+                .model("20GBA9901")
+                .page(
+                    PageBuilder::new()
+                        .key(0, 0, website("https://www.google.com"))
+                        .key(1, 0, open(r"c:\tools\obs64.exe"))
+                        // A link is the same only as it is written.
+                        .key(2, 0, website("https://WWW.google.com"))
+                        // `discord` is taken by a launcher of the list.
+                        .key(3, 0, open(r"C:\Apps\Discord.exe")),
+                )
+                .page(PageBuilder::new().key(0, 0, hotkey(Slot::qt(CTRL_C).ctrl()))),
+            launchers,
+        );
+        let s = |text: &str| text.to_string();
+        assert_eq!(
+            actions(&yaml(&translation), 0),
+            [
+                (s("page_1_r0_c0"), s("app.launch:browser")),
+                (s("page_1_r0_c1"), s("app.launch:obs")),
+                (s("page_1_r0_c2"), s("app.launch:google-com")),
+                (s("page_1_r0_c3"), s("app.launch:discord-2")),
+            ]
+        );
+        assert_eq!(
+            translation.launchers,
+            [
+                link("google-com", "https://WWW.google.com"),
+                program("discord-2", r"C:\Apps\Discord.exe"),
+            ]
+        );
+    }
+
+    #[test]
+    fn launchers_get_names_of_their_own() {
+        let long = format!(r"C:\Tools\{}.exe", "x".repeat(40));
+        let translation = translated(
+            ProfileBuilder::v3()
+                .model("20GBA9901")
+                .page(
+                    PageBuilder::new()
+                        .key(0, 0, website("https://elgato.com/a"))
+                        .key(1, 0, website("https://elgato.com/b"))
+                        .key(2, 0, website("https://elgato.com/a"))
+                        .key(3, 0, website("http://www.Help.Example.org:8080/x?y#z"))
+                        .key(4, 0, open(r"C:\My Tools\Big App (x86).EXE"))
+                        .key(0, 1, open(&long))
+                        .key(1, 1, open(r"C:\Tools\.exe"))
+                        .key(2, 1, open(r"C:\Tools\_dev_tool.exe"))
+                        .key(3, 1, open(r"C:\Tools\notes"))
+                        .key(4, 1, website("https://elgato.com")),
+                )
+                .page(PageBuilder::new().key(0, 0, hotkey(Slot::qt(CTRL_C).ctrl()))),
+        );
+        let names: Vec<String> = translation
+            .launchers
+            .iter()
+            .map(|launcher| launcher.name.clone())
+            .collect();
+        assert_eq!(
+            names,
+            [
+                "elgato-com".to_string(),
+                "elgato-com-2".into(),
+                "help-example-org".into(),
+                "big-app--x86-".into(),
+                "x".repeat(30),
+                "launcher".into(),
+                "dev_tool".into(),
+                "notes".into(),
+                "elgato-com-3".into(),
+            ]
+        );
+        // The same target twice is one launcher.
+        let doc = yaml(&translation);
+        assert_eq!(actions(&doc, 0)[2].1, "app.launch:elgato-com");
+        for name in &names {
+            assert!(
+                plinth_domain::LauncherName::new(name).is_some(),
+                "{name} is a launcher name"
+            );
+        }
     }
 }

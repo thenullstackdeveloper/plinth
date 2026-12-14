@@ -188,7 +188,10 @@ export type FakeOptions = {
   importDone?: ImportDone;
 };
 
-/** A profile whose import left out a plugin's key and changed a shortcut's Cmd to Ctrl. */
+/**
+ * A profile whose import left out a plugin's key and changed a shortcut's Cmd to Ctrl, and whose
+ * keys open a link and a program the user has no launcher for.
+ */
 export const DEFAULT_IMPORT_SUMMARY: ImportSummary = {
   profile: "MESH",
   folderName: "MESH",
@@ -210,7 +213,10 @@ export const DEFAULT_IMPORT_SUMMARY: ImportSummary = {
       reason: "Its Cmd became Ctrl (it was cmd+c): a shortcut of a macOS app may do something else here.",
     },
   ],
-  launchers: [],
+  launchers: [
+    { name: "example-com", target: "https://example.com", kind: "link" },
+    { name: "notepad", target: "C:\\Windows\\notepad.exe", kind: "program" },
+  ],
   error: null,
 };
 

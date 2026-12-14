@@ -1,8 +1,10 @@
 //! Importing a Stream Deck profile, without the dialogs or the window: the
 //! largest grid of the panel, the template a profile makes as the panel
 //! checks it, and the work folder and the folder the user picks as
-//! `prepare_import`, `finish_import` and `cancel_import` leave them. Every
-//! profile is made here with `ProfileBuilder`.
+//! `prepare_import`, `finish_import` and `cancel_import` leave them, with
+//! `launchers.json`. Every profile is made here with `ProfileBuilder`, and
+//! so is the demonstration profile kept with the sources, which a test
+//! compares with what it builds.
 
 use std::path::{Path, PathBuf};
 
@@ -11,12 +13,17 @@ use plinth_application::GameKeybindProvider;
 use plinth_domain::template::{ImportApp, ImportedFrom};
 use plinth_domain::theme::PanelSize;
 use plinth_infra::keybinds_static::StaticKeybindProvider;
+use plinth_infra::launchers::{
+    default_launchers, read_launchers, LaunchTarget, LauncherEntry, LAUNCHERS_FILE,
+};
 use plinth_infra::streamdeck::testing::{
     action, back_to_parent, delay, folder_uuid, go_to_page, hotkey, hotkey_on_windows,
     hotkey_switch, multi_action, next_page, open_folder, png, png_of_len, titled, with_image,
     with_plugin, with_settings, with_state, with_titles, PageBuilder, ProfileBuilder, Slot,
 };
-use plinth_infra::streamdeck::{read_profile, translate, ImportOptions, NoteReason, SdOs};
+use plinth_infra::streamdeck::{
+    read_profile, translate, ImportOptions, LaunchKind, NoteReason, ProposedLauncher, SdOs,
+};
 use plinth_infra::template_dir::{TemplateDir, TemplatePackage};
 use plinth_infra::template_fs::FsTemplateSource;
 use plinth_tauri_lib::import::{
@@ -730,4 +737,356 @@ fn the_image_limits_are_the_loader_s() {
     let pending = prepare("Heavy.streamDeckProfile", &heavy);
     assert!(pending.is_ok(), "{pending:?}");
     assert_eq!(pending.unwrap().translation.images.len(), 16);
+}
+
+/// A Stream Deck of 3×5 keys, made on Windows, whose keys copy, open a
+/// website and open Notepad.
+fn launching() -> ProfileBuilder {
+    ProfileBuilder::v3()
+        .name("Launching")
+        .os("Windows")
+        .model("20GBA9901")
+        .page(
+            PageBuilder::new()
+                .key(0, 0, hotkey_on_windows(Slot::qt(67).vk(67).ctrl()))
+                .key(1, 0, website("https://example.com"))
+                .key(2, 0, open_program(r"C:\Windows\notepad.exe")),
+        )
+}
+
+fn website(link: &str) -> Value {
+    with_settings(
+        action("com.elgato.streamdeck.system.website", "Website"),
+        json!({ "openInBrowser": true, "path": link }),
+    )
+}
+
+/// `system.open` of `path`, in the literal quotes the app writes.
+fn open_program(path: &str) -> Value {
+    with_settings(
+        action("com.elgato.streamdeck.system.open", "Open"),
+        json!({ "path": format!("\"{path}\"") }),
+    )
+}
+
+/// `launching()` prepared with Plinth's own launchers.
+fn prepared_launching(folders: &Folders) -> PendingImport {
+    let path = folders.profile("Launching.streamDeckProfile", &launching().build());
+    prepare_import(
+        &path,
+        PANEL_SIZE,
+        KeySize::Small,
+        default_launchers(),
+        &folders.staging(),
+    )
+    .unwrap()
+}
+
+/// Where `launchers.json` goes in `folders`: a folder of its own, which
+/// does not exist yet.
+fn launchers_file(folders: &Folders) -> PathBuf {
+    folders.root.join("config").join(LAUNCHERS_FILE)
+}
+
+fn entry(name: &str, target: &str, show: bool) -> LauncherEntry {
+    LauncherEntry {
+        name: plinth_domain::LauncherName::new(name).unwrap(),
+        target: LaunchTarget::parse(target).unwrap(),
+        args: Vec::new(),
+        show,
+    }
+}
+
+#[test]
+fn accepting_launchers_writes_them_to_launchers_json() {
+    let folders = Folders::new("launchers");
+    let pending = prepared_launching(&folders);
+    assert_eq!(
+        pending.translation.launchers,
+        [
+            ProposedLauncher {
+                name: "example-com".into(),
+                target: "https://example.com".into(),
+                kind: LaunchKind::Link,
+            },
+            ProposedLauncher {
+                name: "notepad".into(),
+                target: r"C:\Windows\notepad.exe".into(),
+                kind: LaunchKind::Program,
+            },
+        ]
+    );
+    let file = launchers_file(&folders);
+
+    // Without a file: Plinth's own list, then the proposed ones, the
+    // ticked one shown.
+    let done = finish_import(
+        &pending,
+        &folders.my_templates(),
+        &folders.my_templates(),
+        &["notepad".to_string()],
+        Some(&file),
+    )
+    .unwrap();
+    assert_eq!(done.launchers_error, None);
+    assert!(done.path.is_some());
+    let mut expected = default_launchers();
+    expected.push(entry("example-com", "https://example.com", false));
+    expected.push(entry("notepad", r"C:\Windows\notepad.exe", true));
+    assert_eq!(read_launchers(&file).unwrap(), Some(expected));
+    // Written next to it first, and renamed: nothing else is left there.
+    assert_eq!(names(file.parent().unwrap()), [LAUNCHERS_FILE]);
+
+    // With a file: what it has, then the proposed ones.
+    std::fs::write(
+        &file,
+        r#"{ "launchers": [ { "name": "notes", "target": "notepad.exe", "args": ["a.txt"] } ] }"#,
+    )
+    .unwrap();
+    finish_import(
+        &pending,
+        &folders.my_templates(),
+        &folders.my_templates(),
+        &["example-com".to_string(), "notepad".to_string()],
+        Some(&file),
+    )
+    .unwrap();
+    let mut notes = entry("notes", "notepad.exe", true);
+    notes.args = vec!["a.txt".into()];
+    assert_eq!(
+        read_launchers(&file).unwrap(),
+        Some(vec![
+            notes,
+            entry("example-com", "https://example.com", true),
+            entry("notepad", r"C:\Windows\notepad.exe", true),
+        ])
+    );
+}
+
+#[test]
+fn without_launchers_proposed_launchers_json_is_not_touched() {
+    let folders = Folders::new("no-launchers");
+    let pending = prepared(&folders, KeySize::Small);
+    assert!(pending.translation.launchers.is_empty());
+    let file = launchers_file(&folders);
+    let done = finish_import(
+        &pending,
+        &folders.my_templates(),
+        &folders.my_templates(),
+        &["anything".to_string()],
+        Some(&file),
+    )
+    .unwrap();
+    assert_eq!(done.launchers_error, None);
+    assert!(!file.parent().unwrap().exists());
+
+    std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+    let mine = r#"{ "launchers": [] }"#;
+    std::fs::write(&file, mine).unwrap();
+    finish_import(
+        &pending,
+        &folders.my_templates(),
+        &folders.my_templates(),
+        &[],
+        Some(&file),
+    )
+    .unwrap();
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), mine);
+}
+
+#[test]
+fn a_launchers_json_not_valid_is_left_as_it_is() {
+    let folders = Folders::new("bad-launchers");
+    let pending = prepared_launching(&folders);
+    let file = launchers_file(&folders);
+    std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+    let broken = r#"{ "launchers": [ "#;
+    std::fs::write(&file, broken).unwrap();
+    let done = finish_import(
+        &pending,
+        &folders.my_templates(),
+        &folders.my_templates(),
+        &["notepad".to_string()],
+        Some(&file),
+    )
+    .unwrap();
+    // The template is written all the same.
+    assert_eq!(names(&folders.my_templates()), ["Launching"]);
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), broken);
+    assert_eq!(names(file.parent().unwrap()), [LAUNCHERS_FILE]);
+    let error = done.launchers_error.unwrap_or_default();
+    assert!(error.starts_with("launchers.json is not valid:"), "{error}");
+    assert!(
+        error.ends_with("so the template's launchers were not added to it."),
+        "{error}"
+    );
+}
+
+/// The demonstration profile kept with the sources, for trying the import
+/// on Windows: Notepad's shortcuts, a folder, a multi action, a button of
+/// two states, an image, a website and Notepad itself.
+const DEMO: &str = "../plinth-infra/src/fixtures/streamdeck/demo-v3.streamDeckProfile";
+
+/// Set it to write [`DEMO`] again from [`demo`].
+const UPDATE_VAR: &str = "PLINTH_UPDATE_FIXTURES";
+
+fn demo_path() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join(DEMO)
+}
+
+/// The demonstration profile: a Stream Deck MK.2 of 3×5 keys, made on
+/// Windows. Every entry of its ZIP has the builder's fixed date.
+fn demo() -> ProfileBuilder {
+    let key = |vk: i64| Slot::qt(vk).vk(vk);
+    let ctrl = |letter: char| hotkey_on_windows(key(letter as i64).ctrl());
+    let caps = Slot::qt(0x0100_0024).vk(20);
+    let f5 = Slot::qt(0x0100_0034).vk(116);
+    let notepad = PageBuilder::new()
+        .name("Notepad")
+        .key(
+            0,
+            0,
+            with_image(titled(ctrl('A'), "Select all"), "Images/SELECT.png"),
+        )
+        .key(1, 0, titled(ctrl('C'), "Copy"))
+        .key(2, 0, titled(ctrl('V'), "Paste"))
+        .key(
+            3,
+            0,
+            with_state(titled(ctrl('Z'), "Undo"), 0, "TitleColor", json!("#EF7063")),
+        )
+        .key(4, 0, titled(ctrl('Y'), "Redo"))
+        .key(
+            0,
+            1,
+            titled(
+                multi_action(vec![ctrl('A'), delay(100), ctrl('C')]),
+                "Copy all",
+            ),
+        )
+        .key(
+            1,
+            1,
+            with_titles(
+                hotkey_switch(caps, caps),
+                &[Some("Caps off"), Some("Caps on")],
+            ),
+        )
+        .key(2, 1, titled(open_folder(&folder_uuid(1)), "More"))
+        .key(3, 1, titled(website("https://example.com"), "Example"))
+        .key(
+            4,
+            1,
+            titled(open_program(r"C:\Windows\notepad.exe"), "Notepad"),
+        )
+        .image("Images/SELECT.png", png(72, 72));
+    let more = PageBuilder::new()
+        .name("More")
+        .key(0, 0, back_to_parent())
+        .key(1, 0, titled(ctrl('F'), "Find"))
+        .key(2, 0, titled(ctrl('H'), "Replace"))
+        .key(3, 0, titled(hotkey_on_windows(f5), "Time and date"));
+    ProfileBuilder::v3()
+        .name("Plinth Demo")
+        .os("Windows")
+        .model("20GBA9901")
+        .page(notepad)
+        .folder(more)
+}
+
+#[test]
+fn the_demo_profile_is_the_one_built_here() {
+    let built = demo().build();
+    let path = demo_path();
+    if std::env::var_os(UPDATE_VAR).is_some() {
+        std::fs::write(&path, &built).unwrap();
+    }
+    let kept = std::fs::read(&path).unwrap_or_default();
+    assert!(
+        kept == built,
+        "`{DEMO}` is not the profile `demo()` builds ({} bytes kept, {} built): run \
+         `{UPDATE_VAR}=1 cargo test -p plinth-tauri --test streamdeck_import the_demo` and \
+         review it",
+        kept.len(),
+        built.len()
+    );
+}
+
+#[test]
+fn the_demo_profile_imports_with_everything_and_loads() {
+    let folders = Folders::new("demo");
+    let pending = prepare_import(
+        &demo_path(),
+        PANEL_SIZE,
+        KeySize::Small,
+        default_launchers(),
+        &folders.staging(),
+    )
+    .unwrap();
+    assert!(
+        pending.translation.notes.is_empty(),
+        "{:?}",
+        pending.translation.notes
+    );
+    assert_eq!(
+        (pending.translation.pages, pending.translation.buttons),
+        (2, 14)
+    );
+    let file = launchers_file(&folders);
+    let done = finish_import(
+        &pending,
+        &folders.my_templates(),
+        &folders.my_templates(),
+        &["example-com".to_string()],
+        Some(&file),
+    )
+    .unwrap();
+    assert_eq!(done.launchers_error, None);
+    let written = folders.my_templates().join("Plinth Demo");
+    assert_eq!(names(&written), ["images", REPORT_FILE, "template.yaml"]);
+    assert_eq!(names(&written.join("images")), ["page_1_r0_c0.png"]);
+
+    let package = TemplateDir::new(folders.my_templates())
+        .read("Plinth Demo/")
+        .unwrap();
+    assert_eq!(
+        check_with_wow_catalog(&package, PANEL_SIZE, KeySize::Small),
+        Ok(())
+    );
+    let template = FsTemplateSource::new(StaticKeybindProvider::wow_defaults().catalog())
+        .unwrap()
+        .load_package(&package)
+        .unwrap();
+    assert_eq!(template.folders().len(), 1);
+    for needed in [
+        "action: app.open_folder:folder_1",
+        "action: app.back",
+        "- keys: ctrl+a\n",
+        "- wait_ms: 100\n",
+        "source: self.toggle",
+        "keys: capslock",
+        "image: images/page_1_r0_c0.png",
+        "color.button.text: '#ef7063'",
+        "action: app.launch:example-com",
+        "action: app.launch:notepad",
+        "keys: f5",
+    ] {
+        assert!(package.yaml.contains(needed), "{needed}:\n{}", package.yaml);
+    }
+    let mut expected = default_launchers();
+    expected.push(entry("example-com", "https://example.com", true));
+    expected.push(entry("notepad", r"C:\Windows\notepad.exe", false));
+    assert_eq!(read_launchers(&file).unwrap(), Some(expected));
+
+    // Prepared for the other key sizes, it loads too.
+    for key in [KeySize::Medium, KeySize::Large] {
+        let other = prepare_import(
+            &demo_path(),
+            PANEL_SIZE,
+            key,
+            default_launchers(),
+            &folders.staging(),
+        );
+        assert!(other.is_ok(), "{key:?}: {other:?}");
+    }
 }

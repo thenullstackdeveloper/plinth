@@ -1059,8 +1059,10 @@ can never run anything of its own.
 
 `launchers.json` sits next to `prefs.json`, in the `plinth` folder of your configuration folder
 (`%APPDATA%\plinth\` on Windows). Plinth reads it when it starts and when you pick
-`Reload templates` in the tray, and never writes it. It is UTF-8, with or without the
-byte-order mark Windows PowerShell 5 puts at the start:
+`Reload templates` in the tray. It writes it only when you import a Stream Deck profile whose
+keys open links or programs, and only with **Import**: each one is added after what the file has
+(see [Importing a Stream Deck profile](#importing-a-stream-deck-profile)). It is UTF-8, with or
+without the byte-order mark Windows PowerShell 5 puts at the start:
 
 ```json
 {
@@ -1348,9 +1350,10 @@ template without writing any YAML. Pick **Import Stream Deck profile…** in the
 `Templates` menu, above `Reload templates`, and choose the file. Plinth reads it, translates it
 and checks the template it makes against the panel, as it checks any template, before anything
 is written. A window then shows the profile, the template it makes, with how many pages and
-buttons, and every key it left out or changed, with why. **Import** asks for a folder, which
-starts at your templates folder when it exists, and writes the template there; **Cancel**, or
-closing the window, writes nothing. Cancelling either file dialog does nothing.
+buttons, every key it left out or changed, with why, and the launchers its keys need, each to
+tick. **Import** asks for a folder, which starts at your templates folder when it exists, and
+writes the template there, and the launchers to your `launchers.json`; **Cancel**, or closing
+the window, writes nothing. Cancelling either file dialog does nothing.
 
 - **What is imported**: the profile's pages, in order, as `page_1`, `page_2`…, each key in the
   same cell, and every keyboard shortcut (**Hotkey**) as `keys`. A shortcut's key is read by its
@@ -1403,6 +1406,25 @@ closing the window, writes nothing. Cancelling either file dialog does nothing.
   is `hide_label: true`, so the image shows alone and the title stays its name; a title colour
   other than white is `style: { color.button.text: "#ef7063" }`, as `#rrggbb` in lower case
   (`#rgb` is written in full), and anything else is ignored.
+- **Links and programs**: a key that opens a website (**Website**) with an `http` or `https`
+  link, a file or a program (**Open**) or an application (**Open Application**) on a Windows
+  drive (`C:\…`), and with no arguments, opens a [launcher](#launchers),
+  `action: "app.launch:<name>"`. If your launchers already have one for that target, the same
+  link, or the same program in any case, the key uses its name. If not, the window proposes a
+  new one with its name, exactly what it opens and the warning **Opens something outside
+  Plinth**, unticked. Its name is the link's host without `www.`, its dots as `-`
+  (`https://elgato.com` is `elgato-com`), or the program's file name without its extension
+  (`C:\Tools\obs64.exe` is `obs64`), in lower case, with anything but letters, digits, `_` and
+  `-` as `-`, from its first letter or digit and at most 30 characters (`launcher` when nothing
+  is left), and `-2`, `-3`… when your launchers or another one proposed already have it. Your
+  launchers are those of your `launchers.json`, Plinth's own list without the file, and none
+  when it is not valid. With **Import**, every launcher proposed is added to `launchers.json`,
+  after what it has (or after Plinth's own list, when there was no file): the ones you ticked
+  with `show: true`, the rest with `show: false`, so their keys stay hidden until you show
+  them. The file is written next to it first and then renamed over it, and the panel reads it
+  again. A `launchers.json` that is not valid is not touched: the template is written all the
+  same, and the window says why its launchers were not added. With no launcher proposed, the
+  file is not touched.
 - **A page larger than the panel** is split into pages that fit: bands of as many rows as the
   panel takes, from the top, and in each band blocks of as many columns, from the left, in
   that order, each key moved to its place in its part. A part with no key is not there. A page
@@ -1412,8 +1434,10 @@ closing the window, writes nothing. Cancelling either file dialog does nothing.
   4×8 keys with large keys, which take 2×7, is four pages: rows 0-1 by columns 0-6, rows 0-1 by
   column 7, rows 2-3 by columns 0-6, and rows 2-3 by column 7.
 - **What is left out**: a plugin's action, any other Stream Deck action (for now), a shortcut
-  whose key Plinth does not know, a multi action that does not fit in `steps`, the dials and
-  the touch strip, and the profile's default page. A page left with nothing is left out too,
+  whose key Plinth does not know, a multi action that does not fit in `steps`, a key that opens
+  something no launcher opens (a link that is not `http` or `https`, a path that is not on a
+  Windows drive, such as `/Applications/Safari.app`, or an application with arguments), the
+  dials and the touch strip, and the profile's default page. A page left with nothing is left out too,
   and the next one keeps its number. A folder no key of the template opens, a key that goes
   to a page the template does not have, and a key that opens a folder left with nothing are
   left out. A shortcut with more than one key
