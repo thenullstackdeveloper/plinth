@@ -5,8 +5,9 @@
 //   pnpm --dir ui icons             # every job
 //   pnpm --dir ui icons v-rising    # only the jobs named
 //
-// - `desktop`: every Lucide icon of assets/icons/lucide/, 128×128, to
-//   bundled-templates/desktop/icons/.
+// `desktop` has no job: it names its Lucide icons (`lucide:<name>`), which
+// Plinth draws from the SVG files it embeds.
+//
 // - `v-rising`: the icons of the manifest ui/scripts/icons/v-rising.json
 //   (PNG name -> `game-icons/<author>/<name>` or `lucide/<name>`), 256×256, to
 //   bundled-templates/v-rising/icons/.
@@ -14,7 +15,7 @@
 // Each icon becomes a PNG with a transparent background, drawn in the default
 // `color.button.text` (#e6e8f0). The PNG files are committed; the test suite
 // only checks them and never runs this.
-import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { crc32, deflateSync, inflateSync } from "node:zlib";
@@ -53,17 +54,6 @@ const adapters = { lucide: sizedSvg, "game-icons": gameIconSvg };
  * adapter.
  */
 export const jobs = {
-  desktop: {
-    to: join(bundled, "desktop", "icons"),
-    size: 128,
-    icons: () =>
-      Object.fromEntries(
-        readdirSync(join(icons, "lucide"))
-          .filter((name) => name.endsWith(".svg"))
-          .sort()
-          .map((name) => [name.replace(/\.svg$/, ".png"), `lucide/${name.replace(/\.svg$/, "")}`]),
-      ),
-  },
   "v-rising": {
     to: join(bundled, "v-rising", "icons"),
     size: 256,

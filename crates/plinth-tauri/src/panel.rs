@@ -21,8 +21,9 @@ use plinth_application::{
 use plinth_domain::template::LoopEffect;
 use plinth_domain::{
     Action, AppAction, Component, ComponentId, Effects, Gesture, GestureTimes, HoldEffect,
-    ImageRef, InvalidViewId, LanguageTag, LauncherName, LongPressEffect, NavIntent, NavTransition,
-    PageTransition, PanelSize, PressEffect, Refusal, RuntimeState, SidebarSide, Template, ViewKey,
+    ImageOrigin, ImageRef, InvalidViewId, LanguageTag, LauncherName, LongPressEffect, NavIntent,
+    NavTransition, PageTransition, PanelSize, PressEffect, Refusal, RuntimeState, SidebarSide,
+    Template, ViewKey,
 };
 use plinth_infra::image_still::first_frame_png;
 use plinth_infra::key_state::NullKeyState;
@@ -378,6 +379,11 @@ pub struct ComponentDto {
     /// when the button has none.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub icon_id: Option<String>,
+    /// The icon is one Plinth brings, by name: the UI draws it as a mask in
+    /// the colour of the button's text. Left out for an icon from a file, or
+    /// none, which keeps its own colours.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub icon_mask: bool,
     /// The label is hidden from view but stays the button's name. Left out
     /// when it is shown.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
@@ -1207,6 +1213,11 @@ where
         });
         let repeats =
             component.is_some_and(|component| matches!(component.action, Some(Action::Repeat(_))));
+        // The icon it shows now, its face's if the face changes it.
+        let icon_mask = component
+            .and_then(|component| component.visual.icon)
+            .and_then(|icon| self.template.images().get(icon.0))
+            .is_some_and(|asset| matches!(asset.origin, ImageOrigin::Library(_)));
         ComponentDto {
             id: view.id,
             row: view.row,
@@ -1225,6 +1236,7 @@ where
             app_action,
             image_id: view.image_id,
             icon_id: view.icon_id,
+            icon_mask,
             hide_label: view.hide_label,
             style: view
                 .style
@@ -3799,6 +3811,56 @@ sidebar:
             panel.template_images().into_keys().collect::<Vec<_>>(),
             vec!["t1i0", "t1i1"]
         );
+        assert!(!json.to_string().contains("data:"), "{json}");
+        let _ = std::fs::remove_dir_all(folder);
+    }
+
+    #[test]
+    fn a_named_icon_is_drawn_as_a_mask() {
+        let folder = image_folder("named-icons", &[("off.png", png_header(2, 2, 1))]);
+        let yaml = r#"schema_version: "1"
+metadata: { game: WoW, version: "1", author: dev }
+pages:
+  - id: main
+    components:
+      - { id: fire, position: { row: 0, col: 0 }, keys: "m", label: "Fire", icon: "lucide:swords" }
+      - { id: file, position: { row: 0, col: 1 }, keys: "m", label: "File", icon: "off.png" }
+      - { id: mode, position: { row: 0, col: 2 }, keys: "f11", label: "Mode", show: { source: self.toggle, states: [{ value: on, icon: "lucide:swords" }, { value: off, icon: "off.png" }] } }
+sidebar:
+  default_side: right
+  components:
+    - { id: lock, position: { row: 0, col: 0 }, action: "app.toggle_lock", label: "Lock", icon: "lucide:lock" }
+"#;
+        let mut panel = panel_of(&folder_package(&folder, yaml.to_string()), small_keys());
+
+        let fire = button_of(&panel, "fire");
+        assert_eq!(fire["iconMask"], true, "{fire}");
+        let swords = fire["iconId"].as_str().unwrap().to_string();
+        let images = panel.template_images();
+        let icon = plinth_domain::NamedIcon::parse("lucide:swords")
+            .unwrap()
+            .unwrap();
+        let svg = plinth_infra::icon_library::svg(&icon).unwrap();
+        assert_eq!(
+            images[&swords],
+            format!("data:image/svg+xml;base64,{}", data_uri::base64(svg))
+        );
+        // An icon from a file is an image, as before.
+        let file = button_of(&panel, "file");
+        assert!(file["iconId"].is_string(), "{file}");
+        assert!(file.get("iconMask").is_none(), "{file}");
+        // A face that changes the icon changes how it is drawn: the file
+        // while off, the named icon, by the same id, while on.
+        let off = button_of(&panel, "mode");
+        assert_eq!(off["iconId"], file["iconId"]);
+        assert!(off.get("iconMask").is_none(), "{off}");
+        press_here(&mut panel, "mode").unwrap();
+        let on = button_of(&panel, "mode");
+        assert_eq!(on["iconId"], swords.as_str());
+        assert_eq!(on["iconMask"], true, "{on}");
+        // The sidebar too.
+        let json = serde_json::to_value(panel.render()).unwrap();
+        assert_eq!(json["sidebar"][0]["iconMask"], true);
         assert!(!json.to_string().contains("data:"), "{json}");
         let _ = std::fs::remove_dir_all(folder);
     }

@@ -28,6 +28,9 @@
 //! (`image_check::describe`), judged by the domain's `ImagePolicy` against
 //! its extension and the limits of its use, and kept once per file. A
 //! template brings at most 64 distinct image files and 16 MiB between them.
+//! An `icon` that names one of the icons Plinth brings (`lucide:swords`) is
+//! taken from `icon_library` instead, in any template, and counts for none
+//! of those limits.
 
 use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
@@ -40,16 +43,17 @@ use plinth_domain::template::LoopEffect;
 use plinth_domain::template::{ImportApp, ImportedFrom};
 use plinth_domain::{
     Action, ActionCatalog, AfterPress, ClockFormat, Component, ComponentId, ComponentPosition,
-    DisplayName, Effects, Folder, FolderId, GestureTimes, GridSize, HoldEffect, ImageAsset,
-    ImageFacts, ImagePath, ImagePolicy, ImageRef, ImageUse, InvalidCode, KeyMacro, LanguageEntry,
-    LanguageTag, Location, LongPressEffect, MemoryUnit, Page, PageId, PageTransition, PressEffect,
-    SchemaVersion, Sequence, Show, Sidebar, SidebarSide, Source, Step, Template, TemplateBuilder,
-    TemplateInvalid, TemplateMetadata, Theme, ThemeCatalog, ThemeOverrides, TokenKind, TokenValue,
-    VisualProps,
+    DisplayName, Effects, Folder, FolderId, GestureTimes, GridSize, HoldEffect, IconNameError,
+    ImageAsset, ImageFacts, ImageKind, ImageOrigin, ImagePath, ImagePolicy, ImageRef, ImageUse,
+    InvalidCode, KeyMacro, LanguageEntry, LanguageTag, Location, LongPressEffect, MemoryUnit,
+    NamedIcon, Page, PageId, PageTransition, PressEffect, SchemaVersion, Sequence, Show, Sidebar,
+    SidebarSide, Source, Step, Template, TemplateBuilder, TemplateInvalid, TemplateMetadata, Theme,
+    ThemeCatalog, ThemeOverrides, TokenKind, TokenValue, VisualProps,
 };
 use serde_json::Value;
 
 use crate::design_tokens::embedded_catalog;
+use crate::icon_library;
 use crate::image_check::{describe, ImageError};
 use crate::key_names::parse_chord;
 use crate::strict_yaml;
@@ -82,7 +86,8 @@ impl FsTemplateSource {
     }
 
     /// Parses + validates + maps a YAML string (useful for tests and in-memory
-    /// sources). It is a single-file template, so it cannot reference images.
+    /// sources). It is a single-file template, so it cannot reference image
+    /// files; it can name the icons Plinth brings.
     pub fn load_str(&self, yaml: &str) -> Result<Template, TemplateError> {
         self.load_package(&TemplatePackage::single_file(yaml))
     }
@@ -719,13 +724,17 @@ const MAX_TEMPLATE_IMAGE_BYTES: u64 = 16 * 1024 * 1024;
 /// file once, in order of first appearance, so its index is its `ImageRef`.
 /// A file is known by its canonical path, so two spellings of it (another
 /// case, on a disk that ignores it) are one image, and it counts once
-/// towards the template's limits.
+/// towards the template's limits. An icon Plinth brings, named in an `icon`,
+/// is taken from `icon_library` once per name and counts for no limit.
 struct ImageLoader<'a> {
     assets: &'a TemplateAssets,
     images: Vec<ImageAsset>,
+    /// How many of `images` are files, and their bytes.
+    files: usize,
     bytes: u64,
     by_path: HashMap<ImagePath, usize>,
     by_file: HashMap<PathBuf, usize>,
+    by_name: HashMap<NamedIcon, usize>,
 }
 
 impl<'a> ImageLoader<'a> {
@@ -733,16 +742,22 @@ impl<'a> ImageLoader<'a> {
         Self {
             assets,
             images: Vec::new(),
+            files: 0,
             bytes: 0,
             by_path: HashMap::new(),
             by_file: HashMap::new(),
+            by_name: HashMap::new(),
         }
     }
 
-    /// The image at `raw` for `use_`: read, described and judged by
-    /// `ImagePolicy` for `use_`, or the one already read for that file,
-    /// judged again for `use_`.
+    /// The image at `raw` for `use_`: an icon Plinth brings when `raw`
+    /// starts with `lucide:` or `game:`; otherwise a file, read, described
+    /// and judged by `ImagePolicy` for `use_`, or the one already read for
+    /// that file, judged again for `use_`.
     fn load(&mut self, raw: &str, use_: ImageUse) -> Result<ImageRef, TemplateError> {
+        if let Some(named) = NamedIcon::parse(raw) {
+            return self.library(raw, named, use_);
+        }
         let path = ImagePath::parse(raw).map_err(domain_err)?;
         if let Some(&index) = self.by_path.get(&path) {
             return self.reuse(index, use_);
@@ -771,14 +786,14 @@ impl<'a> ImageLoader<'a> {
         })?;
         check(&path, &facts, use_)?;
         let asset = ImageAsset {
-            path: path.clone(),
+            origin: ImageOrigin::File(path.clone()),
             kind: facts.kind,
             width: facts.width,
             height: facts.height,
             animated: facts.animated,
             bytes: bytes.into(),
         };
-        let files = self.images.len() + 1;
+        let files = self.files + 1;
         let total = self
             .bytes
             .saturating_add(u64::try_from(asset.bytes.len()).unwrap_or(u64::MAX));
@@ -793,16 +808,73 @@ impl<'a> ImageLoader<'a> {
         }
         let index = self.images.len();
         self.images.push(asset);
+        self.files = files;
         self.bytes = total;
         self.by_path.insert(path, index);
         self.by_file.insert(file, index);
         Ok(ImageRef(index))
     }
 
-    /// An image already read, used again: it has to fit `use_` as well.
+    /// The icon Plinth brings named `raw`, only in an `icon`: taken from
+    /// `icon_library` as it is, or the one already taken for that name.
+    fn library(
+        &mut self,
+        raw: &str,
+        named: Result<NamedIcon, IconNameError>,
+        use_: ImageUse,
+    ) -> Result<ImageRef, TemplateError> {
+        if use_ != ImageUse::Icon {
+            return Err(TemplateError(format!(
+                "`{raw}` is an icon of Plinth: it goes in `icon`"
+            )));
+        }
+        let icon = named.map_err(|error| {
+            TemplateError(match error {
+                IconNameError::NoFolder => {
+                    format!("`{raw}` needs its folder, as in `game:delapouite/backpack`")
+                }
+                IconNameError::Malformed => format!(
+                    "`{raw}` is not an icon name: it is `lucide:<name>` or `game:<folder>/<name>`"
+                ),
+            })
+        })?;
+        if let Some(&index) = self.by_name.get(&icon) {
+            return Ok(ImageRef(index));
+        }
+        let bytes = icon_library::svg(&icon)
+            .ok_or_else(|| TemplateError(format!("`{raw}` is not an icon Plinth has")))?;
+        let facts = describe(bytes).map_err(|e| {
+            let code = match e {
+                ImageError::NotAnImage => InvalidCode::ImageFormatMismatch {
+                    path: raw.to_string(),
+                    kind: ImageKind::Svg,
+                },
+                ImageError::Malformed(reason) => InvalidCode::ImageNotSupported {
+                    path: raw.to_string(),
+                    reason,
+                },
+            };
+            domain_err(code.into())
+        })?;
+        let index = self.images.len();
+        self.images.push(ImageAsset {
+            origin: ImageOrigin::Library(icon.clone()),
+            kind: facts.kind,
+            width: facts.width,
+            height: facts.height,
+            animated: facts.animated,
+            bytes: bytes.into(),
+        });
+        self.by_name.insert(icon, index);
+        Ok(ImageRef(index))
+    }
+
+    /// A file already read, used again: it has to fit `use_` as well.
     fn reuse(&self, index: usize, use_: ImageUse) -> Result<ImageRef, TemplateError> {
         let image = &self.images[index];
-        check(&image.path, &image.facts(), use_)?;
+        if let ImageOrigin::File(path) = &image.origin {
+            check(path, &image.facts(), use_)?;
+        }
         Ok(ImageRef(index))
     }
 
@@ -2937,6 +3009,14 @@ sidebar: {{ default_side: right, components: [] }}
         folder
     }
 
+    /// The path of an image read from the template's folder.
+    fn file_path(asset: &ImageAsset) -> &str {
+        match &asset.origin {
+            ImageOrigin::File(path) => path.as_str(),
+            ImageOrigin::Library(icon) => panic!("`{icon}` is not a file"),
+        }
+    }
+
     fn folder_package(folder: &Path, yaml: String) -> TemplatePackage {
         TemplatePackage {
             yaml,
@@ -2958,7 +3038,7 @@ sidebar: {{ default_side: right, components: [] }}
         let [image] = template.images() else {
             panic!("one image, got {:?}", template.images().len());
         };
-        assert_eq!(image.path.as_str(), "img/fire.png");
+        assert_eq!(file_path(image), "img/fire.png");
         assert_eq!(image.kind, plinth_domain::ImageKind::Png);
         assert_eq!((image.width, image.height), (3, 2));
         assert_eq!(&image.bytes[..], &bytes[..]);
@@ -3078,6 +3158,226 @@ sidebar: {{ default_side: right, components: [] }}
         let _ = std::fs::remove_dir_all(folder);
     }
 
+    // --- Icons Plinth brings, by name ---
+
+    use plinth_domain::{ImageKind, NamedIcon};
+
+    /// A single-file template with a named icon on a button, on a button
+    /// that only shows the clock, on a second button that uses the first
+    /// one's again, and on the sidebar's lock.
+    const NAMED_ICONS: &str = r#"
+schema_version: "1"
+metadata: { game: WoW, version: "1", author: dev }
+pages:
+  - id: main
+    components:
+      - { id: fire, position: { row: 0, col: 0 }, keys: "m", label: "Fire", icon: "lucide:swords" }
+      - { id: clock, position: { row: 0, col: 1 }, label: "{value}", show: { source: clock }, icon: "lucide:clock" }
+      - { id: again, position: { row: 0, col: 2 }, keys: "n", label: "Again", icon: "lucide:swords" }
+sidebar:
+  default_side: right
+  components:
+    - { id: lock, position: { row: 0, col: 0 }, action: "app.toggle_lock", label: "Lock", icon: "lucide:lock" }
+"#;
+
+    fn named(raw: &str) -> NamedIcon {
+        NamedIcon::parse(raw).unwrap().unwrap()
+    }
+
+    /// The image `image` as the library gives it, or why it is not one.
+    fn library_icon(template: &Template, image: Option<ImageRef>) -> (String, ImageKind, bool) {
+        let asset = &template.images()[image.expect("an icon").0];
+        let ImageOrigin::Library(icon) = &asset.origin else {
+            panic!("`{}` is not an icon of Plinth", asset.origin);
+        };
+        let svg = crate::icon_library::svg(icon).expect("an icon Plinth has");
+        (
+            icon.to_string(),
+            asset.kind,
+            &asset.bytes[..] == svg && !asset.animated,
+        )
+    }
+
+    #[test]
+    fn a_single_file_template_names_icons_of_plinth() {
+        let src = FsTemplateSource::new(catalog()).unwrap();
+        let template = src.load_str(NAMED_ICONS).map_err(|e| e.0).unwrap();
+        let page = template.pages()[0].components();
+        let sidebar = &template.sidebar().components;
+        assert_eq!(
+            library_icon(&template, page[0].visual.icon),
+            ("lucide:swords".into(), ImageKind::Svg, true)
+        );
+        assert_eq!(
+            library_icon(&template, page[1].visual.icon),
+            ("lucide:clock".into(), ImageKind::Svg, true)
+        );
+        assert_eq!(
+            library_icon(&template, sidebar[0].visual.icon),
+            ("lucide:lock".into(), ImageKind::Svg, true)
+        );
+        // The same name twice is one image.
+        assert_eq!(page[2].visual.icon, page[0].visual.icon);
+        assert_eq!(template.images().len(), 3);
+        let swords = &template.images()[page[0].visual.icon.unwrap().0];
+        assert_eq!(swords.origin, ImageOrigin::Library(named("lucide:swords")));
+        assert_eq!((swords.width, swords.height), (24, 24));
+    }
+
+    #[test]
+    fn a_face_names_an_icon_and_another_face_a_file() {
+        let folder = image_folder("named-face", &[("img/off.png", png(4, 4))]);
+        let yaml = with_component(
+            r#"keys: "f11"
+        label: "Full screen"
+        icon: "img/off.png"
+        show:
+          source: self.toggle
+          states:
+            - { value: on, icon: "lucide:swords" }
+            - { value: off, icon: "img/off.png" }"#,
+        );
+        let template = load_in(&folder, yaml).unwrap();
+        let button = &template.pages()[0].components()[0];
+        let faces = &button.show.as_ref().unwrap().faces;
+        assert_eq!(
+            library_icon(&template, faces[0].icon),
+            ("lucide:swords".into(), ImageKind::Svg, true)
+        );
+        // A file icon loads as before: read from the folder, once.
+        assert_eq!(faces[1].icon, button.visual.icon);
+        let off = &template.images()[faces[1].icon.unwrap().0];
+        assert_eq!(file_path(off), "img/off.png");
+        assert_eq!((off.kind, off.width, off.height), (ImageKind::Png, 4, 4));
+        assert_eq!(template.images().len(), 2);
+        let _ = std::fs::remove_dir_all(folder);
+    }
+
+    #[test]
+    fn named_icons_do_not_count_towards_the_image_limits() {
+        let files: Vec<(String, Vec<u8>)> =
+            (0..64).map(|i| (format!("p{i}.png"), png(1, 1))).collect();
+        let refs: Vec<(&str, Vec<u8>)> =
+            files.iter().map(|(p, b)| (p.as_str(), b.clone())).collect();
+        let folder = image_folder("64-and-named", &refs);
+        let paths: Vec<String> = files.into_iter().map(|(p, _)| p).collect();
+        // Named icons before the files, on the page, and after them, in
+        // the sidebar.
+        let yaml = with_images(&paths)
+            .replacen(
+                "    components:\n",
+                concat!(
+                    "    components:\n",
+                    "      - { id: first, position: { row: 7, col: 0 }, keys: \"m\", icon: \"lucide:swords\" }\n",
+                    "      - { id: second, position: { row: 7, col: 1 }, keys: \"m\", icon: \"lucide:map\" }\n",
+                ),
+                1,
+            )
+            .replace(
+                "sidebar: { default_side: right, components: [] }",
+                concat!(
+                    "sidebar:\n  default_side: right\n  components:\n",
+                    "    - { id: lock, position: { row: 0, col: 0 }, action: \"app.toggle_lock\", icon: \"lucide:lock\" }\n",
+                    "    - { id: side, position: { row: 1, col: 0 }, action: \"app.switch_sidebar\", icon: \"lucide:arrow-left-right\" }\n",
+                ),
+            );
+        let template = load_in(&folder, yaml).unwrap();
+        assert_eq!(template.images().len(), 68);
+        let _ = std::fs::remove_dir_all(folder);
+    }
+
+    /// Why the template with `icon` (or, with `field`, another field)
+    /// written `raw` on its only button is refused.
+    fn named_refusal(field: &str, raw: &str) -> String {
+        let src = FsTemplateSource::new(catalog()).unwrap();
+        src.load_str(&with_component(&format!(
+            "keys: \"m\"\n        {field}: \"{raw}\""
+        )))
+        .err()
+        .map(|e| e.0)
+        .unwrap_or_else(|| panic!("`{field}: {raw}` loaded"))
+    }
+
+    #[test]
+    fn a_named_icon_plinth_does_not_have_is_refused() {
+        assert_eq!(
+            named_refusal("icon", "lucide:mapp"),
+            "`lucide:mapp` is not an icon Plinth has"
+        );
+        assert_eq!(
+            named_refusal("icon", "game:delapouite/nope"),
+            "`game:delapouite/nope` is not an icon Plinth has"
+        );
+    }
+
+    #[test]
+    fn a_game_icon_without_its_folder_is_refused() {
+        assert_eq!(
+            named_refusal("icon", "game:backpack"),
+            "`game:backpack` needs its folder, as in `game:delapouite/backpack`"
+        );
+    }
+
+    #[test]
+    fn a_badly_written_icon_name_is_refused() {
+        for raw in ["lucide:", "lucide:Map", "lucide:a/b", "game:a/b/c", "game:"] {
+            assert_eq!(
+                named_refusal("icon", raw),
+                format!(
+                    "`{raw}` is not an icon name: it is `lucide:<name>` or `game:<folder>/<name>`"
+                ),
+                "`{raw}`"
+            );
+        }
+    }
+
+    #[test]
+    fn a_named_icon_goes_only_in_icon() {
+        assert_eq!(
+            named_refusal("image", "lucide:map"),
+            "`lucide:map` is an icon of Plinth: it goes in `icon`"
+        );
+        let src = FsTemplateSource::new(catalog()).unwrap();
+        let background = src
+            .load_str(&format!(
+                "background: {{ image: \"game:delapouite/backpack\" }}\n{}",
+                with_component("keys: \"m\"")
+            ))
+            .err()
+            .map(|e| e.0);
+        assert_eq!(
+            background.as_deref(),
+            Some("`game:delapouite/backpack` is an icon of Plinth: it goes in `icon`")
+        );
+        let face = src
+            .load_str(&with_component(
+                "keys: \"m\"\n        show: { source: self.toggle, states: [{ value: on, image: \"lucide:map\" }] }",
+            ))
+            .err()
+            .map(|e| e.0);
+        assert_eq!(
+            face.as_deref(),
+            Some("`lucide:map` is an icon of Plinth: it goes in `icon`")
+        );
+    }
+
+    #[test]
+    fn anything_else_in_icon_is_still_a_path() {
+        for raw in ["xyz:map", "C:x.png", "Lucide:map"] {
+            assert_eq!(
+                named_refusal("icon", raw),
+                format!(
+                    "`{raw}` is not a valid image path: each part must start with a letter or a digit and hold only letters, digits, `.`, `_` and `-`, up to 64 characters"
+                ),
+                "`{raw}`"
+            );
+        }
+        assert_eq!(
+            named_refusal("icon", "img/x.png"),
+            "a single-file template cannot reference images; put it in a folder with template.yaml"
+        );
+    }
+
     #[test]
     fn the_same_file_used_twice_counts_once() {
         let mut files: Vec<(String, Vec<u8>)> =
@@ -3161,7 +3461,7 @@ sidebar: {{ default_side: right, components: [] }}
             let image = component.visual.image.or(component.visual.icon).unwrap();
             let asset = &template.images()[image.0];
             (
-                asset.path.as_str(),
+                file_path(asset),
                 asset.kind,
                 (asset.width, asset.height),
                 asset.animated,
@@ -3186,7 +3486,7 @@ sidebar: {{ default_side: right, components: [] }}
         let background = template.page_background(&root_view(0)).unwrap();
         let glow = &template.images()[background.0];
         assert_eq!(
-            (glow.path.as_str(), glow.kind, glow.animated),
+            (file_path(glow), glow.kind, glow.animated),
             ("img/glow.png", ImageKind::Png, true)
         );
         let _ = std::fs::remove_dir_all(folder);
@@ -3631,7 +3931,7 @@ sidebar: {{ default_side: right, components: [] }}
     fn background_of(template: &Template, index: usize) -> Option<&str> {
         template
             .page_background(&root_view(index))
-            .map(|image| template.images()[image.0].path.as_str())
+            .map(|image| file_path(&template.images()[image.0]))
     }
 
     #[test]

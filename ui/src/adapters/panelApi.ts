@@ -26,6 +26,11 @@ export type ComponentDto = {
   imageId?: string;
   /** The small image next to the label, or alone: a key of `fetchTemplateImages()` too. Absent when it has none. */
   iconId?: string;
+  /**
+   * The icon is one Plinth brings, by name (`lucide:swords`): it is drawn as a mask in the colour
+   * of the button's text, not as an image. Absent for an icon from a file, or none.
+   */
+  iconMask?: boolean;
   /** The label is hidden from view but stays the button's name. Absent when it is shown. */
   hideLabel?: boolean;
   /** The button's own colours, like `RenderView.theme` but with only the tokens its `style` gives. Absent when it has none. */

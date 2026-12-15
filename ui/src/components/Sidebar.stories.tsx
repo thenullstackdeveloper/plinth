@@ -253,6 +253,41 @@ export const IconOnly: Story = {
   },
 };
 
+/** An icon Plinth brings, as Rust sends a named one: an SVG stroked in `currentColor`, here a cross. */
+const NAMED_ICON = `data:image/svg+xml;base64,${btoa(
+  '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 4 20 20M20 4 4 20"/></svg>',
+)}`;
+
+export const ANamedIconTakesTheToggledTextColour: Story = {
+  // The lock, toggled, with a named icon; Switch side with an icon from a file.
+  args: {
+    components: [hidingLabel({ ...withIcon(lock, "t1i0"), iconMask: true }), hidingLabel(withIcon(switchSide, "t1i1")), quit],
+    locked: true,
+  },
+  beforeEach: () => {
+    usePanelStore.setState({ images: { t1i0: NAMED_ICON, t1i1: drawnPng() } });
+  },
+  play: async ({ canvas }) => {
+    const button = canvas.getByRole("button", { name: "Unlock" });
+    await expect(button).toHaveAttribute("aria-pressed", "true");
+    const mask = button.querySelector<HTMLElement>("span.plinth-button__icon.plinth-button__icon--mask");
+    if (!mask) throw new Error("no mask");
+    await expect(button.querySelector("img")).toBeNull();
+    await expect(getComputedStyle(mask).maskImage).toBe(`url("${NAMED_ICON}")`);
+    // `color.button.toggled-text`, #15161e, as the toggled lock's text.
+    await expect(getComputedStyle(button).color).toBe("rgb(21, 22, 30)");
+    await expect(getComputedStyle(mask).backgroundColor).toBe("rgb(21, 22, 30)");
+    // The icon from a file stays an image, alone in its button as the mask is, and as large.
+    const file = canvas.getByRole("button", { name: "Switch side" }).querySelector<HTMLImageElement>("img.plinth-button__icon");
+    if (!file) throw new Error("no icon");
+    await waitFor(() => expect(file.naturalWidth).toBe(4));
+    const [maskBox, fileBox] = [mask, file].map((el) => el.getBoundingClientRect());
+    await expect(maskBox.width).toBeGreaterThan(0);
+    await expect(maskBox.width).toBeCloseTo(fileBox.width, 1);
+    await expect(maskBox.height).toBeCloseTo(fileBox.height, 1);
+  },
+};
+
 /** A GIF of 4 × 4 in two frames, red then blue, as Rust sends an animated image. */
 const ANIMATED_GIF =
   "data:image/gif;base64,R0lGODlhBAAEAIEAAMgoKChQyAAAAAAAACH/C05FVFNDQVBFMi4wAwEAAAAh+QQAMgAAACwAAAAABAAEAAACCgQIECBAgAABAgUAIfkEADIAAAAsAAAAAAQABAAAAgpMmDBhwoQJEyYFADs=";

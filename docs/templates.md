@@ -19,8 +19,9 @@ Plinth reads templates from two folders, listed in two groups of the tray's `Tem
   [Importing a Stream Deck profile](#importing-a-stream-deck-profile)). The tray's
   `Open templates folder` opens it, and creates it if it does not exist yet.
 
-`desktop/` is the template Plinth opens when none has been chosen yet, a folder template for
-everyday use with a PNG icon on each key rendered from [Lucide](https://lucide.dev). It opens on
+`desktop/` is the template Plinth opens when none has been chosen yet, a template for everyday
+use with an icon of [Lucide](https://lucide.dev) on each key, named as `lucide:<name>` (see
+[Icons Plinth brings](#icons-plinth-brings)). It opens on
 one page, `home`, with the time, the CPU load and the memory in use, the CPU in red above 80 %
 and the memory above 85 % (see [`show`](#show)), `Volume down` and `Volume up`, and a key for
 each of its five folders, which stay open after a key (see [Folders](#folders)): `apps` and
@@ -29,7 +30,7 @@ each of its five folders, which stay open after a key (see [Folders](#folders)):
 screen is on; `windows` («Escritorio» in Spanish), Windows shortcuts ending with `Show desktop`
 (`win+d`) and `Screenshot` (`win+shift+s`); and `media`, the media keys (previous, play/pause,
 next, stop and mute). `Back`, first in the sidebar, leaves a folder, and is dimmed on `home`.
-It is a good example of a folder template with icons and folders. `v-rising/`,
+It is a good example of a template with named icons and folders. `v-rising/`,
 V Rising's out-of-combat shortcuts on the default keys of V Rising 1.1, and the two World of
 Warcraft templates, `wow-default-keys.yaml` and `wow-demo.yaml`, stay in **Built-in**, and so
 does `features.yaml`, a page for each thing a button can do (see
@@ -42,7 +43,8 @@ shows.
 
 In either folder, each template is either:
 
-- **a single YAML file**, `x.yaml`. It is listed as `x.yaml` and cannot reference images;
+- **a single YAML file**, `x.yaml`. It is listed as `x.yaml` and cannot reference images of its
+  own; it can name the icons Plinth brings (see [Icons Plinth brings](#icons-plinth-brings));
 - **a folder with a `template.yaml` file inside**, `x/template.yaml`. It is listed as `x/`, with
   the slash, and is the only kind that can reference images, which sit in the same folder.
 
@@ -71,7 +73,9 @@ Each built-in template has one job, and a new function of the format is shown wh
 says:
 
 - **`desktop/`** is for everyday use: what is looked at and pressed most on its page `home`, and
-  the rest one tap away in its folders. It only gains a key that is worth having every day.
+  the rest one tap away in its folders. It only gains a key that is worth having every day. Its
+  icons are Lucide's, by name (`icon: "lucide:globe"`): the folder holds only its
+  `template.yaml`.
 - **`features.yaml`** shows and tries every function of the format, one page each, without
   images: `keys` (a key, a chord, a list, the arrows and a `win` chord); `steps` (a word typed
   with waits, a key held 800 ms); `running`, «Hold and repeat» (a [`hold`](#hold) of Shift, a
@@ -578,7 +582,9 @@ A button shows a label, an icon, an image, or a combination:
   the name is the `id`.
 - The image is cropped to the face inside the border, never stretched; the icon is scaled to fit
   its box, never cropped.
-- Both are paths to images in the template's folder: see [Images](#images).
+- Both are paths to images in the template's folder: see [Images](#images). An `icon` may
+  instead name one of the icons Plinth brings, `icon: "lucide:swords"`, drawn in the colour of
+  the button's text: see [Icons Plinth brings](#icons-plinth-brings).
 
 ### `languages`
 
@@ -1250,11 +1256,41 @@ While this panel is locked:
 
 `Lock`, which never stops, unlocks it, and every button works again.
 
+## Icons Plinth brings
+
+Plinth brings the whole of [Lucide](https://lucide.dev) 1.84.0, its 2151 icons, inside the
+program. Any template, a single file too, puts one in an `icon` by its name:
+
+```yaml
+- { id: fight, position: { row: 0, col: 0 }, keys: "1", label: "Fight", icon: "lucide:swords" }
+```
+
+- **The name** is `lucide:` and the icon's name on [lucide.dev](https://lucide.dev/icons), in
+  lower case: letters, digits and `-` (`lucide:gamepad-2`).
+- **Only in `icon`**: of a page button, of a sidebar button, and of a face of `show.states`. Not
+  in `image` nor in a `background`.
+- **Its colour is the button's text colour**: `color.button.text`, the button's own `style`, and
+  `color.button.toggled-text` while a toggle such as the lock is on. It takes the place and the
+  size of an icon from a file. An icon from a file keeps its own colours.
+- **It counts for no limit**: not for the 64 files nor the 16 MiB of a template, nor for the
+  limits of an `icon`. A name used on several buttons is one image.
+- Only what starts with `lucide:` or `game:` is a name; anything else is a path, with the
+  messages of [Images](#images) (`xyz:map` and `C:x.png` are paths that break the rules).
+
+| problem | message |
+|---|---|
+| a name Plinth does not have | `` `lucide:mapp` is not an icon Plinth has `` |
+| a badly written name (empty, upper case, a `/`, another character) | `` `lucide:Map` is not an icon name: it is `lucide:<name>` or `game:<folder>/<name>` `` |
+| `game:` without its folder | `` `game:backpack` needs its folder, as in `game:delapouite/backpack` `` |
+| a name in `image` or in a `background` | `` `lucide:map` is an icon of Plinth: it goes in `icon` `` |
+
 ## Images
 
 Only a template **in a folder** can reference images: in a single-file template any `image`,
-`icon` or `background` is refused with
-`a single-file template cannot reference images; put it in a folder with template.yaml`.
+`icon` or `background` that is a path is refused with
+`a single-file template cannot reference images; put it in a folder with template.yaml`. An
+`icon` that names an icon Plinth brings is not a path (see
+[Icons Plinth brings](#icons-plinth-brings)).
 
 ### Formats
 

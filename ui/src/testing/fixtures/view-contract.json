@@ -359,6 +359,8 @@
                     "appAction": null,
                     "col": 1,
                     "enabled": true,
+                    "iconId": "t1i0",
+                    "iconMask": true,
                     "id": "talents",
                     "label": "Talents",
                     "row": 0
@@ -493,6 +495,8 @@
                     "appAction": null,
                     "col": 1,
                     "enabled": true,
+                    "iconId": "t1i0",
+                    "iconMask": true,
                     "id": "talents",
                     "label": "Talents",
                     "row": 0
@@ -3324,6 +3328,8 @@
                     "appAction": null,
                     "col": 1,
                     "enabled": true,
+                    "iconId": "t1i0",
+                    "iconMask": true,
                     "id": "talents",
                     "label": "Talents",
                     "row": 0
@@ -3475,6 +3481,8 @@
                     "appAction": null,
                     "col": 1,
                     "enabled": true,
+                    "iconId": "t1i0",
+                    "iconMask": true,
                     "id": "talents",
                     "label": "Talents",
                     "row": 0
@@ -9388,6 +9396,8 @@
                     "appAction": null,
                     "col": 1,
                     "enabled": true,
+                    "iconId": "t1i0",
+                    "iconMask": true,
                     "id": "talents",
                     "label": "Talents",
                     "row": 0
@@ -9540,6 +9550,8 @@
                     "appAction": null,
                     "col": 1,
                     "enabled": true,
+                    "iconId": "t1i0",
+                    "iconMask": true,
                     "id": "talents",
                     "label": "Talents",
                     "row": 0
@@ -9691,6 +9703,8 @@
                     "appAction": null,
                     "col": 1,
                     "enabled": true,
+                    "iconId": "t1i0",
+                    "iconMask": true,
                     "id": "talents",
                     "label": "Talents",
                     "row": 0
@@ -9842,6 +9856,8 @@
                     "appAction": null,
                     "col": 1,
                     "enabled": true,
+                    "iconId": "t1i0",
+                    "iconMask": true,
                     "id": "talents",
                     "label": "Talents",
                     "row": 0

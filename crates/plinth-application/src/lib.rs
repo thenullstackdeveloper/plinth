@@ -564,7 +564,7 @@ mod tests {
     #[test]
     fn a_folder_page_shows_its_own_background() {
         let image = |path: &str| ImageAsset {
-            path: ImagePath::parse(path).unwrap(),
+            origin: plinth_domain::ImageOrigin::File(ImagePath::parse(path).unwrap()),
             kind: ImageKind::Png,
             width: 1,
             height: 1,

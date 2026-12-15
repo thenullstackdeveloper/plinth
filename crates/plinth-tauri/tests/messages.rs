@@ -96,6 +96,22 @@ const GOLDEN: &[(&str, &str)] = &[
         r##"`run` holds a list of keys; `hold` takes a single key or chord"##,
     ),
     (
+        "icon-name-in-background.yaml",
+        r##"`lucide:map` is an icon of Plinth: it goes in `icon`"##,
+    ),
+    (
+        "icon-name-in-image.yaml",
+        r##"`lucide:map` is an icon of Plinth: it goes in `icon`"##,
+    ),
+    (
+        "icon-name-malformed.yaml",
+        r##"`lucide:Map` is not an icon name: it is `lucide:<name>` or `game:<folder>/<name>`"##,
+    ),
+    (
+        "icon-name-unknown.yaml",
+        r##"`lucide:mapp` is not an icon Plinth has"##,
+    ),
+    (
         "image-background-too-large/",
         r##"`images/big.png` is too large for a background: 2049x2049 > 2048x2048"##,
     ),

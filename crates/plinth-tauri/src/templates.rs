@@ -202,7 +202,7 @@ mod tests {
     use crate::panel::{WOW_DEFAULT_KEYS_TEMPLATE, WOW_DEMO_TEMPLATE, WOW_PHASE1_TEMPLATE};
     use plinth_domain::{
         Action, AfterPress, AppAction, ComponentId, ComponentPosition, DisplayName, FolderId,
-        GridSize, LanguageEntry, LanguageTag, NavIntent, Template,
+        GridSize, IconSet, ImageOrigin, LanguageEntry, LanguageTag, NavIntent, Template,
     };
     use plinth_infra::template_dir::TemplateAssets;
     use std::collections::BTreeMap;
@@ -839,24 +839,101 @@ mod tests {
         stems
     }
 
+    /// Each button of `desktop/` that had an icon of its own, `icons/<x>.png`,
+    /// and the Lucide icon it names now, `lucide:<x>`: the same picture.
+    const DESKTOP_ICONS: [(&str, &str); 48] = [
+        ("volume_down", "lucide:volume-1"),
+        ("volume_up", "lucide:volume-2"),
+        ("open_apps", "lucide:layout-grid"),
+        ("open_games", "lucide:gamepad-2"),
+        ("open_browser", "lucide:globe"),
+        ("open_windows", "lucide:app-window"),
+        ("open_media", "lucide:audio-lines"),
+        ("launch_browser", "lucide:globe"),
+        ("launch_explorer", "lucide:folder"),
+        ("launch_calculator", "lucide:calculator"),
+        ("launch_onepassword", "lucide:key-round"),
+        ("launch_gemini", "lucide:sparkles"),
+        ("launch_slack", "lucide:message-square"),
+        ("launch_telegram", "lucide:send"),
+        ("launch_whatsapp", "lucide:phone"),
+        ("launch_discord", "lucide:message-circle"),
+        ("launch_spotify", "lucide:headphones"),
+        ("launch_steam", "lucide:gamepad-2"),
+        ("launch_battlenet", "lucide:swords"),
+        ("launch_razer", "lucide:mouse"),
+        ("new_tab", "lucide:plus"),
+        ("close_tab", "lucide:x"),
+        ("reopen_tab", "lucide:rotate-ccw"),
+        ("previous_tab", "lucide:arrow-left-to-line"),
+        ("next_tab", "lucide:arrow-right-to-line"),
+        ("reload", "lucide:refresh-cw"),
+        ("full_screen", "lucide:maximize"),
+        ("address_bar", "lucide:link"),
+        ("history", "lucide:clock"),
+        ("downloads", "lucide:download"),
+        ("copy", "lucide:copy"),
+        ("cut", "lucide:scissors"),
+        ("paste", "lucide:clipboard-paste"),
+        ("undo", "lucide:undo-2"),
+        ("redo", "lucide:redo-2"),
+        ("select_all", "lucide:square-dashed"),
+        ("find", "lucide:search"),
+        ("task_manager", "lucide:activity"),
+        ("show_desktop", "lucide:monitor"),
+        ("screenshot", "lucide:crop"),
+        ("prev_track", "lucide:skip-back"),
+        ("play_pause", "lucide:play"),
+        ("next_track", "lucide:skip-forward"),
+        ("stop_media", "lucide:square"),
+        ("mute", "lucide:volume-x"),
+        ("back", "lucide:arrow-left"),
+        ("lock", "lucide:lock"),
+        ("switch_side", "lucide:arrow-left-right"),
+    ];
+
+    #[test]
+    fn each_desktop_button_names_the_icon_it_had() {
+        let template = load_desktop();
+        let mut components: Vec<&plinth_domain::Component> = template
+            .pages()
+            .iter()
+            .chain(template.folders().iter().flat_map(|folder| folder.pages()))
+            .flat_map(|page| page.components())
+            .collect();
+        components.extend(&template.sidebar().components);
+        let icons: Vec<(&str, String)> = components
+            .iter()
+            .filter_map(|c| {
+                c.visual
+                    .icon
+                    .map(|icon| (c.id.as_str(), template.images()[icon.0].origin.to_string()))
+            })
+            .collect();
+        let expected: Vec<(&str, String)> = DESKTOP_ICONS
+            .iter()
+            .map(|(id, icon)| (*id, icon.to_string()))
+            .collect();
+        assert_eq!(icons, expected);
+    }
+
     #[test]
     fn the_desktop_template_fits_every_key_size_in_the_window() {
         let template = load_desktop();
+        // Its icons are Lucide's, by name: 46 of them, none a file of its own.
         let images = template.images();
         assert_eq!(images.len(), 46, "one image per icon");
         for image in images {
-            assert_eq!(
-                (image.width, image.height),
-                (128, 128),
+            assert!(
+                matches!(&image.origin, ImageOrigin::Library(icon) if icon.set == IconSet::Lucide),
                 "{}",
-                image.path.as_str()
+                image.origin
             );
         }
-        // One PNG per Lucide SVG copied into the repository, and no other.
-        let lucide = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/icons/lucide");
-        let svgs = stems(&lucide, "svg");
-        assert_eq!(svgs.len(), 46);
-        assert_eq!(stems(&shipped_desktop().join("icons"), "png"), svgs);
+        assert!(
+            !shipped_desktop().join("icons").exists(),
+            "`desktop/` keeps no icon files"
+        );
         for key in [KeySize::Small, KeySize::Medium, KeySize::Large] {
             if let Err(error) = template.check_fit_keys(PANEL_SIZE, key.px()) {
                 panic!("`desktop/` must fit the window with {key:?} keys: {error}");
@@ -888,7 +965,7 @@ mod tests {
                 let icon = c
                     .visual
                     .icon
-                    .map(|icon| template.images()[icon.0].path.as_str().to_string());
+                    .map(|icon| template.images()[icon.0].origin.to_string());
                 let spanish_label = c
                     .languages
                     .get(&spanish())
@@ -949,7 +1026,7 @@ sidebar:
             if icon.is_empty() {
                 String::new()
             } else {
-                format!("icons/{icon}.png")
+                format!("lucide:{icon}")
             },
         )
     }
@@ -1085,21 +1162,21 @@ sidebar:
                     0,
                     AppAction::Navigate(NavIntent::Back),
                     ("Back", "Atrás"),
-                    "icons/arrow-left.png"
+                    "lucide:arrow-left"
                 ),
                 side(
                     "lock",
                     1,
                     AppAction::ToggleLock,
                     ("Lock", "Bloquear"),
-                    "icons/lock.png"
+                    "lucide:lock"
                 ),
                 side(
                     "switch_side",
                     2,
                     AppAction::SwitchSidebarSide,
                     ("Switch side", "Cambiar de lado"),
-                    "icons/arrow-left-right.png"
+                    "lucide:arrow-left-right"
                 ),
                 side("quit", 3, AppAction::Quit, ("Quit", "Salir"), ""),
             ]
@@ -1538,21 +1615,16 @@ sidebar:
             .collect();
         assert_eq!(pngs, manifest.keys().cloned().collect::<Vec<_>>());
         // The template uses every one of them, each the largest an icon may be.
-        let mut used: Vec<&str> = template
+        let mut used: Vec<String> = template
             .images()
             .iter()
-            .map(|image| image.path.as_str())
+            .map(|image| image.origin.to_string())
             .collect();
         used.sort();
         let expected: Vec<String> = pngs.iter().map(|png| format!("icons/{png}")).collect();
         assert_eq!(used, expected);
         for image in template.images() {
-            assert_eq!(
-                (image.width, image.height),
-                (256, 256),
-                "{}",
-                image.path.as_str()
-            );
+            assert_eq!((image.width, image.height), (256, 256), "{}", image.origin);
         }
     }
 

@@ -72,12 +72,17 @@ export function readout(id: string, label: string, row: number, col: number): Co
 /**
  * Three pages of two buttons side by side, the last with a clock after them: a copy, by hand,
  * of the pages of `crates/plinth-tauri/tests/fixtures/view-contract.yaml`, the template of the
- * contract. The clock is not read there, so it shows an en dash.
+ * contract. The clock is not read there, so it shows an en dash. `Talents` names an icon of
+ * Plinth, `lucide:swords`, the template's only image: `t1i0`, drawn as a mask.
  */
 const DEFAULT_PAGES: ComponentDto[][] = [
   [game("world_map", "World map", 0, 0), game("character", "Character", 0, 1)],
   [game("bags", "Bags", 0, 0), game("spellbook", "Spellbook", 0, 1)],
-  [game("quest_log", "Quest log", 0, 0), game("talents", "Talents", 0, 1), readout("clock", "\u2013", 0, 2)],
+  [
+    game("quest_log", "Quest log", 0, 0),
+    { ...game("talents", "Talents", 0, 1), iconId: "t1i0", iconMask: true },
+    readout("clock", "\u2013", 0, 2),
+  ],
 ];
 
 /** The ids of `DEFAULT_PAGES`, as `crates/plinth-tauri/tests/fixtures/view-contract.yaml` declares them. */

@@ -33,8 +33,9 @@ main:has(> .panel) {
 /* The sidebar and the page side by side; `data-side` only changes the order.
    The design tokens are set on .panel, and only feed properties that cannot
    fetch anything (`background-color`, never the `background` shorthand).
-   The one `background-image` is a page's, set by PageView only from a URI
-   that passed `safeImageSrc`: a PNG or a WebP inlined as `data:`. */
+   The one `background-image` is a page's, and the one `mask-image` a named
+   icon's (.plinth-button__icon--mask), each set by PageView only from a URI
+   that passed `safeImageSrc`: an image inlined as `data:`. */
 .panel {
   display: flex;
   flex: 1;
@@ -165,7 +166,8 @@ main:has(> .panel) {
 /* Every panel button, on a page or in the sidebar, styled from the design
    tokens set on .panel. Only properties that cannot fetch anything
    (`background-color`, never the `background` shorthand); a button's picture
-   is an <img>, never a `background-image`. */
+   is an <img>, never a `background-image`, and an icon Plinth brings by name
+   a <span> with a `mask-image`. */
 .plinth-button {
   background-color: var(--plinth-color-button-background);
   color: var(--plinth-color-button-text);
@@ -407,6 +409,18 @@ main:has(> .panel) {
 .plinth-button__icon:has(+ .plinth-visually-hidden) {
   width: 2.5em;
   height: 2.5em;
+}
+
+/* An icon Plinth brings, by name: a <span> in the place and the box of an
+   icon <img>, painted in the button's text colour through the icon as a
+   mask, so it follows the button's `color`, its `style` and a toggle's
+   `color.button.toggled-text`. PageView sets its `mask-image` only from a
+   URI that passed `safeImageSrc`: an SVG inlined as `data:`. */
+.plinth-button__icon--mask {
+  background-color: currentColor;
+  mask-position: center;
+  mask-size: contain;
+  mask-repeat: no-repeat;
 }
 
 /* Next to an icon the label may shrink, so its ellipsis still cuts it. */

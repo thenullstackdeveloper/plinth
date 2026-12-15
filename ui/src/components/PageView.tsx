@@ -122,6 +122,28 @@ function backgroundOf(uri: string | null): CSSProperties {
   return safe === null ? {} : { backgroundImage: `url("${safe}")` };
 }
 
+/**
+ * The icon of `component` at `uri`: an `<img>` for an icon from a file, or,
+ * for one Plinth brings by name (`iconMask`), a `<span>` of the same class
+ * and size that paints the text colour through the icon as a CSS mask, so it
+ * takes the button's colour as its label does. The mask is built only from a
+ * URI that passes `safeImageSrc`; nothing without one.
+ */
+function ButtonIcon(props: { component: ComponentDto; uri: string }) {
+  if (props.component.iconMask !== true) {
+    return <img className="plinth-button__icon" src={props.uri} alt="" draggable={false} />;
+  }
+  const safe = safeImageSrc(props.uri);
+  if (safe === null) return null;
+  return (
+    <span
+      className="plinth-button__icon plinth-button__icon--mask"
+      aria-hidden="true"
+      style={{ maskImage: `url("${safe}")` }}
+    />
+  );
+}
+
 /** How long the flash of a long press that fired lasts, in milliseconds. */
 const FLASH_MS = 150;
 
@@ -240,7 +262,7 @@ function PanelReadout(props: { component: ComponentDto; label: string; allowImag
       style={{ ...props.style, pointerEvents: "none" }}
     >
       {image !== null && <img className="plinth-button__image" src={image} alt="" draggable={false} />}
-      {icon !== null && <img className="plinth-button__icon" src={icon} alt="" draggable={false} />}
+      {icon !== null && <ButtonIcon component={component} uri={icon} />}
       <span className={component.hideLabel === true ? "plinth-visually-hidden" : "plinth-button__label"}>
         {props.label}
       </span>
@@ -367,7 +389,7 @@ function PressableButton(props: PanelButtonProps) {
     >
       {image !== null && <img className="plinth-button__image" src={image} alt="" draggable={false} />}
       {drawLongPress && <span className="plinth-button__long-press" aria-hidden="true" />}
-      {icon !== null && <img className="plinth-button__icon" src={icon} alt="" draggable={false} />}
+      {icon !== null && <ButtonIcon component={component} uri={icon} />}
       <span className={component.hideLabel === true ? "plinth-visually-hidden" : "plinth-button__label"}>{props.label}</span>
     </button>
   );

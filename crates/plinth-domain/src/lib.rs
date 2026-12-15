@@ -26,8 +26,8 @@ pub use catalog::ActionCatalog;
 pub use error::{DomainError, InvalidCode, Location, Refusal, TemplateInvalid};
 pub use gesture::{Gesture, GestureTimes};
 pub use image::{
-    ImageAsset, ImageFacts, ImageKind, ImageLimits, ImagePath, ImagePolicy, ImageProblem, ImageRef,
-    ImageUse,
+    IconNameError, IconSet, ImageAsset, ImageFacts, ImageKind, ImageLimits, ImageOrigin, ImagePath,
+    ImagePolicy, ImageProblem, ImageRef, ImageUse, NamedIcon,
 };
 pub use key::{
     limits, ComponentPosition, KeyBinding, KeyChord, KeyMacro, ScanCode, SchemaVersion,
@@ -841,7 +841,7 @@ mod tests {
 
     fn image(path: &str) -> ImageAsset {
         ImageAsset {
-            path: ImagePath::parse(path).unwrap(),
+            origin: crate::ImageOrigin::File(ImagePath::parse(path).unwrap()),
             kind: ImageKind::Png,
             width: 1,
             height: 1,
@@ -863,7 +863,7 @@ mod tests {
             .images(vec![image("a.png"), image("b.png")])
             .build()
             .unwrap();
-        let paths: Vec<&str> = with.images().iter().map(|i| i.path.as_str()).collect();
+        let paths: Vec<String> = with.images().iter().map(|i| i.origin.to_string()).collect();
         assert_eq!(paths, vec!["a.png", "b.png"]);
     }
 

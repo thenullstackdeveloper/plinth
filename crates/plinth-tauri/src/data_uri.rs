@@ -43,7 +43,9 @@ mod tests {
 
     fn asset(path: &str, kind: ImageKind, bytes: &[u8]) -> ImageAsset {
         ImageAsset {
-            path: plinth_domain::ImagePath::parse(path).unwrap(),
+            origin: plinth_domain::ImageOrigin::File(
+                plinth_domain::ImagePath::parse(path).unwrap(),
+            ),
             kind,
             width: 1,
             height: 1,

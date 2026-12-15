@@ -156,7 +156,8 @@ Templates are YAML files, read from two folders:
   keys are the same in both languages (see
   [`languages`](docs/templates.md#languages) to do the same in yours).
   - **`desktop/`** is for everyday use, each key with an icon from
-    [Lucide](https://lucide.dev). It opens on one page, `home`: the time, the CPU load and the
+    [Lucide](https://lucide.dev), named in the template (`icon: "lucide:globe"`; see
+    [Icons Plinth brings](docs/templates.md#icons-plinth-brings)). It opens on one page, `home`: the time, the CPU load and the
     memory in use, the CPU turning red above 80 % and the memory above 85 % (see
     [`show`](docs/templates.md#show)), `Volume down`, `Volume up`, and a key for each of five
     folders, which stay open after a key until `Back`, first in the sidebar, leaves them. `Apps`
@@ -368,20 +369,21 @@ scripts/third-party-notices.sh           # regenerates it
 
 The script needs [cargo-about](https://github.com/EmbarkStudios/cargo-about)
 (`cargo install cargo-about --locked`), Node and pnpm. It also lists the icons copied into
-`assets/icons/`, with their licences: the [Lucide](https://lucide.dev) icons of
-`assets/icons/lucide/` (ISC and MIT), and the [game-icons.net](https://game-icons.net) icons of
+`assets/icons/`, with their licences: the whole of [Lucide](https://lucide.dev) 1.84.0 in
+`assets/icons/lucide/` (ISC and MIT), its 2151 SVG files as they are, which `crates/plinth-infra/build.rs`
+embeds in the program so any template can name them (`lucide:<name>`), and the
+[game-icons.net](https://game-icons.net) icons of
 `assets/icons/game-icons/` (CC BY 3.0), whose `LICENSE` credits each one to its author: icons
 made by Delapouite, Lorc and Skoll, available on https://game-icons.net. Those icons stay under
 their own licences, not Plinth's. `assets/icons/plinth/` is different: it holds Plinth's own app
 icon, an original drawing under Plinth's licence, not a third-party one.
 
-The icons of the built-in `desktop/` and `v-rising/` templates are PNG files rendered from those
-SVG files with the Chromium Playwright installs, and committed. After changing an icon, render
-the template's job again:
+The built-in `desktop/` names its Lucide icons and has no image files. The icons of `v-rising/`
+are PNG files rendered from those SVG files with the Chromium Playwright installs, and
+committed. After changing one of them, render the template's job again:
 
 ```bash
 pnpm --dir ui icons            # every job
-pnpm --dir ui icons desktop    # assets/icons/lucide/*.svg -> bundled-templates/desktop/icons/*.png, 128 px
 pnpm --dir ui icons v-rising   # the SVG files ui/scripts/icons/v-rising.json names -> bundled-templates/v-rising/icons/*.png, 256 px
 ```
 

@@ -1986,7 +1986,7 @@ mod tests {
 
     fn image(path: &str) -> ImageAsset {
         ImageAsset {
-            path: ImagePath::parse(path).unwrap(),
+            origin: crate::ImageOrigin::File(ImagePath::parse(path).unwrap()),
             kind: ImageKind::Png,
             width: 1,
             height: 1,
@@ -4942,7 +4942,7 @@ mod tests {
         assert_eq!(full.theme(), &theme);
         assert_eq!(full.effects(), effects);
         assert_eq!(full.gestures(), GestureTimes::new(800, 200).unwrap());
-        let paths: Vec<&str> = full.images().iter().map(|i| i.path.as_str()).collect();
+        let paths: Vec<String> = full.images().iter().map(|i| i.origin.to_string()).collect();
         assert_eq!(paths, vec!["a.png"]);
         assert_eq!(
             full.page_background(&ViewKey::root(page_id(0))),

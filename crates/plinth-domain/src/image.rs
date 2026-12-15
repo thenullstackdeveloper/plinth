@@ -2,7 +2,10 @@
 //! they are (`ImageKind`), what they are used for (`ImageUse`) and the bytes
 //! the loader read (`ImageAsset`). The domain never reads a file: it only
 //! decides, from what the loader tells it (`ImageFacts`), which paths and
-//! images a template may use (`ImagePolicy`).
+//! images a template may use (`ImagePolicy`). An `icon` may instead name one
+//! of the icons Plinth brings (`NamedIcon`, `lucide:map`), which the loader
+//! takes from its library: an `ImageAsset` says where it came from
+//! (`ImageOrigin`).
 
 use std::sync::Arc;
 
@@ -243,12 +246,121 @@ impl ImagePolicy {
     }
 }
 
-/// An image the loader read from the template's folder and the policy
-/// accepted: a well-formed image of `kind`, `width` × `height` pixels. Only
-/// data: whoever needs the bytes encodes them.
+/// The collections of icons Plinth brings, which a template names in an
+/// `icon` instead of a file of its own.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum IconSet {
+    /// Lucide, written `lucide:<name>`.
+    Lucide,
+    /// game-icons.net, written `game:<folder>/<name>`.
+    Game,
+}
+
+impl IconSet {
+    /// The prefix a name of this collection starts with, before its `:`.
+    pub fn prefix(self) -> &'static str {
+        match self {
+            IconSet::Lucide => "lucide",
+            IconSet::Game => "game",
+        }
+    }
+}
+
+/// An icon of a collection Plinth brings, by its name: `lucide:map` or
+/// `game:delapouite/backpack`. The name and the folder hold only lower-case
+/// letters, digits and `-`. Whether Plinth has it is the library's to say.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct NamedIcon {
+    pub set: IconSet,
+    /// The folder of a game-icons.net icon, its author; none for Lucide.
+    pub folder: Option<String>,
+    pub name: String,
+}
+
+/// Why a text that starts like an icon name is not one.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum IconNameError {
+    /// An empty part, another character than `a-z`, `0-9` and `-`, or more
+    /// parts than its collection takes.
+    Malformed,
+    /// A game-icons.net icon written without its folder: `game:backpack`.
+    NoFolder,
+}
+
+impl NamedIcon {
+    /// `raw` as an icon name: `None` when it starts with neither `lucide:`
+    /// nor `game:`, so it is a path; otherwise the icon or why it is not one.
+    pub fn parse(raw: &str) -> Option<Result<NamedIcon, IconNameError>> {
+        let (set, rest) = [IconSet::Lucide, IconSet::Game]
+            .into_iter()
+            .find_map(|set| Some((set, raw.strip_prefix(set.prefix())?.strip_prefix(':')?)))?;
+        let parts: Vec<&str> = rest.split('/').collect();
+        if !parts.iter().all(|part| is_icon_word(part)) {
+            return Some(Err(IconNameError::Malformed));
+        }
+        Some(match (set, parts.as_slice()) {
+            (IconSet::Lucide, [name]) => Ok(NamedIcon {
+                set,
+                folder: None,
+                name: (*name).to_string(),
+            }),
+            (IconSet::Game, [folder, name]) => Ok(NamedIcon {
+                set,
+                folder: Some((*folder).to_string()),
+                name: (*name).to_string(),
+            }),
+            (IconSet::Game, [_]) => Err(IconNameError::NoFolder),
+            _ => Err(IconNameError::Malformed),
+        })
+    }
+}
+
+/// `^[a-z0-9-]+$`: a name or a folder of an icon.
+fn is_icon_word(word: &str) -> bool {
+    !word.is_empty()
+        && word
+            .chars()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
+}
+
+impl std::fmt::Display for NamedIcon {
+    /// The name as a template writes it: `lucide:map`, `game:lorc/swords`.
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.set.prefix())?;
+        f.write_str(":")?;
+        if let Some(folder) = &self.folder {
+            f.write_str(folder)?;
+            f.write_str("/")?;
+        }
+        f.write_str(&self.name)
+    }
+}
+
+/// Where an image of a template comes from: a file of its folder, or an icon
+/// of the collections Plinth brings.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub enum ImageOrigin {
+    File(ImagePath),
+    Library(NamedIcon),
+}
+
+impl std::fmt::Display for ImageOrigin {
+    /// The path or the name, as the template writes it.
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            ImageOrigin::File(path) => f.write_str(path.as_str()),
+            ImageOrigin::Library(icon) => icon.fmt(f),
+        }
+    }
+}
+
+/// An image the loader read from the template's folder or took from the
+/// icons Plinth brings, and the policy accepted: a well-formed image of
+/// `kind`, `width` × `height` pixels. Only data: whoever needs the bytes
+/// encodes them.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ImageAsset {
-    pub path: ImagePath,
+    pub origin: ImageOrigin,
     pub kind: ImageKind,
     pub width: u32,
     pub height: u32,
@@ -620,9 +732,97 @@ mod tests {
     }
 
     #[test]
+    fn a_lucide_name_is_an_icon_of_lucide() {
+        let icon = NamedIcon::parse("lucide:map");
+        assert_eq!(
+            icon,
+            Some(Ok(NamedIcon {
+                set: IconSet::Lucide,
+                folder: None,
+                name: "map".into(),
+            }))
+        );
+        assert_eq!(icon.unwrap().unwrap().to_string(), "lucide:map");
+        let dashed = NamedIcon::parse("lucide:gamepad-2").unwrap().unwrap();
+        assert_eq!(dashed.name, "gamepad-2");
+        assert_eq!(dashed.to_string(), "lucide:gamepad-2");
+    }
+
+    #[test]
+    fn a_game_name_is_an_icon_of_a_folder() {
+        let icon = NamedIcon::parse("game:delapouite/backpack");
+        assert_eq!(
+            icon,
+            Some(Ok(NamedIcon {
+                set: IconSet::Game,
+                folder: Some("delapouite".into()),
+                name: "backpack".into(),
+            }))
+        );
+        assert_eq!(
+            icon.unwrap().unwrap().to_string(),
+            "game:delapouite/backpack"
+        );
+    }
+
+    #[test]
+    fn anything_else_is_a_path_and_not_a_name() {
+        for raw in [
+            "images/x.png",
+            "C:x.png",
+            "xyz:map",
+            "x.png",
+            "",
+            "Lucide:map",
+        ] {
+            assert_eq!(NamedIcon::parse(raw), None, "`{raw}`");
+        }
+    }
+
+    #[test]
+    fn a_game_name_needs_its_folder() {
+        assert_eq!(
+            NamedIcon::parse("game:backpack"),
+            Some(Err(IconNameError::NoFolder))
+        );
+    }
+
+    #[test]
+    fn a_badly_written_name_is_malformed() {
+        for raw in [
+            "lucide:",
+            "lucide:Map",
+            "lucide:a/b",
+            "game:a/b/c",
+            "game:",
+            "game:/backpack",
+            "game:delapouite/",
+            "lucide:map.svg",
+            "lucide:my map",
+            "lucide:map_2",
+        ] {
+            assert_eq!(
+                NamedIcon::parse(raw),
+                Some(Err(IconNameError::Malformed)),
+                "`{raw}`"
+            );
+        }
+    }
+
+    #[test]
+    fn an_origin_reads_as_the_template_writes_it() {
+        assert_eq!(
+            ImageOrigin::File(ImagePath::parse("img/x.png").unwrap()).to_string(),
+            "img/x.png"
+        );
+        let icon = NamedIcon::parse("game:lorc/swords").unwrap().unwrap();
+        assert_eq!(ImageOrigin::Library(icon).to_string(), "game:lorc/swords");
+    }
+
+    #[test]
     fn an_asset_gives_its_facts() {
         let asset = ImageAsset {
-            path: path(),
+            origin: ImageOrigin::File(path()),
             kind: ImageKind::Webp,
             width: 3,
             height: 2,

@@ -583,6 +583,63 @@ export const IconOnly: Story = {
   },
 };
 
+/**
+ * An icon Plinth brings, as Rust sends a named one (`lucide:<name>`): an SVG stroked in
+ * `currentColor`, inlined as base64. Here a cross.
+ */
+const NAMED_ICON = `data:image/svg+xml;base64,${btoa(
+  '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 4 20 20M20 4 4 20"/></svg>',
+)}`;
+
+export const NamedIconTakesTheTextColour: Story = {
+  // A named icon on a button whose own `style` makes its text red (on black,
+  // so the label still reads), the same icon on a key with no tap, and an
+  // icon from a file beside them.
+  args: {
+    page: pageOf(
+      inRow([
+        {
+          ...withIcon(worldMap, "t1i0"),
+          iconMask: true,
+          style: { "--plinth-color-button-text": "#ff0000", "--plinth-color-button-background": "#000000" },
+        },
+        withIcon(bags, "t1i1"),
+        { ...withIcon({ ...bags, id: "clock", label: "Clock", actionKind: "none", enabled: false }, "t1i0"), iconMask: true },
+      ]),
+      1,
+      3,
+    ),
+  },
+  beforeEach: () => {
+    usePanelStore.setState({ images: { t1i0: NAMED_ICON, t1i1: drawnPng() } });
+  },
+  play: async ({ canvas }) => {
+    const button = canvas.getByRole("button", { name: "World map" });
+    // A mask of the icon's URI, painted in the button's text colour: red.
+    const mask = partOf(button, ".plinth-button__icon");
+    await expect(mask.tagName).toBe("SPAN");
+    await expect(mask).toHaveClass("plinth-button__icon--mask");
+    await expect(button.querySelector("img")).toBeNull();
+    const painted = getComputedStyle(mask);
+    await expect(painted.maskImage).toBe(`url("${NAMED_ICON}")`);
+    await expect(getComputedStyle(button).color).toBe("rgb(255, 0, 0)");
+    await expect(painted.backgroundColor).toBe("rgb(255, 0, 0)");
+    // An icon from a file is still an image, in a box of the same size.
+    const file = partOf<HTMLImageElement>(canvas.getByRole("button", { name: "Bags" }), "img.plinth-button__icon");
+    await waitFor(() => expect(file.naturalWidth).toBe(4));
+    const [maskBox, fileBox] = [mask, file].map((el) => el.getBoundingClientRect());
+    await expect(maskBox.width).toBeCloseTo(36, 0);
+    await expect(maskBox.width).toBeCloseTo(fileBox.width, 1);
+    await expect(maskBox.height).toBeCloseTo(fileBox.height, 1);
+    // A key with no tap draws it the same way, in its own text colour.
+    const readout = canvas.getByRole("img", { name: "Clock" });
+    const readoutMask = partOf(readout, ".plinth-button__icon--mask");
+    await expect(getComputedStyle(readoutMask).maskImage).toBe(`url("${NAMED_ICON}")`);
+    await expect(getComputedStyle(readoutMask).backgroundColor).toBe(getComputedStyle(readout).color);
+    await expect(getComputedStyle(readout).color).not.toBe("rgb(255, 0, 0)");
+  },
+};
+
 export const ImageWithLabel: Story = {
   // An icon as well is refused by Rust; were one to come, the image wins.
   args: { page: pageOf([withIcon(withImage(worldMap, "t1i0"), "t1i0")]) },

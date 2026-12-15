@@ -6,6 +6,7 @@ pub mod config_fs;
 pub mod cursor;
 pub mod design_tokens;
 pub mod display_watch;
+pub mod icon_library;
 pub mod image_check;
 pub mod image_still;
 pub mod input_log;
