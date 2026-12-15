@@ -95,7 +95,10 @@ tested.
   every key. Bigger keys are easier to hit with a finger, smaller ones let more of them fit. A
   change applies at once and is kept for next time. A template whose theme asks for bigger keys
   keeps them. A key size with which the template on screen no longer fits is refused, with the
-  reason, and the keys stay as they were.
+  reason, and the keys stay as they were. Another line under **Key size** says how many rows, and
+  keys in a row, fit your panel with the key size chosen, such as «Your panel fits up to 3 rows × 8
+  keys», counted with the sidebar of an imported template: a guide to how big a page can be.
+  The guide for making a template with an assistant asks for it.
 - **Animations.** Also in **Plinth settings**: **Always animate**, the default, slides the page
   across and zooms into a folder and out of it, and shrinks a key a little while it is held when
   the template asks for it, even when Windows asks for less motion; **Follow Windows** does so

@@ -21,7 +21,9 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 
 use plinth_application::ports::KeySize;
+use plinth_application::GameKeybindProvider;
 use plinth_domain::PanelSize;
+use plinth_infra::keybinds_static::StaticKeybindProvider;
 use plinth_infra::launchers::{
     default_launchers, launchers_json, launchers_path, merge_launchers, read_launchers,
     LauncherEntry,
@@ -31,6 +33,7 @@ use plinth_infra::streamdeck::{
     Translation, MAX_PROFILE_BYTES,
 };
 use plinth_infra::template_dir::{TemplateDir, TemplatePackage, FOLDER_TEMPLATE_FILE};
+use plinth_infra::template_fs::FsTemplateSource;
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, Runtime};
 
@@ -108,14 +111,16 @@ impl<R: Runtime> ProfilePicker for RfdPicker<R> {
 /// The largest grid, up to 4×10, a template of one button that covers it
 /// all and the sidebar of an imported one loads with on a panel of `size`
 /// with keys of `key`: rows, then columns.
+///
+/// One template source, with the WoW catalog, loads every grid it tries.
 pub fn max_grid(size: PanelSize, key: KeySize) -> (u8, u8) {
+    let Ok(source) = FsTemplateSource::new(StaticKeybindProvider::wow_defaults().catalog()) else {
+        return (1, 1);
+    };
     let fits = |rows: u8, cols: u8| {
-        check_with_wow_catalog(
-            &TemplatePackage::single_file(grid_template(rows, cols)),
-            size,
-            key,
-        )
-        .is_ok()
+        source
+            .load_package(&TemplatePackage::single_file(grid_template(rows, cols)))
+            .is_ok_and(|template| template.check_fit_keys(size, key.px()).is_ok())
     };
     let rows = (1..=4).rev().find(|&rows| fits(rows, 1)).unwrap_or(1);
     let cols = (1..=10).rev().find(|&cols| fits(rows, cols)).unwrap_or(1);

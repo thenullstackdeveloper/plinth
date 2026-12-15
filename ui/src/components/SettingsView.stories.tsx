@@ -95,7 +95,7 @@ const meta = {
   ],
   beforeEach: () => {
     mocked(invoke).mockReset();
-    backend(twoDisplays, { monitor: null, fullScreen: false, keySize: "medium", layout: "fill", motion: "always" });
+    backend(twoDisplays, { monitor: null, fullScreen: false, keySize: "medium", layout: "fill", motion: "always", fitRows: 3, fitCols: 8 });
   },
 } satisfies Meta<typeof SettingsView>;
 
@@ -140,6 +140,8 @@ export const AnUnnamedDisplayIsDisabled: Story = {
       keySize: "medium",
       layout: "fill",
       motion: "always",
+      fitRows: 3,
+      fitCols: 8,
     });
   },
   play: async ({ canvas }) => {
@@ -153,7 +155,7 @@ export const AnUnnamedDisplayIsDisabled: Story = {
 
 export const ShowsTheError: Story = {
   beforeEach: () => {
-    backend(twoDisplays, { monitor: null, fullScreen: false, keySize: "medium", layout: "fill", motion: "always" }, "`big` does not fit this display: too wide");
+    backend(twoDisplays, { monitor: null, fullScreen: false, keySize: "medium", layout: "fill", motion: "always", fitRows: 3, fitCols: 8 }, "`big` does not fit this display: too wide");
   },
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(await canvas.findByRole("radio", { name: "DISPLAY2 · 2560×1440" }));
@@ -165,7 +167,7 @@ export const ShowsTheError: Story = {
 
 export const ASavedDisplayThatIsNotConnected: Story = {
   beforeEach: () => {
-    backend(twoDisplays, { monitor: "\\\\.\\DISPLAY6", fullScreen: true, keySize: "medium", layout: "fill", motion: "always" });
+    backend(twoDisplays, { monitor: "\\\\.\\DISPLAY6", fullScreen: true, keySize: "medium", layout: "fill", motion: "always", fitRows: 3, fitCols: 8 });
   },
   play: async ({ canvas }) => {
     // The saved display is kept, shown as such, and cannot be chosen again.
@@ -197,7 +199,7 @@ export const ARefusedKeySizeShowsWhy: Story = {
   beforeEach: () => {
     backend(
       twoDisplays,
-      { monitor: null, fullScreen: false, keySize: "medium", layout: "fill", motion: "always" },
+      { monitor: null, fullScreen: false, keySize: "medium", layout: "fill", motion: "always", fitRows: 3, fitCols: 8 },
       "`tall` does not fit this key size: page grid height needs 328px",
     );
   },
@@ -259,7 +261,7 @@ export const AnimationsFollowWindows: Story = {
 
 export const AnimationsReduceMotion: Story = {
   beforeEach: () => {
-    backend(twoDisplays, { monitor: null, fullScreen: false, keySize: "medium", layout: "fill", motion: "reduced" });
+    backend(twoDisplays, { monitor: null, fullScreen: false, keySize: "medium", layout: "fill", motion: "reduced", fitRows: 3, fitCols: 8 });
   },
   play: async ({ canvas }) => {
     // The saved choice is the one shown.
@@ -284,7 +286,7 @@ export const TheWindowAsksForItsContentHeight: Story = {
 
 export const FourDisplaysAskForMoreHeight: Story = {
   beforeEach: () => {
-    backend(fourDisplays, { monitor: null, fullScreen: false, keySize: "medium", layout: "fill", motion: "always" });
+    backend(fourDisplays, { monitor: null, fullScreen: false, keySize: "medium", layout: "fill", motion: "always", fitRows: 3, fitCols: 8 });
   },
   play: async ({ canvas, canvasElement }) => {
     await expect(await canvas.findByRole("group", { name: "Animations" })).toBeVisible();
@@ -305,7 +307,7 @@ export const ALongRefusalIsReadWithoutScrolling: Story = {
     // The refusal as Windows showed it, under a window that is already full.
     backend(
       twoDisplays,
-      { monitor: null, fullScreen: false, keySize: "small", layout: "fill", motion: "always" },
+      { monitor: null, fullScreen: false, keySize: "small", layout: "fill", motion: "always", fitRows: 3, fitCols: 10 },
       "`full/` does not fit this key size: the theme does not fit the panel: page grid height needs 328px but only 300px are available",
     );
   },
@@ -331,7 +333,7 @@ export const PickingTheCheckedChoiceDismissesTheRefusal: Story = {
   beforeEach: () => {
     backend(
       twoDisplays,
-      { monitor: null, fullScreen: false, keySize: "small", layout: "fill", motion: "always" },
+      { monitor: null, fullScreen: false, keySize: "small", layout: "fill", motion: "always", fitRows: 3, fitCols: 10 },
       "`full/` does not fit this key size: page grid height needs 328px",
     );
   },

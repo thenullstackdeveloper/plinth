@@ -17,7 +17,7 @@ use tauri::{AppHandle, Emitter, LogicalSize, Manager, Runtime, State};
 
 use crate::displays::place_panel_at;
 use crate::import::{
-    accept_import, cancel_and_close, import_summary_of, ImportDoneDto, ImportState,
+    accept_import, cancel_and_close, import_summary_of, max_grid, ImportDoneDto, ImportState,
     ImportSummaryDto,
 };
 use crate::panel::{
@@ -314,7 +314,8 @@ pub struct DisplayDto {
 }
 
 /// The display settings as the UI reads them: where the panel goes, the
-/// side of its keys, how the page lays them out and how the panel moves.
+/// side of its keys, how the page lays them out, how the panel moves, and
+/// the grid that fits the panel with those keys.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DisplaySettingsDto {
@@ -326,6 +327,10 @@ pub struct DisplaySettingsDto {
     pub layout: &'static str,
     /// `"always"`, `"system"` or `"reduced"`, as [`motion_name`] names it.
     pub motion: &'static str,
+    /// The rows, and the keys in a row, that fit the panel with its key size
+    /// now, as [`max_grid`] counts them.
+    pub fit_rows: u8,
+    pub fit_cols: u8,
 }
 
 impl DisplaySettingsDto {
@@ -338,12 +343,15 @@ impl DisplaySettingsDto {
         S: ConfigStore,
     {
         let display = panel.display();
+        let (fit_rows, fit_cols) = max_grid(panel.size(), panel.key_size());
         Self {
             monitor: display.monitor.clone(),
             full_screen: display.full_screen,
             key_size: key_size_name(panel.key_size()),
             layout: layout_name(panel.layout()),
             motion: motion_name(panel.motion()),
+            fit_rows,
+            fit_cols,
         }
     }
 }
@@ -965,11 +973,34 @@ sidebar:
             key_size: "large",
             layout: "fixed",
             motion: "reduced",
+            fit_rows: 2,
+            fit_cols: 7,
         };
         assert_eq!(
             serde_json::to_string(&settings).unwrap(),
-            r#"{"monitor":"\\\\.\\DISPLAY2","fullScreen":true,"keySize":"large","layout":"fixed","motion":"reduced"}"#
+            r#"{"monitor":"\\\\.\\DISPLAY2","fullScreen":true,"keySize":"large","layout":"fixed","motion":"reduced","fitRows":2,"fitCols":7}"#
         );
+    }
+
+    #[test]
+    fn display_settings_say_the_grid_that_fits() {
+        let (panel, _) = repeat_panel();
+        let mut panel = panel.into_inner().unwrap();
+        panel.set_key_size(KeySize::Medium).unwrap();
+        let settings = DisplaySettingsDto::of(&panel);
+        assert_eq!((settings.fit_rows, settings.fit_cols), (3, 8));
+        panel.set_key_size(KeySize::Large).unwrap();
+        let settings = DisplaySettingsDto::of(&panel);
+        assert_eq!((settings.fit_rows, settings.fit_cols), (2, 7));
+        for key in [KeySize::Small, KeySize::Medium, KeySize::Large] {
+            panel.set_key_size(key).unwrap();
+            let settings = DisplaySettingsDto::of(&panel);
+            assert_eq!(
+                (settings.fit_rows, settings.fit_cols),
+                max_grid(PANEL_SIZE, key),
+                "the grid for {key:?}"
+            );
+        }
     }
 
     #[test]
@@ -985,7 +1016,7 @@ sidebar:
         .expect("the template loads");
         assert_eq!(
             serde_json::to_string(&DisplaySettingsDto::of(&panel)).unwrap(),
-            r#"{"monitor":null,"fullScreen":false,"keySize":"small","layout":"fill","motion":"always"}"#
+            r#"{"monitor":null,"fullScreen":false,"keySize":"small","layout":"fill","motion":"always","fitRows":3,"fitCols":10}"#
         );
         panel.set_key_size(KeySize::Medium).unwrap();
         assert_eq!(DisplaySettingsDto::of(&panel).key_size, "medium");
@@ -1004,7 +1035,7 @@ sidebar:
         .expect("the template loads");
         assert_eq!(
             serde_json::to_string(&DisplaySettingsDto::of(&panel)).unwrap(),
-            r#"{"monitor":null,"fullScreen":false,"keySize":"small","layout":"fill","motion":"always"}"#
+            r#"{"monitor":null,"fullScreen":false,"keySize":"small","layout":"fill","motion":"always","fitRows":3,"fitCols":10}"#
         );
         panel.set_layout(Layout::FixedKeys);
         assert_eq!(DisplaySettingsDto::of(&panel).layout, "fixed");
@@ -1032,7 +1063,7 @@ sidebar:
         .expect("the template loads");
         assert_eq!(
             serde_json::to_string(&DisplaySettingsDto::of(&panel)).unwrap(),
-            r#"{"monitor":null,"fullScreen":false,"keySize":"small","layout":"fill","motion":"always"}"#
+            r#"{"monitor":null,"fullScreen":false,"keySize":"small","layout":"fill","motion":"always","fitRows":3,"fitCols":10}"#
         );
         panel.set_motion(Motion::Reduced);
         assert_eq!(DisplaySettingsDto::of(&panel).motion, "reduced");

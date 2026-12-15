@@ -432,7 +432,8 @@ export type FakeCall = { cmd: string; args: unknown };
  * with `options.displays`; `set_display_settings`, `set_key_size`,
  * `set_layout` and `set_motion` keep what they get and answer with all the
  * settings, `Medium` keys, `fill` and `options.motion` at first, as
- * `display_settings` does after; every view carries the motion. Every listener is kept
+ * `display_settings` does after, with the grid that fits for the key size
+ * (`FIT_GRIDS`); every view carries the motion. Every listener is kept
  * with its event, so `emitPanelChanged` can change the template and fire
  * `panel-changed`, and `emitTemplateError` fire `template-error`, as the
  * tray does, and `emitReadings` give buttons new labels and fire
@@ -503,12 +504,22 @@ export function fakeWindow(
   const calls: { cmd: string; args: unknown }[] = [];
   /** The launchers Rust would open once a press answers, in order. */
   const launched: string[] = [];
+  /**
+   * The rows and keys that fit a 900×300 window with each key size, as Rust's `max_grid` counts
+   * them. Declared here: this function runs in the page, without the module around it.
+   */
+  const FIT_GRIDS: Record<KeySize, Pick<DisplaySettings, "fitRows" | "fitCols">> = {
+    small: { fitRows: 3, fitCols: 10 },
+    medium: { fitRows: 3, fitCols: 8 },
+    large: { fitRows: 2, fitCols: 7 },
+  };
   let displaySettings: DisplaySettings = {
     monitor: null,
     fullScreen: false,
     keySize: "medium",
     layout: "fill",
     motion: state.motion,
+    ...FIT_GRIDS.medium,
   };
 
   /** The folder of `id`, if the template has it. */
@@ -864,9 +875,11 @@ export function fakeWindow(
           displaySettings = { ...displaySettings, monitor, fullScreen };
           return displaySettings;
         }
-        case "set_key_size":
-          displaySettings = { ...displaySettings, keySize: (args as { keySize: KeySize }).keySize };
+        case "set_key_size": {
+          const keySize = (args as { keySize: KeySize }).keySize;
+          displaySettings = { ...displaySettings, keySize, ...FIT_GRIDS[keySize] };
           return displaySettings;
+        }
         case "set_layout":
           displaySettings = { ...displaySettings, layout: (args as { layout: LayoutMode }).layout };
           return displaySettings;

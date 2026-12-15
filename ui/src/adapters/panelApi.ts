@@ -276,7 +276,8 @@ export type KeySize = "small" | "medium" | "large";
 /**
  * Where the panel goes: a display by its `id`, or null for the window on the
  * primary one, and whether it covers it; the side of its keys; how the page
- * lays them out; and how the panel moves.
+ * lays them out; how the panel moves; and the rows, and keys in a row, that fit
+ * the panel with those keys, as Rust counts them.
  */
 export type DisplaySettings = {
   monitor: string | null;
@@ -284,6 +285,8 @@ export type DisplaySettings = {
   keySize: KeySize;
   layout: LayoutMode;
   motion: MotionMode;
+  fitRows: number;
+  fitCols: number;
 };
 
 /** The displays connected now, in the system's order. */

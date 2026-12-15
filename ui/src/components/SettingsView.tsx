@@ -33,6 +33,13 @@ const LAYOUTS: { layout: LayoutMode; label: string; keySizeHint: string }[] = [
   { layout: "fixed", label: "Fixed keys", keySizeHint: "The size of every key" },
 ];
 
+/** The rows and keys that fit the panel, `1 row` and `1 key` in the singular. */
+function fitLine(rows: number, cols: number): string {
+  const rowWord = rows === 1 ? "row" : "rows";
+  const keyWord = cols === 1 ? "key" : "keys";
+  return `Your panel fits up to ${rows} ${rowWord} × ${cols} ${keyWord}`;
+}
+
 /** How the panel can move, the default first, as the settings name them, with what each does. */
 const MOTIONS: { motion: MotionMode; label: string; hint: string }[] = [
   { motion: "always", label: "Always animate", hint: "Slides and zooms even when Windows asks for less motion" },
@@ -84,8 +91,9 @@ function displayName(id: string): string {
  * but disabled, and `Full screen` does not apply while it is missing.
  * `Layout` chooses how the page lays out its keys, `Fill screen` or `Fixed
  * keys`; it is never refused. `Key size` sets the side of the panel's keys,
- * refused in the same way when the template on screen does not fit with it,
- * and a line under it says what that side means in the layout chosen.
+ * refused in the same way when the template on screen does not fit with it;
+ * a line under it says what that side means in the layout chosen, and
+ * another how many rows and keys fit the panel with it, as Rust counts them.
  * `Animations` chooses how the panel moves, `Always animate`, `Follow
  * Windows` or `Reduce motion`; it is never refused, and a line under it says
  * what the choice does. The window is asked for the height of all this, so
@@ -198,7 +206,7 @@ export function SettingsView() {
               </label>
             ))}
           </fieldset>
-          <fieldset className="settings-view__group" aria-describedby="key-size-hint">
+          <fieldset className="settings-view__group" aria-describedby="key-size-hint fit-hint">
             <legend>Key size</legend>
             {KEY_SIZES.map(({ size, label }) => (
               <label className="settings-view__option" key={size}>
@@ -214,6 +222,9 @@ export function SettingsView() {
             ))}
             <span className="settings-view__hint" id="key-size-hint">
               {LAYOUTS.find(({ layout }) => layout === settings.layout)?.keySizeHint}
+            </span>
+            <span className="settings-view__hint" id="fit-hint">
+              {fitLine(settings.fitRows, settings.fitCols)}
             </span>
           </fieldset>
           <fieldset className="settings-view__group" aria-describedby="motion-hint">
