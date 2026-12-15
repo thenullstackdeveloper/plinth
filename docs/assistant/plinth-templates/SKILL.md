@@ -57,9 +57,9 @@ paste into an earlier version. Name it after the game, in lower case with `-` be
 2. Open Notepad, paste the file, then File → Save as, in that folder. Set «Save as type» to
    «All files» («Tipo: Todos los archivos» in Spanish) and the name to `my-game.yaml`. With
    «Text documents», Notepad saves `my-game.yaml.txt`, and Plinth does not see it.
-3. Plinth's icon → `Templates` → `Reload templates`, then pick `my-game.yaml` under
-   **My templates**.
-4. If it is listed as `my-game.yaml (invalid)`, pick it: the panel shows a card with the
+3. Plinth's icon → `Templates` → `Reload templates`, then pick `my-game` under
+   **My templates**: the menu lists it without `.yaml`.
+4. If it is listed as `my-game (invalid)`, pick it: the panel shows a card with the
    reason. Ask them to copy the message into the chat.
 
 A single `.yaml` file is all they need, icons included. A folder with a `template.yaml` inside
