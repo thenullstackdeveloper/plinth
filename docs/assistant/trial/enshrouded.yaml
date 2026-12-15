@@ -1,0 +1,33 @@
+schema_version: "1"
+metadata:
+  game: "Enshrouded"
+  version: "1"
+  author: "me"
+grid: { rows: 2, cols: 5 }
+pages:
+  - id: explorar
+    name: "Explorar"
+    components:
+      - { id: map, position: { row: 0, col: 0 }, keys: "m", label: "Mapa", icon: "lucide:map" }
+      - { id: inventory, position: { row: 0, col: 1 }, keys: "tab", label: "Inventario", icon: "game:delapouite/backpack" }
+      - { id: journal, position: { row: 0, col: 2 }, keys: "j", label: "Diario", icon: "lucide:book-open" }
+      - { id: skills, position: { row: 0, col: 3 }, keys: "k", label: "Habilidades", icon: "game:delapouite/skills" }
+      - { id: lantern, position: { row: 0, col: 4 }, keys: "l", label: "Linterna", icon: "game:lorc/lantern" }
+      - { id: grapple, position: { row: 1, col: 0 }, keys: "f", label: "Gancho", icon: "game:lorc/grapple" }
+      - { id: mount, position: { row: 1, col: 1 }, keys: "h", label: "Montura", icon: "game:lorc/horse-head" }
+      - { id: emotes, position: { row: 1, col: 2 }, keys: ";", label: "Gestos", icon: "lucide:hand" }   # la ñ en teclado español
+      - { id: screenshot, position: { row: 1, col: 3 }, keys: "ctrl+f12", label: "Captura", icon: "lucide:camera" }
+      - { id: go_build, position: { row: 1, col: 4 }, action: "app.go_to_page:construir", label: "Construir", icon: "lucide:arrow-right" }
+  - id: construir
+    name: "Construir"
+    components:
+      - { id: build_mode, position: { row: 0, col: 0 }, keys: "b", label: "Modo construcción", icon: "game:lorc/hammer-nails" }
+      - { id: rotate, position: { row: 0, col: 1 }, keys: "r", label: "Rotar", icon: "lucide:rotate-cw" }
+      - { id: cancel, position: { row: 0, col: 2 }, keys: "esc", label: "Cancelar", icon: "lucide:x" }
+      - { id: go_explore, position: { row: 1, col: 4 }, action: "app.go_to_page:explorar", label: "Explorar", icon: "lucide:arrow-left" }
+sidebar:
+  default_side: right
+  components:
+    - { id: lock, position: { row: 0, col: 0 }, action: "app.toggle_lock", label: "Bloquear", icon: "lucide:lock" }
+    - { id: switch_side, position: { row: 1, col: 0 }, action: "app.switch_sidebar", label: "Cambiar de lado", icon: "lucide:arrow-left-right" }
+    - { id: quit, position: { row: 2, col: 0 }, action: "app.quit", label: "Salir" }

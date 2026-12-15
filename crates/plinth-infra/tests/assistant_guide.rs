@@ -68,6 +68,11 @@ const LUCIDE_ICONS: usize = 2151;
 /// How many game-icons.net icons Plinth brings.
 const GAME_ICONS: usize = 4180;
 
+/// The template written in a trial run of the guide: someone with a Spanish
+/// keyboard asked for Enshrouded, with the emotes on «ñ» and a screenshot on
+/// Ctrl+F12. Kept as it was delivered.
+const TRIAL: &str = "docs/assistant/trial/enshrouded.yaml";
+
 /// The name of the skill, and of its folder in the zip.
 const SKILL_NAME: &str = "plinth-templates";
 /// The folder [`write_the_release_files`] writes into.
@@ -248,6 +253,35 @@ fn yaml_blocks(markdown: &str) -> Vec<String> {
         }
     }
     blocks
+}
+
+/// Every value of a `keys` field of `yaml`, at any depth: the field itself
+/// when it is text, each item when it is a list.
+fn keys_values(yaml: &serde_yaml_ng::Value) -> Vec<String> {
+    use serde_yaml_ng::Value;
+    let mut found = Vec::new();
+    match yaml {
+        Value::Mapping(fields) => {
+            for (name, value) in fields {
+                if name.as_str() == Some("keys") {
+                    match value {
+                        Value::String(text) => found.push(text.clone()),
+                        Value::Sequence(items) => found.extend(
+                            items
+                                .iter()
+                                .filter_map(|item| item.as_str().map(str::to_owned)),
+                        ),
+                        _ => {}
+                    }
+                }
+                found.extend(keys_values(value));
+            }
+        }
+        Value::Sequence(items) => found.extend(items.iter().flat_map(keys_values)),
+        Value::Tagged(tagged) => found.extend(keys_values(&tagged.value)),
+        _ => {}
+    }
+    found
 }
 
 /// The text of a code span, as a table cell holds it: `` `;` `` is `;` and
@@ -564,6 +598,34 @@ fn every_header_example_loads_and_fits() {
                 panic!("example {number} of {HEADER} does not fit 900×300 with Medium keys: {e}")
             });
     }
+}
+
+#[test]
+fn the_trial_template_loads_and_fits() {
+    let yaml = read(TRIAL);
+    let source = FsTemplateSource::new(StaticKeybindProvider::wow_defaults().catalog()).unwrap();
+    let template = source
+        .load_package(&TemplatePackage::single_file(yaml.clone()))
+        .unwrap_or_else(|e| panic!("{TRIAL} does not load: {}", e.0));
+    let panel = PanelSize {
+        width: 900,
+        height: 300,
+    };
+    template
+        .check_fit_keys(panel, KeySize::Medium.px())
+        .unwrap_or_else(|e| panic!("{TRIAL} does not fit 900×300 with Medium keys: {e}"));
+
+    let value: serde_yaml_ng::Value =
+        serde_yaml_ng::from_str(&yaml).unwrap_or_else(|e| panic!("{TRIAL} is not YAML: {e}"));
+    let keys = keys_values(&value);
+    assert!(
+        keys.iter().any(|k| k == ";"),
+        "{TRIAL} has no `;`, the key a Spanish keyboard has «ñ» on: {keys:?}"
+    );
+    assert!(
+        keys.iter().any(|k| k.eq_ignore_ascii_case("ctrl+f12")),
+        "{TRIAL} has no `ctrl+f12`, the screenshot key: {keys:?}"
+    );
 }
 
 #[test]
