@@ -31,7 +31,8 @@ screen is on; `windows` («Escritorio» in Spanish), Windows shortcuts ending wi
 (`win+d`) and `Screenshot` (`win+shift+s`); and `media`, the media keys (previous, play/pause,
 next, stop and mute). `Back`, first in the sidebar, leaves a folder, and is dimmed on `home`.
 It is a good example of a template with named icons and folders. `v-rising/`,
-V Rising's out-of-combat shortcuts on the default keys of V Rising 1.1, and the two World of
+V Rising's out-of-combat shortcuts on the default keys of V Rising 1.1, with icons of
+game-icons.net and Lucide named the same way (`game:lorc/castle`), and the two World of
 Warcraft templates, `wow-default-keys.yaml` and `wow-demo.yaml`, stay in **Built-in**, and so
 does `features.yaml`, a page for each thing a button can do (see
 [The built-in templates](#the-built-in-templates)). If no template of either folder loads, Plinth opens the same `desktop` buttons without their icons, a
@@ -77,17 +78,22 @@ says:
   icons are Lucide's, by name (`icon: "lucide:globe"`): the folder holds only its
   `template.yaml`.
 - **`features.yaml`** shows and tries every function of the format, one page each, without
-  images: `keys` (a key, a chord, a list, the arrows and a `win` chord); `steps` (a word typed
+  image files: `keys` (a key, a chord, a list, the arrows and a `win` chord); `steps` (a word typed
   with waits, a key held 800 ms); `running`, «Hold and repeat» (a [`hold`](#hold) of Shift, a
   [`loop`](#loop) of `.` every 500 ms, and a [`repeat`](#repeat) of Backspace while held);
   `gestures` (a tap, a [`long_press`](#long_press) and a [`double_tap`](#double_tap) on one
   key); `widgets`, «Readings» (the time with seconds, the date, the CPU in red above 80, the
   memory in GB and Caps Lock as [a button of two states](#a-button-of-two-states)); `folders`
   (one that closes after a key and one that stays open, left with `Back` in the sidebar); and
-  `launchers` (the calculator and the file explorer). Every key it sends goes to the window in
+  `launchers` (the calculator and the file explorer); and `icons`, «Iconos» (the time with
+  `lucide:clock`, the CPU with `game:lorc/processor` and the memory with `game:lorc/ram`, its
+  text and so its icon in blue: readings, so the page sends no key; see
+  [Icons Plinth brings](#icons-plinth-brings)). Every key it sends goes to the window in
   front, so it is tried with Notepad in front. **Each new function is shown with a page of its
   own in `features.yaml`, not in `desktop/`.**
 - **`v-rising/`**, **`wow-demo.yaml`** and **`wow-default-keys.yaml`** are for their games.
+  `v-rising/` names its icons, of game-icons.net and of Lucide (`icon: "game:lorc/castle"`):
+  the folder holds only its `template.yaml`.
 - **`full/`**, in `crates/plinth-tauri/tests/reference/`, is the reference the tests load (see
   [The reference templates](#the-reference-templates)). It is not installed.
 
@@ -583,8 +589,9 @@ A button shows a label, an icon, an image, or a combination:
 - The image is cropped to the face inside the border, never stretched; the icon is scaled to fit
   its box, never cropped.
 - Both are paths to images in the template's folder: see [Images](#images). An `icon` may
-  instead name one of the icons Plinth brings, `icon: "lucide:swords"`, drawn in the colour of
-  the button's text: see [Icons Plinth brings](#icons-plinth-brings).
+  instead name one of the icons Plinth brings, `icon: "lucide:swords"` or
+  `icon: "game:delapouite/backpack"`, drawn in the colour of the button's text: see
+  [Icons Plinth brings](#icons-plinth-brings).
 
 ### `languages`
 
@@ -1258,15 +1265,23 @@ While this panel is locked:
 
 ## Icons Plinth brings
 
-Plinth brings the whole of [Lucide](https://lucide.dev) 1.84.0, its 2151 icons, inside the
-program. Any template, a single file too, puts one in an `icon` by its name:
+Plinth brings two collections of icons inside the program: the whole of
+[Lucide](https://lucide.dev) 1.84.0, its 2151 icons, and the 4180 icons of
+[game-icons.net](https://game-icons.net) in the folder of each author (all but its `badges/`,
+which would be full discs). Any template, a single file too, puts one in an `icon` by its name:
 
 ```yaml
 - { id: fight, position: { row: 0, col: 0 }, keys: "1", label: "Fight", icon: "lucide:swords" }
+- { id: bag, position: { row: 0, col: 1 }, keys: "i", label: "Bag", icon: "game:delapouite/backpack" }
 ```
 
-- **The name** is `lucide:` and the icon's name on [lucide.dev](https://lucide.dev/icons), in
-  lower case: letters, digits and `-` (`lucide:gamepad-2`).
+- **A Lucide name** is `lucide:` and the icon's name on [lucide.dev](https://lucide.dev/icons),
+  in lower case: letters, digits and `-` (`lucide:gamepad-2`).
+- **A game-icons.net name** is `game:`, the author's folder, `/` and the icon's name, as the
+  collection's files are (`lorc/castle.svg` is `game:lorc/castle`): letters, digits and `-`.
+  The folder is needed, because some names are in more than one (`game:lorc/castle` and
+  `game:delapouite/castle`). Its icons are a white shape on a black square; Plinth draws only
+  the shape. They are under CC BY 3.0, credited to each author in `THIRD-PARTY-NOTICES.md`.
 - **Only in `icon`**: of a page button, of a sidebar button, and of a face of `show.states`. Not
   in `image` nor in a `background`.
 - **Its colour is the button's text colour**: `color.button.text`, the button's own `style`, and
@@ -1279,8 +1294,8 @@ program. Any template, a single file too, puts one in an `icon` by its name:
 
 | problem | message |
 |---|---|
-| a name Plinth does not have | `` `lucide:mapp` is not an icon Plinth has `` |
-| a badly written name (empty, upper case, a `/`, another character) | `` `lucide:Map` is not an icon name: it is `lucide:<name>` or `game:<folder>/<name>` `` |
+| a name Plinth does not have | `` `lucide:mapp` is not an icon Plinth has ``, `` `game:nadie/backpack` is not an icon Plinth has `` |
+| a badly written name (empty, upper case, a `/` too many, another character) | `` `lucide:Map` is not an icon name: it is `lucide:<name>` or `game:<folder>/<name>` `` |
 | `game:` without its folder | `` `game:backpack` needs its folder, as in `game:delapouite/backpack` `` |
 | a name in `image` or in a `background` | `` `lucide:map` is an icon of Plinth: it goes in `icon` `` |
 

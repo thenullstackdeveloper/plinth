@@ -409,43 +409,54 @@ More info and icons available at https://game-icons.net
 
 ---
 
-Icons used in Plinth
+Icons in Plinth
 
-Plinth uses the game-icons.net icons listed below, from commit
-82d948812bfe3f269ef8f731dcdb07b08160edc4 of https://github.com/game-icons/icons. For its
-built-in templates they were rasterised to PNG files and recoloured from white on black to
-#e6e8f0 on a transparent background. They remain under the Creative Commons Attribution 3.0
-Unported licence (CC BY 3.0, https://creativecommons.org/licenses/by/3.0/), not under Plinth's
-licence.
+Plinth embeds in the program the whole collection of commit
+82d948812bfe3f269ef8f731dcdb07b08160edc4 of https://github.com/game-icons/icons: every SVG file
+of every folder except badges/, 4180 files, without changing them. When it draws one, it leaves
+out the black square behind the icon (<path d="M0 0h512v512H0z"/>) and paints the white shape in
+the colour of the button's text. They remain under the Creative Commons Attribution 3.0 Unported
+licence (CC BY 3.0, https://creativecommons.org/licenses/by/3.0/), or CC0 where the list above
+says so, not under Plinth's licence.
 
-- delapouite/anticlockwise-rotation.svg: Icons made by Delapouite. Available on https://game-icons.net
-- delapouite/backpack.svg: Icons made by Delapouite. Available on https://game-icons.net
-- delapouite/bear-head.svg: Icons made by Delapouite. Available on https://game-icons.net
-- delapouite/character.svg: Icons made by Delapouite. Available on https://game-icons.net
-- delapouite/chat-bubble.svg: Icons made by Delapouite. Available on https://game-icons.net
-- delapouite/chest.svg: Icons made by Delapouite. Available on https://game-icons.net
-- delapouite/clockwise-rotation.svg: Icons made by Delapouite. Available on https://game-icons.net
-- delapouite/exit-door.svg: Icons made by Delapouite. Available on https://game-icons.net
-- delapouite/hammer-break.svg: Icons made by Delapouite. Available on https://game-icons.net
-- delapouite/rat.svg: Icons made by Delapouite. Available on https://game-icons.net
-- delapouite/spell-book.svg: Icons made by Delapouite. Available on https://game-icons.net
-- delapouite/stack.svg: Icons made by Delapouite. Available on https://game-icons.net
-- delapouite/vampire-cape.svg: Icons made by Delapouite. Available on https://game-icons.net
-- delapouite/vampire-dracula.svg: Icons made by Delapouite. Available on https://game-icons.net
-- lorc/anvil.svg: Icons made by Lorc. Available on https://game-icons.net
-- lorc/bleeding-wound.svg: Icons made by Lorc. Available on https://game-icons.net
-- lorc/brain.svg: Icons made by Lorc. Available on https://game-icons.net
-- lorc/castle.svg: Icons made by Lorc. Available on https://game-icons.net
-- lorc/hammer-nails.svg: Icons made by Lorc. Available on https://game-icons.net
-- lorc/heart-drop.svg: Icons made by Lorc. Available on https://game-icons.net
-- lorc/knapsack.svg: Icons made by Lorc. Available on https://game-icons.net
-- lorc/minions.svg: Icons made by Lorc. Available on https://game-icons.net
-- lorc/scroll-unfurled.svg: Icons made by Lorc. Available on https://game-icons.net
-- lorc/sprint.svg: Icons made by Lorc. Available on https://game-icons.net
-- lorc/treasure-map.svg: Icons made by Lorc. Available on https://game-icons.net
-- lorc/wolf-head.svg: Icons made by Lorc. Available on https://game-icons.net
-- skoll/blood.svg: Icons made by Skoll. Available on https://game-icons.net
-- skoll/drop-weapon.svg: Icons made by Skoll. Available on https://game-icons.net
+Credits, by folder:
+
+- andymeneely/: Icons made by Andy Meneely. Available on https://game-icons.net
+- aussiesim/: Icons made by Aussiesim. Available on https://game-icons.net
+- carl-olsen/: Icons made by Carl Olsen. Available on https://game-icons.net
+- caro-asercion/: Icons made by Caro Asercion. Available on https://game-icons.net
+- cathelineau/: Icons made by Cathelineau. Available on https://game-icons.net
+- catsu/: Icons made by Catsu. Available on https://game-icons.net
+- darkzaitzev/: Icons made by DarkZaitzev. Available on https://game-icons.net
+- delapouite/: Icons made by Delapouite. Available on https://game-icons.net
+- faithtoken/: Icons made by Faithtoken. Available on https://game-icons.net
+- felbrigg/: Icons made by Felbrigg. Available on https://game-icons.net
+- generalace135/: Icons made by GeneralAce135. Available on https://game-icons.net
+- guard13007/: Icons made by Guard13007. Available on https://game-icons.net
+- heavenly-dog/: Icons made by HeavenlyDog. Available on https://game-icons.net
+- irongamer/: Icons made by Irongamer. Available on https://game-icons.net
+- john-colburn/: Icons made by John Colburn. Available on https://game-icons.net
+- john-redman/: Icons made by John Redman. Available on https://game-icons.net
+- kier-heyl/: Icons made by Kier Heyl. Available on https://game-icons.net
+- lorc/: Icons made by Lorc. Available on https://game-icons.net
+- lord-berandas/: Icons made by Lord Berandas. Available on https://game-icons.net
+- lucasms/: Icons made by Lucas. Available on https://game-icons.net
+- pepijn-poolman/: Icons made by Pepijn Poolman. Available on https://game-icons.net
+- pierre-leducq/: Icons made by Pierre Leducq. Available on https://game-icons.net
+- priorblue/: Icons made by PriorBlue. Available on https://game-icons.net
+- quoting/: Icons made by Quoting. Available on https://game-icons.net
+- rihlsul/: Icons made by Rihlsul. Available on https://game-icons.net
+- sbed/: Icons made by Sbed. Available on https://game-icons.net
+- seregacthtuf/: Icons made by SeregaCthtuf. Available on https://game-icons.net
+- skoll/: Icons made by Skoll. Available on https://game-icons.net
+- sparker/: Icons made by Sparker. Available on https://game-icons.net
+- spencerdub/: Icons made by SpencerDub. Available on https://game-icons.net
+- starseeker/: Icons made by Starseeker. Available on https://game-icons.net
+- various-artists/: Icons made by various artists. Available on https://game-icons.net
+- viscious-speed/: Icons made by Viscious Speed. Available on https://game-icons.net
+- willdabeast/: Icons made by Willdabeast. Available on https://game-icons.net
+- zajkonur/: Icons made by Zajkonur. Available on https://game-icons.net
+- zeromancer/: Icons made by Zeromancer. Available on https://game-icons.net
 
 ````
 

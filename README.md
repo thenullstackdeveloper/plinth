@@ -183,8 +183,9 @@ Templates are YAML files, read from two folders:
     Backspace while the key is held), `Gestures` (`a` on a tap, `b` on a long press, `c` on a
     double tap), `Readings` (the time with seconds, the date, the CPU load, red above 80, the
     memory in GB, and Caps Lock, which reads `Caps on` after a tap), `Folders` (one that closes
-    after a key and one that stays open until `Back`) and `Launchers` (the calculator and the
-    file explorer). Each new function of the format gets a page here, not in `desktop/` (see
+    after a key and one that stays open until `Back`), `Launchers` (the calculator and the
+    file explorer) and `Icons` (the time, the CPU load and the memory with icons Plinth brings,
+    one of Lucide and two of game-icons.net, the memory's in blue like its text). Each new function of the format gets a page here, not in `desktop/` (see
     [The built-in templates](docs/templates.md#the-built-in-templates)).
   - **`v-rising/`** puts V Rising's out-of-combat shortcuts on the panel, with the default keys
     of V Rising 1.1, and an icon from [game-icons.net](https://game-icons.net) on every game key.
@@ -370,22 +371,16 @@ scripts/third-party-notices.sh           # regenerates it
 The script needs [cargo-about](https://github.com/EmbarkStudios/cargo-about)
 (`cargo install cargo-about --locked`), Node and pnpm. It also lists the icons copied into
 `assets/icons/`, with their licences: the whole of [Lucide](https://lucide.dev) 1.84.0 in
-`assets/icons/lucide/` (ISC and MIT), its 2151 SVG files as they are, which `crates/plinth-infra/build.rs`
-embeds in the program so any template can name them (`lucide:<name>`), and the
-[game-icons.net](https://game-icons.net) icons of
-`assets/icons/game-icons/` (CC BY 3.0), whose `LICENSE` credits each one to its author: icons
-made by Delapouite, Lorc and Skoll, available on https://game-icons.net. Those icons stay under
-their own licences, not Plinth's. `assets/icons/plinth/` is different: it holds Plinth's own app
-icon, an original drawing under Plinth's licence, not a third-party one.
+`assets/icons/lucide/` (ISC and MIT), its 2151 SVG files as they are, and the 4180 icons of
+[game-icons.net](https://game-icons.net) in `assets/icons/game-icons/<author>/` (CC BY 3.0), all
+but its `badges/`, as they are at commit `82d948812bfe3f269ef8f731dcdb07b08160edc4`, with a
+`LICENSE` that credits each author's folder. `crates/plinth-infra/build.rs` embeds both in the
+program, so any template can name them (`lucide:<name>`, `game:<author>/<name>`); a
+game-icons.net icon is drawn without its black square. Those icons stay under their own
+licences, not Plinth's. `assets/icons/plinth/` is different: it holds Plinth's own app icon, an
+original drawing under Plinth's licence, not a third-party one.
 
-The built-in `desktop/` names its Lucide icons and has no image files. The icons of `v-rising/`
-are PNG files rendered from those SVG files with the Chromium Playwright installs, and
-committed. After changing one of them, render the template's job again:
-
-```bash
-pnpm --dir ui icons            # every job
-pnpm --dir ui icons v-rising   # the SVG files ui/scripts/icons/v-rising.json names -> bundled-templates/v-rising/icons/*.png, 256 px
-```
+The built-in `desktop/` and `v-rising/` name their icons and have no image files.
 
 The app icon (installer, executable and tray) is generated from `assets/icons/plinth/plinth.svg`
 with the Tauri CLI. Always pass `-o` with a folder outside `crates/`: without it, the command

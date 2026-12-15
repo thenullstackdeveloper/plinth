@@ -826,19 +826,6 @@ mod tests {
         }
     }
 
-    /// The file names, without their extension, of the files of `dir` that
-    /// end in `.{extension}`, sorted.
-    fn stems(dir: &Path, extension: &str) -> Vec<String> {
-        let mut stems: Vec<String> = std::fs::read_dir(dir)
-            .unwrap()
-            .map(|entry| entry.unwrap().path())
-            .filter(|path| path.extension().is_some_and(|e| e == extension))
-            .map(|path| path.file_stem().unwrap().to_string_lossy().into_owned())
-            .collect();
-        stems.sort();
-        stems
-    }
-
     /// Each button of `desktop/` that had an icon of its own, `icons/<x>.png`,
     /// and the Lucide icon it names now, `lucide:<x>`: the same picture.
     const DESKTOP_ICONS: [(&str, &str); 48] = [
@@ -1572,60 +1559,98 @@ sidebar:
         assert!(autorun.stops_on_key());
     }
 
+    /// Each button of `v-rising/` and the icon it names, the one its PNG
+    /// `icons/<x>.png` was drawn from: `game:<folder>/<name>` or
+    /// `lucide:<name>`.
+    const V_RISING_ICONS: [(&str, &str); 41] = [
+        ("character", "game:delapouite/character"),
+        ("map", "game:lorc/treasure-map"),
+        ("build_menu", "game:lorc/anvil"),
+        ("spellbook", "game:delapouite/spell-book"),
+        ("v_blood", "game:skoll/blood"),
+        ("clan", "game:lorc/minions"),
+        ("autorun", "game:lorc/sprint"),
+        ("chat", "game:delapouite/chat-bubble"),
+        ("console", "game:lorc/scroll-unfurled"),
+        ("close_menu", "game:delapouite/exit-door"),
+        ("open_inventory", "game:delapouite/backpack"),
+        ("open_build", "game:lorc/anvil"),
+        ("open_powers", "game:delapouite/vampire-cape"),
+        ("blood_heal_main", "game:lorc/heart-drop"),
+        ("emote_1", "game:delapouite/vampire-dracula"),
+        ("emote_2", "game:delapouite/vampire-dracula"),
+        ("emote_3", "game:delapouite/vampire-dracula"),
+        ("emote_4", "game:delapouite/vampire-dracula"),
+        ("emote_5", "game:delapouite/vampire-dracula"),
+        ("emote_6", "game:delapouite/vampire-dracula"),
+        ("emote_7", "game:delapouite/vampire-dracula"),
+        ("emote_8", "game:delapouite/vampire-dracula"),
+        ("wolf", "game:lorc/wolf-head"),
+        ("bear", "game:delapouite/bear-head"),
+        ("rat", "game:delapouite/rat"),
+        ("domination", "game:lorc/brain"),
+        ("blood_heal", "game:lorc/heart-drop"),
+        ("offer_vein", "game:lorc/bleeding-wound"),
+        ("take_all", "game:delapouite/chest"),
+        ("transfer_all", "game:lorc/knapsack"),
+        ("sort", "game:delapouite/stack"),
+        ("drop", "game:skoll/drop-weapon"),
+        ("rotate_left", "game:delapouite/anticlockwise-rotation"),
+        ("rotate_right", "game:delapouite/clockwise-rotation"),
+        ("repair", "game:lorc/hammer-nails"),
+        ("dismantle", "game:delapouite/hammer-break"),
+        ("exit_build", "game:delapouite/exit-door"),
+        ("lock", "lucide:lock"),
+        ("switch_side", "lucide:arrow-left-right"),
+        ("back", "lucide:undo-2"),
+        ("home", "game:lorc/castle"),
+    ];
+
     #[test]
-    fn the_v_rising_icons_come_from_the_manifest() {
-        let package = shipped_dir().read("v-rising/").unwrap();
-        let source =
-            FsTemplateSource::new(StaticKeybindProvider::wow_defaults().catalog()).unwrap();
-        let template = match source.load_package(&package) {
-            Ok(template) => template,
-            Err(error) => panic!("`v-rising/` must load with its icons: {}", error.0),
-        };
+    fn each_v_rising_button_names_the_icon_it_had() {
+        let template = load_bundled("v-rising/");
+        let mut components: Vec<&plinth_domain::Component> = template
+            .pages()
+            .iter()
+            .chain(template.folders().iter().flat_map(|folder| folder.pages()))
+            .flat_map(|page| page.components())
+            .collect();
+        components.extend(&template.sidebar().components);
         // Every button has an icon, except `quit`, which the format does not allow.
-        for component in template.components() {
-            if component.id.as_str() == "quit" {
-                continue;
-            }
-            assert!(
+        for component in &components {
+            assert_eq!(
                 component.visual.icon.is_some(),
-                "`{}` has no icon",
+                component.id.as_str() != "quit",
+                "`{}`",
                 component.id.as_str()
             );
         }
-        // The manifest of `pnpm --dir ui icons v-rising`: each PNG and the SVG it comes from.
-        let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-        let manifest: std::collections::BTreeMap<String, String> = serde_json::from_str(
-            &std::fs::read_to_string(repo.join("ui/scripts/icons/v-rising.json")).unwrap(),
-        )
-        .unwrap();
-        assert!(!manifest.is_empty());
-        for (png, svg) in &manifest {
-            assert!(
-                svg.starts_with("game-icons/") || svg.starts_with("lucide/"),
-                "{png} comes from {svg}"
-            );
-            let file = repo.join("assets/icons").join(format!("{svg}.svg"));
-            assert!(file.is_file(), "{png} comes from {}, which is missing", svg);
-        }
-        // The PNG files of the folder are those of the manifest, and no other.
-        let icons = shipped_dir_path("v-rising").join("icons");
-        let pngs: Vec<String> = stems(&icons, "png")
-            .into_iter()
-            .map(|stem| format!("{stem}.png"))
-            .collect();
-        assert_eq!(pngs, manifest.keys().cloned().collect::<Vec<_>>());
-        // The template uses every one of them, each the largest an icon may be.
-        let mut used: Vec<String> = template
-            .images()
+        let icons: Vec<(&str, String)> = components
             .iter()
-            .map(|image| image.origin.to_string())
+            .filter_map(|c| {
+                c.visual
+                    .icon
+                    .map(|icon| (c.id.as_str(), template.images()[icon.0].origin.to_string()))
+            })
             .collect();
-        used.sort();
-        let expected: Vec<String> = pngs.iter().map(|png| format!("icons/{png}")).collect();
-        assert_eq!(used, expected);
+        let expected: Vec<(&str, String)> = V_RISING_ICONS
+            .iter()
+            .map(|(id, icon)| (*id, icon.to_string()))
+            .collect();
+        assert_eq!(icons, expected);
+        // Each icon is one Plinth brings, once, and the folder has no files of icons.
         for image in template.images() {
-            assert_eq!((image.width, image.height), (256, 256), "{}", image.origin);
+            assert!(
+                matches!(&image.origin, ImageOrigin::Library(_)),
+                "{}",
+                image.origin
+            );
         }
+        assert_eq!(template.images().len(), 31, "one image per icon");
+        assert!(
+            !shipped_dir_path("v-rising").join("icons").exists(),
+            "`v-rising/` keeps no icon files"
+        );
     }
 
     // --- `features.yaml`: one page for each thing a button can do ---
@@ -1675,6 +1700,22 @@ sidebar:
         button
     }
 
+    /// A button of the page `icons` of `features.yaml`: [`features_button`]
+    /// with an `icon` in `what`, which is the image `image` of the whole
+    /// template rather than the only one of its own.
+    fn features_icon(
+        id: &str,
+        cell: (u16, u16),
+        what: &str,
+        labels: (&str, &str),
+        image: usize,
+    ) -> plinth_domain::Component {
+        let mut button = features_button(id, cell, what, labels);
+        assert_eq!(button.visual.icon, Some(plinth_domain::ImageRef(0)), "{id}");
+        button.visual.icon = Some(plinth_domain::ImageRef(image));
+        button
+    }
+
     /// `features.yaml` shows each thing a button can do on a page of its
     /// own, named in English and in Spanish, with two folders that close or
     /// stay after a key, and `back`, `lock` and `quit` in the sidebar.
@@ -1684,7 +1725,20 @@ sidebar:
         if let Err(error) = template.check_fit_keys(PANEL_SIZE, KeySize::Small.px()) {
             panic!("`features.yaml` must fit the window with Small keys: {error}");
         }
-        assert!(template.images().is_empty());
+        // Its only images are the icons Plinth brings that the page `icons`
+        // names, one of Lucide and two of game-icons.net.
+        let images: Vec<String> = template
+            .images()
+            .iter()
+            .map(|image| {
+                assert!(matches!(image.origin, ImageOrigin::Library(_)));
+                image.origin.to_string()
+            })
+            .collect();
+        assert_eq!(
+            images,
+            ["lucide:clock", "game:lorc/processor", "game:lorc/ram"]
+        );
         assert_eq!(template.metadata().game, "Windows");
         assert_eq!(template.metadata().version, "features");
         let names = |page: &plinth_domain::Page| {
@@ -1713,10 +1767,11 @@ sidebar:
                 named("widgets", "Readings", "Lecturas"),
                 named("folders", "Folders", "Carpetas"),
                 named("launchers", "Launchers", "Lanzadores"),
+                named("icons", "Icons", "Iconos"),
             ]
         );
         let b = features_button;
-        let expected: [Vec<plinth_domain::Component>; 7] = [
+        let expected: [Vec<plinth_domain::Component>; 8] = [
             vec![
                 b("one_key", (0, 0), "keys: \"a\"", ("One key", "Una tecla")),
                 b(
@@ -1832,6 +1887,31 @@ sidebar:
                     (0, 1),
                     "action: \"app.launch:explorer\"",
                     ("Files", "Archivos"),
+                ),
+            ],
+            // Readings, which send no key, with an icon of each collection;
+            // the memory's text, and so its icon, in blue.
+            vec![
+                features_icon(
+                    "lucide_clock",
+                    (0, 0),
+                    r#"icon: "lucide:clock", show: { source: clock }"#,
+                    ("{value}", "{value}"),
+                    0,
+                ),
+                features_icon(
+                    "game_cpu",
+                    (0, 1),
+                    r#"icon: "game:lorc/processor", show: { source: system.cpu }"#,
+                    ("CPU {value}%", "CPU {value}%"),
+                    1,
+                ),
+                features_icon(
+                    "game_memory",
+                    (0, 2),
+                    r##"icon: "game:lorc/ram", style: { color.button.text: "#8ecbff" }, show: { source: system.memory }"##,
+                    ("RAM {value}%", "RAM {value}%"),
+                    2,
                 ),
             ],
         ];
@@ -2137,10 +2217,10 @@ sidebar:
                 check(template_name, &place, folder.name(), folder.names());
             }
         }
-        // `desktop/`: its five folders; `features.yaml`: its seven pages and
+        // `desktop/`: its five folders; `features.yaml`: its eight pages and
         // two folders; `v-rising/`: two pages, three folders and the page of
         // each.
-        assert_eq!(named, 22);
+        assert_eq!(named, 23);
     }
 
     /// What a button does and where it is, and its languages, without how it

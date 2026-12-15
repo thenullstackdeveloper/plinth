@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -182,5 +182,36 @@ describe("third-party notices", () => {
       "| game-icons.net | 82d948812bfe3f269ef8f731dcdb07b08160edc4 | CC-BY-3.0 | https://github.com/game-icons/icons |",
     );
     expect(tableRows(notices, "Rust crates").length).toBeGreaterThanOrEqual(200);
+  });
+
+  it("the game-icons.net licence credits the author of every folder Plinth carries", () => {
+    const gameIcons = join(repo, "assets", "icons", "game-icons");
+    const license = readFileSync(join(gameIcons, "LICENSE"), "utf8").replace(/\r\n?/g, "\n");
+    // The licence of the collection, as it comes, lists its authors and asks for the credit.
+    const heading = "\nCredits, by folder:\n\n";
+    expect(license).toContain('Please, include a mention "Icons made by {author}" in your derivative work.');
+    expect(license).toContain("every SVG file\nof every folder except badges/, 4180 files, without changing them.");
+    expect(license).toContain(heading);
+    const [collection, credits] = license.split(heading);
+    const authors = collection
+      .split("\n")
+      .filter((line) => line.startsWith("- "))
+      .map((line) => line.slice(2).split(",")[0].replace(/ - CC0$/, ""));
+
+    const folders = readdirSync(gameIcons, { withFileTypes: true })
+      .filter((entry) => entry.isDirectory())
+      .map((entry) => entry.name)
+      .sort();
+    expect(folders).toHaveLength(36);
+    expect(folders).not.toContain("badges");
+    const lines = credits.trimEnd().split("\n");
+    expect(lines.map((line) => line.slice(2, line.indexOf("/:")))).toEqual(folders);
+    for (const [i, folder] of folders.entries()) {
+      const match = lines[i].match(/^- ([a-z0-9-]+)\/: Icons made by (.+)\. Available on https:\/\/game-icons\.net$/);
+      expect(match, lines[i]).not.toBeNull();
+      // Each author is one the collection lists; `various-artists` is not an author.
+      if (folder === "various-artists") expect(match[2]).toBe("various artists");
+      else expect(authors, folder).toContain(match[2]);
+    }
   });
 });

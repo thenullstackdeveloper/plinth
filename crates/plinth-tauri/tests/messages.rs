@@ -108,6 +108,14 @@ const GOLDEN: &[(&str, &str)] = &[
         r##"`lucide:Map` is not an icon name: it is `lucide:<name>` or `game:<folder>/<name>`"##,
     ),
     (
+        "icon-name-no-folder.yaml",
+        r##"`game:backpack` needs its folder, as in `game:delapouite/backpack`"##,
+    ),
+    (
+        "icon-name-unknown-game.yaml",
+        r##"`game:nadie/backpack` is not an icon Plinth has"##,
+    ),
+    (
         "icon-name-unknown.yaml",
         r##"`lucide:mapp` is not an icon Plinth has"##,
     ),
