@@ -375,7 +375,7 @@ The script needs [cargo-about](https://github.com/EmbarkStudios/cargo-about)
 [game-icons.net](https://game-icons.net) in `assets/icons/game-icons/<author>/` (CC BY 3.0), all
 but its `badges/`, as they are at commit `82d948812bfe3f269ef8f731dcdb07b08160edc4`, with a
 `LICENSE` that credits each author's folder. `crates/plinth-infra/build.rs` embeds both in the
-program, so any template can name them (`lucide:<name>`, `game:<author>/<name>`); a
+program, so any template can name them (`lucide:<name>`, `game:<folder>/<name>`); a
 game-icons.net icon is drawn without its black square. Those icons stay under their own
 licences, not Plinth's. `assets/icons/plinth/` is different: it holds Plinth's own app icon, an
 original drawing under Plinth's licence, not a third-party one.

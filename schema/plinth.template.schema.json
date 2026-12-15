@@ -514,7 +514,7 @@
           "type": "string",
           "minLength": 1,
           "maxLength": 259,
-          "description": "A small picture next to the label, or alone with hide_label: one of the icons Plinth brings, by its name, 'lucide:<name>' (like 'lucide:swords'), drawn in the colour of the button's text, in any template; or a PNG, WebP, JPEG, GIF or SVG, still or animated, at a path relative to the template's folder, like 'img/fire.png'. Only what starts with 'lucide:' or 'game:' is a name. Not together with image, and not on the quit button."
+          "description": "A small picture next to the label, or alone with hide_label: one of the icons Plinth brings, by its name, 'lucide:<name>' (like 'lucide:swords') or 'game:<folder>/<name>' (like 'game:delapouite/backpack'), drawn in the colour of the button's text, in any template; or a PNG, WebP, JPEG, GIF or SVG, still or animated, at a path relative to the template's folder, like 'img/fire.png'. Only what starts with 'lucide:' or 'game:' is a name. Not together with image, and not on the quit button."
         },
         "hide_label": {
           "type": "boolean",
