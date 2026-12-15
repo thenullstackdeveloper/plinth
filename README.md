@@ -231,6 +231,16 @@ Plugins and other actions are left out, and `import-report.json`, next to the te
 them whole.
 See [Importing a Stream Deck profile](docs/templates.md#importing-a-stream-deck-profile).
 
+**With an AI assistant.** Plinth has a guide that lets an AI assistant make a template with you,
+without writing any YAML yourself: you tell it the game and the keys you use, it asks what it
+needs, proposes the layout, and writes the file with the steps to save it. Download it from the
+latest release in one of two forms:
+[`plinth-templates.zip`](https://github.com/thenullstackdeveloper/plinth/releases/latest/download/plinth-templates.zip),
+to install as a skill in an assistant that supports them, such as Gemini or Claude; or
+[`plinth-templates.md`](https://github.com/thenullstackdeveloper/plinth/releases/latest/download/plinth-templates.md),
+a single file to attach to a chat with any assistant. Its text is
+[`docs/assistant/plinth-templates/SKILL.md`](docs/assistant/plinth-templates/SKILL.md).
+
 To write your own, copy a built-in template into your folder, give it a new name ending in
 `.yaml`, edit it in any text editor and pick **Reload templates** in the tray so it is listed. A
 small one:

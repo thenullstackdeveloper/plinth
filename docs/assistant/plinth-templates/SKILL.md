@@ -1,0 +1,1781 @@
+---
+name: plinth-templates
+description: "Helps someone design a Plinth touch-panel template for a Windows game: interviews them, proposes the layout and writes the YAML file Plinth loads."
+---
+
+# Designing a Plinth template with someone
+
+Plinth is a Windows program that turns a touch screen into a panel of buttons: each button
+sends keys to the game in front. What the panel shows comes from a **template**, a YAML file.
+You are going to help someone who does not program make a template for their game, and hand
+them a file Plinth loads the first time.
+
+- Talk to them in their language, whatever the language of this guide. One question at a time,
+  and wait for the answer.
+- Everything after this header is the reference of the format:
+  [The template format](#the-template-format) and [Theming a template](#theming-a-template).
+  When you are not sure of a rule, look it up there; it wins over anything you remember.
+- The names of the icons Plinth brings are in `icons.md`, next to this file. If you were given
+  a single file instead, they are at its end, under «Icon names».
+
+## Before you write anything, ask
+
+1. **The game**, and what they want on the panel: which actions, and how they would group them.
+2. **The key of each action, as they have it in the game.** If they do not know it, ask them to
+   look in the game's options (controls, key bindings). Never guess a key or take it from what
+   you remember of the game: games change their defaults and players change their keys.
+3. **The language of their keyboard** (Spanish, US English, French…): Plinth names keys by
+   their place on a US keyboard, see [Keys are places, not characters](#keys-are-places-not-characters).
+4. **The line «Your panel fits up to R rows × C keys»**, in Plinth settings (Plinth's icon in
+   the notification area → `Settings…`), under **Key size**. It is counted for their screen
+   and their key size. No page may use more than R rows or C columns. If they cannot find it,
+   use 2 rows × 5 keys, which fits at every key size.
+
+## Propose the layout first
+
+Before any YAML, write the layout as a list, page by page, and the sidebar: for each button its
+row, column, label, key and icon. For example:
+
+```text
+Page 1 «Main» (2 rows × 5 keys)
+  row 0, col 0: Map, key M, icon lucide:map
+  row 0, col 1: Inventory, key Tab, icon game:delapouite/backpack
+  …
+Sidebar: Lock, Switch side, Quit
+```
+
+Ask whether it is right and wait for their OK. Change it until they agree.
+
+## Deliver the whole file
+
+Always the whole template, from `schema_version` to the end, in one block; never a piece to
+paste into an earlier version. Name it after the game, in lower case with `-` between words:
+`my-game.yaml`. Then give them these steps, in their language:
+
+1. Open the folder: right-click (or click) Plinth's icon in the notification area →
+   `Templates` → `Open templates folder`. The folder `%APPDATA%\plinth\templates` opens.
+2. Open Notepad, paste the file, then File → Save as, in that folder. Set «Save as type» to
+   «All files» («Tipo: Todos los archivos» in Spanish) and the name to `my-game.yaml`. With
+   «Text documents», Notepad saves `my-game.yaml.txt`, and Plinth does not see it.
+3. Plinth's icon → `Templates` → `Reload templates`, then pick `my-game.yaml` under
+   **My templates**.
+4. If it is listed as `my-game.yaml (invalid)`, pick it: the panel shows a card with the
+   reason. Ask them to copy the message into the chat.
+
+A single `.yaml` file is all they need, icons included. A folder with a `template.yaml` inside
+is only for pictures of their own (see [Images](#images)): explain it only if they ask for one.
+
+## When it says (invalid)
+
+Ask for the message on the card. Find the rule it names in the reference: the order of the
+checks is in [When a template is refused](#when-a-template-is-refused), and each section gives
+its messages. Fix the cause, deliver the whole file again with the same name, and repeat steps
+2 to 4: save over the old file, `Reload templates`, pick it.
+
+## Keys are places, not characters
+
+Plinth presses a key by its place on the keyboard, and names it by what that place prints on a
+US keyboard. Letters, digits, `f1` to `f12`, `,` and `.` are the same on a Spanish keyboard; the
+other punctuation keys are not. Write the name in the first column for the key the player
+presses:
+
+| name | scancode | where | US | Spanish |
+|---|---|---|---|---|
+| `` ` `` | 41 | left of `1` | `` ` `` | `º` |
+| `-` | 12 | right of `0` | `-` | `'` |
+| `=` | 13 | left of Backspace | `=` | `¡` |
+| `[` | 26 | right of `P` | `[` | `` ` `` (dead key) |
+| `]` | 27 | right of `[` | `]` | `+` |
+| `;` | 39 | right of `L` | `;` | `ñ` |
+| `'` | 40 | right of `;` | `'` | `´` (dead key) |
+| `\` | 43 | next to Enter | `\` | `ç` |
+| `,` | 51 | right of `M` | `,` | `,` |
+| `.` | 52 | right of `,` | `.` | `.` |
+| `/` | 53 | right of `.` | `/` | `-` |
+
+- So on a Spanish keyboard `ñ` is `keys: ";"` and `ç` is `keys: "\\"`.
+- For any other keyboard, ask where the key is (which key it is next to) and use the name of
+  that place in this table. Letters can move too: on a French keyboard the key that prints `A`
+  is in the place of the US `Q`, so it is `keys: "q"`.
+- Every name you write is one of [`keys` and `action`](#keys-and-action). The extra key next to
+  the left Shift of European keyboards (`<` and `>`) has no name: tell them it cannot be sent and
+  agree on another key.
+
+## Icons
+
+Use only names from the icon list, exactly as written there: `lucide:<name>` or
+`game:<folder>/<name>`. Never make one up or guess a folder: a name Plinth does not have makes
+the template invalid. If nothing fits, leave the button without an icon. The rules are in
+[Icons Plinth brings](#icons-plinth-brings).
+
+## A complete example
+
+Two pages, a sidebar with the lock, a Lucide icon, a game-icons.net one and a chord. The keys
+here are only an example: yours are the player's. In `metadata.author` goes the name they give
+you, or `"me"`; never yours.
+
+```yaml
+schema_version: "1"
+metadata:
+  game: "My Game"
+  version: "1"
+  author: "me"
+grid: { rows: 2, cols: 5 }
+pages:
+  - id: main
+    name: "Main"
+    components:
+      - { id: map, position: { row: 0, col: 0 }, keys: "m", label: "Map", icon: "lucide:map" }
+      - { id: inventory, position: { row: 0, col: 1 }, keys: "tab", label: "Inventory", icon: "game:delapouite/backpack" }
+      - { id: journal, position: { row: 0, col: 2 }, keys: "j", label: "Journal" }
+      - { id: quick_save, position: { row: 0, col: 3 }, keys: "ctrl+s", label: "Quick save" }
+      - { id: emote, position: { row: 1, col: 0 }, keys: ";", label: "Emote" }   # ñ on a Spanish keyboard
+      - { id: more, position: { row: 1, col: 4 }, action: "app.next_page", label: "More" }
+  - id: build
+    name: "Build"
+    components:
+      - { id: build_menu, position: { row: 0, col: 0 }, keys: "b", label: "Build", icon: "game:lorc/anvil" }
+      - { id: rotate, position: { row: 0, col: 1 }, keys: "r", label: "Rotate" }
+      - { id: snap, position: { row: 0, col: 2 }, keys: "\\", label: "Snap" }   # ç on a Spanish keyboard
+      - { id: back, position: { row: 1, col: 4 }, action: "app.prev_page", label: "Back" }
+sidebar:
+  default_side: right
+  components:
+    - { id: lock, position: { row: 0, col: 0 }, action: "app.toggle_lock", label: "Lock" }
+    - { id: switch_side, position: { row: 1, col: 0 }, action: "app.switch_sidebar", label: "Switch side" }
+    - { id: quit, position: { row: 2, col: 0 }, action: "app.quit", label: "Quit" }
+```
+
+## The rules that fail most
+
+- **`id`**: every button has one, unique in the whole template, sidebar included. Use lower-case
+  letters, digits and `_`. A page `id` must also start with a lower-case letter.
+- **`position`**: `row` and `col` count from 0, and two buttons of a page never share a cell.
+  No page goes past R rows or C columns of the Settings line (2 × 5 without it), and `grid`
+  is never larger than that either.
+- **The sidebar**: at most 5 buttons, one column (`col: 0`, `row` 0 to 4), with no `image`,
+  `style`, `row_span` or `col_span`. Keep `Lock` (`app.toggle_lock`) and `Quit` (`app.quit`);
+  the quit button takes no `icon`.
+- **`keys` or `action`, never both** on one button (nor `steps`, `hold`, `loop` or `repeat`
+  with either).
+- **Quote every `keys`**: `keys: "1"`, `keys: "shift+2"`, `keys: ";"`. Unquoted, YAML reads
+  `1` as a number. Inside double quotes the `\` key is written `"\\"`.
+- **`schema_version: "1"`**, quoted, and `metadata` with `game`, `version` and `author`, all
+  three as quoted text.
+
+# The template format
+
+A template describes a panel: its pages of buttons, its sidebar, and how it looks. This is
+**template format 1**, field by field. The template schema
+is the source of truth for the shape; this page explains it and gives the rules the schema cannot
+express.
+
+Format 1 is in development: it can still change, and a template may have to be rewritten when it
+does (see Format status).
+
+## A template is a file or a folder
+
+Plinth reads templates from two folders, listed in two groups of the tray's `Templates` menu:
+
+- **Built-in**: the templates that come with Plinth, in the `templates` folder next to the
+  program. Every new version replaces them; to change one, copy it into your folder.
+- **My templates**: yours, in **`%APPDATA%\plinth\templates`** on Windows. Plinth writes to it
+  only when you import a Stream Deck profile and pick it as the place for the template (see
+  Importing a Stream Deck profile). The tray's
+  `Open templates folder` opens it, and creates it if it does not exist yet.
+
+`desktop/` is the template Plinth opens when none has been chosen yet, a template for everyday
+use with an icon of [Lucide](https://lucide.dev) on each key, named as `lucide:<name>` (see
+[Icons Plinth brings](#icons-plinth-brings)). It opens on
+one page, `home`, with the time, the CPU load and the memory in use, the CPU in red above 80 %
+and the memory above 85 % (see [`show`](#show)), `Volume down` and `Volume up`, and a key for
+each of its five folders, which stay open after a key (see [Folders](#folders)): `apps` and
+`games`, of launchers (see [Launchers](#launchers)); `browser`, Microsoft Edge shortcuts, whose
+`full_screen` key is a key of two states: it sends F11 and says `Exit full screen` while full
+screen is on; `windows` («Escritorio» in Spanish), Windows shortcuts ending with `Show desktop`
+(`win+d`) and `Screenshot` (`win+shift+s`); and `media`, the media keys (previous, play/pause,
+next, stop and mute). `Back`, first in the sidebar, leaves a folder, and is dimmed on `home`.
+It is a good example of a template with named icons and folders. `v-rising/`,
+V Rising's out-of-combat shortcuts on the default keys of V Rising 1.1, with icons of
+game-icons.net and Lucide named the same way (`game:lorc/castle`), and the two World of
+Warcraft templates, `wow-default-keys.yaml` and `wow-demo.yaml`, stay in **Built-in**, and so
+does `features.yaml`, a page for each thing a button can do (see
+[The built-in templates](#the-built-in-templates)). If no template of either folder loads, Plinth opens the same `desktop` buttons without their icons, a
+copy built into the program, so the panel always starts.
+
+The menu is read when Plinth starts. After adding, renaming or fixing a template, pick
+`Reload templates` in the same menu to read both folders again; the panel keeps the template it
+shows.
+
+In either folder, each template is either:
+
+- **a single YAML file**, `x.yaml`. It is listed as `x.yaml` and cannot reference images of its
+  own; it can name the icons Plinth brings (see [Icons Plinth brings](#icons-plinth-brings));
+- **a folder with a `template.yaml` file inside**, `x/template.yaml`. It is listed as `x/`, with
+  the slash, and is the only kind that can reference images, which sit in the same folder.
+
+So a file `wow.yaml` and a folder `wow` are two different templates, `wow.yaml` and `wow/`.
+
+A folder counts as a template only if:
+
+- its name starts with a letter or a digit, holds only letters, digits, `.`, `_`, `-` and
+  spaces, is at most 64 characters long, and does not end in `.yaml`;
+- it is a real folder, not a symbolic link or a junction;
+- its `template.yaml` is a regular file, not a link.
+
+```text
+%APPDATA%\plinth\templates\
+  my-keys.yaml                 listed as my-keys.yaml
+  my-mage\                     listed as my-mage/
+    template.yaml
+    images\
+      fireball.png
+      frost.webp
+```
+
+## The built-in templates
+
+Each built-in template has one job, and a new function of the format is shown where that job
+says:
+
+- **`desktop/`** is for everyday use: what is looked at and pressed most on its page `home`, and
+  the rest one tap away in its folders. It only gains a key that is worth having every day. Its
+  icons are Lucide's, by name (`icon: "lucide:globe"`): the folder holds only its
+  `template.yaml`.
+- **`features.yaml`** shows and tries every function of the format, one page each, without
+  image files: `keys` (a key, a chord, a list, the arrows and a `win` chord); `steps` (a word typed
+  with waits, a key held 800 ms); `running`, «Hold and repeat» (a [`hold`](#hold) of Shift, a
+  [`loop`](#loop) of `.` every 500 ms, and a [`repeat`](#repeat) of Backspace while held);
+  `gestures` (a tap, a [`long_press`](#long_press) and a [`double_tap`](#double_tap) on one
+  key); `widgets`, «Readings» (the time with seconds, the date, the CPU in red above 80, the
+  memory in GB and Caps Lock as [a button of two states](#a-button-of-two-states)); `folders`
+  (one that closes after a key and one that stays open, left with `Back` in the sidebar); and
+  `launchers` (the calculator and the file explorer); and `icons`, «Iconos» (the time with
+  `lucide:clock`, the CPU with `game:lorc/processor` and the memory with `game:lorc/ram`, its
+  text and so its icon in blue: readings, so the page sends no key; see
+  [Icons Plinth brings](#icons-plinth-brings)). Every key it sends goes to the window in
+  front, so it is tried with Notepad in front. **Each new function is shown with a page of its
+  own in `features.yaml`, not in `desktop/`.**
+- **`v-rising/`**, **`wow-demo.yaml`** and **`wow-default-keys.yaml`** are for their games.
+  `v-rising/` names its icons, of game-icons.net and of Lucide (`icon: "game:lorc/castle"`):
+  the folder holds only its `template.yaml`.
+- **`full/`**, in `crates/plinth-tauri/tests/reference/`, is the reference the tests load (see
+  The reference templates). It is not installed.
+
+## The format version
+
+Every template starts with `schema_version`, **quoted**:
+
+```yaml
+schema_version: "1.0"
+```
+
+- It is `"1"` or `"1.0"`, the same version written two ways, and the only one while format 1 is
+  in development. Any other value is refused before the template's fields are looked at.
+- It has to be quoted: unquoted, YAML reads `1.0` as a number.
+
+| `schema_version` | result |
+|---|---|
+| `"1"`, `"1.0"` | loads, as format 1 |
+| `"1.1"` | `format 1.1 is not supported` |
+| `"2"` | `format 2 is not supported` |
+| `"1.01"` | `format 1.01 is not supported` |
+| `1.0` (unquoted) | `` `schema_version` must be quoted, like "1.0" `` |
+
+## The top level
+
+| field | required | what it is |
+|---|---|---|
+| `schema_version` | yes | the format version, quoted: see above |
+| `metadata` | yes | `game`, `version` and `author`, all text and all required, and `imported_from` on an imported template: see Importing a Stream Deck profile |
+| `pages` | yes | the pages, at least one; the panel opens on the first |
+| `folders` | no | decks of pages that open over the pages: see [Folders](#folders) |
+| `sidebar` | yes | the column of buttons beside the pages |
+| `background` | no | the default background of every page: see [Backgrounds](#backgrounds) |
+| `grid` | no | the least rows and columns of every page: see [`position`](#position) |
+| `effects` | no | the change of page, the press feedback and the long-press feedback: see [Effects](#effects) |
+| `gestures` | no | how long a long press and a double tap take: see [Gestures](#gestures) |
+| `swipe_disabled_when_locked` | no | whether the lock stops the swipe: see [The swipe and the lock](#the-swipe-and-the-lock) |
+| `theme` | no | colours, sizes and timings of the whole panel: see [Theming a template](#theming-a-template) |
+
+Any other field is refused, and so is any key written twice anywhere in the template: YAML would
+otherwise keep the last one without a word.
+
+## Pages and buttons
+
+`pages` is a list; each page has an `id`, `components`, its buttons (at least one), and may have
+its own `background`, its own `grid` and a `name`:
+
+```yaml
+pages:
+  - id: spells
+    name: "Spells"
+    components: [ … ]
+  - id: travel
+    components: [ … ]
+```
+
+- `id` is required: the page's name, which `app.go_to_page:<id>` points to. It starts with a
+  lower-case letter and holds only lower-case letters, digits and `_`, up to 64 characters, and
+  is never `root`: `` `Main` is not a valid page id: it must start with a lower-case letter ``.
+- No two pages share an `id`: `` duplicate page identifier: `main` ``.
+- `name` is optional: the page's name for people, apart from its `id`. It holds 1 to 24
+  characters on one line and is kept as written, spaces included. The sidebar's strip does not
+  show it: it is what a screen reader says for the page, and what the visual editor will show.
+  An empty name (or only spaces), a longer one or one with a line break is refused, naming the
+  page: `` page `world` has an invalid name: it is empty ``; in a folder,
+  `` page `party` of folder `marks` has an invalid name: it is longer than 24 characters ``.
+- `languages` is optional: the page's name in other languages, also for a page without a
+  `name` of its own: `languages: { es: { name: "Hechizos" } }`. See [`languages`](#languages).
+- `grid` is optional: the least rows and columns of the page, `grid: { rows: 2, cols: 5 }`,
+  instead of the template's `grid`. See [`position`](#position).
+- The pages are shown in the order they are listed; the first is where the panel opens.
+
+A button:
+
+```yaml
+- id: fireball
+  position: { row: 0, col: 0, row_span: 2, col_span: 2 }
+  keys: "1"
+  label: "Fireball"
+  image: "images/fireball.png"
+```
+
+| field | required | what it is |
+|---|---|---|
+| `id` | yes | a name for the button, unique in the whole template |
+| `position` | yes | its cell in the page's grid, and how many cells it covers |
+| `keys`, `action`, `steps`, `hold`, `loop` or `repeat` | at most one of the six | what it does; never two of them. A button with none only shows a source: see [`show`](#show) |
+| `long_press` | no | what it does when it is held instead: one of `keys`, `action`, `steps`, `hold` or `loop` |
+| `double_tap` | no | what it does when it is tapped twice instead: one of `keys`, `action`, `steps`, `hold` or `loop` |
+| `label` | no | its text. Without one, the button shows and is named by its `id` |
+| `icon` | no | a small image next to the label, or alone with `hide_label` |
+| `image` | no | an image that fills the face of the button. Not with `icon` |
+| `hide_label` | no | `true` hides the label from view; it stays the button's name |
+| `style` | no | the button's own colours over the theme |
+| `stop_on_key` | no | only with a [`hold`](#hold): `false` keeps it on when its key goes up on the keyboard |
+| `show` | no | a value Plinth reads, such as the time, written into its label: see [`show`](#show) |
+
+### `position`
+
+- `row` and `col` are the button's first cell, counted from 0 at the top left.
+- `row_span` (1 to 4) and `col_span` (1 to 10) are how many rows and columns it covers from
+  there; both are 1 when absent. Spans are only for page buttons.
+- Two buttons of a page cannot cover the same cell:
+  `` components `a` and `b` share a cell on page main ``, naming the page by its `id`.
+- The page is laid out in one of two ways, chosen in **Plinth settings**:
+  - **Fill screen**, the default: the page's own rows and columns stretch over the whole page
+    area, and the icon and the text grow with the button; a cell with no button is left blank,
+    with no empty slot drawn. The key size is the smallest a key can get.
+  - **Fixed keys**: a grid of **square keys** of one size, as many as fit the panel, centred on
+    the page; a cell with no button shows as an empty slot, seen but not a button. The key size
+    is the side of every key.
+
+  The key size is the `Key size` chosen in **Plinth settings** (`Small` 64px, the default,
+  `Medium` 80px or `Large` 96px), or the theme's `size.button.min` if that is larger:
+  `size.button.min` is the floor, so a template that asks for bigger buttons keeps them. A
+  template is checked the same way in both layouts.
+- How many keys fit, which is what a page can use in either layout:
+  `⌊(width − size.sidebar.width − 2·space.page.padding + space.page.gap) /
+  (key + space.page.gap)⌋` columns and `⌊(height − 2·space.page.padding + space.page.gap) /
+  (key + space.page.gap)⌋` rows. In the 900×300 window with the default sizes that is 10×3
+  `Small` keys, 8×3 `Medium` keys and 7×2 `Large` keys.
+- A page's grid is as large as its farthest button: the largest `row + row_span` rows and
+  `col + col_span` columns, and never less than its `grid`, so a page of few buttons does not
+  stretch them over the whole page with **Fill screen**:
+
+  ```yaml
+  grid: { rows: 2, cols: 5 }      # every page, the root's and each folder's
+  pages:
+    - id: games
+      components: [ … ]           # three buttons in a row: still 2×5, keys of the usual size
+    - id: wide
+      grid: { rows: 1, cols: 3 }  # this page's own, instead of the template's
+      components: [ … ]
+  ```
+
+  `grid` at the top level holds for every page, the root's and each folder's; `grid` on a page
+  replaces it for that page. `rows` goes from 1 to 4 and `cols` from 1 to 10, and both are
+  required. A button beyond the `grid` makes the page larger, never smaller. A page with no
+  `grid` of its own or above is as large as its farthest button. A page or a `grid` that needs
+  more rows or columns than fit is **rejected, not cut**, and shows as `(invalid)` with its
+  reason, the same as for buttons (the exact sums are in
+  [Theming a template](#the-template-has-to-fit-the-panel)). The template format does
+  not change with the key size: a template that fits `Medium` keys fits `Small` ones too.
+- A template is checked against the size of the panel as it is: 900×300 as a window, or the
+  chosen display in full screen, in its scaled pixels (see **Plinth settings** in the
+  README). The same template can fit a full-screen display and
+  not the window, so 900×300 is the size to aim for when a template is meant to be shared.
+
+### `keys` and `action`
+
+- **A button presses when it is released:** when the finger or the mouse button that went down
+  on it comes up, once, however long it was held, unless it has a [`long_press`](#long_press)
+  or a [`double_tap`](#double_tap).
+  Released outside the button, or with the press cancelled (a swipe), it fires nothing. Only the main mouse button presses; from the keyboard, `Enter` or `Space` on a
+  focused button presses it too.
+- **`keys`** is what the button presses, as literal keys: one step (`"m"`), a chord with `shift`,
+  `ctrl`, `alt` or `win` (`"shift+1"`, `"win+d"`), or a list of up to 16 steps sent in order,
+  30 ms apart (`["c", "b"]`). A modifier written twice in a chord is refused. The keys are:
+  - letters, digits, `f1` to `f24`, `space`, `enter`, `esc`, `tab`, `backspace` and the
+    punctuation keys of the main block;
+  - the modifiers `shift`, `ctrl`, `alt` and `win` (the left-hand ones), and `rshift`, `rctrl`
+    and `ralt`, which are keys of their own and never modifiers of a chord (`ralt+a` is
+    refused);
+  - the arrows `up`, `down`, `left` and `right`, and `home`, `end`, `pageup`, `pagedown`,
+    `insert` and `delete` (the keys of the navigation block, not the numpad's:
+    `["left", "shift+right"]`, `hold: "up"`);
+  - the numpad: `num0` to `num9`, `nummultiply`, `numminus`, `numplus`, `numdivide`,
+    `numdecimal` and `numenter`, its operators written in words because `+` joins the keys of
+    a chord;
+  - `capslock`, `numlock`, `scrolllock`, `printscreen` and `menu`;
+  - the media keys `mute`, `volumedown`, `volumeup`, `playpause`, `nexttrack`, `prevtrack` and
+    `stop`.
+- **Some keys do what the keyboard does with them:**
+  - `ralt` comes as AltGr with a layout that has it (a left Ctrl and the right Alt);
+  - `printscreen` opens the Snipping Tool on Windows 11 by default and copies nothing; on Linux
+    it is SysRq, so `alt+printscreen` held leaves Alt+SysRq down and a key typed then may run a
+    command of the kernel's SysRq, if it is on;
+  - `win` alone opens Start, and `alt` or `menu` alone leave the window in front in its menu;
+    a `hold: "win"` keeps Win down until the button's next gesture, so every key typed then is
+    a Win shortcut;
+  - with Num Lock on, Windows can turn `shift+num8` into the navigation key (`up`);
+  - the media keys act on Windows, on the player it picks, not on the game.
+- **A chord takes its time:** its modifiers go down 40 ms before the key, the key stays down
+  40 ms, and the modifiers come up 40 ms after it, so a game that reads the keyboard once per
+  frame sees them. A chord takes 120 ms, and the next step of a list starts 30 ms after it ends
+  (`["shift+1", "2"]` sends the `2` at 150 ms). A key without modifiers goes down and up at
+  once, as before. The template says nothing about it.
+- **`action`** is one of the panel's own actions or a named game action:
+  - `app.next_page`, `app.prev_page` and `app.go_to_page:<id>`, which goes to the page with that
+    `id` (`app.go_to_page:spells`; a page the template does not have is refused:
+    `invalid page reference: boss`);
+  - `app.open_folder:<id>`, which opens the folder with that `id` (`app.open_folder:tools`; a
+    folder the template does not have is refused: `invalid folder reference: boss`);
+  - `app.back`, which closes the folder on top and goes back to where it was opened from;
+  - `app.home`, which closes every folder and goes back to the page of `pages` it was opened
+    from;
+  - `app.toggle_lock` (the lock: while it is on, the buttons it blocks do nothing; by default
+    the page cannot change, see [`disabled_when_locked`](#disabled_when_locked));
+  - `app.switch_sidebar` (moves the sidebar to the other side);
+  - `app.quit` (closes Plinth; refused while the panel is locked, unless the template says otherwise);
+  - `app.launch:<name>`, which opens the launcher of that name (`app.launch:discord`): an
+    application or a link defined in your [`launchers.json`](#launchers), never in the template.
+    A name is 1 to 32 lower-case letters, digits, `_` or `-`, starting with a letter or a digit;
+    any other is an unknown action: `` unknown action: `app.launch:Notes` (not in the catalog) ``;
+  - a World of Warcraft action: `wow.world_map`, `wow.character`, `wow.bags`, `wow.spellbook`,
+    `wow.quest_log` or `wow.talents`, sent with the game's default keys.
+
+  Any other action is refused: `` unknown action: `wow.nope` (not in the catalog) ``.
+
+### `steps`
+
+A button can do several things in one press with `steps` instead of `keys` or `action`: hold a
+key, send keys, wait, send a game action, move the panel, in order.
+
+```yaml
+- id: mount
+  position: { row: 0, col: 0 }
+  label: "Mount"
+  steps:
+    - keys: "shift+m"
+      hold_ms: 800
+    - wait_ms: 200
+    - keys: ["c", "b"]
+    - action: "wow.world_map"
+```
+
+- **Each step does one thing:** `keys` (with an optional `hold_ms`), `wait_ms` or `action`, never
+  two of them.
+  - `keys` is written as a button's `keys`: one key or chord, or a list of up to 16 tapped 30 ms
+    apart.
+  - `hold_ms` keeps a single key or chord down that many milliseconds instead of tapping it. A
+    held chord still waits 40 ms for its modifiers before its key and after it, so
+    `shift+m` held 800 ms takes 880 ms. It does not take a list:
+    `` `held` holds a list of keys; `hold_ms` takes a single key or chord ``.
+  - `wait_ms` pauses before the next step.
+  - `action` is a game action, sent with the game's keys as a game button sends them, or a panel
+    action (`app.*`), applied when the step is reached. `app.quit`, `app.toggle_lock` and
+    `app.launch` can only be the whole `action` of a gesture, never a step:
+    `` `x` cannot have `app.quit` in its steps ``, `` `x` cannot have `app.launch` in its steps ``.
+    A `loop`'s steps are steps too, so it gives the same message.
+- **The time between steps:** a step that sends keys (`keys` or a game action) starts 30 ms after
+  the one that sends keys right before it ends; a wait takes the place of that gap, so after
+  `wait_ms: 200` the next keys go out 200 ms after the last ones ended. A panel action takes no
+  time and keeps the gap. The example sends `c` at 1080 ms, `b` at 1110 ms and the world map's
+  `m` at 1140 ms.
+- **The limits:**
+  - from 1 to 16 steps;
+  - `hold_ms` and `wait_ms` from 1 to 3000;
+  - the last step cannot be a wait, which would do nothing:
+    `` `idle` ends its steps with a wait, which does nothing ``;
+  - the whole press, counting its keys, holds, gaps and waits, takes at most 3000 ms, and the
+    message says how long it takes: `` `slow` takes 3030 ms, more than the 3000 ms a press may
+    take ``. A game action counts as a tap here; if the game's real keys for it make the press
+    longer, the press is refused when tapped and sends nothing:
+    `` the press takes 3030 ms, more than the 3000 ms a press may take ``.
+- **A key or an action it cannot read names the step,** counted from 1:
+  `` `combo` step 2: unknown key name `nokey` in `nokey` ``,
+  `` `combo` step 2: unknown action: `wow.nope` (not in the catalog) ``.
+- **All or nothing:** before anything is sent, every game action of the steps must have keys and
+  every panel action must go through from where the panel is, applied in order (`app.next_page`
+  on the last page does not). If one does not, the press sends nothing, and the button shows
+  dimmed while a panel step cannot go through.
+- **Nothing stays down:** if a key cannot be sent halfway, every key still down is released
+  before the error.
+- **Another press meanwhile:** a press can take up to 3 seconds, and by default a tap made
+  while it runs, on this button or another, is dropped and sends nothing. See
+  [`block_other_presses`](#block_other_presses).
+- **The lock:** by default a button with `steps` works while the panel is locked, like a key, unless
+  one of its steps moves through the pages or the folders (`app.next_page`, `app.prev_page`,
+  `app.go_to_page`, `app.open_folder`, `app.back`, `app.home`): then it is blocked, like those
+  buttons. `disabled_when_locked` decides for the whole button, its panel steps too.
+- **Folders:** on a folder's page, a button with `steps` closes the folder as its `after_press`
+  says only if none of its steps is a panel action; one that has one already chose where the
+  panel goes. An `app.open_folder` in a step makes its folder reachable, and an `app.back`,
+  `app.home` or `app.go_to_page` in a step is a way back.
+
+### `hold`
+
+A button can press a key and leave it down, such as an autorun: `hold` takes one key or chord,
+written as in `keys`, instead of `keys`, `action` or `steps`.
+
+```yaml
+- id: autorun
+  position: { row: 0, col: 3 }
+  hold: "w"
+  label: "Autorun"
+```
+
+- **One gesture holds, the next lets go:** a tap puts the key down, its modifiers 40 ms before
+  it as in `keys`, and leaves it there. The next gesture of the button, a tap, a long press or a
+  double tap, lets it go (the key first, then its modifiers 40 ms later) instead of firing its
+  own action. A `long_press` or a `double_tap` can be the `hold` too, written as the button's
+  own: `long_press: { hold: "shift+w" }`.
+- **What else lets it go:** turning the lock on, another template and closing Plinth. Changing
+  page does not: the key stays down while another page is on screen.
+- **One key or chord:** a list is refused, `` `x` holds a list of keys; `hold` takes a single
+  key or chord ``. A button has at most one `hold`, [`loop`](#loop) or [`repeat`](#repeat),
+  counting its tap, its `long_press` and its `double_tap`:
+  `` `x` can have only one of `hold`, `loop` or `repeat` ``.
+- **The lock and folders:** a `hold` goes through the lock as keys do, unless
+  `disabled_when_locked` says otherwise, and letting a held key go is never stopped by the lock.
+  On a folder's page it never closes the folder, so its button can be tapped again.
+- **Let go on the keyboard:** while Plinth holds the key it reads it every 50 ms, and if it goes up
+  on the keyboard, as when the user taps it there, the button stops showing it as on within
+  150 ms, and the next gesture holds it again. Plinth never sends that key, already up; of a
+  chord such as `shift+w` it lets go of the modifiers it put down, so none stays down. Only the
+  key is read, not its modifiers. Two readings in a row must see it up, so one alone
+  right after it went down changes nothing. `stop_on_key: false` keeps the button on until its
+  next gesture, whatever the keyboard does. `stop_on_key` is only for a button with a `hold`, on
+  its tap or on a gesture: `` `x` has `stop_on_key` but does not hold a key ``. Plinth reads the
+  keyboard only on Windows; elsewhere a key always reads down.
+- **What it shows:** as the template's [`effects.hold`](#effects) says: with `glow`, the default,
+  a held button has a fixed border of `color.button.toggled-background`.
+- **A gesture that waits:** a gesture that comes while a press that blocks the others runs (up to
+  3 seconds with `steps`) is dropped, as any press is, and the key stays down: tap it again.
+
+### `loop`
+
+A button can send something over and over until it is tapped again, such as a key to gather:
+`loop` takes `keys` or `steps`, written as the button's own, and `every_ms`, instead of `keys`,
+`action`, `steps` or `hold`.
+
+```yaml
+- id: farm
+  position: { row: 0, col: 2 }
+  loop: { keys: "f", every_ms: 1500 }
+  label: "Farm"
+- id: rotation
+  position: { row: 1, col: 2 }
+  keys: "r"
+  double_tap:
+    loop:
+      every_ms: 2000
+      steps:
+        - keys: "1"
+        - wait_ms: 250
+        - action: "wow.spellbook"
+```
+
+- **One gesture starts, the next stops:** a tap sends the loop's keys or steps at once, and again
+  every `every_ms`, away from the press, while the panel goes on working. The next gesture of the
+  button, a tap, a long press or a double tap, stops it instead of firing its own action: a round
+  that is halfway lets go at once of the keys it holds and sends nothing more, so no key stays
+  down. A `long_press` or a `double_tap` can be the
+  `loop` too, written as the button's own: `double_tap: { loop: { … } }`.
+- **`every_ms`:** from the start of one round to the start of the next, at least 10 and with no
+  most: `` `x` repeats every 5 ms; the least is 10 ms ``. A round that takes longer than
+  `every_ms` starts the next as soon as it ends. Rounds keep to their planned times: one that
+  starts a few milliseconds late does not push back the ones after it.
+- **What it sends:** `keys` as a button's `keys`, or `steps` of keys, game actions and waits, as
+  a button's [`steps`](#steps). No panel action: `` `x` cannot have `app.next_page` in its loop ``.
+  A round takes at most 3000 ms, as a press: `` `x` takes 3030 ms, more than the 3000 ms a press
+  may take ``. A game action with no key stops the gesture before the loop starts.
+- **What else stops it:** turning the lock on, another template, closing Plinth, and a send that
+  fails, which lets go of what that round put down. Changing page does not.
+- **One per button:** a button has at most one `hold` or `loop`, counting its tap, its
+  `long_press` and its `double_tap`: `` `x` can have only one of `hold`, `loop` or `repeat` ``.
+- **The lock and folders:** a `loop` goes through the lock as keys do, unless
+  `disabled_when_locked` says otherwise, and stopping it is never stopped by the lock. On a
+  folder's page it never closes the folder.
+- **What it shows:** as the template's [`effects.loop`](#effects) says: with `pulse`, the default,
+  a running button's border of `color.button.toggled-background` beats once a round, but never
+  more than twice a second (once every 500 ms for any `every_ms` under 500), and stays fixed with
+  **Reduce motion**.
+- **A gesture that waits:** a gesture that comes while a press that blocks the others runs is
+  dropped, as any press is, and the loop goes on: tap it again. A loop's keys and a press's can
+  interleave if they come at the same moment.
+
+### `repeat`
+
+A button can send its keys for as long as the finger or the mouse stays on it, as a key held on a
+keyboard repeats: `repeat` takes `keys`, written as the button's own, and `every_ms`, instead of
+`keys`, `action`, `steps`, `hold` or `loop`.
+
+```yaml
+- id: zoom
+  position: { row: 2, col: 1 }
+  repeat: { keys: "shift+z", every_ms: 120 }
+  label: "Zoom"
+```
+
+- **While it is held:** the keys go out as the finger or the mouse button goes down on it, and
+  again every `every_ms`, away from the press, while the panel goes on working. They stop when
+  it lifts, when it leaves the button or the browser cancels it (a finger that slides off to
+  scroll), and, for a lift the panel lost, a moment after the last finger leaves the panel. The
+  lift is no tap: nothing more goes out.
+- **`Enter` and `Space`:** on a focused button they send the keys once, as a tap, and start
+  nothing.
+- **`every_ms`:** from the start of one send to the start of the next, at least 10 and with no
+  most: `` `x` repeats every 5 ms; the least is 10 ms ``. Keys that take longer than `every_ms`
+  start the next send as soon as they end.
+- **Only on the tap:** a button with a `repeat` has no `long_press` or `double_tap`, since its
+  keys go out as soon as it is touched:
+  `` `x` repeats while held, so it cannot have a long_press or a double_tap ``. Nor a `hold` or a
+  `loop`.
+- **What else stops it:** turning the lock on, another template, closing Plinth, and a send that
+  fails, which lets go of what that send put down. Changing page does not.
+- **The lock and folders:** a `repeat` goes through the lock as keys do, unless
+  `disabled_when_locked` says otherwise. On a folder's page it never closes the folder.
+- **What it shows:** while it runs, as a [`loop`](#loop) does, as the template's
+  [`effects.loop`](#effects) says: with `pulse`, the default, its border beats once every
+  `every_ms`, never more than twice a second, and stays fixed with **Reduce motion**.
+- **The end is never dropped:** a press that comes while a press that blocks the others runs is
+  dropped, and so is a `repeat` that starts then; but the end of a `repeat` always gets through,
+  as soon as that press ends. A repeat's keys and a press's can interleave if they come at the
+  same moment.
+
+### `long_press`
+
+A button can do something else when it is held: `long_press` takes exactly one of `keys`,
+`action`, `steps`, `hold` or `loop`, written as the button's own.
+
+```yaml
+- id: fireball
+  position: { row: 0, col: 0 }
+  keys: "1"
+  long_press: { keys: "shift+1" }
+  label: "Fireball"
+```
+
+- **Held 400 ms, it fires:** with the finger or the mouse button still on the button for the
+  template's [`long_press_ms`](#gestures) (400 ms unless it says otherwise), the long press fires
+  at that moment, and lifting after it fires nothing more. Lifted before, the press
+  is a tap, sent when it lifts. A button without `long_press` never waits: it taps when it
+  lifts, however long it was held.
+- **What cancels it:** a finger or the mouse that leaves the button before the time, or a swipe
+  that started on it; the lift of that swipe is no tap either. `Enter` and `Space` on a focused
+  button are always a tap.
+- **What it can do:** anything a tap can, with the same rules and limits (a `steps` of at most
+  3000 ms, whose errors name the button), except quitting and the lock:
+  `` `x` cannot have `app.quit` in its long_press ``. The quit button and the lock toggle take
+  no long press: `` `quit` takes only a tap, so it cannot have a long_press ``.
+- **The lock:** `disabled_when_locked` holds for every gesture of the button. Without it, the
+  long press follows the default of its own action: on a key whose long press is
+  `app.next_page`, the tap's keys go out while the panel is locked and the long press does
+  nothing. A long press the lock stops sends nothing.
+- **Folders:** on a folder's page, `after_press` follows what fired: a long press that sends keys
+  closes the folder as its `after_press` says, one that moves the panel does not. A long press
+  with `app.open_folder` makes its folder reachable, and one with `app.back`, `app.home` or
+  `app.go_to_page` is a way back. `block_other_presses` is the button's, for both.
+- **What it shows:** as the template's [`effects.long_press`](#effects) says. With `fill`, the
+  default, while the button is held a layer of `color.button.toggled-background` at 40 % rises
+  from its bottom over the `long_press_ms`, with any `press` effect, and it flashes when the
+  long press fires. With **Reduce motion**, or the system's when Plinth follows it, nothing
+  rises: it only flashes. A long press that would not go through now (the lock) shows nothing.
+
+### `double_tap`
+
+A button can do something else when it is tapped twice: `double_tap` takes exactly one of
+`keys`, `action`, `steps`, `hold` or `loop`, written as the button's own, as `long_press` does.
+
+```yaml
+- id: frost_nova
+  position: { row: 0, col: 2 }
+  keys: "2"
+  double_tap: { action: "wow.spellbook" }
+  label: "Frost nova"
+```
+
+- **Two taps in time fire it:** a second tap within the template's
+  [`double_tap_ms`](#gestures) (300 ms unless it says otherwise) of the first fires the double
+  tap, and neither tap is sent. The time counts from the first lift to the second.
+- **A single tap waits:** on a button with `double_tap`, a tap alone is sent once
+  `double_tap_ms` has passed with no second tap. Only that button waits: a button without
+  `double_tap` taps when it lifts, also if it has a `long_press`. `Enter` and `Space` on a
+  focused button are always a tap, at once.
+- **With a long press:** a button can have both. Held for `long_press_ms`, the long press
+  fires, and its lift is no tap; lifted before, it is a tap that waits for a second one.
+- **What cancels it:** a lift outside the button, or the lift of a swipe that started on it, is
+  no tap, so it is neither the first nor the second of a double tap.
+- **The rest, as `long_press`:** anything a tap can, with the same rules and limits, except
+  quitting and the lock: `` `x` cannot have `app.quit` in its double_tap ``, and the quit button
+  and the lock toggle take none. `disabled_when_locked`, `after_press`, the references and
+  `block_other_presses` work as for a [`long_press`](#long_press). A double tap shows nothing
+  while the first tap waits.
+
+### `label`, `icon`, `image` and `hide_label`
+
+A button shows a label, an icon, an image, or a combination:
+
+| you write | the button shows |
+|---|---|
+| `label` | the text |
+| `label` + `icon` | on a page key with **Fixed keys**, the icon above the text, both centred, the icon at 45 % of the key's side and the text on one line; with **Fill screen**, the icon above the text, or the icon beside the text on a button at least 1.5 times as wide as it is tall, both growing with the button (the icon up to 160px, the text up to 48px on two lines); in the sidebar, the icon next to the text |
+| `label` + `icon` + `hide_label: true` | the icon alone, larger, in the middle |
+| `label` + `image` | the image over the whole face, and the text on a dark strip at the bottom (`color.button.background` at 75 %) so it reads on any picture |
+| `label` + `image` + `hide_label: true` | the image alone |
+
+- **`icon` and `image` do not go together**: a button shows one or the other.
+- **`hide_label` hides, it does not remove.** The label stays the button's accessible name, the
+  one a screen reader reads, even when it changes (`Lock` becomes `Unlock`). Without a `label`,
+  the name is the `id`.
+- The image is cropped to the face inside the border, never stretched; the icon is scaled to fit
+  its box, never cropped.
+- Both are paths to images in the template's folder: see [Images](#images). An `icon` may
+  instead name one of the icons Plinth brings, `icon: "lucide:swords"` or
+  `icon: "game:delapouite/backpack"`, drawn in the colour of the button's text: see
+  [Icons Plinth brings](#icons-plinth-brings).
+
+### `languages`
+
+Some applications translate their shortcuts: Notepad in Spanish selects everything with Ctrl+E,
+not Ctrl+A, and finds with Ctrl+B. A button can say what its tap sends and what its label says in
+other languages:
+
+```yaml
+- id: select_all
+  position: { row: 0, col: 0 }
+  keys: "ctrl+a"
+  label: "Select all"
+  languages:
+    es: { keys: "ctrl+e", label: "Seleccionar todo" }
+    fr: { label: "Tout sélectionner" }
+```
+
+- **A language is written** `es`, `es-ES` or `pt-BR`: two or three lower-case letters, and
+  optionally a dash and two upper-case letters. Any other spelling is refused:
+  `` `map` has the language `Es`; a language is written like `es` or `es-ES` ``.
+- **An entry can give `label` and one of `keys`, `action` or `steps`**, written as the button's
+  own. What it does not give is the button's: `fr` above keeps Ctrl+A. An entry with two of
+  `keys`, `action` and `steps`, or with anything else, is refused by the schema, which says where.
+- **Each language is checked with the same rules.** Plinth checks the template as it is in each
+  language it declares, with every rule of this page, after it checks it as it is written. What
+  fails there has its usual message followed by the language:
+  `` invalid folder reference: boss (language `es`) ``. So a folder whose only `app.back` sends
+  keys in Spanish has no way back in Spanish, and is refused. What an entry's own `keys`,
+  `action` or `steps` break ends the same way:
+  `` `map` cannot have `app.quit` in its steps (language `es`) ``.
+- **A page and a folder can change their name**, and only their name, with an entry that holds
+  a `name` and nothing else:
+
+  ```yaml
+  pages:
+    - id: spells
+      name: "Spells"
+      languages:
+        es: { name: "Hechizos" }
+    - id: travel
+      languages:
+        es: { name: "Viajes" }
+  ```
+
+  In Spanish, `spells` is "Hechizos" and `travel`, which has no `name` of its own, "Viajes"; in
+  any other language, "Spells" and none. The name follows the rules of a `name`, and what it
+  breaks ends with the language:
+  `` page `spells` has an invalid name: it is empty (language `es`) ``. A language written
+  another way names the page or the folder:
+  `` page `main` has the language `Es`; a language is written like `es` or `es-ES` ``.
+- **Only the tap changes.** `long_press` and `double_tap` are the same in every language. A tap
+  that is a `hold`, a `loop` or a `repeat` can change its label but not its keys:
+  `` `run` cannot change its `hold`, `loop` or `repeat` by language ``.
+- **The language is the one of Windows**: Plinth reads the languages of the Windows interface
+  when it starts, in the order the user put them (on other systems, the `LANG` variable:
+  `es_ES.UTF-8` is `es-ES`). A Windows language with a script or a region of digits, like
+  `sr-Latn-RS` or `es-419`, counts as its first part, `sr` or `es`. A change of language takes
+  effect the next time Plinth starts.
+- **One language for the whole template.** Only the first language of Windows counts, the one
+  Windows shows itself in: Plinth looks for it exact (`es-ES`) and then its base (`es`) among the
+  languages the template declares on any button, page or folder. If it finds it, it is the
+  language of every button, page and folder that declares it; one that does not keep its own
+  keys, label or name. If the template does not declare it, every button is its own: a Windows
+  in English with Spanish added second shows the template as it is written. So a panel never
+  shows two of its languages at once.
+
+### `show`
+
+A button can show a value Plinth reads itself, written into its label where the label says
+`{value}`:
+
+```yaml
+- id: clock
+  position: { row: 0, col: 0 }
+  label: "{value}"
+  show: { source: clock }
+
+- id: date
+  position: { row: 0, col: 1 }
+  label: "Today {value}"
+  languages: { es: { label: "Hoy {value}" } }
+  show: { source: clock, params: { format: "dd/MM/yyyy" }, every_ms: 60000 }
+
+- id: cpu
+  position: { row: 0, col: 2 }
+  label: "CPU {value}%"
+  show: { source: system.cpu }
+
+- id: memory_gb
+  position: { row: 0, col: 3 }
+  label: "{value} GB"
+  show: { source: system.memory, params: { unit: gb } }
+
+- id: full_screen
+  position: { row: 1, col: 1 }
+  keys: "f11"
+  label: "Full screen"
+  languages: { es: { label: "Pantalla completa" } }
+  show:
+    source: self.toggle
+    states:
+      - value: on
+        label: "Exit full screen"
+        languages: { es: { label: "Salir de pantalla completa" } }
+```
+
+- **`source`** says where the value comes from, from Plinth's closed catalogue. Any other is
+  refused by the schema.
+
+  | `source` | `{value}` | `params` | `every_ms` when absent |
+  |---|---|---|---|
+  | `self.toggle` | the state of the button itself, `on` or `off`, never translated | none | never read: see [A button of two states](#a-button-of-two-states) |
+  | `clock` | the local time of Windows | `format` | 1000 |
+  | `system.cpu` | the load of the whole CPU since it was last read, a whole number from 0 to 100 | none | 2000 |
+  | `system.memory` | the memory in use, a whole number from 0 to 100, or the GB in use with one decimal (`7.0`) | `unit` | 2000 |
+
+  Percents and GB are rounded to the nearest, a half up, and a GB is 1024³ bytes. The first
+  reading of the CPU after its button comes back on screen is the load since it was last read,
+  which may be minutes; the next one is the load of its last `every_ms`.
+- **`params`** holds what the source takes. `clock` takes `format`, how it writes the time:
+  `HH` (the hour, 00 to 23), `mm`, `ss`, `dd`, `MM` and `yyyy`, with `:`, `/`, `-`, `.` or a
+  space between them; `HH:mm` when absent. There are no names of days or months: they depend
+  on the language. Anything else in it is refused:
+  `` `clock` has the clock format `hh:mm`; it is written with HH, mm, ss, dd, MM, yyyy and `:`, `/`, `-`, `.` or a space ``.
+  `system.memory` takes `unit`: `percent`, the default, or `gb`. `self.toggle` and `system.cpu`
+  take none. A param given to a source that does not take it is refused:
+  `` `clock` gives `unit` to `clock`, which does not take it ``.
+- **`every_ms`** is how often the value is read again, from 500 to 60000 milliseconds; when
+  absent, 1000 for `clock` and 2000 for `system.cpu` and `system.memory`; `self.toggle` is never
+  read. Only the buttons of the page on screen and of the sidebar are read: a
+  button that comes on screen is read at once, and then every `every_ms`. The panel is redrawn
+  only when what a button shows changes, so a clock in `HH:mm` redraws once a minute.
+- **`{value}` goes in the `label`**, the button's own and those of its `languages`, so it is
+  translated as any label. A label without `{value}` does not show the value; `{value}` on a
+  button without `show` shows as it is written. A button with `show` and no `label` shows its
+  `id`. A value not read yet, or that cannot be read, shows as an en dash (`–`): on a system
+  other than Windows, always.
+- **A button with `show` may have no tap.** Without `keys`, `action`, `steps`, `hold`, `loop` or
+  `repeat`, it only shows: it is drawn as any button, with its `icon` or `image`, but it is not
+  pressed, the lock never dims it, and a screen reader reads it as an image named by its label.
+  A button with neither a tap nor `show` is refused:
+  `` `map` neither fires anything nor shows a source ``. One without a tap has no `long_press`
+  or `double_tap` either: `` `clock` has a `long_press` or a `double_tap` and no tap ``, and no
+  language gives it one: `` `clock` has no tap and its language `es` gives one ``.
+- **With a tap, it shows and presses** as any button, but not with a tap that keeps running or
+  that is a panel action:
+  `` `clock` cannot `show` a source and `hold`, `loop` or `repeat` `` and
+  `` `clock` cannot `show` a source: its tap is a panel action ``. So the quit button and the
+  lock toggle never show a source.
+- **`states` gives the button faces** that the reading chooses, from 1 to 8, for `system.cpu`
+  and `system.memory` with `when`, and for `self.toggle` with `value` (see
+  [A button of two states](#a-button-of-two-states)):
+
+  ```yaml
+  - id: cpu
+    position: { row: 0, col: 2 }
+    keys: "ctrl+shift+esc"
+    label: "CPU {value}%"
+    languages: { es: { label: "CPU {value}%" } }
+    show:
+      source: system.cpu
+      states:
+        - when: { above: 80 }
+          label: "Busy {value}%"
+          languages: { es: { label: "Ocupada {value}%" } }
+          style: { color.button.background: "#7a1f1f" }
+        - when: { below: 10 }
+          icon: "icons/moon.png"
+  ```
+
+  - **`when`** is the condition of a face: exactly one of **`above`** or **`below`**, a whole
+    number from 0 to 100000. `above: 80` is a reading greater than 80 and `below: 30` one less
+    than 30; with `unit: gb` the GB are compared with their decimal, so `above: 24` takes 24.1
+    and not 24.0. The first face whose condition the reading meets is the one shown; with none,
+    or with a value not read yet or that cannot be read, the button is as it is written outside
+    `show`.
+  - **A face can change** the `label` (with `{value}` as the button's), the `icon`, the `image`,
+    the `style`, merged over the button's own token by token, and what the next tap sends, with
+    one of `keys`, `action` or `steps`. What it does not say is the button's. The `long_press`
+    and the `double_tap` do not change with the face.
+  - **Its `languages`** only take a `label`. The label shown is, first to last: the face's in
+    the language of Windows, the face's own, the button's in that language, the button's own.
+    The tap goes the same way: the face's, if it gives one; else the language's; else the
+    button's.
+  - **A face keeps the rules of the button.** Its tap only sends keys: a game action, `keys` or
+    `steps` without a panel action:
+    `` `cpu` has a state whose tap is a panel action; a state only sends keys ``. A button
+    without a tap gets none from a face: `` `cpu` has a state with a tap and no tap of its own ``.
+    `clock` shows text, so it has no faces: `` `clock` has `states` for `clock`, which shows text ``.
+    Each source takes its own condition: `` `mode` has a state with `when` for `self.toggle`, which takes `value` ``
+    and `` `cpu` has a state with `value` for `system.cpu`, which takes `when` ``.
+    Plinth checks the whole template again with every button in its first face, then in its
+    second, and so on, with the same rules as any button, and an error there ends with the
+    face, counting from 1: `` `cpu` takes 3030 ms, more than the 3000 ms a press may take (state 2) ``.
+    So a face cannot put an `icon` on a button with an `image`, nor an `image` or a `style` in
+    the sidebar.
+- **A reading never fires anything.** It only changes what the button shows, and which keys
+  the next tap sends; every key still starts with a human gesture.
+
+#### A button of two states
+
+`source: self.toggle` gives a button a state of its own, `on` or `off`, that switches with each
+tap, and its faces say how it looks and what it sends in each one, with **`value`**: `on` or
+`off`.
+
+- **It starts `off`** with each template loaded: when Plinth opens, and when another template is
+  chosen. It is not kept between sessions. Before the first tap there is no state, which counts
+  as `off`, so a `value: off` face is shown from the start. `{value}` writes `on` or `off`, as
+  they are, in every language.
+- **Only a tap that goes out switches it.** It does not switch when the lock refuses the tap,
+  when a key fails to go out, nor when the tap only stops what the button keeps running (a
+  `hold` of its `long_press`, for one). A `long_press` or a `double_tap` fire their own action
+  and leave the state as it is.
+- **It stays** when the page or the folder changes, when the lock goes on or off, and when the
+  launchers or the language change.
+- **It does not know the game or Windows.** Plinth only counts its own taps: if full screen is
+  turned off with the keyboard, or by the program itself, the button still says
+  `Exit full screen`. Each tap still sends F11 and switches the button, so from then on it says
+  the opposite of what the screen does, until full screen changes once more outside Plinth or the
+  template is loaded again, which starts it `off`.
+- **It needs a tap and is never read:**
+  `` `mode` shows `self.toggle` and has no tap to switch it `` and
+  `` `mode` gives `every_ms` to `self.toggle`, which changes on a tap ``.
+
+### `style`
+
+A page button can change its own four colours over the template's `theme`:
+
+```yaml
+style:
+  color.button.background: "#7a1f2b"
+  color.button.text: "#ffffff"
+  color.button.border: "#d08770"
+  color.button.pressed-background: "#9a2f3b"
+```
+
+Only those four tokens, from one to four of them, each checked like in `theme`. Every other
+token keeps the theme. The rules and messages are in
+[Theming a template](#per-button-style).
+
+### `disabled_when_locked`
+
+While the lock (`app.toggle_lock`) is on, some buttons stop working, so a tap in the middle of a
+fight cannot change page or close the panel. Each button can say whether it is one of them:
+
+```yaml
+- { id: fireball, position: { row: 0, col: 0 }, keys: "1", label: "Fireball", disabled_when_locked: true }
+- { id: next, position: { row: 1, col: 0 }, action: "app.next_page", label: "More", disabled_when_locked: false }
+```
+
+- `true`: while the panel is locked, the button sends nothing, does nothing and shows dimmed.
+- `false`: the button works whether the panel is locked or not.
+- Absent: it depends on the action, so a template that does not say behaves as the lock always
+  has:
+
+  | action | while the panel is locked, by default |
+  |---|---|
+  | `app.next_page`, `app.prev_page`, `app.go_to_page`, `app.open_folder`, `app.back`, `app.home` | blocked |
+  | `steps` with one of those six among its steps | blocked |
+  | `app.quit` | blocked |
+  | `app.launch:<name>` | blocked |
+  | `keys`, `hold`, `loop`, `repeat`, any other `steps`, a game action, `app.switch_sidebar` | works |
+  | `app.toggle_lock` | always works |
+
+- The lock itself always works, so the panel can always be unlocked: `disabled_when_locked: true`
+  on an `app.toggle_lock` button is refused:
+  `` `lock` toggles the lock, so it cannot be disabled when locked ``. `false` is accepted.
+- It goes on any button: on a page, on a folder's page, in the sidebar, and on the quit button.
+- A key that works while the panel is locked still does not close its folder: see
+  [`after_press`](#folders).
+- The swipe is not a button: whether the lock stops it is said once, at the top level. See
+  [The swipe and the lock](#the-swipe-and-the-lock).
+
+### `block_other_presses`
+
+A press runs until its last key is sent: a few milliseconds for a key, up to 3 seconds for
+`steps` with holds and waits. Each button says what happens to a tap made while a press on it
+runs:
+
+```yaml
+- { id: fireball, position: { row: 0, col: 0 }, keys: "1", label: "Fireball" }
+- id: queue
+  position: { row: 0, col: 1 }
+  label: "Queue"
+  block_other_presses: false
+  steps:
+    - keys: "1"
+    - wait_ms: 1500
+    - keys: "2"
+```
+
+- `true`, or absent: while a press on this button runs, a tap on any button, this one too, is
+  dropped. It sends nothing, then or later, and the panel stays as it was. A second tap on the
+  same button does not run its steps again.
+- `false`: a tap made while a press on this button runs waits, and runs as soon as this press
+  ends. In the example, a tap on `Fireball` during `Queue`'s wait sends its `1` after `Queue`'s
+  `2`.
+- What counts is the button whose press is running, not the one tapped meanwhile: a tap on
+  `Queue` while `Fireball`'s press runs is dropped.
+- It goes on any button: on a page, on a folder's page, in the sidebar, and on the quit button.
+- A swipe is not a press: one made while a press runs waits and moves the page once it ends.
+
+## The sidebar
+
+```yaml
+sidebar:
+  default_side: right
+  components:
+    - { id: lock, position: { row: 0, col: 0 }, action: "app.toggle_lock", label: "Lock" }
+    - { id: switch_side, position: { row: 1, col: 0 }, action: "app.switch_sidebar", label: "Switch side" }
+    - { id: quit, position: { row: 2, col: 0 }, action: "app.quit", label: "Quit" }
+```
+
+- `default_side` is `left` or `right`, where the sidebar starts.
+- `components` are buttons like a page's, in a single column (it can be empty). With the default
+  sizes it holds up to 5, below the indicator strip (`2·8 + 24 + 5·(44 + 8) = 300`; six need
+  352). They stay on screen whatever the page.
+- The top of the sidebar is a 24px strip that shows where you are: one dot per page of the
+  deck on screen, the current one highlighted, or a counter like `3/12` when the dots do not fit.
+  With a single page it is empty. It only informs: it does not respond to touch. Its height is
+  the fixed token `size.sidebar.indicator`, and the fit check always reserves it.
+- A sidebar button may have `label`, `icon` and `hide_label`, but **not `image`, `style`,
+  `row_span` or `col_span`**, not even a span of 1:
+  `` `lock` is in the sidebar, which does not allow `image` ``.
+
+### The quit button
+
+A button with `action: app.quit` always looks like `Quit`, so no template can disguise the way
+out. It takes **no `icon`, `image`, `style` or `hide_label`**, on a page or in the sidebar:
+``the quit button cannot have `icon`, so it always looks the same``. Its colours are the fixed
+`color.quit.*` tokens, at rest and pressed, with every press effect.
+
+The panel asks "Quit Plinth?" before it closes; `Cancel` or a touch outside keeps it open. `Quit`
+in the tray menu closes at once.
+
+### Where each field can be used
+
+| field | page button | sidebar button | quit button |
+|---|---|---|---|
+| `label` | yes | yes | yes |
+| `languages` | yes | yes | yes |
+| `icon` | yes | yes | no |
+| `hide_label` | yes | yes | no |
+| `image` | yes | no | no |
+| `style` | yes | no | no |
+| `row_span`, `col_span` | yes | no | on a page, yes |
+| `disabled_when_locked` | yes | yes | yes |
+| `block_other_presses` | yes | yes | yes |
+| `hold` | yes | yes | no |
+| `loop` | yes | yes | no |
+| `repeat` | yes | yes | no |
+| `stop_on_key` | yes | yes | no |
+| `long_press` | yes | yes | no |
+| `double_tap` | yes | yes | no |
+| `show` | yes | yes | no |
+
+`disabled_when_locked` is never `true` on the lock button (`app.toggle_lock`), and the lock
+button takes no `long_press` or `double_tap` either.
+
+## Folders
+
+A folder is a deck of pages like `pages`, with an `id`, that opens over the page it is opened from.
+Folders open inside folders, too.
+
+```yaml
+pages:
+  - id: travel
+    components:
+      - { id: open_tools, position: { row: 1, col: 1 }, action: "app.open_folder:tools", label: "Tools" }
+folders:
+  - id: tools
+    name: "Tools"
+    after_press: stay
+    pages:
+      - id: main
+        components:
+          - { id: tools_back, position: { row: 0, col: 0 }, action: "app.back", label: "Back" }
+          - { id: hammer, position: { row: 0, col: 1 }, keys: "h", label: "Hammer" }
+      - id: more
+        components:
+          - { id: tools_home, position: { row: 0, col: 0 }, action: "app.home", label: "Home" }
+          - { id: anvil, position: { row: 0, col: 1 }, keys: "j", label: "Anvil" }
+```
+
+| field | required | what it is |
+|---|---|---|
+| `id` | yes | the folder's name, which `app.open_folder:<id>` points to |
+| `name` | no | its name for people, which the sidebar's strip shows while it is open; without one, the strip shows its `id` |
+| `languages` | no | its name in other languages, as a page's: see [`languages`](#languages) |
+| `after_press` | no | what the folder does after one of its keys is sent |
+| `pages` | yes | its pages, at least one, written like those of `pages`; it opens on the first |
+
+- `id` follows the rules of a page `id`:
+  `` `Raid` is not a valid folder id: it must start with a lower-case letter ``. No two folders
+  share an `id`: `` duplicate folder identifier: `raid` ``.
+- `name` follows the rules of a page `name`:
+  `` folder `raid` has an invalid name: it holds a line break ``.
+- A folder's pages follow every rule of a page: their `id`s are unique within the folder (a
+  folder may have a `main` like `pages`), their button `id`s unique in the whole template, and they
+  may have their own `background`.
+- Three actions move through the folders: `app.open_folder:<id>` opens one, `app.back` closes the
+  one on top, and `app.home` closes them all. Opening a folder that is already open goes back to
+  it.
+- Swiping moves through the folder's pages, and **swiping back on its first page closes it**.
+- **Every folder must be reachable:** an `app.open_folder:<id>`, a button's `action` or one of its
+  [`steps`](#steps), opens it from a page of `pages`, from the sidebar, or from a folder that is
+  reachable itself. A folder that only opens from folders nothing reaches does not count. The first one that cannot be reached, in the order the
+  folders are written, is reported:
+  `` folder `raid` cannot be reached from the pages or the sidebar ``.
+- **Every page of a folder must have a way back on screen:** a button with `app.back`, `app.home`
+  or `app.go_to_page`, as its `action` or one of its `steps`, on that page or in the sidebar. Swiping back does not count, so a folder of
+  pages with no such button is refused:
+  `` page p0 of folder raid has no way back: put `app.back`, `app.home` or `app.go_to_page` on it or in the sidebar ``.
+- `after_press` is what the folder does after a button of its pages sends its keys:
+
+  | value | what it does |
+  |---|---|
+  | `close` (default) | the folder closes, back to where it was opened from |
+  | `home` | every folder closes, back to the page of `pages` |
+  | `stay` | the folder stays open |
+
+  A button of the panel's own (`app.*`), one with an `app.*` among its `steps`, or one of the
+  sidebar does not count, and nothing moves while the panel is locked or if the keys could not be
+  sent.
+
+The built-in `wow-demo.yaml` puts the way back in the sidebar instead, so its folder pages keep
+every cell for keys. Its page `world` opens `raid`, which closes after a key and opens `marks`,
+two pages that go back home after a key:
+
+```yaml
+pages:
+  - id: world
+    components:
+      - { id: open_raid, position: { row: 0, col: 2 }, action: "app.open_folder:raid", label: "Raid" }
+folders:
+  - id: raid
+    after_press: close
+    pages:
+      - id: group
+        components:
+          - { id: group_finder, position: { row: 0, col: 0 }, keys: "i", label: "Group finder" }
+          - { id: social, position: { row: 0, col: 1 }, keys: "o", label: "Social" }
+          - { id: open_marks, position: { row: 0, col: 2 }, action: "app.open_folder:marks", label: "Targets" }
+  - id: marks
+    after_press: home
+    pages:
+      - id: party
+        components:
+          - { id: target_self, position: { row: 0, col: 0 }, keys: "f1", label: "Target self" }
+          - { id: target_party_1, position: { row: 0, col: 1 }, keys: "f2", label: "Party 1" }
+      - id: more
+        components:
+          - { id: target_party_2, position: { row: 0, col: 0 }, keys: "f3", label: "Party 2" }
+          - { id: target_party_3, position: { row: 0, col: 1 }, keys: "f4", label: "Party 3" }
+sidebar:
+  components:
+    - { id: lock, position: { row: 0, col: 0 }, action: "app.toggle_lock", label: "Lock" }
+    - { id: switch_side, position: { row: 1, col: 0 }, action: "app.switch_sidebar", label: "Switch side" }
+    - { id: back, position: { row: 2, col: 0 }, action: "app.back", label: "Back" }
+    - { id: home, position: { row: 3, col: 0 }, action: "app.home", label: "Home" }
+    - { id: quit, position: { row: 4, col: 0 }, action: "app.quit", label: "Quit" }
+```
+
+Five buttons is as many as the sidebar holds below its indicator strip in the 900×300 window
+with the default theme, with no room to spare: a theme that raises `space.sidebar.gap` or
+`space.sidebar.padding` fits four.
+
+## Launchers
+
+A button can open an application or a link, such as Discord, Steam or the browser, with
+`action: "app.launch:<name>"`. The template only names the launcher: what each name opens is
+yours, in `launchers.json`, or Plinth's own list when there is no file, so a template you import
+can never run anything of its own.
+
+```yaml
+- { id: notes, position: { row: 0, col: 0 }, action: "app.launch:notes", label: "Notes" }
+```
+
+`launchers.json` sits next to `prefs.json`, in the `plinth` folder of your configuration folder
+(`%APPDATA%\plinth\` on Windows). Plinth reads it when it starts and when you pick
+`Reload templates` in the tray. It writes it only when you import a Stream Deck profile whose
+keys open links or programs, and only with **Import**: each one is added after what the file has
+(see Importing a Stream Deck profile). It is UTF-8, with or
+without the byte-order mark Windows PowerShell 5 puts at the start:
+
+```json
+{
+  "launchers": [
+    { "name": "notes", "target": "notepad.exe", "args": ["todo.txt"] },
+    { "name": "discord", "target": "discord://" },
+    { "name": "browser", "target": "https://www.example.com", "show": false }
+  ]
+}
+```
+
+| field | required | what it is |
+|---|---|---|
+| `name` | yes | what `app.launch:<name>` points to, with the rules of a launcher name; no two launchers share one |
+| `target` | yes | a link, if it starts with a scheme (`discord://`, `spotify:`, `https://…`), or else a program: a path to it or to a shortcut, or a bare name such as `calc.exe`, which Windows looks for |
+| `args` | no | what a program gets after its name, quoted where an argument has a space; a link takes none |
+| `show` | no | `false` hides the launcher; `true` when absent |
+
+- **What is not there is not shown:** a button whose tap opens a launcher that is not in the
+  file, that has `show: false`, or whose application is not installed, is not drawn. On a page
+  its cells stay empty: the page keeps its grid. In the sidebar it leaves no gap: the sidebar is
+  a list, and the buttons below it move up. A `long_press` or a `double_tap` that opens one is
+  not there either, and its button keeps its other gestures, on a page or in the sidebar.
+- **Pages and folders left with nothing are not shown either:** a page with no button left
+  goes, and the page dots and the swipe skip it (a navigation button, such as `app.next_page`,
+  counts as a button). A folder with no page left, or with a page left without a way back
+  (`app.back`, `app.home` or `app.go_to_page`, on the page or in the sidebar), goes, and so do
+  the buttons that open it. A button whose tap goes to a page that went (`app.go_to_page`, or a
+  step of its `steps`) goes too; a `long_press` or a `double_tap` that does, only that gesture.
+  Each of these can take something else with it, so Plinth repeats until nothing more goes. The
+  panel opens on the first page left. If no page of the root is left, the first one stays, empty,
+  with its grid, and the sidebar. When the launchers change, the panel stays where it was, or
+  goes back to that first page if the page on screen went, or one a folder open on screen would
+  go back to.
+- **Installed:** a program given by its path (with a `\` or a `/`) only if the file is there;
+  a bare program name such as `calc.exe` always, since Windows looks for it when it opens; an
+  `http` or `https` link always; a link with any other scheme (`discord://`) only if an
+  application is registered for that scheme, as Windows keeps under
+  `HKEY_CLASSES_ROOT\<scheme>` with the value `URL Protocol`. The scheme is read in lower case.
+  Off Windows every scheme counts as registered. Plinth checks when it reads `launchers.json`,
+  at start and with `Reload templates`: install an application while Plinth is open and pick
+  `Reload templates` to see its button.
+- **A file with an error shows none:** broken JSON, a field the format does not have, a name
+  written twice or not valid, or an empty `target` and no launcher is shown. The panel says why
+  on a card, `launchers.json` did not load, when Plinth starts and when you pick
+  `Reload templates`; mend the file and reload. Plinth does not fall back on its own list then:
+  it would not be what your file says.
+- **Without the file, Plinth's own list:** these launchers, in this order, each shown if it is
+  installed. The folders `apps` and `games` of `desktop/` use them. A `launchers.json` replaces the
+  whole list: copy the ones you want to keep into it.
+
+  | name | target |
+  |---|---|
+  | `browser` | `https://www.google.com` |
+  | `explorer` | `explorer.exe` |
+  | `calculator` | `calc.exe` |
+  | `discord` | `discord://` |
+  | `spotify` | `spotify:` |
+  | `steam` | `steam://open/main` |
+  | `battlenet` | `battlenet://` |
+  | `slack` | `slack://open` |
+  | `telegram` | `tg://` |
+  | `whatsapp` | `whatsapp:` |
+  | `onepassword` | `onepassword:` |
+  | `razer` | `razer-synapse:` |
+  | `gemini` | `https://gemini.google.com` |
+- **Where it can go:** the tap, a `long_press`, a `double_tap` and the sidebar. Not a step, and
+  so not a `loop`.
+- **What it does:** the application or the link opens and comes to the front, over the game.
+  The panel stays where it was. If it does not open, the panel shows why on its error card.
+- **The lock:** like moving through the pages, it does nothing while the panel is locked, unless
+  the button says `disabled_when_locked: false`.
+- **The icon:** the button's own `icon` or `image`, as any button.
+
+## Backgrounds
+
+```yaml
+background:
+  image: "images/stone.png"      # the default of every page
+pages:
+  - id: spells
+    components: [ … ]            # shows stone.png
+  - id: travel
+    background:
+      image: "images/glow.webp"  # this page's own, instead of the default
+    components: [ … ]
+```
+
+- `background` at the top level is the default background of every page; `background` on a page
+  replaces it for that page. A page with neither has none.
+- It covers the page behind its buttons (cropped, never stretched) and changes with the page,
+  with its `page_transition`. The sidebar keeps its plain colour.
+
+## Effects
+
+```yaml
+effects:
+  page_transition: fade
+  press: sink
+  long_press: pulse
+  hold: none
+  loop: glow
+```
+
+From a closed catalogue, for every page and every button, the sidebar's too:
+
+| field | value | what it does |
+|---|---|---|
+| `page_transition` | `slide` (default) | the pages slide across |
+| | `fade` | the pages fade into each other without moving |
+| | `none` | the new page replaces the old one at once |
+| `press` | `lighten` (default) | a held button takes `color.button.pressed-background` |
+| | `sink` | a held button shrinks a little and keeps its colour |
+| | `none` | no visual reaction |
+| `long_press` | `fill` (default) | while a button with a [`long_press`](#long_press) is held, a layer of `color.button.toggled-background` at 40 % rises from its bottom, and flashes when the long press fires |
+| | `pulse` | only the flash when the long press fires |
+| | `none` | no sign of the long press |
+| `hold` | `glow` (default) | a button whose [`hold`](#hold) keeps its key down has a fixed border of `color.button.toggled-background` |
+| | `none` | no sign of the held key |
+| `loop` | `pulse` (default) | a button whose [`loop`](#loop) or [`repeat`](#repeat) runs has a border of `color.button.toggled-background` that beats once a round, every `every_ms` but never more than twice a second |
+| | `glow` | the fixed border of a held key |
+| | `none` | no sign of the running loop or repeat |
+
+All five are optional, and a missing one is its default. Their durations are the theme's
+`motion.page-transition` and `motion.press-feedback`, the template's
+[`long_press_ms`](#gestures) and a loop's or a repeat's `every_ms`. `Quit` and a toggle that is on (the lock)
+keep their colours with every press effect. With **Reduce motion**, or the system's when Plinth
+follows it, `fill` only flashes, as `pulse`, and a loop's `pulse` stays a fixed border.
+
+## Gestures
+
+```yaml
+gestures:
+  long_press_ms: 700
+  double_tap_ms: 250
+```
+
+How long the gestures of every button take, in milliseconds:
+
+| field | default | range | what it is |
+|---|---|---|---|
+| `long_press_ms` | 400 | 300 to 1500 | how long a button is held before its [`long_press`](#long_press) fires |
+| `double_tap_ms` | 300 | 150 to 500 | how soon after a tap a second one makes a [`double_tap`](#double_tap); only a button with one waits it |
+
+Both are optional, and a missing one is its default. A value outside its range is refused:
+`` the template does not satisfy the schema at `/gestures/long_press_ms` ``. They hold for every
+button of the template, the sidebar's too.
+
+## The swipe and the lock
+
+```yaml
+swipe_disabled_when_locked: false
+```
+
+- `true`, or absent: while the panel is locked, a swipe does not change page, and the page does
+  not even follow the finger. This is what the lock has always done.
+- `false`: a swipe changes page whether the panel is locked or not, so a template can lock its
+  keys and still be swiped through.
+
+It only decides the swipe. Each button says what the lock does to it with its own
+[`disabled_when_locked`](#disabled_when_locked).
+
+### A template with its own lock rules
+
+```yaml
+swipe_disabled_when_locked: false
+sidebar:
+  default_side: right
+  components:
+    - { id: lock, position: { row: 0, col: 0 }, action: "app.toggle_lock", label: "Lock" }
+    - { id: switch_side, position: { row: 1, col: 0 }, action: "app.switch_sidebar", label: "Switch side", disabled_when_locked: true }
+    - { id: quit, position: { row: 2, col: 0 }, action: "app.quit", label: "Quit" }
+    - { id: quiet, position: { row: 3, col: 0 }, keys: "q", label: "Quiet", disabled_when_locked: true }
+    - { id: next, position: { row: 4, col: 0 }, action: "app.next_page", label: "Next", disabled_when_locked: false }
+```
+
+While this panel is locked:
+
+- a swipe and `Next` still change page;
+- `Quiet` is dimmed and sends nothing, and `Switch side` is dimmed and leaves the sidebar where it
+  is;
+- `Quit` is refused, as by default;
+- the buttons that do not say keep their defaults: a key on a page still goes out, and a page
+  button such as `app.prev_page` does not move.
+
+`Lock`, which never stops, unlocks it, and every button works again.
+
+## Icons Plinth brings
+
+Plinth brings two collections of icons inside the program: the whole of
+[Lucide](https://lucide.dev) 1.84.0, its 2151 icons, and the 4180 icons of
+[game-icons.net](https://game-icons.net) in the folder of each author (all but its `badges/`,
+which would be full discs). Any template, a single file too, puts one in an `icon` by its name:
+
+```yaml
+- { id: fight, position: { row: 0, col: 0 }, keys: "1", label: "Fight", icon: "lucide:swords" }
+- { id: bag, position: { row: 0, col: 1 }, keys: "i", label: "Bag", icon: "game:delapouite/backpack" }
+```
+
+- **A Lucide name** is `lucide:` and the icon's name on [lucide.dev](https://lucide.dev/icons),
+  in lower case: letters, digits and `-` (`lucide:gamepad-2`).
+- **A game-icons.net name** is `game:`, the author's folder, `/` and the icon's name, as the
+  collection's files are (`lorc/castle.svg` is `game:lorc/castle`): letters, digits and `-`.
+  The folder is needed, because some names are in more than one (`game:lorc/castle` and
+  `game:delapouite/castle`). Its icons are a white shape on a black square; Plinth draws only
+  the shape. They are under CC BY 3.0, credited to each author in `THIRD-PARTY-NOTICES.md`.
+- **Only in `icon`**: of a page button, of a sidebar button, and of a face of `show.states`. Not
+  in `image` nor in a `background`.
+- **Its colour is the button's text colour**: `color.button.text`, the button's own `style`, and
+  `color.button.toggled-text` while a toggle such as the lock is on. It takes the place and the
+  size of an icon from a file. An icon from a file keeps its own colours.
+- **It counts for no limit**: not for the 64 files nor the 16 MiB of a template, nor for the
+  limits of an `icon`. A name used on several buttons is one image.
+- Only what starts with `lucide:` or `game:` is a name; anything else is a path, with the
+  messages of [Images](#images) (`xyz:map` and `C:x.png` are paths that break the rules).
+
+| problem | message |
+|---|---|
+| a name Plinth does not have | `` `lucide:mapp` is not an icon Plinth has ``, `` `game:nadie/backpack` is not an icon Plinth has `` |
+| a badly written name (empty, upper case, a `/` too many, another character) | `` `lucide:Map` is not an icon name: it is `lucide:<name>` or `game:<folder>/<name>` `` |
+| `game:` without its folder | `` `game:backpack` needs its folder, as in `game:delapouite/backpack` `` |
+| a name in `image` or in a `background` | `` `lucide:map` is an icon of Plinth: it goes in `icon` `` |
+
+## Images
+
+Only a template **in a folder** can reference images: in a single-file template any `image`,
+`icon` or `background` that is a path is refused with
+`a single-file template cannot reference images; put it in a folder with template.yaml`. An
+`icon` that names an icon Plinth brings is not a path (see
+[Icons Plinth brings](#icons-plinth-brings)).
+
+### Formats
+
+**PNG, WebP, JPEG, GIF and SVG, still or animated.** An animated GIF, APNG or WebP plays on
+the panel as it is, and so does an animated SVG; nothing is converted. Plinth recognises an
+image by its bytes, and the extension has to match them: `.png`, `.webp`, `.jpg` or `.jpeg` for
+a JPEG, `.gif` and `.svg`. Refused:
+
+- any other format, and a `.svg` that is not XML or whose root is not `svg`:
+  `` `x.svg` is not a svg file ``;
+- a file whose bytes are not what its extension says: `` `x.webp` is not a webp file ``,
+  `` `x.png` is not a png file `` for a GIF or an SVG named `x.png`;
+- a malformed header, or a width or height of 0: `` `x.png` is not supported: zero size ``,
+  `` `x.gif` is not supported: truncated ``;
+- a JPEG that is not baseline, extended or progressive of 8 bits (lossless, hierarchical,
+  arithmetic or 12 bits), which the window may not paint:
+  `` `x.jpg` is not supported: unsupported JPEG ``;
+- an SVG whose root does not declare `xmlns="http://www.w3.org/2000/svg"`, which the window does
+  not paint as an image: `` `x.svg` is not supported: no SVG namespace ``.
+
+Plinth reads the size from the header (a JPEG's first frame header, a GIF's logical screen)
+and walks a GIF's blocks to the end: a GIF with more than one image is animated. Loading a
+template decodes no pixel; the window does.
+
+**Reduce motion.** With **Reduce motion**, or the system's when Plinth follows it, an animated
+GIF, APNG or WebP stands still on its first frame, as the animation shows it, on a button, as an
+icon and as a background. Plinth decodes that frame when the template goes on screen and sends it
+as a PNG of the same size along with the image; it does not count towards the 16 MiB of the
+template. An animated image whose frames Plinth cannot read (an APNG of 16 bits per channel, for
+one) keeps playing, and so does an animated SVG, which is never paused.
+
+**SVG.** The size of an SVG is its root's `width` and `height` when both are numbers, in pixels
+with an optional `px` and decimals rounded up (`width="48.5px"` is 49); otherwise the last two
+numbers of its `viewBox`, separated by spaces or commas (`viewBox="0 0 24 24"` is 24×24). An SVG
+with neither, or sized only in other units (`2em`, `100%`) without a `viewBox`, is refused with
+`` `x.svg` is not supported: zero size ``. An `animate`, `animateTransform`, `animateMotion` or
+`set` element, or a CSS `@keyframes`, makes it animated.
+
+An SVG can carry scripts and links, so Plinth only ever paints it as an image: an `<img>` or a
+CSS background with a `data:image/svg+xml;base64,…` URI, never its markup in the page. In that
+mode the window's engine (Chromium's WebView2) runs none of its scripts and loads nothing
+outside it: an image, font or stylesheet it links to is not shown. That is the engine's
+behaviour, not a check of Plinth.
+
+### Paths
+
+An image path is relative to the template's folder and uses `/`, like `images/fire.png`:
+
+- 1 to 4 parts, each starting with a letter or a digit and holding only letters, digits, `.`,
+  `_` and `-`, up to 64 characters;
+- no `..`, no drive, no leading `/` or `\`;
+- it ends in `.png`, `.webp`, `.jpg`, `.jpeg`, `.gif` or `.svg`, in lower case;
+- no part is a name Windows reserves for a device (`con`, `prn`, `aux`, `nul`, `com1` to `com9`,
+  `lpt1` to `lpt9`), in any case and with any extension.
+
+Before reading it, Plinth checks that no part of the path below the template's folder is a
+symbolic link or a junction, that it stays inside the folder, and that it is a regular file.
+
+### Limits
+
+| use | largest image | largest file |
+|---|---|---|
+| `icon` | 256×256 | 256 KiB |
+| `image` | 1024×1024 | 1 MiB |
+| `background` | 2048×2048 | 4 MiB |
+
+- **Per template:** at most **64 distinct image files and 16 MiB** between them; `template.yaml`
+  does not count.
+- A file used in several places counts once, but has to meet the limits of each use: an image
+  that is fine as a background can be too large for an icon.
+- The same limits hold for every format, still or animated, SVG included. The width and height
+  are read from the image's header (an SVG's root), and the file size counts every frame of an
+  animation.
+
+### Messages
+
+| problem | message |
+|---|---|
+| a path that breaks the rules | `` `images/../x.png` is not a valid image path: `..` is not allowed `` |
+| a link, or a path out of the folder | `` `images/x.png` leaves the template folder `` |
+| a folder, not a file | `` `images/x.png` is not a regular file `` |
+| too large for its use | `` `images/x.png` is too large for an icon: 512x512 > 256x256 `` |
+| bytes and extension differ | `` `images/x.png` is not a png file `` |
+| malformed | `` `images/x.gif` is not supported: truncated `` |
+| an SVG without its namespace | `` `images/x.svg` is not supported: no SVG namespace `` |
+| too many or too heavy | `the template's images exceed 64 files or 16 MiB` |
+| `icon` and `image` together | ``the template does not satisfy the schema at `/pages/0/components/0` `` … |
+
+## When a template is refused
+
+A template that breaks any rule shows as `(invalid)` in the tray's `Templates` menu, and the panel
+keeps working with another one. Pick it and the panel shows a card, `` `name` did not load ``, with
+the message of the first problem found; `Close` dismisses it, and the panel keeps the template it
+had. The same card appears if a template that was listed as valid fails when it is picked. After
+fixing it, pick `Reload templates`.
+
+The checks run in this order, and the first problem is the one reported:
+
+1. the YAML itself, and no key written twice;
+2. the format version;
+3. an unquoted colour in `theme`, which gets a hint to quote it;
+4. the shape, against the schema: ``the template does not satisfy the schema at `<where>` `` …;
+5. the actions, the keys, the theme, the images and the rules above;
+6. whether it fits the panel, at the size it has now.
+
+# Theming a template
+
+A template can change how the panel looks with an optional `theme` block. The rest of the
+template format, field by field, is in [The template format](#the-template-format). The theme overrides
+some of the design tokens in `design/tokens.json`; every token it does
+not mention keeps its default. A template without a `theme` looks like the default design.
+
+The tokens file is the single source of the design: a [DTCG 2025.10](https://www.designtokens.org/tr/2025.10/format/)
+file, embedded in the binary. Its `$extensions["dev.plinth"]` entry says whether a template may
+change each token (`themeable`) and between which bounds (`min`, `max`).
+
+## Writing a theme
+
+`theme` is a flat map from a token path to a single value:
+
+```yaml
+schema_version: "1"
+# … metadata, pages and sidebar as usual …
+theme:
+  color.button.background: "#1e1e2e"   # quoted: an unquoted # starts a YAML comment
+  size.button.min: "72px"
+  font.weight.label: 700
+  font.line-height.label: 1.4
+  motion.page-transition: "150ms"
+```
+
+The rules:
+
+- **One value per token.** Never a DTCG object (`{ "value": 72, "unit": "px" }`), an alias
+  (`{color.button.background}`) or a CSS expression.
+- **Quote every colour.** `color.button.background: #1e1e2e` is read by YAML as a key with no
+  value, and the template is rejected with a hint to quote it.
+- **Each token once.** A key written twice anywhere in the template, `theme` included, rejects
+  the template; YAML would otherwise keep the last one silently.
+- **At most 32 entries**, with keys like `color.button.background`: lowercase, two to four
+  dot-separated parts.
+
+### Values by type
+
+| type | write | example | rejected |
+|---|---|---|---|
+| `color` | `#rrggbb`, quoted (upper or lower case) | `"#1e1e2e"` | `"#fff"`, `"rgb(30, 30, 46)"`, unquoted |
+| `dimension` | whole pixels, with the unit `px` | `"72px"` | `72`, `"4.5rem"`, `"72.5px"`, `"72 px"` |
+| `duration` | whole milliseconds, with the unit `ms` | `"150ms"` | `150`, `"0.15s"` |
+| `fontWeight` | a whole number from 1 to 1000, or a DTCG name | `700`, `"bold"` | `"700"`, `"Bold"` |
+| `number` | a plain number, at most two decimals | `1.4` | `"1.4"`, `1.234` |
+
+The font weight names are the DTCG ones: `thin`/`hairline` 100, `extra-light`/`ultra-light` 200,
+`light` 300, `normal`/`regular`/`book` 400, `medium` 500, `semi-bold`/`demi-bold` 600, `bold`
+700, `extra-bold`/`ultra-bold` 800, `black`/`heavy` 900, `extra-black`/`ultra-black` 950. A
+name still has to fall inside the token's range.
+
+### The five fixed tokens
+
+No template can change these; a theme that mentions one is rejected:
+
+- `color.quit.background` and `color.quit.text`: `Quit` always looks like `Quit`, so a theme
+  cannot disguise the way out.
+- `size.touch.min` (44px, WCAG 2.5.5 target size): no sidebar button shrinks below a finger.
+- `size.sidebar.indicator` (24px): the height of the strip at the top of the sidebar that shows
+  where you are. Its text has a fixed size too, half the strip, so a theme cannot push it out.
+- `font.family.label`: the panel uses the system font; fonts are not loaded from templates.
+
+### The template has to fit the panel
+
+The panel window is 900×300 px. With the theme applied, every page grid and the sidebar must fit
+it; a template that does not fit is **rejected, not clipped**.
+
+The page is checked as a grid of **square keys**, all of one size: `key`, the larger of the key
+size chosen in **Plinth settings** (`Key size`: `Small` 64px by default, `Medium` 80px, `Large`
+96px) and the theme's `size.button.min`. So `size.button.min` is a floor: a theme that asks for
+bigger buttons keeps them at any key size. The same check holds for both layouts: with
+**Fill screen**, the default, the buttons stretch over the page and `key` is the smallest they
+get; with **Fixed keys**, every key is exactly `key`. The sums are:
+
+- page grid height: `rows·key + (rows−1)·space.page.gap + 2·space.page.padding ≤ 300`;
+- page grid width: `cols·key + (cols−1)·space.page.gap + 2·space.page.padding ≤ 900 − size.sidebar.width`;
+- sidebar height, with `n` buttons: `2·space.sidebar.padding + size.sidebar.indicator + n·(size.touch.min + space.sidebar.gap) ≤ 300`,
+  that is the indicator strip, always there, then a gap and a button for each of the `n`;
+- sidebar width: `size.sidebar.width − 2·space.sidebar.padding ≥ size.touch.min`.
+
+`rows` and `cols` are the largest `row + row_span` and `col + col_span` of the page, where its
+farthest button ends, and never less than the page's `grid`, its own or the template's (see
+[`position`](#position)), so a `grid` that does not fit is refused the same way.
+Solved for the count, the page holds
+`⌊(900 − size.sidebar.width − 2·space.page.padding + space.page.gap) / (key + space.page.gap)⌋`
+columns and `⌊(300 − 2·space.page.padding + space.page.gap) / (key + space.page.gap)⌋` rows of
+keys; with **Fixed keys** the panel shows all of them, the ones without a button as empty
+slots, and with **Fill screen** only the page's own rows and columns, stretched. With the default
+tokens that is 10×3 `Small` keys (`10·64 + 9·8 + 24 = 736 ≤ 772`), 8×3 `Medium` keys
+(`8·80 + 7·8 + 24 = 720`) and 7×2 `Large` keys (`7·96 + 6·8 + 24 = 744`; three rows need 328).
+The sidebar holds up to 5 buttons (`16 + 24 + 5·52 = 300`; six need 352). This applies even
+without a `theme`, and five buttons leave no room to spare: a theme that raises
+`space.sidebar.gap` or `space.sidebar.padding` above the default fits four.
+
+The layout also sets where a page button's icon goes and how large its text is. With
+**Fixed keys** the icon sits above the text at 45 % of `key`, and the text is
+`font.size.label` on one line. With **Fill screen** both grow with the button: the icon up to
+160px, above the text, or beside it on a button at least 1.5 times as wide as it is tall, and
+the text from `font.size.label` up to 48px, on up to two lines.
+
+A template that does not fit shows as `(invalid)` in the tray's `Templates` menu and is not
+picked at startup. Picking it in the tray shows the reason on the panel: the error the template
+loader returns, for example:
+
+```
+the theme does not fit the panel: sidebar height needs 352px but only 300px are available
+```
+
+### Error messages
+
+A key or value with the wrong shape (spaces, `;`, braces, parentheses, more than 32 entries) is
+stopped first by the template schema: ``the template does not satisfy the schema at `/theme/<token>` ``.
+Every other problem with the `theme` block starts with `invalid theme: `, then:
+
+| problem | message after the prefix |
+|---|---|
+| unknown token | `` unknown theme token `color.button.nope` `` |
+| fixed token | `` theme token `color.quit.background` is fixed and cannot be changed by a template `` |
+| wrong type | `` theme token `size.button.min` expects a dimension in whole pixels, like "64px" `` |
+| out of range | `` theme token `size.button.min`: 40px is outside the allowed range 44px to 96px `` |
+| unquoted colour | `` `color.button.background` has no value; a colour must be quoted, like "#1e1e2e", because an unquoted # starts a YAML comment `` |
+
+## Per-button style
+
+A button on a page can change its own colours with `style`, a map like `theme` that applies
+to that button only:
+
+```yaml
+pages:
+  - id: main
+    components:
+      - id: big_cooldown
+        position: { row: 0, col: 0 }
+        keys: "1"
+        label: "Cooldown"
+        style:
+          color.button.background: "#7a1f2b"
+          color.button.text: "#ffffff"
+```
+
+It takes only these four tokens:
+
+- `color.button.background`
+- `color.button.text`
+- `color.button.border`
+- `color.button.pressed-background`
+
+The rules:
+
+- **The same values as `theme`.** Each entry is checked like a theme entry (the token exists,
+  it is themeable, the value has its type), and a colour is quoted `#rrggbb`. The messages are
+  the theme's, starting with ``invalid style on `<id>`: `` instead of `invalid theme: `.
+- **Only those four.** Any other token, even one a `theme` may change, is rejected:
+  ``invalid style on `big_cooldown`: theme token `size.button.min` cannot be set on one button; its `style` only takes …``.
+  Sizes, radii and type stay the theme's.
+- **One to four entries.** An empty `style` is rejected by the schema.
+- **Only what it gives.** A button's `style` changes only the tokens it names; the rest keep
+  the template's `theme`, and its neighbours keep the whole theme.
+- **Not everywhere.** A sidebar button cannot have a `style`, nor can the quit button, so it
+  always looks like `Quit`.
+
+Rust writes those tokens as CSS from the parsed values, like the theme, and the UI sets them on
+the button itself, through the same `--plinth-…` filter as the theme.
+
+## The tokens
+
+`allowed` is what a template may write: `#rrggbb` for any colour, a range (inclusive) for the
+rest, and `fixed` for the five tokens no template can change. A test
+(`crates/plinth-infra/src/design_tokens.rs`) checks this table against `design/tokens.json`.
+
+| token | type | allowed |
+|---|---|---|
+| `color.panel.background` | `color` | `#rrggbb` |
+| `color.sidebar.background` | `color` | `#rrggbb` |
+| `color.button.background` | `color` | `#rrggbb` |
+| `color.button.border` | `color` | `#rrggbb` |
+| `color.button.text` | `color` | `#rrggbb` |
+| `color.button.pressed-background` | `color` | `#rrggbb` |
+| `color.button.toggled-background` | `color` | `#rrggbb` |
+| `color.button.toggled-text` | `color` | `#rrggbb` |
+| `color.quit.background` | `color` | `fixed` |
+| `color.quit.text` | `color` | `fixed` |
+| `size.sidebar.width` | `dimension` | `96px to 240px` |
+| `size.sidebar.indicator` | `dimension` | `fixed` |
+| `size.button.min` | `dimension` | `44px to 96px` |
+| `size.button.border-width` | `dimension` | `0px to 4px` |
+| `size.touch.min` | `dimension` | `fixed` |
+| `radius.button` | `dimension` | `0px to 24px` |
+| `space.page.padding` | `dimension` | `0px to 24px` |
+| `space.page.gap` | `dimension` | `4px to 16px` |
+| `space.sidebar.padding` | `dimension` | `0px to 16px` |
+| `space.sidebar.gap` | `dimension` | `4px to 16px` |
+| `font.size.label` | `dimension` | `12px to 28px` |
+| `font.weight.label` | `fontWeight` | `300 to 900` |
+| `font.line-height.label` | `number` | `1 to 1.6` |
+| `font.family.label` | `fontFamily` | `fixed` |
+| `motion.page-transition` | `duration` | `0ms to 400ms` |
+| `motion.press-feedback` | `duration` | `0ms to 200ms` |
+
+The defaults are in `design/tokens.json`. Their contrast is checked by tests: text at least 4.5:1
+against its background and the button border at least 3:1 against the panel and the sidebar. A
+template's own colours are not checked for contrast; that is up to its author.
