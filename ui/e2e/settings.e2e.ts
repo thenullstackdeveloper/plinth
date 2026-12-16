@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { calls, type FakeCall, installFakeBackend } from "./fakeBackend";
+import { calls, emitSettingsChanged, type FakeCall, installFakeBackend } from "./fakeBackend";
 
 test.beforeEach(async ({ page }) => {
   await installFakeBackend(page);
@@ -102,4 +102,48 @@ test("settings saves the animations choice", async ({ page }) => {
   await expect(page.getByText("Fades instead of sliding or zooming")).toBeVisible();
   await expect(page.getByText("Slides and zooms even when Windows asks for less motion")).toHaveCount(0);
   await expect(page.getByRole("alert")).toHaveCount(0);
+});
+
+test("settings keeps the mouse off the panel until it is unchecked", async ({ page }) => {
+  await page.goto("/#settings");
+  const box = page.getByRole("checkbox", { name: "Keep the mouse off the panel" });
+  await expect(box).toBeChecked();
+  await expect(page.getByText("Only while the panel is full screen, on a display that is not the main one")).toBeVisible();
+
+  await box.uncheck();
+  await expect
+    .poll(async () => (await calls(page)).filter((c) => c.cmd === "set_keep_mouse_off").at(-1)?.args)
+    .toEqual({ on: false });
+  await expect(box).not.toBeChecked();
+});
+
+test("settings puts the sidebar on the side chosen", async ({ page }) => {
+  await page.goto("/#settings");
+  const left = page.getByRole("radio", { name: "Left", exact: true });
+  const right = page.getByRole("radio", { name: "Right", exact: true });
+  await expect(page.getByRole("group", { name: "Sidebar side" })).toBeVisible();
+  await expect(right).toBeChecked();
+
+  await left.click();
+  await expect
+    .poll(async () => (await calls(page)).filter((c) => c.cmd === "set_sidebar_side").at(-1)?.args)
+    .toEqual({ side: "left" });
+  await expect(left).toBeChecked();
+  await expect(right).not.toBeChecked();
+});
+
+test("settings follows the mouse button of the panel without a reload", async ({ page }) => {
+  await page.goto("/#settings");
+  const box = page.getByRole("checkbox", { name: "Keep the mouse off the panel" });
+  await expect(box).toBeChecked();
+  // The view listens before the panel says anything.
+  await expect
+    .poll(async () => (await calls(page)).filter((c) => c.cmd === "plugin:event|listen").length)
+    .toBeGreaterThanOrEqual(2);
+  const loads = await page.evaluate(() => performance.getEntriesByType("navigation").length);
+
+  await emitSettingsChanged(page, { keepMouseOff: false });
+
+  await expect(box).not.toBeChecked();
+  expect(await page.evaluate(() => performance.getEntriesByType("navigation").length)).toBe(loads);
 });

@@ -8,7 +8,7 @@ use std::sync::{Arc, Mutex};
 
 use plinth_application::ports::{DisplayPrefs, KeySize, Layout, Motion};
 use plinth_application::{Clock, ConfigStore, CursorKeeper, GameKeybindProvider, InputSender};
-use plinth_domain::Gesture;
+use plinth_domain::{Gesture, SidebarSide};
 use plinth_infra::clock::SystemClock;
 use plinth_infra::config_fs::FsConfigStore;
 use plinth_infra::keybinds_static::StaticKeybindProvider;
@@ -326,8 +326,9 @@ pub struct DisplayDto {
 }
 
 /// The display settings as the UI reads them: where the panel goes, the
-/// side of its keys, how the page lays them out, how the panel moves, and
-/// the grid that fits the panel with those keys.
+/// side of its keys, how the page lays them out, how the panel moves,
+/// whether the mouse is kept off it, the side of its sidebar, and the grid
+/// that fits the panel with those keys.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DisplaySettingsDto {
@@ -339,6 +340,11 @@ pub struct DisplaySettingsDto {
     pub layout: &'static str,
     /// `"always"`, `"system"` or `"reduced"`, as [`motion_name`] names it.
     pub motion: &'static str,
+    /// Whether the mouse is kept off the panel while it is full screen on a
+    /// display that is not the primary one.
+    pub keep_mouse_off: bool,
+    /// `"left"` or `"right"`, as [`sidebar_side_name`] names it.
+    pub sidebar_side: &'static str,
     /// The rows, and the keys in a row, that fit the panel with its key size
     /// now, as [`max_grid`] counts them.
     pub fit_rows: u8,
@@ -362,6 +368,8 @@ impl DisplaySettingsDto {
             key_size: key_size_name(panel.key_size()),
             layout: layout_name(panel.layout()),
             motion: motion_name(panel.motion()),
+            keep_mouse_off: panel.keep_mouse_off(),
+            sidebar_side: sidebar_side_name(panel.sidebar_side()),
             fit_rows,
             fit_cols,
         }
@@ -402,6 +410,24 @@ pub fn parse_motion(name: &str) -> Option<Motion> {
         "always" => Some(Motion::Always),
         "system" => Some(Motion::System),
         "reduced" => Some(Motion::Reduced),
+        _ => None,
+    }
+}
+
+/// How the UI names a side of the sidebar.
+pub fn sidebar_side_name(side: SidebarSide) -> &'static str {
+    match side {
+        SidebarSide::Left => "left",
+        SidebarSide::Right => "right",
+    }
+}
+
+/// The side of the sidebar the UI names `name`, or `None` for a name it
+/// never sends.
+pub fn parse_sidebar_side(name: &str) -> Option<SidebarSide> {
+    match name {
+        "left" => Some(SidebarSide::Left),
+        "right" => Some(SidebarSide::Right),
         _ => None,
     }
 }
@@ -573,6 +599,48 @@ pub async fn set_motion(
     Ok(saved)
 }
 
+/// Takes whether the user wants the mouse kept off the panel, saves it and
+/// tells the panel, which redraws its mouse button. It is never refused: it
+/// changes where the mouse goes, not what the panel holds. Answers with the
+/// settings as saved.
+#[tauri::command]
+pub async fn set_keep_mouse_off(
+    on: bool,
+    panel: State<'_, Mutex<AppPanel>>,
+    app: AppHandle,
+) -> Result<DisplaySettingsDto, String> {
+    let saved = {
+        let mut panel = panel.lock().map_err(|e| e.to_string())?;
+        panel.set_keep_mouse_off(on);
+        DisplaySettingsDto::of(&panel)
+    };
+    if let Err(e) = app.emit(PANEL_CHANGED_EVENT, ()) {
+        eprintln!("plinth: could not tell the UI the panel changed: {e}");
+    }
+    Ok(saved)
+}
+
+/// Takes the side the user wants the sidebar on, `"left"` or `"right"`,
+/// saves it and redraws the panel. It is never refused: the sidebar fits on
+/// either side. Answers with the settings as saved.
+#[tauri::command]
+pub async fn set_sidebar_side(
+    side: String,
+    panel: State<'_, Mutex<AppPanel>>,
+    app: AppHandle,
+) -> Result<DisplaySettingsDto, String> {
+    let side = parse_sidebar_side(&side).ok_or_else(|| format!("unknown sidebar side `{side}`"))?;
+    let saved = {
+        let mut panel = panel.lock().map_err(|e| e.to_string())?;
+        panel.set_sidebar_side(side);
+        DisplaySettingsDto::of(&panel)
+    };
+    if let Err(e) = app.emit(PANEL_CHANGED_EVENT, ()) {
+        eprintln!("plinth: could not tell the UI the panel changed: {e}");
+    }
+    Ok(saved)
+}
+
 /// Sizes the settings window to `height`, its content's height in logical
 /// pixels as the UI measures it, as [`fit_settings_height`] says for the
 /// display it is on (the primary one if that cannot be told), and centres it
@@ -633,6 +701,7 @@ pub async fn import_cancel(app: AppHandle) -> Result<(), String> {
 mod tests {
     use super::*;
     use crate::panel::{PANEL_SIZE, WOW_DEFAULT_KEYS_TEMPLATE};
+    use plinth_application::ports::Prefs;
     use plinth_application::testing::{
         FakeClock, FakeCursorKeeper, FakeInputSender, InMemoryConfigStore, RecordingBackground,
     };
@@ -985,12 +1054,14 @@ sidebar:
             key_size: "large",
             layout: "fixed",
             motion: "reduced",
+            keep_mouse_off: false,
+            sidebar_side: "left",
             fit_rows: 2,
             fit_cols: 7,
         };
         assert_eq!(
             serde_json::to_string(&settings).unwrap(),
-            r#"{"monitor":"\\\\.\\DISPLAY2","fullScreen":true,"keySize":"large","layout":"fixed","motion":"reduced","fitRows":2,"fitCols":7}"#
+            r#"{"monitor":"\\\\.\\DISPLAY2","fullScreen":true,"keySize":"large","layout":"fixed","motion":"reduced","keepMouseOff":false,"sidebarSide":"left","fitRows":2,"fitCols":7}"#
         );
     }
 
@@ -1028,7 +1099,7 @@ sidebar:
         .expect("the template loads");
         assert_eq!(
             serde_json::to_string(&DisplaySettingsDto::of(&panel)).unwrap(),
-            r#"{"monitor":null,"fullScreen":false,"keySize":"small","layout":"fill","motion":"always","fitRows":3,"fitCols":10}"#
+            r#"{"monitor":null,"fullScreen":false,"keySize":"small","layout":"fill","motion":"always","keepMouseOff":true,"sidebarSide":"right","fitRows":3,"fitCols":10}"#
         );
         panel.set_key_size(KeySize::Medium).unwrap();
         assert_eq!(DisplaySettingsDto::of(&panel).key_size, "medium");
@@ -1047,7 +1118,7 @@ sidebar:
         .expect("the template loads");
         assert_eq!(
             serde_json::to_string(&DisplaySettingsDto::of(&panel)).unwrap(),
-            r#"{"monitor":null,"fullScreen":false,"keySize":"small","layout":"fill","motion":"always","fitRows":3,"fitCols":10}"#
+            r#"{"monitor":null,"fullScreen":false,"keySize":"small","layout":"fill","motion":"always","keepMouseOff":true,"sidebarSide":"right","fitRows":3,"fitCols":10}"#
         );
         panel.set_layout(Layout::FixedKeys);
         assert_eq!(DisplaySettingsDto::of(&panel).layout, "fixed");
@@ -1075,10 +1146,73 @@ sidebar:
         .expect("the template loads");
         assert_eq!(
             serde_json::to_string(&DisplaySettingsDto::of(&panel)).unwrap(),
-            r#"{"monitor":null,"fullScreen":false,"keySize":"small","layout":"fill","motion":"always","fitRows":3,"fitCols":10}"#
+            r#"{"monitor":null,"fullScreen":false,"keySize":"small","layout":"fill","motion":"always","keepMouseOff":true,"sidebarSide":"right","fitRows":3,"fitCols":10}"#
         );
         panel.set_motion(Motion::Reduced);
         assert_eq!(DisplaySettingsDto::of(&panel).motion, "reduced");
+    }
+
+    #[test]
+    fn display_settings_carry_the_mouse_and_the_side() {
+        let saved = Prefs {
+            sidebar_side: SidebarSide::Left,
+            ..InMemoryConfigStore::default().load().unwrap()
+        };
+        let panel = Panel::new(
+            &TemplatePackage::single_file(WOW_DEFAULT_KEYS_TEMPLATE),
+            StaticKeybindProvider::wow_defaults(),
+            FakeInputSender::new(),
+            FakeClock::new(),
+            InMemoryConfigStore::new(saved),
+            PANEL_SIZE,
+        )
+        .expect("the template loads");
+        let json = serde_json::to_string(&DisplaySettingsDto::of(&panel)).unwrap();
+        assert!(
+            json.contains(r#""keepMouseOff":true,"sidebarSide":"left""#),
+            "{json}"
+        );
+    }
+
+    #[test]
+    fn the_settings_change_the_mouse_and_the_side_and_save_them() {
+        let (panel, _) = repeat_panel();
+        let mut panel = panel.into_inner().unwrap();
+        assert!(DisplaySettingsDto::of(&panel).keep_mouse_off);
+        assert_eq!(DisplaySettingsDto::of(&panel).sidebar_side, "right");
+
+        panel.set_keep_mouse_off(false);
+        assert!(!DisplaySettingsDto::of(&panel).keep_mouse_off);
+        assert!(!panel.config().load().unwrap().keep_mouse_off);
+
+        panel.set_sidebar_side(SidebarSide::Left);
+        assert_eq!(panel.sidebar_side(), SidebarSide::Left);
+        assert_eq!(DisplaySettingsDto::of(&panel).sidebar_side, "left");
+        assert_eq!(panel.render().sidebar_side, "left");
+        assert_eq!(
+            panel.config().load().unwrap().sidebar_side,
+            SidebarSide::Left
+        );
+
+        // The side it already has stays.
+        panel.set_sidebar_side(SidebarSide::Left);
+        assert_eq!(DisplaySettingsDto::of(&panel).sidebar_side, "left");
+
+        panel.set_sidebar_side(SidebarSide::Right);
+        assert_eq!(DisplaySettingsDto::of(&panel).sidebar_side, "right");
+        assert_eq!(
+            panel.config().load().unwrap().sidebar_side,
+            SidebarSide::Right
+        );
+    }
+
+    #[test]
+    fn sidebar_sides_are_named_as_the_ui_sends_them() {
+        for (side, name) in [(SidebarSide::Left, "left"), (SidebarSide::Right, "right")] {
+            assert_eq!(sidebar_side_name(side), name);
+            assert_eq!(parse_sidebar_side(name), Some(side));
+        }
+        assert_eq!(parse_sidebar_side("up"), None);
     }
 
     #[test]

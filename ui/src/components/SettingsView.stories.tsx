@@ -1,8 +1,9 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
 import { expect, mocked, waitFor } from "storybook/test";
 
-import type { Display, DisplaySettings, KeySize, LayoutMode, MotionMode } from "../adapters/panelApi";
+import type { Display, DisplaySettings, KeySize, LayoutMode, MotionMode, SidebarSide } from "../adapters/panelApi";
 import { SettingsView } from "./SettingsView";
 
 const DISPLAY1 = "\\\\.\\DISPLAY1";
@@ -43,14 +44,26 @@ function contentHeight(canvasElement: HTMLElement): number {
   return canvasElement.querySelector<HTMLElement>("main.settings")!.getBoundingClientRect().height;
 }
 
+/** The settings the backend holds now: the commands change them, and so does `fromThePanel`. */
+let settings: DisplaySettings;
+
+/** The handler of each event the view listens to, by event name. */
+let handlers: Record<string, () => void> = {};
+
+/** A press on the panel changes `patch` of the settings and tells the view so, as Rust does. */
+function fromThePanel(patch: Partial<DisplaySettings>) {
+  settings = { ...settings, ...patch };
+  handlers["settings-changed"]?.();
+}
+
 /**
  * The backend as the Tauri commands answer: `set_display_settings`,
- * `set_key_size`, `set_layout` and `set_motion` save what they get and answer
- * with all the settings, or throw `failSet` when it is given;
- * `fit_settings_window` does nothing.
+ * `set_key_size`, `set_layout`, `set_motion`, `set_keep_mouse_off` and
+ * `set_sidebar_side` save what they get and answer with all the settings, or
+ * throw `failSet` when it is given; `fit_settings_window` does nothing.
  */
 function backend(displays: Display[], saved: DisplaySettings, failSet?: string) {
-  let settings = saved;
+  settings = saved;
   mocked(invoke).mockImplementation(async (cmd: string, args?: unknown) => {
     if (cmd === "list_displays") return displays;
     if (cmd === "display_settings") return settings;
@@ -76,6 +89,16 @@ function backend(displays: Display[], saved: DisplaySettings, failSet?: string) 
       settings = { ...settings, motion: (args as { motion: MotionMode }).motion };
       return settings;
     }
+    if (cmd === "set_keep_mouse_off") {
+      if (failSet !== undefined) throw failSet;
+      settings = { ...settings, keepMouseOff: (args as { on: boolean }).on };
+      return settings;
+    }
+    if (cmd === "set_sidebar_side") {
+      if (failSet !== undefined) throw failSet;
+      settings = { ...settings, sidebarSide: (args as { side: SidebarSide }).side };
+      return settings;
+    }
     throw new Error(`unexpected command ${cmd}`);
   });
 }
@@ -95,7 +118,13 @@ const meta = {
   ],
   beforeEach: () => {
     mocked(invoke).mockReset();
-    backend(twoDisplays, { monitor: null, fullScreen: false, keySize: "medium", layout: "fill", motion: "always", fitRows: 3, fitCols: 8 });
+    handlers = {};
+    mocked(listen).mockReset();
+    mocked(listen).mockImplementation(async (event, handler) => {
+      handlers[event] = () => handler({ event, id: 1, payload: null });
+      return () => {};
+    });
+    backend(twoDisplays, { monitor: null, fullScreen: false, keySize: "medium", layout: "fill", motion: "always", keepMouseOff: true, sidebarSide: "right", fitRows: 3, fitCols: 8 });
   },
 } satisfies Meta<typeof SettingsView>;
 
@@ -140,6 +169,8 @@ export const AnUnnamedDisplayIsDisabled: Story = {
       keySize: "medium",
       layout: "fill",
       motion: "always",
+      keepMouseOff: true,
+      sidebarSide: "right",
       fitRows: 3,
       fitCols: 8,
     });
@@ -155,7 +186,7 @@ export const AnUnnamedDisplayIsDisabled: Story = {
 
 export const ShowsTheError: Story = {
   beforeEach: () => {
-    backend(twoDisplays, { monitor: null, fullScreen: false, keySize: "medium", layout: "fill", motion: "always", fitRows: 3, fitCols: 8 }, "`big` does not fit this display: too wide");
+    backend(twoDisplays, { monitor: null, fullScreen: false, keySize: "medium", layout: "fill", motion: "always", keepMouseOff: true, sidebarSide: "right", fitRows: 3, fitCols: 8 }, "`big` does not fit this display: too wide");
   },
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(await canvas.findByRole("radio", { name: "DISPLAY2 · 2560×1440" }));
@@ -167,7 +198,7 @@ export const ShowsTheError: Story = {
 
 export const ASavedDisplayThatIsNotConnected: Story = {
   beforeEach: () => {
-    backend(twoDisplays, { monitor: "\\\\.\\DISPLAY6", fullScreen: true, keySize: "medium", layout: "fill", motion: "always", fitRows: 3, fitCols: 8 });
+    backend(twoDisplays, { monitor: "\\\\.\\DISPLAY6", fullScreen: true, keySize: "medium", layout: "fill", motion: "always", keepMouseOff: true, sidebarSide: "right", fitRows: 3, fitCols: 8 });
   },
   play: async ({ canvas }) => {
     // The saved display is kept, shown as such, and cannot be chosen again.
@@ -177,6 +208,47 @@ export const ASavedDisplayThatIsNotConnected: Story = {
     await expect(canvas.getByRole("radio", { name: "Window on the primary display" })).not.toBeChecked();
     // Full screen does not apply while that display is missing.
     await expect(canvas.getByRole("checkbox", { name: "Full screen" })).toBeDisabled();
+  },
+};
+
+export const TheMouseIsKeptOffByDefault: Story = {
+  play: async ({ canvas, userEvent }) => {
+    const box = await canvas.findByRole("checkbox", { name: "Keep the mouse off the panel" });
+    await expect(box).toBeChecked();
+    // It only acts on a full-screen panel, so it can be changed without one.
+    await expect(box).toBeEnabled();
+    await expect(box).toHaveAccessibleDescription(
+      "Only while the panel is full screen, on a display that is not the main one",
+    );
+
+    await userEvent.click(box);
+    await waitFor(() => expect(lastCall("set_keep_mouse_off")).toEqual({ on: false }));
+    await waitFor(() => expect(box).not.toBeChecked());
+  },
+};
+
+export const TheMouseButtonOfThePanelUnchecksTheBox: Story = {
+  play: async ({ canvas }) => {
+    const box = await canvas.findByRole("checkbox", { name: "Keep the mouse off the panel" });
+    await expect(box).toBeChecked();
+    await waitFor(() => expect(handlers["settings-changed"]).toBeDefined());
+
+    fromThePanel({ keepMouseOff: false });
+
+    await waitFor(() => expect(box).not.toBeChecked());
+  },
+};
+
+export const ChoosingASidebarSideCallsSet: Story = {
+  play: async ({ canvas, userEvent }) => {
+    await expect(await canvas.findByRole("group", { name: "Sidebar side" })).toBeVisible();
+    await expect(canvas.getByRole("radio", { name: "Right" })).toBeChecked();
+    await expect(canvas.getByRole("radio", { name: "Left" })).not.toBeChecked();
+
+    await userEvent.click(canvas.getByRole("radio", { name: "Left" }));
+    await waitFor(() => expect(lastCall("set_sidebar_side")).toEqual({ side: "left" }));
+    await waitFor(() => expect(canvas.getByRole("radio", { name: "Left" })).toBeChecked());
+    await expect(canvas.getByRole("radio", { name: "Right" })).not.toBeChecked();
   },
 };
 
@@ -199,7 +271,7 @@ export const ARefusedKeySizeShowsWhy: Story = {
   beforeEach: () => {
     backend(
       twoDisplays,
-      { monitor: null, fullScreen: false, keySize: "medium", layout: "fill", motion: "always", fitRows: 3, fitCols: 8 },
+      { monitor: null, fullScreen: false, keySize: "medium", layout: "fill", motion: "always", keepMouseOff: true, sidebarSide: "right", fitRows: 3, fitCols: 8 },
       "`tall` does not fit this key size: page grid height needs 328px",
     );
   },
@@ -261,7 +333,7 @@ export const AnimationsFollowWindows: Story = {
 
 export const AnimationsReduceMotion: Story = {
   beforeEach: () => {
-    backend(twoDisplays, { monitor: null, fullScreen: false, keySize: "medium", layout: "fill", motion: "reduced", fitRows: 3, fitCols: 8 });
+    backend(twoDisplays, { monitor: null, fullScreen: false, keySize: "medium", layout: "fill", motion: "reduced", keepMouseOff: true, sidebarSide: "right", fitRows: 3, fitCols: 8 });
   },
   play: async ({ canvas }) => {
     // The saved choice is the one shown.
@@ -277,8 +349,9 @@ export const AnimationsReduceMotion: Story = {
 export const TheWindowAsksForItsContentHeight: Story = {
   play: async ({ canvas, canvasElement }) => {
     await expect(await canvas.findByRole("group", { name: "Animations" })).toBeVisible();
-    // Two displays, `Full screen`, `Layout`, `Key size` and `Animations`, each
-    // with its hint: the window is asked for exactly their height.
+    // Two displays, `Full screen`, `Keep the mouse off the panel`, `Layout`,
+    // `Sidebar side`, `Key size` and `Animations`, with their hints: the window
+    // is asked for exactly their height.
     await waitFor(() => expect(invoke).toHaveBeenCalledWith("fit_settings_window", expect.anything()));
     await waitFor(() => expect(Math.abs(fitHeights().at(-1)! - contentHeight(canvasElement))).toBeLessThanOrEqual(1));
   },
@@ -286,7 +359,7 @@ export const TheWindowAsksForItsContentHeight: Story = {
 
 export const FourDisplaysAskForMoreHeight: Story = {
   beforeEach: () => {
-    backend(fourDisplays, { monitor: null, fullScreen: false, keySize: "medium", layout: "fill", motion: "always", fitRows: 3, fitCols: 8 });
+    backend(fourDisplays, { monitor: null, fullScreen: false, keySize: "medium", layout: "fill", motion: "always", keepMouseOff: true, sidebarSide: "right", fitRows: 3, fitCols: 8 });
   },
   play: async ({ canvas, canvasElement }) => {
     await expect(await canvas.findByRole("group", { name: "Animations" })).toBeVisible();
@@ -307,7 +380,7 @@ export const ALongRefusalIsReadWithoutScrolling: Story = {
     // The refusal as Windows showed it, under a window that is already full.
     backend(
       twoDisplays,
-      { monitor: null, fullScreen: false, keySize: "small", layout: "fill", motion: "always", fitRows: 3, fitCols: 10 },
+      { monitor: null, fullScreen: false, keySize: "small", layout: "fill", motion: "always", keepMouseOff: true, sidebarSide: "right", fitRows: 3, fitCols: 10 },
       "`full/` does not fit this key size: the theme does not fit the panel: page grid height needs 328px but only 300px are available",
     );
   },
@@ -333,7 +406,7 @@ export const PickingTheCheckedChoiceDismissesTheRefusal: Story = {
   beforeEach: () => {
     backend(
       twoDisplays,
-      { monitor: null, fullScreen: false, keySize: "small", layout: "fill", motion: "always", fitRows: 3, fitCols: 10 },
+      { monitor: null, fullScreen: false, keySize: "small", layout: "fill", motion: "always", keepMouseOff: true, sidebarSide: "right", fitRows: 3, fitCols: 10 },
       "`full/` does not fit this key size: page grid height needs 328px",
     );
   },

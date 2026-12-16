@@ -41,7 +41,7 @@ Page 1 «Main» (2 rows × 5 keys)
   row 0, col 0: Map, key M, icon lucide:map
   row 0, col 1: Inventory, key Tab, icon game:delapouite/backpack
   …
-Sidebar: Lock, Switch side, Quit
+Sidebar: Lock, Mouse, Quit
 ```
 
 Ask whether it is right and wait for their OK. Change it until they agree.

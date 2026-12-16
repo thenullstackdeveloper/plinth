@@ -295,11 +295,13 @@ A button:
     from;
   - `app.toggle_lock` (the lock: while it is on, the buttons it blocks do nothing; by default
     the page cannot change, see [`disabled_when_locked`](#disabled_when_locked));
-  - `app.switch_sidebar` (moves the sidebar to the other side);
+  - `app.switch_sidebar` (moves the sidebar to the other side, and Plinth remembers it: the same
+    choice as **Sidebar side** in Plinth settings);
   - `app.toggle_mouse_guard` (keeps the mouse off the panel, or lets it in again, and Plinth
     remembers it: it is on until it is turned off, and acts only while the panel is full screen on
     a display that is not the main one. The button shows pressed while it is on, whether or not it
-    acts at that moment);
+    acts at that moment. It is the same choice as **Keep the mouse off the panel** in Plinth
+    settings);
   - `app.quit` (closes Plinth; refused while the panel is locked, unless the template says otherwise);
   - `app.launch:<name>`, which opens the launcher of that name (`app.launch:discord`): an
     application or a link defined in your [`launchers.json`](#launchers), never in the template.
@@ -915,7 +917,13 @@ sidebar:
     - { id: quit, position: { row: 2, col: 0 }, action: "app.quit", label: "Quit" }
 ```
 
-- `default_side` is `left` or `right`, where the sidebar starts.
+- `default_side` is `left` or `right`, where the sidebar starts the very first time Plinth
+  starts. After that the side saved last decides, for every template: the one chosen under
+  **Sidebar side** in Plinth settings or with a button with `app.switch_sidebar`, which change
+  the same choice.
+- The sidebar of Plinth's own templates has `Mouse` (`app.toggle_mouse_guard`) next to `Lock` and
+  `Quit`, and no button to switch side: they leave the side to Plinth settings. A template of
+  yours can still have a button with `app.switch_sidebar`, as in the example.
 - `components` are buttons like a page's, in a single column (it can be empty). With the default
   sizes it holds up to 5, below the indicator strip (`2·8 + 24 + 5·(44 + 8) = 300`; six need
   352). They stay on screen whatever the page.
@@ -1432,7 +1440,7 @@ the window, writes nothing. Cancelling either file dialog does nothing.
   Ctrl+E, not Ctrl+A), and the import window says so. A key's title is its `label`, on one line; a
   shortcut without a title shows its keys (`ctrl+c`), and any other key the name of its action.
   The grid is the one of the profile's device, cut to what the panel takes with your key size;
-  the sidebar has `Back`, `Home`, `Lock`, `Side` and `Quit`.
+  the sidebar has `Back`, `Home`, `Lock`, `Mouse` and `Quit`.
 - **Folders**: each page a key opens as a folder (**Create Folder**) is a
   [folder](#folders) `folder_1`, `folder_2`…, which stays open after a key
   (`after_press: stay`), and its key opens it (`app.open_folder:folder_1`). They are numbered

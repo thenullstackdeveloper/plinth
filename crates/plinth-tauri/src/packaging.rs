@@ -163,9 +163,26 @@ fn only_the_panel_window_gets_the_core_permissions() {
     assert_eq!(
         capability["windows"],
         json!(["main"]),
-        "the settings window listens to no event, so it needs no permission"
+        "only the panel window gets the core permissions"
     );
     assert_eq!(capability["permissions"], json!(["core:default"]));
+}
+
+#[test]
+fn the_settings_window_may_only_listen_to_events() {
+    let text = repo_file("crates/plinth-tauri/capabilities/settings.json")
+        .expect("capabilities/settings.json exists");
+    let capability: Value = serde_json::from_str(&text).expect("it is valid JSON");
+    assert_eq!(capability["identifier"], json!("settings"));
+    assert_eq!(
+        capability["windows"],
+        json!(["settings"]),
+        "the settings window listens to the panel's changes, and nothing else"
+    );
+    assert_eq!(
+        capability["permissions"],
+        json!(["core:event:allow-listen", "core:event:allow-unlisten"])
+    );
 }
 
 /// The PNG files of the app icon and the side each one must have.

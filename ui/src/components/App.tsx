@@ -49,9 +49,10 @@ export function App() {
 }
 
 /**
- * The panel's theme, asked for once, only for its tokens: the other windows
- * listen to no event, as they have no permission to. Without it they still
- * work, on the browser's colours.
+ * The panel's theme, asked for once, only for its tokens: these windows do
+ * not follow a change of theme. The import window may listen to no event, and
+ * the settings window listens only for the settings it shows. Without it they
+ * still work, on the browser's colours.
  */
 function usePanelTheme(): ThemeVars {
   const [theme, setTheme] = useState<ThemeVars>({});

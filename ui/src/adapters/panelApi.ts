@@ -140,7 +140,7 @@ export type RenderView = {
   /** Whether a swipe now would change page, as Rust decides it from the lock and the template: the page drags only when it is `true`. */
   canSwipe: boolean;
   sidebar: ComponentDto[];
-  sidebarSide: "left" | "right";
+  sidebarSide: SidebarSide;
   theme: ThemeVars;
   /** How long the change of page takes, from `motion.page-transition`. */
   pageTransitionMs: number;
@@ -172,6 +172,9 @@ export type LayoutMode = "fill" | "fixed";
  * `reduced` fades even when the system animates.
  */
 export type MotionMode = "system" | "always" | "reduced";
+
+/** The side of the panel the sidebar is on. */
+export type SidebarSide = "left" | "right";
 
 export function renderState(): Promise<RenderView> {
   return invoke<RenderView>("render_state");
@@ -239,6 +242,17 @@ export function onPanelChanged(handler: () => void): Promise<() => void> {
 }
 
 /**
+ * Sent by Rust when a press on the panel changed a setting Plinth settings shows: whether the mouse
+ * is kept off the panel, or the side of the sidebar.
+ */
+export const SETTINGS_CHANGED_EVENT = "settings-changed";
+
+/** Calls `handler` every time a press changes a setting; resolves to the function that stops listening. */
+export function onSettingsChanged(handler: () => void): Promise<() => void> {
+  return listen(SETTINGS_CHANGED_EVENT, () => handler());
+}
+
+/**
  * Sent by Rust when the value or the face of a button on screen changed, as a clock that turns a
  * minute: the UI asks for the view again, without the images.
  */
@@ -278,8 +292,9 @@ export type KeySize = "small" | "medium" | "large";
 /**
  * Where the panel goes: a display by its `id`, or null for the window on the
  * primary one, and whether it covers it; the side of its keys; how the page
- * lays them out; how the panel moves; and the rows, and keys in a row, that fit
- * the panel with those keys, as Rust counts them.
+ * lays them out; how the panel moves; whether the mouse is kept off it; the side
+ * of its sidebar; and the rows, and keys in a row, that fit the panel with those
+ * keys, as Rust counts them.
  */
 export type DisplaySettings = {
   monitor: string | null;
@@ -287,6 +302,8 @@ export type DisplaySettings = {
   keySize: KeySize;
   layout: LayoutMode;
   motion: MotionMode;
+  keepMouseOff: boolean;
+  sidebarSide: SidebarSide;
   fitRows: number;
   fitCols: number;
 };
@@ -319,6 +336,16 @@ export function setLayout(layout: LayoutMode): Promise<DisplaySettings> {
 /** Saves how the panel moves and redraws it at once; resolves to the settings as saved, or rejects with the reason in text. */
 export function setMotion(motion: MotionMode): Promise<DisplaySettings> {
   return invoke<DisplaySettings>("set_motion", { motion });
+}
+
+/** Saves whether the mouse is kept off the panel; resolves to the settings as saved, or rejects with the reason in text. */
+export function setKeepMouseOff(on: boolean): Promise<DisplaySettings> {
+  return invoke<DisplaySettings>("set_keep_mouse_off", { on });
+}
+
+/** Saves the side of the sidebar and redraws the panel at once; resolves to the settings as saved, or rejects with the reason in text. */
+export function setSidebarSide(side: SidebarSide): Promise<DisplaySettings> {
+  return invoke<DisplaySettings>("set_sidebar_side", { side });
 }
 
 /**

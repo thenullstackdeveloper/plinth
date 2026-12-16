@@ -15,6 +15,7 @@ import type {
   NavIntent,
   NavTransition,
   PageDto,
+  SidebarSide,
   TemplateError,
   TemplateImages,
   ThemeVars,
@@ -430,12 +431,15 @@ export type FakeCall = { cmd: string; args: unknown };
  * theme are built here, in Node, and handed to the page as an argument.
  * `template_images` answers with `options.images`. `list_displays` answers
  * with `options.displays`; `set_display_settings`, `set_key_size`,
- * `set_layout` and `set_motion` keep what they get and answer with all the
- * settings, `Medium` keys, `fill` and `options.motion` at first, as
- * `display_settings` does after, with the grid that fits for the key size
- * (`FIT_GRIDS`); every view carries the motion, and whether the mouse is kept
- * off the panel (`mouseGuard`), on at first, which a tap on a mouse button
- * (`appAction` `toggle_mouse_guard`) flips. Every listener is kept
+ * `set_layout`, `set_motion`, `set_keep_mouse_off` and `set_sidebar_side`
+ * keep what they get and answer with all the settings, `Medium` keys, `fill`
+ * and `options.motion` at first, as `display_settings` does after, with the
+ * grid that fits for the key size (`FIT_GRIDS`); every view carries the
+ * motion, and whether the mouse is kept off the panel (`mouseGuard`), on at
+ * first, which a tap on a mouse button (`appAction` `toggle_mouse_guard`) and
+ * `set_keep_mouse_off` change, as the side is the view's and the settings'.
+ * `emitSettingsChanged` changes either and fires `settings-changed`, as a
+ * press on the panel does. Every listener is kept
  * with its event, so `emitPanelChanged` can change the template and fire
  * `panel-changed`, and `emitTemplateError` fire `template-error`, as the
  * tray does, and `emitReadings` give buttons new labels and fire
@@ -517,7 +521,8 @@ export function fakeWindow(
     medium: { fitRows: 3, fitCols: 8 },
     large: { fitRows: 2, fitCols: 7 },
   };
-  let displaySettings: DisplaySettings = {
+  /** The settings the view does not hold too: whether the mouse is kept off and the side are `state`'s. */
+  let displaySettings: Omit<DisplaySettings, "keepMouseOff" | "sidebarSide"> = {
     monitor: null,
     fullScreen: false,
     keySize: "medium",
@@ -525,6 +530,12 @@ export function fakeWindow(
     motion: state.motion,
     ...FIT_GRIDS.medium,
   };
+  /** All the settings, as `display_settings` answers them. */
+  const settingsNow = (): DisplaySettings => ({
+    ...displaySettings,
+    keepMouseOff: state.mouseGuard,
+    sidebarSide: state.sidebarSide,
+  });
 
   /** The folder of `id`, if the template has it. */
   const folderOf = (id: string | undefined) => data.folders.find((f) => f.id === id);
@@ -877,24 +888,30 @@ export function fakeWindow(
         case "list_displays":
           return setup.displays;
         case "display_settings":
-          return displaySettings;
+          return settingsNow();
         case "set_display_settings": {
           const { monitor, fullScreen } = args as Pick<DisplaySettings, "monitor" | "fullScreen">;
           displaySettings = { ...displaySettings, monitor, fullScreen };
-          return displaySettings;
+          return settingsNow();
         }
         case "set_key_size": {
           const keySize = (args as { keySize: KeySize }).keySize;
           displaySettings = { ...displaySettings, keySize, ...FIT_GRIDS[keySize] };
-          return displaySettings;
+          return settingsNow();
         }
         case "set_layout":
           displaySettings = { ...displaySettings, layout: (args as { layout: LayoutMode }).layout };
-          return displaySettings;
+          return settingsNow();
         case "set_motion":
           state.motion = (args as { motion: MotionMode }).motion;
           displaySettings = { ...displaySettings, motion: state.motion };
-          return displaySettings;
+          return settingsNow();
+        case "set_keep_mouse_off":
+          state.mouseGuard = (args as { on: boolean }).on;
+          return settingsNow();
+        case "set_sidebar_side":
+          state.sidebarSide = (args as { side: SidebarSide }).side;
+          return settingsNow();
         case "import_summary":
           return setup.importSummary;
         case "import_accept":
@@ -947,6 +964,12 @@ export function fakeWindow(
     for (const [id, label] of Object.entries(labels)) state.values.set(id, label);
     emit("panel-readings", null);
   };
+  /** A press on the panel that changed `patch` of the settings, announced as Rust does. */
+  w.__plinthSettingsChanged = (patch: Partial<Pick<DisplaySettings, "keepMouseOff" | "sidebarSide">>) => {
+    if (patch.keepMouseOff !== undefined) state.mouseGuard = patch.keepMouseOff;
+    if (patch.sidebarSide !== undefined) state.sidebarSide = patch.sidebarSide;
+    emit("settings-changed", null);
+  };
   /** A template picked in the tray that did not load: the backend keeps its own. */
   w.__plinthTemplateError = (error: unknown) => emit("template-error", error);
 }
@@ -960,6 +983,25 @@ export async function emitPanelChanged(page: Page, next: FakeOptions = {}): Prom
   await page.evaluate(
     (data) => (window as unknown as { __plinthChangeTemplate: (d: TemplateData) => void }).__plinthChangeTemplate(data),
     templateData(next),
+  );
+}
+
+/**
+ * Changes `patch` of the settings on the fake backend and fires
+ * `settings-changed`, as a press on the panel's mouse or side button does.
+ */
+export async function emitSettingsChanged(
+  page: Page,
+  patch: Partial<Pick<DisplaySettings, "keepMouseOff" | "sidebarSide">>,
+): Promise<void> {
+  await page.evaluate(
+    (p) =>
+      (
+        window as unknown as {
+          __plinthSettingsChanged: (p: Partial<Pick<DisplaySettings, "keepMouseOff" | "sidebarSide">>) => void;
+        }
+      ).__plinthSettingsChanged(p),
+    patch,
   );
 }
 

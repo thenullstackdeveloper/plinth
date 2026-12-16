@@ -813,6 +813,21 @@ where
         self.save_prefs();
     }
 
+    /// The side the sidebar is on now.
+    pub fn sidebar_side(&self) -> SidebarSide {
+        self.state.sidebar_side()
+    }
+
+    /// Takes `side` as the side of the sidebar and saves it with the other
+    /// preferences. It is never refused, and the side it already has changes
+    /// nothing.
+    pub fn set_sidebar_side(&mut self, side: SidebarSide) {
+        if self.state.sidebar_side() != side {
+            self.state.switch_sidebar();
+        }
+        self.save_prefs();
+    }
+
     /// The switch what keeps the mouse off the panel reads, shared with the
     /// panel, which changes it.
     pub fn mouse_guard_switch(&self) -> Arc<AtomicBool> {

@@ -1,4 +1,4 @@
-import { type RefObject, useEffect, useRef, useState } from "react";
+import { type RefObject, useCallback, useEffect, useRef, useState } from "react";
 
 import {
   type Display,
@@ -6,13 +6,18 @@ import {
   type KeySize,
   type LayoutMode,
   type MotionMode,
+  type SidebarSide,
   displaySettings,
   fitSettingsWindow,
   listDisplays,
+  onPanelChanged,
+  onSettingsChanged,
   setDisplaySettings,
   setKeySize,
   setLayout,
+  setKeepMouseOff,
   setMotion,
+  setSidebarSide,
 } from "../adapters/panelApi";
 
 /** Where the panel goes when no display is chosen, with the key size, layout and motion of `settings`. */
@@ -31,6 +36,12 @@ const KEY_SIZES: { size: KeySize; label: string }[] = [
 const LAYOUTS: { layout: LayoutMode; label: string; keySizeHint: string }[] = [
   { layout: "fill", label: "Fill screen", keySizeHint: "The smallest a key can get" },
   { layout: "fixed", label: "Fixed keys", keySizeHint: "The size of every key" },
+];
+
+/** The sides of the sidebar, as the settings name them. */
+const SIDEBAR_SIDES: { side: SidebarSide; label: string }[] = [
+  { side: "left", label: "Left" },
+  { side: "right", label: "Right" },
 ];
 
 /** The rows and keys that fit the panel, `1 row` and `1 key` in the singular. */
@@ -76,6 +87,29 @@ function useFitWindow(content: RefObject<HTMLElement | null>) {
   }, [content]);
 }
 
+/**
+ * Reads the settings again every time the panel changes or a press on it
+ * changes a setting shown here (its mouse button, or its side), and stops
+ * listening when the view goes. A subscription that resolves after that is
+ * stopped as soon as it does.
+ */
+function useSettingsChanges(read: () => void) {
+  useEffect(() => {
+    let gone = false;
+    const stops: (() => void)[] = [];
+    for (const subscribe of [onPanelChanged, onSettingsChanged]) {
+      void subscribe(read).then((stop) => {
+        if (gone) stop();
+        else stops.push(stop);
+      });
+    }
+    return () => {
+      gone = true;
+      stops.forEach((stop) => stop());
+    };
+  }, [read]);
+}
+
 /** `\\.\DISPLAY6` as the settings name it: `DISPLAY6`. */
 function displayName(id: string): string {
   return id.replace(/^\\\\\.\\/, "");
@@ -89,6 +123,10 @@ function displayName(id: string): string {
  * checked one included, which sends nothing. A display without a name cannot
  * be saved, so it is disabled. A saved display that is not connected is kept and shown checked
  * but disabled, and `Full screen` does not apply while it is missing.
+ * `Keep the mouse off the panel` is never refused, and a line under it says
+ * when it acts. `Sidebar side` puts the sidebar on the left or the right;
+ * it is never refused either. Both change too from a button of the panel,
+ * and the view reads the settings again when they do.
  * `Layout` chooses how the page lays out its keys, `Fill screen` or `Fixed
  * keys`; it is never refused. `Key size` sets the side of the panel's keys,
  * refused in the same way when the template on screen does not fit with it;
@@ -105,6 +143,10 @@ export function SettingsView() {
   const [error, setError] = useState<string | null>(null);
   const content = useRef<HTMLDivElement>(null);
   useFitWindow(content);
+  const read = useCallback(() => {
+    displaySettings().then(setSettings, (e: unknown) => setError(String(e)));
+  }, []);
+  useSettingsChanges(read);
 
   useEffect(() => {
     Promise.all([listDisplays(), displaySettings()]).then(
@@ -130,6 +172,8 @@ export function SettingsView() {
   const sendKeySize = (size: KeySize) => answer(setKeySize(size));
   const sendLayout = (layout: LayoutMode) => answer(setLayout(layout));
   const sendMotion = (motion: MotionMode) => answer(setMotion(motion));
+  const sendKeepMouseOff = (on: boolean) => answer(setKeepMouseOff(on));
+  const sendSidebarSide = (side: SidebarSide) => answer(setSidebarSide(side));
   /**
    * Any choice picked answers a refusal, the checked one too, which sends
    * nothing; a new change that is refused shows its own reason.
@@ -191,6 +235,18 @@ export function SettingsView() {
             />
             Full screen
           </label>
+          <label className="settings-view__option">
+            <input
+              type="checkbox"
+              aria-describedby="mouse-hint"
+              checked={settings.keepMouseOff}
+              onChange={(event) => sendKeepMouseOff(event.target.checked)}
+            />
+            Keep the mouse off the panel
+          </label>
+          <span className="settings-view__hint" id="mouse-hint">
+            Only while the panel is full screen, on a display that is not the main one
+          </span>
           <fieldset className="settings-view__group">
             <legend>Layout</legend>
             {LAYOUTS.map(({ layout, label }) => (
@@ -201,6 +257,21 @@ export function SettingsView() {
                   name="layout"
                   checked={settings.layout === layout}
                   onChange={() => sendLayout(layout)}
+                />
+                {label}
+              </label>
+            ))}
+          </fieldset>
+          <fieldset className="settings-view__group">
+            <legend>Sidebar side</legend>
+            {SIDEBAR_SIDES.map(({ side, label }) => (
+              <label className="settings-view__option" key={side}>
+                <input
+                  type="radio"
+                  onClick={dismiss}
+                  name="sidebar-side"
+                  checked={settings.sidebarSide === side}
+                  onChange={() => sendSidebarSide(side)}
                 />
                 {label}
               </label>

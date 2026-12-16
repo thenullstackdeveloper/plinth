@@ -60,7 +60,11 @@ tested.
   - **Lock** stops page changes and the panel's `Quit` by default; a template can change that
     button by button, locking a key or leaving a page button working. While it is engaged the
     button reads **Unlock**.
-  - **Switch side** moves the sidebar to the other edge. Plinth remembers the side.
+  - **Mouse**, in Plinth's templates, keeps the mouse off the panel or lets it in: the same
+    choice as **Keep the mouse off the panel** in **Plinth settings**, and each shows what the
+    other did. It looks pressed while the mouse is kept off. A template can still have a button
+    with `app.switch_sidebar`, which moves the sidebar to the other edge; Plinth's own templates
+    leave that to **Sidebar side** in **Plinth settings**.
   - **Quit** asks first, then closes Plinth (not while locked, unless the template allows it).
 - **Tray icon.** Plinth has an icon in the Windows notification area:
   - **Templates** lists the templates that come with Plinth under **Built-in** and yours under
@@ -83,6 +87,16 @@ tested.
   display, the way a touch screen is used. A change applies at once and Plinth opens there next
   time. If that display is not connected when Plinth opens, or none of your templates fits it,
   the panel opens as the window on the primary display, and your choice is kept for next time.
+- **Keep the mouse off the panel.** Also in **Plinth settings**, and ticked by default: while
+  the panel is full screen on a display that is not the main one, the mouse stops at the panel's
+  edge and slides along it instead of going in, and a finger still presses the buttons. As a
+  window, or full screen on the main display, the mouse goes in as usual. Untick it to let the
+  mouse in, or touch **Mouse** in the sidebar of Plinth's templates: both change the same choice,
+  it applies at once and is kept for next time.
+- **Sidebar side.** Also in **Plinth settings**: **Left** or **Right**. The first time Plinth
+  starts, the template's `default_side` decides; after that the side saved last does, whether it
+  was chosen here or with a button with `app.switch_sidebar`, even after picking another template.
+  A change applies at once and is kept for next time.
 - **Layout.** Also in **Plinth settings**: **Fill screen**, the default, stretches the buttons
   of the page until they cover the whole panel, and their icon and text grow with them;
   **Fixed keys** draws every button as a square key of one size, centred, with the empty keys
@@ -143,6 +157,10 @@ Then, with a finger:
   point touched; after each tap, and before its keys go out, Plinth puts it back where it was
   outside the panel, so the game does not see it on the panel (a `[@cursor]` macro aims where
   your mouse was).
+- **The mouse stays off the panel.** With the panel full screen on the touch screen, the mouse
+  stops at its edge, so it does not wander onto the panel on its way down. It is on by default;
+  untick **Keep the mouse off the panel** in **Plinth settings**, or touch **Mouse** in the
+  sidebar, to let it in.
 - **Animations are on by default.** Pages slide and folders zoom even with Windows' **Animation
   effects** off (*Settings › Accessibility › Visual effects*); to follow that setting, or to fade
   instead, pick **Follow Windows** or **Reduce motion** under **Animations** in **Plinth

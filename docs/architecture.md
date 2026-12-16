@@ -407,10 +407,15 @@ boundary and **only sends intent, never keys**.
   `navigate` (an intent, such as the next page) and `launchers_error` (why `launchers.json`
   was not read at start, once: the UI asks as it starts, since nothing could tell it then; a
   reload tells it with `template-error`) for the panel, and
-  `list_displays`, `display_settings`, `set_display_settings`, `set_key_size`, `set_layout` and
-  `set_motion` for the settings: the only calls the UI can make. `set_display_settings` refuses
-  a display the template on screen does not fit, and `set_key_size` a key size it does not fit
-  with; `set_layout` and `set_motion` are never refused.
+  `list_displays`, `display_settings`, `set_display_settings`, `set_key_size`, `set_layout`,
+  `set_motion`, `set_keep_mouse_off` and `set_sidebar_side` for the settings: the only calls the
+  UI can make. `set_display_settings` refuses a display the template on screen does not fit, and
+  `set_key_size` a key size it does not fit with; `set_layout`, `set_motion`,
+  `set_keep_mouse_off` and `set_sidebar_side` are never refused (`set_sidebar_side` only answers
+  an error for a side other than `left` or `right`). The settings window reads them again on
+  `panel-changed` and on `settings-changed`, which the `press` command sends when a press
+  changed the mouse guard or the side; listening is all its capability
+  (`capabilities/settings.json`) allows it.
 - `press_gate` — `PressGate`, which the `press` command asks before it takes the panel's lock. A
   press holds that lock until its last key is sent, up to 3 seconds with `steps`, so a press made
   meanwhile would wait for it and send its keys late. While a press on a button that blocks the

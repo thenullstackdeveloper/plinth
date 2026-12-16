@@ -345,6 +345,8 @@ pub fn run() {
             commands::set_key_size,
             commands::set_layout,
             commands::set_motion,
+            commands::set_keep_mouse_off,
+            commands::set_sidebar_side,
             commands::fit_settings_window,
             commands::import_summary,
             commands::import_accept,

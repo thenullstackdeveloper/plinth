@@ -1,6 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { act, render, screen } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
@@ -199,6 +199,8 @@ test("renders the settings view on #settings and not the panel", async () => {
   render(<App />);
   expect(await screen.findByRole("group", { name: "Display" })).toBeTruthy();
   expect(screen.queryAllByRole("button")).toHaveLength(0);
-  // It listens to no event: the settings window has no permission to.
-  expect(listenMock).not.toHaveBeenCalled();
+  // It listens only to what makes it read the settings again: its window may
+  // listen, and nothing else (`capabilities/settings.json`).
+  await waitFor(() => expect(listenMock).toHaveBeenCalledTimes(2));
+  expect(listenMock.mock.calls.map(([event]) => event).sort()).toEqual(["panel-changed", "settings-changed"]);
 });
