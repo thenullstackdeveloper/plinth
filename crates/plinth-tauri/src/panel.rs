@@ -4,6 +4,7 @@
 //! `plinth-application`.
 
 use std::collections::BTreeMap;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -505,6 +506,9 @@ where
     layout: Layout,
     /// How the panel moves, as the user chose it.
     motion: Motion,
+    /// Whether the mouse is kept off the panel, as the user chose it. Shared
+    /// with what keeps it off, which reads it on its own thread.
+    mouse_guard: Arc<AtomicBool>,
     /// The size the panel has, in logical pixels. The template on screen
     /// always fits it.
     size: PanelSize,
@@ -570,6 +574,13 @@ where
             .map_err(|e| PanelError::Template(e.to_string()))?;
         let layout = saved.as_ref().map(|prefs| prefs.layout).unwrap_or_default();
         let motion = saved.as_ref().map(|prefs| prefs.motion).unwrap_or_default();
+        // On at the first launch, before there are prefs to say otherwise.
+        let mouse_guard = Arc::new(AtomicBool::new(
+            saved
+                .as_ref()
+                .map(|prefs| prefs.keep_mouse_off)
+                .unwrap_or(true),
+        ));
         let side = saved
             .as_ref()
             .map(|prefs| prefs.sidebar_side)
@@ -598,6 +609,7 @@ where
             key_size,
             layout,
             motion,
+            mouse_guard,
             size,
             state,
             generation,
@@ -779,6 +791,25 @@ where
     pub fn set_motion(&mut self, motion: Motion) {
         self.motion = motion;
         self.save_prefs();
+    }
+
+    /// Whether the mouse is kept off the panel, as last chosen.
+    pub fn keep_mouse_off(&self) -> bool {
+        self.mouse_guard.load(Ordering::Relaxed)
+    }
+
+    /// Takes `on` as whether the mouse is kept off the panel and saves it
+    /// with the other preferences. It is never refused: what keeps the
+    /// mouse off follows the switch on its own.
+    pub fn set_keep_mouse_off(&mut self, on: bool) {
+        self.mouse_guard.store(on, Ordering::Relaxed);
+        self.save_prefs();
+    }
+
+    /// The switch what keeps the mouse off the panel reads, shared with the
+    /// panel, which changes it.
+    pub fn mouse_guard_switch(&self) -> Arc<AtomicBool> {
+        Arc::clone(&self.mouse_guard)
     }
 
     /// Takes the user's choice of display and saves it with the other
@@ -1036,7 +1067,7 @@ where
     }
 
     /// Saves the sidebar side, the template, the display, the key size, the
-    /// layout and the motion the user chose.
+    /// layout, the motion and the mouse guard the user chose.
     /// A failure only means they are not remembered on the next launch, so it
     /// is logged and the panel keeps working.
     fn save_prefs(&self) {
@@ -1047,6 +1078,7 @@ where
             key_size: self.key_size,
             layout: self.layout,
             motion: self.motion,
+            keep_mouse_off: self.keep_mouse_off(),
         };
         if let Err(e) = self.config.save(&prefs) {
             eprintln!("plinth: could not save the preferences: {e}");
@@ -1515,6 +1547,7 @@ mod tests {
             key_size: KeySize::Small,
             layout: Layout::default(),
             motion: Motion::default(),
+            keep_mouse_off: true,
         });
         let panel = panel_with_config(WOW_DEMO_TEMPLATE, config);
         assert_eq!(panel.render().sidebar_side, "left");
@@ -2852,6 +2885,7 @@ sidebar:
             key_size: KeySize::Small,
             layout: Layout::default(),
             motion: Motion::default(),
+            keep_mouse_off: true,
         }
     }
 
@@ -2936,6 +2970,7 @@ sidebar:
                 key_size: KeySize::Small,
                 layout: Layout::default(),
                 motion: Motion::default(),
+                keep_mouse_off: true,
             }
         );
     }
@@ -3443,6 +3478,62 @@ sidebar:
                 ..before
             }
         );
+    }
+
+    #[test]
+    fn set_keep_mouse_off_is_saved_with_the_other_prefs() {
+        let display = DisplayPrefs {
+            monitor: Some(r"\\.\DISPLAY2".into()),
+            full_screen: true,
+        };
+        let before = Prefs {
+            display: display.clone(),
+            layout: Layout::FixedKeys,
+            motion: Motion::Reduced,
+            ..medium_keys().load().unwrap()
+        };
+        let mut panel = panel_with_config(
+            WOW_DEFAULT_KEYS_TEMPLATE,
+            InMemoryConfigStore::new(before.clone()),
+        );
+        let switch = panel.mouse_guard_switch();
+        assert!(switch.load(Ordering::Relaxed));
+
+        panel.set_keep_mouse_off(false);
+
+        assert!(!panel.keep_mouse_off());
+        assert!(!switch.load(Ordering::Relaxed));
+        assert_eq!(
+            panel.config().load().unwrap(),
+            Prefs {
+                keep_mouse_off: false,
+                ..before.clone()
+            }
+        );
+
+        panel.set_keep_mouse_off(true);
+
+        assert!(panel.keep_mouse_off());
+        assert!(switch.load(Ordering::Relaxed));
+        assert_eq!(panel.config().load().unwrap(), before);
+    }
+
+    #[test]
+    fn the_first_launch_keeps_the_mouse_off() {
+        let panel = panel_with_config(WOW_DEMO_TEMPLATE, FailingConfigStore);
+        assert!(panel.keep_mouse_off());
+        assert!(panel.mouse_guard_switch().load(Ordering::Relaxed));
+    }
+
+    #[test]
+    fn a_saved_false_starts_with_the_mouse_let_in() {
+        let config = InMemoryConfigStore::new(Prefs {
+            keep_mouse_off: false,
+            ..prefs(SidebarSide::Right, None)
+        });
+        let panel = panel_with_config(WOW_DEFAULT_KEYS_TEMPLATE, config);
+        assert!(!panel.keep_mouse_off());
+        assert!(!panel.mouse_guard_switch().load(Ordering::Relaxed));
     }
 
     #[test]

@@ -473,6 +473,7 @@ impl Default for InMemoryConfigStore {
             key_size: KeySize::default(),
             layout: Layout::default(),
             motion: Motion::default(),
+            keep_mouse_off: true,
         })
     }
 }

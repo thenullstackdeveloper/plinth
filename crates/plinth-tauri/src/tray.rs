@@ -552,6 +552,7 @@ mod tests {
                 key_size: KeySize::Small,
                 layout: Default::default(),
                 motion: Default::default(),
+                keep_mouse_off: true,
             }),
             PANEL_SIZE,
         )
@@ -871,6 +872,7 @@ sidebar:
                 key_size: KeySize::Medium,
                 layout: Default::default(),
                 motion: Default::default(),
+                keep_mouse_off: true,
             }),
             PANEL_SIZE,
         )

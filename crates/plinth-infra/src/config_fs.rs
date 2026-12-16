@@ -33,6 +33,14 @@ struct PrefsDto {
     /// before the motion setting, or unknown: `"always"`, the default.
     #[serde(default)]
     motion: String,
+    /// Missing in a `prefs.json` from before the mouse guard: on.
+    #[serde(default = "keep_mouse_off_default")]
+    keep_mouse_off: bool,
+}
+
+/// The mouse is kept off the panel unless the user turns it off.
+fn keep_mouse_off_default() -> bool {
+    true
 }
 
 pub struct FsConfigStore {
@@ -134,6 +142,7 @@ impl ConfigStore for FsConfigStore {
             key_size: key_size_from_str(&dto.key_size),
             layout: layout_from_str(&dto.layout),
             motion: motion_from_str(&dto.motion),
+            keep_mouse_off: dto.keep_mouse_off,
         })
     }
 
@@ -149,6 +158,7 @@ impl ConfigStore for FsConfigStore {
             key_size: key_size_to_str(prefs.key_size).to_string(),
             layout: layout_to_str(prefs.layout).to_string(),
             motion: motion_to_str(prefs.motion).to_string(),
+            keep_mouse_off: prefs.keep_mouse_off,
         };
         let data = serde_json::to_string_pretty(&dto).map_err(|e| ConfigError(e.to_string()))?;
         std::fs::write(&self.path, data).map_err(|e| ConfigError(e.to_string()))?;
@@ -174,6 +184,7 @@ mod tests {
             key_size: KeySize::default(),
             layout: Layout::default(),
             motion: Motion::default(),
+            keep_mouse_off: true,
         };
         store.save(&prefs).unwrap();
         let loaded = store.load().unwrap();
@@ -203,6 +214,7 @@ mod tests {
             key_size: KeySize::default(),
             layout: Layout::default(),
             motion: Motion::default(),
+            keep_mouse_off: true,
         };
 
         store.save(&prefs).unwrap();
@@ -230,6 +242,7 @@ mod tests {
                 key_size: KeySize::default(),
                 layout: Layout::default(),
                 motion: Motion::default(),
+                keep_mouse_off: true,
             })
         );
         let _ = std::fs::remove_dir_all(dir);
@@ -245,6 +258,7 @@ mod tests {
             key_size: KeySize::Large,
             layout: Layout::default(),
             motion: Motion::default(),
+            keep_mouse_off: true,
         };
 
         store.save(&prefs).unwrap();
@@ -301,6 +315,7 @@ mod tests {
             key_size: KeySize::Medium,
             layout: Layout::FixedKeys,
             motion: Motion::default(),
+            keep_mouse_off: true,
         };
 
         store.save(&prefs).unwrap();
@@ -354,6 +369,7 @@ mod tests {
                 key_size: KeySize::default(),
                 layout: Layout::default(),
                 motion,
+                keep_mouse_off: true,
             };
 
             store.save(&prefs).unwrap();
@@ -383,6 +399,41 @@ mod tests {
         )
         .unwrap();
         assert_eq!(store.load().unwrap().motion, Motion::Always);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn a_prefs_file_without_the_mouse_setting_keeps_the_mouse_off() {
+        let (dir, store) = store_for("old-mouse");
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(
+            dir.join("prefs.json"),
+            r#"{ "sidebar_side": "left", "last_template": null, "motion": "reduced" }"#,
+        )
+        .unwrap();
+
+        assert!(store.load().unwrap().keep_mouse_off);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn the_mouse_setting_round_trips() {
+        let (dir, store) = store_for("mouse-roundtrip");
+        let prefs = Prefs {
+            sidebar_side: SidebarSide::Left,
+            last_template: None,
+            display: DisplayPrefs::default(),
+            key_size: KeySize::default(),
+            layout: Layout::default(),
+            motion: Motion::default(),
+            keep_mouse_off: false,
+        };
+
+        store.save(&prefs).unwrap();
+
+        assert_eq!(store.load().ok(), Some(prefs));
+        let saved = std::fs::read_to_string(dir.join("prefs.json")).unwrap();
+        assert!(saved.contains(r#""keep_mouse_off": false"#), "{saved}");
         let _ = std::fs::remove_dir_all(dir);
     }
 }

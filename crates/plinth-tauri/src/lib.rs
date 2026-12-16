@@ -285,7 +285,14 @@ pub fn run() {
                 panel.size(),
                 panel.key_size(),
             );
+            // Starts with the saved switch; it reads nothing of the panel
+            // until the window exists.
+            let mouse_guard = displays::platform_mouse_guard(
+                Arc::clone(&panel_window),
+                panel.mouse_guard_switch(),
+            );
             app.manage(Mutex::new(panel));
+            app.manage(mouse_guard);
             start_watching(app.handle())?;
             readings::start_reading(app.handle())?;
             app.manage(PressGate::new());

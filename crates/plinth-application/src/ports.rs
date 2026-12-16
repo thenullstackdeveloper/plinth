@@ -249,6 +249,9 @@ pub struct Prefs {
     pub key_size: KeySize,
     pub layout: Layout,
     pub motion: Motion,
+    /// Whether the mouse is kept off the panel while it is full screen on a
+    /// display that is not the main one. On unless the user turns it off.
+    pub keep_mouse_off: bool,
 }
 
 /// Preferences store. *(Lightweight; collapsible to a direct infra call.)*

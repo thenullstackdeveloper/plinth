@@ -4,7 +4,7 @@
 //! it becomes the 900×300 window on the primary one; back, it returns to its
 //! saved mode and template. Nothing is saved.
 
-use std::sync::atomic::AtomicIsize;
+use std::sync::atomic::{AtomicBool, AtomicIsize};
 use std::sync::{Arc, Mutex};
 
 use plinth_application::{CursorKeeper, DisplayWatcher, WindowPlacement};
@@ -65,6 +65,35 @@ pub fn platform_cursor_keeper(panel_hwnd: Arc<AtomicIsize>) -> Arc<dyn CursorKee
 #[cfg(not(target_os = "windows"))]
 pub fn platform_cursor_keeper(_panel_hwnd: Arc<AtomicIsize>) -> Arc<dyn CursorKeeper> {
     Arc::new(plinth_application::NoCursorKeeper)
+}
+
+/// What keeps the mouse off the panel, managed by the app so that it lasts
+/// as long as Plinth runs.
+pub struct MouseGuardHandle {
+    #[cfg(target_os = "windows")]
+    _guard: plinth_infra::mouse_guard::WindowsMouseGuard,
+}
+
+/// Keeps the mouse off the panel on the running platform. On Windows it
+/// starts the mouse guard on the panel window, whose handle `panel_hwnd`
+/// gets once the window exists, while `switch` is on; elsewhere it does
+/// nothing.
+#[cfg(target_os = "windows")]
+pub fn platform_mouse_guard(
+    panel_hwnd: Arc<AtomicIsize>,
+    switch: Arc<AtomicBool>,
+) -> MouseGuardHandle {
+    MouseGuardHandle {
+        _guard: plinth_infra::mouse_guard::WindowsMouseGuard::start(panel_hwnd, switch),
+    }
+}
+
+#[cfg(not(target_os = "windows"))]
+pub fn platform_mouse_guard(
+    _panel_hwnd: Arc<AtomicIsize>,
+    _switch: Arc<AtomicBool>,
+) -> MouseGuardHandle {
+    MouseGuardHandle {}
 }
 
 /// The panel window's `HWND` as an integer, so that `plinth-infra` needs

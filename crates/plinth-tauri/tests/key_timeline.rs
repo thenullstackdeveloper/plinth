@@ -71,6 +71,7 @@ fn config(key_size: KeySize) -> InMemoryConfigStore {
         display: DisplayPrefs::default(),
         layout: Layout::default(),
         motion: Motion::default(),
+        keep_mouse_off: true,
     })
 }
 
