@@ -76,6 +76,10 @@ const GOLDEN: &[(&str, &str)] = &[
         r##"`x` cannot have `app.quit` in its double_tap"##,
     ),
     (
+        "gesture-on-mouse-guard-button.yaml",
+        r##"`mouse` takes only a tap, so it cannot have a long_press"##,
+    ),
+    (
         "gesture-on-quit-button.yaml",
         r##"`quit` takes only a tap, so it cannot have a long_press"##,
     ),
@@ -86,6 +90,10 @@ const GOLDEN: &[(&str, &str)] = &[
     (
         "gesture-toggle-lock.yaml",
         r##"`x` cannot have `app.toggle_lock` in its long_press"##,
+    ),
+    (
+        "gesture-toggle-mouse-guard.yaml",
+        r##"`x` cannot have `app.toggle_mouse_guard` in its long_press"##,
     ),
     (
         "gesture-without-tap.yaml",
@@ -454,6 +462,10 @@ const GOLDEN: &[(&str, &str)] = &[
     (
         "steps-toggle-lock.yaml",
         r##"`x` cannot have `app.toggle_lock` in its steps"##,
+    ),
+    (
+        "steps-toggle-mouse-guard.yaml",
+        r##"`x` cannot have `app.toggle_mouse_guard` in its steps"##,
     ),
     (
         "steps-too-slow.yaml",

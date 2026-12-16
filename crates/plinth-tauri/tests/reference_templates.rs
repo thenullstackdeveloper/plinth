@@ -147,6 +147,22 @@ fn the_full_reference_template_uses_every_feature() {
     assert!(navigates(|i| *i == NavIntent::Back), "no `app.back`");
     assert!(navigates(|i| *i == NavIntent::Home), "no `app.home`");
 
+    // The two settings a button changes: the sidebar's side and the mouse
+    // guard.
+    let does = |wanted: AppAction| {
+        components
+            .iter()
+            .any(|c| c.action == Some(Action::App(wanted.clone())))
+    };
+    assert!(
+        does(AppAction::SwitchSidebarSide),
+        "no `app.switch_sidebar`"
+    );
+    assert!(
+        does(AppAction::ToggleMouseGuard),
+        "no `app.toggle_mouse_guard`"
+    );
+
     // A default background, a page with its own, and a page that shows the
     // default.
     let doc = strict_yaml::from_str(&package.yaml).unwrap();

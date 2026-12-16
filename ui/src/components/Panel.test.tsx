@@ -61,6 +61,21 @@ test("Switch side presses its component", async () => {
   expect(invokeMock).toHaveBeenCalledWith("press", { componentId: "switch_side", viewKey: "root/p0" });
 });
 
+test("the mouse buttons show pressed while the mouse is kept off, in the sidebar and on the page", () => {
+  const withMouse = [...sidebar, appComponent("mouse", "Mouse", "toggle_mouse_guard", 2)];
+  const onPage = appComponent("page_mouse", "Page mouse", "toggle_mouse_guard");
+  const { unmount } = showing(viewWith([[onPage]], { sidebar: withMouse, mouseGuard: true }));
+  expect(screen.getByRole("button", { name: "Mouse" }).getAttribute("aria-pressed")).toBe("true");
+  expect(screen.getByRole("button", { name: "Page mouse" }).getAttribute("aria-pressed")).toBe("true");
+  // Only a toggle says whether it is pressed.
+  expect(screen.getByRole("button", { name: "Switch side" }).hasAttribute("aria-pressed")).toBe(false);
+  unmount();
+
+  showing(viewWith([[onPage]], { sidebar: withMouse, mouseGuard: false }));
+  expect(screen.getByRole("button", { name: "Mouse" }).getAttribute("aria-pressed")).toBe("false");
+  expect(screen.getByRole("button", { name: "Page mouse" }).getAttribute("aria-pressed")).toBe("false");
+});
+
 test("the template theme is set on the panel", () => {
   const { container } = showing(viewWith([[component("world_map")]], { sidebar, theme: sliceTheme }));
   const panel = container.querySelector<HTMLElement>(".panel");

@@ -447,6 +447,7 @@ mod tests {
             go(NavIntent::Home),
             AppAction::ToggleLock,
             AppAction::SwitchSidebarSide,
+            AppAction::ToggleMouseGuard,
             AppAction::Quit,
             launch("notes"),
         ];
@@ -460,7 +461,9 @@ mod tests {
                 AppAction::Navigate(_) | AppAction::Quit | AppAction::Launch(_) => {
                     Err(Refusal::LockEngaged)
                 }
-                AppAction::ToggleLock | AppAction::SwitchSidebarSide => Ok(()),
+                AppAction::ToggleLock
+                | AppAction::SwitchSidebarSide
+                | AppAction::ToggleMouseGuard => Ok(()),
             };
             let rule = LockRule::default_for(&Action::App(action.clone()));
             assert_eq!(locked.permits(action, rule), expected, "{action:?} locked");
@@ -492,7 +495,11 @@ mod tests {
                 "{action:?}"
             );
         }
-        for action in [AppAction::ToggleLock, AppAction::SwitchSidebarSide] {
+        for action in [
+            AppAction::ToggleLock,
+            AppAction::SwitchSidebarSide,
+            AppAction::ToggleMouseGuard,
+        ] {
             assert_eq!(
                 LockRule::default_for_app(&action),
                 LockRule::Allows,
@@ -550,6 +557,29 @@ mod tests {
             open.apply(&go(NavIntent::NextPage), &pages, LockRule::Blocks),
             Ok(NavTransition::Next)
         );
+    }
+
+    #[test]
+    fn the_mouse_guard_leaves_the_state_as_it_was() {
+        let pages = three_pages();
+        let open = RuntimeState::new(SidebarSide::Left, page_id(0));
+        let mut locked = open.clone();
+        locked.toggle_lock();
+        for before in [open, locked.clone()] {
+            let mut state = before.clone();
+            assert_eq!(
+                state.apply(&AppAction::ToggleMouseGuard, &pages, LockRule::Allows),
+                Ok(NavTransition::None)
+            );
+            assert_eq!(state, before);
+        }
+        // `disabled_when_locked: true` blocks it.
+        let mut state = locked.clone();
+        assert_eq!(
+            state.apply(&AppAction::ToggleMouseGuard, &pages, LockRule::Blocks),
+            Err(Refusal::LockEngaged)
+        );
+        assert_eq!(state, locked);
     }
 
     #[test]

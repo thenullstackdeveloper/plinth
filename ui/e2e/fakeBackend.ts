@@ -433,7 +433,9 @@ export type FakeCall = { cmd: string; args: unknown };
  * `set_layout` and `set_motion` keep what they get and answer with all the
  * settings, `Medium` keys, `fill` and `options.motion` at first, as
  * `display_settings` does after, with the grid that fits for the key size
- * (`FIT_GRIDS`); every view carries the motion. Every listener is kept
+ * (`FIT_GRIDS`); every view carries the motion, and whether the mouse is kept
+ * off the panel (`mouseGuard`), on at first, which a tap on a mouse button
+ * (`appAction` `toggle_mouse_guard`) flips. Every listener is kept
  * with its event, so `emitPanelChanged` can change the template and fire
  * `panel-changed`, and `emitTemplateError` fire `template-error`, as the
  * tray does, and `emitReadings` give buttons new labels and fire
@@ -492,6 +494,8 @@ export function fakeWindow(
     locked: false,
     sidebarSide: setup.sidebarSide ?? "right",
     motion: setup.motion ?? "always",
+    /** Whether the mouse is kept off the panel, as Rust's `keep_mouse_off`: on before the user chooses. */
+    mouseGuard: true,
     /** The ids of the buttons whose key is held down, as Rust's `RuntimeState::active`. */
     held: new Set<string>(),
     /** The buttons whose loop runs, each with its `every_ms`, as Rust's `RuntimeState::active`. */
@@ -646,6 +650,7 @@ export function fakeWindow(
     gestures: data.gestures,
     grid: setup.grid,
     motion: state.motion,
+    mouseGuard: state.mouseGuard,
   });
 
   const callbacks = new Map<number, (payload: unknown) => void>();
@@ -833,6 +838,9 @@ export function fakeWindow(
               break;
             case "switch_sidebar":
               state.sidebarSide = state.sidebarSide === "left" ? "right" : "left";
+              break;
+            case "toggle_mouse_guard":
+              state.mouseGuard = !state.mouseGuard;
               break;
             case "next_page":
               return view(turnPage(1));

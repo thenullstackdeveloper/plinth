@@ -518,6 +518,7 @@ mod tests {
                     NavIntent::OpenFolder(_) | NavIntent::Back | NavIntent::Home,
                 )
                 | AppAction::SwitchSidebarSide
+                | AppAction::ToggleMouseGuard
                 | AppAction::Quit
                 | AppAction::Launch(_) => unreachable!("not in the alphabet: {action:?}"),
             };

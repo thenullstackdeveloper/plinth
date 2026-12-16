@@ -273,9 +273,10 @@ impl KeyTracker {
 ///
 /// The outcome's transition is the last applied one, so the navigation of
 /// `on_success` sets it (`None` if nothing moved), `quit` says whether a
-/// `Quit` was applied, which `on_success` never holds, and `launch` names the
-/// launcher of a `Launch` applied, which only a whole action is: the host
-/// opens it, never the plan.
+/// `Quit` was applied, which `on_success` never holds, `toggle_mouse_guard`
+/// whether a `ToggleMouseGuard` was, and `launch` names the launcher of a
+/// `Launch` applied. Only a whole action is either of the last two: the host
+/// flips the setting and opens the launcher, never the plan.
 pub fn run_plan<I: InputSender, C: Clock>(
     plan: &Plan,
     state: &mut RuntimeState,
@@ -286,12 +287,14 @@ pub fn run_plan<I: InputSender, C: Clock>(
     let mut outcome = Outcome {
         transition: NavTransition::None,
         quit: false,
+        toggle_mouse_guard: false,
         launch: None,
     };
     let mut apply =
         |app: &AppAction, rule: LockRule, state: &mut RuntimeState| -> Result<(), AppError> {
             outcome.transition = state.apply(app, template, rule)?;
             outcome.quit |= *app == AppAction::Quit;
+            outcome.toggle_mouse_guard |= *app == AppAction::ToggleMouseGuard;
             if let AppAction::Launch(name) = app {
                 outcome.launch = Some(name.clone());
             }

@@ -1208,7 +1208,7 @@
       "timeline": []
     },
     {
-      "component": "switch_side",
+      "component": "mouse",
       "page": "sidebar",
       "template": "bundled/desktop/",
       "timeline": []
@@ -1803,6 +1803,12 @@
     },
     {
       "component": "lock",
+      "page": "sidebar",
+      "template": "bundled/features.yaml",
+      "timeline": []
+    },
+    {
+      "component": "mouse",
       "page": "sidebar",
       "template": "bundled/features.yaml",
       "timeline": []
@@ -2915,7 +2921,7 @@
       "timeline": []
     },
     {
-      "component": "switch_side",
+      "component": "mouse",
       "page": "sidebar",
       "template": "bundled/v-rising/",
       "timeline": []
@@ -3185,7 +3191,7 @@
       "timeline": []
     },
     {
-      "component": "switch_side",
+      "component": "mouse",
       "page": "sidebar",
       "template": "bundled/wow-demo.yaml",
       "timeline": []
@@ -3573,7 +3579,7 @@
       "timeline": []
     },
     {
-      "component": "switch_side",
+      "component": "mouse",
       "page": "sidebar",
       "template": "bundled/wow-default-keys.yaml",
       "timeline": []
@@ -4615,6 +4621,12 @@
     },
     {
       "component": "quit",
+      "page": "sidebar",
+      "template": "reference/full/",
+      "timeline": []
+    },
+    {
+      "component": "mouse",
       "page": "sidebar",
       "template": "reference/full/",
       "timeline": []

@@ -177,6 +177,10 @@ pub struct RenderView {
     /// `"reduced"`, as [`motion_name`] names it. The UI slides and zooms or
     /// fades as it says, and asks the system only with `"system"`.
     pub motion: &'static str,
+    /// Whether the mouse is kept off the panel, as last chosen, whether or
+    /// not it acts now: the UI shows the mouse button pressed while it is
+    /// `true`.
+    pub mouse_guard: bool,
 }
 
 /// Where the view on screen sits: its deck (`root` or a folder's name), its
@@ -211,14 +215,17 @@ pub struct ViewDto {
 }
 
 /// What a panel command answers: the view to draw, whether the app must
-/// quit, and the launcher it must open once the panel is let go. A press or
-/// a swipe the lock or the view refused is not an error: its answer is the
-/// unchanged view.
+/// quit, the launcher it must open once the panel is let go, and whether a
+/// setting Plinth settings shows changed. A press or a swipe the lock or the
+/// view refused is not an error: its answer is the unchanged view.
 #[derive(Debug)]
 pub struct Answer {
     pub view: RenderView,
     pub quit: bool,
     pub launch: Option<LauncherName>,
+    /// Whether the press changed the mouse guard or the sidebar's side, so
+    /// Plinth settings reads them again.
+    pub settings_changed: bool,
 }
 
 /// How the UI names a layout, in `GridDto.mode` and in the settings.
@@ -1030,7 +1037,8 @@ where
     /// key in transport form); a key that does not parse is
     /// `PanelError::Action`. A press made with a finger (`touch`) first puts
     /// the pointer back where it was, before any key goes out, even if the
-    /// press is then refused: the finger moved the pointer all the same.
+    /// press is then refused: the finger moved the pointer all the same. A
+    /// press that switched the side or the mouse guard saves it.
     pub fn press(
         &mut self,
         component_id: &str,
@@ -1057,7 +1065,10 @@ where
             self.background.as_ref(),
         )
         .map_err(map_app_error)?;
-        if self.state.sidebar_side() != side_before {
+        if outcome.toggle_mouse_guard {
+            // Saves the side with it, if it changed too.
+            self.set_keep_mouse_off(!self.keep_mouse_off());
+        } else if self.state.sidebar_side() != side_before {
             self.save_prefs();
         }
         if self.watches_held_keys() {
@@ -1101,9 +1112,10 @@ where
     }
 
     /// The `press` command's answer: the view after the press, how it came
-    /// from the one before, and whether the app must quit. A press the lock,
-    /// the view or a gesture the button lacks refused answers with the
-    /// unchanged view and `"none"`; any other error is no answer.
+    /// from the one before, whether the app must quit, and whether the press
+    /// changed the sidebar's side or the mouse guard. A press the lock, the
+    /// view or a gesture the button lacks refused answers with the unchanged
+    /// view and `"none"`; any other error is no answer.
     pub fn answer_press(
         &mut self,
         component_id: &str,
@@ -1111,16 +1123,20 @@ where
         touch: bool,
         gesture: Gesture,
     ) -> Result<Answer, PanelError> {
+        let settings = |panel: &Self| (panel.state.sidebar_side(), panel.keep_mouse_off());
+        let before = settings(self);
         match self.press(component_id, seen, touch, gesture) {
             Ok(outcome) => Ok(Answer {
                 view: self.render_with(outcome.transition),
                 quit: outcome.quit,
                 launch: outcome.launch,
+                settings_changed: settings(self) != before,
             }),
             Err(PanelError::Blocked(_)) => Ok(Answer {
                 view: self.render(),
                 quit: false,
                 launch: None,
+                settings_changed: false,
             }),
             Err(e) => Err(e),
         }
@@ -1197,6 +1213,7 @@ where
             gestures: state.gestures.into(),
             grid: self.grid(),
             motion: motion_name(self.motion),
+            mouse_guard: self.keep_mouse_off(),
         }
     }
 
@@ -1334,6 +1351,7 @@ fn app_action_name(action: &AppAction) -> &'static str {
         AppAction::Navigate(NavIntent::Home) => "home",
         AppAction::ToggleLock => "toggle_lock",
         AppAction::SwitchSidebarSide => "switch_sidebar",
+        AppAction::ToggleMouseGuard => "toggle_mouse_guard",
         AppAction::Quit => "quit",
         AppAction::Launch(_) => "launch",
     }
@@ -1470,6 +1488,7 @@ mod tests {
     fn render_view_serializes_in_camel_case() {
         let json = serde_json::to_value(panel().render()).unwrap();
         assert!(json["view"]["location"].get("pageIndex").is_some());
+        assert!(json.get("mouseGuard").is_some());
         assert!(json["view"]["page"]["components"][0]
             .get("actionKind")
             .is_some());
@@ -1521,15 +1540,17 @@ mod tests {
         let view = panel_with(WOW_DEMO_TEMPLATE).render();
         let ids: Vec<&str> = view.sidebar.iter().map(|c| c.id.as_str()).collect();
         assert!(ids.contains(&"lock"));
-        assert!(ids.contains(&"switch_side"));
+        assert!(ids.contains(&"mouse"));
         assert_eq!(view.sidebar_side, "right");
         let lock = view.sidebar.iter().find(|c| c.id == "lock").unwrap();
         assert_eq!(lock.app_action, Some("toggle_lock"));
+        let mouse = view.sidebar.iter().find(|c| c.id == "mouse").unwrap();
+        assert_eq!(mouse.app_action, Some("toggle_mouse_guard"));
     }
 
     #[test]
     fn switch_side_moves_the_sidebar_and_saves_it() {
-        let mut panel = panel_with(WOW_DEMO_TEMPLATE);
+        let mut panel = panel_with(&with_switch_side(WOW_DEMO_TEMPLATE));
         press_here(&mut panel, "switch_side").unwrap();
         assert_eq!(panel.render().sidebar_side, "left");
         assert_eq!(
@@ -1561,7 +1582,7 @@ mod tests {
 
     #[test]
     fn failed_save_keeps_the_panel_working() {
-        let mut panel = panel_with_config(WOW_DEMO_TEMPLATE, FailingConfigStore);
+        let mut panel = panel_with_config(&with_switch_side(WOW_DEMO_TEMPLATE), FailingConfigStore);
         assert!(press_here(&mut panel, "switch_side").is_ok());
         assert_eq!(panel.render().sidebar_side, "left");
     }
@@ -2180,6 +2201,7 @@ sidebar:
             Outcome {
                 transition: NavTransition::None,
                 quit: true,
+                toggle_mouse_guard: false,
                 launch: None,
             }
         );
@@ -2394,23 +2416,31 @@ sidebar:
         );
     }
 
-    /// The demo's Switch side and Home sidebar buttons, which the page buttons replace.
-    const DEMO_SWITCH_SIDE: &str = "    - { id: switch_side, position: { row: 1, col: 0 }, action: \"app.switch_sidebar\", label: \"Switch side\" }\n";
+    /// The Mouse button of the WoW templates, in row 1 of their sidebar, and the Home button of
+    /// the demo's, which the page buttons replace.
+    const WOW_MOUSE: &str = "    - { id: mouse, position: { row: 1, col: 0 }, action: \"app.toggle_mouse_guard\", label: \"Mouse\", icon: \"lucide:mouse-pointer-ban\" }\n";
     const DEMO_HOME: &str =
         "    - { id: home, position: { row: 3, col: 0 }, action: \"app.home\", label: \"Home\" }\n";
 
-    /// The demo with a Prev and a Next button in the sidebar, in rows 1 and 3, where its Switch
-    /// side and Home are: its sidebar holds five buttons at most (`sidebar height`), and Back
-    /// stays, the way out of its folders.
+    /// A Switch side button, which the side tests put where the Mouse button is.
+    const SWITCH_SIDE: &str = "    - { id: switch_side, position: { row: 1, col: 0 }, action: \"app.switch_sidebar\", label: \"Switch side\" }\n";
+
+    /// `yaml`, one of the WoW templates, with a Switch side button where its Mouse button is.
+    fn with_switch_side(yaml: &str) -> String {
+        let with_side = yaml.replace(WOW_MOUSE, SWITCH_SIDE);
+        assert_ne!(with_side, yaml, "the mouse button moved");
+        with_side
+    }
+
+    /// The demo with a Prev and a Next button in the sidebar, in rows 1 and 3, where its Mouse
+    /// and Home are: its sidebar holds five buttons at most (`sidebar height`), and Back stays,
+    /// the way out of its folders.
     fn page_buttons_template() -> String {
         let yaml = WOW_DEMO_TEMPLATE.replace(
-            DEMO_SWITCH_SIDE,
+            WOW_MOUSE,
             "    - { id: prev_page, position: { row: 1, col: 0 }, action: \"app.prev_page\", label: \"Prev\" }\n",
         );
-        assert_ne!(
-            yaml, WOW_DEMO_TEMPLATE,
-            "the demo's switch side button moved"
-        );
+        assert_ne!(yaml, WOW_DEMO_TEMPLATE, "the demo's mouse button moved");
         let with_next = yaml.replace(
             DEMO_HOME,
             "    - { id: next_page, position: { row: 3, col: 0 }, action: \"app.next_page\", label: \"Next\" }\n",
@@ -2435,13 +2465,10 @@ sidebar:
     #[test]
     fn a_button_tells_whether_it_blocks_other_presses() {
         let yaml = WOW_DEMO_TEMPLATE.replace(
-            DEMO_SWITCH_SIDE,
+            WOW_MOUSE,
             "    - { id: a, position: { row: 1, col: 0 }, keys: \"1\", label: \"A\" }\n",
         );
-        assert_ne!(
-            yaml, WOW_DEMO_TEMPLATE,
-            "the demo's switch side button moved"
-        );
+        assert_ne!(yaml, WOW_DEMO_TEMPLATE, "the demo's mouse button moved");
         let both = yaml.replace(
             DEMO_HOME,
             "    - { id: b, position: { row: 3, col: 0 }, keys: \"2\", label: \"B\", block_other_presses: false }\n",
@@ -2472,13 +2499,13 @@ sidebar:
     #[test]
     fn the_view_says_which_keys_are_available() {
         let mut panel = panel_with(WOW_DEMO_TEMPLATE);
-        for id in ["world_map", "character", "lock", "switch_side", "quit"] {
+        for id in ["world_map", "character", "lock", "mouse", "quit"] {
             assert!(enabled(&panel, id), "{id} at the start");
         }
 
         press_here(&mut panel, "lock").unwrap();
         assert!(!enabled(&panel, "quit"), "quit with the lock on");
-        for id in ["lock", "switch_side", "world_map"] {
+        for id in ["lock", "mouse", "world_map"] {
             assert!(enabled(&panel, id), "{id} with the lock on");
         }
 
@@ -2891,7 +2918,7 @@ sidebar:
 
     #[test]
     fn switch_template_resets_page_and_lock_and_keeps_the_side() {
-        let mut panel = panel_with(WOW_DEFAULT_KEYS_TEMPLATE);
+        let mut panel = panel_with(&with_switch_side(WOW_DEFAULT_KEYS_TEMPLATE));
         press_here(&mut panel, "switch_side").unwrap();
         panel.navigate(&NavIntentDto::NextPage).unwrap();
         press_here(&mut panel, "lock").unwrap();
@@ -2937,7 +2964,7 @@ sidebar:
     #[test]
     fn switching_side_keeps_the_chosen_template() {
         let config = InMemoryConfigStore::new(prefs(SidebarSide::Right, Some("mine.yaml")));
-        let mut panel = panel_with_config(WOW_DEFAULT_KEYS_TEMPLATE, config)
+        let mut panel = panel_with_config(&with_switch_side(WOW_DEFAULT_KEYS_TEMPLATE), config)
             .named(Some("wow-default-keys.yaml".into()));
         press_here(&mut panel, "switch_side").unwrap();
         assert_eq!(
@@ -3002,7 +3029,7 @@ sidebar:
 
     #[test]
     fn switching_side_keeps_the_display_prefs() {
-        let mut panel = panel_with(WOW_DEFAULT_KEYS_TEMPLATE);
+        let mut panel = panel_with(&with_switch_side(WOW_DEFAULT_KEYS_TEMPLATE));
         panel.set_display(display2_full_screen());
 
         press_here(&mut panel, "switch_side").unwrap();
@@ -3553,6 +3580,60 @@ sidebar:
     }
 
     #[test]
+    fn the_mouse_button_flips_the_setting_and_saves_it() {
+        let mut panel = panel_with(WOW_DEMO_TEMPLATE);
+        let switch = panel.mouse_guard_switch();
+        assert!(panel.keep_mouse_off());
+
+        let answer = answer_here(&mut panel, "mouse").unwrap();
+        assert!(answer.settings_changed);
+        assert_eq!(answer.view.transition, "none");
+        assert!(!panel.keep_mouse_off());
+        assert!(!switch.load(Ordering::Relaxed));
+        assert!(!panel.config().load().unwrap().keep_mouse_off);
+
+        // The lock lets it through.
+        press_here(&mut panel, "lock").unwrap();
+        let answer = answer_here(&mut panel, "mouse").unwrap();
+        assert!(answer.settings_changed);
+        assert!(panel.keep_mouse_off());
+        assert!(switch.load(Ordering::Relaxed));
+        assert!(panel.config().load().unwrap().keep_mouse_off);
+
+        // A press that changes neither setting, or that the lock refuses, says nothing changed.
+        assert!(
+            !answer_here(&mut panel, "world_map")
+                .unwrap()
+                .settings_changed
+        );
+        assert!(!answer_here(&mut panel, "quit").unwrap().settings_changed);
+        assert!(panel.keep_mouse_off());
+    }
+
+    #[test]
+    fn the_view_says_whether_the_mouse_is_kept_off() {
+        let mut panel = panel_with(WOW_DEMO_TEMPLATE);
+        assert!(panel.render().mouse_guard);
+        assert_eq!(json(panel.render())["mouseGuard"], true);
+
+        panel.set_keep_mouse_off(false);
+        assert!(!panel.render().mouse_guard);
+        assert_eq!(json(panel.render())["mouseGuard"], false);
+
+        answer_here(&mut panel, "mouse").unwrap();
+        assert!(panel.render().mouse_guard);
+    }
+
+    #[test]
+    fn switching_the_sidebar_says_the_settings_changed() {
+        let mut panel = panel_with(&with_switch_side(WOW_DEMO_TEMPLATE));
+        let answer = answer_here(&mut panel, "switch_side").unwrap();
+        assert!(answer.settings_changed);
+        assert_eq!(answer.view.sidebar_side, "left");
+        assert!(panel.keep_mouse_off());
+    }
+
+    #[test]
     fn switching_checks_against_the_key_size() {
         // 9·80 + 8·8 + 2·12 = 808px, wider than the 772px next to the sidebar.
         let nine = columns_template(9);
@@ -3809,7 +3890,7 @@ sidebar:
         );
         // A template without images has none.
         panel
-            .switch_template("wow-demo.yaml", &single(WOW_DEMO_TEMPLATE))
+            .switch_template("wow-phase1.yaml", &single(WOW_PHASE1_TEMPLATE))
             .unwrap();
         assert!(panel.template_images().is_empty());
         let _ = std::fs::remove_dir_all(folder);

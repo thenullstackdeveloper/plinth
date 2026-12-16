@@ -151,6 +151,8 @@ export type RenderView = {
   grid: KeyGrid;
   /** How the panel moves, as the user chose it in the settings: Rust sends it, the UI only follows it. */
   motion: MotionMode;
+  /** Whether the mouse is kept off the panel, as the user last chose it, whether or not it acts now: a mouse button shows pressed while it is `true`. */
+  mouseGuard: boolean;
 };
 
 /**

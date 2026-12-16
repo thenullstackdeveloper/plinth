@@ -184,7 +184,7 @@
             "action": {
               "type": "string",
               "minLength": 1,
-              "description": "A game action, sent as the keys the game gives it, or a panel action ('app.*'), applied when the step is reached. Not app.quit, app.toggle_lock or app.launch."
+              "description": "A game action, sent as the keys the game gives it, or a panel action ('app.*'), applied when the step is reached. Not app.quit, app.toggle_lock, app.toggle_mouse_guard or app.launch."
             }
           }
         }
@@ -192,7 +192,7 @@
     },
     "gesture_action": {
       "type": "object",
-      "description": "What a gesture other than the tap fires: exactly one of keys, action, steps, hold or loop, as a button's tap. Not app.quit or app.toggle_lock, and never on the quit button or the lock toggle. Its action may be 'app.launch:<name>', which opens that launcher.",
+      "description": "What a gesture other than the tap fires: exactly one of keys, action, steps, hold or loop, as a button's tap. Not app.quit, app.toggle_lock or app.toggle_mouse_guard, and never on the quit button, the lock toggle or the mouse guard toggle. Its action may be 'app.launch:<name>', which opens that launcher.",
       "oneOf": [{ "required": ["action"] }, { "required": ["keys"] }, { "required": ["steps"] }, { "required": ["hold"] }, { "required": ["loop"] }],
       "additionalProperties": false,
       "properties": {
@@ -320,7 +320,7 @@
         "action": {
           "type": "string",
           "minLength": 1,
-          "description": "Identifier resolvable by the catalog: 'app.*' for app actions (among them 'app.open_folder:<id>', 'app.back' and 'app.home', which open a folder, close the one on top and go back to the root, and 'app.launch:<name>', which opens the launcher of that name, defined by the user or shipped by Plinth: 1 to 32 lower-case letters, digits, '_' or '-'), or a semantic game ID. A template never carries a path or a command."
+          "description": "Identifier resolvable by the catalog: 'app.*' for app actions (among them 'app.open_folder:<id>', 'app.back' and 'app.home', which open a folder, close the one on top and go back to the root, 'app.toggle_mouse_guard', which keeps the mouse off the full-screen panel or lets it in again, and 'app.launch:<name>', which opens the launcher of that name, defined by the user or shipped by Plinth: 1 to 32 lower-case letters, digits, '_' or '-'), or a semantic game ID. A template never carries a path or a command."
         },
         "keys": {
           "description": "Literal keys sent on a tap: one step ('m', 'shift+1') or a list of up to 16 steps fired in order. A step is 'mod+...+key' with shift, ctrl, alt or win as modifiers.",
@@ -522,7 +522,7 @@
         },
         "disabled_when_locked": {
           "type": "boolean",
-          "description": "Whether the button stops working while the panel is locked: a blocked button sends nothing and shows dimmed. When absent, navigation (app.next_page, app.prev_page, app.go_to_page, app.open_folder, app.back, app.home) and app.quit are blocked, and so are steps with one of those navigations; keys, hold, loop, repeat, other steps, game actions and app.switch_sidebar are not. Not true on app.toggle_lock, which always works."
+          "description": "Whether the button stops working while the panel is locked: a blocked button sends nothing and shows dimmed. When absent, navigation (app.next_page, app.prev_page, app.go_to_page, app.open_folder, app.back, app.home) and app.quit are blocked, and so are steps with one of those navigations; keys, hold, loop, repeat, other steps, game actions, app.switch_sidebar and app.toggle_mouse_guard are not. Not true on app.toggle_lock, which always works."
         },
         "stop_on_key": {
           "type": "boolean",

@@ -29,7 +29,9 @@ each of its five folders, which stay open after a key (see [Folders](#folders)):
 `full_screen` key is a key of two states: it sends F11 and says `Exit full screen` while full
 screen is on; `windows` («Escritorio» in Spanish), Windows shortcuts ending with `Show desktop`
 (`win+d`) and `Screenshot` (`win+shift+s`); and `media`, the media keys (previous, play/pause,
-next, stop and mute). `Back`, first in the sidebar, leaves a folder, and is dimmed on `home`.
+next, stop and mute). `Back`, first in the sidebar, leaves a folder, and is dimmed on `home`;
+`Mouse`, under the lock, keeps the mouse off the panel or lets it in
+(`app.toggle_mouse_guard`).
 It is a good example of a template with named icons and folders. `v-rising/`,
 V Rising's out-of-combat shortcuts on the default keys of V Rising 1.1, with icons of
 game-icons.net and Lucide named the same way (`game:lorc/castle`), and the two World of
@@ -84,7 +86,8 @@ says:
   `gestures` (a tap, a [`long_press`](#long_press) and a [`double_tap`](#double_tap) on one
   key); `widgets`, «Readings» (the time with seconds, the date, the CPU in red above 80, the
   memory in GB and Caps Lock as [a button of two states](#a-button-of-two-states)); `folders`
-  (one that closes after a key and one that stays open, left with `Back` in the sidebar); and
+  (one that closes after a key and one that stays open, left with `Back` in the sidebar, which
+  also has `Mouse`, `app.toggle_mouse_guard`); and
   `launchers` (the calculator and the file explorer); and `icons`, «Iconos» (the time with
   `lucide:clock`, the CPU with `game:lorc/processor` and the memory with `game:lorc/ram`, its
   text and so its icon in blue: readings, so the page sends no key; see
@@ -293,6 +296,10 @@ A button:
   - `app.toggle_lock` (the lock: while it is on, the buttons it blocks do nothing; by default
     the page cannot change, see [`disabled_when_locked`](#disabled_when_locked));
   - `app.switch_sidebar` (moves the sidebar to the other side);
+  - `app.toggle_mouse_guard` (keeps the mouse off the panel, or lets it in again, and Plinth
+    remembers it: it is on until it is turned off, and acts only while the panel is full screen on
+    a display that is not the main one. The button shows pressed while it is on, whether or not it
+    acts at that moment);
   - `app.quit` (closes Plinth; refused while the panel is locked, unless the template says otherwise);
   - `app.launch:<name>`, which opens the launcher of that name (`app.launch:discord`): an
     application or a link defined in your [`launchers.json`](#launchers), never in the template.
@@ -330,8 +337,9 @@ key, send keys, wait, send a game action, move the panel, in order.
     `` `held` holds a list of keys; `hold_ms` takes a single key or chord ``.
   - `wait_ms` pauses before the next step.
   - `action` is a game action, sent with the game's keys as a game button sends them, or a panel
-    action (`app.*`), applied when the step is reached. `app.quit`, `app.toggle_lock` and
-    `app.launch` can only be the whole `action` of a gesture, never a step:
+    action (`app.*`), applied when the step is reached. `app.quit`, `app.toggle_lock`,
+    `app.toggle_mouse_guard` and `app.launch` can only be the whole `action` of a gesture, never
+    a step:
     `` `x` cannot have `app.quit` in its steps ``, `` `x` cannot have `app.launch` in its steps ``.
     A `loop`'s steps are steps too, so it gives the same message.
 - **The time between steps:** a step that sends keys (`keys` or a game action) starts 30 ms after
@@ -523,9 +531,11 @@ A button can do something else when it is held: `long_press` takes exactly one o
   that started on it; the lift of that swipe is no tap either. `Enter` and `Space` on a focused
   button are always a tap.
 - **What it can do:** anything a tap can, with the same rules and limits (a `steps` of at most
-  3000 ms, whose errors name the button), except quitting and the lock:
-  `` `x` cannot have `app.quit` in its long_press ``. The quit button and the lock toggle take
-  no long press: `` `quit` takes only a tap, so it cannot have a long_press ``.
+  3000 ms, whose errors name the button), except quitting, the lock and the mouse guard:
+  `` `x` cannot have `app.quit` in its long_press ``,
+  `` `x` cannot have `app.toggle_mouse_guard` in its long_press ``. The quit button, the lock
+  toggle and the mouse button take no long press:
+  `` `quit` takes only a tap, so it cannot have a long_press ``.
 - **The lock:** `disabled_when_locked` holds for every gesture of the button. Without it, the
   long press follows the default of its own action: on a key whose long press is
   `app.next_page`, the tap's keys go out while the panel is locked and the long press does
@@ -565,8 +575,8 @@ A button can do something else when it is tapped twice: `double_tap` takes exact
 - **What cancels it:** a lift outside the button, or the lift of a swipe that started on it, is
   no tap, so it is neither the first nor the second of a double tap.
 - **The rest, as `long_press`:** anything a tap can, with the same rules and limits, except
-  quitting and the lock: `` `x` cannot have `app.quit` in its double_tap ``, and the quit button
-  and the lock toggle take none. `disabled_when_locked`, `after_press`, the references and
+  quitting, the lock and the mouse guard: `` `x` cannot have `app.quit` in its double_tap ``, and
+  the quit button, the lock toggle and the mouse button take none. `disabled_when_locked`, `after_press`, the references and
   `block_other_presses` work as for a [`long_press`](#long_press). A double tap shows nothing
   while the first tap waits.
 
@@ -739,8 +749,8 @@ A button can show a value Plinth reads itself, written into its label where the 
 - **With a tap, it shows and presses** as any button, but not with a tap that keeps running or
   that is a panel action:
   `` `clock` cannot `show` a source and `hold`, `loop` or `repeat` `` and
-  `` `clock` cannot `show` a source: its tap is a panel action ``. So the quit button and the
-  lock toggle never show a source.
+  `` `clock` cannot `show` a source: its tap is a panel action ``. So the quit button, the
+  lock toggle and the mouse button never show a source.
 - **`states` gives the button faces** that the reading chooses, from 1 to 8, for `system.cpu`
   and `system.memory` with `when`, and for `self.toggle` with `value` (see
   [A button of two states](#a-button-of-two-states)):
@@ -853,7 +863,7 @@ fight cannot change page or close the panel. Each button can say whether it is o
   | `steps` with one of those six among its steps | blocked |
   | `app.quit` | blocked |
   | `app.launch:<name>` | blocked |
-  | `keys`, `hold`, `loop`, `repeat`, any other `steps`, a game action, `app.switch_sidebar` | works |
+  | `keys`, `hold`, `loop`, `repeat`, any other `steps`, a game action, `app.switch_sidebar`, `app.toggle_mouse_guard` | works |
   | `app.toggle_lock` | always works |
 
 - The lock itself always works, so the panel can always be unlocked: `disabled_when_locked: true`
@@ -949,7 +959,9 @@ in the tray menu closes at once.
 | `show` | yes | yes | no |
 
 `disabled_when_locked` is never `true` on the lock button (`app.toggle_lock`), and the lock
-button takes no `long_press` or `double_tap` either.
+button takes no `long_press` or `double_tap` either. Neither does the mouse button
+(`app.toggle_mouse_guard`), which goes on any button that takes a panel action (not one with
+`show`) and which `disabled_when_locked: true` stops while the panel is locked.
 
 ## Folders
 

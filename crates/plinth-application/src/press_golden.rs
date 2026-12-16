@@ -432,6 +432,7 @@ fn a_sequence_sends_its_game_steps_and_moves_with_its_panel_steps() {
         Outcome {
             transition: plinth_domain::NavTransition::Next,
             quit: false,
+            toggle_mouse_guard: false,
             launch: None,
         }
     );

@@ -52,6 +52,11 @@ pub fn platform_sender() -> Sender {
 /// `ui/src/adapters/panelApi.ts`.
 pub const PANEL_CHANGED_EVENT: &str = "panel-changed";
 
+/// Event telling Plinth settings a press on the panel changed a setting it
+/// shows (the mouse guard or the sidebar's side), so it reads them again.
+/// Same name in `ui/src/adapters/panelApi.ts`.
+pub const SETTINGS_CHANGED_EVENT: &str = "settings-changed";
+
 /// Event telling the UI a template picked in the tray did not load, so it
 /// shows why on the error card. The panel keeps its template. Same name in
 /// `ui/src/adapters/panelApi.ts`.
@@ -184,6 +189,7 @@ where
                 view: panel.answer_release(component_id),
                 quit: false,
                 launch: None,
+                settings_changed: false,
             }))
         }
     }
@@ -191,7 +197,8 @@ where
 
 /// A press on `component_id`, made on the view `view_key` (its key in
 /// transport form). Answers with the view of [`Panel::answer_press`]. A quit
-/// ends the app. `touch` says a finger made it, and then the pointer is put
+/// ends the app, and a press that changed the mouse guard or the sidebar's
+/// side tells Plinth settings with [`SETTINGS_CHANGED_EVENT`]. `touch` says a finger made it, and then the pointer is put
 /// back before the keys; the UI sends it only when `true`. `gesture` says a
 /// long press, a double tap or, on a button that repeats, the pointer going
 /// down made it; the UI sends it only then, and a press without it is a
@@ -223,6 +230,11 @@ pub async fn press(
     };
     if answer.quit {
         app.exit(0);
+    }
+    if answer.settings_changed {
+        if let Err(e) = app.emit(SETTINGS_CHANGED_EVENT, ()) {
+            eprintln!("plinth: could not tell the settings they changed: {e}");
+        }
     }
     Ok(Some(answer.view))
 }

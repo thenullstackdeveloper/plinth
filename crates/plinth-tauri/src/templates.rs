@@ -468,7 +468,7 @@ mod tests {
             .iter()
             .map(|component| component.id.as_str())
             .collect();
-        assert_eq!(sidebar, ["lock", "switch_side", "back", "home", "quit"]);
+        assert_eq!(sidebar, ["lock", "mouse", "back", "home", "quit"]);
     }
 
     #[test]
@@ -876,7 +876,7 @@ mod tests {
         ("mute", "lucide:volume-x"),
         ("back", "lucide:arrow-left"),
         ("lock", "lucide:lock"),
-        ("switch_side", "lucide:arrow-left-right"),
+        ("mouse", "lucide:mouse-pointer-ban"),
     ];
 
     #[test]
@@ -1159,11 +1159,11 @@ sidebar:
                     "lucide:lock"
                 ),
                 side(
-                    "switch_side",
+                    "mouse",
                     2,
-                    AppAction::SwitchSidebarSide,
-                    ("Switch side", "Cambiar de lado"),
-                    "lucide:arrow-left-right"
+                    AppAction::ToggleMouseGuard,
+                    ("Mouse", "Ratón"),
+                    "lucide:mouse-pointer-ban"
                 ),
                 side("quit", 3, AppAction::Quit, ("Quit", "Salir"), ""),
             ]
@@ -1177,7 +1177,7 @@ sidebar:
             [
                 ("back", false),
                 ("lock", false),
-                ("switch_side", true),
+                ("mouse", true),
                 ("quit", false)
             ]
         );
@@ -1601,7 +1601,7 @@ sidebar:
         ("dismantle", "game:delapouite/hammer-break"),
         ("exit_build", "game:delapouite/exit-door"),
         ("lock", "lucide:lock"),
-        ("switch_side", "lucide:arrow-left-right"),
+        ("mouse", "lucide:mouse-pointer-ban"),
         ("back", "lucide:undo-2"),
         ("home", "game:lorc/castle"),
     ];
@@ -1998,7 +1998,8 @@ sidebar:
             ]
         );
 
-        // The sidebar: the way back from the folders, the lock and quit.
+        // The sidebar: the way back from the folders, the lock, the mouse
+        // guard and quit.
         assert_eq!(
             template.sidebar().default_side,
             plinth_domain::SidebarSide::Right
@@ -2013,7 +2014,13 @@ sidebar:
                     "action: \"app.toggle_lock\"",
                     ("Lock", "Bloquear")
                 ),
-                b("quit", (2, 0), "action: \"app.quit\"", ("Quit", "Salir")),
+                b(
+                    "mouse",
+                    (2, 0),
+                    "action: \"app.toggle_mouse_guard\"",
+                    ("Mouse", "Ratón")
+                ),
+                b("quit", (3, 0), "action: \"app.quit\"", ("Quit", "Salir")),
             ]
         );
     }
@@ -2256,6 +2263,77 @@ sidebar:
             .containers()
             .map(|container| plan(container.components()))
             .collect()
+    }
+
+    /// Each template Plinth brings has the mouse button in its sidebar,
+    /// where the one that switched the side was: `mouse`, labelled "Mouse"
+    /// ("Ratón" where the template speaks Spanish), with the Lucide icon of
+    /// a barred pointer except in the fallback, which has no icons.
+    #[test]
+    fn the_plinth_templates_have_the_mouse_button_in_their_sidebar() {
+        let source =
+            FsTemplateSource::new(StaticKeybindProvider::wow_defaults().catalog()).unwrap();
+        let fallback = match source.load_str(DESKTOP_FALLBACK_TEMPLATE) {
+            Ok(template) => template,
+            Err(error) => panic!("the fallback must load: {}", error.0),
+        };
+        let icon = "lucide:mouse-pointer-ban";
+        let templates = [
+            ("desktop/", load_desktop(), Some("Ratón"), Some(icon)),
+            (
+                "v-rising/",
+                load_bundled("v-rising/"),
+                Some("Ratón"),
+                Some(icon),
+            ),
+            (
+                "wow-default-keys.yaml",
+                load_bundled("wow-default-keys.yaml"),
+                None,
+                Some(icon),
+            ),
+            (
+                "wow-demo.yaml",
+                load_bundled("wow-demo.yaml"),
+                None,
+                Some(icon),
+            ),
+            ("desktop-fallback.yaml", fallback, Some("Ratón"), None),
+        ];
+        for (name, template, spanish_label, icon) in templates {
+            let sidebar = &template.sidebar().components;
+            assert!(
+                sidebar
+                    .iter()
+                    .all(|c| c.action != Some(Action::App(AppAction::SwitchSidebarSide))),
+                "`{name}` still switches the side"
+            );
+            let mouse: Vec<_> = sidebar
+                .iter()
+                .filter(|c| c.action == Some(Action::App(AppAction::ToggleMouseGuard)))
+                .collect();
+            assert_eq!(mouse.len(), 1, "`{name}`");
+            let mouse = mouse[0];
+            assert_eq!(mouse.id.as_str(), "mouse", "`{name}`");
+            assert_eq!(mouse.visual.label.as_deref(), Some("Mouse"), "`{name}`");
+            assert_eq!(
+                mouse
+                    .languages
+                    .get(&spanish())
+                    .and_then(|entry| entry.label.as_deref()),
+                spanish_label,
+                "`{name}`"
+            );
+            assert_eq!(
+                mouse
+                    .visual
+                    .icon
+                    .map(|icon| template.images()[icon.0].origin.to_string())
+                    .as_deref(),
+                icon,
+                "`{name}`"
+            );
+        }
     }
 
     #[test]

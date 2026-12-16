@@ -109,7 +109,7 @@ const SIDEBAR: [(&str, &str, &str); 5] = [
     ("side_back", "Back", "app.back"),
     ("side_home", "Home", "app.home"),
     ("side_lock", "Lock", "app.toggle_lock"),
-    ("side_side", "Side", "app.switch_sidebar"),
+    ("side_mouse", "Mouse", "app.toggle_mouse_guard"),
     ("side_quit", "Quit", "app.quit"),
 ];
 
@@ -1456,7 +1456,17 @@ mod tests {
                 )
             })
             .collect();
-        assert_eq!(sidebar, SIDEBAR);
+        // The mouse button where the one that switched the side was.
+        assert_eq!(
+            sidebar,
+            [
+                ("side_back", "Back", "app.back"),
+                ("side_home", "Home", "app.home"),
+                ("side_lock", "Lock", "app.toggle_lock"),
+                ("side_mouse", "Mouse", "app.toggle_mouse_guard"),
+                ("side_quit", "Quit", "app.quit"),
+            ]
+        );
         assert_eq!(doc["sidebar"]["default_side"].as_str(), Some("right"));
         assert_eq!((translation.pages, translation.buttons), (2, 3));
         assert_eq!(translation.folder_name, "MESH");

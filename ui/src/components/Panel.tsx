@@ -67,6 +67,7 @@ export function Panel() {
     <Sidebar
       components={view.sidebar}
       locked={view.locked}
+      mouseGuard={view.mouseGuard}
       viewKey={view.view.key}
       location={view.view.location}
     />
@@ -92,6 +93,7 @@ export function Panel() {
         transitionMs={view.pageTransitionMs}
         transition={view.effects.pageTransition}
         motion={view.motion}
+        mouseGuard={view.mouseGuard}
       />
       {view.sidebarSide === "right" && sidebar}
       {quitPrompt !== null && <QuitDialog onConfirm={() => void confirmQuit()} onCancel={cancelQuit} />}

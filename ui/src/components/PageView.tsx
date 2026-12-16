@@ -219,6 +219,14 @@ export function PanelButton(props: PanelButtonProps) {
   );
 }
 
+/**
+ * Whether `component` shows pressed: a mouse button while `mouseGuard` keeps
+ * the mouse off the panel; `undefined`, never pressed, for any other button.
+ */
+export function toggledBy(component: ComponentDto, mouseGuard: boolean): boolean | undefined {
+  return component.appAction === "toggle_mouse_guard" ? mouseGuard : undefined;
+}
+
 /** What a `PanelButton` is drawn from. */
 type PanelButtonProps = {
   component: ComponentDto;
@@ -450,6 +458,8 @@ export function PageView(props: {
   transition?: PageTransitionKind;
   /** How the panel moves, as the user chose it and Rust sends it. */
   motion: MotionMode;
+  /** Whether the mouse is kept off the panel, as Rust's `mouseGuard` says. */
+  mouseGuard: boolean;
 }) {
   const pressButton = usePanelStore((s) => s.pressButton);
   const navigate = usePanelStore((s) => s.navigate);
@@ -511,6 +521,7 @@ export function PageView(props: {
             component={component}
             label={component.label ?? component.id}
             allowImage
+            pressed={toggledBy(component, props.mouseGuard)}
             // Its own colours, if its `style` gives any, over the theme
             // the panel sets: only on the button, so its neighbours keep it.
             style={{ ...themeStyle(component.style ?? {}), ...cellsOf(component) }}

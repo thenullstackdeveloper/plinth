@@ -11,12 +11,13 @@ import { Sidebar } from "./Sidebar";
 const lock = appComponent("lock", "Lock", "toggle_lock");
 const switchSide = appComponent("switch_side", "Switch side", "switch_sidebar");
 const quit = appComponent("quit", "Quit", "quit");
+const mouse = appComponent("mouse", "Mouse", "toggle_mouse_guard", 1);
 /** The root deck on its second page of three. */
 const location = viewWith([[], [], []], { at: 1 }).view.location;
 
 const meta = {
   component: Sidebar,
-  args: { components: [lock, switchSide, quit], locked: false, viewKey: "root/p0", location },
+  args: { components: [lock, switchSide, quit], locked: false, mouseGuard: true, viewKey: "root/p0", location },
   beforeEach: () => {
     // A press needs the view it was made on.
     const view = viewWith([], { sidebar: [lock, switchSide, quit] });
@@ -55,6 +56,27 @@ export const SwitchSidePresses: Story = {
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(canvas.getByRole("button", { name: "Switch side" }));
     await expect(invoke).toHaveBeenCalledWith("press", { componentId: "switch_side", viewKey: "root/p0" });
+  },
+};
+
+export const MouseKeptOff: Story = {
+  args: { components: [lock, mouse, quit], mouseGuard: true },
+  play: async ({ canvas, userEvent }) => {
+    const button = canvas.getByRole("button", { name: "Mouse" });
+    await expect(button).toHaveAttribute("aria-pressed", "true");
+    // Painted as toggled, not as the lock, which is off.
+    await expect(getComputedStyle(button).color).not.toBe(getComputedStyle(canvas.getByRole("button", { name: "Lock" })).color);
+
+    await userEvent.click(button);
+
+    await expect(invoke).toHaveBeenCalledWith("press", { componentId: "mouse", viewKey: "root/p0" });
+  },
+};
+
+export const MouseLetIn: Story = {
+  args: { components: [lock, mouse, quit], mouseGuard: false },
+  play: async ({ canvas }) => {
+    await expect(canvas.getByRole("button", { name: "Mouse" })).toHaveAttribute("aria-pressed", "false");
   },
 };
 

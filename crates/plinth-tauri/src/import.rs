@@ -144,7 +144,7 @@ sidebar:
     - {{ id: side_back, position: {{ row: 0, col: 0 }}, action: "app.back", label: "Back" }}
     - {{ id: side_home, position: {{ row: 1, col: 0 }}, action: "app.home", label: "Home" }}
     - {{ id: side_lock, position: {{ row: 2, col: 0 }}, action: "app.toggle_lock", label: "Lock" }}
-    - {{ id: side_side, position: {{ row: 3, col: 0 }}, action: "app.switch_sidebar", label: "Side" }}
+    - {{ id: side_mouse, position: {{ row: 3, col: 0 }}, action: "app.toggle_mouse_guard", label: "Mouse" }}
     - {{ id: side_quit, position: {{ row: 4, col: 0 }}, action: "app.quit", label: "Quit" }}
 "#
     )

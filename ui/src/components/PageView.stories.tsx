@@ -46,6 +46,8 @@ const meta = {
     canSwipe: true,
     transitionMs: 200,
     motion: "always",
+    // What Rust sends before the user chooses.
+    mouseGuard: true,
   },
   beforeEach: () => {
     // A press needs the view it was made on.
@@ -65,6 +67,25 @@ export const PressSendsTheComponent: Story = {
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(canvas.getByRole("button", { name: "World map" }));
     await expect(invoke).toHaveBeenCalledWith("press", { componentId: "world_map", viewKey: "root/p0" });
+  },
+};
+
+/** A button of the page that keeps the mouse off the panel or lets it in. */
+const pageMouse = { ...component("mouse", "Mouse", { row: 0, col: 1 }), actionKind: "app", appAction: "toggle_mouse_guard" } satisfies ComponentDto;
+
+export const MouseKeptOff: Story = {
+  args: { page: pageOf([worldMap, pageMouse], 1, 2), mouseGuard: true },
+  play: async ({ canvas }) => {
+    await expect(canvas.getByRole("button", { name: "Mouse" })).toHaveAttribute("aria-pressed", "true");
+    // Only a toggle says whether it is pressed.
+    await expect(canvas.getByRole("button", { name: "World map" })).not.toHaveAttribute("aria-pressed");
+  },
+};
+
+export const MouseLetIn: Story = {
+  args: { page: pageOf([worldMap, pageMouse], 1, 2), mouseGuard: false },
+  play: async ({ canvas }) => {
+    await expect(canvas.getByRole("button", { name: "Mouse" })).toHaveAttribute("aria-pressed", "false");
   },
 };
 

@@ -22,8 +22,8 @@ pub enum Step {
     Wait(Duration),
     /// A game action, sent as the keys the game's provider gives it.
     Game(GameAction),
-    /// A panel action, applied to the state; never `Quit`, `ToggleLock` or
-    /// `Launch`.
+    /// A panel action, applied to the state; never `Quit`, `ToggleLock`,
+    /// `ToggleMouseGuard` or `Launch`.
     App(AppAction),
 }
 
@@ -45,8 +45,8 @@ impl Step {
 
 /// 1 to `limits::MAX_SEQUENCE_STEPS` steps, not ending with a wait, each
 /// wait and hold within `limits::MAX_STEP_MS`, a hold only of a single
-/// chord, and none of them `Quit`, `ToggleLock` or `Launch`, which can only
-/// be the whole action of a gesture. A loop's body is a `Sequence` too, so
+/// chord, and none of them `Quit`, `ToggleLock`, `ToggleMouseGuard` or
+/// `Launch`, which can only be the whole action of a gesture. A loop's body is a `Sequence` too, so
 /// none of them is in a loop either.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Sequence(Vec<Step>);
@@ -88,6 +88,11 @@ impl Sequence {
                 Step::App(AppAction::ToggleLock) => {
                     return Err(InvalidCode::NotAllowedInSteps {
                         action: "app.toggle_lock",
+                    })
+                }
+                Step::App(AppAction::ToggleMouseGuard) => {
+                    return Err(InvalidCode::NotAllowedInSteps {
+                        action: "app.toggle_mouse_guard",
                     })
                 }
                 Step::App(AppAction::Launch(_)) => {
@@ -283,6 +288,7 @@ mod tests {
         for (app, action) in [
             (AppAction::Quit, "app.quit"),
             (AppAction::ToggleLock, "app.toggle_lock"),
+            (AppAction::ToggleMouseGuard, "app.toggle_mouse_guard"),
         ] {
             assert_eq!(
                 Sequence::new(vec![tap(M), Step::App(app)]),

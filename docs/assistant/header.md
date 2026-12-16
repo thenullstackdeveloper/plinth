@@ -142,7 +142,7 @@ sidebar:
   default_side: right
   components:
     - { id: lock, position: { row: 0, col: 0 }, action: "app.toggle_lock", label: "Lock" }
-    - { id: switch_side, position: { row: 1, col: 0 }, action: "app.switch_sidebar", label: "Switch side" }
+    - { id: mouse, position: { row: 1, col: 0 }, action: "app.toggle_mouse_guard", label: "Mouse", icon: "lucide:mouse-pointer-ban" }
     - { id: quit, position: { row: 2, col: 0 }, action: "app.quit", label: "Quit" }
 ```
 

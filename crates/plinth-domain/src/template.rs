@@ -705,8 +705,9 @@ impl TemplateBuilder {
     ///    buttons;
     /// 4. what each button allows: the quit button's looks, icon with
     ///    image, then no `disabled_when_locked: true` on the lock toggle,
-    ///    then no gesture but the tap on the quit button or the lock toggle
-    ///    and no `app.quit` or `app.toggle_lock` as a gesture's action, then
+    ///    then no gesture but the tap on the quit button, the lock toggle or
+    ///    the mouse guard toggle and no `app.quit`, `app.toggle_lock` or
+    ///    `app.toggle_mouse_guard` as a gesture's action, then
     ///    no `steps` of any gesture or body of a loop longer than
     ///    `limits::MAX_PLAN`, then a `hold` of a single key or chord, a
     ///    `loop` with no panel step and at least `LoopAction::MIN_EVERY`
@@ -1671,13 +1672,16 @@ fn check_lock_toggle(component: &Component) -> Result<(), TemplateInvalid> {
     Ok(())
 }
 
-/// Quitting and the lock are only ever a tap: the quit button and the lock
-/// toggle have no other gesture, so a long press on Quit cannot ask to close
-/// Plinth, and no other gesture fires `app.quit` or `app.toggle_lock`.
+/// Quitting, the lock and the mouse guard are only ever a tap: their
+/// buttons have no other gesture, so a long press on Quit cannot ask to close
+/// Plinth, and no other gesture fires `app.quit`, `app.toggle_lock` or
+/// `app.toggle_mouse_guard`.
 fn check_gestures(component: &Component) -> Result<(), TemplateInvalid> {
     let only_tap = matches!(
         component.action,
-        Some(Action::App(AppAction::Quit | AppAction::ToggleLock))
+        Some(Action::App(
+            AppAction::Quit | AppAction::ToggleLock | AppAction::ToggleMouseGuard
+        ))
     );
     let at = || Location::Component(component.id.clone());
     for (gesture, action) in component
@@ -1690,7 +1694,10 @@ fn check_gestures(component: &Component) -> Result<(), TemplateInvalid> {
                 code: InvalidCode::OnlyTap { gesture },
             });
         }
-        if let Action::App(app @ (AppAction::Quit | AppAction::ToggleLock)) = action {
+        if let Action::App(
+            app @ (AppAction::Quit | AppAction::ToggleLock | AppAction::ToggleMouseGuard),
+        ) = action
+        {
             return Err(TemplateInvalid {
                 at: at(),
                 code: InvalidCode::NotAllowedInGesture {
@@ -3490,6 +3497,7 @@ mod tests {
             for (app, name) in [
                 (AppAction::Quit, "app.quit"),
                 (AppAction::ToggleLock, "app.toggle_lock"),
+                (AppAction::ToggleMouseGuard, "app.toggle_mouse_guard"),
             ] {
                 let button = with_gesture(
                     ComponentBuilder::button("x").tap(keys_m()),
@@ -3516,7 +3524,11 @@ mod tests {
                 );
             }
             // …and neither button can have one.
-            for (id, app) in [("quit", AppAction::Quit), ("lock", AppAction::ToggleLock)] {
+            for (id, app) in [
+                ("quit", AppAction::Quit),
+                ("lock", AppAction::ToggleLock),
+                ("mouse", AppAction::ToggleMouseGuard),
+            ] {
                 let button = with_gesture(
                     ComponentBuilder::button(id).tap(Action::App(app)),
                     gesture,

@@ -78,12 +78,15 @@ pub fn switch_sidebar_side(state: &mut RuntimeState) {
 }
 
 /// What a press did: how the view changed, whether the host must close
-/// the app, and the launcher it must open. The engine never closes or opens
-/// anything.
+/// the app, whether it must flip the mouse guard, and the launcher it must
+/// open. The engine never closes, flips or opens anything.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Outcome {
     pub transition: NavTransition,
     pub quit: bool,
+    /// Whether a permitted `app.toggle_mouse_guard` was applied, for the
+    /// host to flip and save the setting.
+    pub toggle_mouse_guard: bool,
     /// The launcher a permitted `app.launch` names, for the host to open
     /// once the panel is let go.
     pub launch: Option<LauncherName>,
@@ -171,6 +174,7 @@ where
     let nothing = Outcome {
         transition: NavTransition::None,
         quit: false,
+        toggle_mouse_guard: false,
         launch: None,
     };
 
@@ -1037,6 +1041,7 @@ mod tests {
             Outcome {
                 transition: NavTransition::Replace,
                 quit: false,
+                toggle_mouse_guard: false,
                 launch: None,
             }
         );
@@ -1051,6 +1056,7 @@ mod tests {
             Outcome {
                 transition: NavTransition::Pop,
                 quit: false,
+                toggle_mouse_guard: false,
                 launch: None,
             }
         );
@@ -1129,6 +1135,7 @@ mod tests {
             Outcome {
                 transition: NavTransition::Pop,
                 quit: false,
+                toggle_mouse_guard: false,
                 launch: None,
             }
         );
@@ -1391,6 +1398,7 @@ mod tests {
         let nothing = Outcome {
             transition: NavTransition::None,
             quit: false,
+            toggle_mouse_guard: false,
             launch: None,
         };
 
@@ -1694,6 +1702,7 @@ mod tests {
         let nothing = Outcome {
             transition: NavTransition::None,
             quit: false,
+            toggle_mouse_guard: false,
             launch: None,
         };
         let farm = ComponentId::new("farm");
@@ -1879,6 +1888,7 @@ mod tests {
         let nothing = Outcome {
             transition: NavTransition::None,
             quit: false,
+            toggle_mouse_guard: false,
             launch: None,
         };
         let zoom = ComponentId::new("zoom");

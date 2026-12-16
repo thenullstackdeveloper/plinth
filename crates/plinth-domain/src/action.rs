@@ -78,6 +78,9 @@ pub enum AppAction {
     Navigate(NavIntent),
     ToggleLock,
     SwitchSidebarSide,
+    /// Keep the mouse off the panel, or let it in again. The engine only
+    /// reports it; the host flips and saves the setting.
+    ToggleMouseGuard,
     /// Close the panel. The engine only reports it; the host closes the app.
     Quit,
     /// Open the launcher of that name. The engine only reports it; the
@@ -98,6 +101,7 @@ impl AppAction {
             "app.home" => Some(AppAction::Navigate(NavIntent::Home)),
             "app.toggle_lock" => Some(AppAction::ToggleLock),
             "app.switch_sidebar" => Some(AppAction::SwitchSidebarSide),
+            "app.toggle_mouse_guard" => Some(AppAction::ToggleMouseGuard),
             "app.quit" => Some(AppAction::Quit),
             _ => None,
         }
@@ -116,6 +120,7 @@ impl AppAction {
             AppAction::Navigate(NavIntent::Home) => "app.home",
             AppAction::ToggleLock => "app.toggle_lock",
             AppAction::SwitchSidebarSide => "app.switch_sidebar",
+            AppAction::ToggleMouseGuard => "app.toggle_mouse_guard",
             AppAction::Quit => "app.quit",
             AppAction::Launch(_) => "app.launch",
         }
@@ -230,6 +235,7 @@ fn app_reference(app: &AppAction) -> Option<Ref<'_>> {
         },
         AppAction::ToggleLock
         | AppAction::SwitchSidebarSide
+        | AppAction::ToggleMouseGuard
         | AppAction::Quit
         | AppAction::Launch(_) => None,
     }
@@ -261,6 +267,7 @@ mod tests {
             (navigate(NavIntent::Home), vec![]),
             (Action::App(AppAction::ToggleLock), vec![]),
             (Action::App(AppAction::SwitchSidebarSide), vec![]),
+            (Action::App(AppAction::ToggleMouseGuard), vec![]),
             (Action::App(AppAction::Quit), vec![]),
             (Action::Game(GameAction(ActionId::new("v_eject"))), vec![]),
             (
@@ -308,6 +315,7 @@ mod tests {
             "app.home",
             "app.toggle_lock",
             "app.switch_sidebar",
+            "app.toggle_mouse_guard",
             "app.quit",
         ] {
             let app = AppAction::from_reserved(name).unwrap();

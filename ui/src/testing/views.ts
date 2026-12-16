@@ -108,6 +108,8 @@ export function viewWith(
     grid: { cols: 8, rows: 3, keySize: 80, mode: "fill" },
     // What Rust sends before the user chooses: the panel always animates.
     motion: "always",
+    // What Rust sends before the user chooses: the mouse is kept off the panel.
+    mouseGuard: true,
     ...rest,
     // What Rust sends for a template without `swipe_disabled_when_locked`, unless given.
     canSwipe: rest.canSwipe ?? !(rest.locked ?? false),

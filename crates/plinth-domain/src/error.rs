@@ -278,15 +278,15 @@ pub enum InvalidCode {
     #[error("takes {ms} ms, more than the {max} ms a press may take")]
     SequenceTooSlow { ms: u64, max: u64 },
 
-    /// A step that is `app.quit`, `app.toggle_lock` or `app.launch`
-    /// (`action`): each can only be the whole action of a gesture. The
-    /// button is in `at`.
+    /// A step that is `app.quit`, `app.toggle_lock`,
+    /// `app.toggle_mouse_guard` or `app.launch` (`action`): each can only be
+    /// the whole action of a gesture. The button is in `at`.
     #[error("cannot have `{action}` in its steps")]
     NotAllowedInSteps { action: &'static str },
 
-    /// A gesture other than the tap whose action is `app.quit` or
-    /// `app.toggle_lock` (`action`): either is only ever a tap. The button
-    /// is in `at`.
+    /// A gesture other than the tap whose action is `app.quit`,
+    /// `app.toggle_lock` or `app.toggle_mouse_guard` (`action`): each is only
+    /// ever a tap. The button is in `at`.
     #[error("cannot have `{}` in its {gesture}", app_name(.action))]
     NotAllowedInGesture { gesture: Gesture, action: AppAction },
 
@@ -525,11 +525,12 @@ fn other_condition(condition: &str) -> &'static str {
     }
 }
 
-/// How a template writes the two app actions a gesture cannot fire.
+/// How a template writes the three app actions a gesture cannot fire.
 fn app_name(action: &AppAction) -> &'static str {
     match action {
         AppAction::Quit => "app.quit",
         AppAction::ToggleLock => "app.toggle_lock",
+        AppAction::ToggleMouseGuard => "app.toggle_mouse_guard",
         AppAction::Navigate(_) | AppAction::SwitchSidebarSide | AppAction::Launch(_) => {
             "a panel action"
         }
@@ -683,6 +684,13 @@ mod tests {
                     action: AppAction::ToggleLock,
                 },
                 "`combo` cannot have `app.toggle_lock` in its long_press",
+            ),
+            (
+                InvalidCode::NotAllowedInGesture {
+                    gesture: Gesture::DoubleTap,
+                    action: AppAction::ToggleMouseGuard,
+                },
+                "`combo` cannot have `app.toggle_mouse_guard` in its double_tap",
             ),
             (
                 InvalidCode::OnlyTap {

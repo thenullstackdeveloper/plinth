@@ -61,12 +61,14 @@ impl LockRule {
     }
 
     /// The rule of an app action that does not say: navigation, quit and
-    /// opening a launcher are blocked, the lock itself and the sidebar side
-    /// are not.
+    /// opening a launcher are blocked, the lock itself, the sidebar side and
+    /// the mouse guard are not.
     pub fn default_for_app(action: &AppAction) -> LockRule {
         match action {
             AppAction::Navigate(_) | AppAction::Quit | AppAction::Launch(_) => LockRule::Blocks,
-            AppAction::ToggleLock | AppAction::SwitchSidebarSide => LockRule::Allows,
+            AppAction::ToggleLock | AppAction::SwitchSidebarSide | AppAction::ToggleMouseGuard => {
+                LockRule::Allows
+            }
         }
     }
 }
@@ -163,6 +165,7 @@ impl RuntimeState {
             AppAction::ToggleLock => Ok(()),
             AppAction::Navigate(_)
             | AppAction::SwitchSidebarSide
+            | AppAction::ToggleMouseGuard
             | AppAction::Quit
             | AppAction::Launch(_) => {
                 if self.lock_allows(rule) {
@@ -181,15 +184,17 @@ impl RuntimeState {
                 AppAction::Navigate(intent) => self.nav.can(intent, decks),
                 AppAction::ToggleLock
                 | AppAction::SwitchSidebarSide
+                | AppAction::ToggleMouseGuard
                 | AppAction::Quit
                 | AppAction::Launch(_) => true,
             }
     }
 
     /// `permits` with `rule` first, then the action. `ToggleLock`,
-    /// `SwitchSidebarSide`, `Quit` and `Launch` give `NavTransition::None`;
-    /// the host ends the app on a permitted `Quit` and opens the launcher
-    /// of a permitted `Launch`. A refusal changes nothing.
+    /// `SwitchSidebarSide`, `ToggleMouseGuard`, `Quit` and `Launch` give
+    /// `NavTransition::None`; the host flips the mouse guard on a permitted
+    /// `ToggleMouseGuard`, ends the app on a permitted `Quit` and opens the
+    /// launcher of a permitted `Launch`. A refusal changes nothing.
     pub fn apply(
         &mut self,
         action: &AppAction,
@@ -207,7 +212,9 @@ impl RuntimeState {
                 self.switch_sidebar();
                 Ok(NavTransition::None)
             }
-            AppAction::Quit | AppAction::Launch(_) => Ok(NavTransition::None),
+            AppAction::ToggleMouseGuard | AppAction::Quit | AppAction::Launch(_) => {
+                Ok(NavTransition::None)
+            }
         }
     }
 

@@ -658,6 +658,7 @@ mod tests {
             Outcome {
                 transition: NavTransition::None,
                 quit: true,
+                toggle_mouse_guard: false,
                 launch: None,
             }
         );
@@ -695,6 +696,7 @@ mod tests {
             Outcome {
                 transition: NavTransition::None,
                 quit: false,
+                toggle_mouse_guard: false,
                 launch: Some(notes()),
             }
         );
@@ -786,6 +788,75 @@ mod tests {
         assert_eq!(state, before);
     }
 
+    /// The lock, a mouse button and one the lock blocks
+    /// (`disabled_when_locked: true`) in the sidebar.
+    fn template_with_mouse() -> Template {
+        TemplateFixture::new()
+            .page(vec![comp("lock_target", 0, Action::Game(target_lock()))])
+            .sidebar(vec![
+                comp("lock", 0, Action::App(AppAction::ToggleLock)),
+                comp("mouse", 0, Action::App(AppAction::ToggleMouseGuard)),
+                ComponentBuilder::button("mouse_locked")
+                    .label("mouse_locked")
+                    .tap(Action::App(AppAction::ToggleMouseGuard))
+                    .disabled_when_locked(true)
+                    .build(),
+            ])
+            .build()
+    }
+
+    /// A tap on `id` of [`template_with_mouse`] from `state`.
+    fn tap_mouse(id: &str, state: &mut RuntimeState) -> Result<Outcome, AppError> {
+        press(
+            &ComponentId::new(id),
+            Gesture::Tap,
+            &view(0),
+            &template_with_mouse(),
+            state,
+            &FakeInputSender::new(),
+            &provider(),
+            &FakeClock::new(),
+            &NoBackground,
+        )
+    }
+
+    #[test]
+    fn the_mouse_button_is_reported_and_changes_no_view() {
+        let flipped = Outcome {
+            transition: NavTransition::None,
+            quit: false,
+            toggle_mouse_guard: true,
+            launch: None,
+        };
+        let open = RuntimeState::new(SidebarSide::Right, page_id(0));
+        let mut locked = open.clone();
+        locked.toggle_lock();
+        // Unlocked, both report it; locked, only the one the lock allows.
+        for (before, id) in [
+            (&open, "mouse"),
+            (&open, "mouse_locked"),
+            (&locked, "mouse"),
+        ] {
+            let mut state = before.clone();
+            assert_eq!(tap_mouse(id, &mut state).unwrap(), flipped, "{id}");
+            assert_eq!(&state, before, "{id}");
+        }
+        let mut state = locked.clone();
+        let err = tap_mouse("mouse_locked", &mut state).unwrap_err();
+        assert!(
+            matches!(err, AppError::Refused(Refusal::LockEngaged)),
+            "{err:?}"
+        );
+        assert_eq!(state, locked);
+        // Any other press does not report it.
+        let mut state = open.clone();
+        assert!(
+            !tap_mouse("lock_target", &mut state)
+                .unwrap()
+                .toggle_mouse_guard
+        );
+    }
+
     #[test]
     fn quit_allowed_while_locked_quits() {
         let template = TemplateFixture::new()
@@ -818,6 +889,7 @@ mod tests {
             Outcome {
                 transition: NavTransition::None,
                 quit: true,
+                toggle_mouse_guard: false,
                 launch: None,
             }
         );
@@ -859,6 +931,7 @@ mod tests {
             Outcome {
                 transition: NavTransition::Next,
                 quit: false,
+                toggle_mouse_guard: false,
                 launch: None,
             }
         );
@@ -886,6 +959,7 @@ mod tests {
             Outcome {
                 transition: NavTransition::None,
                 quit: false,
+                toggle_mouse_guard: false,
                 launch: None,
             }
         );
@@ -1039,6 +1113,7 @@ mod tests {
             Outcome {
                 transition: NavTransition::None,
                 quit: false,
+                toggle_mouse_guard: false,
                 launch: None,
             }
         );
@@ -1382,6 +1457,7 @@ mod tests {
             Outcome {
                 transition: NavTransition::None,
                 quit: true,
+                toggle_mouse_guard: false,
                 launch: None,
             }
         );
@@ -1390,6 +1466,7 @@ mod tests {
             Outcome {
                 transition: NavTransition::None,
                 quit: false,
+                toggle_mouse_guard: false,
                 launch: None,
             }
         );
@@ -1402,6 +1479,7 @@ mod tests {
             Outcome {
                 transition: NavTransition::Next,
                 quit: false,
+                toggle_mouse_guard: false,
                 launch: None,
             }
         );
@@ -1410,6 +1488,7 @@ mod tests {
             Outcome {
                 transition: NavTransition::Prev,
                 quit: false,
+                toggle_mouse_guard: false,
                 launch: None,
             }
         );
@@ -1565,6 +1644,7 @@ mod tests {
         Outcome {
             transition,
             quit: false,
+            toggle_mouse_guard: false,
             launch: None,
         }
     }

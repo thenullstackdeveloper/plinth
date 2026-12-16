@@ -267,7 +267,7 @@ sidebar:
   default_side: right
   components:
     - { id: lock, position: { row: 0, col: 0 }, action: "app.toggle_lock", label: "Lock" }
-    - { id: switch_side, position: { row: 1, col: 0 }, action: "app.switch_sidebar", label: "Switch side" }
+    - { id: mouse, position: { row: 1, col: 0 }, action: "app.toggle_mouse_guard", label: "Mouse" }
     - { id: quit, position: { row: 2, col: 0 }, action: "app.quit", label: "Quit" }
 ```
 
@@ -287,7 +287,9 @@ sidebar:
   modifiers 40 ms before and after the key, so games that read the keyboard once per frame see
   them: it takes 120 ms.
 - **`action`** is one of the panel's own actions (`app.next_page`, `app.prev_page`,
-  `app.go_to_page:<id>` for the page with that `id`, `app.toggle_lock`, `app.switch_sidebar`, `app.quit`)
+  `app.go_to_page:<id>` for the page with that `id`, `app.toggle_lock`, `app.switch_sidebar`,
+  `app.toggle_mouse_guard`, which keeps the mouse off the full-screen panel or lets it in,
+  `app.quit`)
   or a named World of Warcraft action (`wow.world_map`, `wow.character`, `wow.bags`,
   `wow.spellbook`, `wow.quest_log`, `wow.talents`), sent with the game's default keys.
 - **It has to fit.** A page is checked as a grid of square keys of one size: as many fit as the

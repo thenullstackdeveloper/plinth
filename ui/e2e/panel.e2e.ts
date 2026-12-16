@@ -480,6 +480,35 @@ test("a key the template locks is dimmed while locked", async ({ page }) => {
   await expect(page.getByRole("button", { name: "Unlock" })).toBeVisible();
 });
 
+test("the mouse button shows whether the mouse is kept off, and a tap flips it", async ({ page }) => {
+  await installFakeBackend(page, {
+    sidebar: [
+      app("lock", "Lock", "toggle_lock", 0),
+      app("mouse", "Mouse", "toggle_mouse_guard", 1),
+      app("quit", "Quit", "quit", 2),
+    ],
+  });
+  await page.goto("/");
+  const mouse = page.getByRole("button", { name: "Mouse" });
+  // Kept off before the user chooses.
+  await expect(mouse).toHaveAttribute("aria-pressed", "true");
+
+  await mouse.click();
+  await expect(mouse).toHaveAttribute("aria-pressed", "false");
+
+  // The lock lets it through.
+  await page.getByRole("button", { name: "Lock" }).click();
+  await expect(page.getByRole("button", { name: "Unlock" })).toBeVisible();
+  await expect(mouse).not.toHaveAttribute("aria-disabled");
+  await mouse.click();
+  await expect(mouse).toHaveAttribute("aria-pressed", "true");
+  expect((await calls(page)).filter((c) => c.cmd === "press").map((c) => c.args)).toEqual([
+    { componentId: "mouse", viewKey: "root/world" },
+    { componentId: "lock", viewKey: "root/world" },
+    { componentId: "mouse", viewKey: "root/world" },
+  ]);
+});
+
 for (const side of ["left", "right"] as const) {
   test(`the sidebar sits on the ${side} of the page, at the same height`, async ({ page }) => {
     await installFakeBackend(page, { sidebarSide: side });
