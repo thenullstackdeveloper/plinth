@@ -260,8 +260,8 @@
       "required": ["rows", "cols"],
       "additionalProperties": false,
       "properties": {
-        "rows": { "type": "integer", "minimum": 1, "maximum": 4, "description": "The least rows of the page." },
-        "cols": { "type": "integer", "minimum": 1, "maximum": 10, "description": "The least columns of the page." }
+        "rows": { "type": "integer", "minimum": 1, "description": "The least rows of the page. No largest value: the only limit is that the page fits the panel." },
+        "cols": { "type": "integer", "minimum": 1, "description": "The least columns of the page. No largest value: the only limit is that the page fits the panel." }
       }
     },
     "folder": {
@@ -313,8 +313,8 @@
           "properties": {
             "row": { "type": "integer", "minimum": 0 },
             "col": { "type": "integer", "minimum": 0 },
-            "row_span": { "type": "integer", "minimum": 1, "maximum": 4, "description": "Rows the button covers; 1 when absent." },
-            "col_span": { "type": "integer", "minimum": 1, "maximum": 10, "description": "Columns the button covers; 1 when absent." }
+            "row_span": { "type": "integer", "minimum": 1, "description": "Rows the button covers; 1 when absent. No largest value: the only limit is that the page fits the panel." },
+            "col_span": { "type": "integer", "minimum": 1, "description": "Columns the button covers; 1 when absent. No largest value: the only limit is that the page fits the panel." }
           }
         },
         "action": {

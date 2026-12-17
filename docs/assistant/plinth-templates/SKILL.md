@@ -362,8 +362,9 @@ A button:
 ### `position`
 
 - `row` and `col` are the button's first cell, counted from 0 at the top left.
-- `row_span` (1 to 4) and `col_span` (1 to 10) are how many rows and columns it covers from
-  there; both are 1 when absent. Spans are only for page buttons.
+- `row_span` and `col_span` are how many rows and columns it covers from there, 1 or more;
+  both are 1 when absent. They have no largest value: the only limit is that the page fits the
+  panel. Spans are only for page buttons.
 - Two buttons of a page cannot cover the same cell:
   `` components `a` and `b` share a cell on page main ``, naming the page by its `id`.
 - The page is laid out in one of two ways, chosen in **Plinth settings**:
@@ -398,9 +399,10 @@ A button:
   ```
 
   `grid` at the top level holds for every page, the root's and each folder's; `grid` on a page
-  replaces it for that page. `rows` goes from 1 to 4 and `cols` from 1 to 10, and both are
-  required. A button beyond the `grid` makes the page larger, never smaller. A page with no
-  `grid` of its own or above is as large as its farthest button. A page or a `grid` that needs
+  replaces it for that page. `rows` and `cols` are 1 or more, with no largest value: the only
+  limit is that the page fits the panel. Both are required. A button beyond the `grid` makes
+  the page larger, never smaller. A page with no `grid` of its own or above is as large as its
+  farthest button. A page or a `grid` that needs
   more rows or columns than fit is **rejected, not cut**, and shows as `(invalid)` with its
   reason, the same as for buttons (the exact sums are in
   [Theming a template](#the-template-has-to-fit-the-panel)). The template format does

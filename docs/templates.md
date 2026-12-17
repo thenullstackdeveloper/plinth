@@ -197,8 +197,9 @@ A button:
 ### `position`
 
 - `row` and `col` are the button's first cell, counted from 0 at the top left.
-- `row_span` (1 to 4) and `col_span` (1 to 10) are how many rows and columns it covers from
-  there; both are 1 when absent. Spans are only for page buttons.
+- `row_span` and `col_span` are how many rows and columns it covers from there, 1 or more;
+  both are 1 when absent. They have no largest value: the only limit is that the page fits the
+  panel. Spans are only for page buttons.
 - Two buttons of a page cannot cover the same cell:
   `` components `a` and `b` share a cell on page main ``, naming the page by its `id`.
 - The page is laid out in one of two ways, chosen in **Plinth settings**:
@@ -233,9 +234,10 @@ A button:
   ```
 
   `grid` at the top level holds for every page, the root's and each folder's; `grid` on a page
-  replaces it for that page. `rows` goes from 1 to 4 and `cols` from 1 to 10, and both are
-  required. A button beyond the `grid` makes the page larger, never smaller. A page with no
-  `grid` of its own or above is as large as its farthest button. A page or a `grid` that needs
+  replaces it for that page. `rows` and `cols` are 1 or more, with no largest value: the only
+  limit is that the page fits the panel. Both are required. A button beyond the `grid` makes
+  the page larger, never smaller. A page with no `grid` of its own or above is as large as its
+  farthest button. A page or a `grid` that needs
   more rows or columns than fit is **rejected, not cut**, and shows as `(invalid)` with its
   reason, the same as for buttons (the exact sums are in
   [Theming a template](theming.md#the-template-has-to-fit-the-panel)). The template format does
@@ -1499,13 +1501,14 @@ the window, writes nothing. Cancelling either file dialog does nothing.
   same, and the window says why its launchers were not added. With no launcher proposed, the
   file is not touched.
 - **A page larger than the panel** is split into pages that fit: bands of as many rows as the
-  panel takes, from the top, and in each band blocks of as many columns, from the left, in
-  that order, each key moved to its place in its part. A part with no key is not there. A page
-  in one part keeps its id; one in more gains `a`, `b`, `c`… (`page_1a`, `page_1b`, or
-  `folder_2_p1a` in a folder). On the root they are pages one after the other; in a folder,
-  pages of the folder, whose way back is the sidebar's `Back` and `Home`. A Stream Deck XL of
-  4×8 keys with large keys, which take 2×7, is four pages: rows 0-1 by columns 0-6, rows 0-1 by
-  column 7, rows 2-3 by columns 0-6, and rows 2-3 by column 7.
+  panel takes, but never more than 4, from the top, and in each band blocks of as many columns,
+  but never more than 10, from the left, in that order, even on a screen that fits more keys
+  (a template written by hand may use them all); each key moved to its place in its part. A
+  part with no key is not there. A page in one part keeps its id; one in more gains `a`, `b`,
+  `c`… (`page_1a`, `page_1b`, or `folder_2_p1a` in a folder). On the root they are pages one
+  after the other; in a folder, pages of the folder, whose way back is the sidebar's `Back` and
+  `Home`. A Stream Deck XL of 4×8 keys with large keys, which take 2×7, is four pages: rows 0-1
+  by columns 0-6, rows 0-1 by column 7, rows 2-3 by columns 0-6, and rows 2-3 by column 7.
 - **What is left out**: a plugin's action, any other Stream Deck action (for now), a shortcut
   whose key Plinth does not know, a multi action that does not fit in `steps`, a key that opens
   something no launcher opens (a link that is not `http` or `https`, a path that is not on a

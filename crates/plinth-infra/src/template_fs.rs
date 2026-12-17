@@ -4241,20 +4241,20 @@ sidebar:
         // No span is one cell.
         let plain = src.load_str(&with_positions("", "")).unwrap();
         assert_eq!(spans(&plain), vec![(1, 1), (1, 1)]);
-        // The largest spans: 4 rows and, from column 2, 10 columns.
-        let largest = src
+        // A span has no largest value in the format: 5 rows and, from
+        // column 2, 11 columns load; whether the page fits the panel is
+        // checked against the panel, not here.
+        let large = src
             .load_str(&with_positions(
                 ", row_span: 2, col_span: 2",
-                ", row_span: 4, col_span: 10",
+                ", row_span: 5, col_span: 11",
             ))
             .unwrap();
-        assert_eq!(spans(&largest), vec![(2, 2), (4, 10)]);
+        assert_eq!(spans(&large), vec![(2, 2), (5, 11)]);
 
         for (extra, at) in [
             (", row_span: 0", "row_span"),
-            (", row_span: 5", "row_span"),
             (", col_span: 0", "col_span"),
-            (", col_span: 11", "col_span"),
             (", row_span: \"2\"", "row_span"),
         ] {
             let err = src.load_str(&with_positions("", extra)).unwrap_err().0;
@@ -4310,10 +4310,19 @@ sidebar:
         assert_eq!(grids(top, own, own_in_folder), (size(1, 3), size(1, 3)));
         assert_eq!(grids(top, own, ""), (size(1, 3), size(2, 5)));
         assert_eq!(grids("", "", own_in_folder), (size(1, 1), size(1, 3)));
-        // The widest and tallest grid the schema takes.
+        // A grid has no largest value in the format, only the panel it has
+        // to fit: past 4 rows or 10 columns it loads too.
         assert_eq!(
             grids("grid: { rows: 4, cols: 10 }\n", "", ""),
             (size(4, 10), size(4, 10))
+        );
+        assert_eq!(
+            grids("grid: { rows: 5, cols: 5 }\n", "", ""),
+            (size(5, 5), size(5, 5))
+        );
+        assert_eq!(
+            grids("", "grid: { rows: 2, cols: 11 }\n    ", ""),
+            (size(2, 11), size(1, 1))
         );
         assert_eq!(
             grids("grid: { rows: 1, cols: 1 }\n", "", ""),
@@ -4326,9 +4335,7 @@ sidebar:
         let src = FsTemplateSource::new(catalog()).unwrap();
         for (grid, at) in [
             ("{ rows: 0, cols: 5 }", "/rows"),
-            ("{ rows: 5, cols: 5 }", "/rows"),
             ("{ rows: 2, cols: 0 }", "/cols"),
-            ("{ rows: 2, cols: 11 }", "/cols"),
             ("{ rows: 2 }", ""),
             ("{ rows: 2, cols: 5, gap: 1 }", ""),
         ] {
@@ -4351,6 +4358,43 @@ sidebar:
                 "{grid}: {page}"
             );
         }
+    }
+
+    #[test]
+    fn a_6_by_24_grid_fits_a_wide_touch_screen() {
+        use plinth_domain::{GridSize, PanelSize};
+        // A 1920×480 touch screen with `Small` keys, the default theme:
+        // 6 rows are 6·64 + 5·8 + 2·12 = 448px of 480, and 24 columns are
+        // 24·64 + 23·8 + 2·12 = 1744px of 1920 − 128.
+        const TOUCH: PanelSize = PanelSize {
+            width: 1920,
+            height: 480,
+        };
+        let src = FsTemplateSource::new(catalog()).unwrap();
+        let wide = |rows: u16, row_span: u16| {
+            src.load_str(&format!(
+                "schema_version: \"1\"\nmetadata: {{ game: WoW, version: \"1\", author: dev }}\ngrid: {{ rows: {rows}, cols: 24 }}\npages:\n  - id: main\n    components:\n      - {{ id: all, position: {{ row: 0, col: 0, row_span: {row_span}, col_span: 24 }}, keys: \"m\" }}\nsidebar: {{ default_side: right, components: [] }}\n"
+            ))
+            .map_err(|e| e.0)
+        };
+        let fit = |rows: u16, row_span: u16| {
+            wide(rows, row_span).and_then(|template| {
+                template
+                    .check_fit_keys(TOUCH, 64)
+                    .map_err(|e| e.to_string())?;
+                Ok(template.pages()[0].grid_size())
+            })
+        };
+
+        assert_eq!(fit(6, 6), Ok(GridSize { rows: 6, cols: 24 }));
+        // One row more, by the grid or by the button, does not fit: the
+        // same refusal as any page too tall.
+        let too_tall = Err(
+            "the theme does not fit the panel: page grid height needs 520px but only 480px are available"
+                .to_string(),
+        );
+        assert_eq!(fit(7, 6), too_tall);
+        assert_eq!(fit(6, 7), too_tall);
     }
 
     #[test]
