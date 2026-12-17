@@ -251,7 +251,9 @@ shortcuts and waits, buttons of two states, key images and title colours are imp
 opens a website or a program becomes a launcher, which the window lists with exactly what it
 opens, unticked: **Import** adds them to your `launchers.json`, and shows only the ones you tick.
 Plugins and other actions are left out, and `import-report.json`, next to the template, keeps
-them whole.
+them whole. A profile with nothing Plinth can import, such as one made only of plugins, makes no
+template: the window lists what was left out, with why, and **Save report…** saves its
+`import-report.json` wherever you pick.
 See [Importing a Stream Deck profile](docs/templates.md#importing-a-stream-deck-profile).
 
 **With an AI assistant.** Plinth has a guide that lets an AI assistant make a template with you,

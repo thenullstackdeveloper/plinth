@@ -1428,6 +1428,14 @@ tick. **Import** asks for a folder, which starts at your templates folder when i
 writes the template there, and the launchers to your `launchers.json`; **Cancel**, or closing
 the window, writes nothing. Cancelling either file dialog does nothing.
 
+A profile with nothing Plinth can import, such as one made only of plugins, makes no template,
+and nothing goes to your templates folder. The window still lists every key left out, with why,
+and offers **Save report…** instead of **Import**: a Save As dialog that starts in your
+Documents folder with the name `<folder name>.import-report.json` (the folder name the profile
+would have had, see **Where it goes**). Nothing is written until you pick the file; then the
+window says where it went. The report is the same as the one next to an imported template, and
+each note names its page before any split (`page_1`, `folder_1_p1`), since there is no template.
+
 - **What is imported**: the profile's pages, in order, as `page_1`, `page_2`…, each key in the
   same cell, and every keyboard shortcut (**Hotkey**) as `keys`. A shortcut's key is read by its
   Qt key code; in a profile made on Windows, by its Windows virtual key code first, which is the
@@ -1547,8 +1555,7 @@ metadata:
 ```
 
 A profile that cannot be imported says why: `` `x.streamDeckProfile` is not a Stream Deck
-profile ``, `has nothing Plinth can import`, `has a file outside its folder`, `has too many
-files` (more than 4096), `is too large to import` (more than 64 MiB, as a file or unpacked),
+profile ``, `has a file outside its folder`, `has too many files` (more than 4096), `is too large to import` (more than 64 MiB, as a file or unpacked),
 `has a file too large to import` (more than 16 MiB, or a manifest of more than 1 MiB), or `is
 a Stream Deck profile of version 1.0, which Plinth cannot import yet`. Profiles of formats 2.0
 and 3.0 are imported, the same way; format 1.0 is not yet.

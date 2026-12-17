@@ -482,10 +482,13 @@ boundary and **only sends intent, never keys**.
   (`plinth_infra::streamdeck`), writes the template to a work folder in the system's cache and
   checks it there with the loader; `finish_import` writes it to the folder the user picks, to a
   hidden folder first and then renamed, never over one that exists, with `import-report.json`;
-  `cancel_import` deletes the work folder. The dialogs are `RfdPicker`'s (`rfd`), behind the
-  `ProfilePicker` trait: made on the main thread and waited for on a blocking task. The
-  `import` window (`#import`) shows the summary (`import_summary`) and answers with
-  `import_accept` or `import_cancel`; closing it cancels. Templates are checked against the panel's size; at start, a saved
+  `cancel_import` deletes the work folder. `prepare` is the window's: a profile with nothing
+  to import is `ImportReady::ReportOnly`, its notes and report with no work folder, which
+  `save_report_with` writes only to the file the user picks in a Save As dialog. The dialogs
+  are `RfdPicker`'s (`rfd`), behind the `ProfilePicker` trait: made on the main thread and
+  waited for on a blocking task. The `import` window (`#import`) shows the summary
+  (`import_summary`) and answers with `import_accept`, `import_save_report` (a profile with
+  nothing to import) or `import_cancel`; closing it cancels. Templates are checked against the panel's size; at start, a saved
   display on which no template fits gives way to the window on the primary display.
 - Packaged as an NSIS installer (`pnpm --dir ui release`), with `LICENSE`,
   `THIRD-PARTY-NOTICES.md` and the built-in templates (`templates`) next to the executable.

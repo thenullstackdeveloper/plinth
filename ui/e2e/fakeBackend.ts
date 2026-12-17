@@ -190,7 +190,10 @@ export type FakeOptions = {
   launches?: Record<string, string>;
   /** What `import_summary` answers, for the import window; `DEFAULT_IMPORT_SUMMARY` when absent. */
   importSummary?: ImportSummary;
-  /** What `import_accept` answers; `DEFAULT_IMPORT_DONE`, a template written to My templates, when absent. */
+  /**
+   * What `import_accept` and `import_save_report` answer; `DEFAULT_IMPORT_DONE`, a template written
+   * to My templates, when absent.
+   */
   importDone?: ImportDone;
 };
 
@@ -223,6 +226,7 @@ export const DEFAULT_IMPORT_SUMMARY: ImportSummary = {
     { name: "example-com", target: "https://example.com", kind: "link" },
     { name: "notepad", target: "C:\\Windows\\notepad.exe", kind: "program" },
   ],
+  reportOnly: false,
   error: null,
 };
 
@@ -446,8 +450,8 @@ export type FakeCall = { cmd: string; args: unknown };
  * `panel-readings`, as Rust's reading thread does. A button with no tap
  * (`actionKind` `none`) is never `enabled`, and every press on it answers the
  * view unchanged. The import window's `import_summary` answers with
- * `options.importSummary`, `import_accept` with `options.importDone`, and
- * `import_cancel` with nothing.
+ * `options.importSummary`, `import_accept` and `import_save_report` with
+ * `options.importDone`, and `import_cancel` with nothing.
  */
 export async function installFakeBackend(page: Page, options: FakeOptions = {}): Promise<void> {
   await page.addInitScript(fakeWindow, fakeSetup(options));
@@ -915,6 +919,7 @@ export function fakeWindow(
         case "import_summary":
           return setup.importSummary;
         case "import_accept":
+        case "import_save_report":
           return setup.importDone;
         case "import_cancel":
           return null;

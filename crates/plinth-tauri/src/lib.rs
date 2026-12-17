@@ -350,6 +350,7 @@ pub fn run() {
             commands::fit_settings_window,
             commands::import_summary,
             commands::import_accept,
+            commands::import_save_report,
             commands::import_cancel
         ])
         .build(tauri::generate_context!())

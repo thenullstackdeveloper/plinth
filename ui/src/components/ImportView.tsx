@@ -8,6 +8,7 @@ import {
   importAccept,
   importCancel,
   importSummary,
+  saveImportReport,
 } from "../adapters/panelApi";
 
 /** Where a note was: its page, and its cell when it was a key. */
@@ -96,13 +97,16 @@ function Imported(props: { done: ImportDone }) {
  * The import window: the Stream Deck profile being imported, the template it makes, every key
  * left out or changed and the launchers it proposes, as Rust prepared it. `Import` asks where to
  * put the template and shows where it went, sending the launchers ticked, in their order; a
- * folder not picked changes nothing. `Cancel` lets the import go and closes the
- * window, and so does `Close` once imported. A profile that cannot be imported shows only why,
- * with no `Import`.
+ * folder not picked changes nothing. A profile with nothing to import shows what was left out,
+ * with `Save report…` instead of `Import`, which asks where to save its report and shows where it
+ * went; a file not picked changes nothing. `Cancel` lets the import go and closes the window, and
+ * so does `Close` once imported or saved. A profile that cannot be imported shows only why, with
+ * no `Import`.
  */
 export function ImportView() {
   const [summary, setSummary] = useState<ImportSummary | null>(null);
   const [done, setDone] = useState<ImportDone | null>(null);
+  const [saved, setSaved] = useState<string | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [ticked, setTicked] = useState<ReadonlySet<string>>(new Set());
@@ -124,6 +128,18 @@ export function ImportView() {
       )
       .finally(() => setBusy(false));
   };
+  const saveReport = () => {
+    setBusy(true);
+    setFailure(null);
+    saveImportReport()
+      .then(
+        (answer) => {
+          if (answer.path !== null) setSaved(answer.path);
+        },
+        (e: unknown) => setFailure(String(e)),
+      )
+      .finally(() => setBusy(false));
+  };
   const tick = (name: string, on: boolean) => {
     setTicked((before) => {
       const after = new Set(before);
@@ -137,6 +153,7 @@ export function ImportView() {
   };
 
   const ready = summary !== null && summary.error === null;
+  const finished = done !== null || saved !== null;
   const lost = summary?.notes.filter((note) => note.kind === "lost") ?? [];
   const changed = summary?.notes.filter((note) => note.kind === "changed") ?? [];
 
@@ -148,7 +165,17 @@ export function ImportView() {
           {summary.error}
         </p>
       )}
-      {ready && done === null && (
+      {ready && !finished && summary.reportOnly && (
+        <>
+          <p className="import-view__summary">
+            <strong>{summary.profile}</strong> has nothing Plinth can import, so it makes no template. Save its report
+            to keep everything left out, with why.
+          </p>
+          <NoteList heading="Left out" notes={lost} />
+          <NoteList heading="Changed" notes={changed} />
+        </>
+      )}
+      {ready && !finished && !summary.reportOnly && (
         <>
           <p className="import-view__summary">
             <strong>{summary.profile}</strong> becomes the template <strong>{summary.folderName}</strong>, with{" "}
@@ -165,20 +192,31 @@ export function ImportView() {
         </>
       )}
       {done !== null && <Imported done={done} />}
+      {saved !== null && (
+        <p className="import-view__done" role="status">
+          Saved to <code>{saved}</code>.
+        </p>
+      )}
       {failure !== null && (
         <p className="import-view__error" role="alert">
           {failure}
         </p>
       )}
       <div className="import-view__buttons">
-        {ready && done === null ? (
+        {ready && !finished ? (
           <>
             <button type="button" className="import-view__button" onClick={close}>
               Cancel
             </button>
-            <button type="button" className="import-view__button" onClick={accept} disabled={busy}>
-              Import
-            </button>
+            {summary.reportOnly ? (
+              <button type="button" className="import-view__button" onClick={saveReport} disabled={busy}>
+                Save report…
+              </button>
+            ) : (
+              <button type="button" className="import-view__button" onClick={accept} disabled={busy}>
+                Import
+              </button>
+            )}
           </>
         ) : (
           <button type="button" className="import-view__button" onClick={close}>

@@ -35,6 +35,7 @@ const SUMMARY: ImportSummary = {
     },
   ],
   launchers: [],
+  reportOnly: false,
   error: null,
 };
 
@@ -51,14 +52,53 @@ const REFUSED: ImportSummary = {
   buttons: 0,
   notes: [],
   launchers: [],
+  reportOnly: false,
   error: "`old.streamDeckProfile` is a Stream Deck profile of version 1.0, which Plinth cannot import yet",
 };
 
-/** The backend as the Tauri commands answer: the summary, `done` for `import_accept`, and nothing for `import_cancel`. */
-function backend(summary: ImportSummary, done: ImportDone) {
+/** A profile of plugins only: nothing to import, so only its report, with every key left out. */
+const REPORT_ONLY: ImportSummary = {
+  profile: "Live: Plugins!",
+  folderName: "Live Plugins",
+  pages: 0,
+  buttons: 0,
+  notes: [
+    {
+      kind: "lost",
+      page: "page_1",
+      position: "0,0",
+      title: "Sky",
+      reason: "An action of the plugin Weather (com.example.weather.now): Plinth does not run plugins.",
+    },
+    {
+      kind: "lost",
+      page: "page_1",
+      position: null,
+      title: "",
+      reason: "The page had nothing Plinth can import, so it is left out.",
+    },
+  ],
+  launchers: [],
+  reportOnly: true,
+  error: null,
+};
+
+/** The report saved where the user picked. */
+const REPORT_SAVED: ImportDone = {
+  path: "D:\\Decks\\Live Plugins.import-report.json",
+  inMyTemplates: false,
+  launchersError: null,
+};
+
+/**
+ * The backend as the Tauri commands answer: the summary, `done` for `import_accept`, `saved` for
+ * `import_save_report`, and nothing for `import_cancel`.
+ */
+function backend(summary: ImportSummary, done: ImportDone, saved: ImportDone = REPORT_SAVED) {
   mocked(invoke).mockImplementation(async (cmd: string) => {
     if (cmd === "import_summary") return summary;
     if (cmd === "import_accept") return done;
+    if (cmd === "import_save_report") return saved;
     if (cmd === "import_cancel") return undefined;
     throw new Error(`unexpected command ${cmd}`);
   });
@@ -206,5 +246,44 @@ export const LaunchersNotAdded: Story = {
     await expect(await canvas.findByRole("status")).toHaveTextContent("It is in My templates");
     await expect(canvas.getByRole("alert")).toHaveTextContent("launchers.json is not valid");
     await expect(canvas.queryByRole("region", { name: "Launchers" })).toBeNull();
+  },
+};
+
+export const ReportOnly: Story = {
+  beforeEach: () => {
+    backend(REPORT_ONLY, IN_MY_TEMPLATES);
+  },
+  play: async ({ canvas, userEvent }) => {
+    await expect(await canvas.findByText(/has nothing Plinth can import/)).toBeVisible();
+    const lost = within(canvas.getByRole("region", { name: "Left out" }));
+    await expect(lost.getAllByRole("listitem")).toHaveLength(2);
+    await expect(lost.getByText("page_1, row 0, column 0")).toBeVisible();
+    await expect(lost.getByText(/Plinth does not run plugins/)).toBeVisible();
+    await expect(canvas.queryByRole("button", { name: "Import" })).toBeNull();
+    await expect(canvas.getByRole("button", { name: "Cancel" })).toBeEnabled();
+    await userEvent.click(canvas.getByRole("button", { name: "Save report…" }));
+    await waitFor(() => expect(sent("import_save_report")).toHaveLength(1));
+    await expect(sent("import_accept")).toHaveLength(0);
+    const status = await canvas.findByRole("status");
+    await expect(status).toHaveTextContent(`Saved to ${REPORT_SAVED.path!}`);
+    await expect(canvas.queryByRole("button", { name: "Save report…" })).toBeNull();
+    await expect(canvas.queryByRole("region")).toBeNull();
+    await userEvent.click(canvas.getByRole("button", { name: "Close" }));
+    await waitFor(() => expect(sent("import_cancel")).toHaveLength(1));
+  },
+};
+
+export const ReportNotSaved: Story = {
+  beforeEach: () => {
+    backend(REPORT_ONLY, IN_MY_TEMPLATES, { path: null, inMyTemplates: false, launchersError: null });
+  },
+  play: async ({ canvas, userEvent }) => {
+    const save = await canvas.findByRole("button", { name: "Save report…" });
+    await userEvent.click(save);
+    await waitFor(() => expect(sent("import_save_report")).toHaveLength(1));
+    // Nothing was written: the notes and Save report… stay.
+    await waitFor(() => expect(save).toBeEnabled());
+    await expect(canvas.queryByRole("status")).toBeNull();
+    await expect(canvas.getByRole("region", { name: "Left out" })).toBeVisible();
   },
 };

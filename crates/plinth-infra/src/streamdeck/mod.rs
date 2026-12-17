@@ -23,7 +23,7 @@ pub use zip::{read_profile, MAX_ENTRIES, MAX_ENTRY_BYTES, MAX_JSON_BYTES, MAX_PR
 /// Why a profile cannot be imported. Each message starts with a verb, so
 /// the file's name goes before it: "`x.streamDeckProfile` is not a Stream
 /// Deck profile".
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum ProfileError {
     /// Not a ZIP, or a ZIP without a profile's manifest.
     NotAProfile,
@@ -40,8 +40,9 @@ pub enum ProfileError {
     FileTooLarge,
     /// A file of the profile Plinth reads but cannot make sense of.
     BadFile { path: String, why: String },
-    /// No page has a button Plinth can translate.
-    NothingToImport,
+    /// No page has a button Plinth can translate: `report` says what was
+    /// left out, and why.
+    NothingToImport { report: ReportOnly },
 }
 
 impl fmt::Display for ProfileError {
@@ -59,7 +60,7 @@ impl fmt::Display for ProfileError {
             ProfileError::BadFile { path, why } => {
                 write!(f, "has a file Plinth cannot read, `{path}`: {why}")
             }
-            ProfileError::NothingToImport => write!(f, "has nothing Plinth can import"),
+            ProfileError::NothingToImport { .. } => write!(f, "has nothing Plinth can import"),
         }
     }
 }
@@ -96,12 +97,29 @@ pub struct Translation {
     pub buttons: u32,
 }
 
+/// A profile with nothing to import, as its report: there is no template,
+/// only what was left out, and why.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ReportOnly {
+    /// The profile's name, or `Stream Deck` when it has none, as the
+    /// report writes it.
+    pub profile: String,
+    /// The profile's name as a file's: the folder a template of it would
+    /// go in.
+    pub folder_name: String,
+    pub notes: Vec<Note>,
+    /// `import-report.json`, as an import writes it next to a template.
+    pub report_json: String,
+}
+
 /// Something of the profile that the template leaves out or changes.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Note {
     pub kind: NoteKind,
     /// The id of the template page where it was (`page_2`), or `"profile"`
-    /// for the profile as a whole.
+    /// for the profile as a whole. With no template ([`ReportOnly`]), the
+    /// id of its page before a page larger than the panel is split
+    /// (`page_1`, `folder_1_p1`).
     pub page: String,
     /// Its cell in Plinth, `(row, col)`, when it was a button.
     pub position: Option<(u8, u8)>,

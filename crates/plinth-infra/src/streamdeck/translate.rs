@@ -33,7 +33,8 @@ use super::yaml::{
     PositionYaml, ShowYaml, SidebarYaml, StepYaml, TemplateYaml,
 };
 use super::{
-    ImportOptions, LaunchKind, Note, NoteReason, ProfileError, ProposedLauncher, Translation,
+    ImportOptions, LaunchKind, Note, NoteReason, ProfileError, ProposedLauncher, ReportOnly,
+    Translation,
 };
 use crate::image_check::{describe, ImageError};
 use crate::key_names::parse_chord;
@@ -483,7 +484,16 @@ pub fn translate(
         .map(|(keys, n)| cut.split(&format!("folder_{n}_p1"), keys))
         .collect();
     if page_parts.iter().all(Vec::is_empty) {
-        return Err(ProfileError::NothingToImport);
+        // No template, so the notes keep the ids of their pages before
+        // any is split, and the report is all there is.
+        return Err(ProfileError::NothingToImport {
+            report: ReportOnly {
+                profile: name.into(),
+                folder_name: folder_name(&profile.name),
+                report_json: report_json(name, &profile.version, &notes),
+                notes,
+            },
+        });
     }
     for note in &mut notes {
         let parts = page_parts
@@ -1622,6 +1632,75 @@ mod tests {
         .unwrap();
         let error = translate(&profile, &options()).unwrap_err();
         assert_eq!(error.to_string(), "has nothing Plinth can import");
+    }
+
+    #[test]
+    fn a_profile_with_nothing_to_import_keeps_its_report() {
+        let profile = read_profile(
+            &ProfileBuilder::v3()
+                .name("Live: Plugins!")
+                .page(
+                    PageBuilder::new()
+                        .key(
+                            0,
+                            0,
+                            with_plugin(
+                                action("com.example.weather.now", "Sky"),
+                                "Weather",
+                                "com.example.weather",
+                            ),
+                        )
+                        .key(
+                            1,
+                            0,
+                            with_plugin(
+                                action("com.example.timer.start", "Timer"),
+                                "Timer",
+                                "com.example.timer",
+                            ),
+                        ),
+                )
+                .build(),
+        )
+        .unwrap();
+        let error = translate(&profile, &options()).unwrap_err();
+        assert_eq!(error.to_string(), "has nothing Plinth can import");
+        let ProfileError::NothingToImport { report } = error else {
+            panic!("not NothingToImport: {error:?}");
+        };
+        assert_eq!(report.profile, "Live: Plugins!");
+        assert_eq!(report.folder_name, "Live Plugins");
+        let notes: Vec<_> = report
+            .notes
+            .iter()
+            .map(|n| (n.page.as_str(), n.position, n.reason.clone()))
+            .collect();
+        assert_eq!(
+            notes,
+            [
+                (
+                    "page_1",
+                    Some((0, 0)),
+                    NoteReason::Plugin {
+                        plugin: "Weather".into(),
+                        action: "com.example.weather.now".into(),
+                    }
+                ),
+                (
+                    "page_1",
+                    Some((0, 1)),
+                    NoteReason::Plugin {
+                        plugin: "Timer".into(),
+                        action: "com.example.timer.start".into(),
+                    }
+                ),
+                ("page_1", None, NoteReason::EmptyPage),
+            ]
+        );
+        assert_eq!(
+            report.report_json,
+            report_json("Live: Plugins!", "3.0", &report.notes)
+        );
     }
 
     #[test]

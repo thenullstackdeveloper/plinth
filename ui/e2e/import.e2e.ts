@@ -84,3 +84,35 @@ test("a profile that cannot be imported shows why, with no Import", async ({ pag
   await page.getByRole("button", { name: "Close" }).click();
   await expect.poll(async () => (await importCalls(page)).at(-1)?.cmd).toBe("import_cancel");
 });
+
+test("a profile with nothing to import lists what was left out and saves its report", async ({ page }) => {
+  const saved = "D:\\Decks\\Live Plugins.import-report.json";
+  await installFakeBackend(page, {
+    importSummary: {
+      ...DEFAULT_IMPORT_SUMMARY,
+      profile: "Live: Plugins!",
+      folderName: "Live Plugins",
+      pages: 0,
+      buttons: 0,
+      notes: [DEFAULT_IMPORT_SUMMARY.notes[0]],
+      launchers: [],
+      reportOnly: true,
+    },
+    importDone: { path: saved, inMyTemplates: false, launchersError: null },
+  });
+  await page.goto("/#import");
+  await expect(page.getByText(/has nothing Plinth can import/)).toBeVisible();
+  const lost = page.getByRole("region", { name: "Left out" });
+  await expect(lost.getByRole("listitem")).toHaveCount(1);
+  await expect(lost.getByRole("listitem")).toContainText(DEFAULT_IMPORT_SUMMARY.notes[0].reason);
+  await expect(page.getByRole("button", { name: "Import" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Save report…" }).click();
+  await expect(page.getByRole("status")).toHaveText(`Saved to ${saved}.`);
+  await expect.poll(() => importCalls(page)).toEqual([
+    { cmd: "import_summary", args: {} },
+    { cmd: "import_save_report", args: {} },
+  ]);
+  await expect(page.getByRole("button", { name: "Save report…" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Close" }).click();
+  await expect.poll(async () => (await importCalls(page)).at(-1)?.cmd).toBe("import_cancel");
+});

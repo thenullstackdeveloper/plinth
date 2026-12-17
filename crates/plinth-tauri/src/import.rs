@@ -8,7 +8,10 @@
 //! ([`finish_import`]). The launchers its keys need go to `launchers.json`
 //! then, shown only if the user ticked them, and only then is that file
 //! written. Cancelling, closing the window or importing deletes the work
-//! folder ([`cancel_import`]).
+//! folder ([`cancel_import`]). A profile with nothing Plinth can import
+//! makes no template and no work folder ([`prepare`]): the window lists what
+//! was left out, and `Save report…` writes its report only to the file the
+//! user picks then ([`save_report_with`]).
 //!
 //! The native dialogs are [`RfdPicker`]'s: each is made on the main thread
 //! and waited for on a blocking task, never in an event handler.
@@ -29,8 +32,8 @@ use plinth_infra::launchers::{
     LauncherEntry,
 };
 use plinth_infra::streamdeck::{
-    read_profile, translate, ImportOptions, LaunchKind, ProfileError, ProposedLauncher,
-    Translation, MAX_PROFILE_BYTES,
+    read_profile, translate, ImportOptions, LaunchKind, Note, ProfileError, ProposedLauncher,
+    ReportOnly, Translation, MAX_PROFILE_BYTES,
 };
 use plinth_infra::template_dir::{TemplateDir, TemplatePackage, FOLDER_TEMPLATE_FILE};
 use plinth_infra::template_fs::FsTemplateSource;
@@ -52,6 +55,9 @@ pub trait ProfilePicker: Send + Sync {
     /// The folder the user picked to import into, starting at `start` when
     /// given, or `None` if they cancelled.
     fn pick_folder(&self, start: Option<&Path>) -> Option<PathBuf>;
+    /// The file the user picked to save a report as, starting at `start`
+    /// when given and named `name`, or `None` if they cancelled.
+    fn pick_report_file(&self, start: Option<&Path>, name: &str) -> Option<PathBuf>;
 }
 
 /// The system's file dialogs. Each one is made on the main thread and
@@ -104,6 +110,21 @@ impl<R: Runtime> ProfilePicker for RfdPicker<R> {
                 dialog = dialog.set_directory(start);
             }
             Box::pin(dialog.pick_folder())
+        })
+    }
+
+    fn pick_report_file(&self, start: Option<&Path>, name: &str) -> Option<PathBuf> {
+        let start = start.map(Path::to_path_buf);
+        let name = name.to_string();
+        self.wait_for(move || {
+            let mut dialog = rfd::AsyncFileDialog::new()
+                .set_title("Save the import report")
+                .add_filter("JSON", &["json"])
+                .set_file_name(name);
+            if let Some(start) = start {
+                dialog = dialog.set_directory(start);
+            }
+            Box::pin(dialog.save_file())
         })
     }
 }
@@ -160,15 +181,28 @@ pub struct PendingImport {
     pub staging: PathBuf,
 }
 
+/// A profile picked, as the window shows it: a template to import, or,
+/// when it has nothing Plinth can import, only its report, to save.
+#[derive(Debug, Clone, PartialEq)]
+pub enum ImportReady {
+    Template(PendingImport),
+    ReportOnly {
+        /// The profile's file name, as messages name it.
+        file_name: String,
+        report: ReportOnly,
+    },
+}
+
 /// The import the window shows, as Tauri state: none, one ready, or why
 /// the profile picked cannot be imported.
-pub type ImportState = Mutex<Option<Result<PendingImport, String>>>;
+pub type ImportState = Mutex<Option<Result<ImportReady, String>>>;
 
 /// Reads the profile at `profile`, translates it for a panel of `size` with
 /// keys of `key` and the user's `launchers`, writes the template to
 /// `staging_root/<folder name>/` and checks it there as the panel would.
 /// Every error names the file; a profile that is refused, or a template
-/// that does not load, leaves no work folder behind.
+/// that does not load, leaves no work folder behind. A profile with nothing
+/// Plinth can import is refused: [`prepare`] keeps its report.
 pub fn prepare_import(
     profile: &Path,
     size: PanelSize,
@@ -176,6 +210,24 @@ pub fn prepare_import(
     launchers: Vec<LauncherEntry>,
     staging_root: &Path,
 ) -> Result<PendingImport, String> {
+    match prepare(profile, size, key, launchers, staging_root)? {
+        ImportReady::Template(pending) => Ok(pending),
+        ImportReady::ReportOnly { file_name, report } => Err(format!(
+            "`{file_name}` {}",
+            ProfileError::NothingToImport { report }
+        )),
+    }
+}
+
+/// [`prepare_import`], but a profile with nothing Plinth can import is
+/// ready as its report, written nowhere, and leaves no work folder.
+pub fn prepare(
+    profile: &Path,
+    size: PanelSize,
+    key: KeySize,
+    launchers: Vec<LauncherEntry>,
+    staging_root: &Path,
+) -> Result<ImportReady, String> {
     let file_name = profile.file_name().map_or_else(
         || profile.display().to_string(),
         |name| name.to_string_lossy().into_owned(),
@@ -189,7 +241,13 @@ pub fn prepare_import(
         max_cols,
         launchers,
     };
-    let translation = translate(&sd, &options).map_err(|e| named(e.to_string()))?;
+    let translation = match translate(&sd, &options) {
+        Ok(translation) => translation,
+        Err(ProfileError::NothingToImport { report }) => {
+            return Ok(ImportReady::ReportOnly { file_name, report })
+        }
+        Err(e) => return Err(named(e.to_string())),
+    };
     let staging = staging_root.join(&translation.folder_name);
     write_template(&staging, &translation, false).map_err(|e| {
         remove_folder(&staging);
@@ -203,11 +261,32 @@ pub fn prepare_import(
         remove_folder(&staging);
         return Err(named(format!("does not make a template that loads: {why}")));
     }
-    Ok(PendingImport {
+    Ok(ImportReady::Template(PendingImport {
         file_name,
         translation,
         staging,
-    })
+    }))
+}
+
+/// Asks with `picker` for the file to save the report of `ready` as,
+/// starting at `start` and named `<folder name>.import-report.json`, and
+/// writes the report there as it is. Says where, or `None` if the dialog
+/// was cancelled. Only a profile with nothing to import is saved this way.
+pub fn save_report_with(
+    picker: &dyn ProfilePicker,
+    ready: &ImportReady,
+    start: Option<&Path>,
+) -> Result<Option<PathBuf>, String> {
+    let ImportReady::ReportOnly { report, .. } = ready else {
+        return Err("This profile makes a template: its report goes next to it.".into());
+    };
+    let name = format!("{}.{REPORT_FILE}", report.folder_name);
+    let Some(file) = picker.pick_report_file(start, &name) else {
+        return Ok(None);
+    };
+    std::fs::write(&file, &report.report_json)
+        .map_err(|e| format!("The report could not be written: {e}"))?;
+    Ok(Some(file))
 }
 
 /// The bytes of the file at `path`, at most [`MAX_PROFILE_BYTES`].
@@ -366,7 +445,8 @@ pub fn cancel_import(pending: PendingImport) {
 }
 
 /// What the `import` window shows: the profile, the template it makes and
-/// every note; or only why it cannot be imported, in `error`.
+/// every note; with `report_only`, the notes of a profile with nothing to
+/// import, and no template; or only why it cannot be imported, in `error`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ImportSummaryDto {
@@ -376,6 +456,8 @@ pub struct ImportSummaryDto {
     pub buttons: u32,
     pub notes: Vec<NoteDto>,
     pub launchers: Vec<LauncherDto>,
+    /// The profile has nothing to import: only its report can be saved.
+    pub report_only: bool,
     pub error: Option<String>,
 }
 
@@ -412,9 +494,21 @@ pub struct ImportDoneDto {
 }
 
 /// The window's summary of `import`.
-pub fn import_summary_of(import: &Result<PendingImport, String>) -> ImportSummaryDto {
+pub fn import_summary_of(import: &Result<ImportReady, String>) -> ImportSummaryDto {
     let pending = match import {
-        Ok(pending) => pending,
+        Ok(ImportReady::Template(pending)) => pending,
+        Ok(ImportReady::ReportOnly { report, .. }) => {
+            return ImportSummaryDto {
+                profile: report.profile.clone(),
+                folder_name: report.folder_name.clone(),
+                pages: 0,
+                buttons: 0,
+                notes: note_dtos(&report.notes),
+                launchers: Vec::new(),
+                report_only: true,
+                error: None,
+            }
+        }
         Err(error) => {
             return ImportSummaryDto {
                 profile: String::new(),
@@ -423,6 +517,7 @@ pub fn import_summary_of(import: &Result<PendingImport, String>) -> ImportSummar
                 buttons: 0,
                 notes: Vec::new(),
                 launchers: Vec::new(),
+                report_only: false,
                 error: Some(error.clone()),
             }
         }
@@ -437,17 +532,7 @@ pub fn import_summary_of(import: &Result<PendingImport, String>) -> ImportSummar
         folder_name: translation.folder_name.clone(),
         pages: translation.pages,
         buttons: translation.buttons,
-        notes: translation
-            .notes
-            .iter()
-            .map(|note| NoteDto {
-                kind: note.kind.as_str().into(),
-                page: note.page.clone(),
-                position: note.position.map(|(row, col)| format!("{row},{col}")),
-                title: note.title.clone(),
-                reason: note.reason.message(),
-            })
-            .collect(),
+        notes: note_dtos(&translation.notes),
         launchers: translation
             .launchers
             .iter()
@@ -461,8 +546,23 @@ pub fn import_summary_of(import: &Result<PendingImport, String>) -> ImportSummar
                 .into(),
             })
             .collect(),
+        report_only: false,
         error: None,
     }
+}
+
+/// `notes` as the window shows them.
+fn note_dtos(notes: &[Note]) -> Vec<NoteDto> {
+    notes
+        .iter()
+        .map(|note| NoteDto {
+            kind: note.kind.as_str().into(),
+            page: note.page.clone(),
+            position: note.position.map(|(row, col)| format!("{row},{col}")),
+            title: note.title.clone(),
+            reason: note.reason.message(),
+        })
+        .collect()
 }
 
 /// The launchers the user has now: those of `launchers.json`, Plinth's
@@ -508,9 +608,9 @@ pub fn start_import<R: Runtime>(app: &AppHandle<R>) {
     });
 }
 
-/// [`prepare_import`] for the panel's size and key size, in the work
-/// folder of the system's cache.
-fn prepare_for<R: Runtime>(app: &AppHandle<R>, profile: &Path) -> Result<PendingImport, String> {
+/// [`prepare`] for the panel's size and key size, in the work folder of
+/// the system's cache.
+fn prepare_for<R: Runtime>(app: &AppHandle<R>, profile: &Path) -> Result<ImportReady, String> {
     let (size, key) = {
         let panel = app.state::<Mutex<AppPanel>>();
         let panel = panel.lock().map_err(|e| e.to_string())?;
@@ -522,12 +622,12 @@ fn prepare_for<R: Runtime>(app: &AppHandle<R>, profile: &Path) -> Result<Pending
         .map_err(|e| format!("There is no folder to prepare the import in: {e}"))?
         .join("plinth")
         .join("import");
-    prepare_import(profile, size, key, current_launchers(), &staging_root)
+    prepare(profile, size, key, current_launchers(), &staging_root)
 }
 
 /// Puts `next` as the import the window shows; the one before, if ready,
 /// is cancelled.
-fn replace_pending<R: Runtime>(app: &AppHandle<R>, next: Option<Result<PendingImport, String>>) {
+fn replace_pending<R: Runtime>(app: &AppHandle<R>, next: Option<Result<ImportReady, String>>) {
     let state = app.state::<ImportState>();
     let previous = match state.lock() {
         Ok(mut current) => std::mem::replace(&mut *current, next),
@@ -536,7 +636,7 @@ fn replace_pending<R: Runtime>(app: &AppHandle<R>, next: Option<Result<PendingIm
             return;
         }
     };
-    if let Some(Ok(pending)) = previous {
+    if let Some(Ok(ImportReady::Template(pending))) = previous {
         cancel_import(pending);
     }
 }
@@ -561,7 +661,10 @@ pub async fn accept_import<R: Runtime>(
         let state = app.state::<ImportState>();
         let current = state.lock().map_err(|e| e.to_string())?;
         match &*current {
-            Some(Ok(pending)) => pending.clone(),
+            Some(Ok(ImportReady::Template(pending))) => pending.clone(),
+            Some(Ok(ImportReady::ReportOnly { file_name, .. })) => {
+                return Err(format!("There is nothing to import from `{file_name}`."))
+            }
             Some(Err(error)) => return Err(error.clone()),
             None => return Err("No profile is being imported.".into()),
         }
@@ -610,6 +713,37 @@ pub async fn accept_import<R: Runtime>(
         }
     }
     Ok(done)
+}
+
+/// `Save report…`: asks where to save the report of a profile with nothing
+/// to import, starting at the user's documents folder, and writes it
+/// there. Then the import goes, as after `Import`. A file dialog cancelled
+/// changes nothing: the window still offers `Save report…`.
+pub async fn save_import_report<R: Runtime>(app: &AppHandle<R>) -> Result<ImportDoneDto, String> {
+    let ready = {
+        let state = app.state::<ImportState>();
+        let current = state.lock().map_err(|e| e.to_string())?;
+        match &*current {
+            Some(Ok(ready)) => ready.clone(),
+            Some(Err(error)) => return Err(error.clone()),
+            None => return Err("No profile is being imported.".into()),
+        }
+    };
+    let documents = app.path().document_dir().ok().filter(|dir| dir.is_dir());
+    let handle = app.clone();
+    let saved = tauri::async_runtime::spawn_blocking(move || {
+        save_report_with(&RfdPicker::new(handle), &ready, documents.as_deref())
+    })
+    .await
+    .map_err(|e| e.to_string())??;
+    if saved.is_some() {
+        discard_pending(app);
+    }
+    Ok(ImportDoneDto {
+        path: saved.map(|file| file.display().to_string()),
+        in_my_templates: false,
+        launchers_error: None,
+    })
 }
 
 /// `Cancel`, or `Close` once imported: lets the import go and closes the
@@ -670,7 +804,7 @@ mod tests {
 
     #[test]
     fn the_summary_shows_the_profile_and_every_note() {
-        let summary = import_summary_of(&Ok(pending()));
+        let summary = import_summary_of(&Ok(ImportReady::Template(pending())));
         assert_eq!(
             summary,
             ImportSummaryDto {
@@ -702,12 +836,14 @@ mod tests {
                     target: "https://elgato.com".into(),
                     kind: "link".into(),
                 }],
+                report_only: false,
                 error: None,
             }
         );
         let json = serde_json::to_value(&summary).unwrap();
         assert_eq!(json["folderName"], "MESH");
         assert_eq!(json["error"], serde_json::Value::Null);
+        assert_eq!(json["reportOnly"], false);
     }
 
     #[test]

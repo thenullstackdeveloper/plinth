@@ -17,8 +17,8 @@ use tauri::{AppHandle, Emitter, LogicalSize, Manager, Runtime, State};
 
 use crate::displays::place_panel_at;
 use crate::import::{
-    accept_import, cancel_and_close, import_summary_of, ImportDoneDto, ImportState,
-    ImportSummaryDto,
+    accept_import, cancel_and_close, import_summary_of, save_import_report, ImportDoneDto,
+    ImportState, ImportSummaryDto,
 };
 use crate::panel::{
     layout_name, motion_name, Answer, GestureDto, NavIntentDto, Panel, PanelError, RenderView,
@@ -674,7 +674,8 @@ pub async fn fit_settings_window(height: f64, app: AppHandle) -> Result<(), Stri
 }
 
 /// What the import window shows: the profile being imported and what was
-/// left out or changed, or why it cannot be imported.
+/// left out or changed, with or without a template to import, or why it
+/// cannot be imported.
 #[tauri::command]
 pub async fn import_summary(state: State<'_, ImportState>) -> Result<ImportSummaryDto, String> {
     let current = state.lock().map_err(|e| e.to_string())?;
@@ -692,6 +693,13 @@ pub async fn import_accept(
     app: AppHandle,
 ) -> Result<ImportDoneDto, String> {
     accept_import(&app, launchers).await
+}
+
+/// `Save report…`: asks where to save the report of a profile with nothing
+/// to import and writes it there.
+#[tauri::command]
+pub async fn import_save_report(app: AppHandle) -> Result<ImportDoneDto, String> {
+    save_import_report(&app).await
 }
 
 /// `Cancel` and `Close`: lets the import go and closes the window.

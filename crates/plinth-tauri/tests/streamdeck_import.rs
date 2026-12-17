@@ -7,6 +7,7 @@
 //! compares with what it builds.
 
 use std::path::{Path, PathBuf};
+use std::sync::Mutex;
 
 use plinth_application::ports::KeySize;
 use plinth_application::GameKeybindProvider;
@@ -27,7 +28,8 @@ use plinth_infra::streamdeck::{
 use plinth_infra::template_dir::{TemplateDir, TemplatePackage};
 use plinth_infra::template_fs::FsTemplateSource;
 use plinth_tauri_lib::import::{
-    cancel_import, finish_import, max_grid, prepare_import, PendingImport, REPORT_FILE,
+    cancel_import, finish_import, import_summary_of, max_grid, prepare, prepare_import,
+    save_report_with, ImportReady, PendingImport, ProfilePicker, REPORT_FILE,
 };
 use plinth_tauri_lib::panel::PANEL_SIZE;
 use plinth_tauri_lib::templates::check_with_wow_catalog;
@@ -550,6 +552,17 @@ fn a_profile_refused_leaves_nothing() {
         prepare("empty.streamDeckProfile", &nothing, KeySize::Small),
         "`empty.streamDeckProfile` has nothing Plinth can import"
     );
+    // The window gets it as its report.
+    assert!(matches!(
+        plinth_tauri_lib::import::prepare(
+            &folders.profiles().join("empty.streamDeckProfile"),
+            PANEL_SIZE,
+            KeySize::Small,
+            Vec::new(),
+            &folders.staging(),
+        ),
+        Ok(ImportReady::ReportOnly { .. })
+    ));
     // Not even one key fits a panel this small: the template is
     // translated, checked, refused, and its work folder goes.
     let path = folders.profile("MESH.streamDeckProfile", &mesh().build());
@@ -577,6 +590,184 @@ fn a_profile_refused_leaves_nothing() {
     );
     assert!(names(&folders.staging()).is_empty());
     assert!(names(&folders.my_templates()).is_empty());
+}
+
+/// A profile of one page with only the keys of two plugins.
+fn plugins_only() -> ProfileBuilder {
+    ProfileBuilder::v3().name("Live: Plugins!").page(
+        PageBuilder::new()
+            .key(
+                0,
+                0,
+                with_plugin(
+                    action("com.example.weather.now", "Sky"),
+                    "Weather",
+                    "com.example.weather",
+                ),
+            )
+            .key(
+                1,
+                0,
+                with_plugin(
+                    action("com.example.timer.start", "Timer"),
+                    "Timer",
+                    "com.example.timer",
+                ),
+            ),
+    )
+}
+
+/// The profile of `plugins_only`, prepared in `folders`.
+fn ready_as_report(folders: &Folders) -> ImportReady {
+    let path = folders.profile("plugins.streamDeckProfile", &plugins_only().build());
+    prepare(
+        &path,
+        PANEL_SIZE,
+        KeySize::Small,
+        Vec::new(),
+        &folders.staging(),
+    )
+    .unwrap()
+}
+
+/// The file dialogs of a test: the report goes to `report_file`, or the
+/// dialog is cancelled when it is `None`; each question is kept.
+struct SaveTo {
+    report_file: Option<PathBuf>,
+    asked: Mutex<Vec<(Option<PathBuf>, String)>>,
+}
+
+impl SaveTo {
+    fn new(report_file: Option<PathBuf>) -> Self {
+        Self {
+            report_file,
+            asked: Mutex::new(Vec::new()),
+        }
+    }
+
+    fn asked(&self) -> Vec<(Option<PathBuf>, String)> {
+        self.asked.lock().unwrap().clone()
+    }
+}
+
+impl ProfilePicker for SaveTo {
+    fn pick_profile(&self) -> Option<PathBuf> {
+        panic!("no profile is picked here")
+    }
+
+    fn pick_folder(&self, _start: Option<&Path>) -> Option<PathBuf> {
+        panic!("no folder is picked here")
+    }
+
+    fn pick_report_file(&self, start: Option<&Path>, name: &str) -> Option<PathBuf> {
+        self.asked
+            .lock()
+            .unwrap()
+            .push((start.map(Path::to_path_buf), name.to_string()));
+        self.report_file.clone()
+    }
+}
+
+#[test]
+fn a_profile_of_plugins_only_is_ready_as_a_report() {
+    let folders = Folders::new("report-ready");
+    let ready = ready_as_report(&folders);
+    let ImportReady::ReportOnly { file_name, report } = &ready else {
+        panic!("not ready as a report: {ready:?}");
+    };
+    assert_eq!(file_name, "plugins.streamDeckProfile");
+    assert_eq!(report.folder_name, "Live Plugins");
+    // No template, so no work folder.
+    assert!(names(&folders.staging()).is_empty());
+
+    let summary = import_summary_of(&Ok(ready.clone()));
+    assert!(summary.report_only);
+    assert_eq!(summary.error, None);
+    assert_eq!(summary.profile, "Live: Plugins!");
+    assert_eq!(summary.folder_name, "Live Plugins");
+    assert_eq!((summary.pages, summary.buttons), (0, 0));
+    let notes: Vec<(&str, &str, Option<&str>, &str)> = summary
+        .notes
+        .iter()
+        .map(|n| {
+            (
+                n.kind.as_str(),
+                n.page.as_str(),
+                n.position.as_deref(),
+                n.title.as_str(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        notes,
+        [
+            ("lost", "page_1", Some("0,0"), "Sky"),
+            ("lost", "page_1", Some("0,1"), "Timer"),
+            ("lost", "page_1", None, ""),
+        ]
+    );
+    assert!(summary.notes[0]
+        .reason
+        .contains("Plinth does not run plugins"));
+    assert!(summary.launchers.is_empty());
+}
+
+#[test]
+fn saving_the_report_writes_only_that_file() {
+    let folders = Folders::new("report-save");
+    let ready = ready_as_report(&folders);
+    let ImportReady::ReportOnly { report, .. } = &ready else {
+        panic!("not ready as a report: {ready:?}");
+    };
+    let file = folders.elsewhere().join("Live Plugins.import-report.json");
+    let picker = SaveTo::new(Some(file.clone()));
+    let saved = save_report_with(&picker, &ready, Some(&folders.elsewhere())).unwrap();
+    assert_eq!(saved, Some(file.clone()));
+    assert_eq!(
+        picker.asked(),
+        [(
+            Some(folders.elsewhere()),
+            "Live Plugins.import-report.json".to_string()
+        )]
+    );
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), report.report_json);
+    assert_eq!(
+        names(&folders.elsewhere()),
+        ["Live Plugins.import-report.json"]
+    );
+    // The same report as an import writes next to a template.
+    let written: Value = serde_json::from_str(&report.report_json).unwrap();
+    assert_eq!(written["profile"], "Live: Plugins!");
+    assert_eq!(written["version"], "3.0");
+    assert_eq!(written["notes"].as_array().unwrap().len(), 3);
+    assert_eq!(
+        written["notes"][0]["action"]["UUID"],
+        "com.example.weather.now"
+    );
+    // Nothing goes where templates go, nor to the work folder.
+    assert!(names(&folders.my_templates()).is_empty());
+    assert!(names(&folders.staging()).is_empty());
+
+    // A profile that makes a template is imported, never saved this way.
+    let pending = prepared(&folders, KeySize::Small);
+    let asked_before = picker.asked().len();
+    assert!(save_report_with(&picker, &ImportReady::Template(pending), None).is_err());
+    assert_eq!(picker.asked().len(), asked_before);
+}
+
+#[test]
+fn cancelling_the_report_writes_nothing() {
+    let folders = Folders::new("report-cancel");
+    let ready = ready_as_report(&folders);
+    let picker = SaveTo::new(None);
+    assert_eq!(
+        save_report_with(&picker, &ready, Some(&folders.elsewhere())),
+        Ok(None)
+    );
+    assert_eq!(picker.asked().len(), 1);
+    assert!(names(&folders.elsewhere()).is_empty());
+    assert!(names(&folders.my_templates()).is_empty());
+    assert!(names(&folders.staging()).is_empty());
 }
 
 /// A valid SVG of 72×72.

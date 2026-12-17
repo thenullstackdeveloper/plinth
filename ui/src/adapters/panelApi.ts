@@ -370,7 +370,8 @@ export type ImportLauncher = { name: string; target: string; kind: "link" | "pro
 
 /**
  * The profile being imported: its name, the template folder it makes, how many pages and buttons
- * it has, and every note; or only why it cannot be imported, in `error`.
+ * it has, and every note; with `reportOnly`, a profile with nothing to import, whose notes only
+ * its report keeps; or only why it cannot be imported, in `error`.
  */
 export type ImportSummary = {
   profile: string;
@@ -379,6 +380,7 @@ export type ImportSummary = {
   buttons: number;
   notes: ImportNote[];
   launchers: ImportLauncher[];
+  reportOnly: boolean;
   error: string | null;
 };
 
@@ -396,6 +398,14 @@ export function importSummary(): Promise<ImportSummary> {
 /** Asks where to put the template and writes it, with the launchers named in `launchers` accepted. */
 export function importAccept(launchers: string[]): Promise<ImportDone> {
   return invoke<ImportDone>("import_accept", { launchers });
+}
+
+/**
+ * Asks where to save the report of a profile with nothing to import and writes it: where it went
+ * in `path`, or null when the file was not picked.
+ */
+export function saveImportReport(): Promise<ImportDone> {
+  return invoke<ImportDone>("import_save_report");
 }
 
 /** Lets the import go and closes its window. */
