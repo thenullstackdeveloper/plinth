@@ -111,7 +111,9 @@ tested.
   keeps them. A key size with which the template on screen no longer fits is refused, with the
   reason, and the keys stay as they were. Another line under **Key size** says how many rows, and
   keys in a row, fit your panel with the key size chosen, such as «Your panel fits up to 3 rows × 8
-  keys», counted with the sidebar of an imported template: a guide to how big a page can be.
+  keys», counted with the default theme: a guide to how big a page can be. A template with a theme
+  of its own, with other key, gap or sidebar sizes, may fit a different grid. The importer still
+  splits a big Stream Deck profile into pages of at most 4 rows of 10 keys, whatever the line says.
   The guide for making a template with an assistant asks for it.
 - **Animations.** Also in **Plinth settings**: **Always animate**, the default, slides the page
   across and zooms into a folder and out of it, and shrinks a key a little while it is held when

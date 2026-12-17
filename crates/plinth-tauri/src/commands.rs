@@ -8,7 +8,7 @@ use std::sync::{Arc, Mutex};
 
 use plinth_application::ports::{DisplayPrefs, KeySize, Layout, Motion};
 use plinth_application::{Clock, ConfigStore, CursorKeeper, GameKeybindProvider, InputSender};
-use plinth_domain::{Gesture, SidebarSide};
+use plinth_domain::{key_capacity_with, Gesture, GridSize, SidebarSide};
 use plinth_infra::clock::SystemClock;
 use plinth_infra::config_fs::FsConfigStore;
 use plinth_infra::keybinds_static::StaticKeybindProvider;
@@ -17,7 +17,7 @@ use tauri::{AppHandle, Emitter, LogicalSize, Manager, Runtime, State};
 
 use crate::displays::place_panel_at;
 use crate::import::{
-    accept_import, cancel_and_close, import_summary_of, max_grid, ImportDoneDto, ImportState,
+    accept_import, cancel_and_close, import_summary_of, ImportDoneDto, ImportState,
     ImportSummaryDto,
 };
 use crate::panel::{
@@ -346,9 +346,9 @@ pub struct DisplaySettingsDto {
     /// `"left"` or `"right"`, as [`sidebar_side_name`] names it.
     pub sidebar_side: &'static str,
     /// The rows, and the keys in a row, that fit the panel with its key size
-    /// now, as [`max_grid`] counts them.
-    pub fit_rows: u8,
-    pub fit_cols: u8,
+    /// now and the default theme, as [`key_capacity_with`] counts them.
+    pub fit_rows: u16,
+    pub fit_cols: u16,
 }
 
 impl DisplaySettingsDto {
@@ -361,7 +361,11 @@ impl DisplaySettingsDto {
         S: ConfigStore,
     {
         let display = panel.display();
-        let (fit_rows, fit_cols) = max_grid(panel.size(), panel.key_size());
+        let fit = plinth_infra::design_tokens::embedded_catalog()
+            .map_or(GridSize { rows: 1, cols: 1 }, |catalog| {
+                key_capacity_with(&catalog.defaults(), panel.size(), panel.key_size().px())
+            });
+        let narrow = |n: u32| u16::try_from(n).unwrap_or(u16::MAX);
         Self {
             monitor: display.monitor.clone(),
             full_screen: display.full_screen,
@@ -370,8 +374,8 @@ impl DisplaySettingsDto {
             motion: motion_name(panel.motion()),
             keep_mouse_off: panel.keep_mouse_off(),
             sidebar_side: sidebar_side_name(panel.sidebar_side()),
-            fit_rows,
-            fit_cols,
+            fit_rows: narrow(fit.rows),
+            fit_cols: narrow(fit.cols),
         }
     }
 }
@@ -706,7 +710,7 @@ mod tests {
         FakeClock, FakeCursorKeeper, FakeInputSender, InMemoryConfigStore, RecordingBackground,
     };
     use plinth_application::{Background, LaunchError, Launchers};
-    use plinth_domain::{ComponentId, LauncherName};
+    use plinth_domain::{ComponentId, LauncherName, PanelSize};
     use plinth_infra::template_dir::TemplatePackage;
 
     #[test]
@@ -1075,14 +1079,33 @@ sidebar:
         panel.set_key_size(KeySize::Large).unwrap();
         let settings = DisplaySettingsDto::of(&panel);
         assert_eq!((settings.fit_rows, settings.fit_cols), (2, 7));
-        for key in [KeySize::Small, KeySize::Medium, KeySize::Large] {
-            panel.set_key_size(key).unwrap();
-            let settings = DisplaySettingsDto::of(&panel);
-            assert_eq!(
-                (settings.fit_rows, settings.fit_cols),
-                max_grid(PANEL_SIZE, key),
-                "the grid for {key:?}"
-            );
+        // The touch screen of 1920×480 fits more than the importer's 4 × 10.
+        let wide = PanelSize {
+            width: 1920,
+            height: 480,
+        };
+        panel.set_size(wide).unwrap();
+        panel.set_key_size(KeySize::Small).unwrap();
+        let settings = DisplaySettingsDto::of(&panel);
+        assert_eq!((settings.fit_rows, settings.fit_cols), (6, 24));
+        // What fits is what the domain counts with the default theme.
+        let defaults = plinth_infra::design_tokens::embedded_catalog()
+            .unwrap()
+            .defaults();
+        for size in [PANEL_SIZE, wide] {
+            panel.set_size(size).unwrap();
+            for key in [KeySize::Small, KeySize::Medium, KeySize::Large] {
+                panel.set_key_size(key).unwrap();
+                let settings = DisplaySettingsDto::of(&panel);
+                let fit = key_capacity_with(&defaults, size, key.px());
+                assert_eq!(
+                    (u32::from(settings.fit_rows), u32::from(settings.fit_cols)),
+                    (fit.rows, fit.cols),
+                    "the grid for {key:?} at {}×{}",
+                    size.width,
+                    size.height
+                );
+            }
         }
     }
 

@@ -1179,23 +1179,7 @@ impl Template {
     /// [`Template::check_fit_keys`], solved for the count. A layout token the
     /// theme lacks counts as 0.
     pub fn key_capacity(&self, panel: PanelSize, key: u16) -> GridSize {
-        let token = |path: &str| u32::from(self.theme.px(path).unwrap_or(0));
-        let (sidebar_width, gap, pad) = (
-            token("size.sidebar.width"),
-            token("space.page.gap"),
-            token("space.page.padding"),
-        );
-        let step = self.key_px(key).saturating_add(gap).max(1);
-        let count = |length: u32| {
-            length
-                .saturating_sub(pad.saturating_mul(2))
-                .saturating_add(gap)
-                / step
-        };
-        GridSize {
-            rows: count(u32::from(panel.height)),
-            cols: count(u32::from(panel.width).saturating_sub(sidebar_width)),
-        }
+        key_capacity_with(&self.theme, panel, key)
     }
 
     /// Whether every page's grid and the sidebar fit `panel` with the theme's
@@ -1956,6 +1940,32 @@ fn overlap(a: &ComponentPosition, b: &ComponentPosition) -> bool {
         start_a < start_b + u32::from(span_b) && start_b < start_a + u32::from(span_a)
     };
     meet(a.row, a.row_span, b.row, b.row_span) && meet(a.col, a.col_span, b.col, b.col_span)
+}
+
+/// How many keys fit the page area of `panel` with the layout tokens of
+/// `theme`, in rows and columns: the same sums as
+/// [`Template::check_fit_keys`], solved for the count. A key's side is `key`
+/// or the theme's `size.button.min`, whichever is larger, and a layout token
+/// the theme lacks counts as 0.
+pub fn key_capacity_with(theme: &Theme, panel: PanelSize, key: u16) -> GridSize {
+    let token = |path: &str| u32::from(theme.px(path).unwrap_or(0));
+    let (button, sidebar_width, gap, pad) = (
+        token("size.button.min"),
+        token("size.sidebar.width"),
+        token("space.page.gap"),
+        token("space.page.padding"),
+    );
+    let step = button.max(u32::from(key)).saturating_add(gap).max(1);
+    let count = |length: u32| {
+        length
+            .saturating_sub(pad.saturating_mul(2))
+            .saturating_add(gap)
+            / step
+    };
+    GridSize {
+        rows: count(u32::from(panel.height)),
+        cols: count(u32::from(panel.width).saturating_sub(sidebar_width)),
+    }
 }
 
 /// The room `count` buttons of `size` need in a line: the buttons, the gaps

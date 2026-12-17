@@ -39,9 +39,9 @@ pub use runtime::{Activity, LockRule, RuntimeState};
 pub use show::{ClockFormat, LocalTime, MemoryUnit, MemoryUse, Reading, Show, Source};
 pub use step::{Sequence, Step};
 pub use template::{
-    AfterPress, Component, ComponentId, Container, Effects, Folder, HoldEffect, LongPressEffect,
-    Page, PageTransition, PressEffect, Sidebar, Template, TemplateBuilder, TemplateMetadata,
-    Visible,
+    key_capacity_with, AfterPress, Component, ComponentId, Container, Effects, Folder, HoldEffect,
+    LongPressEffect, Page, PageTransition, PressEffect, Sidebar, Template, TemplateBuilder,
+    TemplateMetadata, Visible,
 };
 pub use theme::{
     GridSize, Hundredths, PanelSize, Srgb8, Theme, ThemeCatalog, ThemeOverrides, TokenKind,
@@ -1276,6 +1276,72 @@ mod tests {
         assert!(laid_out(row_of(8), vec![], &[])
             .check_fit_keys(exact(847), 80)
             .is_err());
+        // A touch screen of 1920×480: (1920 − 128 − 24 + 8) / (key + 8)
+        // columns and (480 − 24 + 8) / (key + 8) rows.
+        let wide = PanelSize {
+            width: 1920,
+            height: 480,
+        };
+        let theme = layout_theme(&[]);
+        for (panel, key, rows, cols) in [
+            (PANEL, 64, 3, 10),
+            (PANEL, 80, 3, 8),
+            (PANEL, 96, 2, 7),
+            (wide, 64, 6, 24),
+            (wide, 80, 5, 20),
+            (wide, 96, 4, 17),
+        ] {
+            let at = format!("{}×{} with keys of {key}", panel.width, panel.height);
+            assert_eq!(
+                key_capacity_with(&theme, panel, key),
+                GridSize { rows, cols },
+                "{at}"
+            );
+            assert_eq!(
+                template.key_capacity(panel, key),
+                GridSize { rows, cols },
+                "{at}"
+            );
+            // That grid fits, and one more row or one more column does not.
+            let page = |rows: u32, cols: u32| {
+                let span = |n: u32| u16::try_from(n).unwrap();
+                laid_out(
+                    vec![spanning("all", 0, 0, span(rows), span(cols))],
+                    vec![],
+                    &[],
+                )
+            };
+            assert_eq!(page(rows, cols).check_fit_keys(panel, key), Ok(()), "{at}");
+            assert!(
+                page(rows + 1, cols).check_fit_keys(panel, key).is_err(),
+                "{at}: one more row"
+            );
+            assert!(
+                page(rows, cols + 1).check_fit_keys(panel, key).is_err(),
+                "{at}: one more column"
+            );
+        }
+    }
+
+    #[test]
+    fn key_capacity_with_the_default_theme_is_the_template_s() {
+        let defaults = layout_catalog_without("").defaults();
+        let template = laid_out(row_of(1), vec![], &[]);
+        let wide = PanelSize {
+            width: 1920,
+            height: 480,
+        };
+        for panel in [PANEL, wide] {
+            for key in [0, 64, 80, 96] {
+                assert_eq!(
+                    key_capacity_with(&defaults, panel, key),
+                    template.key_capacity(panel, key),
+                    "{}×{} with keys of {key}",
+                    panel.width,
+                    panel.height
+                );
+            }
+        }
     }
 
     #[test]
