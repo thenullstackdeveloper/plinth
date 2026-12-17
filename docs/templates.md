@@ -1472,10 +1472,12 @@ the window, writes nothing. Cancelling either file dialog does nothing.
   (`Images/<ID>.png`), is copied as it is, never converted or resized, to
   `images/<button id>.<ext>` (`images/page_1_r0_c0.png`), with its extension in lower case and
   `.jpeg` as `.jpg`. A button of two states has the image of each state on its face: the first
-  as the button's, the second as `images/<button id>_on.<ext>`. Each is checked as any button's
-  `image` (see [Images](#images)): one missing from the profile, of another format, whose bytes
-  are not what its extension says, or larger than 1024×1024 or 1 MiB leaves its button without
-  it, listed as changed with why; so does one that would take the template past 64 images or
+  as the button's, the second as `images/<button id>_on.<ext>`. An image repeated on several
+  keys, the same bytes, is copied once, with the name of its first use in the template's order,
+  and every key that has it points to that file. Each is checked as any button's `image` (see
+  [Images](#images)): one missing from the profile, of another format, whose bytes are not what
+  its extension says, or larger than 1024×1024 or 1 MiB leaves its button without it, listed as
+  changed with why; so does one that would take the template past 64 different images or
   16 MiB, counted in the template's order, its pages first and then its folders. A page's own
   icon is not imported. A key whose title is hidden (**Show Title** off) and that has its image
   is `hide_label: true`, so the image shows alone and the title stays its name; a title colour

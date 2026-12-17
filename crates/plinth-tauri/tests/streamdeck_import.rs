@@ -597,7 +597,8 @@ fn images_in(dir: &Path) -> Vec<(String, Vec<u8>)> {
 #[test]
 fn importing_writes_the_images_and_what_is_written_loads() {
     let folders = Folders::new("images");
-    let (key_png, off, on) = (png(72, 72), png(72, 72), png(36, 36));
+    // Three different PNGs, so each is a file of its own.
+    let (key_png, off, on) = (png(72, 72), png(64, 64), png(36, 36));
     let switch = with_state(
         with_image(
             with_titles(
@@ -695,14 +696,15 @@ fn the_image_limits_are_the_loader_s() {
             &folders.staging(),
         )
     };
-    // 65 keys with an image: the template takes 64, and loads with them.
+    // 65 keys with an image of their own, each `n` pixels wide: the
+    // template takes 64, and loads with them.
     let mut full = PageBuilder::new();
     for row in 0..8u8 {
         for col in 0..8u8 {
             let image = format!("Images/K{row}{col}.png");
             full = full
                 .key(col, row, with_image(hotkey(Slot::qt(65)), &image))
-                .image(&image, png(1, 1));
+                .image(&image, png(u32::from(row * 8 + col + 1), 1));
         }
     }
     let many = ProfileBuilder::v3()
@@ -712,7 +714,7 @@ fn the_image_limits_are_the_loader_s() {
         .page(
             PageBuilder::new()
                 .key(0, 0, with_image(hotkey(Slot::qt(66)), "Images/LAST.png"))
-                .image("Images/LAST.png", png(1, 1)),
+                .image("Images/LAST.png", png(65, 1)),
         );
     let pending = prepare("Many.streamDeckProfile", &many);
     assert!(pending.is_ok(), "{pending:?}");
@@ -720,15 +722,16 @@ fn the_image_limits_are_the_loader_s() {
     assert_eq!(pending.translation.images.len(), 64);
     assert_eq!(names(&pending.staging.join("images")).len(), 64);
 
-    // Images of a million bytes: the template takes 16, 16 000 000 bytes,
-    // and loads with them.
-    let big = png_of_len(72, 72, 1_000_000);
+    // Images of a million bytes, each its own width: the template takes 16,
+    // 16 000 000 bytes, and loads with them.
     let mut page = PageBuilder::new();
     for n in 0..17u8 {
         let image = format!("Images/B{n}.png");
+        let big = png_of_len(72 + u32::from(n), 72, 1_000_000);
+        assert_eq!(big.len(), 1_000_000);
         page = page
             .key(n % 10, n / 10, with_image(hotkey(Slot::qt(65)), &image))
-            .image(&image, big.clone());
+            .image(&image, big);
     }
     let heavy = ProfileBuilder::v3()
         .name("Heavy")
@@ -737,6 +740,61 @@ fn the_image_limits_are_the_loader_s() {
     let pending = prepare("Heavy.streamDeckProfile", &heavy);
     assert!(pending.is_ok(), "{pending:?}");
     assert_eq!(pending.unwrap().translation.images.len(), 16);
+}
+
+#[test]
+fn a_deck_of_many_keys_and_few_images_keeps_them_all() {
+    let folders = Folders::new("few-images");
+    // 74 keys on five pages of 3×5, their images 8 distinct ones in turn.
+    let pictures: Vec<Vec<u8>> = (0..8).map(|n| png(72 - n, 72)).collect();
+    let mut profile = ProfileBuilder::v3().name("Few").model("20GBA9901");
+    for p in 0..5u8 {
+        let mut page = PageBuilder::new();
+        for i in 0..15u8 {
+            let n = p * 15 + i;
+            if n == 74 {
+                break;
+            }
+            let image = format!("Images/K{n}.png");
+            page = page
+                .key(i % 5, i / 5, with_image(hotkey(Slot::qt(65)), &image))
+                .image(&image, pictures[usize::from(n % 8)].clone());
+        }
+        profile = profile.page(page);
+    }
+    let path = folders.profile("Few.streamDeckProfile", &profile.build());
+    let pending = prepare_import(
+        &path,
+        PANEL_SIZE,
+        KeySize::Small,
+        Vec::new(),
+        &folders.staging(),
+    );
+    assert!(pending.is_ok(), "{pending:?}");
+    let pending = pending.unwrap();
+    let limits = pending
+        .translation
+        .notes
+        .iter()
+        .filter(|note| note.reason == NoteReason::ImageLimit)
+        .count();
+    assert_eq!(limits, 0, "{:?}", pending.translation.notes);
+    assert_eq!(names(&pending.staging.join("images")).len(), 8);
+
+    let package = TemplateDir::new(folders.staging()).read("Few/").unwrap();
+    let template = FsTemplateSource::new(StaticKeybindProvider::wow_defaults().catalog())
+        .unwrap()
+        .load_package(&package)
+        .unwrap();
+    assert_eq!(template.images().len(), 8);
+    let with_image = template
+        .pages()
+        .iter()
+        .chain(template.folders().iter().flat_map(|folder| folder.pages()))
+        .flat_map(|page| page.components())
+        .filter(|button| button.visual.image.is_some())
+        .count();
+    assert_eq!(with_image, 74);
 }
 
 /// A Stream Deck of 3×5 keys, made on Windows, whose keys copy, open a

@@ -161,20 +161,27 @@ struct Picture {
 }
 
 /// The images of the template, as they are written into it: in order, each
-/// file once, within the template's limits. `notes` has one for each image
-/// left out by them.
+/// file once, within the template's limits. Images of the same bytes are one
+/// file, named after its first use, and the limits count the files. `notes`
+/// has one for each image left out by them.
 #[derive(Default)]
 struct ImageSet {
     files: Vec<(String, Vec<u8>)>,
+    /// The path of each file written, by its bytes.
+    paths: BTreeMap<Vec<u8>, String>,
     bytes: u64,
     notes: Vec<Note>,
 }
 
 impl ImageSet {
-    /// `picture` as the file `images/<id>.<extension>`, and its path; none,
-    /// with a note about `key` on the page `page`, when the template would
-    /// pass its limits with it.
+    /// The path of the file of `picture`'s bytes, when one is already
+    /// written; otherwise `picture` as the file `images/<id>.<extension>`,
+    /// and its path; none, with a note about `key` on the page `page`, when
+    /// the template would pass its limits with it.
     fn add(&mut self, picture: Picture, id: &str, page: &str, key: &Key) -> Option<String> {
+        if let Some(path) = self.paths.get(&picture.bytes) {
+            return Some(path.clone());
+        }
         let size = u64::try_from(picture.bytes.len()).unwrap_or(u64::MAX);
         let total = self.bytes.saturating_add(size);
         if self.files.len() + 1 > MAX_TEMPLATE_IMAGES || total > MAX_TEMPLATE_IMAGE_BYTES {
@@ -190,6 +197,7 @@ impl ImageSet {
         }
         let path = format!("images/{id}.{}", picture.extension);
         self.bytes = total;
+        self.paths.insert(picture.bytes.clone(), path.clone());
         self.files.push((path.clone(), picture.bytes));
         Some(path)
     }
@@ -2607,16 +2615,16 @@ mod tests {
                 "-",
             ]
         );
-        assert_eq!(images_of(&doc["pages"][1]), ["images/page_1b_r0_c0.png"]);
+        // The same bytes on `page_1b` are the file of their first use.
+        assert_eq!(images_of(&doc["pages"][1]), ["images/page_1a_r0_c0.png"]);
         let s = |text: &str| text.to_string();
         assert_eq!(
             translation.images,
             [
-                (s("images/page_1a_r0_c0.png"), p.clone()),
+                (s("images/page_1a_r0_c0.png"), p),
                 (s("images/page_1a_r0_c1.jpg"), j),
                 (s("images/page_1a_r0_c2.gif"), g),
                 (s("images/page_1a_r0_c3.svg"), SVG.to_vec()),
-                (s("images/page_1b_r0_c0.png"), p),
             ]
         );
         assert_eq!(reasons(&translation), []);
@@ -2686,21 +2694,22 @@ mod tests {
     #[test]
     fn images_past_the_template_s_limits_are_left_out() {
         use crate::image_check::test_images::png;
-        // 65 keys of one image each: 64 on an 8×8 page and one on the next.
+        // 65 keys of an image of their own, each `n` pixels wide: 64 on an
+        // 8×8 page and one on the next.
         let mut full = PageBuilder::new();
         for row in 0..8u8 {
             for col in 0..8u8 {
                 let image = format!("Images/K{row}{col}.png");
                 full = full
                     .key(col, row, with_image(hotkey(Slot::qt(65)), &image))
-                    .image(&image, png(1, 1));
+                    .image(&image, png(u32::from(row * 8 + col + 1), 1));
             }
         }
         let translation = translated(
             ProfileBuilder::v3().model("VSD2/WiFi").page(full).page(
                 PageBuilder::new()
                     .key(0, 0, with_image(hotkey(Slot::qt(66)), "Images/LAST.png"))
-                    .image("Images/LAST.png", png(1, 1)),
+                    .image("Images/LAST.png", png(65, 1)),
             ),
         );
         assert_eq!(translation.images.len(), 64);
@@ -2720,16 +2729,16 @@ mod tests {
             "Its image is left out: the template's images would exceed 64 files or 16 MiB."
         );
 
-        // 17 images of a million bytes: the seventeenth would pass 16 MiB,
-        // and a small one after it still fits.
-        let big = crate::streamdeck::testing::png_of_len(72, 72, 1_000_000);
-        assert_eq!(big.len(), 1_000_000);
+        // 17 images of a million bytes, each its own width: the seventeenth
+        // would pass 16 MiB, and a small one after it still fits.
         let mut page = PageBuilder::new();
         for n in 0..17u8 {
             let image = format!("Images/B{n}.png");
+            let big = crate::streamdeck::testing::png_of_len(72 + u32::from(n), 72, 1_000_000);
+            assert_eq!(big.len(), 1_000_000);
             page = page
                 .key(n % 10, n / 10, with_image(hotkey(Slot::qt(65)), &image))
-                .image(&image, big.clone());
+                .image(&image, big);
         }
         page = page
             .key(9, 2, with_image(hotkey(Slot::qt(66)), "Images/SMALL.png"))
@@ -2744,6 +2753,108 @@ mod tests {
         assert_eq!(translation.images.len(), 17);
         assert_eq!(reasons(&translation), [NoteReason::ImageLimit]);
         assert_eq!(translation.notes[0].position, Some((1, 6)));
+    }
+
+    #[test]
+    fn a_repeated_image_is_copied_once() {
+        use crate::image_check::test_images::png;
+        let (same, other) = (png(72, 72), png(36, 36));
+        let key = |qt: i64, image: &str| with_image(hotkey(Slot::qt(qt)), image);
+        // Three files of the profile with the same bytes, and one other.
+        let translation = translated(
+            ProfileBuilder::v3().model("20GBA9901").page(
+                PageBuilder::new()
+                    .key(0, 0, key(65, "Images/A.png"))
+                    .key(1, 0, key(66, "Images/B.png"))
+                    .key(2, 0, key(67, "Images/C.png"))
+                    .key(3, 0, key(68, "Images/D.png"))
+                    .image("Images/A.png", same.clone())
+                    .image("Images/B.png", same.clone())
+                    .image("Images/C.png", same.clone())
+                    .image("Images/D.png", other.clone()),
+            ),
+        );
+        let doc = yaml(&translation);
+        assert_eq!(
+            images_of(&doc["pages"][0]),
+            [
+                "images/page_1_r0_c0.png",
+                "images/page_1_r0_c0.png",
+                "images/page_1_r0_c0.png",
+                "images/page_1_r0_c3.png",
+            ]
+        );
+        let s = |text: &str| text.to_string();
+        assert_eq!(
+            translation.images,
+            [
+                (s("images/page_1_r0_c0.png"), same),
+                (s("images/page_1_r0_c3.png"), other),
+            ]
+        );
+        assert_eq!(reasons(&translation), []);
+    }
+
+    #[test]
+    fn the_limits_count_distinct_images() {
+        use crate::image_check::test_images::png;
+        use crate::streamdeck::testing::png_of_len;
+        // A key for each of `pictures`, in order, 8 to a row, on pages of
+        // `model` of `per_page` keys.
+        let deck = |model: &str, per_page: usize, pictures: &[Vec<u8>]| {
+            let mut profile = ProfileBuilder::v3().model(model);
+            for (p, chunk) in pictures.chunks(per_page).enumerate() {
+                let mut page = PageBuilder::new();
+                for (i, bytes) in chunk.iter().enumerate() {
+                    let (row, col) = (u8::try_from(i / 8).unwrap(), u8::try_from(i % 8).unwrap());
+                    let image = format!("Images/P{p}K{i}.png");
+                    page = page
+                        .key(col, row, with_image(hotkey(Slot::qt(65)), &image))
+                        .image(&image, bytes.clone());
+                }
+                profile = profile.page(page);
+            }
+            translated(profile)
+        };
+        // The same image on 70 keys: one first, then 63 others `n` pixels
+        // wide, then 69 more with it; then `more` others. 64 to an 8×8 page.
+        let images = |more: u32| -> Vec<Vec<u8>> {
+            std::iter::once(png(72, 72))
+                .chain((1..=63).map(|n| png(n, 1)))
+                .chain(std::iter::repeat_n(png(72, 72), 69))
+                .chain((64..64 + more).map(|n| png(n, 1)))
+                .collect()
+        };
+
+        // 64 distinct: the image of the 70 keys and 63 others, its keys after
+        // the 64th still with it.
+        let translation = deck("VSD2/WiFi", 64, &images(0));
+        assert_eq!(translation.images.len(), 64);
+        assert_eq!(reasons(&translation), []);
+
+        // 65 distinct: the last is left out, on the third page.
+        let translation = deck("VSD2/WiFi", 64, &images(1));
+        assert_eq!(translation.images.len(), 64);
+        assert_eq!(reasons(&translation), [NoteReason::ImageLimit]);
+        let note = &translation.notes[0];
+        assert_eq!(
+            (note.page.as_str(), note.position),
+            ("page_3", Some((0, 5)))
+        );
+
+        // The same image of a million bytes on 17 keys: one first, then 15
+        // others of a million bytes, then 16 more with it; then a small
+        // one. 16 000 000 bytes and the small one, all kept.
+        let big = |n: u32| png_of_len(72 + n, 72, 1_000_000);
+        let heavy: Vec<Vec<u8>> = std::iter::once(big(0))
+            .chain((1..=15).map(big))
+            .chain(std::iter::repeat_n(big(0), 16))
+            .chain(std::iter::once(png(1, 1)))
+            .collect();
+        assert!(heavy[..32].iter().all(|bytes| bytes.len() == 1_000_000));
+        let translation = deck("20GAT9902", 32, &heavy);
+        assert_eq!(translation.images.len(), 17);
+        assert_eq!(reasons(&translation), []);
     }
 
     #[test]
@@ -2790,6 +2901,52 @@ mod tests {
                 (s("images/page_1_r0_c0_on.png"), on),
             ]
         );
+    }
+
+    #[test]
+    fn a_hotkey_switch_face_shares_a_repeated_image() {
+        use crate::image_check::test_images::png;
+        const M: i64 = 77;
+        let switch = with_state(
+            with_image(hotkey_switch(Slot::qt(M), Slot::qt(M)), "Images/OFF.png"),
+            1,
+            "Image",
+            json!("Images/ON.png"),
+        );
+        // The `on` face has the bytes of the key before it.
+        let (key, off) = (png(36, 36), png(72, 72));
+        let translation = translated(
+            ProfileBuilder::v3().model("20GBA9901").page(
+                PageBuilder::new()
+                    .key(0, 0, with_image(hotkey(Slot::qt(65)), "Images/KEY.png"))
+                    .key(1, 0, switch)
+                    .image("Images/KEY.png", key.clone())
+                    .image("Images/OFF.png", off.clone())
+                    .image("Images/ON.png", key.clone()),
+            ),
+        );
+        let doc = yaml(&translation);
+        let button = &doc["pages"][0]["components"][1];
+        assert_eq!(button["image"].as_str(), Some("images/page_1_r0_c1.png"));
+        let faces: Vec<&str> = button["show"]["states"]
+            .as_sequence()
+            .unwrap()
+            .iter()
+            .map(|face| face["image"].as_str().unwrap())
+            .collect();
+        assert_eq!(
+            faces,
+            ["images/page_1_r0_c1.png", "images/page_1_r0_c0.png"]
+        );
+        let s = |text: &str| text.to_string();
+        assert_eq!(
+            translation.images,
+            [
+                (s("images/page_1_r0_c0.png"), key),
+                (s("images/page_1_r0_c1.png"), off),
+            ]
+        );
+        assert_eq!(reasons(&translation), []);
     }
 
     #[test]
