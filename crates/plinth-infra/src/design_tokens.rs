@@ -616,7 +616,11 @@ fn invalid(path: &str, reason: &str) -> TemplateError {
 mod tests {
     use super::*;
     use plinth_application::theme_css::css_variable;
-    use plinth_domain::{Hundredths, Srgb8, TokenKind};
+    use plinth_domain::theme::Tone;
+    use plinth_domain::{
+        contrast, contrast_failures, theme_failures, ContrastFailure, Hundredths, Srgb8, TokenKind,
+        CONTRAST_PAIRS,
+    };
 
     #[test]
     fn embedded_tokens_parse() {
@@ -1135,13 +1139,6 @@ mod tests {
         match spec(catalog, path).rule {
             TokenRule::Range { min, max } => (min, max),
             TokenRule::Any => panic!("`{path}` has no range"),
-        }
-    }
-
-    fn color(catalog: &ThemeCatalog, path: &str) -> Srgb8 {
-        match spec(catalog, path).default {
-            TokenValue::Color(c) => c,
-            ref other => panic!("`{path}` is not a colour: {other:?}"),
         }
     }
 
@@ -1697,68 +1694,145 @@ mod tests {
         }
     }
 
-    /// The WCAG 2.x relative luminance of an sRGB colour.
-    fn luminance(c: Srgb8) -> f64 {
-        let linear = |byte: u8| {
-            let v = f64::from(byte) / 255.0;
-            if v <= 0.04045 {
-                v / 12.92
-            } else {
-                ((v + 0.055) / 1.055).powf(2.4)
+    /// Every pair of `CONTRAST_PAIRS` a theme of `catalog` falls short of,
+    /// with no tone and with each tone of `Tone::ALL`, as `theme `t`, tone
+    /// `x`: `fg` on `bg` is r:1, below m:1`.
+    fn catalog_contrast_failures(catalog: &ThemeCatalog) -> Vec<String> {
+        let mut failures = Vec::new();
+        for name in catalog.theme_names() {
+            let theme = catalog
+                .resolve_with(name, vec![])
+                .unwrap_or_else(|e| panic!("theme `{name}` resolves: {e}"));
+            let tones = std::iter::once(None).chain(Tone::ALL.map(Some));
+            for tone in tones {
+                for f in theme_failures(&theme, tone) {
+                    failures.push(format!(
+                        "theme `{name}`, tone `{}`: `{}` on `{}` is {:.2}:1, below {}:1",
+                        tone.map_or("none", Tone::as_str),
+                        f.foreground,
+                        f.background,
+                        f.ratio,
+                        f.required
+                    ));
+                }
             }
-        };
-        0.2126 * linear(c.r) + 0.7152 * linear(c.g) + 0.0722 * linear(c.b)
+        }
+        failures
     }
 
-    /// The WCAG 2.x contrast ratio, from 1 to 21.
-    fn contrast(a: Srgb8, b: Srgb8) -> f64 {
-        let (la, lb) = (luminance(a), luminance(b));
-        (la.max(lb) + 0.05) / (la.min(lb) + 0.05)
+    #[test]
+    fn every_contrast_pair_names_two_colours_of_the_catalog() {
+        let catalog = catalog();
+        for (_, foreground, background) in CONTRAST_PAIRS {
+            for path in [foreground, background] {
+                assert_eq!(
+                    spec(&catalog, path).default.kind(),
+                    TokenKind::Color,
+                    "`{path}` of a contrast pair must be a colour"
+                );
+            }
+        }
     }
 
-    fn assert_contrast(catalog: &ThemeCatalog, fg: &str, bg: &str, floor: f64) {
-        let ratio = contrast(color(catalog, fg), color(catalog, bg));
-        assert!(
-            ratio >= floor,
-            "`{fg}` on `{bg}` is {ratio:.2}:1, below {floor}:1"
+    #[test]
+    fn every_theme_tone_and_state_meets_its_pair() {
+        let failures = catalog_contrast_failures(&catalog());
+        assert!(failures.is_empty(), "{failures:#?}");
+
+        // A theme whose tone `danger` writes its text in its background's
+        // colour falls short, and the failure says where.
+        let broken = r##"{ "color": { "$type": "color", "tone": { "danger": { "text": { "$value": { "colorSpace": "srgb", "components": [0.286, 0.114, 0.125], "hex": "#491d20" } } } } } }"##;
+        let catalog =
+            load_catalog_with_themes(TOKENS_SRC, &[("default", "{}"), ("broken", broken)]).unwrap();
+        let failures = catalog_contrast_failures(&catalog);
+        assert_eq!(
+            failures,
+            [
+                "theme `broken`, tone `danger`: `color.button.text.rest` on `color.button.background.rest` is 1.00:1, below 4.5:1",
+                "theme `broken`, tone `danger`: `color.button.text.rest` on `color.button.background.pressed` is 1.25:1, below 4.5:1",
+            ]
         );
     }
 
+    /// A template with one button on its page, written with `body`.
+    fn one_button(body: &str) -> String {
+        format!(
+            r#"
+schema_version: "1"
+metadata:
+  game: "Test"
+  version: "1.0"
+  author: "dev"
+pages:
+  - id: main
+    components:
+      - id: dim
+        position: {{ row: 0, col: 0 }}
+        keys: "m"
+        {body}
+sidebar:
+  default_side: right
+  components:
+    - id: lock
+      position: {{ row: 0, col: 0 }}
+      action: "app.toggle_lock"
+"#
+        )
+    }
+
+    fn load(yaml: &str) -> Result<plinth_domain::Template, TemplateError> {
+        crate::template_fs::FsTemplateSource::new(plinth_domain::ActionCatalog::from_actions([]))
+            .unwrap()
+            .load_str(yaml)
+    }
+
+    const DIM_TEXT: &str = r##"style: { color.button.text.rest: "#333333" }"##;
+
     #[test]
-    fn contrast_follows_the_wcag_formula() {
-        let black = Srgb8 { r: 0, g: 0, b: 0 };
-        let white = Srgb8 {
-            r: 255,
-            g: 255,
-            b: 255,
+    fn a_template_with_low_contrast_reports_its_pairs() {
+        let template = load(&one_button(DIM_TEXT)).unwrap();
+        let failures = contrast_failures(&template);
+        let [rest, pressed] = failures.as_slice() else {
+            panic!("two pairs fall short: {failures:#?}");
         };
-        assert!((contrast(black, white) - 21.0).abs() < 1e-9);
-        assert!((contrast(white, white) - 1.0).abs() < 1e-9);
-    }
-
-    #[test]
-    fn default_text_pairs_contrast() {
-        let catalog = catalog();
-        for (fg, bg) in [
-            ("color.button.text.rest", "color.button.background.rest"),
-            ("color.button.text.rest", "color.button.background.pressed"),
+        let dim = Srgb8 {
+            r: 0x33,
+            g: 0x33,
+            b: 0x33,
+        };
+        for (failure, background, colour) in [
+            (rest, "color.button.background.rest", (0x26, 0x2a, 0x3b)),
             (
-                "color.button.text.toggled",
-                "color.button.background.toggled",
+                pressed,
+                "color.button.background.pressed",
+                (0x34, 0x3a, 0x55),
             ),
-            ("color.quit.text", "color.quit.background"),
         ] {
-            assert_contrast(&catalog, fg, bg, 4.5);
+            let (r, g, b) = colour;
+            assert_eq!(
+                failure,
+                &ContrastFailure {
+                    component: Some(plinth_domain::ComponentId::new("dim")),
+                    tone: None,
+                    foreground: TokenPath::new("color.button.text.rest").unwrap(),
+                    background: TokenPath::new(background).unwrap(),
+                    ratio: contrast(dim, Srgb8 { r, g, b }),
+                    required: 4.5,
+                }
+            );
         }
+        assert_eq!(format!("{:.2}", rest.ratio), "1.13");
     }
 
     #[test]
-    fn default_borders_contrast() {
-        let catalog = catalog();
-        for bg in ["color.panel.background", "color.sidebar.background"] {
-            // WCAG 1.4.11, non-text contrast.
-            assert_contrast(&catalog, "color.button.border", bg, 3.0);
-        }
+    fn a_template_with_low_contrast_still_loads() {
+        let loaded = load(&one_button(DIM_TEXT));
+        let template = loaded.unwrap_or_else(|e| panic!("it loads: {}", e.0));
+        assert!(!contrast_failures(&template).is_empty());
+        // The same template with its own colours left out falls short of
+        // nothing.
+        let plain = load(&one_button("label: \"Dim\"")).unwrap();
+        assert_eq!(contrast_failures(&plain), vec![]);
     }
 
     #[test]

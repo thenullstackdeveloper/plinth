@@ -366,9 +366,32 @@ for the colours of the tones, which only a theme of the catalog changes. A test
 | `motion.page-transition.duration` | `duration` | `0ms to 400ms` |
 | `motion.press-feedback.duration` | `duration` | `0ms to 200ms` |
 
-The defaults are in `design/tokens.json`. Their contrast is checked by tests: text at least 4.5:1
-against its background and the button border at least 3:1 against the panel and the sidebar. A
-template's own colours are not checked for contrast; that is up to its author.
+The defaults are in `design/tokens.json`.
+
+## Contrast
+
+Plinth checks contrast with the WCAG 2.x formula, against one table of pairs, `CONTRAST_PAIRS` in
+`crates/plinth-domain/src/contrast.rs`. Text needs 4.5:1 against its background, and a button's
+border 3:1 against what is around it:
+
+| foreground | background | needs | when |
+|---|---|---|---|
+| `color.button.text.rest` | `color.button.background.rest` | 4.5:1 | at rest |
+| `color.button.text.rest` | `color.button.background.pressed` | 4.5:1 | pressed |
+| `color.button.text.toggled` | `color.button.background.toggled` | 4.5:1 | toggled, like the lock |
+| `color.quit.text` | `color.quit.background` | 4.5:1 | `Quit` |
+| `color.button.border` | `color.panel.background` | 3:1 | on a page |
+| `color.button.border` | `color.sidebar.background` | 3:1 | in the sidebar |
+
+- **Every theme of the catalog meets every pair**, with its own colours and with each of the
+  twelve tones over them. A test of the catalog
+  (`every_theme_tone_and_state_meets_its_pair`, in `crates/plinth-infra/src/design_tokens.rs`)
+  fails otherwise, and names the theme, the tone, the pair and its ratio.
+- **A template is warned, never refused.** Its theme is checked against the whole table. Each
+  button and each of its faces with colours of its own, a [`tone`](templates.md#tones) or a
+  `style`, is checked in the pairs those colours take part in: its text at rest and pressed, and
+  its border on the panel. Each pair that falls short is listed once, with the button, its tone
+  and the ratio, and the template loads as it is.
 
 ## How a theme reaches the panel
 

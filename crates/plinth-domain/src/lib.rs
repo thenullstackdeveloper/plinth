@@ -6,6 +6,7 @@
 
 pub mod action;
 pub mod catalog;
+pub mod contrast;
 pub mod error;
 pub mod gesture;
 pub mod image;
@@ -23,6 +24,10 @@ pub mod view;
 
 pub use action::{Action, ActionId, AppAction, GameAction, LauncherName, Ref};
 pub use catalog::ActionCatalog;
+pub use contrast::{
+    contrast, contrast_failures, luminance, theme_failures, ContrastFailure, Requirement,
+    CONTRAST_PAIRS,
+};
 pub use error::{DomainError, InvalidCode, Location, Refusal, TemplateInvalid};
 pub use gesture::{Gesture, GestureTimes};
 pub use image::{
