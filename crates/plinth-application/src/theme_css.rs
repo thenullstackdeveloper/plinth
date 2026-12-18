@@ -6,7 +6,7 @@ use plinth_domain::{Theme, ThemeOverrides, TokenPath, TokenValue};
 
 use crate::dto::ThemeVar;
 
-/// `color.button.background` → `--plinth-color-button-background`.
+/// `color.button.background.rest` → `--plinth-color-button-background-rest`.
 pub fn css_variable(path: &TokenPath) -> String {
     format!("--plinth-{}", path.as_str().replace('.', "-"))
 }
@@ -63,17 +63,21 @@ mod tests {
             themeable: true,
             fixed: false,
             rule: TokenRule::Any,
+            alias: None,
         };
         let catalog = ThemeCatalog::new(vec![
-            spec("color.button.background"),
-            spec("color.button.text"),
+            spec("color.button.background.rest"),
+            spec("color.button.text.rest"),
             spec("color.button.border"),
         ])
         .unwrap();
         let style = catalog
             .resolve_partial(vec![
-                ("color.button.text".into(), colour(0xFF, 0xFF, 0xFF)),
-                ("color.button.background".into(), colour(0x7A, 0x1F, 0x2B)),
+                ("color.button.text.rest".into(), colour(0xFF, 0xFF, 0xFF)),
+                (
+                    "color.button.background.rest".into(),
+                    colour(0x7A, 0x1F, 0x2B),
+                ),
             ])
             .unwrap();
         let var = |name: &str, value: &str| ThemeVar {
@@ -83,8 +87,8 @@ mod tests {
         assert_eq!(
             override_vars(&style),
             vec![
-                var("--plinth-color-button-text", "#ffffff"),
-                var("--plinth-color-button-background", "#7a1f2b"),
+                var("--plinth-color-button-text-rest", "#ffffff"),
+                var("--plinth-color-button-background-rest", "#7a1f2b"),
             ]
         );
         assert_eq!(override_vars(&ThemeOverrides::default()), vec![]);
@@ -92,10 +96,10 @@ mod tests {
 
     #[test]
     fn css_variable_maps_dots_to_dashes() {
-        let path = TokenPath::new("color.button.pressed-background").unwrap();
+        let path = TokenPath::new("color.button.background.pressed").unwrap();
         assert_eq!(
             css_variable(&path),
-            "--plinth-color-button-pressed-background"
+            "--plinth-color-button-background-pressed"
         );
     }
 

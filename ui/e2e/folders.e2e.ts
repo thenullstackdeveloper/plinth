@@ -4,7 +4,7 @@ import { FOLDERS_TEMPLATE, installFakeBackend, viewKey } from "./fakeBackend";
 import { type Frame, readFrames, startFrames } from "./frames";
 import { blankPoint, swipe } from "./gestures";
 
-/** Longer than `motion.page-transition` of the default theme, 200 ms: the change has ended. */
+/** Longer than `motion.page-transition.duration` of the default theme, 200 ms: the change has ended. */
 const SETTLE_MS = 400;
 const SWIPE_RIGHT = 400;
 

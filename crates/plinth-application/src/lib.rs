@@ -1141,7 +1141,7 @@ mod tests {
     #[test]
     fn render_state_carries_the_theme() {
         let catalog = ThemeCatalog::new(vec![TokenSpec {
-            path: TokenPath::new("color.button.background").unwrap(),
+            path: TokenPath::new("color.button.background.rest").unwrap(),
             default: TokenValue::Color(Srgb8 {
                 r: 38,
                 g: 42,
@@ -1150,11 +1150,12 @@ mod tests {
             themeable: true,
             fixed: false,
             rule: TokenRule::Any,
+            alias: None,
         }])
         .unwrap();
         let theme = catalog
             .resolve(vec![(
-                "color.button.background".into(),
+                "color.button.background.rest".into(),
                 TokenValue::Color(Srgb8 {
                     r: 30,
                     g: 30,
@@ -1173,7 +1174,7 @@ mod tests {
         assert_eq!(
             render.theme,
             vec![ThemeVar {
-                name: "--plinth-color-button-background".into(),
+                name: "--plinth-color-button-background-rest".into(),
                 value: "#1e1e2e".into(),
             }]
         );

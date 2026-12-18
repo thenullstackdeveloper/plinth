@@ -216,9 +216,9 @@ A button:
   `size.button.min` is the floor, so a template that asks for bigger buttons keeps them. A
   template is checked the same way in both layouts.
 - How many keys fit, which is what a page can use in either layout:
-  `⌊(width − size.sidebar.width − 2·space.page.padding + space.page.gap) /
-  (key + space.page.gap)⌋` columns and `⌊(height − 2·space.page.padding + space.page.gap) /
-  (key + space.page.gap)⌋` rows. In the 900×300 window with the default sizes that is 10×3
+  `⌊(width − size.sidebar.width − 2·size.page.padding + size.page.gap) /
+  (key + size.page.gap)⌋` columns and `⌊(height − 2·size.page.padding + size.page.gap) /
+  (key + size.page.gap)⌋` rows. In the 900×300 window with the default sizes that is 10×3
   `Small` keys, 8×3 `Medium` keys and 7×2 `Large` keys.
 - A page's grid is as large as its farthest button: the largest `row + row_span` rows and
   `col + col_span` columns, and never less than its `grid`, so a page of few buttons does not
@@ -419,7 +419,7 @@ written as in `keys`, instead of `keys`, `action` or `steps`.
   its tap or on a gesture: `` `x` has `stop_on_key` but does not hold a key ``. Plinth reads the
   keyboard only on Windows; elsewhere a key always reads down.
 - **What it shows:** as the template's [`effects.hold`](#effects) says: with `glow`, the default,
-  a held button has a fixed border of `color.button.toggled-background`.
+  a held button has a fixed border of `color.button.background.toggled`.
 - **A gesture that waits:** a gesture that comes while a press that blocks the others runs (up to
   3 seconds with `steps`) is dropped, as any press is, and the key stays down: tap it again.
 
@@ -468,7 +468,7 @@ A button can send something over and over until it is tapped again, such as a ke
   `disabled_when_locked` says otherwise, and stopping it is never stopped by the lock. On a
   folder's page it never closes the folder.
 - **What it shows:** as the template's [`effects.loop`](#effects) says: with `pulse`, the default,
-  a running button's border of `color.button.toggled-background` beats once a round, but never
+  a running button's border of `color.button.background.toggled` beats once a round, but never
   more than twice a second (once every 500 ms for any `every_ms` under 500), and stays fixed with
   **Reduce motion**.
 - **A gesture that waits:** a gesture that comes while a press that blocks the others runs is
@@ -550,7 +550,7 @@ A button can do something else when it is held: `long_press` takes exactly one o
   with `app.open_folder` makes its folder reachable, and one with `app.back`, `app.home` or
   `app.go_to_page` is a way back. `block_other_presses` is the button's, for both.
 - **What it shows:** as the template's [`effects.long_press`](#effects) says. With `fill`, the
-  default, while the button is held a layer of `color.button.toggled-background` at 40 % rises
+  default, while the button is held a layer of `color.button.background.toggled` at 40 % rises
   from its bottom over the `long_press_ms`, with any `press` effect, and it flashes when the
   long press fires. With **Reduce motion**, or the system's when Plinth follows it, nothing
   rises: it only flashes. A long press that would not go through now (the lock) shows nothing.
@@ -594,7 +594,7 @@ A button shows a label, an icon, an image, or a combination:
 | `label` | the text |
 | `label` + `icon` | on a page key with **Fixed keys**, the icon above the text, both centred, the icon at 45 % of the key's side and the text on one line; with **Fill screen**, the icon above the text, or the icon beside the text on a button at least 1.5 times as wide as it is tall, both growing with the button (the icon up to 160px, the text up to 48px on two lines); in the sidebar, the icon next to the text |
 | `label` + `icon` + `hide_label: true` | the icon alone, larger, in the middle |
-| `label` + `image` | the image over the whole face, and the text on a dark strip at the bottom (`color.button.background` at 75 %) so it reads on any picture |
+| `label` + `image` | the image over the whole face, and the text on a dark strip at the bottom (`color.button.background.rest` at 75 %) so it reads on any picture |
 | `label` + `image` + `hide_label: true` | the image alone |
 
 - **`icon` and `image` do not go together**: a button shows one or the other.
@@ -772,7 +772,7 @@ A button can show a value Plinth reads itself, written into its label where the 
         - when: { above: 80 }
           label: "Busy {value}%"
           languages: { es: { label: "Ocupada {value}%" } }
-          style: { color.button.background: "#7a1f1f" }
+          style: { color.button.background.rest: "#7a1f1f" }
         - when: { below: 10 }
           icon: "icons/moon.png"
   ```
@@ -838,10 +838,10 @@ A page button can change its own four colours over the template's `theme`:
 
 ```yaml
 style:
-  color.button.background: "#7a1f2b"
-  color.button.text: "#ffffff"
+  color.button.background.rest: "#7a1f2b"
+  color.button.text.rest: "#ffffff"
   color.button.border: "#d08770"
-  color.button.pressed-background: "#9a2f3b"
+  color.button.background.pressed: "#9a2f3b"
 ```
 
 Only those four tokens, from one to four of them, each checked like in `theme`. Every other
@@ -865,7 +865,7 @@ A page button can ask for a colour function with `tone`, and the theme decides i
   which lists the tones.
 - **The order**: the theme, then the tone, then the button's `style`, then the `style` of the
   face shown. A `style` changes only the colours it gives, so
-  `tone: danger` with `style: { color.button.text: "#ffffff" }` keeps the tone's background and
+  `tone: danger` with `style: { color.button.text.rest: "#ffffff" }` keeps the tone's background and
   border with white text.
 - **A face** of [`show`](#show) can have its own `tone`, which replaces the button's while it
   is shown; a face without one keeps the button's.
@@ -961,7 +961,7 @@ sidebar:
 - The top of the sidebar is a 24px strip that shows where you are: one dot per page of the
   deck on screen, the current one highlighted, or a counter like `3/12` when the dots do not fit.
   With a single page it is empty. It only informs: it does not respond to touch. Its height is
-  the fixed token `size.sidebar.indicator`, and the fit check always reserves it.
+  the fixed token `size.sidebar-indicator.height`, and the fit check always reserves it.
 - A sidebar button may have `label`, `icon` and `hide_label`, but **not `image`, `style`,
   `tone`, `row_span` or `col_span`**, not even a span of 1:
   `` `lock` is in the sidebar, which does not allow `image` ``.
@@ -1108,8 +1108,8 @@ sidebar:
 ```
 
 Five buttons is as many as the sidebar holds below its indicator strip in the 900×300 window
-with the default theme, with no room to spare: a theme that raises `space.sidebar.gap` or
-`space.sidebar.padding` fits four.
+with the default theme, with no room to spare: a theme that raises `size.sidebar.gap` or
+`size.sidebar.padding` fits four.
 
 ## Launchers
 
@@ -1239,20 +1239,20 @@ From a closed catalogue, for every page and every button, the sidebar's too:
 | `page_transition` | `slide` (default) | the pages slide across |
 | | `fade` | the pages fade into each other without moving |
 | | `none` | the new page replaces the old one at once |
-| `press` | `lighten` (default) | a held button takes `color.button.pressed-background` |
+| `press` | `lighten` (default) | a held button takes `color.button.background.pressed` |
 | | `sink` | a held button shrinks a little and keeps its colour |
 | | `none` | no visual reaction |
-| `long_press` | `fill` (default) | while a button with a [`long_press`](#long_press) is held, a layer of `color.button.toggled-background` at 40 % rises from its bottom, and flashes when the long press fires |
+| `long_press` | `fill` (default) | while a button with a [`long_press`](#long_press) is held, a layer of `color.button.background.toggled` at 40 % rises from its bottom, and flashes when the long press fires |
 | | `pulse` | only the flash when the long press fires |
 | | `none` | no sign of the long press |
-| `hold` | `glow` (default) | a button whose [`hold`](#hold) keeps its key down has a fixed border of `color.button.toggled-background` |
+| `hold` | `glow` (default) | a button whose [`hold`](#hold) keeps its key down has a fixed border of `color.button.background.toggled` |
 | | `none` | no sign of the held key |
-| `loop` | `pulse` (default) | a button whose [`loop`](#loop) or [`repeat`](#repeat) runs has a border of `color.button.toggled-background` that beats once a round, every `every_ms` but never more than twice a second |
+| `loop` | `pulse` (default) | a button whose [`loop`](#loop) or [`repeat`](#repeat) runs has a border of `color.button.background.toggled` that beats once a round, every `every_ms` but never more than twice a second |
 | | `glow` | the fixed border of a held key |
 | | `none` | no sign of the running loop or repeat |
 
 All five are optional, and a missing one is its default. Their durations are the theme's
-`motion.page-transition` and `motion.press-feedback`, the template's
+`motion.page-transition.duration` and `motion.press-feedback.duration`, the template's
 [`long_press_ms`](#gestures) and a loop's or a repeat's `every_ms`. `Quit` and a toggle that is on (the lock)
 keep their colours with every press effect. With **Reduce motion**, or the system's when Plinth
 follows it, `fill` only flashes, as `pulse`, and a loop's `pulse` stays a fixed border.
@@ -1336,8 +1336,8 @@ which would be full discs). Any template, a single file too, puts one in an `ico
   the shape. They are under CC BY 3.0, credited to each author in `THIRD-PARTY-NOTICES.md`.
 - **Only in `icon`**: of a page button, of a sidebar button, and of a face of `show.states`. Not
   in `image` nor in a `background`.
-- **Its colour is the button's text colour**: `color.button.text`, the button's own `style`, and
-  `color.button.toggled-text` while a toggle such as the lock is on. It takes the place and the
+- **Its colour is the button's text colour**: `color.button.text.rest`, the button's own `style`, and
+  `color.button.text.toggled` while a toggle such as the lock is on. It takes the place and the
   size of an icon from a file. An icon from a file keeps its own colours.
 - **It counts for no limit**: not for the 64 files nor the 16 MiB of a template, nor for the
   limits of an `icon`. A name used on several buttons is one image.
@@ -1519,7 +1519,7 @@ each note names its page before any split (`page_1`, `folder_1_p1`), since there
   16 MiB, counted in the template's order, its pages first and then its folders. A page's own
   icon is not imported. A key whose title is hidden (**Show Title** off) and that has its image
   is `hide_label: true`, so the image shows alone and the title stays its name; a title colour
-  other than white is `style: { color.button.text: "#ef7063" }`, as `#rrggbb` in lower case
+  other than white is `style: { color.button.text.rest: "#ef7063" }`, as `#rrggbb` in lower case
   (`#rgb` is written in full), and anything else is ignored.
 - **Links and programs**: a key that opens a website (**Website**) with an `http` or `https`
   link, a file or a program (**Open**) or an application (**Open Application**) on a Windows
@@ -1616,7 +1616,9 @@ Until then:
 
 - **A change that breaks existing templates is made when there is a design reason for it,** and
   the templates it affects (the built-in ones, the reference templates and the message fixtures)
-  are rewritten in the same change.
+  are rewritten in the same change. The design tokens, for example, took the names of one
+  grammar, and a template that writes an old one is refused (see
+  [Renamed tokens](theming.md#renamed-tokens)).
 - The version stays `"1"` (or `"1.0"`): there are no minors.
 
 The day the format freezes:

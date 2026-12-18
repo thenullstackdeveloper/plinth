@@ -60,7 +60,7 @@ pub struct ButtonYaml {
     pub image: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub hide_label: Option<bool>,
-    /// The button's own colours, by token (`color.button.text`).
+    /// The button's own colours, by token (`color.button.text.rest`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub style: Option<BTreeMap<String, String>>,
     #[serde(skip_serializing_if = "Option::is_none")]

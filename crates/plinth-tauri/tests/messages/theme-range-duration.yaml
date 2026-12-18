@@ -9,4 +9,4 @@ sidebar:
   components:
     - { id: lock, position: { row: 0, col: 0 }, action: "app.toggle_lock", label: "Lock" }
 theme:
-  motion.page-transition: "500ms"
+  motion.page-transition.duration: "500ms"

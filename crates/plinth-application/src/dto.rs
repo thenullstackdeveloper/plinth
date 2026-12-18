@@ -93,7 +93,7 @@ pub struct PageView {
     pub background_id: Option<String>,
 }
 
-/// One design token as a CSS custom property: `--plinth-color-button-background`
+/// One design token as a CSS custom property: `--plinth-color-button-background-rest`
 /// and `#262a3b`. Presentation only, so it may cross to the UI.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ThemeVar {
@@ -136,7 +136,7 @@ pub struct RenderState {
     pub can_swipe: bool,
     /// The template's resolved theme, every token of the catalog.
     pub theme: Vec<ThemeVar>,
-    /// How long the change of page takes, from `motion.page-transition`.
+    /// How long the change of page takes, from `motion.page-transition.duration`.
     pub page_transition_ms: u16,
     /// The template's change of page, press feedback and long-press
     /// feedback, from the catalogue.

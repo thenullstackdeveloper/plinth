@@ -554,10 +554,10 @@ fn the_contract_carries_the_style_of_a_button_with_a_tone() {
     assert_eq!(
         character["style"],
         json!({
-            "--plinth-color-button-background": "#491d20",
-            "--plinth-color-button-text": "#f7e3e5",
+            "--plinth-color-button-background-rest": "#491d20",
+            "--plinth-color-button-text-rest": "#f7e3e5",
             "--plinth-color-button-border": "#e23645",
-            "--plinth-color-button-pressed-background": "#63272c",
+            "--plinth-color-button-background-pressed": "#63272c",
         })
     );
 }

@@ -284,7 +284,7 @@ test("icon and label grow with the button", async ({ page }) => {
   const large = await measured(1800, 600);
   expect(large.icon).toBeGreaterThan(small.icon);
   expect(large.font).toBeGreaterThan(small.font);
-  // Both larger than on a fixed `Medium` key: 36px and `font.size.label` 16px.
+  // Both larger than on a fixed `Medium` key: 36px and `font.label.size` 16px.
   expect(small.icon).toBeGreaterThan(36);
   expect(small.font).toBeGreaterThan(16);
 });

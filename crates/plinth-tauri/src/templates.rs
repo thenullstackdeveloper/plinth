@@ -1062,14 +1062,14 @@ sidebar:
                 b(
                     "cpu",
                     (0, 1),
-                    r##"show: { source: system.cpu, states: [{ when: { above: 80 }, style: { color.button.background: "#7a1f1f" } }] }"##,
+                    r##"show: { source: system.cpu, states: [{ when: { above: 80 }, style: { color.button.background.rest: "#7a1f1f" } }] }"##,
                     ("CPU {value}%", "CPU {value}%"),
                     ""
                 ),
                 b(
                     "memory",
                     (0, 2),
-                    r##"show: { source: system.memory, states: [{ when: { above: 85 }, style: { color.button.background: "#7a1f1f" } }] }"##,
+                    r##"show: { source: system.memory, states: [{ when: { above: 85 }, style: { color.button.background.rest: "#7a1f1f" } }] }"##,
                     ("RAM {value}%", "RAM {value}%"),
                     ""
                 ),
@@ -1855,7 +1855,7 @@ sidebar:
                 b(
                     "cpu",
                     (0, 2),
-                    r##"show: { source: system.cpu, states: [{ when: { above: 80 }, style: { color.button.background: "#7a1f1f" } }] }"##,
+                    r##"show: { source: system.cpu, states: [{ when: { above: 80 }, style: { color.button.background.rest: "#7a1f1f" } }] }"##,
                     ("CPU {value}%", "CPU {value}%"),
                 ),
                 b(
@@ -1909,7 +1909,7 @@ sidebar:
                 features_icon(
                     "game_memory",
                     (0, 2),
-                    r##"icon: "game:lorc/ram", style: { color.button.text: "#8ecbff" }, show: { source: system.memory }"##,
+                    r##"icon: "game:lorc/ram", style: { color.button.text.rest: "#8ecbff" }, show: { source: system.memory }"##,
                     ("RAM {value}%", "RAM {value}%"),
                     2,
                 ),
@@ -2086,7 +2086,7 @@ sidebar:
         assert_eq!(
             style("cpu"),
             Some(vec![(
-                "--plinth-color-button-background".to_string(),
+                "--plinth-color-button-background-rest".to_string(),
                 "#7a1f1f".to_string()
             )])
         );

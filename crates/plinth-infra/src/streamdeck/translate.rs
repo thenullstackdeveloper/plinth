@@ -103,7 +103,7 @@ const MAX_TEMPLATE_IMAGE_BYTES: u64 = 16 * 1024 * 1024;
 const WHITE: &str = "#ffffff";
 
 /// The token of a button's text colour in its `style`.
-const TEXT_COLOR: &str = "color.button.text";
+const TEXT_COLOR: &str = "color.button.text.rest";
 
 /// The sidebar of every imported template: id, label and action.
 const SIDEBAR: [(&str, &str, &str); 5] = [
@@ -3078,10 +3078,10 @@ mod tests {
                 none.clone(),
                 none.clone(),
                 none.clone(),
-                yaml_of("{ color.button.text: '#ef7063' }"),
+                yaml_of("{ color.button.text.rest: '#ef7063' }"),
                 none.clone(),
                 none.clone(),
-                yaml_of("{ color.button.text: '#aabbcc' }"),
+                yaml_of("{ color.button.text.rest: '#aabbcc' }"),
                 none.clone(),
                 none.clone(),
                 none,

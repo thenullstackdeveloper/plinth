@@ -126,7 +126,7 @@ export const TheIndicatorSitsAboveTheButtons: Story = {
     await expect(strip).toHaveClass("sidebar-indicator");
     await expect(canvas.getByRole("img", { name: "Page 2 of 3" })).toBe(strip);
     // Below the sidebar's padding (8px) comes the strip,
-    // `size.sidebar.indicator` 24px, then `space.sidebar.gap` (8px), then
+    // `size.sidebar-indicator.height` 24px, then `size.sidebar.gap` (8px), then
     // the first button.
     const top = strip.getBoundingClientRect().top;
     await expect(top).toBeCloseTo(aside.getBoundingClientRect().top + 8, 1);
@@ -143,7 +143,7 @@ export const ButtonsShareTheHeight: Story = {
     await expect(rects).toHaveLength(3);
     // The column fills the panel's height: the indicator strip (24px) at the
     // top, then one column of equal buttons down to the sidebar's padding
-    // (8px) at the bottom, with `space.sidebar.gap` (8px) before each of
+    // (8px) at the bottom, with `size.sidebar.gap` (8px) before each of
     // them.
     await expect(aside.height).toBe(300);
     const padding = 8;
@@ -155,7 +155,7 @@ export const ButtonsShareTheHeight: Story = {
       await expect(rect.top).toBeCloseTo(aside.top + padding + indicator + gap + i * (share + gap), 1);
       await expect(rect.width).toBeCloseTo(aside.width - 2 * padding, 1);
     }
-    // Never shorter than a finger: `size.touch.min` 44px.
+    // Never shorter than a finger: `size.touch-target.min` 44px.
     for (const button of buttons) await expect(getComputedStyle(button).minHeight).toBe("44px");
   },
 };
@@ -176,7 +176,7 @@ export const QuitHasFixedColours: Story = {
 };
 
 export const QuitIgnoresAButtonTheme: Story = {
-  // slice-theme.json sets `color.button.background` to #1e1e2e.
+  // slice-theme.json sets `color.button.background.rest` to #1e1e2e.
   decorators: [
     (Story) => (
       <PanelFrame theme={sliceTheme}>
@@ -195,7 +195,7 @@ export const QuitIgnoresAButtonTheme: Story = {
 export const LockToggledColours: Story = {
   args: { locked: true },
   play: async ({ canvasElement }) => {
-    // `color.button.toggled-background` #e0b05c and `color.button.toggled-text` #15161e.
+    // `color.button.background.toggled` #e0b05c and `color.button.text.toggled` #15161e.
     await expect(coloursOf(canvasElement, "Unlock")).toEqual({ background: "rgb(224, 176, 92)", text: "rgb(21, 22, 30)" });
     // A button that is not toggled keeps the resting colours.
     await expect(coloursOf(canvasElement, "Switch side")).toEqual({ background: "rgb(38, 42, 59)", text: "rgb(230, 232, 240)" });
@@ -296,7 +296,7 @@ export const ANamedIconTakesTheToggledTextColour: Story = {
     if (!mask) throw new Error("no mask");
     await expect(button.querySelector("img")).toBeNull();
     await expect(getComputedStyle(mask).maskImage).toBe(`url("${NAMED_ICON}")`);
-    // `color.button.toggled-text`, #15161e, as the toggled lock's text.
+    // `color.button.text.toggled`, #15161e, as the toggled lock's text.
     await expect(getComputedStyle(button).color).toBe("rgb(21, 22, 30)");
     await expect(getComputedStyle(mask).backgroundColor).toBe("rgb(21, 22, 30)");
     // The icon from a file stays an image, alone in its button as the mask is, and as large.

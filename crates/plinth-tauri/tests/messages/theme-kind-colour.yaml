@@ -9,4 +9,4 @@ sidebar:
   components:
     - { id: lock, position: { row: 0, col: 0 }, action: "app.toggle_lock", label: "Lock" }
 theme:
-  color.button.background: "#fff"
+  color.button.background.rest: "#fff"

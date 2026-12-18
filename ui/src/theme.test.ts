@@ -5,12 +5,12 @@ import { themeStyle } from "./theme";
 test("themeStyle keeps the --plinth- variables", () => {
   expect(
     themeStyle({
-      "--plinth-color-button-background": "#262a3b",
-      "--plinth-font-family-label": "system-ui, Segoe UI, sans-serif",
+      "--plinth-color-button-background-rest": "#262a3b",
+      "--plinth-font-label-family": "system-ui, Segoe UI, sans-serif",
     }),
   ).toEqual({
-    "--plinth-color-button-background": "#262a3b",
-    "--plinth-font-family-label": "system-ui, Segoe UI, sans-serif",
+    "--plinth-color-button-background-rest": "#262a3b",
+    "--plinth-font-label-family": "system-ui, Segoe UI, sans-serif",
   });
 });
 
@@ -32,14 +32,14 @@ test("themeStyle drops values that could carry CSS", () => {
 test("themeStyle applies a button's own variables", () => {
   // Only the tokens the button's `style` gives, through the same barrier as the theme.
   const own = {
-    "--plinth-color-button-background": "#7a1f2b",
-    "--plinth-color-button-text": "#ffffff",
+    "--plinth-color-button-background-rest": "#7a1f2b",
+    "--plinth-color-button-text-rest": "#ffffff",
     "--plinth-color-button-border": "url(x)",
   };
   expect(themeStyle(own)).toEqual({
-    "--plinth-color-button-background": "#7a1f2b",
-    "--plinth-color-button-text": "#ffffff",
+    "--plinth-color-button-background-rest": "#7a1f2b",
+    "--plinth-color-button-text-rest": "#ffffff",
   });
   // Nothing reaches the button that the barrier would not let through on `.panel`.
-  expect(themeStyle({ "--plinth-color-button-text": "var(--plinth-color-quit-text)", "--evil": "#000000" })).toEqual({});
+  expect(themeStyle({ "--plinth-color-button-text-rest": "var(--plinth-color-quit-text)", "--evil": "#000000" })).toEqual({});
 });

@@ -79,7 +79,7 @@ test("the mouse buttons show pressed while the mouse is kept off, in the sidebar
 test("the template theme is set on the panel", () => {
   const { container } = showing(viewWith([[component("world_map")]], { sidebar, theme: sliceTheme }));
   const panel = container.querySelector<HTMLElement>(".panel");
-  expect(panel?.style.getPropertyValue("--plinth-color-button-background")).toBe("#1e1e2e");
+  expect(panel?.style.getPropertyValue("--plinth-color-button-background-rest")).toBe("#1e1e2e");
 });
 
 test("a lifted finger asks Rust to restore the cursor", () => {

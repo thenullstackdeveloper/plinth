@@ -535,7 +535,7 @@ pub enum PageTransition {
 /// catalogue.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PressEffect {
-    /// It takes `color.button.pressed-background`.
+    /// It takes `color.button.background.pressed`.
     Lighten,
     /// It shrinks a little and keeps its colour.
     Sink,
@@ -560,7 +560,7 @@ pub enum LongPressEffect {
 /// catalogue.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum HoldEffect {
-    /// A fixed border of `color.button.toggled-background`.
+    /// A fixed border of `color.button.background.toggled`.
     Glow,
     /// No visual sign.
     None,
@@ -570,10 +570,10 @@ pub enum HoldEffect {
 /// catalogue.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LoopEffect {
-    /// A border of `color.button.toggled-background` that beats with the
+    /// A border of `color.button.background.toggled` that beats with the
     /// loop, never more than twice a second; fixed with Reduce motion.
     Pulse,
-    /// A fixed border of `color.button.toggled-background`, as a held key's.
+    /// A fixed border of `color.button.background.toggled`, as a held key's.
     Glow,
     /// No visual sign.
     None,
@@ -581,8 +581,8 @@ pub enum LoopEffect {
 
 /// The template's effects, for every button and page: the change of page,
 /// the feedback of a press, the coming of a long press, a held key and a
-/// running loop. The durations stay the theme's `motion.page-transition`
-/// and `motion.press-feedback`, and the template's
+/// running loop. The durations stay the theme's `motion.page-transition.duration`
+/// and `motion.press-feedback.duration`, and the template's
 /// `GestureTimes::long_press`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Effects {
@@ -1987,8 +1987,8 @@ pub fn key_capacity_with(theme: &Theme, panel: PanelSize, key: u16) -> GridSize 
     let (button, sidebar_width, gap, pad) = (
         token("size.button.min"),
         token("size.sidebar.width"),
-        token("space.page.gap"),
-        token("space.page.padding"),
+        token("size.page.gap"),
+        token("size.page.padding"),
     );
     let step = button.max(u32::from(key)).saturating_add(gap).max(1);
     let count = |length: u32| {
@@ -2285,6 +2285,7 @@ mod tests {
                 themeable: true,
                 fixed: false,
                 rule: TokenRule::Any,
+                alias: None,
             })
             .collect();
         ThemeCatalog::new(specs)
@@ -2478,8 +2479,8 @@ mod tests {
         );
     }
 
-    const BACKGROUND: &str = "color.button.background";
-    const TEXT: &str = "color.button.text";
+    const BACKGROUND: &str = "color.button.background.rest";
+    const TEXT: &str = "color.button.text.rest";
     const BORDER: &str = "color.button.border";
 
     #[test]
@@ -5053,7 +5054,7 @@ mod tests {
     #[test]
     fn build_takes_every_part_by_name() {
         let catalog = ThemeCatalog::new(vec![TokenSpec {
-            path: TokenPath::new("color.button.background").unwrap(),
+            path: TokenPath::new("color.button.background.rest").unwrap(),
             default: TokenValue::Color(Srgb8 {
                 r: 38,
                 g: 42,
@@ -5062,6 +5063,7 @@ mod tests {
             themeable: true,
             fixed: false,
             rule: TokenRule::Any,
+            alias: None,
         }])
         .unwrap();
         let theme = catalog.defaults();

@@ -136,6 +136,15 @@ pub enum InvalidCode {
     #[error("theme token `{0}` can only be changed by a theme, not by a template")]
     TokenThemeOnly(String),
 
+    /// A token of the catalog or of a theme that is an alias of `target`,
+    /// which is not a token with a value of its kind; `reason` says why.
+    #[error("theme token `{token}` cannot be an alias of `{target}`: {reason}")]
+    InvalidAlias {
+        token: String,
+        target: String,
+        reason: &'static str,
+    },
+
     /// A theme the catalog does not have; `known` lists the ones it has.
     #[error("unknown theme `{name}`; the themes are: {known}")]
     UnknownTheme { name: String, known: String },
@@ -215,7 +224,7 @@ pub enum InvalidCode {
     /// A button's `style` naming a token other than its four colours
     /// (`STYLE_TOKENS`).
     #[error(
-        "theme token `{token}` cannot be set on one button; its `style` only takes `color.button.background`, `color.button.text`, `color.button.border` and `color.button.pressed-background`"
+        "theme token `{token}` cannot be set on one button; its `style` only takes `color.button.background.rest`, `color.button.text.rest`, `color.button.border` and `color.button.background.pressed`"
     )]
     StyleTokenNotAllowed { token: String },
 

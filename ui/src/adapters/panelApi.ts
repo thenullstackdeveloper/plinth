@@ -74,7 +74,7 @@ export type Gestures = { longPressMs: number; doubleTapMs: number };
 /** Image id (`"t1i0"`) → `data:` URI, for the template on screen. */
 export type TemplateImages = Record<string, string>;
 
-/** CSS custom property → value (`"--plinth-color-button-background"` → `"#262a3b"`), resolved by Rust. */
+/** CSS custom property → value (`"--plinth-color-button-background-rest"` → `"#262a3b"`), resolved by Rust. */
 export type ThemeVars = Record<string, string>;
 
 /** One page: its components and the size of its grid (the largest `row + rowSpan` and `col + colSpan`). */
@@ -90,7 +90,7 @@ export type PageDto = {
  * The template's effects, from the catalogue: how the page changes, how a
  * button reacts while held down, how it shows a long press coming, how it
  * shows the key its hold keeps down and how it shows the loop it runs. The
- * durations stay `pageTransitionMs`, `motion.press-feedback` and
+ * durations stay `pageTransitionMs`, `motion.press-feedback.duration` and
  * `gestures.longPressMs`; a loop beats with its `everyMs`.
  */
 export type Effects = {
@@ -142,7 +142,7 @@ export type RenderView = {
   sidebar: ComponentDto[];
   sidebarSide: SidebarSide;
   theme: ThemeVars;
-  /** How long the change of page takes, from `motion.page-transition`. */
+  /** How long the change of page takes, from `motion.page-transition.duration`. */
   pageTransitionMs: number;
   effects: Effects;
   /** The template's gesture times. */

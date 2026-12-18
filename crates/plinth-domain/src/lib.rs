@@ -44,8 +44,9 @@ pub use template::{
     TemplateMetadata, Visible,
 };
 pub use theme::{
-    GridSize, Hundredths, PanelSize, Srgb8, Theme, ThemeCatalog, ThemeOverrides, TokenKind,
-    TokenPath, TokenRule, TokenSpec, TokenValue, LAYOUT_TOKENS, STYLE_TOKENS,
+    GridSize, Hundredths, PanelSize, Srgb8, Theme, ThemeCatalog, ThemeDelta, ThemeOverrides,
+    TokenKind, TokenPath, TokenRule, TokenSpec, TokenValue, LAYOUT_TOKENS, ROLE_TOKENS,
+    STYLE_TOKENS,
 };
 pub use view::{
     DeckId, DisplayName, FolderId, InvalidViewId, NameError, PageId, ViewKey,
@@ -914,7 +915,7 @@ mod tests {
     #[test]
     fn build_carries_the_theme() {
         let catalog = ThemeCatalog::new(vec![TokenSpec {
-            path: TokenPath::new("color.button.background").unwrap(),
+            path: TokenPath::new("color.button.background.rest").unwrap(),
             default: TokenValue::Color(Srgb8 {
                 r: 38,
                 g: 42,
@@ -923,6 +924,7 @@ mod tests {
             themeable: true,
             fixed: false,
             rule: TokenRule::Any,
+            alias: None,
         }])
         .unwrap();
         let theme = catalog.defaults();
@@ -961,14 +963,14 @@ mod tests {
     /// The layout tokens with the defaults of `design/tokens.json`.
     fn layout_catalog_without(missing: &str) -> ThemeCatalog {
         let defaults = [
-            ("size.touch.min", 44),
+            ("size.touch-target.min", 44),
             ("size.button.min", 64),
             ("size.sidebar.width", 128),
-            ("space.page.gap", 8),
-            ("space.page.padding", 12),
-            ("space.sidebar.gap", 8),
-            ("space.sidebar.padding", 8),
-            ("size.sidebar.indicator", 24),
+            ("size.page.gap", 8),
+            ("size.page.padding", 12),
+            ("size.sidebar.gap", 8),
+            ("size.sidebar.padding", 8),
+            ("size.sidebar-indicator.height", 24),
         ];
         ThemeCatalog::new(
             defaults
@@ -980,6 +982,7 @@ mod tests {
                     themeable: true,
                     fixed: false,
                     rule: TokenRule::Any,
+                    alias: None,
                 })
                 .collect(),
         )
@@ -1058,15 +1061,15 @@ mod tests {
     fn fits_at_the_exact_height() {
         let tight = [
             ("size.button.min", 64),
-            ("space.page.gap", 12),
-            ("space.page.padding", 4),
+            ("size.page.gap", 12),
+            ("size.page.padding", 4),
         ];
         // 4·64 + 3·12 + 2·4 = 300.
         assert_eq!(laid_out(column(4), vec![], &tight).check_fit(PANEL), Ok(()));
         let over = [
             ("size.button.min", 64),
-            ("space.page.gap", 12),
-            ("space.page.padding", 5),
+            ("size.page.gap", 12),
+            ("size.page.padding", 5),
         ];
         assert_eq!(
             laid_out(column(4), vec![], &over).check_fit(PANEL),
@@ -1206,7 +1209,7 @@ mod tests {
                 laid_out(
                     row_of(1),
                     sidebar_of(5),
-                    &[("size.sidebar.indicator", indicator)]
+                    &[("size.sidebar-indicator.height", indicator)]
                 )
                 .check_fit(short),
                 Err(InvalidCode::ThemeDoesNotFit {
@@ -1524,8 +1527,8 @@ mod tests {
         // button at row 1 spanning four needs five.
         let tight = [
             ("size.button.min", 64),
-            ("space.page.gap", 12),
-            ("space.page.padding", 4),
+            ("size.page.gap", 12),
+            ("size.page.padding", 4),
         ];
         assert_eq!(
             laid_out(vec![spanning("a", 0, 0, 4, 1)], vec![], &tight).check_fit(PANEL),

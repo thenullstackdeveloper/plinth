@@ -63,7 +63,7 @@ pages:
     components:
       - { id: clock_seconds, position: { row: 0, col: 0 }, label: "{value}", languages: { es: { label: "{value}" } }, show: { source: clock, params: { format: "HH:mm:ss" } } }
       - { id: date, position: { row: 0, col: 1 }, label: "{value}", languages: { es: { label: "{value}" } }, show: { source: clock, params: { format: "dd/MM/yyyy" }, every_ms: 60000 } }
-      - { id: cpu, position: { row: 0, col: 2 }, label: "CPU {value}%", languages: { es: { label: "CPU {value}%" } }, show: { source: system.cpu, states: [{ when: { above: 80 }, style: { color.button.background: "#7a1f1f" } }] } }
+      - { id: cpu, position: { row: 0, col: 2 }, label: "CPU {value}%", languages: { es: { label: "CPU {value}%" } }, show: { source: system.cpu, states: [{ when: { above: 80 }, style: { color.button.background.rest: "#7a1f1f" } }] } }
       - { id: memory_gb, position: { row: 0, col: 3 }, label: "{value} GB", languages: { es: { label: "{value} GB" } }, show: { source: system.memory, params: { unit: gb } } }
       - id: caps
         position: { row: 0, col: 4 }
@@ -96,7 +96,7 @@ pages:
     components:
       - { id: lucide_clock, position: { row: 0, col: 0 }, icon: "lucide:clock", label: "{value}", languages: { es: { label: "{value}" } }, show: { source: clock } }
       - { id: game_cpu, position: { row: 0, col: 1 }, icon: "game:lorc/processor", label: "CPU {value}%", languages: { es: { label: "CPU {value}%" } }, show: { source: system.cpu } }
-      - { id: game_memory, position: { row: 0, col: 2 }, icon: "game:lorc/ram", style: { color.button.text: "#8ecbff" }, label: "RAM {value}%", languages: { es: { label: "RAM {value}%" } }, show: { source: system.memory } }
+      - { id: game_memory, position: { row: 0, col: 2 }, icon: "game:lorc/ram", style: { color.button.text.rest: "#8ecbff" }, label: "RAM {value}%", languages: { es: { label: "RAM {value}%" } }, show: { source: system.memory } }
 folders:
   - id: once
     name: "Once"

@@ -871,7 +871,7 @@ fn importing_writes_the_images_and_what_is_written_loads() {
         .unwrap();
     assert_eq!(template.images().len(), 4);
     assert!(package.yaml.contains("hide_label: true"));
-    assert!(package.yaml.contains("color.button.text: '#ef7063'"));
+    assert!(package.yaml.contains("color.button.text.rest: '#ef7063'"));
 }
 
 #[test]
@@ -1315,7 +1315,7 @@ fn the_demo_profile_imports_with_everything_and_loads() {
         "source: self.toggle",
         "keys: capslock",
         "image: images/page_1_r0_c0.png",
-        "color.button.text: '#ef7063'",
+        "color.button.text.rest: '#ef7063'",
         "action: app.launch:example-com",
         "action: app.launch:notepad",
         "keys: f5",

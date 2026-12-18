@@ -58,7 +58,7 @@ test("a named icon is drawn in the colour of its button's text", async ({ page }
           ...game("fireball", "Fireball", 0, 0),
           iconId: "t1i0",
           iconMask: true,
-          style: { "--plinth-color-button-text": "#ff0000", "--plinth-color-button-background": "#000000" },
+          style: { "--plinth-color-button-text-rest": "#ff0000", "--plinth-color-button-background-rest": "#000000" },
         },
         { ...game("frostbolt", "Frostbolt", 0, 1), iconId: "t1i1" },
       ],
@@ -95,7 +95,7 @@ test("a named icon is drawn in the colour of its button's text", async ({ page }
   await page.getByRole("button", { name: "Lock" }).click();
   const unlock = page.getByRole("button", { name: "Unlock" });
   await expect(unlock).toHaveAttribute("aria-pressed", "true");
-  // `color.button.toggled-text`, #15161e.
+  // `color.button.text.toggled`, #15161e.
   await expect.poll(async () => (await maskOf(unlock)).colour).toBe("rgb(21, 22, 30)");
   expect((await maskOf(unlock)).text).toBe("rgb(21, 22, 30)");
 

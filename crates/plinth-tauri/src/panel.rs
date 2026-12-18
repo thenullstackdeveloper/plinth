@@ -3228,7 +3228,7 @@ sidebar:
     const DEFAULT_THEME_FIXTURE: &str =
         include_str!("../../../ui/src/testing/fixtures/default-theme.json");
 
-    /// The theme of a template that overrides `color.button.background`.
+    /// The theme of a template that overrides `color.button.background.rest`.
     const SLICE_THEME_FIXTURE: &str =
         include_str!("../../../ui/src/testing/fixtures/slice-theme.json");
 
@@ -3265,21 +3265,24 @@ sidebar:
     }
 
     #[test]
-    fn theme_fixtures_resolve_all_74_tokens() {
+    fn theme_fixtures_resolve_all_80_tokens() {
         let default = fixture(DEFAULT_THEME_FIXTURE);
         let slice = fixture(SLICE_THEME_FIXTURE);
         let (default, slice) = (default.as_object().unwrap(), slice.as_object().unwrap());
-        assert_eq!(default.len(), 74);
+        assert_eq!(default.len(), 80);
         // The slice theme is the default with one override, and nothing else.
         let mut expected = default.clone();
-        expected.insert("--plinth-color-button-background".into(), "#1e1e2e".into());
+        expected.insert(
+            "--plinth-color-button-background-rest".into(),
+            "#1e1e2e".into(),
+        );
         assert_eq!(slice, &expected);
     }
 
     #[test]
     fn themed_template_renders_the_ui_slice_fixture() {
         let themed =
-            format!("{WOW_PHASE1_TEMPLATE}theme:\n  color.button.background: \"#1e1e2e\"\n");
+            format!("{WOW_PHASE1_TEMPLATE}theme:\n  color.button.background.rest: \"#1e1e2e\"\n");
         assert_ui_fixture(
             "slice-theme.json",
             SLICE_THEME_FIXTURE,
@@ -3293,7 +3296,8 @@ sidebar:
             serde_json::to_value(panel.render()).unwrap()["pageTransitionMs"].clone()
         };
         assert_eq!(json(&panel_with(WOW_PHASE1_TEMPLATE)), 200);
-        let themed = format!("{WOW_PHASE1_TEMPLATE}theme:\n  motion.page-transition: \"150ms\"\n");
+        let themed =
+            format!("{WOW_PHASE1_TEMPLATE}theme:\n  motion.page-transition.duration: \"150ms\"\n");
         assert_eq!(json(&panel_with(&themed)), 150);
     }
 
@@ -3305,18 +3309,18 @@ sidebar:
     /// Every size and space token at its maximum, as a template `theme` block.
     const MAX_THEME_BLOCK: &str = "theme:
   size.button.min: \"96px\"
-  space.page.gap: \"16px\"
-  space.page.padding: \"24px\"
+  size.page.gap: \"16px\"
+  size.page.padding: \"24px\"
   size.sidebar.width: \"240px\"
-  space.sidebar.gap: \"16px\"
-  space.sidebar.padding: \"16px\"
+  size.sidebar.gap: \"16px\"
+  size.sidebar.padding: \"16px\"
   size.button.border-width: \"4px\"
-  radius.button: \"24px\"
-  font.size.label: \"28px\"
-  font.weight.label: 900
-  font.line-height.label: 1.6
-  motion.page-transition: \"400ms\"
-  motion.press-feedback: \"200ms\"
+  size.button.radius: \"24px\"
+  font.label.size: \"28px\"
+  font.label.weight: 900
+  font.label.line-height: 1.6
+  motion.page-transition.duration: \"400ms\"
+  motion.press-feedback.duration: \"200ms\"
 ";
 
     /// The default-keys template with six sidebar buttons: 2·8 + 24 +
@@ -4108,7 +4112,7 @@ sidebar:
 
     #[test]
     fn the_view_carries_a_button_style() {
-        let yaml = "schema_version: \"1\"\nmetadata: { game: WoW, version: \"1\", author: dev }\npages:\n  - id: main\n    components:\n      - { id: styled, position: { row: 0, col: 0 }, keys: \"m\", style: { color.button.background: \"#7A1F2B\", color.button.text: \"#ffffff\" } }\n      - { id: plain, position: { row: 0, col: 1 }, keys: \"m\" }\nsidebar: { default_side: right, components: [] }\ntheme:\n  color.button.background: \"#1e1e2e\"\n";
+        let yaml = "schema_version: \"1\"\nmetadata: { game: WoW, version: \"1\", author: dev }\npages:\n  - id: main\n    components:\n      - { id: styled, position: { row: 0, col: 0 }, keys: \"m\", style: { color.button.background.rest: \"#7A1F2B\", color.button.text.rest: \"#ffffff\" } }\n      - { id: plain, position: { row: 0, col: 1 }, keys: \"m\" }\nsidebar: { default_side: right, components: [] }\ntheme:\n  color.button.background.rest: \"#1e1e2e\"\n";
         let json = serde_json::to_value(panel_with(yaml).render()).unwrap();
 
         // Only the tokens the style gives, written as CSS like the theme.
@@ -4116,14 +4120,17 @@ sidebar:
         assert_eq!(
             styled["style"],
             serde_json::json!({
-                "--plinth-color-button-background": "#7a1f2b",
-                "--plinth-color-button-text": "#ffffff",
+                "--plinth-color-button-background-rest": "#7a1f2b",
+                "--plinth-color-button-text-rest": "#ffffff",
             })
         );
         // A button without one has no `style` at all, and the theme stays.
         let plain = &json["view"]["page"]["components"][1];
         assert!(plain.get("style").is_none(), "{plain}");
-        assert_eq!(json["theme"]["--plinth-color-button-background"], "#1e1e2e");
+        assert_eq!(
+            json["theme"]["--plinth-color-button-background-rest"],
+            "#1e1e2e"
+        );
     }
 
     // --- Following the displays ---
@@ -4553,8 +4560,8 @@ pages:
     components:
       - { id: clock, position: { row: 0, col: 0 }, label: "{value}", show: { source: clock } }
       - { id: date, position: { row: 0, col: 1 }, label: "{value}", show: { source: clock, params: { format: "dd/MM/yyyy" }, every_ms: 60000 } }
-      - { id: cpu, position: { row: 0, col: 2 }, label: "CPU {value}%", show: { source: system.cpu, states: [{ when: { above: 80 }, style: { color.button.background: "#7a1f1f" } }] } }
-      - { id: memory, position: { row: 0, col: 3 }, label: "RAM {value}%", show: { source: system.memory, states: [{ when: { above: 85 }, style: { color.button.background: "#7a1f1f" } }] } }
+      - { id: cpu, position: { row: 0, col: 2 }, label: "CPU {value}%", show: { source: system.cpu, states: [{ when: { above: 80 }, style: { color.button.background.rest: "#7a1f1f" } }] } }
+      - { id: memory, position: { row: 0, col: 3 }, label: "RAM {value}%", show: { source: system.memory, states: [{ when: { above: 85 }, style: { color.button.background.rest: "#7a1f1f" } }] } }
       - { id: memory_gb, position: { row: 0, col: 4 }, label: "{value} GB", show: { source: system.memory, params: { unit: gb } } }
 sidebar:
   default_side: right
@@ -4712,7 +4719,7 @@ sidebar:
         let readings = Arc::new(plinth_application::testing::FakeReadings::new());
         let mut panel = on_home(&readings);
         let background = |panel: &TestPanel<InMemoryConfigStore>, id: &str| {
-            button_of(panel, id)["style"]["--plinth-color-button-background"].clone()
+            button_of(panel, id)["style"]["--plinth-color-button-background-rest"].clone()
         };
         let red = serde_json::json!("#7a1f1f");
 
@@ -4750,7 +4757,7 @@ pages:
           states:
             - when: { above: 80 }
               keys: "ctrl+shift+esc"
-              style: { color.button.background: "#7a1f1f" }
+              style: { color.button.background.rest: "#7a1f1f" }
 sidebar:
   default_side: right
   components:

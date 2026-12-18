@@ -1878,7 +1878,7 @@ sidebar: {{ default_side: right, components: [] }}
           states:
             - when: { above: 80 }
               label: "Hot {value}%"
-              style: { color.button.background: "#7a1f1f" }
+              style: { color.button.background.rest: "#7a1f1f" }
               keys: "ctrl+shift+esc"
               languages: { es: { label: "Caliente {value}%" } }
             - when: { below: 10 }
@@ -1908,7 +1908,7 @@ sidebar: {{ default_side: right, components: [] }}
         assert_eq!(hot.label.as_deref(), Some("Hot {value}%"));
         assert_eq!(
             hot.style
-                .get("color.button.background")
+                .get("color.button.background.rest")
                 .map(ToString::to_string)
                 .as_deref(),
             Some("#7a1f1f")
@@ -2744,13 +2744,13 @@ sidebar: {{ default_side: right, components: [] }}
         let src = FsTemplateSource::new(catalog()).unwrap();
         let err = src
             .load_str(&with_theme(&[
-                r##"color.button.background: "#1e1e2e""##,
-                r##"color.button.background: "#262a3b""##,
+                r##"color.button.background.rest: "#1e1e2e""##,
+                r##"color.button.background.rest: "#262a3b""##,
             ]))
             .unwrap_err();
         assert!(
             err.0
-                .contains("theme: duplicate key `color.button.background`"),
+                .contains("theme: duplicate key `color.button.background.rest`"),
             "{}",
             err.0
         );
@@ -2799,7 +2799,7 @@ sidebar: {{ default_side: right, components: [] }}
 
     // --- The template's theme ---
 
-    const BUTTON_BACKGROUND: &str = "color.button.background";
+    const BUTTON_BACKGROUND: &str = "color.button.background.rest";
 
     /// `VALID` with a `theme` block of `entries` (one `key: value` per line).
     fn with_theme(entries: &[&str]) -> String {
@@ -2815,7 +2815,9 @@ sidebar: {{ default_side: right, components: [] }}
     fn theme_override_reaches_the_template() {
         let src = FsTemplateSource::new(catalog()).unwrap();
         let template = src
-            .load_str(&with_theme(&[r##"color.button.background: "#1e1e2e""##]))
+            .load_str(&with_theme(&[
+                r##"color.button.background.rest: "#1e1e2e""##,
+            ]))
             .unwrap();
         assert_eq!(
             template.theme().get(BUTTON_BACKGROUND),
@@ -2861,7 +2863,10 @@ sidebar: {{ default_side: right, components: [] }}
 
     #[test]
     fn a_theme_map_with_base_layers_tokens_over_it() {
-        let yaml = with_theme(&["base: default", r##"color.button.background: "#1e1e2e""##]);
+        let yaml = with_theme(&[
+            "base: default",
+            r##"color.button.background.rest: "#1e1e2e""##,
+        ]);
         assert_eq!(
             theme_of(&yaml),
             Ok((
@@ -2880,7 +2885,9 @@ sidebar: {{ default_side: right, components: [] }}
             Ok(Some("default".into()))
         );
         assert_eq!(
-            base(&with_theme(&[r##"color.button.background: "#1e1e2e""##])),
+            base(&with_theme(&[
+                r##"color.button.background.rest: "#1e1e2e""##
+            ])),
             Ok(None)
         );
         assert_eq!(
@@ -2971,11 +2978,11 @@ sidebar: {{ default_side: right, components: [] }}
     fn rejects_css_injection_in_a_colour() {
         let src = FsTemplateSource::new(catalog()).unwrap();
         let err = src
-            .load_str(&with_theme(&[r#"color.button.background: "url(x)""#]))
+            .load_str(&with_theme(&[r#"color.button.background.rest: "url(x)""#]))
             .unwrap_err();
         assert!(
             err.0
-                .contains("does not satisfy the schema at `/theme/color.button.background`"),
+                .contains("does not satisfy the schema at `/theme/color.button.background.rest`"),
             "{}",
             err.0
         );
@@ -2985,11 +2992,11 @@ sidebar: {{ default_side: right, components: [] }}
     fn unquoted_hex_gets_a_quoting_hint() {
         let src = FsTemplateSource::new(catalog()).unwrap();
         let err = src
-            .load_str(&with_theme(&["color.button.background: #1e1e2e"]))
+            .load_str(&with_theme(&["color.button.background.rest: #1e1e2e"]))
             .unwrap_err();
         assert_eq!(
             err.0,
-            r##"invalid theme: `color.button.background` has no value; a colour must be quoted, like "#1e1e2e", because an unquoted # starts a YAML comment"##
+            r##"invalid theme: `color.button.background.rest` has no value; a colour must be quoted, like "#1e1e2e", because an unquoted # starts a YAML comment"##
         );
     }
 
@@ -2997,11 +3004,11 @@ sidebar: {{ default_side: right, components: [] }}
     fn rejects_a_three_digit_hex() {
         let src = FsTemplateSource::new(catalog()).unwrap();
         let err = src
-            .load_str(&with_theme(&[r##"color.button.background: "#fff""##]))
+            .load_str(&with_theme(&[r##"color.button.background.rest: "#fff""##]))
             .unwrap_err();
         assert_eq!(
             err.0,
-            r##"invalid theme: theme token `color.button.background` expects a colour like "#1e1e2e""##
+            r##"invalid theme: theme token `color.button.background.rest` expects a colour like "#1e1e2e""##
         );
     }
 
@@ -3014,34 +3021,37 @@ sidebar: {{ default_side: right, components: [] }}
         let src = FsTemplateSource::new(catalog()).unwrap();
         let template = src
             .load_str(&with_theme(&[
-                r##"color.button.text: "#FFFFFF""##,
+                r##"color.button.text.rest: "#FFFFFF""##,
                 r#"size.button.min: "72px""#,
-                r#"motion.page-transition: "150ms""#,
-                "font.weight.label: 700",
-                "font.line-height.label: 1.35",
+                r#"motion.page-transition.duration: "150ms""#,
+                "font.label.weight: 700",
+                "font.label.line-height: 1.35",
             ]))
             .unwrap();
         let theme = template.theme();
-        assert_eq!(theme.get("color.button.text"), Some(&colour(255, 255, 255)));
+        assert_eq!(
+            theme.get("color.button.text.rest"),
+            Some(&colour(255, 255, 255))
+        );
         assert_eq!(theme.get("size.button.min"), Some(&TokenValue::Px(72)));
         assert_eq!(
-            theme.get("motion.page-transition"),
+            theme.get("motion.page-transition.duration"),
             Some(&TokenValue::Ms(150))
         );
         assert_eq!(
-            theme.get("font.weight.label"),
+            theme.get("font.label.weight"),
             Some(&TokenValue::FontWeight(700))
         );
         assert_eq!(
-            theme.get("font.line-height.label"),
+            theme.get("font.label.line-height"),
             Some(&TokenValue::Number(Hundredths(135)))
         );
 
         let alias = src
-            .load_str(&with_theme(&[r#"font.weight.label: "semi-bold""#]))
+            .load_str(&with_theme(&[r#"font.label.weight: "semi-bold""#]))
             .unwrap();
         assert_eq!(
-            alias.theme().get("font.weight.label"),
+            alias.theme().get("font.label.weight"),
             Some(&TokenValue::FontWeight(600))
         );
     }
@@ -3084,8 +3094,8 @@ sidebar: {{ default_side: right, components: [] }}
         // Fixed comes before kind: no value a template can write is a font
         // list, and the author still learns the token is fixed.
         assert_eq!(
-            theme_rejection(&[r#"font.family.label: "Arial""#]),
-            "invalid theme: theme token `font.family.label` is fixed and cannot be changed by a template"
+            theme_rejection(&[r#"font.label.family: "Arial""#]),
+            "invalid theme: theme token `font.label.family` is fixed and cannot be changed by a template"
         );
     }
 
@@ -3096,20 +3106,20 @@ sidebar: {{ default_side: right, components: [] }}
             r#"invalid theme: theme token `size.button.min` expects a dimension in whole pixels, like "64px""#
         );
         assert_eq!(
-            theme_rejection(&[r#"motion.page-transition: "0.2s""#]),
-            r#"invalid theme: theme token `motion.page-transition` expects a duration in whole milliseconds, like "200ms""#
+            theme_rejection(&[r#"motion.page-transition.duration: "0.2s""#]),
+            r#"invalid theme: theme token `motion.page-transition.duration` expects a duration in whole milliseconds, like "200ms""#
         );
         assert_eq!(
-            theme_rejection(&[r#"font.weight.label: "Bold""#]),
-            r#"invalid theme: theme token `font.weight.label` expects a font weight from 1 to 1000 or a name like "bold""#
+            theme_rejection(&[r#"font.label.weight: "Bold""#]),
+            r#"invalid theme: theme token `font.label.weight` expects a font weight from 1 to 1000 or a name like "bold""#
         );
         assert_eq!(
-            theme_rejection(&[r#"font.line-height.label: "1.2""#]),
-            "invalid theme: theme token `font.line-height.label` expects a number with at most two decimals, like 1.2"
+            theme_rejection(&[r#"font.label.line-height: "1.2""#]),
+            "invalid theme: theme token `font.label.line-height` expects a number with at most two decimals, like 1.2"
         );
         assert_eq!(
-            theme_rejection(&[r#"color.button.text: "72px""#]),
-            r##"invalid theme: theme token `color.button.text` expects a colour like "#1e1e2e""##
+            theme_rejection(&[r#"color.button.text.rest: "72px""#]),
+            r##"invalid theme: theme token `color.button.text.rest` expects a colour like "#1e1e2e""##
         );
     }
 
@@ -3146,8 +3156,8 @@ sidebar: {{ default_side: right, components: [] }}
     #[test]
     fn rejects_a_huge_number() {
         assert_eq!(
-            theme_rejection(&["font.line-height.label: 1000000"]),
-            "invalid theme: theme token `font.line-height.label` expects a number with at most two decimals, like 1.2"
+            theme_rejection(&["font.label.line-height: 1000000"]),
+            "invalid theme: theme token `font.label.line-height` expects a number with at most two decimals, like 1.2"
         );
     }
 
@@ -3995,7 +4005,7 @@ sidebar:
             (r#"icon: "x.png""#, "icon"),
             (r#"image: "x.png""#, "image"),
             (
-                r##"style: { color.button.background: "#000000" }"##,
+                r##"style: { color.button.background.rest: "#000000" }"##,
                 "style",
             ),
             ("hide_label: true", "hide_label"),
@@ -4042,10 +4052,11 @@ sidebar:
     fn the_sidebar_rejects_style() {
         let src = FsTemplateSource::new(catalog()).unwrap();
         // The same look on a page button loads.
-        let on_page = keys_button(&[r##"style: { color.button.background: "#000000" }"##]);
+        let on_page = keys_button(&[r##"style: { color.button.background.rest: "#000000" }"##]);
         assert!(src.load_str(&on_page).is_ok());
 
-        let in_sidebar = with_sidebar_lock(r##"style: { color.button.background: "#000000" }"##);
+        let in_sidebar =
+            with_sidebar_lock(r##"style: { color.button.background.rest: "#000000" }"##);
         assert_eq!(
             src.load_str(&in_sidebar).err().map(|e| e.0).as_deref(),
             Some("`lock` is in the sidebar, which does not allow `style`")
@@ -4231,11 +4242,11 @@ sidebar:
     // --- A button's own style ---
 
     /// A page of two key buttons over a template theme that sets
-    /// `color.button.background`: `styled`, with `style` holding `entries`,
+    /// `color.button.background.rest`: `styled`, with `style` holding `entries`,
     /// and its neighbour `plain`, without one.
     fn with_style(entries: &[&str]) -> String {
         format!(
-            "schema_version: \"1\"\nmetadata: {{ game: WoW, version: \"1\", author: dev }}\npages:\n  - id: main\n    components:\n      - {{ id: styled, position: {{ row: 0, col: 0 }}, keys: \"m\", style: {{ {} }} }}\n      - {{ id: plain, position: {{ row: 0, col: 1 }}, keys: \"m\" }}\nsidebar: {{ default_side: right, components: [] }}\ntheme:\n  color.button.background: \"#1e1e2e\"\n",
+            "schema_version: \"1\"\nmetadata: {{ game: WoW, version: \"1\", author: dev }}\npages:\n  - id: main\n    components:\n      - {{ id: styled, position: {{ row: 0, col: 0 }}, keys: \"m\", style: {{ {} }} }}\n      - {{ id: plain, position: {{ row: 0, col: 1 }}, keys: \"m\" }}\nsidebar: {{ default_side: right, components: [] }}\ntheme:\n  color.button.background.rest: \"#1e1e2e\"\n",
             entries.join(", ")
         )
     }
@@ -4248,19 +4259,19 @@ sidebar:
     #[test]
     fn resolve_partial_returns_only_the_given_tokens() {
         let tokens = embedded_catalog().unwrap();
-        assert_eq!(tokens.specs().len(), 74);
+        assert_eq!(tokens.specs().len(), 80);
         let style = tokens
             .resolve_partial(vec![(BUTTON_BACKGROUND.into(), colour(122, 31, 43))])
             .unwrap();
         assert_eq!(style.get(BUTTON_BACKGROUND), Some(&colour(122, 31, 43)));
-        // The other 73 tokens are left out, not filled with their defaults.
+        // The other 79 tokens are left out, not filled with their defaults.
         let left_out: Vec<&str> = tokens
             .specs()
             .iter()
             .map(|spec| spec.path.as_str())
             .filter(|path| style.get(path).is_none())
             .collect();
-        assert_eq!(left_out.len(), 73, "{left_out:?}");
+        assert_eq!(left_out.len(), 79, "{left_out:?}");
         assert_eq!(style.iter().count(), 1);
 
         // Through the loader: the button carries the four colours it gives
@@ -4269,10 +4280,10 @@ sidebar:
         let src = FsTemplateSource::new(catalog()).unwrap();
         let template = src
             .load_str(&with_style(&[
-                r##"color.button.text: "#FFFFFF""##,
-                r##"color.button.background: "#7a1f2b""##,
+                r##"color.button.text.rest: "#FFFFFF""##,
+                r##"color.button.background.rest: "#7a1f2b""##,
                 r##"color.button.border: "#f2c14e""##,
-                r##"color.button.pressed-background: "#9b2c3a""##,
+                r##"color.button.background.pressed: "#9b2c3a""##,
             ]))
             .unwrap();
         let [styled, plain] = template.pages()[0].components() else {
@@ -4287,10 +4298,10 @@ sidebar:
         assert_eq!(
             tokens,
             vec![
-                ("color.button.background", "#7a1f2b".to_string()),
+                ("color.button.background.pressed", "#9b2c3a".to_string()),
+                ("color.button.background.rest", "#7a1f2b".to_string()),
                 ("color.button.border", "#f2c14e".to_string()),
-                ("color.button.pressed-background", "#9b2c3a".to_string()),
-                ("color.button.text", "#ffffff".to_string()),
+                ("color.button.text.rest", "#ffffff".to_string()),
             ]
         );
         assert!(plain.style.is_empty(), "{:?}", plain.style);
@@ -4304,7 +4315,7 @@ sidebar:
     fn a_style_outside_the_four_tokens_is_rejected() {
         let not_allowed = |token: &str| {
             format!(
-                "invalid style on `styled`: theme token `{token}` cannot be set on one button; its `style` only takes `color.button.background`, `color.button.text`, `color.button.border` and `color.button.pressed-background`"
+                "invalid style on `styled`: theme token `{token}` cannot be set on one button; its `style` only takes `color.button.background.rest`, `color.button.text.rest`, `color.button.border` and `color.button.background.pressed`"
             )
         };
         // A size a theme may change, with a value in its range.
@@ -4314,8 +4325,8 @@ sidebar:
         );
         // A colour of a button, but not one of the four.
         assert_eq!(
-            style_rejection(&[r##"color.button.toggled-background: "#000000""##]),
-            not_allowed("color.button.toggled-background")
+            style_rejection(&[r##"color.button.background.toggled: "#000000""##]),
+            not_allowed("color.button.background.toggled")
         );
         // A fixed token is refused as fixed, like in the theme.
         assert_eq!(
@@ -4345,8 +4356,8 @@ sidebar:
         // The other checks of the theme, the same way.
         for entry in [
             r##"color.button.nope: "#000000""##,
-            r#"color.button.text: "72px""#,
-            r##"color.button.text: "#fff""##,
+            r#"color.button.text.rest: "72px""#,
+            r##"color.button.text.rest: "#fff""##,
         ] {
             let in_style = style_rejection(&[entry]);
             let in_theme = theme_rejection(&[entry]);
@@ -4357,19 +4368,19 @@ sidebar:
             );
         }
         // Its shape is the theme's too: no CSS reaches it.
-        let err = style_rejection(&[r#"color.button.text: "url(x)""#]);
+        let err = style_rejection(&[r#"color.button.text.rest: "url(x)""#]);
         assert!(
             err.contains(
-                "does not satisfy the schema at `/pages/0/components/0/style/color.button.text`"
+                "does not satisfy the schema at `/pages/0/components/0/style/color.button.text.rest`"
             ),
             "{err}"
         );
         let err = style_rejection(&[
-            r##"color.button.text: "#000000""##,
-            r##"color.button.background: "#000000""##,
+            r##"color.button.text.rest: "#000000""##,
+            r##"color.button.background.rest: "#000000""##,
             r##"color.button.border: "#000000""##,
-            r##"color.button.pressed-background: "#000000""##,
-            r##"color.button.toggled-text: "#000000""##,
+            r##"color.button.background.pressed: "#000000""##,
+            r##"color.button.text.toggled: "#000000""##,
         ]);
         assert!(
             err.contains("does not satisfy the schema at `/pages/0/components/0/style`"),

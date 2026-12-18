@@ -178,7 +178,7 @@ test("a running loop does not beat when the system asks for less motion", async 
   const farm = page.getByRole("button", { name: "Farm" });
   await farm.click();
   await expect(farm).toHaveAttribute("data-active", "loop");
-  // A fixed border of `color.button.toggled-background` instead of the beat.
+  // A fixed border of `color.button.background.toggled` instead of the beat.
   await expect(farm).toHaveCSS("animation-name", "none");
   await expect(farm).toHaveCSS("border-top-color", "rgb(224, 176, 92)");
 });
@@ -553,7 +553,7 @@ test("a drag across the sidebar selects no text", async ({ page }) => {
   await page.mouse.move(aside.x + 2, aside.y + 2, { steps: 10 });
   await page.mouse.up();
 
-  // The buttons stretch down to the sidebar's padding (`space.sidebar.padding` 8px).
+  // The buttons stretch down to the sidebar's padding (`size.sidebar.padding` 8px).
   expect(quit.y + quit.height).toBeLessThanOrEqual(viewport.height - 8);
   expect(await page.evaluate(() => window.getSelection()?.toString() ?? "")).toBe("");
 });
@@ -567,7 +567,7 @@ test("without a template theme the buttons take the default from tokens.json", a
   await page.goto("/");
   const worldMap = page.getByRole("button", { name: "World map" });
   await expect(worldMap).toBeVisible();
-  // #262a3b, `color.button.background` in design/tokens.json.
+  // #262a3b, `color.button.background.rest` in design/tokens.json.
   expect(await backgroundOf(worldMap)).toBe("rgb(38, 42, 59)");
   expect(await backgroundOf(page.getByRole("button", { name: "Lock" }))).toBe("rgb(38, 42, 59)");
 });
@@ -612,7 +612,7 @@ test("in fill mode the buttons cover the page area", async ({ page }) => {
     await box(region.getByRole("button", { name: "World map" })),
     await box(region.getByRole("button", { name: "Character" })),
   ];
-  // `space.page.padding` 12 on each side and `space.page.gap` 8 in default-theme.json.
+  // `size.page.padding` 12 on each side and `size.page.gap` 8 in default-theme.json.
   const padding = 12;
   const gap = 8;
   expect(Math.abs(worldMap.width + gap + character.width - (area.width - 2 * padding))).toBeLessThanOrEqual(1);
@@ -634,7 +634,7 @@ test("buttons sit in the cell their row and col give", async ({ page }) => {
 
   const area = await box(page.getByRole("region", { name: "Page" }));
   const [a, b, c] = await Promise.all(["A", "B", "C"].map((name) => box(page.getByRole("button", { name, exact: true }))));
-  // `space.page.padding` 12 and `space.page.gap` 8 in default-theme.json.
+  // `size.page.padding` 12 and `size.page.gap` 8 in default-theme.json.
   const padding = 12;
   const gap = 8;
   const key = 80;
@@ -710,7 +710,7 @@ test("a 2x1 button covers two cells", async ({ page }) => {
   await expect(page.getByRole("button", { name: "Wide" })).toBeVisible();
 
   const [wide, b, c, d] = await Promise.all(["Wide", "B", "C", "D"].map((name) => box(page.getByRole("button", { name, exact: true }))));
-  // `space.page.gap` 8 in default-theme.json.
+  // `size.page.gap` 8 in default-theme.json.
   const gap = 8;
   // Two cells and the gap between them, over `c` and `d`, one row high.
   expect(wide.width).toBeCloseTo(c.width + gap + d.width, 1);
@@ -803,7 +803,7 @@ test("a button held down shows the pressed colour", async ({ page }) => {
 
   await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
   await page.mouse.down();
-  // #343a55, `color.button.pressed-background`, once the press feedback has run.
+  // #343a55, `color.button.background.pressed`, once the press feedback has run.
   await expect.poll(() => backgroundOf(worldMap)).toBe("rgb(52, 58, 85)");
   await page.mouse.up();
   await expect.poll(() => backgroundOf(worldMap)).toBe("rgb(38, 42, 59)");
@@ -833,10 +833,10 @@ test("a styled button shows its own colour and its neighbour keeps the theme", a
         {
           ...game("styled", "Styled", 0, 0),
           style: {
-            "--plinth-color-button-background": "#7a1f2b",
-            "--plinth-color-button-text": "#ffffff",
+            "--plinth-color-button-background-rest": "#7a1f2b",
+            "--plinth-color-button-text-rest": "#ffffff",
             "--plinth-color-button-border": "#f2c14e",
-            "--plinth-color-button-pressed-background": "#9b2c3a",
+            "--plinth-color-button-background-pressed": "#9b2c3a",
           },
         },
         game("plain", "Plain", 0, 1),

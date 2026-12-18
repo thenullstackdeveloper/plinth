@@ -98,7 +98,7 @@ export function viewWith(
     sidebar: [],
     sidebarSide: "right",
     theme: defaultTheme,
-    // `motion.page-transition` in default-theme.json.
+    // `motion.page-transition.duration` in default-theme.json.
     pageTransitionMs: 200,
     // What Rust sends for a template without `effects`.
     effects: { pageTransition: "slide", press: "lighten", longPress: "fill", hold: "glow", loop: "pulse" },

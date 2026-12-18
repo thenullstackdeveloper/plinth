@@ -6,7 +6,7 @@ import { app, emitPanelChanged, installFakeBackend } from "./fakeBackend";
 import { type Frame, pageChange, readFrames, startFrames } from "./frames";
 import { blankPoint, box, swipe } from "./gestures";
 
-/** `pageTransitionMs` the fake backend sends: `motion.page-transition` of the default theme. */
+/** `pageTransitionMs` the fake backend sends: `motion.page-transition.duration` of the default theme. */
 const TRANSITION_MS = 200;
 /** Two frames at 60 Hz, in whole milliseconds. */
 const MARGIN_MS = 34;
@@ -19,7 +19,7 @@ const BACK_BY_MS = 300;
 /** How long the recording runs after a refused swipe. */
 const RECORD_MS = 700;
 
-test("a page change lasts motion.page-transition", async ({ page }) => {
+test("a page change lasts motion.page-transition.duration", async ({ page }) => {
   await installFakeBackend(page);
   await page.goto("/");
   await expect(page.getByRole("button", { name: "World map" })).toBeVisible();
@@ -292,7 +292,7 @@ async function holdDown(page: Page, locator: Locator): Promise<void> {
   expect(await locator.evaluate((el) => el.matches(":active"))).toBe(true);
 }
 
-/** Longer than `motion.press-feedback` (80 ms in the default theme): any feedback has run by then. */
+/** Longer than `motion.press-feedback.duration` (80 ms in the default theme): any feedback has run by then. */
 const FEEDBACK_RUN_MS = 250;
 
 test("sink scales the pressed button", async ({ page }) => {
@@ -306,7 +306,7 @@ test("sink scales the pressed button", async ({ page }) => {
   await holdDown(page, worldMap);
   // Shrunk to 0.96 while held…
   await expect.poll(async () => Math.abs((await scaleOf(worldMap)) - 0.96)).toBeLessThanOrEqual(0.01);
-  // …in its colour at rest, not `color.button.pressed-background`.
+  // …in its colour at rest, not `color.button.background.pressed`.
   expect((await looksOf(worldMap)).background).toBe(rest.background);
   await page.mouse.up();
   await expect.poll(() => scaleOf(worldMap)).toBe(1);
@@ -372,7 +372,7 @@ test("press none gives no visual feedback", async ({ page }) => {
 
 test("quit keeps its colours with every press effect", async ({ context }) => {
   const quitBackground = hexToRgb(defaultTheme["--plinth-color-quit-background"]);
-  const toggledBackground = hexToRgb(defaultTheme["--plinth-color-button-toggled-background"]);
+  const toggledBackground = hexToRgb(defaultTheme["--plinth-color-button-background-toggled"]);
   for (const press of ["lighten", "sink", "none"] as const) {
     const page = await context.newPage();
     await installFakeBackend(page, { effects: { press } });

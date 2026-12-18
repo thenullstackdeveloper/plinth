@@ -22,7 +22,7 @@ export const Default: Story = {
     // It does not take the focus: the panel never does.
     await expect(alert.contains(document.activeElement)).toBe(false);
     // The card reads on the panel's tokens: `color.sidebar.background` #191b26
-    // and `color.button.text` #e6e8f0 in default-theme.json.
+    // and `color.button.text.rest` #e6e8f0 in default-theme.json.
     const style = getComputedStyle(alert);
     await expect(style.backgroundColor).toBe("rgb(25, 27, 38)");
     await expect(style.color).toBe("rgb(230, 232, 240)");

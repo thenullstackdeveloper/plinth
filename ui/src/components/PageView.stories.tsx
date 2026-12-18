@@ -171,10 +171,10 @@ function buttonOf(canvasElement: HTMLElement, name: string): HTMLElement {
 export const TypographyFromTokens: Story = {
   play: async ({ canvasElement }) => {
     const style = getComputedStyle(buttonOf(canvasElement, "World map"));
-    // `font.size.label` 16px and `font.weight.label` 600 in default-theme.json.
+    // `font.label.size` 16px and `font.label.weight` 600 in default-theme.json.
     await expect(style.fontSize).toBe("16px");
     await expect(style.fontWeight).toBe("600");
-    // `font.line-height.label` 1.2 and `font.family.label`.
+    // `font.label.line-height` 1.2 and `font.label.family`.
     await expect(style.lineHeight).toBe(`${16 * 1.2}px`);
     await expect(style.fontFamily).toBe("system-ui, \"Segoe UI\", Roboto, sans-serif");
   },
@@ -183,16 +183,16 @@ export const TypographyFromTokens: Story = {
 export const ShapeAndColoursFromTokens: Story = {
   play: async ({ canvasElement }) => {
     const style = getComputedStyle(buttonOf(canvasElement, "World map"));
-    // `color.button.background` #262a3b and `color.button.text` #e6e8f0.
+    // `color.button.background.rest` #262a3b and `color.button.text.rest` #e6e8f0.
     await expect(style.backgroundColor).toBe("rgb(38, 42, 59)");
     await expect(style.color).toBe("rgb(230, 232, 240)");
-    // `size.button.border-width` 1px of `color.button.border` #626a90, and `radius.button` 10px.
+    // `size.button.border-width` 1px of `color.button.border` #626a90, and `size.button.radius` 10px.
     await expect(style.borderTopWidth).toBe("1px");
     await expect(style.borderTopStyle).toBe("solid");
     await expect(style.borderTopColor).toBe("rgb(98, 106, 144)");
     await expect(style.borderTopLeftRadius).toBe("10px");
     // Made for a finger: no double-tap zoom, and a press shows within
-    // `motion.press-feedback` 80ms, its colour and, for `sink`, its scale.
+    // `motion.press-feedback.duration` 80ms, its colour and, for `sink`, its scale.
     await expect(style.touchAction).toBe("manipulation");
     await expect(style.transitionProperty).toBe("background-color, transform");
     await expect(style.transitionDuration).toBe("0.08s, 0.08s");
@@ -254,7 +254,7 @@ function Changing(props: ComponentProps<typeof PageView> & { change: NavTransiti
 }
 
 export const PageChangeLastsTransitionMs: Story = {
-  // `motion.page-transition` at its maximum, so it cannot pass for the old fixed 0.2s.
+  // `motion.page-transition.duration` at its maximum, so it cannot pass for the old fixed 0.2s.
   args: { transitionMs: 400, change: "next" },
   render: (args) => <Changing {...args} />,
   play: async ({ canvas, canvasElement, userEvent }) => {
@@ -622,7 +622,7 @@ export const NamedIconTakesTheTextColour: Story = {
         {
           ...withIcon(worldMap, "t1i0"),
           iconMask: true,
-          style: { "--plinth-color-button-text": "#ff0000", "--plinth-color-button-background": "#000000" },
+          style: { "--plinth-color-button-text-rest": "#ff0000", "--plinth-color-button-background-rest": "#000000" },
         },
         withIcon(bags, "t1i1"),
         { ...withIcon({ ...bags, id: "clock", label: "Clock", actionKind: "none", enabled: false }, "t1i0"), iconMask: true },
@@ -766,10 +766,10 @@ export const AnAnimatedBackgroundMovesWithMotion: Story = {
 
 /** `color.button.*` of the button's own `style`, as Rust writes them. */
 const OWN_STYLE = {
-  "--plinth-color-button-background": "#7a1f2b",
-  "--plinth-color-button-text": "#ffffff",
+  "--plinth-color-button-background-rest": "#7a1f2b",
+  "--plinth-color-button-text-rest": "#ffffff",
   "--plinth-color-button-border": "#f2c14e",
-  "--plinth-color-button-pressed-background": "#9b2c3a",
+  "--plinth-color-button-background-pressed": "#9b2c3a",
 };
 
 export const StyledButton: Story = {
@@ -790,7 +790,7 @@ export const StyledButton: Story = {
     await expect(styled.backgroundColor).toBe("rgb(122, 31, 43)");
     await expect(styled.color).toBe("rgb(255, 255, 255)");
     await expect(styled.borderTopColor).toBe("rgb(242, 193, 78)");
-    await expect(styled.getPropertyValue("--plinth-color-button-pressed-background")).toBe("#9b2c3a");
+    await expect(styled.getPropertyValue("--plinth-color-button-background-pressed")).toBe("#9b2c3a");
     // The rest of the look is the theme's: its border width and radius.
     await expect(styled.borderTopWidth).toBe("1px");
     await expect(styled.borderTopLeftRadius).toBe("10px");
@@ -913,8 +913,8 @@ export const LongPressFill: Story = {
     const rising = getComputedStyle(layer);
     await expect(rising.animationName).toBe("plinth-long-press-fill");
     await expect(rising.animationDuration).toBe("0.8s");
-    // …in `color.button.toggled-background` #e0b05c at 40 %, not the
-    // `pressed-background` #343a55 that `lighten` gives the held button, so
+    // …in `color.button.background.toggled` #e0b05c at 40 %, not the
+    // `background.pressed` #343a55 that `lighten` gives the held button, so
     // it shows over it.
     await expect(rising.backgroundColor).toBe("color(srgb 0.878431 0.690196 0.360784 / 0.4)");
     await expect(rising.backgroundColor).not.toBe("rgb(52, 58, 85)");
@@ -1022,7 +1022,7 @@ function holdStory(hold: Effects["hold"]) {
   } satisfies Story;
 }
 
-/** `color.button.toggled-background` #e0b05c and `color.button.border` #626a90 of the default theme. */
+/** `color.button.background.toggled` #e0b05c and `color.button.border` #626a90 of the default theme. */
 const TOGGLED = "rgb(224, 176, 92)";
 const BORDER = "rgb(98, 106, 144)";
 
@@ -1031,7 +1031,7 @@ export const HoldGlow: Story = {
   play: async ({ canvas }) => {
     const held = canvas.getByRole("button", { name: "Autorun" });
     const idle = canvas.getByRole("button", { name: "Walk" });
-    // The held button says so, and its border takes `color.button.toggled-background`, fixed.
+    // The held button says so, and its border takes `color.button.background.toggled`, fixed.
     await expect(held).toHaveAttribute("data-active", "hold");
     const border = getComputedStyle(held);
     for (const side of [border.borderTopColor, border.borderRightColor, border.borderBottomColor, border.borderLeftColor]) {
@@ -1088,7 +1088,7 @@ function loopStory(loop: Effects["loop"], motion: MotionMode = "always") {
   } satisfies Story;
 }
 
-/** That `button` has the fixed border of `color.button.toggled-background`, at least 2px. */
+/** That `button` has the fixed border of `color.button.background.toggled`, at least 2px. */
 async function expectToggledBorder(button: HTMLElement) {
   const style = getComputedStyle(button);
   for (const side of [style.borderTopColor, style.borderRightColor, style.borderBottomColor, style.borderLeftColor]) {
@@ -1237,7 +1237,7 @@ export const FillWithScalingContent: Story = {
     await expect(centreX(text)).toBeCloseTo(centreX(face), 0);
     await expect(iconBox.top).toBeGreaterThanOrEqual(face.top);
     await expect(text.bottom).toBeLessThanOrEqual(face.bottom);
-    // The label grows too, from the 16px of `font.size.label`.
+    // The label grows too, from the 16px of `font.label.size`.
     await expect(parseFloat(getComputedStyle(label).fontSize)).toBeGreaterThan(16);
   },
 };

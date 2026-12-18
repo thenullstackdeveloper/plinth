@@ -11,7 +11,7 @@ use std::fmt;
 
 use crate::error::{InvalidCode, TemplateInvalid};
 
-/// The dotted name of a token, like `color.button.background`: 2 to 5
+/// The dotted name of a token, like `color.button.background.rest`: 2 to 5
 /// segments, each `[a-z][a-z0-9-]*`.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct TokenPath(String);
@@ -180,6 +180,10 @@ pub enum TokenRule {
 /// (`themeable`), and whether a theme of the catalog may not change it either
 /// (`fixed`). A token that is neither themeable nor fixed only a theme
 /// changes, like the colours of a tone.
+///
+/// A token with an `alias` takes the value of that token, a role like
+/// `color.surface.base`, wherever it has not been given one of its own; its
+/// `default` is the role's default.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TokenSpec {
     pub path: TokenPath,
@@ -187,6 +191,7 @@ pub struct TokenSpec {
     pub themeable: bool,
     pub fixed: bool,
     pub rule: TokenRule,
+    pub alias: Option<TokenPath>,
 }
 
 /// The name of a theme of the catalog, like `default`: `[a-z][a-z0-9-]*`.
@@ -371,23 +376,34 @@ pub struct GridSize {
 
 /// The dimension tokens that decide whether a template fits the panel.
 pub const LAYOUT_TOKENS: [&str; 8] = [
-    "size.touch.min",
+    "size.touch-target.min",
     "size.button.min",
     "size.sidebar.width",
-    "space.page.gap",
-    "space.page.padding",
-    "space.sidebar.gap",
-    "space.sidebar.padding",
-    "size.sidebar.indicator",
+    "size.page.gap",
+    "size.page.padding",
+    "size.sidebar.gap",
+    "size.sidebar.padding",
+    "size.sidebar-indicator.height",
+];
+
+/// The roles: the colours a theme or a template changes once for every
+/// component token that is an alias of one of them.
+pub const ROLE_TOKENS: [&str; 6] = [
+    "color.surface.base",
+    "color.surface.raised",
+    "color.surface.accent",
+    "color.text.default",
+    "color.text.on-accent",
+    "color.border.default",
 ];
 
 /// The colours a button may change for itself with its `style`, and nothing
 /// else: its size, shape and type stay those of the theme.
 pub const STYLE_TOKENS: [&str; 4] = [
-    "color.button.background",
-    "color.button.text",
+    "color.button.background.rest",
+    "color.button.text.rest",
     "color.button.border",
-    "color.button.pressed-background",
+    "color.button.background.pressed",
 ];
 
 /// Some tokens with their values, checked like a theme's overrides but
@@ -436,12 +452,35 @@ impl ThemeOverrides {
     }
 }
 
+/// Why an alias is refused: see [`InvalidCode::InvalidAlias`].
+const ALIAS_UNKNOWN: &str = "it is not a token of the catalog";
+const ALIAS_OF_ALIAS: &str = "it is an alias itself, and an alias names a token with a value";
+const ALIAS_OTHER_KIND: &str = "it holds another type of value";
+
+/// What a theme changes over the catalog: tokens with a value of their own,
+/// and tokens that become an alias of another one, `{color.surface.base}`
+/// in its file. A token with a value here is no longer an alias.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ThemeDelta {
+    pub values: ThemeOverrides,
+    pub aliases: Vec<(TokenPath, TokenPath)>,
+}
+
+impl From<ThemeOverrides> for ThemeDelta {
+    fn from(values: ThemeOverrides) -> Self {
+        Self {
+            values,
+            aliases: Vec::new(),
+        }
+    }
+}
+
 /// The closed set of tokens, a template can only change what is here, and
 /// the themes: each one the defaults with its own delta over them.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ThemeCatalog {
     specs: Vec<TokenSpec>,
-    themes: Vec<(ThemeName, ThemeOverrides)>,
+    themes: Vec<(ThemeName, ThemeDelta)>,
 }
 
 impl ThemeCatalog {
@@ -449,7 +488,7 @@ impl ThemeCatalog {
     pub fn new(specs: Vec<TokenSpec>) -> Result<Self, TemplateInvalid> {
         Self::with_themes(
             specs,
-            vec![(ThemeName::default_name(), ThemeOverrides::default())],
+            vec![(ThemeName::default_name(), ThemeDelta::default())],
         )
     }
 
@@ -458,7 +497,7 @@ impl ThemeCatalog {
     /// value of its kind that keeps to its rule.
     pub fn with_themes(
         specs: Vec<TokenSpec>,
-        themes: Vec<(ThemeName, ThemeOverrides)>,
+        themes: Vec<(ThemeName, ThemeDelta)>,
     ) -> Result<Self, TemplateInvalid> {
         let mut seen = std::collections::BTreeSet::new();
         for spec in &specs {
@@ -471,16 +510,81 @@ impl ThemeCatalog {
             specs,
             themes: Vec::new(),
         };
+        catalog.check_aliases(&catalog.aliases(&ThemeDelta::default(), &[]))?;
         for (_, delta) in &themes {
-            for (path, value) in delta.iter() {
+            let mut touched = std::collections::BTreeSet::new();
+            let values = delta.values.iter().map(|(path, value)| (path, Some(value)));
+            let aliases = delta.aliases.iter().map(|(path, _)| (path, None));
+            for (path, value) in values.chain(aliases) {
+                if !touched.insert(path) {
+                    return Err(InvalidCode::DuplicateToken(path.to_string()).into());
+                }
                 let spec = catalog.known_spec(path.as_str())?;
                 if spec.fixed {
                     return Err(InvalidCode::TokenNotThemeable(path.to_string()).into());
                 }
-                check_kind_and_rule(spec, path.as_str(), value)?;
+                if let Some(value) = value {
+                    check_kind_and_rule(spec, path.as_str(), value)?;
+                }
             }
+            catalog.check_aliases(&catalog.aliases(delta, &[]))?;
         }
         Ok(Self { themes, ..catalog })
+    }
+
+    /// The aliases left once `delta` and then a template's `overrides` have
+    /// given their values: the catalog's, less the tokens given a value,
+    /// with the delta's own aliases on top. Token to the token it takes.
+    fn aliases<'a>(
+        &'a self,
+        delta: &'a ThemeDelta,
+        overrides: &[(TokenPath, TokenValue)],
+    ) -> BTreeMap<&'a TokenPath, &'a TokenPath> {
+        let mut aliases: BTreeMap<&TokenPath, &TokenPath> = self
+            .specs
+            .iter()
+            .filter_map(|spec| Some((&spec.path, spec.alias.as_ref()?)))
+            .collect();
+        for (path, _) in delta.values.iter() {
+            aliases.remove(path);
+        }
+        for (path, target) in &delta.aliases {
+            aliases.insert(path, target);
+        }
+        for (path, _) in overrides {
+            aliases.remove(path);
+        }
+        aliases
+    }
+
+    /// Each alias names a token of the catalog, of its own kind, that is
+    /// not an alias itself: one step, so no chain and no cycle.
+    fn check_aliases(
+        &self,
+        aliases: &BTreeMap<&TokenPath, &TokenPath>,
+    ) -> Result<(), TemplateInvalid> {
+        for (&token, &target) in aliases {
+            let invalid = |reason| {
+                Err(InvalidCode::InvalidAlias {
+                    token: token.to_string(),
+                    target: target.to_string(),
+                    reason,
+                }
+                .into())
+            };
+            let (Some(spec), Some(target_spec)) =
+                (self.spec(token.as_str()), self.spec(target.as_str()))
+            else {
+                return invalid(ALIAS_UNKNOWN);
+            };
+            if aliases.contains_key(target) {
+                return invalid(ALIAS_OF_ALIAS);
+            }
+            if spec.default.kind() != target_spec.default.kind() {
+                return invalid(ALIAS_OTHER_KIND);
+            }
+        }
+        Ok(())
     }
 
     /// The names of the themes, in the order the catalog was given them.
@@ -512,7 +616,8 @@ impl ThemeCatalog {
     }
 
     /// The defaults, then the delta of the theme `base`, then a template's
-    /// overrides. `base` must be a theme of the catalog. Each override must
+    /// overrides, then the aliases still left take their token's value and
+    /// keep to their own rule. `base` must be a theme of the catalog. Each override must
     /// be the only one for its token, name a token of the catalog that a
     /// template may change, hold a value of its kind and keep to its rule.
     pub fn resolve_with(
@@ -528,12 +633,19 @@ impl ThemeCatalog {
             }
             .into());
         };
+        let overrides = self.check_overrides(overrides)?;
         let mut theme = self.defaults();
-        for (path, value) in delta.iter() {
+        let given = overrides.iter().map(|(path, value)| (path, value));
+        for (path, value) in delta.values.iter().chain(given) {
             theme.0.insert(path.clone(), value.clone());
         }
-        for (path, value) in self.check_overrides(overrides)? {
-            theme.0.insert(path, value);
+        // Every alias left takes its token's value, which is final: an
+        // alias never names another alias. Then each keeps to its own rule.
+        for (token, target) in self.aliases(delta, &overrides) {
+            let value = theme.0[target].clone();
+            let rule = self.spec(token.as_str()).map_or(TokenRule::Any, |s| s.rule);
+            check_value(token.as_str(), rule, &value)?;
+            theme.0.insert(token.clone(), value);
         }
         Ok(theme)
     }
@@ -639,7 +751,7 @@ fn check_value(token: &str, rule: TokenRule, value: &TokenValue) -> Result<(), T
 mod tests {
     use super::*;
 
-    const BUTTON_BACKGROUND: &str = "color.button.background";
+    const BUTTON_BACKGROUND: &str = "color.button.background.rest";
 
     fn colour(r: u8, g: u8, b: u8) -> TokenValue {
         TokenValue::Color(Srgb8 { r, g, b })
@@ -652,6 +764,7 @@ mod tests {
             themeable: true,
             fixed: false,
             rule: TokenRule::Any,
+            alias: None,
         }
     }
 
@@ -663,8 +776,8 @@ mod tests {
     fn token_path_accepts_dotted_kebab_segments() {
         for raw in [
             "color.button",
-            "color.button.background",
-            "color.button.pressed-background",
+            "color.button.background.rest",
+            "color.button.background.pressed",
             "a.b2.c-3.d",
         ] {
             assert_eq!(TokenPath::new(raw).unwrap().as_str(), raw);
@@ -750,8 +863,8 @@ mod tests {
                 fixed(QUIT_BACKGROUND, colour(178, 58, 72)),
             ],
             vec![
-                (ThemeName::default_name(), ThemeOverrides::default()),
-                (theme("dark"), dark),
+                (ThemeName::default_name(), ThemeDelta::default()),
+                (theme("dark"), dark.into()),
             ],
         )
         .unwrap()
@@ -815,7 +928,7 @@ mod tests {
                 specs(),
                 vec![(
                     theme("x"),
-                    ThemeOverrides(vec![(TokenPath::new(path).unwrap(), value)]),
+                    ThemeOverrides(vec![(TokenPath::new(path).unwrap(), value)]).into(),
                 )],
             )
         };
@@ -843,6 +956,161 @@ mod tests {
             })
         ));
         assert!(with(BUTTON_BACKGROUND, colour(0, 0, 0)).is_ok());
+    }
+
+    const ROLE: &str = "color.text.default";
+    const BUTTON_TEXT: &str = "color.button.text.rest";
+
+    fn path(raw: &str) -> TokenPath {
+        TokenPath::new(raw).unwrap()
+    }
+
+    fn alias_of(token: &str, role: &str, default: TokenValue) -> TokenSpec {
+        TokenSpec {
+            alias: Some(path(role)),
+            ..spec(token, default)
+        }
+    }
+
+    /// A role, a component token that is its alias, and a theme `dark` that
+    /// gives the role a value of its own.
+    fn aliased_catalog(dark: ThemeDelta) -> Result<ThemeCatalog, TemplateInvalid> {
+        ThemeCatalog::with_themes(
+            vec![
+                spec(ROLE, colour(230, 232, 240)),
+                alias_of(BUTTON_TEXT, ROLE, colour(230, 232, 240)),
+                spec(BUTTON_BACKGROUND, colour(38, 42, 59)),
+            ],
+            vec![
+                (ThemeName::default_name(), ThemeDelta::default()),
+                (theme("dark"), dark),
+            ],
+        )
+    }
+
+    fn value(theme: &Theme, token: &str) -> TokenValue {
+        theme.get(token).cloned().unwrap()
+    }
+
+    #[test]
+    fn an_alias_takes_its_role_unless_it_is_given_a_value() {
+        let catalog =
+            aliased_catalog(ThemeOverrides(vec![(path(ROLE), colour(1, 1, 1))]).into()).unwrap();
+        let resolve = |base: &str, overrides: Vec<(&str, TokenValue)>| {
+            catalog
+                .resolve_with(
+                    &theme(base),
+                    overrides
+                        .into_iter()
+                        .map(|(t, v)| (t.to_string(), v))
+                        .collect(),
+                )
+                .unwrap()
+        };
+        // The theme's role reaches the alias.
+        assert_eq!(
+            value(&resolve("dark", vec![]), BUTTON_TEXT),
+            colour(1, 1, 1)
+        );
+        // So does the template's.
+        let role = resolve("dark", vec![(ROLE, colour(2, 2, 2))]);
+        assert_eq!(value(&role, BUTTON_TEXT), colour(2, 2, 2));
+        // A value of the alias's own wins, and the role keeps its own.
+        let own = resolve("default", vec![(BUTTON_TEXT, colour(3, 3, 3))]);
+        assert_eq!(value(&own, BUTTON_TEXT), colour(3, 3, 3));
+        assert_eq!(value(&own, ROLE), colour(230, 232, 240));
+
+        // A theme can give the alias a value, or make it the alias of
+        // another token.
+        let valued =
+            aliased_catalog(ThemeOverrides(vec![(path(BUTTON_TEXT), colour(4, 4, 4))]).into())
+                .unwrap();
+        let dark = valued.resolve_with(&theme("dark"), vec![(ROLE.into(), colour(5, 5, 5))]);
+        assert_eq!(value(&dark.unwrap(), BUTTON_TEXT), colour(4, 4, 4));
+        let repointed = aliased_catalog(ThemeDelta {
+            values: ThemeOverrides::default(),
+            aliases: vec![(path(BUTTON_TEXT), path(BUTTON_BACKGROUND))],
+        })
+        .unwrap();
+        let dark = repointed.resolve_with(&theme("dark"), vec![]).unwrap();
+        assert_eq!(value(&dark, BUTTON_TEXT), colour(38, 42, 59));
+    }
+
+    #[test]
+    fn an_alias_keeps_to_its_own_rule() {
+        const ROLE_SIZE: &str = "size.role.min";
+        let catalog = ThemeCatalog::new(vec![
+            ranged(ROLE_SIZE, TokenValue::Px(64), 0, 200),
+            TokenSpec {
+                alias: Some(path(ROLE_SIZE)),
+                ..ranged(BUTTON_MIN, TokenValue::Px(64), 44, 96)
+            },
+        ])
+        .unwrap();
+        let err = catalog
+            .resolve(vec![(ROLE_SIZE.into(), TokenValue::Px(120))])
+            .unwrap_err();
+        assert_eq!(
+            err.to_string(),
+            "theme token `size.button.min`: 120px is outside the allowed range 44px to 96px"
+        );
+    }
+
+    #[test]
+    fn an_alias_names_a_token_with_a_value_of_its_kind() {
+        let invalid = |token: &str, target: &str, reason: &'static str| {
+            Err(InvalidCode::InvalidAlias {
+                token: token.into(),
+                target: target.into(),
+                reason,
+            }
+            .into())
+        };
+        let delta = |aliases: &[(&str, &str)]| ThemeDelta {
+            values: ThemeOverrides::default(),
+            aliases: aliases.iter().map(|(a, b)| (path(a), path(b))).collect(),
+        };
+        // In a theme's delta.
+        assert_eq!(
+            aliased_catalog(delta(&[(BUTTON_BACKGROUND, "color.text.nope")])),
+            invalid(BUTTON_BACKGROUND, "color.text.nope", ALIAS_UNKNOWN)
+        );
+        assert_eq!(
+            aliased_catalog(delta(&[(BUTTON_BACKGROUND, BUTTON_TEXT)])),
+            invalid(BUTTON_BACKGROUND, BUTTON_TEXT, ALIAS_OF_ALIAS)
+        );
+        assert_eq!(
+            aliased_catalog(delta(&[(ROLE, BUTTON_TEXT)])),
+            invalid(BUTTON_TEXT, ROLE, ALIAS_OF_ALIAS),
+            "a role made an alias leaves its own aliases two deep"
+        );
+        // In the tokens themselves.
+        let base = |specs: Vec<TokenSpec>| ThemeCatalog::new(specs);
+        assert_eq!(
+            base(vec![
+                spec(ROLE, colour(0, 0, 0)),
+                alias_of(BUTTON_TEXT, "size.button.min", colour(0, 0, 0)),
+                ranged(BUTTON_MIN, TokenValue::Px(64), 44, 96),
+            ]),
+            invalid(BUTTON_TEXT, BUTTON_MIN, ALIAS_OTHER_KIND)
+        );
+        assert_eq!(
+            base(vec![
+                alias_of(ROLE, BUTTON_TEXT, colour(0, 0, 0)),
+                alias_of(BUTTON_TEXT, ROLE, colour(0, 0, 0)),
+            ]),
+            invalid(BUTTON_TEXT, ROLE, ALIAS_OF_ALIAS)
+        );
+        assert_eq!(
+            TemplateInvalid::from(InvalidCode::InvalidAlias {
+                token: BUTTON_TEXT.into(),
+                target: ROLE.into(),
+                reason: ALIAS_OF_ALIAS,
+            })
+            .to_string(),
+            "theme token `color.button.text.rest` cannot be an alias of `color.text.default`: it is an alias itself, and an alias names a token with a value"
+        );
+        assert!(aliased_catalog(delta(&[(BUTTON_BACKGROUND, ROLE)])).is_ok());
     }
 
     #[test]
@@ -931,11 +1199,11 @@ mod tests {
     }
 
     const BUTTON_MIN: &str = "size.button.min";
-    const PAGE_TRANSITION: &str = "motion.page-transition";
-    const LABEL_WEIGHT: &str = "font.weight.label";
-    const LINE_HEIGHT: &str = "font.line-height.label";
+    const PAGE_TRANSITION: &str = "motion.page-transition.duration";
+    const LABEL_WEIGHT: &str = "font.label.weight";
+    const LINE_HEIGHT: &str = "font.label.line-height";
     const QUIT_BACKGROUND: &str = "color.quit.background";
-    const LABEL_FAMILY: &str = "font.family.label";
+    const LABEL_FAMILY: &str = "font.label.family";
     const TONE_TEXT: &str = "color.tone.danger.text";
 
     fn ranged(path: &str, default: TokenValue, min: u16, max: u16) -> TokenSpec {
@@ -1052,7 +1320,7 @@ mod tests {
         let err = resolve_err(vec![(PAGE_TRANSITION, TokenValue::Ms(500))]);
         assert_eq!(
             err.to_string(),
-            "theme token `motion.page-transition`: 500ms is outside the allowed range 0ms to 400ms"
+            "theme token `motion.page-transition.duration`: 500ms is outside the allowed range 0ms to 400ms"
         );
     }
 
@@ -1061,12 +1329,12 @@ mod tests {
         let err = resolve_err(vec![(LINE_HEIGHT, TokenValue::Number(Hundredths(170)))]);
         assert_eq!(
             err.to_string(),
-            "theme token `font.line-height.label`: 1.7 is outside the allowed range 1 to 1.6"
+            "theme token `font.label.line-height`: 1.7 is outside the allowed range 1 to 1.6"
         );
         let err = resolve_err(vec![(LABEL_WEIGHT, TokenValue::FontWeight(950))]);
         assert_eq!(
             err.to_string(),
-            "theme token `font.weight.label`: 950 is outside the allowed range 300 to 900"
+            "theme token `font.label.weight`: 950 is outside the allowed range 300 to 900"
         );
     }
 
@@ -1132,7 +1400,7 @@ mod tests {
         }
         assert_eq!(
             TemplateInvalid::from(InvalidCode::InvalidFontFamily(LABEL_FAMILY.into())).to_string(),
-            "theme token `font.family.label` needs a non-empty list of plain font names"
+            "theme token `font.label.family` needs a non-empty list of plain font names"
         );
     }
 
@@ -1226,7 +1494,7 @@ mod tests {
 
     #[test]
     fn a_style_merges_over_another_token_by_token() {
-        const TEXT: &str = "color.button.text";
+        const TEXT: &str = "color.button.text.rest";
         const BORDER: &str = "color.button.border";
         let catalog = ThemeCatalog::new(vec![
             spec(BUTTON_BACKGROUND, colour(0, 0, 0)),

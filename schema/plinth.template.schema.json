@@ -63,7 +63,7 @@
     },
     "effects": {
       "type": "object",
-      "description": "The panel's animations, from a closed catalogue, for every page and button (the sidebar's too). Their durations stay the theme's motion.page-transition and motion.press-feedback, and gestures.long_press_ms.",
+      "description": "The panel's animations, from a closed catalogue, for every page and button (the sidebar's too). Their durations stay the theme's motion.page-transition.duration and motion.press-feedback.duration, and gestures.long_press_ms.",
       "additionalProperties": false,
       "properties": {
         "page_transition": {
@@ -72,19 +72,19 @@
         },
         "press": {
           "enum": ["lighten", "sink", "none"],
-          "description": "How a button reacts while held down: 'lighten' (the default) takes color.button.pressed-background, 'sink' shrinks it a little and keeps its colour, 'none' shows nothing. Quit and a toggle that is on keep their colours with every one."
+          "description": "How a button reacts while held down: 'lighten' (the default) takes color.button.background.pressed, 'sink' shrinks it a little and keeps its colour, 'none' shows nothing. Quit and a toggle that is on keep their colours with every one."
         },
         "long_press": {
           "enum": ["fill", "pulse", "none"],
-          "description": "How a button with a long_press shows it coming: 'fill' (the default) raises a layer of color.button.toggled-background at 40 % from its bottom over gestures.long_press_ms and flashes it when the long press fires, 'pulse' only flashes, 'none' shows nothing. With Reduce motion, 'fill' only flashes."
+          "description": "How a button with a long_press shows it coming: 'fill' (the default) raises a layer of color.button.background.toggled at 40 % from its bottom over gestures.long_press_ms and flashes it when the long press fires, 'pulse' only flashes, 'none' shows nothing. With Reduce motion, 'fill' only flashes."
         },
         "hold": {
           "enum": ["glow", "none"],
-          "description": "How a button shows the key its hold keeps down: 'glow' (the default) gives it a fixed border of color.button.toggled-background, 'none' shows nothing."
+          "description": "How a button shows the key its hold keeps down: 'glow' (the default) gives it a fixed border of color.button.background.toggled, 'none' shows nothing."
         },
         "loop": {
           "enum": ["pulse", "glow", "none"],
-          "description": "How a button shows the loop it runs: 'pulse' (the default) gives it a border of color.button.toggled-background that beats once a round, every every_ms but never more than twice a second, and stays fixed with Reduce motion; 'glow' gives it the fixed border of a hold; 'none' shows nothing."
+          "description": "How a button shows the loop it runs: 'pulse' (the default) gives it a border of color.button.background.toggled that beats once a round, every every_ms but never more than twice a second, and stays fixed with Reduce motion; 'glow' gives it the fixed border of a hold; 'none' shows nothing."
         }
       }
     },
@@ -108,7 +108,7 @@
       }
     },
     "theme": {
-      "description": "The theme of the panel: the name of a theme of Plinth's catalog ('default'), or a map with an optional base theme and overrides of the design tokens over it, from a token path ('color.button.background') to a scalar. Without a theme, or without a base, it is 'default'. Only the shape is checked here; the token catalog decides which tokens exist, which may change and which values they accept.",
+      "description": "The theme of the panel: the name of a theme of Plinth's catalog ('default'), or a map with an optional base theme and overrides of the design tokens over it, from a token path ('color.button.background.rest') to a scalar. Without a theme, or without a base, it is 'default'. Only the shape is checked here; the token catalog decides which tokens exist, which may change and which values they accept.",
       "type": ["string", "object"],
       "if": { "type": "string" },
       "then": { "enum": ["default"] },
@@ -546,7 +546,7 @@
         },
         "style": {
           "type": "object",
-          "description": "The button's own colours over the template's theme, as a flat map like theme: only color.button.background, color.button.text, color.button.border and color.button.pressed-background, each checked like in theme. Only on a page button: not in the sidebar and not on the quit button.",
+          "description": "The button's own colours over the template's theme, as a flat map like theme: only color.button.background.rest, color.button.text.rest, color.button.border and color.button.background.pressed, each checked like in theme. Only on a page button: not in the sidebar and not on the quit button.",
           "minProperties": 1,
           "maxProperties": 4,
           "propertyNames": { "pattern": "^[a-z][a-z0-9-]*(\\.[a-z][a-z0-9-]*){1,3}$" },

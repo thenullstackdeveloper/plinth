@@ -381,7 +381,7 @@ const GOLDEN: &[(&str, &str)] = &[
     ),
     (
         "schema-theme-value-shape.yaml",
-        r##"the template does not satisfy the schema at `/theme/color.button.background`: "##,
+        r##"the template does not satisfy the schema at `/theme/color.button.background.rest`: "##,
     ),
     (
         "schema-unknown-field.yaml",
@@ -497,11 +497,11 @@ const GOLDEN: &[(&str, &str)] = &[
     ),
     (
         "style-kind-colour.yaml",
-        r##"invalid style on `map`: theme token `color.button.background` expects a colour like "#1e1e2e""##,
+        r##"invalid style on `map`: theme token `color.button.background.rest` expects a colour like "#1e1e2e""##,
     ),
     (
         "style-token-not-allowed.yaml",
-        r##"invalid style on `map`: theme token `size.button.min` cannot be set on one button; its `style` only takes `color.button.background`, `color.button.text`, `color.button.border` and `color.button.pressed-background`"##,
+        r##"invalid style on `map`: theme token `size.button.min` cannot be set on one button; its `style` only takes `color.button.background.rest`, `color.button.text.rest`, `color.button.border` and `color.button.background.pressed`"##,
     ),
     (
         "style-unknown-token.yaml",
@@ -513,7 +513,7 @@ const GOLDEN: &[(&str, &str)] = &[
     ),
     (
         "theme-kind-colour.yaml",
-        r##"invalid theme: theme token `color.button.background` expects a colour like "#1e1e2e""##,
+        r##"invalid theme: theme token `color.button.background.rest` expects a colour like "#1e1e2e""##,
     ),
     (
         "theme-kind-dimension.yaml",
@@ -521,15 +521,15 @@ const GOLDEN: &[(&str, &str)] = &[
     ),
     (
         "theme-kind-duration.yaml",
-        r##"invalid theme: theme token `motion.page-transition` expects a duration in whole milliseconds, like "200ms""##,
+        r##"invalid theme: theme token `motion.page-transition.duration` expects a duration in whole milliseconds, like "200ms""##,
     ),
     (
         "theme-kind-font-weight.yaml",
-        r##"invalid theme: theme token `font.weight.label` expects a font weight from 1 to 1000 or a name like "bold""##,
+        r##"invalid theme: theme token `font.label.weight` expects a font weight from 1 to 1000 or a name like "bold""##,
     ),
     (
         "theme-kind-number.yaml",
-        r##"invalid theme: theme token `font.line-height.label` expects a number with at most two decimals, like 1.2"##,
+        r##"invalid theme: theme token `font.label.line-height` expects a number with at most two decimals, like 1.2"##,
     ),
     (
         "theme-range-dimension.yaml",
@@ -537,15 +537,15 @@ const GOLDEN: &[(&str, &str)] = &[
     ),
     (
         "theme-range-duration.yaml",
-        r##"invalid theme: theme token `motion.page-transition`: 500ms is outside the allowed range 0ms to 400ms"##,
+        r##"invalid theme: theme token `motion.page-transition.duration`: 500ms is outside the allowed range 0ms to 400ms"##,
     ),
     (
         "theme-range-font-weight.yaml",
-        r##"invalid theme: theme token `font.weight.label`: 200 is outside the allowed range 300 to 900"##,
+        r##"invalid theme: theme token `font.label.weight`: 200 is outside the allowed range 300 to 900"##,
     ),
     (
         "theme-range-number.yaml",
-        r##"invalid theme: theme token `font.line-height.label`: 1.8 is outside the allowed range 1 to 1.6"##,
+        r##"invalid theme: theme token `font.label.line-height`: 1.8 is outside the allowed range 1 to 1.6"##,
     ),
     (
         "theme-tone-token.yaml",
@@ -557,7 +557,7 @@ const GOLDEN: &[(&str, &str)] = &[
     ),
     (
         "theme-unquoted-colour.yaml",
-        r##"invalid theme: `color.button.background` has no value; a colour must be quoted, like "#1e1e2e", because an unquoted # starts a YAML comment"##,
+        r##"invalid theme: `color.button.background.rest` has no value; a colour must be quoted, like "#1e1e2e", because an unquoted # starts a YAML comment"##,
     ),
     (
         "two-running-actions.yaml",

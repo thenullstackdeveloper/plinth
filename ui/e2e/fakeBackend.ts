@@ -75,10 +75,10 @@ export function readout(id: string, label: string, row: number, col: number): Co
  * of the tone, copied by hand from the contract, not computed here.
  */
 export const DANGER_STYLE: ThemeVars = {
-  "--plinth-color-button-background": "#491d20",
-  "--plinth-color-button-text": "#f7e3e5",
+  "--plinth-color-button-background-rest": "#491d20",
+  "--plinth-color-button-text-rest": "#f7e3e5",
   "--plinth-color-button-border": "#e23645",
-  "--plinth-color-button-pressed-background": "#63272c",
+  "--plinth-color-button-background-pressed": "#63272c",
 };
 
 /**
@@ -671,7 +671,7 @@ export function fakeWindow(
     sidebar: gated(data.sidebar),
     sidebarSide: state.sidebarSide,
     theme: data.theme,
-    // `motion.page-transition` of the default theme.
+    // `motion.page-transition.duration` of the default theme.
     pageTransitionMs: 200,
     effects: data.effects,
     gestures: data.gestures,

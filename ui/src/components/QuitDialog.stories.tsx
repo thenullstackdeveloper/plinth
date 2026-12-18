@@ -56,7 +56,7 @@ export const Default: Story = {
     // It does not take the focus: the panel never does.
     await expect(dialog.contains(document.activeElement)).toBe(false);
     // The box reads on the panel's tokens, as the template error card:
-    // `color.sidebar.background` #191b26 and `color.button.text` #e6e8f0.
+    // `color.sidebar.background` #191b26 and `color.button.text.rest` #e6e8f0.
     await expect(coloursOf(dialog)).toEqual({ background: "rgb(25, 27, 38)", text: "rgb(230, 232, 240)" });
     // Quit keeps its fixed `color.quit.*` colours, #b23a48 and #ffffff.
     await expect(coloursOf(buttons[1])).toEqual({ background: "rgb(178, 58, 72)", text: "rgb(255, 255, 255)" });

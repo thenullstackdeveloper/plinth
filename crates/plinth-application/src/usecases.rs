@@ -766,7 +766,10 @@ pub fn query_render_state(
         locked: state.is_locked(),
         can_swipe: state.lock_allows(template.swipe_lock_rule()),
         theme: theme_vars(template.theme()),
-        page_transition_ms: template.theme().ms("motion.page-transition").unwrap_or(0),
+        page_transition_ms: template
+            .theme()
+            .ms("motion.page-transition.duration")
+            .unwrap_or(0),
         effects: template.effects(),
         gestures: template.gestures(),
     }
@@ -2483,7 +2486,7 @@ mod tests {
     /// A style with the background `#7a1f1f`.
     fn red_background() -> plinth_domain::ThemeOverrides {
         use plinth_domain::{Srgb8, ThemeCatalog, TokenPath, TokenRule, TokenSpec, TokenValue};
-        let background = "color.button.background";
+        let background = "color.button.background.rest";
         let red = TokenValue::Color(Srgb8 {
             r: 0x7a,
             g: 0x1f,
@@ -2495,6 +2498,7 @@ mod tests {
             themeable: true,
             fixed: false,
             rule: TokenRule::Any,
+            alias: None,
         }])
         .unwrap()
         .resolve_partial(vec![(background.to_string(), red)])
@@ -2542,12 +2546,13 @@ mod tests {
             themeable,
             fixed: false,
             rule: TokenRule::Any,
+            alias: None,
         };
         ThemeCatalog::new(vec![
-            spec("color.button.background", (0x26, 0x2a, 0x3b), true),
-            spec("color.button.text", (0xe6, 0xe8, 0xf0), true),
+            spec("color.button.background.rest", (0x26, 0x2a, 0x3b), true),
+            spec("color.button.text.rest", (0xe6, 0xe8, 0xf0), true),
             spec("color.button.border", (0x62, 0x6a, 0x90), true),
-            spec("color.button.pressed-background", (0x34, 0x3a, 0x55), true),
+            spec("color.button.background.pressed", (0x34, 0x3a, 0x55), true),
             spec(
                 "color.tone.danger.background.rest",
                 (0x49, 0x1d, 0x20),
@@ -2606,7 +2611,7 @@ mod tests {
         toned.tone = Some(plinth_domain::theme::Tone::Danger);
         toned.style = catalog
             .resolve_partial(vec![(
-                "color.button.text".into(),
+                "color.button.text.rest".into(),
                 plinth_domain::TokenValue::Color(plinth_domain::Srgb8 {
                     r: 0xff,
                     g: 0xff,
@@ -2631,10 +2636,10 @@ mod tests {
                 (
                     "toned".to_string(),
                     vec![
-                        "--plinth-color-button-background: #491d20".to_string(),
-                        "--plinth-color-button-text: #ffffff".to_string(),
+                        "--plinth-color-button-background-rest: #491d20".to_string(),
+                        "--plinth-color-button-text-rest: #ffffff".to_string(),
                         "--plinth-color-button-border: #e23645".to_string(),
-                        "--plinth-color-button-pressed-background: #63272c".to_string(),
+                        "--plinth-color-button-background-pressed: #63272c".to_string(),
                     ]
                 ),
                 // Without a tone, the button keeps the theme.
@@ -2669,13 +2674,13 @@ mod tests {
         read_sources(&ids(&["cpu"]), &template, &mut state, &readings);
         assert_eq!(
             background(&state).as_deref(),
-            Some("--plinth-color-button-background: #1d492c")
+            Some("--plinth-color-button-background-rest: #1d492c")
         );
         readings.set_cpu_load(Ok(Some(20)));
         read_sources(&ids(&["cpu"]), &template, &mut state, &readings);
         assert_eq!(
             background(&state).as_deref(),
-            Some("--plinth-color-button-background: #491d20")
+            Some("--plinth-color-button-background-rest: #491d20")
         );
     }
 

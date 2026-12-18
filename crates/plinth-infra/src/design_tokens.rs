@@ -7,21 +7,26 @@
 //!   `duration` (whole `ms`), `fontWeight` (a whole number), `number` (at most
 //!   two decimals) and `fontFamily` (a list of names);
 //! - group and token names in lowercase kebab case;
-//! - no aliases, `$ref`, `$extends`, `$root` or unknown `$` keys;
+//! - a whole `$value` may be an alias, `"{color.surface.base}"`: the token
+//!   takes the value of that one, which must have a value of the same
+//!   `$type` in the same file; an alias of an alias, a cycle or another type
+//!   is an error. No alias inside a value, and no `$ref`, `$extends`, `$root`
+//!   or unknown `$` keys;
 //! - Plinth's own data in `$extensions["dev.plinth"]`: `themeable`, `fixed`,
 //!   `min` and `max`.
 //!
 //! Each theme of the catalog is a delta over those tokens, in
 //! `design/themes/<name>.tokens.json`: the same groups with `$type` and
 //! tokens with `$value`, without `$extensions`, since what a token admits
-//! comes from `tokens.json`. A delta cannot touch a `fixed` token.
+//! comes from `tokens.json`. A delta cannot touch a `fixed` token. Its
+//! aliases name tokens of `tokens.json`, and the catalog checks them.
 //!
 //! Every error starts with the path of the group or token it is about.
 
 use plinth_application::TemplateError;
 use plinth_domain::theme::ThemeName;
 use plinth_domain::{
-    Hundredths, ThemeCatalog, ThemeOverrides, TokenPath, TokenRule, TokenSpec, TokenValue,
+    Hundredths, ThemeCatalog, ThemeDelta, TokenPath, TokenRule, TokenSpec, TokenValue,
 };
 use serde_json::{Map, Value};
 
@@ -37,6 +42,16 @@ pub const THEMES: [(&str, &str); 1] = [(
     "default",
     include_str!("../../../design/themes/default.tokens.json"),
 )];
+
+/// The `$type`s the reader takes.
+const TYPES: [&str; 6] = [
+    "color",
+    "dimension",
+    "duration",
+    "fontWeight",
+    "number",
+    "fontFamily",
+];
 
 /// The vendor key under `$extensions` that holds Plinth's own data.
 const EXTENSION_KEY: &str = "dev.plinth";
@@ -107,29 +122,142 @@ pub fn load_catalog(src: &str) -> Result<ThemeCatalog, TemplateError> {
         .map_err(|e| TemplateError(format!("invalid design tokens: {e}")))
 }
 
-/// Every token of a tokens file, in the order it lists them.
+/// A token's `$value` as its file writes it.
+#[derive(Debug, Clone)]
+enum Written {
+    Value(TokenValue),
+    /// `"{color.surface.base}"`: the value of that token.
+    Alias(TokenPath),
+}
+
+/// One token as its file writes it, before any alias is followed.
+#[derive(Debug, Clone)]
+struct WrittenToken {
+    path: TokenPath,
+    /// The `$type`, its own or its group's.
+    kind: String,
+    value: Written,
+    themeable: bool,
+    fixed: bool,
+    rule: TokenRule,
+}
+
+/// Every token of a tokens file, in the order it lists them. An alias
+/// takes the value of its token, which must be one of the file with a
+/// value of the same `$type`: one step, never an alias of an alias.
 fn read_specs(src: &str) -> Result<Vec<TokenSpec>, TemplateError> {
+    let written = read_written(src)?;
+    written
+        .iter()
+        .map(|token| {
+            let (default, alias) = match &token.value {
+                Written::Value(value) => (value.clone(), None),
+                Written::Alias(target) => {
+                    (alias_value(&written, token, target)?, Some(target.clone()))
+                }
+            };
+            let dotted = token.path.as_str();
+            let spec = TokenSpec {
+                path: token.path.clone(),
+                default,
+                themeable: token.themeable,
+                fixed: token.fixed,
+                rule: token.rule,
+                alias,
+            };
+            // The domain checks the default against its rule; asking it per
+            // token keeps the token's path at the front of the message.
+            let alone = TokenSpec {
+                alias: None,
+                ..spec.clone()
+            };
+            ThemeCatalog::new(vec![alone]).map_err(|e| invalid(dotted, &e.to_string()))?;
+            Ok(spec)
+        })
+        .collect()
+}
+
+/// The value `token` takes as an alias of `target`.
+fn alias_value(
+    written: &[WrittenToken],
+    token: &WrittenToken,
+    target: &TokenPath,
+) -> Result<TokenValue, TemplateError> {
+    let here = token.path.as_str();
+    let find = |path: &TokenPath| written.iter().find(|t| &t.path == path);
+    let Some(found) = find(target) else {
+        return Err(invalid(
+            here,
+            &format!("the alias `{{{target}}}` names no token of this file"),
+        ));
+    };
+    match &found.value {
+        Written::Value(_) if found.kind != token.kind => Err(invalid(
+            here,
+            &format!(
+                "`{{{target}}}` is a `{}`, not a `{}`",
+                found.kind, token.kind
+            ),
+        )),
+        Written::Value(value) => Ok(value.clone()),
+        Written::Alias(_) => {
+            // Follow the chain: back to `token` is a cycle, anything else
+            // an alias two steps deep.
+            let mut next = Some(found);
+            let mut seen = Vec::new();
+            while let Some(step) = next {
+                if step.path == token.path {
+                    return Err(invalid(
+                        here,
+                        &format!("the alias `{{{target}}}` leads back to it in a cycle"),
+                    ));
+                }
+                if seen.contains(&&step.path) {
+                    break;
+                }
+                seen.push(&step.path);
+                next = match &step.value {
+                    Written::Alias(path) => find(path),
+                    Written::Value(_) => None,
+                };
+            }
+            Err(invalid(
+                here,
+                &format!("`{{{target}}}` is an alias itself; an alias names a token with a value"),
+            ))
+        }
+    }
+}
+
+/// Every token of a file as it writes it.
+fn read_written(src: &str) -> Result<Vec<WrittenToken>, TemplateError> {
     let doc: Value = serde_json::from_str(src)
         .map_err(|e| TemplateError(format!("invalid design tokens: {e}")))?;
     let root = doc
         .as_object()
         .ok_or_else(|| TemplateError("invalid design tokens: the root is not an object".into()))?;
-    let mut specs = Vec::new();
-    read_group(root, &mut Vec::new(), None, &mut specs)?;
-    Ok(specs)
+    let mut tokens = Vec::new();
+    read_group(root, &mut Vec::new(), None, &mut tokens)?;
+    Ok(tokens)
 }
 
 /// A theme's delta: read like a tokens file, each token only its path and
-/// value, and without `$extensions` anywhere.
-fn read_delta(src: &str) -> Result<ThemeOverrides, TemplateError> {
+/// its value or alias, and without `$extensions` anywhere. Its aliases name
+/// tokens of the catalog, which checks them.
+fn read_delta(src: &str) -> Result<ThemeDelta, TemplateError> {
     let doc: Value = serde_json::from_str(src)
         .map_err(|e| TemplateError(format!("invalid design tokens: {e}")))?;
     check_no_extensions(&doc, &mut Vec::new())?;
-    let specs = read_specs(src)?;
-    Ok(specs
-        .into_iter()
-        .map(|spec| (spec.path, spec.default))
-        .collect())
+    let mut delta = ThemeDelta::default();
+    let mut values = Vec::new();
+    for token in read_written(src)? {
+        match token.value {
+            Written::Value(value) => values.push((token.path, value)),
+            Written::Alias(target) => delta.aliases.push((token.path, target)),
+        }
+    }
+    delta.values = values.into_iter().collect();
+    Ok(delta)
 }
 
 /// No group or token of a theme's delta has `$extensions`.
@@ -156,7 +284,7 @@ fn read_group(
     group: &Map<String, Value>,
     path: &mut Vec<String>,
     inherited_type: Option<&str>,
-    specs: &mut Vec<TokenSpec>,
+    tokens: &mut Vec<WrittenToken>,
 ) -> Result<(), TemplateError> {
     let here = display_path(path);
     check_dollar_keys(group, &GROUP_KEYS, &here)?;
@@ -183,9 +311,9 @@ fn read_group(
             .as_object()
             .ok_or_else(|| invalid(&dotted, "is not an object"))?;
         if child.contains_key("$value") {
-            specs.push(read_token(child, &dotted, group_type)?);
+            tokens.push(read_token(child, &dotted, group_type)?);
         } else {
-            read_group(child, path, group_type, specs)?;
+            read_group(child, path, group_type, tokens)?;
         }
         path.pop();
     }
@@ -196,7 +324,7 @@ fn read_token(
     token: &Map<String, Value>,
     dotted: &str,
     group_type: Option<&str>,
-) -> Result<TokenSpec, TemplateError> {
+) -> Result<WrittenToken, TemplateError> {
     check_dollar_keys(token, &TOKEN_KEYS, dotted)?;
     if let Some(child) = token.keys().find(|k| !k.starts_with('$')) {
         return Err(invalid(
@@ -211,6 +339,23 @@ fn read_token(
         None => group_type.ok_or_else(|| invalid(dotted, "has no $type"))?,
     };
     let value = &token["$value"];
+    let written = |value| -> Result<WrittenToken, TemplateError> {
+        let (themeable, fixed, rule) = read_extensions(token, dotted, kind)?;
+        Ok(WrittenToken {
+            path: TokenPath::new(dotted).map_err(|e| invalid(dotted, &e.to_string()))?,
+            kind: kind.to_string(),
+            value,
+            themeable,
+            fixed,
+            rule,
+        })
+    };
+    if let Some(target) = read_alias(value, dotted)? {
+        if !TYPES.contains(&kind) {
+            return Err(invalid(dotted, &format!("unsupported $type `{kind}`")));
+        }
+        return written(Written::Alias(target));
+    }
     check_no_references(value, dotted)?;
     let default = match kind {
         "color" => read_color(value, dotted)?,
@@ -233,19 +378,21 @@ fn read_token(
         ),
         other => return Err(invalid(dotted, &format!("unsupported $type `{other}`"))),
     };
-    let (themeable, fixed, rule) = read_extensions(token, dotted, &default)?;
-    let path = TokenPath::new(dotted).map_err(|e| invalid(dotted, &e.to_string()))?;
-    let spec = TokenSpec {
-        path,
-        default,
-        themeable,
-        fixed,
-        rule,
+    written(Written::Value(default))
+}
+
+/// A whole `$value` like `"{color.surface.base}"`: the path it names.
+fn read_alias(value: &Value, path: &str) -> Result<Option<TokenPath>, TemplateError> {
+    let Some(inner) = value
+        .as_str()
+        .and_then(|s| s.strip_prefix('{'))
+        .and_then(|s| s.strip_suffix('}'))
+    else {
+        return Ok(None);
     };
-    // The domain checks the default against its rule; asking it per token
-    // keeps the token's path at the front of the message.
-    ThemeCatalog::new(vec![spec.clone()]).map_err(|e| invalid(dotted, &e.to_string()))?;
-    Ok(spec)
+    TokenPath::new(inner)
+        .map(Some)
+        .map_err(|_| invalid(path, &format!("`{{{inner}}}` does not name a token")))
 }
 
 /// Rejects the `$` keys outside `allowed`, naming the references DTCG has and
@@ -384,7 +531,7 @@ fn hundredths(value: &Value) -> Option<Hundredths> {
 fn read_extensions(
     token: &Map<String, Value>,
     path: &str,
-    default: &TokenValue,
+    kind: &str,
 ) -> Result<(bool, bool, TokenRule), TemplateError> {
     let Some(plinth) = token.get("$extensions").and_then(|e| e.get(EXTENSION_KEY)) else {
         return Ok((false, false, TokenRule::Any));
@@ -410,8 +557,8 @@ fn read_extensions(
     let rule = match (plinth.get("min"), plinth.get("max")) {
         (None, None) => TokenRule::Any,
         (Some(min), Some(max)) => TokenRule::Range {
-            min: read_bound(min, "min", path, default)?,
-            max: read_bound(max, "max", path, default)?,
+            min: read_bound(min, "min", path, kind)?,
+            max: read_bound(max, "max", path, kind)?,
         },
         _ => return Err(invalid(path, "`min` and `max` go together")),
     };
@@ -426,16 +573,11 @@ fn read_extensions(
 
 /// A bound in the token's own unit: whole for px, ms and weights, hundredths
 /// for a number. Colours and font families have no range.
-fn read_bound(
-    bound: &Value,
-    name: &str,
-    path: &str,
-    default: &TokenValue,
-) -> Result<u16, TemplateError> {
-    let read = match default {
-        TokenValue::Px(_) | TokenValue::Ms(_) | TokenValue::FontWeight(_) => whole(bound),
-        TokenValue::Number(_) => hundredths(bound).map(|h| h.0),
-        TokenValue::Color(_) | TokenValue::FontFamily(_) => {
+fn read_bound(bound: &Value, name: &str, path: &str, kind: &str) -> Result<u16, TemplateError> {
+    let read = match kind {
+        "dimension" | "duration" | "fontWeight" => whole(bound),
+        "number" => hundredths(bound).map(|h| h.0),
+        _ => {
             return Err(invalid(
                 path,
                 "only a number-like token can have `min` and `max`",
@@ -479,7 +621,7 @@ mod tests {
     #[test]
     fn embedded_tokens_parse() {
         let catalog = embedded_catalog().unwrap();
-        let spec = catalog.spec("color.button.background").unwrap();
+        let spec = catalog.spec("color.button.background.rest").unwrap();
         assert_eq!(
             spec.default,
             TokenValue::Color(Srgb8 {
@@ -687,16 +829,76 @@ mod tests {
     }
 
     #[test]
-    fn rejects_curly_alias() {
-        assert_eq!(
-            rejection(&one_token(r#"{ "$type": "fontWeight", "$value": "{font.weight.base}" }"#)),
-            "invalid design tokens at `group.token`: aliases like `{group.token}` are not supported; write the value itself"
-        );
+    fn rejects_curly_alias_inside_a_value() {
+        // A whole `$value` may be an alias; a part of one may not.
         assert_eq!(
             rejection(&one_token(
                 r##"{ "$type": "color", "$value": { "colorSpace": "srgb", "components": ["{a.r}", 0, 0], "hex": "#000000" } }"##
             )),
             "invalid design tokens at `group.token`: aliases like `{group.token}` are not supported; write the value itself"
+        );
+    }
+
+    /// Two colours, `group.a` and `group.b`, plus whatever `more` adds to
+    /// the group: a tokens file to try aliases on.
+    fn aliases(a: &str, b: &str, more: &str) -> String {
+        format!(
+            r##"{{ "group": {{ "$type": "color",
+                "a": {{ "$value": {a} }},
+                "b": {{ "$value": {b} }}{more} }} }}"##
+        )
+    }
+
+    const BLACK: &str = r##"{ "colorSpace": "srgb", "components": [0, 0, 0], "hex": "#000000" }"##;
+
+    #[test]
+    fn an_alias_takes_the_value_of_its_token() {
+        let catalog = load_catalog(&aliases(r#""{group.b}""#, BLACK, "")).unwrap();
+        let a = catalog.spec("group.a").unwrap();
+        assert_eq!(a.alias, Some(TokenPath::new("group.b").unwrap()));
+        assert_eq!(a.default, TokenValue::Color(Srgb8 { r: 0, g: 0, b: 0 }));
+        assert_eq!(catalog.spec("group.b").unwrap().alias, None);
+        assert_eq!(
+            rejection(&aliases(r#""{group.nope}""#, BLACK, "")),
+            "invalid design tokens at `group.a`: the alias `{group.nope}` names no token of this file"
+        );
+    }
+
+    #[test]
+    fn an_alias_chain_longer_than_one_is_rejected() {
+        let chain = aliases(
+            r#""{group.b}""#,
+            r#""{group.c}""#,
+            &format!(r#", "c": {{ "$value": {BLACK} }}"#),
+        );
+        assert_eq!(
+            rejection(&chain),
+            "invalid design tokens at `group.a`: `{group.b}` is an alias itself; an alias names a token with a value"
+        );
+    }
+
+    #[test]
+    fn an_alias_cycle_is_rejected() {
+        assert_eq!(
+            rejection(&aliases(r#""{group.b}""#, r#""{group.a}""#, "")),
+            "invalid design tokens at `group.a`: the alias `{group.b}` leads back to it in a cycle"
+        );
+        assert_eq!(
+            rejection(&aliases(r#""{group.a}""#, BLACK, "")),
+            "invalid design tokens at `group.a`: the alias `{group.a}` leads back to it in a cycle"
+        );
+    }
+
+    #[test]
+    fn an_alias_to_another_type_is_rejected() {
+        let other = aliases(
+            r#""{size.min}""#,
+            BLACK,
+            r#" }, "size": { "$type": "dimension", "min": { "$value": { "value": 44, "unit": "px" } }"#,
+        );
+        assert_eq!(
+            rejection(&other),
+            "invalid design tokens at `group.a`: `{size.min}` is a `dimension`, not a `color`"
         );
     }
 
@@ -907,9 +1109,9 @@ mod tests {
     const FIXED_TOKENS: [&str; 5] = [
         "color.quit.background",
         "color.quit.text",
-        "size.touch.min",
-        "size.sidebar.indicator",
-        "font.family.label",
+        "size.touch-target.min",
+        "size.sidebar-indicator.height",
+        "font.label.family",
     ];
 
     fn catalog() -> ThemeCatalog {
@@ -967,40 +1169,305 @@ mod tests {
     /// The four tokens of a tone, in the order of `DEFAULT_TONES`.
     const TONE_PARTS: [&str; 4] = ["background.rest", "background.pressed", "text", "border"];
 
+    /// The categories of the grammar, `{category}.[{subject}].[{variant}]
+    /// .{property}.[{variant}].[{state}]`.
+    const CATEGORIES: [&str; 4] = ["color", "size", "font", "motion"];
+
+    /// The states a property can have, always its last segment.
+    const STATES: [&str; 3] = ["rest", "pressed", "toggled"];
+
     #[test]
-    fn embedded_catalog_has_the_74_tokens() {
-        let expected: [(&str, &str, bool, _); 26] = [
+    fn every_token_follows_the_grammar() {
+        let catalog = catalog();
+        let paths: Vec<&str> = catalog.specs().iter().map(|s| s.path.as_str()).collect();
+        for path in &paths {
+            let segments: Vec<&str> = path.split('.').collect();
+            assert!(
+                CATEGORIES.contains(&segments[0]),
+                "`{path}` must start with one of {CATEGORIES:?}"
+            );
+            for (i, segment) in segments.iter().enumerate() {
+                let last = i == segments.len() - 1;
+                assert!(
+                    last || !STATES.contains(segment),
+                    "`{path}`: the state `{segment}` must be the last segment"
+                );
+                assert!(
+                    !STATES
+                        .iter()
+                        .any(|state| segment.starts_with(&format!("{state}-"))),
+                    "`{path}`: `{segment}` joins a state to a property; the state goes last"
+                );
+            }
+            // A property with states has its `.rest`.
+            if let Some((property, state)) = path.rsplit_once('.') {
+                if STATES.contains(&state) {
+                    let rest = format!("{property}.rest");
+                    assert!(
+                        paths.contains(&rest.as_str()),
+                        "`{path}` has a state, so `{rest}` must exist"
+                    );
+                }
+            }
+        }
+    }
+
+    /// Each component token of `default` and the role it is an alias of.
+    const COMPONENT_ALIASES: [(&str, &str); 6] = [
+        ("color.panel.background", "color.surface.base"),
+        ("color.sidebar.background", "color.surface.raised"),
+        ("color.button.background.toggled", "color.surface.accent"),
+        ("color.button.text.rest", "color.text.default"),
+        ("color.button.text.toggled", "color.text.on-accent"),
+        ("color.button.border", "color.border.default"),
+    ];
+
+    #[test]
+    fn component_tokens_alias_their_role() {
+        let catalog = catalog();
+        let roles: Vec<&str> = COMPONENT_ALIASES.iter().map(|(_, role)| *role).collect();
+        assert_eq!(roles, plinth_domain::ROLE_TOKENS.to_vec());
+        for (token, role) in COMPONENT_ALIASES {
+            let spec = spec(&catalog, token);
+            assert_eq!(
+                spec.alias.as_ref().map(TokenPath::as_str),
+                Some(role),
+                "`{token}` must be an alias of `{role}`"
+            );
+            let role = self::spec(&catalog, role);
+            assert!(role.themeable && role.alias.is_none(), "`{}`", role.path);
+            assert_eq!(
+                spec.default, role.default,
+                "`{token}` takes its role's value"
+            );
+        }
+        let aliased: Vec<&str> = catalog
+            .specs()
+            .iter()
+            .filter(|s| s.alias.is_some())
+            .map(|s| s.path.as_str())
+            .collect();
+        assert_eq!(aliased.len(), COMPONENT_ALIASES.len(), "{aliased:?}");
+    }
+
+    /// The value of `token` in the CSS the theme gives the UI.
+    fn emitted(theme: &plinth_domain::Theme, token: &str) -> Option<String> {
+        let name = css_variable(&TokenPath::new(token).unwrap());
+        plinth_application::theme_css::theme_vars(theme)
+            .into_iter()
+            .find(|var| var.name == name)
+            .map(|var| var.value)
+    }
+
+    fn white() -> TokenValue {
+        TokenValue::Color(Srgb8 {
+            r: 255,
+            g: 255,
+            b: 255,
+        })
+    }
+
+    #[test]
+    fn a_template_override_of_a_role_reaches_its_aliases() {
+        let theme = catalog()
+            .resolve(vec![("color.text.default".into(), white())])
+            .unwrap();
+        assert_eq!(
+            emitted(&theme, "color.button.text.rest").as_deref(),
+            Some("#ffffff")
+        );
+        assert_eq!(
+            css_variable(&TokenPath::new("color.button.text.rest").unwrap()),
+            "--plinth-color-button-text-rest"
+        );
+    }
+
+    #[test]
+    fn a_template_override_of_an_aliased_token_wins() {
+        let eee = TokenValue::Color(Srgb8 {
+            r: 0xee,
+            g: 0xee,
+            b: 0xee,
+        });
+        let theme = catalog()
+            .resolve(vec![("color.button.text.rest".into(), eee)])
+            .unwrap();
+        assert_eq!(
+            emitted(&theme, "color.button.text.rest").as_deref(),
+            Some("#eeeeee")
+        );
+        assert_eq!(
+            emitted(&theme, "color.text.default").as_deref(),
+            Some("#e6e8f0"),
+            "the role keeps its value"
+        );
+    }
+
+    #[test]
+    fn a_theme_delta_may_alias_a_token() {
+        let delta = r#"{ "color": { "$type": "color", "button": { "border": { "$value": "{color.surface.accent}" } } } }"#;
+        let themed =
+            load_catalog_with_themes(TOKENS_SRC, &[("default", "{}"), ("warm", delta)]).unwrap();
+        let warm = themed
+            .resolve_with(&ThemeName::new("warm").unwrap(), vec![])
+            .unwrap();
+        assert_eq!(
+            warm.get("color.button.border").map(ToString::to_string),
+            Some("#e0b05c".to_string())
+        );
+        let unknown = delta.replace("color.surface.accent", "color.surface.nope");
+        assert_eq!(
+            load_catalog_with_themes(TOKENS_SRC, &[("warm", &unknown)])
+                .unwrap_err()
+                .0,
+            "invalid design tokens in theme `warm`: theme token `color.button.border` cannot be an alias of `color.surface.nope`: it is not a token of the catalog"
+        );
+    }
+
+    /// The 26 tokens from before the grammar: the name each had, the name
+    /// it has, and its value in `default` then. Written out, not read from
+    /// the catalog, so a value that moves is caught.
+    const RENAMED: [(&str, &str, &str); 26] = [
+        (
+            "color.panel.background",
+            "color.panel.background",
+            "#11121a",
+        ),
+        (
+            "color.sidebar.background",
+            "color.sidebar.background",
+            "#191b26",
+        ),
+        (
+            "color.button.background",
+            "color.button.background.rest",
+            "#262a3b",
+        ),
+        (
+            "color.button.pressed-background",
+            "color.button.background.pressed",
+            "#343a55",
+        ),
+        (
+            "color.button.toggled-background",
+            "color.button.background.toggled",
+            "#e0b05c",
+        ),
+        ("color.button.text", "color.button.text.rest", "#e6e8f0"),
+        (
+            "color.button.toggled-text",
+            "color.button.text.toggled",
+            "#15161e",
+        ),
+        ("color.button.border", "color.button.border", "#626a90"),
+        ("color.quit.background", "color.quit.background", "#b23a48"),
+        ("color.quit.text", "color.quit.text", "#ffffff"),
+        ("size.sidebar.width", "size.sidebar.width", "128px"),
+        (
+            "size.sidebar.indicator",
+            "size.sidebar-indicator.height",
+            "24px",
+        ),
+        ("size.button.min", "size.button.min", "64px"),
+        (
+            "size.button.border-width",
+            "size.button.border-width",
+            "1px",
+        ),
+        ("size.touch.min", "size.touch-target.min", "44px"),
+        ("radius.button", "size.button.radius", "10px"),
+        ("space.page.padding", "size.page.padding", "12px"),
+        ("space.page.gap", "size.page.gap", "8px"),
+        ("space.sidebar.padding", "size.sidebar.padding", "8px"),
+        ("space.sidebar.gap", "size.sidebar.gap", "8px"),
+        ("font.size.label", "font.label.size", "16px"),
+        ("font.weight.label", "font.label.weight", "600"),
+        ("font.line-height.label", "font.label.line-height", "1.2"),
+        (
+            "font.family.label",
+            "font.label.family",
+            "system-ui, Segoe UI, Roboto, sans-serif",
+        ),
+        (
+            "motion.page-transition",
+            "motion.page-transition.duration",
+            "200ms",
+        ),
+        (
+            "motion.press-feedback",
+            "motion.press-feedback.duration",
+            "80ms",
+        ),
+    ];
+
+    #[test]
+    fn default_values_did_not_change() {
+        let catalog = catalog();
+        let default = catalog
+            .resolve_with(&ThemeName::default_name(), vec![])
+            .unwrap();
+        for (old, new, value) in RENAMED {
+            assert_eq!(
+                default.get(new).map(ToString::to_string).as_deref(),
+                Some(value),
+                "`{old}`, now `{new}`, must keep {value}"
+            );
+            if old != new {
+                assert!(catalog.spec(old).is_none(), "`{old}` must be gone");
+            }
+        }
+    }
+
+    #[test]
+    fn embedded_catalog_has_the_80_tokens() {
+        let expected: [(&str, &str, bool, _); 32] = [
+            ("color.surface.base", "#11121a", true, None),
+            ("color.surface.raised", "#191b26", true, None),
+            ("color.surface.accent", "#e0b05c", true, None),
+            ("color.text.default", "#e6e8f0", true, None),
+            ("color.text.on-accent", "#15161e", true, None),
+            ("color.border.default", "#626a90", true, None),
             ("color.panel.background", "#11121a", true, None),
             ("color.sidebar.background", "#191b26", true, None),
-            ("color.button.background", "#262a3b", true, None),
+            ("color.button.background.rest", "#262a3b", true, None),
             ("color.button.border", "#626a90", true, None),
-            ("color.button.text", "#e6e8f0", true, None),
-            ("color.button.pressed-background", "#343a55", true, None),
-            ("color.button.toggled-background", "#e0b05c", true, None),
-            ("color.button.toggled-text", "#15161e", true, None),
+            ("color.button.text.rest", "#e6e8f0", true, None),
+            ("color.button.background.pressed", "#343a55", true, None),
+            ("color.button.background.toggled", "#e0b05c", true, None),
+            ("color.button.text.toggled", "#15161e", true, None),
             ("color.quit.background", "#b23a48", false, None),
             ("color.quit.text", "#ffffff", false, None),
             ("size.sidebar.width", "128px", true, Some((96, 240))),
-            ("size.sidebar.indicator", "24px", false, None),
+            ("size.sidebar-indicator.height", "24px", false, None),
             ("size.button.min", "64px", true, Some((44, 96))),
             ("size.button.border-width", "1px", true, Some((0, 4))),
-            ("size.touch.min", "44px", false, None),
-            ("radius.button", "10px", true, Some((0, 24))),
-            ("space.page.padding", "12px", true, Some((0, 24))),
-            ("space.page.gap", "8px", true, Some((4, 16))),
-            ("space.sidebar.padding", "8px", true, Some((0, 16))),
-            ("space.sidebar.gap", "8px", true, Some((4, 16))),
-            ("font.size.label", "16px", true, Some((12, 28))),
-            ("font.weight.label", "600", true, Some((300, 900))),
-            ("font.line-height.label", "1.2", true, Some((100, 160))),
+            ("size.touch-target.min", "44px", false, None),
+            ("size.button.radius", "10px", true, Some((0, 24))),
+            ("size.page.padding", "12px", true, Some((0, 24))),
+            ("size.page.gap", "8px", true, Some((4, 16))),
+            ("size.sidebar.padding", "8px", true, Some((0, 16))),
+            ("size.sidebar.gap", "8px", true, Some((4, 16))),
+            ("font.label.size", "16px", true, Some((12, 28))),
+            ("font.label.weight", "600", true, Some((300, 900))),
+            ("font.label.line-height", "1.2", true, Some((100, 160))),
             (
-                "font.family.label",
+                "font.label.family",
                 "system-ui, Segoe UI, Roboto, sans-serif",
                 false,
                 None,
             ),
-            ("motion.page-transition", "200ms", true, Some((0, 400))),
-            ("motion.press-feedback", "80ms", true, Some((0, 200))),
+            (
+                "motion.page-transition.duration",
+                "200ms",
+                true,
+                Some((0, 400)),
+            ),
+            (
+                "motion.press-feedback.duration",
+                "80ms",
+                true,
+                Some((0, 200)),
+            ),
         ];
         let catalog = catalog();
         let mut actual: Vec<Entry> = catalog
@@ -1034,7 +1501,7 @@ mod tests {
                 ));
             }
         }
-        assert_eq!(expected.len(), 74);
+        assert_eq!(expected.len(), 80);
         actual.sort();
         expected.sort();
         assert_eq!(actual, expected);
@@ -1076,10 +1543,10 @@ mod tests {
         assert_eq!(
             got,
             vec![
-                pair("color.button.background", "#491d20"),
-                pair("color.button.text", "#f7e3e5"),
+                pair("color.button.background.rest", "#491d20"),
+                pair("color.button.text.rest", "#f7e3e5"),
                 pair("color.button.border", "#e23645"),
-                pair("color.button.pressed-background", "#63272c"),
+                pair("color.button.background.pressed", "#63272c"),
             ]
         );
     }
@@ -1170,7 +1637,7 @@ mod tests {
     #[test]
     fn css_variable_names_are_unique() {
         let paths: Vec<TokenPath> = catalog().specs().iter().map(|s| s.path.clone()).collect();
-        assert_eq!(paths.len(), 74);
+        assert_eq!(paths.len(), 80);
         assert_eq!(css_name_collisions(&paths), vec![]);
         // `a.b-c` and `a.b.c` are two tokens but one `--plinth-a-b-c`.
         let clash = [
@@ -1186,7 +1653,7 @@ mod tests {
     #[test]
     fn button_min_never_goes_below_the_touch_floor() {
         let catalog = catalog();
-        let touch = px(&catalog, "size.touch.min");
+        let touch = px(&catalog, "size.touch-target.min");
         assert_eq!(touch, 44, "WCAG 2.5.5 target size");
         let (min, _) = range(&catalog, "size.button.min");
         assert!(min >= touch, "size.button.min can go down to {min}px");
@@ -1196,8 +1663,8 @@ mod tests {
     fn sidebar_width_always_leaves_a_touch_target() {
         let catalog = catalog();
         let (narrowest, _) = range(&catalog, "size.sidebar.width");
-        let (_, widest_padding) = range(&catalog, "space.sidebar.padding");
-        let touch = px(&catalog, "size.touch.min");
+        let (_, widest_padding) = range(&catalog, "size.sidebar.padding");
+        let touch = px(&catalog, "size.touch-target.min");
         // 96 - 2 * 16 = 64 >= 44
         assert!(
             narrowest.saturating_sub(2 * widest_padding) >= touch,
@@ -1210,7 +1677,7 @@ mod tests {
         // Two targets closer than this read as one under a finger.
         const MIN_GAP_PX: u16 = 4;
         let catalog = catalog();
-        for path in ["space.page.gap", "space.sidebar.gap"] {
+        for path in ["size.page.gap", "size.sidebar.gap"] {
             let (min, _) = range(&catalog, path);
             assert!(min >= MIN_GAP_PX, "`{path}` can go down to {min}px");
         }
@@ -1273,11 +1740,11 @@ mod tests {
     fn default_text_pairs_contrast() {
         let catalog = catalog();
         for (fg, bg) in [
-            ("color.button.text", "color.button.background"),
-            ("color.button.text", "color.button.pressed-background"),
+            ("color.button.text.rest", "color.button.background.rest"),
+            ("color.button.text.rest", "color.button.background.pressed"),
             (
-                "color.button.toggled-text",
-                "color.button.toggled-background",
+                "color.button.text.toggled",
+                "color.button.background.toggled",
             ),
             ("color.quit.text", "color.quit.background"),
         ] {
@@ -1382,7 +1849,7 @@ mod tests {
         let rows = theming_doc_rows();
         let catalog = catalog();
         let themeable: Vec<&TokenSpec> = catalog.specs().iter().filter(|s| s.themeable).collect();
-        assert_eq!(themeable.len(), 21);
+        assert_eq!(themeable.len(), 27);
         // A tone's colours, which only a theme changes, are listed too.
         let theme_only: Vec<&TokenSpec> = catalog
             .specs()

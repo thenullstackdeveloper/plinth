@@ -7,4 +7,4 @@ pages:
 sidebar:
   default_side: right
   components:
-    - { id: lock, position: { row: 0, col: 0 }, action: "app.toggle_lock", label: "Lock", style: { color.button.background: "#7a1f2b" } }
+    - { id: lock, position: { row: 0, col: 0 }, action: "app.toggle_lock", label: "Lock", style: { color.button.background.rest: "#7a1f2b" } }

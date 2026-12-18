@@ -53,7 +53,7 @@ export const ThreePagesOnTheSecond: Story = {
     const dots = dotsOf(canvasElement);
     await expect(dots).toHaveLength(3);
     await expect(dots.map((dot) => dot.hasAttribute("data-current"))).toEqual([false, true, false]);
-    // The current dot takes `color.button.text` #e6e8f0, the others `color.button.border` #626a90.
+    // The current dot takes `color.button.text.rest` #e6e8f0, the others `color.button.border` #626a90.
     await expect(getComputedStyle(dots[1]).backgroundColor).toBe("rgb(230, 232, 240)");
     await expect(getComputedStyle(dots[0]).backgroundColor).toBe("rgb(98, 106, 144)");
     await expect(canvas.getByRole("img", { name: "Page 2 of 3" })).toBe(stripOf(canvasElement));
@@ -91,7 +91,7 @@ export const TenPagesShowACounter: Story = {
 
 export const TheStripIsTwentyFourPixelsHigh: Story = {
   play: async ({ canvasElement }) => {
-    // `size.sidebar.indicator` 24px, fixed in tokens.json.
+    // `size.sidebar-indicator.height` 24px, fixed in tokens.json.
     await expect(stripOf(canvasElement).getBoundingClientRect().height).toBe(24);
   },
 };

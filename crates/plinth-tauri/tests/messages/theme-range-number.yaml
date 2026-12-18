@@ -9,4 +9,4 @@ sidebar:
   components:
     - { id: lock, position: { row: 0, col: 0 }, action: "app.toggle_lock", label: "Lock" }
 theme:
-  font.line-height.label: 1.8
+  font.label.line-height: 1.8

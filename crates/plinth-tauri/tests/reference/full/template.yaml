@@ -20,8 +20,8 @@ swipe_disabled_when_locked: false
 theme:
   base: default
   color.panel.background: "#14141c"
-  radius.button: "12px"
-  motion.page-transition: "200ms"
+  size.button.radius: "12px"
+  motion.page-transition.duration: "200ms"
 pages:
   - id: spells
     name: "Spells"
@@ -48,10 +48,10 @@ pages:
         label: "Cooldown"
         icon: "images/ember.svg"
         style:
-          color.button.background: "#7a1f2b"
-          color.button.text: "#ffffff"
+          color.button.background.rest: "#7a1f2b"
+          color.button.text.rest: "#ffffff"
           color.button.border: "#d08770"
-          color.button.pressed-background: "#9a2f3b"
+          color.button.background.pressed: "#9a2f3b"
       - id: next
         position: { row: 2, col: 0, col_span: 2 }
         action: "app.next_page"
@@ -80,7 +80,7 @@ pages:
             - when: { above: 80 }
               label: "Busy {value}%"
               icon: "images/glow.webp"
-              style: { color.button.background: "#7a1f1f" }
+              style: { color.button.background.rest: "#7a1f1f" }
               keys: "ctrl+shift+esc"
               languages:
                 es: { label: "Ocupado {value}%" }

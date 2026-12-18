@@ -25,7 +25,7 @@ theme: default
 ```yaml
 theme:
   base: default
-  color.button.background: "#1e1e2e"
+  color.button.background.rest: "#1e1e2e"
 ```
 
 - **The catalog** has one theme for now: `default`, the design of `design/tokens.json` as it
@@ -33,9 +33,83 @@ theme:
   ``the template does not satisfy the schema at `/theme`: "neon" is not one of "default"``.
 - **Without `base`**, a map goes over `default`; without `theme`, the template is `default`.
 - **The order**: the defaults of `design/tokens.json`, then the theme's delta, then the
-  template's tokens.
+  template's tokens, then the [aliases](#roles-and-aliases) that are still aliases take their
+  role's value, then each value is checked against its range.
 - **What a template wrote is kept**: a template that writes `base: default` keeps it, and one
   that writes no base keeps none, so an editor can write it back as it was.
+
+## Naming
+
+Every token name follows one grammar, Primer's with dots:
+
+```
+{category}.[{subject}].[{variant}].{property}.[{variant}].[{state}]
+```
+
+- **The category** is one of four: `color`, `size` (every measure: widths, gaps, paddings,
+  radii), `font` and `motion`.
+- **The state goes last**, after the property: `color.button.background.pressed`, never
+  `color.button.pressed-background`. A property with states writes its resting one as `.rest`:
+  `color.button.background.rest`, `color.button.text.rest`.
+- **Parts in brackets are optional**: `color.panel.background` has a subject and a property,
+  `motion.page-transition.duration` a subject and a property, `color.tone.danger.background.rest`
+  a subject, a variant, a property and a state.
+
+A test (`every_token_follows_the_grammar`) checks every token of the catalog against these
+rules.
+
+### Renamed tokens
+
+The tokens took these names when the grammar arrived. A template that still writes an old
+name is refused with ``unknown theme token `…` ``; the value of each token did not change.
+
+| before | now |
+|---|---|
+| `color.button.background` | `color.button.background.rest` |
+| `color.button.pressed-background` | `color.button.background.pressed` |
+| `color.button.toggled-background` | `color.button.background.toggled` |
+| `color.button.text` | `color.button.text.rest` |
+| `color.button.toggled-text` | `color.button.text.toggled` |
+| `size.sidebar.indicator` | `size.sidebar-indicator.height` |
+| `size.touch.min` | `size.touch-target.min` |
+| `radius.button` | `size.button.radius` |
+| `space.page.padding`, `space.page.gap` | `size.page.padding`, `size.page.gap` |
+| `space.sidebar.padding`, `space.sidebar.gap` | `size.sidebar.padding`, `size.sidebar.gap` |
+| `font.size.label`, `font.weight.label`, `font.line-height.label`, `font.family.label` | `font.label.size`, `font.label.weight`, `font.label.line-height`, `font.label.family` |
+| `motion.page-transition` | `motion.page-transition.duration` |
+| `motion.press-feedback` | `motion.press-feedback.duration` |
+
+### Roles and aliases
+
+Six **roles** name the colours a design is made of, and a template may change them like any
+other token:
+
+- `color.surface.base`, `color.surface.raised` and `color.surface.accent`;
+- `color.text.default` and `color.text.on-accent`;
+- `color.border.default`.
+
+In `default`, six **component tokens** are aliases of a role: they take its value, so changing
+the role changes them all.
+
+| component token | alias of |
+|---|---|
+| `color.panel.background` | `color.surface.base` |
+| `color.sidebar.background` | `color.surface.raised` |
+| `color.button.background.toggled` | `color.surface.accent` |
+| `color.button.text.rest` | `color.text.default` |
+| `color.button.text.toggled` | `color.text.on-accent` |
+| `color.button.border` | `color.border.default` |
+
+- **A role reaches its aliases.** `theme: { color.text.default: "#ffffff" }` gives every
+  button's label `#ffffff`: `--plinth-color-button-text-rest: #ffffff`.
+- **A component token written by the template wins.** `theme: { color.button.text.rest: "#eeeeee" }`
+  changes the label and leaves `color.text.default` as it was. Only the aliases a template
+  leaves alone follow their role.
+- **Aliases live only in the catalog**, in `design/tokens.json` and in the themes'
+  `design/themes/*.tokens.json`, written the DTCG way: `"$value": "{color.surface.base}"`.
+  Each one names a token with a value of its own type: never an alias of an alias, never a
+  cycle. The catalog that breaks that rule does not load. Rust resolves them, so the UI only
+  ever sees values.
 
 ## Writing a theme
 
@@ -45,22 +119,22 @@ Besides `base`, `theme` is a flat map from a token path to a single value:
 schema_version: "1"
 # … metadata, pages and sidebar as usual …
 theme:
-  color.button.background: "#1e1e2e"   # quoted: an unquoted # starts a YAML comment
+  color.button.background.rest: "#1e1e2e"   # quoted: an unquoted # starts a YAML comment
   size.button.min: "72px"
-  font.weight.label: 700
-  font.line-height.label: 1.4
-  motion.page-transition: "150ms"
+  font.label.weight: 700
+  font.label.line-height: 1.4
+  motion.page-transition.duration: "150ms"
 ```
 
 The rules:
 
 - **One value per token.** Never a DTCG object (`{ "value": 72, "unit": "px" }`), an alias
-  (`{color.button.background}`) or a CSS expression.
-- **Quote every colour.** `color.button.background: #1e1e2e` is read by YAML as a key with no
+  (`{color.surface.base}`) or a CSS expression. Aliases live only in the files of the catalog.
+- **Quote every colour.** `color.button.background.rest: #1e1e2e` is read by YAML as a key with no
   value, and the template is rejected with a hint to quote it.
 - **Each token once.** A key written twice anywhere in the template, `theme` included, rejects
   the template; YAML would otherwise keep the last one silently.
-- **At most 32 tokens**, besides `base`, with keys like `color.button.background`: lowercase,
+- **At most 32 tokens**, besides `base`, with keys like `color.button.background.rest`: lowercase,
   two to five dot-separated parts.
 
 ### Values by type
@@ -84,10 +158,10 @@ No template can change these; a theme that mentions one is rejected:
 
 - `color.quit.background` and `color.quit.text`: `Quit` always looks like `Quit`, so a theme
   cannot disguise the way out.
-- `size.touch.min` (44px, WCAG 2.5.5 target size): no sidebar button shrinks below a finger.
-- `size.sidebar.indicator` (24px): the height of the strip at the top of the sidebar that shows
+- `size.touch-target.min` (44px, WCAG 2.5.5 target size): no sidebar button shrinks below a finger.
+- `size.sidebar-indicator.height` (24px): the height of the strip at the top of the sidebar that shows
   where you are. Its text has a fixed size too, half the strip, so a theme cannot push it out.
-- `font.family.label`: the panel uses the system font; fonts are not loaded from templates.
+- `font.label.family`: the panel uses the system font; fonts are not loaded from templates.
 
 ### Tokens only a theme changes
 
@@ -109,31 +183,31 @@ bigger buttons keeps them at any key size. The same check holds for both layouts
 **Fill screen**, the default, the buttons stretch over the page and `key` is the smallest they
 get; with **Fixed keys**, every key is exactly `key`. The sums are:
 
-- page grid height: `rows·key + (rows−1)·space.page.gap + 2·space.page.padding ≤ 300`;
-- page grid width: `cols·key + (cols−1)·space.page.gap + 2·space.page.padding ≤ 900 − size.sidebar.width`;
-- sidebar height, with `n` buttons: `2·space.sidebar.padding + size.sidebar.indicator + n·(size.touch.min + space.sidebar.gap) ≤ 300`,
+- page grid height: `rows·key + (rows−1)·size.page.gap + 2·size.page.padding ≤ 300`;
+- page grid width: `cols·key + (cols−1)·size.page.gap + 2·size.page.padding ≤ 900 − size.sidebar.width`;
+- sidebar height, with `n` buttons: `2·size.sidebar.padding + size.sidebar-indicator.height + n·(size.touch-target.min + size.sidebar.gap) ≤ 300`,
   that is the indicator strip, always there, then a gap and a button for each of the `n`;
-- sidebar width: `size.sidebar.width − 2·space.sidebar.padding ≥ size.touch.min`.
+- sidebar width: `size.sidebar.width − 2·size.sidebar.padding ≥ size.touch-target.min`.
 
 `rows` and `cols` are the largest `row + row_span` and `col + col_span` of the page, where its
 farthest button ends, and never less than the page's `grid`, its own or the template's (see
 [`position`](templates.md#position)), so a `grid` that does not fit is refused the same way.
 Solved for the count, the page holds
-`⌊(900 − size.sidebar.width − 2·space.page.padding + space.page.gap) / (key + space.page.gap)⌋`
-columns and `⌊(300 − 2·space.page.padding + space.page.gap) / (key + space.page.gap)⌋` rows of
+`⌊(900 − size.sidebar.width − 2·size.page.padding + size.page.gap) / (key + size.page.gap)⌋`
+columns and `⌊(300 − 2·size.page.padding + size.page.gap) / (key + size.page.gap)⌋` rows of
 keys; with **Fixed keys** the panel shows all of them, the ones without a button as empty
 slots, and with **Fill screen** only the page's own rows and columns, stretched. With the default
 tokens that is 10×3 `Small` keys (`10·64 + 9·8 + 24 = 736 ≤ 772`), 8×3 `Medium` keys
 (`8·80 + 7·8 + 24 = 720`) and 7×2 `Large` keys (`7·96 + 6·8 + 24 = 744`; three rows need 328).
 The sidebar holds up to 5 buttons (`16 + 24 + 5·52 = 300`; six need 352). This applies even
 without a `theme`, and five buttons leave no room to spare: a theme that raises
-`space.sidebar.gap` or `space.sidebar.padding` above the default fits four.
+`size.sidebar.gap` or `size.sidebar.padding` above the default fits four.
 
 The layout also sets where a page button's icon goes and how large its text is. With
 **Fixed keys** the icon sits above the text at 45 % of `key`, and the text is
-`font.size.label` on one line. With **Fill screen** both grow with the button: the icon up to
+`font.label.size` on one line. With **Fill screen** both grow with the button: the icon up to
 160px, above the text, or beside it on a button at least 1.5 times as wide as it is tall, and
-the text from `font.size.label` up to 48px, on up to two lines.
+the text from `font.label.size` up to 48px, on up to two lines.
 
 A template that does not fit shows as `(invalid)` in the tray's `Templates` menu and is not
 picked at startup. Picking it in the tray shows the reason on the panel: the error the template
@@ -157,7 +231,7 @@ Every other problem with the `theme` block starts with `invalid theme: `, then:
 | a tone's colour | `` theme token `color.tone.danger.text` can only be changed by a theme, not by a template `` |
 | wrong type | `` theme token `size.button.min` expects a dimension in whole pixels, like "64px" `` |
 | out of range | `` theme token `size.button.min`: 40px is outside the allowed range 44px to 96px `` |
-| unquoted colour | `` `color.button.background` has no value; a colour must be quoted, like "#1e1e2e", because an unquoted # starts a YAML comment `` |
+| unquoted colour | `` `color.button.background.rest` has no value; a colour must be quoted, like "#1e1e2e", because an unquoted # starts a YAML comment `` |
 
 ## Per-button style
 
@@ -173,16 +247,16 @@ pages:
         keys: "1"
         label: "Cooldown"
         style:
-          color.button.background: "#7a1f2b"
-          color.button.text: "#ffffff"
+          color.button.background.rest: "#7a1f2b"
+          color.button.text.rest: "#ffffff"
 ```
 
 It takes only these four tokens:
 
-- `color.button.background`
-- `color.button.text`
+- `color.button.background.rest`
+- `color.button.text.rest`
 - `color.button.border`
-- `color.button.pressed-background`
+- `color.button.background.pressed`
 
 The rules:
 
@@ -211,14 +285,20 @@ for the colours of the tones, which only a theme of the catalog changes. A test
 
 | token | type | allowed |
 |---|---|---|
+| `color.surface.base` | `color` | `#rrggbb` |
+| `color.surface.raised` | `color` | `#rrggbb` |
+| `color.surface.accent` | `color` | `#rrggbb` |
+| `color.text.default` | `color` | `#rrggbb` |
+| `color.text.on-accent` | `color` | `#rrggbb` |
+| `color.border.default` | `color` | `#rrggbb` |
 | `color.panel.background` | `color` | `#rrggbb` |
 | `color.sidebar.background` | `color` | `#rrggbb` |
-| `color.button.background` | `color` | `#rrggbb` |
+| `color.button.background.rest` | `color` | `#rrggbb` |
 | `color.button.border` | `color` | `#rrggbb` |
-| `color.button.text` | `color` | `#rrggbb` |
-| `color.button.pressed-background` | `color` | `#rrggbb` |
-| `color.button.toggled-background` | `color` | `#rrggbb` |
-| `color.button.toggled-text` | `color` | `#rrggbb` |
+| `color.button.text.rest` | `color` | `#rrggbb` |
+| `color.button.background.pressed` | `color` | `#rrggbb` |
+| `color.button.background.toggled` | `color` | `#rrggbb` |
+| `color.button.text.toggled` | `color` | `#rrggbb` |
 | `color.quit.background` | `color` | `fixed` |
 | `color.quit.text` | `color` | `fixed` |
 | `color.tone.accent.background.rest` | `color` | `theme only` |
@@ -270,21 +350,21 @@ for the colours of the tones, which only a theme of the catalog changes. A test
 | `color.tone.group-6.text` | `color` | `theme only` |
 | `color.tone.group-6.border` | `color` | `theme only` |
 | `size.sidebar.width` | `dimension` | `96px to 240px` |
-| `size.sidebar.indicator` | `dimension` | `fixed` |
+| `size.sidebar-indicator.height` | `dimension` | `fixed` |
 | `size.button.min` | `dimension` | `44px to 96px` |
 | `size.button.border-width` | `dimension` | `0px to 4px` |
-| `size.touch.min` | `dimension` | `fixed` |
-| `radius.button` | `dimension` | `0px to 24px` |
-| `space.page.padding` | `dimension` | `0px to 24px` |
-| `space.page.gap` | `dimension` | `4px to 16px` |
-| `space.sidebar.padding` | `dimension` | `0px to 16px` |
-| `space.sidebar.gap` | `dimension` | `4px to 16px` |
-| `font.size.label` | `dimension` | `12px to 28px` |
-| `font.weight.label` | `fontWeight` | `300 to 900` |
-| `font.line-height.label` | `number` | `1 to 1.6` |
-| `font.family.label` | `fontFamily` | `fixed` |
-| `motion.page-transition` | `duration` | `0ms to 400ms` |
-| `motion.press-feedback` | `duration` | `0ms to 200ms` |
+| `size.touch-target.min` | `dimension` | `fixed` |
+| `size.button.radius` | `dimension` | `0px to 24px` |
+| `size.page.padding` | `dimension` | `0px to 24px` |
+| `size.page.gap` | `dimension` | `4px to 16px` |
+| `size.sidebar.padding` | `dimension` | `0px to 16px` |
+| `size.sidebar.gap` | `dimension` | `4px to 16px` |
+| `font.label.size` | `dimension` | `12px to 28px` |
+| `font.label.weight` | `fontWeight` | `300 to 900` |
+| `font.label.line-height` | `number` | `1 to 1.6` |
+| `font.label.family` | `fontFamily` | `fixed` |
+| `motion.page-transition.duration` | `duration` | `0ms to 400ms` |
+| `motion.press-feedback.duration` | `duration` | `0ms to 200ms` |
 
 The defaults are in `design/tokens.json`. Their contrast is checked by tests: text at least 4.5:1
 against its background and the button border at least 3:1 against the panel and the sidebar. A
@@ -294,9 +374,10 @@ template's own colours are not checked for contrast; that is up to its author.
 
 1. The loader checks the shape with the template schema, then each entry in order: the token
    exists, it is themeable, the value parses as the token's type, and it is in range. The
-   entries go over the theme `base`, or `default`.
+   entries go over the theme `base`, or `default`, and then the aliases left take their role's
+   value.
 2. The resolved theme (every token, default or overridden) is written back as CSS from the
-   parsed numbers, never from the template's text: `--plinth-color-button-background: #1e1e2e`.
+   parsed numbers, never from the template's text: `--plinth-color-button-background-rest: #1e1e2e`.
    The variable name is the token path with dots turned into dashes.
 3. The UI sets those variables on `.panel`, and only names `--plinth-…` with values made of
    letters, digits, `#`, `.`, `,`, `-` and spaces; nothing with a parenthesis, so no `url(`.
