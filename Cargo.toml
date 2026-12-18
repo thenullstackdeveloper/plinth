@@ -35,3 +35,14 @@ tauri = "=2.12.7"
 tauri-build = "=2.7.6"
 zip = { version = "9.9.0", default-features = false, features = ["deflate-flate2"] }
 rfd = { version = "0.18.0", default-features = false, features = ["common-controls-v6"] }
+
+# Debug builds keep file and line numbers for panics and backtraces, but not
+# the variables and types a step-by-step debugger reads, so `target` and the
+# Windows `.pdb` files stay small. Set CARGO_PROFILE_DEV_DEBUG=true for a build
+# that needs the full information. Release builds are unchanged.
+[profile.dev]
+debug = "line-tables-only"
+
+# Dependencies carry no debug information in debug builds.
+[profile.dev.package."*"]
+debug = false
