@@ -30,7 +30,9 @@ jobs:
         run: ./scripts/fitness.sh
 
   ui:
-    runs-on: ubuntu-latest
+    # Windows, where Plinth runs: Chromium is the engine of WebView2, and the
+    # panel's system font is Segoe UI, so layout tests measure what users see.
+    runs-on: windows-latest
     env:
       STORYBOOK_DISABLE_TELEMETRY: 1
     steps:
@@ -51,7 +53,7 @@ jobs:
         run: pnpm --dir ui install --frozen-lockfile
 
       - name: Install Chromium for Vitest browser mode and Playwright
-        run: pnpm --dir ui exec playwright install --with-deps chromium
+        run: pnpm --dir ui exec playwright install chromium
 
       - name: Unit, component and story tests (Vitest, axe on every story)
         run: pnpm --dir ui test
