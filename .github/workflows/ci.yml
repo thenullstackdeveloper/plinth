@@ -28,3 +28,33 @@ jobs:
 
       - name: Architectural fitness test
         run: ./scripts/fitness.sh
+
+  ui:
+    runs-on: ubuntu-latest
+    env:
+      STORYBOOK_DISABLE_TELEMETRY: 1
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+
+      - name: Install pnpm (the version in ui/package.json)
+        uses: pnpm/action-setup@v6
+        with:
+          package_json_file: ui/package.json
+          cache: true
+          cache_dependency_path: ui/pnpm-lock.yaml
+
+      - name: Install dependencies
+        run: pnpm --dir ui install --frozen-lockfile
+
+      - name: Install Chromium for Vitest browser mode and Playwright
+        run: pnpm --dir ui exec playwright install --with-deps chromium
+
+      - name: Unit, component and story tests (Vitest, axe on every story)
+        run: pnpm --dir ui test
+
+      - name: End-to-end tests (Playwright)
+        run: pnpm --dir ui e2e
