@@ -2,6 +2,7 @@ import type { Page } from "@playwright/test";
 
 import type {
   ComponentDto,
+  ContrastFailure,
   Display,
   DisplaySettings,
   Effects,
@@ -200,6 +201,8 @@ export type FakeOptions = {
    * so the fake is told which launcher. None when absent.
    */
   launches?: Record<string, string>;
+  /** What `template_checks` answers for the template: the pairs of its colours that fall short. None when absent. */
+  contrast?: ContrastFailure[];
   /** What `import_summary` answers, for the import window; `DEFAULT_IMPORT_SUMMARY` when absent. */
   importSummary?: ImportSummary;
   /**
@@ -238,6 +241,7 @@ export const DEFAULT_IMPORT_SUMMARY: ImportSummary = {
     { name: "example-com", target: "https://example.com", kind: "link" },
     { name: "notepad", target: "C:\\Windows\\notepad.exe", kind: "program" },
   ],
+  contrast: [],
   reportOnly: false,
   error: null,
 };
@@ -391,6 +395,8 @@ type TemplateData = {
   lockRules: Record<string, boolean>;
   /** Button id → the launcher it opens. */
   launches: Record<string, string>;
+  /** The pairs of its colours that fall short of their contrast. */
+  contrast: ContrastFailure[];
 };
 
 /** `options` as the page gets them, with the defaults filled in and the grids computed. */
@@ -413,6 +419,7 @@ function templateData(options: FakeOptions): TemplateData {
     loops: options.loops ?? {},
     repeats: options.repeats ?? {},
     launches: options.launches ?? {},
+    contrast: options.contrast ?? [],
   };
 }
 
@@ -461,7 +468,8 @@ export type FakeCall = { cmd: string; args: unknown };
  * tray does, and `emitReadings` give buttons new labels and fire
  * `panel-readings`, as Rust's reading thread does. A button with no tap
  * (`actionKind` `none`) is never `enabled`, and every press on it answers the
- * view unchanged. The import window's `import_summary` answers with
+ * view unchanged. `template_checks` answers with the template's `options.contrast`, and
+ * `default_theme` with the default theme, whatever the template's. The import window's `import_summary` answers with
  * `options.importSummary`, `import_accept` and `import_save_report` with
  * `options.importDone`, and `import_cancel` with nothing.
  */
@@ -472,6 +480,8 @@ export async function installFakeBackend(page: Page, options: FakeOptions = {}):
 /** What the fake backend starts from: `options` with the defaults filled in, as the page gets them. */
 export type FakeSetup = Pick<FakeOptions, "sidebarSide" | "failPress" | "motion"> & {
   data: TemplateData;
+  /** What `default_theme` answers: Plinth's default theme. */
+  defaultTheme: ThemeVars;
   displays: Display[];
   grid: KeyGrid;
   importSummary: ImportSummary;
@@ -484,6 +494,7 @@ export function fakeSetup(options: FakeOptions = {}): FakeSetup {
     sidebarSide: options.sidebarSide,
     failPress: options.failPress,
     data: templateData(options),
+    defaultTheme,
     displays: options.displays ?? DEFAULT_DISPLAYS,
     grid: options.grid ?? DEFAULT_GRID,
     motion: options.motion ?? "always",
@@ -928,6 +939,10 @@ export function fakeWindow(
         case "set_sidebar_side":
           state.sidebarSide = (args as { side: SidebarSide }).side;
           return settingsNow();
+        case "template_checks":
+          return data.contrast;
+        case "default_theme":
+          return setup.defaultTheme;
         case "import_summary":
           return setup.importSummary;
         case "import_accept":

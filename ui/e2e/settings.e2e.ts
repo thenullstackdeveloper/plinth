@@ -1,6 +1,13 @@
 import { expect, test } from "@playwright/test";
 
-import { calls, emitSettingsChanged, type FakeCall, installFakeBackend } from "./fakeBackend";
+import defaultTheme from "../src/testing/fixtures/default-theme.json" with { type: "json" };
+import {
+  calls,
+  emitPanelChanged,
+  emitSettingsChanged,
+  type FakeCall,
+  installFakeBackend,
+} from "./fakeBackend";
 
 test.beforeEach(async ({ page }) => {
   await installFakeBackend(page);
@@ -146,4 +153,68 @@ test("settings follows the mouse button of the panel without a reload", async ({
 
   await expect(box).not.toBeChecked();
   expect(await page.evaluate(() => performance.getEntriesByType("navigation").length)).toBe(loads);
+});
+
+test("settings uses the default theme whatever the template", async ({ page }) => {
+  const magenta = "#ff00ff";
+  await installFakeBackend(page, { theme: { ...defaultTheme, "--plinth-color-panel-background": magenta } });
+  /** The panel background a window's frame has: the variable it is given, and the colour drawn. */
+  const background = (selector: string) =>
+    page.locator(selector).evaluate((frame) => ({
+      variable: frame.style.getPropertyValue("--plinth-color-panel-background"),
+      drawn: getComputedStyle(frame).backgroundColor,
+    }));
+
+  // The panel is drawn with the template's theme.
+  await page.goto("/");
+  await expect(page.getByRole("button", { name: "Lock" })).toBeVisible();
+  expect(await background(".panel")).toEqual({ variable: magenta, drawn: "rgb(255, 0, 255)" });
+
+  // The settings and import windows are drawn with `default`.
+  const fromDefault = { variable: defaultTheme["--plinth-color-panel-background"], drawn: "rgb(17, 18, 26)" };
+  // Each window loads the page anew on its hash.
+  await page.goto("/#settings");
+  await page.reload();
+  await expect(page.getByRole("group", { name: "Display" })).toBeVisible();
+  await expect.poll(() => background("main.settings")).toEqual(fromDefault);
+  await page.goto("/#import");
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "Import Stream Deck profile" })).toBeVisible();
+  await expect.poll(() => background("main.settings")).toEqual(fromDefault);
+});
+
+test("settings lists the template's contrast problems", async ({ page }) => {
+  await installFakeBackend(page, {
+    contrast: [
+      {
+        component: "danger_key",
+        tone: "danger",
+        foreground: "color.button.text.rest",
+        background: "color.button.background.rest",
+        ratio: 2.08,
+        required: 4.5,
+      },
+      {
+        component: null,
+        tone: null,
+        foreground: "color.button.border",
+        background: "color.sidebar.background",
+        ratio: 1.5,
+        required: 3,
+      },
+    ],
+  });
+  await page.goto("/#settings");
+  const check = page.getByRole("region", { name: "Template check" });
+  await expect(check.getByRole("listitem")).toHaveText([
+    "danger_key · color.button.text.rest on color.button.background.rest · 2.1:1 (needs 4.5:1)",
+    "theme · color.button.border on color.sidebar.background · 1.5:1 (needs 3:1)",
+  ]);
+  // A warning, not a refusal: nothing is shown as an error.
+  await expect(page.getByRole("alert")).toHaveCount(0);
+
+  // Another template picked in the tray is checked again.
+  await emitPanelChanged(page);
+  await expect(check.getByText("No contrast problems")).toBeVisible();
+  await expect(check.getByRole("listitem")).toHaveCount(0);
 });

@@ -1,11 +1,11 @@
 import { useEffect, useState } from "react";
 
 import {
+  defaultTheme,
   launchersError,
   onPanelChanged,
   onReadingsChanged,
   onTemplateError,
-  renderState,
   type ThemeVars,
 } from "../adapters/panelApi";
 import { usePanelStore } from "../store/panelStore";
@@ -49,27 +49,25 @@ export function App() {
 }
 
 /**
- * The panel's theme, asked for once, only for its tokens: these windows do
- * not follow a change of theme. The import window may listen to no event, and
- * the settings window listens only for the settings it shows. Without it they
- * still work, on the browser's colours.
+ * Plinth's `default` theme, asked for once: these windows are Plinth's, not
+ * the template's, so they never take its theme, which rules only inside the
+ * panel. The import window may listen to no event, and the settings window
+ * listens only for the settings it shows. Without it they still work, on the
+ * browser's colours.
  */
-function usePanelTheme(): ThemeVars {
+function useDefaultTheme(): ThemeVars {
   const [theme, setTheme] = useState<ThemeVars>({});
 
   useEffect(() => {
-    renderState().then(
-      (view) => setTheme(view.theme),
-      () => {},
-    );
+    defaultTheme().then(setTheme, () => {});
   }, []);
 
   return theme;
 }
 
-/** The settings window, on the panel's theme. */
+/** The settings window, on the default theme. */
 function SettingsApp() {
-  const theme = usePanelTheme();
+  const theme = useDefaultTheme();
   return (
     <main className="settings" style={themeStyle(theme)}>
       <SettingsView />
@@ -77,9 +75,9 @@ function SettingsApp() {
   );
 }
 
-/** The window of a Stream Deck profile being imported, on the panel's theme. */
+/** The window of a Stream Deck profile being imported, on the default theme. */
 function ImportApp() {
-  const theme = usePanelTheme();
+  const theme = useDefaultTheme();
   return (
     <main className="settings" style={themeStyle(theme)}>
       <ImportView />

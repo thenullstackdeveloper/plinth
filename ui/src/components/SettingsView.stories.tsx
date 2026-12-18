@@ -1,9 +1,17 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { expect, mocked, waitFor } from "storybook/test";
+import { expect, mocked, waitFor, within } from "storybook/test";
 
-import type { Display, DisplaySettings, KeySize, LayoutMode, MotionMode, SidebarSide } from "../adapters/panelApi";
+import type {
+  ContrastFailure,
+  Display,
+  DisplaySettings,
+  KeySize,
+  LayoutMode,
+  MotionMode,
+  SidebarSide,
+} from "../adapters/panelApi";
 import { SettingsView } from "./SettingsView";
 
 const DISPLAY1 = "\\\\.\\DISPLAY1";
@@ -47,6 +55,9 @@ function contentHeight(canvasElement: HTMLElement): number {
 /** The settings the backend holds now: the commands change them, and so does `fromThePanel`. */
 let settings: DisplaySettings;
 
+/** What `template_checks` answers: the pairs of the active template's colours that fall short. */
+let checks: ContrastFailure[] = [];
+
 /** The handler of each event the view listens to, by event name. */
 let handlers: Record<string, () => void> = {};
 
@@ -60,7 +71,8 @@ function fromThePanel(patch: Partial<DisplaySettings>) {
  * The backend as the Tauri commands answer: `set_display_settings`,
  * `set_key_size`, `set_layout`, `set_motion`, `set_keep_mouse_off` and
  * `set_sidebar_side` save what they get and answer with all the settings, or
- * throw `failSet` when it is given; `fit_settings_window` does nothing.
+ * throw `failSet` when it is given; `fit_settings_window` does nothing, and
+ * `template_checks` answers `checks`.
  */
 function backend(displays: Display[], saved: DisplaySettings, failSet?: string) {
   settings = saved;
@@ -84,6 +96,7 @@ function backend(displays: Display[], saved: DisplaySettings, failSet?: string) 
       return settings;
     }
     if (cmd === "fit_settings_window") return undefined;
+    if (cmd === "template_checks") return checks;
     if (cmd === "set_motion") {
       if (failSet !== undefined) throw failSet;
       settings = { ...settings, motion: (args as { motion: MotionMode }).motion };
@@ -118,6 +131,7 @@ const meta = {
   ],
   beforeEach: () => {
     mocked(invoke).mockReset();
+    checks = [];
     handlers = {};
     mocked(listen).mockReset();
     mocked(listen).mockImplementation(async (event, handler) => {
@@ -419,5 +433,47 @@ export const PickingTheCheckedChoiceDismissesTheRefusal: Story = {
     await waitFor(() => expect(canvas.queryByRole("alert")).toBeNull());
     await expect(invoke).not.toHaveBeenCalledWith("set_key_size", { keySize: "small" });
     await expect(canvas.getByRole("radio", { name: "Small" })).toBeChecked();
+  },
+};
+
+export const WithContrastProblems: Story = {
+  beforeEach: () => {
+    checks = [
+      {
+        component: "danger_key",
+        tone: "danger",
+        foreground: "color.button.text.rest",
+        background: "color.button.background.rest",
+        ratio: 2.08,
+        required: 4.5,
+      },
+      {
+        component: "danger_key",
+        tone: "danger",
+        foreground: "color.button.border",
+        background: "color.panel.background",
+        ratio: 2.5,
+        required: 3,
+      },
+    ];
+  },
+  play: async ({ canvas }) => {
+    const check = await canvas.findByRole("region", { name: "Template check" });
+    const lines = await within(check).findAllByRole("listitem");
+    await expect(lines.map((line) => line.textContent)).toEqual([
+      "danger_key · color.button.text.rest on color.button.background.rest · 2.1:1 (needs 4.5:1)",
+      "danger_key · color.button.border on color.panel.background · 2.5:1 (needs 3:1)",
+    ]);
+    await expect(within(check).queryByText("No contrast problems")).toBeNull();
+    // A warning, not a refusal.
+    await expect(canvas.queryByRole("alert")).toBeNull();
+  },
+};
+
+export const WithoutContrastProblems: Story = {
+  play: async ({ canvas }) => {
+    const check = await canvas.findByRole("region", { name: "Template check" });
+    await expect(await within(check).findByText("No contrast problems")).toBeVisible();
+    await expect(within(check).queryAllByRole("listitem")).toHaveLength(0);
   },
 };

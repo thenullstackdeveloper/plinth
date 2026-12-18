@@ -1628,6 +1628,16 @@ The checks run in this order, and the first problem is the one reported:
 5. the actions, the keys, the theme, the images and the rules above;
 6. whether it fits the panel, at the size it has now.
 
+Low contrast is never a reason to refuse a template. Plinth checks the contrast of the theme's
+colours and of every button with a [`tone`](#tones) or a [`style`](#style) of its own, as
+[Theming a template](#contrast) describes, and only warns: **Plinth settings** lists each
+pair of the template on screen that falls short under **Template check**, one line each, such as
+`dim · color.button.text.rest on color.button.background.rest · 1.1:1 (needs 4.5:1)` (the button's
+id, or `theme`, the two tokens, the ratio they have and the one they need), or says
+`No contrast problems`. A template picked in the tray is checked as soon as it is on screen. The
+settings window and the import window are always drawn with Plinth's `default` theme; a template's
+theme is only for the panel, its quit dialog and its error card.
+
 # Theming a template
 
 A template can change how the panel looks with an optional `theme` block: it picks a theme of

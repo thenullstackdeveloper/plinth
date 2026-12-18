@@ -646,6 +646,12 @@ where
         self.template_name.as_deref()
     }
 
+    /// The template on screen as it was loaded, before any language or
+    /// launcher is applied: what Plinth settings checks.
+    pub fn loaded_template(&self) -> &Template {
+        &self.full_template
+    }
+
     /// Replaces the template with `package`, chosen by the user as `name`.
     /// On success the panel starts over on page 0, unlocked, on the same
     /// side, with new image ids, and the choice is saved; a template that

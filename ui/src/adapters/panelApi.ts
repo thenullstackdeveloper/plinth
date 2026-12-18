@@ -356,6 +356,30 @@ export function fitSettingsWindow(height: number): Promise<void> {
   return invoke<void>("fit_settings_window", { height });
 }
 
+/**
+ * A pair of a template's colours that falls short of its contrast: the button, by its id, or null
+ * for the theme; its tone; the two tokens, the text or border and what is behind it; the ratio
+ * they have, from 1 to 21, and the one they need (4.5 for text, 3 for a border).
+ */
+export type ContrastFailure = {
+  component: string | null;
+  tone: string | null;
+  foreground: string;
+  background: string;
+  ratio: number;
+  required: number;
+};
+
+/** The pairs of the active template's colours that fall short of their contrast: a warning, as the template stays on screen. */
+export function templateChecks(): Promise<ContrastFailure[]> {
+  return invoke<ContrastFailure[]>("template_checks");
+}
+
+/** The variables of Plinth's `default` theme, which the settings and import windows are drawn with whatever the template. */
+export function defaultTheme(): Promise<ThemeVars> {
+  return invoke<ThemeVars>("default_theme");
+}
+
 /** Something of a Stream Deck profile the import left out (`lost`) or changed, where it was (`page`, and `"row,col"` for a key) and why. */
 export type ImportNote = {
   kind: "lost" | "changed";
@@ -370,7 +394,7 @@ export type ImportLauncher = { name: string; target: string; kind: "link" | "pro
 
 /**
  * The profile being imported: its name, the template folder it makes, how many pages and buttons
- * it has, and every note; with `reportOnly`, a profile with nothing to import, whose notes only
+ * it has, every note and the pairs of its colours that fall short of their contrast; with `reportOnly`, a profile with nothing to import, whose notes only
  * its report keeps; or only why it cannot be imported, in `error`.
  */
 export type ImportSummary = {
@@ -380,6 +404,7 @@ export type ImportSummary = {
   buttons: number;
   notes: ImportNote[];
   launchers: ImportLauncher[];
+  contrast: ContrastFailure[];
   reportOnly: boolean;
   error: string | null;
 };

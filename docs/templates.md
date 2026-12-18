@@ -1520,7 +1520,10 @@ each note names its page before any split (`page_1`, `folder_1_p1`), since there
   icon is not imported. A key whose title is hidden (**Show Title** off) and that has its image
   is `hide_label: true`, so the image shows alone and the title stays its name; a title colour
   other than white is `style: { color.button.text.rest: "#ef7063" }`, as `#rrggbb` in lower case
-  (`#rgb` is written in full), and anything else is ignored.
+  (`#rgb` is written in full), and anything else is ignored. A title colour that is hard to read
+  on the button is still imported: the window lists the pair under **Contrast**, as **Plinth
+  settings** does (see [When a template is refused](#when-a-template-is-refused)), and the report
+  keeps it as changed.
 - **Links and programs**: a key that opens a website (**Website**) with an `http` or `https`
   link, a file or a program (**Open**) or an application (**Open Application**) on a Windows
   drive (`C:\…`), and with no arguments, opens a [launcher](#launchers),
@@ -1569,7 +1572,10 @@ each note names its page before any split (`page_1`, `folder_1_p1`), since there
   cell in it, or the page and its cell in the profile when that part has no key), its title,
   the reason, and the action as the profile wrote it (`UUID`, `Name`, `Plugin` and `Settings`,
   and `Actions`, the actions of a multi action, when it has them), so nothing of the profile is
-  lost.
+  lost. After them, each pair of the template's colours that falls short of its contrast is a note
+  of kind `changed`, with the page, the cell and the title of its button and the reason
+  ``Low contrast: `color.button.text.rest` on `color.button.background.rest` is 1.1:1, and it needs
+  4.5:1.``, and no action.
 - **The mark**: `metadata` of an imported template has `imported_from`, with `app`, the app the
   profile comes from (only `streamdeck`), `format`, the profile's format (`"2.0"` or `"3.0"`),
   and `profile`, its name. All three are required in it and it takes nothing else. Plinth does
@@ -1606,6 +1612,16 @@ The checks run in this order, and the first problem is the one reported:
 4. the shape, against the schema: ``the template does not satisfy the schema at `<where>` `` …;
 5. the actions, the keys, the theme, the images and the rules above;
 6. whether it fits the panel, at the size it has now.
+
+Low contrast is never a reason to refuse a template. Plinth checks the contrast of the theme's
+colours and of every button with a [`tone`](#tones) or a [`style`](#style) of its own, as
+[Theming a template](theming.md#contrast) describes, and only warns: **Plinth settings** lists each
+pair of the template on screen that falls short under **Template check**, one line each, such as
+`dim · color.button.text.rest on color.button.background.rest · 1.1:1 (needs 4.5:1)` (the button's
+id, or `theme`, the two tokens, the ratio they have and the one they need), or says
+`No contrast problems`. A template picked in the tray is checked as soon as it is on screen. The
+settings window and the import window are always drawn with Plinth's `default` theme; a template's
+theme is only for the panel, its quit dialog and its error card.
 
 ## Format status
 

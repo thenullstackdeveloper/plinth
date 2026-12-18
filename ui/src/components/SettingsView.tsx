@@ -1,6 +1,7 @@
 import { type RefObject, useCallback, useEffect, useRef, useState } from "react";
 
 import {
+  type ContrastFailure,
   type Display,
   type DisplaySettings,
   type KeySize,
@@ -18,6 +19,7 @@ import {
   setKeepMouseOff,
   setMotion,
   setSidebarSide,
+  templateChecks,
 } from "../adapters/panelApi";
 
 /** Where the panel goes when no display is chosen, with the key size, layout and motion of `settings`. */
@@ -110,6 +112,41 @@ function useSettingsChanges(read: () => void) {
   }, [read]);
 }
 
+/**
+ * A pair that falls short as one line: the button, or `theme`, the two
+ * tokens, the ratio with one decimal and the one it needs:
+ * `danger_key · color.button.text.rest on color.button.background.rest · 2.1:1 (needs 4.5:1)`.
+ */
+function contrastLine(failure: ContrastFailure): string {
+  const ratio = failure.ratio.toFixed(1);
+  return `${failure.component ?? "theme"} · ${failure.foreground} on ${failure.background} · ${ratio}:1 (needs ${failure.required}:1)`;
+}
+
+/**
+ * The pairs of a template's colours that fall short of their contrast under
+ * `heading`, one line each; `none` when there are none, or nothing at all
+ * without it. A warning: the template is used as it is.
+ */
+export function ContrastProblems(props: { heading: string; failures: ContrastFailure[]; none?: string }) {
+  if (props.failures.length === 0 && props.none === undefined) return null;
+  return (
+    <section className="import-view__notes" aria-label={props.heading}>
+      <h2 className="import-view__heading">{props.heading}</h2>
+      {props.failures.length === 0 ? (
+        <p className="import-view__summary">{props.none}</p>
+      ) : (
+        <ul className="import-view__list">
+          {props.failures.map((failure, index) => (
+            <li className="import-view__note" key={index}>
+              {contrastLine(failure)}
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
 /** `\\.\DISPLAY6` as the settings name it: `DISPLAY6`. */
 function displayName(id: string): string {
   return id.replace(/^\\\\\.\\/, "");
@@ -134,18 +171,28 @@ function displayName(id: string): string {
  * another how many rows and keys fit the panel with it, as Rust counts them.
  * `Animations` chooses how the panel moves, `Always animate`, `Follow
  * Windows` or `Reduce motion`; it is never refused, and a line under it says
- * what the choice does. The window is asked for the height of all this, so
- * it opens with everything in view when the display has room for it.
+ * what the choice does. `Template check` lists the pairs of the active
+ * template's colours that fall short of their contrast, one line each, or
+ * says there are none; it is read again with the settings, so a template
+ * picked in the tray is checked too, and it only warns. The window is asked
+ * for the height of all this, so it opens with everything in view when the
+ * display has room for it.
  */
 export function SettingsView() {
   const [displays, setDisplays] = useState<Display[] | null>(null);
   const [settings, setSettings] = useState<DisplaySettings | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [checks, setChecks] = useState<ContrastFailure[] | null>(null);
   const content = useRef<HTMLDivElement>(null);
   useFitWindow(content);
+  // Without an answer, the template check is not shown.
+  const readChecks = useCallback(() => {
+    templateChecks().then(setChecks, () => {});
+  }, []);
   const read = useCallback(() => {
     displaySettings().then(setSettings, (e: unknown) => setError(String(e)));
-  }, []);
+    readChecks();
+  }, [readChecks]);
   useSettingsChanges(read);
 
   useEffect(() => {
@@ -156,7 +203,8 @@ export function SettingsView() {
       },
       (e: unknown) => setError(String(e)),
     );
-  }, []);
+    readChecks();
+  }, [readChecks]);
 
   /** Shows what Rust saved, or why it refused. */
   const answer = (request: Promise<DisplaySettings>) => {
@@ -317,6 +365,9 @@ export function SettingsView() {
             </span>
           </fieldset>
         </>
+      )}
+      {checks !== null && (
+        <ContrastProblems heading="Template check" failures={checks} none="No contrast problems" />
       )}
       {error !== null && (
         <p className="settings-view__error" role="alert">

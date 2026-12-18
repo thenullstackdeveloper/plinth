@@ -35,6 +35,7 @@ const SUMMARY: ImportSummary = {
     },
   ],
   launchers: [],
+  contrast: [],
   reportOnly: false,
   error: null,
 };
@@ -52,6 +53,7 @@ const REFUSED: ImportSummary = {
   buttons: 0,
   notes: [],
   launchers: [],
+  contrast: [],
   reportOnly: false,
   error: "`old.streamDeckProfile` is a Stream Deck profile of version 1.0, which Plinth cannot import yet",
 };
@@ -79,6 +81,7 @@ const REPORT_ONLY: ImportSummary = {
     },
   ],
   launchers: [],
+  contrast: [],
   reportOnly: true,
   error: null,
 };
@@ -285,5 +288,42 @@ export const ReportNotSaved: Story = {
     await waitFor(() => expect(save).toBeEnabled());
     await expect(canvas.queryByRole("status")).toBeNull();
     await expect(canvas.getByRole("region", { name: "Left out" })).toBeVisible();
+  },
+};
+
+export const ContrastProblems: Story = {
+  beforeEach: () => {
+    // A key whose title colour is dark grey, over the default theme's dark button.
+    backend(
+      {
+        ...SUMMARY,
+        contrast: [
+          {
+            component: "page_1_r0_c0",
+            tone: null,
+            foreground: "color.button.text.rest",
+            background: "color.button.background.rest",
+            ratio: 1.13,
+            required: 4.5,
+          },
+        ],
+      },
+      IN_MY_TEMPLATES,
+    );
+  },
+  play: async ({ canvas }) => {
+    const contrast = await canvas.findByRole("region", { name: "Contrast" });
+    await expect(within(contrast).getByRole("listitem")).toHaveTextContent(
+      "page_1_r0_c0 · color.button.text.rest on color.button.background.rest · 1.1:1 (needs 4.5:1)",
+    );
+    // A warning: the template is still offered.
+    await expect(canvas.getByRole("button", { name: "Import" })).toBeEnabled();
+  },
+};
+
+export const NoContrastSectionWhenAllIsReadable: Story = {
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByRole("region", { name: "Changed" })).toBeVisible();
+    await expect(canvas.queryByRole("region", { name: "Contrast" })).toBeNull();
   },
 };

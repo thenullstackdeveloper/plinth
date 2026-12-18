@@ -25,22 +25,22 @@ use std::sync::Mutex;
 
 use plinth_application::ports::KeySize;
 use plinth_application::GameKeybindProvider;
-use plinth_domain::PanelSize;
+use plinth_domain::{contrast_failures, ContrastFailure, PanelSize, Template};
 use plinth_infra::keybinds_static::StaticKeybindProvider;
 use plinth_infra::launchers::{
     default_launchers, launchers_json, launchers_path, merge_launchers, read_launchers,
     LauncherEntry,
 };
 use plinth_infra::streamdeck::{
-    read_profile, translate, ImportOptions, LaunchKind, Note, ProfileError, ProposedLauncher,
-    ReportOnly, Translation, MAX_PROFILE_BYTES,
+    read_profile, translate, ImportOptions, LaunchKind, Note, NoteKind, ProfileError,
+    ProposedLauncher, ReportOnly, Translation, MAX_PROFILE_BYTES,
 };
 use plinth_infra::template_dir::{TemplateDir, TemplatePackage, FOLDER_TEMPLATE_FILE};
 use plinth_infra::template_fs::FsTemplateSource;
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, Runtime};
 
-use crate::commands::{AppPanel, PANEL_CHANGED_EVENT};
+use crate::commands::{AppPanel, ContrastFailureDto, PANEL_CHANGED_EVENT};
 use crate::templates::{check_with_wow_catalog, TemplateFolders};
 use crate::tray::{rebuild_templates_menu, reload_launchers};
 use crate::window::{build_import_window, IMPORT_WINDOW_LABEL};
@@ -179,6 +179,9 @@ pub struct PendingImport {
     pub translation: Translation,
     /// The work folder the template was written to and checked in.
     pub staging: PathBuf,
+    /// The pairs of the template's colours that fall short of their
+    /// contrast: a warning, never a reason to refuse it.
+    pub contrast: Vec<ContrastFailure>,
 }
 
 /// A profile picked, as the window shows it: a template to import, or,
@@ -248,6 +251,7 @@ pub fn prepare(
         }
         Err(e) => return Err(named(e.to_string())),
     };
+    let mut translation = translation;
     let staging = staging_root.join(&translation.folder_name);
     write_template(&staging, &translation, false).map_err(|e| {
         remove_folder(&staging);
@@ -256,16 +260,86 @@ pub fn prepare(
     let checked = TemplateDir::new(staging_root.to_path_buf())
         .read(&format!("{}/", translation.folder_name))
         .map_err(|e| e.0)
-        .and_then(|package| check_with_wow_catalog(&package, size, key));
-    if let Err(why) = checked {
-        remove_folder(&staging);
-        return Err(named(format!("does not make a template that loads: {why}")));
-    }
+        .and_then(|package| {
+            check_with_wow_catalog(&package, size, key)?;
+            load_with_wow_catalog(&package)
+        });
+    let template = match checked {
+        Ok(template) => template,
+        Err(why) => {
+            remove_folder(&staging);
+            return Err(named(format!("does not make a template that loads: {why}")));
+        }
+    };
+    let contrast = contrast_failures(&template);
+    translation.report_json = with_contrast_notes(&translation.report_json, &template, &contrast);
     Ok(ImportReady::Template(PendingImport {
         file_name,
         translation,
         staging,
+        contrast,
     }))
+}
+
+/// The template of `package`, loaded with the WoW catalog as the panel
+/// loads it.
+fn load_with_wow_catalog(package: &TemplatePackage) -> Result<Template, String> {
+    FsTemplateSource::new(StaticKeybindProvider::wow_defaults().catalog())
+        .map_err(|e| e.0)?
+        .load_package(package)
+        .map_err(|e| e.0)
+}
+
+/// `report`, `import-report.json`, with a note of kind `changed` after its
+/// own for each of `failures` of `template`: the page and cell of its
+/// button, and its label (its id without one), or `profile` and `Theme` for
+/// the theme's. A report that is not JSON is left as it is.
+fn with_contrast_notes(report: &str, template: &Template, failures: &[ContrastFailure]) -> String {
+    if failures.is_empty() {
+        return report.to_string();
+    }
+    let Ok(mut written) = serde_json::from_str::<serde_json::Value>(report) else {
+        return report.to_string();
+    };
+    let Some(notes) = written["notes"].as_array_mut() else {
+        return report.to_string();
+    };
+    for failure in failures {
+        let button = failure.component.as_ref().and_then(|id| {
+            template
+                .pages()
+                .iter()
+                .chain(template.folders().iter().flat_map(|folder| folder.pages()))
+                .find_map(|page| Some((page, page.components().iter().find(|c| &c.id == id)?)))
+        });
+        // The theme's own pairs are the profile's: no button has them.
+        let (page, position, title) = match button {
+            Some((page, button)) => (
+                page.id().as_str().to_string(),
+                Some(format!("{},{}", button.position.row, button.position.col)),
+                button
+                    .visual
+                    .label
+                    .clone()
+                    .unwrap_or_else(|| button.id.as_str().to_string()),
+            ),
+            None => ("profile".to_string(), None, "Theme".to_string()),
+        };
+        notes.push(serde_json::json!({
+            "kind": NoteKind::Changed.as_str(),
+            "page": page,
+            "position": position,
+            "title": title,
+            "reason": format!(
+                "Low contrast: `{}` on `{}` is {:.1}:1, and it needs {}:1.",
+                failure.foreground, failure.background, failure.ratio, failure.required
+            ),
+            "action": serde_json::Value::Null,
+        }));
+    }
+    let mut text = serde_json::to_string_pretty(&written).expect("a report is JSON");
+    text.push('\n');
+    text
 }
 
 /// Asks with `picker` for the file to save the report of `ready` as,
@@ -447,7 +521,7 @@ pub fn cancel_import(pending: PendingImport) {
 /// What the `import` window shows: the profile, the template it makes and
 /// every note; with `report_only`, the notes of a profile with nothing to
 /// import, and no template; or only why it cannot be imported, in `error`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ImportSummaryDto {
     pub profile: String,
@@ -456,6 +530,9 @@ pub struct ImportSummaryDto {
     pub buttons: u32,
     pub notes: Vec<NoteDto>,
     pub launchers: Vec<LauncherDto>,
+    /// The pairs of the template's colours that fall short of their
+    /// contrast, which `import-report.json` lists too as changed.
+    pub contrast: Vec<ContrastFailureDto>,
     /// The profile has nothing to import: only its report can be saved.
     pub report_only: bool,
     pub error: Option<String>,
@@ -505,6 +582,7 @@ pub fn import_summary_of(import: &Result<ImportReady, String>) -> ImportSummaryD
                 buttons: 0,
                 notes: note_dtos(&report.notes),
                 launchers: Vec::new(),
+                contrast: Vec::new(),
                 report_only: true,
                 error: None,
             }
@@ -517,6 +595,7 @@ pub fn import_summary_of(import: &Result<ImportReady, String>) -> ImportSummaryD
                 buttons: 0,
                 notes: Vec::new(),
                 launchers: Vec::new(),
+                contrast: Vec::new(),
                 report_only: false,
                 error: Some(error.clone()),
             }
@@ -545,6 +624,11 @@ pub fn import_summary_of(import: &Result<ImportReady, String>) -> ImportSummaryD
                 }
                 .into(),
             })
+            .collect(),
+        contrast: pending
+            .contrast
+            .iter()
+            .map(ContrastFailureDto::from)
             .collect(),
         report_only: false,
         error: None,
@@ -799,6 +883,7 @@ mod tests {
                 buttons: 7,
             },
             staging: PathBuf::from("staging"),
+            contrast: Vec::new(),
         }
     }
 
@@ -836,6 +921,7 @@ mod tests {
                     target: "https://elgato.com".into(),
                     kind: "link".into(),
                 }],
+                contrast: Vec::new(),
                 report_only: false,
                 error: None,
             }
@@ -855,6 +941,118 @@ mod tests {
         );
         assert!(summary.notes.is_empty());
         assert_eq!((summary.pages, summary.buttons), (0, 0));
+    }
+
+    #[test]
+    fn an_import_with_low_contrast_reports_it() {
+        use crate::panel::PANEL_SIZE;
+        use plinth_infra::streamdeck::testing::{
+            back_to_parent, folder_uuid, hotkey, open_folder, titled, with_state, PageBuilder,
+            ProfileBuilder, Slot,
+        };
+        use serde_json::{json, Value};
+
+        /// Deletes its folder when the test ends, passed or not.
+        struct Gone(PathBuf);
+        impl Drop for Gone {
+            fn drop(&mut self) {
+                let _ = std::fs::remove_dir_all(&self.0);
+            }
+        }
+        let root =
+            std::env::temp_dir().join(format!("plinth-import-contrast-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let _gone = Gone(root.clone());
+        let (staging, dest) = (root.join("staging"), root.join("dest"));
+        std::fs::create_dir_all(&staging).unwrap();
+        std::fs::create_dir_all(&dest).unwrap();
+        // The titles of `Dim` and `Deep` are dark grey, over the default
+        // theme's dark button: one on a page, one in a folder.
+        let dark = |title: &str| {
+            with_state(
+                titled(hotkey(Slot::qt(65)), title),
+                0,
+                "TitleColor",
+                json!("#333333"),
+            )
+        };
+        let profile = ProfileBuilder::v3()
+            .name("Dim")
+            .model("20GBA9901")
+            .page(
+                PageBuilder::new()
+                    .key(0, 0, titled(hotkey(Slot::qt(66)), "Bright"))
+                    .key(1, 0, dark("Dim"))
+                    .key(2, 0, titled(open_folder(&folder_uuid(1)), "Tools")),
+            )
+            .folder(
+                PageBuilder::new()
+                    .key(0, 0, back_to_parent())
+                    .key(2, 1, dark("Deep")),
+            );
+        let file = root.join("Dim.streamDeckProfile");
+        std::fs::write(&file, profile.build()).unwrap();
+
+        let ready = prepare(&file, PANEL_SIZE, KeySize::Small, Vec::new(), &staging)
+            .expect("a template with low contrast is still imported");
+        let summary = import_summary_of(&Ok(ready.clone()));
+        let hex = |r, g, b| plinth_domain::Srgb8 { r, g, b };
+        let ratio = |background| plinth_domain::contrast(hex(0x33, 0x33, 0x33), background);
+        let (rest, pressed) = (ratio(hex(0x26, 0x2a, 0x3b)), ratio(hex(0x34, 0x3a, 0x55)));
+        let on = |id: &str, background: &str, ratio| ContrastFailureDto {
+            component: Some(id.into()),
+            tone: None,
+            foreground: "color.button.text.rest".into(),
+            background: background.into(),
+            ratio,
+            required: 4.5,
+        };
+        assert_eq!(
+            summary.contrast,
+            vec![
+                on("page_1_r0_c1", "color.button.background.rest", rest),
+                on("page_1_r0_c1", "color.button.background.pressed", pressed),
+                on("folder_1_p1_r1_c2", "color.button.background.rest", rest),
+                on(
+                    "folder_1_p1_r1_c2",
+                    "color.button.background.pressed",
+                    pressed
+                ),
+            ]
+        );
+        assert_eq!(summary.notes, Vec::new(), "the window lists them apart");
+
+        let ImportReady::Template(pending) = ready else {
+            panic!("the profile makes a template");
+        };
+        let done = finish_import(&pending, &dest, &dest, &[], None).unwrap();
+        let written = PathBuf::from(done.path.unwrap()).join(REPORT_FILE);
+        let report: Value =
+            serde_json::from_str(&std::fs::read_to_string(written).unwrap()).unwrap();
+        let (dim, deep) = (("page_1", "0,1", "Dim"), ("folder_1_p1", "1,2", "Deep"));
+        let note = |(page, position, title): (&str, &str, &str), background: &str, ratio: f64| {
+            json!({
+                "kind": "changed",
+                "page": page,
+                "position": position,
+                "title": title,
+                "reason": format!(
+                    "Low contrast: `color.button.text.rest` on `{background}` is {ratio:.1}:1, \
+                     and it needs 4.5:1."
+                ),
+                "action": null,
+            })
+        };
+        assert_eq!(
+            report["notes"],
+            json!([
+                note(dim, "color.button.background.rest", rest),
+                note(dim, "color.button.background.pressed", pressed),
+                note(deep, "color.button.background.rest", rest),
+                note(deep, "color.button.background.pressed", pressed),
+            ])
+        );
+        assert_eq!(report["profile"], "Dim");
     }
 
     #[test]

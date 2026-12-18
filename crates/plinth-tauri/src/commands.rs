@@ -7,10 +7,15 @@ use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 
 use plinth_application::ports::{DisplayPrefs, KeySize, Layout, Motion};
+use plinth_application::theme_css::theme_vars;
 use plinth_application::{Clock, ConfigStore, CursorKeeper, GameKeybindProvider, InputSender};
-use plinth_domain::{key_capacity_with, Gesture, GridSize, SidebarSide};
+use plinth_domain::theme::ThemeName;
+use plinth_domain::{
+    contrast_failures, key_capacity_with, ContrastFailure, Gesture, GridSize, SidebarSide,
+};
 use plinth_infra::clock::SystemClock;
 use plinth_infra::config_fs::FsConfigStore;
+use plinth_infra::design_tokens::embedded_catalog;
 use plinth_infra::keybinds_static::StaticKeybindProvider;
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, LogicalSize, Manager, Runtime, State};
@@ -673,6 +678,78 @@ pub async fn fit_settings_window(height: f64, app: AppHandle) -> Result<(), Stri
     window.center().map_err(|e| e.to_string())
 }
 
+/// A pair of a template's colours that falls short of its contrast, as
+/// Plinth settings and the import window show it: the button, by its id,
+/// or `None` for the theme; its tone, by name; the two tokens; the ratio
+/// they have and the one they need.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ContrastFailureDto {
+    pub component: Option<String>,
+    pub tone: Option<String>,
+    pub foreground: String,
+    pub background: String,
+    pub ratio: f64,
+    pub required: f64,
+}
+
+impl From<&ContrastFailure> for ContrastFailureDto {
+    fn from(failure: &ContrastFailure) -> Self {
+        Self {
+            component: failure.component.as_ref().map(|id| id.as_str().to_string()),
+            tone: failure.tone.map(|tone| tone.as_str().to_string()),
+            foreground: failure.foreground.as_str().to_string(),
+            background: failure.background.as_str().to_string(),
+            ratio: failure.ratio,
+            required: failure.required,
+        }
+    }
+}
+
+/// What falls short of its contrast in the template on screen, as loaded.
+pub fn template_checks_of<I, P, C, S>(panel: &Panel<I, P, C, S>) -> Vec<ContrastFailureDto>
+where
+    I: InputSender,
+    P: GameKeybindProvider,
+    C: Clock,
+    S: ConfigStore,
+{
+    contrast_failures(panel.loaded_template())
+        .iter()
+        .map(ContrastFailureDto::from)
+        .collect()
+}
+
+/// Plinth settings' `Template check`: the pairs of the active template's
+/// colours that fall short. It only warns: the template stays on screen.
+#[tauri::command]
+pub fn template_checks(
+    panel: State<'_, Mutex<AppPanel>>,
+) -> Result<Vec<ContrastFailureDto>, String> {
+    let panel = panel.lock().map_err(|e| e.to_string())?;
+    Ok(template_checks_of(&panel))
+}
+
+/// The variables of Plinth's `default` theme, as `render_state` writes a
+/// theme: CSS custom property → value.
+pub fn default_theme_vars() -> Result<BTreeMap<String, String>, String> {
+    let catalog = embedded_catalog().map_err(|e| e.0)?;
+    let theme = catalog
+        .resolve_with(&ThemeName::default_name(), Vec::new())
+        .map_err(|e| e.to_string())?;
+    Ok(theme_vars(&theme)
+        .into_iter()
+        .map(|var| (var.name, var.value))
+        .collect())
+}
+
+/// The theme Plinth settings and the import window are drawn with: always
+/// `default`, whatever the template on screen asks for.
+#[tauri::command]
+pub fn default_theme() -> Result<BTreeMap<String, String>, String> {
+    default_theme_vars()
+}
+
 /// What the import window shows: the profile being imported and what was
 /// left out or changed, with or without a template to import, or why it
 /// cannot be imported.
@@ -1257,6 +1334,100 @@ sidebar:
             assert_eq!(parse_motion(name), Some(motion));
         }
         assert_eq!(parse_motion("fast"), None);
+    }
+
+    /// `dim` writes dark text over the default button, `toned` the text of
+    /// its tone's own background, and `plain` keeps the theme.
+    const DIM_TEMPLATE: &str = r##"schema_version: "1.0"
+metadata: { game: "World of Warcraft", version: "1.0", author: "plinth" }
+pages:
+  - id: main
+    components:
+      - { id: dim, position: { row: 0, col: 0 }, keys: "m", label: "Dim", style: { color.button.text.rest: "#333333" } }
+      - { id: plain, position: { row: 0, col: 1 }, keys: "n", label: "Plain" }
+      - { id: toned, position: { row: 0, col: 2 }, keys: "o", label: "Toned", tone: danger, style: { color.button.text.rest: "#491d20" } }
+sidebar:
+  default_side: right
+  components:
+    - { id: lock, position: { row: 0, col: 0 }, action: "app.toggle_lock", label: "Lock" }
+"##;
+
+    #[test]
+    fn template_checks_lists_the_active_template_failures() {
+        let mut panel = Panel::new(
+            &TemplatePackage::single_file(DIM_TEMPLATE),
+            StaticKeybindProvider::wow_defaults(),
+            FakeInputSender::new(),
+            FakeClock::new(),
+            InMemoryConfigStore::default(),
+            PANEL_SIZE,
+        )
+        .expect("the template loads, whatever its contrast");
+        let hex = |r, g, b| plinth_domain::Srgb8 { r, g, b };
+        let dim = hex(0x33, 0x33, 0x33);
+        let danger_text = hex(0x49, 0x1d, 0x20);
+        let failure =
+            |id: &str, tone: Option<&str>, text, background: &str, colour| ContrastFailureDto {
+                component: Some(id.into()),
+                tone: tone.map(str::to_string),
+                foreground: "color.button.text.rest".into(),
+                background: background.into(),
+                ratio: plinth_domain::contrast(text, colour),
+                required: 4.5,
+            };
+        let (rest, pressed) = (
+            "color.button.background.rest",
+            "color.button.background.pressed",
+        );
+        let checks = template_checks_of(&panel);
+        assert_eq!(
+            checks,
+            vec![
+                failure("dim", None, dim, rest, hex(0x26, 0x2a, 0x3b)),
+                failure("dim", None, dim, pressed, hex(0x34, 0x3a, 0x55)),
+                // `color.tone.danger.background.*`, under the button's text.
+                failure("toned", Some("danger"), danger_text, rest, danger_text),
+                failure(
+                    "toned",
+                    Some("danger"),
+                    danger_text,
+                    pressed,
+                    hex(0x63, 0x27, 0x2c)
+                ),
+            ]
+        );
+        assert_eq!(
+            serde_json::to_value(&checks[2]).unwrap(),
+            serde_json::json!({
+                "component": "toned",
+                "tone": "danger",
+                "foreground": "color.button.text.rest",
+                "background": "color.button.background.rest",
+                "ratio": 1.0,
+                "required": 4.5,
+            })
+        );
+
+        // Another template on screen is the one checked.
+        panel
+            .switch_template(
+                "plain",
+                &TemplatePackage::single_file(WOW_DEFAULT_KEYS_TEMPLATE),
+            )
+            .expect("the default keys load");
+        assert_eq!(template_checks_of(&panel), Vec::new());
+    }
+
+    /// The default theme as the UI fixture has it, which a template with no
+    /// `theme` renders.
+    const DEFAULT_THEME_FIXTURE: &str =
+        include_str!("../../../ui/src/testing/fixtures/default-theme.json");
+
+    #[test]
+    fn default_theme_is_the_default_theme_fixture() {
+        let fixture: BTreeMap<String, String> =
+            serde_json::from_str(DEFAULT_THEME_FIXTURE).unwrap();
+        assert_eq!(default_theme_vars(), Ok(fixture));
     }
 
     #[test]

@@ -10,6 +10,7 @@ import {
   importSummary,
   saveImportReport,
 } from "../adapters/panelApi";
+import { ContrastProblems } from "./SettingsView";
 
 /** Where a note was: its page, and its cell when it was a key. */
 function place(note: ImportNote): string {
@@ -95,7 +96,8 @@ function Imported(props: { done: ImportDone }) {
 
 /**
  * The import window: the Stream Deck profile being imported, the template it makes, every key
- * left out or changed and the launchers it proposes, as Rust prepared it. `Import` asks where to
+ * left out or changed, the pairs of its colours that fall short of their contrast (a warning,
+ * which its report keeps too) and the launchers it proposes, as Rust prepared it. `Import` asks where to
  * put the template and shows where it went, sending the launchers ticked, in their order; a
  * folder not picked changes nothing. A profile with nothing to import shows what was left out,
  * with `Save report…` instead of `Import`, which asks where to save its report and shows where it
@@ -188,6 +190,7 @@ export function ImportView() {
           </p>
           <NoteList heading="Left out" notes={lost} />
           <NoteList heading="Changed" notes={changed} />
+          <ContrastProblems heading="Contrast" failures={summary.contrast} />
           <LauncherList launchers={summary.launchers} ticked={ticked} onTick={tick} />
         </>
       )}

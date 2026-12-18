@@ -348,6 +348,8 @@ pub fn run() {
             commands::set_keep_mouse_off,
             commands::set_sidebar_side,
             commands::fit_settings_window,
+            commands::template_checks,
+            commands::default_theme,
             commands::import_summary,
             commands::import_accept,
             commands::import_save_report,

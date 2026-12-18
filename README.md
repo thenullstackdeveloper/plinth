@@ -122,6 +122,11 @@ tested.
   and fades instead while they are off; **Reduce motion** always fades, and a held key keeps its
   size. A line under it says what the choice does. A change applies at once and is kept for next
   time.
+- **Template check.** Also in **Plinth settings**: each pair of colours of the template on screen
+  whose contrast is too low to read well, such as `dim · color.button.text.rest on
+  color.button.background.rest · 1.1:1 (needs 4.5:1)`, or **No contrast problems**. It only
+  warns: the template stays on screen as it is. Plinth settings and the import window always use
+  Plinth's own colours, whatever the template's theme.
 - **The panel's size.** A template has to fit the panel as it is: 900×300 as a window, or the
   size of the display in full screen, counted in the display's scaled pixels (2560×1440 at 150 %
   is 1706×960). The `Templates` menu checks each template against that size and the key size, so
