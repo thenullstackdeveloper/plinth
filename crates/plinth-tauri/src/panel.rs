@@ -3240,20 +3240,36 @@ sidebar:
         serde_json::from_str(src).unwrap()
     }
 
+    /// `actual` against the UI fixture `name`, embedded as `embedded`. With
+    /// `PLINTH_UPDATE_FIXTURES=1` the file is rewritten with `actual`
+    /// instead; any other run compares and never writes.
+    fn assert_ui_fixture(name: &str, embedded: &str, actual: serde_json::Value) {
+        if std::env::var_os("PLINTH_UPDATE_FIXTURES").is_some() {
+            let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("../../ui/src/testing/fixtures")
+                .join(name);
+            let text = serde_json::to_string_pretty(&actual).unwrap();
+            std::fs::write(path, format!("{text}\n")).unwrap();
+            return;
+        }
+        assert_eq!(actual, fixture(embedded), "{name}");
+    }
+
     #[test]
     fn render_view_carries_the_default_theme_as_the_ui_fixture() {
-        assert_eq!(
+        assert_ui_fixture(
+            "default-theme.json",
+            DEFAULT_THEME_FIXTURE,
             theme_json(&panel_with(WOW_DEFAULT_KEYS_TEMPLATE)),
-            fixture(DEFAULT_THEME_FIXTURE)
         );
     }
 
     #[test]
-    fn theme_fixtures_resolve_all_26_tokens() {
+    fn theme_fixtures_resolve_all_74_tokens() {
         let default = fixture(DEFAULT_THEME_FIXTURE);
         let slice = fixture(SLICE_THEME_FIXTURE);
         let (default, slice) = (default.as_object().unwrap(), slice.as_object().unwrap());
-        assert_eq!(default.len(), 26);
+        assert_eq!(default.len(), 74);
         // The slice theme is the default with one override, and nothing else.
         let mut expected = default.clone();
         expected.insert("--plinth-color-button-background".into(), "#1e1e2e".into());
@@ -3264,9 +3280,10 @@ sidebar:
     fn themed_template_renders_the_ui_slice_fixture() {
         let themed =
             format!("{WOW_PHASE1_TEMPLATE}theme:\n  color.button.background: \"#1e1e2e\"\n");
-        assert_eq!(
+        assert_ui_fixture(
+            "slice-theme.json",
+            SLICE_THEME_FIXTURE,
             theme_json(&panel_with(&themed)),
-            fixture(SLICE_THEME_FIXTURE)
         );
     }
 
@@ -3746,7 +3763,11 @@ sidebar:
     #[test]
     fn max_theme_renders_the_ui_fixture() {
         let themed = format!("{WOW_DEFAULT_KEYS_TEMPLATE}{MAX_THEME_BLOCK}");
-        assert_eq!(theme_json(&panel_with(&themed)), fixture(MAX_THEME_FIXTURE));
+        assert_ui_fixture(
+            "max-theme.json",
+            MAX_THEME_FIXTURE,
+            theme_json(&panel_with(&themed)),
+        );
     }
 
     #[test]

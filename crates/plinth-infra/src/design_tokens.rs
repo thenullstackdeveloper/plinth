@@ -8,13 +8,21 @@
 //!   two decimals) and `fontFamily` (a list of names);
 //! - group and token names in lowercase kebab case;
 //! - no aliases, `$ref`, `$extends`, `$root` or unknown `$` keys;
-//! - Plinth's own data in `$extensions["dev.plinth"]`: `themeable`, `min` and
-//!   `max`.
+//! - Plinth's own data in `$extensions["dev.plinth"]`: `themeable`, `fixed`,
+//!   `min` and `max`.
+//!
+//! Each theme of the catalog is a delta over those tokens, in
+//! `design/themes/<name>.tokens.json`: the same groups with `$type` and
+//! tokens with `$value`, without `$extensions`, since what a token admits
+//! comes from `tokens.json`. A delta cannot touch a `fixed` token.
 //!
 //! Every error starts with the path of the group or token it is about.
 
 use plinth_application::TemplateError;
-use plinth_domain::{Hundredths, ThemeCatalog, TokenPath, TokenRule, TokenSpec, TokenValue};
+use plinth_domain::theme::ThemeName;
+use plinth_domain::{
+    Hundredths, ThemeCatalog, ThemeOverrides, TokenPath, TokenRule, TokenSpec, TokenValue,
+};
 use serde_json::{Map, Value};
 
 use crate::theme_scalars::parse_hex_color;
@@ -22,6 +30,13 @@ use crate::theme_scalars::parse_hex_color;
 /// The tokens file, embedded so a build always carries the catalog it was
 /// tested with.
 pub const TOKENS_SRC: &str = include_str!("../../../design/tokens.json");
+
+/// The themes of the catalog, each its name and its delta, embedded like
+/// the tokens.
+pub const THEMES: [(&str, &str); 1] = [(
+    "default",
+    include_str!("../../../design/themes/default.tokens.json"),
+)];
 
 /// The vendor key under `$extensions` that holds Plinth's own data.
 const EXTENSION_KEY: &str = "dev.plinth";
@@ -39,7 +54,7 @@ const TOKEN_KEYS: [&str; 5] = [
 ];
 
 /// The keys `$extensions["dev.plinth"]` may carry.
-const PLINTH_KEYS: [&str; 3] = ["themeable", "min", "max"];
+const PLINTH_KEYS: [&str; 4] = ["themeable", "fixed", "min", "max"];
 
 /// How far a colour component may sit from `round(byte / 255, 3)`.
 const COMPONENT_TOLERANCE: f64 = 0.0005;
@@ -53,13 +68,47 @@ const FONT_WEIGHT_RULE: &str = "a font weight must be a whole number from 1 to 1
 const NUMBER_RULE: &str = "a number needs at most two decimals, from 0 to 655.35";
 const FONT_FAMILY_RULE: &str = "a font family must be a list of names";
 
-/// The catalog of the embedded tokens file.
+/// The catalog of the embedded tokens file and themes.
 pub fn embedded_catalog() -> Result<ThemeCatalog, TemplateError> {
-    load_catalog(TOKENS_SRC)
+    load_catalog_with_themes(TOKENS_SRC, &THEMES)
 }
 
-/// Reads a tokens file into a catalog.
+/// Reads a tokens file and the deltas of its themes, each a name and its
+/// file, into a catalog.
+pub fn load_catalog_with_themes(
+    tokens: &str,
+    themes: &[(&str, &str)],
+) -> Result<ThemeCatalog, TemplateError> {
+    let specs = read_specs(tokens)?;
+    let mut deltas = Vec::with_capacity(themes.len());
+    for (name, src) in themes {
+        let in_theme = |TemplateError(message): TemplateError| {
+            TemplateError(message.replacen(
+                "invalid design tokens",
+                &format!("invalid design tokens in theme `{name}`"),
+                1,
+            ))
+        };
+        let theme = ThemeName::new(name)
+            .map_err(|e| in_theme(TemplateError(format!("invalid design tokens: {e}"))))?;
+        let delta = read_delta(src).map_err(in_theme)?;
+        // Each delta on its own first, so an error names its theme.
+        ThemeCatalog::with_themes(specs.clone(), vec![(theme.clone(), delta.clone())])
+            .map_err(|e| in_theme(TemplateError(format!("invalid design tokens: {e}"))))?;
+        deltas.push((theme, delta));
+    }
+    ThemeCatalog::with_themes(specs, deltas)
+        .map_err(|e| TemplateError(format!("invalid design tokens: {e}")))
+}
+
+/// Reads a tokens file into a catalog whose only theme is `default`.
 pub fn load_catalog(src: &str) -> Result<ThemeCatalog, TemplateError> {
+    ThemeCatalog::new(read_specs(src)?)
+        .map_err(|e| TemplateError(format!("invalid design tokens: {e}")))
+}
+
+/// Every token of a tokens file, in the order it lists them.
+fn read_specs(src: &str) -> Result<Vec<TokenSpec>, TemplateError> {
     let doc: Value = serde_json::from_str(src)
         .map_err(|e| TemplateError(format!("invalid design tokens: {e}")))?;
     let root = doc
@@ -67,7 +116,39 @@ pub fn load_catalog(src: &str) -> Result<ThemeCatalog, TemplateError> {
         .ok_or_else(|| TemplateError("invalid design tokens: the root is not an object".into()))?;
     let mut specs = Vec::new();
     read_group(root, &mut Vec::new(), None, &mut specs)?;
-    ThemeCatalog::new(specs).map_err(|e| TemplateError(format!("invalid design tokens: {e}")))
+    Ok(specs)
+}
+
+/// A theme's delta: read like a tokens file, each token only its path and
+/// value, and without `$extensions` anywhere.
+fn read_delta(src: &str) -> Result<ThemeOverrides, TemplateError> {
+    let doc: Value = serde_json::from_str(src)
+        .map_err(|e| TemplateError(format!("invalid design tokens: {e}")))?;
+    check_no_extensions(&doc, &mut Vec::new())?;
+    let specs = read_specs(src)?;
+    Ok(specs
+        .into_iter()
+        .map(|spec| (spec.path, spec.default))
+        .collect())
+}
+
+/// No group or token of a theme's delta has `$extensions`.
+fn check_no_extensions(node: &Value, path: &mut Vec<String>) -> Result<(), TemplateError> {
+    let Some(map) = node.as_object() else {
+        return Ok(());
+    };
+    if map.contains_key("$extensions") {
+        return Err(invalid(
+            &display_path(path),
+            "a theme cannot have `$extensions`; what a token admits comes from tokens.json",
+        ));
+    }
+    for (name, child) in map.iter().filter(|(name, _)| !name.starts_with('$')) {
+        path.push(name.clone());
+        check_no_extensions(child, path)?;
+        path.pop();
+    }
+    Ok(())
 }
 
 /// Walks a group: a child with `$value` is a token, any other child a group.
@@ -152,12 +233,13 @@ fn read_token(
         ),
         other => return Err(invalid(dotted, &format!("unsupported $type `{other}`"))),
     };
-    let (themeable, rule) = read_extensions(token, dotted, &default)?;
+    let (themeable, fixed, rule) = read_extensions(token, dotted, &default)?;
     let path = TokenPath::new(dotted).map_err(|e| invalid(dotted, &e.to_string()))?;
     let spec = TokenSpec {
         path,
         default,
         themeable,
+        fixed,
         rule,
     };
     // The domain checks the default against its rule; asking it per token
@@ -296,15 +378,16 @@ fn hundredths(value: &Value) -> Option<Hundredths> {
     Some(Hundredths(rounded as u16))
 }
 
-/// `themeable`, `min` and `max` from `$extensions["dev.plinth"]`. A token
-/// without them is fixed and takes any value of its kind.
+/// `themeable`, `fixed`, `min` and `max` from `$extensions["dev.plinth"]`.
+/// A token without them is not themeable, not fixed, and takes any value of
+/// its kind.
 fn read_extensions(
     token: &Map<String, Value>,
     path: &str,
     default: &TokenValue,
-) -> Result<(bool, TokenRule), TemplateError> {
+) -> Result<(bool, bool, TokenRule), TemplateError> {
     let Some(plinth) = token.get("$extensions").and_then(|e| e.get(EXTENSION_KEY)) else {
-        return Ok((false, TokenRule::Any));
+        return Ok((false, false, TokenRule::Any));
     };
     let plinth = plinth.as_object().ok_or_else(|| {
         invalid(
@@ -332,7 +415,13 @@ fn read_extensions(
         },
         _ => return Err(invalid(path, "`min` and `max` go together")),
     };
-    Ok((themeable, rule))
+    let fixed = match plinth.get("fixed") {
+        Some(f) => f
+            .as_bool()
+            .ok_or_else(|| invalid(path, "`fixed` must be true or false"))?,
+        None => false,
+    };
+    Ok((themeable, fixed, rule))
 }
 
 /// A bound in the token's own unit: whole for px, ms and weights, hundredths
@@ -534,6 +623,7 @@ mod tests {
         let weight = catalog.spec("font.weight").unwrap();
         assert!(!weight.themeable);
         assert_eq!(weight.rule, TokenRule::Range { min: 300, max: 900 });
+        assert!(!button.fixed && !touch.fixed && !weight.fixed);
         assert_eq!(
             rejection(&one_token(
                 r#"{ "$type": "dimension", "$value": { "value": 30, "unit": "px" },
@@ -575,6 +665,24 @@ mod tests {
                      "$extensions": { "dev.plinth": { "min": 0, "max": 1 } } }"##
             )),
             "invalid design tokens at `group.token`: only a number-like token can have `min` and `max`"
+        );
+    }
+
+    #[test]
+    fn reads_fixed_from_extensions() {
+        let catalog = load_catalog(&one_token(
+            r#"{ "$type": "dimension", "$value": { "value": 44, "unit": "px" },
+                 "$extensions": { "dev.plinth": { "themeable": false, "fixed": true } } }"#,
+        ))
+        .unwrap();
+        let spec = catalog.spec("group.token").unwrap();
+        assert!(spec.fixed && !spec.themeable);
+        assert_eq!(
+            rejection(&one_token(
+                r#"{ "$type": "dimension", "$value": { "value": 44, "unit": "px" },
+                     "$extensions": { "dev.plinth": { "fixed": 1 } } }"#
+            )),
+            "invalid design tokens at `group.token`: `fixed` must be true or false"
         );
     }
 
@@ -839,8 +947,28 @@ mod tests {
     /// template may change it, and its range in the token's own unit.
     type Entry = (String, String, bool, Option<(u16, u16)>);
 
+    /// The colours of each tone in the `default` theme: its background at
+    /// rest and pressed, its text and its border.
+    const DEFAULT_TONES: [(&str, [&str; 4]); 12] = [
+        ("accent", ["#493c1d", "#635127", "#f7f1e3", "#e2af36"]),
+        ("danger", ["#491d20", "#63272c", "#f7e3e5", "#e23645"]),
+        ("warning", ["#49331d", "#634527", "#f7ede3", "#e28c36"]),
+        ("success", ["#1d492c", "#27633b", "#e3f7ea", "#36e270"]),
+        ("info", ["#1d3349", "#274563", "#e3edf7", "#368ce2"]),
+        ("muted", ["#2d2f39", "#3d3f4d", "#eaebf0", "#70758f"]),
+        ("group-1", ["#2f1d49", "#402763", "#ece3f7", "#985ee8"]),
+        ("group-2", ["#1d4649", "#275e63", "#e3f5f7", "#36d4e2"]),
+        ("group-3", ["#491d3a", "#63274f", "#f7e3f0", "#e236a9"]),
+        ("group-4", ["#37491d", "#4a6327", "#eff7e3", "#9be236"]),
+        ("group-5", ["#49281d", "#633627", "#f7e8e3", "#e26136"]),
+        ("group-6", ["#1d493e", "#276354", "#e3f7f2", "#36e2b7"]),
+    ];
+
+    /// The four tokens of a tone, in the order of `DEFAULT_TONES`.
+    const TONE_PARTS: [&str; 4] = ["background.rest", "background.pressed", "text", "border"];
+
     #[test]
-    fn embedded_catalog_has_the_26_tokens() {
+    fn embedded_catalog_has_the_74_tokens() {
         let expected: [(&str, &str, bool, _); 26] = [
             ("color.panel.background", "#11121a", true, None),
             ("color.sidebar.background", "#191b26", true, None),
@@ -895,6 +1023,18 @@ mod tests {
             .iter()
             .map(|(p, v, t, r)| (p.to_string(), v.to_string(), *t, *r))
             .collect();
+        // Every tone, which only a theme changes.
+        for (tone, colours) in DEFAULT_TONES {
+            for (part, colour) in TONE_PARTS.iter().zip(colours) {
+                expected.push((
+                    format!("color.tone.{tone}.{part}"),
+                    colour.to_string(),
+                    false,
+                    None,
+                ));
+            }
+        }
+        assert_eq!(expected.len(), 74);
         actual.sort();
         expected.sort();
         assert_eq!(actual, expected);
@@ -904,13 +1044,115 @@ mod tests {
     fn fixed_tokens_are_not_themeable() {
         let catalog = catalog();
         for path in FIXED_TOKENS {
-            assert!(!spec(&catalog, path).themeable, "`{path}` must be fixed");
+            let spec = spec(&catalog, path);
+            assert!(spec.fixed && !spec.themeable, "`{path}` must be fixed");
         }
         for s in catalog.specs() {
-            if !FIXED_TOKENS.contains(&s.path.as_str()) {
-                assert!(s.themeable, "`{}` should be themeable", s.path);
+            if FIXED_TOKENS.contains(&s.path.as_str()) {
+                continue;
             }
+            assert!(!s.fixed, "`{}` should not be fixed", s.path);
+            // A tone's colours only a theme changes; the rest a template too.
+            let tone = s.path.as_str().starts_with("color.tone.");
+            assert_eq!(
+                s.themeable, !tone,
+                "`{}` should be themeable unless it is a tone's",
+                s.path
+            );
         }
+    }
+
+    #[test]
+    fn theme_tone_style_maps_the_four_tone_tokens() {
+        let theme = catalog()
+            .resolve_with(&ThemeName::default_name(), vec![])
+            .unwrap();
+        let style = theme.tone_style(plinth_domain::theme::Tone::Danger);
+        let got: Vec<(String, String)> = style
+            .iter()
+            .map(|(path, value)| (path.to_string(), value.to_string()))
+            .collect();
+        let pair = |path: &str, value: &str| (path.to_string(), value.to_string());
+        assert_eq!(
+            got,
+            vec![
+                pair("color.button.background", "#491d20"),
+                pair("color.button.text", "#f7e3e5"),
+                pair("color.button.border", "#e23645"),
+                pair("color.button.pressed-background", "#63272c"),
+            ]
+        );
+    }
+
+    /// A delta that sets `color.panel.background` to `#000000`, or, with a
+    /// fixed token's group, `color.quit.background`.
+    fn black_delta(group: &str, token: &str) -> String {
+        format!(
+            r##"{{ "color": {{ "$type": "color", "{group}": {{ "{token}": {{ "$value": {{ "colorSpace": "srgb", "components": [0, 0, 0], "hex": "#000000" }} }} }} }} }}"##
+        )
+    }
+
+    #[test]
+    fn a_theme_delta_cannot_touch_a_fixed_token() {
+        let err =
+            load_catalog_with_themes(TOKENS_SRC, &[("x", &black_delta("quit", "background"))])
+                .unwrap_err();
+        assert_eq!(
+            err.0,
+            "invalid design tokens in theme `x`: theme token `color.quit.background` is fixed and cannot be changed by a template"
+        );
+    }
+
+    #[test]
+    fn a_theme_delta_layers_over_the_defaults() {
+        let themed = load_catalog_with_themes(
+            TOKENS_SRC,
+            &[
+                ("default", "{}"),
+                ("dark", &black_delta("panel", "background")),
+            ],
+        )
+        .unwrap();
+        let names: Vec<&str> = themed.theme_names().iter().map(|n| n.as_str()).collect();
+        assert_eq!(names, ["default", "dark"]);
+        let dark = themed
+            .resolve_with(&ThemeName::new("dark").unwrap(), vec![])
+            .unwrap();
+        assert_eq!(
+            dark.get("color.panel.background").map(ToString::to_string),
+            Some("#000000".to_string())
+        );
+        assert_eq!(themed.resolve(vec![]).unwrap(), themed.defaults());
+        // The embedded catalog has its themes, `default` the first.
+        let embedded = catalog();
+        let names: Vec<&str> = embedded.theme_names().iter().map(|n| n.as_str()).collect();
+        assert_eq!(names, ["default"]);
+    }
+
+    #[test]
+    fn a_theme_delta_is_read_like_the_tokens_without_extensions() {
+        let with_extensions = r##"{ "color": { "$type": "color", "panel": { "background": {
+            "$value": { "colorSpace": "srgb", "components": [0, 0, 0], "hex": "#000000" },
+            "$extensions": { "dev.plinth": { "themeable": false } } } } } }"##;
+        assert_eq!(
+            load_catalog_with_themes(TOKENS_SRC, &[("dark", with_extensions)])
+                .unwrap_err()
+                .0,
+            "invalid design tokens in theme `dark` at `color.panel.background`: a theme cannot have `$extensions`; what a token admits comes from tokens.json"
+        );
+        let unknown = black_delta("panel", "nope");
+        assert_eq!(
+            load_catalog_with_themes(TOKENS_SRC, &[("dark", &unknown)])
+                .unwrap_err()
+                .0,
+            "invalid design tokens in theme `dark`: unknown theme token `color.panel.nope`"
+        );
+        assert_eq!(
+            load_catalog_with_themes(TOKENS_SRC, &[("Dark", "{}")])
+                .unwrap_err()
+                .0,
+            "invalid design tokens in theme `Dark`: unknown theme `Dark`; the themes are: "
+        );
     }
 
     /// The pairs of tokens that would share one CSS custom property.
@@ -928,7 +1170,7 @@ mod tests {
     #[test]
     fn css_variable_names_are_unique() {
         let paths: Vec<TokenPath> = catalog().specs().iter().map(|s| s.path.clone()).collect();
-        assert_eq!(paths.len(), 26);
+        assert_eq!(paths.len(), 74);
         assert_eq!(css_name_collisions(&paths), vec![]);
         // `a.b-c` and `a.b.c` are two tokens but one `--plinth-a-b-c`.
         let clash = [
@@ -1117,8 +1359,10 @@ mod tests {
 
     /// What the guide must say a template may write for `spec`.
     fn allowed(spec: &TokenSpec) -> String {
-        if !spec.themeable {
-            return "fixed".to_string();
+        match (spec.themeable, spec.fixed) {
+            (false, true) => return "fixed".to_string(),
+            (false, false) => return "theme only".to_string(),
+            (true, _) => {}
         }
         let in_unit = |n: u16| match spec.default {
             TokenValue::Px(_) => TokenValue::Px(n).to_string(),
@@ -1139,7 +1383,14 @@ mod tests {
         let catalog = catalog();
         let themeable: Vec<&TokenSpec> = catalog.specs().iter().filter(|s| s.themeable).collect();
         assert_eq!(themeable.len(), 21);
-        for spec in &themeable {
+        // A tone's colours, which only a theme changes, are listed too.
+        let theme_only: Vec<&TokenSpec> = catalog
+            .specs()
+            .iter()
+            .filter(|s| !s.themeable && !s.fixed)
+            .collect();
+        assert_eq!(theme_only.len(), 48);
+        for spec in themeable.iter().chain(&theme_only) {
             let expected = (dtcg_type(spec.default.kind()).to_string(), allowed(spec));
             assert_eq!(
                 rows.get(spec.path.as_str()),

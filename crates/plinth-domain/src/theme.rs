@@ -11,14 +11,14 @@ use std::fmt;
 
 use crate::error::{InvalidCode, TemplateInvalid};
 
-/// The dotted name of a token, like `color.button.background`: 2 to 4
+/// The dotted name of a token, like `color.button.background`: 2 to 5
 /// segments, each `[a-z][a-z0-9-]*`.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct TokenPath(String);
 
 impl TokenPath {
     pub const MIN_SEGMENTS: usize = 2;
-    pub const MAX_SEGMENTS: usize = 4;
+    pub const MAX_SEGMENTS: usize = 5;
 
     pub fn new(raw: &str) -> Result<Self, TemplateInvalid> {
         let segments: Vec<&str> = raw.split('.').collect();
@@ -176,13 +176,129 @@ pub enum TokenRule {
     },
 }
 
-/// One entry of the catalog: its default and whether a template may change it.
+/// One entry of the catalog: its default, whether a template may change it
+/// (`themeable`), and whether a theme of the catalog may not change it either
+/// (`fixed`). A token that is neither themeable nor fixed only a theme
+/// changes, like the colours of a tone.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TokenSpec {
     pub path: TokenPath,
     pub default: TokenValue,
     pub themeable: bool,
+    pub fixed: bool,
     pub rule: TokenRule,
+}
+
+/// The name of a theme of the catalog, like `default`: `[a-z][a-z0-9-]*`.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct ThemeName(String);
+
+impl ThemeName {
+    /// The theme of a template that names none.
+    const DEFAULT: &'static str = "default";
+
+    /// One `[a-z][a-z0-9-]*` segment. A name no catalog can have is an
+    /// unknown theme, without the list of the known ones, which only the
+    /// catalog has.
+    pub fn new(raw: &str) -> Result<Self, TemplateInvalid> {
+        if is_segment(raw) {
+            Ok(Self(raw.to_string()))
+        } else {
+            Err(InvalidCode::UnknownTheme {
+                name: raw.to_string(),
+                known: String::new(),
+            }
+            .into())
+        }
+    }
+
+    /// `default`, the theme of a template that names none.
+    pub fn default_name() -> Self {
+        Self(Self::DEFAULT.to_string())
+    }
+
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+impl fmt::Display for ThemeName {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+/// A colour function a button asks for, whatever the theme: six of state,
+/// which keep their family of colour in every theme, and six categorical
+/// groups. A tone is a named style: its four colours go over the theme,
+/// under the button's own `style`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum Tone {
+    Accent,
+    Danger,
+    Warning,
+    Success,
+    Info,
+    Muted,
+    Group1,
+    Group2,
+    Group3,
+    Group4,
+    Group5,
+    Group6,
+}
+
+impl Tone {
+    pub const ALL: [Tone; 12] = [
+        Tone::Accent,
+        Tone::Danger,
+        Tone::Warning,
+        Tone::Success,
+        Tone::Info,
+        Tone::Muted,
+        Tone::Group1,
+        Tone::Group2,
+        Tone::Group3,
+        Tone::Group4,
+        Tone::Group5,
+        Tone::Group6,
+    ];
+
+    /// The name a template writes, like `danger` or `group-1`.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Tone::Accent => "accent",
+            Tone::Danger => "danger",
+            Tone::Warning => "warning",
+            Tone::Success => "success",
+            Tone::Info => "info",
+            Tone::Muted => "muted",
+            Tone::Group1 => "group-1",
+            Tone::Group2 => "group-2",
+            Tone::Group3 => "group-3",
+            Tone::Group4 => "group-4",
+            Tone::Group5 => "group-5",
+            Tone::Group6 => "group-6",
+        }
+    }
+}
+
+impl fmt::Display for Tone {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
+
+impl std::str::FromStr for Tone {
+    type Err = ();
+
+    /// One of the twelve names of [`Tone::as_str`], and nothing else.
+    fn from_str(raw: &str) -> Result<Self, ()> {
+        Tone::ALL
+            .into_iter()
+            .find(|tone| tone.as_str() == raw)
+            .ok_or(())
+    }
 }
 
 /// A resolved theme: every token of the catalog with its value.
@@ -212,6 +328,30 @@ impl Theme {
             Some(TokenValue::Ms(n)) => Some(*n),
             _ => None,
         }
+    }
+
+    /// The four colours of `tone` in this theme as a button's style:
+    /// `color.tone.<tone>.background.rest`, `.text`, `.border` and
+    /// `.background.pressed` over the four [`STYLE_TOKENS`], in their order.
+    /// A tone token the theme lacks is left out.
+    pub fn tone_style(&self, tone: Tone) -> ThemeOverrides {
+        let [background, text, border, pressed] = STYLE_TOKENS;
+        let tone = tone.as_str();
+        ThemeOverrides(
+            [
+                (background, "background.rest"),
+                (text, "text"),
+                (border, "border"),
+                (pressed, "background.pressed"),
+            ]
+            .into_iter()
+            .filter_map(|(style, own)| {
+                let value = self.get(&format!("color.tone.{tone}.{own}"))?;
+                let path = TokenPath::new(style).expect("a style token is a valid path");
+                Some((path, value.clone()))
+            })
+            .collect(),
+        )
     }
 }
 
@@ -256,6 +396,14 @@ pub const STYLE_TOKENS: [&str; 4] = [
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ThemeOverrides(Vec<(TokenPath, TokenValue)>);
 
+/// Tokens as given, unchecked: a theme's delta, which the catalog checks
+/// when it takes it ([`ThemeCatalog::with_themes`]).
+impl FromIterator<(TokenPath, TokenValue)> for ThemeOverrides {
+    fn from_iter<I: IntoIterator<Item = (TokenPath, TokenValue)>>(tokens: I) -> Self {
+        ThemeOverrides(tokens.into_iter().collect())
+    }
+}
+
 impl ThemeOverrides {
     pub fn is_empty(&self) -> bool {
         self.0.is_empty()
@@ -288,14 +436,30 @@ impl ThemeOverrides {
     }
 }
 
-/// The closed set of tokens: a template can only change what is here.
+/// The closed set of tokens, a template can only change what is here, and
+/// the themes: each one the defaults with its own delta over them.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ThemeCatalog {
     specs: Vec<TokenSpec>,
+    themes: Vec<(ThemeName, ThemeOverrides)>,
 }
 
 impl ThemeCatalog {
+    /// The tokens with a single theme, `default`, that changes none of them.
     pub fn new(specs: Vec<TokenSpec>) -> Result<Self, TemplateInvalid> {
+        Self::with_themes(
+            specs,
+            vec![(ThemeName::default_name(), ThemeOverrides::default())],
+        )
+    }
+
+    /// The tokens and the themes, each a name and its delta over the
+    /// defaults. A delta may change any token but a `fixed` one, with a
+    /// value of its kind that keeps to its rule.
+    pub fn with_themes(
+        specs: Vec<TokenSpec>,
+        themes: Vec<(ThemeName, ThemeOverrides)>,
+    ) -> Result<Self, TemplateInvalid> {
         let mut seen = std::collections::BTreeSet::new();
         for spec in &specs {
             if !seen.insert(spec.path.as_str()) {
@@ -303,7 +467,25 @@ impl ThemeCatalog {
             }
             check_value(spec.path.as_str(), spec.rule, &spec.default)?;
         }
-        Ok(Self { specs })
+        let catalog = Self {
+            specs,
+            themes: Vec::new(),
+        };
+        for (_, delta) in &themes {
+            for (path, value) in delta.iter() {
+                let spec = catalog.known_spec(path.as_str())?;
+                if spec.fixed {
+                    return Err(InvalidCode::TokenNotThemeable(path.to_string()).into());
+                }
+                check_kind_and_rule(spec, path.as_str(), value)?;
+            }
+        }
+        Ok(Self { themes, ..catalog })
+    }
+
+    /// The names of the themes, in the order the catalog was given them.
+    pub fn theme_names(&self) -> Vec<&ThemeName> {
+        self.themes.iter().map(|(name, _)| name).collect()
     }
 
     pub fn spec(&self, path: &str) -> Option<&TokenSpec> {
@@ -324,11 +506,32 @@ impl ThemeCatalog {
         )
     }
 
-    /// The defaults with a template's overrides applied. Each override must be
-    /// the only one for its token, name a token of the catalog that a template
-    /// may change, hold a value of its kind and keep to its rule.
+    /// [`ThemeCatalog::resolve_with`] the `default` theme.
     pub fn resolve(&self, overrides: Vec<(String, TokenValue)>) -> Result<Theme, TemplateInvalid> {
+        self.resolve_with(&ThemeName::default_name(), overrides)
+    }
+
+    /// The defaults, then the delta of the theme `base`, then a template's
+    /// overrides. `base` must be a theme of the catalog. Each override must
+    /// be the only one for its token, name a token of the catalog that a
+    /// template may change, hold a value of its kind and keep to its rule.
+    pub fn resolve_with(
+        &self,
+        base: &ThemeName,
+        overrides: Vec<(String, TokenValue)>,
+    ) -> Result<Theme, TemplateInvalid> {
+        let Some((_, delta)) = self.themes.iter().find(|(name, _)| name == base) else {
+            let known: Vec<&str> = self.themes.iter().map(|(name, _)| name.as_str()).collect();
+            return Err(InvalidCode::UnknownTheme {
+                name: base.to_string(),
+                known: known.join(", "),
+            }
+            .into());
+        };
         let mut theme = self.defaults();
+        for (path, value) in delta.iter() {
+            theme.0.insert(path.clone(), value.clone());
+        }
         for (path, value) in self.check_overrides(overrides)? {
             theme.0.insert(path, value);
         }
@@ -369,25 +572,45 @@ impl ThemeCatalog {
             if !seen.insert(name.clone()) {
                 return Err(InvalidCode::DuplicateToken(name).into());
             }
-            let spec = self
-                .spec(&name)
-                .ok_or_else(|| TemplateInvalid::from(InvalidCode::UnknownToken(name.clone())))?;
-            if !spec.themeable {
-                return Err(InvalidCode::TokenNotThemeable(name).into());
-            }
-            let expected = spec.default.kind();
-            if value.kind() != expected {
-                return Err(InvalidCode::TokenKindMismatch {
-                    token: name,
-                    expected,
-                }
-                .into());
-            }
-            check_value(&name, spec.rule, &value)?;
+            let spec = self.template_spec(&name)?;
+            check_kind_and_rule(spec, &name, &value)?;
             checked.push((spec.path.clone(), value));
         }
         Ok(checked)
     }
+
+    /// The spec of a token a template may change: one of the catalog, and
+    /// neither fixed nor one only a theme changes.
+    pub fn template_spec(&self, name: &str) -> Result<&TokenSpec, TemplateInvalid> {
+        let spec = self.known_spec(name)?;
+        match (spec.themeable, spec.fixed) {
+            (true, _) => Ok(spec),
+            (false, true) => Err(InvalidCode::TokenNotThemeable(name.to_string()).into()),
+            (false, false) => Err(InvalidCode::TokenThemeOnly(name.to_string()).into()),
+        }
+    }
+
+    fn known_spec(&self, name: &str) -> Result<&TokenSpec, TemplateInvalid> {
+        self.spec(name)
+            .ok_or_else(|| InvalidCode::UnknownToken(name.to_string()).into())
+    }
+}
+
+/// A value of the token's kind that keeps to its rule.
+fn check_kind_and_rule(
+    spec: &TokenSpec,
+    token: &str,
+    value: &TokenValue,
+) -> Result<(), TemplateInvalid> {
+    let expected = spec.default.kind();
+    if value.kind() != expected {
+        return Err(InvalidCode::TokenKindMismatch {
+            token: token.to_string(),
+            expected,
+        }
+        .into());
+    }
+    check_value(token, spec.rule, value)
 }
 
 /// A value keeps to its token's rule, and a font family list is plain names.
@@ -427,6 +650,7 @@ mod tests {
             path: TokenPath::new(path).unwrap(),
             default,
             themeable: true,
+            fixed: false,
             rule: TokenRule::Any,
         }
     }
@@ -454,7 +678,7 @@ mod tests {
             "Color.button",
             "color..button",
             "color.button{",
-            "a.b.c.d.e",
+            "a.b.c.d.e.f",
         ] {
             assert_eq!(
                 TokenPath::new(raw).unwrap_err(),
@@ -462,6 +686,199 @@ mod tests {
                 "`{raw}` must be rejected"
             );
         }
+        // Five segments are the most: the state of a tone's colour.
+        let tone = "color.tone.danger.background.rest";
+        assert_eq!(TokenPath::new(tone).map(|p| p.to_string()), Ok(tone.into()));
+    }
+
+    #[test]
+    fn tone_parses_every_name_and_rejects_others() {
+        let names = [
+            "accent", "danger", "warning", "success", "info", "muted", "group-1", "group-2",
+            "group-3", "group-4", "group-5", "group-6",
+        ];
+        assert_eq!(Tone::ALL.map(Tone::as_str), names);
+        for tone in Tone::ALL {
+            assert_eq!(tone.as_str().parse::<Tone>(), Ok(tone), "{tone}");
+        }
+        for raw in ["red", "Danger", "group-7", "group1", ""] {
+            assert_eq!(raw.parse::<Tone>(), Err(()), "`{raw}`");
+        }
+    }
+
+    #[test]
+    fn theme_name_is_one_lowercase_segment() {
+        assert_eq!(ThemeName::default_name().as_str(), "default");
+        assert_eq!(ThemeName::new("neon").unwrap().as_str(), "neon");
+        for raw in ["", "Neon", "neon.dark", "neon dark", "2d"] {
+            assert!(ThemeName::new(raw).is_err(), "`{raw}` must be rejected");
+        }
+    }
+
+    fn theme(name: &str) -> ThemeName {
+        ThemeName::new(name).unwrap()
+    }
+
+    #[test]
+    fn an_unknown_theme_lists_the_known_ones() {
+        let err = catalog().resolve_with(&theme("neon"), vec![]).unwrap_err();
+        assert_eq!(
+            err,
+            InvalidCode::UnknownTheme {
+                name: "neon".into(),
+                known: "default".into(),
+            }
+            .into()
+        );
+        assert_eq!(
+            err.to_string(),
+            "unknown theme `neon`; the themes are: default"
+        );
+    }
+
+    /// A catalog of a themeable colour, a theme-only colour and a fixed
+    /// one, with `default` and a `dark` theme that changes the first two.
+    fn themed_catalog() -> ThemeCatalog {
+        let dark = ThemeOverrides(vec![
+            (TokenPath::new(BUTTON_BACKGROUND).unwrap(), colour(1, 1, 1)),
+            (TokenPath::new(TONE_TEXT).unwrap(), colour(2, 2, 2)),
+        ]);
+        ThemeCatalog::with_themes(
+            vec![
+                spec(BUTTON_BACKGROUND, colour(38, 42, 59)),
+                theme_only(TONE_TEXT, colour(247, 227, 229)),
+                fixed(QUIT_BACKGROUND, colour(178, 58, 72)),
+            ],
+            vec![
+                (ThemeName::default_name(), ThemeOverrides::default()),
+                (theme("dark"), dark),
+            ],
+        )
+        .unwrap()
+    }
+
+    #[test]
+    fn a_theme_layers_its_delta_under_the_template() {
+        let catalog = themed_catalog();
+        assert_eq!(
+            catalog.theme_names(),
+            vec![&ThemeName::default_name(), &theme("dark")]
+        );
+        assert_eq!(catalog.resolve(vec![]).unwrap(), catalog.defaults());
+        let dark = catalog
+            .resolve_with(
+                &theme("dark"),
+                vec![(BUTTON_BACKGROUND.into(), colour(3, 3, 3))],
+            )
+            .unwrap();
+        assert_eq!(dark.get(BUTTON_BACKGROUND), Some(&colour(3, 3, 3)));
+        assert_eq!(dark.get(TONE_TEXT), Some(&colour(2, 2, 2)));
+        assert_eq!(dark.get(QUIT_BACKGROUND), Some(&colour(178, 58, 72)));
+        let known = catalog
+            .resolve_with(&theme("neon"), vec![])
+            .unwrap_err()
+            .to_string();
+        assert_eq!(known, "unknown theme `neon`; the themes are: default, dark");
+    }
+
+    #[test]
+    fn a_template_cannot_change_a_theme_only_token() {
+        let err = themed_catalog()
+            .resolve(vec![(TONE_TEXT.into(), colour(255, 255, 255))])
+            .unwrap_err();
+        assert_eq!(err, InvalidCode::TokenThemeOnly(TONE_TEXT.into()).into());
+        assert_eq!(
+            err.to_string(),
+            "theme token `color.tone.danger.text` can only be changed by a theme, not by a template"
+        );
+        // A fixed token keeps its own message.
+        let err = themed_catalog()
+            .resolve(vec![(QUIT_BACKGROUND.into(), colour(0, 0, 0))])
+            .unwrap_err();
+        assert_eq!(
+            err,
+            InvalidCode::TokenNotThemeable(QUIT_BACKGROUND.into()).into()
+        );
+    }
+
+    #[test]
+    fn a_theme_delta_is_checked_against_the_catalog() {
+        let specs = || {
+            vec![
+                spec(BUTTON_BACKGROUND, colour(38, 42, 59)),
+                fixed(QUIT_BACKGROUND, colour(178, 58, 72)),
+                ranged(BUTTON_MIN, TokenValue::Px(64), 44, 96),
+            ]
+        };
+        let with = |path: &str, value: TokenValue| {
+            ThemeCatalog::with_themes(
+                specs(),
+                vec![(
+                    theme("x"),
+                    ThemeOverrides(vec![(TokenPath::new(path).unwrap(), value)]),
+                )],
+            )
+        };
+        assert_eq!(
+            with(QUIT_BACKGROUND, colour(0, 0, 0)),
+            Err(InvalidCode::TokenNotThemeable(QUIT_BACKGROUND.into()).into())
+        );
+        assert_eq!(
+            with("color.button.nope", colour(0, 0, 0)),
+            Err(InvalidCode::UnknownToken("color.button.nope".into()).into())
+        );
+        assert_eq!(
+            with(BUTTON_MIN, colour(0, 0, 0)),
+            Err(InvalidCode::TokenKindMismatch {
+                token: BUTTON_MIN.into(),
+                expected: TokenKind::Dimension,
+            }
+            .into())
+        );
+        assert!(matches!(
+            with(BUTTON_MIN, TokenValue::Px(40)),
+            Err(TemplateInvalid {
+                code: InvalidCode::TokenOutOfRange { .. },
+                ..
+            })
+        ));
+        assert!(with(BUTTON_BACKGROUND, colour(0, 0, 0)).is_ok());
+    }
+
+    #[test]
+    fn tone_style_takes_the_four_tone_colours_in_style_order() {
+        let paths = [
+            ("color.tone.danger.background.rest", 1),
+            ("color.tone.danger.background.pressed", 2),
+            ("color.tone.danger.text", 3),
+            ("color.tone.danger.border", 4),
+            ("color.tone.success.text", 5),
+        ];
+        let catalog = ThemeCatalog::new(
+            paths
+                .iter()
+                .map(|(path, n)| theme_only(path, colour(*n, *n, *n)))
+                .collect(),
+        )
+        .unwrap();
+        let style = catalog.defaults().tone_style(Tone::Danger);
+        let got: Vec<(&str, &TokenValue)> = style.iter().map(|(p, v)| (p.as_str(), v)).collect();
+        assert_eq!(
+            got,
+            vec![
+                (STYLE_TOKENS[0], &colour(1, 1, 1)),
+                (STYLE_TOKENS[1], &colour(3, 3, 3)),
+                (STYLE_TOKENS[2], &colour(4, 4, 4)),
+                (STYLE_TOKENS[3], &colour(2, 2, 2)),
+            ]
+        );
+        // A tone whose colours the theme lacks gives only what it has.
+        let success = catalog.defaults().tone_style(Tone::Success);
+        assert_eq!(
+            success.iter().map(|(p, _)| p.as_str()).collect::<Vec<_>>(),
+            vec![STYLE_TOKENS[1]]
+        );
+        assert!(catalog.defaults().tone_style(Tone::Muted).is_empty());
     }
 
     #[test]
@@ -519,6 +936,7 @@ mod tests {
     const LINE_HEIGHT: &str = "font.line-height.label";
     const QUIT_BACKGROUND: &str = "color.quit.background";
     const LABEL_FAMILY: &str = "font.family.label";
+    const TONE_TEXT: &str = "color.tone.danger.text";
 
     fn ranged(path: &str, default: TokenValue, min: u16, max: u16) -> TokenSpec {
         TokenSpec {
@@ -528,6 +946,14 @@ mod tests {
     }
 
     fn fixed(path: &str, default: TokenValue) -> TokenSpec {
+        TokenSpec {
+            themeable: false,
+            fixed: true,
+            ..spec(path, default)
+        }
+    }
+
+    fn theme_only(path: &str, default: TokenValue) -> TokenSpec {
         TokenSpec {
             themeable: false,
             ..spec(path, default)

@@ -16,7 +16,7 @@ use crate::language::{LanguageEntry, LanguageTag};
 use crate::nav::{DeckIndex, NavIntent};
 use crate::runtime::LockRule;
 use crate::show::{Face, Reading, Show, Source};
-use crate::theme::{GridSize, PanelSize, Theme, ThemeOverrides, LAYOUT_TOKENS};
+use crate::theme::{GridSize, PanelSize, Theme, ThemeName, ThemeOverrides, Tone, LAYOUT_TOKENS};
 use crate::view::{DeckId, DisplayName, FolderId, PageId, ViewKey};
 
 /// Identifier of a component, unique within the template.
@@ -72,6 +72,9 @@ pub struct Component {
     /// The button's own colours, over the template's theme: only the tokens
     /// its `style` gives. Empty for a button that has none.
     pub style: ThemeOverrides,
+    /// The colour function the button asks for, under its `style`; `None`
+    /// for a button that asks for none.
+    pub tone: Option<Tone>,
     /// What a tap fires, `None` for a button that only shows a source:
     /// it is not a button to press.
     pub action: Option<Action>,
@@ -169,8 +172,8 @@ impl Component {
     }
 
     /// The button with its face `index` applied, counting from 0: the
-    /// face's label, icon, image and tap instead of the button's, where it
-    /// gives them, and its style over the button's, token by token. A face
+    /// face's label, icon, image, tone and tap instead of the button's, where
+    /// it gives them, and its style over the button's, token by token. A face
     /// the button does not have leaves it as it is written. What the checks
     /// of each face go on.
     pub fn with_face(&self, index: usize) -> Component {
@@ -188,6 +191,9 @@ impl Component {
             faced.visual.image = face.image;
         }
         faced.style = self.style.merged(&face.style);
+        if face.tone.is_some() {
+            faced.tone = face.tone;
+        }
         if let Some(tap) = &face.tap {
             faced.action = Some(tap.clone());
         }
@@ -613,6 +619,7 @@ pub struct TemplateBuilder {
     folders: Vec<Folder>,
     sidebar: Sidebar,
     theme: Theme,
+    theme_base: Option<ThemeName>,
     images: Vec<ImageAsset>,
     background: Option<ImageRef>,
     effects: Effects,
@@ -636,6 +643,7 @@ impl TemplateBuilder {
                 components: Vec::new(),
             },
             theme: Theme::default(),
+            theme_base: None,
             images: Vec::new(),
             background: None,
             effects: Effects::default(),
@@ -662,6 +670,13 @@ impl TemplateBuilder {
 
     pub fn theme(mut self, theme: Theme) -> Self {
         self.theme = theme;
+        self
+    }
+
+    /// The theme of the catalog the template wrote as its base, `None`
+    /// when it wrote none.
+    pub fn theme_base(mut self, base: Option<ThemeName>) -> Self {
+        self.theme_base = base;
         self
     }
 
@@ -758,6 +773,7 @@ impl TemplateBuilder {
             folders: self.folders,
             sidebar: self.sidebar,
             theme: self.theme,
+            theme_base: self.theme_base,
             images: self.images,
             background: self.background,
             effects: self.effects,
@@ -945,6 +961,7 @@ impl TemplateBuilder {
                         for (field, used) in [
                             ("image", component.visual.image.is_some()),
                             ("style", !component.style.is_empty()),
+                            ("tone", component.tone.is_some()),
                             ("row_span", component.position.row_span != 1),
                             ("col_span", component.position.col_span != 1),
                         ] {
@@ -1102,6 +1119,10 @@ impl TemplateBuilder {
     }
 }
 
+/// The theme of a template that writes no base.
+static DEFAULT_THEME: std::sync::LazyLock<ThemeName> =
+    std::sync::LazyLock::new(ThemeName::default_name);
+
 /// The full template. Immutable.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Template {
@@ -1113,6 +1134,9 @@ pub struct Template {
     sidebar: Sidebar,
     /// The resolved theme. Empty unless the builder was given one.
     theme: Theme,
+    /// The theme of the catalog the template wrote as its base: `None`
+    /// when it wrote none, so it keeps what the author wrote.
+    theme_base: Option<ThemeName>,
     /// The images the components point to, by `ImageRef`. None unless the
     /// builder was given them.
     images: Vec<ImageAsset>,
@@ -1131,6 +1155,16 @@ pub struct Template {
 impl Template {
     pub fn theme(&self) -> &Theme {
         &self.theme
+    }
+
+    /// The base the template wrote, `None` when it wrote none.
+    pub fn theme_base(&self) -> Option<&ThemeName> {
+        self.theme_base.as_ref()
+    }
+
+    /// The theme the template is drawn with: its base, or `default`.
+    pub fn theme_name(&self) -> &ThemeName {
+        self.theme_base.as_ref().unwrap_or(&DEFAULT_THEME)
     }
 
     pub fn effects(&self) -> Effects {
@@ -1626,6 +1660,7 @@ fn check_looks(component: &Component) -> Result<(), TemplateInvalid> {
             ("icon", visual.icon.is_some()),
             ("image", visual.image.is_some()),
             ("style", !component.style.is_empty()),
+            ("tone", component.tone.is_some()),
             ("hide_label", visual.hide_label),
         ] {
             if used {
@@ -2224,6 +2259,7 @@ mod tests {
             icon: None,
             image: None,
             style: ThemeOverrides::default(),
+            tone: None,
             tap: None,
             languages: BTreeMap::new(),
         }
@@ -2247,6 +2283,7 @@ mod tests {
                 path: TokenPath::new(path).unwrap(),
                 default: TokenValue::Color(Srgb8 { r: 0, g: 0, b: 0 }),
                 themeable: true,
+                fixed: false,
                 rule: TokenRule::Any,
             })
             .collect();
@@ -2444,6 +2481,89 @@ mod tests {
     const BACKGROUND: &str = "color.button.background";
     const TEXT: &str = "color.button.text";
     const BORDER: &str = "color.button.border";
+
+    #[test]
+    fn a_face_tone_replaces_the_button_tone_and_no_tone_keeps_it() {
+        let mut button = ComponentBuilder::button("cpu").tap(keys_m()).build();
+        button.tone = Some(Tone::Danger);
+        let hot = Face {
+            tone: Some(Tone::Success),
+            ..face(Condition::Above(80))
+        };
+        button.show = Some(cpu_show(vec![hot, face(Condition::Below(10))]));
+        assert_eq!(button.with_face(0).tone, Some(Tone::Success));
+        assert_eq!(button.with_face(1).tone, Some(Tone::Danger));
+        assert_eq!(button.with_face(2).tone, Some(Tone::Danger));
+    }
+
+    #[test]
+    fn tone_is_refused_in_the_sidebar_and_on_quit() {
+        let mut in_sidebar = ComponentBuilder::button("lock")
+            .tap(Action::App(AppAction::ToggleLock))
+            .build();
+        in_sidebar.tone = Some(Tone::Info);
+        let refused = TemplateFixture::new()
+            .page(vec![ComponentBuilder::button("a").tap(keys_m()).build()])
+            .sidebar(vec![in_sidebar])
+            .try_build();
+        assert_eq!(
+            refused.unwrap_err(),
+            on_button("lock", InvalidCode::NotAllowedInSidebar { field: "tone" })
+        );
+
+        let mut quit = ComponentBuilder::button("quit")
+            .tap(Action::App(AppAction::Quit))
+            .build();
+        quit.tone = Some(Tone::Danger);
+        let refused = TemplateFixture::new().page(vec![quit]).try_build();
+        assert_eq!(
+            refused.unwrap_err().code,
+            InvalidCode::NotAllowedOnQuit { field: "tone" }
+        );
+
+        // A face of a sidebar button cannot give it one either.
+        let mut cpu = ComponentBuilder::button("cpu").tap(keys_m()).build();
+        cpu.show = Some(cpu_show(vec![Face {
+            tone: Some(Tone::Danger),
+            ..face(Condition::Above(80))
+        }]));
+        let refused = TemplateFixture::new()
+            .page(vec![ComponentBuilder::button("a").tap(keys_m()).build()])
+            .sidebar(vec![cpu])
+            .try_build();
+        assert_eq!(
+            refused.unwrap_err(),
+            on_button(
+                "cpu",
+                InvalidCode::InState {
+                    state: 1,
+                    code: Box::new(InvalidCode::NotAllowedInSidebar { field: "tone" }),
+                }
+            )
+        );
+
+        // On a page, a tone is a button's own.
+        let mut toned = ComponentBuilder::button("a").tap(keys_m()).build();
+        toned.tone = Some(Tone::Danger);
+        assert!(TemplateFixture::new().page(vec![toned]).try_build().is_ok());
+    }
+
+    #[test]
+    fn the_template_keeps_the_theme_base_it_was_given() {
+        let bare = TemplateFixture::new()
+            .page(vec![ComponentBuilder::button("a").tap(keys_m()).build()])
+            .build();
+        assert_eq!(bare.theme_base(), None);
+        assert_eq!(bare.theme_name(), &ThemeName::default_name());
+        let named = TemplateFixture::new()
+            .page(vec![ComponentBuilder::button("a").tap(keys_m()).build()])
+            .builder()
+            .theme_base(Some(ThemeName::new("default").unwrap()))
+            .build()
+            .unwrap();
+        assert_eq!(named.theme_base(), Some(&ThemeName::default_name()));
+        assert_eq!(named.theme_name(), &ThemeName::default_name());
+    }
 
     #[test]
     fn a_face_changes_what_it_says_and_keeps_the_rest() {
@@ -4940,6 +5060,7 @@ mod tests {
                 b: 59,
             }),
             themeable: true,
+            fixed: false,
             rule: TokenRule::Any,
         }])
         .unwrap();

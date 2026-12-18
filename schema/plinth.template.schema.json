@@ -108,10 +108,18 @@
       }
     },
     "theme": {
-      "type": "object",
-      "description": "Overrides of the design tokens, as a flat map from a token path ('color.button.background') to a scalar. Only the shape is checked here; the token catalog decides which tokens exist, which may change and which values they accept.",
-      "maxProperties": 32,
-      "propertyNames": { "pattern": "^[a-z][a-z0-9-]*(\\.[a-z][a-z0-9-]*){1,3}$" },
+      "description": "The theme of the panel: the name of a theme of Plinth's catalog ('default'), or a map with an optional base theme and overrides of the design tokens over it, from a token path ('color.button.background') to a scalar. Without a theme, or without a base, it is 'default'. Only the shape is checked here; the token catalog decides which tokens exist, which may change and which values they accept.",
+      "type": ["string", "object"],
+      "if": { "type": "string" },
+      "then": { "enum": ["default"] },
+      "maxProperties": 33,
+      "propertyNames": { "pattern": "^(base|[a-z][a-z0-9-]*(\\.[a-z][a-z0-9-]*){1,4})$" },
+      "properties": {
+        "base": {
+          "enum": ["default"],
+          "description": "The theme of the catalog the overrides go over: 'default' when absent."
+        }
+      },
       "additionalProperties": {
         "oneOf": [
           { "type": "string", "pattern": "^[#A-Za-z0-9.-]{1,32}$" },
@@ -450,6 +458,10 @@
                     "$ref": "#/$defs/component/properties/style",
                     "description": "The colours while the face is shown, over the button's own style, token by token. Not in the sidebar."
                   },
+                  "tone": {
+                    "$ref": "#/$defs/component/properties/tone",
+                    "description": "The colour function while the face is shown, instead of the button's tone, under the face's style. Not in the sidebar."
+                  },
                   "keys": {
                     "$ref": "#/$defs/component/properties/keys",
                     "description": "The keys the tap sends while the face is shown, instead of the button's tap. Only on a button with a tap."
@@ -544,6 +556,10 @@
               { "type": "number" }
             ]
           }
+        },
+        "tone": {
+          "enum": ["accent", "danger", "warning", "success", "info", "muted", "group-1", "group-2", "group-3", "group-4", "group-5", "group-6"],
+          "description": "The colour function of the button, whatever the theme: its background at rest and pressed, its text and its border come from the theme's colours for that tone, under the button's own style. Six of state, which keep their family of colour in every theme (accent, danger, warning, success, info, muted), and six groups (group-1 to group-6). Only on a page button: not in the sidebar and not on the quit button."
         },
         "image": {
           "type": "string",

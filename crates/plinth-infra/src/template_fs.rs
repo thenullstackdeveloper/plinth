@@ -41,6 +41,7 @@ use plinth_domain::action::{LoopAction, RepeatAction};
 use plinth_domain::show::{Condition, Face};
 use plinth_domain::template::LoopEffect;
 use plinth_domain::template::{ImportApp, ImportedFrom};
+use plinth_domain::theme::{ThemeName, Tone};
 use plinth_domain::{
     Action, ActionCatalog, AfterPress, ClockFormat, Component, ComponentId, ComponentPosition,
     DisplayName, Effects, Folder, FolderId, GestureTimes, GridSize, HoldEffect, IconNameError,
@@ -180,7 +181,7 @@ impl FsTemplateSource {
             components: sidebar_comps,
         };
 
-        let theme = self.map_theme(doc.get("theme"))?;
+        let (theme_base, theme) = self.map_theme(doc.get("theme"))?;
         let effects = map_effects(doc.get("effects"))?;
         let gestures = map_gestures(doc.get("gestures"))?;
         TemplateBuilder::new(schema_version, metadata)
@@ -188,6 +189,7 @@ impl FsTemplateSource {
             .folders(folders)
             .sidebar(sidebar)
             .theme(theme)
+            .theme_base(theme_base)
             .effects(effects)
             .gestures(gestures)
             .background(background)
@@ -200,19 +202,50 @@ impl FsTemplateSource {
             .map_err(domain_err)
     }
 
-    /// The template's `theme` resolved against the catalog; no `theme` means
-    /// the defaults. Each value is parsed to its token's kind, and the catalog
-    /// has the last word on what may change.
-    pub fn map_theme(&self, node: Option<&Value>) -> Result<Theme, TemplateError> {
-        let Some(node) = node else {
-            return Ok(self.theme_catalog.defaults());
-        };
-        let entries = node
-            .as_object()
-            .ok_or_else(|| TemplateError("invalid theme: `theme` must be a map".into()))?;
-        self.parse_overrides(entries)
-            .and_then(|overrides| self.theme_catalog.resolve(overrides))
-            .map_err(theme_err)
+    /// The base the template's `theme` writes, and the theme resolved
+    /// against the catalog: a name is that theme of the catalog, a map its
+    /// `base` (or `default`) with the other entries over it, and no `theme`
+    /// is `default`. Each value is parsed to its token's kind, and the
+    /// catalog has the last word on what may change.
+    pub fn map_theme(
+        &self,
+        node: Option<&Value>,
+    ) -> Result<(Option<ThemeName>, Theme), TemplateError> {
+        let none = serde_json::Map::new();
+        match node {
+            None => self.resolve_theme(None, &none),
+            Some(Value::String(name)) => self.resolve_theme(Some(name), &none),
+            Some(Value::Object(map)) => {
+                let mut entries = map.clone();
+                match entries.remove("base") {
+                    None => self.resolve_theme(None, &entries),
+                    Some(Value::String(name)) => self.resolve_theme(Some(&name), &entries),
+                    Some(_) => Err(TemplateError(
+                        "invalid theme: `base` must be the name of a theme".into(),
+                    )),
+                }
+            }
+            Some(_) => Err(TemplateError(
+                "invalid theme: `theme` must be a theme's name or a map".into(),
+            )),
+        }
+    }
+
+    /// `entries` over the theme `base` of the catalog, or `default`.
+    fn resolve_theme(
+        &self,
+        base: Option<&str>,
+        entries: &serde_json::Map<String, Value>,
+    ) -> Result<(Option<ThemeName>, Theme), TemplateError> {
+        let base = base.map(ThemeName::new).transpose().map_err(theme_err)?;
+        let theme = self
+            .parse_overrides(entries)
+            .and_then(|overrides| {
+                let name = base.clone().unwrap_or_else(ThemeName::default_name);
+                self.theme_catalog.resolve_with(&name, overrides)
+            })
+            .map_err(theme_err)?;
+        Ok((base, theme))
     }
 
     /// A button's `style`, checked like the `theme` and then against the
@@ -236,13 +269,7 @@ impl FsTemplateSource {
     ) -> Result<Vec<(String, TokenValue)>, TemplateInvalid> {
         let mut overrides = Vec::with_capacity(entries.len());
         for (name, raw) in entries {
-            let spec = self
-                .theme_catalog
-                .spec(name)
-                .ok_or_else(|| TemplateInvalid::from(InvalidCode::UnknownToken(name.clone())))?;
-            if !spec.themeable {
-                return Err(InvalidCode::TokenNotThemeable(name.clone()).into());
-            }
+            let spec = self.theme_catalog.template_spec(name)?;
             let expected = spec.default.kind();
             let value = parse_scalar(expected, raw).ok_or_else(|| {
                 TemplateInvalid::from(InvalidCode::TokenKindMismatch {
@@ -393,6 +420,7 @@ impl FsTemplateSource {
             position,
             visual,
             style,
+            tone: map_tone(node)?,
             action,
             long_press,
             show,
@@ -476,6 +504,7 @@ impl FsTemplateSource {
                         .map(|raw| images.load(&raw, ImageUse::ButtonImage))
                         .transpose()?,
                     style: self.map_style(state, id)?,
+                    tone: map_tone(state)?,
                     tap,
                     languages: map_face_languages(state, id)?,
                 })
@@ -1182,6 +1211,16 @@ fn map_names(
         }
     }
     Ok(names)
+}
+
+/// The `tone` of a button or a face, one of the twelve the schema lists.
+fn map_tone(node: &Value) -> Result<Option<Tone>, TemplateError> {
+    opt_str(node, "tone")
+        .map(|raw| {
+            raw.parse::<Tone>()
+                .map_err(|()| TemplateError(format!("unknown tone `{raw}`")))
+        })
+        .transpose()
 }
 
 fn domain_err(e: TemplateInvalid) -> TemplateError {
@@ -2784,6 +2823,127 @@ sidebar: {{ default_side: right, components: [] }}
         );
     }
 
+    /// The theme `default` of the embedded catalog with `overrides`.
+    fn default_theme_with(overrides: Vec<(&str, TokenValue)>) -> Theme {
+        embedded_catalog()
+            .unwrap()
+            .resolve_with(
+                &ThemeName::default_name(),
+                overrides
+                    .into_iter()
+                    .map(|(name, value)| (name.to_string(), value))
+                    .collect(),
+            )
+            .unwrap()
+    }
+
+    /// What `yaml` loads as: its theme and the base it wrote.
+    fn theme_of(yaml: &str) -> Result<(Theme, Option<String>), String> {
+        FsTemplateSource::new(catalog())
+            .unwrap()
+            .load_str(yaml)
+            .map(|t| (t.theme().clone(), t.theme_base().map(ToString::to_string)))
+            .map_err(|e| e.0)
+    }
+
+    #[test]
+    fn a_template_without_theme_is_default() {
+        assert_eq!(theme_of(VALID), Ok((default_theme_with(vec![]), None)));
+    }
+
+    #[test]
+    fn a_theme_name_resolves_the_catalog_theme() {
+        assert_eq!(
+            theme_of(&format!("{VALID}theme: default\n")),
+            Ok((default_theme_with(vec![]), Some("default".into())))
+        );
+    }
+
+    #[test]
+    fn a_theme_map_with_base_layers_tokens_over_it() {
+        let yaml = with_theme(&["base: default", r##"color.button.background: "#1e1e2e""##]);
+        assert_eq!(
+            theme_of(&yaml),
+            Ok((
+                default_theme_with(vec![(BUTTON_BACKGROUND, colour(30, 30, 46))]),
+                Some("default".into())
+            ))
+        );
+    }
+
+    #[test]
+    fn the_template_keeps_the_base_it_wrote() {
+        let base = |yaml: &str| theme_of(yaml).map(|(_, base)| base);
+        assert_eq!(base(VALID), Ok(None));
+        assert_eq!(
+            base(&format!("{VALID}theme: default\n")),
+            Ok(Some("default".into()))
+        );
+        assert_eq!(
+            base(&with_theme(&[r##"color.button.background: "#1e1e2e""##])),
+            Ok(None)
+        );
+        assert_eq!(
+            base(&with_theme(&[
+                "base: default",
+                r#"size.button.min: "72px""#
+            ])),
+            Ok(Some("default".into()))
+        );
+    }
+
+    #[test]
+    fn the_schema_lists_the_themes_and_the_tones() {
+        let err = theme_of(&format!("{VALID}theme: neon\n")).unwrap_err();
+        assert!(
+            err.starts_with("the template does not satisfy the schema at `/theme`: ")
+                && err.contains(r#""default""#),
+            "{err}"
+        );
+        let err = theme_of(&with_theme(&["base: neon"])).unwrap_err();
+        assert!(
+            err.starts_with("the template does not satisfy the schema at `/theme/base`: ")
+                && err.contains(r#""default""#),
+            "{err}"
+        );
+        let err = theme_of(&with_component("keys: \"m\"\n        tone: red")).unwrap_err();
+        assert!(
+            err.starts_with(
+                "the template does not satisfy the schema at `/pages/0/components/0/tone`: "
+            ) && err.contains(r#""accent", "danger""#),
+            "{err}"
+        );
+    }
+
+    #[test]
+    fn a_template_cannot_write_a_tone_token() {
+        assert_eq!(
+            theme_of(&with_theme(&[r##"color.tone.danger.text: "#ffffff""##])),
+            Err("invalid theme: theme token `color.tone.danger.text` can only be changed by a theme, not by a template".into())
+        );
+    }
+
+    #[test]
+    fn a_button_and_a_face_map_their_tone() {
+        use plinth_domain::theme::Tone;
+        let yaml = with_component(concat!(
+            "keys: \"m\"\n",
+            "        tone: danger\n",
+            "        show: { source: system.cpu, states: [{ when: { above: 80 }, tone: success }, { when: { below: 10 }, label: \"Idle\" }] }",
+        ));
+        let template = FsTemplateSource::new(catalog())
+            .unwrap()
+            .load_str(&yaml)
+            .unwrap();
+        let button = &template.pages()[0].components()[0];
+        assert_eq!(button.tone, Some(Tone::Danger));
+        let faces = &button.show.as_ref().unwrap().faces;
+        assert_eq!(
+            faces.iter().map(|face| face.tone).collect::<Vec<_>>(),
+            vec![Some(Tone::Success), None]
+        );
+    }
+
     #[test]
     fn template_without_theme_gets_the_defaults() {
         let src = FsTemplateSource::new(catalog()).unwrap();
@@ -2970,17 +3130,17 @@ sidebar: {{ default_side: right, components: [] }}
     }
 
     #[test]
-    fn rejects_more_than_32_entries() {
-        let entries: Vec<String> = (0..33)
-            .map(|i| format!("size.x{i}.min: \"64px\""))
-            .collect();
+    fn rejects_more_than_33_entries() {
+        // `base` and 32 tokens at most.
+        let mut entries: Vec<String> = vec!["base: default".into()];
+        entries.extend((0..33).map(|i| format!("size.x{i}.min: \"64px\"")));
         let refs: Vec<&str> = entries.iter().map(String::as_str).collect();
         let err = theme_rejection(&refs);
         assert!(
             err.contains("does not satisfy the schema at `/theme`"),
             "{err}"
         );
-        assert!(err.contains("has more than 32 properties"), "{err}");
+        assert!(err.contains("has more than 33 properties"), "{err}");
     }
 
     #[test]
@@ -4088,19 +4248,19 @@ sidebar:
     #[test]
     fn resolve_partial_returns_only_the_given_tokens() {
         let tokens = embedded_catalog().unwrap();
-        assert_eq!(tokens.specs().len(), 26);
+        assert_eq!(tokens.specs().len(), 74);
         let style = tokens
             .resolve_partial(vec![(BUTTON_BACKGROUND.into(), colour(122, 31, 43))])
             .unwrap();
         assert_eq!(style.get(BUTTON_BACKGROUND), Some(&colour(122, 31, 43)));
-        // The other 25 tokens are left out, not filled with their defaults.
+        // The other 73 tokens are left out, not filled with their defaults.
         let left_out: Vec<&str> = tokens
             .specs()
             .iter()
             .map(|spec| spec.path.as_str())
             .filter(|path| style.get(path).is_none())
             .collect();
-        assert_eq!(left_out.len(), 25, "{left_out:?}");
+        assert_eq!(left_out.len(), 73, "{left_out:?}");
         assert_eq!(style.iter().count(), 1);
 
         // Through the loader: the button carries the four colours it gives

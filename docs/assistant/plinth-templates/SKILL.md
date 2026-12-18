@@ -299,7 +299,7 @@ schema_version: "1.0"
 | `effects` | no | the change of page, the press feedback and the long-press feedback: see [Effects](#effects) |
 | `gestures` | no | how long a long press and a double tap take: see [Gestures](#gestures) |
 | `swipe_disabled_when_locked` | no | whether the lock stops the swipe: see [The swipe and the lock](#the-swipe-and-the-lock) |
-| `theme` | no | colours, sizes and timings of the whole panel: see [Theming a template](#theming-a-template) |
+| `theme` | no | the theme of the whole panel, by name (`theme: default`), or with its own colours, sizes and timings over it: see [Theming a template](#theming-a-template) |
 
 Any other field is refused, and so is any key written twice anywhere in the template: YAML would
 otherwise keep the last one without a word.
@@ -355,7 +355,8 @@ A button:
 | `icon` | no | a small image next to the label, or alone with `hide_label` |
 | `image` | no | an image that fills the face of the button. Not with `icon` |
 | `hide_label` | no | `true` hides the label from view; it stays the button's name |
-| `style` | no | the button's own colours over the theme |
+| `tone` | no | the colour function the button asks for, like `danger`: see [Tones](#tones) |
+| `style` | no | the button's own colours over the theme and its tone |
 | `stop_on_key` | no | only with a [`hold`](#hold): `false` keeps it on when its key goes up on the keyboard |
 | `show` | no | a value Plinth reads, such as the time, written into its label: see [`show`](#show) |
 
@@ -948,7 +949,8 @@ A button can show a value Plinth reads itself, written into its label where the 
     or with a value not read yet or that cannot be read, the button is as it is written outside
     `show`.
   - **A face can change** the `label` (with `{value}` as the button's), the `icon`, the `image`,
-    the `style`, merged over the button's own token by token, and what the next tap sends, with
+    the `tone`, instead of the button's, the `style`, merged over the button's own token by
+    token, and what the next tap sends, with
     one of `keys`, `action` or `steps`. What it does not say is the button's. The `long_press`
     and the `double_tap` do not change with the face.
   - **Its `languages`** only take a `label`. The label shown is, first to last: the face's in
@@ -965,8 +967,8 @@ A button can show a value Plinth reads itself, written into its label where the 
     Plinth checks the whole template again with every button in its first face, then in its
     second, and so on, with the same rules as any button, and an error there ends with the
     face, counting from 1: `` `cpu` takes 3030 ms, more than the 3000 ms a press may take (state 2) ``.
-    So a face cannot put an `icon` on a button with an `image`, nor an `image` or a `style` in
-    the sidebar.
+    So a face cannot put an `icon` on a button with an `image`, nor an `image`, a `style` or a
+    `tone` in the sidebar.
 - **A reading never fires anything.** It only changes what the button shows, and which keys
   the next tap sends; every key still starts with a human gesture.
 
@@ -1010,6 +1012,33 @@ style:
 Only those four tokens, from one to four of them, each checked like in `theme`. Every other
 token keeps the theme. The rules and messages are in
 [Theming a template](#per-button-style).
+
+### Tones
+
+A page button can ask for a colour function with `tone`, and the theme decides its colours:
+
+```yaml
+- { id: eject, position: { row: 0, col: 0 }, keys: "ctrl+e", label: "Eject", tone: danger }
+- { id: team_a, position: { row: 0, col: 1 }, keys: "1", label: "Team A", tone: group-1 }
+```
+
+- There are twelve. Six are of state, and keep their family of colour in every theme:
+  `accent`, `danger`, `warning`, `success`, `info` and `muted`. The other six are groups, for
+  buttons that belong together: `group-1` to `group-6`.
+- A tone gives the button four colours: its background at rest and pressed, its text and its
+  border, the theme's `color.tone.<tone>.*` tokens. Any other name is refused by the schema,
+  which lists the tones.
+- **The order**: the theme, then the tone, then the button's `style`, then the `style` of the
+  face shown. A `style` changes only the colours it gives, so
+  `tone: danger` with `style: { color.button.text: "#ffffff" }` keeps the tone's background and
+  border with white text.
+- **A face** of [`show`](#show) can have its own `tone`, which replaces the button's while it
+  is shown; a face without one keeps the button's.
+- **Only on a page button**: not in the sidebar and not on the quit button, like `style`:
+  `` `lock` is in the sidebar, which does not allow `tone` `` and
+  ``the quit button cannot have `tone`, so it always looks the same``.
+- A template cannot change the colours of a tone with `theme`; only a theme of Plinth does. See
+  [Theming a template](#the-tokens).
 
 ### `disabled_when_locked`
 
@@ -1099,13 +1128,13 @@ sidebar:
   With a single page it is empty. It only informs: it does not respond to touch. Its height is
   the fixed token `size.sidebar.indicator`, and the fit check always reserves it.
 - A sidebar button may have `label`, `icon` and `hide_label`, but **not `image`, `style`,
-  `row_span` or `col_span`**, not even a span of 1:
+  `tone`, `row_span` or `col_span`**, not even a span of 1:
   `` `lock` is in the sidebar, which does not allow `image` ``.
 
 ### The quit button
 
 A button with `action: app.quit` always looks like `Quit`, so no template can disguise the way
-out. It takes **no `icon`, `image`, `style` or `hide_label`**, on a page or in the sidebar:
+out. It takes **no `icon`, `image`, `style`, `tone` or `hide_label`**, on a page or in the sidebar:
 ``the quit button cannot have `icon`, so it always looks the same``. Its colours are the fixed
 `color.quit.*` tokens, at rest and pressed, with every press effect.
 
@@ -1122,6 +1151,7 @@ in the tray menu closes at once.
 | `hide_label` | yes | yes | no |
 | `image` | yes | no | no |
 | `style` | yes | no | no |
+| `tone` | yes | no | no |
 | `row_span`, `col_span` | yes | no | on a page, yes |
 | `disabled_when_locked` | yes | yes | yes |
 | `block_other_presses` | yes | yes | yes |
@@ -1600,18 +1630,46 @@ The checks run in this order, and the first problem is the one reported:
 
 # Theming a template
 
-A template can change how the panel looks with an optional `theme` block. The rest of the
-template format, field by field, is in [The template format](#the-template-format). The theme overrides
-some of the design tokens in `design/tokens.json`; every token it does
-not mention keeps its default. A template without a `theme` looks like the default design.
+A template can change how the panel looks with an optional `theme` block: it picks a theme of
+Plinth's catalog, and may override some of the design tokens in
+`design/tokens.json` over it; every token it does not mention keeps the
+theme's value. The rest of the template format, field by field, is in
+[The template format](#the-template-format). A template without a `theme` looks like the theme
+`default`.
 
 The tokens file is the single source of the design: a [DTCG 2025.10](https://www.designtokens.org/tr/2025.10/format/)
 file, embedded in the binary. Its `$extensions["dev.plinth"]` entry says whether a template may
-change each token (`themeable`) and between which bounds (`min`, `max`).
+change each token (`themeable`), whether a theme may not change it either (`fixed`), and between
+which bounds (`min`, `max`). Each theme of the catalog is a delta over those tokens, in
+`design/themes/<name>.tokens.json`, embedded too.
+
+## Choosing a theme
+
+`theme` is either the name of a theme of the catalog, or a map with an optional `base` and the
+tokens it changes over it:
+
+```yaml
+theme: default
+```
+
+```yaml
+theme:
+  base: default
+  color.button.background: "#1e1e2e"
+```
+
+- **The catalog** has one theme for now: `default`, the design of `design/tokens.json` as it
+  is. A name outside the catalog is refused by the schema, which lists the themes:
+  ``the template does not satisfy the schema at `/theme`: "neon" is not one of "default"``.
+- **Without `base`**, a map goes over `default`; without `theme`, the template is `default`.
+- **The order**: the defaults of `design/tokens.json`, then the theme's delta, then the
+  template's tokens.
+- **What a template wrote is kept**: a template that writes `base: default` keeps it, and one
+  that writes no base keeps none, so an editor can write it back as it was.
 
 ## Writing a theme
 
-`theme` is a flat map from a token path to a single value:
+Besides `base`, `theme` is a flat map from a token path to a single value:
 
 ```yaml
 schema_version: "1"
@@ -1632,8 +1690,8 @@ The rules:
   value, and the template is rejected with a hint to quote it.
 - **Each token once.** A key written twice anywhere in the template, `theme` included, rejects
   the template; YAML would otherwise keep the last one silently.
-- **At most 32 entries**, with keys like `color.button.background`: lowercase, two to four
-  dot-separated parts.
+- **At most 32 tokens**, besides `base`, with keys like `color.button.background`: lowercase,
+  two to five dot-separated parts.
 
 ### Values by type
 
@@ -1660,6 +1718,14 @@ No template can change these; a theme that mentions one is rejected:
 - `size.sidebar.indicator` (24px): the height of the strip at the top of the sidebar that shows
   where you are. Its text has a fixed size too, half the strip, so a theme cannot push it out.
 - `font.family.label`: the panel uses the system font; fonts are not loaded from templates.
+
+### Tokens only a theme changes
+
+The colours of the [tones](#tones), `color.tone.<tone>.background.rest`,
+`.background.pressed`, `.text` and `.border`, belong to the theme: a theme of the catalog
+changes them, and a template's `theme` cannot:
+``theme token `color.tone.danger.text` can only be changed by a theme, not by a template``. A
+button can still change its own colours with `style`, over its tone.
 
 ### The template has to fit the panel
 
@@ -1709,14 +1775,16 @@ the theme does not fit the panel: sidebar height needs 352px but only 300px are 
 
 ### Error messages
 
-A key or value with the wrong shape (spaces, `;`, braces, parentheses, more than 32 entries) is
-stopped first by the template schema: ``the template does not satisfy the schema at `/theme/<token>` ``.
+A key or value with the wrong shape (spaces, `;`, braces, parentheses, more than 32 tokens) or
+a theme outside the catalog is stopped first by the template schema:
+``the template does not satisfy the schema at `/theme/<token>` `` (or `/theme`, `/theme/base`).
 Every other problem with the `theme` block starts with `invalid theme: `, then:
 
 | problem | message after the prefix |
 |---|---|
 | unknown token | `` unknown theme token `color.button.nope` `` |
 | fixed token | `` theme token `color.quit.background` is fixed and cannot be changed by a template `` |
+| a tone's colour | `` theme token `color.tone.danger.text` can only be changed by a theme, not by a template `` |
 | wrong type | `` theme token `size.button.min` expects a dimension in whole pixels, like "64px" `` |
 | out of range | `` theme token `size.button.min`: 40px is outside the allowed range 44px to 96px `` |
 | unquoted colour | `` `color.button.background` has no value; a colour must be quoted, like "#1e1e2e", because an unquoted # starts a YAML comment `` |
@@ -1756,7 +1824,8 @@ The rules:
   Sizes, radii and type stay the theme's.
 - **One to four entries.** An empty `style` is rejected by the schema.
 - **Only what it gives.** A button's `style` changes only the tokens it names; the rest keep
-  the template's `theme`, and its neighbours keep the whole theme.
+  the button's [`tone`](#tones), if it has one, or the template's `theme`, and its
+  neighbours keep the whole theme. A face's `style` goes over the button's.
 - **Not everywhere.** A sidebar button cannot have a `style`, nor can the quit button, so it
   always looks like `Quit`.
 
@@ -1766,7 +1835,8 @@ the button itself, through the same `--plinth-…` filter as the theme.
 ## The tokens
 
 `allowed` is what a template may write: `#rrggbb` for any colour, a range (inclusive) for the
-rest, and `fixed` for the five tokens no template can change. A test
+rest, `fixed` for the five tokens neither a template nor a theme can change, and `theme only`
+for the colours of the tones, which only a theme of the catalog changes. A test
 (`crates/plinth-infra/src/design_tokens.rs`) checks this table against `design/tokens.json`.
 
 | token | type | allowed |
@@ -1781,6 +1851,54 @@ rest, and `fixed` for the five tokens no template can change. A test
 | `color.button.toggled-text` | `color` | `#rrggbb` |
 | `color.quit.background` | `color` | `fixed` |
 | `color.quit.text` | `color` | `fixed` |
+| `color.tone.accent.background.rest` | `color` | `theme only` |
+| `color.tone.accent.background.pressed` | `color` | `theme only` |
+| `color.tone.accent.text` | `color` | `theme only` |
+| `color.tone.accent.border` | `color` | `theme only` |
+| `color.tone.danger.background.rest` | `color` | `theme only` |
+| `color.tone.danger.background.pressed` | `color` | `theme only` |
+| `color.tone.danger.text` | `color` | `theme only` |
+| `color.tone.danger.border` | `color` | `theme only` |
+| `color.tone.warning.background.rest` | `color` | `theme only` |
+| `color.tone.warning.background.pressed` | `color` | `theme only` |
+| `color.tone.warning.text` | `color` | `theme only` |
+| `color.tone.warning.border` | `color` | `theme only` |
+| `color.tone.success.background.rest` | `color` | `theme only` |
+| `color.tone.success.background.pressed` | `color` | `theme only` |
+| `color.tone.success.text` | `color` | `theme only` |
+| `color.tone.success.border` | `color` | `theme only` |
+| `color.tone.info.background.rest` | `color` | `theme only` |
+| `color.tone.info.background.pressed` | `color` | `theme only` |
+| `color.tone.info.text` | `color` | `theme only` |
+| `color.tone.info.border` | `color` | `theme only` |
+| `color.tone.muted.background.rest` | `color` | `theme only` |
+| `color.tone.muted.background.pressed` | `color` | `theme only` |
+| `color.tone.muted.text` | `color` | `theme only` |
+| `color.tone.muted.border` | `color` | `theme only` |
+| `color.tone.group-1.background.rest` | `color` | `theme only` |
+| `color.tone.group-1.background.pressed` | `color` | `theme only` |
+| `color.tone.group-1.text` | `color` | `theme only` |
+| `color.tone.group-1.border` | `color` | `theme only` |
+| `color.tone.group-2.background.rest` | `color` | `theme only` |
+| `color.tone.group-2.background.pressed` | `color` | `theme only` |
+| `color.tone.group-2.text` | `color` | `theme only` |
+| `color.tone.group-2.border` | `color` | `theme only` |
+| `color.tone.group-3.background.rest` | `color` | `theme only` |
+| `color.tone.group-3.background.pressed` | `color` | `theme only` |
+| `color.tone.group-3.text` | `color` | `theme only` |
+| `color.tone.group-3.border` | `color` | `theme only` |
+| `color.tone.group-4.background.rest` | `color` | `theme only` |
+| `color.tone.group-4.background.pressed` | `color` | `theme only` |
+| `color.tone.group-4.text` | `color` | `theme only` |
+| `color.tone.group-4.border` | `color` | `theme only` |
+| `color.tone.group-5.background.rest` | `color` | `theme only` |
+| `color.tone.group-5.background.pressed` | `color` | `theme only` |
+| `color.tone.group-5.text` | `color` | `theme only` |
+| `color.tone.group-5.border` | `color` | `theme only` |
+| `color.tone.group-6.background.rest` | `color` | `theme only` |
+| `color.tone.group-6.background.pressed` | `color` | `theme only` |
+| `color.tone.group-6.text` | `color` | `theme only` |
+| `color.tone.group-6.border` | `color` | `theme only` |
 | `size.sidebar.width` | `dimension` | `96px to 240px` |
 | `size.sidebar.indicator` | `dimension` | `fixed` |
 | `size.button.min` | `dimension` | `44px to 96px` |

@@ -572,6 +572,22 @@ test("without a template theme the buttons take the default from tokens.json", a
   expect(await backgroundOf(page.getByRole("button", { name: "Lock" }))).toBe("rgb(38, 42, 59)");
 });
 
+test("a button with a tone shows the tone's colours", async ({ page }) => {
+  await page.goto("/");
+  // `Character` has `tone: danger` in the contract's template; its style is what Rust sends.
+  const character = page.getByRole("button", { name: "Character" });
+  await expect(character).toBeVisible();
+  const colours = (locator: Locator) =>
+    locator.evaluate((el) => {
+      const style = getComputedStyle(el);
+      return [style.backgroundColor, style.color, style.borderTopColor];
+    });
+  // #491d20, #f7e3e5 and #e23645: `color.tone.danger.*` in design/tokens.json.
+  expect(await colours(character)).toEqual(["rgb(73, 29, 32)", "rgb(247, 227, 229)", "rgb(226, 54, 69)"]);
+  // Its neighbour, without a tone, keeps the theme.
+  expect(await backgroundOf(page.getByRole("button", { name: "World map" }))).toBe("rgb(38, 42, 59)");
+});
+
 test("a template theme colours the page buttons", async ({ page }) => {
   await installFakeBackend(page, { theme: sliceTheme });
   await page.goto("/");

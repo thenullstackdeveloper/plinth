@@ -1148,6 +1148,7 @@ mod tests {
                 b: 59,
             }),
             themeable: true,
+            fixed: false,
             rule: TokenRule::Any,
         }])
         .unwrap();

@@ -8,7 +8,7 @@ pages:
   - id: world
     components:
       - { id: world_map, position: { row: 0, col: 0 }, action: "wow.world_map", label: "World map" }
-      - { id: character, position: { row: 0, col: 1 }, action: "wow.character", label: "Character" }
+      - { id: character, position: { row: 0, col: 1 }, action: "wow.character", label: "Character", tone: danger }
   - id: gear
     components:
       - { id: bags, position: { row: 0, col: 0 }, action: "wow.bags", label: "Bags" }

@@ -71,7 +71,7 @@ fn page_buttons_template() -> String {
 }
 
 /// The last button of the demo's first page; `folders` adds its folder button after it.
-const DEMO_CHARACTER: &str = "      - { id: character, position: { row: 0, col: 1 }, action: \"wow.character\", label: \"Character\" }\n";
+const DEMO_CHARACTER: &str = "      - { id: character, position: { row: 0, col: 1 }, action: \"wow.character\", label: \"Character\", tone: danger }\n";
 
 /// The demo's sidebar starts here; `folders` declares its folders before it.
 const DEMO_SIDEBAR: &str = "sidebar:\n";
@@ -536,6 +536,30 @@ fn the_recorded_answers_match_the_fixture() {
     if let Err(message) = check_or_update(&fixture(), &record(), update) {
         panic!("{message}");
     }
+}
+
+#[test]
+fn the_contract_carries_the_style_of_a_button_with_a_tone() {
+    let recorded = record();
+    let first = &recorded["sequences"][0]["steps"][0];
+    assert_eq!(first["call"], "render_state");
+    let components = first["answer"]["view"]["page"]["components"]
+        .as_array()
+        .expect("the first answer shows a page");
+    let character = components
+        .iter()
+        .find(|c| c["id"] == "character")
+        .expect("the demo's first page has `character`");
+    // `tone: danger` in the default theme, as Rust resolves it.
+    assert_eq!(
+        character["style"],
+        json!({
+            "--plinth-color-button-background": "#491d20",
+            "--plinth-color-button-text": "#f7e3e5",
+            "--plinth-color-button-border": "#e23645",
+            "--plinth-color-button-pressed-background": "#63272c",
+        })
+    );
 }
 
 #[test]

@@ -11,7 +11,7 @@ use crate::action::Action;
 use crate::error::InvalidCode;
 use crate::image::ImageRef;
 use crate::language::LanguageTag;
-use crate::theme::ThemeOverrides;
+use crate::theme::{ThemeOverrides, Tone};
 
 /// What a button shows: its source, how often it is read again, and the
 /// faces the reading chooses.
@@ -40,6 +40,9 @@ pub struct Face {
     pub image: Option<ImageRef>,
     /// The colours over the button's own, token by token.
     pub style: ThemeOverrides,
+    /// The colour function instead of the button's, under the face's
+    /// `style`; `None` keeps the button's.
+    pub tone: Option<Tone>,
     /// What a tap fires instead of the button's own tap; only keys.
     pub tap: Option<Action>,
     /// Its label in each language it declares, over its own `label`.
@@ -577,6 +580,7 @@ mod tests {
             icon: None,
             image: None,
             style: ThemeOverrides::default(),
+            tone: None,
             tap: None,
             languages: BTreeMap::new(),
         }

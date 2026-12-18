@@ -71,13 +71,25 @@ export function readout(id: string, label: string, row: number, col: number): Co
 }
 
 /**
+ * The style Rust sends for a button with `tone: danger` in the default theme: the four colours
+ * of the tone, copied by hand from the contract, not computed here.
+ */
+export const DANGER_STYLE: ThemeVars = {
+  "--plinth-color-button-background": "#491d20",
+  "--plinth-color-button-text": "#f7e3e5",
+  "--plinth-color-button-border": "#e23645",
+  "--plinth-color-button-pressed-background": "#63272c",
+};
+
+/**
  * Three pages of two buttons side by side, the last with a clock after them: a copy, by hand,
  * of the pages of `crates/plinth-tauri/tests/fixtures/view-contract.yaml`, the template of the
  * contract. The clock is not read there, so it shows an en dash. `Talents` names an icon of
- * Plinth, `lucide:swords`, the template's only image: `t1i0`, drawn as a mask.
+ * Plinth, `lucide:swords`, the template's only image: `t1i0`, drawn as a mask. `Character` has
+ * `tone: danger`, so it carries the tone's style.
  */
 const DEFAULT_PAGES: ComponentDto[][] = [
-  [game("world_map", "World map", 0, 0), game("character", "Character", 0, 1)],
+  [game("world_map", "World map", 0, 0), { ...game("character", "Character", 0, 1), style: DANGER_STYLE }],
   [game("bags", "Bags", 0, 0), game("spellbook", "Spellbook", 0, 1)],
   [
     game("quest_log", "Quest log", 0, 0),

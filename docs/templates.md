@@ -134,7 +134,7 @@ schema_version: "1.0"
 | `effects` | no | the change of page, the press feedback and the long-press feedback: see [Effects](#effects) |
 | `gestures` | no | how long a long press and a double tap take: see [Gestures](#gestures) |
 | `swipe_disabled_when_locked` | no | whether the lock stops the swipe: see [The swipe and the lock](#the-swipe-and-the-lock) |
-| `theme` | no | colours, sizes and timings of the whole panel: see [Theming a template](theming.md) |
+| `theme` | no | the theme of the whole panel, by name (`theme: default`), or with its own colours, sizes and timings over it: see [Theming a template](theming.md) |
 
 Any other field is refused, and so is any key written twice anywhere in the template: YAML would
 otherwise keep the last one without a word.
@@ -190,7 +190,8 @@ A button:
 | `icon` | no | a small image next to the label, or alone with `hide_label` |
 | `image` | no | an image that fills the face of the button. Not with `icon` |
 | `hide_label` | no | `true` hides the label from view; it stays the button's name |
-| `style` | no | the button's own colours over the theme |
+| `tone` | no | the colour function the button asks for, like `danger`: see [Tones](#tones) |
+| `style` | no | the button's own colours over the theme and its tone |
 | `stop_on_key` | no | only with a [`hold`](#hold): `false` keeps it on when its key goes up on the keyboard |
 | `show` | no | a value Plinth reads, such as the time, written into its label: see [`show`](#show) |
 
@@ -783,7 +784,8 @@ A button can show a value Plinth reads itself, written into its label where the 
     or with a value not read yet or that cannot be read, the button is as it is written outside
     `show`.
   - **A face can change** the `label` (with `{value}` as the button's), the `icon`, the `image`,
-    the `style`, merged over the button's own token by token, and what the next tap sends, with
+    the `tone`, instead of the button's, the `style`, merged over the button's own token by
+    token, and what the next tap sends, with
     one of `keys`, `action` or `steps`. What it does not say is the button's. The `long_press`
     and the `double_tap` do not change with the face.
   - **Its `languages`** only take a `label`. The label shown is, first to last: the face's in
@@ -800,8 +802,8 @@ A button can show a value Plinth reads itself, written into its label where the 
     Plinth checks the whole template again with every button in its first face, then in its
     second, and so on, with the same rules as any button, and an error there ends with the
     face, counting from 1: `` `cpu` takes 3030 ms, more than the 3000 ms a press may take (state 2) ``.
-    So a face cannot put an `icon` on a button with an `image`, nor an `image` or a `style` in
-    the sidebar.
+    So a face cannot put an `icon` on a button with an `image`, nor an `image`, a `style` or a
+    `tone` in the sidebar.
 - **A reading never fires anything.** It only changes what the button shows, and which keys
   the next tap sends; every key still starts with a human gesture.
 
@@ -845,6 +847,33 @@ style:
 Only those four tokens, from one to four of them, each checked like in `theme`. Every other
 token keeps the theme. The rules and messages are in
 [Theming a template](theming.md#per-button-style).
+
+### Tones
+
+A page button can ask for a colour function with `tone`, and the theme decides its colours:
+
+```yaml
+- { id: eject, position: { row: 0, col: 0 }, keys: "ctrl+e", label: "Eject", tone: danger }
+- { id: team_a, position: { row: 0, col: 1 }, keys: "1", label: "Team A", tone: group-1 }
+```
+
+- There are twelve. Six are of state, and keep their family of colour in every theme:
+  `accent`, `danger`, `warning`, `success`, `info` and `muted`. The other six are groups, for
+  buttons that belong together: `group-1` to `group-6`.
+- A tone gives the button four colours: its background at rest and pressed, its text and its
+  border, the theme's `color.tone.<tone>.*` tokens. Any other name is refused by the schema,
+  which lists the tones.
+- **The order**: the theme, then the tone, then the button's `style`, then the `style` of the
+  face shown. A `style` changes only the colours it gives, so
+  `tone: danger` with `style: { color.button.text: "#ffffff" }` keeps the tone's background and
+  border with white text.
+- **A face** of [`show`](#show) can have its own `tone`, which replaces the button's while it
+  is shown; a face without one keeps the button's.
+- **Only on a page button**: not in the sidebar and not on the quit button, like `style`:
+  `` `lock` is in the sidebar, which does not allow `tone` `` and
+  ``the quit button cannot have `tone`, so it always looks the same``.
+- A template cannot change the colours of a tone with `theme`; only a theme of Plinth does. See
+  [Theming a template](theming.md#the-tokens).
 
 ### `disabled_when_locked`
 
@@ -934,13 +963,13 @@ sidebar:
   With a single page it is empty. It only informs: it does not respond to touch. Its height is
   the fixed token `size.sidebar.indicator`, and the fit check always reserves it.
 - A sidebar button may have `label`, `icon` and `hide_label`, but **not `image`, `style`,
-  `row_span` or `col_span`**, not even a span of 1:
+  `tone`, `row_span` or `col_span`**, not even a span of 1:
   `` `lock` is in the sidebar, which does not allow `image` ``.
 
 ### The quit button
 
 A button with `action: app.quit` always looks like `Quit`, so no template can disguise the way
-out. It takes **no `icon`, `image`, `style` or `hide_label`**, on a page or in the sidebar:
+out. It takes **no `icon`, `image`, `style`, `tone` or `hide_label`**, on a page or in the sidebar:
 ``the quit button cannot have `icon`, so it always looks the same``. Its colours are the fixed
 `color.quit.*` tokens, at rest and pressed, with every press effect.
 
@@ -957,6 +986,7 @@ in the tray menu closes at once.
 | `hide_label` | yes | yes | no |
 | `image` | yes | no | no |
 | `style` | yes | no | no |
+| `tone` | yes | no | no |
 | `row_span`, `col_span` | yes | no | on a page, yes |
 | `disabled_when_locked` | yes | yes | yes |
 | `block_other_presses` | yes | yes | yes |
@@ -1606,7 +1636,8 @@ fits the 900×300 window, the reference size whatever display the panel is on:
 - `minimal.yaml`, the smallest template that loads;
 - `full/`, a folder template that uses every field of the format: a button image (an animated
   GIF), a WebP icon, a JPEG one and an SVG one, `hide_label`, a default and a page background,
-  a `style`, spans, non-default `effects` and `gestures`, a `long_press` of keys, of an action
+  a `theme` with a `base` and tokens over it, a `style`, a `tone` on a button and on a face,
+  spans, non-default `effects` and `gestures`, a `long_press` of keys, of an action
   and of steps, a `double_tap` on a button with a long press, a `hold` on a tap with
   `stop_on_key: false` and another on a `long_press`, a
   `loop` of `keys` on a tap and another of `steps` on a `double_tap`, a `repeat`, a `name` on a

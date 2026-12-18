@@ -662,7 +662,9 @@ pub fn read_sources<R: SystemReadings + ?Sized>(
 /// QueryRenderState — projects the current state into a DTO for the UI.
 /// `generation` is the host's count of loaded templates, for the image ids.
 /// Each button is drawn as it shows for the last reading of its source
-/// ([`Component::faced`]).
+/// ([`Component::faced`]). Its colours go theme, then its tone (the face's
+/// if it gives one, else the button's), then its `style`, the face's over
+/// the button's: only the tone and the style are sent with the button.
 pub fn query_render_state(
     template: &Template,
     state: &RuntimeState,
@@ -680,7 +682,12 @@ pub fn query_render_state(
             icon_id: c.visual.icon.map(|icon| image_id(generation, icon)),
             image_id: c.visual.image.map(|image| image_id(generation, image)),
             hide_label: c.visual.hide_label,
-            style: override_vars(&c.style),
+            style: override_vars(
+                &c.tone
+                    .map(|tone| template.theme().tone_style(tone))
+                    .unwrap_or_default()
+                    .merged(&c.style),
+            ),
             action_kind: match c.action {
                 None => ActionKind::None,
                 Some(Action::App(_)) => ActionKind::App,
@@ -2391,6 +2398,7 @@ mod tests {
             icon: None,
             image: None,
             style: plinth_domain::ThemeOverrides::default(),
+            tone: None,
             tap: None,
             languages: std::collections::BTreeMap::new(),
         }
@@ -2485,6 +2493,7 @@ mod tests {
             path: TokenPath::new(background).unwrap(),
             default: red.clone(),
             themeable: true,
+            fixed: false,
             rule: TokenRule::Any,
         }])
         .unwrap()
@@ -2519,6 +2528,155 @@ mod tests {
         assert!(read_at(90));
         assert!(!read_at(95));
         assert!(read_at(30));
+    }
+
+    // --- Tones ---
+
+    /// A catalog with the four colours of a button's style and the tones
+    /// `danger` and `success` of the `default` theme.
+    fn toned_catalog() -> plinth_domain::ThemeCatalog {
+        use plinth_domain::{Srgb8, ThemeCatalog, TokenPath, TokenRule, TokenSpec, TokenValue};
+        let spec = |path: &str, (r, g, b): (u8, u8, u8), themeable: bool| TokenSpec {
+            path: TokenPath::new(path).unwrap(),
+            default: TokenValue::Color(Srgb8 { r, g, b }),
+            themeable,
+            fixed: false,
+            rule: TokenRule::Any,
+        };
+        ThemeCatalog::new(vec![
+            spec("color.button.background", (0x26, 0x2a, 0x3b), true),
+            spec("color.button.text", (0xe6, 0xe8, 0xf0), true),
+            spec("color.button.border", (0x62, 0x6a, 0x90), true),
+            spec("color.button.pressed-background", (0x34, 0x3a, 0x55), true),
+            spec(
+                "color.tone.danger.background.rest",
+                (0x49, 0x1d, 0x20),
+                false,
+            ),
+            spec(
+                "color.tone.danger.background.pressed",
+                (0x63, 0x27, 0x2c),
+                false,
+            ),
+            spec("color.tone.danger.text", (0xf7, 0xe3, 0xe5), false),
+            spec("color.tone.danger.border", (0xe2, 0x36, 0x45), false),
+            spec(
+                "color.tone.success.background.rest",
+                (0x1d, 0x49, 0x2c),
+                false,
+            ),
+            spec(
+                "color.tone.success.background.pressed",
+                (0x27, 0x63, 0x3b),
+                false,
+            ),
+            spec("color.tone.success.text", (0xe3, 0xf7, 0xea), false),
+            spec("color.tone.success.border", (0x36, 0xe2, 0x70), false),
+        ])
+        .unwrap()
+    }
+
+    /// The style each button of `template`'s first page is drawn with, as
+    /// `name: value` pairs in the order the view gives them.
+    fn styles(template: &Template, state: &RuntimeState) -> Vec<(String, Vec<String>)> {
+        query_render_state(template, state, 1)
+            .view
+            .page
+            .components
+            .into_iter()
+            .map(|c| {
+                let vars = c
+                    .style
+                    .into_iter()
+                    .map(|var| format!("{}: {}", var.name, var.value))
+                    .collect();
+                (c.id, vars)
+            })
+            .collect()
+    }
+
+    fn keys_m() -> Action {
+        Action::Keys(KeyMacro::new(vec![KeyChord::single(ScanCode(M))]).unwrap())
+    }
+
+    #[test]
+    fn button_style_wins_over_tone_and_tone_over_theme() {
+        let catalog = toned_catalog();
+        let mut toned = ComponentBuilder::button("toned").tap(keys_m()).build();
+        toned.tone = Some(plinth_domain::theme::Tone::Danger);
+        toned.style = catalog
+            .resolve_partial(vec![(
+                "color.button.text".into(),
+                plinth_domain::TokenValue::Color(plinth_domain::Srgb8 {
+                    r: 0xff,
+                    g: 0xff,
+                    b: 0xff,
+                }),
+            )])
+            .unwrap();
+        let plain = ComponentBuilder::button("plain")
+            .at(0, 1)
+            .tap(keys_m())
+            .build();
+        let template = TemplateFixture::new()
+            .page(vec![toned, plain])
+            .builder()
+            .theme(catalog.defaults())
+            .build()
+            .unwrap();
+        let state = RuntimeState::new(SidebarSide::Right, page_id(0));
+        assert_eq!(
+            styles(&template, &state),
+            vec![
+                (
+                    "toned".to_string(),
+                    vec![
+                        "--plinth-color-button-background: #491d20".to_string(),
+                        "--plinth-color-button-text: #ffffff".to_string(),
+                        "--plinth-color-button-border: #e23645".to_string(),
+                        "--plinth-color-button-pressed-background: #63272c".to_string(),
+                    ]
+                ),
+                // Without a tone, the button keeps the theme.
+                ("plain".to_string(), vec![]),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_face_tone_replaces_the_button_tone() {
+        use crate::testing::FakeReadings;
+        let mut cpu = ComponentBuilder::button("cpu")
+            .tap(keys_m())
+            .label("CPU")
+            .show(cpu_with(vec![plinth_domain::show::Face {
+                tone: Some(plinth_domain::theme::Tone::Success),
+                ..face_above(80)
+            }]))
+            .build();
+        cpu.tone = Some(plinth_domain::theme::Tone::Danger);
+        let template = TemplateFixture::new()
+            .page(vec![cpu])
+            .builder()
+            .theme(toned_catalog().defaults())
+            .build()
+            .unwrap();
+        let mut state = RuntimeState::new(SidebarSide::Right, page_id(0));
+        let readings = FakeReadings::new();
+        let background = |state: &RuntimeState| styles(&template, state)[0].1.first().cloned();
+
+        readings.set_cpu_load(Ok(Some(90)));
+        read_sources(&ids(&["cpu"]), &template, &mut state, &readings);
+        assert_eq!(
+            background(&state).as_deref(),
+            Some("--plinth-color-button-background: #1d492c")
+        );
+        readings.set_cpu_load(Ok(Some(20)));
+        read_sources(&ids(&["cpu"]), &template, &mut state, &readings);
+        assert_eq!(
+            background(&state).as_deref(),
+            Some("--plinth-color-button-background: #491d20")
+        );
     }
 
     // --- A button of two states ---

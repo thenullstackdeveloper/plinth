@@ -50,6 +50,7 @@ impl ComponentBuilder {
                 },
                 visual: VisualProps::default(),
                 style: ThemeOverrides::default(),
+                tone: None,
                 action: Some(Action::App(AppAction::Navigate(NavIntent::NextPage))),
                 long_press: None,
                 show: None,

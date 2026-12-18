@@ -1,17 +1,45 @@
 # Theming a template
 
-A template can change how the panel looks with an optional `theme` block. The rest of the
-template format, field by field, is in [The template format](templates.md). The theme overrides
-some of the design tokens in [`design/tokens.json`](../design/tokens.json); every token it does
-not mention keeps its default. A template without a `theme` looks like the default design.
+A template can change how the panel looks with an optional `theme` block: it picks a theme of
+Plinth's catalog, and may override some of the design tokens in
+[`design/tokens.json`](../design/tokens.json) over it; every token it does not mention keeps the
+theme's value. The rest of the template format, field by field, is in
+[The template format](templates.md). A template without a `theme` looks like the theme
+`default`.
 
 The tokens file is the single source of the design: a [DTCG 2025.10](https://www.designtokens.org/tr/2025.10/format/)
 file, embedded in the binary. Its `$extensions["dev.plinth"]` entry says whether a template may
-change each token (`themeable`) and between which bounds (`min`, `max`).
+change each token (`themeable`), whether a theme may not change it either (`fixed`), and between
+which bounds (`min`, `max`). Each theme of the catalog is a delta over those tokens, in
+`design/themes/<name>.tokens.json`, embedded too.
+
+## Choosing a theme
+
+`theme` is either the name of a theme of the catalog, or a map with an optional `base` and the
+tokens it changes over it:
+
+```yaml
+theme: default
+```
+
+```yaml
+theme:
+  base: default
+  color.button.background: "#1e1e2e"
+```
+
+- **The catalog** has one theme for now: `default`, the design of `design/tokens.json` as it
+  is. A name outside the catalog is refused by the schema, which lists the themes:
+  ``the template does not satisfy the schema at `/theme`: "neon" is not one of "default"``.
+- **Without `base`**, a map goes over `default`; without `theme`, the template is `default`.
+- **The order**: the defaults of `design/tokens.json`, then the theme's delta, then the
+  template's tokens.
+- **What a template wrote is kept**: a template that writes `base: default` keeps it, and one
+  that writes no base keeps none, so an editor can write it back as it was.
 
 ## Writing a theme
 
-`theme` is a flat map from a token path to a single value:
+Besides `base`, `theme` is a flat map from a token path to a single value:
 
 ```yaml
 schema_version: "1"
@@ -32,8 +60,8 @@ The rules:
   value, and the template is rejected with a hint to quote it.
 - **Each token once.** A key written twice anywhere in the template, `theme` included, rejects
   the template; YAML would otherwise keep the last one silently.
-- **At most 32 entries**, with keys like `color.button.background`: lowercase, two to four
-  dot-separated parts.
+- **At most 32 tokens**, besides `base`, with keys like `color.button.background`: lowercase,
+  two to five dot-separated parts.
 
 ### Values by type
 
@@ -60,6 +88,14 @@ No template can change these; a theme that mentions one is rejected:
 - `size.sidebar.indicator` (24px): the height of the strip at the top of the sidebar that shows
   where you are. Its text has a fixed size too, half the strip, so a theme cannot push it out.
 - `font.family.label`: the panel uses the system font; fonts are not loaded from templates.
+
+### Tokens only a theme changes
+
+The colours of the [tones](templates.md#tones), `color.tone.<tone>.background.rest`,
+`.background.pressed`, `.text` and `.border`, belong to the theme: a theme of the catalog
+changes them, and a template's `theme` cannot:
+``theme token `color.tone.danger.text` can only be changed by a theme, not by a template``. A
+button can still change its own colours with `style`, over its tone.
 
 ### The template has to fit the panel
 
@@ -109,14 +145,16 @@ the theme does not fit the panel: sidebar height needs 352px but only 300px are 
 
 ### Error messages
 
-A key or value with the wrong shape (spaces, `;`, braces, parentheses, more than 32 entries) is
-stopped first by the template schema: ``the template does not satisfy the schema at `/theme/<token>` ``.
+A key or value with the wrong shape (spaces, `;`, braces, parentheses, more than 32 tokens) or
+a theme outside the catalog is stopped first by the template schema:
+``the template does not satisfy the schema at `/theme/<token>` `` (or `/theme`, `/theme/base`).
 Every other problem with the `theme` block starts with `invalid theme: `, then:
 
 | problem | message after the prefix |
 |---|---|
 | unknown token | `` unknown theme token `color.button.nope` `` |
 | fixed token | `` theme token `color.quit.background` is fixed and cannot be changed by a template `` |
+| a tone's colour | `` theme token `color.tone.danger.text` can only be changed by a theme, not by a template `` |
 | wrong type | `` theme token `size.button.min` expects a dimension in whole pixels, like "64px" `` |
 | out of range | `` theme token `size.button.min`: 40px is outside the allowed range 44px to 96px `` |
 | unquoted colour | `` `color.button.background` has no value; a colour must be quoted, like "#1e1e2e", because an unquoted # starts a YAML comment `` |
@@ -156,7 +194,8 @@ The rules:
   Sizes, radii and type stay the theme's.
 - **One to four entries.** An empty `style` is rejected by the schema.
 - **Only what it gives.** A button's `style` changes only the tokens it names; the rest keep
-  the template's `theme`, and its neighbours keep the whole theme.
+  the button's [`tone`](templates.md#tones), if it has one, or the template's `theme`, and its
+  neighbours keep the whole theme. A face's `style` goes over the button's.
 - **Not everywhere.** A sidebar button cannot have a `style`, nor can the quit button, so it
   always looks like `Quit`.
 
@@ -166,7 +205,8 @@ the button itself, through the same `--plinth-…` filter as the theme.
 ## The tokens
 
 `allowed` is what a template may write: `#rrggbb` for any colour, a range (inclusive) for the
-rest, and `fixed` for the five tokens no template can change. A test
+rest, `fixed` for the five tokens neither a template nor a theme can change, and `theme only`
+for the colours of the tones, which only a theme of the catalog changes. A test
 (`crates/plinth-infra/src/design_tokens.rs`) checks this table against `design/tokens.json`.
 
 | token | type | allowed |
@@ -181,6 +221,54 @@ rest, and `fixed` for the five tokens no template can change. A test
 | `color.button.toggled-text` | `color` | `#rrggbb` |
 | `color.quit.background` | `color` | `fixed` |
 | `color.quit.text` | `color` | `fixed` |
+| `color.tone.accent.background.rest` | `color` | `theme only` |
+| `color.tone.accent.background.pressed` | `color` | `theme only` |
+| `color.tone.accent.text` | `color` | `theme only` |
+| `color.tone.accent.border` | `color` | `theme only` |
+| `color.tone.danger.background.rest` | `color` | `theme only` |
+| `color.tone.danger.background.pressed` | `color` | `theme only` |
+| `color.tone.danger.text` | `color` | `theme only` |
+| `color.tone.danger.border` | `color` | `theme only` |
+| `color.tone.warning.background.rest` | `color` | `theme only` |
+| `color.tone.warning.background.pressed` | `color` | `theme only` |
+| `color.tone.warning.text` | `color` | `theme only` |
+| `color.tone.warning.border` | `color` | `theme only` |
+| `color.tone.success.background.rest` | `color` | `theme only` |
+| `color.tone.success.background.pressed` | `color` | `theme only` |
+| `color.tone.success.text` | `color` | `theme only` |
+| `color.tone.success.border` | `color` | `theme only` |
+| `color.tone.info.background.rest` | `color` | `theme only` |
+| `color.tone.info.background.pressed` | `color` | `theme only` |
+| `color.tone.info.text` | `color` | `theme only` |
+| `color.tone.info.border` | `color` | `theme only` |
+| `color.tone.muted.background.rest` | `color` | `theme only` |
+| `color.tone.muted.background.pressed` | `color` | `theme only` |
+| `color.tone.muted.text` | `color` | `theme only` |
+| `color.tone.muted.border` | `color` | `theme only` |
+| `color.tone.group-1.background.rest` | `color` | `theme only` |
+| `color.tone.group-1.background.pressed` | `color` | `theme only` |
+| `color.tone.group-1.text` | `color` | `theme only` |
+| `color.tone.group-1.border` | `color` | `theme only` |
+| `color.tone.group-2.background.rest` | `color` | `theme only` |
+| `color.tone.group-2.background.pressed` | `color` | `theme only` |
+| `color.tone.group-2.text` | `color` | `theme only` |
+| `color.tone.group-2.border` | `color` | `theme only` |
+| `color.tone.group-3.background.rest` | `color` | `theme only` |
+| `color.tone.group-3.background.pressed` | `color` | `theme only` |
+| `color.tone.group-3.text` | `color` | `theme only` |
+| `color.tone.group-3.border` | `color` | `theme only` |
+| `color.tone.group-4.background.rest` | `color` | `theme only` |
+| `color.tone.group-4.background.pressed` | `color` | `theme only` |
+| `color.tone.group-4.text` | `color` | `theme only` |
+| `color.tone.group-4.border` | `color` | `theme only` |
+| `color.tone.group-5.background.rest` | `color` | `theme only` |
+| `color.tone.group-5.background.pressed` | `color` | `theme only` |
+| `color.tone.group-5.text` | `color` | `theme only` |
+| `color.tone.group-5.border` | `color` | `theme only` |
+| `color.tone.group-6.background.rest` | `color` | `theme only` |
+| `color.tone.group-6.background.pressed` | `color` | `theme only` |
+| `color.tone.group-6.text` | `color` | `theme only` |
+| `color.tone.group-6.border` | `color` | `theme only` |
 | `size.sidebar.width` | `dimension` | `96px to 240px` |
 | `size.sidebar.indicator` | `dimension` | `fixed` |
 | `size.button.min` | `dimension` | `44px to 96px` |
@@ -205,7 +293,8 @@ template's own colours are not checked for contrast; that is up to its author.
 ## How a theme reaches the panel
 
 1. The loader checks the shape with the template schema, then each entry in order: the token
-   exists, it is themeable, the value parses as the token's type, and it is in range.
+   exists, it is themeable, the value parses as the token's type, and it is in range. The
+   entries go over the theme `base`, or `default`.
 2. The resolved theme (every token, default or overridden) is written back as CSS from the
    parsed numbers, never from the template's text: `--plinth-color-button-background: #1e1e2e`.
    The variable name is the token path with dots turned into dashes.

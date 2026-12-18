@@ -921,6 +921,7 @@ mod tests {
                 b: 59,
             }),
             themeable: true,
+            fixed: false,
             rule: TokenRule::Any,
         }])
         .unwrap();
@@ -977,6 +978,7 @@ mod tests {
                     path: TokenPath::new(path).unwrap(),
                     default: TokenValue::Px(px),
                     themeable: true,
+                    fixed: false,
                     rule: TokenRule::Any,
                 })
                 .collect(),

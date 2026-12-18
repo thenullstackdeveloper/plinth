@@ -328,6 +328,10 @@ const GOLDEN: &[(&str, &str)] = &[
         r##"the quit button cannot have `style`, so it always looks the same"##,
     ),
     (
+        "quit-tone.yaml",
+        r##"the quit button cannot have `tone`, so it always looks the same"##,
+    ),
+    (
         "repeat-every-too-short.yaml",
         r##"`zoom` repeats every 5 ms; the least is 10 ms"##,
     ),
@@ -382,6 +386,14 @@ const GOLDEN: &[(&str, &str)] = &[
     (
         "schema-unknown-field.yaml",
         r##"the template does not satisfy the schema at ``: "##,
+    ),
+    (
+        "schema-unknown-theme.yaml",
+        r##"the template does not satisfy the schema at `/theme`: "##,
+    ),
+    (
+        "schema-unknown-tone.yaml",
+        r##"the template does not satisfy the schema at `/pages/0/components/0/tone`: "##,
     ),
     (
         "show-bad-clock-format.yaml",
@@ -446,6 +458,10 @@ const GOLDEN: &[(&str, &str)] = &[
     (
         "sidebar-style.yaml",
         r##"`lock` is in the sidebar, which does not allow `style`"##,
+    ),
+    (
+        "sidebar-tone.yaml",
+        r##"`lock` is in the sidebar, which does not allow `tone`"##,
     ),
     (
         "steps-ends-with-wait.yaml",
@@ -530,6 +546,10 @@ const GOLDEN: &[(&str, &str)] = &[
     (
         "theme-range-number.yaml",
         r##"invalid theme: theme token `font.line-height.label`: 1.8 is outside the allowed range 1 to 1.6"##,
+    ),
+    (
+        "theme-tone-token.yaml",
+        r##"invalid theme: theme token `color.tone.danger.text` can only be changed by a theme, not by a template"##,
     ),
     (
         "theme-unknown-token.yaml",

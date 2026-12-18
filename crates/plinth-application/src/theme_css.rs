@@ -61,6 +61,7 @@ mod tests {
             path: TokenPath::new(path).unwrap(),
             default: colour(38, 42, 59),
             themeable: true,
+            fixed: false,
             rule: TokenRule::Any,
         };
         let catalog = ThemeCatalog::new(vec![

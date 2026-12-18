@@ -111,7 +111,7 @@ pub enum InvalidCode {
     )]
     FolderWithoutExit(ViewKey),
 
-    /// A token name that is not 2 to 4 dotted `[a-z][a-z0-9-]*` segments.
+    /// A token name that is not 2 to 5 dotted `[a-z][a-z0-9-]*` segments.
     #[error("invalid theme token path `{0}`")]
     InvalidTokenPath(String),
 
@@ -130,6 +130,15 @@ pub enum InvalidCode {
     /// A theme changes a token the catalog keeps fixed.
     #[error("theme token `{0}` is fixed and cannot be changed by a template")]
     TokenNotThemeable(String),
+
+    /// A template's `theme` changes a token only a theme of the catalog may
+    /// change, like the colours of a tone.
+    #[error("theme token `{0}` can only be changed by a theme, not by a template")]
+    TokenThemeOnly(String),
+
+    /// A theme the catalog does not have; `known` lists the ones it has.
+    #[error("unknown theme `{name}`; the themes are: {known}")]
+    UnknownTheme { name: String, known: String },
 
     /// A value outside the bounds the catalog allows for its token.
     #[error("theme token `{token}`: {value} is outside the allowed range {min} to {max}")]
