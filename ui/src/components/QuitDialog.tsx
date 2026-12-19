@@ -21,6 +21,14 @@ function liftedOnLayer(event: PointerEvent<HTMLDivElement>, box: RefObject<HTMLD
   return !over;
 }
 
+/** What a `QuitDialog` answers to. */
+export interface QuitDialogProps {
+  /** `Quit` was pressed: quitting is confirmed. */
+  onConfirm: () => void;
+  /** `Cancel` was pressed, or a touch went down and lifted outside the box. */
+  onCancel: () => void;
+}
+
 /**
  * "Quit Plinth?", over the whole panel. `Quit` confirms and `Cancel` or a
  * touch outside the box cancels: the buttons are panel buttons and the
@@ -28,7 +36,7 @@ function liftedOnLayer(event: PointerEvent<HTMLDivElement>, box: RefObject<HTMLD
  * a click, so the lift and the click of the touch that opened it answer
  * nothing. No Escape and no focus: the panel window never takes either.
  */
-export function QuitDialog(props: { onConfirm: () => void; onCancel: () => void }) {
+export function QuitDialog(props: QuitDialogProps) {
   const [pointers] = useState(createPointerPress);
   const box = useRef<HTMLDivElement>(null);
   const title = useId();

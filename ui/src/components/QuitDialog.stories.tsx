@@ -8,6 +8,8 @@ import { QuitDialog } from "./QuitDialog";
 const meta = {
   title: "Components/QuitDialog",
   component: QuitDialog,
+  // A docs page with the description of the component and of each prop.
+  tags: ["autodocs"],
   args: { onConfirm: fn(), onCancel: fn() },
   decorators: [
     // In the app the panel is the window, so the fixed layer covers the

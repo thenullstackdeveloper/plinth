@@ -18,6 +18,8 @@ const location = viewWith([[], [], []], { at: 1 }).view.location;
 const meta = {
   title: "Components/Sidebar",
   component: Sidebar,
+  // A docs page with the description of the component and of each prop.
+  tags: ["autodocs"],
   args: { components: [lock, switchSide, quit], locked: false, mouseGuard: true, viewKey: "root/p0", location },
   beforeEach: () => {
     // A press needs the view it was made on.

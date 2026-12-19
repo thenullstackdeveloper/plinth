@@ -22,6 +22,8 @@ function folder(names: string[], pageIndex: number, pageCount: number, pageName:
 const meta = {
   title: "Components/SidebarIndicator",
   component: SidebarIndicator,
+  // A docs page with the description of the component and of each prop.
+  tags: ["autodocs"],
   args: { location: root(1, 3) },
   // Inside the sidebar's column, as in the panel: its width and padding
   // decide how many dots fit.

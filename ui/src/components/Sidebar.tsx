@@ -3,6 +3,20 @@ import { usePanelStore } from "../store/panelStore";
 import { PanelButton, toggledBy } from "./PageView";
 import { SidebarIndicator } from "./SidebarIndicator";
 
+/** What a `Sidebar` is drawn from. */
+export interface SidebarProps {
+  /** The sidebar's buttons, in order, as the template lists them. */
+  components: ComponentDto[];
+  /** Whether the panel is locked: the lock button offers Unlock and shows pressed. */
+  locked: boolean;
+  /** Whether the mouse is kept off the panel, as Rust's `mouseGuard` says. */
+  mouseGuard: boolean;
+  /** The view the sidebar was drawn with, sent with every press. */
+  viewKey: ViewKey;
+  /** Where the view on screen sits, for the indicator strip at the top. */
+  location: Location;
+}
+
 /**
  * The sidebar: the indicator strip of `location` at the top, then the
  * buttons, with an icon but never an image. The lock button shows
@@ -13,14 +27,7 @@ import { SidebarIndicator } from "./SidebarIndicator";
  * an enabled Quit asks first (`pressButton`). No drag starts here, so a long
  * press is never ignored.
  */
-export function Sidebar(props: {
-  components: ComponentDto[];
-  locked: boolean;
-  /** Whether the mouse is kept off the panel, as Rust's `mouseGuard` says. */
-  mouseGuard: boolean;
-  viewKey: ViewKey;
-  location: Location;
-}) {
+export function Sidebar(props: SidebarProps) {
   const pressButton = usePanelStore((s) => s.pressButton);
 
   return (

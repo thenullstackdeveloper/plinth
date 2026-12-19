@@ -3,6 +3,12 @@ import { useLayoutEffect, useRef, useState } from "react";
 import type { Location } from "../adapters/panelApi";
 import { dotsFit, trailText } from "../indicator";
 
+/** What a `SidebarIndicator` is drawn from. */
+export interface SidebarIndicatorProps {
+  /** Where the view on screen sits: its page and page count, the open folders and the page's name. */
+  location: Location;
+}
+
 /**
  * The strip at the top of the sidebar: where the view on screen sits.
  *
@@ -18,7 +24,7 @@ import { dotsFit, trailText } from "../indicator";
  * already move. Screen readers read it as one image with its label, the
  * page's `name` included; what it draws is hidden from them.
  */
-export function SidebarIndicator({ location }: { location: Location }) {
+export function SidebarIndicator({ location }: SidebarIndicatorProps) {
   const strip = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState<number | null>(null);
   const [path, setPath] = useState<string | null>(null);

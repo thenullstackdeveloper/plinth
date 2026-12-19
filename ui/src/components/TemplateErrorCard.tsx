@@ -4,6 +4,14 @@ import { PanelButton } from "./PageView";
 /** Close, as a panel button: it closes as the pointer lifts, as every panel button presses. */
 const CLOSE: ComponentDto = { id: "template_error_close", label: "Close", actionKind: "app", appAction: null, enabled: true, row: 0, col: 0 };
 
+/** What a `TemplateErrorCard` shows and answers to. */
+export interface TemplateErrorCardProps {
+  /** The template's name and the validator's message, as Rust sent them. */
+  error: TemplateError;
+  /** `Close` was pressed: the card goes away. */
+  onClose: () => void;
+}
+
 /**
  * Why a template picked in the tray did not load: its name and the
  * validator's message, exactly as Rust sent them. Only `Close` dismisses it,
@@ -12,7 +20,7 @@ const CLOSE: ComponentDto = { id: "template_error_close", label: "Close", action
  * browser's click: on a Windows touch screen the first tap after a swipe
  * brings no click.
  */
-export function TemplateErrorCard({ error, onClose }: { error: TemplateError; onClose: () => void }) {
+export function TemplateErrorCard({ error, onClose }: TemplateErrorCardProps) {
   return (
     <div className="template-error-card" role="alert">
       <p className="template-error-card__title">`{error.name}` did not load</p>

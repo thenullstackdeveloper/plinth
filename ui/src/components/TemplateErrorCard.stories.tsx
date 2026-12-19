@@ -8,6 +8,8 @@ const message = "components `a` and `b` share a cell on page 0";
 const meta = {
   title: "Components/TemplateErrorCard",
   component: TemplateErrorCard,
+  // A docs page with the description of the component and of each prop.
+  tags: ["autodocs"],
   args: { error: { name: "broken", message }, onClose: fn() },
 } satisfies Meta<typeof TemplateErrorCard>;
 

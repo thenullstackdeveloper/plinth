@@ -7,15 +7,16 @@ import { appComponent, component, hidingLabel, holdComponent, withIcon, withLong
 import { themeStyle } from "../theme";
 import { PanelButton } from "./PageView";
 
-/**
- * The states of a `PanelButton`, one story each: at rest, toggled on and
- * off, unavailable, with a long press, keeping a key held or a loop
- * running, with a tone, as Quit, with an icon, with its label hidden, and
- * as a readout with no tap.
- */
+// The states of a `PanelButton`, one story each: at rest, toggled on and
+// off, unavailable, with a long press, keeping a key held or a loop
+// running, with a tone, as Quit, with an icon, with its label hidden, and
+// as a readout with no tap. A line comment, not a doc comment: the docs page
+// takes its description from the component's own.
 const meta = {
   title: "Components/PanelButton",
   component: PanelButton,
+  // A docs page with the description of the component and of each prop.
+  tags: ["autodocs"],
   args: { component: component("key", "Key"), label: "Key", allowImage: true, onPress: fn() },
   decorators: [
     // A key of the panel: `Medium`, 80px high, and wide enough for its label.

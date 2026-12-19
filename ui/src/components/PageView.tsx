@@ -228,18 +228,22 @@ export function toggledBy(component: ComponentDto, mouseGuard: boolean): boolean
 }
 
 /** What a `PanelButton` is drawn from. */
-type PanelButtonProps = {
+export interface PanelButtonProps {
+  /** The button as Rust sends it: its action, place, image or icon, style, gestures, and whether it is `enabled` or `active`. */
   component: ComponentDto;
   /** The button's name, shown unless the component hides it. */
   label: string;
+  /** Whether the button may show its image; the sidebar's buttons never do, only their icon. */
   allowImage: boolean;
+  /** Whether it shows pressed, as `aria-pressed`; absent for a button that never toggles. */
   pressed?: boolean;
+  /** Inline style from the page: the button's own colours and its cells in the grid. */
   style?: CSSProperties;
   /** A press: whether a finger made it, and the gesture, none for a tap. */
   onPress: (touch: boolean, gesture?: GestureKind) => void;
   /** Whether a drag took the pointer, so no long press fires: never when absent, as in the sidebar. */
   ignore?: () => boolean;
-};
+}
 
 /**
  * A button with no tap (`actionKind: "none"`), which only shows a value Rust
