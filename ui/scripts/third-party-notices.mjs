@@ -60,14 +60,14 @@ export function jsPackageNotice({ name, version, path }) {
 
 /**
  * Files copied into the repository from another project, such as icons, read from their folder:
- * `SOURCE.md` gives `version:`, `url:` and `license:` on lines of their own, and `LICENSE` is the
- * text to reproduce.
+ * `SOURCE.md`, or the file `sourceFile` names, gives `version:`, `url:` and `license:` on lines of
+ * their own, and `LICENSE` is the text to reproduce.
  */
-export function assetNotice(name, dir) {
-  const source = readFileSync(join(dir, "SOURCE.md"), "utf8");
+export function assetNotice(name, dir, sourceFile = "SOURCE.md") {
+  const source = readFileSync(join(dir, sourceFile), "utf8");
   const field = (key) => {
     const match = source.match(new RegExp(`^${key}: *(.+?) *\r?$`, "m"));
-    if (!match) throw new Error(`${join(dir, "SOURCE.md")} has no ${key}`);
+    if (!match) throw new Error(`${join(dir, sourceFile)} has no ${key}`);
     return match[1];
   };
   return {
@@ -155,6 +155,7 @@ function main([aboutPath]) {
   const assets = [
     assetNotice("Lucide", join(icons, "lucide")),
     assetNotice("game-icons.net", join(icons, "game-icons")),
+    assetNotice("DTCG test suite and schemas", join(ui, "..", "crates", "plinth-infra", "tests", "dtcg"), "README.md"),
   ];
   process.stdout.write(renderNotices({ crates: cratesFrom(about), js, assets }));
 }

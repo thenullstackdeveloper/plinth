@@ -54,7 +54,7 @@ const TEMPLATES_CUT: [&str; 3] = [
     "The reference templates",
 ];
 /// The sections of [`THEMING`] the guide leaves out.
-const THEMING_CUT: [&str; 1] = ["How a theme reaches the panel"];
+const THEMING_CUT: [&str; 2] = ["How a theme reaches the panel", "The token file"];
 
 /// The header row of the key table in [`HEADER`].
 const KEY_TABLE: &str = "| name | scancode | where | US | Spanish |";
@@ -733,6 +733,7 @@ fn the_cut_sections_are_out() {
         "Format status",
         "The reference templates",
         "How a theme reaches the panel",
+        "The token file",
     ] {
         assert!(
             !titles.contains(&gone),

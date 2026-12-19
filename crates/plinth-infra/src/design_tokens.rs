@@ -1,19 +1,42 @@
 //! The design tokens: `design/tokens.json`, a DTCG 2025.10 file, embedded in
 //! the binary and read into the domain's `ThemeCatalog`.
 //!
-//! The reader accepts a literal subset of the format and rejects the rest:
+//! The reader is a strict profile of the Design Tokens Format 2025.10: a
+//! subset of the format, never an extension of it. `tests/dtcg_conformance.rs`
+//! holds it to the official test suite (every negative fixture is rejected)
+//! and checks the catalog's files against the official schema. It accepts:
+//! - at the root, `$schema`, which it ignores, so a file can name the
+//!   official schema for editors and validators;
 //! - six `$type`s, inherited from the nearest group: `color` (`srgb`, opaque,
 //!   with a `hex` that matches its `components`), `dimension` (whole `px`),
 //!   `duration` (whole `ms`), `fontWeight` (a whole number), `number` (at most
 //!   two decimals) and `fontFamily` (a list of names);
-//! - group and token names in lowercase kebab case;
+//! - group and token names in lowercase kebab case, and token paths of two to
+//!   five names;
 //! - a whole `$value` may be an alias, `"{color.surface.base}"`: the token
 //!   takes the value of that one, which must have a value of the same
-//!   `$type` in the same file; an alias of an alias, a cycle or another type
-//!   is an error. No alias inside a value, and no `$ref`, `$extends`, `$root`
-//!   or unknown `$` keys;
-//! - Plinth's own data in `$extensions["dev.plinth"]`: `themeable`, `fixed`,
-//!   `min` and `max`.
+//!   `$type` in the same file;
+//! - `$description` (a string), `$deprecated` (true, false or a string) and
+//!   `$extensions` (an object), whose only entry it reads is Plinth's own,
+//!   `$extensions["dev.plinth"]`: `themeable`, `fixed`, `min` and `max`.
+//!
+//! It rejects the rest of the format, each for a reason:
+//! - the composite types (`border`, `shadow`, `typography`, `gradient`,
+//!   `transition`, `strokeStyle`) and `cubicBezier`: the panel has nothing to
+//!   paint with them, and every token becomes one CSS value written from
+//!   numbers;
+//! - other colour spaces, a colour without `hex` and `alpha` below 1: the
+//!   panel is opaque sRGB, contrast is measured there, and the CSS is written
+//!   as `#rrggbb`;
+//! - `rem`, fractions of a pixel, seconds, font weight keywords, a font
+//!   family as one string and negative numbers: each kind has one exact form,
+//!   so a value never needs converting;
+//! - one-name paths and names outside kebab case: a path is also the key a
+//!   template writes and, with dashes, the CSS variable;
+//! - an alias of an alias, a cycle, an alias to another type, an alias inside
+//!   a value, `$ref`, `$extends` and `$root`: every alias resolves in one step
+//!   when the catalog loads, and nothing inherits from elsewhere;
+//! - any other `$` key, and `$schema` anywhere but the root.
 //!
 //! Each theme of the catalog is a delta over those tokens, in
 //! `design/themes/<name>.tokens.json`: the same groups with `$type` and
@@ -58,6 +81,16 @@ const EXTENSION_KEY: &str = "dev.plinth";
 
 /// The `$` keys a group may carry; everything else starting with `$` is out.
 const GROUP_KEYS: [&str; 4] = ["$type", "$description", "$extensions", "$deprecated"];
+
+/// The keys the root may carry: a group's, and `$schema`, which names the
+/// schema of the file for editors and validators and means nothing here.
+const ROOT_KEYS: [&str; 5] = [
+    "$type",
+    "$description",
+    "$extensions",
+    "$deprecated",
+    "$schema",
+];
 
 /// The keys a token may carry.
 const TOKEN_KEYS: [&str; 5] = [
@@ -287,7 +320,15 @@ fn read_group(
     tokens: &mut Vec<WrittenToken>,
 ) -> Result<(), TemplateError> {
     let here = display_path(path);
-    check_dollar_keys(group, &GROUP_KEYS, &here)?;
+    if path.is_empty() {
+        check_dollar_keys(group, &ROOT_KEYS, &here)?;
+        if group.get("$schema").is_some_and(|s| !s.is_string()) {
+            return Err(invalid(&here, "`$schema` must be a string"));
+        }
+    } else {
+        check_dollar_keys(group, &GROUP_KEYS, &here)?;
+    }
+    check_metadata(group, &here)?;
     let group_type = match group.get("$type") {
         Some(t) => Some(
             t.as_str()
@@ -326,6 +367,7 @@ fn read_token(
     group_type: Option<&str>,
 ) -> Result<WrittenToken, TemplateError> {
     check_dollar_keys(token, &TOKEN_KEYS, dotted)?;
+    check_metadata(token, dotted)?;
     if let Some(child) = token.keys().find(|k| !k.starts_with('$')) {
         return Err(invalid(
             dotted,
@@ -412,6 +454,27 @@ fn check_dollar_keys(
         if !allowed.contains(&key.as_str()) {
             return Err(invalid(path, &format!("unknown key `{key}`")));
         }
+    }
+    Ok(())
+}
+
+/// `$description`, `$deprecated` and `$extensions` of a group or token
+/// have the types DTCG gives them, even where the reader does not use them.
+fn check_metadata(node: &Map<String, Value>, path: &str) -> Result<(), TemplateError> {
+    if node.get("$description").is_some_and(|d| !d.is_string()) {
+        return Err(invalid(path, "`$description` must be a string"));
+    }
+    if node
+        .get("$deprecated")
+        .is_some_and(|d| !d.is_boolean() && !d.is_string())
+    {
+        return Err(invalid(
+            path,
+            "`$deprecated` must be true, false or a string",
+        ));
+    }
+    if node.get("$extensions").is_some_and(|e| !e.is_object()) {
+        return Err(invalid(path, "`$extensions` must be an object"));
     }
     Ok(())
 }
@@ -948,9 +1011,60 @@ mod tests {
             ),
             "invalid design tokens at `group`: unknown key `$comment`"
         );
+    }
+
+    #[test]
+    fn metadata_keys_take_their_dtcg_types() {
+        for (key, bad, rule) in [
+            ("$description", "1", "`$description` must be a string"),
+            (
+                "$deprecated",
+                "1",
+                "`$deprecated` must be true, false or a string",
+            ),
+            ("$extensions", r#""x""#, "`$extensions` must be an object"),
+        ] {
+            assert_eq!(
+                rejection(&one_token(&format!(
+                    r#"{{ "$type": "fontWeight", "$value": 600, "{key}": {bad} }}"#
+                ))),
+                format!("invalid design tokens at `group.token`: {rule}")
+            );
+            assert_eq!(
+                rejection(&format!(
+                    r#"{{ "group": {{ "{key}": {bad}, "token": {{ "$type": "fontWeight", "$value": 600 }} }} }}"#
+                )),
+                format!("invalid design tokens at `group`: {rule}")
+            );
+        }
+        // The forms DTCG allows load.
+        load_catalog(&one_token(
+            r#"{ "$type": "fontWeight", "$value": 600, "$description": "Bold.", "$deprecated": "Use another.", "$extensions": { "org.example": 1 } }"#,
+        ))
+        .unwrap();
+    }
+
+    #[test]
+    fn a_root_schema_key_is_accepted() {
+        let schema = r#""$schema": "https://www.designtokens.org/schemas/2025.10/format.json""#;
+        let catalog = load_catalog(&format!(
+            r#"{{ {schema}, "font": {{ "weight": {{ "$type": "fontWeight", "$value": 600 }} }} }}"#
+        ))
+        .unwrap();
         assert_eq!(
-            rejection(r#"{ "$schema": "x" }"#),
-            "invalid design tokens at `(root)`: unknown key `$schema`"
+            catalog.spec("font.weight").unwrap().default,
+            TokenValue::FontWeight(600)
+        );
+        // A theme's delta takes it too.
+        load_catalog_with_themes(TOKENS_SRC, &[("plain", &format!("{{ {schema} }}"))]).unwrap();
+        assert_eq!(
+            rejection(r#"{ "$schema": 1 }"#),
+            "invalid design tokens at `(root)`: `$schema` must be a string"
+        );
+        // Only at the root: inside a group it is still an unknown key.
+        assert_eq!(
+            rejection(&format!(r#"{{ "group": {{ {schema} }} }}"#)),
+            "invalid design tokens at `group`: unknown key `$schema`"
         );
     }
 

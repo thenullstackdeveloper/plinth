@@ -527,8 +527,8 @@ user did not set up.
 
 ## Design tokens and template themes
 
-`design/tokens.json` (DTCG 2025.10, a literal subset: no aliases, no `$ref`, no composite types)
-is the single source of the design. Rust embeds it; there is no CSS generator. A template may
+`design/tokens.json` (a strict profile of DTCG 2025.10, held to the official test suite; see
+[The token file](theming.md#the-token-file)) is the single source of the design. Rust embeds it; there is no CSS generator. A template may
 carry a flat `theme` map that overrides the themeable tokens; five tokens (`Quit`'s colours, the
 touch floor, the height of the sidebar's indicator strip and the font) are fixed. The resolved theme travels in `RenderState` as CSS custom
 properties, and the UI sets them on `.panel`, where `panel.css` reads them.

@@ -410,3 +410,46 @@ border 3:1 against what is around it:
    a theme changes the panel through its tokens alone. `crates/plinth-tauri/tests/css_tokens.rs`
    checks `panel.css` against the catalog both ways: every `--plinth-` name it writes is a token,
    and every token is read there or comes in another way (a layout token, a role, a tone colour).
+
+## The token file
+
+`design/tokens.json` and the themes' `design/themes/*.tokens.json` are read by a strict profile
+of the [Design Tokens Format 2025.10](https://www.designtokens.org/tr/2025.10/format/): a subset
+of the format, never an extension of it. Each file names the official schema in `$schema`
+(`https://www.designtokens.org/schemas/2025.10/format.json`), which the reader accepts at the
+root and ignores.
+
+What the profile takes:
+
+- **Six types**, inherited from the nearest group: `color` (`srgb`, opaque, with a `hex` that
+  matches its `components`), `dimension` (whole `px`), `duration` (whole `ms`), `fontWeight` (a
+  whole number from 1 to 1000), `number` (at most two decimals, not negative) and `fontFamily` (a
+  list of names).
+- **Names** in lowercase kebab case, and token paths of two to five names.
+- **Aliases** as a whole `$value`, `"{color.surface.base}"`, to a token of the same type with a
+  value of its own.
+- **`$description`** (a string), **`$deprecated`** (true, false or a string) and
+  **`$extensions`** (an object), of which the reader uses only `dev.plinth`.
+
+What it refuses, and why:
+
+| Left out | Why |
+|---|---|
+| Composite types (`border`, `shadow`, `typography`, `gradient`, `transition`, `strokeStyle`) and `cubicBezier` | The panel has nothing to paint with them; every token becomes one CSS value written from numbers |
+| Other colour spaces, a colour without `hex`, `alpha` below 1 | The panel is opaque sRGB, contrast is measured there, and the CSS is written as `#rrggbb` |
+| `rem`, fractions of a pixel, seconds, weight keywords like `bold`, a family as one string, negative numbers | Each type has one exact form, so no value is ever converted |
+| One-name paths, names outside kebab case | A path is also the key a template writes and, with dashes, the CSS variable |
+| An alias of an alias, a cycle, an alias to another type, an alias inside a value, `$ref`, `$extends`, `$root` | Every alias resolves in one step when the catalog loads, and nothing inherits from elsewhere |
+| Any other `$` key, and `$schema` below the root | Nothing is ignored by accident |
+
+The official test suite and schemas of the Design Tokens Community Group are copied into
+`crates/plinth-infra/tests/dtcg/`, at a fixed commit and under their own licence (its
+`README.md` says which). `crates/plinth-infra/tests/dtcg_conformance.rs` holds the reader to
+them:
+
+- **Every negative fixture is rejected.**
+- **The positive fixtures inside the profile load.** They are listed by hand in
+  `PROFILE_ACCEPTS`; every other positive writes something from the table above and has to be
+  rejected with an error, never a crash.
+- **Every token file of the catalog satisfies the official schema**, validated offline: each
+  schema is registered under its `$id`.

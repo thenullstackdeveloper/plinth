@@ -306,8 +306,63 @@ Files copied from other projects, each with its licence text.
 
 | Asset | Version | Licence | Source |
 |---|---|---|---|
+| DTCG test suite and schemas | 882ebd6716abef9a46d8ef5fb12e82009d6cee2e | W3C 3-clause BSD License | https://github.com/design-tokens/community-group |
 | Lucide | 1.84.0 | ISC AND MIT | https://github.com/lucide-icons/lucide |
 | game-icons.net | 82d948812bfe3f269ef8f731dcdb07b08160edc4 | CC-BY-3.0 | https://github.com/game-icons/icons |
+
+### DTCG test suite and schemas 882ebd6716abef9a46d8ef5fb12e82009d6cee2e
+
+````text
+LICENSE.md of https://github.com/design-tokens/community-group at commit
+882ebd6716abef9a46d8ef5fb12e82009d6cee2e, as it is:
+
+All Reports in this Repository are licensed by Contributors
+under the
+[W3C Software and Document License](https://www.w3.org/Consortium/Legal/2015/copyright-software-and-document).
+
+Contributions to Specifications are made under the
+[W3C CLA](https://www.w3.org/community/about/agreements/cla/).
+
+Contributions to Test Suites and Other Software are made under the
+[W3C 3-clause BSD License](https://www.w3.org/Consortium/Legal/2008/03-bsd-license.html)
+
+---
+
+W3C 3-clause BSD License (https://www.w3.org/Consortium/Legal/2008/03-bsd-license.html), in
+effect since 20 August 2008:
+
+Redistribution and use in source and binary forms, with or without modification, are permitted
+provided that the following conditions are met:
+
+- Redistributions of works must retain the original copyright notice, this list of conditions
+  and the following disclaimer.
+- Redistributions in binary form must reproduce the original copyright notice, this list of
+  conditions and the following disclaimer in the documentation and/or other materials provided
+  with the distribution.
+- Neither the name of W3C nor the names of its contributors may be used to endorse or promote
+  products derived from this work without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND ANY EXPRESS OR
+IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND
+FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT OWNER OR
+CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER
+IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT
+OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+---
+
+The DTCG files in Plinth
+
+Plinth's repository carries, in crates/plinth-infra/tests/dtcg/, three paths of that commit
+without changing them: test-suite/tests/2025.10/manifest.json, test-suite/tests/2025.10/format/
+and schemas/src/2025.10/. They are the test suite and the JSON schemas of the Design Tokens
+Format 2025.10, which that LICENSE.md puts under the W3C 3-clause BSD License above. Plinth's
+tests read them to check its design-token reader; they are not built into the program. They
+carry no copyright notice of their own.
+
+````
 
 ### Lucide 1.84.0
 

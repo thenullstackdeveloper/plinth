@@ -128,6 +128,16 @@ describe("third-party notices", () => {
     expect(notices.indexOf("Used by: foo 1.10.0")).toBeLessThan(notices.indexOf("Used by: alpha 1.0.0"));
   });
 
+  it("reads an asset whose source lines are in another file", () => {
+    const dtcg = join(repo, "crates", "plinth-infra", "tests", "dtcg");
+    expect(assetNotice("DTCG test suite and schemas", dtcg, "README.md")).toMatchObject({
+      version: "882ebd6716abef9a46d8ef5fb12e82009d6cee2e",
+      url: "https://github.com/design-tokens/community-group",
+      license: "W3C 3-clause BSD License",
+    });
+    expect(() => assetNotice("DTCG test suite and schemas", dtcg)).toThrow(/SOURCE\.md/);
+  });
+
   it("renders the icons and other assets", () => {
     const asset = assetNotice("Fixture icons", join(here, "fixtures", "asset"));
     expect(asset).toMatchObject({
@@ -181,6 +191,10 @@ describe("third-party notices", () => {
     expect(notices).toContain(
       "| game-icons.net | 82d948812bfe3f269ef8f731dcdb07b08160edc4 | CC-BY-3.0 | https://github.com/game-icons/icons |",
     );
+    expect(notices).toContain(
+      "| DTCG test suite and schemas | 882ebd6716abef9a46d8ef5fb12e82009d6cee2e | W3C 3-clause BSD License | https://github.com/design-tokens/community-group |",
+    );
+    expect(notices).toContain("Contributions to Test Suites and Other Software are made under the");
     expect(tableRows(notices, "Rust crates").length).toBeGreaterThanOrEqual(200);
   });
 
