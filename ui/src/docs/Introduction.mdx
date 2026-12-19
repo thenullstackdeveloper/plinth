@@ -1,0 +1,76 @@
+import { Meta } from "@storybook/addon-docs/blocks";
+
+<Meta title="Design system/Introduction" />
+
+# Plinth's design system
+
+This Storybook is the bench of the panel's design system: every component of the panel, drawn
+with the theme the toolbar picks, and the pages that show the system itself.
+
+- **Theme gallery**: every tone of the theme in every state, at rest, pressed and toggled, next to
+  the sidebar and Quit.
+- **Token reference**: every token, the CSS variable it becomes, who may change it, its range and
+  its value in each theme.
+- **PanelButton**: one story for each state a panel button is drawn in.
+
+Every story also runs as a test, with `axe` checking it for accessibility.
+
+## From `tokens.json` to the panel
+
+1. **`design/tokens.json`** holds the default value of every token, in a strict profile of the
+   Design Tokens Format 2025.10. A theme of the catalogue, `design/themes/<name>.tokens.json`,
+   changes some of them. Both files are built into the binary.
+2. **Rust resolves the theme.** The defaults, then the theme's delta, then the tokens the
+   template writes in `theme:`, then the aliases left take their role's value, then each value
+   is checked against its range. A token the theme may not change, or a value out of range,
+   rejects the template with a message that names it.
+3. **Rust writes the result as CSS variables**, from the parsed numbers and never from the
+   template's text: the token `color.button.background.rest` becomes
+   `--plinth-color-button-background-rest: #262a3b`. A button's `tone` and `style` become the
+   same variables, on that button only.
+4. **The UI sets the variables on `.panel`**, and `panel.css` reads them. The UI lets through
+   only `--plinth-` names with plain values, so nothing that could fetch or inject reaches the
+   page.
+
+The theme fixtures this Storybook reads, `src/testing/fixtures/themes/<name>.json`, are what
+Rust writes for each theme. A test in Rust fails if they fall out of date.
+
+## Why a template has no CSS
+
+A template is a YAML file that someone else may have written. It names tokens and gives them
+values; it never writes a selector, a property or a function.
+
+- **Safety**: a value is a colour, a number with its unit or a list of font names. No `url(`,
+  no `var(`, no second declaration, so a template cannot load anything or reach outside the
+  panel.
+- **Checks**: Rust knows what each token is, so it can check the range of a size and the
+  contrast of a colour, and say which key fails and why.
+- **Themes that swap**: every theme sets the same tokens, so a template works with any of them.
+
+## The grammar of the names
+
+Every token name follows one grammar, Primer's with dots:
+
+```
+{category}.[{subject}].[{variant}].{property}.[{variant}].[{state}]
+```
+
+- The category is one of `color`, `size`, `font` and `motion`.
+- The state goes last, and a property with states writes its resting one as `.rest`:
+  `color.button.background.rest`, `color.button.background.pressed`.
+- Six roles carry the theme's palette (`color.surface.base`, `color.surface.raised`,
+  `color.surface.accent`, `color.text.default`, `color.text.on-accent` and
+  `color.border.default`), and some component tokens of `default` are aliases of them.
+
+## Tones
+
+A tone is a named style for a button: `tone: danger` in the template. There are twelve:
+
+- six for a state, which keep their family of colour in every theme: `accent`, `danger`,
+  `warning`, `success`, `info` and `muted`;
+- six for groups, with no meaning of their own: `group-1` to `group-6`.
+
+Each tone gives a background at rest and pressed, a text colour and a border. Only a theme of
+the catalogue sets them; a button may still change its own colours with `style`, over its tone.
+Every theme and every tone is checked for contrast in every state: 4.5:1 for text and 3:1 for
+borders.

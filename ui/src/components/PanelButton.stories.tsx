@@ -1,0 +1,179 @@
+import type { Meta, StoryObj } from "@storybook/react-vite";
+import { expect, fn } from "storybook/test";
+
+import { usePanelStore } from "../store/panelStore";
+import defaultTheme from "../testing/fixtures/themes/default.json";
+import { appComponent, component, hidingLabel, holdComponent, withIcon, withLongPress } from "../testing/views";
+import { themeStyle } from "../theme";
+import { PanelButton } from "./PageView";
+
+/**
+ * The states of a `PanelButton`, one story each: at rest, toggled on and
+ * off, unavailable, with a long press, keeping a key held or a loop
+ * running, with a tone, as Quit, with an icon, with its label hidden, and
+ * as a readout with no tap.
+ */
+const meta = {
+  component: PanelButton,
+  args: { component: component("key", "Key"), label: "Key", allowImage: true, onPress: fn() },
+  decorators: [
+    // A key of the panel: `Medium`, 80px high, and wide enough for its label.
+    (Story) => (
+      <div style={{ display: "grid", width: 160, height: 80, margin: 16 }}>
+        <Story />
+      </div>
+    ),
+  ],
+  beforeEach: () => {
+    usePanelStore.setState({ ...usePanelStore.getInitialState() }, true);
+  },
+} satisfies Meta<typeof PanelButton>;
+
+export default meta;
+type Story = StoryObj<typeof meta>;
+
+/** `#rrggbb` as Chromium reports a colour it painted. */
+function rgb(hex: string | undefined): string {
+  if (hex === undefined) throw new Error("no colour");
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+  return `rgb(${r}, ${g}, ${b})`;
+}
+
+const vars = defaultTheme.vars;
+
+export const Rest: Story = {
+  play: async ({ canvas }) => {
+    const button = canvas.getByRole("button", { name: "Key" });
+    await expect(button).not.toHaveAttribute("aria-pressed");
+    await expect(getComputedStyle(button).backgroundColor).toBe(rgb(vars["--plinth-color-button-background-rest"]));
+  },
+};
+
+export const Presses: Story = {
+  play: async ({ args, canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole("button", { name: "Key" }));
+    await expect(args.onPress).toHaveBeenCalledWith(false);
+  },
+};
+
+export const ToggledOn: Story = {
+  args: { pressed: true },
+  play: async ({ canvas }) => {
+    const button = canvas.getByRole("button", { name: "Key" });
+    await expect(button).toHaveAttribute("aria-pressed", "true");
+    await expect(getComputedStyle(button).backgroundColor).toBe(rgb(vars["--plinth-color-button-background-toggled"]));
+    await expect(getComputedStyle(button).color).toBe(rgb(vars["--plinth-color-button-text-toggled"]));
+  },
+};
+
+export const ToggledOff: Story = {
+  args: { pressed: false },
+  play: async ({ canvas }) => {
+    await expect(canvas.getByRole("button", { name: "Key" })).toHaveAttribute("aria-pressed", "false");
+  },
+};
+
+export const Unavailable: Story = {
+  args: { component: { ...component("key", "Key"), enabled: false } },
+  play: async ({ canvas, canvasElement }) => {
+    await Promise.all(canvasElement.getAnimations({ subtree: true }).map((a) => a.finished));
+    const button = canvas.getByRole("button", { name: "Key" });
+    await expect(button).toHaveAttribute("aria-disabled", "true");
+    await expect(getComputedStyle(button).opacity).toBe("0.45");
+  },
+};
+
+export const WithLongPress: Story = {
+  args: { component: withLongPress(component("key", "Key")) },
+  play: async ({ canvas }) => {
+    const button = canvas.getByRole("button", { name: "Key" });
+    await expect(button).toHaveClass("plinth-button--long-press");
+    await expect(button.querySelector(".plinth-button__long-press")).not.toBeNull();
+  },
+};
+
+export const HoldingAKey: Story = {
+  args: { component: holdComponent("key", "Key", true) },
+  play: async ({ canvas }) => {
+    const button = canvas.getByRole("button", { name: "Key" });
+    await expect(button).toHaveAttribute("data-active", "hold");
+    await expect(button).toHaveAttribute("data-active-effect", "glow");
+    await expect(getComputedStyle(button).borderTopColor).toBe(rgb(vars["--plinth-color-button-background-toggled"]));
+  },
+};
+
+export const RunningALoop: Story = {
+  args: { component: { ...component("key", "Key"), active: { kind: "loop", everyMs: 1000 } } },
+  play: async ({ canvas }) => {
+    const button = canvas.getByRole("button", { name: "Key" });
+    await expect(button).toHaveAttribute("data-active", "loop");
+    await expect(button).toHaveAttribute("data-active-effect", "pulse");
+    await expect(button.style.getPropertyValue("--rt-loop-period")).toBe("1000ms");
+  },
+};
+
+export const WithATone: Story = {
+  // The `style` Rust sends for a button with `tone: danger`.
+  args: { style: themeStyle(defaultTheme.tones.danger) },
+  play: async ({ canvas }) => {
+    const button = canvas.getByRole("button", { name: "Key" });
+    const danger = defaultTheme.tones.danger;
+    await expect(getComputedStyle(button).backgroundColor).toBe(rgb(danger["--plinth-color-button-background-rest"]));
+    await expect(getComputedStyle(button).color).toBe(rgb(danger["--plinth-color-button-text-rest"]));
+    await expect(getComputedStyle(button).borderTopColor).toBe(rgb(danger["--plinth-color-button-border"]));
+  },
+};
+
+export const Quit: Story = {
+  args: { component: appComponent("quit", "Quit", "quit"), label: "Quit" },
+  play: async ({ canvas }) => {
+    const button = canvas.getByRole("button", { name: "Quit" });
+    await expect(getComputedStyle(button).backgroundColor).toBe(rgb(vars["--plinth-color-quit-background"]));
+    await expect(getComputedStyle(button).color).toBe(rgb(vars["--plinth-color-quit-text"]));
+  },
+};
+
+/** A 4×4 PNG drawn in the story's own browser, as the backend would send it. */
+function drawnPng(): string {
+  const canvas = document.createElement("canvas");
+  canvas.width = 4;
+  canvas.height = 4;
+  const context = canvas.getContext("2d");
+  if (!context) throw new Error("no 2d context");
+  context.fillStyle = "#e0b05c";
+  context.fillRect(0, 0, 4, 4);
+  return canvas.toDataURL("image/png");
+}
+
+export const WithAnIcon: Story = {
+  args: { component: withIcon(component("key", "Key"), "t1i0") },
+  beforeEach: () => {
+    usePanelStore.setState({ images: { t1i0: drawnPng() } });
+  },
+  play: async ({ canvas }) => {
+    const button = canvas.getByRole("button", { name: "Key" });
+    await expect(button).toHaveClass("plinth-button--icon");
+    await expect(button.querySelector("img.plinth-button__icon")).not.toBeNull();
+  },
+};
+
+export const LabelHidden: Story = {
+  args: { component: hidingLabel(withIcon(component("key", "Key"), "t1i0")) },
+  beforeEach: () => {
+    usePanelStore.setState({ images: { t1i0: drawnPng() } });
+  },
+  play: async ({ canvas }) => {
+    // Hidden from view, the label is still the button's name.
+    const button = canvas.getByRole("button", { name: "Key" });
+    await expect(button.querySelector(".plinth-visually-hidden")).not.toBeNull();
+  },
+};
+
+export const Readout: Story = {
+  // A button with no tap: it only shows the value Rust reads.
+  args: { component: { ...component("fps", "60 fps"), actionKind: "none" }, label: "60 fps" },
+  play: async ({ canvas }) => {
+    await expect(canvas.queryByRole("button")).toBeNull();
+    await expect(canvas.getByRole("img", { name: "60 fps" })).toHaveAttribute("data-readout");
+  },
+};

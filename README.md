@@ -387,6 +387,10 @@ pnpm --dir ui storybook                                        # browse the comp
 cargo test -p plinth-infra -- --ignored                        # real uinput test (Linux, needs /dev/uinput)
 ```
 
+The design system, with every component under each theme, the tones, the token reference and
+an introduction, is published from `main` as a Storybook:
+[thenullstackdeveloper.github.io/plinth](https://thenullstackdeveloper.github.io/plinth/).
+
 Run the panel in development (on macOS the keys are only logged):
 
 ```bash
