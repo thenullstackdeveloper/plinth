@@ -4986,7 +4986,19 @@ sidebar:
             references.push((dir, name, package, doc, baseline, sites));
         }
 
-        let pointers = property_pointers(&schema);
+        // The token keys under `theme` are generated documentation of a map
+        // the catalog checks, not fields the mapper reads one by one;
+        // `generated_files_are_up_to_date` keeps them in step with the
+        // catalog. `base` is a field.
+        let documented_token = |pointer: &str| {
+            pointer
+                .strip_prefix("/properties/theme/properties/")
+                .is_some_and(|key| key != "base")
+        };
+        let pointers: std::collections::BTreeSet<String> = property_pointers(&schema)
+            .into_iter()
+            .filter(|pointer| !documented_token(pointer))
+            .collect();
         assert!(pointers.len() >= 30, "{} properties", pointers.len());
 
         let mut problems = Vec::new();

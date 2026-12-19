@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import defaultTheme from "../src/testing/fixtures/default-theme.json" with { type: "json" };
+import defaultTheme from "../src/testing/fixtures/themes/default.json" with { type: "json" };
 import {
   calls,
   emitPanelChanged,
@@ -157,7 +157,7 @@ test("settings follows the mouse button of the panel without a reload", async ({
 
 test("settings uses the default theme whatever the template", async ({ page }) => {
   const magenta = "#ff00ff";
-  await installFakeBackend(page, { theme: { ...defaultTheme, "--plinth-color-panel-background": magenta } });
+  await installFakeBackend(page, { theme: { ...defaultTheme.vars, "--plinth-color-panel-background": magenta } });
   /** The panel background a window's frame has: the variable it is given, and the colour drawn. */
   const background = (selector: string) =>
     page.locator(selector).evaluate((frame) => ({
@@ -171,7 +171,7 @@ test("settings uses the default theme whatever the template", async ({ page }) =
   expect(await background(".panel")).toEqual({ variable: magenta, drawn: "rgb(255, 0, 255)" });
 
   // The settings and import windows are drawn with `default`.
-  const fromDefault = { variable: defaultTheme["--plinth-color-panel-background"], drawn: "rgb(17, 18, 26)" };
+  const fromDefault = { variable: defaultTheme.vars["--plinth-color-panel-background"], drawn: "rgb(17, 18, 26)" };
   // Each window loads the page anew on its hash.
   await page.goto("/#settings");
   await page.reload();

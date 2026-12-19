@@ -118,7 +118,34 @@
         "base": {
           "enum": ["default"],
           "description": "The theme of the catalog the overrides go over: 'default' when absent."
-        }
+        },
+        "color.border.default": { "description": "Role: the border of what can be pressed; at least 3:1 against the base and raised surfaces.", "oneOf": [{ "pattern": "^[#A-Za-z0-9.-]{1,32}$", "type": "string" }, { "type": "number" }] },
+        "color.button.background.pressed": { "description": "Background of a panel button while it is pressed.", "oneOf": [{ "pattern": "^[#A-Za-z0-9.-]{1,32}$", "type": "string" }, { "type": "number" }] },
+        "color.button.background.rest": { "description": "Background of a panel button at rest.", "oneOf": [{ "pattern": "^[#A-Za-z0-9.-]{1,32}$", "type": "string" }, { "type": "number" }] },
+        "color.button.background.toggled": { "description": "Background of a toggle button that is on.", "oneOf": [{ "pattern": "^[#A-Za-z0-9.-]{1,32}$", "type": "string" }, { "type": "number" }] },
+        "color.button.border": { "description": "Border of a panel button; at least 3:1 against the panel and the sidebar.", "oneOf": [{ "pattern": "^[#A-Za-z0-9.-]{1,32}$", "type": "string" }, { "type": "number" }] },
+        "color.button.text.rest": { "description": "Label of a panel button, at rest and pressed.", "oneOf": [{ "pattern": "^[#A-Za-z0-9.-]{1,32}$", "type": "string" }, { "type": "number" }] },
+        "color.button.text.toggled": { "description": "Label of a toggle button that is on.", "oneOf": [{ "pattern": "^[#A-Za-z0-9.-]{1,32}$", "type": "string" }, { "type": "number" }] },
+        "color.panel.background": { "description": "Background of the whole panel and of its pages.", "oneOf": [{ "pattern": "^[#A-Za-z0-9.-]{1,32}$", "type": "string" }, { "type": "number" }] },
+        "color.sidebar.background": { "description": "Background of the sidebar column.", "oneOf": [{ "pattern": "^[#A-Za-z0-9.-]{1,32}$", "type": "string" }, { "type": "number" }] },
+        "color.surface.accent": { "description": "Role: the surface that marks what is on, like a toggle button that is on.", "oneOf": [{ "pattern": "^[#A-Za-z0-9.-]{1,32}$", "type": "string" }, { "type": "number" }] },
+        "color.surface.base": { "description": "Role: the surface everything sits on, the panel and its pages.", "oneOf": [{ "pattern": "^[#A-Za-z0-9.-]{1,32}$", "type": "string" }, { "type": "number" }] },
+        "color.surface.raised": { "description": "Role: a surface one step above the base, like the sidebar.", "oneOf": [{ "pattern": "^[#A-Za-z0-9.-]{1,32}$", "type": "string" }, { "type": "number" }] },
+        "color.text.default": { "description": "Role: text on the surfaces; at least 4.5:1 against the button backgrounds.", "oneOf": [{ "pattern": "^[#A-Za-z0-9.-]{1,32}$", "type": "string" }, { "type": "number" }] },
+        "color.text.on-accent": { "description": "Role: text on the accent surface; at least 4.5:1 against it.", "oneOf": [{ "pattern": "^[#A-Za-z0-9.-]{1,32}$", "type": "string" }, { "type": "number" }] },
+        "font.label.line-height": { "description": "Line height of a button label, as a multiple of its font size.", "oneOf": [{ "pattern": "^[#A-Za-z0-9.-]{1,32}$", "type": "string" }, { "type": "number" }] },
+        "font.label.size": { "description": "Font size of a button label.", "oneOf": [{ "pattern": "^[#A-Za-z0-9.-]{1,32}$", "type": "string" }, { "type": "number" }] },
+        "font.label.weight": { "description": "Font weight of a button label.", "oneOf": [{ "pattern": "^[#A-Za-z0-9.-]{1,32}$", "type": "string" }, { "type": "number" }] },
+        "motion.page-transition.duration": { "description": "How long the change of page takes.", "oneOf": [{ "pattern": "^[#A-Za-z0-9.-]{1,32}$", "type": "string" }, { "type": "number" }] },
+        "motion.press-feedback.duration": { "description": "How long a button takes to show it is pressed.", "oneOf": [{ "pattern": "^[#A-Za-z0-9.-]{1,32}$", "type": "string" }, { "type": "number" }] },
+        "size.button.border-width": { "description": "Border width of a panel button.", "oneOf": [{ "pattern": "^[#A-Za-z0-9.-]{1,32}$", "type": "string" }, { "type": "number" }] },
+        "size.button.min": { "description": "Smallest width and height of a panel button.", "oneOf": [{ "pattern": "^[#A-Za-z0-9.-]{1,32}$", "type": "string" }, { "type": "number" }] },
+        "size.button.radius": { "description": "Corner radius of a panel button.", "oneOf": [{ "pattern": "^[#A-Za-z0-9.-]{1,32}$", "type": "string" }, { "type": "number" }] },
+        "size.page.gap": { "description": "Space between two buttons of a page.", "oneOf": [{ "pattern": "^[#A-Za-z0-9.-]{1,32}$", "type": "string" }, { "type": "number" }] },
+        "size.page.padding": { "description": "Space between the edge of a page and its buttons.", "oneOf": [{ "pattern": "^[#A-Za-z0-9.-]{1,32}$", "type": "string" }, { "type": "number" }] },
+        "size.sidebar.gap": { "description": "Space between two buttons of the sidebar.", "oneOf": [{ "pattern": "^[#A-Za-z0-9.-]{1,32}$", "type": "string" }, { "type": "number" }] },
+        "size.sidebar.padding": { "description": "Space between the edge of the sidebar and its buttons.", "oneOf": [{ "pattern": "^[#A-Za-z0-9.-]{1,32}$", "type": "string" }, { "type": "number" }] },
+        "size.sidebar.width": { "description": "Width of the sidebar column.", "oneOf": [{ "pattern": "^[#A-Za-z0-9.-]{1,32}$", "type": "string" }, { "type": "number" }] }
       },
       "additionalProperties": {
         "oneOf": [
@@ -550,6 +577,12 @@
           "minProperties": 1,
           "maxProperties": 4,
           "propertyNames": { "pattern": "^[a-z][a-z0-9-]*(\\.[a-z][a-z0-9-]*){1,3}$" },
+          "properties": {
+            "color.button.background.rest": { "description": "Background of a panel button at rest.", "oneOf": [{ "pattern": "^[#A-Za-z0-9.-]{1,32}$", "type": "string" }, { "type": "number" }] },
+            "color.button.text.rest": { "description": "Label of a panel button, at rest and pressed.", "oneOf": [{ "pattern": "^[#A-Za-z0-9.-]{1,32}$", "type": "string" }, { "type": "number" }] },
+            "color.button.border": { "description": "Border of a panel button; at least 3:1 against the panel and the sidebar.", "oneOf": [{ "pattern": "^[#A-Za-z0-9.-]{1,32}$", "type": "string" }, { "type": "number" }] },
+            "color.button.background.pressed": { "description": "Background of a panel button while it is pressed.", "oneOf": [{ "pattern": "^[#A-Za-z0-9.-]{1,32}$", "type": "string" }, { "type": "number" }] }
+          },
           "additionalProperties": {
             "oneOf": [
               { "type": "string", "pattern": "^[#A-Za-z0-9.-]{1,32}$" },

@@ -1,0 +1,356 @@
+//! What the UI and the template schema take from the token catalog, written from it so both
+//! languages share one source:
+//!
+//! - `ui/src/testing/fixtures/themes/<theme>.json`: every token of the theme as the CSS variables
+//!   `render_state` sends (`vars`), and the style each tone gives a button (`tones`);
+//! - in `schema/plinth.template.schema.json`, the names of the themes (`theme` as text and its
+//!   `base`), the names of the tones (`tone`), and a `properties` entry for each key a template
+//!   may write in `theme` and in `style`. Those entries only document the keys for an author's
+//!   editor: each has the value schema of the map's `additionalProperties`, and the keys are
+//!   still checked by `propertyNames` and by the catalog, so what loads and every message stay
+//!   the same.
+//!
+//! The files are only rewritten with `PLINTH_UPDATE_FIXTURES=1`; any other run compares and
+//! never writes.
+//!
+//! `tests/public_names.txt` keeps the public names of the format: the themes, the tones and the
+//! tokens a template may change. A name never leaves it, and a token in it stays one a template
+//! may change; a new name is added in the same change.
+
+use std::collections::BTreeSet;
+use std::path::{Path, PathBuf};
+
+use plinth_application::theme_css::{override_vars, theme_vars};
+use plinth_application::ThemeVar;
+use plinth_domain::theme::Tone;
+use plinth_domain::{ThemeCatalog, STYLE_TOKENS};
+use plinth_infra::design_tokens::{embedded_catalog, TOKENS_SRC};
+use serde_json::{json, Map, Value};
+
+/// Set it to rewrite the generated files with what the catalog gives now.
+const UPDATE_VAR: &str = "PLINTH_UPDATE_FIXTURES";
+
+/// What a stale run says to do.
+const UPDATE_HINT: &str =
+    "run PLINTH_UPDATE_FIXTURES=1 cargo test -p plinth-tauri --test generated";
+
+/// The theme fixtures, relative to this crate.
+const THEMES_DIR: &str = "../../ui/src/testing/fixtures/themes";
+
+/// The template schema, relative to this crate.
+const SCHEMA: &str = "../../schema/plinth.template.schema.json";
+
+/// The snapshot of public names, relative to this crate.
+const PUBLIC_NAMES: &str = "tests/public_names.txt";
+
+fn at(relative: &str) -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join(relative)
+}
+
+fn updating() -> bool {
+    std::env::var_os(UPDATE_VAR).is_some()
+}
+
+fn catalog() -> ThemeCatalog {
+    embedded_catalog().expect("the embedded catalog loads")
+}
+
+// --- The theme fixtures ---
+
+fn vars_object(vars: Vec<ThemeVar>) -> Value {
+    Value::Object(
+        vars.into_iter()
+            .map(|var| (var.name, Value::String(var.value)))
+            .collect(),
+    )
+}
+
+/// Each theme of the catalog with its fixture: `{ "vars": {…}, "tones": { "<tone>": {…} } }`.
+fn theme_fixtures(catalog: &ThemeCatalog) -> Vec<(String, String)> {
+    catalog
+        .theme_names()
+        .into_iter()
+        .map(|name| {
+            let theme = catalog
+                .resolve_with(name, vec![])
+                .expect("a theme of the catalog resolves");
+            let tones: Map<String, Value> = Tone::ALL
+                .into_iter()
+                .map(|tone| {
+                    let style = vars_object(override_vars(&theme.tone_style(tone)));
+                    (tone.as_str().to_string(), style)
+                })
+                .collect();
+            let fixture = json!({ "vars": vars_object(theme_vars(&theme)), "tones": tones });
+            let text = serde_json::to_string_pretty(&fixture).unwrap();
+            (format!("{THEMES_DIR}/{name}.json"), format!("{text}\n"))
+        })
+        .collect()
+}
+
+// --- The generated parts of the schema ---
+
+/// A JSON value on one line, in the schema's style: `{ "a": 1 }` and `["x", "y"]`.
+fn inline(value: &Value) -> String {
+    match value {
+        Value::Object(entries) if entries.is_empty() => "{}".to_string(),
+        Value::Object(entries) => {
+            let entries: Vec<String> = entries
+                .iter()
+                .map(|(key, value)| format!("{}: {}", Value::from(key.as_str()), inline(value)))
+                .collect();
+            format!("{{ {} }}", entries.join(", "))
+        }
+        Value::Array(items) => {
+            let items: Vec<String> = items.iter().map(inline).collect();
+            format!("[{}]", items.join(", "))
+        }
+        other => other.to_string(),
+    }
+}
+
+fn indent_of(line: &str) -> usize {
+    line.len() - line.trim_start().len()
+}
+
+/// The one line in `lines[from..to]` that `matches`.
+fn find_line(lines: &[String], from: usize, to: usize, matches: impl Fn(&str) -> bool) -> usize {
+    let found: Vec<usize> = (from..to).filter(|&i| matches(&lines[i])).collect();
+    match found[..] {
+        [one] => one,
+        _ => panic!("the schema must have one such line in {from}..{to}, found {found:?}"),
+    }
+}
+
+/// The line that closes the object opened at `lines[open]`: the next `}` at the same indent.
+fn block_end(lines: &[String], open: usize) -> usize {
+    let indent = indent_of(&lines[open]);
+    (open + 1..lines.len())
+        .find(|&i| indent_of(&lines[i]) == indent && lines[i].trim_start().starts_with('}'))
+        .unwrap_or_else(|| panic!("the object at line {open} of the schema is not closed"))
+}
+
+/// `"<key>": { "description": …, <value schema> }` for each key, one line each, the last
+/// without a comma.
+fn documented_keys(keys: &[(&str, Option<&str>)], value: &Value, indent: usize) -> Vec<String> {
+    let value = value
+        .as_object()
+        .expect("a map's value schema is an object");
+    keys.iter()
+        .enumerate()
+        .map(|(index, (key, description))| {
+            let mut entry = Map::new();
+            if let Some(description) = description {
+                entry.insert("description".into(), Value::from(*description));
+            }
+            entry.extend(value.clone());
+            let comma = if index + 1 < keys.len() { "," } else { "" };
+            let key = Value::from(*key);
+            format!(
+                "{}{key}: {}{comma}",
+                " ".repeat(indent),
+                inline(&Value::Object(entry))
+            )
+        })
+        .collect()
+}
+
+/// The token's `$description` in the tokens file.
+fn description(tokens: &Value, path: &str) -> Option<String> {
+    let pointer = format!("/{}/$description", path.replace('.', "/"));
+    tokens
+        .pointer(&pointer)
+        .and_then(Value::as_str)
+        .map(str::to_string)
+}
+
+/// `current` with its generated parts written from the catalog.
+fn generated_schema(catalog: &ThemeCatalog, current: &str) -> String {
+    let parsed: Value = serde_json::from_str(current).expect("the schema is JSON");
+    let tokens: Value = serde_json::from_str(TOKENS_SRC).expect("the tokens file is JSON");
+    let themes: Vec<Value> = catalog
+        .theme_names()
+        .into_iter()
+        .map(|name| Value::from(name.as_str()))
+        .collect();
+    let themes = inline(&Value::Array(themes));
+    let tones = inline(&Value::Array(
+        Tone::ALL.map(|tone| Value::from(tone.as_str())).to_vec(),
+    ));
+    let mut lines: Vec<String> = current.lines().map(str::to_string).collect();
+
+    // `theme`: its names, as text and as `base`, and the keys a template may write.
+    let theme = find_line(&lines, 0, lines.len(), |l| l == "    \"theme\": {");
+    let end = block_end(&lines, theme);
+    let then = find_line(&lines, theme, end, |l| l.starts_with("      \"then\": "));
+    lines[then] = format!("      \"then\": {{ \"enum\": {themes} }},");
+    let properties = find_line(&lines, theme, end, |l| l == "      \"properties\": {");
+    let properties_end = block_end(&lines, properties);
+    let themeable: Vec<(String, Option<String>)> = catalog
+        .specs()
+        .iter()
+        .filter(|spec| spec.themeable)
+        .map(|spec| {
+            (
+                spec.path.to_string(),
+                description(&tokens, spec.path.as_str()),
+            )
+        })
+        .collect();
+    let themeable: Vec<(&str, Option<&str>)> = themeable
+        .iter()
+        .map(|(key, text)| (key.as_str(), text.as_deref()))
+        .collect();
+    let mut block = vec![
+        "      \"properties\": {".to_string(),
+        "        \"base\": {".to_string(),
+        format!("          \"enum\": {themes},"),
+        "          \"description\": \"The theme of the catalog the overrides go over: 'default' when absent.\"".to_string(),
+        "        },".to_string(),
+    ];
+    block.extend(documented_keys(
+        &themeable,
+        &parsed["properties"]["theme"]["additionalProperties"],
+        8,
+    ));
+    block.push(lines[properties_end].clone());
+    lines.splice(properties..=properties_end, block);
+
+    // `style`: the keys a button may write.
+    let style = find_line(&lines, 0, lines.len(), |l| l == "        \"style\": {");
+    let end = block_end(&lines, style);
+    let keys: Vec<(String, Option<String>)> = STYLE_TOKENS
+        .iter()
+        .map(|key| (key.to_string(), description(&tokens, key)))
+        .collect();
+    let keys: Vec<(&str, Option<&str>)> = keys
+        .iter()
+        .map(|(key, text)| (key.as_str(), text.as_deref()))
+        .collect();
+    let mut block = vec!["          \"properties\": {".to_string()];
+    block.extend(documented_keys(
+        &keys,
+        &parsed["$defs"]["component"]["properties"]["style"]["additionalProperties"],
+        12,
+    ));
+    block.push("          },".to_string());
+    let existing = (style..end).find(|&i| lines[i] == "          \"properties\": {");
+    match existing {
+        Some(open) => {
+            let close = block_end(&lines, open);
+            lines.splice(open..=close, block);
+        }
+        None => {
+            let before = find_line(&lines, style, end, |l| {
+                l == "          \"additionalProperties\": {"
+            });
+            lines.splice(before..before, block);
+        }
+    }
+
+    // `tone`: its names.
+    let tone = find_line(&lines, 0, lines.len(), |l| l == "        \"tone\": {");
+    let end = block_end(&lines, tone);
+    let names = find_line(&lines, tone, end, |l| l.starts_with("          \"enum\": "));
+    lines[names] = format!("          \"enum\": {tones},");
+
+    let mut text = lines.join("\n");
+    text.push('\n');
+    serde_json::from_str::<Value>(&text).expect("the generated schema is JSON");
+    text
+}
+
+/// Every generated file, by its path relative to this crate, with its contents.
+fn generated_files() -> Vec<(String, String)> {
+    let catalog = catalog();
+    let mut files = theme_fixtures(&catalog);
+    let schema = std::fs::read_to_string(at(SCHEMA)).expect("the schema is readable");
+    files.push((SCHEMA.to_string(), generated_schema(&catalog, &schema)));
+    files
+}
+
+#[test]
+fn generated_files_are_up_to_date() {
+    let mut stale = Vec::new();
+    for (path, expected) in generated_files() {
+        let file = at(&path);
+        if updating() {
+            std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+            std::fs::write(&file, &expected).unwrap();
+            continue;
+        }
+        if std::fs::read_to_string(&file).ok().as_deref() != Some(expected.as_str()) {
+            stale.push(path);
+        }
+    }
+    assert!(stale.is_empty(), "out of date: {stale:?}; {UPDATE_HINT}");
+}
+
+// --- The public names ---
+
+/// The public names now, one per line as the snapshot writes them: `theme <name>`,
+/// `tone <name>` and `token <path>` for each token a template may change.
+fn public_names(catalog: &ThemeCatalog) -> Vec<String> {
+    let themes = catalog
+        .theme_names()
+        .into_iter()
+        .map(|name| format!("theme {name}"));
+    let tones = Tone::ALL.into_iter().map(|tone| format!("tone {tone}"));
+    let tokens = catalog
+        .specs()
+        .iter()
+        .filter(|spec| spec.themeable)
+        .map(|spec| format!("token {}", spec.path));
+    themes.chain(tones).chain(tokens).collect()
+}
+
+const PUBLIC_NAMES_HEADER: &str = "\
+# The public names of the template format: its themes, its tones and the tokens a template may
+# change. None leaves this list, and a token here stays one a template may change; a new name is
+# added in the same change (PLINTH_UPDATE_FIXTURES=1 cargo test -p plinth-tauri --test generated).
+";
+
+/// What `catalog` lacks of `snapshot`: each name gone, or a token no longer one a template may
+/// change, said so.
+fn lost_names(catalog: &ThemeCatalog, snapshot: &[String]) -> Vec<String> {
+    let now: BTreeSet<String> = public_names(catalog).into_iter().collect();
+    snapshot
+        .iter()
+        .filter(|name| !now.contains(*name))
+        .map(|name| match name.strip_prefix("token ") {
+            Some(path) if catalog.spec(path).is_some() => {
+                format!("`{name}` is no longer one a template may change")
+            }
+            _ => format!("`{name}` is gone"),
+        })
+        .collect()
+}
+
+#[test]
+fn no_public_name_disappears() {
+    let catalog = catalog();
+    let text = std::fs::read_to_string(at(PUBLIC_NAMES)).unwrap_or_default();
+    let snapshot: Vec<String> = text
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty() && !line.starts_with('#'))
+        .map(str::to_string)
+        .collect();
+    let lost = lost_names(&catalog, &snapshot);
+    assert!(lost.is_empty(), "public names must stay: {lost:#?}");
+
+    let now = public_names(&catalog);
+    if updating() {
+        std::fs::write(
+            at(PUBLIC_NAMES),
+            format!("{PUBLIC_NAMES_HEADER}{}\n", now.join("\n")),
+        )
+        .unwrap();
+        return;
+    }
+    let new: Vec<&String> = now.iter().filter(|name| !snapshot.contains(name)).collect();
+    assert!(
+        new.is_empty(),
+        "new public names, not in {PUBLIC_NAMES}: {new:?}; {UPDATE_HINT}"
+    );
+}

@@ -1,0 +1,43 @@
+# The public names of the template format: its themes, its tones and the tokens a template may
+# change. None leaves this list, and a token here stays one a template may change; a new name is
+# added in the same change (PLINTH_UPDATE_FIXTURES=1 cargo test -p plinth-tauri --test generated).
+theme default
+tone accent
+tone danger
+tone warning
+tone success
+tone info
+tone muted
+tone group-1
+tone group-2
+tone group-3
+tone group-4
+tone group-5
+tone group-6
+token color.border.default
+token color.button.background.pressed
+token color.button.background.rest
+token color.button.background.toggled
+token color.button.border
+token color.button.text.rest
+token color.button.text.toggled
+token color.panel.background
+token color.sidebar.background
+token color.surface.accent
+token color.surface.base
+token color.surface.raised
+token color.text.default
+token color.text.on-accent
+token font.label.line-height
+token font.label.size
+token font.label.weight
+token motion.page-transition.duration
+token motion.press-feedback.duration
+token size.button.border-width
+token size.button.min
+token size.button.radius
+token size.page.gap
+token size.page.padding
+token size.sidebar.gap
+token size.sidebar.padding
+token size.sidebar.width

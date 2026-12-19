@@ -3,7 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { type ComponentProps, useState } from "react";
 import { expect, mocked, waitFor } from "storybook/test";
 
-import type { ComponentDto, Effects, MotionMode, NavTransition, PageDto } from "../adapters/panelApi";
+import type { ComponentDto, Effects, MotionMode, NavTransition, PageDto, ThemeVars } from "../adapters/panelApi";
 import { usePanelStore } from "../store/panelStore";
 import {
   component,
@@ -171,7 +171,7 @@ function buttonOf(canvasElement: HTMLElement, name: string): HTMLElement {
 export const TypographyFromTokens: Story = {
   play: async ({ canvasElement }) => {
     const style = getComputedStyle(buttonOf(canvasElement, "World map"));
-    // `font.label.size` 16px and `font.label.weight` 600 in default-theme.json.
+    // `font.label.size` 16px and `font.label.weight` 600 in themes/default.json.
     await expect(style.fontSize).toBe("16px");
     await expect(style.fontWeight).toBe("600");
     // `font.label.line-height` 1.2 and `font.label.family`.
@@ -765,19 +765,22 @@ export const AnAnimatedBackgroundMovesWithMotion: Story = {
 };
 
 /** `color.button.*` of the button's own `style`, as Rust writes them. */
-const OWN_STYLE = {
+const OWN_STYLE: ThemeVars = {
   "--plinth-color-button-background-rest": "#7a1f2b",
   "--plinth-color-button-text-rest": "#ffffff",
   "--plinth-color-button-border": "#f2c14e",
   "--plinth-color-button-background-pressed": "#9b2c3a",
 };
 
+/** A name no token has, which no type lets a story write: as if it came from outside. */
+const UNTYPED_NAME: Record<string, string> = { "--evil": "#000000" };
+
 export const StyledButton: Story = {
   args: {
     page: pageOf(
       [
         // A name outside `--plinth-` never reaches the button, as in the theme.
-        { ...worldMap, style: { ...OWN_STYLE, "--evil": "#000000" } },
+        { ...worldMap, style: { ...OWN_STYLE, ...UNTYPED_NAME } },
         component("bags", "Bags", { row: 0, col: 1 }),
       ],
       1,
@@ -794,7 +797,7 @@ export const StyledButton: Story = {
     // The rest of the look is the theme's: its border width and radius.
     await expect(styled.borderTopWidth).toBe("1px");
     await expect(styled.borderTopLeftRadius).toBe("10px");
-    // Its neighbour keeps the theme's colours (default-theme.json).
+    // Its neighbour keeps the theme's colours (themes/default.json).
     const plain = getComputedStyle(canvas.getByRole("button", { name: "Bags" }));
     await expect(plain.backgroundColor).toBe("rgb(38, 42, 59)");
     await expect(plain.color).toBe("rgb(230, 232, 240)");

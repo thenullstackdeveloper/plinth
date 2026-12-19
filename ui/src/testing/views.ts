@@ -1,5 +1,5 @@
 import type { ComponentDto, Location, PageDto, RenderView } from "../adapters/panelApi";
-import defaultTheme from "./fixtures/default-theme.json";
+import defaultTheme from "./fixtures/themes/default.json";
 
 /** A game component for tests, in the cell `at` (the first one by default). */
 export function component(
@@ -97,8 +97,8 @@ export function viewWith(
     locked: false,
     sidebar: [],
     sidebarSide: "right",
-    theme: defaultTheme,
-    // `motion.page-transition.duration` in default-theme.json.
+    theme: defaultTheme.vars,
+    // `motion.page-transition.duration` in themes/default.json.
     pageTransitionMs: 200,
     // What Rust sends for a template without `effects`.
     effects: { pageTransition: "slide", press: "lighten", longPress: "fill", hold: "glow", loop: "pulse" },

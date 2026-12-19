@@ -3230,9 +3230,15 @@ sidebar:
 
     // --- The theme, against the values the UI tests use ---
 
-    /// The resolved default theme the UI tests, stories and fake backend use.
+    /// The default theme the UI tests, stories and fake backend use, as
+    /// `tests/generated.rs` writes it: its variables under `vars`.
     const DEFAULT_THEME_FIXTURE: &str =
-        include_str!("../../../ui/src/testing/fixtures/default-theme.json");
+        include_str!("../../../ui/src/testing/fixtures/themes/default.json");
+
+    /// The variables of [`DEFAULT_THEME_FIXTURE`].
+    fn default_theme_vars() -> serde_json::Value {
+        fixture(DEFAULT_THEME_FIXTURE)["vars"].clone()
+    }
 
     /// The theme of a template that overrides `color.button.background.rest`.
     const SLICE_THEME_FIXTURE: &str =
@@ -3263,19 +3269,26 @@ sidebar:
 
     #[test]
     fn render_view_carries_the_default_theme_as_the_ui_fixture() {
-        assert_ui_fixture(
-            "default-theme.json",
-            DEFAULT_THEME_FIXTURE,
+        assert_eq!(
             theme_json(&panel_with(WOW_DEFAULT_KEYS_TEMPLATE)),
+            default_theme_vars()
         );
     }
 
     #[test]
-    fn theme_fixtures_resolve_all_80_tokens() {
-        let default = fixture(DEFAULT_THEME_FIXTURE);
+    fn theme_fixtures_resolve_every_token() {
+        let default = default_theme_vars();
         let slice = fixture(SLICE_THEME_FIXTURE);
         let (default, slice) = (default.as_object().unwrap(), slice.as_object().unwrap());
-        assert_eq!(default.len(), 80);
+        let catalog = plinth_infra::design_tokens::embedded_catalog().unwrap();
+        // Every token of the catalog, and nothing else.
+        let mut every_token: Vec<String> = catalog
+            .specs()
+            .iter()
+            .map(|spec| plinth_application::theme_css::css_variable(&spec.path))
+            .collect();
+        every_token.sort();
+        assert_eq!(default.keys().cloned().collect::<Vec<_>>(), every_token);
         // The slice theme is the default with one override, and nothing else.
         let mut expected = default.clone();
         expected.insert(
@@ -3783,7 +3796,7 @@ sidebar:
     #[test]
     fn max_theme_puts_every_overridden_token_at_its_maximum() {
         let catalog = plinth_infra::design_tokens::embedded_catalog().unwrap();
-        let (default, max) = (fixture(DEFAULT_THEME_FIXTURE), fixture(MAX_THEME_FIXTURE));
+        let (default, max) = (default_theme_vars(), fixture(MAX_THEME_FIXTURE));
         let mut changed = 0;
         for spec in catalog.specs() {
             let name = plinth_application::theme_css::css_variable(&spec.path);

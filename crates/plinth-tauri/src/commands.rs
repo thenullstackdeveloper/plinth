@@ -1418,16 +1418,17 @@ sidebar:
         assert_eq!(template_checks_of(&panel), Vec::new());
     }
 
-    /// The default theme as the UI fixture has it, which a template with no
-    /// `theme` renders.
+    /// The default theme as the UI fixture has it (its `vars`), which a
+    /// template with no `theme` renders.
     const DEFAULT_THEME_FIXTURE: &str =
-        include_str!("../../../ui/src/testing/fixtures/default-theme.json");
+        include_str!("../../../ui/src/testing/fixtures/themes/default.json");
 
     #[test]
     fn default_theme_is_the_default_theme_fixture() {
-        let fixture: BTreeMap<String, String> =
-            serde_json::from_str(DEFAULT_THEME_FIXTURE).unwrap();
-        assert_eq!(default_theme_vars(), Ok(fixture));
+        let fixture: serde_json::Value = serde_json::from_str(DEFAULT_THEME_FIXTURE).unwrap();
+        let vars: BTreeMap<String, String> =
+            serde_json::from_value(fixture["vars"].clone()).unwrap();
+        assert_eq!(default_theme_vars(), Ok(vars));
     }
 
     #[test]

@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 
-import defaultTheme from "../src/testing/fixtures/default-theme.json" with { type: "json" };
+import defaultTheme from "../src/testing/fixtures/themes/default.json" with { type: "json" };
 import maxTheme from "../src/testing/fixtures/max-theme.json" with { type: "json" };
 import sliceTheme from "../src/testing/fixtures/slice-theme.json" with { type: "json" };
 import {
@@ -612,7 +612,7 @@ test("in fill mode the buttons cover the page area", async ({ page }) => {
     await box(region.getByRole("button", { name: "World map" })),
     await box(region.getByRole("button", { name: "Character" })),
   ];
-  // `size.page.padding` 12 on each side and `size.page.gap` 8 in default-theme.json.
+  // `size.page.padding` 12 on each side and `size.page.gap` 8 in themes/default.json.
   const padding = 12;
   const gap = 8;
   expect(Math.abs(worldMap.width + gap + character.width - (area.width - 2 * padding))).toBeLessThanOrEqual(1);
@@ -634,7 +634,7 @@ test("buttons sit in the cell their row and col give", async ({ page }) => {
 
   const area = await box(page.getByRole("region", { name: "Page" }));
   const [a, b, c] = await Promise.all(["A", "B", "C"].map((name) => box(page.getByRole("button", { name, exact: true }))));
-  // `size.page.padding` 12 and `size.page.gap` 8 in default-theme.json.
+  // `size.page.padding` 12 and `size.page.gap` 8 in themes/default.json.
   const padding = 12;
   const gap = 8;
   const key = 80;
@@ -710,7 +710,7 @@ test("a 2x1 button covers two cells", async ({ page }) => {
   await expect(page.getByRole("button", { name: "Wide" })).toBeVisible();
 
   const [wide, b, c, d] = await Promise.all(["Wide", "B", "C", "D"].map((name) => box(page.getByRole("button", { name, exact: true }))));
-  // `size.page.gap` 8 in default-theme.json.
+  // `size.page.gap` 8 in themes/default.json.
   const gap = 8;
   // Two cells and the gap between them, over `c` and `d`, one row high.
   expect(wide.width).toBeCloseTo(c.width + gap + d.width, 1);
@@ -723,7 +723,7 @@ test("a 2x1 button covers two cells", async ({ page }) => {
 });
 
 for (const [name, theme] of [
-  ["default", defaultTheme],
+  ["default", defaultTheme.vars],
   ["max", maxTheme],
 ] as const) {
   test(`with the ${name} theme the sidebar is as wide as its token and the page takes the rest`, async ({ page }) => {
@@ -772,7 +772,7 @@ test("a hostile theme value never reaches the panel and fetches nothing", async 
   // Neither can reach the page from Rust, which writes every value from
   // numbers; `themeStyle` is the last barrier if one ever did.
   const hostile = {
-    ...defaultTheme,
+    ...defaultTheme.vars,
     "--plinth-color-panel-background": "url(http://127.0.0.1:9/value)",
     "background-image": "url(http://127.0.0.1:9/name)",
   };

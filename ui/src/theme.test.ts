@@ -2,6 +2,9 @@ import { expect, test } from "vitest";
 
 import { themeStyle } from "./theme";
 
+/** Names the barrier gets from outside, which no type vouches for. */
+const untyped = (vars: Record<string, string>) => vars;
+
 test("themeStyle keeps the --plinth- variables", () => {
   expect(
     themeStyle({
@@ -15,17 +18,19 @@ test("themeStyle keeps the --plinth- variables", () => {
 });
 
 test("themeStyle drops names outside --plinth-", () => {
-  expect(themeStyle({ "--evil": "#000000", color: "#000000", "--plinth-X": "#000000" })).toEqual({});
+  expect(themeStyle(untyped({ "--evil": "#000000", color: "#000000", "--plinth-X": "#000000" }))).toEqual({});
 });
 
 test("themeStyle drops values that could carry CSS", () => {
-  const style = themeStyle({
-    "--plinth-a": "url(x)",
-    "--plinth-b": "red;color:blue",
-    "--plinth-c": "var(--a)",
-    "--plinth-d": "'a'",
-    "--plinth-ok": "#1e1e2e",
-  });
+  const style = themeStyle(
+    untyped({
+      "--plinth-a": "url(x)",
+      "--plinth-b": "red;color:blue",
+      "--plinth-c": "var(--a)",
+      "--plinth-d": "'a'",
+      "--plinth-ok": "#1e1e2e",
+    }),
+  );
   expect(style).toEqual({ "--plinth-ok": "#1e1e2e" });
 });
 
@@ -41,5 +46,5 @@ test("themeStyle applies a button's own variables", () => {
     "--plinth-color-button-text-rest": "#ffffff",
   });
   // Nothing reaches the button that the barrier would not let through on `.panel`.
-  expect(themeStyle({ "--plinth-color-button-text-rest": "var(--plinth-color-quit-text)", "--evil": "#000000" })).toEqual({});
+  expect(themeStyle(untyped({ "--plinth-color-button-text-rest": "var(--plinth-color-quit-text)", "--evil": "#000000" }))).toEqual({});
 });

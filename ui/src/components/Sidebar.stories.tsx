@@ -109,7 +109,7 @@ function asideOf(canvasElement: HTMLElement): HTMLElement {
 export const ColumnWidth: Story = {
   play: async ({ canvasElement }) => {
     const aside = asideOf(canvasElement);
-    // `size.sidebar.width` 128px and `color.sidebar.background` #191b26 in default-theme.json.
+    // `size.sidebar.width` 128px and `color.sidebar.background` #191b26 in themes/default.json.
     await expect(aside.getBoundingClientRect().width).toBe(128);
     await expect(getComputedStyle(aside).backgroundColor).toBe("rgb(25, 27, 38)");
     // Behind it, the panel takes `color.panel.background` #11121a.

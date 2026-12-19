@@ -1,7 +1,7 @@
 import { expect, type Locator, type Page, test } from "@playwright/test";
 
 import type { Effects, MotionMode } from "../src/adapters/panelApi";
-import defaultTheme from "../src/testing/fixtures/default-theme.json" with { type: "json" };
+import defaultTheme from "../src/testing/fixtures/themes/default.json" with { type: "json" };
 import { app, emitPanelChanged, installFakeBackend } from "./fakeBackend";
 import { type Frame, pageChange, readFrames, startFrames } from "./frames";
 import { blankPoint, box, swipe } from "./gestures";
@@ -371,8 +371,8 @@ test("press none gives no visual feedback", async ({ page }) => {
 });
 
 test("quit keeps its colours with every press effect", async ({ context }) => {
-  const quitBackground = hexToRgb(defaultTheme["--plinth-color-quit-background"]);
-  const toggledBackground = hexToRgb(defaultTheme["--plinth-color-button-background-toggled"]);
+  const quitBackground = hexToRgb(defaultTheme.vars["--plinth-color-quit-background"]);
+  const toggledBackground = hexToRgb(defaultTheme.vars["--plinth-color-button-background-toggled"]);
   for (const press of ["lighten", "sink", "none"] as const) {
     const page = await context.newPage();
     await installFakeBackend(page, { effects: { press } });

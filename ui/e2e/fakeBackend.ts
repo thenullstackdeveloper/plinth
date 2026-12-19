@@ -21,7 +21,7 @@ import type {
   TemplateImages,
   ThemeVars,
 } from "../src/adapters/panelApi";
-import defaultTheme from "../src/testing/fixtures/default-theme.json" with { type: "json" };
+import defaultTheme from "../src/testing/fixtures/themes/default.json" with { type: "json" };
 
 /** A game button in the cell `row`, `col`. */
 export function game(id: string, label: string, row: number, col: number): ComponentDto {
@@ -405,7 +405,7 @@ function templateData(options: FakeOptions): TemplateData {
     pages: (options.pages ?? DEFAULT_PAGES).map((components, i) => withGrid(components, options.backgrounds?.[i])),
     pageIds: options.pageIds ?? options.pages?.map((_, i) => `p${i}`) ?? DEFAULT_PAGE_IDS,
     sidebar: options.sidebar ?? SIDEBAR,
-    theme: options.theme ?? defaultTheme,
+    theme: options.theme ?? defaultTheme.vars,
     images: options.images ?? {},
     effects: { pageTransition: "slide", press: "lighten", longPress: "fill", hold: "glow", loop: "pulse", ...options.effects },
     gestures: { longPressMs: 400, doubleTapMs: 300, ...options.gestures },
@@ -494,7 +494,7 @@ export function fakeSetup(options: FakeOptions = {}): FakeSetup {
     sidebarSide: options.sidebarSide,
     failPress: options.failPress,
     data: templateData(options),
-    defaultTheme,
+    defaultTheme: defaultTheme.vars,
     displays: options.displays ?? DEFAULT_DISPLAYS,
     grid: options.grid ?? DEFAULT_GRID,
     motion: options.motion ?? "always",

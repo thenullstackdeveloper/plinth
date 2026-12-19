@@ -1,6 +1,8 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 
+import type defaultThemeFixture from "../testing/fixtures/themes/default.json";
+
 export type ComponentDto = {
   id: string;
   /** The component's cell, zero-based. */
@@ -74,8 +76,14 @@ export type Gestures = { longPressMs: number; doubleTapMs: number };
 /** Image id (`"t1i0"`) → `data:` URI, for the template on screen. */
 export type TemplateImages = Record<string, string>;
 
+/**
+ * The CSS custom property of a design token, like `"--plinth-color-button-background-rest"`: the
+ * names of the default theme's variables in the fixture Rust writes (`tests/generated.rs`).
+ */
+export type ThemeToken = keyof (typeof defaultThemeFixture)["vars"];
+
 /** CSS custom property → value (`"--plinth-color-button-background-rest"` → `"#262a3b"`), resolved by Rust. */
-export type ThemeVars = Record<string, string>;
+export type ThemeVars = Partial<Record<ThemeToken, string>>;
 
 /** One page: its components and the size of its grid (the largest `row + rowSpan` and `col + colSpan`). */
 export type PageDto = {
