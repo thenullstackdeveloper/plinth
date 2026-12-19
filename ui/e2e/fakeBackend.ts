@@ -681,6 +681,8 @@ export function fakeWindow(
     canSwipe: canSwipe(),
     sidebar: gated(data.sidebar),
     sidebarSide: state.sidebarSide,
+    // What Rust sends for a template that names no theme; `theme` may still carry its own values.
+    themeName: "default",
     theme: data.theme,
     // `motion.page-transition.duration` of the default theme.
     pageTransitionMs: 200,

@@ -162,6 +162,9 @@ pub struct RenderView {
     pub sidebar: Vec<ComponentDto>,
     /// `"left"` or `"right"`.
     pub sidebar_side: &'static str,
+    /// The name of the template's theme, `default` when it names none. The
+    /// UI writes it on the panel for tests only; `theme` carries its values.
+    pub theme_name: String,
     /// CSS custom property → value, for every design token; an object in JSON.
     pub theme: BTreeMap<String, String>,
     /// How long the change of page takes, in milliseconds.
@@ -1224,6 +1227,7 @@ where
                 SidebarSide::Left => "left",
                 SidebarSide::Right => "right",
             },
+            theme_name: self.template.theme_name().as_str().to_string(),
             theme: state
                 .theme
                 .into_iter()

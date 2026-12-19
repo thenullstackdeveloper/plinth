@@ -97,6 +97,8 @@ export function viewWith(
     locked: false,
     sidebar: [],
     sidebarSide: "right",
+    // What Rust sends for a template without `theme`.
+    themeName: "default",
     theme: defaultTheme.vars,
     // `motion.page-transition.duration` in themes/default.json.
     pageTransitionMs: 200,

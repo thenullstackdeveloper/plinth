@@ -82,6 +82,16 @@ test("the template theme is set on the panel", () => {
   expect(panel?.style.getPropertyValue("--plinth-color-button-background-rest")).toBe("#1e1e2e");
 });
 
+test("the panel says its theme", () => {
+  const { container, unmount } = showing(viewWith([[component("world_map")]], { sidebar }));
+  expect(container.querySelector(".panel")?.getAttribute("data-plinth-theme")).toBe("default");
+  unmount();
+
+  // The name Rust sends, whichever it is.
+  const named = showing(viewWith([[component("world_map")]], { sidebar, themeName: "neon" }));
+  expect(named.container.querySelector(".panel")?.getAttribute("data-plinth-theme")).toBe("neon");
+});
+
 test("a lifted finger asks Rust to restore the cursor", () => {
   vi.useFakeTimers();
   try {

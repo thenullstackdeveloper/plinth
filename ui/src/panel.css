@@ -224,7 +224,7 @@ main:has(> .panel) {
    (PanelButton draws its layer only then), as the template's
    `effects.long_press` says in `data-long-press` on .panel. `fill`: while
    it is held (`data-holding`) a layer of `color.button.background.toggled`
-   at 40 % rises from the bottom over `--plinth-long-press-ms`, the
+   at 40 % rises from the bottom over `--rt-long-press-ms`, the
    template's `long_press_ms`, which .panel sets; when the long press fires
    (`data-fired`) the layer flashes out in 150 ms. `pulse`: only the flash.
    `none`: the layer stays flat. Its own colour, never `background.pressed`,
@@ -249,7 +249,7 @@ main:has(> .panel) {
 }
 
 .panel[data-long-press="fill"] .plinth-button[data-holding] .plinth-button__long-press {
-  animation: plinth-long-press-fill var(--plinth-long-press-ms) linear forwards;
+  animation: plinth-long-press-fill var(--rt-long-press-ms) linear forwards;
 }
 
 .panel:is([data-long-press="fill"], [data-long-press="pulse"]) .plinth-button[data-fired] .plinth-button__long-press {
@@ -303,7 +303,7 @@ main:has(> .panel) {
 /* A button whose loop runs (`data-active="loop"`), drawn as the template's
    `effects.loop` says in `data-active-effect`: `glow` gives it the fixed
    border of a held key; `pulse`, the default, the same border beating back
-   to the theme's once a round. A round lasts `--plinth-loop-period`, which
+   to the theme's once a round. A round lasts `--rt-loop-period`, which
    PageView.tsx keeps at 500ms or more, so it never flashes more than twice
    a second (WCAG 2.3.1 allows three). `none` leaves it as any other
    button. */
@@ -313,7 +313,7 @@ main:has(> .panel) {
 }
 
 .plinth-button[data-active="loop"][data-active-effect="pulse"] {
-  animation: plinth-loop-pulse var(--plinth-loop-period) ease-in-out infinite;
+  animation: plinth-loop-pulse var(--rt-loop-period) ease-in-out infinite;
 }
 
 @keyframes plinth-loop-pulse {
@@ -429,7 +429,7 @@ main:has(> .panel) {
 }
 
 /* On a fixed page key the icon goes above the label, as on a hardware key
-   deck: the icon at 45 % of the key's side (`--plinth-key-size`, set by
+   deck: the icon at 45 % of the key's side (`--rt-key-size`, set by
    PageView), the label under it on one line, cut with an ellipsis. Alone, the
    icon is larger. The sidebar keeps the icon next to its label. `fill`
    replaces these below. */
@@ -439,13 +439,13 @@ main:has(> .panel) {
 }
 
 .page-slide .plinth-button__icon {
-  width: calc(var(--plinth-key-size) * 0.45);
-  height: calc(var(--plinth-key-size) * 0.45);
+  width: calc(var(--rt-key-size) * 0.45);
+  height: calc(var(--rt-key-size) * 0.45);
 }
 
 .page-slide .plinth-button__icon:has(+ .plinth-visually-hidden) {
-  width: calc(var(--plinth-key-size) * 0.6);
-  height: calc(var(--plinth-key-size) * 0.6);
+  width: calc(var(--rt-key-size) * 0.6);
+  height: calc(var(--rt-key-size) * 0.6);
 }
 
 .page-slide .plinth-button--icon > .plinth-button__label {

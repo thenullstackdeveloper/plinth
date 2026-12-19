@@ -64,7 +64,7 @@ function surfaceStyleOf(grid: KeyGrid, rows: number, cols: number): CSSPropertie
     gridTemplateColumns: tracks(Math.max(grid.cols, cols), grid.keySize),
     justifyContent: "center",
     alignContent: "center",
-    "--plinth-key-size": `${grid.keySize}px`,
+    "--rt-key-size": `${grid.keySize}px`,
   } as CSSProperties;
 }
 
@@ -204,7 +204,7 @@ function over(event: PointerEvent<HTMLButtonElement>): boolean {
  * for a loop or a repeat, which look the same, and `data-active-effect`
  * with how the template's `effects` draw it (`effects.hold` for a hold,
  * `effects.loop` for a loop or a repeat): panel.css gives `glow` its border
- * and makes `pulse` beat. A beat lasts `--plinth-loop-period`, its
+ * and makes `pulse` beat. A beat lasts `--rt-loop-period`, its
  * `everyMs` but never under `MIN_PULSE_MS`, so it never flashes more than
  * twice a second.
  *
@@ -354,7 +354,7 @@ function PressableButton(props: PanelButtonProps) {
   const activeEffect = active === undefined ? undefined : activeKind === "loop" ? loopEffect : holdEffect;
   const style =
     active !== undefined && active.kind !== "hold"
-      ? ({ ...props.style, "--plinth-loop-period": loopPeriod(active.everyMs) } as CSSProperties)
+      ? ({ ...props.style, "--rt-loop-period": loopPeriod(active.everyMs) } as CSSProperties)
       : props.style;
   const className = [
     "plinth-button",

@@ -404,3 +404,9 @@ border 3:1 against what is around it:
    The variable name is the token path with dots turned into dashes.
 3. The UI sets those variables on `.panel`, and only names `--plinth-…` with values made of
    letters, digits, `#`, `.`, `,`, `-` and spaces; nothing with a parenthesis, so no `url(`.
+4. `--plinth-` names tokens and nothing else: a value the UI computes for itself, like the key
+   size, the long-press time or a loop's beat, goes in a `--rt-…` property. `.panel` carries the
+   theme's name in `data-plinth-theme` for tests only, and no rule of `panel.css` depends on it:
+   a theme changes the panel through its tokens alone. `crates/plinth-tauri/tests/css_tokens.rs`
+   checks `panel.css` against the catalog both ways: every `--plinth-` name it writes is a token,
+   and every token is read there or comes in another way (a layout token, a role, a tone colour).

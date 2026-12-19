@@ -51,8 +51,9 @@ function useQuitPromptClosesOnLeave(generation: number | undefined, viewKey: str
  * screen, under the template's theme and effects. `data-press` picks the
  * press feedback of every button, the sidebar's too, in panel.css, and
  * `data-long-press` how a long press shows it is coming, over
- * `--plinth-long-press-ms`. Over it all, while a Quit waits for its answer,
- * the quit dialog.
+ * `--rt-long-press-ms`. `data-plinth-theme` names the theme for tests
+ * only: no rule of panel.css depends on it. Over it all, while a Quit
+ * waits for its answer, the quit dialog.
  */
 export function Panel() {
   const view = usePanelStore((s) => s.view);
@@ -80,7 +81,8 @@ export function Panel() {
       data-press={view.effects.press}
       data-long-press={view.effects.longPress}
       data-motion={view.motion}
-      style={{ ...themeStyle(view.theme), "--plinth-long-press-ms": `${view.gestures.longPressMs}ms` } as CSSProperties}
+      data-plinth-theme={view.themeName}
+      style={{ ...themeStyle(view.theme), "--rt-long-press-ms": `${view.gestures.longPressMs}ms` } as CSSProperties}
     >
       {view.sidebarSide === "left" && sidebar}
       <PageView

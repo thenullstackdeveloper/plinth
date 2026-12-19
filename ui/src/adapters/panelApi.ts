@@ -149,6 +149,8 @@ export type RenderView = {
   canSwipe: boolean;
   sidebar: ComponentDto[];
   sidebarSide: SidebarSide;
+  /** The name of the template's theme, `default` when it names none. The panel carries it in `data-plinth-theme` for tests only: no CSS selector depends on it. */
+  themeName: string;
   theme: ThemeVars;
   /** How long the change of page takes, from `motion.page-transition.duration`. */
   pageTransitionMs: number;

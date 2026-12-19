@@ -103,7 +103,7 @@ test("places buttons on fixed square keys", () => {
   expect(surface?.style.justifyContent).toBe("center");
   expect(surface?.style.alignContent).toBe("center");
   // The key's side, for the icon in it.
-  expect(surface?.style.getPropertyValue("--plinth-key-size")).toBe("80px");
+  expect(surface?.style.getPropertyValue("--rt-key-size")).toBe("80px");
 });
 
 /** The cell of each empty slot, as `row|col` grid lines. */
@@ -155,7 +155,7 @@ test("fill mode stretches the page grid", () => {
   // Not centred, and with no key size for the fixed icon.
   expect(surface?.style.justifyContent).toBe("");
   expect(surface?.style.alignContent).toBe("");
-  expect(surface?.style.getPropertyValue("--plinth-key-size")).toBe("");
+  expect(surface?.style.getPropertyValue("--rt-key-size")).toBe("");
   // The buttons keep their cells.
   expect(cellOf("d")).toEqual(["2 / span 1", "3 / span 1"]);
 });
