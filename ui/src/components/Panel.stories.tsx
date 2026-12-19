@@ -29,6 +29,15 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
+/** The panel as a template draws it: a page of keys next to the sidebar. */
+export const Default: Story = {
+  name: "Default",
+  beforeEach: showing({}),
+  play: async ({ canvas }) => {
+    await expect(canvas.queryAllByRole("button").length).toBeGreaterThan(0);
+  },
+};
+
 export const SidebarLeft: Story = {
   beforeEach: showing({ sidebarSide: "left" }),
   play: async ({ canvas }) => {

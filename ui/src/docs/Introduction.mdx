@@ -1,19 +1,40 @@
-import { Meta } from "@storybook/addon-docs/blocks";
+import { Canvas, Meta } from "@storybook/addon-docs/blocks";
 
-<Meta title="Design system/Introduction" />
+import { version } from "../../package.json";
+import * as PanelStories from "../components/Panel.stories";
+
+<Meta title="Getting started/Introduction" />
 
 # Plinth's design system
 
-This Storybook is the bench of the panel's design system: every component of the panel, drawn
-with the theme the toolbar picks, and the pages that show the system itself.
+<Canvas of={PanelStories.Default} />
 
-- **Theme gallery**: every tone of the theme in every state, at rest, pressed and toggled, next to
-  the sidebar and Quit.
-- **Token reference**: every token, the CSS variable it becomes, who may change it, its range and
-  its value in each theme.
-- **PanelButton**: one story for each state a panel button is drawn in.
+**Plinth** is a touchscreen control panel for PC games, made for a small touchscreen sitting under
+the monitor. Tap a button and Plinth sends its keys to the game, without ever taking the keyboard
+away from it. A template, a plain text file, decides what every button does and how the panel
+looks.
 
-Every story also runs as a test, with `axe` checking it for accessibility.
+This Storybook is the bench of the panel's design system, at version **{version}**: every
+component of the panel, drawn with the theme the toolbar picks, and the pages that show the system
+itself. Every story also runs as a test, with `axe` checking it for accessibility.
+
+## Where to go
+
+- **[Foundations](?path=/story/foundations-token-reference--token-table)**: the tokens the panel is
+  drawn with, their colours, sizes, type and motion, and the CSS variable each one becomes.
+- **[Components](?path=/docs/components-panelbutton--docs)**: the pieces of the panel, from a
+  button to the sidebar and Quit, each with its props.
+- **[Theme gallery](?path=/story/foundations-theme-gallery--gallery)**: every tone of the theme in
+  every state, at rest, pressed and toggled, next to the sidebar and Quit.
+
+## Links
+
+- [The repository](https://github.com/thenullstackdeveloper/plinth), with the code and the guide.
+- [The templates' format](https://github.com/thenullstackdeveloper/plinth/blob/main/docs/templates.md),
+  every key a template may write.
+- [The releases](https://github.com/thenullstackdeveloper/plinth/releases), with the installer.
+- [The licence](https://github.com/thenullstackdeveloper/plinth/blob/main/LICENSE): free for
+  non-commercial use.
 
 ## From `tokens.json` to the panel
 
