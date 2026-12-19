@@ -121,6 +121,7 @@ const IN_MY_TEMPLATES: ImportDone = {
 };
 
 const meta = {
+  title: "Views/ImportView",
   component: ImportView,
   // Inside the import window, 560 wide (`import_window_spec` in
   // crates/plinth-tauri/src/window.rs), on the settings window's frame.
@@ -141,6 +142,7 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 export const LossesAndChanges: Story = {
+  name: "Summary",
   play: async ({ canvas }) => {
     await expect(await canvas.findByText("MESH LIVE", { selector: "strong:first-child" })).toBeVisible();
     await expect(canvas.getByText(/with 2 pages and 14 buttons/)).toBeVisible();
@@ -160,6 +162,7 @@ export const LossesAndChanges: Story = {
 };
 
 export const Refused: Story = {
+  name: "Refused",
   beforeEach: () => {
     backend(REFUSED, IN_MY_TEMPLATES);
   },
@@ -172,6 +175,7 @@ export const Refused: Story = {
 };
 
 export const Imported: Story = {
+  name: "Imported",
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(await canvas.findByRole("button", { name: "Import" }));
     await waitFor(() => expect(sent("import_accept")).toEqual([{ launchers: [] }]));
@@ -186,6 +190,7 @@ export const Imported: Story = {
 };
 
 export const ImportedElsewhere: Story = {
+  tags: ["!dev", "!autodocs"],
   beforeEach: () => {
     backend(SUMMARY, { path: "D:\\Decks\\MESH LIVE", inMyTemplates: false, launchersError: null });
   },
@@ -198,6 +203,7 @@ export const ImportedElsewhere: Story = {
 };
 
 export const FolderNotPicked: Story = {
+  tags: ["!dev", "!autodocs"],
   beforeEach: () => {
     backend(SUMMARY, { path: null, inMyTemplates: false, launchersError: null });
   },
@@ -213,6 +219,7 @@ export const FolderNotPicked: Story = {
 };
 
 export const Launchers: Story = {
+  name: "Launchers",
   beforeEach: () => {
     backend({ ...SUMMARY, launchers: LAUNCHERS }, IN_MY_TEMPLATES);
   },
@@ -235,6 +242,7 @@ export const Launchers: Story = {
 };
 
 export const LaunchersNotAdded: Story = {
+  tags: ["!dev", "!autodocs"],
   beforeEach: () => {
     backend(
       { ...SUMMARY, launchers: LAUNCHERS },
@@ -253,6 +261,7 @@ export const LaunchersNotAdded: Story = {
 };
 
 export const ReportOnly: Story = {
+  tags: ["!dev", "!autodocs"],
   beforeEach: () => {
     backend(REPORT_ONLY, IN_MY_TEMPLATES);
   },
@@ -277,6 +286,7 @@ export const ReportOnly: Story = {
 };
 
 export const ReportNotSaved: Story = {
+  tags: ["!dev", "!autodocs"],
   beforeEach: () => {
     backend(REPORT_ONLY, IN_MY_TEMPLATES, { path: null, inMyTemplates: false, launchersError: null });
   },
@@ -292,6 +302,7 @@ export const ReportNotSaved: Story = {
 };
 
 export const ContrastProblems: Story = {
+  name: "Contrast warning",
   beforeEach: () => {
     // A key whose title colour is dark grey, over the default theme's dark button.
     backend(
@@ -322,6 +333,7 @@ export const ContrastProblems: Story = {
 };
 
 export const NoContrastSectionWhenAllIsReadable: Story = {
+  tags: ["!dev", "!autodocs"],
   play: async ({ canvas }) => {
     await expect(await canvas.findByRole("region", { name: "Changed" })).toBeVisible();
     await expect(canvas.queryByRole("region", { name: "Contrast" })).toBeNull();

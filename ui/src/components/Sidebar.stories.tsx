@@ -16,6 +16,7 @@ const mouse = appComponent("mouse", "Mouse", "toggle_mouse_guard", 1);
 const location = viewWith([[], [], []], { at: 1 }).view.location;
 
 const meta = {
+  title: "Components/Sidebar",
   component: Sidebar,
   args: { components: [lock, switchSide, quit], locked: false, mouseGuard: true, viewKey: "root/p0", location },
   beforeEach: () => {
@@ -30,6 +31,7 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 export const Unlocked: Story = {
+  name: "Unlocked",
   beforeEach: () => {
     mocked(invoke).mockResolvedValue(viewWith([], { locked: true, sidebar: [lock, switchSide, quit] }));
   },
@@ -45,6 +47,7 @@ export const Unlocked: Story = {
 };
 
 export const Locked: Story = {
+  name: "Locked",
   args: { locked: true },
   play: async ({ canvas }) => {
     await expect(canvas.getByRole("button", { name: "Unlock" })).toHaveAttribute("aria-pressed", "true");
@@ -53,6 +56,7 @@ export const Locked: Story = {
 };
 
 export const SwitchSidePresses: Story = {
+  tags: ["!dev", "!autodocs"],
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(canvas.getByRole("button", { name: "Switch side" }));
     await expect(invoke).toHaveBeenCalledWith("press", { componentId: "switch_side", viewKey: "root/p0" });
@@ -60,6 +64,7 @@ export const SwitchSidePresses: Story = {
 };
 
 export const MouseKeptOff: Story = {
+  name: "Mouse guard",
   args: { components: [lock, mouse, quit], mouseGuard: true },
   play: async ({ canvas, userEvent }) => {
     const button = canvas.getByRole("button", { name: "Mouse" });
@@ -74,6 +79,7 @@ export const MouseKeptOff: Story = {
 };
 
 export const MouseLetIn: Story = {
+  tags: ["!dev", "!autodocs"],
   args: { components: [lock, mouse, quit], mouseGuard: false },
   play: async ({ canvas }) => {
     await expect(canvas.getByRole("button", { name: "Mouse" })).toHaveAttribute("aria-pressed", "false");
@@ -81,6 +87,7 @@ export const MouseLetIn: Story = {
 };
 
 export const QuitAsksFirst: Story = {
+  tags: ["!dev", "!autodocs"],
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(canvas.getByRole("button", { name: "Quit" }));
     // Nothing goes to Rust yet: the panel asks, and the press waits for the answer.
@@ -90,6 +97,7 @@ export const QuitAsksFirst: Story = {
 };
 
 export const PressFails: Story = {
+  tags: ["!dev", "!autodocs"],
   beforeEach: () => {
     mocked(invoke).mockRejectedValue("action: unknown");
   },
@@ -107,6 +115,7 @@ function asideOf(canvasElement: HTMLElement): HTMLElement {
 }
 
 export const ColumnWidth: Story = {
+  tags: ["!dev", "!autodocs"],
   play: async ({ canvasElement }) => {
     const aside = asideOf(canvasElement);
     // `size.sidebar.width` 128px and `color.sidebar.background` #191b26 in themes/default.json.
@@ -119,6 +128,7 @@ export const ColumnWidth: Story = {
 };
 
 export const TheIndicatorSitsAboveTheButtons: Story = {
+  tags: ["!dev", "!autodocs"],
   play: async ({ canvas, canvasElement }) => {
     const aside = asideOf(canvasElement);
     const strip = aside.firstElementChild;
@@ -136,6 +146,7 @@ export const TheIndicatorSitsAboveTheButtons: Story = {
 };
 
 export const ButtonsShareTheHeight: Story = {
+  tags: ["!dev", "!autodocs"],
   play: async ({ canvasElement }) => {
     const aside = asideOf(canvasElement).getBoundingClientRect();
     const buttons = [...canvasElement.querySelectorAll<HTMLElement>(".sidebar > button")];
@@ -169,6 +180,7 @@ function coloursOf(canvasElement: HTMLElement, name: string): { background: stri
 }
 
 export const QuitHasFixedColours: Story = {
+  tags: ["!dev", "!autodocs"],
   play: async ({ canvasElement }) => {
     // `color.quit.background` #b23a48 and `color.quit.text` #ffffff, fixed in tokens.json.
     await expect(coloursOf(canvasElement, "Quit")).toEqual({ background: "rgb(178, 58, 72)", text: "rgb(255, 255, 255)" });
@@ -176,6 +188,7 @@ export const QuitHasFixedColours: Story = {
 };
 
 export const QuitIgnoresAButtonTheme: Story = {
+  tags: ["!dev", "!autodocs"],
   // slice-theme.json sets `color.button.background.rest` to #1e1e2e.
   decorators: [
     (Story) => (
@@ -193,6 +206,7 @@ export const QuitIgnoresAButtonTheme: Story = {
 };
 
 export const LockToggledColours: Story = {
+  tags: ["!dev", "!autodocs"],
   args: { locked: true },
   play: async ({ canvasElement }) => {
     // `color.button.background.toggled` #e0b05c and `color.button.text.toggled` #15161e.
@@ -208,6 +222,7 @@ async function atRest(canvasElement: HTMLElement): Promise<void> {
 }
 
 export const QuitIsDimmedWhileLocked: Story = {
+  tags: ["!dev", "!autodocs"],
   // Locked, Rust refuses Quit: it comes with `enabled: false`.
   args: { components: [lock, switchSide, { ...quit, enabled: false }], locked: true },
   play: async ({ canvas, canvasElement }) => {
@@ -221,6 +236,7 @@ export const QuitIsDimmedWhileLocked: Story = {
 };
 
 export const AnUnavailableSidebarKeyIsDimmed: Story = {
+  name: "Unavailable key",
   args: { components: [lock, { ...switchSide, enabled: false }, quit] },
   play: async ({ canvas, canvasElement, userEvent }) => {
     await atRest(canvasElement);
@@ -252,6 +268,7 @@ function drawnPng(): string {
 }
 
 export const IconOnly: Story = {
+  name: "Icon only",
   // An image is never painted in the sidebar, even if one came.
   args: { components: [hidingLabel(withIcon(lock, "t1i0")), withImage(switchSide, "t1i0"), quit], locked: true },
   beforeEach: () => {
@@ -281,6 +298,7 @@ const NAMED_ICON = `data:image/svg+xml;base64,${btoa(
 )}`;
 
 export const ANamedIconTakesTheToggledTextColour: Story = {
+  tags: ["!dev", "!autodocs"],
   // The lock, toggled, with a named icon; Switch side with an icon from a file.
   args: {
     components: [hidingLabel({ ...withIcon(lock, "t1i0"), iconMask: true }), hidingLabel(withIcon(switchSide, "t1i1")), quit],
@@ -315,6 +333,7 @@ const ANIMATED_GIF =
   "data:image/gif;base64,R0lGODlhBAAEAIEAAMgoKChQyAAAAAAAACH/C05FVFNDQVBFMi4wAwEAAAAh+QQAMgAAACwAAAAABAAEAAACCgQIECBAgAABAgUAIfkEADIAAAAsAAAAAAQABAAAAgpMmDBhwoQJEyYFADs=";
 
 export const AnAnimatedIconStandsStillWithReducedMotion: Story = {
+  tags: ["!dev", "!autodocs"],
   args: { components: [withIcon(lock, "t1i0"), switchSide, quit] },
   beforeEach: () => {
     const view = viewWith([], { sidebar: [withIcon(lock, "t1i0"), switchSide, quit], motion: "reduced" });

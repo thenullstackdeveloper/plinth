@@ -20,6 +20,7 @@ function folder(names: string[], pageIndex: number, pageCount: number, pageName:
 }
 
 const meta = {
+  title: "Components/SidebarIndicator",
   component: SidebarIndicator,
   args: { location: root(1, 3) },
   // Inside the sidebar's column, as in the panel: its width and padding
@@ -49,6 +50,7 @@ function stripOf(canvasElement: HTMLElement): HTMLElement {
 }
 
 export const ThreePagesOnTheSecond: Story = {
+  name: "Dots",
   play: async ({ canvas, canvasElement }) => {
     const dots = dotsOf(canvasElement);
     await expect(dots).toHaveLength(3);
@@ -61,6 +63,7 @@ export const ThreePagesOnTheSecond: Story = {
 };
 
 export const OnePageShowsNothing: Story = {
+  tags: ["!dev", "!autodocs"],
   args: { location: root(0, 1) },
   play: async ({ canvas, canvasElement }) => {
     await expect(dotsOf(canvasElement)).toHaveLength(0);
@@ -70,6 +73,7 @@ export const OnePageShowsNothing: Story = {
 };
 
 export const NinePagesShowDots: Story = {
+  tags: ["!dev", "!autodocs"],
   // 9·6 + 8·6 = 102px, inside the 112px the default sidebar leaves.
   args: { location: root(4, 9) },
   play: async ({ canvas, canvasElement }) => {
@@ -80,6 +84,7 @@ export const NinePagesShowDots: Story = {
 };
 
 export const TenPagesShowACounter: Story = {
+  name: "Counter",
   // 10·6 + 9·6 = 114px do not fit 112px.
   args: { location: root(2, 10) },
   play: async ({ canvas, canvasElement }) => {
@@ -90,6 +95,7 @@ export const TenPagesShowACounter: Story = {
 };
 
 export const TheStripIsTwentyFourPixelsHigh: Story = {
+  tags: ["!dev", "!autodocs"],
   play: async ({ canvasElement }) => {
     // `size.sidebar-indicator.height` 24px, fixed in tokens.json.
     await expect(stripOf(canvasElement).getBoundingClientRect().height).toBe(24);
@@ -102,6 +108,7 @@ function shownText(canvasElement: HTMLElement): string {
 }
 
 export const ARootPageWithANameSaysIt: Story = {
+  name: "Named page",
   args: { location: root(0, 3, "World") },
   play: async ({ canvas, canvasElement }) => {
     await expect(dotsOf(canvasElement)).toHaveLength(3);
@@ -110,6 +117,7 @@ export const ARootPageWithANameSaysIt: Story = {
 };
 
 export const InAFolderShowsItsPath: Story = {
+  name: "Folder path",
   args: { location: folder(["Raid", "Marks"], 0, 2, "Party") },
   play: async ({ canvas, canvasElement }) => {
     await expect(shownText(canvasElement)).toBe("Raid › Marks · 1/2");
@@ -121,6 +129,7 @@ export const InAFolderShowsItsPath: Story = {
 };
 
 export const AOnePageFolderHasNoCounter: Story = {
+  tags: ["!dev", "!autodocs"],
   args: { location: folder(["Raid"], 0, 1) },
   play: async ({ canvas, canvasElement }) => {
     await expect(shownText(canvasElement)).toBe("Raid");
@@ -129,6 +138,7 @@ export const AOnePageFolderHasNoCounter: Story = {
 };
 
 export const ALongPathKeepsTheCurrentFolder: Story = {
+  tags: ["!dev", "!autodocs"],
   args: { location: folder(["Alpha", "Bravo", "Charlie", "Delta", "Echo"], 0, 2) },
   play: async ({ canvas, canvasElement }) => {
     const text = shownText(canvasElement);

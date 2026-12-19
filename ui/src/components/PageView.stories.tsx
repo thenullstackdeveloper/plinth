@@ -35,6 +35,7 @@ function surface(canvasElement: HTMLElement): HTMLElement {
 }
 
 const meta = {
+  title: "Views/PageView",
   component: PageView,
   args: {
     page: pageOf([worldMap]),
@@ -60,6 +61,7 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 export const PressSendsTheComponent: Story = {
+  tags: ["!dev", "!autodocs"],
   // The store already holds another view: the page presses with the key it was drawn for.
   beforeEach: () => {
     usePanelStore.setState({ view: viewWith([[worldMap], [bags]], { at: 1 }) });
@@ -74,6 +76,7 @@ export const PressSendsTheComponent: Story = {
 const pageMouse = { ...component("mouse", "Mouse", { row: 0, col: 1 }), actionKind: "app", appAction: "toggle_mouse_guard" } satisfies ComponentDto;
 
 export const MouseKeptOff: Story = {
+  tags: ["!dev", "!autodocs"],
   args: { page: pageOf([worldMap, pageMouse], 1, 2), mouseGuard: true },
   play: async ({ canvas }) => {
     await expect(canvas.getByRole("button", { name: "Mouse" })).toHaveAttribute("aria-pressed", "true");
@@ -83,6 +86,7 @@ export const MouseKeptOff: Story = {
 };
 
 export const MouseLetIn: Story = {
+  tags: ["!dev", "!autodocs"],
   args: { page: pageOf([worldMap, pageMouse], 1, 2), mouseGuard: false },
   play: async ({ canvas }) => {
     await expect(canvas.getByRole("button", { name: "Mouse" })).toHaveAttribute("aria-pressed", "false");
@@ -90,6 +94,7 @@ export const MouseLetIn: Story = {
 };
 
 export const LabelFallsBackToId: Story = {
+  tags: ["!dev", "!autodocs"],
   args: { page: pageOf([component("world_map", null)]) },
   play: async ({ canvas }) => {
     await expect(canvas.getByRole("button", { name: "world_map" })).toBeVisible();
@@ -97,6 +102,7 @@ export const LabelFallsBackToId: Story = {
 };
 
 export const Locked: Story = {
+  tags: ["!dev", "!autodocs"],
   // Locked, with a template that keeps the swipe locked: Rust says it cannot swipe.
   args: { canSwipe: false },
   play: async ({ canvasElement }) => {
@@ -106,12 +112,14 @@ export const Locked: Story = {
 };
 
 export const Unlocked: Story = {
+  tags: ["!dev", "!autodocs"],
   play: async ({ canvasElement }) => {
     await expect(surface(canvasElement).style.touchAction).toBe("pan-y");
   },
 };
 
 export const FixedKeysWithSlots: Story = {
+  tags: ["!dev", "!autodocs"],
   args: { page: pageOf(inRow([worldMap, bags]), 1, 2) },
   play: async ({ canvas, canvasElement }) => {
     // Two buttons, each a square key of 80px, side by side.
@@ -146,6 +154,7 @@ function rectOf(canvasElement: HTMLElement, name: string): DOMRect {
 }
 
 export const GridPlacement: Story = {
+  name: "Grid",
   args: {
     page: pageOf([...inRow([component("a"), component("b"), component("c")]), component("d", "d", { row: 1, col: 2 })], 2, 3),
   },
@@ -169,6 +178,7 @@ function buttonOf(canvasElement: HTMLElement, name: string): HTMLElement {
 }
 
 export const TypographyFromTokens: Story = {
+  tags: ["!dev", "!autodocs"],
   play: async ({ canvasElement }) => {
     const style = getComputedStyle(buttonOf(canvasElement, "World map"));
     // `font.label.size` 16px and `font.label.weight` 600 in themes/default.json.
@@ -181,6 +191,7 @@ export const TypographyFromTokens: Story = {
 };
 
 export const ShapeAndColoursFromTokens: Story = {
+  tags: ["!dev", "!autodocs"],
   play: async ({ canvasElement }) => {
     const style = getComputedStyle(buttonOf(canvasElement, "World map"));
     // `color.button.background.rest` #262a3b and `color.button.text.rest` #e6e8f0.
@@ -202,6 +213,7 @@ export const ShapeAndColoursFromTokens: Story = {
 const LONG_LABEL = "A label far too long for any button of the panel to show all";
 
 export const LongLabelEllipsis: Story = {
+  tags: ["!dev", "!autodocs"],
   // Four buttons side by side, so each cell is narrower than the label.
   args: {
     page: pageOf(inRow([component("long", LONG_LABEL), component("b"), component("c"), component("d")]), 1, 4),
@@ -254,6 +266,7 @@ function Changing(props: ComponentProps<typeof PageView> & { change: NavTransiti
 }
 
 export const PageChangeLastsTransitionMs: Story = {
+  tags: ["!dev", "!autodocs"],
   // `motion.page-transition.duration` at its maximum, so it cannot pass for the old fixed 0.2s.
   args: { transitionMs: 400, change: "next" },
   render: (args) => <Changing {...args} />,
@@ -281,6 +294,7 @@ function animatedTransforms(canvasElement: HTMLElement): unknown[] {
 }
 
 export const FadePageTransition: Story = {
+  tags: ["!dev", "!autodocs"],
   args: { transition: "fade", change: "next" },
   render: (args) => <Changing {...args} />,
   play: async ({ canvas, canvasElement, userEvent }) => {
@@ -300,6 +314,7 @@ export const FadePageTransition: Story = {
 };
 
 export const NoPageTransition: Story = {
+  tags: ["!dev", "!autodocs"],
   args: { transition: "none", change: "next" },
   render: (args) => <Changing {...args} />,
   play: async ({ canvas, canvasElement, userEvent }) => {
@@ -363,8 +378,8 @@ function comesFrom(change: NavTransition, from: "right" | "left"): Story {
   };
 }
 
-export const NextComesFromTheRight: Story = comesFrom("next", "right");
-export const PrevComesFromTheLeft: Story = comesFrom("prev", "left");
+export const NextComesFromTheRight: Story = { ...comesFrom("next", "right"), tags: ["!dev", "!autodocs"] };
+export const PrevComesFromTheLeft: Story = { ...comesFrom("prev", "left"), tags: ["!dev", "!autodocs"] };
 
 /** The `z-index` the browser computed for `el`. */
 function layerOf(el: HTMLElement): number {
@@ -401,11 +416,12 @@ function zooms(change: NavTransition, way: "in" | "out"): Story {
 }
 
 // Into a folder and out of it: a zoom with the template's `slide`.
-export const PushZoomsIn: Story = zooms("push", "in");
-export const PopZoomsOut: Story = zooms("pop", "out");
-export const ReplaceZoomsOut: Story = zooms("replace", "out");
+export const PushZoomsIn: Story = { ...zooms("push", "in"), tags: ["!dev", "!autodocs"] };
+export const PopZoomsOut: Story = { ...zooms("pop", "out"), tags: ["!dev", "!autodocs"] };
+export const ReplaceZoomsOut: Story = { ...zooms("replace", "out"), tags: ["!dev", "!autodocs"] };
 
 export const PushFadesWithFade: Story = {
+  tags: ["!dev", "!autodocs"],
   // With `fade`, a folder fades like a page: no zoom, no slide.
   args: { transition: "fade", change: "push" },
   render: (args) => <Changing {...args} />,
@@ -424,6 +440,7 @@ export const PushFadesWithFade: Story = {
 };
 
 export const PushIsInstantWithNone: Story = {
+  tags: ["!dev", "!autodocs"],
   // With `none`, a folder opens at once, like a page.
   args: { transition: "none", change: "push" },
   render: (args) => <Changing {...args} />,
@@ -456,6 +473,7 @@ async function watch(canvasElement: HTMLElement, ms: number): Promise<{ mostSlid
 }
 
 export const NoneChangesInPlace: Story = {
+  tags: ["!dev", "!autodocs"],
   // A new view with no change of place: the page is replaced where it is.
   args: { change: "none" },
   render: (args) => <Changing {...args} />,
@@ -473,6 +491,7 @@ export const NoneChangesInPlace: Story = {
 };
 
 export const ANewTemplateNeverMoves: Story = {
+  tags: ["!dev", "!autodocs"],
   // Rust says `next`, but the view is of another template: it never slides.
   args: { change: "next", generation: 1 },
   render: (args) => <Changing {...args} nextGeneration={2} />,
@@ -486,6 +505,7 @@ export const ANewTemplateNeverMoves: Story = {
 };
 
 export const TheLeavingPageIsInert: Story = {
+  tags: ["!dev", "!autodocs"],
   // While the change runs, the page leaving is still on screen, but nothing on it can be pressed.
   args: { change: "next" },
   render: (args) => <Changing {...args} />,
@@ -521,6 +541,7 @@ function drawnPng(): string {
 }
 
 export const ButtonImage: Story = {
+  name: "Button image",
   args: { page: pageOf([withImage(worldMap, "t1i0")]) },
   beforeEach: () => {
     usePanelStore.setState({ images: { t1i0: drawnPng() } });
@@ -557,6 +578,7 @@ const centreY = (r: DOMRect) => r.top + r.height / 2;
 const centreX = (r: DOMRect) => r.left + r.width / 2;
 
 export const IconAndLabel: Story = {
+  name: "Icon and label",
   args: { page: pageOf([withIcon(worldMap, "t1i0")]) },
   beforeEach: () => {
     usePanelStore.setState({ images: { t1i0: drawnPng() } });
@@ -584,6 +606,7 @@ export const IconAndLabel: Story = {
 };
 
 export const IconOnly: Story = {
+  tags: ["!dev", "!autodocs"],
   args: { page: pageOf([hidingLabel(withIcon(worldMap, "t1i0"))]) },
   beforeEach: () => {
     usePanelStore.setState({ images: { t1i0: drawnPng() } });
@@ -613,6 +636,7 @@ const NAMED_ICON = `data:image/svg+xml;base64,${btoa(
 )}`;
 
 export const NamedIconTakesTheTextColour: Story = {
+  tags: ["!dev", "!autodocs"],
   // A named icon on a button whose own `style` makes its text red (on black,
   // so the label still reads), the same icon on a key with no tap, and an
   // icon from a file beside them.
@@ -662,6 +686,7 @@ export const NamedIconTakesTheTextColour: Story = {
 };
 
 export const ImageWithLabel: Story = {
+  tags: ["!dev", "!autodocs"],
   // An icon as well is refused by Rust; were one to come, the image wins.
   args: { page: pageOf([withIcon(withImage(worldMap, "t1i0"), "t1i0")]) },
   beforeEach: () => {
@@ -686,6 +711,7 @@ export const ImageWithLabel: Story = {
 };
 
 export const PageBackground: Story = {
+  name: "Page background",
   // The background Rust resolved for the page: its own, or the template's default.
   args: { page: { ...pageOf(inRow([worldMap, bags]), 1, 2), backgroundId: "t1i0" } },
   beforeEach: () => {
@@ -723,6 +749,7 @@ const ANIMATED_GIF =
   "data:image/gif;base64,R0lGODlhBAAEAIEAAMgoKChQyAAAAAAAACH/C05FVFNDQVBFMi4wAwEAAAAh+QQAMgAAACwAAAAABAAEAAACCgQIECBAgAABAgUAIfkEADIAAAAsAAAAAAQABAAAAgpMmDBhwoQJEyYFADs=";
 
 export const AnAnimatedImageStandsStillWithReducedMotion: Story = {
+  tags: ["!dev", "!autodocs"],
   // The same animated image on a button, as the icon of a key with no tap, and behind the page.
   args: {
     page: {
@@ -755,6 +782,7 @@ export const AnAnimatedImageStandsStillWithReducedMotion: Story = {
 };
 
 export const AnAnimatedBackgroundMovesWithMotion: Story = {
+  tags: ["!dev", "!autodocs"],
   args: { page: { ...pageOf([worldMap]), backgroundId: "t1i0" }, motion: "always" },
   beforeEach: () => {
     usePanelStore.setState({ images: { t1i0: ANIMATED_GIF, "t1i0-still": drawnPng() } });
@@ -776,6 +804,7 @@ const OWN_STYLE: ThemeVars = {
 const UNTYPED_NAME: Record<string, string> = { "--evil": "#000000" };
 
 export const StyledButton: Story = {
+  name: "Styled button",
   args: {
     page: pageOf(
       [
@@ -806,6 +835,7 @@ export const StyledButton: Story = {
 };
 
 export const AnUnavailableKeyIsDimmedAndStillPresses: Story = {
+  tags: ["!dev", "!autodocs"],
   args: {
     page: pageOf(inRow([worldMap, { ...component("bags", "Bags"), enabled: false }]), 1, 2),
   },
@@ -827,6 +857,7 @@ export const AnUnavailableKeyIsDimmedAndStillPresses: Story = {
 };
 
 export const AKeyWithNoTapIsAnImageOfItsValue: Story = {
+  tags: ["!dev", "!autodocs"],
   args: {
     page: pageOf(
       inRow([{ ...component("clock", "13:05"), actionKind: "none", enabled: false }, component("bags", "Bags")]),
@@ -894,6 +925,7 @@ function longPressLayer(button: HTMLElement): HTMLElement {
 const LONG_PRESS = { componentId: "held", viewKey: "root/p0", gesture: "longPress" };
 
 export const LongPressFill: Story = {
+  tags: ["!dev", "!autodocs"],
   ...longPressStory({ longPressMs: 800 }),
   play: async ({ canvas, userEvent }) => {
     const button = canvas.getByRole("button", { name: "Held" });
@@ -936,6 +968,7 @@ export const LongPressFill: Story = {
 };
 
 export const LongPressPulse: Story = {
+  tags: ["!dev", "!autodocs"],
   ...longPressStory({ longPress: "pulse" }),
   play: async ({ canvas, userEvent }) => {
     const button = canvas.getByRole("button", { name: "Held" });
@@ -953,6 +986,7 @@ export const LongPressPulse: Story = {
 };
 
 export const LongPressNone: Story = {
+  tags: ["!dev", "!autodocs"],
   ...longPressStory({ longPress: "none" }),
   play: async ({ canvas, userEvent }) => {
     const button = canvas.getByRole("button", { name: "Held" });
@@ -973,6 +1007,7 @@ export const LongPressNone: Story = {
 };
 
 export const LongPressReduced: Story = {
+  tags: ["!dev", "!autodocs"],
   ...longPressStory({ motion: "reduced" }),
   play: async ({ canvas, userEvent }) => {
     const button = canvas.getByRole("button", { name: "Held" });
@@ -990,6 +1025,7 @@ export const LongPressReduced: Story = {
 };
 
 export const ADisabledLongPressDrawsNothing: Story = {
+  tags: ["!dev", "!autodocs"],
   ...longPressStory({ button: withLongPress(component("held", "Held"), false) }),
   play: async ({ canvas, userEvent }) => {
     const button = canvas.getByRole("button", { name: "Held" });
@@ -1030,6 +1066,7 @@ const TOGGLED = "rgb(224, 176, 92)";
 const BORDER = "rgb(98, 106, 144)";
 
 export const HoldGlow: Story = {
+  tags: ["!dev", "!autodocs"],
   ...holdStory("glow"),
   play: async ({ canvas }) => {
     const held = canvas.getByRole("button", { name: "Autorun" });
@@ -1050,6 +1087,7 @@ export const HoldGlow: Story = {
 };
 
 export const HoldNone: Story = {
+  tags: ["!dev", "!autodocs"],
   ...holdStory("none"),
   play: async ({ canvas }) => {
     const held = canvas.getByRole("button", { name: "Autorun" });
@@ -1102,6 +1140,7 @@ async function expectToggledBorder(button: HTMLElement) {
 }
 
 export const LoopPulse: Story = {
+  tags: ["!dev", "!autodocs"],
   ...loopStory("pulse"),
   play: async ({ canvas }) => {
     const fast = canvas.getByRole("button", { name: "Fast" });
@@ -1127,6 +1166,7 @@ export const LoopPulse: Story = {
 };
 
 export const LoopGlow: Story = {
+  tags: ["!dev", "!autodocs"],
   ...loopStory("glow"),
   play: async ({ canvas }) => {
     const fast = canvas.getByRole("button", { name: "Fast" });
@@ -1140,6 +1180,7 @@ export const LoopGlow: Story = {
 };
 
 export const LoopNone: Story = {
+  tags: ["!dev", "!autodocs"],
   ...loopStory("none"),
   play: async ({ canvas }) => {
     const fast = canvas.getByRole("button", { name: "Fast" });
@@ -1168,6 +1209,7 @@ function reducedMotionRules(el: Element): CSSStyleRule[] {
 }
 
 export const LoopReduced: Story = {
+  tags: ["!dev", "!autodocs"],
   ...loopStory("pulse", "reduced"),
   play: async ({ canvas }) => {
     const fast = canvas.getByRole("button", { name: "Fast" });
@@ -1204,6 +1246,7 @@ function framed(width: number, height: number) {
 }
 
 export const FillWithScalingContent: Story = {
+  tags: ["!dev", "!autodocs"],
   // A tall button: one cell of a 2×2 page, in a frame taller than wide.
   args: {
     page: pageOf(
@@ -1246,6 +1289,7 @@ export const FillWithScalingContent: Story = {
 };
 
 export const WideButtonPutsTheIconBeside: Story = {
+  tags: ["!dev", "!autodocs"],
   // A button of 1 row by 3 columns, much wider than tall.
   args: {
     page: pageOf([spanning(withIcon(worldMap, "t1i0"), 1, 3)], 1, 3),

@@ -117,6 +117,7 @@ function backend(displays: Display[], saved: DisplaySettings, failSet?: string) 
 }
 
 const meta = {
+  title: "Views/SettingsView",
   component: SettingsView,
   // Inside the settings window as `SettingsApp` draws it, 480 wide
   // (`settings_window_spec` in crates/plinth-tauri/src/window.rs) and as tall
@@ -146,6 +147,7 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 export const TwoDisplays: Story = {
+  name: "Two displays",
   play: async ({ canvas }) => {
     const group = await canvas.findByRole("group", { name: "Display" });
     await expect(group).toBeVisible();
@@ -158,6 +160,7 @@ export const TwoDisplays: Story = {
 };
 
 export const ChoosingADisplayCallsSet: Story = {
+  tags: ["!dev", "!autodocs"],
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(await canvas.findByRole("radio", { name: "DISPLAY2 · 2560×1440" }));
     await waitFor(() =>
@@ -176,6 +179,7 @@ export const ChoosingADisplayCallsSet: Story = {
 };
 
 export const AnUnnamedDisplayIsDisabled: Story = {
+  tags: ["!dev", "!autodocs"],
   beforeEach: () => {
     backend([...twoDisplays, { id: null, label: "Display 3 · 800×600", primary: false }], {
       monitor: DISPLAY1,
@@ -199,6 +203,7 @@ export const AnUnnamedDisplayIsDisabled: Story = {
 };
 
 export const ShowsTheError: Story = {
+  name: "Error",
   beforeEach: () => {
     backend(twoDisplays, { monitor: null, fullScreen: false, keySize: "medium", layout: "fill", motion: "always", keepMouseOff: true, sidebarSide: "right", fitRows: 3, fitCols: 8 }, "`big` does not fit this display: too wide");
   },
@@ -211,6 +216,7 @@ export const ShowsTheError: Story = {
 };
 
 export const ASavedDisplayThatIsNotConnected: Story = {
+  name: "Missing display",
   beforeEach: () => {
     backend(twoDisplays, { monitor: "\\\\.\\DISPLAY6", fullScreen: true, keySize: "medium", layout: "fill", motion: "always", keepMouseOff: true, sidebarSide: "right", fitRows: 3, fitCols: 8 });
   },
@@ -226,6 +232,7 @@ export const ASavedDisplayThatIsNotConnected: Story = {
 };
 
 export const TheMouseIsKeptOffByDefault: Story = {
+  tags: ["!dev", "!autodocs"],
   play: async ({ canvas, userEvent }) => {
     const box = await canvas.findByRole("checkbox", { name: "Keep the mouse off the panel" });
     await expect(box).toBeChecked();
@@ -242,6 +249,7 @@ export const TheMouseIsKeptOffByDefault: Story = {
 };
 
 export const TheMouseButtonOfThePanelUnchecksTheBox: Story = {
+  tags: ["!dev", "!autodocs"],
   play: async ({ canvas }) => {
     const box = await canvas.findByRole("checkbox", { name: "Keep the mouse off the panel" });
     await expect(box).toBeChecked();
@@ -254,6 +262,7 @@ export const TheMouseButtonOfThePanelUnchecksTheBox: Story = {
 };
 
 export const ChoosingASidebarSideCallsSet: Story = {
+  tags: ["!dev", "!autodocs"],
   play: async ({ canvas, userEvent }) => {
     await expect(await canvas.findByRole("group", { name: "Sidebar side" })).toBeVisible();
     await expect(canvas.getByRole("radio", { name: "Right" })).toBeChecked();
@@ -267,6 +276,7 @@ export const ChoosingASidebarSideCallsSet: Story = {
 };
 
 export const ChoosingAKeySizeCallsSet: Story = {
+  tags: ["!dev", "!autodocs"],
   play: async ({ canvas, userEvent }) => {
     await expect(await canvas.findByRole("group", { name: "Key size" })).toBeVisible();
     await expect(canvas.getByRole("radio", { name: "Small" })).not.toBeChecked();
@@ -282,6 +292,7 @@ export const ChoosingAKeySizeCallsSet: Story = {
 };
 
 export const ARefusedKeySizeShowsWhy: Story = {
+  tags: ["!dev", "!autodocs"],
   beforeEach: () => {
     backend(
       twoDisplays,
@@ -301,6 +312,7 @@ export const ARefusedKeySizeShowsWhy: Story = {
 };
 
 export const ChoosingALayoutCallsSet: Story = {
+  tags: ["!dev", "!autodocs"],
   play: async ({ canvas, userEvent }) => {
     await expect(await canvas.findByRole("group", { name: "Layout" })).toBeVisible();
     await expect(canvas.getByRole("radio", { name: "Fill screen" })).toBeChecked();
@@ -320,6 +332,7 @@ export const ChoosingALayoutCallsSet: Story = {
 };
 
 export const AnimationsAlwaysAnimateByDefault: Story = {
+  tags: ["!dev", "!autodocs"],
   play: async ({ canvas }) => {
     const group = await canvas.findByRole("group", { name: "Animations" });
     await expect(group).toBeVisible();
@@ -332,6 +345,7 @@ export const AnimationsAlwaysAnimateByDefault: Story = {
 };
 
 export const AnimationsFollowWindows: Story = {
+  tags: ["!dev", "!autodocs"],
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(await canvas.findByRole("radio", { name: "Follow Windows" }));
     await waitFor(() => expect(lastCall("set_motion")).toEqual({ motion: "system" }));
@@ -346,6 +360,7 @@ export const AnimationsFollowWindows: Story = {
 };
 
 export const AnimationsReduceMotion: Story = {
+  tags: ["!dev", "!autodocs"],
   beforeEach: () => {
     backend(twoDisplays, { monitor: null, fullScreen: false, keySize: "medium", layout: "fill", motion: "reduced", keepMouseOff: true, sidebarSide: "right", fitRows: 3, fitCols: 8 });
   },
@@ -361,6 +376,7 @@ export const AnimationsReduceMotion: Story = {
 };
 
 export const TheWindowAsksForItsContentHeight: Story = {
+  tags: ["!dev", "!autodocs"],
   play: async ({ canvas, canvasElement }) => {
     await expect(await canvas.findByRole("group", { name: "Animations" })).toBeVisible();
     // Two displays, `Full screen`, `Keep the mouse off the panel`, `Layout`,
@@ -372,6 +388,7 @@ export const TheWindowAsksForItsContentHeight: Story = {
 };
 
 export const FourDisplaysAskForMoreHeight: Story = {
+  tags: ["!dev", "!autodocs"],
   beforeEach: () => {
     backend(fourDisplays, { monitor: null, fullScreen: false, keySize: "medium", layout: "fill", motion: "always", keepMouseOff: true, sidebarSide: "right", fitRows: 3, fitCols: 8 });
   },
@@ -390,6 +407,7 @@ export const FourDisplaysAskForMoreHeight: Story = {
 };
 
 export const ALongRefusalIsReadWithoutScrolling: Story = {
+  tags: ["!dev", "!autodocs"],
   beforeEach: () => {
     // The refusal as Windows showed it, under a window that is already full.
     backend(
@@ -417,6 +435,7 @@ export const ALongRefusalIsReadWithoutScrolling: Story = {
 };
 
 export const PickingTheCheckedChoiceDismissesTheRefusal: Story = {
+  tags: ["!dev", "!autodocs"],
   beforeEach: () => {
     backend(
       twoDisplays,
@@ -437,6 +456,7 @@ export const PickingTheCheckedChoiceDismissesTheRefusal: Story = {
 };
 
 export const WithContrastProblems: Story = {
+  name: "Contrast warning",
   beforeEach: () => {
     checks = [
       {
@@ -471,6 +491,7 @@ export const WithContrastProblems: Story = {
 };
 
 export const WithoutContrastProblems: Story = {
+  tags: ["!dev", "!autodocs"],
   play: async ({ canvas }) => {
     const check = await canvas.findByRole("region", { name: "Template check" });
     await expect(await within(check).findByText("No contrast problems")).toBeVisible();

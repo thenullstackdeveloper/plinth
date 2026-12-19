@@ -14,6 +14,7 @@ import { PanelButton } from "./PageView";
  * as a readout with no tap.
  */
 const meta = {
+  title: "Components/PanelButton",
   component: PanelButton,
   args: { component: component("key", "Key"), label: "Key", allowImage: true, onPress: fn() },
   decorators: [
@@ -42,6 +43,7 @@ function rgb(hex: string | undefined): string {
 const vars = defaultTheme.vars;
 
 export const Rest: Story = {
+  name: "Rest",
   play: async ({ canvas }) => {
     const button = canvas.getByRole("button", { name: "Key" });
     await expect(button).not.toHaveAttribute("aria-pressed");
@@ -50,6 +52,7 @@ export const Rest: Story = {
 };
 
 export const Presses: Story = {
+  tags: ["!dev", "!autodocs"],
   play: async ({ args, canvas, userEvent }) => {
     await userEvent.click(canvas.getByRole("button", { name: "Key" }));
     await expect(args.onPress).toHaveBeenCalledWith(false);
@@ -57,6 +60,7 @@ export const Presses: Story = {
 };
 
 export const ToggledOn: Story = {
+  name: "Toggled on",
   args: { pressed: true },
   play: async ({ canvas }) => {
     const button = canvas.getByRole("button", { name: "Key" });
@@ -67,6 +71,7 @@ export const ToggledOn: Story = {
 };
 
 export const ToggledOff: Story = {
+  tags: ["!dev", "!autodocs"],
   args: { pressed: false },
   play: async ({ canvas }) => {
     await expect(canvas.getByRole("button", { name: "Key" })).toHaveAttribute("aria-pressed", "false");
@@ -74,6 +79,7 @@ export const ToggledOff: Story = {
 };
 
 export const Unavailable: Story = {
+  tags: ["!dev", "!autodocs"],
   args: { component: { ...component("key", "Key"), enabled: false } },
   play: async ({ canvas, canvasElement }) => {
     await Promise.all(canvasElement.getAnimations({ subtree: true }).map((a) => a.finished));
@@ -84,6 +90,7 @@ export const Unavailable: Story = {
 };
 
 export const WithLongPress: Story = {
+  tags: ["!dev", "!autodocs"],
   args: { component: withLongPress(component("key", "Key")) },
   play: async ({ canvas }) => {
     const button = canvas.getByRole("button", { name: "Key" });
@@ -93,6 +100,7 @@ export const WithLongPress: Story = {
 };
 
 export const HoldingAKey: Story = {
+  tags: ["!dev", "!autodocs"],
   args: { component: holdComponent("key", "Key", true) },
   play: async ({ canvas }) => {
     const button = canvas.getByRole("button", { name: "Key" });
@@ -103,6 +111,7 @@ export const HoldingAKey: Story = {
 };
 
 export const RunningALoop: Story = {
+  tags: ["!dev", "!autodocs"],
   args: { component: { ...component("key", "Key"), active: { kind: "loop", everyMs: 1000 } } },
   play: async ({ canvas }) => {
     const button = canvas.getByRole("button", { name: "Key" });
@@ -113,6 +122,7 @@ export const RunningALoop: Story = {
 };
 
 export const WithATone: Story = {
+  name: "Tone",
   // The `style` Rust sends for a button with `tone: danger`.
   args: { style: themeStyle(defaultTheme.tones.danger) },
   play: async ({ canvas }) => {
@@ -125,6 +135,7 @@ export const WithATone: Story = {
 };
 
 export const Quit: Story = {
+  name: "Quit",
   args: { component: appComponent("quit", "Quit", "quit"), label: "Quit" },
   play: async ({ canvas }) => {
     const button = canvas.getByRole("button", { name: "Quit" });
@@ -146,6 +157,7 @@ function drawnPng(): string {
 }
 
 export const WithAnIcon: Story = {
+  name: "Icon",
   args: { component: withIcon(component("key", "Key"), "t1i0") },
   beforeEach: () => {
     usePanelStore.setState({ images: { t1i0: drawnPng() } });
@@ -158,6 +170,7 @@ export const WithAnIcon: Story = {
 };
 
 export const LabelHidden: Story = {
+  tags: ["!dev", "!autodocs"],
   args: { component: hidingLabel(withIcon(component("key", "Key"), "t1i0")) },
   beforeEach: () => {
     usePanelStore.setState({ images: { t1i0: drawnPng() } });
@@ -170,6 +183,7 @@ export const LabelHidden: Story = {
 };
 
 export const Readout: Story = {
+  tags: ["!dev", "!autodocs"],
   // A button with no tap: it only shows the value Rust reads.
   args: { component: { ...component("fps", "60 fps"), actionKind: "none" }, label: "60 fps" },
   play: async ({ canvas }) => {

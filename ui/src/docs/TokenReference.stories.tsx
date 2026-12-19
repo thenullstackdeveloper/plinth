@@ -149,7 +149,7 @@ function TokenReference() {
 }
 
 const meta = {
-  title: "Design system/Token reference",
+  title: "Foundations/Token reference",
   // The table outgrows the window: let the canvas scroll.
   parameters: { layout: "fullscreen" },
 } satisfies Meta;
@@ -158,6 +158,7 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 export const TokenTable: Story = {
+  name: "Token table",
   render: () => <TokenReference />,
   play: async ({ canvasElement }) => {
     const reference = within(canvasElement).getByTestId("token-reference");

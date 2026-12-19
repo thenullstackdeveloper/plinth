@@ -10,6 +10,7 @@ import { App } from "./App";
 const worldMap = component("world_map", "World map");
 
 const meta = {
+  title: "Views/App",
   component: App,
   beforeEach: () => {
     usePanelStore.setState(usePanelStore.getInitialState(), true);
@@ -22,6 +23,7 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 export const LoadsTheView: Story = {
+  name: "Loaded",
   play: async ({ canvas }) => {
     await expect(await canvas.findByRole("button", { name: "World map" })).toBeVisible();
     await expect(invoke).toHaveBeenCalledWith("render_state");
@@ -29,6 +31,7 @@ export const LoadsTheView: Story = {
 };
 
 export const ShowsTheError: Story = {
+  name: "Error",
   beforeEach: () => {
     mocked(invoke).mockImplementation((cmd: string) =>
       cmd === "render_state" ? Promise.resolve(viewWith([[worldMap]])) : Promise.reject("action: unknown"),
@@ -41,6 +44,7 @@ export const ShowsTheError: Story = {
 };
 
 export const ReloadsOnPanelChanged: Story = {
+  tags: ["!dev", "!autodocs"],
   play: async ({ canvas }) => {
     await canvas.findByRole("button", { name: "World map" });
     await waitFor(() => expect(listen).toHaveBeenCalledWith("panel-changed", expect.any(Function)));

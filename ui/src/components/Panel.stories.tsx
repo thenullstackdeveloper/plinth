@@ -20,6 +20,7 @@ function showing(overrides: Partial<RenderView> & { at?: number }) {
 }
 
 const meta = {
+  title: "Views/Panel",
   component: Panel,
   beforeEach: () => {
     usePanelStore.setState(usePanelStore.getInitialState(), true);
@@ -39,6 +40,7 @@ export const Default: Story = {
 };
 
 export const SidebarLeft: Story = {
+  name: "Sidebar left",
   beforeEach: showing({ sidebarSide: "left" }),
   play: async ({ canvas }) => {
     const aside = canvas.getByRole("complementary", { name: "Sidebar" });
@@ -48,6 +50,7 @@ export const SidebarLeft: Story = {
 };
 
 export const SidebarRight: Story = {
+  tags: ["!dev", "!autodocs"],
   beforeEach: showing({ sidebarSide: "right" }),
   play: async ({ canvas }) => {
     const aside = canvas.getByRole("complementary", { name: "Sidebar" });
@@ -57,6 +60,7 @@ export const SidebarRight: Story = {
 };
 
 export const Locked: Story = {
+  name: "Locked",
   beforeEach: showing({ locked: true }),
   play: async ({ canvas, canvasElement }) => {
     await expect(canvasElement.querySelector(".panel[data-locked]")).toHaveAttribute("data-locked", "true");
@@ -65,6 +69,7 @@ export const Locked: Story = {
 };
 
 export const CarriesTheMotion: Story = {
+  tags: ["!dev", "!autodocs"],
   beforeEach: showing({}),
   play: async ({ canvasElement }) => {
     // The default, "always": the stylesheet reads it to sink a pressed key.
@@ -74,6 +79,7 @@ export const CarriesTheMotion: Story = {
 };
 
 export const ShowsTheCurrentPage: Story = {
+  name: "Second page",
   beforeEach: showing({ at: 1 }),
   play: async ({ canvas }) => {
     await expect(canvas.getByRole("button", { name: "Bags" })).toBeVisible();
@@ -83,6 +89,7 @@ export const ShowsTheCurrentPage: Story = {
 
 /** The dialog's buttons are as large as a button of the sidebar, Quit's there, each way. */
 export const QuitDialogMatchesTheSidebar: Story = {
+  name: "Quit dialog",
   beforeEach: showing({}),
   play: async ({ canvas, canvasElement, userEvent }) => {
     const aside = canvas.getByRole("complementary", { name: "Sidebar" });

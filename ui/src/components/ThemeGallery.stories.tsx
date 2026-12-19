@@ -107,7 +107,7 @@ function ThemeGallery({ name }: { name: string }) {
 }
 
 const meta = {
-  title: "Design system/Theme gallery",
+  title: "Foundations/Theme gallery",
   // The gallery outgrows the window: let the canvas scroll.
   parameters: { layout: "fullscreen" },
 } satisfies Meta;
@@ -123,6 +123,7 @@ function rgb(hex: string | undefined): string {
 }
 
 export const Gallery: Story = {
+  name: "Gallery",
   render: (_args, { globals }) => <ThemeGallery name={globals.theme as string} />,
   play: async ({ canvasElement, globals }) => {
     const theme = themes[globals.theme as string];

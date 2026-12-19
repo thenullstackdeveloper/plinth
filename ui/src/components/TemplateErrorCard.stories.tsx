@@ -6,6 +6,7 @@ import { TemplateErrorCard } from "./TemplateErrorCard";
 const message = "components `a` and `b` share a cell on page 0";
 
 const meta = {
+  title: "Components/TemplateErrorCard",
   component: TemplateErrorCard,
   args: { error: { name: "broken", message }, onClose: fn() },
 } satisfies Meta<typeof TemplateErrorCard>;
@@ -14,6 +15,7 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 export const Default: Story = {
+  name: "Default",
   play: async ({ canvas }) => {
     const alert = canvas.getByRole("alert");
     await expect(alert).toHaveTextContent("`broken` did not load");
@@ -30,6 +32,7 @@ export const Default: Story = {
 };
 
 export const CloseCallsOnClose: Story = {
+  tags: ["!dev", "!autodocs"],
   play: async ({ args, canvas, userEvent }) => {
     await expect(args.onClose).not.toHaveBeenCalled();
     await userEvent.click(canvas.getByRole("button", { name: "Close" }));
@@ -43,6 +46,7 @@ export const CloseCallsOnClose: Story = {
  * knows (they all press as the pointer lifts).
  */
 export const AFingerLiftCloses: Story = {
+  tags: ["!dev", "!autodocs"],
   play: async ({ args, canvas }) => {
     const close = canvas.getByRole("button", { name: "Close" });
     const at = close.getBoundingClientRect();

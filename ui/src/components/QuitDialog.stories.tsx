@@ -6,6 +6,7 @@ import { PanelFrame } from "../testing/PanelFrame";
 import { QuitDialog } from "./QuitDialog";
 
 const meta = {
+  title: "Components/QuitDialog",
   component: QuitDialog,
   args: { onConfirm: fn(), onCancel: fn() },
   decorators: [
@@ -45,6 +46,7 @@ function coloursOf(el: HTMLElement): { background: string; text: string } {
 }
 
 export const Default: Story = {
+  name: "Default",
   play: async ({ canvas, canvasElement }) => {
     await atRest(canvasElement);
     const dialog = canvas.getByRole("alertdialog", { name: "Quit Plinth?" });
@@ -75,6 +77,7 @@ export const Default: Story = {
 };
 
 export const MaxTheme: Story = {
+  name: "Max theme",
   // The largest type, borders and padding a theme allows.
   decorators: [
     (Story) => (
@@ -107,6 +110,7 @@ export const MaxTheme: Story = {
 };
 
 export const LowWindow: Story = {
+  name: "Low window",
   // A window lower than the box with the max theme: 200px, so something has to give.
   decorators: [
     (Story) => (
