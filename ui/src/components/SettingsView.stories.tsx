@@ -119,13 +119,12 @@ function backend(displays: Display[], saved: DisplaySettings, failSet?: string) 
 const meta = {
   title: "Views/SettingsView",
   component: SettingsView,
-  // Inside the settings window as `SettingsApp` draws it, 480 wide
-  // (`settings_window_spec` in crates/plinth-tauri/src/window.rs) and as tall
-  // as its content, which is the height the view asks the window for. It
-  // does not stretch to the 300 px of the panel frame around every story.
+  // Inside the settings window as `SettingsApp` draws it, as tall as its
+  // content, which is the height the view asks the window for.
+  parameters: { window: "settings" },
   decorators: [
     (Story) => (
-      <main className="settings" style={{ width: 480, alignSelf: "flex-start" }}>
+      <main className="settings">
         <Story />
       </main>
     ),
@@ -148,9 +147,12 @@ type Story = StoryObj<typeof meta>;
 
 export const TwoDisplays: Story = {
   name: "Two displays",
-  play: async ({ canvas }) => {
+  play: async ({ canvas, canvasElement }) => {
     const group = await canvas.findByRole("group", { name: "Display" });
     await expect(group).toBeVisible();
+    // In the settings window, 480 wide, not in the panel's frame.
+    await expect(canvasElement.querySelector(".panel")).toBeNull();
+    await expect(canvasElement.querySelector("main.settings")?.getBoundingClientRect().width).toBe(480);
     await expect(canvas.getByRole("radio", { name: "Window on the primary display" })).toBeChecked();
     await expect(canvas.getByRole("radio", { name: "DISPLAY1 · 1920×1080 (primary)" })).not.toBeChecked();
     await expect(canvas.getByRole("radio", { name: "DISPLAY2 · 2560×1440" })).not.toBeChecked();

@@ -18,6 +18,8 @@ const meta = {
   // A docs page with the description of the component and of each prop.
   tags: ["autodocs"],
   args: { component: component("key", "Key"), label: "Key", allowImage: true, onPress: fn() },
+  // The type by its name: spelt out, its fields and their comments fill one cell of the table.
+  argTypes: { component: { table: { type: { summary: "ComponentDto" } } } },
   decorators: [
     // A key of the panel: `Medium`, 80px high, and wide enough for its label.
     (Story) => (

@@ -175,5 +175,11 @@ export const TokenTable: Story = {
     // Quit's colours are fixed, and a template may not change them.
     const quit = within(reference.querySelector<HTMLElement>('[data-token="color.quit.background"]')!);
     await expect(quit.getAllByRole("cell").map((cell) => cell.textContent).slice(2, 4)).toEqual(["no", "yes"]);
+    // The table is taller than the canvas, and the canvas lets the user
+    // scroll to its end: the root scrolls, and the body clips nothing.
+    const root = document.documentElement;
+    await expect(root.scrollHeight).toBeGreaterThan(root.clientHeight);
+    await expect(getComputedStyle(root).overflowY).toBe("auto");
+    await expect(getComputedStyle(document.body).overflowY).toBe("visible");
   },
 };

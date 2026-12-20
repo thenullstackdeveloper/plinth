@@ -1,0 +1,18 @@
+/* Storybook's own rules over panel.css, which locks the body for the panel
+   window: no scrolling and no text to select. Here the canvas and the docs
+   pages are as tall as their content and scroll, and the text of a docs page
+   can be selected and copied. A story keeps the panel's no selection. The
+   root scrolls, not the body: the root's scroll is the viewport's, which the
+   keyboard reaches, and a scrolling body is a region axe asks focus for. */
+html {
+  overflow: auto;
+}
+
+body {
+  overflow: visible;
+}
+
+.sbdocs {
+  user-select: text;
+  -webkit-user-select: text;
+}

@@ -4,7 +4,8 @@ import { sb } from "storybook/test";
 
 import type { ThemeVars } from "../src/adapters/panelApi";
 import "../src/panel.css";
-import { PanelFrame } from "../src/testing/PanelFrame";
+import "./preview.css";
+import { StoryFrame, type StoryWindow } from "../src/testing/PanelFrame";
 
 // The Tauri bridge does not exist outside the webview: every export becomes a mock.
 sb.mock(import("@tauri-apps/api/core"));
@@ -21,11 +22,18 @@ const themes: Record<string, { vars: ThemeVars }> = Object.fromEntries(
 );
 
 const preview: Preview = {
-  // Every story inside the panel window with the theme the toolbar picks,
-  // `default` until another is chosen. This file is not .tsx, hence createElement.
+  // Every story inside its window (`parameters.window`, the panel unless it
+  // says otherwise) with the theme the toolbar picks, `default` until another
+  // is chosen. A story alone paints the canvas around it; a docs page keeps
+  // its own. This file is not .tsx, hence createElement.
   decorators: [
     (Story, context) =>
-      createElement(PanelFrame, { theme: themes[context.globals.theme as string]?.vars, children: createElement(Story) }),
+      createElement(StoryFrame, {
+        theme: themes[context.globals.theme as string]?.vars,
+        window: context.parameters.window as StoryWindow | undefined,
+        canvas: context.viewMode === "story",
+        children: createElement(Story),
+      }),
   ],
   globalTypes: {
     theme: {

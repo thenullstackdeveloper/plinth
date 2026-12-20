@@ -66,7 +66,9 @@ function ThemeGallery({ name }: { name: string }) {
         backgroundColor: "var(--plinth-color-panel-background)",
       }}
     >
-      <div style={{ display: "flex", height: 300 }}>
+      {/* As wide as the sidebar's token: Firefox sizes this box by the
+          sidebar's content, not its flex-basis, and the table overlaps it. */}
+      <div style={{ display: "flex", width: "var(--plinth-size-sidebar-width)", height: 300 }}>
         <Sidebar components={[lock, mouse, quit]} locked={false} mouseGuard viewKey="root/p0" location={location} />
       </div>
       <table style={{ borderSpacing: 8, alignSelf: "flex-start", fontFamily: "var(--plinth-font-label-family)" }}>
@@ -140,6 +142,11 @@ export const Gallery: Story = {
       await expect(toggled.backgroundColor).toBe(rgb(theme.vars["--plinth-color-button-background-toggled"]));
       await expect(toggled.color).toBe(rgb(theme.vars["--plinth-color-button-text-toggled"]));
     }
+    // The sidebar keeps its width beside the table: none of the table under it.
+    const sidebar = gallery.querySelector<HTMLElement>(".sidebar");
+    if (!sidebar) throw new Error("no sidebar");
+    const toneHeader = within(gallery).getByRole("columnheader", { name: "Tone" });
+    await expect(sidebar.getBoundingClientRect().right).toBeLessThanOrEqual(toneHeader.getBoundingClientRect().left);
     // The sidebar, with Quit in its fixed colours.
     const quitButton = within(gallery).getByRole("button", { name: "Quit" });
     await expect(getComputedStyle(quitButton).backgroundColor).toBe(rgb(theme.vars["--plinth-color-quit-background"]));

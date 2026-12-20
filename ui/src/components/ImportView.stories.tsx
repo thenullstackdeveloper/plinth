@@ -3,6 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { expect, mocked, waitFor, within } from "storybook/test";
 
 import type { ImportDone, ImportLauncher, ImportSummary } from "../adapters/panelApi";
+import defaultTheme from "../testing/fixtures/themes/default.json";
 import { ImportView } from "./ImportView";
 
 /** A profile with a plugin's key and a text left out, and a shortcut whose Cmd became Ctrl. */
@@ -120,14 +121,20 @@ const IN_MY_TEMPLATES: ImportDone = {
   launchersError: null,
 };
 
+/** `#rrggbb` as the browser reports a colour it painted. */
+function rgb(hex: string): string {
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+  return `rgb(${r}, ${g}, ${b})`;
+}
+
 const meta = {
   title: "Views/ImportView",
   component: ImportView,
-  // Inside the import window, 560 wide (`import_window_spec` in
-  // crates/plinth-tauri/src/window.rs), on the settings window's frame.
+  // Inside the import window, on the settings window's frame.
+  parameters: { window: "import" },
   decorators: [
     (Story) => (
-      <main className="settings" style={{ width: 560, alignSelf: "flex-start" }}>
+      <main className="settings">
         <Story />
       </main>
     ),
@@ -143,8 +150,12 @@ type Story = StoryObj<typeof meta>;
 
 export const LossesAndChanges: Story = {
   name: "Summary",
-  play: async ({ canvas }) => {
+  play: async ({ canvas, canvasElement }) => {
     await expect(await canvas.findByText("MESH LIVE", { selector: "strong:first-child" })).toBeVisible();
+    // In the import window, 560 wide, not in the panel's frame, on a canvas of the theme.
+    await expect(canvasElement.querySelector(".panel")).toBeNull();
+    await expect(canvasElement.querySelector("main.settings")?.getBoundingClientRect().width).toBe(560);
+    await expect(getComputedStyle(document.body).backgroundColor).toBe(rgb(defaultTheme.vars["--plinth-color-surface-raised"]));
     await expect(canvas.getByText(/with 2 pages and 14 buttons/)).toBeVisible();
     const lost = within(canvas.getByRole("region", { name: "Left out" }));
     await expect(lost.getAllByRole("listitem")).toHaveLength(2);

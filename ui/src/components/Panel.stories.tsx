@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, within } from "storybook/test";
+import { invoke } from "@tauri-apps/api/core";
+import { expect, mocked, waitFor, within } from "storybook/test";
 
 import type { RenderView } from "../adapters/panelApi";
 import { usePanelStore } from "../store/panelStore";
@@ -19,11 +20,32 @@ function showing(overrides: Partial<RenderView> & { at?: number }) {
   };
 }
 
+/**
+ * Rust's answer to a press on the view on screen: Lock and Switch side give
+ * the view they change, and any other key `null`, as a game key changes
+ * nothing on the panel. Without it a press would answer the mock's
+ * `undefined`, and the panel would draw nothing.
+ */
+async function answerAsRust(command: string, args?: unknown): Promise<RenderView | null> {
+  const view = usePanelStore.getState().view;
+  if (command !== "press" || !view) return null;
+  switch ((args as { componentId: string }).componentId) {
+    case "lock":
+      return { ...view, locked: !view.locked };
+    case "switch_side":
+      return { ...view, sidebarSide: view.sidebarSide === "left" ? "right" : "left" };
+    default:
+      return null;
+  }
+}
+
 const meta = {
   title: "Views/Panel",
   component: Panel,
   beforeEach: () => {
     usePanelStore.setState(usePanelStore.getInitialState(), true);
+    mocked(invoke).mockReset();
+    mocked(invoke).mockImplementation(answerAsRust);
   },
 } satisfies Meta<typeof Panel>;
 
@@ -103,5 +125,19 @@ export const QuitDialogMatchesTheSidebar: Story = {
       await expect(Math.abs(b.width - quit.width)).toBeLessThanOrEqual(1);
       await expect(Math.abs(b.height - quit.height)).toBeLessThanOrEqual(1);
     }
+  },
+};
+
+/** A press answers as Rust does: a game key leaves the panel as it is, Lock and Switch side change it. */
+export const PressesAnswerAsRust: Story = {
+  tags: ["!dev", "!autodocs"],
+  beforeEach: showing({ sidebarSide: "left" }),
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    await userEvent.click(canvas.getByRole("button", { name: "World map" }));
+    await expect(await canvas.findByRole("button", { name: "World map" })).toBeVisible();
+    await userEvent.click(canvas.getByRole("button", { name: "Switch side" }));
+    await waitFor(() => expect(canvasElement.querySelector(".panel[data-side]")).toHaveAttribute("data-side", "right"));
+    await userEvent.click(canvas.getByRole("button", { name: "Lock" }));
+    await waitFor(() => expect(canvasElement.querySelector(".panel[data-side]")).toHaveAttribute("data-locked", "true"));
   },
 };

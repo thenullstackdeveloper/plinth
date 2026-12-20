@@ -80,3 +80,28 @@ test("every documented component has autodocs", () => {
     .map(({ name }) => name);
   expect(without).toEqual([]);
 });
+
+/**
+ * The props of `export interface <name>Props` in `source` typed by one Rust
+ * DTO (`key: ComponentDto;`), with that type's name. Storybook would spell
+ * the whole type out in the docs, every field and its comment, in one cell.
+ */
+function dtoProps(source: string, name: string): { key: string; type: string }[] {
+  const opening = `export interface ${name}Props {`;
+  const start = source.indexOf(opening);
+  if (start === -1) return [];
+  const body = source.slice(start + opening.length, source.indexOf("\n}", start));
+  return [...body.matchAll(/^\s+([A-Za-z_$][\w$]*)\??:\s*([A-Z]\w*Dto);$/gm)].map(([, key, type]) => ({ key, type }));
+}
+
+test("a prop typed by a Rust DTO shows the type's name in the docs, not its fields", () => {
+  const props = documented.flatMap(({ name, source, stories }) =>
+    dtoProps(source, name).map(({ key, type }) => {
+      const argTypes = (stories.default as { argTypes?: Record<string, { table?: { type?: { summary?: string } } }> })
+        .argTypes;
+      return { prop: `${name}.${key}`, summary: argTypes?.[key]?.table?.type?.summary ?? null, type };
+    }),
+  );
+  expect(props.length).toBeGreaterThan(0);
+  expect(props.map(({ prop, summary }) => [prop, summary])).toEqual(props.map(({ prop, type }) => [prop, type]));
+});
