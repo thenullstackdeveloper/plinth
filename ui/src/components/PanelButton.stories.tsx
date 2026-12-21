@@ -220,6 +220,50 @@ export const IconColour: Story = {
   },
 };
 
+export const LabelShadow: Story = {
+  tags: ["!dev", "!autodocs"],
+  // `color.label.shadow` black at 70 %, as a theme writes it, under a
+  // label beside a named icon and under one beside an icon from a file.
+  args: {
+    component: { ...withIcon(component("key", "Key"), "t1i0"), iconMask: true },
+    style: themeStyle({ "--plinth-color-label-shadow": "#000000b3" }),
+  },
+  render: (args) => (
+    <>
+      <PanelButton {...args} />
+      <PanelButton {...args} component={withIcon(component("bags", "Bags"), "t1i1")} label="Bags" />
+    </>
+  ),
+  beforeEach: () => {
+    usePanelStore.setState({ images: { t1i0: NAMED_ICON, t1i1: drawnPng() } });
+  },
+  play: async ({ canvas }) => {
+    const button = canvas.getByRole("button", { name: "Key" });
+    const label = button.querySelector<HTMLElement>(".plinth-button__label");
+    const box = button.querySelector<HTMLElement>(".plinth-button__icon");
+    const glyph = button.querySelector<HTMLElement>(".plinth-button__icon > .plinth-button__icon--mask");
+    const file = canvas.getByRole("button", { name: "Bags" }).querySelector<HTMLElement>("img.plinth-button__icon");
+    if (label === null || box === null || glyph === null || file === null) throw new Error("a part is missing");
+    // Its colour, 1px down and blurred over 3px.
+    await expect(getComputedStyle(label).textShadow).toBe("rgba(0, 0, 0, 0.7) 0px 1px 3px");
+    // The same shadow on the icon's box, for either kind of icon; on the
+    // glyph itself the mask would cut it off.
+    await expect(getComputedStyle(box).filter).toBe("drop-shadow(rgba(0, 0, 0, 0.7) 0px 1px 3px)");
+    await expect(getComputedStyle(file).filter).toBe("drop-shadow(rgba(0, 0, 0, 0.7) 0px 1px 3px)");
+    await expect(getComputedStyle(glyph).filter).toBe("none");
+  },
+};
+
+export const NoLabelShadowByDefault: Story = {
+  tags: ["!dev", "!autodocs"],
+  // The `default` theme: its `color.label.shadow` is transparent, so no shadow shows.
+  play: async ({ canvas }) => {
+    const label = canvas.getByRole("button", { name: "Key" }).querySelector<HTMLElement>(".plinth-button__label");
+    if (label === null) throw new Error("no label");
+    await expect(getComputedStyle(label).textShadow).toMatch(/^rgba\(0, 0, 0, 0\) /);
+  },
+};
+
 export const LabelHidden: Story = {
   tags: ["!dev", "!autodocs"],
   args: { component: hidingLabel(withIcon(component("key", "Key"), "t1i0")) },

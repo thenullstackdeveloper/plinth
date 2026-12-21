@@ -8,6 +8,7 @@
   "--plinth-color-button-icon-toggled": "#15161e",
   "--plinth-color-button-text-rest": "#e6e8f0",
   "--plinth-color-button-text-toggled": "#15161e",
+  "--plinth-color-label-shadow": "#00000000",
   "--plinth-color-panel-background": "#11121a",
   "--plinth-color-quit-background": "#b23a48",
   "--plinth-color-quit-text": "#ffffff",

@@ -1652,7 +1652,7 @@ mod tests {
 
     #[test]
     fn embedded_catalog_has_the_expected_tokens() {
-        let expected: [(&str, &str, bool, _); 34] = [
+        let expected: [(&str, &str, bool, _); 35] = [
             ("color.surface.base", "#11121a", true, None),
             ("color.surface.raised", "#191b26", true, None),
             ("color.surface.accent", "#e0b05c", true, None),
@@ -1669,6 +1669,7 @@ mod tests {
             ("color.button.text.toggled", "#15161e", true, None),
             ("color.button.icon.rest", "#e6e8f0", true, None),
             ("color.button.icon.toggled", "#15161e", true, None),
+            ("color.label.shadow", "#00000000", true, None),
             ("color.quit.background", "#b23a48", false, None),
             ("color.quit.text", "#ffffff", false, None),
             ("size.sidebar.width", "128px", true, Some((96, 240))),
@@ -1676,12 +1677,12 @@ mod tests {
             ("size.button.min", "64px", true, Some((44, 96))),
             ("size.button.border-width", "1px", true, Some((0, 4))),
             ("size.touch-target.min", "44px", false, None),
-            ("size.button.radius", "10px", true, Some((0, 24))),
+            ("size.button.radius", "10px", true, Some((0, 48))),
             ("size.page.padding", "12px", true, Some((0, 24))),
             ("size.page.gap", "8px", true, Some((4, 16))),
             ("size.sidebar.padding", "8px", true, Some((0, 16))),
             ("size.sidebar.gap", "8px", true, Some((4, 16))),
-            ("font.label.size", "16px", true, Some((12, 28))),
+            ("font.label.size", "16px", true, Some((12, 48))),
             ("font.label.weight", "600", true, Some((300, 900))),
             ("font.label.line-height", "1.2", true, Some((100, 160))),
             (
@@ -1871,7 +1872,7 @@ mod tests {
     #[test]
     fn css_variable_names_are_unique() {
         let paths: Vec<TokenPath> = catalog().specs().iter().map(|s| s.path.clone()).collect();
-        assert_eq!(paths.len(), 94);
+        assert_eq!(paths.len(), 95);
         assert_eq!(css_name_collisions(&paths), vec![]);
         // `a.b-c` and `a.b.c` are two tokens but one `--plinth-a-b-c`.
         let clash = [
@@ -2021,6 +2022,32 @@ sidebar:
         crate::template_fs::FsTemplateSource::new(plinth_domain::ActionCatalog::from_actions([]))
             .unwrap()
             .load_str(yaml)
+    }
+
+    #[test]
+    fn the_label_shadow_is_transparent_by_default() {
+        assert_eq!(
+            emitted(&catalog().defaults(), "color.label.shadow").as_deref(),
+            Some("#00000000")
+        );
+    }
+
+    #[test]
+    fn radius_and_label_size_reach_48px() {
+        for (token, min) in [("size.button.radius", 0), ("font.label.size", 12)] {
+            let with = |px: u16| {
+                let yaml = one_button("");
+                load(&format!("{yaml}theme:\n  {token}: \"{px}px\"\n"))
+            };
+            let template = with(48).unwrap_or_else(|e| panic!("`{token}` at 48px: {}", e.0));
+            assert_eq!(template.theme().px(token), Some(48), "{token}");
+            assert_eq!(
+                with(49).unwrap_err().0,
+                format!(
+                    "invalid theme: theme token `{token}`: 49px is outside the allowed range {min}px to 48px"
+                )
+            );
+        }
     }
 
     const DIM_TEXT: &str = r##"style: { color.button.text.rest: "#333333" }"##;

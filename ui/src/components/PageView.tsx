@@ -125,10 +125,12 @@ function backgroundOf(uri: string | null): CSSProperties {
 /**
  * The icon of `component` at `uri`: an `<img>` for an icon from a file, or,
  * for one Plinth brings by name (`iconMask`), a `<span>` of the same class
- * and size that paints `color.button.icon.rest` (or `.toggled`) through the
- * icon as a CSS mask; Rust gives the icon the text's colour wherever a layer
- * changes the text and not the icon. The mask is built only from a
- * URI that passes `safeImageSrc`; nothing without one.
+ * and size, the icon's box, holding the glyph: a `<span>` that fills the box
+ * and paints `color.button.icon.rest` (or `.toggled`) through the icon as a
+ * CSS mask. Rust gives the icon the text's colour wherever a layer changes
+ * the text and not the icon. The box carries the shadow, which the mask
+ * would cut off the glyph. The mask is built only from a URI that passes
+ * `safeImageSrc`; nothing without one.
  */
 function ButtonIcon(props: { component: ComponentDto; uri: string }) {
   if (props.component.iconMask !== true) {
@@ -137,11 +139,9 @@ function ButtonIcon(props: { component: ComponentDto; uri: string }) {
   const safe = safeImageSrc(props.uri);
   if (safe === null) return null;
   return (
-    <span
-      className="plinth-button__icon plinth-button__icon--mask"
-      aria-hidden="true"
-      style={{ maskImage: `url("${safe}")` }}
-    />
+    <span className="plinth-button__icon" aria-hidden="true">
+      <span className="plinth-button__icon--mask" style={{ maskImage: `url("${safe}")` }} />
+    </span>
   );
 }
 

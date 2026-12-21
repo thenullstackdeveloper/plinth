@@ -4262,19 +4262,19 @@ sidebar:
     #[test]
     fn resolve_partial_returns_only_the_given_tokens() {
         let tokens = embedded_catalog().unwrap();
-        assert_eq!(tokens.specs().len(), 94);
+        assert_eq!(tokens.specs().len(), 95);
         let style = tokens
             .resolve_partial(vec![(BUTTON_BACKGROUND.into(), colour(122, 31, 43))])
             .unwrap();
         assert_eq!(style.get(BUTTON_BACKGROUND), Some(&colour(122, 31, 43)));
-        // The other 93 tokens are left out, not filled with their defaults.
+        // The other 94 tokens are left out, not filled with their defaults.
         let left_out: Vec<&str> = tokens
             .specs()
             .iter()
             .map(|spec| spec.path.as_str())
             .filter(|path| style.get(path).is_none())
             .collect();
-        assert_eq!(left_out.len(), 93, "{left_out:?}");
+        assert_eq!(left_out.len(), 94, "{left_out:?}");
         assert_eq!(style.iter().count(), 1);
 
         // Through the loader: the button carries the four colours it gives,

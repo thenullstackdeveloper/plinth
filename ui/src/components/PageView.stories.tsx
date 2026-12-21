@@ -666,7 +666,7 @@ export const NamedIconTakesTheTextColour: Story = {
   play: async ({ canvas }) => {
     const button = canvas.getByRole("button", { name: "World map" });
     // A mask of the icon's URI, painted in the button's text colour: red.
-    const mask = partOf(button, ".plinth-button__icon");
+    const mask = partOf(button, ".plinth-button__icon > .plinth-button__icon--mask");
     await expect(mask.tagName).toBe("SPAN");
     await expect(mask).toHaveClass("plinth-button__icon--mask");
     await expect(button.querySelector("img")).toBeNull();

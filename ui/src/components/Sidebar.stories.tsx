@@ -312,7 +312,7 @@ export const ANamedIconTakesTheToggledTextColour: Story = {
   play: async ({ canvas }) => {
     const button = canvas.getByRole("button", { name: "Unlock" });
     await expect(button).toHaveAttribute("aria-pressed", "true");
-    const mask = button.querySelector<HTMLElement>("span.plinth-button__icon.plinth-button__icon--mask");
+    const mask = button.querySelector<HTMLElement>("span.plinth-button__icon > span.plinth-button__icon--mask");
     if (!mask) throw new Error("no mask");
     await expect(button.querySelector("img")).toBeNull();
     await expect(getComputedStyle(mask).maskImage).toBe(`url("${NAMED_ICON}")`);

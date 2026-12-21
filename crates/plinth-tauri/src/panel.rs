@@ -3338,8 +3338,8 @@ sidebar:
   size.sidebar.gap: \"16px\"
   size.sidebar.padding: \"16px\"
   size.button.border-width: \"4px\"
-  size.button.radius: \"24px\"
-  font.label.size: \"28px\"
+  size.button.radius: \"48px\"
+  font.label.size: \"48px\"
   font.label.weight: 900
   font.label.line-height: 1.6
   motion.page-transition.duration: \"400ms\"

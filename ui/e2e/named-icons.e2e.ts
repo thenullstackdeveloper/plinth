@@ -39,7 +39,7 @@ async function violations(page: Page): Promise<string[]> {
 
 /** What Chromium paints the mask of `button` with: its image, its colour, and the button's text colour. */
 async function maskOf(button: Locator): Promise<{ image: string; colour: string; text: string }> {
-  const mask = button.locator("span.plinth-button__icon.plinth-button__icon--mask");
+  const mask = button.locator("span.plinth-button__icon > span.plinth-button__icon--mask");
   await expect(mask).toHaveCount(1);
   return mask.evaluate((el) => ({
     image: getComputedStyle(el).maskImage,

@@ -48,9 +48,13 @@ main:has(> .panel) {
 
 /* The sidebar is one column as wide as its token, its buttons top to bottom
    in the order Rust sends them (by `row`). `border-box` keeps the padding
-   inside that width, so sidebar and page always add up to the window. */
+   inside that width, so sidebar and page always add up to the window.
+   `min-width: 0` keeps a long label from widening it: at the largest
+   `font.label.size` a label is wider than the column, and its ellipsis
+   cuts it instead. */
 .sidebar {
   flex: 0 0 var(--plinth-size-sidebar-width);
+  min-width: 0;
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
@@ -61,7 +65,7 @@ main:has(> .panel) {
 
 /* The strip at the top of the sidebar that shows where you are, as high as
    its fixed token, which `check_fit` in Rust reserves. Its type is fixed
-   too, not the labels' (a theme can raise those to 28px): half the strip,
+   too, not the labels' (a theme can raise those to 48px): half the strip,
    on one line as high as the strip. A row of dots (6px, 6px apart; the
    same numbers as `dotsFit` in indicator.ts) or a counter, centred. Its
    content never widens the sidebar (`contain: inline-size`): the strip
@@ -398,12 +402,17 @@ main:has(> .panel) {
   gap: 0.5em;
 }
 
+/* The icon's box, for an icon from a file and for one Plinth brings. It
+   carries `color.label.shadow`, the same shadow as the label's: on the
+   glyph of a named icon the mask would cut it off. A filter paints around
+   the box and moves nothing. */
 .plinth-button__icon {
   flex: none;
   width: 1.5em;
   height: 1.5em;
   object-fit: contain;
   pointer-events: none;
+  filter: drop-shadow(0 1px 3px var(--plinth-color-label-shadow));
 }
 
 .plinth-button__icon:has(+ .plinth-visually-hidden) {
@@ -411,15 +420,18 @@ main:has(> .panel) {
   height: 2.5em;
 }
 
-/* An icon Plinth brings, by name: a <span> in the place and the box of an
-   icon <img>, painted in `color.button.icon.rest` through the icon as a
-   mask, and in `color.button.icon.toggled` on a toggle that is on. Rust
-   gives the icon the text's colour in each layer that changes the text and
-   not the icon, so a `style`, a face or a tone that recolours the label
-   recolours the icon too. An icon from a file keeps its own colours.
+/* An icon Plinth brings, by name: a glyph that fills a <span> in the place
+   and the box of an icon <img>, painted in `color.button.icon.rest` through
+   the icon as a mask, and in `color.button.icon.toggled` on a toggle that
+   is on. Rust gives the icon the text's colour in each layer that changes
+   the text and not the icon, so a `style`, a face or a tone that recolours
+   the label recolours the icon too. An icon from a file keeps its own colours.
    PageView sets its `mask-image` only from a URI that passed
    `safeImageSrc`: an SVG inlined as `data:`. */
 .plinth-button__icon--mask {
+  display: block;
+  width: 100%;
+  height: 100%;
   background-color: var(--plinth-color-button-icon-rest);
   mask-position: center;
   mask-size: contain;
@@ -548,12 +560,14 @@ main:has(> .panel) {
 }
 
 /* A label longer than its button is cut on one line with an ellipsis, so it
-   never stretches the cell or spills out of it. */
+   never stretches the cell or spills out of it. Under it, `color.label.shadow`,
+   transparent unless the theme gives it a colour. */
 .plinth-button__label {
   display: block;
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
+  text-shadow: 0 1px 3px var(--plinth-color-label-shadow);
 }
 
 /* The layer of the template error card, over the pages and the sidebar. It

@@ -1785,6 +1785,21 @@ and the same with `.toggled`, which only a theme writes:
   text colour. A `style` over the tone that changes the text changes the icon too, unless it
   writes its own.
 
+### The label shadow
+
+`color.label.shadow` puts a shadow under every button's label and under its icon, whether the
+icon comes from a file or is [one Plinth brings](#icons-plinth-brings). It is
+transparent in `default`, `#00000000`, so there is no shadow until a theme or a template's
+`theme` gives it a colour: `theme: { color.label.shadow: "#000000b3" }` is black at 70 %.
+
+- **The shape is fixed**: 1px down, blurred over 3px. Only the colour is a token, and it may be
+  [translucent](#transparency).
+- **Only in `theme`.** A button's `style` and its faces cannot change it.
+- **It moves nothing.** The shadow is painted around the label and the icon, and neither one
+  changes place or size.
+- **It is not measured.** [Contrast](#contrast) is measured without it: a shadow helps a label
+  read on a photo, but the label has to reach its ratio on its own.
+
 ## Writing a theme
 
 Besides `base`, `theme` is a flat map from a token path to a single value:
@@ -1835,8 +1850,9 @@ A colour may carry an alpha byte, `#rrggbbaa`: `00` is fully transparent and `ff
 
 - **Backgrounds, borders and shadows may be translucent**: `color.button.background.rest`,
   `.pressed` and `.toggled`, `color.button.border`, `color.surface.accent`,
-  `color.border.default`, and the backgrounds and borders of the tones. In `theme`, in a
-  button's [`style`](#per-button-style) and in a face's.
+  `color.border.default`, and the backgrounds and borders of the tones, in `theme`, in a
+  button's [`style`](#per-button-style) and in a face's; and
+  [`color.label.shadow`](#the-label-shadow), which a template writes only in `theme`.
 - **Text and icons must be opaque**: every colour with a `text` or `icon` part in its name, like
   `color.button.text.rest`, `color.button.icon.rest`, `color.text.default`,
   `color.tone.danger.text` or `color.quit.text`.
@@ -2016,6 +2032,7 @@ for the colours of the tones, which only a theme of the catalog changes. A test
 | `color.button.text.toggled` | `color` | `#rrggbb` |
 | `color.button.icon.rest` | `color` | `#rrggbb` |
 | `color.button.icon.toggled` | `color` | `#rrggbb` |
+| `color.label.shadow` | `color` | `#rrggbb or #rrggbbaa` |
 | `color.quit.background` | `color` | `fixed` |
 | `color.quit.text` | `color` | `fixed` |
 | `color.tone.accent.background.rest` | `color` | `theme only` |
@@ -2083,12 +2100,12 @@ for the colours of the tones, which only a theme of the catalog changes. A test
 | `size.button.min` | `dimension` | `44px to 96px` |
 | `size.button.border-width` | `dimension` | `0px to 4px` |
 | `size.touch-target.min` | `dimension` | `fixed` |
-| `size.button.radius` | `dimension` | `0px to 24px` |
+| `size.button.radius` | `dimension` | `0px to 48px` |
 | `size.page.padding` | `dimension` | `0px to 24px` |
 | `size.page.gap` | `dimension` | `4px to 16px` |
 | `size.sidebar.padding` | `dimension` | `0px to 16px` |
 | `size.sidebar.gap` | `dimension` | `4px to 16px` |
-| `font.label.size` | `dimension` | `12px to 28px` |
+| `font.label.size` | `dimension` | `12px to 48px` |
 | `font.label.weight` | `fontWeight` | `300 to 900` |
 | `font.label.line-height` | `number` | `1 to 1.6` |
 | `font.label.family` | `fontFamily` | `fixed` |

@@ -23,6 +23,7 @@ token color.button.icon.rest
 token color.button.icon.toggled
 token color.button.text.rest
 token color.button.text.toggled
+token color.label.shadow
 token color.panel.background
 token color.sidebar.background
 token color.surface.accent
