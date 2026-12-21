@@ -96,6 +96,8 @@ export function viewWith(
     transition: "none",
     locked: false,
     sidebar: [],
+    // The indicator strip, as a template with more than one page has it, unless given.
+    sidebarIndicator: true,
     sidebarSide: "right",
     // What Rust sends for a template without `theme`.
     themeName: "default",

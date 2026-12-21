@@ -15,10 +15,13 @@ export interface SidebarProps {
   viewKey: ViewKey;
   /** Where the view on screen sits, for the indicator strip at the top. */
   location: Location;
+  /** Whether the template can show anything in the indicator strip, so the strip is drawn. */
+  indicator: boolean;
 }
 
 /**
- * The sidebar: the indicator strip of `location` at the top, then the
+ * The sidebar: the indicator strip of `location` at the top, when
+ * `indicator` says the template can show anything in it, then the
  * buttons, with an icon but never an image. The lock button shows
  * the action it will take, and shows pressed while locked; a mouse button
  * shows pressed while `mouseGuard` keeps the mouse off the panel. A press carries `viewKey`, the view the sidebar was
@@ -32,7 +35,7 @@ export function Sidebar(props: SidebarProps) {
 
   return (
     <aside className="sidebar" aria-label="Sidebar">
-      <SidebarIndicator location={props.location} />
+      {props.indicator && <SidebarIndicator location={props.location} />}
       {props.components.map((component) => {
         const isLock = component.appAction === "toggle_lock";
         const label = isLock ? (props.locked ? "Unlock" : "Lock") : (component.label ?? component.id);

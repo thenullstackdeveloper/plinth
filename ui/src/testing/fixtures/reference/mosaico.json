@@ -63,6 +63,7 @@
         "row": 1
       }
     ],
+    "sidebarIndicator": false,
     "sidebarSide": "right",
     "theme": {
       "--plinth-color-border-default": "#6e7385",

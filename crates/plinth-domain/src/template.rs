@@ -1251,15 +1251,21 @@ impl Template {
                 width.saturating_sub(sidebar_width),
             )?;
         }
+        let strip = self.has_indicator();
         for view in &views {
             let bar = view.sidebar();
             let buttons = u32::try_from(bar.components.len()).unwrap_or(u32::MAX);
-            // The indicator strip is always there, even over no buttons, and
-            // the sidebar's gap separates it from the first one.
-            let needed = sidebar_pad
-                .saturating_mul(2)
-                .saturating_add(indicator)
-                .saturating_add(buttons.saturating_mul(touch.saturating_add(sidebar_gap)));
+            // With the indicator strip, even over no buttons, the sidebar's
+            // gap separates it from the first one; without it, the gaps only
+            // separate the buttons.
+            let column = if strip {
+                indicator.saturating_add(buttons.saturating_mul(touch.saturating_add(sidebar_gap)))
+            } else {
+                buttons
+                    .saturating_mul(touch)
+                    .saturating_add(buttons.saturating_sub(1).saturating_mul(sidebar_gap))
+            };
+            let needed = sidebar_pad.saturating_mul(2).saturating_add(column);
             fits("sidebar height", needed, height)?;
         }
         fits(
@@ -1289,6 +1295,14 @@ impl Template {
     /// The folders, in the order they are declared.
     pub fn folders(&self) -> &[Folder] {
         &self.folders
+    }
+
+    /// Whether the sidebar has its indicator strip: only when the template
+    /// can show something in it, page dots with more than one page at the
+    /// root, or a folder's trail. Decided on the template as it was loaded,
+    /// so it does not change with the launchers a machine shows.
+    pub fn has_indicator(&self) -> bool {
+        self.pages().len() > 1 || !self.folders().is_empty()
     }
 
     /// The folder `id`, or `None` if the template has none by that id.

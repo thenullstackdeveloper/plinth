@@ -69,7 +69,7 @@ function ThemeGallery({ name }: { name: string }) {
       {/* As wide as the sidebar's token: Firefox sizes this box by the
           sidebar's content, not its flex-basis, and the table overlaps it. */}
       <div style={{ display: "flex", width: "var(--plinth-size-sidebar-width)", height: 300 }}>
-        <Sidebar components={[lock, mouse, quit]} locked={false} mouseGuard viewKey="root/p0" location={location} />
+        <Sidebar components={[lock, mouse, quit]} locked={false} mouseGuard viewKey="root/p0" location={location} indicator />
       </div>
       <table style={{ borderSpacing: 8, alignSelf: "flex-start", fontFamily: "var(--plinth-font-label-family)" }}>
         <caption>Tones of the theme {name}</caption>

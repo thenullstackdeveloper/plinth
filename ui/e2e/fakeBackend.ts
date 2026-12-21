@@ -681,6 +681,8 @@ export function fakeWindow(
     locked: state.locked,
     canSwipe: canSwipe(),
     sidebar: gated(data.sidebar),
+    // As Rust decides it, on the template and not on what the launchers leave of it.
+    sidebarIndicator: data.pages.length > 1 || data.folders.length > 0,
     sidebarSide: state.sidebarSide,
     // What Rust sends for a template that names no theme; `theme` may still carry its own values.
     themeName: "default",

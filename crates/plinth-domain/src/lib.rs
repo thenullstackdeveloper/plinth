@@ -1131,12 +1131,12 @@ mod tests {
 
     #[test]
     fn rejects_a_sidebar_too_tall() {
-        // 2·8 + 24 + 6·(44 + 8) = 352.
+        // One page and no folder, so no indicator strip: 2·8 + 6·44 + 5·8 = 320.
         assert_eq!(
             laid_out(row_of(1), sidebar_of(6), &[]).check_fit(PANEL),
             Err(InvalidCode::ThemeDoesNotFit {
                 area: "sidebar height",
-                needed: 352,
+                needed: 320,
                 available: 300,
             }
             .into())
@@ -1181,19 +1181,17 @@ mod tests {
 
     #[test]
     fn fits_five_sidebar_buttons() {
-        // 2·8 + 24 + 5·(44 + 8) = 300: the indicator strip, then a gap and a
-        // button for each of the five.
-        assert_eq!(
-            laid_out(row_of(1), sidebar_of(5), &[]).check_fit(PANEL),
-            Ok(())
-        );
+        // Two pages, so the indicator strip: 2·8 + 24 + 5·(44 + 8) = 300, the
+        // strip, then a gap and a button for each of the five.
+        let five = || two_pages_laid_out(row_of(1), vec![at("b", 0, 0)], sidebar_of(5), &[]);
+        assert_eq!(five().check_fit(PANEL), Ok(()));
         // The same 300px do not fit a panel one pixel shorter.
         let short = PanelSize {
             width: 900,
             height: 299,
         };
         assert_eq!(
-            laid_out(row_of(1), sidebar_of(5), &[]).check_fit(short),
+            five().check_fit(short),
             Err(InvalidCode::ThemeDoesNotFit {
                 area: "sidebar height",
                 needed: 300,
@@ -1205,17 +1203,18 @@ mod tests {
 
     #[test]
     fn the_sidebar_fit_reserves_the_indicator() {
-        // On a panel too short for any of them, the error says what the
-        // sidebar needs: 2·8 + 5·(44 + 8) = 276 without the strip, and 24px
-        // more with it.
+        // Two pages, so the strip is there. On a panel too short for any of
+        // them, the error says what the sidebar needs: 2·8 + 5·(44 + 8) = 276
+        // with a strip of 0px, and 24px more with the default one.
         let short = PanelSize {
             width: 900,
             height: 100,
         };
         let needed = |indicator: u16, needed: u32| {
             assert_eq!(
-                laid_out(
+                two_pages_laid_out(
                     row_of(1),
+                    vec![at("b", 0, 0)],
                     sidebar_of(5),
                     &[("size.sidebar-indicator.height", indicator)]
                 )
@@ -1235,9 +1234,51 @@ mod tests {
 
     #[test]
     fn an_empty_sidebar_fits() {
-        // As in `wow-phase1.yaml`: no sidebar buttons, only the strip,
-        // 2·8 + 24 = 40px.
+        // As in `wow-phase1.yaml`: no sidebar buttons and one page, so no
+        // strip either, only the padding, 2·8 = 16px.
         assert_eq!(laid_out(row_of(1), vec![], &[]).check_fit(PANEL), Ok(()));
+    }
+
+    #[test]
+    fn the_indicator_shows_with_more_than_one_page_or_a_folder() {
+        let one_page = TemplateFixture::new().page(vec![at("a", 0, 0)]);
+        assert!(!one_page.try_build().unwrap().has_indicator());
+        let two_pages = TemplateFixture::new()
+            .page(vec![at("a", 0, 0)])
+            .page(vec![at("b", 0, 0)]);
+        assert!(two_pages.try_build().unwrap().has_indicator());
+        let a_folder = a_folder_of(vec![at("inside", 0, 0)]);
+        assert!(a_folder.try_build().unwrap().has_indicator());
+    }
+
+    #[test]
+    fn a_single_page_sidebar_needs_no_strip() {
+        let short = PanelSize {
+            width: 900,
+            height: 100,
+        };
+        let too_tall = |needed: u32| {
+            Err(InvalidCode::ThemeDoesNotFit {
+                area: "sidebar height",
+                needed,
+                available: 100,
+            }
+            .into())
+        };
+        // One page and no folder: the five buttons and the four gaps between
+        // them, 2·8 + 5·44 + 4·8 = 268.
+        assert_eq!(
+            laid_out(row_of(1), sidebar_of(5), &[]).check_fit(short),
+            too_tall(268)
+        );
+        // The same with a folder has the strip: 2·8 + 24 + 5·(44 + 8) = 300.
+        let with_a_folder = a_folder_of(vec![back("inside")])
+            .sidebar(sidebar_of(5))
+            .builder()
+            .theme(layout_theme(&[]))
+            .build()
+            .unwrap();
+        assert_eq!(with_a_folder.check_fit(short), too_tall(300));
     }
 
     #[test]

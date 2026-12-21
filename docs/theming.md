@@ -266,7 +266,9 @@ get; with **Fixed keys**, every key is exactly `key`. The sums are:
 - page grid height: `rows·key + (rows−1)·size.page.gap + 2·size.page.padding ≤ 300`;
 - page grid width: `cols·key + (cols−1)·size.page.gap + 2·size.page.padding ≤ 900 − size.sidebar.width`;
 - sidebar height, with `n` buttons: `2·size.sidebar.padding + size.sidebar-indicator.height + n·(size.touch-target.min + size.sidebar.gap) ≤ 300`,
-  that is the indicator strip, always there, then a gap and a button for each of the `n`;
+  that is the indicator strip, then a gap and a button for each of the `n`, when the template
+  has more than one page or a folder; with one page and no folder there is no strip, and it is
+  `2·size.sidebar.padding + n·size.touch-target.min + (n−1)·size.sidebar.gap ≤ 300`;
 - sidebar width: `size.sidebar.width − 2·size.sidebar.padding ≥ size.touch-target.min`.
 
 `rows` and `cols` are the largest `row + row_span` and `col + col_span` of the page, where its
@@ -279,9 +281,10 @@ keys; with **Fixed keys** the panel shows all of them, the ones without a button
 slots, and with **Fill screen** only the page's own rows and columns, stretched. With the default
 tokens that is 10×3 `Small` keys (`10·64 + 9·8 + 24 = 736 ≤ 772`), 8×3 `Medium` keys
 (`8·80 + 7·8 + 24 = 720`) and 7×2 `Large` keys (`7·96 + 6·8 + 24 = 744`; three rows need 328).
-The sidebar holds up to 5 buttons (`16 + 24 + 5·52 = 300`; six need 352). This applies even
-without a `theme`, and five buttons leave no room to spare: a theme that raises
-`size.sidebar.gap` or `size.sidebar.padding` above the default fits four.
+The sidebar holds up to 5 buttons (`16 + 24 + 5·52 = 300`; six need 352; without the strip,
+`16 + 5·44 + 4·8 = 268`, and six need 320). This applies even without a `theme`, and with the
+strip five buttons leave no room to spare: a theme that raises `size.sidebar.gap` or
+`size.sidebar.padding` above the default fits four.
 
 The layout also sets where a page button's icon goes and how large its text is. With
 **Fixed keys** the icon sits above the text at 45 % of `key`, and the text is

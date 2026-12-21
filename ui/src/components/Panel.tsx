@@ -71,6 +71,7 @@ export function Panel() {
       mouseGuard={view.mouseGuard}
       viewKey={view.view.key}
       location={view.view.location}
+      indicator={view.sidebarIndicator}
     />
   );
   return (

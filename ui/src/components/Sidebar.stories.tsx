@@ -20,7 +20,7 @@ const meta = {
   component: Sidebar,
   // A docs page with the description of the component and of each prop.
   tags: ["autodocs"],
-  args: { components: [lock, switchSide, quit], locked: false, mouseGuard: true, viewKey: "root/p0", location },
+  args: { components: [lock, switchSide, quit], locked: false, mouseGuard: true, viewKey: "root/p0", location, indicator: true },
   beforeEach: () => {
     // A press needs the view it was made on.
     const view = viewWith([], { sidebar: [lock, switchSide, quit] });
@@ -144,6 +144,19 @@ export const TheIndicatorSitsAboveTheButtons: Story = {
     await expect(top).toBeCloseTo(aside.getBoundingClientRect().top + 8, 1);
     const first = canvas.getByRole("button", { name: "Lock" }).getBoundingClientRect();
     await expect(first.top).toBeCloseTo(top + 24 + 8, 1);
+  },
+};
+
+export const NoIndicatorStrip: Story = {
+  tags: ["!dev", "!autodocs"],
+  // A template of one page and no folder: the strip would show nothing.
+  args: { indicator: false },
+  play: async ({ canvas, canvasElement }) => {
+    const aside = asideOf(canvasElement);
+    await expect(aside.querySelector(".sidebar-indicator")).toBeNull();
+    // The first button starts right below the sidebar's padding (8px).
+    const first = canvas.getByRole("button", { name: "Lock" }).getBoundingClientRect();
+    await expect(first.top).toBeCloseTo(aside.getBoundingClientRect().top + 8, 1);
   },
 };
 

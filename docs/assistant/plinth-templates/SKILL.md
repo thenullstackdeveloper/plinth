@@ -1131,11 +1131,17 @@ sidebar:
   yours can still have a button with `app.switch_sidebar`, as in the example.
 - `components` are buttons like a page's, in a single column (it can be empty). With the default
   sizes it holds up to 5, below the indicator strip (`2·8 + 24 + 5·(44 + 8) = 300`; six need
-  352). They stay on screen whatever the page.
-- The top of the sidebar is a 24px strip that shows where you are: one dot per page of the
-  deck on screen, the current one highlighted, or a counter like `3/12` when the dots do not fit.
-  With a single page it is empty. It only informs: it does not respond to touch. Its height is
-  the fixed token `size.sidebar-indicator.height`, and the fit check always reserves it.
+  352), or without it (`2·8 + 5·44 + 4·8 = 268`; six need 320). They stay on screen whatever the
+  page.
+- A template with more than one page or with a folder has, at the top of the sidebar, a 24px
+  strip that shows where you are: one dot per page of the deck on screen, the current one
+  highlighted, or a counter like `3/12` when the dots do not fit; inside a folder, its trail. On
+  a page alone in its deck it is empty. It only informs: it does not respond to touch. Its
+  height is the fixed token `size.sidebar-indicator.height`, which the fit check reserves. A
+  template of one page and no folder has nothing to show there, so it has no strip: the buttons
+  start right below the sidebar's padding and the fit check reserves nothing for it. Whether there is a
+  strip is decided on the template as written, not on the buttons your launchers leave on
+  screen, so it is the same on every machine.
 - A sidebar button may have `label`, `icon` and `hide_label`, but **not `image`, `style`,
   `tone`, `row_span` or `col_span`**, not even a span of 1:
   `` `lock` is in the sidebar, which does not allow `image` ``.
@@ -1283,7 +1289,8 @@ sidebar:
 
 Five buttons is as many as the sidebar holds below its indicator strip in the 900×300 window
 with the default theme, with no room to spare: a theme that raises `size.sidebar.gap` or
-`size.sidebar.padding` fits four.
+`size.sidebar.padding` fits four. This example has the strip, as it has several pages and a
+folder; a template of one page and no folder has none, and its five buttons need 268px.
 
 ## Launchers
 
@@ -1919,7 +1926,9 @@ get; with **Fixed keys**, every key is exactly `key`. The sums are:
 - page grid height: `rows·key + (rows−1)·size.page.gap + 2·size.page.padding ≤ 300`;
 - page grid width: `cols·key + (cols−1)·size.page.gap + 2·size.page.padding ≤ 900 − size.sidebar.width`;
 - sidebar height, with `n` buttons: `2·size.sidebar.padding + size.sidebar-indicator.height + n·(size.touch-target.min + size.sidebar.gap) ≤ 300`,
-  that is the indicator strip, always there, then a gap and a button for each of the `n`;
+  that is the indicator strip, then a gap and a button for each of the `n`, when the template
+  has more than one page or a folder; with one page and no folder there is no strip, and it is
+  `2·size.sidebar.padding + n·size.touch-target.min + (n−1)·size.sidebar.gap ≤ 300`;
 - sidebar width: `size.sidebar.width − 2·size.sidebar.padding ≥ size.touch-target.min`.
 
 `rows` and `cols` are the largest `row + row_span` and `col + col_span` of the page, where its
@@ -1932,9 +1941,10 @@ keys; with **Fixed keys** the panel shows all of them, the ones without a button
 slots, and with **Fill screen** only the page's own rows and columns, stretched. With the default
 tokens that is 10×3 `Small` keys (`10·64 + 9·8 + 24 = 736 ≤ 772`), 8×3 `Medium` keys
 (`8·80 + 7·8 + 24 = 720`) and 7×2 `Large` keys (`7·96 + 6·8 + 24 = 744`; three rows need 328).
-The sidebar holds up to 5 buttons (`16 + 24 + 5·52 = 300`; six need 352). This applies even
-without a `theme`, and five buttons leave no room to spare: a theme that raises
-`size.sidebar.gap` or `size.sidebar.padding` above the default fits four.
+The sidebar holds up to 5 buttons (`16 + 24 + 5·52 = 300`; six need 352; without the strip,
+`16 + 5·44 + 4·8 = 268`, and six need 320). This applies even without a `theme`, and with the
+strip five buttons leave no room to spare: a theme that raises `size.sidebar.gap` or
+`size.sidebar.padding` above the default fits four.
 
 The layout also sets where a page button's icon goes and how large its text is. With
 **Fixed keys** the icon sits above the text at 45 % of `key`, and the text is

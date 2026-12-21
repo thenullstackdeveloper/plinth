@@ -148,6 +148,8 @@ export type RenderView = {
   /** Whether a swipe now would change page, as Rust decides it from the lock and the template: the page drags only when it is `true`. */
   canSwipe: boolean;
   sidebar: ComponentDto[];
+  /** Whether the sidebar draws its indicator strip, as Rust decides it from the template as loaded: more than one page at the root, or a folder. */
+  sidebarIndicator: boolean;
   sidebarSide: SidebarSide;
   /** The name of the template's theme, `default` when it names none. The panel carries it in `data-plinth-theme` for tests only: no CSS selector depends on it. */
   themeName: string;

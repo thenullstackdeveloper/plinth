@@ -160,6 +160,10 @@ pub struct RenderView {
     /// swipes only when it is `true`.
     pub can_swipe: bool,
     pub sidebar: Vec<ComponentDto>,
+    /// Whether the sidebar draws its indicator strip: the template, as it
+    /// was loaded and not as the launchers filter it, has more than one page
+    /// at the root or a folder.
+    pub sidebar_indicator: bool,
     /// `"left"` or `"right"`.
     pub sidebar_side: &'static str,
     /// The name of the template's theme, `default` when it names none. The
@@ -1223,6 +1227,7 @@ where
             locked: state.locked,
             can_swipe: state.can_swipe,
             sidebar: state.sidebar.into_iter().map(dto).collect(),
+            sidebar_indicator: self.full_template.has_indicator(),
             sidebar_side: match state.sidebar_side {
                 SidebarSide::Left => "left",
                 SidebarSide::Right => "right",
@@ -1816,6 +1821,46 @@ sidebar:
     }
 
     #[test]
+    fn the_view_says_whether_the_sidebar_has_its_indicator() {
+        let indicator = |yaml: &str| json(panel_with(yaml).render())["sidebarIndicator"].clone();
+        let pages = |more: &str| {
+            format!(
+                r#"schema_version: "1.0"
+metadata: {{ game: "World of Warcraft", version: "1.0", author: "plinth" }}
+pages:
+  - id: main
+    components:
+      - {{ id: map, position: {{ row: 0, col: 0 }}, keys: "m", label: "Map" }}
+{more}sidebar:
+  default_side: right
+  components:
+    - {{ id: home, position: {{ row: 0, col: 0 }}, action: "app.home", label: "Home" }}
+"#
+            )
+        };
+        assert_eq!(indicator(&pages("")), false);
+        let second = r#"  - id: more
+    components:
+      - { id: run, position: { row: 0, col: 0 }, keys: "w", label: "Run" }
+"#;
+        assert_eq!(indicator(&pages(second)), true);
+        // A folder that only opens `notes`, which no launcher shows here: the
+        // panel draws neither it nor the key that opens it, and the strip
+        // stays, as the template was loaded with it.
+        let folder = r#"      - { id: tools, position: { row: 0, col: 1 }, action: "app.open_folder:tools", label: "Tools" }
+folders:
+  - id: tools
+    pages:
+      - id: first
+        components:
+          - { id: notes, position: { row: 0, col: 0 }, action: "app.launch:notes", label: "Notes" }
+"#;
+        let panel = panel_with(&pages(folder));
+        assert_eq!(ids(&shown(&panel)["components"]), vec!["map"]);
+        assert_eq!(json(panel.render())["sidebarIndicator"], true);
+    }
+
+    #[test]
     fn the_launchers_error_is_told_once() {
         let mut panel = panel_with(LAUNCH_TEMPLATE);
         assert_eq!(panel.take_launchers_error(), None);
@@ -2158,7 +2203,8 @@ sidebar:
         assert_eq!(view.view.key, "root/main");
     }
 
-    /// A template whose sidebar has `keys` keys and then a button of the launcher `x`.
+    /// A template of two pages, so its sidebar has the indicator strip, whose
+    /// sidebar has `keys` keys and then a button of the launcher `x`.
     fn sidebar_with_a_launcher(keys: usize) -> String {
         let mut yaml = String::from(
             r#"schema_version: "1.0"
@@ -2167,6 +2213,9 @@ pages:
   - id: main
     components:
       - { id: map, position: { row: 0, col: 0 }, keys: "m", label: "Map" }
+  - id: more
+    components:
+      - { id: run, position: { row: 0, col: 0 }, keys: "w", label: "Run" }
 sidebar:
   default_side: right
   components:
@@ -2185,7 +2234,7 @@ sidebar:
 
     #[test]
     fn the_fit_is_checked_on_the_whole_template() {
-        // Five buttons need the 300px of the window; four, 248px.
+        // With the strip, five buttons need the 300px of the window; four, 248px.
         let mut panel = panel_with(&sidebar_with_a_launcher(4));
         assert_eq!(
             ids(&json(panel.render())["sidebar"]),
