@@ -124,6 +124,8 @@
         "color.button.background.rest": { "description": "Background of a panel button at rest.", "oneOf": [{ "pattern": "^[#A-Za-z0-9.-]{1,32}$", "type": "string" }, { "type": "number" }] },
         "color.button.background.toggled": { "description": "Background of a toggle button that is on.", "oneOf": [{ "pattern": "^[#A-Za-z0-9.-]{1,32}$", "type": "string" }, { "type": "number" }] },
         "color.button.border": { "description": "Border of a panel button; at least 3:1 against the panel and the sidebar.", "oneOf": [{ "pattern": "^[#A-Za-z0-9.-]{1,32}$", "type": "string" }, { "type": "number" }] },
+        "color.button.icon.rest": { "description": "Icon Plinth brings, on a panel button at rest and pressed; at least 3:1 against both backgrounds. A layer that changes the text and not the icon changes the icon too.", "oneOf": [{ "pattern": "^[#A-Za-z0-9.-]{1,32}$", "type": "string" }, { "type": "number" }] },
+        "color.button.icon.toggled": { "description": "Icon Plinth brings, on a toggle button that is on; at least 3:1 against its background. A layer that changes the text and not the icon changes the icon too.", "oneOf": [{ "pattern": "^[#A-Za-z0-9.-]{1,32}$", "type": "string" }, { "type": "number" }] },
         "color.button.text.rest": { "description": "Label of a panel button, at rest and pressed.", "oneOf": [{ "pattern": "^[#A-Za-z0-9.-]{1,32}$", "type": "string" }, { "type": "number" }] },
         "color.button.text.toggled": { "description": "Label of a toggle button that is on.", "oneOf": [{ "pattern": "^[#A-Za-z0-9.-]{1,32}$", "type": "string" }, { "type": "number" }] },
         "color.panel.background": { "description": "Background of the whole panel and of its pages.", "oneOf": [{ "pattern": "^[#A-Za-z0-9.-]{1,32}$", "type": "string" }, { "type": "number" }] },
@@ -573,15 +575,16 @@
         },
         "style": {
           "type": "object",
-          "description": "The button's own colours over the template's theme, as a flat map like theme: only color.button.background.rest, color.button.text.rest, color.button.border and color.button.background.pressed, each checked like in theme. Only on a page button: not in the sidebar and not on the quit button.",
+          "description": "The button's own colours over the template's theme, as a flat map like theme: only color.button.background.rest, color.button.text.rest, color.button.border, color.button.background.pressed and color.button.icon.rest, each checked like in theme. The icon follows the text when only the text is given. Only on a page button: not in the sidebar and not on the quit button.",
           "minProperties": 1,
-          "maxProperties": 4,
+          "maxProperties": 5,
           "propertyNames": { "pattern": "^[a-z][a-z0-9-]*(\\.[a-z][a-z0-9-]*){1,3}$" },
           "properties": {
             "color.button.background.rest": { "description": "Background of a panel button at rest.", "oneOf": [{ "pattern": "^[#A-Za-z0-9.-]{1,32}$", "type": "string" }, { "type": "number" }] },
             "color.button.text.rest": { "description": "Label of a panel button, at rest and pressed.", "oneOf": [{ "pattern": "^[#A-Za-z0-9.-]{1,32}$", "type": "string" }, { "type": "number" }] },
             "color.button.border": { "description": "Border of a panel button; at least 3:1 against the panel and the sidebar.", "oneOf": [{ "pattern": "^[#A-Za-z0-9.-]{1,32}$", "type": "string" }, { "type": "number" }] },
-            "color.button.background.pressed": { "description": "Background of a panel button while it is pressed.", "oneOf": [{ "pattern": "^[#A-Za-z0-9.-]{1,32}$", "type": "string" }, { "type": "number" }] }
+            "color.button.background.pressed": { "description": "Background of a panel button while it is pressed.", "oneOf": [{ "pattern": "^[#A-Za-z0-9.-]{1,32}$", "type": "string" }, { "type": "number" }] },
+            "color.button.icon.rest": { "description": "Icon Plinth brings, on a panel button at rest and pressed; at least 3:1 against both backgrounds. A layer that changes the text and not the icon changes the icon too.", "oneOf": [{ "pattern": "^[#A-Za-z0-9.-]{1,32}$", "type": "string" }, { "type": "number" }] }
           },
           "additionalProperties": {
             "oneOf": [

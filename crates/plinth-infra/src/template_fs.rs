@@ -10,7 +10,7 @@
 //! The optional `theme` follows the same path: the schema checks its shape,
 //! each value is parsed to the kind its token has in the `ThemeCatalog`, and
 //! the catalog decides what a template may change. A button's `style` takes
-//! the same path, and the catalog keeps it to the four colours of a button.
+//! the same path, and the catalog keeps it to the five colours of a button.
 //!
 //! A button's optional `show` names a source from Plinth's closed catalogue;
 //! the schema lists every source and the shape of each param, the mapping
@@ -249,8 +249,9 @@ impl FsTemplateSource {
     }
 
     /// A button's `style`, checked like the `theme` and then against the
-    /// four colours a button may change; only what it gives, so the rest
-    /// keeps the template's theme. No `style` is an empty one.
+    /// five colours a button may change, with the icon following the text;
+    /// only what it gives, so the rest keeps the template's theme. No
+    /// `style` is an empty one.
     fn map_style(&self, node: &Value, id: &ComponentId) -> Result<ThemeOverrides, TemplateError> {
         let Some(entries) = node.get("style").and_then(Value::as_object) else {
             return Ok(ThemeOverrides::default());
@@ -2800,6 +2801,8 @@ sidebar: {{ default_side: right, components: [] }}
     // --- The template's theme ---
 
     const BUTTON_BACKGROUND: &str = "color.button.background.rest";
+    const BUTTON_TEXT: &str = "color.button.text.rest";
+    const BUTTON_ICON: &str = "color.button.icon.rest";
 
     /// `VALID` with a `theme` block of `entries` (one `key: value` per line).
     fn with_theme(entries: &[&str]) -> String {
@@ -4259,24 +4262,24 @@ sidebar:
     #[test]
     fn resolve_partial_returns_only_the_given_tokens() {
         let tokens = embedded_catalog().unwrap();
-        assert_eq!(tokens.specs().len(), 80);
+        assert_eq!(tokens.specs().len(), 94);
         let style = tokens
             .resolve_partial(vec![(BUTTON_BACKGROUND.into(), colour(122, 31, 43))])
             .unwrap();
         assert_eq!(style.get(BUTTON_BACKGROUND), Some(&colour(122, 31, 43)));
-        // The other 79 tokens are left out, not filled with their defaults.
+        // The other 93 tokens are left out, not filled with their defaults.
         let left_out: Vec<&str> = tokens
             .specs()
             .iter()
             .map(|spec| spec.path.as_str())
             .filter(|path| style.get(path).is_none())
             .collect();
-        assert_eq!(left_out.len(), 79, "{left_out:?}");
+        assert_eq!(left_out.len(), 93, "{left_out:?}");
         assert_eq!(style.iter().count(), 1);
 
-        // Through the loader: the button carries the four colours it gives
-        // and nothing else; the template's theme stays, and the neighbour
-        // has no style.
+        // Through the loader: the button carries the four colours it gives,
+        // its icon following its text, and nothing else; the template's
+        // theme stays, and the neighbour has no style.
         let src = FsTemplateSource::new(catalog()).unwrap();
         let template = src
             .load_str(&with_style(&[
@@ -4301,6 +4304,7 @@ sidebar:
                 ("color.button.background.pressed", "#9b2c3a".to_string()),
                 ("color.button.background.rest", "#7a1f2b".to_string()),
                 ("color.button.border", "#f2c14e".to_string()),
+                ("color.button.icon.rest", "#ffffff".to_string()),
                 ("color.button.text.rest", "#ffffff".to_string()),
             ]
         );
@@ -4336,10 +4340,52 @@ sidebar:
     }
 
     #[test]
-    fn a_style_outside_the_four_tokens_is_rejected() {
+    fn a_button_style_may_change_its_icon_colour() {
+        let src = FsTemplateSource::new(catalog()).unwrap();
+        let template = src
+            .load_str(&with_style(&[r##"color.button.icon.rest: "#e0b05c""##]))
+            .map_err(|e| e.0)
+            .unwrap();
+        let styled = &template.pages()[0].components()[0];
+        assert_eq!(
+            styled.style.get(BUTTON_ICON).map(ToString::to_string),
+            Some("#e0b05c".to_string())
+        );
+        // An icon is never translucent: it would blur into its key.
+        assert_eq!(
+            style_rejection(&[r##"color.button.icon.rest: "#e0b05c80""##]),
+            format!(
+                "invalid style on `styled`: {}",
+                TemplateInvalid::from(InvalidCode::TokenMustBeOpaque {
+                    token: BUTTON_ICON.into(),
+                    reason: plinth_domain::theme::OpaqueReason::TextOrIcon,
+                })
+            )
+        );
+    }
+
+    #[test]
+    fn a_style_with_only_the_text_colour_also_gives_the_icon() {
+        let src = FsTemplateSource::new(catalog()).unwrap();
+        let template = src
+            .load_str(&with_style(&[r##"color.button.text.rest: "#ff0000""##]))
+            .map_err(|e| e.0)
+            .unwrap();
+        let [styled, plain] = template.pages()[0].components() else {
+            panic!("two buttons");
+        };
+        let colour_of = |token: &str| styled.style.get(token).map(ToString::to_string);
+        assert_eq!(colour_of(BUTTON_TEXT).as_deref(), Some("#ff0000"));
+        assert_eq!(colour_of(BUTTON_ICON).as_deref(), Some("#ff0000"));
+        // The neighbour, with no style, keeps the theme's icon.
+        assert!(plain.style.is_empty(), "{:?}", plain.style);
+    }
+
+    #[test]
+    fn a_style_outside_the_five_tokens_is_rejected() {
         let not_allowed = |token: &str| {
             format!(
-                "invalid style on `styled`: theme token `{token}` cannot be set on one button; its `style` only takes `color.button.background.rest`, `color.button.text.rest`, `color.button.border` and `color.button.background.pressed`"
+                "invalid style on `styled`: theme token `{token}` cannot be set on one button; its `style` only takes `color.button.background.rest`, `color.button.text.rest`, `color.button.border`, `color.button.background.pressed` and `color.button.icon.rest`"
             )
         };
         // A size a theme may change, with a value in its range.
@@ -4347,7 +4393,7 @@ sidebar:
             style_rejection(&[r#"size.button.min: "64px""#]),
             not_allowed("size.button.min")
         );
-        // A colour of a button, but not one of the four.
+        // A colour of a button, but not one of the five.
         assert_eq!(
             style_rejection(&[r##"color.button.background.toggled: "#000000""##]),
             not_allowed("color.button.background.toggled")
@@ -4404,6 +4450,7 @@ sidebar:
             r##"color.button.background.rest: "#000000""##,
             r##"color.button.border: "#000000""##,
             r##"color.button.background.pressed: "#000000""##,
+            r##"color.button.icon.rest: "#000000""##,
             r##"color.button.text.toggled: "#000000""##,
         ]);
         assert!(

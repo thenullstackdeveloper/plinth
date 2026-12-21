@@ -37,12 +37,13 @@ const ROLE = /^--plinth-color-(surface-|text-|border-default$)/;
  */
 const roleName = (cssVar: string) => `color.${cssVar.replace("--plinth-color-", "").replace("-", ".")}`;
 
-/** The four colours of a tone, by the button variable each one overrides. */
+/** The five colours of a tone, by the button variable each one overrides. */
 const TONE_COLOURS = [
   { part: "background.rest", cssVar: "--plinth-color-button-background-rest" },
   { part: "background.pressed", cssVar: "--plinth-color-button-background-pressed" },
   { part: "text", cssVar: "--plinth-color-button-text-rest" },
   { part: "border", cssVar: "--plinth-color-button-border" },
+  { part: "icon", cssVar: "--plinth-color-button-icon-rest" },
 ] as const;
 
 /** The groups of `color` that are not the components': the roles and the tones. */
@@ -275,7 +276,7 @@ export const Palette: Story = {
     await expect(toneRows.map((row) => row.dataset.tone).sort()).toEqual([...tones].sort());
     for (const tone of tones) {
       const parts = tokenPaths(colorGroup.tone[tone] as TokenNode, []).map((path) => path.join("."));
-      await expect(parts.length).toBe(4);
+      await expect(parts.length).toBe(5);
       for (const part of parts) {
         const swatch = palette.querySelector(`[data-tone="${tone}"] [data-swatch="${part}"]`);
         await expect(painted(swatch)).toBe(rgb(variable(cssVarOf(["color", "tone", tone, ...part.split(".")]))));

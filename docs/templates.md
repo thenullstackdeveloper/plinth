@@ -834,7 +834,7 @@ tap, and its faces say how it looks and what it sends in each one, with **`value
 
 ### `style`
 
-A page button can change its own four colours over the template's `theme`:
+A page button can change its own five colours over the template's `theme`:
 
 ```yaml
 style:
@@ -842,11 +842,14 @@ style:
   color.button.text.rest: "#ffffff"
   color.button.border: "#d08770"
   color.button.background.pressed: "#9a2f3b"
+  color.button.icon.rest: "#f2c14e"
 ```
 
-Only those four tokens, from one to four of them, each checked like in `theme`. Every other
-token keeps the theme. The rules and messages are in
-[Theming a template](theming.md#per-button-style).
+Only those five tokens, from one to five of them, each checked like in `theme`. Every other
+token keeps the theme. `color.button.icon.rest` paints an [icon Plinth brings](#icons-plinth-brings);
+a `style` that changes the text and not the icon changes the icon too, so
+`style: { color.button.text.rest: "#ffffff" }` gives a white label and a white icon. The rules
+and messages are in [Theming a template](theming.md#per-button-style).
 
 A background or a border may be translucent, `#rrggbbaa`, so a page's background picture shows
 through the key: `style: { color.button.background.rest: "#262a3b80" }` is the default key at
@@ -865,13 +868,14 @@ A page button can ask for a colour function with `tone`, and the theme decides i
 - There are twelve. Six are of state, and keep their family of colour in every theme:
   `accent`, `danger`, `warning`, `success`, `info` and `muted`. The other six are groups, for
   buttons that belong together: `group-1` to `group-6`.
-- A tone gives the button four colours: its background at rest and pressed, its text and its
-  border, the theme's `color.tone.<tone>.*` tokens. Any other name is refused by the schema,
-  which lists the tones.
+- A tone gives the button five colours: its background at rest and pressed, its text, its
+  border and the colour of an icon Plinth brings, the theme's `color.tone.<tone>.*` tokens.
+  Any other name is refused by the schema, which lists the tones.
 - **The order**: the theme, then the tone, then the button's `style`, then the `style` of the
   face shown. A `style` changes only the colours it gives, so
   `tone: danger` with `style: { color.button.text.rest: "#ffffff" }` keeps the tone's background and
-  border with white text.
+  border with white text, and a white icon: the icon follows the text of the `style` unless the
+  `style` gives `color.button.icon.rest` too.
 - **A face** of [`show`](#show) can have its own `tone`, which replaces the button's while it
   is shown; a face without one keeps the button's.
 - **Only on a page button**: not in the sidebar and not on the quit button, like `style`:
@@ -1341,9 +1345,13 @@ which would be full discs). Any template, a single file too, puts one in an `ico
   the shape. They are under CC BY 3.0, credited to each author in `THIRD-PARTY-NOTICES.md`.
 - **Only in `icon`**: of a page button, of a sidebar button, and of a face of `show.states`. Not
   in `image` nor in a `background`.
-- **Its colour is the button's text colour**: `color.button.text.rest`, the button's own `style`, and
-  `color.button.text.toggled` while a toggle such as the lock is on. It takes the place and the
-  size of an icon from a file. An icon from a file keeps its own colours.
+- **Its colour is the icon colour**: `color.button.icon.rest`, and `color.button.icon.toggled`
+  while a toggle such as the lock is on, from the theme, the button's [tone](#tones), its own
+  `style` and the face shown. It follows the text: where the theme, a `style` or a face changes
+  `color.button.text.rest` (or the theme `color.button.text.toggled`) and not the icon, the icon
+  takes the text's colour, so a template that only recolours the label recolours the icon too.
+  It takes the place and the size of an icon from a file. An icon from a file keeps its own
+  colours.
 - **It counts for no limit**: not for the 64 files nor the 16 MiB of a template, nor for the
   limits of an `icon`. A name used on several buttons is one image.
 - Only what starts with `lucide:` or `game:` is a name; anything else is a path, with the

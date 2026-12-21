@@ -1366,38 +1366,76 @@ sidebar:
         let hex = |r, g, b| plinth_domain::Srgb8 { r, g, b };
         let dim = hex(0x33, 0x33, 0x33);
         let danger_text = hex(0x49, 0x1d, 0x20);
-        let failure =
-            |id: &str, tone: Option<&str>, text, background: &str, colour| ContrastFailureDto {
-                component: Some(id.into()),
-                tone: tone.map(str::to_string),
-                foreground: "color.button.text.rest".into(),
-                background: background.into(),
-                ratio: plinth_domain::contrast(text, colour),
-                required: 4.5,
-            };
+        // The text needs 4.5:1, and the icon, which follows the text of the
+        // button's `style`, 3:1.
+        let failure = |id: &str,
+                       tone: Option<&str>,
+                       (foreground, required): (&str, f64),
+                       text,
+                       background: &str,
+                       colour| ContrastFailureDto {
+            component: Some(id.into()),
+            tone: tone.map(str::to_string),
+            foreground: foreground.into(),
+            background: background.into(),
+            ratio: plinth_domain::contrast(text, colour),
+            required,
+        };
+        let (label, icon) = (
+            ("color.button.text.rest", 4.5),
+            ("color.button.icon.rest", 3.0),
+        );
         let (rest, pressed) = (
             "color.button.background.rest",
             "color.button.background.pressed",
         );
+        let (default_rest, default_pressed) = (hex(0x26, 0x2a, 0x3b), hex(0x34, 0x3a, 0x55));
+        let danger_pressed = hex(0x63, 0x27, 0x2c);
         let checks = template_checks_of(&panel);
         assert_eq!(
             checks,
             vec![
-                failure("dim", None, dim, rest, hex(0x26, 0x2a, 0x3b)),
-                failure("dim", None, dim, pressed, hex(0x34, 0x3a, 0x55)),
+                failure("dim", None, label, dim, rest, default_rest),
+                failure("dim", None, label, dim, pressed, default_pressed),
+                failure("dim", None, icon, dim, rest, default_rest),
+                failure("dim", None, icon, dim, pressed, default_pressed),
                 // `color.tone.danger.background.*`, under the button's text.
-                failure("toned", Some("danger"), danger_text, rest, danger_text),
                 failure(
                     "toned",
                     Some("danger"),
+                    label,
+                    danger_text,
+                    rest,
+                    danger_text
+                ),
+                failure(
+                    "toned",
+                    Some("danger"),
+                    label,
                     danger_text,
                     pressed,
-                    hex(0x63, 0x27, 0x2c)
+                    danger_pressed
+                ),
+                failure(
+                    "toned",
+                    Some("danger"),
+                    icon,
+                    danger_text,
+                    rest,
+                    danger_text
+                ),
+                failure(
+                    "toned",
+                    Some("danger"),
+                    icon,
+                    danger_text,
+                    pressed,
+                    danger_pressed
                 ),
             ]
         );
         assert_eq!(
-            serde_json::to_value(&checks[2]).unwrap(),
+            serde_json::to_value(&checks[4]).unwrap(),
             serde_json::json!({
                 "component": "toned",
                 "tone": "danger",

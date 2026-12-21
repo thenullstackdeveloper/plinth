@@ -34,7 +34,8 @@ pub fn contrast(a: Srgb8, b: Srgb8) -> f64 {
 pub enum Requirement {
     /// Text on its background: 4.5:1 (success criterion 1.4.3).
     Text,
-    /// What marks a button's edge on what is around it: 3:1 (1.4.11).
+    /// What marks a button's edge on what is around it, and an icon on its
+    /// key: 3:1 (1.4.11).
     NonText,
 }
 
@@ -55,8 +56,9 @@ const PANEL_BACKGROUND: &str = "color.panel.background";
 const SIDEBAR_BACKGROUND: &str = "color.sidebar.background";
 
 /// Each pair of tokens that must contrast, foreground first: a button's
-/// text at rest, pressed and toggled, Quit's text, and a button's border on
-/// the panel and on the sidebar. A tone or a button's `style` changes the
+/// text at rest, pressed and toggled, the icon Plinth brings in the same
+/// states, Quit's text, and a button's border on the panel and on the
+/// sidebar. A tone or a button's `style` changes the
 /// button's tokens, so every pair must hold with each tone too.
 pub const CONTRAST_PAIRS: &[(Requirement, &str, &str)] = &[
     (
@@ -72,6 +74,21 @@ pub const CONTRAST_PAIRS: &[(Requirement, &str, &str)] = &[
     (
         Requirement::Text,
         "color.button.text.toggled",
+        "color.button.background.toggled",
+    ),
+    (
+        Requirement::NonText,
+        "color.button.icon.rest",
+        "color.button.background.rest",
+    ),
+    (
+        Requirement::NonText,
+        "color.button.icon.rest",
+        "color.button.background.pressed",
+    ),
+    (
+        Requirement::NonText,
+        "color.button.icon.toggled",
         "color.button.background.toggled",
     ),
     (
@@ -218,10 +235,11 @@ mod tests {
     const PRESSED: &str = "color.button.background.pressed";
     const TEXT: &str = "color.button.text.rest";
     const BORDER: &str = "color.button.border";
+    const ICON: &str = "color.button.icon.rest";
 
     /// The colours of the `default` theme the pairs use, and the tone
     /// `danger`'s.
-    const DEFAULTS: [(&str, &str); 14] = [
+    const DEFAULTS: [(&str, &str); 17] = [
         (PANEL, "#11121a"),
         (SIDEBAR, "#191b26"),
         (BACKGROUND, "#262a3b"),
@@ -229,6 +247,8 @@ mod tests {
         ("color.button.background.toggled", "#e0b05c"),
         (TEXT, "#e6e8f0"),
         ("color.button.text.toggled", "#15161e"),
+        (ICON, "#e6e8f0"),
+        ("color.button.icon.toggled", "#15161e"),
         (BORDER, "#626a90"),
         ("color.quit.background", "#b23a48"),
         ("color.quit.text", "#ffffff"),
@@ -236,6 +256,7 @@ mod tests {
         ("color.tone.danger.background.pressed", "#63272c"),
         ("color.tone.danger.text", "#f7e3e5"),
         ("color.tone.danger.border", "#e23645"),
+        ("color.tone.danger.icon", "#f7e3e5"),
     ];
 
     /// `#rrggbb`, which must be opaque.
@@ -503,6 +524,30 @@ mod tests {
                 "dim -: color.button.text.rest on color.button.background.rest needs 4.5",
                 "dim -: color.button.text.rest on color.button.background.pressed needs 4.5",
             ]
+        );
+    }
+
+    #[test]
+    fn an_icon_that_falls_short_reports_its_pairs() {
+        // A grey icon on the default keys: below 3:1 at rest and pressed;
+        // the toggled icon stays the theme's and holds.
+        let grey = theme(&[(ICON, "#30323c")]);
+        let failures = theme_failures(&grey, None);
+        assert_eq!(
+            pairs(&failures),
+            [
+                "- -: color.button.icon.rest on color.button.background.rest needs 3",
+                "- -: color.button.icon.rest on color.button.background.pressed needs 3",
+            ]
+        );
+        let ratio = contrast(rgb("#30323c"), rgb("#262a3b"));
+        assert!((failures[0].ratio - ratio).abs() < 1e-9);
+        assert!(ratio < 3.0);
+        // The toggled icon on the toggled background, at 3:1 too.
+        let dim = theme(&[("color.button.icon.toggled", "#c0a050")]);
+        assert_eq!(
+            pairs(&theme_failures(&dim, None)),
+            ["- -: color.button.icon.toggled on color.button.background.toggled needs 3"]
         );
     }
 

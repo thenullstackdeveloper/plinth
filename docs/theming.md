@@ -88,7 +88,7 @@ other token:
 - `color.text.default` and `color.text.on-accent`;
 - `color.border.default`.
 
-In `default`, six **component tokens** are aliases of a role: they take its value, so changing
+In `default`, eight **component tokens** are aliases of a role: they take its value, so changing
 the role changes them all.
 
 | component token | alias of |
@@ -97,7 +97,9 @@ the role changes them all.
 | `color.sidebar.background` | `color.surface.raised` |
 | `color.button.background.toggled` | `color.surface.accent` |
 | `color.button.text.rest` | `color.text.default` |
+| `color.button.icon.rest` | `color.text.default` |
 | `color.button.text.toggled` | `color.text.on-accent` |
+| `color.button.icon.toggled` | `color.text.on-accent` |
 | `color.button.border` | `color.border.default` |
 
 - **A role reaches its aliases.** `theme: { color.text.default: "#ffffff" }` gives every
@@ -110,6 +112,25 @@ the role changes them all.
   Each one names a token with a value of its own type: never an alias of an alias, never a
   cycle. The catalog that breaks that rule does not load. Rust resolves them, so the UI only
   ever sees values.
+
+### The icon follows the text
+
+An [icon Plinth brings](templates.md#icons-plinth-brings) is painted in
+`color.button.icon.rest`, and in `color.button.icon.toggled` on a toggle that is on. An icon from
+a file keeps its own colours.
+
+The icon follows the text of its layer. Each layer is resolved on its own, in this order: the
+theme of the catalog, the template's `theme`, the button's [tone](templates.md#tones), its
+[`style`](#per-button-style) and the `style` of the face shown. A layer that gives
+`color.button.text.rest` and not `color.button.icon.rest` gives the icon the text's colour too,
+and the same with `.toggled`, which only a theme writes:
+
+- `theme: { color.button.text.rest: "#eeeeee" }` paints the label and the icon `#eeeeee`.
+- `style: { color.button.text.rest: "#ff0000" }` paints that button's label and icon red;
+  with `color.button.icon.rest: "#0000ff"` as well, the icon is blue.
+- A tone always gives its own icon, `color.tone.<tone>.icon`; in `default` it is the tone's
+  text colour. A `style` over the tone that changes the text changes the icon too, unless it
+  writes its own.
 
 ## Writing a theme
 
@@ -164,7 +185,8 @@ A colour may carry an alpha byte, `#rrggbbaa`: `00` is fully transparent and `ff
   `color.border.default`, and the backgrounds and borders of the tones. In `theme`, in a
   button's [`style`](#per-button-style) and in a face's.
 - **Text and icons must be opaque**: every colour with a `text` or `icon` part in its name, like
-  `color.button.text.rest`, `color.text.default`, `color.tone.danger.text` or `color.quit.text`.
+  `color.button.text.rest`, `color.button.icon.rest`, `color.text.default`,
+  `color.tone.danger.text` or `color.quit.text`.
   A translucent label would blur into the key under it. The template is refused with
   ``invalid theme: theme token `color.button.text.rest` is a text or icon colour and must be opaque, like "#e6e8f0"``.
 - **So must the surfaces with nothing under them**: `color.surface.base`,
@@ -198,7 +220,7 @@ No template can change these; a theme that mentions one is rejected:
 ### Tokens only a theme changes
 
 The colours of the [tones](templates.md#tones), `color.tone.<tone>.background.rest`,
-`.background.pressed`, `.text` and `.border`, belong to the theme: a theme of the catalog
+`.background.pressed`, `.text`, `.border` and `.icon`, belong to the theme: a theme of the catalog
 changes them, and a template's `theme` cannot:
 ``theme token `color.tone.danger.text` can only be changed by a theme, not by a template``. A
 button can still change its own colours with `style`, over its tone.
@@ -285,12 +307,13 @@ pages:
           color.button.text.rest: "#ffffff"
 ```
 
-It takes only these four tokens:
+It takes only these five tokens:
 
 - `color.button.background.rest`
 - `color.button.text.rest`
 - `color.button.border`
 - `color.button.background.pressed`
+- `color.button.icon.rest`
 
 The rules:
 
@@ -298,10 +321,13 @@ The rules:
   it is themeable, the value has its type), and a colour is a quoted `#rrggbb`, or `#rrggbbaa`
   for a translucent background or border. The messages are
   the theme's, starting with ``invalid style on `<id>`: `` instead of `invalid theme: `.
-- **Only those four.** Any other token, even one a `theme` may change, is rejected:
+- **Only those five.** Any other token, even one a `theme` may change, is rejected:
   ``invalid style on `big_cooldown`: theme token `size.button.min` cannot be set on one button; its `style` only takes …``.
   Sizes, radii and type stay the theme's.
-- **One to four entries.** An empty `style` is rejected by the schema.
+- **One to five entries.** An empty `style` is rejected by the schema.
+- **The icon follows the text.** A `style` that gives `color.button.text.rest` and not
+  `color.button.icon.rest` paints the icon in the text's colour too
+  ([The icon follows the text](#the-icon-follows-the-text)).
 - **Only what it gives.** A button's `style` changes only the tokens it names; the rest keep
   the button's [`tone`](templates.md#tones), if it has one, or the template's `theme`, and its
   neighbours keep the whole theme. A face's `style` goes over the button's.
@@ -335,56 +361,70 @@ for the colours of the tones, which only a theme of the catalog changes. A test
 | `color.button.background.pressed` | `color` | `#rrggbb or #rrggbbaa` |
 | `color.button.background.toggled` | `color` | `#rrggbb or #rrggbbaa` |
 | `color.button.text.toggled` | `color` | `#rrggbb` |
+| `color.button.icon.rest` | `color` | `#rrggbb` |
+| `color.button.icon.toggled` | `color` | `#rrggbb` |
 | `color.quit.background` | `color` | `fixed` |
 | `color.quit.text` | `color` | `fixed` |
 | `color.tone.accent.background.rest` | `color` | `theme only` |
 | `color.tone.accent.background.pressed` | `color` | `theme only` |
 | `color.tone.accent.text` | `color` | `theme only` |
 | `color.tone.accent.border` | `color` | `theme only` |
+| `color.tone.accent.icon` | `color` | `theme only` |
 | `color.tone.danger.background.rest` | `color` | `theme only` |
 | `color.tone.danger.background.pressed` | `color` | `theme only` |
 | `color.tone.danger.text` | `color` | `theme only` |
 | `color.tone.danger.border` | `color` | `theme only` |
+| `color.tone.danger.icon` | `color` | `theme only` |
 | `color.tone.warning.background.rest` | `color` | `theme only` |
 | `color.tone.warning.background.pressed` | `color` | `theme only` |
 | `color.tone.warning.text` | `color` | `theme only` |
 | `color.tone.warning.border` | `color` | `theme only` |
+| `color.tone.warning.icon` | `color` | `theme only` |
 | `color.tone.success.background.rest` | `color` | `theme only` |
 | `color.tone.success.background.pressed` | `color` | `theme only` |
 | `color.tone.success.text` | `color` | `theme only` |
 | `color.tone.success.border` | `color` | `theme only` |
+| `color.tone.success.icon` | `color` | `theme only` |
 | `color.tone.info.background.rest` | `color` | `theme only` |
 | `color.tone.info.background.pressed` | `color` | `theme only` |
 | `color.tone.info.text` | `color` | `theme only` |
 | `color.tone.info.border` | `color` | `theme only` |
+| `color.tone.info.icon` | `color` | `theme only` |
 | `color.tone.muted.background.rest` | `color` | `theme only` |
 | `color.tone.muted.background.pressed` | `color` | `theme only` |
 | `color.tone.muted.text` | `color` | `theme only` |
 | `color.tone.muted.border` | `color` | `theme only` |
+| `color.tone.muted.icon` | `color` | `theme only` |
 | `color.tone.group-1.background.rest` | `color` | `theme only` |
 | `color.tone.group-1.background.pressed` | `color` | `theme only` |
 | `color.tone.group-1.text` | `color` | `theme only` |
 | `color.tone.group-1.border` | `color` | `theme only` |
+| `color.tone.group-1.icon` | `color` | `theme only` |
 | `color.tone.group-2.background.rest` | `color` | `theme only` |
 | `color.tone.group-2.background.pressed` | `color` | `theme only` |
 | `color.tone.group-2.text` | `color` | `theme only` |
 | `color.tone.group-2.border` | `color` | `theme only` |
+| `color.tone.group-2.icon` | `color` | `theme only` |
 | `color.tone.group-3.background.rest` | `color` | `theme only` |
 | `color.tone.group-3.background.pressed` | `color` | `theme only` |
 | `color.tone.group-3.text` | `color` | `theme only` |
 | `color.tone.group-3.border` | `color` | `theme only` |
+| `color.tone.group-3.icon` | `color` | `theme only` |
 | `color.tone.group-4.background.rest` | `color` | `theme only` |
 | `color.tone.group-4.background.pressed` | `color` | `theme only` |
 | `color.tone.group-4.text` | `color` | `theme only` |
 | `color.tone.group-4.border` | `color` | `theme only` |
+| `color.tone.group-4.icon` | `color` | `theme only` |
 | `color.tone.group-5.background.rest` | `color` | `theme only` |
 | `color.tone.group-5.background.pressed` | `color` | `theme only` |
 | `color.tone.group-5.text` | `color` | `theme only` |
 | `color.tone.group-5.border` | `color` | `theme only` |
+| `color.tone.group-5.icon` | `color` | `theme only` |
 | `color.tone.group-6.background.rest` | `color` | `theme only` |
 | `color.tone.group-6.background.pressed` | `color` | `theme only` |
 | `color.tone.group-6.text` | `color` | `theme only` |
 | `color.tone.group-6.border` | `color` | `theme only` |
+| `color.tone.group-6.icon` | `color` | `theme only` |
 | `size.sidebar.width` | `dimension` | `96px to 240px` |
 | `size.sidebar-indicator.height` | `dimension` | `fixed` |
 | `size.button.min` | `dimension` | `44px to 96px` |
@@ -407,8 +447,8 @@ The defaults are in `design/tokens.json`.
 ## Contrast
 
 Plinth checks contrast with the WCAG 2.x formula, against one table of pairs, `CONTRAST_PAIRS` in
-`crates/plinth-domain/src/contrast.rs`. Text needs 4.5:1 against its background, and a button's
-border 3:1 against what is around it. A translucent colour is measured as it looks, composited
+`crates/plinth-domain/src/contrast.rs`. Text needs 4.5:1 against its background, and an icon
+Plinth brings and a button's border 3:1 against what is around them, since neither is text. A translucent colour is measured as it looks, composited
 first: a key's background over `color.panel.background`, and a border over the background it is
 measured against. The formula is "source over" in sRGB, channel by channel,
 `round(fg × a / 255 + bg × (255 − a) / 255)`, so `#ffffff40` over `#11121a` is measured as
@@ -419,6 +459,9 @@ measured against. The formula is "source over" in sRGB, channel by channel,
 | `color.button.text.rest` | `color.button.background.rest` | 4.5:1 | at rest |
 | `color.button.text.rest` | `color.button.background.pressed` | 4.5:1 | pressed |
 | `color.button.text.toggled` | `color.button.background.toggled` | 4.5:1 | toggled, like the lock |
+| `color.button.icon.rest` | `color.button.background.rest` | 3:1 | at rest |
+| `color.button.icon.rest` | `color.button.background.pressed` | 3:1 | pressed |
+| `color.button.icon.toggled` | `color.button.background.toggled` | 3:1 | toggled |
 | `color.quit.text` | `color.quit.background` | 4.5:1 | `Quit` |
 | `color.button.border` | `color.panel.background` | 3:1 | on a page |
 | `color.button.border` | `color.sidebar.background` | 3:1 | in the sidebar |
@@ -429,8 +472,8 @@ measured against. The formula is "source over" in sRGB, channel by channel,
   fails otherwise, and names the theme, the tone, the pair and its ratio.
 - **A template is warned, never refused.** Its theme is checked against the whole table. Each
   button and each of its faces with colours of its own, a [`tone`](templates.md#tones) or a
-  `style`, is checked in the pairs those colours take part in: its text at rest and pressed, and
-  its border on the panel. Each pair that falls short is listed once, with the button, its tone
+  `style`, is checked in the pairs those colours take part in: its text and its icon at rest and
+  pressed, and its border on the panel. Each pair that falls short is listed once, with the button, its tone
   and the ratio, and the template loads as it is.
 
 ## How a theme reaches the panel

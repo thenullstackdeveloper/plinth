@@ -182,6 +182,44 @@ export const WithAnIcon: Story = {
   },
 };
 
+/** An icon Plinth brings by name, as Rust sends one: an SVG inlined as `data:`. */
+const NAMED_ICON = `data:image/svg+xml;base64,${btoa(
+  '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 4 20 20M20 4 4 20"/></svg>',
+)}`;
+
+export const IconColour: Story = {
+  tags: ["!dev", "!autodocs"],
+  // A named icon in a colour of its own, as a `style` writes it, at rest
+  // and on a toggle that is on.
+  args: {
+    component: { ...withIcon(component("key", "Key"), "t1i0"), iconMask: true },
+    style: themeStyle({ "--plinth-color-button-icon-rest": "#e0b05c" }),
+  },
+  render: (args) => (
+    <>
+      <PanelButton {...args} />
+      <PanelButton {...args} component={{ ...args.component, id: "lock", label: "Lock" }} label="Lock" pressed />
+    </>
+  ),
+  beforeEach: () => {
+    usePanelStore.setState({ images: { t1i0: NAMED_ICON } });
+  },
+  play: async ({ canvas }) => {
+    const button = canvas.getByRole("button", { name: "Key" });
+    const glyph = button.querySelector<HTMLElement>(".plinth-button__icon--mask");
+    if (glyph === null) throw new Error("no named icon");
+    // The glyph takes the icon's colour; the label keeps the theme's text.
+    await expect(getComputedStyle(glyph).backgroundColor).toBe("rgb(224, 176, 92)");
+    await expect(getComputedStyle(button).color).toBe(rgb(vars["--plinth-color-button-text-rest"]));
+    // On a toggle that is on, the toggled icon colour.
+    const lock = canvas.getByRole("button", { name: "Lock" });
+    await expect(lock).toHaveAttribute("aria-pressed", "true");
+    const toggled = lock.querySelector<HTMLElement>(".plinth-button__icon--mask");
+    if (toggled === null) throw new Error("no named icon on the toggle");
+    await expect(getComputedStyle(toggled).backgroundColor).toBe(rgb(vars["--plinth-color-button-icon-toggled"]));
+  },
+};
+
 export const LabelHidden: Story = {
   tags: ["!dev", "!autodocs"],
   args: { component: hidingLabel(withIcon(component("key", "Key"), "t1i0")) },

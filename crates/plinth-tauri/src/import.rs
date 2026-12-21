@@ -999,27 +999,33 @@ mod tests {
         let hex = |r, g, b| plinth_domain::Srgb8 { r, g, b };
         let ratio = |background| plinth_domain::contrast(hex(0x33, 0x33, 0x33), background);
         let (rest, pressed) = (ratio(hex(0x26, 0x2a, 0x3b)), ratio(hex(0x34, 0x3a, 0x55)));
-        let on = |id: &str, background: &str, ratio| ContrastFailureDto {
-            component: Some(id.into()),
-            tone: None,
-            foreground: "color.button.text.rest".into(),
-            background: background.into(),
-            ratio,
-            required: 4.5,
+        // The text needs 4.5:1, and the icon, which follows the text, 3:1.
+        let on = |id: &str, (foreground, required): (&str, f64), background: &str, ratio| {
+            ContrastFailureDto {
+                component: Some(id.into()),
+                tone: None,
+                foreground: foreground.into(),
+                background: background.into(),
+                ratio,
+                required,
+            }
         };
-        assert_eq!(
-            summary.contrast,
-            vec![
-                on("page_1_r0_c1", "color.button.background.rest", rest),
-                on("page_1_r0_c1", "color.button.background.pressed", pressed),
-                on("folder_1_p1_r1_c2", "color.button.background.rest", rest),
-                on(
-                    "folder_1_p1_r1_c2",
-                    "color.button.background.pressed",
-                    pressed
-                ),
-            ]
+        let (label, icon) = (
+            ("color.button.text.rest", 4.5),
+            ("color.button.icon.rest", 3.0),
         );
+        let (at_rest, when_pressed) = (
+            "color.button.background.rest",
+            "color.button.background.pressed",
+        );
+        let mut expected = Vec::new();
+        for id in ["page_1_r0_c1", "folder_1_p1_r1_c2"] {
+            for part in [label, icon] {
+                expected.push(on(id, part, at_rest, rest));
+                expected.push(on(id, part, when_pressed, pressed));
+            }
+        }
+        assert_eq!(summary.contrast, expected);
         assert_eq!(summary.notes, Vec::new(), "the window lists them apart");
 
         let ImportReady::Template(pending) = ready else {
@@ -1030,28 +1036,34 @@ mod tests {
         let report: Value =
             serde_json::from_str(&std::fs::read_to_string(written).unwrap()).unwrap();
         let (dim, deep) = (("page_1", "0,1", "Dim"), ("folder_1_p1", "1,2", "Deep"));
-        let note = |(page, position, title): (&str, &str, &str), background: &str, ratio: f64| {
+        let note = |(page, position, title): (&str, &str, &str),
+                    (foreground, needs): (&str, &str),
+                    background: &str,
+                    ratio: f64| {
             json!({
                 "kind": "changed",
                 "page": page,
                 "position": position,
                 "title": title,
                 "reason": format!(
-                    "Low contrast: `color.button.text.rest` on `{background}` is {ratio:.1}:1, \
-                     and it needs 4.5:1."
+                    "Low contrast: `{foreground}` on `{background}` is {ratio:.1}:1, \
+                     and it needs {needs}:1."
                 ),
                 "action": null,
             })
         };
-        assert_eq!(
-            report["notes"],
-            json!([
-                note(dim, "color.button.background.rest", rest),
-                note(dim, "color.button.background.pressed", pressed),
-                note(deep, "color.button.background.rest", rest),
-                note(deep, "color.button.background.pressed", pressed),
-            ])
+        let (label, icon) = (
+            ("color.button.text.rest", "4.5"),
+            ("color.button.icon.rest", "3"),
         );
+        let mut notes = Vec::new();
+        for button in [dim, deep] {
+            for part in [label, icon] {
+                notes.push(note(button, part, at_rest, rest));
+                notes.push(note(button, part, when_pressed, pressed));
+            }
+        }
+        assert_eq!(report["notes"], Value::Array(notes));
         assert_eq!(report["profile"], "Dim");
     }
 

@@ -72,7 +72,7 @@ export function readout(id: string, label: string, row: number, col: number): Co
 }
 
 /**
- * The style Rust sends for a button with `tone: danger` in the default theme: the four colours
+ * The style Rust sends for a button with `tone: danger` in the default theme: the five colours
  * of the tone, copied by hand from the contract, not computed here.
  */
 export const DANGER_STYLE: ThemeVars = {
@@ -80,6 +80,7 @@ export const DANGER_STYLE: ThemeVars = {
   "--plinth-color-button-text-rest": "#f7e3e5",
   "--plinth-color-button-border": "#e23645",
   "--plinth-color-button-background-pressed": "#63272c",
+  "--plinth-color-button-icon-rest": "#f7e3e5",
 };
 
 /**

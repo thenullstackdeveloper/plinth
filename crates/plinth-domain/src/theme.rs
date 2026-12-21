@@ -287,7 +287,7 @@ impl fmt::Display for ThemeName {
 
 /// A colour function a button asks for, whatever the theme: six of state,
 /// which keep their family of colour in every theme, and six categorical
-/// groups. A tone is a named style: its four colours go over the theme,
+/// groups. A tone is a named style: its five colours go over the theme,
 /// under the button's own `style`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Tone {
@@ -387,12 +387,12 @@ impl Theme {
         }
     }
 
-    /// The four colours of `tone` in this theme as a button's style:
-    /// `color.tone.<tone>.background.rest`, `.text`, `.border` and
-    /// `.background.pressed` over the four [`STYLE_TOKENS`], in their order.
-    /// A tone token the theme lacks is left out.
+    /// The five colours of `tone` in this theme as a button's style:
+    /// `color.tone.<tone>.background.rest`, `.text`, `.border`,
+    /// `.background.pressed` and `.icon` over the five [`STYLE_TOKENS`], in
+    /// their order. A tone token the theme lacks is left out.
     pub fn tone_style(&self, tone: Tone) -> ThemeOverrides {
-        let [background, text, border, pressed] = STYLE_TOKENS;
+        let [background, text, border, pressed, icon] = STYLE_TOKENS;
         let tone = tone.as_str();
         ThemeOverrides(
             [
@@ -400,6 +400,7 @@ impl Theme {
                 (text, "text"),
                 (border, "border"),
                 (pressed, "background.pressed"),
+                (icon, "icon"),
             ]
             .into_iter()
             .filter_map(|(style, own)| {
@@ -451,11 +452,20 @@ pub const ROLE_TOKENS: [&str; 6] = [
 
 /// The colours a button may change for itself with its `style`, and nothing
 /// else: its size, shape and type stay those of the theme.
-pub const STYLE_TOKENS: [&str; 4] = [
+pub const STYLE_TOKENS: [&str; 5] = [
     "color.button.background.rest",
     "color.button.text.rest",
     "color.button.border",
     "color.button.background.pressed",
+    "color.button.icon.rest",
+];
+
+/// Each colour of a button's text and the colour of its icon in the same
+/// state: the icon takes the text's where a layer gives one and not the
+/// other ([`ThemeOverrides::with_icon_following_text`]).
+const ICON_FOLLOWS_TEXT: [(&str, &str); 2] = [
+    ("color.button.text.rest", "color.button.icon.rest"),
+    ("color.button.text.toggled", "color.button.icon.toggled"),
 ];
 
 /// Why a colour token cannot take an alpha byte: see [`must_be_opaque`].
@@ -549,6 +559,29 @@ impl ThemeOverrides {
             }
         }
         ThemeOverrides(merged)
+    }
+
+    /// These tokens with the icon following the text: where they give
+    /// `color.button.text.rest` and not `color.button.icon.rest`, the icon
+    /// takes the text's value, right after it, and the same with
+    /// `.toggled`. Applied to each layer on its own, so a layer that
+    /// changes a button's text changes its icon too, unless it gives one.
+    pub fn with_icon_following_text(self) -> ThemeOverrides {
+        let mut tokens = self.0;
+        for (text, icon) in ICON_FOLLOWS_TEXT {
+            if tokens.iter().any(|(path, _)| path.as_str() == icon) {
+                continue;
+            }
+            let Some(at) = tokens.iter().position(|(path, _)| path.as_str() == text) else {
+                continue;
+            };
+            let path = TokenPath::new(icon).expect("an icon token is a valid path");
+            let value = tokens[at].1.clone();
+            // Right after its text, so the order of a layer stays the one
+            // it was written in.
+            tokens.insert(at + 1, (path, value));
+        }
+        ThemeOverrides(tokens)
     }
 }
 
@@ -716,9 +749,10 @@ impl ThemeCatalog {
     }
 
     /// The defaults, then the delta of the theme `base`, then a template's
-    /// overrides, then the aliases still left take their token's value and
-    /// keep to their own rule. `base` must be a theme of the catalog. Each override must
-    /// be the only one for its token, name a token of the catalog that a
+    /// overrides, each with the icon following its text, then the aliases
+    /// still left take their token's value and keep to their own rule.
+    /// `base` must be a theme of the catalog. Each override must be the
+    /// only one for its token, name a token of the catalog that a
     /// template may change, hold a value of its kind and keep to its rule.
     pub fn resolve_with(
         &self,
@@ -733,7 +767,15 @@ impl ThemeCatalog {
             }
             .into());
         };
-        let overrides = self.check_overrides(overrides)?;
+        // The icon follows the text in each layer: the theme's delta, then
+        // the template's overrides.
+        let delta = &ThemeDelta {
+            values: self.with_icon_following_text(delta.values.clone()),
+            aliases: delta.aliases.clone(),
+        };
+        let overrides = self
+            .with_icon_following_text(ThemeOverrides(self.check_overrides(overrides)?))
+            .0;
         let mut theme = self.defaults();
         let given = overrides.iter().map(|(path, value)| (path, value));
         for (path, value) in delta.values.iter().chain(given) {
@@ -752,8 +794,8 @@ impl ThemeCatalog {
 
     /// Only the given overrides, checked like `resolve` checks them and, on
     /// top, each one a token of `STYLE_TOKENS`: what a button's `style` may
-    /// change. The other tokens are left out, not filled with defaults, so
-    /// they keep the template's theme.
+    /// change, with the icon following the text. The other tokens are left
+    /// out, not filled with defaults, so they keep the template's theme.
     pub fn resolve_partial(
         &self,
         overrides: Vec<(String, TokenValue)>,
@@ -768,7 +810,18 @@ impl ThemeCatalog {
             }
             .into());
         }
-        Ok(ThemeOverrides(checked))
+        Ok(self.with_icon_following_text(ThemeOverrides(checked)))
+    }
+
+    /// `layer`, whose tokens are all of this catalog, with the icon
+    /// following its text ([`ThemeOverrides::with_icon_following_text`]) as
+    /// long as this catalog has the icon's token.
+    fn with_icon_following_text(&self, layer: ThemeOverrides) -> ThemeOverrides {
+        let mut followed = layer.with_icon_following_text();
+        followed
+            .0
+            .retain(|(path, _)| self.spec(path.as_str()).is_some());
+        followed
     }
 
     /// Each override, in this order: the only one for its token, a token of
@@ -1224,13 +1277,14 @@ mod tests {
     }
 
     #[test]
-    fn tone_style_takes_the_four_tone_colours_in_style_order() {
+    fn tone_style_takes_the_five_tone_colours_in_style_order() {
         let paths = [
             ("color.tone.danger.background.rest", 1),
             ("color.tone.danger.background.pressed", 2),
             ("color.tone.danger.text", 3),
             ("color.tone.danger.border", 4),
             ("color.tone.success.text", 5),
+            ("color.tone.danger.icon", 6),
         ];
         let catalog = ThemeCatalog::new(
             paths
@@ -1248,6 +1302,7 @@ mod tests {
                 (STYLE_TOKENS[1], &colour(3, 3, 3)),
                 (STYLE_TOKENS[2], &colour(4, 4, 4)),
                 (STYLE_TOKENS[3], &colour(2, 2, 2)),
+                ("color.button.icon.rest", &colour(6, 6, 6)),
             ]
         );
         // A tone whose colours the theme lacks gives only what it has.
@@ -1535,11 +1590,11 @@ mod tests {
     }
 
     #[test]
-    fn resolve_partial_checks_like_resolve_before_the_four_tokens() {
+    fn resolve_partial_checks_like_resolve_before_the_five_tokens() {
         let partial = |name: &str, value: TokenValue| {
             full_catalog().resolve_partial(vec![(name.to_string(), value)])
         };
-        // One of the four, alone and without the defaults of the others.
+        // One of the five, alone and without the defaults of the others.
         let style = partial(BUTTON_BACKGROUND, colour(122, 31, 43)).unwrap();
         assert_eq!(
             style.iter().collect::<Vec<_>>(),
@@ -1551,7 +1606,7 @@ mod tests {
         assert_eq!(style.get(BUTTON_MIN), None);
 
         // The checks of `resolve` come first, in its order: unknown, fixed,
-        // kind and range, whether the token is one of the four or not.
+        // kind and range, whether the token is one of the five or not.
         for (name, value, err) in [
             (
                 "color.button.nope",
@@ -1583,7 +1638,7 @@ mod tests {
                 }
                 .into(),
             ),
-            // Only then, a valid token outside the four.
+            // Only then, a valid token outside the five.
             (
                 BUTTON_MIN,
                 TokenValue::Px(64),
@@ -1753,5 +1808,84 @@ mod tests {
         };
         assert!(catalog.resolve(background()).is_ok());
         assert!(catalog.resolve_partial(background()).is_ok());
+    }
+
+    // --- The icon's colour ---
+
+    #[test]
+    fn an_icon_follows_the_text_of_its_layer() {
+        const ON_ACCENT: &str = "color.text.on-accent";
+        const TEXT_TOGGLED: &str = "color.button.text.toggled";
+        const ICON: &str = "color.button.icon.rest";
+        const ICON_TOGGLED: &str = "color.button.icon.toggled";
+        let red = || TokenValue::Color(rgba(0xff, 0, 0, 0xff));
+        let blue = || TokenValue::Color(rgba(0, 0, 0xff, 0xff));
+        let dark = || TokenValue::Color(rgba(0x11, 0x11, 0x11, 0xff));
+        // The text and the icon of a button, each an alias of its role, a
+        // tone `danger` with its text and its icon, and a theme `paper`
+        // whose delta changes the text and not the icon.
+        let catalog = ThemeCatalog::with_themes(
+            vec![
+                spec(ROLE, colour(230, 232, 240)),
+                spec(ON_ACCENT, colour(21, 22, 30)),
+                spec(BUTTON_BACKGROUND, colour(38, 42, 59)),
+                alias_of(BUTTON_TEXT, ROLE, colour(230, 232, 240)),
+                alias_of(TEXT_TOGGLED, ON_ACCENT, colour(21, 22, 30)),
+                alias_of(ICON, ROLE, colour(230, 232, 240)),
+                alias_of(ICON_TOGGLED, ON_ACCENT, colour(21, 22, 30)),
+                theme_only("color.tone.danger.text", colour(247, 227, 229)),
+                theme_only("color.tone.danger.icon", colour(226, 54, 69)),
+            ],
+            vec![
+                (ThemeName::default_name(), ThemeDelta::default()),
+                (
+                    theme("paper"),
+                    ThemeOverrides(vec![(path(BUTTON_TEXT), colour(1, 1, 1))]).into(),
+                ),
+            ],
+        )
+        .unwrap();
+        let style = |tokens: &[(&str, TokenValue)]| {
+            catalog
+                .resolve_partial(
+                    tokens
+                        .iter()
+                        .map(|(name, value)| (name.to_string(), value.clone()))
+                        .collect(),
+                )
+                .unwrap()
+        };
+        // A `style` with the text and no icon: the icon takes the text.
+        assert_eq!(style(&[(BUTTON_TEXT, red())]).get(ICON), Some(&red()));
+        // With an icon of its own, the icon keeps it.
+        let both = style(&[(BUTTON_TEXT, red()), (ICON, blue())]);
+        assert_eq!(both.get(ICON), Some(&blue()));
+        // A `style` without the text leaves the icon to the theme.
+        assert_eq!(style(&[(BUTTON_BACKGROUND, red())]).get(ICON), None);
+        // A template's `theme` with the toggled text: the toggled icon too.
+        let toggled = catalog
+            .resolve(vec![(TEXT_TOGGLED.into(), dark())])
+            .unwrap();
+        assert_eq!(toggled.get(ICON_TOGGLED), Some(&dark()));
+        assert_eq!(toggled.get(ICON), Some(&colour(230, 232, 240)));
+        // A theme's delta with the text: its icon too.
+        let paper = catalog.resolve_with(&theme("paper"), vec![]).unwrap();
+        assert_eq!(paper.get(ICON), Some(&colour(1, 1, 1)));
+        // A tone without a `style`: the tone's own icon.
+        let danger = catalog.defaults().tone_style(Tone::Danger);
+        assert_eq!(danger.get(ICON), Some(&colour(226, 54, 69)));
+        // The rule itself, layer by layer.
+        let layer = ThemeOverrides(vec![
+            (path(TEXT_TOGGLED), dark()),
+            (path(ICON), blue()),
+            (path(BUTTON_TEXT), red()),
+        ])
+        .with_icon_following_text();
+        assert_eq!(layer.get(ICON), Some(&blue()));
+        assert_eq!(layer.get(ICON_TOGGLED), Some(&dark()));
+        assert_eq!(
+            ThemeOverrides::default().with_icon_following_text(),
+            ThemeOverrides::default()
+        );
     }
 }

@@ -4138,13 +4138,16 @@ sidebar:
         let yaml = "schema_version: \"1\"\nmetadata: { game: WoW, version: \"1\", author: dev }\npages:\n  - id: main\n    components:\n      - { id: styled, position: { row: 0, col: 0 }, keys: \"m\", style: { color.button.background.rest: \"#7A1F2B\", color.button.text.rest: \"#ffffff\" } }\n      - { id: plain, position: { row: 0, col: 1 }, keys: \"m\" }\nsidebar: { default_side: right, components: [] }\ntheme:\n  color.button.background.rest: \"#1e1e2e\"\n";
         let json = serde_json::to_value(panel_with(yaml).render()).unwrap();
 
-        // Only the tokens the style gives, written as CSS like the theme.
+        // Only the tokens the style gives, and the icon that follows its
+        // text, written as CSS like the theme.
         let styled = &json["view"]["page"]["components"][0];
         assert_eq!(
             styled["style"],
             serde_json::json!({
                 "--plinth-color-button-background-rest": "#7a1f2b",
                 "--plinth-color-button-text-rest": "#ffffff",
+                // The icon follows the text the style gives.
+                "--plinth-color-button-icon-rest": "#ffffff",
             })
         );
         // A button without one has no `style` at all, and the theme stays.

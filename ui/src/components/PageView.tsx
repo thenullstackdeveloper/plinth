@@ -125,8 +125,9 @@ function backgroundOf(uri: string | null): CSSProperties {
 /**
  * The icon of `component` at `uri`: an `<img>` for an icon from a file, or,
  * for one Plinth brings by name (`iconMask`), a `<span>` of the same class
- * and size that paints the text colour through the icon as a CSS mask, so it
- * takes the button's colour as its label does. The mask is built only from a
+ * and size that paints `color.button.icon.rest` (or `.toggled`) through the
+ * icon as a CSS mask; Rust gives the icon the text's colour wherever a layer
+ * changes the text and not the icon. The mask is built only from a
  * URI that passes `safeImageSrc`; nothing without one.
  */
 function ButtonIcon(props: { component: ComponentDto; uri: string }) {

@@ -412,15 +412,22 @@ main:has(> .panel) {
 }
 
 /* An icon Plinth brings, by name: a <span> in the place and the box of an
-   icon <img>, painted in the button's text colour through the icon as a
-   mask, so it follows the button's `color`, its `style` and a toggle's
-   `color.button.text.toggled`. PageView sets its `mask-image` only from a
-   URI that passed `safeImageSrc`: an SVG inlined as `data:`. */
+   icon <img>, painted in `color.button.icon.rest` through the icon as a
+   mask, and in `color.button.icon.toggled` on a toggle that is on. Rust
+   gives the icon the text's colour in each layer that changes the text and
+   not the icon, so a `style`, a face or a tone that recolours the label
+   recolours the icon too. An icon from a file keeps its own colours.
+   PageView sets its `mask-image` only from a URI that passed
+   `safeImageSrc`: an SVG inlined as `data:`. */
 .plinth-button__icon--mask {
-  background-color: currentColor;
+  background-color: var(--plinth-color-button-icon-rest);
   mask-position: center;
   mask-size: contain;
   mask-repeat: no-repeat;
+}
+
+.plinth-button[aria-pressed="true"] .plinth-button__icon--mask {
+  background-color: var(--plinth-color-button-icon-toggled);
 }
 
 /* Next to an icon the label may shrink, so its ellipsis still cuts it. */

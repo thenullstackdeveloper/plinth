@@ -1329,24 +1329,67 @@ mod tests {
     type Entry = (String, String, bool, Option<(u16, u16)>);
 
     /// The colours of each tone in the `default` theme: its background at
-    /// rest and pressed, its text and its border.
-    const DEFAULT_TONES: [(&str, [&str; 4]); 12] = [
-        ("accent", ["#493c1d", "#635127", "#f7f1e3", "#e2af36"]),
-        ("danger", ["#491d20", "#63272c", "#f7e3e5", "#e23645"]),
-        ("warning", ["#49331d", "#634527", "#f7ede3", "#e28c36"]),
-        ("success", ["#1d492c", "#27633b", "#e3f7ea", "#36e270"]),
-        ("info", ["#1d3349", "#274563", "#e3edf7", "#368ce2"]),
-        ("muted", ["#2d2f39", "#3d3f4d", "#eaebf0", "#70758f"]),
-        ("group-1", ["#2f1d49", "#402763", "#ece3f7", "#985ee8"]),
-        ("group-2", ["#1d4649", "#275e63", "#e3f5f7", "#36d4e2"]),
-        ("group-3", ["#491d3a", "#63274f", "#f7e3f0", "#e236a9"]),
-        ("group-4", ["#37491d", "#4a6327", "#eff7e3", "#9be236"]),
-        ("group-5", ["#49281d", "#633627", "#f7e8e3", "#e26136"]),
-        ("group-6", ["#1d493e", "#276354", "#e3f7f2", "#36e2b7"]),
+    /// rest and pressed, its text, its border and its icon, the colour of
+    /// its text.
+    const DEFAULT_TONES: [(&str, [&str; 5]); 12] = [
+        (
+            "accent",
+            ["#493c1d", "#635127", "#f7f1e3", "#e2af36", "#f7f1e3"],
+        ),
+        (
+            "danger",
+            ["#491d20", "#63272c", "#f7e3e5", "#e23645", "#f7e3e5"],
+        ),
+        (
+            "warning",
+            ["#49331d", "#634527", "#f7ede3", "#e28c36", "#f7ede3"],
+        ),
+        (
+            "success",
+            ["#1d492c", "#27633b", "#e3f7ea", "#36e270", "#e3f7ea"],
+        ),
+        (
+            "info",
+            ["#1d3349", "#274563", "#e3edf7", "#368ce2", "#e3edf7"],
+        ),
+        (
+            "muted",
+            ["#2d2f39", "#3d3f4d", "#eaebf0", "#70758f", "#eaebf0"],
+        ),
+        (
+            "group-1",
+            ["#2f1d49", "#402763", "#ece3f7", "#985ee8", "#ece3f7"],
+        ),
+        (
+            "group-2",
+            ["#1d4649", "#275e63", "#e3f5f7", "#36d4e2", "#e3f5f7"],
+        ),
+        (
+            "group-3",
+            ["#491d3a", "#63274f", "#f7e3f0", "#e236a9", "#f7e3f0"],
+        ),
+        (
+            "group-4",
+            ["#37491d", "#4a6327", "#eff7e3", "#9be236", "#eff7e3"],
+        ),
+        (
+            "group-5",
+            ["#49281d", "#633627", "#f7e8e3", "#e26136", "#f7e8e3"],
+        ),
+        (
+            "group-6",
+            ["#1d493e", "#276354", "#e3f7f2", "#36e2b7", "#e3f7f2"],
+        ),
     ];
 
-    /// The four tokens of a tone, in the order of `DEFAULT_TONES`.
-    const TONE_PARTS: [&str; 4] = ["background.rest", "background.pressed", "text", "border"];
+    /// The five tokens of a tone, in the order of `DEFAULT_TONES`.
+    const TONE_PARTS: [&str; 5] = [
+        "background.rest",
+        "background.pressed",
+        "text",
+        "border",
+        "icon",
+    ];
 
     /// The categories of the grammar, `{category}.[{subject}].[{variant}]
     /// .{property}.[{variant}].[{state}]`.
@@ -1392,19 +1435,23 @@ mod tests {
     }
 
     /// Each component token of `default` and the role it is an alias of.
-    const COMPONENT_ALIASES: [(&str, &str); 6] = [
+    const COMPONENT_ALIASES: [(&str, &str); 8] = [
         ("color.panel.background", "color.surface.base"),
         ("color.sidebar.background", "color.surface.raised"),
         ("color.button.background.toggled", "color.surface.accent"),
         ("color.button.text.rest", "color.text.default"),
+        ("color.button.icon.rest", "color.text.default"),
         ("color.button.text.toggled", "color.text.on-accent"),
+        ("color.button.icon.toggled", "color.text.on-accent"),
         ("color.button.border", "color.border.default"),
     ];
 
     #[test]
     fn component_tokens_alias_their_role() {
         let catalog = catalog();
-        let roles: Vec<&str> = COMPONENT_ALIASES.iter().map(|(_, role)| *role).collect();
+        // Every role has its component tokens, each role once in this list.
+        let mut roles: Vec<&str> = COMPONENT_ALIASES.iter().map(|(_, role)| *role).collect();
+        roles.dedup();
         assert_eq!(roles, plinth_domain::ROLE_TOKENS.to_vec());
         for (token, role) in COMPONENT_ALIASES {
             let spec = spec(&catalog, token);
@@ -1605,7 +1652,7 @@ mod tests {
 
     #[test]
     fn embedded_catalog_has_the_expected_tokens() {
-        let expected: [(&str, &str, bool, _); 32] = [
+        let expected: [(&str, &str, bool, _); 34] = [
             ("color.surface.base", "#11121a", true, None),
             ("color.surface.raised", "#191b26", true, None),
             ("color.surface.accent", "#e0b05c", true, None),
@@ -1620,6 +1667,8 @@ mod tests {
             ("color.button.background.pressed", "#343a55", true, None),
             ("color.button.background.toggled", "#e0b05c", true, None),
             ("color.button.text.toggled", "#15161e", true, None),
+            ("color.button.icon.rest", "#e6e8f0", true, None),
+            ("color.button.icon.toggled", "#15161e", true, None),
             ("color.quit.background", "#b23a48", false, None),
             ("color.quit.text", "#ffffff", false, None),
             ("size.sidebar.width", "128px", true, Some((96, 240))),
@@ -1714,7 +1763,7 @@ mod tests {
     }
 
     #[test]
-    fn theme_tone_style_maps_the_four_tone_tokens() {
+    fn theme_tone_style_maps_the_five_tone_tokens() {
         let theme = catalog()
             .resolve_with(&ThemeName::default_name(), vec![])
             .unwrap();
@@ -1731,6 +1780,7 @@ mod tests {
                 pair("color.button.text.rest", "#f7e3e5"),
                 pair("color.button.border", "#e23645"),
                 pair("color.button.background.pressed", "#63272c"),
+                pair("color.button.icon.rest", "#f7e3e5"),
             ]
         );
     }
@@ -1821,7 +1871,7 @@ mod tests {
     #[test]
     fn css_variable_names_are_unique() {
         let paths: Vec<TokenPath> = catalog().specs().iter().map(|s| s.path.clone()).collect();
-        assert_eq!(paths.len(), 80);
+        assert_eq!(paths.len(), 94);
         assert_eq!(css_name_collisions(&paths), vec![]);
         // `a.b-c` and `a.b.c` are two tokens but one `--plinth-a-b-c`.
         let clash = [
@@ -1979,21 +2029,26 @@ sidebar:
     fn a_template_with_low_contrast_reports_its_pairs() {
         let template = load(&one_button(DIM_TEXT)).unwrap();
         let failures = contrast_failures(&template);
-        let [rest, pressed] = failures.as_slice() else {
-            panic!("two pairs fall short: {failures:#?}");
+        // The text at rest and pressed, and the icon, which follows the
+        // text of the `style`, in the same two states.
+        let [rest, pressed, icon_rest, icon_pressed] = failures.as_slice() else {
+            panic!("four pairs fall short: {failures:#?}");
         };
         let dim = Srgb8 {
             r: 0x33,
             g: 0x33,
             b: 0x33,
         };
-        for (failure, background, colour) in [
-            (rest, "color.button.background.rest", (0x26, 0x2a, 0x3b)),
-            (
-                pressed,
-                "color.button.background.pressed",
-                (0x34, 0x3a, 0x55),
-            ),
+        const TEXT: &str = "color.button.text.rest";
+        const ICON: &str = "color.button.icon.rest";
+        const REST: (&str, (u8, u8, u8)) = ("color.button.background.rest", (0x26, 0x2a, 0x3b));
+        const PRESSED: (&str, (u8, u8, u8)) =
+            ("color.button.background.pressed", (0x34, 0x3a, 0x55));
+        for (failure, foreground, (background, colour), required) in [
+            (rest, TEXT, REST, 4.5),
+            (pressed, TEXT, PRESSED, 4.5),
+            (icon_rest, ICON, REST, 3.0),
+            (icon_pressed, ICON, PRESSED, 3.0),
         ] {
             let (r, g, b) = colour;
             assert_eq!(
@@ -2001,10 +2056,10 @@ sidebar:
                 &ContrastFailure {
                     component: Some(plinth_domain::ComponentId::new("dim")),
                     tone: None,
-                    foreground: TokenPath::new("color.button.text.rest").unwrap(),
+                    foreground: TokenPath::new(foreground).unwrap(),
                     background: TokenPath::new(background).unwrap(),
                     ratio: contrast(dim, Srgb8 { r, g, b }),
-                    required: 4.5,
+                    required,
                 }
             );
         }
@@ -2182,7 +2237,7 @@ sidebar:
     }
 
     #[test]
-    fn theming_doc_lists_the_four_style_tokens() {
+    fn theming_doc_lists_the_five_style_tokens() {
         let listed = theming_doc_style_tokens();
         assert_eq!(listed, plinth_domain::STYLE_TOKENS.to_vec());
         // Each one a colour a template may change, so a style takes it like

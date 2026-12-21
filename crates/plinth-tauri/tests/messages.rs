@@ -501,7 +501,7 @@ const GOLDEN: &[(&str, &str)] = &[
     ),
     (
         "style-token-not-allowed.yaml",
-        r##"invalid style on `map`: theme token `size.button.min` cannot be set on one button; its `style` only takes `color.button.background.rest`, `color.button.text.rest`, `color.button.border` and `color.button.background.pressed`"##,
+        r##"invalid style on `map`: theme token `size.button.min` cannot be set on one button; its `style` only takes `color.button.background.rest`, `color.button.text.rest`, `color.button.border`, `color.button.background.pressed` and `color.button.icon.rest`"##,
     ),
     (
         "style-unknown-token.yaml",

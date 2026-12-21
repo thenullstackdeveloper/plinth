@@ -638,15 +638,20 @@ const NAMED_ICON = `data:image/svg+xml;base64,${btoa(
 export const NamedIconTakesTheTextColour: Story = {
   tags: ["!dev", "!autodocs"],
   // A named icon on a button whose own `style` makes its text red (on black,
-  // so the label still reads), the same icon on a key with no tap, and an
-  // icon from a file beside them.
+  // so the label still reads), with the icon colour Rust gives it from that
+  // text, the same icon on a key with no tap, and an icon from a file beside
+  // them.
   args: {
     page: pageOf(
       inRow([
         {
           ...withIcon(worldMap, "t1i0"),
           iconMask: true,
-          style: { "--plinth-color-button-text-rest": "#ff0000", "--plinth-color-button-background-rest": "#000000" },
+          style: {
+            "--plinth-color-button-text-rest": "#ff0000",
+            "--plinth-color-button-icon-rest": "#ff0000",
+            "--plinth-color-button-background-rest": "#000000",
+          },
         },
         withIcon(bags, "t1i1"),
         { ...withIcon({ ...bags, id: "clock", label: "Clock", actionKind: "none", enabled: false }, "t1i0"), iconMask: true },
