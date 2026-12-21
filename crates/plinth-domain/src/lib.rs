@@ -49,9 +49,9 @@ pub use template::{
     TemplateMetadata, Visible,
 };
 pub use theme::{
-    GridSize, Hundredths, PanelSize, Srgb8, Theme, ThemeCatalog, ThemeDelta, ThemeOverrides,
-    TokenKind, TokenPath, TokenRule, TokenSpec, TokenValue, LAYOUT_TOKENS, ROLE_TOKENS,
-    STYLE_TOKENS,
+    must_be_opaque, GridSize, Hundredths, OpaqueReason, PanelSize, Rgba8, Srgb8, Theme,
+    ThemeCatalog, ThemeDelta, ThemeOverrides, TokenKind, TokenPath, TokenRule, TokenSpec,
+    TokenValue, LAYOUT_TOKENS, ROLE_TOKENS, STYLE_TOKENS,
 };
 pub use view::{
     DeckId, DisplayName, FolderId, InvalidViewId, NameError, PageId, ViewKey,
@@ -921,11 +921,14 @@ mod tests {
     fn build_carries_the_theme() {
         let catalog = ThemeCatalog::new(vec![TokenSpec {
             path: TokenPath::new("color.button.background.rest").unwrap(),
-            default: TokenValue::Color(Srgb8 {
-                r: 38,
-                g: 42,
-                b: 59,
-            }),
+            default: TokenValue::Color(
+                Srgb8 {
+                    r: 38,
+                    g: 42,
+                    b: 59,
+                }
+                .into(),
+            ),
             themeable: true,
             fixed: false,
             rule: TokenRule::Any,

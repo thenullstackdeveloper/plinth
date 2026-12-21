@@ -137,6 +137,16 @@ export const WithATone: Story = {
   },
 };
 
+export const TranslucentBackground: Story = {
+  tags: ["!dev", "!autodocs"],
+  // A key at half its opacity, as a template's `style` writes it.
+  args: { style: themeStyle({ "--plinth-color-button-background-rest": "#262a3b80" }) },
+  play: async ({ canvas }) => {
+    const button = canvas.getByRole("button", { name: "Key" });
+    await expect(getComputedStyle(button).backgroundColor).toBe("rgba(38, 42, 59, 0.5)");
+  },
+};
+
 export const Quit: Story = {
   name: "Quit",
   args: { component: appComponent("quit", "Quit", "quit"), label: "Quit" },

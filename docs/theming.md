@@ -141,7 +141,7 @@ The rules:
 
 | type | write | example | rejected |
 |---|---|---|---|
-| `color` | `#rrggbb`, quoted (upper or lower case) | `"#1e1e2e"` | `"#fff"`, `"rgb(30, 30, 46)"`, unquoted |
+| `color` | `#rrggbb`, or `#rrggbbaa` with [transparency](#transparency), quoted (upper or lower case) | `"#1e1e2e"`, `"#1e1e2e80"` | `"#fff"`, `"#1e1e2e8"`, `"rgb(30, 30, 46)"`, unquoted |
 | `dimension` | whole pixels, with the unit `px` | `"72px"` | `72`, `"4.5rem"`, `"72.5px"`, `"72 px"` |
 | `duration` | whole milliseconds, with the unit `ms` | `"150ms"` | `150`, `"0.15s"` |
 | `fontWeight` | a whole number from 1 to 1000, or a DTCG name | `700`, `"bold"` | `"700"`, `"Bold"` |
@@ -151,6 +151,38 @@ The font weight names are the DTCG ones: `thin`/`hairline` 100, `extra-light`/`u
 `light` 300, `normal`/`regular`/`book` 400, `medium` 500, `semi-bold`/`demi-bold` 600, `bold`
 700, `extra-bold`/`ultra-bold` 800, `black`/`heavy` 900, `extra-black`/`ultra-black` 950. A
 name still has to fall inside the token's range.
+
+### Transparency
+
+A colour may carry an alpha byte, `#rrggbbaa`: `00` is fully transparent and `ff` opaque, so
+`"#262a3b80"` is the default key at half its opacity, and the panel's background, or a
+[background picture](templates.md#backgrounds), shows through it. Rust writes a colour back as
+`#rrggbb` when it is opaque and as `#rrggbbaa` in lower case when it is not.
+
+- **Backgrounds, borders and shadows may be translucent**: `color.button.background.rest`,
+  `.pressed` and `.toggled`, `color.button.border`, `color.surface.accent`,
+  `color.border.default`, and the backgrounds and borders of the tones. In `theme`, in a
+  button's [`style`](#per-button-style) and in a face's.
+- **Text and icons must be opaque**: every colour with a `text` or `icon` part in its name, like
+  `color.button.text.rest`, `color.text.default`, `color.tone.danger.text` or `color.quit.text`.
+  A translucent label would blur into the key under it. The template is refused with
+  ``invalid theme: theme token `color.button.text.rest` is a text or icon colour and must be opaque, like "#e6e8f0"``.
+- **So must the surfaces with nothing under them**: `color.surface.base`,
+  `color.surface.raised`, `color.panel.background` and `color.sidebar.background`. The
+  message is ``theme token `color.panel.background` is a background with nothing under it and must be opaque, like "#11121a"``.
+- **The catalog follows the same rule**: a theme of the catalog that makes a text, icon or
+  surface colour translucent does not load.
+
+[Contrast](#contrast) is measured on the colour as it looks: a translucent key over
+`color.panel.background`, and a translucent border over the background it is measured
+against. A picture under the panel is not measured: Rust cannot know how light it is, and a
+light photo under a key at 85 % lowers the real contrast of its label. A theme meant for photos
+keeps its keys nearly opaque, or gives the label a shadow.
+
+Two colours of the panel are not tokens, on purpose: the dashed outline of an empty cell is
+`color.button.border` at 40 %, and the strip under the label of a button with an image is the
+button's own background at 75 %. Both are derived in `panel.css` from the button's colours, so
+they follow its tone and its `style`; as tokens of the theme they would lose that link.
 
 ### The five fixed tokens
 
@@ -231,6 +263,8 @@ Every other problem with the `theme` block starts with `invalid theme: `, then:
 | a tone's colour | `` theme token `color.tone.danger.text` can only be changed by a theme, not by a template `` |
 | wrong type | `` theme token `size.button.min` expects a dimension in whole pixels, like "64px" `` |
 | out of range | `` theme token `size.button.min`: 40px is outside the allowed range 44px to 96px `` |
+| a translucent text or icon colour | `` theme token `color.button.text.rest` is a text or icon colour and must be opaque, like "#e6e8f0" `` |
+| a translucent surface | `` theme token `color.panel.background` is a background with nothing under it and must be opaque, like "#11121a" `` |
 | unquoted colour | `` `color.button.background.rest` has no value; a colour must be quoted, like "#1e1e2e", because an unquoted # starts a YAML comment `` |
 
 ## Per-button style
@@ -261,7 +295,8 @@ It takes only these four tokens:
 The rules:
 
 - **The same values as `theme`.** Each entry is checked like a theme entry (the token exists,
-  it is themeable, the value has its type), and a colour is quoted `#rrggbb`. The messages are
+  it is themeable, the value has its type), and a colour is a quoted `#rrggbb`, or `#rrggbbaa`
+  for a translucent background or border. The messages are
   the theme's, starting with ``invalid style on `<id>`: `` instead of `invalid theme: `.
 - **Only those four.** Any other token, even one a `theme` may change, is rejected:
   ``invalid style on `big_cooldown`: theme token `size.button.min` cannot be set on one button; its `style` only takes …``.
@@ -278,7 +313,8 @@ the button itself, through the same `--plinth-…` filter as the theme.
 
 ## The tokens
 
-`allowed` is what a template may write: `#rrggbb` for any colour, a range (inclusive) for the
+`allowed` is what a template may write: `#rrggbb` for any colour, and `#rrggbbaa` too for the
+ones that may be [translucent](#transparency), a range (inclusive) for the
 rest, `fixed` for the five tokens neither a template nor a theme can change, and `theme only`
 for the colours of the tones, which only a theme of the catalog changes. A test
 (`crates/plinth-infra/src/design_tokens.rs`) checks this table against `design/tokens.json`.
@@ -287,17 +323,17 @@ for the colours of the tones, which only a theme of the catalog changes. A test
 |---|---|---|
 | `color.surface.base` | `color` | `#rrggbb` |
 | `color.surface.raised` | `color` | `#rrggbb` |
-| `color.surface.accent` | `color` | `#rrggbb` |
+| `color.surface.accent` | `color` | `#rrggbb or #rrggbbaa` |
 | `color.text.default` | `color` | `#rrggbb` |
 | `color.text.on-accent` | `color` | `#rrggbb` |
-| `color.border.default` | `color` | `#rrggbb` |
+| `color.border.default` | `color` | `#rrggbb or #rrggbbaa` |
 | `color.panel.background` | `color` | `#rrggbb` |
 | `color.sidebar.background` | `color` | `#rrggbb` |
-| `color.button.background.rest` | `color` | `#rrggbb` |
-| `color.button.border` | `color` | `#rrggbb` |
+| `color.button.background.rest` | `color` | `#rrggbb or #rrggbbaa` |
+| `color.button.border` | `color` | `#rrggbb or #rrggbbaa` |
 | `color.button.text.rest` | `color` | `#rrggbb` |
-| `color.button.background.pressed` | `color` | `#rrggbb` |
-| `color.button.background.toggled` | `color` | `#rrggbb` |
+| `color.button.background.pressed` | `color` | `#rrggbb or #rrggbbaa` |
+| `color.button.background.toggled` | `color` | `#rrggbb or #rrggbbaa` |
 | `color.button.text.toggled` | `color` | `#rrggbb` |
 | `color.quit.background` | `color` | `fixed` |
 | `color.quit.text` | `color` | `fixed` |
@@ -372,7 +408,11 @@ The defaults are in `design/tokens.json`.
 
 Plinth checks contrast with the WCAG 2.x formula, against one table of pairs, `CONTRAST_PAIRS` in
 `crates/plinth-domain/src/contrast.rs`. Text needs 4.5:1 against its background, and a button's
-border 3:1 against what is around it:
+border 3:1 against what is around it. A translucent colour is measured as it looks, composited
+first: a key's background over `color.panel.background`, and a border over the background it is
+measured against. The formula is "source over" in sRGB, channel by channel,
+`round(fg × a / 255 + bg × (255 − a) / 255)`, so `#ffffff40` over `#11121a` is measured as
+`#4d4d53`. A picture under the panel is not measured ([Transparency](#transparency) says why):
 
 | foreground | background | needs | when |
 |---|---|---|---|
@@ -421,8 +461,9 @@ root and ignores.
 
 What the profile takes:
 
-- **Six types**, inherited from the nearest group: `color` (`srgb`, opaque, with a `hex` that
-  matches its `components`), `dimension` (whole `px`), `duration` (whole `ms`), `fontWeight` (a
+- **Six types**, inherited from the nearest group: `color` (`srgb`, with a six-digit `hex` that
+  matches its `components`, and an optional `alpha` from 0 to 1 with at most two decimals, whose
+  byte is `round(alpha × 255)`: `0.85` is `d9`), `dimension` (whole `px`), `duration` (whole `ms`), `fontWeight` (a
   whole number from 1 to 1000), `number` (at most two decimals, not negative) and `fontFamily` (a
   list of names).
 - **Names** in lowercase kebab case, and token paths of two to five names.
@@ -436,7 +477,7 @@ What it refuses, and why:
 | Left out | Why |
 |---|---|
 | Composite types (`border`, `shadow`, `typography`, `gradient`, `transition`, `strokeStyle`) and `cubicBezier` | The panel has nothing to paint with them; every token becomes one CSS value written from numbers |
-| Other colour spaces, a colour without `hex`, `alpha` below 1 | The panel is opaque sRGB, contrast is measured there, and the CSS is written as `#rrggbb` |
+| Other colour spaces, a colour without `hex`, a `hex` of eight digits, an `alpha` outside 0 to 1 or with more than two decimals | The panel is sRGB, contrast is measured there, and the CSS is written as `#rrggbb` or `#rrggbbaa`; DTCG keeps the alpha out of `hex` |
 | `rem`, fractions of a pixel, seconds, weight keywords like `bold`, a family as one string, negative numbers | Each type has one exact form, so no value is ever converted |
 | One-name paths, names outside kebab case | A path is also the key a template writes and, with dashes, the CSS variable |
 | An alias of an alias, a cycle, an alias to another type, an alias inside a value, `$ref`, `$extends`, `$root` | Every alias resolves in one step when the catalog loads, and nothing inherits from elsewhere |

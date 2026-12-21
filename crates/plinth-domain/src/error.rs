@@ -6,7 +6,7 @@ use crate::action::{ActionId, AppAction};
 use crate::gesture::Gesture;
 use crate::image::{ImageKind, ImageUse};
 use crate::template::ComponentId;
-use crate::theme::TokenKind;
+use crate::theme::{OpaqueReason, TokenKind};
 use crate::view::{FolderId, PageId, ViewKey};
 
 /// The run-time errors the user sees: an action with no key bound to it,
@@ -135,6 +135,11 @@ pub enum InvalidCode {
     /// change, like the colours of a tone.
     #[error("theme token `{0}` can only be changed by a theme, not by a template")]
     TokenThemeOnly(String),
+
+    /// A colour with an alpha byte below 255 on a token that must be
+    /// opaque: text, an icon or a surface with nothing under it.
+    #[error("theme token `{token}` {reason}")]
+    TokenMustBeOpaque { token: String, reason: OpaqueReason },
 
     /// A token of the catalog or of a theme that is an alias of `target`,
     /// which is not a token with a value of its kind; `reason` says why.

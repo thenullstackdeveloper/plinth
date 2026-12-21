@@ -2487,11 +2487,14 @@ mod tests {
     fn red_background() -> plinth_domain::ThemeOverrides {
         use plinth_domain::{Srgb8, ThemeCatalog, TokenPath, TokenRule, TokenSpec, TokenValue};
         let background = "color.button.background.rest";
-        let red = TokenValue::Color(Srgb8 {
-            r: 0x7a,
-            g: 0x1f,
-            b: 0x1f,
-        });
+        let red = TokenValue::Color(
+            Srgb8 {
+                r: 0x7a,
+                g: 0x1f,
+                b: 0x1f,
+            }
+            .into(),
+        );
         ThemeCatalog::new(vec![TokenSpec {
             path: TokenPath::new(background).unwrap(),
             default: red.clone(),
@@ -2542,7 +2545,7 @@ mod tests {
         use plinth_domain::{Srgb8, ThemeCatalog, TokenPath, TokenRule, TokenSpec, TokenValue};
         let spec = |path: &str, (r, g, b): (u8, u8, u8), themeable: bool| TokenSpec {
             path: TokenPath::new(path).unwrap(),
-            default: TokenValue::Color(Srgb8 { r, g, b }),
+            default: TokenValue::Color(Srgb8 { r, g, b }.into()),
             themeable,
             fixed: false,
             rule: TokenRule::Any,
@@ -2612,11 +2615,14 @@ mod tests {
         toned.style = catalog
             .resolve_partial(vec![(
                 "color.button.text.rest".into(),
-                plinth_domain::TokenValue::Color(plinth_domain::Srgb8 {
-                    r: 0xff,
-                    g: 0xff,
-                    b: 0xff,
-                }),
+                plinth_domain::TokenValue::Color(
+                    plinth_domain::Srgb8 {
+                        r: 0xff,
+                        g: 0xff,
+                        b: 0xff,
+                    }
+                    .into(),
+                ),
             )])
             .unwrap();
         let plain = ComponentBuilder::button("plain")

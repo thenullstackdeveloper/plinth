@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, within } from "storybook/test";
 
 import tokenFile from "../../../design/tokens.json";
-import { contrastRatio } from "./contrast";
+import { composite, contrastRatio } from "./contrast";
 
 type ThemeFixture = { vars: Record<string, string>; tones: Record<string, Record<string, string>> };
 
@@ -177,7 +177,10 @@ function ColorPalette({ theme }: { theme: ThemeFixture }) {
               <td data-ratio>
                 {contrastRatio(
                   colours["--plinth-color-button-text-rest"],
-                  colours["--plinth-color-button-background-rest"],
+                  composite(
+                    colours["--plinth-color-button-background-rest"],
+                    theme.vars["--plinth-color-panel-background"],
+                  ),
                 ).toFixed(2)}
                 :1
               </td>
@@ -226,11 +229,15 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-/** `#rrggbb` as Chromium reports a colour it painted. */
+/** `#rrggbb` or `#rrggbbaa` as Chromium reports a colour it painted. */
 function rgb(hex: string): string {
-  if (!/^#[0-9a-f]{6}$/i.test(hex)) throw new Error(`not a #rrggbb colour: "${hex}"`);
-  const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
-  return `rgb(${r}, ${g}, ${b})`;
+  if (!/^#[0-9a-f]{6}([0-9a-f]{2})?$/i.test(hex)) throw new Error(`not a #rrggbb or #rrggbbaa colour: "${hex}"`);
+  const [r, g, b, a] = [1, 3, 5, 7].map((i) => parseInt(hex.slice(i, i + 2), 16));
+  if (hex.length === 7) return `rgb(${r}, ${g}, ${b})`;
+  // The alpha with two decimals, or three when two do not give the same byte back.
+  const twoDecimals = Math.round((a / 255) * 100) / 100;
+  const alpha = Math.round(twoDecimals * 255) === a ? twoDecimals : Math.round((a / 255) * 1000) / 1000;
+  return `rgba(${r}, ${g}, ${b}, ${alpha})`;
 }
 
 export const Palette: Story = {
@@ -274,7 +281,9 @@ export const Palette: Story = {
         await expect(painted(swatch)).toBe(rgb(variable(cssVarOf(["color", "tone", tone, ...part.split(".")]))));
       }
       const tokenOf = (part: string) => variable(cssVarOf(["color", "tone", tone, ...part.split(".")]));
-      const ratio = contrastRatio(tokenOf("text"), tokenOf("background.rest"));
+      // A translucent key is measured as it looks over the panel.
+      const background = composite(tokenOf("background.rest"), variable("--plinth-color-panel-background"));
+      const ratio = contrastRatio(tokenOf("text"), background);
       await expect(palette.querySelector(`[data-tone="${tone}"] [data-ratio]`)?.textContent).toBe(`${ratio.toFixed(2)}:1`);
     }
 

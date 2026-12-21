@@ -69,6 +69,55 @@ pub struct Srgb8 {
     pub b: u8,
 }
 
+/// An sRGB colour with 8 bits per channel and an alpha byte: 255 is
+/// opaque, 0 fully transparent.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Rgba8 {
+    pub r: u8,
+    pub g: u8,
+    pub b: u8,
+    pub a: u8,
+}
+
+impl From<Srgb8> for Rgba8 {
+    fn from(c: Srgb8) -> Self {
+        Self {
+            r: c.r,
+            g: c.g,
+            b: c.b,
+            a: 255,
+        }
+    }
+}
+
+impl Rgba8 {
+    /// The colour without its alpha byte, if it is opaque.
+    pub fn opaque(self) -> Option<Srgb8> {
+        (self.a == 255).then_some(Srgb8 {
+            r: self.r,
+            g: self.g,
+            b: self.b,
+        })
+    }
+
+    /// This colour painted over the opaque `below`: "source over" in sRGB,
+    /// channel by channel, `round(fg·a/255 + bg·(255−a)/255)`.
+    pub fn over(self, below: Srgb8) -> Srgb8 {
+        let a = u32::from(self.a);
+        // The sum is at most 255·255, and `+ 127` rounds the division to the
+        // nearest whole: it never lands on a half.
+        let mix = |fg: u8, bg: u8| {
+            let sum = u32::from(fg) * a + u32::from(bg) * (255 - a);
+            u8::try_from((sum + 127) / 255).expect("a mix of two bytes is a byte")
+        };
+        Srgb8 {
+            r: mix(self.r, below.r),
+            g: mix(self.g, below.g),
+            b: mix(self.b, below.b),
+        }
+    }
+}
+
 /// A number with two decimals, stored as hundredths: `120` is `1.2`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Hundredths(pub u16);
@@ -99,7 +148,7 @@ pub enum TokenKind {
 impl fmt::Display for TokenKind {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(match self {
-            TokenKind::Color => r##"a colour like "#1e1e2e""##,
+            TokenKind::Color => r##"a colour like "#1e1e2e", or "#1e1e2e80" with transparency"##,
             TokenKind::Dimension => r#"a dimension in whole pixels, like "64px""#,
             TokenKind::Duration => r#"a duration in whole milliseconds, like "200ms""#,
             TokenKind::FontWeight => r#"a font weight from 1 to 1000 or a name like "bold""#,
@@ -112,7 +161,7 @@ impl fmt::Display for TokenKind {
 /// A token's value, already parsed and typed.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum TokenValue {
-    Color(Srgb8),
+    Color(Rgba8),
     Px(u16),
     Ms(u16),
     FontWeight(u16),
@@ -155,7 +204,10 @@ impl TokenValue {
 impl fmt::Display for TokenValue {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            TokenValue::Color(c) => write!(f, "#{:02x}{:02x}{:02x}", c.r, c.g, c.b),
+            TokenValue::Color(c) if c.a == 255 => write!(f, "#{:02x}{:02x}{:02x}", c.r, c.g, c.b),
+            TokenValue::Color(c) => {
+                write!(f, "#{:02x}{:02x}{:02x}{:02x}", c.r, c.g, c.b, c.a)
+            }
             TokenValue::Px(n) => write!(f, "{n}px"),
             TokenValue::Ms(n) => write!(f, "{n}ms"),
             TokenValue::FontWeight(n) => write!(f, "{n}"),
@@ -405,6 +457,54 @@ pub const STYLE_TOKENS: [&str; 4] = [
     "color.button.border",
     "color.button.background.pressed",
 ];
+
+/// Why a colour token cannot take an alpha byte: see [`must_be_opaque`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OpaqueReason {
+    /// Text or an icon: translucent, it would blur into what is under it.
+    TextOrIcon,
+    /// A background of the panel with nothing under it to show through.
+    Surface,
+}
+
+impl fmt::Display for OpaqueReason {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            OpaqueReason::TextOrIcon => {
+                r##"is a text or icon colour and must be opaque, like "#e6e8f0""##
+            }
+            OpaqueReason::Surface => {
+                r##"is a background with nothing under it and must be opaque, like "#11121a""##
+            }
+        })
+    }
+}
+
+/// The backgrounds of the panel with nothing under them: the window shows
+/// them as they are, so they must be opaque.
+const OPAQUE_SURFACES: [&str; 4] = [
+    "color.surface.base",
+    "color.surface.raised",
+    "color.panel.background",
+    "color.sidebar.background",
+];
+
+/// Whether the colour token `path` must be opaque, and why: a token with a
+/// `text` or `icon` segment, like `color.tone.danger.text`, and the four
+/// surfaces of [`OPAQUE_SURFACES`]. Backgrounds, borders and shadows may be
+/// translucent.
+pub fn must_be_opaque(path: &str) -> Option<OpaqueReason> {
+    if path
+        .split('.')
+        .any(|segment| matches!(segment, "text" | "icon"))
+    {
+        Some(OpaqueReason::TextOrIcon)
+    } else if OPAQUE_SURFACES.contains(&path) {
+        Some(OpaqueReason::Surface)
+    } else {
+        None
+    }
+}
 
 /// Some tokens with their values, checked like a theme's overrides but
 /// without the defaults: what a button's `style` changes, and only that, so
@@ -725,8 +825,18 @@ fn check_kind_and_rule(
     check_value(token, spec.rule, value)
 }
 
-/// A value keeps to its token's rule, and a font family list is plain names.
+/// A value keeps to its token's rule, a font family list is plain names, and
+/// a colour that must be opaque ([`must_be_opaque`]) is.
 fn check_value(token: &str, rule: TokenRule, value: &TokenValue) -> Result<(), TemplateInvalid> {
+    if let TokenValue::Color(colour) = value {
+        if let (None, Some(reason)) = (colour.opaque(), must_be_opaque(token)) {
+            return Err(InvalidCode::TokenMustBeOpaque {
+                token: token.to_string(),
+                reason,
+            }
+            .into());
+        }
+    }
     if let TokenValue::FontFamily(names) = value {
         if names.is_empty() || !names.iter().all(|n| is_font_name(n)) {
             return Err(InvalidCode::InvalidFontFamily(token.to_string()).into());
@@ -754,7 +864,7 @@ mod tests {
     const BUTTON_BACKGROUND: &str = "color.button.background.rest";
 
     fn colour(r: u8, g: u8, b: u8) -> TokenValue {
-        TokenValue::Color(Srgb8 { r, g, b })
+        TokenValue::Color(Srgb8 { r, g, b }.into())
     }
 
     fn spec(path: &str, default: TokenValue) -> TokenSpec {
@@ -1168,11 +1278,14 @@ mod tests {
         assert_eq!(theme, catalog().defaults());
         assert_eq!(
             theme.get(BUTTON_BACKGROUND),
-            Some(&TokenValue::Color(Srgb8 {
-                r: 38,
-                g: 42,
-                b: 59
-            }))
+            Some(&TokenValue::Color(
+                Srgb8 {
+                    r: 38,
+                    g: 42,
+                    b: 59
+                }
+                .into()
+            ))
         );
         assert_eq!(theme.iter().count(), 1);
     }
@@ -1541,5 +1654,104 @@ mod tests {
         assert_eq!(theme.px("size.button.nope"), None);
         assert_eq!(theme.ms(PAGE_TRANSITION), Some(200));
         assert_eq!(theme.ms(BUTTON_MIN), None);
+    }
+
+    // --- Colours with an alpha byte ---
+
+    fn rgba(r: u8, g: u8, b: u8, a: u8) -> Rgba8 {
+        Rgba8 { r, g, b, a }
+    }
+
+    #[test]
+    fn rgba_over_composites_source_over() {
+        let black = Srgb8 { r: 0, g: 0, b: 0 };
+        let grey = Srgb8 {
+            r: 0x80,
+            g: 0x80,
+            b: 0x80,
+        };
+        assert_eq!(rgba(0xff, 0xff, 0xff, 0x80).over(black), grey);
+        let blue = Srgb8 {
+            r: 0x26,
+            g: 0x2a,
+            b: 0x3b,
+        };
+        assert_eq!(rgba(0x26, 0x2a, 0x3b, 255).over(black), blue);
+        assert_eq!(rgba(0x26, 0x2a, 0x3b, 0).over(grey), grey);
+    }
+
+    #[test]
+    fn a_colour_with_alpha_is_written_with_eight_digits() {
+        let translucent = TokenValue::Color(rgba(0x26, 0x2a, 0x3b, 0x80));
+        assert_eq!(translucent.to_string(), "#262a3b80");
+        let opaque = TokenValue::Color(rgba(0x26, 0x2a, 0x3b, 0xff));
+        assert_eq!(opaque.to_string(), "#262a3b");
+    }
+
+    #[test]
+    fn text_icon_and_surface_tokens_must_be_opaque() {
+        for path in [
+            "color.button.text.rest",
+            "color.text.default",
+            "color.tone.danger.text",
+            "color.quit.text",
+            "color.button.icon.rest",
+        ] {
+            assert_eq!(
+                must_be_opaque(path),
+                Some(OpaqueReason::TextOrIcon),
+                "`{path}`"
+            );
+        }
+        for path in [
+            "color.surface.base",
+            "color.surface.raised",
+            "color.panel.background",
+            "color.sidebar.background",
+        ] {
+            assert_eq!(
+                must_be_opaque(path),
+                Some(OpaqueReason::Surface),
+                "`{path}`"
+            );
+        }
+        for path in [
+            "color.button.background.rest",
+            "color.button.border",
+            "color.tone.danger.border",
+        ] {
+            assert_eq!(must_be_opaque(path), None, "`{path}`");
+        }
+    }
+
+    #[test]
+    fn a_template_text_colour_with_alpha_is_refused() {
+        let catalog = ThemeCatalog::new(vec![
+            spec(BUTTON_BACKGROUND, colour(38, 42, 59)),
+            spec("color.button.text.rest", colour(230, 232, 240)),
+        ])
+        .unwrap();
+        let translucent = || {
+            vec![(
+                "color.button.text.rest".to_string(),
+                TokenValue::Color(rgba(0xff, 0xff, 0xff, 0x80)),
+            )]
+        };
+        let refused: TemplateInvalid = InvalidCode::TokenMustBeOpaque {
+            token: "color.button.text.rest".into(),
+            reason: OpaqueReason::TextOrIcon,
+        }
+        .into();
+        assert_eq!(catalog.resolve(translucent()).unwrap_err(), refused);
+        assert_eq!(catalog.resolve_partial(translucent()).unwrap_err(), refused);
+        // A background may be translucent, in `theme` and in `style`.
+        let background = || {
+            vec![(
+                BUTTON_BACKGROUND.to_string(),
+                TokenValue::Color(rgba(0x26, 0x2a, 0x3b, 0x80)),
+            )]
+        };
+        assert!(catalog.resolve(background()).is_ok());
+        assert!(catalog.resolve_partial(background()).is_ok());
     }
 }

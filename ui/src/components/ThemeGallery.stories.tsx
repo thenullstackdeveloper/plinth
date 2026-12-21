@@ -117,11 +117,15 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-/** `#rrggbb` as Chromium reports a colour it painted. */
+/** `#rrggbb` or `#rrggbbaa` as Chromium reports a colour it painted. */
 function rgb(hex: string | undefined): string {
   if (hex === undefined) throw new Error("no colour");
-  const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
-  return `rgb(${r}, ${g}, ${b})`;
+  const [r, g, b, a] = [1, 3, 5, 7].map((i) => parseInt(hex.slice(i, i + 2), 16));
+  if (hex.length === 7) return `rgb(${r}, ${g}, ${b})`;
+  // The alpha with two decimals, or three when two do not give the same byte back.
+  const twoDecimals = Math.round((a / 255) * 100) / 100;
+  const alpha = Math.round(twoDecimals * 255) === a ? twoDecimals : Math.round((a / 255) * 1000) / 1000;
+  return `rgba(${r}, ${g}, ${b}, ${alpha})`;
 }
 
 export const Gallery: Story = {

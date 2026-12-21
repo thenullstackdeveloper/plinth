@@ -848,6 +848,11 @@ Only those four tokens, from one to four of them, each checked like in `theme`. 
 token keeps the theme. The rules and messages are in
 [Theming a template](theming.md#per-button-style).
 
+A background or a border may be translucent, `#rrggbbaa`, so a page's background picture shows
+through the key: `style: { color.button.background.rest: "#262a3b80" }` is the default key at
+half its opacity. The text must stay opaque; the colours that may be translucent are in
+[Transparency](theming.md#transparency).
+
 ### Tones
 
 A page button can ask for a colour function with `tone`, and the theme decides its colours:

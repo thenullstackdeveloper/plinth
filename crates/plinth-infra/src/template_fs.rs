@@ -2808,7 +2808,7 @@ sidebar: {{ default_side: right, components: [] }}
     }
 
     fn colour(r: u8, g: u8, b: u8) -> TokenValue {
-        TokenValue::Color(plinth_domain::Srgb8 { r, g, b })
+        TokenValue::Color(plinth_domain::Srgb8 { r, g, b }.into())
     }
 
     #[test]
@@ -3008,7 +3008,7 @@ sidebar: {{ default_side: right, components: [] }}
             .unwrap_err();
         assert_eq!(
             err.0,
-            r##"invalid theme: theme token `color.button.background.rest` expects a colour like "#1e1e2e""##
+            r##"invalid theme: theme token `color.button.background.rest` expects a colour like "#1e1e2e", or "#1e1e2e80" with transparency"##
         );
     }
 
@@ -3119,7 +3119,7 @@ sidebar: {{ default_side: right, components: [] }}
         );
         assert_eq!(
             theme_rejection(&[r#"color.button.text.rest: "72px""#]),
-            r##"invalid theme: theme token `color.button.text.rest` expects a colour like "#1e1e2e""##
+            r##"invalid theme: theme token `color.button.text.rest` expects a colour like "#1e1e2e", or "#1e1e2e80" with transparency"##
         );
     }
 
@@ -4309,6 +4309,30 @@ sidebar:
             template.theme().get(BUTTON_BACKGROUND),
             Some(&colour(30, 30, 46))
         );
+    }
+
+    #[test]
+    fn a_button_style_may_be_translucent() {
+        let src = FsTemplateSource::new(catalog()).unwrap();
+        let template = src
+            .load_str(&with_component(
+                r##"keys: "m"
+        label: "CPU {value}%"
+        style: { color.button.background.rest: "#262a3b80" }
+        show:
+          source: system.cpu
+          states:
+            - when: { above: 80 }
+              style: { color.button.background.rest: "#7a1f2b40" }"##,
+            ))
+            .map_err(|e| e.0)
+            .unwrap();
+        let button = &template.pages()[0].components()[0];
+        let background =
+            |style: &ThemeOverrides| style.get(BUTTON_BACKGROUND).map(ToString::to_string);
+        assert_eq!(background(&button.style).as_deref(), Some("#262a3b80"));
+        let faces = &button.show.as_ref().unwrap().faces;
+        assert_eq!(background(&faces[0].style).as_deref(), Some("#7a1f2b40"));
     }
 
     #[test]

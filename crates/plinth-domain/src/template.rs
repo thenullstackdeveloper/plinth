@@ -2281,7 +2281,7 @@ mod tests {
             .iter()
             .map(|path| TokenSpec {
                 path: TokenPath::new(path).unwrap(),
-                default: TokenValue::Color(Srgb8 { r: 0, g: 0, b: 0 }),
+                default: TokenValue::Color(Srgb8 { r: 0, g: 0, b: 0 }.into()),
                 themeable: true,
                 fixed: false,
                 rule: TokenRule::Any,
@@ -2296,11 +2296,14 @@ mod tests {
                     .map(|(path, (r, g, b))| {
                         (
                             path.to_string(),
-                            TokenValue::Color(Srgb8 {
-                                r: *r,
-                                g: *g,
-                                b: *b,
-                            }),
+                            TokenValue::Color(
+                                Srgb8 {
+                                    r: *r,
+                                    g: *g,
+                                    b: *b,
+                                }
+                                .into(),
+                            ),
                         )
                     })
                     .collect(),
@@ -5055,11 +5058,14 @@ mod tests {
     fn build_takes_every_part_by_name() {
         let catalog = ThemeCatalog::new(vec![TokenSpec {
             path: TokenPath::new("color.button.background.rest").unwrap(),
-            default: TokenValue::Color(Srgb8 {
-                r: 38,
-                g: 42,
-                b: 59,
-            }),
+            default: TokenValue::Color(
+                Srgb8 {
+                    r: 38,
+                    g: 42,
+                    b: 59,
+                }
+                .into(),
+            ),
             themeable: true,
             fixed: false,
             rule: TokenRule::Any,

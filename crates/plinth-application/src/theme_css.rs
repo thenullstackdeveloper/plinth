@@ -11,19 +11,13 @@ pub fn css_variable(path: &TokenPath) -> String {
     format!("--plinth-{}", path.as_str().replace('.', "-"))
 }
 
-/// The one CSS spelling of a value, the only text that reaches the UI:
-/// a colour is `#rrggbb` in lowercase, a dimension `{n}px`, a duration
-/// `{n}ms`, a weight `{n}`, a number without trailing zeros, and a font
-/// family its names joined with `, `, unquoted.
+/// The one CSS spelling of a value, the only text that reaches the UI: the
+/// domain's own [`Display`](std::fmt::Display). A colour is `#rrggbb` in
+/// lowercase, or `#rrggbbaa` with an alpha below 255, a dimension `{n}px`, a
+/// duration `{n}ms`, a weight `{n}`, a number without trailing zeros, and a
+/// font family its names joined with `, `, unquoted.
 pub fn css_value(value: &TokenValue) -> String {
-    match value {
-        TokenValue::Color(c) => format!("#{:02x}{:02x}{:02x}", c.r, c.g, c.b),
-        TokenValue::Px(n) => format!("{n}px"),
-        TokenValue::Ms(n) => format!("{n}ms"),
-        TokenValue::FontWeight(n) => n.to_string(),
-        TokenValue::Number(h) => h.to_string(),
-        TokenValue::FontFamily(names) => names.join(", "),
-    }
+    value.to_string()
 }
 
 /// Every token of the theme as a CSS custom property, in token order.
@@ -56,7 +50,7 @@ mod tests {
 
     #[test]
     fn override_vars_writes_only_the_given_tokens() {
-        let colour = |r, g, b| TokenValue::Color(Srgb8 { r, g, b });
+        let colour = |r, g, b| TokenValue::Color(Srgb8 { r, g, b }.into());
         let spec = |path: &str| TokenSpec {
             path: TokenPath::new(path).unwrap(),
             default: colour(38, 42, 59),
@@ -105,12 +99,26 @@ mod tests {
 
     #[test]
     fn css_value_formats_colour_lowercase() {
-        let value = TokenValue::Color(Srgb8 {
-            r: 0xAB,
-            g: 0x0C,
-            b: 0xEF,
-        });
+        let value = TokenValue::Color(
+            Srgb8 {
+                r: 0xAB,
+                g: 0x0C,
+                b: 0xEF,
+            }
+            .into(),
+        );
         assert_eq!(css_value(&value), "#ab0cef");
+    }
+
+    #[test]
+    fn a_translucent_colour_is_emitted_with_eight_digits() {
+        let value = TokenValue::Color(plinth_domain::Rgba8 {
+            r: 0x26,
+            g: 0x2a,
+            b: 0x3b,
+            a: 0x80,
+        });
+        assert_eq!(css_value(&value), "#262a3b80");
     }
 
     #[test]
@@ -155,12 +163,15 @@ mod tests {
     #[test]
     fn css_value_never_emits_css_syntax() {
         let values = [
-            TokenValue::Color(Srgb8 { r: 0, g: 0, b: 0 }),
-            TokenValue::Color(Srgb8 {
-                r: 255,
-                g: 255,
-                b: 255,
-            }),
+            TokenValue::Color(Srgb8 { r: 0, g: 0, b: 0 }.into()),
+            TokenValue::Color(
+                Srgb8 {
+                    r: 255,
+                    g: 255,
+                    b: 255,
+                }
+                .into(),
+            ),
             TokenValue::Px(0),
             TokenValue::Px(u16::MAX),
             TokenValue::Ms(0),

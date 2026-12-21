@@ -7,7 +7,7 @@
 //! fall short still loads, and [`contrast_failures`] says where.
 
 use crate::template::{ComponentId, Template};
-use crate::theme::{Srgb8, Theme, ThemeOverrides, TokenPath, TokenValue, Tone};
+use crate::theme::{Rgba8, Srgb8, Theme, ThemeOverrides, TokenPath, TokenValue, Tone};
 
 /// The WCAG 2.x relative luminance of an sRGB colour, from 0 to 1.
 pub fn luminance(c: Srgb8) -> f64 {
@@ -168,16 +168,22 @@ fn tone_style(theme: &Theme, tone: Option<Tone>) -> ThemeOverrides {
 }
 
 /// The pair as a failure, of no component and no tone, if its colours,
-/// `style`'s over `theme`'s, fall short of its requirement.
+/// `style`'s over `theme`'s, fall short of its requirement. Each is measured
+/// as it looks: a translucent background over `color.panel.background`, and
+/// a translucent foreground over that background.
 fn failure(
     (requirement, foreground, background): (Requirement, &str, &str),
     theme: &Theme,
     style: &ThemeOverrides,
 ) -> Option<ContrastFailure> {
-    let ratio = contrast(
-        colour(theme, style, foreground)?,
-        colour(theme, style, background)?,
-    );
+    // A translucent background shows the panel under it, and a translucent
+    // foreground the background it is measured against.
+    let below = colour(theme, style, background)?;
+    let below = match below.opaque() {
+        Some(opaque) => opaque,
+        None => below.over(colour(theme, style, PANEL_BACKGROUND)?.opaque()?),
+    };
+    let ratio = contrast(colour(theme, style, foreground)?.over(below), below);
     let required = requirement.minimum();
     (ratio < required).then(|| ContrastFailure {
         component: None,
@@ -191,7 +197,7 @@ fn failure(
 
 /// The colour of the token `path`: the one `style` gives, or else the
 /// theme's. `None` if neither has a colour for it.
-fn colour(theme: &Theme, style: &ThemeOverrides, path: &str) -> Option<Srgb8> {
+fn colour(theme: &Theme, style: &ThemeOverrides, path: &str) -> Option<Rgba8> {
     match style.get(path).or_else(|| theme.get(path))? {
         TokenValue::Color(c) => Some(*c),
         _ => None,
@@ -232,12 +238,19 @@ mod tests {
         ("color.tone.danger.border", "#e23645"),
     ];
 
+    /// `#rrggbb`, which must be opaque.
     fn rgb(hex: &str) -> Srgb8 {
+        rgba(hex).opaque().expect("an opaque colour")
+    }
+
+    /// `#rrggbb`, opaque, or `#rrggbbaa`.
+    fn rgba(hex: &str) -> Rgba8 {
         let byte = |i: usize| u8::from_str_radix(&hex[i..i + 2], 16).unwrap();
-        Srgb8 {
+        Rgba8 {
             r: byte(1),
             g: byte(3),
             b: byte(5),
+            a: if hex.len() == 9 { byte(7) } else { 255 },
         }
     }
 
@@ -256,7 +269,7 @@ mod tests {
                     .map_or(*hex, |(_, hex)| *hex);
                 TokenSpec {
                     path: path(token),
-                    default: TokenValue::Color(rgb(hex)),
+                    default: TokenValue::Color(rgba(hex)),
                     themeable: true,
                     fixed: false,
                     rule: TokenRule::Any,
@@ -270,7 +283,7 @@ mod tests {
     fn style(tokens: &[(&str, &str)]) -> ThemeOverrides {
         tokens
             .iter()
-            .map(|(token, hex)| (path(token), TokenValue::Color(rgb(hex))))
+            .map(|(token, hex)| (path(token), TokenValue::Color(rgba(hex))))
             .collect()
     }
 
@@ -342,6 +355,52 @@ mod tests {
         // `#767676` is the lightest grey with 4.5:1 on white.
         assert!(contrast(rgb("#767676"), white) >= 4.5);
         assert!(contrast(rgb("#777777"), white) < 4.5);
+    }
+
+    /// The failure of `failures` for the pair `foreground` on `background`.
+    fn failure_of<'a>(
+        failures: &'a [ContrastFailure],
+        foreground: &str,
+        background: &str,
+    ) -> Option<&'a ContrastFailure> {
+        failures
+            .iter()
+            .find(|f| f.foreground.as_str() == foreground && f.background.as_str() == background)
+    }
+
+    #[test]
+    fn a_translucent_background_is_composited_before_measuring() {
+        // White text on a black key over a white panel: 21:1.
+        let solid = theme(&[
+            (TEXT, "#ffffff"),
+            (PANEL, "#ffffff"),
+            (BACKGROUND, "#000000"),
+        ]);
+        assert_eq!(
+            failure_of(&theme_failures(&solid, None), TEXT, BACKGROUND),
+            None
+        );
+        // The same key at 20 % is `#cccccc` over the panel: 1.6:1.
+        let faint = theme(&[
+            (TEXT, "#ffffff"),
+            (PANEL, "#ffffff"),
+            (BACKGROUND, "#00000033"),
+        ]);
+        let failures = theme_failures(&faint, None);
+        let failure = failure_of(&failures, TEXT, BACKGROUND).expect("the faint key falls short");
+        let ratio = contrast(rgb("#ffffff"), rgb("#cccccc"));
+        assert!((failure.ratio - ratio).abs() < 1e-9, "{}", failure.ratio);
+        assert!(ratio < 1.7);
+    }
+
+    #[test]
+    fn a_translucent_border_is_composited_over_what_it_is_measured_against() {
+        // A white border at 25 % over the panel is `#4d4d53`.
+        let faint = theme(&[(BORDER, "#ffffff40")]);
+        let failures = theme_failures(&faint, None);
+        let failure = failure_of(&failures, BORDER, PANEL).expect("the faint border falls short");
+        let ratio = contrast(rgb("#4d4d53"), rgb("#11121a"));
+        assert!((failure.ratio - ratio).abs() < 1e-9, "{}", failure.ratio);
     }
 
     #[test]

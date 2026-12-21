@@ -7,8 +7,9 @@
 //! and checks the catalog's files against the official schema. It accepts:
 //! - at the root, `$schema`, which it ignores, so a file can name the
 //!   official schema for editors and validators;
-//! - six `$type`s, inherited from the nearest group: `color` (`srgb`, opaque,
-//!   with a `hex` that matches its `components`), `dimension` (whole `px`),
+//! - six `$type`s, inherited from the nearest group: `color` (`srgb`, with a
+//!   six-digit `hex` that matches its `components` and an optional `alpha`
+//!   from 0 to 1 with at most two decimals), `dimension` (whole `px`),
 //!   `duration` (whole `ms`), `fontWeight` (a whole number), `number` (at most
 //!   two decimals) and `fontFamily` (a list of names);
 //! - group and token names in lowercase kebab case, and token paths of two to
@@ -25,9 +26,9 @@
 //!   `transition`, `strokeStyle`) and `cubicBezier`: the panel has nothing to
 //!   paint with them, and every token becomes one CSS value written from
 //!   numbers;
-//! - other colour spaces, a colour without `hex` and `alpha` below 1: the
-//!   panel is opaque sRGB, contrast is measured there, and the CSS is written
-//!   as `#rrggbb`;
+//! - other colour spaces and a colour without `hex`: the panel is sRGB,
+//!   contrast is measured there, and the CSS is written as `#rrggbb` or, with
+//!   an alpha, `#rrggbbaa`;
 //! - `rem`, fractions of a pixel, seconds, font weight keywords, a font
 //!   family as one string and negative numbers: each kind has one exact form,
 //!   so a value never needs converting;
@@ -49,7 +50,7 @@
 use plinth_application::TemplateError;
 use plinth_domain::theme::ThemeName;
 use plinth_domain::{
-    Hundredths, ThemeCatalog, ThemeDelta, TokenPath, TokenRule, TokenSpec, TokenValue,
+    Hundredths, Rgba8, ThemeCatalog, ThemeDelta, TokenPath, TokenRule, TokenSpec, TokenValue,
 };
 use serde_json::{Map, Value};
 
@@ -115,6 +116,7 @@ const DURATION_RULE: &str =
 const FONT_WEIGHT_RULE: &str = "a font weight must be a whole number from 1 to 1000";
 const NUMBER_RULE: &str = "a number needs at most two decimals, from 0 to 655.35";
 const FONT_FAMILY_RULE: &str = "a font family must be a list of names";
+const ALPHA_RULE: &str = "`alpha` must be a number from 0 to 1 with at most two decimals";
 
 /// The catalog of the embedded tokens file and themes.
 pub fn embedded_catalog() -> Result<ThemeCatalog, TemplateError> {
@@ -501,8 +503,10 @@ fn check_no_references(value: &Value, path: &str) -> Result<(), TemplateError> {
     }
 }
 
-/// An opaque `srgb` colour, read from its `hex`, whose `components` must be
-/// `round(byte / 255, 3)` within the tolerance.
+/// An `srgb` colour, read from its six-digit `hex`, whose `components` must
+/// be `round(byte / 255, 3)` within the tolerance, and its `alpha`, from 0 to
+/// 1 with at most two decimals, 1 if it has none. The alpha byte is
+/// `round(alpha × 255)`: `0.85` is `0xd9`.
 fn read_color(value: &Value, path: &str) -> Result<TokenValue, TemplateError> {
     let color = value
         .as_object()
@@ -516,15 +520,22 @@ fn read_color(value: &Value, path: &str) -> Result<TokenValue, TemplateError> {
     if color.get("colorSpace").and_then(Value::as_str) != Some("srgb") {
         return Err(invalid(path, "a colour must be in the `srgb` colour space"));
     }
-    if color.get("alpha").is_some_and(|a| a.as_f64() != Some(1.0)) {
-        return Err(invalid(
-            path,
-            "a colour must be opaque, with no `alpha` or `alpha` 1",
-        ));
-    }
+    let alpha = match color.get("alpha") {
+        None => 255,
+        Some(alpha) => hundredths(alpha)
+            .filter(|h| h.0 <= 100)
+            .map(|h| {
+                let byte = (u32::from(h.0) * 255 + 50) / 100;
+                u8::try_from(byte).expect("an alpha from 0 to 1 is a byte")
+            })
+            .ok_or_else(|| invalid(path, ALPHA_RULE))?,
+    };
+    // Six digits, as DTCG asks: the alpha has its own key.
     let hex = color.get("hex").and_then(Value::as_str);
     let rgb = hex
+        .filter(|hex| hex.len() == 7)
         .and_then(parse_hex_color)
+        .and_then(Rgba8::opaque)
         .ok_or_else(|| invalid(path, r##"a colour needs a `hex` like "#262a3b""##))?;
     let expected =
         [rgb.r, rgb.g, rgb.b].map(|byte| (f64::from(byte) / 255.0 * 1000.0).round() / 1000.0);
@@ -549,7 +560,10 @@ fn read_color(value: &Value, path: &str) -> Result<TokenValue, TemplateError> {
             ),
         ));
     }
-    Ok(TokenValue::Color(rgb))
+    Ok(TokenValue::Color(Rgba8 {
+        a: alpha,
+        ..rgb.into()
+    }))
 }
 
 /// `{ "value": <whole number>, "unit": <unit> }` and nothing else.
@@ -681,8 +695,8 @@ mod tests {
     use plinth_application::theme_css::css_variable;
     use plinth_domain::theme::Tone;
     use plinth_domain::{
-        contrast, contrast_failures, theme_failures, ContrastFailure, Hundredths, Srgb8, TokenKind,
-        CONTRAST_PAIRS,
+        contrast, contrast_failures, must_be_opaque, theme_failures, ContrastFailure, Hundredths,
+        Srgb8, TokenKind, CONTRAST_PAIRS,
     };
 
     #[test]
@@ -691,11 +705,14 @@ mod tests {
         let spec = catalog.spec("color.button.background.rest").unwrap();
         assert_eq!(
             spec.default,
-            TokenValue::Color(Srgb8 {
-                r: 38,
-                g: 42,
-                b: 59
-            })
+            TokenValue::Color(
+                Srgb8 {
+                    r: 38,
+                    g: 42,
+                    b: 59
+                }
+                .into()
+            )
         );
         assert!(spec.themeable);
     }
@@ -765,11 +782,14 @@ mod tests {
         let default = |path: &str| catalog.spec(path).unwrap().default.clone();
         assert_eq!(
             default("color.ink"),
-            TokenValue::Color(Srgb8 {
-                r: 230,
-                g: 232,
-                b: 240
-            })
+            TokenValue::Color(
+                Srgb8 {
+                    r: 230,
+                    g: 232,
+                    b: 240
+                }
+                .into()
+            )
         );
         assert_eq!(default("size.min"), TokenValue::Px(64));
         assert_eq!(default("motion.page"), TokenValue::Ms(200));
@@ -923,7 +943,10 @@ mod tests {
         let catalog = load_catalog(&aliases(r#""{group.b}""#, BLACK, "")).unwrap();
         let a = catalog.spec("group.a").unwrap();
         assert_eq!(a.alias, Some(TokenPath::new("group.b").unwrap()));
-        assert_eq!(a.default, TokenValue::Color(Srgb8 { r: 0, g: 0, b: 0 }));
+        assert_eq!(
+            a.default,
+            TokenValue::Color(Srgb8 { r: 0, g: 0, b: 0 }.into())
+        );
         assert_eq!(catalog.spec("group.b").unwrap().alias, None);
         assert_eq!(
             rejection(&aliases(r#""{group.nope}""#, BLACK, "")),
@@ -1132,12 +1155,57 @@ mod tests {
     }
 
     #[test]
-    fn rejects_alpha_below_one() {
+    fn reads_alpha_below_one() {
+        let catalog = load_catalog(&one_token(
+            r##"{ "$type": "color", "$value": { "colorSpace": "srgb", "components": [0.149, 0.165, 0.231], "alpha": 0.5, "hex": "#262a3b" } }"##,
+        ))
+        .unwrap();
         assert_eq!(
-            rejection(&one_token(
-                r##"{ "$type": "color", "$value": { "colorSpace": "srgb", "components": [0.149, 0.165, 0.231], "alpha": 0.5, "hex": "#262a3b" } }"##
-            )),
-            "invalid design tokens at `group.token`: a colour must be opaque, with no `alpha` or `alpha` 1"
+            catalog
+                .spec("group.token")
+                .map(|spec| spec.default.to_string()),
+            Some("#262a3b80".to_string())
+        );
+    }
+
+    #[test]
+    fn rejects_alpha_out_of_range_or_with_more_than_two_decimals() {
+        for alpha in ["1.2", "-0.1", "0.333"] {
+            assert_eq!(
+                rejection(&one_token(&format!(
+                    r##"{{ "$type": "color", "$value": {{ "colorSpace": "srgb", "components": [0.149, 0.165, 0.231], "alpha": {alpha}, "hex": "#262a3b" }} }}"##
+                ))),
+                "invalid design tokens at `group.token`: `alpha` must be a number from 0 to 1 with at most two decimals",
+                "alpha {alpha}"
+            );
+        }
+    }
+
+    #[test]
+    fn the_catalog_hex_must_have_six_digits() {
+        // The alpha goes in `alpha`, never in `hex`, even an opaque one.
+        for value in [
+            r##"{ "colorSpace": "srgb", "components": [0.149, 0.165, 0.231], "alpha": 0.5, "hex": "#262a3b80" }"##,
+            r##"{ "colorSpace": "srgb", "components": [0.149, 0.165, 0.231], "hex": "#262a3bff" }"##,
+        ] {
+            assert_eq!(
+                rejection(&one_token(&format!(
+                    r#"{{ "$type": "color", "$value": {value} }}"#
+                ))),
+                r##"invalid design tokens at `group.token`: a colour needs a `hex` like "#262a3b""##,
+                "{value}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_catalog_text_colour_with_alpha_is_rejected() {
+        let delta = r##"{ "color": { "$type": "color", "text": { "default": { "$value": { "colorSpace": "srgb", "components": [0.902, 0.91, 0.941], "alpha": 0.5, "hex": "#e6e8f0" } } } } }"##;
+        assert_eq!(
+            load_catalog_with_themes(TOKENS_SRC, &[("default", "{}"), ("warm", delta)])
+                .unwrap_err()
+                .0,
+            r##"invalid design tokens in theme `warm`: theme token `color.text.default` is a text or icon colour and must be opaque, like "#e6e8f0""##
         );
     }
 
@@ -1371,11 +1439,14 @@ mod tests {
     }
 
     fn white() -> TokenValue {
-        TokenValue::Color(Srgb8 {
-            r: 255,
-            g: 255,
-            b: 255,
-        })
+        TokenValue::Color(
+            Srgb8 {
+                r: 255,
+                g: 255,
+                b: 255,
+            }
+            .into(),
+        )
     }
 
     #[test]
@@ -1395,11 +1466,14 @@ mod tests {
 
     #[test]
     fn a_template_override_of_an_aliased_token_wins() {
-        let eee = TokenValue::Color(Srgb8 {
-            r: 0xee,
-            g: 0xee,
-            b: 0xee,
-        });
+        let eee = TokenValue::Color(
+            Srgb8 {
+                r: 0xee,
+                g: 0xee,
+                b: 0xee,
+            }
+            .into(),
+        );
         let theme = catalog()
             .resolve(vec![("color.button.text.rest".into(), eee)])
             .unwrap();
@@ -2025,7 +2099,10 @@ sidebar:
             _ => n.to_string(),
         };
         match (spec.default.kind(), spec.rule) {
-            (TokenKind::Color, _) => "#rrggbb".to_string(),
+            (TokenKind::Color, _) if must_be_opaque(spec.path.as_str()).is_some() => {
+                "#rrggbb".to_string()
+            }
+            (TokenKind::Color, _) => "#rrggbb or #rrggbbaa".to_string(),
             (_, TokenRule::Range { min, max }) => format!("{} to {}", in_unit(min), in_unit(max)),
             (_, TokenRule::Any) => panic!("`{}` is themeable without a range", spec.path),
         }

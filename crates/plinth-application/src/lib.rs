@@ -1142,11 +1142,14 @@ mod tests {
     fn render_state_carries_the_theme() {
         let catalog = ThemeCatalog::new(vec![TokenSpec {
             path: TokenPath::new("color.button.background.rest").unwrap(),
-            default: TokenValue::Color(Srgb8 {
-                r: 38,
-                g: 42,
-                b: 59,
-            }),
+            default: TokenValue::Color(
+                Srgb8 {
+                    r: 38,
+                    g: 42,
+                    b: 59,
+                }
+                .into(),
+            ),
             themeable: true,
             fixed: false,
             rule: TokenRule::Any,
@@ -1156,11 +1159,14 @@ mod tests {
         let theme = catalog
             .resolve(vec![(
                 "color.button.background.rest".into(),
-                TokenValue::Color(Srgb8 {
-                    r: 30,
-                    g: 30,
-                    b: 46,
-                }),
+                TokenValue::Color(
+                    Srgb8 {
+                        r: 30,
+                        g: 30,
+                        b: 46,
+                    }
+                    .into(),
+                ),
             )])
             .unwrap();
         let template = template_fixture().builder().theme(theme).build().unwrap();

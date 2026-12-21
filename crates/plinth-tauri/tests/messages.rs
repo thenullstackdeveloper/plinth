@@ -497,7 +497,7 @@ const GOLDEN: &[(&str, &str)] = &[
     ),
     (
         "style-kind-colour.yaml",
-        r##"invalid style on `map`: theme token `color.button.background.rest` expects a colour like "#1e1e2e""##,
+        r##"invalid style on `map`: theme token `color.button.background.rest` expects a colour like "#1e1e2e", or "#1e1e2e80" with transparency"##,
     ),
     (
         "style-token-not-allowed.yaml",
@@ -513,7 +513,7 @@ const GOLDEN: &[(&str, &str)] = &[
     ),
     (
         "theme-kind-colour.yaml",
-        r##"invalid theme: theme token `color.button.background.rest` expects a colour like "#1e1e2e""##,
+        r##"invalid theme: theme token `color.button.background.rest` expects a colour like "#1e1e2e", or "#1e1e2e80" with transparency"##,
     ),
     (
         "theme-kind-dimension.yaml",
@@ -546,6 +546,10 @@ const GOLDEN: &[(&str, &str)] = &[
     (
         "theme-range-number.yaml",
         r##"invalid theme: theme token `font.label.line-height`: 1.8 is outside the allowed range 1 to 1.6"##,
+    ),
+    (
+        "theme-text-alpha.yaml",
+        r##"invalid theme: theme token `color.button.text.rest` is a text or icon colour and must be opaque, like "#e6e8f0""##,
     ),
     (
         "theme-tone-token.yaml",
