@@ -1,5 +1,6 @@
 //! The exact message of each invalid template, as the error card shows it: word for word, except
-//! that a schema message is compared only up to its path, not jsonschema's own wording. Each
+//! that a schema message is compared only as far as its row goes, as a rule up to its path and
+//! not jsonschema's own wording (the unknown theme's row goes on, to the list of themes). Each
 //! invalid template in `tests/messages/` breaks one rule and has one row in `GOLDEN`. A row
 //! changes only on purpose, saying which premise changed.
 
@@ -389,7 +390,7 @@ const GOLDEN: &[(&str, &str)] = &[
     ),
     (
         "schema-unknown-theme.yaml",
-        r##"the template does not satisfy the schema at `/theme`: "##,
+        r##"the template does not satisfy the schema at `/theme`: "paper" is not one of "default" or "neon""##,
     ),
     (
         "schema-unknown-tone.yaml",
@@ -590,7 +591,7 @@ const GOLDEN: &[(&str, &str)] = &[
     ),
 ];
 
-/// Whether the row is a schema message, compared only up to its path.
+/// Whether the row is a schema message, compared only as far as its row goes.
 fn is_schema_row(name: &str) -> bool {
     name.starts_with("schema-")
 }

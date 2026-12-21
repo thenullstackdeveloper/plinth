@@ -3,6 +3,9 @@
 //!
 //! - `ui/src/testing/fixtures/themes/<theme>.json`: every token of the theme as the CSS variables
 //!   `render_state` sends (`vars`), and the style each tone gives a button (`tones`);
+//! - `ui/src/testing/fixtures/reference/<theme>.json`: what the panel draws with the reference
+//!   template of each theme, the folder `tests/reference/theme-<theme>/`, as
+//!   `{ "view": …, "images": … }`: the answers of `render_state` and `template_images`;
 //! - in `schema/plinth.template.schema.json`, the names of the themes (`theme` as text and its
 //!   `base`), the names of the tones (`tone`), and a `properties` entry for each key a template
 //!   may write in `theme` and in `style`. Those entries only document the keys for an author's
@@ -20,11 +23,16 @@
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
+use plinth_application::ports::{DisplayPrefs, KeySize, Layout, Motion};
+use plinth_application::testing::{FakeClock, FakeInputSender, InMemoryConfigStore};
 use plinth_application::theme_css::{override_vars, theme_vars};
-use plinth_application::ThemeVar;
+use plinth_application::{Prefs, ThemeVar};
 use plinth_domain::theme::Tone;
-use plinth_domain::{ThemeCatalog, STYLE_TOKENS};
+use plinth_domain::{SidebarSide, ThemeCatalog, STYLE_TOKENS};
 use plinth_infra::design_tokens::{embedded_catalog, TOKENS_SRC};
+use plinth_infra::keybinds_static::StaticKeybindProvider;
+use plinth_infra::template_dir::TemplateDir;
+use plinth_tauri_lib::panel::{Panel, PANEL_SIZE};
 use serde_json::{json, Map, Value};
 
 /// Set it to rewrite the generated files with what the catalog gives now.
@@ -36,6 +44,12 @@ const UPDATE_HINT: &str =
 
 /// The theme fixtures, relative to this crate.
 const THEMES_DIR: &str = "../../ui/src/testing/fixtures/themes";
+
+/// The reference templates, relative to this crate: a theme's is its folder `theme-<theme>/`.
+const REFERENCE_DIR: &str = "tests/reference";
+
+/// What the reference templates of the themes draw, relative to this crate.
+const REFERENCE_FIXTURES_DIR: &str = "../../ui/src/testing/fixtures/reference";
 
 /// The template schema, relative to this crate.
 const SCHEMA: &str = "../../schema/plinth.template.schema.json";
@@ -84,6 +98,52 @@ fn theme_fixtures(catalog: &ThemeCatalog) -> Vec<(String, String)> {
             let fixture = json!({ "vars": vars_object(theme_vars(&theme)), "tones": tones });
             let text = serde_json::to_string_pretty(&fixture).unwrap();
             (format!("{THEMES_DIR}/{name}.json"), format!("{text}\n"))
+        })
+        .collect()
+}
+
+// --- What the reference templates of the themes draw ---
+
+/// The default preferences with `Medium` keys, the size the UI's fake grid is computed for.
+fn reference_prefs() -> Prefs {
+    Prefs {
+        key_size: KeySize::Medium,
+        sidebar_side: SidebarSide::Right,
+        last_template: None,
+        display: DisplayPrefs::default(),
+        layout: Layout::default(),
+        motion: Motion::default(),
+        keep_mouse_off: true,
+    }
+}
+
+/// Each folder `theme-<theme>/` of the reference templates with its fixture: the panel opened on
+/// it, without launchers, as `{ "view": render_state, "images": template_images }`.
+fn reference_fixtures() -> Vec<(String, String)> {
+    let dir = TemplateDir::new(at(REFERENCE_DIR));
+    dir.list()
+        .expect("the reference templates are readable")
+        .into_iter()
+        .filter_map(|name| {
+            let theme = name.strip_prefix("theme-")?.strip_suffix('/')?.to_string();
+            let package = dir
+                .read(&name)
+                .unwrap_or_else(|e| panic!("{name} cannot be read: {}", e.0));
+            let panel = Panel::new(
+                &package,
+                StaticKeybindProvider::wow_defaults(),
+                FakeInputSender::new(),
+                FakeClock::new(),
+                InMemoryConfigStore::new(reference_prefs()),
+                PANEL_SIZE,
+            )
+            .unwrap_or_else(|e| panic!("{name} does not open: {e}"));
+            let fixture = json!({ "view": panel.render(), "images": panel.template_images() });
+            let text = serde_json::to_string_pretty(&fixture).unwrap();
+            Some((
+                format!("{REFERENCE_FIXTURES_DIR}/{theme}.json"),
+                format!("{text}\n"),
+            ))
         })
         .collect()
 }
@@ -260,8 +320,11 @@ fn generated_schema(catalog: &ThemeCatalog, current: &str) -> String {
     text
 }
 
-/// Every generated file, by its path relative to this crate, with its contents.
-fn generated_files() -> Vec<(String, String)> {
+/// A set of generated files, each its path relative to this crate and its contents.
+type GeneratedFiles = fn() -> Vec<(String, String)>;
+
+/// The files written from the catalog, by their path relative to this crate, with their contents.
+fn catalog_files() -> Vec<(String, String)> {
     let catalog = catalog();
     let mut files = theme_fixtures(&catalog);
     let schema = std::fs::read_to_string(at(SCHEMA)).expect("the schema is readable");
@@ -272,15 +335,21 @@ fn generated_files() -> Vec<(String, String)> {
 #[test]
 fn generated_files_are_up_to_date() {
     let mut stale = Vec::new();
-    for (path, expected) in generated_files() {
-        let file = at(&path);
-        if updating() {
-            std::fs::create_dir_all(file.parent().unwrap()).unwrap();
-            std::fs::write(&file, &expected).unwrap();
-            continue;
-        }
-        if std::fs::read_to_string(&file).ok().as_deref() != Some(expected.as_str()) {
-            stale.push(path);
+    // The reference fixtures go last: their templates load with the schema the build embeds, so
+    // with a new theme the update writes the schema first and only a second run, built with it,
+    // writes what its template draws.
+    let groups: [GeneratedFiles; 2] = [catalog_files, reference_fixtures];
+    for group in groups {
+        for (path, expected) in group() {
+            let file = at(&path);
+            if updating() {
+                std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+                std::fs::write(&file, &expected).unwrap();
+                continue;
+            }
+            if std::fs::read_to_string(&file).ok().as_deref() != Some(expected.as_str()) {
+                stale.push(path);
+            }
         }
     }
     assert!(stale.is_empty(), "out of date: {stale:?}; {UPDATE_HINT}");

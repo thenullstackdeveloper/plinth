@@ -7,8 +7,8 @@ use std::path::PathBuf;
 
 use plinth_application::GameKeybindProvider;
 use plinth_domain::{
-    Action, AfterPress, AppAction, Component, ImageKind, ImageRef, NavIntent, PageTransition,
-    PressEffect, ViewKey,
+    contrast_failures, Action, AfterPress, AppAction, Component, ImageKind, ImageRef, NavIntent,
+    PageTransition, PressEffect, ViewKey,
 };
 use plinth_infra::keybinds_static::StaticKeybindProvider;
 use plinth_infra::strict_yaml;
@@ -37,7 +37,7 @@ fn every_reference_template_loads_and_fits() {
         "the corpus has {} templates: {names:?}",
         names.len()
     );
-    for expected in ["full/", "minimal.yaml"] {
+    for expected in ["full/", "minimal.yaml", "theme-neon/"] {
         assert!(
             names.iter().any(|name| name == expected),
             "{expected} is not in {names:?}"
@@ -54,6 +54,34 @@ fn every_reference_template_loads_and_fits() {
         template
             .check_fit(PANEL_SIZE)
             .unwrap_or_else(|e| panic!("{name} no longer fits the panel: {e}"));
+    }
+}
+
+/// The reference template of each theme, a folder `theme-<name>/`, meets every contrast pair:
+/// the theme's own colours, and whatever the template writes over them.
+#[test]
+fn theme_reference_templates_have_no_contrast_failures() {
+    let dir = corpus();
+    let source = source();
+    let themed: Vec<String> = dir
+        .list()
+        .unwrap()
+        .into_iter()
+        .filter(|name| name.starts_with("theme-"))
+        .collect();
+    assert!(
+        !themed.is_empty(),
+        "the corpus has no theme reference template"
+    );
+    for name in &themed {
+        let package = dir
+            .read(name)
+            .unwrap_or_else(|e| panic!("{name} cannot be read: {}", e.0));
+        let template = source
+            .load_package(&package)
+            .unwrap_or_else(|e| panic!("{name} no longer loads: {}", e.0));
+        let failures = contrast_failures(&template);
+        assert!(failures.is_empty(), "{name}: {failures:#?}");
     }
 }
 

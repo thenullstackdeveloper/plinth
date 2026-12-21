@@ -4,6 +4,7 @@ import { expect, mocked, waitFor, within } from "storybook/test";
 
 import type { RenderView } from "../adapters/panelApi";
 import { usePanelStore } from "../store/panelStore";
+import neon from "../testing/fixtures/reference/neon.json";
 import { appComponent, component, viewWith } from "../testing/views";
 import { Panel } from "./Panel";
 
@@ -139,5 +140,26 @@ export const PressesAnswerAsRust: Story = {
     await waitFor(() => expect(canvasElement.querySelector(".panel[data-side]")).toHaveAttribute("data-side", "right"));
     await userEvent.click(canvas.getByRole("button", { name: "Lock" }));
     await waitFor(() => expect(canvasElement.querySelector(".panel[data-side]")).toHaveAttribute("data-locked", "true"));
+  },
+};
+
+/**
+ * The reference template of the theme `neon` as Rust draws it: the view and
+ * the images its panel answers (`fixtures/reference/neon.json`, written by
+ * `crates/plinth-tauri/tests/generated.rs`), not a view built here.
+ */
+export const Neon: Story = {
+  name: "Neon",
+  beforeEach: () => {
+    usePanelStore.setState({ view: neon.view as unknown as RenderView, images: neon.images });
+  },
+  play: async ({ canvas, canvasElement }) => {
+    await expect(canvasElement.querySelector(".panel[data-side]")).toHaveAttribute("data-plinth-theme", "neon");
+    const drawn = neon.view.view.page.components.length + neon.view.sidebar.length;
+    await expect(canvas.getAllByRole("button")).toHaveLength(drawn);
+    // Copy is a `group-3` key: the theme's dark key at 85 %, edged in the tone's neon #ff4fd8.
+    const copy = getComputedStyle(canvas.getByRole("button", { name: "Copy" }));
+    await expect(copy.backgroundColor).toBe("rgba(5, 6, 10, 0.85)");
+    await expect(copy.borderTopColor).toBe("rgb(255, 79, 216)");
   },
 };

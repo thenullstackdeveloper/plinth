@@ -2904,13 +2904,13 @@ sidebar: {{ default_side: right, components: [] }}
 
     #[test]
     fn the_schema_lists_the_themes_and_the_tones() {
-        let err = theme_of(&format!("{VALID}theme: neon\n")).unwrap_err();
+        let err = theme_of(&format!("{VALID}theme: paper\n")).unwrap_err();
         assert!(
             err.starts_with("the template does not satisfy the schema at `/theme`: ")
                 && err.contains(r#""default""#),
             "{err}"
         );
-        let err = theme_of(&with_theme(&["base: neon"])).unwrap_err();
+        let err = theme_of(&with_theme(&["base: paper"])).unwrap_err();
         assert!(
             err.starts_with("the template does not satisfy the schema at `/theme/base`: ")
                 && err.contains(r#""default""#),

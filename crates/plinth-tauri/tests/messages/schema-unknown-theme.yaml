@@ -8,4 +8,4 @@ sidebar:
   default_side: right
   components:
     - { id: lock, position: { row: 0, col: 0 }, action: "app.toggle_lock", label: "Lock" }
-theme: neon
+theme: paper

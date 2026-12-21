@@ -2,6 +2,7 @@
 # change. None leaves this list, and a token here stays one a template may change; a new name is
 # added in the same change (PLINTH_UPDATE_FIXTURES=1 cargo test -p plinth-tauri --test generated).
 theme default
+theme neon
 tone accent
 tone danger
 tone warning

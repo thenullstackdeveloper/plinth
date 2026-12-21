@@ -1,0 +1,38 @@
+schema_version: "1.0"
+metadata:
+  game: "Desktop"
+  version: "reference-theme-neon"
+  author: "thenullstackdeveloper"
+# The reference template of the theme `neon`: every group tone, `danger`, named icons, a key
+# without its label, a toggle and an empty cell, over a dark background.
+background:
+  image: "background.svg"
+grid: { rows: 3, cols: 6 }
+theme: neon
+pages:
+  - id: desk
+    name: "Desk"
+    components:
+      - { id: play, position: { row: 0, col: 0 }, keys: "playpause", label: "Play", icon: "lucide:play", tone: group-1 }
+      - { id: previous, position: { row: 0, col: 1 }, keys: "prevtrack", label: "Previous", icon: "lucide:skip-back", tone: group-1 }
+      - { id: next, position: { row: 0, col: 2 }, keys: "nexttrack", label: "Next", icon: "lucide:skip-forward", tone: group-1 }
+      - { id: mute, position: { row: 0, col: 3 }, keys: "mute", label: "Mute", icon: "lucide:volume-x", tone: group-2 }
+      - { id: quieter, position: { row: 0, col: 4 }, keys: "volumedown", label: "Quieter", icon: "lucide:volume-1", tone: group-2 }
+      - { id: louder, position: { row: 0, col: 5 }, keys: "volumeup", label: "Louder", icon: "lucide:volume-2", tone: group-2 }
+      - { id: copy, position: { row: 1, col: 0 }, keys: "ctrl+c", label: "Copy", icon: "lucide:copy", tone: group-3 }
+      - { id: paste, position: { row: 1, col: 1 }, keys: "ctrl+v", label: "Paste", icon: "lucide:clipboard-paste", tone: group-3 }
+      - { id: undo, position: { row: 1, col: 2 }, keys: "ctrl+z", label: "Undo", icon: "lucide:undo-2", tone: group-4 }
+      - { id: redo, position: { row: 1, col: 3 }, keys: "ctrl+y", label: "Redo", icon: "lucide:redo-2", tone: group-4 }
+      - { id: save, position: { row: 1, col: 4 }, keys: "ctrl+s", label: "Save", icon: "lucide:save", tone: group-5 }
+      - { id: find, position: { row: 1, col: 5 }, keys: "ctrl+f", label: "Find", icon: "lucide:search", tone: group-5 }
+      - { id: desktop, position: { row: 2, col: 0 }, keys: "win+d", label: "Desktop", icon: "lucide:monitor", tone: group-6 }
+      - { id: task_view, position: { row: 2, col: 1 }, keys: "win+tab", label: "Task view", icon: "lucide:layout-grid", tone: group-6 }
+      - { id: snap_left, position: { row: 2, col: 2 }, keys: "win+left", label: "Snap left", icon: "lucide:panel-left", hide_label: true }
+      - { id: snap_right, position: { row: 2, col: 3 }, keys: "win+right", label: "Snap right", icon: "lucide:panel-right" }
+      # (2, 4) is left empty.
+      - { id: close, position: { row: 2, col: 5 }, keys: "alt+f4", label: "Close", icon: "lucide:x", tone: danger }
+sidebar:
+  default_side: right
+  components:
+    - { id: lock, position: { row: 0, col: 0 }, action: "app.toggle_lock", label: "Lock", icon: "lucide:lock" }
+    - { id: quit, position: { row: 1, col: 0 }, action: "app.quit", label: "Quit" }
