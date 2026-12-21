@@ -146,6 +146,7 @@
         "size.button.radius": { "description": "Corner radius of a panel button.", "oneOf": [{ "pattern": "^[#A-Za-z0-9.-]{1,32}$", "type": "string" }, { "type": "number" }] },
         "size.page.gap": { "description": "Space between two buttons of a page.", "oneOf": [{ "pattern": "^[#A-Za-z0-9.-]{1,32}$", "type": "string" }, { "type": "number" }] },
         "size.page.padding": { "description": "Space between the edge of a page and its buttons.", "oneOf": [{ "pattern": "^[#A-Za-z0-9.-]{1,32}$", "type": "string" }, { "type": "number" }] },
+        "size.panel.padding": { "description": "Role: the space between the edge of the panel and its buttons, in the page and in the sidebar.", "oneOf": [{ "pattern": "^[#A-Za-z0-9.-]{1,32}$", "type": "string" }, { "type": "number" }] },
         "size.sidebar.gap": { "description": "Space between two buttons of the sidebar.", "oneOf": [{ "pattern": "^[#A-Za-z0-9.-]{1,32}$", "type": "string" }, { "type": "number" }] },
         "size.sidebar.padding": { "description": "Space between the edge of the sidebar and its buttons.", "oneOf": [{ "pattern": "^[#A-Za-z0-9.-]{1,32}$", "type": "string" }, { "type": "number" }] },
         "size.sidebar.width": { "description": "Width of the sidebar column.", "oneOf": [{ "pattern": "^[#A-Za-z0-9.-]{1,32}$", "type": "string" }, { "type": "number" }] }

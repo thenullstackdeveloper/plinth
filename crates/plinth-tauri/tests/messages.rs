@@ -42,15 +42,15 @@ const GOLDEN: &[(&str, &str)] = &[
     ),
     (
         "fit-page-grid.yaml",
-        r##"the theme does not fit the panel: page grid height needs 304px but only 300px are available"##,
+        r##"the theme does not fit the panel: page grid height needs 368px but only 300px are available"##,
     ),
     (
         "fit-page-height.yaml",
-        r##"the theme does not fit the panel: page grid height needs 304px but only 300px are available"##,
+        r##"the theme does not fit the panel: page grid height needs 368px but only 300px are available"##,
     ),
     (
         "fit-page-width.yaml",
-        r##"the theme does not fit the panel: page grid width needs 808px but only 772px are available"##,
+        r##"the theme does not fit the panel: page grid width needs 800px but only 772px are available"##,
     ),
     (
         "fit-sidebar-height.yaml",

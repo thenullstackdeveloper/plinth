@@ -383,7 +383,7 @@ A button:
 - How many keys fit, which is what a page can use in either layout:
   `⌊(width − size.sidebar.width − 2·size.page.padding + size.page.gap) /
   (key + size.page.gap)⌋` columns and `⌊(height − 2·size.page.padding + size.page.gap) /
-  (key + size.page.gap)⌋` rows. In the 900×300 window with the default sizes that is 10×3
+  (key + size.page.gap)⌋` rows. In the 900×300 window with the default sizes that is 10×4
   `Small` keys, 8×3 `Medium` keys and 7×2 `Large` keys.
 - A page's grid is as large as its farthest button: the largest `row + row_span` rows and
   `col + col_span` columns, and never less than its `grid`, so a page of few buttons does not
@@ -1751,14 +1751,16 @@ name is refused with ``unknown theme token `…` ``; the value of each token did
 
 ### Roles and aliases
 
-Six **roles** name the colours a design is made of, and a template may change them like any
-other token:
+Seven **roles** name what a design is made of, six colours and one size, and a template may
+change them like any other token:
 
 - `color.surface.base`, `color.surface.raised` and `color.surface.accent`;
 - `color.text.default` and `color.text.on-accent`;
-- `color.border.default`.
+- `color.border.default`;
+- `size.panel.padding`, the space between the edge of the panel and its buttons, in the page and
+  in the sidebar: 8px, from 0px to 24px.
 
-In `default`, eight **component tokens** are aliases of a role: they take its value, so changing
+In `default`, ten **component tokens** are aliases of a role: they take its value, so changing
 the role changes them all.
 
 | component token | alias of |
@@ -1771,9 +1773,13 @@ the role changes them all.
 | `color.button.text.toggled` | `color.text.on-accent` |
 | `color.button.icon.toggled` | `color.text.on-accent` |
 | `color.button.border` | `color.border.default` |
+| `size.page.padding` | `size.panel.padding` |
+| `size.sidebar.padding` | `size.panel.padding` |
 
 - **A role reaches its aliases.** `theme: { color.text.default: "#ffffff" }` gives every
-  button's label `#ffffff`: `--plinth-color-button-text-rest: #ffffff`.
+  button's label `#ffffff`: `--plinth-color-button-text-rest: #ffffff`. In the same way
+  `theme: { size.panel.padding: "16px" }` moves both margins, the page's and the sidebar's, to
+  16px; a template that wants them apart writes `size.page.padding` or `size.sidebar.padding`.
 - **A component token written by the template wins.** `theme: { color.button.text.rest: "#eeeeee" }`
   changes the label and leaves `color.text.default` as it was. Only the aliases a template
   leaves alone follow their role.
@@ -1939,12 +1945,17 @@ Solved for the count, the page holds
 columns and `⌊(300 − 2·size.page.padding + size.page.gap) / (key + size.page.gap)⌋` rows of
 keys; with **Fixed keys** the panel shows all of them, the ones without a button as empty
 slots, and with **Fill screen** only the page's own rows and columns, stretched. With the default
-tokens that is 10×3 `Small` keys (`10·64 + 9·8 + 24 = 736 ≤ 772`), 8×3 `Medium` keys
-(`8·80 + 7·8 + 24 = 720`) and 7×2 `Large` keys (`7·96 + 6·8 + 24 = 744`; three rows need 328).
+tokens that is 10×4 `Small` keys (`10·64 + 9·8 + 16 = 728 ≤ 772`, and four rows
+`4·64 + 3·8 + 16 = 296 ≤ 300`), 8×3 `Medium` keys (`8·80 + 7·8 + 16 = 712`) and 7×2 `Large`
+keys (`7·96 + 6·8 + 16 = 736`; three rows need 320).
 The sidebar holds up to 5 buttons (`16 + 24 + 5·52 = 300`; six need 352; without the strip,
 `16 + 5·44 + 4·8 = 268`, and six need 320). This applies even without a `theme`, and with the
-strip five buttons leave no room to spare: a theme that raises `size.sidebar.gap` or
-`size.sidebar.padding` above the default fits four.
+strip five buttons leave no room to spare: a theme that raises `size.sidebar.gap`,
+`size.sidebar.padding` or the role `size.panel.padding` above the default fits four. Raising
+the role moves the sidebar's margin with the page's, so a template with five buttons and the
+strip that raises `size.panel.padding` is refused with the sidebar height message
+(`2·size.panel.padding + 284 ≤ 300`, so at most 8px); it can write `size.sidebar.padding: "8px"`
+to keep the sidebar as it was.
 
 The layout also sets where a page button's icon goes and how large its text is. With
 **Fixed keys** the icon sits above the text at 45 % of `key`, and the text is
@@ -2115,6 +2126,7 @@ for the colours of the tones, which only a theme of the catalog changes. A test
 | `color.tone.group-6.text` | `color` | `theme only` |
 | `color.tone.group-6.border` | `color` | `theme only` |
 | `color.tone.group-6.icon` | `color` | `theme only` |
+| `size.panel.padding` | `dimension` | `0px to 24px` |
 | `size.sidebar.width` | `dimension` | `96px to 240px` |
 | `size.sidebar-indicator.height` | `dimension` | `fixed` |
 | `size.button.min` | `dimension` | `44px to 96px` |
@@ -2123,7 +2135,7 @@ for the colours of the tones, which only a theme of the catalog changes. A test
 | `size.button.radius` | `dimension` | `0px to 48px` |
 | `size.page.padding` | `dimension` | `0px to 24px` |
 | `size.page.gap` | `dimension` | `4px to 16px` |
-| `size.sidebar.padding` | `dimension` | `0px to 16px` |
+| `size.sidebar.padding` | `dimension` | `0px to 24px` |
 | `size.sidebar.gap` | `dimension` | `4px to 16px` |
 | `font.label.size` | `dimension` | `12px to 48px` |
 | `font.label.weight` | `fontWeight` | `300 to 900` |

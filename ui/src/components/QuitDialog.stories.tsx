@@ -113,11 +113,13 @@ export const MaxTheme: Story = {
 
 export const LowWindow: Story = {
   name: "Low window",
-  // A window lower than the box with the max theme: 200px, so something has to give.
+  // A window lower than the box with the max theme: 216px, so something has to give. The box
+  // keeps its padding of 24px (`size.sidebar.padding` at its maximum) above and below the
+  // buttons, whatever the window, and the text is what gives way.
   decorators: [
     (Story) => (
       <PanelFrame theme={maxTheme}>
-        <div data-testid="low-window" style={{ contain: "layout", width: "100%", height: 200 }}>
+        <div data-testid="low-window" style={{ contain: "layout", width: "100%", height: 216 }}>
           <Story />
         </div>
       </PanelFrame>
@@ -127,7 +129,7 @@ export const LowWindow: Story = {
     await atRest(canvasElement);
     const dialog = canvas.getByRole("alertdialog", { name: "Quit Plinth?" });
     const frame = canvas.getByTestId("low-window").getBoundingClientRect();
-    await expect(frame.height).toBe(200);
+    await expect(frame.height).toBe(216);
     // The box stays inside the window, and the text gives way, never the buttons.
     const box = dialog.getBoundingClientRect();
     await expect(box.top).toBeGreaterThanOrEqual(frame.top);

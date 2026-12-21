@@ -188,3 +188,38 @@ export const Mosaico: Story = {
     await expect(getComputedStyle(glyph as Element).backgroundColor).toBe("rgb(255, 255, 255)");
   },
 };
+
+/**
+ * A template of one page and no folder, so the sidebar has no indicator
+ * strip: with `Fill screen`, its first button is as high as the first row of
+ * keys and its last as low as the last row, as both margins come from the one
+ * role `size.panel.padding`.
+ */
+export const SidebarAlignedWithThePage: Story = {
+  tags: ["!dev", "!autodocs"],
+  beforeEach: () => {
+    const keys = Array.from({ length: 3 }, (_, row) =>
+      Array.from({ length: 4 }, (_, col) => component(`k${row}${col}`, `K${row}${col}`, { row, col })),
+    ).flat();
+    usePanelStore.setState({
+      view: viewWith([keys], {
+        sidebar: sidebar.map((button, row) => ({ ...button, row })),
+        sidebarIndicator: false,
+        grid: { cols: 10, rows: 4, keySize: 64, mode: "fill" },
+      }),
+    });
+  },
+  play: async ({ canvas, canvasElement }) => {
+    await Promise.all(canvasElement.getAnimations({ subtree: true }).map((a) => a.finished));
+    const aside = canvas.getByRole("complementary", { name: "Sidebar" });
+    const buttons = within(aside).getAllByRole("button");
+    await expect(buttons).toHaveLength(3);
+    const first = buttons[0].getBoundingClientRect();
+    const last = buttons[buttons.length - 1].getBoundingClientRect();
+    const page = within(canvas.getByRole("region", { name: "Page" }));
+    const firstRow = page.getByRole("button", { name: "K00" }).getBoundingClientRect();
+    const lastRow = page.getByRole("button", { name: "K20" }).getBoundingClientRect();
+    await expect(Math.abs(first.top - firstRow.top)).toBeLessThanOrEqual(0.5);
+    await expect(Math.abs(last.bottom - lastRow.bottom)).toBeLessThanOrEqual(0.5);
+  },
+};

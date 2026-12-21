@@ -89,9 +89,10 @@
   "--plinth-size-button-radius": "48px",
   "--plinth-size-page-gap": "16px",
   "--plinth-size-page-padding": "24px",
+  "--plinth-size-panel-padding": "24px",
   "--plinth-size-sidebar-gap": "16px",
   "--plinth-size-sidebar-indicator-height": "24px",
-  "--plinth-size-sidebar-padding": "16px",
+  "--plinth-size-sidebar-padding": "24px",
   "--plinth-size-sidebar-width": "240px",
   "--plinth-size-touch-target-min": "44px"
 }

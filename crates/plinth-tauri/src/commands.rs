@@ -1207,7 +1207,7 @@ sidebar:
         .expect("the template loads");
         assert_eq!(
             serde_json::to_string(&DisplaySettingsDto::of(&panel)).unwrap(),
-            r#"{"monitor":null,"fullScreen":false,"keySize":"small","layout":"fill","motion":"always","keepMouseOff":true,"sidebarSide":"right","fitRows":3,"fitCols":10}"#
+            r#"{"monitor":null,"fullScreen":false,"keySize":"small","layout":"fill","motion":"always","keepMouseOff":true,"sidebarSide":"right","fitRows":4,"fitCols":10}"#
         );
         panel.set_key_size(KeySize::Medium).unwrap();
         assert_eq!(DisplaySettingsDto::of(&panel).key_size, "medium");
@@ -1226,7 +1226,7 @@ sidebar:
         .expect("the template loads");
         assert_eq!(
             serde_json::to_string(&DisplaySettingsDto::of(&panel)).unwrap(),
-            r#"{"monitor":null,"fullScreen":false,"keySize":"small","layout":"fill","motion":"always","keepMouseOff":true,"sidebarSide":"right","fitRows":3,"fitCols":10}"#
+            r#"{"monitor":null,"fullScreen":false,"keySize":"small","layout":"fill","motion":"always","keepMouseOff":true,"sidebarSide":"right","fitRows":4,"fitCols":10}"#
         );
         panel.set_layout(Layout::FixedKeys);
         assert_eq!(DisplaySettingsDto::of(&panel).layout, "fixed");
@@ -1254,7 +1254,7 @@ sidebar:
         .expect("the template loads");
         assert_eq!(
             serde_json::to_string(&DisplaySettingsDto::of(&panel)).unwrap(),
-            r#"{"monitor":null,"fullScreen":false,"keySize":"small","layout":"fill","motion":"always","keepMouseOff":true,"sidebarSide":"right","fitRows":3,"fitCols":10}"#
+            r#"{"monitor":null,"fullScreen":false,"keySize":"small","layout":"fill","motion":"always","keepMouseOff":true,"sidebarSide":"right","fitRows":4,"fitCols":10}"#
         );
         panel.set_motion(Motion::Reduced);
         assert_eq!(DisplaySettingsDto::of(&panel).motion, "reduced");

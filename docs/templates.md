@@ -218,7 +218,7 @@ A button:
 - How many keys fit, which is what a page can use in either layout:
   `⌊(width − size.sidebar.width − 2·size.page.padding + size.page.gap) /
   (key + size.page.gap)⌋` columns and `⌊(height − 2·size.page.padding + size.page.gap) /
-  (key + size.page.gap)⌋` rows. In the 900×300 window with the default sizes that is 10×3
+  (key + size.page.gap)⌋` rows. In the 900×300 window with the default sizes that is 10×4
   `Small` keys, 8×3 `Medium` keys and 7×2 `Large` keys.
 - A page's grid is as large as its farthest button: the largest `row + row_span` rows and
   `col + col_span` columns, and never less than its `grid`, so a page of few buttons does not

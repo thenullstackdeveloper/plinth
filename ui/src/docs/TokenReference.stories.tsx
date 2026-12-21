@@ -34,12 +34,21 @@ type TokenNode = {
   [key: string]: unknown;
 };
 
+/** The unit of a token's value, or of its role's when it is an alias like `{size.panel.padding}`; empty when it has none. */
+function unitOf(value: unknown): string {
+  const alias = typeof value === "string" ? /^\{(.+)\}$/.exec(value) : null;
+  if (alias) {
+    const role = alias[1].split(".").reduce<TokenNode | undefined>((node, key) => node?.[key] as TokenNode | undefined, tokenFile as unknown as TokenNode);
+    return unitOf(role?.$value);
+  }
+  return typeof value === "object" && value !== null && "unit" in value ? String(value.unit) : "";
+}
+
 /** The tokens of `node` and its groups, in the file's order; keys starting with `$` are not groups. */
 function tokensOf(node: TokenNode, path: string[] = []): TokenRow[] {
   if ("$value" in node) {
     const plinth = node.$extensions?.["dev.plinth"] ?? {};
-    const value = node.$value;
-    const unit = typeof value === "object" && value !== null && "unit" in value ? String(value.unit) : "";
+    const unit = unitOf(node.$value);
     return [
       {
         path: path.join("."),
@@ -172,6 +181,10 @@ export const TokenTable: Story = {
     // A colour of the default theme, through its alias: `color.panel.background` is `{color.surface.base}`.
     const panel = reference.querySelector('[data-token="color.panel.background"] [data-theme="default"]');
     await expect(panel?.textContent).toBe("#11121a");
+    // A size alias's range is in its role's unit: `size.page.padding` is `{size.panel.padding}`, in px.
+    const range = (token: string) => reference.querySelector<HTMLElement>(`[data-token="${token}"]`)?.children[5]?.textContent;
+    await expect(range("size.page.padding")).toBe("0–24px");
+    await expect(range("size.sidebar.padding")).toBe("0–24px");
     // Quit's colours are fixed, and a template may not change them.
     const quit = within(reference.querySelector<HTMLElement>('[data-token="color.quit.background"]')!);
     await expect(quit.getAllByRole("cell").map((cell) => cell.textContent).slice(2, 4)).toEqual(["no", "yes"]);

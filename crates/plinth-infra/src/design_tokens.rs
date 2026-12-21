@@ -1445,7 +1445,7 @@ mod tests {
     }
 
     /// Each component token of `default` and the role it is an alias of.
-    const COMPONENT_ALIASES: [(&str, &str); 8] = [
+    const COMPONENT_ALIASES: [(&str, &str); 10] = [
         ("color.panel.background", "color.surface.base"),
         ("color.sidebar.background", "color.surface.raised"),
         ("color.button.background.toggled", "color.surface.accent"),
@@ -1454,6 +1454,8 @@ mod tests {
         ("color.button.text.toggled", "color.text.on-accent"),
         ("color.button.icon.toggled", "color.text.on-accent"),
         ("color.button.border", "color.border.default"),
+        ("size.page.padding", "size.panel.padding"),
+        ("size.sidebar.padding", "size.panel.padding"),
     ];
 
     #[test]
@@ -1519,6 +1521,13 @@ mod tests {
             css_variable(&TokenPath::new("color.button.text.rest").unwrap()),
             "--plinth-color-button-text-rest"
         );
+        // A role of size moves both margins, the page's and the sidebar's.
+        let theme = catalog()
+            .resolve(vec![("size.panel.padding".into(), TokenValue::Px(16))])
+            .unwrap();
+        for alias in ["size.page.padding", "size.sidebar.padding"] {
+            assert_eq!(emitted(&theme, alias).as_deref(), Some("16px"), "`{alias}`");
+        }
     }
 
     #[test]
@@ -1618,7 +1627,7 @@ mod tests {
         ),
         ("size.touch.min", "size.touch-target.min", "44px"),
         ("radius.button", "size.button.radius", "10px"),
-        ("space.page.padding", "size.page.padding", "12px"),
+        ("space.page.padding", "size.page.padding", "8px"),
         ("space.page.gap", "size.page.gap", "8px"),
         ("space.sidebar.padding", "size.sidebar.padding", "8px"),
         ("space.sidebar.gap", "size.sidebar.gap", "8px"),
@@ -1662,7 +1671,7 @@ mod tests {
 
     #[test]
     fn embedded_catalog_has_the_expected_tokens() {
-        let expected: [(&str, &str, bool, _); 35] = [
+        let expected: [(&str, &str, bool, _); 36] = [
             ("color.surface.base", "#11121a", true, None),
             ("color.surface.raised", "#191b26", true, None),
             ("color.surface.accent", "#e0b05c", true, None),
@@ -1682,15 +1691,16 @@ mod tests {
             ("color.label.shadow", "#00000000", true, None),
             ("color.quit.background", "#b23a48", false, None),
             ("color.quit.text", "#ffffff", false, None),
+            ("size.panel.padding", "8px", true, Some((0, 24))),
             ("size.sidebar.width", "128px", true, Some((96, 240))),
             ("size.sidebar-indicator.height", "24px", false, None),
             ("size.button.min", "64px", true, Some((44, 96))),
             ("size.button.border-width", "1px", true, Some((0, 4))),
             ("size.touch-target.min", "44px", false, None),
             ("size.button.radius", "10px", true, Some((0, 48))),
-            ("size.page.padding", "12px", true, Some((0, 24))),
+            ("size.page.padding", "8px", true, Some((0, 24))),
             ("size.page.gap", "8px", true, Some((4, 16))),
-            ("size.sidebar.padding", "8px", true, Some((0, 16))),
+            ("size.sidebar.padding", "8px", true, Some((0, 24))),
             ("size.sidebar.gap", "8px", true, Some((4, 16))),
             ("font.label.size", "16px", true, Some((12, 48))),
             ("font.label.weight", "600", true, Some((300, 900))),
@@ -1882,7 +1892,7 @@ mod tests {
     #[test]
     fn css_variable_names_are_unique() {
         let paths: Vec<TokenPath> = catalog().specs().iter().map(|s| s.path.clone()).collect();
-        assert_eq!(paths.len(), 95);
+        assert_eq!(paths.len(), 96);
         assert_eq!(css_name_collisions(&paths), vec![]);
         // `a.b-c` and `a.b.c` are two tokens but one `--plinth-a-b-c`.
         let clash = [

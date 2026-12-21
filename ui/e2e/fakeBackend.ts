@@ -545,7 +545,7 @@ export function fakeWindow(
    * them. Declared here: this function runs in the page, without the module around it.
    */
   const FIT_GRIDS: Record<KeySize, Pick<DisplaySettings, "fitRows" | "fitCols">> = {
-    small: { fitRows: 3, fitCols: 10 },
+    small: { fitRows: 4, fitCols: 10 },
     medium: { fitRows: 3, fitCols: 8 },
     large: { fitRows: 2, fitCols: 7 },
   };

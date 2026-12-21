@@ -1,6 +1,6 @@
 schema_version: "1.0"
 metadata: { game: "World of Warcraft", version: "1.0", author: "plinth" }
-grid: { rows: 4, cols: 10 }
+grid: { rows: 5, cols: 10 }
 pages:
   - id: main
     components:

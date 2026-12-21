@@ -612,8 +612,8 @@ test("in fill mode the buttons cover the page area", async ({ page }) => {
     await box(region.getByRole("button", { name: "World map" })),
     await box(region.getByRole("button", { name: "Character" })),
   ];
-  // `size.page.padding` 12 on each side and `size.page.gap` 8 in themes/default.json.
-  const padding = 12;
+  // `size.page.padding` 8 on each side and `size.page.gap` 8 in themes/default.json.
+  const padding = 8;
   const gap = 8;
   expect(Math.abs(worldMap.width + gap + character.width - (area.width - 2 * padding))).toBeLessThanOrEqual(1);
   // From the padding on the left to the padding on the right, and as tall as the page.
@@ -634,8 +634,8 @@ test("buttons sit in the cell their row and col give", async ({ page }) => {
 
   const area = await box(page.getByRole("region", { name: "Page" }));
   const [a, b, c] = await Promise.all(["A", "B", "C"].map((name) => box(page.getByRole("button", { name, exact: true }))));
-  // `size.page.padding` 12 and `size.page.gap` 8 in themes/default.json.
-  const padding = 12;
+  // `size.page.padding` 8 and `size.page.gap` 8 in themes/default.json.
+  const padding = 8;
   const gap = 8;
   const key = 80;
   // The grid of 8×3 keys is centred inside the page's padding, so its first
@@ -739,15 +739,15 @@ for (const [name, theme] of [
 }
 
 test("with the max theme Quit stays inside the window", async ({ page }) => {
-  // The most sidebar buttons the max theme fits below the indicator strip
-  // (`check_fit`: 2·16 + 24 + 4·(44 + 16) = 296 ≤ 300), with Quit last.
+  // The sidebar of the template the max theme fixture is drawn on
+  // (wow-default-keys), below the indicator strip, with Quit last: `check_fit`
+  // gives 2·24 + 24 + 3·(44 + 16) = 252 ≤ 300, and four buttons, 312, do not fit.
   await installFakeBackend(page, {
     theme: maxTheme,
     sidebar: [
       app("lock", "Lock", "toggle_lock", 0),
-      app("switch_side", "Switch side", "switch_sidebar", 1),
-      app("next", "Next", "next_page", 2),
-      app("quit", "Quit", "quit", 3),
+      app("mouse", "Mouse", "toggle_mouse_guard", 1),
+      app("quit", "Quit", "quit", 2),
     ],
   });
   await page.goto("/");

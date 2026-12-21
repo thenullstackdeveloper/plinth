@@ -43,6 +43,7 @@ token size.button.min
 token size.button.radius
 token size.page.gap
 token size.page.padding
+token size.panel.padding
 token size.sidebar.gap
 token size.sidebar.padding
 token size.sidebar.width

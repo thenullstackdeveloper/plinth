@@ -209,7 +209,12 @@ fn a_profile_of_four_by_eight_with_a_folder_loads_split_with_every_key_size() {
         "folder_1_p1a",
         "folder_1_p1b",
     ]);
-    assert_eq!(checked(&profile, KeySize::Small), Ok(two_parts.clone()));
+    // With small keys, 4×10, every page fits whole.
+    assert_eq!(
+        checked(&profile, KeySize::Small),
+        Ok(s(&["page_1", "page_2", "folder_1_p1"]))
+    );
+    // With medium keys, 3×8: two parts of each page, three rows and one.
     assert_eq!(checked(&profile, KeySize::Medium), Ok(two_parts));
     // With large keys, 2×7: four parts of each full page, and the folder's
     // last three have the sidebar's `Back` and `Home` as their way back.
@@ -241,8 +246,9 @@ fn a_profile_of_eight_by_eight_loads_split_with_every_key_size() {
             .map(|part| format!("page_1{}", char::from(b'a' + u8::try_from(part).unwrap())))
             .collect()
     };
-    // Bands of 3 rows (3 + 3 + 2) by one block of 8 or 10 columns.
-    assert_eq!(checked(&profile, KeySize::Small), Ok(ids(3)));
+    // Bands of 4 rows (4 + 4) by one block of 10 columns.
+    assert_eq!(checked(&profile, KeySize::Small), Ok(ids(2)));
+    // Bands of 3 rows (3 + 3 + 2) by one block of 8 columns.
     assert_eq!(checked(&profile, KeySize::Medium), Ok(ids(3)));
     // Bands of 2 rows (four) by blocks of 7 and 1 columns.
     assert_eq!(checked(&profile, KeySize::Large), Ok(ids(8)));
@@ -327,7 +333,7 @@ fn prepared(folders: &Folders, key: KeySize) -> PendingImport {
 
 #[test]
 fn the_largest_grid_of_the_panel_follows_the_key_size() {
-    assert_eq!(max_grid(PANEL_SIZE, KeySize::Small), (3, 10));
+    assert_eq!(max_grid(PANEL_SIZE, KeySize::Small), (4, 10));
     assert_eq!(max_grid(PANEL_SIZE, KeySize::Medium), (3, 8));
     assert_eq!(max_grid(PANEL_SIZE, KeySize::Large), (2, 7));
 }

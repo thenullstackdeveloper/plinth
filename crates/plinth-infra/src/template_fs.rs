@@ -4262,19 +4262,19 @@ sidebar:
     #[test]
     fn resolve_partial_returns_only_the_given_tokens() {
         let tokens = embedded_catalog().unwrap();
-        assert_eq!(tokens.specs().len(), 95);
+        assert_eq!(tokens.specs().len(), 96);
         let style = tokens
             .resolve_partial(vec![(BUTTON_BACKGROUND.into(), colour(122, 31, 43))])
             .unwrap();
         assert_eq!(style.get(BUTTON_BACKGROUND), Some(&colour(122, 31, 43)));
-        // The other 94 tokens are left out, not filled with their defaults.
+        // The other 95 tokens are left out, not filled with their defaults.
         let left_out: Vec<&str> = tokens
             .specs()
             .iter()
             .map(|spec| spec.path.as_str())
             .filter(|path| style.get(path).is_none())
             .collect();
-        assert_eq!(left_out.len(), 94, "{left_out:?}");
+        assert_eq!(left_out.len(), 95, "{left_out:?}");
         assert_eq!(style.iter().count(), 1);
 
         // Through the loader: the button carries the four colours it gives,
@@ -4606,8 +4606,8 @@ sidebar:
     fn a_6_by_24_grid_fits_a_wide_touch_screen() {
         use plinth_domain::{GridSize, PanelSize};
         // A 1920×480 touch screen with `Small` keys, the default theme:
-        // 6 rows are 6·64 + 5·8 + 2·12 = 448px of 480, and 24 columns are
-        // 24·64 + 23·8 + 2·12 = 1744px of 1920 − 128.
+        // 6 rows are 6·64 + 5·8 + 2·8 = 440px of 480, and 24 columns are
+        // 24·64 + 23·8 + 2·8 = 1736px of 1920 − 128.
         const TOUCH: PanelSize = PanelSize {
             width: 1920,
             height: 480,
@@ -4632,7 +4632,7 @@ sidebar:
         // One row more, by the grid or by the button, does not fit: the
         // same refusal as any page too tall.
         let too_tall = Err(
-            "the theme does not fit the panel: page grid height needs 520px but only 480px are available"
+            "the theme does not fit the panel: page grid height needs 512px but only 480px are available"
                 .to_string(),
         );
         assert_eq!(fit(7, 6), too_tall);

@@ -69,7 +69,7 @@ test("the settings view says the grid that fits with each key size", async ({ pa
   await expect(page.getByText("Your panel fits up to 3 rows × 8 keys")).toHaveCount(0);
 
   await page.getByRole("radio", { name: "Small", exact: true }).click();
-  await expect(keySize.getByText("Your panel fits up to 3 rows × 10 keys")).toBeVisible();
+  await expect(keySize.getByText("Your panel fits up to 4 rows × 10 keys")).toBeVisible();
   await expect(page.getByText("Your panel fits up to 2 rows × 7 keys")).toHaveCount(0);
 });
 

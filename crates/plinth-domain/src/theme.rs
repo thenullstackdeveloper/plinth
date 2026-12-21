@@ -439,15 +439,16 @@ pub const LAYOUT_TOKENS: [&str; 8] = [
     "size.sidebar-indicator.height",
 ];
 
-/// The roles: the colours a theme or a template changes once for every
-/// component token that is an alias of one of them.
-pub const ROLE_TOKENS: [&str; 6] = [
+/// The roles: the colours, and the margin of the panel, a theme or a template
+/// changes once for every component token that is an alias of one of them.
+pub const ROLE_TOKENS: [&str; 7] = [
     "color.surface.base",
     "color.surface.raised",
     "color.surface.accent",
     "color.text.default",
     "color.text.on-accent",
     "color.border.default",
+    "size.panel.padding",
 ];
 
 /// The colours a button may change for itself with its `style`, and nothing

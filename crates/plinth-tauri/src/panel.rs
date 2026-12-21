@@ -3382,10 +3382,11 @@ sidebar:
     const MAX_THEME_BLOCK: &str = "theme:
   size.button.min: \"96px\"
   size.page.gap: \"16px\"
+  size.panel.padding: \"24px\"
   size.page.padding: \"24px\"
   size.sidebar.width: \"240px\"
   size.sidebar.gap: \"16px\"
-  size.sidebar.padding: \"16px\"
+  size.sidebar.padding: \"24px\"
   size.button.border-width: \"4px\"
   size.button.radius: \"48px\"
   font.label.size: \"48px\"
@@ -3527,7 +3528,7 @@ sidebar:
         let small = serde_json::to_value(panel_with(WOW_DEFAULT_KEYS_TEMPLATE).render()).unwrap();
         assert_eq!(
             small["grid"],
-            serde_json::json!({ "cols": 10, "rows": 3, "keySize": 64, "mode": "fill" })
+            serde_json::json!({ "cols": 10, "rows": 4, "keySize": 64, "mode": "fill" })
         );
         // A theme whose `size.button.min`, 96px, is larger than the key size
         // keeps its keys, with its own gap, padding and sidebar:
@@ -3743,7 +3744,7 @@ sidebar:
 
     #[test]
     fn switching_checks_against_the_key_size() {
-        // 9·80 + 8·8 + 2·12 = 808px, wider than the 772px next to the sidebar.
+        // 9·80 + 8·8 + 2·8 = 800px, wider than the 772px next to the sidebar.
         let nine = columns_template(9);
         let mut panel = panel_with_config(WOW_DEFAULT_KEYS_TEMPLATE, medium_keys())
             .named(Some("wow-default-keys.yaml".into()));
@@ -3751,9 +3752,9 @@ sidebar:
         let message = template_error(panel.switch_template("nine.yaml", &single(&nine)));
 
         assert!(message.contains("page grid width"), "{message}");
-        assert!(message.contains("808px"), "{message}");
+        assert!(message.contains("800px"), "{message}");
         assert_eq!(panel.template_name(), Some("wow-default-keys.yaml"));
-        // With `Small` keys, 664px, it fits.
+        // With `Small` keys, 656px, it fits.
         let mut small = panel_with(WOW_DEFAULT_KEYS_TEMPLATE);
         assert!(small.switch_template("nine.yaml", &single(&nine)).is_ok());
     }
@@ -3772,7 +3773,7 @@ sidebar:
         let message = template_error(opened.map(|_| ()));
         assert!(message.contains("page grid width"), "{message}");
 
-        // Eight columns of 80px need 720px: the window has 772px next to the
+        // Eight columns of 80px need 712px: the window has 772px next to the
         // sidebar, a panel 800px wide only 672px.
         let narrow = PanelSize {
             width: 800,
@@ -3804,14 +3805,14 @@ sidebar:
 
     #[test]
     fn a_key_size_the_template_does_not_fit_is_refused() {
-        // Three rows of 96px need 3·96 + 2·8 + 2·12 = 328px, taller than the
-        // 300px of the window; of 80px, 280px.
+        // Three rows of 96px need 3·96 + 2·8 + 2·8 = 320px, taller than the
+        // 300px of the window; of 80px, 272px.
         let mut panel = panel_with_config(&rows_template(3), medium_keys());
 
         let message = template_error(panel.set_key_size(KeySize::Large));
 
         assert!(message.contains("page grid height"), "{message}");
-        assert!(message.contains("328px"), "{message}");
+        assert!(message.contains("320px"), "{message}");
         assert_eq!(panel.key_size(), KeySize::Medium);
         assert_eq!(panel.render().grid.key_size, 80);
         assert_eq!(panel.config().load().unwrap().key_size, KeySize::Medium);
@@ -3828,7 +3829,7 @@ sidebar:
             panel.render().grid,
             GridDto {
                 cols: 10,
-                rows: 3,
+                rows: 4,
                 key_size: 64,
                 mode: "fill"
             }
@@ -3870,7 +3871,7 @@ sidebar:
             }
             assert_eq!(max[&name], at_max.to_string(), "`{}`", spec.path);
         }
-        assert_eq!(changed, 13);
+        assert_eq!(changed, 14);
     }
 
     // --- Images from a template folder ---

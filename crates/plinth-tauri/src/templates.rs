@@ -172,7 +172,7 @@ pub fn follow_displays(
 }
 
 /// A template of one page with ten buttons in a row, for the tests: 10·64 +
-/// 9·8 + 2·12 = 736px. It fits the 772px the 900×300 window has next to the
+/// 9·8 + 2·8 = 728px. It fits the 772px the 900×300 window has next to the
 /// sidebar with `Small` keys, not the 725px of a display of 853×480 logical
 /// pixels.
 #[cfg(test)]
@@ -502,7 +502,7 @@ mod tests {
         )
     }
 
-    /// Eleven buttons in a row: 11·64 + 10·8 + 2·12 = 808px, wider than the
+    /// Eleven buttons in a row: 11·64 + 10·8 + 2·8 = 800px, wider than the
     /// 772px the page has next to the sidebar. It loads, but does not fit.
     fn wide_template() -> String {
         let buttons: String = (0..11)
@@ -681,7 +681,7 @@ mod tests {
 
     #[test]
     fn the_checks_use_the_key_size() {
-        // Nine columns: 664px with `Small` keys, 808px with `Medium` ones,
+        // Nine columns: 656px with `Small` keys, 800px with `Medium` ones,
         // against the 772px next to the sidebar.
         let nine = columns_template(9);
         let package = TemplatePackage::single_file(nine.as_str());
@@ -2472,7 +2472,7 @@ sidebar:
 
     #[test]
     fn a_saved_template_too_big_for_the_window_gives_the_desktop() {
-        // Twenty columns: 20·64 + 19·8 + 2·12 = 1456px with `Small` keys,
+        // Twenty columns: 20·64 + 19·8 + 2·8 = 1448px with `Small` keys,
         // which fit DISPLAY2 in full screen and not the 900×300 window.
         let big = columns_template(20);
         let (root, folders) = folders("follow-big", &[("big.yaml", &big)]);

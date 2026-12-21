@@ -975,7 +975,7 @@ mod tests {
             ("size.button.min", 64),
             ("size.sidebar.width", 128),
             ("size.page.gap", 8),
-            ("size.page.padding", 12),
+            ("size.page.padding", 8),
             ("size.sidebar.gap", 8),
             ("size.sidebar.padding", 8),
             ("size.sidebar-indicator.height", 24),
@@ -1092,7 +1092,7 @@ mod tests {
 
     #[test]
     fn rejects_a_grid_too_wide() {
-        // 11·64 + 10·8 + 2·12 = 808, and 900 − 128 = 772.
+        // 11·64 + 10·8 + 2·8 = 800, and 900 − 128 = 772.
         let err = laid_out(row_of(11), vec![], &[])
             .check_fit(PANEL)
             .unwrap_err();
@@ -1100,21 +1100,21 @@ mod tests {
             err,
             InvalidCode::ThemeDoesNotFit {
                 area: "page grid width",
-                needed: 808,
+                needed: 800,
                 available: 772,
             }
             .into()
         );
         assert_eq!(
             err.to_string(),
-            "the theme does not fit the panel: page grid width needs 808px but only 772px are available"
+            "the theme does not fit the panel: page grid width needs 800px but only 772px are available"
         );
         assert_eq!(laid_out(row_of(10), vec![], &[]).check_fit(PANEL), Ok(()));
     }
 
     #[test]
     fn a_huge_row_is_rejected() {
-        // 60001·64 + 60000·8 + 2·12, in u32 and without a panic.
+        // 60001·64 + 60000·8 + 2·8, in u32 and without a panic.
         let err = laid_out(vec![at("far", 60000, 0)], vec![], &[])
             .check_fit(PANEL)
             .unwrap_err();
@@ -1122,7 +1122,7 @@ mod tests {
             err,
             InvalidCode::ThemeDoesNotFit {
                 area: "page grid height",
-                needed: 4_320_088,
+                needed: 4_320_080,
                 available: 300,
             }
             .into()
@@ -1145,12 +1145,12 @@ mod tests {
 
     #[test]
     fn the_fit_check_covers_every_view() {
-        // Only the second page is too wide: 11·64 + 10·8 + 2·12 = 808 > 772.
+        // Only the second page is too wide: 11·64 + 10·8 + 2·8 = 800 > 772.
         assert_eq!(
             two_pages_laid_out(vec![at("a", 0, 0)], row_of(11), vec![], &[]).check_fit(PANEL),
             Err(InvalidCode::ThemeDoesNotFit {
                 area: "page grid width",
-                needed: 808,
+                needed: 800,
                 available: 772,
             }
             .into())
@@ -1159,11 +1159,11 @@ mod tests {
 
     #[test]
     fn the_fit_check_reports_every_page_before_the_sidebar() {
-        // The second page (5·64 + 4·8 + 2·12 = 376) and the sidebar
+        // The second page (5·64 + 4·8 + 2·8 = 368) and the sidebar
         // (2·8 + 24 + 6·(44 + 8) = 352) are both too tall: the page is reported.
         let page_too_tall = Err(InvalidCode::ThemeDoesNotFit {
             area: "page grid height",
-            needed: 376,
+            needed: 368,
             available: 300,
         }
         .into());
@@ -1304,11 +1304,11 @@ mod tests {
 
     #[test]
     fn key_capacity_fills_the_page_area() {
-        // (900 − 128 − 24 + 8) / (key + 8) columns and (300 − 24 + 8) / (key + 8) rows.
+        // (900 − 128 − 16 + 8) / (key + 8) columns and (300 − 16 + 8) / (key + 8) rows.
         let template = laid_out(row_of(1), vec![], &[]);
         assert_eq!(
             template.key_capacity(PANEL, 64),
-            GridSize { rows: 3, cols: 10 }
+            GridSize { rows: 4, cols: 10 }
         );
         assert_eq!(
             template.key_capacity(PANEL, 80),
@@ -1318,27 +1318,27 @@ mod tests {
             template.key_capacity(PANEL, 96),
             GridSize { rows: 2, cols: 7 }
         );
-        // At the exact width: 8·80 + 7·8 + 2·12 = 720 = 848 − 128.
+        // At the exact width: 8·80 + 7·8 + 2·8 = 712 = 840 − 128.
         let exact = |width| PanelSize { width, height: 300 };
-        assert_eq!(template.key_capacity(exact(848), 80).cols, 8);
-        assert_eq!(template.key_capacity(exact(847), 80).cols, 7);
+        assert_eq!(template.key_capacity(exact(840), 80).cols, 8);
+        assert_eq!(template.key_capacity(exact(839), 80).cols, 7);
         // What fits is what `check_fit_keys` accepts.
         assert_eq!(
-            laid_out(row_of(8), vec![], &[]).check_fit_keys(exact(848), 80),
+            laid_out(row_of(8), vec![], &[]).check_fit_keys(exact(840), 80),
             Ok(())
         );
         assert!(laid_out(row_of(8), vec![], &[])
-            .check_fit_keys(exact(847), 80)
+            .check_fit_keys(exact(839), 80)
             .is_err());
-        // A touch screen of 1920×480: (1920 − 128 − 24 + 8) / (key + 8)
-        // columns and (480 − 24 + 8) / (key + 8) rows.
+        // A touch screen of 1920×480: (1920 − 128 − 16 + 8) / (key + 8)
+        // columns and (480 − 16 + 8) / (key + 8) rows.
         let wide = PanelSize {
             width: 1920,
             height: 480,
         };
         let theme = layout_theme(&[]);
         for (panel, key, rows, cols) in [
-            (PANEL, 64, 3, 10),
+            (PANEL, 64, 4, 10),
             (PANEL, 80, 3, 8),
             (PANEL, 96, 2, 7),
             (wide, 64, 6, 24),
@@ -1409,7 +1409,7 @@ mod tests {
 
     #[test]
     fn a_folder_page_is_checked_for_fit() {
-        // Only the folder's page is too wide: 11·64 + 10·8 + 2·12 = 808 > 772.
+        // Only the folder's page is too wide: 11·64 + 10·8 + 2·8 = 800 > 772.
         let in_folder = |page: Vec<Component>| {
             a_folder_of(page)
                 .builder()
@@ -1421,7 +1421,7 @@ mod tests {
             in_folder(row_of(11)).check_fit(PANEL),
             Err(InvalidCode::ThemeDoesNotFit {
                 area: "page grid width",
-                needed: 808,
+                needed: 800,
                 available: 772,
             }
             .into())
@@ -1431,14 +1431,14 @@ mod tests {
 
     #[test]
     fn check_fit_keys_rejects_a_page_wider_than_the_keys_allow() {
-        // 9·64 + 8·8 + 2·12 = 664 and 9·80 + 8·8 + 2·12 = 808, against 900 − 128 = 772.
+        // 9·64 + 8·8 + 2·8 = 656 and 9·80 + 8·8 + 2·8 = 800, against 900 − 128 = 772.
         let nine = laid_out(row_of(9), vec![], &[]);
         assert_eq!(nine.check_fit_keys(PANEL, 64), Ok(()));
         assert_eq!(
             nine.check_fit_keys(PANEL, 80),
             Err(InvalidCode::ThemeDoesNotFit {
                 area: "page grid width",
-                needed: 808,
+                needed: 800,
                 available: 772,
             }
             .into())
@@ -1567,7 +1567,7 @@ mod tests {
             laid_out(vec![spanning("a", 0, 9, 1, 2)], vec![], &[]).check_fit(PANEL),
             Err(InvalidCode::ThemeDoesNotFit {
                 area: "page grid width",
-                needed: 808,
+                needed: 800,
                 available: 772,
             }
             .into())
