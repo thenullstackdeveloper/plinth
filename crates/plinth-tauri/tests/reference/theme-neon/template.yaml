@@ -4,7 +4,8 @@ metadata:
   version: "reference-theme-neon"
   author: "thenullstackdeveloper"
 # The reference template of the theme `neon`: every group tone, `danger`, named icons, a key
-# without its label, a toggle and an empty cell, over a dark background.
+# without its label, toggles in the sidebar and an empty cell, over a dark background with a
+# faint glow and no lines, so nothing behind the keys reads as a key.
 background:
   image: "background.svg"
 grid: { rows: 3, cols: 6 }
@@ -27,12 +28,14 @@ pages:
       - { id: find, position: { row: 1, col: 5 }, keys: "ctrl+f", label: "Find", icon: "lucide:search", tone: group-5 }
       - { id: desktop, position: { row: 2, col: 0 }, keys: "win+d", label: "Desktop", icon: "lucide:monitor", tone: group-6 }
       - { id: task_view, position: { row: 2, col: 1 }, keys: "win+tab", label: "Task view", icon: "lucide:layout-grid", tone: group-6 }
-      - { id: snap_left, position: { row: 2, col: 2 }, keys: "win+left", label: "Snap left", icon: "lucide:panel-left", hide_label: true }
-      - { id: snap_right, position: { row: 2, col: 3 }, keys: "win+right", label: "Snap right", icon: "lucide:panel-right" }
+      - { id: snap_left, position: { row: 2, col: 2 }, keys: "win+left", label: "Snap left", icon: "lucide:panel-left", hide_label: true, tone: group-2 }
+      - { id: snap_right, position: { row: 2, col: 3 }, keys: "win+right", label: "Snap right", icon: "lucide:panel-right", tone: group-2 }
       # (2, 4) is left empty.
       - { id: close, position: { row: 2, col: 5 }, keys: "alt+f4", label: "Close", icon: "lucide:x", tone: danger }
 sidebar:
   default_side: right
   components:
     - { id: lock, position: { row: 0, col: 0 }, action: "app.toggle_lock", label: "Lock", icon: "lucide:lock" }
-    - { id: quit, position: { row: 1, col: 0 }, action: "app.quit", label: "Quit" }
+    - { id: switch_side, position: { row: 1, col: 0 }, action: "app.switch_sidebar", label: "Side", icon: "lucide:arrow-left-right" }
+    - { id: mouse, position: { row: 2, col: 0 }, action: "app.toggle_mouse_guard", label: "Mouse", icon: "lucide:mouse-pointer-2" }
+    - { id: quit, position: { row: 3, col: 0 }, action: "app.quit", label: "Quit" }
