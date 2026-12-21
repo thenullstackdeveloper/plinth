@@ -1,0 +1,33 @@
+schema_version: "1.0"
+metadata:
+  game: "Desktop"
+  version: "reference-theme-mosaico"
+  author: "thenullstackdeveloper"
+# The reference template of the theme `mosaico`: one key of each of the twelve tones, named
+# icons over short labels, a large key two by two and a toggle, with no background picture.
+grid: { rows: 3, cols: 6 }
+theme: mosaico
+pages:
+  - id: desk
+    name: "Desk"
+    components:
+      - { id: play, position: { row: 0, col: 0, row_span: 2, col_span: 2 }, keys: "playpause", label: "Play", icon: "lucide:play", tone: group-1 }
+      - { id: next, position: { row: 0, col: 2 }, keys: "nexttrack", label: "Next", icon: "lucide:skip-forward", tone: group-1 }
+      - { id: mute, position: { row: 0, col: 3 }, keys: "mute", label: "Mute", icon: "lucide:volume-x", tone: group-2 }
+      - { id: louder, position: { row: 0, col: 4 }, keys: "volumeup", label: "Louder", icon: "lucide:volume-2", tone: group-2 }
+      - { id: copy, position: { row: 0, col: 5 }, keys: "ctrl+c", label: "Copy", icon: "lucide:copy", tone: group-3 }
+      - { id: undo, position: { row: 1, col: 2 }, keys: "ctrl+z", label: "Undo", icon: "lucide:undo-2", tone: group-4 }
+      - { id: save, position: { row: 1, col: 3 }, keys: "ctrl+s", label: "Save", icon: "lucide:save", tone: group-5 }
+      - { id: desktop, position: { row: 1, col: 4 }, keys: "win+d", label: "Desktop", icon: "lucide:monitor", tone: group-6 }
+      - { id: find, position: { row: 1, col: 5 }, keys: "ctrl+f", label: "Find", icon: "lucide:search", tone: info }
+      - { id: snap, position: { row: 2, col: 0 }, keys: "win+left", label: "Snap", icon: "lucide:panel-left", tone: muted }
+      - { id: maximize, position: { row: 2, col: 1 }, keys: "win+up", label: "Maximize", icon: "lucide:maximize-2", tone: success }
+      - { id: paste, position: { row: 2, col: 2 }, keys: "ctrl+v", label: "Paste", icon: "lucide:clipboard-paste" }
+      - { id: capture, position: { row: 2, col: 3 }, keys: "win+shift+s", label: "Capture", icon: "lucide:camera", tone: accent }
+      - { id: refresh, position: { row: 2, col: 4 }, keys: "f5", label: "Refresh", icon: "lucide:refresh-cw", tone: warning }
+      - { id: close, position: { row: 2, col: 5 }, keys: "alt+f4", label: "Close", icon: "lucide:x", tone: danger }
+sidebar:
+  default_side: right
+  components:
+    - { id: lock, position: { row: 0, col: 0 }, action: "app.toggle_lock", label: "Lock", icon: "lucide:lock" }
+    - { id: quit, position: { row: 1, col: 0 }, action: "app.quit", label: "Quit" }

@@ -37,7 +37,7 @@ fn every_reference_template_loads_and_fits() {
         "the corpus has {} templates: {names:?}",
         names.len()
     );
-    for expected in ["full/", "minimal.yaml", "theme-neon/"] {
+    for expected in ["full/", "minimal.yaml", "theme-neon/", "theme-mosaico/"] {
         assert!(
             names.iter().any(|name| name == expected),
             "{expected} is not in {names:?}"

@@ -62,7 +62,7 @@ pub const TOKENS_SRC: &str = include_str!("../../../design/tokens.json");
 
 /// The themes of the catalog, each its name and its delta, embedded like
 /// the tokens.
-pub const THEMES: [(&str, &str); 2] = [
+pub const THEMES: [(&str, &str); 3] = [
     (
         "default",
         include_str!("../../../design/themes/default.tokens.json"),
@@ -70,6 +70,10 @@ pub const THEMES: [(&str, &str); 2] = [
     (
         "neon",
         include_str!("../../../design/themes/neon.tokens.json"),
+    ),
+    (
+        "mosaico",
+        include_str!("../../../design/themes/mosaico.tokens.json"),
     ),
 ];
 
@@ -1834,7 +1838,7 @@ mod tests {
         // The embedded catalog has its themes, `default` the first.
         let embedded = catalog();
         let names: Vec<&str> = embedded.theme_names().iter().map(|n| n.as_str()).collect();
-        assert_eq!(names, ["default", "neon"]);
+        assert_eq!(names, ["default", "neon", "mosaico"]);
     }
 
     #[test]

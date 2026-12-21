@@ -68,6 +68,7 @@ components/Panel.stories.tsx#CarriesTheMotion
 components/Panel.stories.tsx#ShowsTheCurrentPage
 components/Panel.stories.tsx#QuitDialogMatchesTheSidebar
 components/Panel.stories.tsx#Neon
+components/Panel.stories.tsx#Mosaico
 components/PanelButton.stories.tsx#Rest
 components/PanelButton.stories.tsx#Presses
 components/PanelButton.stories.tsx#ToggledOn

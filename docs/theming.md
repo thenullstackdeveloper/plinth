@@ -28,16 +28,19 @@ theme:
   color.button.background.rest: "#1e1e2e"
 ```
 
-- **The catalog** has two themes:
+- **The catalog** has three themes:
   - `default`, the design of `design/tokens.json` as it is;
   - `neon`, for a dark picture behind the panel: nearly black keys at 85 %, so the picture shows
     through, with a 2px border and a radius of 8px. Each tone is a border and an icon in a neon
     colour of its own, with light text, and the label has a black shadow at 70 %. A light
     picture under it lowers the real contrast of the labels, which Plinth cannot measure (see
-    [Transparency](#transparency)).
+    [Transparency](#transparency));
+  - `mosaico`, a flat mosaic of colour by function: each tone is a key of solid colour, with no
+    border, a radius of 20px, and white text and icons. A toggle that is on turns the whole key
+    amber.
 
   A name outside the catalog is refused by the schema, which lists the themes:
-  ``the template does not satisfy the schema at `/theme`: "paper" is not one of "default" or "neon"``.
+  ``the template does not satisfy the schema at `/theme`: "paper" is not one of "default", "neon" or "mosaico"``.
 - **Without `base`**, a map goes over `default`; without `theme`, the template is `default`.
 - **The order**: the defaults of `design/tokens.json`, then the theme's delta, then the
   template's tokens, then the [aliases](#roles-and-aliases) that are still aliases take their

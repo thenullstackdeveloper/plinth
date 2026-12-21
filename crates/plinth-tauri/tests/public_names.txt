@@ -3,6 +3,7 @@
 # added in the same change (PLINTH_UPDATE_FIXTURES=1 cargo test -p plinth-tauri --test generated).
 theme default
 theme neon
+theme mosaico
 tone accent
 tone danger
 tone warning

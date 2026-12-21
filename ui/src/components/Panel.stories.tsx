@@ -4,6 +4,7 @@ import { expect, mocked, waitFor, within } from "storybook/test";
 
 import type { RenderView } from "../adapters/panelApi";
 import { usePanelStore } from "../store/panelStore";
+import mosaico from "../testing/fixtures/reference/mosaico.json";
 import neon from "../testing/fixtures/reference/neon.json";
 import { appComponent, component, viewWith } from "../testing/views";
 import { Panel } from "./Panel";
@@ -161,5 +162,29 @@ export const Neon: Story = {
     const copy = getComputedStyle(canvas.getByRole("button", { name: "Copy" }));
     await expect(copy.backgroundColor).toBe("rgba(5, 6, 10, 0.85)");
     await expect(copy.borderTopColor).toBe("rgb(255, 79, 216)");
+  },
+};
+
+/**
+ * The reference template of the theme `mosaico` as Rust draws it, from
+ * `fixtures/reference/mosaico.json` like «Neon»: flat keys coloured by
+ * function, with no border, and white text and icons.
+ */
+export const Mosaico: Story = {
+  name: "Mosaico",
+  beforeEach: () => {
+    usePanelStore.setState({ view: mosaico.view as unknown as RenderView, images: mosaico.images });
+  },
+  play: async ({ canvas, canvasElement }) => {
+    await expect(canvasElement.querySelector(".panel[data-side]")).toHaveAttribute("data-plinth-theme", "mosaico");
+    // Close is a `danger` key: the tone's solid red, with the theme's radius of 20px.
+    const close = canvas.getByRole("button", { name: "Close" });
+    const key = getComputedStyle(close);
+    await expect(key.backgroundColor).toBe("rgb(179, 38, 30)");
+    await expect(key.borderTopLeftRadius).toBe("20px");
+    // Its named icon, a mask painted in the tone's white icon colour.
+    const glyph = close.querySelector(".plinth-button__icon > .plinth-button__icon--mask");
+    await expect(glyph).not.toBeNull();
+    await expect(getComputedStyle(glyph as Element).backgroundColor).toBe("rgb(255, 255, 255)");
   },
 };
