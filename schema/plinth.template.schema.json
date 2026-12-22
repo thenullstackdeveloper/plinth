@@ -56,6 +56,10 @@
       }
     },
     "background": { "$ref": "#/$defs/background" },
+    "panel_background": {
+      "$ref": "#/$defs/background",
+      "description": "One picture behind the whole panel, the pages and the sidebar alike, covering it. It stays still when the page changes; a page's background is drawn over it, in the page's area. Only a template in a folder (with a template.yaml) can reference images."
+    },
     "grid": { "$ref": "#/$defs/grid" },
     "swipe_disabled_when_locked": {
       "type": "boolean",

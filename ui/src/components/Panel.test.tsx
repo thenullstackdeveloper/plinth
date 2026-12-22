@@ -76,6 +76,34 @@ test("the mouse buttons show pressed while the mouse is kept off, in the sidebar
   expect(screen.getByRole("button", { name: "Page mouse" }).getAttribute("aria-pressed")).toBe("false");
 });
 
+test("the panel background stands still with motion reduced", () => {
+  const gif = "data:image/gif;base64,R0lGODlh";
+  const still = "data:image/png;base64,iVBORw0KGgo=";
+  usePanelStore.setState({ images: { t1i0: gif, "t1i0-still": still } });
+  const { container } = showing(
+    viewWith([[component("world_map")]], { sidebar, motion: "reduced", panelBackgroundId: "t1i0" }),
+  );
+  const panel = container.querySelector<HTMLElement>(".panel");
+  expect(panel?.style.backgroundImage).toBe(`url("${still}")`);
+  expect(panel?.hasAttribute("data-panel-background")).toBe(true);
+});
+
+test("the panel has no background without an image that passes", () => {
+  const panelOf = (images: Record<string, string>) => {
+    usePanelStore.setState({ images });
+    const { container, unmount } = showing(
+      viewWith([[component("world_map")]], { sidebar, panelBackgroundId: "t1i0" }),
+    );
+    const panel = container.querySelector<HTMLElement>(".panel");
+    const drawn = { image: panel?.style.backgroundImage, marked: panel?.hasAttribute("data-panel-background") };
+    unmount();
+    return drawn;
+  };
+  // Its image not come yet, and one `safeImageSrc` refuses.
+  expect(panelOf({})).toEqual({ image: "", marked: false });
+  expect(panelOf({ t1i0: "http://127.0.0.1:9/x.png" })).toEqual({ image: "", marked: false });
+});
+
 test("the template theme is set on the panel", () => {
   const { container } = showing(viewWith([[component("world_map")]], { sidebar, theme: sliceTheme }));
   const panel = container.querySelector<HTMLElement>(".panel");

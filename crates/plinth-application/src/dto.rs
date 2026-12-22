@@ -144,4 +144,7 @@ pub struct RenderState {
     /// How long a press is held before it is a long press, and how soon a
     /// second tap makes a double tap.
     pub gestures: GestureTimes,
+    /// The id of the one image behind the whole panel, pages and sidebar
+    /// alike, if the template has one.
+    pub panel_background_id: Option<String>,
 }

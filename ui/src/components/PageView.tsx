@@ -104,9 +104,10 @@ function imageOf(images: TemplateImages, id: string | undefined): string | null 
 /**
  * The store's images as a key paints them: with motion reduced, as
  * `PageView` reads it from the user's `motion` in the view and the system,
- * each animated image as its first frame.
+ * each animated image as its first frame. The panel's background takes them
+ * the same way.
  */
-function useKeyImages(): TemplateImages {
+export function useKeyImages(): TemplateImages {
   const images = usePanelStore((s) => s.images);
   const motion = usePanelStore((s) => s.view?.motion ?? "system");
   // The system's `null` before its preference is known: as if not reduced.
@@ -114,10 +115,11 @@ function useKeyImages(): TemplateImages {
 }
 
 /**
- * The `background-image` of a page, built only from a URI that passes
- * `safeImageSrc`, never from the template's text; nothing without one.
+ * The `background-image` of a page, or of the whole panel, built only from a
+ * URI that passes `safeImageSrc`, never from the template's text; nothing
+ * without one.
  */
-function backgroundOf(uri: string | null): CSSProperties {
+export function backgroundOf(uri: string | null): CSSProperties {
   const safe = safeImageSrc(uri);
   return safe === null ? {} : { backgroundImage: `url("${safe}")` };
 }

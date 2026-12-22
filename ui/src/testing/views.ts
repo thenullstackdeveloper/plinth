@@ -114,6 +114,7 @@ export function viewWith(
     motion: "always",
     // What Rust sends before the user chooses: the mouse is kept off the panel.
     mouseGuard: true,
+    // No `panelBackgroundId` unless given: Rust leaves it out for a template without `panel_background`.
     ...rest,
     // What Rust sends for a template without `swipe_disabled_when_locked`, unless given.
     canSwipe: rest.canSwipe ?? !(rest.locked ?? false),

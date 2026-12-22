@@ -622,6 +622,7 @@ pub struct TemplateBuilder {
     theme_base: Option<ThemeName>,
     images: Vec<ImageAsset>,
     background: Option<ImageRef>,
+    panel_background: Option<ImageRef>,
     effects: Effects,
     gestures: GestureTimes,
     swipe_disabled_when_locked: Option<bool>,
@@ -630,7 +631,7 @@ pub struct TemplateBuilder {
 impl TemplateBuilder {
     /// A template declared for `version`. Until a part is given it has no
     /// pages, no folders, a right sidebar with no buttons, an empty theme, no images,
-    /// no default background, `Effects::default()`, `GestureTimes::default()`
+    /// no default background, no panel background, `Effects::default()`, `GestureTimes::default()`
     /// and nothing said about the swipe while locked.
     pub fn new(version: SchemaVersion, metadata: TemplateMetadata) -> Self {
         Self {
@@ -646,6 +647,7 @@ impl TemplateBuilder {
             theme_base: None,
             images: Vec::new(),
             background: None,
+            panel_background: None,
             effects: Effects::default(),
             gestures: GestureTimes::default(),
             swipe_disabled_when_locked: None,
@@ -688,6 +690,13 @@ impl TemplateBuilder {
     /// The background of every page that has none of its own.
     pub fn background(mut self, background: Option<ImageRef>) -> Self {
         self.background = background;
+        self
+    }
+
+    /// The one image behind the whole panel, pages and sidebar alike, that
+    /// stays still when the page changes.
+    pub fn panel_background(mut self, panel_background: Option<ImageRef>) -> Self {
+        self.panel_background = panel_background;
         self
     }
 
@@ -735,7 +744,7 @@ impl TemplateBuilder {
     /// 6. folders: first every folder is reached, then every page of a
     ///    folder has a way back on screen, by the actions of every gesture;
     /// 7. every `ImageRef` (button image and icon, the backgrounds of every
-    ///    page and the default one) points to one of `images`;
+    ///    page, the default one and the panel's) points to one of `images`;
     /// 8. what a button that shows a source, or has no tap, allows, each
     ///    over every button before the next: no `show` on a tap that is a
     ///    `hold`, a `loop` or a `repeat`, then none on a tap that is a panel
@@ -776,6 +785,7 @@ impl TemplateBuilder {
             theme_base: self.theme_base,
             images: self.images,
             background: self.background,
+            panel_background: self.panel_background,
             effects: self.effects,
             gestures: self.gestures,
             swipe_disabled_when_locked: self.swipe_disabled_when_locked,
@@ -1108,7 +1118,7 @@ impl TemplateBuilder {
             .flat_map(|c| c.components().iter())
             .flat_map(|c| [c.visual.image, c.visual.icon])
             .chain(deck_pages(&self.pages, &self.folders).map(|(_, p)| p.background))
-            .chain([self.background])
+            .chain([self.background, self.panel_background])
             .flatten();
         for image in refs {
             if image.0 >= self.images.len() {
@@ -1142,6 +1152,8 @@ pub struct Template {
     images: Vec<ImageAsset>,
     /// The background of every page that has none of its own.
     background: Option<ImageRef>,
+    /// The one image behind the whole panel, pages and sidebar alike.
+    panel_background: Option<ImageRef>,
     /// The change of page and the press feedback of the whole panel.
     effects: Effects,
     /// The long press and double tap times. `GestureTimes::default()`
@@ -1194,6 +1206,12 @@ impl Template {
     pub fn page_background(&self, key: &ViewKey) -> Option<ImageRef> {
         let page = self.visible(key)?.page();
         page.background.or(self.background)
+    }
+
+    /// The one image behind the whole panel, pages and sidebar alike, that
+    /// stays still when the page changes. `None` when the template has none.
+    pub fn panel_background(&self) -> Option<ImageRef> {
+        self.panel_background
     }
 
     /// The template's images, in the order `ImageRef` counts them.

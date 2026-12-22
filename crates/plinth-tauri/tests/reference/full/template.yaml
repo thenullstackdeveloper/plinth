@@ -6,6 +6,8 @@ metadata:
   imported_from: { app: streamdeck, format: "3.0", profile: "reference-full" }
 background:
   image: "images/stone.png"
+panel_background:
+  image: "images/frost.jpg"
 grid: { rows: 2, cols: 5 }
 effects:
   page_transition: fade

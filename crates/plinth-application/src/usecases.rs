@@ -772,6 +772,9 @@ pub fn query_render_state(
             .unwrap_or(0),
         effects: template.effects(),
         gestures: template.gestures(),
+        panel_background_id: template
+            .panel_background()
+            .map(|background| image_id(generation, background)),
     }
 }
 
@@ -2605,6 +2608,37 @@ mod tests {
 
     fn keys_m() -> Action {
         Action::Keys(KeyMacro::new(vec![KeyChord::single(ScanCode(M))]).unwrap())
+    }
+
+    #[test]
+    fn the_render_state_carries_the_panel_background_id() {
+        let image = |path: &str| plinth_domain::ImageAsset {
+            origin: plinth_domain::ImageOrigin::File(
+                plinth_domain::ImagePath::parse(path).unwrap(),
+            ),
+            kind: plinth_domain::ImageKind::Png,
+            width: 1,
+            height: 1,
+            animated: false,
+            bytes: vec![1u8, 2, 3].into(),
+        };
+        let builder = TemplateFixture::new()
+            .page(vec![ComponentBuilder::button("a").tap(keys_m()).build()])
+            .builder()
+            .images(vec![image("a.png"), image("b.png")]);
+        let panel_background = |template: &Template| {
+            let state = RuntimeState::new(SidebarSide::Right, template.home().clone());
+            query_render_state(template, &state, 3).panel_background_id
+        };
+
+        let with = builder
+            .clone()
+            .panel_background(Some(ImageRef(1)))
+            .build()
+            .unwrap();
+        assert_eq!(panel_background(&with), Some(image_id(3, ImageRef(1))));
+        let without = builder.build().unwrap();
+        assert_eq!(panel_background(&without), None);
     }
 
     #[test]

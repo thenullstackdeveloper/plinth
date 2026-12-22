@@ -305,6 +305,10 @@ const GOLDEN: &[(&str, &str)] = &[
         r##"`Main` is not a valid page id: it must start with a lower-case letter"##,
     ),
     (
+        "panel-background-single-file.yaml",
+        r##"a single-file template cannot reference images; put it in a folder with template.yaml"##,
+    ),
+    (
         "position-col-too-large.yaml",
         r##"invalid numeric field `col`"##,
     ),

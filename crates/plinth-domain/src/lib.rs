@@ -887,6 +887,24 @@ mod tests {
     }
 
     #[test]
+    fn the_panel_background_counts_as_an_image_of_the_template() {
+        let template = TemplateFixture::new()
+            .page(vec![at("a", 0, 0)])
+            .builder()
+            .panel_background(Some(ImageRef(1)));
+
+        assert_eq!(
+            template.clone().images(vec![image("a.png")]).build().err(),
+            Some(InvalidCode::UnknownImage(1).into())
+        );
+        let with = template
+            .images(vec![image("a.png"), image("b.png")])
+            .build()
+            .unwrap();
+        assert_eq!(with.panel_background(), Some(ImageRef(1)));
+    }
+
+    #[test]
     fn build_rejects_a_reference_to_no_image() {
         let button = ComponentBuilder::button("btn").image(ImageRef(1)).build();
         let template = TemplateFixture::new().page(vec![button]).builder();

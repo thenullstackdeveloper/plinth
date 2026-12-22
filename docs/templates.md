@@ -130,6 +130,7 @@ schema_version: "1.0"
 | `folders` | no | decks of pages that open over the pages: see [Folders](#folders) |
 | `sidebar` | yes | the column of buttons beside the pages |
 | `background` | no | the default background of every page: see [Backgrounds](#backgrounds) |
+| `panel_background` | no | one picture behind the whole panel, the pages and the sidebar: see [Backgrounds](#backgrounds) |
 | `grid` | no | the least rows and columns of every page: see [`position`](#position) |
 | `effects` | no | the change of page, the press feedback and the long-press feedback: see [Effects](#effects) |
 | `gestures` | no | how long a long press and a double tap take: see [Gestures](#gestures) |
@@ -1235,7 +1236,24 @@ pages:
 - `background` at the top level is the default background of every page; `background` on a page
   replaces it for that page. A page with neither has none.
 - It covers the page behind its buttons (cropped, never stretched) and changes with the page,
-  with its `page_transition`. The sidebar keeps its plain colour.
+  with its `page_transition`.
+
+```yaml
+panel_background:
+  image: "images/mesh.svg"       # one picture behind the pages and the sidebar
+```
+
+- `panel_background`, at the top level only, is one picture behind the whole panel: the page and
+  the sidebar alike, so a picture that runs across the panel is not cut where the sidebar starts.
+  It covers the panel (cropped, never stretched) and **stays still** when the page changes: only
+  the buttons move.
+- With a `panel_background` the sidebar paints no colour of its own, and the picture shows behind
+  its buttons. Without one, the sidebar keeps its plain colour.
+- A template may have both: a page's background, its own or the default, is drawn over the panel
+  background, in the page's area.
+- It takes the same image as a `background`, with the same [limits](#limits). The colours stay
+  under the picture, and [contrast](theming.md#contrast) is still measured against them, not
+  against the picture.
 
 ## Effects
 
@@ -1351,7 +1369,7 @@ which would be full discs). Any template, a single file too, puts one in an `ico
   `game:delapouite/castle`). Its icons are a white shape on a black square; Plinth draws only
   the shape. They are under CC BY 3.0, credited to each author in `THIRD-PARTY-NOTICES.md`.
 - **Only in `icon`**: of a page button, of a sidebar button, and of a face of `show.states`. Not
-  in `image` nor in a `background`.
+  in `image`, nor in a `background` or `panel_background`.
 - **Its colour is the icon colour**: `color.button.icon.rest`, and `color.button.icon.toggled`
   while a toggle such as the lock is on, from the theme, the button's [tone](#tones), its own
   `style` and the face shown. It follows the text: where the theme, a `style` or a face changes
@@ -1369,12 +1387,12 @@ which would be full discs). Any template, a single file too, puts one in an `ico
 | a name Plinth does not have | `` `lucide:mapp` is not an icon Plinth has ``, `` `game:nadie/backpack` is not an icon Plinth has `` |
 | a badly written name (empty, upper case, a `/` too many, another character) | `` `lucide:Map` is not an icon name: it is `lucide:<name>` or `game:<folder>/<name>` `` |
 | `game:` without its folder | `` `game:backpack` needs its folder, as in `game:delapouite/backpack` `` |
-| a name in `image` or in a `background` | `` `lucide:map` is an icon of Plinth: it goes in `icon` `` |
+| a name in `image`, in a `background` or in `panel_background` | `` `lucide:map` is an icon of Plinth: it goes in `icon` `` |
 
 ## Images
 
 Only a template **in a folder** can reference images: in a single-file template any `image`,
-`icon` or `background` that is a path is refused with
+`icon`, `background` or `panel_background` that is a path is refused with
 `a single-file template cannot reference images; put it in a folder with template.yaml`. An
 `icon` that names an icon Plinth brings is not a path (see
 [Icons Plinth brings](#icons-plinth-brings)).
@@ -1442,7 +1460,7 @@ symbolic link or a junction, that it stays inside the folder, and that it is a r
 |---|---|---|
 | `icon` | 256×256 | 256 KiB |
 | `image` | 1024×1024 | 1 MiB |
-| `background` | 2048×2048 | 4 MiB |
+| `background`, `panel_background` | 2048×2048 | 4 MiB |
 
 - **Per template:** at most **64 distinct image files and 16 MiB** between them; `template.yaml`
   does not count.

@@ -141,10 +141,11 @@ impl FsTemplateSource {
                 .transpose()?,
         };
 
-        // The default background first, then each page's own, the root's
-        // and then each folder's, then the sidebar: the images are numbered
-        // in the order they are read.
-        let background = map_background(doc, images)?;
+        // The default background first, then the panel's, then each page's
+        // own, the root's and then each folder's, then the sidebar: the
+        // images are numbered in the order they are read.
+        let background = map_background(doc, "background", images)?;
+        let panel_background = map_background(doc, "panel_background", images)?;
         let pages_node = doc
             .get("pages")
             .and_then(Value::as_array)
@@ -193,6 +194,7 @@ impl FsTemplateSource {
             .effects(effects)
             .gestures(gestures)
             .background(background)
+            .panel_background(panel_background)
             .swipe_disabled_when_locked(
                 doc.get("swipe_disabled_when_locked")
                     .and_then(Value::as_bool),
@@ -301,7 +303,7 @@ impl FsTemplateSource {
             };
             let name = map_name(page_node, place)?;
             let names = map_names(page_node, place)?;
-            let own = map_background(page_node, images)?;
+            let own = map_background(page_node, "background", images)?;
             let page_grid = map_grid(page_node)?.or(grid);
             let comps = page_node
                 .get("components")
@@ -1000,13 +1002,15 @@ fn map_gestures(node: Option<&Value>) -> Result<GestureTimes, TemplateError> {
     GestureTimes::new(long_press, double_tap).map_err(|code| domain_err(code.into()))
 }
 
-/// The `background` of `node` (the root or a page), read with the limits of
-/// a background, or `None` if it has none.
+/// The background `field` of `node` (the root's `background` or
+/// `panel_background`, or a page's `background`), read with the limits of a
+/// background, or `None` if it has none.
 fn map_background(
     node: &Value,
+    field: &str,
     images: &mut ImageLoader<'_>,
 ) -> Result<Option<ImageRef>, TemplateError> {
-    node.get("background")
+    node.get(field)
         .and_then(|background| background.get("image"))
         .and_then(Value::as_str)
         .map(|raw| images.load(raw, ImageUse::Background))
@@ -4198,6 +4202,80 @@ sidebar:
         .unwrap();
         assert_eq!(background_of(&no_default, 0), Some("own.png"));
         assert_eq!(no_default.page_background(&root_view(1)), None);
+        let _ = std::fs::remove_dir_all(folder);
+    }
+
+    /// [`with_backgrounds`] with `panel` as its panel background, written
+    /// before every other background so the order it is read in is not the
+    /// order it is written in.
+    fn with_panel_background(panel: &str, root: Option<&str>, own: &[Option<&str>]) -> String {
+        with_backgrounds(root, own, "").replacen(
+            "author: dev }\n",
+            &format!("author: dev }}\npanel_background: {{ image: \"{panel}\" }}\n"),
+            1,
+        )
+    }
+
+    /// The path of the panel background of `template`, if any.
+    fn panel_background_of(template: &Template) -> Option<&str> {
+        template
+            .panel_background()
+            .map(|image| file_path(&template.images()[image.0]))
+    }
+
+    #[test]
+    fn the_panel_background_is_read_with_the_limits_of_a_background() {
+        let folder = image_folder(
+            "panel-background-limits",
+            &[
+                ("ok.png", png_head(2048, 2048)),
+                ("wide.png", png_head(2049, 1)),
+            ],
+        );
+
+        // Too large for a button image, but not for a background.
+        let fits = load_in(&folder, with_panel_background("ok.png", None, &[None])).unwrap();
+        assert_eq!(panel_background_of(&fits), Some("ok.png"));
+
+        let err = "`wide.png` is too large for a background: 2049x1 > 2048x2048";
+        let as_panel = with_panel_background("wide.png", None, &[None]);
+        let as_page = with_backgrounds(Some("wide.png"), &[None], "");
+        for yaml in [as_panel, as_page] {
+            assert_eq!(load_in(&folder, yaml).err().as_deref(), Some(err));
+        }
+        let _ = std::fs::remove_dir_all(folder);
+    }
+
+    #[test]
+    fn a_panel_background_and_a_page_background_can_live_together() {
+        let folder = image_folder(
+            "panel-and-page-background",
+            &[("panel.png", png_head(4, 4)), ("own.png", png_head(5, 5))],
+        );
+
+        let yaml = with_panel_background("panel.png", None, &[Some("own.png"), None]);
+        let template = load_in(&folder, yaml).unwrap();
+
+        assert_eq!(panel_background_of(&template), Some("panel.png"));
+        // The pages keep what they wrote: the panel's is no page background.
+        assert_eq!(background_of(&template, 0), Some("own.png"));
+        assert_eq!(background_of(&template, 1), None);
+        let _ = std::fs::remove_dir_all(folder);
+    }
+
+    #[test]
+    fn the_panel_background_is_numbered_after_the_default_background() {
+        let folder = image_folder(
+            "panel-background-order",
+            &[("panel.png", png_head(4, 4)), ("root.png", png_head(5, 5))],
+        );
+
+        let yaml = with_panel_background("panel.png", Some("root.png"), &[None]);
+        let template = load_in(&folder, yaml).unwrap();
+
+        assert_eq!(template.page_background(&root_view(0)), Some(ImageRef(0)));
+        assert_eq!(template.panel_background(), Some(ImageRef(1)));
+        assert_eq!(panel_background_of(&template), Some("panel.png"));
         let _ = std::fs::remove_dir_all(folder);
     }
 

@@ -165,6 +165,8 @@ export type RenderView = {
   motion: MotionMode;
   /** Whether the mouse is kept off the panel, as the user last chose it, whether or not it acts now: a mouse button shows pressed while it is `true`. */
   mouseGuard: boolean;
+  /** The one image behind the whole panel, pages and sidebar alike, that stays still when the page changes: a key of the template's images. Absent when the template has none. */
+  panelBackgroundId?: string;
 };
 
 /**

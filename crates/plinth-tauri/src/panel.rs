@@ -188,6 +188,10 @@ pub struct RenderView {
     /// not it acts now: the UI shows the mouse button pressed while it is
     /// `true`.
     pub mouse_guard: bool,
+    /// The one image behind the whole panel, pages and sidebar alike: a key
+    /// of `template_images`. Left out when the template has none.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub panel_background_id: Option<String>,
 }
 
 /// Where the view on screen sits: its deck (`root` or a folder's name), its
@@ -1244,6 +1248,7 @@ where
             grid: self.grid(),
             motion: motion_name(self.motion),
             mouse_guard: self.keep_mouse_off(),
+            panel_background_id: state.panel_background_id,
         }
     }
 
@@ -4180,6 +4185,33 @@ sidebar:
         // A page with no background has no `backgroundId` at all.
         let plain = shown(&panel_with(WOW_DEMO_TEMPLATE));
         assert!(plain.get("backgroundId").is_none(), "{plain}");
+        let _ = std::fs::remove_dir_all(folder);
+    }
+
+    #[test]
+    fn the_view_carries_the_panel_background_id() {
+        let folder = image_folder(
+            "panel-background",
+            &[
+                ("root.png", png_header(4, 4, 1)),
+                ("panel.png", png_header(5, 5, 2)),
+            ],
+        );
+        let yaml = "schema_version: \"1\"\nmetadata: { game: WoW, version: \"1\", author: dev }\nbackground: { image: \"root.png\" }\npanel_background: { image: \"panel.png\" }\npages:\n  - id: main\n    components:\n      - { id: a, position: { row: 0, col: 0 }, keys: \"m\" }\n  - id: page_2\n    components:\n      - { id: b, position: { row: 0, col: 0 }, keys: \"m\" }\nsidebar: { default_side: right, components: [] }\n";
+        let mut panel = panel_of(&folder_package(&folder, yaml.to_string()), small_keys());
+
+        let first = serde_json::to_value(panel.render()).unwrap();
+        go_to(&mut panel, 1);
+        let second = serde_json::to_value(panel.render()).unwrap();
+        // The same on every page, next to the page's own background.
+        for json in [&first, &second] {
+            assert_eq!(json["panelBackgroundId"], "t1i1", "{json}");
+            assert_eq!(json["view"]["page"]["backgroundId"], "t1i0", "{json}");
+            assert!(!json.to_string().contains("data:"), "{json}");
+        }
+        // A template with none has no `panelBackgroundId` at all.
+        let plain = serde_json::to_value(panel_with(WOW_DEMO_TEMPLATE).render()).unwrap();
+        assert!(plain.get("panelBackgroundId").is_none(), "{plain}");
         let _ = std::fs::remove_dir_all(folder);
     }
 

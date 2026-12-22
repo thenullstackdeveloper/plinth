@@ -15,6 +15,9 @@ const sidebar = [
   appComponent("quit", "Quit", "quit"),
 ];
 const pages = [[component("world_map", "World map")], [component("bags", "Bags")]];
+/** Two images that are not the same, for the panel's background and a page's. */
+const PANEL_BACKGROUND = "data:image/png;base64,iVBORw0KGgo=";
+const PAGE_BACKGROUND = "data:image/png;base64,ab+/";
 
 function showing(overrides: Partial<RenderView> & { at?: number }) {
   return () => {
@@ -221,5 +224,39 @@ export const SidebarAlignedWithThePage: Story = {
     const lastRow = page.getByRole("button", { name: "K20" }).getBoundingClientRect();
     await expect(Math.abs(first.top - firstRow.top)).toBeLessThanOrEqual(0.5);
     await expect(Math.abs(last.bottom - lastRow.bottom)).toBeLessThanOrEqual(0.5);
+  },
+};
+
+/**
+ * A template with a panel background and a page with its own: the panel's
+ * image is on the panel itself, outside the page that slides, so it stays
+ * still when the page changes, and runs on behind the sidebar, which paints
+ * no colour of its own; the page's is drawn over it, in the page's area.
+ */
+export const PanelBackgroundSpansThePanel: Story = {
+  tags: ["!dev", "!autodocs"],
+  beforeEach: () => {
+    const view = viewWith(pages, { sidebar, panelBackgroundId: "t1i0" });
+    usePanelStore.setState({
+      view: { ...view, view: { ...view.view, page: { ...view.view.page, backgroundId: "t1i1" } } },
+      images: { t1i0: PANEL_BACKGROUND, t1i1: PAGE_BACKGROUND },
+    });
+  },
+  play: async ({ canvasElement }) => {
+    // The panel's own `.panel`, not the frame the stories draw it in.
+    const panel = canvasElement.querySelector<HTMLElement>(".panel[data-side]");
+    if (!panel) throw new Error("no .panel[data-side]");
+    await expect(getComputedStyle(panel).backgroundImage).toContain(PANEL_BACKGROUND);
+    await expect(getComputedStyle(panel).backgroundSize).toBe("cover");
+    await expect(panel.closest(".page-slide")).toBeNull();
+    // The page's background is on the element that slides with the page.
+    const page = canvasElement.querySelector<HTMLElement>(".page-slide");
+    if (!page) throw new Error("no .page-slide");
+    await expect(getComputedStyle(page).backgroundImage).toContain(PAGE_BACKGROUND);
+    await expect(page.closest(".page-slide")).toBe(page);
+    await expect(panel.contains(page)).toBe(true);
+    const aside = canvasElement.querySelector<HTMLElement>(".sidebar");
+    if (!aside) throw new Error("no .sidebar");
+    await expect(getComputedStyle(aside).backgroundColor).toBe("rgba(0, 0, 0, 0)");
   },
 };

@@ -33,14 +33,19 @@ main:has(> .panel) {
 /* The sidebar and the page side by side; `data-side` only changes the order.
    The design tokens are set on .panel, and only feed properties that cannot
    fetch anything (`background-color`, never the `background` shorthand).
-   The one `background-image` is a page's, and the one `mask-image` a named
-   icon's (.plinth-button__icon--mask), each set by PageView only from a URI
-   that passed `safeImageSrc`: an image inlined as `data:`. */
+   The only `background-image`s are a page's, set by PageView, and the whole
+   panel's, set by Panel; the one `mask-image` is a named icon's
+   (.plinth-button__icon--mask), set by PageView. Each comes only from a URI
+   that passed `safeImageSrc`: an image inlined as `data:`. The panel's covers
+   the whole panel, cropped to it and never stretched, over its colour and
+   outside the page that slides, so it stays still when the page changes. */
 .panel {
   display: flex;
   flex: 1;
   min-height: 0;
   background-color: var(--plinth-color-panel-background);
+  background-size: cover;
+  background-position: center;
   /* Any text on the panel's background, not only the buttons', reads on
      it: `color.button.text.rest` on `color.panel.background` is 15.25:1. */
   color: var(--plinth-color-button-text-rest);
@@ -61,6 +66,12 @@ main:has(> .panel) {
   padding: var(--plinth-size-sidebar-padding);
   gap: var(--plinth-size-sidebar-gap);
   background-color: var(--plinth-color-sidebar-background);
+}
+
+/* With a panel background on screen, the sidebar paints no colour of its
+   own, so the one image runs on behind it, uncut. */
+.panel[data-panel-background] .sidebar {
+  background-color: transparent;
 }
 
 /* The strip at the top of the sidebar that shows where you are, as high as

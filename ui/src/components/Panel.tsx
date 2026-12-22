@@ -4,7 +4,7 @@ import { touchEnded } from "../adapters/panelApi";
 import { usePanelStore } from "../store/panelStore";
 import { themeStyle } from "../theme";
 import { createTouchEnd } from "../touchEnd";
-import { PageView } from "./PageView";
+import { backgroundOf, PageView, useKeyImages } from "./PageView";
 import { QuitDialog } from "./QuitDialog";
 import { Sidebar } from "./Sidebar";
 
@@ -52,7 +52,11 @@ function useQuitPromptClosesOnLeave(generation: number | undefined, viewKey: str
  * press feedback of every button, the sidebar's too, in panel.css, and
  * `data-long-press` how a long press shows it is coming, over
  * `--rt-long-press-ms`. `data-plinth-theme` names the theme for tests
- * only: no rule of panel.css depends on it. Over it all, while a Quit
+ * only: no rule of panel.css depends on it. The template's panel
+ * background, when its image is in the store and passes `safeImageSrc`, is
+ * painted on the panel itself, outside the page that slides, with
+ * `data-panel-background` so the sidebar lets it show through; without one,
+ * neither, and the sidebar keeps its colour. Over it all, while a Quit
  * waits for its answer, the quit dialog.
  */
 export function Panel() {
@@ -60,9 +64,16 @@ export function Panel() {
   const quitPrompt = usePanelStore((s) => s.quitPrompt);
   const confirmQuit = usePanelStore((s) => s.confirmQuit);
   const cancelQuit = usePanelStore((s) => s.cancelQuit);
+  const images = useKeyImages();
   useTouchEnd();
   useQuitPromptClosesOnLeave(view?.generation, view?.view.key);
   if (!view) return null;
+
+  const backgroundId = view.panelBackgroundId;
+  const background = backgroundOf(
+    backgroundId !== undefined && Object.hasOwn(images, backgroundId) ? images[backgroundId] : null,
+  );
+  const hasBackground = background.backgroundImage !== undefined;
 
   const sidebar = (
     <Sidebar
@@ -83,7 +94,14 @@ export function Panel() {
       data-long-press={view.effects.longPress}
       data-motion={view.motion}
       data-plinth-theme={view.themeName}
-      style={{ ...themeStyle(view.theme), "--rt-long-press-ms": `${view.gestures.longPressMs}ms` } as CSSProperties}
+      data-panel-background={hasBackground ? "" : undefined}
+      style={
+        {
+          ...themeStyle(view.theme),
+          ...background,
+          "--rt-long-press-ms": `${view.gestures.longPressMs}ms`,
+        } as CSSProperties
+      }
     >
       {view.sidebarSide === "left" && sidebar}
       <PageView
