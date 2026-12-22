@@ -232,7 +232,7 @@ export function toggledBy(component: ComponentDto, mouseGuard: boolean): boolean
 
 /** What a `PanelButton` is drawn from. */
 export interface PanelButtonProps {
-  /** The button as Rust sends it: its action, place, image or icon, style, gestures, and whether it is `enabled` or `active`. */
+  /** The button as Rust sends it: its action, place, image and icon, style, gestures, and whether it is `enabled` or `active`. */
   component: ComponentDto;
   /** The button's name, shown unless the component hides it. */
   label: string;
@@ -250,7 +250,7 @@ export interface PanelButtonProps {
 
 /**
  * A button with no tap (`actionKind: "none"`), which only shows a value Rust
- * reads: drawn as a `PanelButton`, with its image or icon and its label, but
+ * reads: drawn as a `PanelButton`, with its image, its icon and its label, but
  * not a `button`. It is never pressed and never dimmed, whatever `enabled`
  * says, and a screen reader reads it as an image named by its label, as it
  * reads `SidebarIndicator`. The pointer goes through it to the page, so it
@@ -260,7 +260,7 @@ function PanelReadout(props: { component: ComponentDto; label: string; allowImag
   const images = useKeyImages();
   const { component } = props;
   const image = props.allowImage ? imageOf(images, component.imageId) : null;
-  const icon = image === null ? imageOf(images, component.iconId) : null;
+  const icon = imageOf(images, component.iconId);
   const className = [
     "plinth-button",
     image !== null && "plinth-button--image",
@@ -351,8 +351,8 @@ function PressableButton(props: PanelButtonProps) {
     ),
   );
   const image = props.allowImage ? imageOf(images, component.imageId) : null;
-  // An icon or an image, never both: Rust refuses a template with both.
-  const icon = image === null ? imageOf(images, component.iconId) : null;
+  // With an image as well, the icon is drawn over it.
+  const icon = imageOf(images, component.iconId);
   // The long press is drawn only while it would do what it says.
   const drawLongPress = component.longPress?.enabled === true;
   const { active } = component;

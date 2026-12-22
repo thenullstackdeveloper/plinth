@@ -727,10 +727,10 @@ impl TemplateBuilder {
     ///    pages and the sidebar;
     /// 3. no cell of a page, of the root or of a folder, is under two
     ///    buttons;
-    /// 4. what each button allows: the quit button's looks, icon with
-    ///    image, then no `disabled_when_locked: true` on the lock toggle,
-    ///    then no gesture but the tap on the quit button, the lock toggle or
-    ///    the mouse guard toggle and no `app.quit`, `app.toggle_lock` or
+    /// 4. what each button allows: the quit button's looks, then no
+    ///    `disabled_when_locked: true` on the lock toggle, then no gesture
+    ///    but the tap on the quit button, the lock toggle or the mouse guard
+    ///    toggle and no `app.quit`, `app.toggle_lock` or
     ///    `app.toggle_mouse_guard` as a gesture's action, then
     ///    no `steps` of any gesture or body of a loop longer than
     ///    `limits::MAX_PLAN`, then a `hold` of a single key or chord, a
@@ -1683,8 +1683,8 @@ impl Page {
     }
 }
 
-/// A button shows an icon or an image, not both; the quit button shows
-/// neither, no colours of its own, and always its label.
+/// The quit button shows no icon, no image, no colours of its own, and
+/// always its label.
 fn check_looks(component: &Component) -> Result<(), TemplateInvalid> {
     let visual = &component.visual;
     if matches!(component.action, Some(Action::App(AppAction::Quit))) {
@@ -1699,12 +1699,6 @@ fn check_looks(component: &Component) -> Result<(), TemplateInvalid> {
                 return Err(InvalidCode::NotAllowedOnQuit { field }.into());
             }
         }
-    }
-    if visual.icon.is_some() && visual.image.is_some() {
-        return Err(TemplateInvalid {
-            at: Location::Component(component.id.clone()),
-            code: InvalidCode::IconWithImage,
-        });
     }
     Ok(())
 }
@@ -2147,18 +2141,14 @@ mod tests {
                         .build(),
                     {
                         // Nothing to fire and, until mended, nothing to show;
-                        // then a face with an icon over its image.
+                        // then a face with an image the template does not have.
                         let idle = ComponentBuilder::button("idle").at(2, 0).no_tap();
                         if fixed >= 10 {
-                            let idle = idle.show(cpu_show(vec![Face {
-                                icon: Some(ImageRef(0)),
+                            idle.show(cpu_show(vec![Face {
+                                image: Some(ImageRef(if fixed >= 11 { 0 } else { 9 })),
                                 ..face(Condition::Above(80))
-                            }]));
-                            if fixed >= 11 {
-                                idle.build()
-                            } else {
-                                idle.image(ImageRef(0)).build()
-                            }
+                            }]))
+                            .build()
                         } else {
                             idle.build()
                         }
@@ -2239,7 +2229,13 @@ mod tests {
                 at: Location::Component(ComponentId::new("idle")),
                 code: InvalidCode::NothingToDoOrShow,
             },
-            in_state(1, "idle", InvalidCode::IconWithImage),
+            TemplateInvalid {
+                at: Location::Template,
+                code: InvalidCode::InState {
+                    state: 1,
+                    code: Box::new(InvalidCode::UnknownImage(9)),
+                },
+            },
             TemplateInvalid {
                 at: Location::Component(ComponentId::new("run")),
                 code: InvalidCode::LanguageChangesARunningAction,
@@ -2972,25 +2968,28 @@ mod tests {
             tap: Some(q_then_m(hold)),
             ..face(Condition::Above(50))
         };
-        // An icon over a button with an image, in the first face.
-        let pictured = |faces: Vec<Face>| {
-            ComponentBuilder::button("x")
-                .tap(keys_m())
-                .image(ImageRef(0))
-                .show(cpu_show(faces))
-        };
-        let err = with_images(pictured(vec![iconic.clone()])).unwrap_err();
-        assert_eq!(err, in_state(1, "x", InvalidCode::IconWithImage));
-        assert_eq!(
-            err.to_string(),
-            "`x` has both an icon and an image; a button shows one or the other (state 1)"
-        );
-        // Steps longer than a press, in the second.
         let plain = |faces: Vec<Face>| {
             ComponentBuilder::button("x")
                 .tap(keys_m())
                 .show(cpu_show(faces))
         };
+        // An image the template does not have, in the first face.
+        let unknown = Face {
+            image: Some(ImageRef(9)),
+            ..face(Condition::Above(80))
+        };
+        let err = with_images(plain(vec![unknown])).unwrap_err();
+        assert_eq!(
+            err,
+            TemplateInvalid {
+                at: Location::Template,
+                code: InvalidCode::InState {
+                    state: 1,
+                    code: Box::new(InvalidCode::UnknownImage(9)),
+                },
+            }
+        );
+        // Steps longer than a press, in the second.
         let err = with_images(plain(vec![iconic.clone(), slow(3000)])).unwrap_err();
         assert_eq!(
             err,

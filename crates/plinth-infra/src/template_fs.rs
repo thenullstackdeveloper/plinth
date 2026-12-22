@@ -2087,7 +2087,6 @@ sidebar: {{ default_side: right, components: [] }}
             "{ when: { above: 1 }, languages: { es: { keys: \"a\" } } }",
             "{ when: { above: 1 }, keys: \"a\", action: \"v_eject\" }",
             "{ when: { above: 1 }, long_press: { keys: \"a\" } }",
-            "{ when: { above: 1 }, icon: \"a.png\", image: \"b.png\" }",
         ] {
             let err = src.load_str(&with_component(&states(faces))).unwrap_err();
             assert!(
@@ -3856,37 +3855,46 @@ sidebar:
     }
 
     #[test]
-    fn icon_and_image_together_are_rejected() {
+    fn icon_and_image_together_load() {
         let folder = image_folder("icon-with-image", &[("x.png", png_head(3, 2))]);
 
-        let err = load_in(
+        let template = load_in(
             &folder,
-            keys_button(&[r#"icon: "x.png""#, r#"image: "x.png""#]),
+            keys_button(&[r#"icon: "lucide:swords""#, r#"image: "x.png""#]),
         )
-        .expect_err("an icon and an image on one button");
-        assert!(
-            err.contains("does not satisfy the schema at `/pages/0/components/0`"),
-            "{err}"
+        .expect("an icon over the image of one button");
+
+        let button = &template.pages()[0].components()[0];
+        assert_eq!(
+            library_icon(&template, button.visual.icon),
+            ("lucide:swords".into(), ImageKind::Svg, true)
+        );
+        let image = &template.images()[button.visual.image.unwrap().0];
+        assert_eq!(file_path(image), "x.png");
+        let _ = std::fs::remove_dir_all(folder);
+    }
+
+    #[test]
+    fn a_face_with_an_icon_and_an_image_loads() {
+        let folder = image_folder("face-icon-with-image", &[("x.png", png_head(3, 2))]);
+        let yaml = with_component(
+            r#"keys: "m"
+        show:
+          source: system.cpu
+          states:
+            - { when: { above: 80 }, icon: "lucide:swords", image: "x.png" }"#,
         );
 
-        // Behind the schema, the domain refuses it too.
-        let alone = load_in(&folder, keys_button(&[r#"icon: "x.png""#])).unwrap();
-        let mut both = alone.pages()[0].components()[0].clone();
-        assert_eq!(both.visual.icon, Some(ImageRef(0)));
-        both.visual.image = both.visual.icon;
-        let err = TemplateBuilder::new(alone.schema_version(), alone.metadata().clone())
-            .pages(vec![Page::new(
-                PageId::declared("main").unwrap(),
-                vec![both],
-            )
-            .unwrap()])
-            .sidebar(alone.sidebar().clone())
-            .build()
-            .expect_err("the domain lets an icon and an image through");
+        let template = load_in(&folder, yaml).expect("an icon over the image of one face");
+
+        let button = &template.pages()[0].components()[0];
+        let face = &button.show.as_ref().unwrap().faces[0];
         assert_eq!(
-            err.to_string(),
-            "`btn` has both an icon and an image; a button shows one or the other"
+            library_icon(&template, face.icon),
+            ("lucide:swords".into(), ImageKind::Svg, true)
         );
+        let image = &template.images()[face.image.unwrap().0];
+        assert_eq!(file_path(image), "x.png");
         let _ = std::fs::remove_dir_all(folder);
     }
 

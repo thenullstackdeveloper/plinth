@@ -354,7 +354,7 @@ A button:
 | `double_tap` | no | what it does when it is tapped twice instead: one of `keys`, `action`, `steps`, `hold` or `loop` |
 | `label` | no | its text. Without one, the button shows and is named by its `id` |
 | `icon` | no | a small image next to the label, or alone with `hide_label` |
-| `image` | no | an image that fills the face of the button. Not with `icon` |
+| `image` | no | an image that fills the face of the button; an `icon` is drawn over it |
 | `hide_label` | no | `true` hides the label from view; it stays the button's name |
 | `tone` | no | the colour function the button asks for, like `danger`: see [Tones](#tones) |
 | `style` | no | the button's own colours over the theme and its tone |
@@ -762,8 +762,13 @@ A button shows a label, an icon, an image, or a combination:
 | `label` + `icon` + `hide_label: true` | the icon alone, larger, in the middle |
 | `label` + `image` | the image over the whole face, and the text on a dark strip at the bottom (`color.button.background.rest` at 75 %) so it reads on any picture |
 | `label` + `image` + `hide_label: true` | the image alone |
+| `label` + `icon` + `image` | the image over the whole face and, over it, the icon and the text as with `label` + `icon`, with no dark strip |
+| `label` + `icon` + `image` + `hide_label: true` | the image over the whole face and, over it, the icon alone, larger, in the middle |
 
-- **`icon` and `image` do not go together**: a button shows one or the other.
+- **`icon` and `image` go together**: the image fills the face and the icon is drawn over it, a
+  named icon in the colour of the button's icon and a file in its own. The text under the icon
+  has no dark strip: it reads on the picture by the theme's `color.label.shadow`, so with a
+  theme that has none, as `default`, a light picture can make it hard to read.
 - **`hide_label` hides, it does not remove.** The label stays the button's accessible name, the
   one a screen reader reads, even when it changes (`Lock` becomes `Unlock`). Without a `label`,
   the name is the `id`.
@@ -968,8 +973,9 @@ A button can show a value Plinth reads itself, written into its label where the 
     Plinth checks the whole template again with every button in its first face, then in its
     second, and so on, with the same rules as any button, and an error there ends with the
     face, counting from 1: `` `cpu` takes 3030 ms, more than the 3000 ms a press may take (state 2) ``.
-    So a face cannot put an `icon` on a button with an `image`, nor an `image`, a `style` or a
-    `tone` in the sidebar.
+    So a face can put an `icon` on a button with an `image`, or an `image` on a button with an
+    `icon`, and the two are drawn stacked, as on a button with both; a face cannot take either
+    away, nor put an `image`, a `style` or a `tone` in the sidebar.
 - **A reading never fires anything.** It only changes what the button shows, and which keys
   the next tap sends; every key still starts with a human gesture.
 
@@ -1647,7 +1653,6 @@ symbolic link or a junction, that it stays inside the folder, and that it is a r
 | malformed | `` `images/x.gif` is not supported: truncated `` |
 | an SVG without its namespace | `` `images/x.svg` is not supported: no SVG namespace `` |
 | too many or too heavy | `the template's images exceed 64 files or 16 MiB` |
-| `icon` and `image` together | ``the template does not satisfy the schema at `/pages/0/components/0` `` … |
 
 ## When a template is refused
 

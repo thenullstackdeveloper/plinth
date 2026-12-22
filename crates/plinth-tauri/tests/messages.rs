@@ -353,10 +353,6 @@ const GOLDEN: &[(&str, &str)] = &[
         r##"the template does not satisfy the schema at `/folders/0/after_press`: "##,
     ),
     (
-        "schema-icon-with-image.yaml",
-        r##"the template does not satisfy the schema at `/pages/0/components/0`: "##,
-    ),
-    (
         "schema-keys-and-action.yaml",
         r##"the template does not satisfy the schema at `/pages/0/components/0`: "##,
     ),

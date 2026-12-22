@@ -692,8 +692,7 @@ export const NamedIconTakesTheTextColour: Story = {
 
 export const ImageWithLabel: Story = {
   tags: ["!dev", "!autodocs"],
-  // An icon as well is refused by Rust; were one to come, the image wins.
-  args: { page: pageOf([withIcon(withImage(worldMap, "t1i0"), "t1i0")]) },
+  args: { page: pageOf([withImage(worldMap, "t1i0")]) },
   beforeEach: () => {
     usePanelStore.setState({ images: { t1i0: drawnPng() } });
   },
@@ -701,7 +700,6 @@ export const ImageWithLabel: Story = {
     const button = canvas.getByRole("button", { name: "World map" });
     const image = partOf<HTMLImageElement>(button, "img.plinth-button__image");
     await waitFor(() => expect(image.naturalWidth).toBe(4));
-    await expect(button.querySelectorAll("img")).toHaveLength(1);
     // The label reads on a strip at the bottom of the face, over the image.
     const label = partOf(button, ".plinth-button__label");
     const [face, strip] = [image, label].map((el) => el.getBoundingClientRect());
@@ -712,6 +710,54 @@ export const ImageWithLabel: Story = {
     const top = document.elementFromPoint(centreX(strip), centreY(strip));
     await expect(top === label || label.contains(top)).toBe(true);
     await expect(getComputedStyle(label).backgroundColor).not.toBe("rgba(0, 0, 0, 0)");
+  },
+};
+
+export const IconOverImage: Story = {
+  tags: ["!dev", "!autodocs"],
+  // A button with an image, a named icon and a label: the image fills the
+  // face, and the icon and the label are drawn over it as on a button with an
+  // icon, with no strip. Beside it, a key with no tap drawn the same way.
+  args: {
+    page: pageOf(
+      inRow([
+        { ...withIcon(withImage(worldMap, "t1i0"), "t1i1"), iconMask: true },
+        { ...withIcon(withImage({ ...bags, id: "clock", label: "Clock", actionKind: "none" }, "t1i0"), "t1i1"), iconMask: true },
+      ]),
+      1,
+      2,
+    ),
+  },
+  beforeEach: () => {
+    usePanelStore.setState({ images: { t1i0: drawnPng(), t1i1: NAMED_ICON } });
+  },
+  play: async ({ canvas }) => {
+    const button = canvas.getByRole("button", { name: "World map" });
+    await expect(button.querySelector(".plinth-button__image")).not.toBeNull();
+    await expect(button.querySelector(".plinth-button__icon")).not.toBeNull();
+    await expect(button).toHaveClass("plinth-button--image", "plinth-button--icon");
+    const image = partOf<HTMLImageElement>(button, "img.plinth-button__image");
+    await waitFor(() => expect(image.naturalWidth).toBe(4));
+    const icon = partOf(button, ".plinth-button__icon");
+    const label = partOf(button, ".plinth-button__label");
+    // At the centre of the icon the icon is on top, not the image, and at
+    // the centre of the label the label. The image and the icon let the
+    // pointer through, which hit testing skips, so they take it for the
+    // probe only.
+    const [iconBox, labelBox] = [icon, label].map((el) => el.getBoundingClientRect());
+    for (const el of [image, icon]) el.style.pointerEvents = "auto";
+    const overIcon = document.elementFromPoint(centreX(iconBox), centreY(iconBox));
+    const overLabel = document.elementFromPoint(centreX(labelBox), centreY(labelBox));
+    for (const el of [image, icon]) el.style.pointerEvents = "";
+    await expect(overIcon === icon || icon.contains(overIcon)).toBe(true);
+    await expect(overLabel === label || label.contains(overLabel)).toBe(true);
+    // The icon above the label, and the label on no strip.
+    await expect(labelBox.top).toBeGreaterThanOrEqual(iconBox.bottom);
+    await expect(getComputedStyle(label).backgroundColor).toBe("rgba(0, 0, 0, 0)");
+    // The key with no tap has both too.
+    const readout = canvas.getByRole("img", { name: "Clock" });
+    await expect(readout.querySelector(".plinth-button__image")).not.toBeNull();
+    await expect(readout.querySelector(".plinth-button__icon")).not.toBeNull();
   },
 };
 

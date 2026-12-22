@@ -247,7 +247,7 @@ main:has(> .panel) {
    (`data-fired`) the layer flashes out in 150 ms. `pulse`: only the flash.
    `none`: the layer stays flat. Its own colour, never `background.pressed`,
    so it shows over every `press` effect. The button clips the layer to its
-   shape; its icon and label stay over it. */
+   shape; its icon and label stay over it, with an image too. */
 .plinth-button--long-press {
   position: relative;
   overflow: hidden;
@@ -395,14 +395,22 @@ main:has(> .panel) {
   pointer-events: none;
 }
 
-/* The label over the image, on a dark strip at the bottom so it reads on
-   any picture: `color.button.background.rest` at 75 %. */
-.plinth-button--image > .plinth-button__label {
+/* The label over an image with no icon, on a dark strip at the bottom so
+   it reads on any picture: `color.button.background.rest` at 75 %. */
+.plinth-button--image:not(.plinth-button--icon) > .plinth-button__label {
   position: absolute;
   left: 0;
   right: 0;
   bottom: 0;
   background-color: color-mix(in srgb, var(--plinth-color-button-background-rest) 75%, transparent);
+}
+
+/* With an icon as well, the icon and the label are laid out as on a button
+   with an icon and drawn over the image, which stays under them, with no
+   strip: `color.label.shadow` makes them read on it. Over a long press's
+   layer too. */
+.plinth-button--image.plinth-button--icon > :is(.plinth-button__icon, .plinth-button__label) {
+  position: relative;
 }
 
 /* A button with an icon: the icon to the left of the label, the two

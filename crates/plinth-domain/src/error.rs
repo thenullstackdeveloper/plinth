@@ -216,11 +216,6 @@ pub enum InvalidCode {
     #[error("image {0} is not one of the template's images")]
     UnknownImage(usize),
 
-    /// A button with both an `icon` and an `image`: it shows one or the
-    /// other. The button is in `at`.
-    #[error("a button has both an icon and an image; a button shows one or the other")]
-    IconWithImage,
-
     /// The quit button with a look of its own (`icon`, `image`, `style`,
     /// `hide_label`), which could disguise it.
     #[error("the quit button cannot have `{field}`, so it always looks the same")]
@@ -485,11 +480,6 @@ impl std::fmt::Display for TemplateInvalid {
             (InvalidCode::CellsOverlap { a, b }, Location::View(view)) => {
                 write!(f, "components `{a}` and `{b}` share a cell on {view}")
             }
-            (InvalidCode::IconWithImage, Location::Component(id)) => write!(
-                f,
-                "`{}` has both an icon and an image; a button shows one or the other",
-                id.as_str()
-            ),
             (InvalidCode::NotAllowedInSidebar { field }, Location::Component(id)) => write!(
                 f,
                 "`{}` is in the sidebar, which does not allow `{field}`",
@@ -610,14 +600,6 @@ mod tests {
 
     #[test]
     fn a_component_names_the_button() {
-        let icon = TemplateInvalid {
-            at: Location::Component(ComponentId::new("both")),
-            code: InvalidCode::IconWithImage,
-        };
-        assert_eq!(
-            icon.to_string(),
-            "`both` has both an icon and an image; a button shows one or the other"
-        );
         let sidebar = TemplateInvalid {
             at: Location::Component(ComponentId::new("lock")),
             code: InvalidCode::NotAllowedInSidebar { field: "image" },
@@ -822,13 +804,6 @@ mod tests {
                     }),
                 },
                 "`x` takes 3030 ms, more than the 3000 ms a press may take (state 2)",
-            ),
-            (
-                InvalidCode::InState {
-                    state: 1,
-                    code: Box::new(InvalidCode::IconWithImage),
-                },
-                "`x` has both an icon and an image; a button shows one or the other (state 1)",
             ),
         ] {
             assert_eq!(on(code), text);

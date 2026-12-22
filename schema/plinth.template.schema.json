@@ -344,7 +344,6 @@
       "type": "object",
       "required": ["id", "position"],
       "oneOf": [{ "required": ["action"] }, { "required": ["keys"] }, { "required": ["steps"] }, { "required": ["hold"] }, { "required": ["loop"] }, { "required": ["repeat"] }, { "not": { "anyOf": [{ "required": ["action"] }, { "required": ["keys"] }, { "required": ["steps"] }, { "required": ["hold"] }, { "required": ["loop"] }, { "required": ["repeat"] }] } }],
-      "not": { "required": ["icon", "image"] },
       "additionalProperties": false,
       "properties": {
         "id": { "type": "string", "minLength": 1 },
@@ -455,7 +454,6 @@
                 "type": "object",
                 "oneOf": [{ "required": ["when"] }, { "required": ["value"] }],
                 "additionalProperties": false,
-                "not": { "required": ["icon", "image"] },
                 "allOf": [
                   { "not": { "required": ["keys", "action"] } },
                   { "not": { "required": ["keys", "steps"] } },
@@ -483,11 +481,11 @@
                   },
                   "icon": {
                     "$ref": "#/$defs/component/properties/icon",
-                    "description": "The icon while the face is shown, instead of the button's: not with image, on the face or on the button."
+                    "description": "The icon while the face is shown, instead of the button's; with an image, on the face or on the button, it is drawn over the image."
                   },
                   "image": {
                     "$ref": "#/$defs/component/properties/image",
-                    "description": "The image while the face is shown, instead of the button's: not with icon, on the face or on the button, and not in the sidebar."
+                    "description": "The image while the face is shown, instead of the button's; an icon, on the face or on the button, is drawn over it. Not in the sidebar."
                   },
                   "style": {
                     "$ref": "#/$defs/component/properties/style",
@@ -561,7 +559,7 @@
           "type": "string",
           "minLength": 1,
           "maxLength": 259,
-          "description": "A small picture next to the label, or alone with hide_label: one of the icons Plinth brings, by its name, 'lucide:<name>' (like 'lucide:swords') or 'game:<folder>/<name>' (like 'game:delapouite/backpack'), drawn in the colour of the button's text, in any template; or a PNG, WebP, JPEG, GIF or SVG, still or animated, at a path relative to the template's folder, like 'img/fire.png'. Only what starts with 'lucide:' or 'game:' is a name. Not together with image, and not on the quit button."
+          "description": "A small picture next to the label, or alone with hide_label: one of the icons Plinth brings, by its name, 'lucide:<name>' (like 'lucide:swords') or 'game:<folder>/<name>' (like 'game:delapouite/backpack'), drawn in the colour of the button's text, in any template; or a PNG, WebP, JPEG, GIF or SVG, still or animated, at a path relative to the template's folder, like 'img/fire.png'. Only what starts with 'lucide:' or 'game:' is a name. With image as well, it is drawn over the image, above the label. Not on the quit button."
         },
         "hide_label": {
           "type": "boolean",
@@ -607,7 +605,7 @@
           "type": "string",
           "minLength": 1,
           "maxLength": 259,
-          "description": "A PNG, WebP, JPEG, GIF or SVG, still or animated, that fills the face of the button: a path relative to the template's folder, like 'img/fire.png'. Only a template in a folder (with a template.yaml) can reference images. An icon Plinth brings ('lucide:map') is refused here: it goes in icon. Not together with icon, not in the sidebar and not on the quit button."
+          "description": "A PNG, WebP, JPEG, GIF or SVG, still or animated, that fills the face of the button: a path relative to the template's folder, like 'img/fire.png'. Only a template in a folder (with a template.yaml) can reference images. An icon Plinth brings ('lucide:map') is refused here: it goes in icon. With icon as well, the icon and the label are drawn over it. Not in the sidebar and not on the quit button."
         }
       }
     }

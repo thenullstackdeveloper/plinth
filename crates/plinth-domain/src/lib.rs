@@ -782,14 +782,13 @@ mod tests {
 
     #[test]
     fn a_folder_button_is_checked_for_looks() {
-        let mut both = ComponentBuilder::button("both").icon(ImageRef(0)).build();
-        both.visual.image = Some(ImageRef(0));
+        let quit = ComponentBuilder::button("quit")
+            .tap(Action::App(AppAction::Quit))
+            .icon(ImageRef(0))
+            .build();
         assert_eq!(
-            a_folder_of(vec![both]).try_build(),
-            Err(TemplateInvalid {
-                at: Location::Component(ComponentId::new("both")),
-                code: InvalidCode::IconWithImage,
-            })
+            a_folder_of(vec![quit]).try_build(),
+            Err(InvalidCode::NotAllowedOnQuit { field: "icon" }.into())
         );
     }
 
@@ -1643,16 +1642,59 @@ mod tests {
     }
 
     #[test]
-    fn an_icon_with_an_image_is_on_its_button() {
-        let mut both = ComponentBuilder::button("both").icon(ImageRef(0)).build();
-        both.visual.image = Some(ImageRef(0));
-        // Without images: looks are checked before images.
+    fn a_button_may_show_an_icon_over_its_image() {
+        let both = ComponentBuilder::button("both")
+            .icon(ImageRef(0))
+            .image(ImageRef(1))
+            .build();
+
+        let built = TemplateFixture::new()
+            .page(vec![both])
+            .builder()
+            .images(vec![image("a.png"), image("b.png")])
+            .build()
+            .unwrap();
+
+        let button = &built.pages()[0].components()[0];
         assert_eq!(
-            TemplateFixture::new().page(vec![both]).try_build(),
-            Err(TemplateInvalid {
-                at: Location::Component(ComponentId::new("both")),
-                code: InvalidCode::IconWithImage,
+            (button.visual.icon, button.visual.image),
+            (Some(ImageRef(0)), Some(ImageRef(1)))
+        );
+    }
+
+    #[test]
+    fn a_face_may_put_an_icon_on_a_button_with_an_image() {
+        let iconic = show::Face {
+            condition: show::Condition::Above(80),
+            label: None,
+            icon: Some(ImageRef(0)),
+            image: None,
+            style: ThemeOverrides::default(),
+            tone: None,
+            tap: None,
+            languages: std::collections::BTreeMap::new(),
+        };
+        let pictured = ComponentBuilder::button("pictured")
+            .no_tap()
+            .image(ImageRef(1))
+            .show(Show {
+                source: Source::SystemCpu,
+                every_ms: None,
+                faces: vec![iconic],
             })
+            .build();
+
+        let built = TemplateFixture::new()
+            .page(vec![pictured])
+            .builder()
+            .images(vec![image("a.png"), image("b.png")])
+            .build()
+            .unwrap();
+
+        let faced = built.pages()[0].components()[0].with_face(0);
+        assert_eq!(
+            (faced.visual.icon, faced.visual.image),
+            (Some(ImageRef(0)), Some(ImageRef(1)))
         );
     }
 

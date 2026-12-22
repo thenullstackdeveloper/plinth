@@ -41,6 +41,7 @@ components/PageView.stories.tsx#IconAndLabel
 components/PageView.stories.tsx#IconOnly
 components/PageView.stories.tsx#NamedIconTakesTheTextColour
 components/PageView.stories.tsx#ImageWithLabel
+components/PageView.stories.tsx#IconOverImage
 components/PageView.stories.tsx#PageBackground
 components/PageView.stories.tsx#AnAnimatedImageStandsStillWithReducedMotion
 components/PageView.stories.tsx#AnAnimatedBackgroundMovesWithMotion
