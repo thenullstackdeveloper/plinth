@@ -241,6 +241,30 @@ export const Arte: Story = {
     const glyph = strike.querySelector(".plinth-button__icon--mask");
     await expect(glyph).not.toBeNull();
     await expect(getComputedStyle(glyph as Element).backgroundColor).toBe("rgb(232, 184, 74)");
+    // The frame keeps one border on its four sides whatever the key's shape:
+    // drawn at 290×150, as a key of the 1920×480 panel, the gold runs as far in
+    // from the left edge as from the top one. A frame that scaled its border
+    // would give twice as much at the sides.
+    const frame = strike.querySelector<HTMLImageElement>("img.plinth-button__image");
+    await expect(frame).not.toBeNull();
+    await waitFor(() => expect((frame as HTMLImageElement).complete).toBe(true));
+    const [width, height] = [290, 150];
+    const drawn = document.createElement("canvas");
+    drawn.width = width;
+    drawn.height = height;
+    const context = drawn.getContext("2d") as CanvasRenderingContext2D;
+    context.drawImage(frame as HTMLImageElement, 0, 0, width, height);
+    const pixels = context.getImageData(0, 0, width, height).data;
+    const gold = (x: number, y: number) => {
+      const at = (y * width + x) * 4;
+      return pixels[at] + pixels[at + 1] + pixels[at + 2] > 150;
+    };
+    let fromLeft = 0;
+    while (fromLeft < width && gold(fromLeft, Math.floor(height / 2))) fromLeft++;
+    let fromTop = 0;
+    while (fromTop < height && gold(Math.floor(width / 2), fromTop)) fromTop++;
+    await expect(fromTop).toBeGreaterThan(0);
+    await expect(Math.abs(fromLeft - fromTop)).toBeLessThanOrEqual(1);
   },
 };
 
