@@ -37,7 +37,13 @@ fn every_reference_template_loads_and_fits() {
         "the corpus has {} templates: {names:?}",
         names.len()
     );
-    for expected in ["full/", "minimal.yaml", "theme-neon/", "theme-mosaico/"] {
+    for expected in [
+        "full/",
+        "minimal.yaml",
+        "theme-neon/",
+        "theme-mosaico/",
+        "theme-continuo/",
+    ] {
         assert!(
             names.iter().any(|name| name == expected),
             "{expected} is not in {names:?}"
@@ -82,6 +88,63 @@ fn theme_reference_templates_have_no_contrast_failures() {
             .unwrap_or_else(|e| panic!("{name} no longer loads: {}", e.0));
         let failures = contrast_failures(&template);
         assert!(failures.is_empty(), "{name}: {failures:#?}");
+    }
+}
+
+/// The reference template of `continuo` draws one picture behind the whole panel: a panel
+/// background, no page with a background of its own, and two pages to change between.
+#[test]
+fn the_continuo_reference_uses_the_panel_background() {
+    let package = corpus().read("theme-continuo/").unwrap();
+    let template = source().load_package(&package).unwrap();
+    assert!(template.panel_background().is_some(), "no panel background");
+    assert_eq!(template.pages().len(), 2, "not two pages");
+    for page in template.pages() {
+        let view = ViewKey::root(page.id().clone());
+        assert_eq!(
+            template.page_background(&view),
+            None,
+            "the page `{}` has a background of its own",
+            page.id()
+        );
+    }
+}
+
+/// The pictures of the theme reference templates are plain drawings: no text, no script, no
+/// embedded image and no external reference. The validation of a template's images only checks
+/// an SVG's namespace and size, so this is where what one holds is checked.
+#[test]
+fn reference_svgs_are_plain() {
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("tests")
+        .join("reference");
+    let mut svgs = Vec::new();
+    for entry in std::fs::read_dir(&root).unwrap() {
+        let folder = entry.unwrap().path();
+        let themed = folder
+            .file_name()
+            .and_then(|name| name.to_str())
+            .is_some_and(|name| name.starts_with("theme-"));
+        if !themed || !folder.is_dir() {
+            continue;
+        }
+        for file in std::fs::read_dir(&folder).unwrap() {
+            let path = file.unwrap().path();
+            if path.extension().is_some_and(|ext| ext == "svg") {
+                svgs.push(path);
+            }
+        }
+    }
+    assert!(!svgs.is_empty(), "no theme reference template has an SVG");
+    for path in &svgs {
+        let svg = std::fs::read_to_string(path).unwrap();
+        for forbidden in ["<text", "<script", "<image", "href=\"http"] {
+            assert!(
+                !svg.contains(forbidden),
+                "{} holds `{forbidden}`",
+                path.display()
+            );
+        }
     }
 }
 

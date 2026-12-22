@@ -4,6 +4,7 @@
 theme default
 theme neon
 theme mosaico
+theme continuo
 tone accent
 tone danger
 tone warning

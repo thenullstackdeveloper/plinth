@@ -1,0 +1,63 @@
+schema_version: "1.0"
+metadata:
+  game: "Desktop"
+  version: "reference-theme-continuo"
+  author: "thenullstackdeveloper"
+# The reference template of the theme `continuo`: one picture across the whole panel, behind the
+# pages and the sidebar, with clear keys over it. Two pages, so the picture can be seen to stay
+# still when the page changes; tones, `danger`, named icons, a key without its label and an
+# empty cell.
+panel_background:
+  image: "panel.svg"
+grid: { rows: 3, cols: 6 }
+theme: continuo
+pages:
+  - id: desk
+    name: "Desk"
+    components:
+      - { id: play, position: { row: 0, col: 0 }, keys: "playpause", label: "Play", icon: "lucide:play", tone: group-2 }
+      - { id: previous, position: { row: 0, col: 1 }, keys: "prevtrack", label: "Previous", icon: "lucide:skip-back", tone: group-2 }
+      - { id: next, position: { row: 0, col: 2 }, keys: "nexttrack", label: "Next", icon: "lucide:skip-forward", tone: group-2 }
+      - { id: mute, position: { row: 0, col: 3 }, keys: "mute", label: "Mute", icon: "lucide:volume-x", tone: group-1 }
+      - { id: quieter, position: { row: 0, col: 4 }, keys: "volumedown", label: "Quieter", icon: "lucide:volume-1", tone: group-1 }
+      - { id: louder, position: { row: 0, col: 5 }, keys: "volumeup", label: "Louder", icon: "lucide:volume-2", tone: group-1 }
+      - { id: copy, position: { row: 1, col: 0 }, keys: "ctrl+c", label: "Copy", icon: "lucide:copy" }
+      - { id: paste, position: { row: 1, col: 1 }, keys: "ctrl+v", label: "Paste", icon: "lucide:clipboard-paste" }
+      - { id: cut, position: { row: 1, col: 2 }, keys: "ctrl+x", label: "Cut", icon: "lucide:scissors" }
+      - { id: undo, position: { row: 1, col: 3 }, keys: "ctrl+z", label: "Undo", icon: "lucide:undo-2" }
+      - { id: redo, position: { row: 1, col: 4 }, keys: "ctrl+y", label: "Redo", icon: "lucide:redo-2" }
+      - { id: save, position: { row: 1, col: 5 }, keys: "ctrl+s", label: "Save", icon: "lucide:save", tone: success }
+      - { id: find, position: { row: 2, col: 0 }, keys: "ctrl+f", label: "Find", icon: "lucide:search", tone: info }
+      - { id: select_all, position: { row: 2, col: 1 }, keys: "ctrl+a", label: "Select all", icon: "lucide:square-dashed-mouse-pointer" }
+      - { id: capture, position: { row: 2, col: 2 }, keys: "win+shift+s", label: "Capture", icon: "lucide:camera", hide_label: true, tone: accent }
+      - { id: refresh, position: { row: 2, col: 3 }, keys: "f5", label: "Refresh", icon: "lucide:refresh-cw", tone: warning }
+      # (2, 4) is left empty.
+      - { id: close, position: { row: 2, col: 5 }, keys: "alt+f4", label: "Close", icon: "lucide:x", tone: danger }
+  - id: windows
+    name: "Windows"
+    components:
+      - { id: desktop, position: { row: 0, col: 0 }, keys: "win+d", label: "Desktop", icon: "lucide:monitor", tone: group-3 }
+      - { id: task_view, position: { row: 0, col: 1 }, keys: "win+tab", label: "Task view", icon: "lucide:layout-grid", tone: group-3 }
+      - { id: switch_app, position: { row: 0, col: 2 }, keys: "alt+tab", label: "Switch", icon: "lucide:app-window", tone: group-3 }
+      - { id: explorer, position: { row: 0, col: 3 }, keys: "win+e", label: "Files", icon: "lucide:folder", tone: group-6 }
+      - { id: settings, position: { row: 0, col: 4 }, keys: "win+i", label: "Settings", icon: "lucide:settings", tone: group-6 }
+      - { id: tasks, position: { row: 0, col: 5 }, keys: "ctrl+shift+esc", label: "Tasks", icon: "lucide:activity", tone: group-6 }
+      - { id: snap_left, position: { row: 1, col: 0 }, keys: "win+left", label: "Snap left", icon: "lucide:panel-left", tone: group-4 }
+      - { id: maximize, position: { row: 1, col: 1 }, keys: "win+up", label: "Maximize", icon: "lucide:maximize-2", tone: group-4 }
+      - { id: minimize, position: { row: 1, col: 2 }, keys: "win+down", label: "Minimize", icon: "lucide:minimize-2", tone: group-4 }
+      - { id: snap_right, position: { row: 1, col: 3 }, keys: "win+right", label: "Snap right", icon: "lucide:panel-right", tone: group-4 }
+      - { id: new_tab, position: { row: 1, col: 4 }, keys: "ctrl+t", label: "New tab", icon: "lucide:plus", tone: group-5 }
+      - { id: close_tab, position: { row: 1, col: 5 }, keys: "ctrl+w", label: "Close tab", icon: "lucide:x", tone: group-5 }
+      - { id: back, position: { row: 2, col: 0 }, keys: "alt+left", label: "Back", icon: "lucide:arrow-left", tone: muted }
+      - { id: forward, position: { row: 2, col: 1 }, keys: "alt+right", label: "Forward", icon: "lucide:arrow-right", tone: muted }
+      - { id: previous_tab, position: { row: 2, col: 2 }, keys: "ctrl+shift+tab", label: "Prev tab", icon: "lucide:chevron-left", tone: group-5 }
+      - { id: next_tab, position: { row: 2, col: 3 }, keys: "ctrl+tab", label: "Next tab", icon: "lucide:chevron-right", tone: group-5 }
+      - { id: reopen_tab, position: { row: 2, col: 4 }, keys: "ctrl+shift+t", label: "Reopen", icon: "lucide:rotate-ccw", tone: group-5 }
+      - { id: zoom_reset, position: { row: 2, col: 5 }, keys: "ctrl+0", label: "Zoom reset", icon: "lucide:search-x" }
+sidebar:
+  default_side: right
+  components:
+    - { id: lock, position: { row: 0, col: 0 }, action: "app.toggle_lock", label: "Lock", icon: "lucide:lock" }
+    - { id: switch_side, position: { row: 1, col: 0 }, action: "app.switch_sidebar", label: "Side", icon: "lucide:arrow-left-right" }
+    - { id: mouse, position: { row: 2, col: 0 }, action: "app.toggle_mouse_guard", label: "Mouse", icon: "lucide:mouse-pointer-2" }
+    - { id: quit, position: { row: 3, col: 0 }, action: "app.quit", label: "Quit" }

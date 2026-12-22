@@ -4,6 +4,7 @@ import { expect, mocked, waitFor, within } from "storybook/test";
 
 import type { RenderView } from "../adapters/panelApi";
 import { usePanelStore } from "../store/panelStore";
+import continuo from "../testing/fixtures/reference/continuo.json";
 import mosaico from "../testing/fixtures/reference/mosaico.json";
 import neon from "../testing/fixtures/reference/neon.json";
 import { appComponent, component, viewWith } from "../testing/views";
@@ -189,6 +190,28 @@ export const Mosaico: Story = {
     const glyph = close.querySelector(".plinth-button__icon > .plinth-button__icon--mask");
     await expect(glyph).not.toBeNull();
     await expect(getComputedStyle(glyph as Element).backgroundColor).toBe("rgb(255, 255, 255)");
+  },
+};
+
+/**
+ * The reference template of the theme `continuo` as Rust draws it, from
+ * `fixtures/reference/continuo.json` like «Neon»: one picture across the
+ * whole panel, behind the page and the sidebar, with clear keys over it.
+ */
+export const Continuo: Story = {
+  name: "Continuo",
+  beforeEach: () => {
+    usePanelStore.setState({ view: continuo.view as unknown as RenderView, images: continuo.images });
+  },
+  play: async ({ canvas, canvasElement }) => {
+    const panel = canvasElement.querySelector(".panel[data-side]");
+    await expect(panel).toHaveAttribute("data-plinth-theme", "continuo");
+    await expect(panel).toHaveAttribute("data-panel-background");
+    const page = within(canvas.getByRole("region", { name: "Page" }));
+    await expect(page.getAllByRole("button")).toHaveLength(17);
+    // Copy has no tone: the theme's nearly clear key, at 35 %, so the picture shows through.
+    const copy = getComputedStyle(page.getByRole("button", { name: "Copy" }));
+    await expect(copy.backgroundColor).toBe("rgba(10, 13, 26, 0.35)");
   },
 };
 
