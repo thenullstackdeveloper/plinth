@@ -28,7 +28,7 @@ theme:
   color.button.background.rest: "#1e1e2e"
 ```
 
-- **The catalog** has four themes:
+- **The catalog** has five themes:
   - `default`, the design of `design/tokens.json` as it is;
   - `neon`, for a dark picture behind the panel: nearly black keys at 85 %, so the picture shows
     through, with a 2px border and a radius of 8px. Each tone is a border and an icon in a neon
@@ -43,11 +43,16 @@ theme:
     when pressed, so the picture runs on through them, with a pale 1px border and a radius of
     16px. Each tone is a border and an icon in a pastel colour of its own, with white text, and
     the label has a black shadow at 80 %. As with `neon`, a light picture under it lowers the
-    real contrast of the labels, which Plinth cannot measure.
+    real contrast of the labels, which Plinth cannot measure;
+  - `arte`, for keys that are tiles of art, each with a frame as its `image` and an
+    [`icon` over it](templates.md#label-icon-image-and-hide_label): no border, as the frame is
+    the border, and a radius of 4px, on opaque keys of a warm near-black. The icons are gold,
+    each tone gives its icon a colour of its own, and the pale gold labels have a black shadow at
+    80 %. The same frame on every key is one file of the template, however many keys show it.
 
   A name outside the catalog is refused by the schema, which names the first two themes and
   counts the others:
-  ``the template does not satisfy the schema at `/theme`: "paper" is not one of "default", "neon" or 2 other candidates``.
+  ``the template does not satisfy the schema at `/theme`: "paper" is not one of "default", "neon" or 3 other candidates``.
 - **Without `base`**, a map goes over `default`; without `theme`, the template is `default`.
 - **The order**: the defaults of `design/tokens.json`, then the theme's delta, then the
   template's tokens, then the [aliases](#roles-and-aliases) that are still aliases take their

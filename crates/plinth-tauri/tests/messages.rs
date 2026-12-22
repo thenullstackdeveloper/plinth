@@ -391,7 +391,7 @@ const GOLDEN: &[(&str, &str)] = &[
     ),
     (
         "schema-unknown-theme.yaml",
-        r##"the template does not satisfy the schema at `/theme`: "paper" is not one of "default", "neon" or 2 other candidates"##,
+        r##"the template does not satisfy the schema at `/theme`: "paper" is not one of "default", "neon" or 3 other candidates"##,
     ),
     (
         "schema-unknown-tone.yaml",

@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="100%" height="100%" viewBox="0 0 256 256" preserveAspectRatio="none">
+  <!-- The frame of the theme `arte`: a bevelled gold border of 12px, light gold at the top
+       left and dark gold at the bottom right on its outer half, the other way round on its
+       inner half, a darker fillet inside it, and a nearly black centre that darkens towards
+       its edges. A square of 256 by 256 with no size of its own, stretched to the key rather than
+       cropped to it, so a key wider or taller than square still shows the whole frame. -->
+  <defs>
+    <linearGradient id="bevel-outer" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#f0d68a"/>
+      <stop offset="0.5" stop-color="#c29a48"/>
+      <stop offset="1" stop-color="#7a5a1e"/>
+    </linearGradient>
+    <linearGradient id="bevel-inner" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#7a5a1e"/>
+      <stop offset="0.5" stop-color="#b08a3c"/>
+      <stop offset="1" stop-color="#f0d68a"/>
+    </linearGradient>
+    <radialGradient id="vignette" cx="0.5" cy="0.5" r="0.72">
+      <stop offset="0" stop-color="#120e0a"/>
+      <stop offset="0.55" stop-color="#120e0a"/>
+      <stop offset="1" stop-color="#040302"/>
+    </radialGradient>
+  </defs>
+  <rect x="0" y="0" width="256" height="256" fill="url(#bevel-outer)"/>
+  <rect x="6" y="6" width="244" height="244" fill="url(#bevel-inner)"/>
+  <rect x="12" y="12" width="232" height="232" fill="#3d2b0f"/>
+  <rect x="15" y="15" width="226" height="226" fill="url(#vignette)"/>
+</svg>

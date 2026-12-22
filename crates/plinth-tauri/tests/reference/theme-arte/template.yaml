@@ -1,0 +1,40 @@
+schema_version: "1.0"
+metadata:
+  game: "Desktop"
+  version: "reference-theme-arte"
+  author: "thenullstackdeveloper"
+# The reference template of the theme `arte`: every key is a tile of the same gold frame, its
+# `image`, with an icon of game-icons.net drawn over it. One page of generic game actions on
+# numbers, letters and function keys; tones, `danger`, most labels hidden, a few shown, and an
+# empty cell.
+grid: { rows: 3, cols: 6 }
+theme: arte
+pages:
+  - id: actions
+    name: "Actions"
+    components:
+      - { id: strike, position: { row: 0, col: 0 }, keys: "1", label: "Strike", image: "frame.svg", icon: "game:lorc/broadsword", hide_label: true }
+      - { id: volley, position: { row: 0, col: 1 }, keys: "2", label: "Volley", image: "frame.svg", icon: "game:lorc/high-shot", hide_label: true }
+      - { id: fireball, position: { row: 0, col: 2 }, keys: "3", label: "Fireball", image: "frame.svg", icon: "game:lorc/fireball", hide_label: true, tone: group-5 }
+      - { id: frost, position: { row: 0, col: 3 }, keys: "4", label: "Frost", image: "frame.svg", icon: "game:lorc/ice-bolt", hide_label: true, tone: info }
+      - { id: lightning, position: { row: 0, col: 4 }, keys: "5", label: "Lightning", image: "frame.svg", icon: "game:lorc/lightning-helix", hide_label: true, tone: group-1 }
+      - { id: ward, position: { row: 0, col: 5 }, keys: "6", label: "Ward", image: "frame.svg", icon: "game:lorc/checked-shield", hide_label: true, tone: group-2 }
+      - { id: heal, position: { row: 1, col: 0 }, keys: "q", label: "Heal", image: "frame.svg", icon: "game:lorc/bubbling-flask", hide_label: true, tone: success }
+      - { id: potion, position: { row: 1, col: 1 }, keys: "e", label: "Potion", image: "frame.svg", icon: "game:lorc/potion-ball", hide_label: true, tone: group-3 }
+      - { id: sprint, position: { row: 1, col: 2 }, keys: "r", label: "Sprint", image: "frame.svg", icon: "game:lorc/sprint", hide_label: true }
+      - { id: jump, position: { row: 1, col: 3 }, keys: "f", label: "Jump", image: "frame.svg", icon: "game:delapouite/jump-across", hide_label: true }
+      - { id: mount, position: { row: 1, col: 4 }, keys: "t", label: "Mount", image: "frame.svg", icon: "game:delapouite/horse-head", hide_label: true, tone: group-4 }
+      - { id: camp, position: { row: 1, col: 5 }, keys: "g", label: "Camp", image: "frame.svg", icon: "game:lorc/campfire", hide_label: true, tone: warning }
+      - { id: bag, position: { row: 2, col: 0 }, keys: "i", label: "Bag", image: "frame.svg", icon: "game:delapouite/backpack" }
+      - { id: map, position: { row: 2, col: 1 }, keys: "m", label: "Map", image: "frame.svg", icon: "game:lorc/treasure-map" }
+      - { id: quests, position: { row: 2, col: 2 }, keys: "l", label: "Quests", image: "frame.svg", icon: "game:lorc/scroll-unfurled", hide_label: true, tone: muted }
+      - { id: compass, position: { row: 2, col: 3 }, keys: "f1", label: "Compass", image: "frame.svg", icon: "game:lorc/compass", hide_label: true, tone: accent }
+      # (2, 4) is left empty.
+      - { id: leave, position: { row: 2, col: 5 }, keys: "f10", label: "Leave", image: "frame.svg", icon: "game:delapouite/exit-door", tone: danger }
+sidebar:
+  default_side: right
+  components:
+    - { id: lock, position: { row: 0, col: 0 }, action: "app.toggle_lock", label: "Lock", icon: "lucide:lock" }
+    - { id: switch_side, position: { row: 1, col: 0 }, action: "app.switch_sidebar", label: "Side", icon: "lucide:arrow-left-right" }
+    - { id: mouse, position: { row: 2, col: 0 }, action: "app.toggle_mouse_guard", label: "Mouse", icon: "lucide:mouse-pointer-2" }
+    - { id: quit, position: { row: 3, col: 0 }, action: "app.quit", label: "Quit" }

@@ -4,6 +4,7 @@ import { expect, mocked, waitFor, within } from "storybook/test";
 
 import type { RenderView } from "../adapters/panelApi";
 import { usePanelStore } from "../store/panelStore";
+import arte from "../testing/fixtures/reference/arte.json";
 import continuo from "../testing/fixtures/reference/continuo.json";
 import mosaico from "../testing/fixtures/reference/mosaico.json";
 import neon from "../testing/fixtures/reference/neon.json";
@@ -212,6 +213,34 @@ export const Continuo: Story = {
     // Copy has no tone: the theme's nearly clear key, at 35 %, so the picture shows through.
     const copy = getComputedStyle(page.getByRole("button", { name: "Copy" }));
     await expect(copy.backgroundColor).toBe("rgba(10, 13, 26, 0.35)");
+  },
+};
+
+/**
+ * The reference template of the theme `arte` as Rust draws it, from
+ * `fixtures/reference/arte.json` like «Neon»: every key a tile of the same
+ * gold frame, its image, with an icon of game-icons.net drawn over it.
+ */
+export const Arte: Story = {
+  name: "Arte",
+  beforeEach: () => {
+    usePanelStore.setState({ view: arte.view as unknown as RenderView, images: arte.images });
+  },
+  play: async ({ canvas, canvasElement }) => {
+    const panel = canvasElement.querySelector(".panel[data-side]");
+    await expect(panel).toHaveAttribute("data-plinth-theme", "arte");
+    const page = within(canvas.getByRole("region", { name: "Page" }));
+    const keys = page.getAllByRole("button");
+    await expect(keys).toHaveLength(17);
+    for (const key of keys) {
+      await expect(key.querySelector(".plinth-button__image")).not.toBeNull();
+      await expect(key.querySelector(".plinth-button__icon")).not.toBeNull();
+    }
+    // Strike has no tone: its icon, a named one, paints the theme's gold.
+    const strike = page.getByRole("button", { name: "Strike" });
+    const glyph = strike.querySelector(".plinth-button__icon--mask");
+    await expect(glyph).not.toBeNull();
+    await expect(getComputedStyle(glyph as Element).backgroundColor).toBe("rgb(232, 184, 74)");
   },
 };
 

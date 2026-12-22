@@ -7,8 +7,8 @@ use std::path::PathBuf;
 
 use plinth_application::GameKeybindProvider;
 use plinth_domain::{
-    contrast_failures, Action, AfterPress, AppAction, Component, ImageKind, ImageRef, NavIntent,
-    PageTransition, PressEffect, ViewKey,
+    contrast_failures, Action, AfterPress, AppAction, Component, ImageKind, ImageOrigin, ImageRef,
+    NavIntent, PageTransition, PressEffect, ViewKey,
 };
 use plinth_infra::keybinds_static::StaticKeybindProvider;
 use plinth_infra::strict_yaml;
@@ -43,6 +43,7 @@ fn every_reference_template_loads_and_fits() {
         "theme-neon/",
         "theme-mosaico/",
         "theme-continuo/",
+        "theme-arte/",
     ] {
         assert!(
             names.iter().any(|name| name == expected),
@@ -108,6 +109,50 @@ fn the_continuo_reference_uses_the_panel_background() {
             page.id()
         );
     }
+}
+
+/// The reference template of `arte` frames every key with one picture: every button of its
+/// pages has an `image` and an `icon` over it, every `image` is the same, and the template reads
+/// one file of its folder, the frame, however many keys show it.
+#[test]
+fn the_arte_reference_frames_every_key_with_one_image() {
+    let package = corpus().read("theme-arte/").unwrap();
+    let template = source().load_package(&package).unwrap();
+    let buttons: Vec<&Component> = template
+        .pages()
+        .iter()
+        .flat_map(|page| page.components())
+        .collect();
+    assert!(!buttons.is_empty(), "no page has a button");
+    for button in &buttons {
+        assert!(
+            button.visual.image.is_some(),
+            "`{}` has no image",
+            button.id.as_str()
+        );
+        assert!(
+            button.visual.icon.is_some(),
+            "`{}` has no icon",
+            button.id.as_str()
+        );
+    }
+    let frame = buttons[0].visual.image;
+    for button in &buttons {
+        assert_eq!(
+            button.visual.image,
+            frame,
+            "`{}` has another image than `{}`",
+            button.id.as_str(),
+            buttons[0].id.as_str()
+        );
+    }
+    let files: Vec<&ImageOrigin> = template
+        .images()
+        .iter()
+        .map(|image| &image.origin)
+        .filter(|origin| matches!(origin, ImageOrigin::File(_)))
+        .collect();
+    assert_eq!(files.len(), 1, "not one image from a file: {files:?}");
 }
 
 /// The pictures of the theme reference templates are plain drawings: no text, no script, no
