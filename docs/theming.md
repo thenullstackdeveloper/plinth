@@ -269,6 +269,16 @@ every icon.
 - **It takes no room.** It is drawn under the icon and the label, and moves nothing: a button
   with a chip is laid out as the same button without one. Larger than the icon, it may reach
   under the label next to it.
+- **It looks the same in Firefox.** The test suite measures the chip against its icon in
+  Chromium, the engine of WebView2. To run the same tests in Firefox, where Playwright's Firefox
+  is installed, run, from the repository (it builds the UI first and serves it on port 4173, as
+  the end-to-end tests do):
+
+  ```
+  pnpm --dir ui exec playwright test -c playwright.firefox.config.ts
+  ```
+
+  It is not part of the test suite.
 - **It is measured.** The icon needs 3:1 against the chip as it looks: the chip over the key,
   and the key, if translucent, over `color.panel.background` ([Contrast](#contrast)). A
   transparent chip is not measured, since the icon is measured against the key already.

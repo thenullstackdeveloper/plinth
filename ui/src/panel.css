@@ -499,16 +499,17 @@ main:has(> .panel) {
    on, transparent unless a layer gives it a colour. PageView puts it right
    before the icon, and only with one. It is 140 % of the icon's box and
    centred on it, wherever the layout puts the icon: the icon is its anchor.
-   Positioned, it is out of the flow, so a button is laid out the same with
-   it as without it. The icon and the text are positioned too, with no
-   offset, so they are painted over it in the order of the page, with no
-   z-index; larger than the icon, it may reach under the label. The anchor,
-   `--icon`, a name and not a token, is scoped to the button, which is the
-   box the chip is placed in. */
-.plinth-button:has(> .plinth-button__chip) {
-  anchor-scope: --icon;
-}
-
+   `position-area` makes the icon's box the one the chip is placed in, and
+   the chip fills it and 20 % of it more on each side. It is not given a size
+   and centred: Firefox moves a chip larger than the icon back inside the
+   key, and on a grid, as a key of `fill` is, it misplaces one put at
+   `anchor(center)`. Positioned, it is out of the flow, so a button is laid
+   out the same with it as without it. The icon and the text are positioned
+   too, with no offset, so they are painted over it in the order of the page,
+   with no z-index; larger than the icon, it may reach under the label. The
+   anchor, `--icon`, is a name and not a token. Every key gives its icon the
+   same one: a chip only finds an anchor inside its containing block, which
+   is its own button. */
 .plinth-button__chip + .plinth-button__icon {
   anchor-name: --icon;
 }
@@ -520,11 +521,9 @@ main:has(> .panel) {
 .plinth-button__chip {
   position: absolute;
   position-anchor: --icon;
-  top: anchor(center);
-  left: anchor(center);
-  width: calc(anchor-size(width) * 1.4);
-  height: calc(anchor-size(height) * 1.4);
-  translate: -50% -50%;
+  position-area: center;
+  place-self: stretch;
+  inset: -20%;
   border-radius: 50%;
   background-color: var(--plinth-color-button-chip-background-rest);
   pointer-events: none;
