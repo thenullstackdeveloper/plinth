@@ -57,8 +57,8 @@ const SIDEBAR_BACKGROUND: &str = "color.sidebar.background";
 
 /// Each pair of tokens that must contrast, foreground first: a button's
 /// text at rest, pressed and toggled, the icon Plinth brings in the same
-/// states, Quit's text, and a button's border on the panel and on the
-/// sidebar. A tone or a button's `style` changes the
+/// states, its sublabel in the same states, Quit's text, and a button's
+/// border on the panel and on the sidebar. A tone or a button's `style` changes the
 /// button's tokens, so every pair must hold with each tone too.
 pub const CONTRAST_PAIRS: &[(Requirement, &str, &str)] = &[
     (
@@ -89,6 +89,21 @@ pub const CONTRAST_PAIRS: &[(Requirement, &str, &str)] = &[
     (
         Requirement::NonText,
         "color.button.icon.toggled",
+        "color.button.background.toggled",
+    ),
+    (
+        Requirement::Text,
+        "color.button.secondary.text.rest",
+        "color.button.background.rest",
+    ),
+    (
+        Requirement::Text,
+        "color.button.secondary.text.rest",
+        "color.button.background.pressed",
+    ),
+    (
+        Requirement::Text,
+        "color.button.secondary.text.toggled",
         "color.button.background.toggled",
     ),
     (
@@ -236,10 +251,11 @@ mod tests {
     const TEXT: &str = "color.button.text.rest";
     const BORDER: &str = "color.button.border";
     const ICON: &str = "color.button.icon.rest";
+    const SECONDARY: &str = "color.button.secondary.text.rest";
 
     /// The colours of the `default` theme the pairs use, and the tone
     /// `danger`'s.
-    const DEFAULTS: [(&str, &str); 17] = [
+    const DEFAULTS: [(&str, &str); 19] = [
         (PANEL, "#11121a"),
         (SIDEBAR, "#191b26"),
         (BACKGROUND, "#262a3b"),
@@ -249,6 +265,8 @@ mod tests {
         ("color.button.text.toggled", "#15161e"),
         (ICON, "#e6e8f0"),
         ("color.button.icon.toggled", "#15161e"),
+        (SECONDARY, "#a9b0c3"),
+        ("color.button.secondary.text.toggled", "#15161e"),
         (BORDER, "#626a90"),
         ("color.quit.background", "#b23a48"),
         ("color.quit.text", "#ffffff"),
@@ -335,6 +353,7 @@ mod tests {
         Face {
             condition: Condition::Above(80),
             label: None,
+            sublabel: None,
             icon: None,
             image: None,
             style,
@@ -464,7 +483,8 @@ mod tests {
 
     #[test]
     fn a_tone_over_the_theme_is_checked_in_each_state() {
-        // The tone's text as dark as its background.
+        // The tone's text as dark as its background, and the sublabel,
+        // which follows it.
         let broken = theme(&[("color.tone.danger.text", "#491d20")]);
         let failures = theme_failures(&broken, Some(Tone::Danger));
         assert_eq!(
@@ -472,6 +492,8 @@ mod tests {
             [
                 "- danger: color.button.text.rest on color.button.background.rest needs 4.5",
                 "- danger: color.button.text.rest on color.button.background.pressed needs 4.5",
+                "- danger: color.button.secondary.text.rest on color.button.background.rest needs 4.5",
+                "- danger: color.button.secondary.text.rest on color.button.background.pressed needs 4.5",
             ]
         );
         assert!((failures[0].ratio - 1.0).abs() < 1e-9);
@@ -548,6 +570,28 @@ mod tests {
         assert_eq!(
             pairs(&theme_failures(&dim, None)),
             ["- -: color.button.icon.toggled on color.button.background.toggled needs 3"]
+        );
+    }
+
+    #[test]
+    fn a_secondary_text_that_fails_is_reported() {
+        // The sublabel in the colour of the key: 1:1 at rest, and below
+        // 4.5:1 pressed too; the toggled one stays the theme's and holds.
+        let melted = theme(&[(SECONDARY, "#262a3b")]);
+        let failures = theme_failures(&melted, None);
+        assert_eq!(
+            pairs(&failures),
+            [
+                "- -: color.button.secondary.text.rest on color.button.background.rest needs 4.5",
+                "- -: color.button.secondary.text.rest on color.button.background.pressed needs 4.5",
+            ]
+        );
+        assert!((failures[0].ratio - 1.0).abs() < 1e-9);
+        // The toggled one on the toggled background, at 4.5:1 too.
+        let dim = theme(&[("color.button.secondary.text.toggled", "#c0a050")]);
+        assert_eq!(
+            pairs(&theme_failures(&dim, None)),
+            ["- -: color.button.secondary.text.toggled on color.button.background.toggled needs 4.5"]
         );
     }
 

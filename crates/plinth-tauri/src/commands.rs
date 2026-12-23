@@ -1366,8 +1366,9 @@ sidebar:
         let hex = |r, g, b| plinth_domain::Srgb8 { r, g, b };
         let dim = hex(0x33, 0x33, 0x33);
         let danger_text = hex(0x49, 0x1d, 0x20);
-        // The text needs 4.5:1, and the icon, which follows the text of the
-        // button's `style`, 3:1.
+        // The text needs 4.5:1, the icon, which follows the text of the
+        // button's `style`, 3:1, and the sublabel, which follows it too,
+        // 4.5:1.
         let failure = |id: &str,
                        tone: Option<&str>,
                        (foreground, required): (&str, f64),
@@ -1381,9 +1382,10 @@ sidebar:
             ratio: plinth_domain::contrast(text, colour),
             required,
         };
-        let (label, icon) = (
+        let (label, icon, sublabel) = (
             ("color.button.text.rest", 4.5),
             ("color.button.icon.rest", 3.0),
+            ("color.button.secondary.text.rest", 4.5),
         );
         let (rest, pressed) = (
             "color.button.background.rest",
@@ -1399,6 +1401,8 @@ sidebar:
                 failure("dim", None, label, dim, pressed, default_pressed),
                 failure("dim", None, icon, dim, rest, default_rest),
                 failure("dim", None, icon, dim, pressed, default_pressed),
+                failure("dim", None, sublabel, dim, rest, default_rest),
+                failure("dim", None, sublabel, dim, pressed, default_pressed),
                 // `color.tone.danger.background.*`, under the button's text.
                 failure(
                     "toned",
@@ -1432,10 +1436,26 @@ sidebar:
                     pressed,
                     danger_pressed
                 ),
+                failure(
+                    "toned",
+                    Some("danger"),
+                    sublabel,
+                    danger_text,
+                    rest,
+                    danger_text
+                ),
+                failure(
+                    "toned",
+                    Some("danger"),
+                    sublabel,
+                    danger_text,
+                    pressed,
+                    danger_pressed
+                ),
             ]
         );
         assert_eq!(
-            serde_json::to_value(&checks[4]).unwrap(),
+            serde_json::to_value(&checks[6]).unwrap(),
             serde_json::json!({
                 "component": "toned",
                 "tone": "danger",

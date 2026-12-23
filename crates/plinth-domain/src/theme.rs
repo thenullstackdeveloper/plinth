@@ -391,7 +391,10 @@ impl Theme {
     /// `color.tone.<tone>.background.rest`, `.text`, `.border`,
     /// `.background.pressed`, `.icon` and `.halo` over the first six
     /// [`STYLE_TOKENS`], in their order; a tone gives no shadow. A tone token
-    /// the theme lacks is left out.
+    /// the theme lacks is left out. The sublabel follows the tone's text, and
+    /// so does the icon where the theme gives the tone none of its own
+    /// ([`ThemeOverrides::with_icon_following_text`]); every tone of the
+    /// catalog has its icon.
     pub fn tone_style(&self, tone: Tone) -> ThemeOverrides {
         let [background, text, border, pressed, icon, halo, _shadow] = STYLE_TOKENS;
         let tone = tone.as_str();
@@ -412,6 +415,7 @@ impl Theme {
             })
             .collect(),
         )
+        .with_icon_following_text()
     }
 }
 
@@ -465,12 +469,17 @@ pub const STYLE_TOKENS: [&str; 7] = [
     "color.button.shadow",
 ];
 
-/// Each colour of a button's text and the colour of its icon in the same
-/// state: the icon takes the text's where a layer gives one and not the
-/// other ([`ThemeOverrides::with_icon_following_text`]).
-const ICON_FOLLOWS_TEXT: [(&str, &str); 2] = [
+/// Each colour of a button's text and a colour that follows it in the same
+/// state, its icon's and its sublabel's: each takes the text's where a layer
+/// gives the text and not it ([`ThemeOverrides::with_icon_following_text`]).
+const ICON_FOLLOWS_TEXT: [(&str, &str); 4] = [
     ("color.button.text.rest", "color.button.icon.rest"),
     ("color.button.text.toggled", "color.button.icon.toggled"),
+    ("color.button.text.rest", "color.button.secondary.text.rest"),
+    (
+        "color.button.text.toggled",
+        "color.button.secondary.text.toggled",
+    ),
 ];
 
 /// Why a colour token cannot take an alpha byte: see [`must_be_opaque`].
@@ -566,21 +575,23 @@ impl ThemeOverrides {
         ThemeOverrides(merged)
     }
 
-    /// These tokens with the icon following the text: where they give
-    /// `color.button.text.rest` and not `color.button.icon.rest`, the icon
-    /// takes the text's value, right after it, and the same with
-    /// `.toggled`. Applied to each layer on its own, so a layer that
-    /// changes a button's text changes its icon too, unless it gives one.
+    /// These tokens with the icon and the sublabel following the text:
+    /// where they give `color.button.text.rest` and not
+    /// `color.button.icon.rest`, the icon takes the text's value, right
+    /// after it, and the same with `.toggled` and with the sublabel's
+    /// `color.button.secondary.text.*`. Applied to each layer on its own,
+    /// so a layer that changes a button's text changes its icon and its
+    /// sublabel too, unless it gives them.
     pub fn with_icon_following_text(self) -> ThemeOverrides {
         let mut tokens = self.0;
-        for (text, icon) in ICON_FOLLOWS_TEXT {
-            if tokens.iter().any(|(path, _)| path.as_str() == icon) {
+        for (text, follower) in ICON_FOLLOWS_TEXT {
+            if tokens.iter().any(|(path, _)| path.as_str() == follower) {
                 continue;
             }
             let Some(at) = tokens.iter().position(|(path, _)| path.as_str() == text) else {
                 continue;
             };
-            let path = TokenPath::new(icon).expect("an icon token is a valid path");
+            let path = TokenPath::new(follower).expect("a following token is a valid path");
             let value = tokens[at].1.clone();
             // Right after its text, so the order of a layer stays the one
             // it was written in.
@@ -1306,17 +1317,24 @@ mod tests {
             vec![
                 (STYLE_TOKENS[0], &colour(1, 1, 1)),
                 (STYLE_TOKENS[1], &colour(3, 3, 3)),
+                // The sublabel follows the tone's text, right after it.
+                ("color.button.secondary.text.rest", &colour(3, 3, 3)),
                 (STYLE_TOKENS[2], &colour(4, 4, 4)),
                 (STYLE_TOKENS[3], &colour(2, 2, 2)),
                 ("color.button.icon.rest", &colour(6, 6, 6)),
                 (STYLE_TOKENS[5], &colour(7, 7, 7)),
             ]
         );
-        // A tone whose colours the theme lacks gives only what it has.
+        // A tone whose colours the theme lacks gives only what it has, and
+        // the sublabel and the icon follow its text.
         let success = catalog.defaults().tone_style(Tone::Success);
         assert_eq!(
             success.iter().map(|(p, _)| p.as_str()).collect::<Vec<_>>(),
-            vec![STYLE_TOKENS[1]]
+            vec![
+                STYLE_TOKENS[1],
+                "color.button.secondary.text.rest",
+                "color.button.icon.rest"
+            ]
         );
         assert!(catalog.defaults().tone_style(Tone::Muted).is_empty());
     }

@@ -269,7 +269,7 @@ main:has(> .panel) {
   overflow: hidden;
 }
 
-.plinth-button--long-press:not(.plinth-button--image) > :is(.plinth-button__icon, .plinth-button__label) {
+.plinth-button--long-press:not(.plinth-button--image) > :is(.plinth-button__icon, .plinth-button__text) {
   position: relative;
 }
 
@@ -421,13 +421,17 @@ main:has(> .panel) {
   pointer-events: none;
 }
 
-/* The label over an image with no icon, on a dark strip at the bottom so
-   it reads on any picture: `color.button.background.rest` at 75 %. */
-.plinth-button--image:not(.plinth-button--icon) > .plinth-button__label {
+/* The label over an image with no icon, and its sublabel under it, at the
+   bottom on a dark strip so they read on any picture:
+   `color.button.background.rest` at 75 %, under each line. */
+.plinth-button--image:not(.plinth-button--icon) > .plinth-button__text {
   position: absolute;
   left: 0;
   right: 0;
   bottom: 0;
+}
+
+.plinth-button--image:not(.plinth-button--icon) > .plinth-button__text > * {
   background-color: color-mix(in srgb, var(--plinth-color-button-background-rest) 75%, transparent);
 }
 
@@ -435,7 +439,7 @@ main:has(> .panel) {
    with an icon and drawn over the image, which stays under them, with no
    strip: `color.label.shadow` makes them read on it. Over a long press's
    layer too. */
-.plinth-button--image.plinth-button--icon > :is(.plinth-button__icon, .plinth-button__label) {
+.plinth-button--image.plinth-button--icon > :is(.plinth-button__icon, .plinth-button__text) {
   position: relative;
 }
 
@@ -490,8 +494,9 @@ main:has(> .panel) {
   background-color: var(--plinth-color-button-icon-toggled);
 }
 
-/* Next to an icon the label may shrink, so its ellipsis still cuts it. */
-.plinth-button--icon > .plinth-button__label {
+/* Next to an icon the label and its sublabel may shrink, so their ellipsis
+   still cuts them. */
+.plinth-button--icon > .plinth-button__text {
   min-width: 0;
 }
 
@@ -515,7 +520,7 @@ main:has(> .panel) {
   height: calc(var(--rt-key-size) * 0.6);
 }
 
-.page-slide .plinth-button--icon > .plinth-button__label {
+.page-slide .plinth-button--icon > .plinth-button__text {
   max-width: 100%;
 }
 
@@ -556,6 +561,13 @@ main:has(> .panel) {
   margin: 0;
 }
 
+/* The label and the sublabel, in the cell the label takes, never wider than
+   the key. */
+.page-slide [data-mode="fill"] .plinth-button__text {
+  min-width: 0;
+  max-width: 100%;
+}
+
 /* Up to two lines, from `font.label.size` up to 48px, cut with an ellipsis
    after the second. */
 .page-slide [data-mode="fill"] .plinth-button__label {
@@ -569,7 +581,13 @@ main:has(> .panel) {
   max-width: 100%;
 }
 
-.page-slide [data-mode="fill"] .plinth-button--icon > .plinth-button__label {
+/* The sublabel grows the same way, from `font.sublabel.size` up to 30px,
+   on one line. */
+.page-slide [data-mode="fill"] .plinth-button__sublabel {
+  font-size: clamp(var(--plinth-font-sublabel-size), 9cqmin, 30px);
+}
+
+.page-slide [data-mode="fill"] .plinth-button--icon > .plinth-button__text {
   grid-row: 2;
   grid-column: 1;
 }
@@ -585,7 +603,7 @@ main:has(> .panel) {
     margin: 0;
   }
 
-  .page-slide [data-mode="fill"] .plinth-button--icon > .plinth-button__label {
+  .page-slide [data-mode="fill"] .plinth-button--icon > .plinth-button__text {
     grid-row: 1;
     grid-column: 2;
     text-align: start;
@@ -607,6 +625,12 @@ main:has(> .panel) {
   white-space: nowrap;
 }
 
+/* The label and, under it, the sublabel: one block in the place the label
+   takes in the button, each line as wide as the other. */
+.plinth-button__text {
+  display: block;
+}
+
 /* A label longer than its button is cut on one line with an ellipsis, so it
    never stretches the cell or spills out of it. Under it, `color.label.shadow`,
    transparent unless the theme gives it a colour. */
@@ -616,6 +640,24 @@ main:has(> .panel) {
   white-space: nowrap;
   text-overflow: ellipsis;
   text-shadow: 0 1px 3px var(--plinth-color-label-shadow);
+}
+
+/* The sublabel, the smaller line under the label: `font.sublabel.size`, on
+   one line cut with an ellipsis, in `color.button.secondary.text.rest`, and
+   `.toggled` on a toggle that is on. Rust gives it the text's colour in each
+   layer that changes the text, as the icon's. With the label's shadow. */
+.plinth-button__sublabel {
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: var(--plinth-font-sublabel-size);
+  color: var(--plinth-color-button-secondary-text-rest);
+  text-shadow: 0 1px 3px var(--plinth-color-label-shadow);
+}
+
+.plinth-button[aria-pressed="true"] .plinth-button__sublabel {
+  color: var(--plinth-color-button-secondary-text-toggled);
 }
 
 /* The layer of the template error card, over the pages and the sidebar. It

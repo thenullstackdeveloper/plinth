@@ -353,13 +353,14 @@ A button:
 | `long_press` | no | what it does when it is held instead: one of `keys`, `action`, `steps`, `hold` or `loop` |
 | `double_tap` | no | what it does when it is tapped twice instead: one of `keys`, `action`, `steps`, `hold` or `loop` |
 | `label` | no | its text. Without one, the button shows and is named by its `id` |
+| `sublabel` | no | a second, smaller line under the label; never the button's name: see [`sublabel`](#sublabel) |
 | `icon` | no | a small image next to the label, or alone with `hide_label` |
 | `image` | no | an image that fills the face of the button; an `icon` is drawn over it |
 | `hide_label` | no | `true` hides the label from view; it stays the button's name |
 | `tone` | no | the colour function the button asks for, like `danger`: see [Tones](#tones) |
 | `style` | no | the button's own colours over the theme and its tone |
 | `stop_on_key` | no | only with a [`hold`](#hold): `false` keeps it on when its key goes up on the keyboard |
-| `show` | no | a value Plinth reads, such as the time, written into its label: see [`show`](#show) |
+| `show` | no | a value Plinth reads, such as the time, written into its label and its sublabel: see [`show`](#show) |
 
 ### `position`
 
@@ -779,6 +780,46 @@ A button shows a label, an icon, an image, or a combination:
   `icon: "game:delapouite/backpack"`, drawn in the colour of the button's text: see
   [Icons Plinth brings](#icons-plinth-brings).
 
+### `sublabel`
+
+A page button can have a second line under its label, smaller, for what goes with it: the
+shortcut it sends, or the name of the reading it shows.
+
+```yaml
+- id: save
+  position: { row: 0, col: 0 }
+  keys: "ctrl+s"
+  label: "Save"
+  sublabel: "Ctrl+S"
+
+- id: cpu
+  position: { row: 0, col: 1 }
+  label: "{value}%"
+  sublabel: "CPU"
+  languages: { es: { sublabel: "Procesador" } }
+  show: { source: system.cpu }
+```
+
+- **Under the label, smaller.** The label and the sublabel are drawn together where the label
+  goes: under the icon on a page key, beside it on a wide **Fill screen** key, and on the dark
+  strip at the bottom of a button with an `image` and no `icon`. The sublabel is
+  `font.sublabel.size`, 12px by default (a template's `theme` may set 8px to 24px), on one line
+  cut with an ellipsis; with **Fill screen** it grows with the button, up to 30px. That it comes
+  out smaller than the label is down to the values, 12px against the label's 16px by default:
+  the ranges do not enforce it.
+- **In its own colour, which follows the text.** It is
+  [`color.button.secondary.text.rest`](#the-sublabel), and `.toggled` on a toggle that
+  is on. A `style`, a face or a [tone](#tones) that changes the text changes the sublabel too.
+- **It is never the button's name.** The name is still the `label`, or the `id` without one; a
+  screen reader reads the sublabel after it, as the button's description, and on a button with
+  no tap too.
+- **`hide_label` hides both lines.** The label stays the name and the sublabel the description.
+- **`{value}`** is written into it as into the label, on a button with [`show`](#show). A face
+  of `show` can give its own `sublabel`, and `languages` can give it in each language.
+- **Only on a page button.** A sidebar button or the quit button with one is refused:
+  `` `lock` is in the sidebar, which does not allow `sublabel` `` and
+  ``the quit button cannot have `sublabel`, so it always looks the same``.
+
 ### `languages`
 
 Some applications translate their shortcuts: Notepad in Spanish selects everything with Ctrl+E,
@@ -798,8 +839,8 @@ other languages:
 - **A language is written** `es`, `es-ES` or `pt-BR`: two or three lower-case letters, and
   optionally a dash and two upper-case letters. Any other spelling is refused:
   `` `map` has the language `Es`; a language is written like `es` or `es-ES` ``.
-- **An entry can give `label` and one of `keys`, `action` or `steps`**, written as the button's
-  own. What it does not give is the button's: `fr` above keeps Ctrl+A. An entry with two of
+- **An entry can give `label`, `sublabel` and one of `keys`, `action` or `steps`**, written as
+  the button's own. What it does not give is the button's: `fr` above keeps Ctrl+A. An entry with two of
   `keys`, `action` and `steps`, or with anything else, is refused by the schema, which says where.
 - **Each language is checked with the same rules.** Plinth checks the template as it is in each
   language it declares, with every rule of this page, after it checks it as it is written. What
@@ -829,7 +870,8 @@ other languages:
   another way names the page or the folder:
   `` page `main` has the language `Es`; a language is written like `es` or `es-ES` ``.
 - **Only the tap changes.** `long_press` and `double_tap` are the same in every language. A tap
-  that is a `hold`, a `loop` or a `repeat` can change its label but not its keys:
+  that is a `hold`, a `loop` or a `repeat` can change its label and its sublabel but not its
+  keys:
   `` `run` cannot change its `hold`, `loop` or `repeat` by language ``.
 - **The language is the one of Windows**: Plinth reads the languages of the Windows interface
   when it starts, in the order the user put them (on other systems, the `LANG` variable:
@@ -911,13 +953,15 @@ A button can show a value Plinth reads itself, written into its label where the 
   button that comes on screen is read at once, and then every `every_ms`. The panel is redrawn
   only when what a button shows changes, so a clock in `HH:mm` redraws once a minute.
 - **`{value}` goes in the `label`**, the button's own and those of its `languages`, so it is
-  translated as any label. A label without `{value}` does not show the value; `{value}` on a
+  translated as any label, and in the [`sublabel`](#sublabel) the same way. A label without
+  `{value}` does not show the value; `{value}` on a
   button without `show` shows as it is written. A button with `show` and no `label` shows its
   `id`. A value not read yet, or that cannot be read, shows as an en dash (`–`): on a system
   other than Windows, always.
 - **A button with `show` may have no tap.** Without `keys`, `action`, `steps`, `hold`, `loop` or
   `repeat`, it only shows: it is drawn as any button, with its `icon` or `image`, but it is not
-  pressed, the lock never dims it, and a screen reader reads it as an image named by its label.
+  pressed, the lock never dims it, and a screen reader reads it as an image named by its label,
+  with its sublabel as its description.
   A button with neither a tap nor `show` is refused:
   `` `map` neither fires anything nor shows a source ``. One without a tap has no `long_press`
   or `double_tap` either: `` `clock` has a `long_press` or a `double_tap` and no tap ``, and no
@@ -954,13 +998,16 @@ A button can show a value Plinth reads itself, written into its label where the 
     and not 24.0. The first face whose condition the reading meets is the one shown; with none,
     or with a value not read yet or that cannot be read, the button is as it is written outside
     `show`.
-  - **A face can change** the `label` (with `{value}` as the button's), the `icon`, the `image`,
+  - **A face can change** the `label` and the `sublabel` (each with `{value}` as the button's),
+    the `icon`, the `image`,
     the `tone`, instead of the button's, the `style`, merged over the button's own token by
     token, and what the next tap sends, with
     one of `keys`, `action` or `steps`. What it does not say is the button's. The `long_press`
     and the `double_tap` do not change with the face.
   - **Its `languages`** only take a `label`. The label shown is, first to last: the face's in
     the language of Windows, the face's own, the button's in that language, the button's own.
+    A face's `sublabel` is not translated: the one shown is the face's own, then the button's
+    in that language, then the button's own.
     The tap goes the same way: the face's, if it gives one; else the language's; else the
     button's.
   - **A face keeps the rules of the button.** Its tap only sends keys: a game action, `keys` or
@@ -975,7 +1022,7 @@ A button can show a value Plinth reads itself, written into its label where the 
     face, counting from 1: `` `cpu` takes 3030 ms, more than the 3000 ms a press may take (state 2) ``.
     So a face can put an `icon` on a button with an `image`, or an `image` on a button with an
     `icon`, and the two are drawn stacked, as on a button with both; a face cannot take either
-    away, nor put an `image`, a `style` or a `tone` in the sidebar.
+    away, nor put an `image`, a `sublabel`, a `style` or a `tone` in the sidebar.
 - **A reading never fires anything.** It only changes what the button shows, and which keys
   the next tap sends; every key still starts with a human gesture.
 
@@ -1156,16 +1203,16 @@ sidebar:
   start right below the sidebar's padding and the fit check reserves nothing for it. Whether there is a
   strip is decided on the template as written, not on the buttons your launchers leave on
   screen, so it is the same on every machine.
-- A sidebar button may have `label`, `icon` and `hide_label`, but **not `image`, `style`,
-  `tone`, `row_span` or `col_span`**, not even a span of 1:
+- A sidebar button may have `label`, `icon` and `hide_label`, but **not `image`, `sublabel`,
+  `style`, `tone`, `row_span` or `col_span`**, not even a span of 1:
   `` `lock` is in the sidebar, which does not allow `image` ``.
 
 ### The quit button
 
 A button with `action: app.quit` always looks like `Quit`, so no template can disguise the way
-out. It takes **no `icon`, `image`, `style`, `tone` or `hide_label`**, on a page or in the sidebar:
-``the quit button cannot have `icon`, so it always looks the same``. Its colours are the fixed
-`color.quit.*` tokens, at rest and pressed, with every press effect.
+out. It takes **no `icon`, `image`, `sublabel`, `style`, `tone` or `hide_label`**, on a page or
+in the sidebar: ``the quit button cannot have `icon`, so it always looks the same``. Its
+colours are the fixed `color.quit.*` tokens, at rest and pressed, with every press effect.
 
 The panel asks "Quit Plinth?" before it closes; `Cancel` or a touch outside keeps it open. `Quit`
 in the tray menu closes at once.
@@ -1175,6 +1222,7 @@ in the tray menu closes at once.
 | field | page button | sidebar button | quit button |
 |---|---|---|---|
 | `label` | yes | yes | yes |
+| `sublabel` | yes | no | no |
 | `languages` | yes | yes | yes |
 | `icon` | yes | yes | no |
 | `hide_label` | yes | yes | no |
@@ -1802,7 +1850,7 @@ change them like any other token:
 - `size.panel.padding`, the space between the edge of the panel and its buttons, in the page and
   in the sidebar: 8px, from 0px to 24px.
 
-In `default`, ten **component tokens** are aliases of a role: they take its value, so changing
+In `default`, eleven **component tokens** are aliases of a role: they take its value, so changing
 the role changes them all.
 
 | component token | alias of |
@@ -1814,6 +1862,7 @@ the role changes them all.
 | `color.button.icon.rest` | `color.text.default` |
 | `color.button.text.toggled` | `color.text.on-accent` |
 | `color.button.icon.toggled` | `color.text.on-accent` |
+| `color.button.secondary.text.toggled` | `color.text.on-accent` |
 | `color.button.border` | `color.border.default` |
 | `size.page.padding` | `size.panel.padding` |
 | `size.sidebar.padding` | `size.panel.padding` |
@@ -1849,6 +1898,36 @@ and the same with `.toggled`, which only a theme writes:
 - A tone always gives its own icon, `color.tone.<tone>.icon`; in `default` it is the tone's
   text colour. A `style` over the tone that changes the text changes the icon too, unless it
   writes its own.
+
+The [sublabel](#the-sublabel) follows the text the same way, in each layer:
+`color.button.secondary.text.rest` takes the value of `color.button.text.rest` where a layer
+gives the text and not it, and the same with `.toggled`. A tone has no sublabel colour of its
+own, so on a key with a tone the sublabel is the tone's text, and a `style` that changes the
+text changes the sublabel too.
+
+### The sublabel
+
+The [`sublabel`](#sublabel) of a page button, the smaller line under its label, has
+three tokens:
+
+| token | `default` | what it is |
+|---|---|---|
+| `font.sublabel.size` | 12px, from 8px to 24px | its size, on one line cut with an ellipsis |
+| `color.button.secondary.text.rest` | `#a9b0c3` | its colour at rest and pressed |
+| `color.button.secondary.text.toggled` | `color.text.on-accent` | its colour on a toggle that is on |
+
+- **With Fill screen it grows** with the button, from `font.sublabel.size` up to 30px, as the
+  label grows from `font.label.size` up to 48px. Only the values keep it smaller than the
+  label, 12px against 16px by default: the ranges do not enforce it.
+- **It takes the label's weight, line height and shadow**: `font.label.weight`,
+  `font.label.line-height` and [`color.label.shadow`](#the-label-shadow).
+- **Its colour follows the text** of each layer ([above](#the-icon-follows-the-text)), and only
+  `color.button.text.rest` and `.toggled`: `color.button.secondary.text.rest` is not an alias
+  of `color.text.default`, so a theme that changes that role keeps the sublabel at its own
+  colour.
+- **It is text**: opaque, and measured at 4.5:1 against the backgrounds of its state
+  ([Contrast](#contrast)). A `style` does not take it: it gives the text, and the sublabel
+  follows.
 
 ### The label shadow
 
@@ -1960,7 +2039,7 @@ The rules:
   value, and the template is rejected with a hint to quote it.
 - **Each token once.** A key written twice anywhere in the template, `theme` included, rejects
   the template; YAML would otherwise keep the last one silently.
-- **At most 36 tokens**, besides `base`, as many as a template may write, with keys like
+- **At most 39 tokens**, besides `base`, as many as a template may write, with keys like
   `color.button.background.rest`: lowercase, two to five dot-separated parts.
 
 ### Values by type
@@ -2076,7 +2155,8 @@ The layout also sets where a page button's icon goes and how large its text is. 
 **Fixed keys** the icon sits above the text at 45 % of `key`, and the text is
 `font.label.size` on one line. With **Fill screen** both grow with the button: the icon up to
 160px, above the text, or beside it on a button at least 1.5 times as wide as it is tall, and
-the text from `font.label.size` up to 48px, on up to two lines.
+the text from `font.label.size` up to 48px, on up to two lines. A [sublabel](#the-sublabel) goes
+under the text, `font.sublabel.size` on one line, and with **Fill screen** grows up to 30px.
 
 A template that does not fit shows as `(invalid)` in the tray's `Templates` menu and is not
 picked at startup. Picking it in the tray shows the reason on the panel: the error the template
@@ -2088,7 +2168,7 @@ the theme does not fit the panel: sidebar height needs 352px but only 300px are 
 
 ### Error messages
 
-A key or value with the wrong shape (spaces, `;`, braces, parentheses, more than 36 tokens) or
+A key or value with the wrong shape (spaces, `;`, braces, parentheses, more than 39 tokens) or
 a theme outside the catalog is stopped first by the template schema:
 ``the template does not satisfy the schema at `/theme/<token>` `` (or `/theme`, `/theme/base`).
 Every other problem with the `theme` block starts with `invalid theme: `, then:
@@ -2142,8 +2222,9 @@ The rules:
   ``invalid style on `big_cooldown`: theme token `size.button.min` cannot be set on one button; its `style` only takes …``.
   Sizes, radii and type stay the theme's.
 - **One to seven entries.** An empty `style` is rejected by the schema.
-- **The icon follows the text.** A `style` that gives `color.button.text.rest` and not
-  `color.button.icon.rest` paints the icon in the text's colour too
+- **The icon and the sublabel follow the text.** A `style` that gives `color.button.text.rest`
+  and not `color.button.icon.rest` paints the icon in the text's colour too, and the
+  [sublabel](#the-sublabel) always
   ([The icon follows the text](#the-icon-follows-the-text)).
 - **Only what it gives.** A button's `style` changes only the tokens it names; the rest keep
   the button's [`tone`](#tones), if it has one, or the template's `theme`, and its
@@ -2180,6 +2261,8 @@ for the colours of the tones, which only a theme of the catalog changes. A test
 | `color.button.text.toggled` | `color` | `#rrggbb` |
 | `color.button.icon.rest` | `color` | `#rrggbb` |
 | `color.button.icon.toggled` | `color` | `#rrggbb` |
+| `color.button.secondary.text.rest` | `color` | `#rrggbb` |
+| `color.button.secondary.text.toggled` | `color` | `#rrggbb` |
 | `color.button.halo.rest` | `color` | `#rrggbb or #rrggbbaa` |
 | `color.button.halo.toggled` | `color` | `#rrggbb or #rrggbbaa` |
 | `color.button.shadow` | `color` | `#rrggbb or #rrggbbaa` |
@@ -2275,6 +2358,7 @@ for the colours of the tones, which only a theme of the catalog changes. A test
 | `font.label.weight` | `fontWeight` | `300 to 900` |
 | `font.label.line-height` | `number` | `1 to 1.6` |
 | `font.label.family` | `fontFamily` | `fixed` |
+| `font.sublabel.size` | `dimension` | `8px to 24px` |
 | `motion.page-transition.duration` | `duration` | `0ms to 400ms` |
 | `motion.press-feedback.duration` | `duration` | `0ms to 200ms` |
 
@@ -2298,6 +2382,9 @@ measured against. The formula is "source over" in sRGB, channel by channel,
 | `color.button.icon.rest` | `color.button.background.rest` | 3:1 | at rest |
 | `color.button.icon.rest` | `color.button.background.pressed` | 3:1 | pressed |
 | `color.button.icon.toggled` | `color.button.background.toggled` | 3:1 | toggled |
+| `color.button.secondary.text.rest` | `color.button.background.rest` | 4.5:1 | the sublabel at rest |
+| `color.button.secondary.text.rest` | `color.button.background.pressed` | 4.5:1 | the sublabel pressed |
+| `color.button.secondary.text.toggled` | `color.button.background.toggled` | 4.5:1 | the sublabel toggled |
 | `color.quit.text` | `color.quit.background` | 4.5:1 | `Quit` |
 | `color.button.border` | `color.panel.background` | 3:1 | on a page |
 | `color.button.border` | `color.sidebar.background` | 3:1 | in the sidebar |
@@ -2308,6 +2395,6 @@ measured against. The formula is "source over" in sRGB, channel by channel,
   fails otherwise, and names the theme, the tone, the pair and its ratio.
 - **A template is warned, never refused.** Its theme is checked against the whole table. Each
   button and each of its faces with colours of its own, a [`tone`](#tones) or a
-  `style`, is checked in the pairs those colours take part in: its text and its icon at rest and
-  pressed, and its border on the panel. Each pair that falls short is listed once, with the button, its tone
+  `style`, is checked in the pairs those colours take part in: its text, its icon and its
+  sublabel at rest and pressed, and its border on the panel. Each pair that falls short is listed once, with the button, its tone
   and the ratio, and the template loads as it is.

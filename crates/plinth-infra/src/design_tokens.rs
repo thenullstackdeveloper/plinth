@@ -1453,7 +1453,7 @@ mod tests {
     }
 
     /// Each component token of `default` and the role it is an alias of.
-    const COMPONENT_ALIASES: [(&str, &str); 10] = [
+    const COMPONENT_ALIASES: [(&str, &str); 11] = [
         ("color.panel.background", "color.surface.base"),
         ("color.sidebar.background", "color.surface.raised"),
         ("color.button.background.toggled", "color.surface.accent"),
@@ -1461,6 +1461,10 @@ mod tests {
         ("color.button.icon.rest", "color.text.default"),
         ("color.button.text.toggled", "color.text.on-accent"),
         ("color.button.icon.toggled", "color.text.on-accent"),
+        (
+            "color.button.secondary.text.toggled",
+            "color.text.on-accent",
+        ),
         ("color.button.border", "color.border.default"),
         ("size.page.padding", "size.panel.padding"),
         ("size.sidebar.padding", "size.panel.padding"),
@@ -1679,7 +1683,7 @@ mod tests {
 
     #[test]
     fn embedded_catalog_has_the_expected_tokens() {
-        let expected: [(&str, &str, bool, _); 41] = [
+        let expected: [(&str, &str, bool, _); 44] = [
             ("color.surface.base", "#11121a", true, None),
             ("color.surface.raised", "#191b26", true, None),
             ("color.surface.accent", "#e0b05c", true, None),
@@ -1696,6 +1700,8 @@ mod tests {
             ("color.button.text.toggled", "#15161e", true, None),
             ("color.button.icon.rest", "#e6e8f0", true, None),
             ("color.button.icon.toggled", "#15161e", true, None),
+            ("color.button.secondary.text.rest", "#a9b0c3", true, None),
+            ("color.button.secondary.text.toggled", "#15161e", true, None),
             ("color.button.halo.rest", "#00000000", true, None),
             ("color.button.halo.toggled", "#00000000", true, None),
             ("color.button.shadow", "#00000000", true, None),
@@ -1718,6 +1724,7 @@ mod tests {
             ("font.label.size", "16px", true, Some((12, 48))),
             ("font.label.weight", "600", true, Some((300, 900))),
             ("font.label.line-height", "1.2", true, Some((100, 160))),
+            ("font.sublabel.size", "12px", true, Some((8, 24))),
             (
                 "font.label.family",
                 "system-ui, Segoe UI, Roboto, sans-serif",
@@ -1803,6 +1810,23 @@ mod tests {
             blur(25).unwrap_err().to_string(),
             "theme token `size.button.backdrop-blur`: 25px is outside the allowed range 0px to 24px"
         );
+        // And the sublabel's size, 12px by default: from 8px to 24px.
+        let sublabel = |px: u16| {
+            catalog.resolve_with(
+                &ThemeName::default_name(),
+                vec![("font.sublabel.size".to_string(), TokenValue::Px(px))],
+            )
+        };
+        assert!(sublabel(8).is_ok());
+        assert!(sublabel(24).is_ok());
+        assert_eq!(
+            sublabel(25).unwrap_err().to_string(),
+            "theme token `font.sublabel.size`: 25px is outside the allowed range 8px to 24px"
+        );
+        assert_eq!(
+            sublabel(7).unwrap_err().to_string(),
+            "theme token `font.sublabel.size`: 7px is outside the allowed range 8px to 24px"
+        );
     }
 
     #[test]
@@ -1843,6 +1867,8 @@ mod tests {
             vec![
                 pair("color.button.background.rest", "#491d20"),
                 pair("color.button.text.rest", "#f7e3e5"),
+                // The sublabel follows the tone's text.
+                pair("color.button.secondary.text.rest", "#f7e3e5"),
                 pair("color.button.border", "#e23645"),
                 pair("color.button.background.pressed", "#63272c"),
                 pair("color.button.icon.rest", "#f7e3e5"),
@@ -1937,7 +1963,7 @@ mod tests {
     #[test]
     fn css_variable_names_are_unique() {
         let paths: Vec<TokenPath> = catalog().specs().iter().map(|s| s.path.clone()).collect();
-        assert_eq!(paths.len(), 113);
+        assert_eq!(paths.len(), 116);
         assert_eq!(css_name_collisions(&paths), vec![]);
         // `a.b-c` and `a.b.c` are two tokens but one `--plinth-a-b-c`.
         let clash = [
@@ -2053,6 +2079,9 @@ mod tests {
             [
                 "theme `broken`, tone `danger`: `color.button.text.rest` on `color.button.background.rest` is 1.00:1, below 4.5:1",
                 "theme `broken`, tone `danger`: `color.button.text.rest` on `color.button.background.pressed` is 1.25:1, below 4.5:1",
+                // The sublabel follows the tone's text, so it falls short too.
+                "theme `broken`, tone `danger`: `color.button.secondary.text.rest` on `color.button.background.rest` is 1.00:1, below 4.5:1",
+                "theme `broken`, tone `danger`: `color.button.secondary.text.rest` on `color.button.background.pressed` is 1.25:1, below 4.5:1",
             ]
         );
     }
@@ -2121,10 +2150,12 @@ sidebar:
     fn a_template_with_low_contrast_reports_its_pairs() {
         let template = load(&one_button(DIM_TEXT)).unwrap();
         let failures = contrast_failures(&template);
-        // The text at rest and pressed, and the icon, which follows the
-        // text of the `style`, in the same two states.
-        let [rest, pressed, icon_rest, icon_pressed] = failures.as_slice() else {
-            panic!("four pairs fall short: {failures:#?}");
+        // The text at rest and pressed, and the icon and the sublabel,
+        // which follow the text of the `style`, in the same two states.
+        let [rest, pressed, icon_rest, icon_pressed, secondary_rest, secondary_pressed] =
+            failures.as_slice()
+        else {
+            panic!("six pairs fall short: {failures:#?}");
         };
         let dim = Srgb8 {
             r: 0x33,
@@ -2133,6 +2164,7 @@ sidebar:
         };
         const TEXT: &str = "color.button.text.rest";
         const ICON: &str = "color.button.icon.rest";
+        const SECONDARY: &str = "color.button.secondary.text.rest";
         const REST: (&str, (u8, u8, u8)) = ("color.button.background.rest", (0x26, 0x2a, 0x3b));
         const PRESSED: (&str, (u8, u8, u8)) =
             ("color.button.background.pressed", (0x34, 0x3a, 0x55));
@@ -2141,6 +2173,8 @@ sidebar:
             (pressed, TEXT, PRESSED, 4.5),
             (icon_rest, ICON, REST, 3.0),
             (icon_pressed, ICON, PRESSED, 3.0),
+            (secondary_rest, SECONDARY, REST, 4.5),
+            (secondary_pressed, SECONDARY, PRESSED, 4.5),
         ] {
             let (r, g, b) = colour;
             assert_eq!(

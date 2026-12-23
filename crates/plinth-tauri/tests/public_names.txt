@@ -27,6 +27,8 @@ token color.button.halo.rest
 token color.button.halo.toggled
 token color.button.icon.rest
 token color.button.icon.toggled
+token color.button.secondary.text.rest
+token color.button.secondary.text.toggled
 token color.button.shadow
 token color.button.text.rest
 token color.button.text.toggled
@@ -41,6 +43,7 @@ token color.text.on-accent
 token font.label.line-height
 token font.label.size
 token font.label.weight
+token font.sublabel.size
 token motion.page-transition.duration
 token motion.press-feedback.duration
 token size.button.backdrop-blur

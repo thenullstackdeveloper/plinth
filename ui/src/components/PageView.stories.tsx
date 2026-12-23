@@ -605,6 +605,76 @@ export const IconAndLabel: Story = {
   },
 };
 
+/** A key with a tap, `Save`, and a key with no tap that shows a reading, `42%`, each with its sublabel. */
+const save = { ...component("save", "Save"), sublabel: "Ctrl+S" } satisfies ComponentDto;
+const cpuLoad = { ...component("cpu", "42%"), actionKind: "none", enabled: false, sublabel: "CPU" } satisfies ComponentDto;
+
+/** The label of `key` and its sublabel, with their boxes. */
+function linesOf(key: HTMLElement) {
+  const label = partOf(key, ".plinth-button__label");
+  const sublabel = partOf(key, ".plinth-button__sublabel");
+  return { label, sublabel, labelBox: label.getBoundingClientRect(), sublabelBox: sublabel.getBoundingClientRect() };
+}
+
+export const Sublabel: Story = {
+  name: "Sublabel",
+  // The same two keys again with `hide_label`, beside them, and the mouse button, on.
+  args: {
+    page: pageOf(
+      inRow([
+        save,
+        cpuLoad,
+        hidingLabel({ ...save, id: "load", label: "Load", sublabel: "Ctrl+O" }),
+        hidingLabel({ ...cpuLoad, id: "ram", label: "7%", sublabel: "RAM" }),
+        { ...pageMouse, sublabel: "Kept off" },
+      ]),
+      1,
+      5,
+    ),
+    mouseGuard: true,
+  },
+  play: async ({ canvas }) => {
+    const button = canvas.getByRole("button", { name: "Save" });
+    const readout = canvas.getByRole("img", { name: "42%" });
+    for (const [key, description] of [
+      [button, "Ctrl+S"],
+      [readout, "CPU"],
+    ] as const) {
+      const { label, sublabel, labelBox, sublabelBox } = linesOf(key);
+      const face = key.getBoundingClientRect();
+      await expect(sublabel.textContent).toBe(description);
+      await expect(sublabel).toBeVisible();
+      // Under the label, inside the key, and smaller: `font.sublabel.size`, 12px.
+      await expect(sublabelBox.top).toBeGreaterThanOrEqual(labelBox.bottom - 0.5);
+      await expect(sublabelBox.bottom).toBeLessThanOrEqual(face.bottom);
+      await expect(centreX(sublabelBox)).toBeCloseTo(centreX(labelBox), 0);
+      await expect(getComputedStyle(sublabel).fontSize).toBe("12px");
+      await expect(getComputedStyle(label).fontSize).toBe("16px");
+      // Its description, never part of its name.
+      await expect(key).toHaveAttribute("aria-description", description);
+      await expect(key).toHaveAccessibleDescription(description);
+      await expect(sublabel).toHaveAttribute("aria-hidden", "true");
+    }
+    // `color.button.secondary.text.rest`, #a9b0c3 in `default`, and `.toggled`, #15161e, on a
+    // toggle that is on.
+    await expect(getComputedStyle(linesOf(button).sublabel).color).toBe("rgb(169, 176, 195)");
+    const mouse = canvas.getByRole("button", { name: "Mouse" });
+    await expect(mouse).toHaveAttribute("aria-pressed", "true");
+    await expect(getComputedStyle(linesOf(mouse).sublabel).color).toBe("rgb(21, 22, 30)");
+    // With `hide_label`, neither line is seen; the name and the description stay.
+    for (const [key, description] of [
+      [canvas.getByRole("button", { name: "Load" }), "Ctrl+O"],
+      [canvas.getByRole("img", { name: "7%" }), "RAM"],
+    ] as const) {
+      await expect(key.querySelector(".plinth-button__label")).toBeNull();
+      await expect(key.querySelector(".plinth-button__sublabel")).toBeNull();
+      await expect(key.textContent).not.toContain(description);
+      await expect(getComputedStyle(partOf(key, ".plinth-visually-hidden")).clip).toBe("rect(0px, 0px, 0px, 0px)");
+      await expect(key).toHaveAccessibleDescription(description);
+    }
+  },
+};
+
 export const IconOnly: Story = {
   tags: ["!dev", "!autodocs"],
   args: { page: pageOf([hidingLabel(withIcon(worldMap, "t1i0"))]) },
@@ -1337,6 +1407,29 @@ export const FillWithScalingContent: Story = {
     await expect(text.bottom).toBeLessThanOrEqual(face.bottom);
     // The label grows too, from the 16px of `font.label.size`.
     await expect(parseFloat(getComputedStyle(label).fontSize)).toBeGreaterThan(16);
+  },
+};
+
+export const SublabelFillsTheKey: Story = {
+  tags: ["!dev", "!autodocs"],
+  // Two large keys of a 1×2 page: a key with a tap and one with no tap.
+  args: {
+    page: pageOf(inRow([save, cpuLoad]), 1, 2),
+    grid: FILL_GRID,
+  },
+  render: framed(600, 300),
+  play: async ({ canvas }) => {
+    for (const key of [canvas.getByRole("button", { name: "Save" }), canvas.getByRole("img", { name: "42%" })]) {
+      const { label, sublabel, labelBox, sublabelBox } = linesOf(key);
+      await expect(key.getBoundingClientRect().height).toBeGreaterThan(200);
+      // It grows with the key, past `font.sublabel.size`, and stays smaller than the label.
+      const size = parseFloat(getComputedStyle(sublabel).fontSize);
+      await expect(size).toBeGreaterThan(12);
+      await expect(size).toBeLessThan(parseFloat(getComputedStyle(label).fontSize));
+      // Still under the label, inside the key.
+      await expect(sublabelBox.top).toBeGreaterThanOrEqual(labelBox.bottom - 0.5);
+      await expect(sublabelBox.bottom).toBeLessThanOrEqual(key.getBoundingClientRect().bottom);
+    }
   },
 };
 

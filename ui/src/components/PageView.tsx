@@ -147,6 +147,28 @@ function ButtonIcon(props: { component: ComponentDto; uri: string }) {
   );
 }
 
+/**
+ * What `component` says: its label and, under it, its sublabel, smaller, together in
+ * `.plinth-button__text`, which takes the place of the label in the button's layout. The
+ * sublabel is never the button's name: it is `aria-hidden`, and the button gives it as its
+ * `aria-description`. With `hideLabel` neither is seen: the label is kept out of sight as the
+ * button's name, and the sublabel is not drawn.
+ */
+function ButtonText(props: { component: ComponentDto; label: string }) {
+  if (props.component.hideLabel === true) return <span className="plinth-visually-hidden">{props.label}</span>;
+  const { sublabel } = props.component;
+  return (
+    <span className="plinth-button__text">
+      <span className="plinth-button__label">{props.label}</span>
+      {sublabel !== undefined && (
+        <span className="plinth-button__sublabel" aria-hidden="true">
+          {sublabel}
+        </span>
+      )}
+    </span>
+  );
+}
+
 /** How long the flash of a long press that fired lasts, in milliseconds. */
 const FLASH_MS = 150;
 
@@ -174,8 +196,10 @@ function over(event: PointerEvent<HTMLButtonElement>): boolean {
 /**
  * A panel button, on a page or in the sidebar, and what it shows: an image
  * filling its face (only where `allowImage`, the pages) or an icon next to
- * its label, and the label, seen or hidden. The images are decorative, so
- * `label` is always the button's name, even when it is hidden from view.
+ * its label, and the label, seen or hidden, with its sublabel under it
+ * (`ButtonText`). The images are decorative, so `label` is always the
+ * button's name, even when it is hidden from view, and the sublabel its
+ * description.
  * A button Rust says is not `enabled` is `aria-disabled` and dimmed, never
  * `disabled`: it still presses, and Rust decides what the press does.
  *
@@ -253,8 +277,9 @@ export interface PanelButtonProps {
  * reads: drawn as a `PanelButton`, with its image, its icon and its label, but
  * not a `button`. It is never pressed and never dimmed, whatever `enabled`
  * says, and a screen reader reads it as an image named by its label, as it
- * reads `SidebarIndicator`. The pointer goes through it to the page, so it
- * shows no press feedback and a swipe that starts on it still moves the page.
+ * reads `SidebarIndicator`, with its sublabel as its description. The pointer
+ * goes through it to the page, so it shows no press feedback and a swipe that
+ * starts on it still moves the page.
  */
 function PanelReadout(props: { component: ComponentDto; label: string; allowImage: boolean; style?: CSSProperties }) {
   const images = useKeyImages();
@@ -273,14 +298,13 @@ function PanelReadout(props: { component: ComponentDto; label: string; allowImag
       className={className}
       role="img"
       aria-label={props.label}
+      aria-description={component.sublabel}
       data-readout=""
       style={{ ...props.style, pointerEvents: "none" }}
     >
       {image !== null && <img className="plinth-button__image" src={image} alt="" draggable={false} />}
       {icon !== null && <ButtonIcon component={component} uri={icon} />}
-      <span className={component.hideLabel === true ? "plinth-visually-hidden" : "plinth-button__label"}>
-        {props.label}
-      </span>
+      <ButtonText component={component} label={props.label} />
     </div>
   );
 }
@@ -383,6 +407,7 @@ function PressableButton(props: PanelButtonProps) {
       data-active-effect={activeEffect}
       aria-pressed={props.pressed}
       aria-disabled={component.enabled ? undefined : true}
+      aria-description={component.sublabel}
       style={style}
       onPointerDown={(e) => {
         // Only the main button presses: never a right click.
@@ -405,7 +430,7 @@ function PressableButton(props: PanelButtonProps) {
       {image !== null && <img className="plinth-button__image" src={image} alt="" draggable={false} />}
       {drawLongPress && <span className="plinth-button__long-press" aria-hidden="true" />}
       {icon !== null && <ButtonIcon component={component} uri={icon} />}
-      <span className={component.hideLabel === true ? "plinth-visually-hidden" : "plinth-button__label"}>{props.label}</span>
+      <ButtonText component={component} label={props.label} />
     </button>
   );
 }

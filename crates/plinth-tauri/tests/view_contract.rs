@@ -560,6 +560,8 @@ fn the_contract_carries_the_style_of_a_button_with_a_tone() {
             "--plinth-color-button-background-pressed": "#63272c",
             "--plinth-color-button-icon-rest": "#f7e3e5",
             "--plinth-color-button-halo-rest": "#00000000",
+            // The sublabel follows the tone's text.
+            "--plinth-color-button-secondary-text-rest": "#f7e3e5",
         })
     );
 }

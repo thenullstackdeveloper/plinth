@@ -679,6 +679,7 @@ pub fn query_render_state(
             row_span: c.position.row_span,
             col_span: c.position.col_span,
             label: c.visual.label.clone(),
+            sublabel: c.visual.sublabel.clone(),
             icon_id: c.visual.icon.map(|icon| image_id(generation, icon)),
             image_id: c.visual.image.map(|image| image_id(generation, image)),
             hide_label: c.visual.hide_label,
@@ -2396,11 +2397,51 @@ mod tests {
         assert_eq!(button(&state, "date").label.as_deref(), Some("10/12/2026"));
     }
 
+    #[test]
+    fn the_view_carries_the_sublabel_with_its_value() {
+        let es = plinth_domain::LanguageTag::parse("es").unwrap();
+        let mut cpu = ComponentBuilder::button("cpu")
+            .no_tap()
+            .label("CPU")
+            .show(cpu_with(vec![plinth_domain::show::Face {
+                sublabel: Some("Hot {value}%".into()),
+                ..face_above(80)
+            }]))
+            .build();
+        cpu.visual.sublabel = Some("{value}%".into());
+        cpu.languages.insert(
+            es.clone(),
+            plinth_domain::LanguageEntry {
+                sublabel: Some("{value} %".into()),
+                ..Default::default()
+            },
+        );
+        let template = TemplateFixture::new().page(vec![cpu]).build();
+        let mut state = RuntimeState::new(SidebarSide::Right, page_id(0));
+        let sublabel = |template: &Template, state: &RuntimeState| {
+            query_render_state(template, state, 1).view.page.components[0]
+                .sublabel
+                .clone()
+        };
+
+        // Not read yet: the en dash of no value.
+        assert_eq!(sublabel(&template, &state).as_deref(), Some("\u{2013}%"));
+        state.set_reading(ComponentId::new("cpu"), Reading::Percent(42));
+        assert_eq!(sublabel(&template, &state).as_deref(), Some("42%"));
+        // In Spanish, its translation, with the value too.
+        let spanish = template.in_language(Some(&es));
+        assert_eq!(sublabel(&spanish, &state).as_deref(), Some("42 %"));
+        // A face's goes over the translation.
+        state.set_reading(ComponentId::new("cpu"), Reading::Percent(90));
+        assert_eq!(sublabel(&spanish, &state).as_deref(), Some("Hot 90%"));
+    }
+
     /// A face above `above` that changes nothing else.
     fn face_above(above: u32) -> plinth_domain::show::Face {
         plinth_domain::show::Face {
             condition: plinth_domain::show::Condition::Above(above),
             label: None,
+            sublabel: None,
             icon: None,
             image: None,
             style: plinth_domain::ThemeOverrides::default(),
@@ -2542,8 +2583,9 @@ mod tests {
 
     // --- Tones ---
 
-    /// A catalog with the four colours of a button's style and the tones
-    /// `danger` and `success` of the `default` theme.
+    /// A catalog with four colours of a button's style, the colour of its
+    /// sublabel, and the tones `danger` and `success` of the `default`
+    /// theme.
     fn toned_catalog() -> plinth_domain::ThemeCatalog {
         use plinth_domain::{Srgb8, ThemeCatalog, TokenPath, TokenRule, TokenSpec, TokenValue};
         let spec = |path: &str, (r, g, b): (u8, u8, u8), themeable: bool| TokenSpec {
@@ -2557,6 +2599,7 @@ mod tests {
         ThemeCatalog::new(vec![
             spec("color.button.background.rest", (0x26, 0x2a, 0x3b), true),
             spec("color.button.text.rest", (0xe6, 0xe8, 0xf0), true),
+            spec("color.button.secondary.text.rest", (0xa9, 0xb0, 0xc3), true),
             spec("color.button.border", (0x62, 0x6a, 0x90), true),
             spec("color.button.background.pressed", (0x34, 0x3a, 0x55), true),
             spec(
@@ -2678,6 +2721,10 @@ mod tests {
                     vec![
                         "--plinth-color-button-background-rest: #491d20".to_string(),
                         "--plinth-color-button-text-rest: #ffffff".to_string(),
+                        // The sublabel follows the style's text, over the tone's.
+                        "--plinth-color-button-secondary-text-rest: #ffffff".to_string(),
+                        // This theme gives the tone no icon: it follows the tone's text.
+                        "--plinth-color-button-icon-rest: #f7e3e5".to_string(),
                         "--plinth-color-button-border: #e23645".to_string(),
                         "--plinth-color-button-background-pressed: #63272c".to_string(),
                     ]

@@ -147,6 +147,7 @@ impl ComponentBuilder {
             LanguageEntry {
                 action,
                 label: label.map(str::to_string),
+                sublabel: None,
             },
         );
         self

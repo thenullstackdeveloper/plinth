@@ -999,7 +999,8 @@ mod tests {
         let hex = |r, g, b| plinth_domain::Srgb8 { r, g, b };
         let ratio = |background| plinth_domain::contrast(hex(0x33, 0x33, 0x33), background);
         let (rest, pressed) = (ratio(hex(0x26, 0x2a, 0x3b)), ratio(hex(0x34, 0x3a, 0x55)));
-        // The text needs 4.5:1, and the icon, which follows the text, 3:1.
+        // The text needs 4.5:1, the icon, which follows the text, 3:1, and
+        // the sublabel, which follows it too, 4.5:1.
         let on = |id: &str, (foreground, required): (&str, f64), background: &str, ratio| {
             ContrastFailureDto {
                 component: Some(id.into()),
@@ -1010,9 +1011,10 @@ mod tests {
                 required,
             }
         };
-        let (label, icon) = (
+        let (label, icon, sublabel) = (
             ("color.button.text.rest", 4.5),
             ("color.button.icon.rest", 3.0),
+            ("color.button.secondary.text.rest", 4.5),
         );
         let (at_rest, when_pressed) = (
             "color.button.background.rest",
@@ -1020,7 +1022,7 @@ mod tests {
         );
         let mut expected = Vec::new();
         for id in ["page_1_r0_c1", "folder_1_p1_r1_c2"] {
-            for part in [label, icon] {
+            for part in [label, icon, sublabel] {
                 expected.push(on(id, part, at_rest, rest));
                 expected.push(on(id, part, when_pressed, pressed));
             }
@@ -1052,13 +1054,14 @@ mod tests {
                 "action": null,
             })
         };
-        let (label, icon) = (
+        let (label, icon, sublabel) = (
             ("color.button.text.rest", "4.5"),
             ("color.button.icon.rest", "3"),
+            ("color.button.secondary.text.rest", "4.5"),
         );
         let mut notes = Vec::new();
         for button in [dim, deep] {
-            for part in [label, icon] {
+            for part in [label, icon, sublabel] {
                 notes.push(note(button, part, at_rest, rest));
                 notes.push(note(button, part, when_pressed, pressed));
             }

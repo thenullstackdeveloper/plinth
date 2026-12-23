@@ -48,6 +48,10 @@ pub struct ComponentView {
     pub row_span: u16,
     pub col_span: u16,
     pub label: Option<String>,
+    /// The smaller line under the label, in the template's language and
+    /// with the value of its source written in, like `label`. Never the
+    /// button's name.
+    pub sublabel: Option<String>,
     /// The icon next to the label, as an id of the template's images like
     /// `image_id`.
     pub icon_id: Option<String>,

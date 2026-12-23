@@ -120,6 +120,8 @@
       "--plinth-color-button-halo-toggled": "#00000000",
       "--plinth-color-button-icon-rest": "#ffffff",
       "--plinth-color-button-icon-toggled": "#04121a",
+      "--plinth-color-button-secondary-text-rest": "#a9b0c3",
+      "--plinth-color-button-secondary-text-toggled": "#04121a",
       "--plinth-color-button-shadow": "#00000000",
       "--plinth-color-button-text-rest": "#ffffff",
       "--plinth-color-button-text-toggled": "#04121a",
@@ -209,6 +211,7 @@
       "--plinth-font-label-line-height": "1.2",
       "--plinth-font-label-size": "16px",
       "--plinth-font-label-weight": "600",
+      "--plinth-font-sublabel-size": "12px",
       "--plinth-motion-page-transition-duration": "200ms",
       "--plinth-motion-press-feedback-duration": "80ms",
       "--plinth-size-button-backdrop-blur": "0px",
@@ -255,6 +258,7 @@
               "--plinth-color-button-border": "#7fe9f5",
               "--plinth-color-button-halo-rest": "#00000000",
               "--plinth-color-button-icon-rest": "#7fe9f5",
+              "--plinth-color-button-secondary-text-rest": "#ffffff",
               "--plinth-color-button-text-rest": "#ffffff"
             }
           },
@@ -274,6 +278,7 @@
               "--plinth-color-button-border": "#7fe9f5",
               "--plinth-color-button-halo-rest": "#00000000",
               "--plinth-color-button-icon-rest": "#7fe9f5",
+              "--plinth-color-button-secondary-text-rest": "#ffffff",
               "--plinth-color-button-text-rest": "#ffffff"
             }
           },
@@ -293,6 +298,7 @@
               "--plinth-color-button-border": "#7fe9f5",
               "--plinth-color-button-halo-rest": "#00000000",
               "--plinth-color-button-icon-rest": "#7fe9f5",
+              "--plinth-color-button-secondary-text-rest": "#ffffff",
               "--plinth-color-button-text-rest": "#ffffff"
             }
           },
@@ -312,6 +318,7 @@
               "--plinth-color-button-border": "#cfa8ff",
               "--plinth-color-button-halo-rest": "#00000000",
               "--plinth-color-button-icon-rest": "#cfa8ff",
+              "--plinth-color-button-secondary-text-rest": "#ffffff",
               "--plinth-color-button-text-rest": "#ffffff"
             }
           },
@@ -331,6 +338,7 @@
               "--plinth-color-button-border": "#cfa8ff",
               "--plinth-color-button-halo-rest": "#00000000",
               "--plinth-color-button-icon-rest": "#cfa8ff",
+              "--plinth-color-button-secondary-text-rest": "#ffffff",
               "--plinth-color-button-text-rest": "#ffffff"
             }
           },
@@ -350,6 +358,7 @@
               "--plinth-color-button-border": "#cfa8ff",
               "--plinth-color-button-halo-rest": "#00000000",
               "--plinth-color-button-icon-rest": "#cfa8ff",
+              "--plinth-color-button-secondary-text-rest": "#ffffff",
               "--plinth-color-button-text-rest": "#ffffff"
             }
           },
@@ -424,6 +433,7 @@
               "--plinth-color-button-border": "#8af0b8",
               "--plinth-color-button-halo-rest": "#00000000",
               "--plinth-color-button-icon-rest": "#8af0b8",
+              "--plinth-color-button-secondary-text-rest": "#ffffff",
               "--plinth-color-button-text-rest": "#ffffff"
             }
           },
@@ -443,6 +453,7 @@
               "--plinth-color-button-border": "#8ccfff",
               "--plinth-color-button-halo-rest": "#00000000",
               "--plinth-color-button-icon-rest": "#8ccfff",
+              "--plinth-color-button-secondary-text-rest": "#ffffff",
               "--plinth-color-button-text-rest": "#ffffff"
             }
           },
@@ -474,6 +485,7 @@
               "--plinth-color-button-border": "#ffe08a",
               "--plinth-color-button-halo-rest": "#00000000",
               "--plinth-color-button-icon-rest": "#ffe08a",
+              "--plinth-color-button-secondary-text-rest": "#ffffff",
               "--plinth-color-button-text-rest": "#ffffff"
             }
           },
@@ -493,6 +505,7 @@
               "--plinth-color-button-border": "#ffbe85",
               "--plinth-color-button-halo-rest": "#00000000",
               "--plinth-color-button-icon-rest": "#ffbe85",
+              "--plinth-color-button-secondary-text-rest": "#ffffff",
               "--plinth-color-button-text-rest": "#ffffff"
             }
           },
@@ -512,6 +525,7 @@
               "--plinth-color-button-border": "#ff8a9a",
               "--plinth-color-button-halo-rest": "#00000000",
               "--plinth-color-button-icon-rest": "#ff8a9a",
+              "--plinth-color-button-secondary-text-rest": "#ffffff",
               "--plinth-color-button-text-rest": "#ffffff"
             }
           }

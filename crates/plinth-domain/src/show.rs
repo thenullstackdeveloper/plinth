@@ -34,6 +34,9 @@ pub struct Face {
     pub condition: Condition,
     /// The label instead of the button's, `{value}` and all.
     pub label: Option<String>,
+    /// The sublabel instead of the button's, `{value}` and all. Not
+    /// translated: over the button's in any language.
+    pub sublabel: Option<String>,
     /// The icon instead of the button's.
     pub icon: Option<ImageRef>,
     /// The image instead of the button's.
@@ -577,6 +580,7 @@ mod tests {
         Face {
             condition,
             label: None,
+            sublabel: None,
             icon: None,
             image: None,
             style: ThemeOverrides::default(),

@@ -334,6 +334,10 @@ const GOLDEN: &[(&str, &str)] = &[
         r##"the quit button cannot have `style`, so it always looks the same"##,
     ),
     (
+        "quit-sublabel.yaml",
+        r##"the quit button cannot have `sublabel`, so it always looks the same"##,
+    ),
+    (
         "quit-tone.yaml",
         r##"the quit button cannot have `tone`, so it always looks the same"##,
     ),
@@ -460,6 +464,10 @@ const GOLDEN: &[(&str, &str)] = &[
     (
         "sidebar-style.yaml",
         r##"`lock` is in the sidebar, which does not allow `style`"##,
+    ),
+    (
+        "sidebar-sublabel.yaml",
+        r##"`lock` is in the sidebar, which does not allow `sublabel`"##,
     ),
     (
         "sidebar-tone.yaml",

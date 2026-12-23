@@ -275,6 +275,9 @@ pub struct ComponentPosition {
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct VisualProps {
     pub label: Option<String>,
+    /// A second, smaller line under the label, `{value}` and all. Never the
+    /// button's name: the UI gives it as its description.
+    pub sublabel: Option<String>,
     /// A small image next to the label, or alone with `hide_label`.
     pub icon: Option<ImageRef>,
     /// An image that fills the face of the button.

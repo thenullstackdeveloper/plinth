@@ -14,6 +14,11 @@ export type ComponentDto = {
   colSpan?: number;
   label: string | null;
   /**
+   * The smaller line under the label, in the template's language and with its value written in:
+   * never the button's name, only its description. Absent when it has none.
+   */
+  sublabel?: string;
+  /**
    * What a tap does, by its nature only. `"none"` is a button with no tap: it only shows a value
    * Rust reads, in its `label`, and is never pressed.
    */

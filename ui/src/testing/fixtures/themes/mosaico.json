@@ -6,6 +6,7 @@
       "--plinth-color-button-border": "#e0b84a",
       "--plinth-color-button-halo-rest": "#00000000",
       "--plinth-color-button-icon-rest": "#ffffff",
+      "--plinth-color-button-secondary-text-rest": "#ffffff",
       "--plinth-color-button-text-rest": "#ffffff"
     },
     "danger": {
@@ -14,6 +15,7 @@
       "--plinth-color-button-border": "#ff6b60",
       "--plinth-color-button-halo-rest": "#00000000",
       "--plinth-color-button-icon-rest": "#ffffff",
+      "--plinth-color-button-secondary-text-rest": "#ffffff",
       "--plinth-color-button-text-rest": "#ffffff"
     },
     "group-1": {
@@ -22,6 +24,7 @@
       "--plinth-color-button-border": "#a888ff",
       "--plinth-color-button-halo-rest": "#00000000",
       "--plinth-color-button-icon-rest": "#ffffff",
+      "--plinth-color-button-secondary-text-rest": "#ffffff",
       "--plinth-color-button-text-rest": "#ffffff"
     },
     "group-2": {
@@ -30,6 +33,7 @@
       "--plinth-color-button-border": "#3fd0dc",
       "--plinth-color-button-halo-rest": "#00000000",
       "--plinth-color-button-icon-rest": "#ffffff",
+      "--plinth-color-button-secondary-text-rest": "#ffffff",
       "--plinth-color-button-text-rest": "#ffffff"
     },
     "group-3": {
@@ -38,6 +42,7 @@
       "--plinth-color-button-border": "#ff6fbf",
       "--plinth-color-button-halo-rest": "#00000000",
       "--plinth-color-button-icon-rest": "#ffffff",
+      "--plinth-color-button-secondary-text-rest": "#ffffff",
       "--plinth-color-button-text-rest": "#ffffff"
     },
     "group-4": {
@@ -46,6 +51,7 @@
       "--plinth-color-button-border": "#a6d84a",
       "--plinth-color-button-halo-rest": "#00000000",
       "--plinth-color-button-icon-rest": "#ffffff",
+      "--plinth-color-button-secondary-text-rest": "#ffffff",
       "--plinth-color-button-text-rest": "#ffffff"
     },
     "group-5": {
@@ -54,6 +60,7 @@
       "--plinth-color-button-border": "#ff8a5a",
       "--plinth-color-button-halo-rest": "#00000000",
       "--plinth-color-button-icon-rest": "#ffffff",
+      "--plinth-color-button-secondary-text-rest": "#ffffff",
       "--plinth-color-button-text-rest": "#ffffff"
     },
     "group-6": {
@@ -62,6 +69,7 @@
       "--plinth-color-button-border": "#40d0b0",
       "--plinth-color-button-halo-rest": "#00000000",
       "--plinth-color-button-icon-rest": "#ffffff",
+      "--plinth-color-button-secondary-text-rest": "#ffffff",
       "--plinth-color-button-text-rest": "#ffffff"
     },
     "info": {
@@ -70,6 +78,7 @@
       "--plinth-color-button-border": "#5aa2ff",
       "--plinth-color-button-halo-rest": "#00000000",
       "--plinth-color-button-icon-rest": "#ffffff",
+      "--plinth-color-button-secondary-text-rest": "#ffffff",
       "--plinth-color-button-text-rest": "#ffffff"
     },
     "muted": {
@@ -78,6 +87,7 @@
       "--plinth-color-button-border": "#8a90a3",
       "--plinth-color-button-halo-rest": "#00000000",
       "--plinth-color-button-icon-rest": "#ffffff",
+      "--plinth-color-button-secondary-text-rest": "#ffffff",
       "--plinth-color-button-text-rest": "#ffffff"
     },
     "success": {
@@ -86,6 +96,7 @@
       "--plinth-color-button-border": "#4fd27a",
       "--plinth-color-button-halo-rest": "#00000000",
       "--plinth-color-button-icon-rest": "#ffffff",
+      "--plinth-color-button-secondary-text-rest": "#ffffff",
       "--plinth-color-button-text-rest": "#ffffff"
     },
     "warning": {
@@ -94,6 +105,7 @@
       "--plinth-color-button-border": "#ff9a40",
       "--plinth-color-button-halo-rest": "#00000000",
       "--plinth-color-button-icon-rest": "#ffffff",
+      "--plinth-color-button-secondary-text-rest": "#ffffff",
       "--plinth-color-button-text-rest": "#ffffff"
     }
   },
@@ -107,6 +119,8 @@
     "--plinth-color-button-halo-toggled": "#00000000",
     "--plinth-color-button-icon-rest": "#ffffff",
     "--plinth-color-button-icon-toggled": "#1a1400",
+    "--plinth-color-button-secondary-text-rest": "#a9b0c3",
+    "--plinth-color-button-secondary-text-toggled": "#1a1400",
     "--plinth-color-button-shadow": "#00000000",
     "--plinth-color-button-text-rest": "#ffffff",
     "--plinth-color-button-text-toggled": "#1a1400",
@@ -196,6 +210,7 @@
     "--plinth-font-label-line-height": "1.2",
     "--plinth-font-label-size": "16px",
     "--plinth-font-label-weight": "600",
+    "--plinth-font-sublabel-size": "12px",
     "--plinth-motion-page-transition-duration": "200ms",
     "--plinth-motion-press-feedback-duration": "80ms",
     "--plinth-size-button-backdrop-blur": "0px",

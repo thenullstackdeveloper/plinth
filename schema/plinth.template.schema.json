@@ -112,11 +112,11 @@
       }
     },
     "theme": {
-      "description": "The theme of the panel: the name of a theme of Plinth's catalog (like 'default'), or a map with an optional base theme and overrides of the design tokens over it, from a token path ('color.button.background.rest') to a scalar. Without a theme, or without a base, it is 'default'. At most 'base' and 36 tokens, as many as a template may write. Only the shape is checked here; the token catalog decides which tokens exist, which may change and which values they accept.",
+      "description": "The theme of the panel: the name of a theme of Plinth's catalog (like 'default'), or a map with an optional base theme and overrides of the design tokens over it, from a token path ('color.button.background.rest') to a scalar. Without a theme, or without a base, it is 'default'. At most 'base' and 39 tokens, as many as a template may write. Only the shape is checked here; the token catalog decides which tokens exist, which may change and which values they accept.",
       "type": ["string", "object"],
       "if": { "type": "string" },
       "then": { "enum": ["default", "neon", "mosaico", "continuo", "arte"] },
-      "maxProperties": 37,
+      "maxProperties": 40,
       "propertyNames": { "pattern": "^(base|[a-z][a-z0-9-]*(\\.[a-z][a-z0-9-]*){1,4})$" },
       "properties": {
         "base": {
@@ -132,6 +132,8 @@
         "color.button.halo.toggled": { "description": "Halo around a toggle button that is on, blurred over `size.button.halo`. Transparent, so none, unless a theme or a template's `theme` gives it a colour.", "oneOf": [{ "pattern": "^[#A-Za-z0-9.-]{1,32}$", "type": "string" }, { "type": "number" }] },
         "color.button.icon.rest": { "description": "Icon Plinth brings, on a panel button at rest and pressed; at least 3:1 against both backgrounds. A layer that changes the text and not the icon changes the icon too.", "oneOf": [{ "pattern": "^[#A-Za-z0-9.-]{1,32}$", "type": "string" }, { "type": "number" }] },
         "color.button.icon.toggled": { "description": "Icon Plinth brings, on a toggle button that is on; at least 3:1 against its background. A layer that changes the text and not the icon changes the icon too.", "oneOf": [{ "pattern": "^[#A-Za-z0-9.-]{1,32}$", "type": "string" }, { "type": "number" }] },
+        "color.button.secondary.text.rest": { "description": "Sublabel of a panel button, the smaller line under its label, at rest and pressed; at least 4.5:1 against both backgrounds. A layer that changes the text and not the sublabel changes the sublabel too.", "oneOf": [{ "pattern": "^[#A-Za-z0-9.-]{1,32}$", "type": "string" }, { "type": "number" }] },
+        "color.button.secondary.text.toggled": { "description": "Sublabel of a toggle button that is on; at least 4.5:1 against its background. A layer that changes the text and not the sublabel changes the sublabel too.", "oneOf": [{ "pattern": "^[#A-Za-z0-9.-]{1,32}$", "type": "string" }, { "type": "number" }] },
         "color.button.shadow": { "description": "Shadow a panel button casts, on a page and in the sidebar but not on Quit, 4px down and blurred over 12px. Transparent, so none, unless a theme, a template's `theme` or a `style` gives it a colour.", "oneOf": [{ "pattern": "^[#A-Za-z0-9.-]{1,32}$", "type": "string" }, { "type": "number" }] },
         "color.button.text.rest": { "description": "Label of a panel button, at rest and pressed.", "oneOf": [{ "pattern": "^[#A-Za-z0-9.-]{1,32}$", "type": "string" }, { "type": "number" }] },
         "color.button.text.toggled": { "description": "Label of a toggle button that is on.", "oneOf": [{ "pattern": "^[#A-Za-z0-9.-]{1,32}$", "type": "string" }, { "type": "number" }] },
@@ -146,6 +148,7 @@
         "font.label.line-height": { "description": "Line height of a button label, as a multiple of its font size.", "oneOf": [{ "pattern": "^[#A-Za-z0-9.-]{1,32}$", "type": "string" }, { "type": "number" }] },
         "font.label.size": { "description": "Font size of a button label.", "oneOf": [{ "pattern": "^[#A-Za-z0-9.-]{1,32}$", "type": "string" }, { "type": "number" }] },
         "font.label.weight": { "description": "Font weight of a button label.", "oneOf": [{ "pattern": "^[#A-Za-z0-9.-]{1,32}$", "type": "string" }, { "type": "number" }] },
+        "font.sublabel.size": { "description": "Font size of a button's sublabel, the line under its label, on one line and cut with an ellipsis. With Fill screen it grows with the key, up to 30px.", "oneOf": [{ "pattern": "^[#A-Za-z0-9.-]{1,32}$", "type": "string" }, { "type": "number" }] },
         "motion.page-transition.duration": { "description": "How long the change of page takes.", "oneOf": [{ "pattern": "^[#A-Za-z0-9.-]{1,32}$", "type": "string" }, { "type": "number" }] },
         "motion.press-feedback.duration": { "description": "How long a button takes to show it is pressed.", "oneOf": [{ "pattern": "^[#A-Za-z0-9.-]{1,32}$", "type": "string" }, { "type": "number" }] },
         "size.button.backdrop-blur": { "description": "How much a panel button, on a page and in the sidebar but not on Quit, blurs what is behind it, such as a background picture seen through a translucent `color.button.background.rest`. 0px, no blur, by default.", "oneOf": [{ "pattern": "^[#A-Za-z0-9.-]{1,32}$", "type": "string" }, { "type": "number" }] },
@@ -417,9 +420,13 @@
           "description": "What the button fires when it is tapped twice within gestures.double_tap_ms (300 when absent), instead of its tap. Only a button with a double_tap waits: a single tap on it is sent once that time has passed. Enter and Space are always a tap at once."
         },
         "label": { "type": "string" },
+        "sublabel": {
+          "type": "string",
+          "description": "A second line under the label, smaller and in color.button.secondary.text.rest, on one line and cut with an ellipsis: {value} is written in it as in the label, and languages may give it in each language. It is never the button's name: screen readers read it as its description. hide_label hides it too. Only on a page button: not in the sidebar and not on the quit button."
+        },
         "show": {
           "type": "object",
-          "description": "A value Plinth reads itself, written into the label where it says {value}, in the button's own label and in those of its languages; a label without {value} does not show it. A button with show may have no tap: then it only shows, is never pressed or dimmed, and screen readers read it as an image with its label. With a tap, it shows and presses as any button; not with a tap that is a hold, loop or repeat, nor a panel action (app.*). A value not read yet, or that cannot be read, shows as an en dash. Only the buttons of the view on screen are read. A reading never fires anything; only a tap switches self.toggle.",
+          "description": "A value Plinth reads itself, written into the label and the sublabel where they say {value}, in the button's own and in those of its languages and its faces; a label without {value} does not show it. A button with show may have no tap: then it only shows, is never pressed or dimmed, and screen readers read it as an image with its label, and its sublabel as its description. With a tap, it shows and presses as any button; not with a tap that is a hold, loop or repeat, nor a panel action (app.*). A value not read yet, or that cannot be read, shows as an en dash. Only the buttons of the view on screen are read. A reading never fires anything; only a tap switches self.toggle.",
           "required": ["source"],
           "additionalProperties": false,
           "properties": {
@@ -484,6 +491,10 @@
                     "type": "string",
                     "description": "The label while the face is shown, instead of the button's; {value} is written in it as in the button's."
                   },
+                  "sublabel": {
+                    "type": "string",
+                    "description": "The sublabel while the face is shown, instead of the button's; {value} is written in it as in the button's. It is not translated: in every language it goes over the button's. Not in the sidebar."
+                  },
                   "icon": {
                     "$ref": "#/$defs/component/properties/icon",
                     "description": "The icon while the face is shown, instead of the button's; with an image, on the face or on the button, it is drawn over the image."
@@ -530,7 +541,7 @@
         },
         "languages": {
           "type": "object",
-          "description": "What the button does and says in other languages, by language: 'es', 'es-ES', 'pt-BR' (two or three lower-case letters, and optionally a dash and two upper-case letters). Each entry can give a label and at most one of keys, action or steps for the tap; what it does not give is the button's own. Plinth shows the whole template in one language: the first of the languages of Windows, in their order, that the template declares, exact ('es-ES') and then its base ('es'); with none, every button is its own. The long_press and the double_tap do not change by language, a tap that is a hold, loop or repeat can only change its label, and a button without a tap takes none from a language.",
+          "description": "What the button does and says in other languages, by language: 'es', 'es-ES', 'pt-BR' (two or three lower-case letters, and optionally a dash and two upper-case letters). Each entry can give a label, a sublabel and at most one of keys, action or steps for the tap; what it does not give is the button's own. Plinth shows the whole template in one language: the first of the languages of Windows, in their order, that the template declares, exact ('es-ES') and then its base ('es'); with none, every button is its own. The long_press and the double_tap do not change by language, a tap that is a hold, loop or repeat can only change its label and its sublabel, and a button without a tap takes none from a language.",
           "additionalProperties": {
             "type": "object",
             "description": "What the button does and says in one language. Plinth checks the whole template in each language it declares with the same rules, and an error there ends with the language, as in ' (language `es`)'.",
@@ -542,6 +553,10 @@
             "additionalProperties": false,
             "properties": {
               "label": { "type": "string" },
+              "sublabel": {
+                "type": "string",
+                "description": "The sublabel in this language, instead of the button's own; {value} is written in it as in the button's. A face's sublabel goes over it."
+              },
               "keys": {
                 "description": "The keys the tap sends in this language, instead of the button's own: written as the button's keys.",
                 "oneOf": [

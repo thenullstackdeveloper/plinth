@@ -1667,6 +1667,7 @@ mod tests {
         let iconic = show::Face {
             condition: show::Condition::Above(80),
             label: None,
+            sublabel: None,
             icon: Some(ImageRef(0)),
             image: None,
             style: ThemeOverrides::default(),
@@ -1781,6 +1782,7 @@ mod tests {
         let hot = show::Face {
             condition: show::Condition::Above(80),
             label: None,
+            sublabel: None,
             icon: None,
             image: None,
             style: style.unwrap(),
@@ -1802,6 +1804,167 @@ mod tests {
 
         let faced = built.pages()[0].components()[0].with_face(0);
         assert_eq!(faced.style.get(HALO), Some(&halo));
+    }
+
+    /// A face of the CPU above 80 that changes only the sublabel.
+    fn sublabel_face(sublabel: &str) -> show::Face {
+        show::Face {
+            condition: show::Condition::Above(80),
+            label: None,
+            sublabel: Some(sublabel.to_string()),
+            icon: None,
+            image: None,
+            style: ThemeOverrides::default(),
+            tone: None,
+            tap: None,
+            languages: std::collections::BTreeMap::new(),
+        }
+    }
+
+    fn cpu_show(faces: Vec<show::Face>) -> Show {
+        Show {
+            source: Source::SystemCpu,
+            every_ms: None,
+            faces,
+        }
+    }
+
+    #[test]
+    fn a_sublabel_is_refused_in_the_sidebar() {
+        let mut lock = ComponentBuilder::button("lock")
+            .tap(Action::App(AppAction::ToggleLock))
+            .build();
+        lock.visual.sublabel = Some("Panel".into());
+        let err = TemplateFixture::new()
+            .page(vec![at("a", 0, 0)])
+            .sidebar(vec![lock])
+            .try_build()
+            .unwrap_err();
+        assert_eq!(
+            err,
+            TemplateInvalid {
+                at: Location::Component(ComponentId::new("lock")),
+                code: InvalidCode::NotAllowedInSidebar { field: "sublabel" },
+            }
+        );
+        assert_eq!(
+            err.to_string(),
+            "`lock` is in the sidebar, which does not allow `sublabel`"
+        );
+
+        // A face of a sidebar button cannot give it one either.
+        let cpu = ComponentBuilder::button("cpu")
+            .no_tap()
+            .show(cpu_show(vec![sublabel_face("Hot")]))
+            .build();
+        let err = TemplateFixture::new()
+            .page(vec![at("a", 0, 0)])
+            .sidebar(vec![cpu])
+            .try_build()
+            .unwrap_err();
+        assert_eq!(
+            err,
+            TemplateInvalid {
+                at: Location::Component(ComponentId::new("cpu")),
+                code: InvalidCode::InState {
+                    state: 1,
+                    code: Box::new(InvalidCode::NotAllowedInSidebar { field: "sublabel" }),
+                },
+            }
+        );
+
+        // On a page, it is the button's own.
+        let mut key = at("a", 0, 0);
+        key.visual.sublabel = Some("Ctrl+S".into());
+        assert!(TemplateFixture::new().page(vec![key]).try_build().is_ok());
+    }
+
+    #[test]
+    fn a_sublabel_is_refused_on_quit() {
+        let mut quit = ComponentBuilder::button("quit")
+            .tap(Action::App(AppAction::Quit))
+            .build();
+        quit.visual.sublabel = Some("Bye".into());
+        let err = TemplateFixture::new()
+            .page(vec![quit])
+            .try_build()
+            .unwrap_err();
+        assert_eq!(
+            err.code,
+            InvalidCode::NotAllowedOnQuit { field: "sublabel" }
+        );
+        assert_eq!(
+            err.to_string(),
+            "the quit button cannot have `sublabel`, so it always looks the same"
+        );
+    }
+
+    #[test]
+    fn a_face_may_change_the_sublabel() {
+        let mut cpu = ComponentBuilder::button("cpu")
+            .no_tap()
+            .label("{value}%")
+            .show(cpu_show(vec![sublabel_face("Hot {value}%")]))
+            .build();
+        cpu.visual.sublabel = Some("CPU {value}".into());
+
+        let built = TemplateFixture::new().page(vec![cpu]).build();
+        let cpu = &built.pages()[0].components()[0];
+
+        // The face's, as it is written, and the button's own past it.
+        assert_eq!(
+            cpu.with_face(0).visual.sublabel.as_deref(),
+            Some("Hot {value}%")
+        );
+        assert_eq!(
+            cpu.with_face(1).visual.sublabel.as_deref(),
+            Some("CPU {value}")
+        );
+        // As it shows, with the value written in.
+        let hot = cpu.faced(Some(&Reading::Percent(90)));
+        assert_eq!(hot.visual.sublabel.as_deref(), Some("Hot 90%"));
+        assert_eq!(hot.visual.label.as_deref(), Some("90%"));
+        let idle = cpu.faced(Some(&Reading::Percent(10)));
+        assert_eq!(idle.visual.sublabel.as_deref(), Some("CPU 10"));
+        // A face that gives none keeps the button's.
+        let mut plain = sublabel_face("");
+        plain.sublabel = None;
+        let mut kept = ComponentBuilder::button("kept")
+            .no_tap()
+            .show(cpu_show(vec![plain]))
+            .build();
+        kept.visual.sublabel = Some("RAM".into());
+        assert_eq!(kept.with_face(0).visual.sublabel.as_deref(), Some("RAM"));
+    }
+
+    const TEXT: &str = "color.button.text.rest";
+    const SECONDARY: &str = "color.button.secondary.text.rest";
+
+    #[test]
+    fn the_secondary_text_follows_the_text_of_a_style() {
+        let white = rgba(0xff, 0xff, 0xff, 255);
+        let style = colour_catalog(&[TEXT, SECONDARY])
+            .resolve_partial(vec![(TEXT.to_string(), white.clone())])
+            .unwrap();
+        assert_eq!(style.get(TEXT), Some(&white));
+        assert_eq!(style.get(SECONDARY), Some(&white));
+    }
+
+    #[test]
+    fn a_tone_gives_its_text_to_the_secondary_text() {
+        let text = rgba(0xf7, 0xe3, 0xe5, 255);
+        let catalog = ThemeCatalog::new(vec![TokenSpec {
+            path: TokenPath::new("color.tone.danger.text").unwrap(),
+            default: text.clone(),
+            themeable: false,
+            fixed: false,
+            rule: TokenRule::Any,
+            alias: None,
+        }])
+        .unwrap();
+        let style = catalog.defaults().tone_style(theme::Tone::Danger);
+        assert_eq!(style.get(TEXT), Some(&text));
+        assert_eq!(style.get(SECONDARY), Some(&text));
     }
 
     #[test]

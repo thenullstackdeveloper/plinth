@@ -79,11 +79,12 @@ fn is_tag(raw: &str) -> bool {
 }
 
 /// What one language changes on a button: the action of its tap, its
-/// label, or both. `None` keeps the button's own.
+/// label, its sublabel, or any of them. `None` keeps the button's own.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct LanguageEntry {
     pub action: Option<Action>,
     pub label: Option<String>,
+    pub sublabel: Option<String>,
 }
 
 #[cfg(test)]

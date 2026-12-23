@@ -410,6 +410,7 @@ impl FsTemplateSource {
         let languages = self.map_languages(node, &id)?;
         let visual = VisualProps {
             label: opt_str(node, "label"),
+            sublabel: opt_str(node, "sublabel"),
             icon,
             image,
             hide_label: node
@@ -437,9 +438,10 @@ impl FsTemplateSource {
 
     /// The `languages` of the button `id`, by language: each language
     /// checked by the domain, its `keys`, `action` or `steps` (the schema
-    /// lets through at most one) mapped as the button's, and its `label`.
-    /// What that mapping refuses names the language, as `InLanguage` does:
-    /// its message followed by `` (language `es`)``. None when it has none.
+    /// lets through at most one) mapped as the button's, its `label` and its
+    /// `sublabel`. What that mapping refuses names the language, as
+    /// `InLanguage` does: its message followed by `` (language `es`)``. None
+    /// when it has none.
     fn map_languages(
         &self,
         node: &Value,
@@ -465,17 +467,23 @@ impl FsTemplateSource {
                     .map_err(|TemplateError(message)| {
                         TemplateError(format!("{message} (language `{language}`)"))
                     })?;
-                let label = opt_str(entry, "label");
-                Ok((language, LanguageEntry { action, label }))
+                Ok((
+                    language,
+                    LanguageEntry {
+                        action,
+                        label: opt_str(entry, "label"),
+                        sublabel: opt_str(entry, "sublabel"),
+                    },
+                ))
             })
             .collect()
     }
 
     /// The faces of the button `id`, its `show.states` in order: each with
-    /// its condition, and its `label`, `icon`, `image`, `style`, the tap of
-    /// its `keys`, `action` or `steps` (the schema lets through at most one)
-    /// and the labels of its `languages`, each mapped as the button's. None
-    /// when it has none.
+    /// its condition, and its `label`, `sublabel`, `icon`, `image`, `style`,
+    /// the tap of its `keys`, `action` or `steps` (the schema lets through
+    /// at most one) and the labels of its `languages`, each mapped as the
+    /// button's. None when it has none.
     fn map_faces(
         &self,
         node: &Value,
@@ -500,6 +508,7 @@ impl FsTemplateSource {
                 Ok(Face {
                     condition: map_condition(state)?,
                     label: opt_str(state, "label"),
+                    sublabel: opt_str(state, "sublabel"),
                     icon: opt_str(state, "icon")
                         .map(|raw| images.load(&raw, ImageUse::Icon))
                         .transpose()?,
@@ -3161,17 +3170,17 @@ sidebar: {{ default_side: right, components: [] }}
     }
 
     #[test]
-    fn rejects_more_than_37_entries() {
-        // `base` and 36 tokens at most, every token a template may write.
+    fn rejects_more_than_40_entries() {
+        // `base` and 39 tokens at most, every token a template may write.
         let mut entries: Vec<String> = vec!["base: default".into()];
-        entries.extend((0..37).map(|i| format!("size.x{i}.min: \"64px\"")));
+        entries.extend((0..40).map(|i| format!("size.x{i}.min: \"64px\"")));
         let refs: Vec<&str> = entries.iter().map(String::as_str).collect();
         let err = theme_rejection(&refs);
         assert!(
             err.contains("does not satisfy the schema at `/theme`"),
             "{err}"
         );
-        assert!(err.contains("has more than 37 properties"), "{err}");
+        assert!(err.contains("has more than 40 properties"), "{err}");
     }
 
     #[test]
@@ -3747,6 +3756,7 @@ sidebar:
                 LanguageEntry {
                     action: Some(ctrl(18)),
                     label: Some("Seleccionar todo".into()),
+                    sublabel: None,
                 },
             ),
             (
@@ -3754,6 +3764,7 @@ sidebar:
                 LanguageEntry {
                     action: None,
                     label: Some("Tout sélectionner".into()),
+                    sublabel: None,
                 },
             ),
             (
@@ -3767,6 +3778,7 @@ sidebar:
                         .unwrap(),
                     )),
                     label: None,
+                    sublabel: None,
                 },
             ),
         ]
@@ -3787,6 +3799,7 @@ sidebar:
                 LanguageEntry {
                     action: Some(tap(r#"action: "v_eject""#)),
                     label: None,
+                    sublabel: None,
                 },
             ),
             (
@@ -3794,6 +3807,7 @@ sidebar:
                 LanguageEntry {
                     action: Some(tap(steps)),
                     label: Some("Karte".into()),
+                    sublabel: None,
                 },
             ),
         ]
@@ -3842,6 +3856,46 @@ sidebar:
                 "{entry}: {refused}"
             );
         }
+    }
+
+    #[test]
+    fn a_sublabel_loads_with_its_languages() {
+        let src = FsTemplateSource::new(catalog()).unwrap();
+        let mapped = src
+            .load_str(&with_component(concat!(
+                "keys: \"m\"\n        label: \"42%\"\n        sublabel: \"CPU\"\n",
+                "        languages:\n",
+                "          es: { sublabel: \"Procesador\" }\n",
+                "          fr: { label: \"Charge\" }\n",
+                "        show:\n",
+                "          source: system.cpu\n",
+                "          states:\n",
+                "            - { when: { above: 80 }, sublabel: \"Hot {value}%\" }",
+            )))
+            .map(|template| template.pages()[0].components()[0].clone())
+            .map_err(|e| e.0)
+            .unwrap();
+        assert_eq!(mapped.visual.label.as_deref(), Some("42%"));
+        assert_eq!(mapped.visual.sublabel.as_deref(), Some("CPU"));
+        let entry = |language: &str| {
+            mapped
+                .languages
+                .get(&LanguageTag::parse(language).unwrap())
+                .cloned()
+        };
+        assert_eq!(
+            entry("es"),
+            Some(LanguageEntry {
+                action: None,
+                label: None,
+                sublabel: Some("Procesador".into()),
+            })
+        );
+        // A language that does not give one keeps the button's.
+        assert_eq!(entry("fr").and_then(|entry| entry.sublabel), None);
+        // A face gives its own.
+        let faces = &mapped.show.as_ref().unwrap().faces;
+        assert_eq!(faces[0].sublabel.as_deref(), Some("Hot {value}%"));
     }
 
     #[test]
@@ -4363,24 +4417,24 @@ sidebar:
     #[test]
     fn resolve_partial_returns_only_the_given_tokens() {
         let tokens = embedded_catalog().unwrap();
-        assert_eq!(tokens.specs().len(), 113);
+        assert_eq!(tokens.specs().len(), 116);
         let style = tokens
             .resolve_partial(vec![(BUTTON_BACKGROUND.into(), colour(122, 31, 43))])
             .unwrap();
         assert_eq!(style.get(BUTTON_BACKGROUND), Some(&colour(122, 31, 43)));
-        // The other 112 tokens are left out, not filled with their defaults.
+        // The other 115 tokens are left out, not filled with their defaults.
         let left_out: Vec<&str> = tokens
             .specs()
             .iter()
             .map(|spec| spec.path.as_str())
             .filter(|path| style.get(path).is_none())
             .collect();
-        assert_eq!(left_out.len(), 112, "{left_out:?}");
+        assert_eq!(left_out.len(), 115, "{left_out:?}");
         assert_eq!(style.iter().count(), 1);
 
         // Through the loader: the button carries the four colours it gives,
-        // its icon following its text, and nothing else; the template's
-        // theme stays, and the neighbour has no style.
+        // its icon and its sublabel following its text, and nothing else;
+        // the template's theme stays, and the neighbour has no style.
         let src = FsTemplateSource::new(catalog()).unwrap();
         let template = src
             .load_str(&with_style(&[
@@ -4406,6 +4460,7 @@ sidebar:
                 ("color.button.background.rest", "#7a1f2b".to_string()),
                 ("color.button.border", "#f2c14e".to_string()),
                 ("color.button.icon.rest", "#ffffff".to_string()),
+                ("color.button.secondary.text.rest", "#ffffff".to_string()),
                 ("color.button.text.rest", "#ffffff".to_string()),
             ]
         );

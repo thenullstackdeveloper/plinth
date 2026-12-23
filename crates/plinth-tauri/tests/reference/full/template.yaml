@@ -77,13 +77,15 @@ pages:
         position: { row: 2, col: 2 }
         keys: "ctrl+a"
         label: "Select all"
+        sublabel: "Ctrl+A"
         languages:
-          es: { keys: "ctrl+e", label: "Seleccionar todo" }
+          es: { keys: "ctrl+e", label: "Seleccionar todo", sublabel: "Ctrl+E" }
         show:
           source: system.cpu
           states:
             - when: { above: 80 }
               label: "Busy {value}%"
+              sublabel: "CPU {value}%"
               icon: "images/glow.webp"
               style: { color.button.background.rest: "#7a1f1f" }
               keys: "ctrl+shift+esc"

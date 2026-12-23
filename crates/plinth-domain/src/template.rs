@@ -172,7 +172,8 @@ impl Component {
     }
 
     /// The button with its face `index` applied, counting from 0: the
-    /// face's label, icon, image, tone and tap instead of the button's, where
+    /// face's label, sublabel, icon, image, tone and tap instead of the
+    /// button's, where
     /// it gives them, and its style over the button's, token by token. A face
     /// the button does not have leaves it as it is written. What the checks
     /// of each face go on.
@@ -183,6 +184,9 @@ impl Component {
         };
         if let Some(label) = &face.label {
             faced.visual.label = Some(label.clone());
+        }
+        if let Some(sublabel) = &face.sublabel {
+            faced.visual.sublabel = Some(sublabel.clone());
         }
         if face.icon.is_some() {
             faced.visual.icon = face.icon;
@@ -202,7 +206,8 @@ impl Component {
 
     /// The button as it shows for `reading`, the last reading of its
     /// source: the face its `show` chooses, or the button as it is written,
-    /// with `{value}` in its label replaced by the value it shows
+    /// with `{value}` in its label and its sublabel replaced by the value it
+    /// shows
     /// ([`Show::text`]). A button that shows no source is as it is written,
     /// `{value}` and all. The view, the press and the lock go on it.
     pub fn faced(&self, reading: Option<&Reading>) -> Component {
@@ -213,8 +218,12 @@ impl Component {
             Some(index) => self.with_face(index),
             None => self.clone(),
         };
-        if let Some(label) = &faced.visual.label {
-            faced.visual.label = Some(label.replace(VALUE, &show.text(reading)));
+        let value = show.text(reading);
+        for text in [&mut faced.visual.label, &mut faced.visual.sublabel]
+            .into_iter()
+            .flatten()
+        {
+            *text = text.replace(VALUE, &value);
         }
         faced
     }
@@ -942,7 +951,7 @@ impl TemplateBuilder {
     /// when locked, so the panel can always be unlocked; quitting and the
     /// lock are only ever a tap; a button's steps, of any gesture, take no
     /// more than a press may; and a sidebar button has neither an image, a
-    /// style nor more than one cell.
+    /// sublabel, a style nor more than one cell.
     fn check_looks_all(&self) -> Result<(), TemplateInvalid> {
         let components = || {
             containers(&self.pages, &self.folders, &self.sidebar)
@@ -970,6 +979,7 @@ impl TemplateBuilder {
                     for component in &bar.components {
                         for (field, used) in [
                             ("image", component.visual.image.is_some()),
+                            ("sublabel", component.visual.sublabel.is_some()),
                             ("style", !component.style.is_empty()),
                             ("tone", component.tone.is_some()),
                             ("row_span", component.position.row_span != 1),
@@ -1449,10 +1459,11 @@ impl Template {
     }
 
     /// The template in `language`: each button that declares it takes the
-    /// action of its tap and its label from it, where it says them, and
-    /// keeps its `languages`; each page and folder that names itself in it
-    /// takes that name, and keeps its names. `None`, or a language a button,
-    /// page or folder does not declare, leaves it as it is.
+    /// action of its tap, its label and its sublabel from it, where it says
+    /// them, and keeps its `languages`; each page and folder that names
+    /// itself in it takes that name, and keeps its names. `None`, or a
+    /// language a button, page or folder does not declare, leaves it as it
+    /// is.
     pub fn in_language(&self, language: Option<&LanguageTag>) -> Template {
         let Some(language) = language else {
             return self.clone();
@@ -1524,9 +1535,11 @@ fn each_button(
 }
 
 /// `pages`, `folders` and `sidebar` in `language`: each button that declares
-/// it with the action of its tap and its label from its entry, where the
-/// entry says them, each face that declares it with the label its entry
-/// gives, and each page and folder that names itself in it with that name.
+/// it with the action of its tap, its label and its sublabel from its entry,
+/// where the entry says them, each face that declares it with the label its
+/// entry gives (a face's sublabel is not translated, and goes over the
+/// button's in any language), and each page and folder that names itself
+/// in it with that name.
 fn localize(
     pages: &[Page],
     folders: &[Folder],
@@ -1541,6 +1554,9 @@ fn localize(
             }
             if let Some(label) = entry.label {
                 component.visual.label = Some(label);
+            }
+            if let Some(sublabel) = entry.sublabel {
+                component.visual.sublabel = Some(sublabel);
             }
         }
         if let Some(show) = &mut component.show {
@@ -1683,14 +1699,15 @@ impl Page {
     }
 }
 
-/// The quit button shows no icon, no image, no colours of its own, and
-/// always its label.
+/// The quit button shows no icon, no image, no sublabel, no colours of its
+/// own, and always its label.
 fn check_looks(component: &Component) -> Result<(), TemplateInvalid> {
     let visual = &component.visual;
     if matches!(component.action, Some(Action::App(AppAction::Quit))) {
         for (field, used) in [
             ("icon", visual.icon.is_some()),
             ("image", visual.image.is_some()),
+            ("sublabel", visual.sublabel.is_some()),
             ("style", !component.style.is_empty()),
             ("tone", component.tone.is_some()),
             ("hide_label", visual.hide_label),
@@ -2284,6 +2301,7 @@ mod tests {
         Face {
             condition,
             label: None,
+            sublabel: None,
             icon: None,
             image: None,
             style: ThemeOverrides::default(),

@@ -112,7 +112,7 @@ change them like any other token:
 - `size.panel.padding`, the space between the edge of the panel and its buttons, in the page and
   in the sidebar: 8px, from 0px to 24px.
 
-In `default`, ten **component tokens** are aliases of a role: they take its value, so changing
+In `default`, eleven **component tokens** are aliases of a role: they take its value, so changing
 the role changes them all.
 
 | component token | alias of |
@@ -124,6 +124,7 @@ the role changes them all.
 | `color.button.icon.rest` | `color.text.default` |
 | `color.button.text.toggled` | `color.text.on-accent` |
 | `color.button.icon.toggled` | `color.text.on-accent` |
+| `color.button.secondary.text.toggled` | `color.text.on-accent` |
 | `color.button.border` | `color.border.default` |
 | `size.page.padding` | `size.panel.padding` |
 | `size.sidebar.padding` | `size.panel.padding` |
@@ -159,6 +160,36 @@ and the same with `.toggled`, which only a theme writes:
 - A tone always gives its own icon, `color.tone.<tone>.icon`; in `default` it is the tone's
   text colour. A `style` over the tone that changes the text changes the icon too, unless it
   writes its own.
+
+The [sublabel](#the-sublabel) follows the text the same way, in each layer:
+`color.button.secondary.text.rest` takes the value of `color.button.text.rest` where a layer
+gives the text and not it, and the same with `.toggled`. A tone has no sublabel colour of its
+own, so on a key with a tone the sublabel is the tone's text, and a `style` that changes the
+text changes the sublabel too.
+
+### The sublabel
+
+The [`sublabel`](templates.md#sublabel) of a page button, the smaller line under its label, has
+three tokens:
+
+| token | `default` | what it is |
+|---|---|---|
+| `font.sublabel.size` | 12px, from 8px to 24px | its size, on one line cut with an ellipsis |
+| `color.button.secondary.text.rest` | `#a9b0c3` | its colour at rest and pressed |
+| `color.button.secondary.text.toggled` | `color.text.on-accent` | its colour on a toggle that is on |
+
+- **With Fill screen it grows** with the button, from `font.sublabel.size` up to 30px, as the
+  label grows from `font.label.size` up to 48px. Only the values keep it smaller than the
+  label, 12px against 16px by default: the ranges do not enforce it.
+- **It takes the label's weight, line height and shadow**: `font.label.weight`,
+  `font.label.line-height` and [`color.label.shadow`](#the-label-shadow).
+- **Its colour follows the text** of each layer ([above](#the-icon-follows-the-text)), and only
+  `color.button.text.rest` and `.toggled`: `color.button.secondary.text.rest` is not an alias
+  of `color.text.default`, so a theme that changes that role keeps the sublabel at its own
+  colour.
+- **It is text**: opaque, and measured at 4.5:1 against the backgrounds of its state
+  ([Contrast](#contrast)). A `style` does not take it: it gives the text, and the sublabel
+  follows.
 
 ### The label shadow
 
@@ -270,7 +301,7 @@ The rules:
   value, and the template is rejected with a hint to quote it.
 - **Each token once.** A key written twice anywhere in the template, `theme` included, rejects
   the template; YAML would otherwise keep the last one silently.
-- **At most 36 tokens**, besides `base`, as many as a template may write, with keys like
+- **At most 39 tokens**, besides `base`, as many as a template may write, with keys like
   `color.button.background.rest`: lowercase, two to five dot-separated parts.
 
 ### Values by type
@@ -386,7 +417,8 @@ The layout also sets where a page button's icon goes and how large its text is. 
 **Fixed keys** the icon sits above the text at 45 % of `key`, and the text is
 `font.label.size` on one line. With **Fill screen** both grow with the button: the icon up to
 160px, above the text, or beside it on a button at least 1.5 times as wide as it is tall, and
-the text from `font.label.size` up to 48px, on up to two lines.
+the text from `font.label.size` up to 48px, on up to two lines. A [sublabel](#the-sublabel) goes
+under the text, `font.sublabel.size` on one line, and with **Fill screen** grows up to 30px.
 
 A template that does not fit shows as `(invalid)` in the tray's `Templates` menu and is not
 picked at startup. Picking it in the tray shows the reason on the panel: the error the template
@@ -398,7 +430,7 @@ the theme does not fit the panel: sidebar height needs 352px but only 300px are 
 
 ### Error messages
 
-A key or value with the wrong shape (spaces, `;`, braces, parentheses, more than 36 tokens) or
+A key or value with the wrong shape (spaces, `;`, braces, parentheses, more than 39 tokens) or
 a theme outside the catalog is stopped first by the template schema:
 ``the template does not satisfy the schema at `/theme/<token>` `` (or `/theme`, `/theme/base`).
 Every other problem with the `theme` block starts with `invalid theme: `, then:
@@ -452,8 +484,9 @@ The rules:
   ``invalid style on `big_cooldown`: theme token `size.button.min` cannot be set on one button; its `style` only takes …``.
   Sizes, radii and type stay the theme's.
 - **One to seven entries.** An empty `style` is rejected by the schema.
-- **The icon follows the text.** A `style` that gives `color.button.text.rest` and not
-  `color.button.icon.rest` paints the icon in the text's colour too
+- **The icon and the sublabel follow the text.** A `style` that gives `color.button.text.rest`
+  and not `color.button.icon.rest` paints the icon in the text's colour too, and the
+  [sublabel](#the-sublabel) always
   ([The icon follows the text](#the-icon-follows-the-text)).
 - **Only what it gives.** A button's `style` changes only the tokens it names; the rest keep
   the button's [`tone`](templates.md#tones), if it has one, or the template's `theme`, and its
@@ -490,6 +523,8 @@ for the colours of the tones, which only a theme of the catalog changes. A test
 | `color.button.text.toggled` | `color` | `#rrggbb` |
 | `color.button.icon.rest` | `color` | `#rrggbb` |
 | `color.button.icon.toggled` | `color` | `#rrggbb` |
+| `color.button.secondary.text.rest` | `color` | `#rrggbb` |
+| `color.button.secondary.text.toggled` | `color` | `#rrggbb` |
 | `color.button.halo.rest` | `color` | `#rrggbb or #rrggbbaa` |
 | `color.button.halo.toggled` | `color` | `#rrggbb or #rrggbbaa` |
 | `color.button.shadow` | `color` | `#rrggbb or #rrggbbaa` |
@@ -585,6 +620,7 @@ for the colours of the tones, which only a theme of the catalog changes. A test
 | `font.label.weight` | `fontWeight` | `300 to 900` |
 | `font.label.line-height` | `number` | `1 to 1.6` |
 | `font.label.family` | `fontFamily` | `fixed` |
+| `font.sublabel.size` | `dimension` | `8px to 24px` |
 | `motion.page-transition.duration` | `duration` | `0ms to 400ms` |
 | `motion.press-feedback.duration` | `duration` | `0ms to 200ms` |
 
@@ -608,6 +644,9 @@ measured against. The formula is "source over" in sRGB, channel by channel,
 | `color.button.icon.rest` | `color.button.background.rest` | 3:1 | at rest |
 | `color.button.icon.rest` | `color.button.background.pressed` | 3:1 | pressed |
 | `color.button.icon.toggled` | `color.button.background.toggled` | 3:1 | toggled |
+| `color.button.secondary.text.rest` | `color.button.background.rest` | 4.5:1 | the sublabel at rest |
+| `color.button.secondary.text.rest` | `color.button.background.pressed` | 4.5:1 | the sublabel pressed |
+| `color.button.secondary.text.toggled` | `color.button.background.toggled` | 4.5:1 | the sublabel toggled |
 | `color.quit.text` | `color.quit.background` | 4.5:1 | `Quit` |
 | `color.button.border` | `color.panel.background` | 3:1 | on a page |
 | `color.button.border` | `color.sidebar.background` | 3:1 | in the sidebar |
@@ -618,8 +657,8 @@ measured against. The formula is "source over" in sRGB, channel by channel,
   fails otherwise, and names the theme, the tone, the pair and its ratio.
 - **A template is warned, never refused.** Its theme is checked against the whole table. Each
   button and each of its faces with colours of its own, a [`tone`](templates.md#tones) or a
-  `style`, is checked in the pairs those colours take part in: its text and its icon at rest and
-  pressed, and its border on the panel. Each pair that falls short is listed once, with the button, its tone
+  `style`, is checked in the pairs those colours take part in: its text, its icon and its
+  sublabel at rest and pressed, and its border on the panel. Each pair that falls short is listed once, with the button, its tone
   and the ratio, and the template loads as it is.
 
 ## How a theme reaches the panel

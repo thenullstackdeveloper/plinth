@@ -188,13 +188,14 @@ A button:
 | `long_press` | no | what it does when it is held instead: one of `keys`, `action`, `steps`, `hold` or `loop` |
 | `double_tap` | no | what it does when it is tapped twice instead: one of `keys`, `action`, `steps`, `hold` or `loop` |
 | `label` | no | its text. Without one, the button shows and is named by its `id` |
+| `sublabel` | no | a second, smaller line under the label; never the button's name: see [`sublabel`](#sublabel) |
 | `icon` | no | a small image next to the label, or alone with `hide_label` |
 | `image` | no | an image that fills the face of the button; an `icon` is drawn over it |
 | `hide_label` | no | `true` hides the label from view; it stays the button's name |
 | `tone` | no | the colour function the button asks for, like `danger`: see [Tones](#tones) |
 | `style` | no | the button's own colours over the theme and its tone |
 | `stop_on_key` | no | only with a [`hold`](#hold): `false` keeps it on when its key goes up on the keyboard |
-| `show` | no | a value Plinth reads, such as the time, written into its label: see [`show`](#show) |
+| `show` | no | a value Plinth reads, such as the time, written into its label and its sublabel: see [`show`](#show) |
 
 ### `position`
 
@@ -614,6 +615,46 @@ A button shows a label, an icon, an image, or a combination:
   `icon: "game:delapouite/backpack"`, drawn in the colour of the button's text: see
   [Icons Plinth brings](#icons-plinth-brings).
 
+### `sublabel`
+
+A page button can have a second line under its label, smaller, for what goes with it: the
+shortcut it sends, or the name of the reading it shows.
+
+```yaml
+- id: save
+  position: { row: 0, col: 0 }
+  keys: "ctrl+s"
+  label: "Save"
+  sublabel: "Ctrl+S"
+
+- id: cpu
+  position: { row: 0, col: 1 }
+  label: "{value}%"
+  sublabel: "CPU"
+  languages: { es: { sublabel: "Procesador" } }
+  show: { source: system.cpu }
+```
+
+- **Under the label, smaller.** The label and the sublabel are drawn together where the label
+  goes: under the icon on a page key, beside it on a wide **Fill screen** key, and on the dark
+  strip at the bottom of a button with an `image` and no `icon`. The sublabel is
+  `font.sublabel.size`, 12px by default (a template's `theme` may set 8px to 24px), on one line
+  cut with an ellipsis; with **Fill screen** it grows with the button, up to 30px. That it comes
+  out smaller than the label is down to the values, 12px against the label's 16px by default:
+  the ranges do not enforce it.
+- **In its own colour, which follows the text.** It is
+  [`color.button.secondary.text.rest`](theming.md#the-sublabel), and `.toggled` on a toggle that
+  is on. A `style`, a face or a [tone](#tones) that changes the text changes the sublabel too.
+- **It is never the button's name.** The name is still the `label`, or the `id` without one; a
+  screen reader reads the sublabel after it, as the button's description, and on a button with
+  no tap too.
+- **`hide_label` hides both lines.** The label stays the name and the sublabel the description.
+- **`{value}`** is written into it as into the label, on a button with [`show`](#show). A face
+  of `show` can give its own `sublabel`, and `languages` can give it in each language.
+- **Only on a page button.** A sidebar button or the quit button with one is refused:
+  `` `lock` is in the sidebar, which does not allow `sublabel` `` and
+  ``the quit button cannot have `sublabel`, so it always looks the same``.
+
 ### `languages`
 
 Some applications translate their shortcuts: Notepad in Spanish selects everything with Ctrl+E,
@@ -633,8 +674,8 @@ other languages:
 - **A language is written** `es`, `es-ES` or `pt-BR`: two or three lower-case letters, and
   optionally a dash and two upper-case letters. Any other spelling is refused:
   `` `map` has the language `Es`; a language is written like `es` or `es-ES` ``.
-- **An entry can give `label` and one of `keys`, `action` or `steps`**, written as the button's
-  own. What it does not give is the button's: `fr` above keeps Ctrl+A. An entry with two of
+- **An entry can give `label`, `sublabel` and one of `keys`, `action` or `steps`**, written as
+  the button's own. What it does not give is the button's: `fr` above keeps Ctrl+A. An entry with two of
   `keys`, `action` and `steps`, or with anything else, is refused by the schema, which says where.
 - **Each language is checked with the same rules.** Plinth checks the template as it is in each
   language it declares, with every rule of this page, after it checks it as it is written. What
@@ -664,7 +705,8 @@ other languages:
   another way names the page or the folder:
   `` page `main` has the language `Es`; a language is written like `es` or `es-ES` ``.
 - **Only the tap changes.** `long_press` and `double_tap` are the same in every language. A tap
-  that is a `hold`, a `loop` or a `repeat` can change its label but not its keys:
+  that is a `hold`, a `loop` or a `repeat` can change its label and its sublabel but not its
+  keys:
   `` `run` cannot change its `hold`, `loop` or `repeat` by language ``.
 - **The language is the one of Windows**: Plinth reads the languages of the Windows interface
   when it starts, in the order the user put them (on other systems, the `LANG` variable:
@@ -746,13 +788,15 @@ A button can show a value Plinth reads itself, written into its label where the 
   button that comes on screen is read at once, and then every `every_ms`. The panel is redrawn
   only when what a button shows changes, so a clock in `HH:mm` redraws once a minute.
 - **`{value}` goes in the `label`**, the button's own and those of its `languages`, so it is
-  translated as any label. A label without `{value}` does not show the value; `{value}` on a
+  translated as any label, and in the [`sublabel`](#sublabel) the same way. A label without
+  `{value}` does not show the value; `{value}` on a
   button without `show` shows as it is written. A button with `show` and no `label` shows its
   `id`. A value not read yet, or that cannot be read, shows as an en dash (`–`): on a system
   other than Windows, always.
 - **A button with `show` may have no tap.** Without `keys`, `action`, `steps`, `hold`, `loop` or
   `repeat`, it only shows: it is drawn as any button, with its `icon` or `image`, but it is not
-  pressed, the lock never dims it, and a screen reader reads it as an image named by its label.
+  pressed, the lock never dims it, and a screen reader reads it as an image named by its label,
+  with its sublabel as its description.
   A button with neither a tap nor `show` is refused:
   `` `map` neither fires anything nor shows a source ``. One without a tap has no `long_press`
   or `double_tap` either: `` `clock` has a `long_press` or a `double_tap` and no tap ``, and no
@@ -789,13 +833,16 @@ A button can show a value Plinth reads itself, written into its label where the 
     and not 24.0. The first face whose condition the reading meets is the one shown; with none,
     or with a value not read yet or that cannot be read, the button is as it is written outside
     `show`.
-  - **A face can change** the `label` (with `{value}` as the button's), the `icon`, the `image`,
+  - **A face can change** the `label` and the `sublabel` (each with `{value}` as the button's),
+    the `icon`, the `image`,
     the `tone`, instead of the button's, the `style`, merged over the button's own token by
     token, and what the next tap sends, with
     one of `keys`, `action` or `steps`. What it does not say is the button's. The `long_press`
     and the `double_tap` do not change with the face.
   - **Its `languages`** only take a `label`. The label shown is, first to last: the face's in
     the language of Windows, the face's own, the button's in that language, the button's own.
+    A face's `sublabel` is not translated: the one shown is the face's own, then the button's
+    in that language, then the button's own.
     The tap goes the same way: the face's, if it gives one; else the language's; else the
     button's.
   - **A face keeps the rules of the button.** Its tap only sends keys: a game action, `keys` or
@@ -810,7 +857,7 @@ A button can show a value Plinth reads itself, written into its label where the 
     face, counting from 1: `` `cpu` takes 3030 ms, more than the 3000 ms a press may take (state 2) ``.
     So a face can put an `icon` on a button with an `image`, or an `image` on a button with an
     `icon`, and the two are drawn stacked, as on a button with both; a face cannot take either
-    away, nor put an `image`, a `style` or a `tone` in the sidebar.
+    away, nor put an `image`, a `sublabel`, a `style` or a `tone` in the sidebar.
 - **A reading never fires anything.** It only changes what the button shows, and which keys
   the next tap sends; every key still starts with a human gesture.
 
@@ -991,16 +1038,16 @@ sidebar:
   start right below the sidebar's padding and the fit check reserves nothing for it. Whether there is a
   strip is decided on the template as written, not on the buttons your launchers leave on
   screen, so it is the same on every machine.
-- A sidebar button may have `label`, `icon` and `hide_label`, but **not `image`, `style`,
-  `tone`, `row_span` or `col_span`**, not even a span of 1:
+- A sidebar button may have `label`, `icon` and `hide_label`, but **not `image`, `sublabel`,
+  `style`, `tone`, `row_span` or `col_span`**, not even a span of 1:
   `` `lock` is in the sidebar, which does not allow `image` ``.
 
 ### The quit button
 
 A button with `action: app.quit` always looks like `Quit`, so no template can disguise the way
-out. It takes **no `icon`, `image`, `style`, `tone` or `hide_label`**, on a page or in the sidebar:
-``the quit button cannot have `icon`, so it always looks the same``. Its colours are the fixed
-`color.quit.*` tokens, at rest and pressed, with every press effect.
+out. It takes **no `icon`, `image`, `sublabel`, `style`, `tone` or `hide_label`**, on a page or
+in the sidebar: ``the quit button cannot have `icon`, so it always looks the same``. Its
+colours are the fixed `color.quit.*` tokens, at rest and pressed, with every press effect.
 
 The panel asks "Quit Plinth?" before it closes; `Cancel` or a touch outside keeps it open. `Quit`
 in the tray menu closes at once.
@@ -1010,6 +1057,7 @@ in the tray menu closes at once.
 | field | page button | sidebar button | quit button |
 |---|---|---|---|
 | `label` | yes | yes | yes |
+| `sublabel` | yes | no | no |
 | `languages` | yes | yes | yes |
 | `icon` | yes | yes | no |
 | `hide_label` | yes | yes | no |

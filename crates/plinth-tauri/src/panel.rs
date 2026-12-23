@@ -384,6 +384,11 @@ pub struct ComponentDto {
     #[serde(skip_serializing_if = "is_one")]
     pub col_span: u16,
     pub label: Option<String>,
+    /// The smaller line under the label, in the template's language and
+    /// with its value written in; never the button's name. Left out when
+    /// the button has none.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sublabel: Option<String>,
     /// `"game"`, `"app"`, `"keys"`, `"steps"` or `"hold"`, or `"none"` for
     /// a button with no tap, which only shows and is not pressed.
     pub action_kind: &'static str,
@@ -1309,6 +1314,7 @@ where
             row_span: view.row_span,
             col_span: view.col_span,
             label: view.label,
+            sublabel: view.sublabel,
             action_kind: match view.action_kind {
                 ActionKind::Game => "game",
                 ActionKind::App => "app",
@@ -3399,6 +3405,7 @@ sidebar:
   font.label.size: \"48px\"
   font.label.weight: 900
   font.label.line-height: 1.6
+  font.sublabel.size: \"24px\"
   motion.page-transition.duration: \"400ms\"
   motion.press-feedback.duration: \"200ms\"
 ";
@@ -3878,7 +3885,7 @@ sidebar:
             }
             assert_eq!(max[&name], at_max.to_string(), "`{}`", spec.path);
         }
-        assert_eq!(changed, 16);
+        assert_eq!(changed, 17);
     }
 
     // --- Images from a template folder ---
@@ -4218,20 +4225,33 @@ sidebar:
     }
 
     #[test]
+    fn the_view_carries_the_sublabel() {
+        let yaml = "schema_version: \"1\"\nmetadata: { game: WoW, version: \"1\", author: dev }\npages:\n  - id: main\n    components:\n      - { id: save, position: { row: 0, col: 0 }, keys: \"m\", label: \"Save\", sublabel: \"Ctrl+S\" }\n      - { id: plain, position: { row: 0, col: 1 }, keys: \"m\" }\nsidebar: { default_side: right, components: [] }\n";
+        let json = serde_json::to_value(panel_with(yaml).render()).unwrap();
+
+        let [save, plain] = [0, 1].map(|at| &json["view"]["page"]["components"][at]);
+        assert_eq!(save["label"], "Save");
+        assert_eq!(save["sublabel"], "Ctrl+S");
+        // A button without one has no `sublabel` at all.
+        assert!(plain.get("sublabel").is_none(), "{plain}");
+    }
+
+    #[test]
     fn the_view_carries_a_button_style() {
         let yaml = "schema_version: \"1\"\nmetadata: { game: WoW, version: \"1\", author: dev }\npages:\n  - id: main\n    components:\n      - { id: styled, position: { row: 0, col: 0 }, keys: \"m\", style: { color.button.background.rest: \"#7A1F2B\", color.button.text.rest: \"#ffffff\" } }\n      - { id: plain, position: { row: 0, col: 1 }, keys: \"m\" }\nsidebar: { default_side: right, components: [] }\ntheme:\n  color.button.background.rest: \"#1e1e2e\"\n";
         let json = serde_json::to_value(panel_with(yaml).render()).unwrap();
 
-        // Only the tokens the style gives, and the icon that follows its
-        // text, written as CSS like the theme.
+        // Only the tokens the style gives, and the icon and the sublabel
+        // that follow its text, written as CSS like the theme.
         let styled = &json["view"]["page"]["components"][0];
         assert_eq!(
             styled["style"],
             serde_json::json!({
                 "--plinth-color-button-background-rest": "#7a1f2b",
                 "--plinth-color-button-text-rest": "#ffffff",
-                // The icon follows the text the style gives.
+                // The icon and the sublabel follow the text the style gives.
                 "--plinth-color-button-icon-rest": "#ffffff",
+                "--plinth-color-button-secondary-text-rest": "#ffffff",
             })
         );
         // A button without one has no `style` at all, and the theme stays.
