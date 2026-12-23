@@ -60,9 +60,8 @@ theme:
     under it lowers the real contrast of the labels, which Plinth cannot measure, and the keys stop
     blurring while the pages fade into each other.
 
-  A name outside the catalog is refused by the schema, which names the first two themes and
-  counts the others:
-  ``the template does not satisfy the schema at `/theme`: "paper" is not one of "default", "neon" or 4 other candidates``.
+  A name outside the catalog is refused by the schema, and the message names every theme:
+  ``the template does not satisfy the schema at `/theme`: "paper" is not one of "default", "neon", "mosaico", "continuo", "arte" or "cristal"``.
 - **Without `base`**, a map goes over `default`; without `theme`, the template is `default`.
 - **The order**: the defaults of `design/tokens.json`, then the theme's delta, then the
   template's tokens, then the [aliases](#roles-and-aliases) that are still aliases take their

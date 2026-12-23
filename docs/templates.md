@@ -1784,4 +1784,5 @@ in [`crates/plinth-tauri/tests/messages/`](../crates/plinth-tauri/tests/messages
 (`crates/plinth-tauri/tests/messages.rs`) checks that it is refused with exactly that message;
 for a message of the schema, with the same beginning and path
 (`the template does not satisfy the schema at` and the path), while the validator's own wording
-after it may change. A row of that table changes only on purpose, saying which premise changed.
+after it may change (an unknown theme's is Plinth's, and is checked whole). A row of that table
+changes only on purpose, saying which premise changed.

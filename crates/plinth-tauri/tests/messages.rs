@@ -1,7 +1,7 @@
 //! The exact message of each invalid template, as the error card shows it: word for word, except
 //! that a schema message is compared only as far as its row goes, as a rule up to its path and
-//! not jsonschema's own wording (the unknown theme's row goes on, to what it says of the themes:
-//! jsonschema names all of them up to three, and past three the first two and how many more).
+//! not jsonschema's own wording (except the unknown theme's, which Plinth words itself to name
+//! every theme of the catalog, and which is compared whole).
 //! Each invalid template in `tests/messages/` breaks one rule and has one row in `GOLDEN`. A row
 //! changes only on purpose, saying which premise changed.
 
@@ -395,7 +395,7 @@ const GOLDEN: &[(&str, &str)] = &[
     ),
     (
         "schema-unknown-theme.yaml",
-        r##"the template does not satisfy the schema at `/theme`: "paper" is not one of "default", "neon" or 4 other candidates"##,
+        r##"the template does not satisfy the schema at `/theme`: "paper" is not one of "default", "neon", "mosaico", "continuo", "arte" or "cristal""##,
     ),
     (
         "schema-unknown-tone.yaml",
@@ -600,9 +600,10 @@ const GOLDEN: &[(&str, &str)] = &[
     ),
 ];
 
-/// Whether the row is a schema message, compared only as far as its row goes.
+/// Whether the row is a schema message, compared only as far as its row goes. The unknown theme's
+/// is compared whole: Plinth words it, not jsonschema.
 fn is_schema_row(name: &str) -> bool {
-    name.starts_with("schema-")
+    name.starts_with("schema-") && name != "schema-unknown-theme.yaml"
 }
 
 fn corpus() -> TemplateDir {

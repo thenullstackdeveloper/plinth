@@ -36,6 +36,8 @@ use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use jsonschema::error::ValidationErrorKind;
+use jsonschema::ValidationError;
 use plinth_application::{TemplateError, TemplateSource};
 use plinth_domain::action::{LoopAction, RepeatAction};
 use plinth_domain::show::{Condition, Face};
@@ -65,6 +67,25 @@ use crate::theme_scalars::{
 
 /// The JSON Schema is embedded in the binary so the adapter is self-contained.
 const SCHEMA_SRC: &str = include_str!("../../../schema/plinth.template.schema.json");
+
+/// What is wrong with a theme's name the schema does not list, naming every
+/// theme it does: jsonschema names only the first two of more than three.
+/// `None` for any other error, which keeps jsonschema's words.
+fn unknown_theme(error: &ValidationError<'_>) -> Option<String> {
+    if !matches!(error.instance_path().as_str(), "/theme" | "/theme/base") {
+        return None;
+    }
+    let ValidationErrorKind::Enum { options } = error.kind() else {
+        return None;
+    };
+    let names: Vec<String> = options.as_array()?.iter().map(Value::to_string).collect();
+    let (last, others) = names.split_last()?;
+    Some(format!(
+        "{} is not one of {} or {last}",
+        error.instance(),
+        others.join(", ")
+    ))
+}
 
 pub struct FsTemplateSource {
     validator: jsonschema::Validator,
@@ -112,7 +133,7 @@ impl FsTemplateSource {
             return Err(TemplateError(format!(
                 "the template does not satisfy the schema at `{}`: {}",
                 error.instance_path(),
-                error
+                unknown_theme(&error).unwrap_or_else(|| error.to_string())
             )));
         }
 
@@ -2949,6 +2970,41 @@ sidebar: {{ default_side: right, components: [] }}
                 "the template does not satisfy the schema at `/pages/0/components/0/tone`: "
             ) && err.contains(r#""accent", "danger""#),
             "{err}"
+        );
+    }
+
+    #[test]
+    fn an_unknown_theme_names_every_theme_of_the_catalog() {
+        // Taken from the catalog, so a theme added there has to be in the message.
+        let catalog = embedded_catalog().unwrap();
+        let names: Vec<String> = catalog
+            .theme_names()
+            .iter()
+            .map(|name| format!("\"{}\"", name.as_str()))
+            .collect();
+        let (last, others) = names.split_last().unwrap();
+        let known = format!("{} or {last}", others.join(", "));
+        for (at, yaml) in [
+            ("/theme", format!("{VALID}theme: paper\n")),
+            ("/theme/base", with_theme(&["base: paper"])),
+        ] {
+            assert_eq!(
+                theme_of(&yaml),
+                Err(format!(
+                    "the template does not satisfy the schema at `{at}`: \"paper\" is not one of {known}"
+                ))
+            );
+        }
+    }
+
+    #[test]
+    fn only_an_unknown_theme_changes_the_words_of_the_schema() {
+        // The same keyword elsewhere, and another failure of `theme`.
+        let tone = theme_of(&with_component("keys: \"m\"\n        tone: red")).unwrap_err();
+        assert!(tone.ends_with(" other candidates"), "{tone}");
+        assert_eq!(
+            theme_of(&format!("{VALID}theme: 3\n")),
+            Err("the template does not satisfy the schema at `/theme`: 3 is not of types \"object\", \"string\"".into())
         );
     }
 
