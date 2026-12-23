@@ -72,10 +72,29 @@ test("falls back to the id when there is no label", async () => {
 });
 
 test("shows the error when press fails", async () => {
-  backend(viewWith([[worldMap]]), () => Promise.reject("action: unknown"));
+  backend(viewWith([[worldMap]]), () => Promise.reject("unknown"));
   render(<App />);
   await userEvent.click(await screen.findByRole("button", { name: "World map" }));
-  expect((await screen.findByRole("alert")).textContent).toBe("action: unknown");
+  const alert = await screen.findByRole("alert");
+  expect([...alert.children].map((line) => line.textContent)).toEqual(['"World map" did not work', "unknown"]);
+  // Over the page, so the sidebar stays free.
+  expect(alert.parentElement).toBe(screen.getByRole("region", { name: "Page" }));
+});
+
+test("with no view, a failed load still shows, on the default theme", async () => {
+  invokeMock.mockImplementation((command: string) =>
+    command === "default_theme"
+      ? Promise.resolve({ "--plinth-color-sidebar-background": "#191b26" })
+      : Promise.reject("poisoned lock"),
+  );
+  render(<App />);
+  const alert = await screen.findByRole("alert");
+  expect([...alert.children].map((line) => line.textContent)).toEqual(["The panel did not load", "poisoned lock"]);
+  await waitFor(() =>
+    expect(alert.parentElement?.style.getPropertyValue("--plinth-color-sidebar-background")).toBe("#191b26"),
+  );
+  await userEvent.click(alert);
+  expect(screen.queryByRole("alert")).toBeNull();
 });
 
 test("renders the buttons of the current page, not the first", async () => {

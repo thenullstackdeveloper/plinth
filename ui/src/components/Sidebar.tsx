@@ -1,3 +1,4 @@
+import { sidebarLabel } from "../actionError";
 import type { ComponentDto, Location, ViewKey } from "../adapters/panelApi";
 import { usePanelStore } from "../store/panelStore";
 import { PanelButton, toggledBy } from "./PageView";
@@ -38,12 +39,11 @@ export function Sidebar(props: SidebarProps) {
       {props.indicator && <SidebarIndicator location={props.location} />}
       {props.components.map((component) => {
         const isLock = component.appAction === "toggle_lock";
-        const label = isLock ? (props.locked ? "Unlock" : "Lock") : (component.label ?? component.id);
         return (
           <PanelButton
             key={component.id}
             component={component}
-            label={label}
+            label={sidebarLabel(component, props.locked)}
             allowImage={false}
             pressed={isLock ? props.locked : toggledBy(component, props.mouseGuard)}
             onPress={(touch, gesture) => void pressButton(component, props.viewKey, touch, gesture)}

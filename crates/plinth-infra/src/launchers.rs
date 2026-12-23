@@ -322,7 +322,7 @@ impl Launchers for TableLaunchers {
             .shown(name)
             .ok_or_else(|| LaunchError(format!("no launcher `{name}` is shown")))?;
         (self.open)(&entry.target, &entry.args)
-            .map_err(|e| LaunchError(format!("`{name}` did not open: {e}")))
+            .map_err(|e| LaunchError(format!("{name} could not be opened: {e}")))
     }
 }
 
@@ -603,7 +603,7 @@ mod tests {
         );
         assert_eq!(
             failing.launch(&name("notes")).unwrap_err().0,
-            "`notes` did not open: not found"
+            "notes could not be opened: not found"
         );
     }
 

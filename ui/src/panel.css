@@ -20,10 +20,9 @@ body {
   -webkit-touch-callout: none;
 }
 
-/* The panel above any error message: the panel takes the height the message
-   leaves, so the message is never pushed out of the window. The keys have a
-   fixed size, so without this the page would be as tall as its grid. The
-   second selector is the same <main> inside the panel frame of a story. */
+/* The panel takes the whole window. The keys have a fixed size, so without
+   this the page would be as tall as its grid. The second selector is the
+   same <main> inside the panel frame of a story. */
 #root > main,
 main:has(> .panel) {
   display: flex;
@@ -762,6 +761,46 @@ main:has(> .panel) {
   min-height: var(--plinth-size-touch-target-min);
   min-width: var(--plinth-size-touch-target-min);
   padding: 0 var(--plinth-size-page-padding);
+}
+
+/* The error strip, over the bottom of the page and out of its layout, so no
+   key moves or changes size: inside `.page`, which leaves the sidebar out,
+   or in the window when no view has come. Its layer is a zooming page's
+   (motion.ts), which it covers by coming after it, and the template error
+   card's, which covers it the same way; the quit dialog is over both.
+   Its colours and type are that card's, but its text stops growing at 16px
+   on lines of 20px: with the padding and the widest border (4px) it is 60px
+   high at most, less than the smallest key (64px), so it never covers more
+   than one row. */
+.error-strip {
+  position: absolute;
+  left: var(--plinth-size-page-padding);
+  right: var(--plinth-size-page-padding);
+  bottom: var(--plinth-size-page-padding);
+  z-index: 1;
+  box-sizing: border-box;
+  padding: 6px 12px;
+  background-color: var(--plinth-color-sidebar-background);
+  color: var(--plinth-color-button-text-rest);
+  border: var(--plinth-size-button-border-width) solid var(--plinth-color-button-border);
+  border-radius: var(--plinth-size-button-radius);
+  font-family: var(--plinth-font-label-family);
+  font-size: min(var(--plinth-font-label-size), 16px);
+  line-height: 20px;
+  touch-action: manipulation;
+}
+
+/* One line each, whatever they say. */
+.error-strip__title,
+.error-strip__reason {
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.error-strip__title {
+  font-weight: var(--plinth-font-label-weight);
 }
 
 /* The quit dialog's layer, over the whole panel and the template error card.

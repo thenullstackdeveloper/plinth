@@ -4,6 +4,7 @@ import { touchEnded } from "../adapters/panelApi";
 import { usePanelStore } from "../store/panelStore";
 import { themeStyle } from "../theme";
 import { createTouchEnd } from "../touchEnd";
+import { ErrorStrip } from "./ErrorStrip";
 import { backgroundOf, PageView, useKeyImages } from "./PageView";
 import { QuitDialog } from "./QuitDialog";
 import { Sidebar } from "./Sidebar";
@@ -56,11 +57,14 @@ function useQuitPromptClosesOnLeave(generation: number | undefined, viewKey: str
  * background, when its image is in the store and passes `safeImageSrc`, is
  * painted on the panel itself, outside the page that slides, with
  * `data-panel-background` so the sidebar lets it show through; without one,
- * neither, and the sidebar keeps its colour. Over it all, while a Quit
+ * neither, and the sidebar keeps its colour. Over the page, never the
+ * sidebar, the error strip while there is an error. Over it all, while a Quit
  * waits for its answer, the quit dialog.
  */
 export function Panel() {
   const view = usePanelStore((s) => s.view);
+  const error = usePanelStore((s) => s.error);
+  const dismissError = usePanelStore((s) => s.dismissError);
   const quitPrompt = usePanelStore((s) => s.quitPrompt);
   const confirmQuit = usePanelStore((s) => s.confirmQuit);
   const cancelQuit = usePanelStore((s) => s.cancelQuit);
@@ -115,7 +119,9 @@ export function Panel() {
         transition={view.effects.pageTransition}
         motion={view.motion}
         mouseGuard={view.mouseGuard}
-      />
+      >
+        {error !== null && <ErrorStrip error={error} onDismiss={dismissError} />}
+      </PageView>
       {view.sidebarSide === "right" && sidebar}
       {quitPrompt !== null && <QuitDialog onConfirm={() => void confirmQuit()} onCancel={cancelQuit} />}
     </div>

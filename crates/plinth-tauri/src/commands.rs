@@ -8,7 +8,9 @@ use std::sync::{Arc, Mutex};
 
 use plinth_application::ports::{DisplayPrefs, KeySize, Layout, Motion};
 use plinth_application::theme_css::theme_vars;
-use plinth_application::{Clock, ConfigStore, CursorKeeper, GameKeybindProvider, InputSender};
+use plinth_application::{
+    Clock, ConfigStore, CursorKeeper, GameKeybindProvider, InputSender, LaunchError,
+};
 use plinth_domain::theme::ThemeName;
 use plinth_domain::{
     contrast_failures, key_capacity_with, ContrastFailure, Gesture, GridSize, SidebarSide,
@@ -148,8 +150,8 @@ pub enum ButtonInput<'a> {
 /// never asks the gate: it waits for the panel's lock, which such a press
 /// holds, and then stops the repeat, as [`Panel::answer_release`] does, so a
 /// repeat never goes on sending because its release came during a long
-/// press. A poisoned lock is `Err` with its text, and so is a press that
-/// failed.
+/// press. A poisoned lock is `Err` with its text, and a press that failed
+/// is `Err` with its reason alone, as the error strip shows it.
 pub fn answer_button<I, P, C, S>(
     panel: &Mutex<Panel<I, P, C, S>>,
     gate: &PressGate,
@@ -179,12 +181,10 @@ where
             let Some(pressed) = pressed else {
                 return Ok(None);
             };
-            let (answer, launchers) = pressed.map_err(|e| e.to_string())?;
+            let (answer, launchers) = pressed.map_err(|e| e.reason())?;
             // The panel is let go here.
             if let Some(name) = &answer.launch {
-                launchers
-                    .launch(name)
-                    .map_err(|e| PanelError::Action(e.to_string()).to_string())?;
+                launchers.launch(name).map_err(|LaunchError(why)| why)?;
             }
             Ok(Some(answer))
         }
@@ -309,6 +309,23 @@ pub async fn touch_ended(
     })
 }
 
+/// What [`navigate`] does, apart from Tauri: the view of
+/// [`Panel::answer_navigate`], or the reason it failed, as the error strip
+/// shows it.
+pub fn answer_navigation<I, P, C, S>(
+    panel: &Mutex<Panel<I, P, C, S>>,
+    intent: &NavIntentDto,
+) -> Result<RenderView, String>
+where
+    I: InputSender,
+    P: GameKeybindProvider,
+    C: Clock,
+    S: ConfigStore,
+{
+    let mut panel = panel.lock().map_err(|e| e.to_string())?;
+    panel.answer_navigate(intent).map_err(|e| e.reason())
+}
+
 /// A change of view the UI asks for, such as a swipe's next page. Answers
 /// with the view of [`Panel::answer_navigate`].
 #[tauri::command]
@@ -316,8 +333,7 @@ pub async fn navigate(
     intent: NavIntentDto,
     panel: State<'_, Mutex<AppPanel>>,
 ) -> Result<RenderView, String> {
-    let mut panel = panel.lock().map_err(|e| e.to_string())?;
-    panel.answer_navigate(&intent).map_err(|e| e.to_string())
+    answer_navigation(panel.inner(), &intent)
 }
 
 /// A display the settings list, and choose by its `id`.
@@ -488,11 +504,7 @@ pub fn display_settings(panel: State<'_, Mutex<AppPanel>>) -> Result<DisplaySett
 /// `what` is what was refused: `"display"` or `"key size"`.
 pub fn does_not_fit_message(template: Option<&str>, error: &PanelError, what: &str) -> String {
     let name = template.map_or("desktop", template_label);
-    let reason = match error {
-        PanelError::Template(reason) | PanelError::Action(reason) => reason.clone(),
-        PanelError::Blocked(refusal) => refusal.to_string(),
-    };
-    format!("`{name}` does not fit this {what}: {reason}")
+    format!("`{name}` does not fit this {what}: {}", error.reason())
 }
 
 /// Saves the user's choice of display and moves the panel window there at
@@ -792,10 +804,11 @@ mod tests {
     use crate::panel::{PANEL_SIZE, WOW_DEFAULT_KEYS_TEMPLATE};
     use plinth_application::ports::Prefs;
     use plinth_application::testing::{
-        FakeClock, FakeCursorKeeper, FakeInputSender, InMemoryConfigStore, RecordingBackground,
+        FailingInputSender, FakeClock, FakeCursorKeeper, FakeInputSender, InMemoryConfigStore,
+        RecordingBackground,
     };
-    use plinth_application::{Background, LaunchError, Launchers};
-    use plinth_domain::{ComponentId, LauncherName, PanelSize};
+    use plinth_application::{Background, Launchers};
+    use plinth_domain::{ComponentId, DomainError, LauncherName, PageId, PanelSize};
     use plinth_infra::template_dir::TemplatePackage;
 
     #[test]
@@ -983,7 +996,10 @@ sidebar:
     }
 
     /// A tap on `id`, through `answer_button`, seen on the view on screen.
-    fn tap(panel: &RepeatPanel, id: &str) -> Result<Option<Answer>, String> {
+    fn tap<I: InputSender>(
+        panel: &Mutex<Panel<I, StaticKeybindProvider, FakeClock, InMemoryConfigStore>>,
+        id: &str,
+    ) -> Result<Option<Answer>, String> {
         let seen = panel.lock().unwrap().render().view.key;
         answer_button(
             panel,
@@ -1027,9 +1043,84 @@ sidebar:
         let panel = launch_panel(&failing);
         assert_eq!(
             tap(&panel, "notes").map(|answer| answer.is_some()),
-            Err("action: launcher error: not found".to_string())
+            Err("not found".to_string())
         );
         assert_eq!(*failing.opened.lock().unwrap(), vec![(notes, true)]);
+    }
+
+    /// A panel of `template` whose sender refuses its first batch of keys.
+    fn refusing_panel(
+        template: &str,
+    ) -> Mutex<Panel<FailingInputSender, StaticKeybindProvider, FakeClock, InMemoryConfigStore>>
+    {
+        Mutex::new(
+            Panel::new(
+                &TemplatePackage::single_file(template),
+                StaticKeybindProvider::wow_defaults(),
+                FailingInputSender::failing_at(1),
+                FakeClock::new(),
+                InMemoryConfigStore::default(),
+                PANEL_SIZE,
+            )
+            .expect("the template loads"),
+        )
+    }
+
+    /// The error of `answer`, which must be one.
+    fn why<T>(answer: Result<T, String>) -> String {
+        answer.err().expect("an error")
+    }
+
+    #[test]
+    fn a_key_windows_refuses_says_so_without_jargon() {
+        assert_eq!(
+            why(tap(&refusing_panel(LAUNCH_TEMPLATE), "plain")),
+            "Windows did not accept the key: emit 1 failed"
+        );
+    }
+
+    #[test]
+    fn any_other_failure_is_only_its_reason() {
+        let (panel, _) = repeat_panel();
+        assert_eq!(
+            why(tap(&panel, "nope")),
+            DomainError::UnknownComponent("nope".into()).to_string()
+        );
+        let bad = NavIntentDto::GoToPage {
+            page: "not an id!".into(),
+        };
+        let expected = "not an id!".parse::<PageId>().unwrap_err().to_string();
+        assert_eq!(why(answer_navigation(&panel, &bad)), expected);
+    }
+
+    /// What the lock, the view or the edge of the pages refuses is no error for the user: the
+    /// view comes back as it was.
+    #[test]
+    fn a_blocked_touch_is_never_an_error() {
+        let (panel, _) = repeat_panel();
+        for intent in [NavIntentDto::NextPage, NavIntentDto::PrevPage] {
+            let view = answer_navigation(&panel, &intent).expect("the edge is no error");
+            assert_eq!(view.transition, "none");
+        }
+        let stale = answer_button(
+            &panel,
+            &PressGate::new(),
+            ButtonInput::Press {
+                component_id: "plain",
+                view_key: "root/gone",
+                touch: true,
+                gesture: Gesture::Tap,
+            },
+        );
+        assert!(matches!(stale, Ok(Some(_))), "{stale:?}");
+
+        let launchers = Arc::new(WatchingLaunchers::default());
+        let panel = launch_panel(&launchers);
+        tap(&panel, "lock").unwrap();
+        let locked = tap(&panel, "notes");
+        assert!(matches!(locked, Ok(Some(_))), "{locked:?}");
+        assert!(launchers.opened.lock().unwrap().is_empty());
+        assert!(panel.lock().unwrap().input().recorded().is_empty());
     }
 
     #[test]

@@ -1,5 +1,7 @@
 import { expect, test } from "vitest";
 
+import errorStrip from "./components/ErrorStrip.tsx?raw";
+import * as ErrorStripStories from "./components/ErrorStrip.stories";
 import pageView from "./components/PageView.tsx?raw";
 import * as PanelButtonStories from "./components/PanelButton.stories";
 import quitDialog from "./components/QuitDialog.tsx?raw";
@@ -18,6 +20,7 @@ const documented = [
   { name: "SidebarIndicator", source: sidebarIndicator, stories: SidebarIndicatorStories },
   { name: "QuitDialog", source: quitDialog, stories: QuitDialogStories },
   { name: "TemplateErrorCard", source: templateErrorCard, stories: TemplateErrorCardStories },
+  { name: "ErrorStrip", source: errorStrip, stories: ErrorStripStories },
 ];
 
 /**

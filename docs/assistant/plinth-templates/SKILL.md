@@ -1448,7 +1448,8 @@ without the byte-order mark Windows PowerShell 5 puts at the start:
 - **Where it can go:** the tap, a `long_press`, a `double_tap` and the sidebar. Not a step, and
   so not a `loop`.
 - **What it does:** the application or the link opens and comes to the front, over the game.
-  The panel stays where it was. If it does not open, the panel shows why on its error card.
+  The panel stays where it was. If it does not open, a strip over the bottom of the page says
+  which button did not work and why; tap it, or press another button, and it goes away.
 - **The lock:** like moving through the pages, it does nothing while the panel is locked, unless
   the button says `disabled_when_locked: false`.
 - **The icon:** the button's own `icon` or `image`, as any button.
@@ -1742,7 +1743,7 @@ pair of the template on screen that falls short under **Template check**, one li
 id, or `theme`, the two tokens, the ratio they have and the one they need), or says
 `No contrast problems`. A template picked in the tray is checked as soon as it is on screen. The
 settings window and the import window are always drawn with Plinth's `default` theme; a template's
-theme is only for the panel, its quit dialog and its error card.
+theme is only for the panel, its quit dialog, its error card and its error strip.
 
 # Theming a template
 

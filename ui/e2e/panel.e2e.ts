@@ -527,13 +527,13 @@ for (const side of ["left", "right"] as const) {
 
 test("an error from the backend shows inside the window", async ({ page }) => {
   await installFakeBackend(page, {
-    failPress: { componentId: "world_map", error: "action: input layer error" },
+    failPress: { componentId: "world_map", error: "Windows did not accept the key: gone" },
   });
   await page.goto("/");
   await page.getByRole("button", { name: "World map" }).click();
 
   const alert = page.getByRole("alert");
-  await expect(alert).toHaveText("action: input layer error");
+  await expect(alert.locator("p")).toHaveText(['"World map" did not work', "Windows did not accept the key: gone"]);
   const b = await box(alert);
   expect(b.y + b.height).toBeLessThanOrEqual(page.viewportSize()!.height);
 });

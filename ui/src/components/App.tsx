@@ -10,6 +10,7 @@ import {
 } from "../adapters/panelApi";
 import { usePanelStore } from "../store/panelStore";
 import { themeStyle } from "../theme";
+import { ErrorStrip, type ErrorStripProps } from "./ErrorStrip";
 import { ImportView } from "./ImportView";
 import { Panel } from "./Panel";
 import { SettingsView } from "./SettingsView";
@@ -49,11 +50,12 @@ export function App() {
 }
 
 /**
- * Plinth's `default` theme, asked for once: these windows are Plinth's, not
- * the template's, so they never take its theme, which rules only inside the
- * panel. The import window may listen to no event, and the settings window
- * listens only for the settings it shows. Without it they still work, on the
- * browser's colours.
+ * Plinth's `default` theme, asked for once: the settings and import windows
+ * are Plinth's, not the template's, so they never take its theme, which rules
+ * only inside the panel; and a panel whose first load failed has none yet.
+ * The import window may listen to no event, and the settings window listens
+ * only for the settings it shows. Without it they still work, on the browser's
+ * colours.
  */
 function useDefaultTheme(): ThemeVars {
   const [theme, setTheme] = useState<ThemeVars>({});
@@ -85,10 +87,22 @@ function ImportApp() {
   );
 }
 
+/** The error strip when there is no view, so no panel to float over and no theme but the default. */
+function ErrorWithoutPanel(props: ErrorStripProps) {
+  const theme = useDefaultTheme();
+  return (
+    <div style={themeStyle(theme)}>
+      <ErrorStrip {...props} />
+    </div>
+  );
+}
+
 function PanelApp() {
   const error = usePanelStore((s) => s.error);
   const load = usePanelStore((s) => s.load);
   const refresh = usePanelStore((s) => s.refresh);
+  const dismissError = usePanelStore((s) => s.dismissError);
+  const hasView = usePanelStore((s) => s.view !== null);
   const theme = usePanelStore((s) => s.view?.theme);
   const templateError = usePanelStore((s) => s.templateError);
   const showTemplateError = usePanelStore((s) => s.showTemplateError);
@@ -124,7 +138,7 @@ function PanelApp() {
   return (
     <main>
       <Panel />
-      {error !== null && <p role="alert">{error}</p>}
+      {error !== null && !hasView && <ErrorWithoutPanel error={error} onDismiss={dismissError} />}
       {templateError !== null && (
         <div className="template-error-layer" style={themeStyle(theme ?? {})}>
           <TemplateErrorCard error={templateError} onClose={dismissTemplateError} />

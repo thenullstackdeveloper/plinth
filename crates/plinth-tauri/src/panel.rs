@@ -16,8 +16,8 @@ use plinth_application::usecases::{
 use plinth_application::{
     navigate, press, query_render_state, read_sources, release_all, ActionKind, ActiveView,
     AppError, Background, Clock, ComponentView, ConfigStore, CursorKeeper, GameKeybindProvider,
-    GestureView, InputSender, Launchers, NoBackground, NoCursorKeeper, NoLaunchers, NoReadings,
-    Outcome, PageView, Prefs, SystemReadings,
+    GestureView, InputError, InputSender, Launchers, NoBackground, NoCursorKeeper, NoLaunchers,
+    NoReadings, Outcome, PageView, Prefs, SystemReadings,
 };
 use plinth_domain::template::LoopEffect;
 use plinth_domain::{
@@ -134,9 +134,25 @@ pub enum PanelError {
     Blocked(Refusal),
 }
 
+impl PanelError {
+    /// Why it failed, for the user: the message without the kind of error
+    /// its `Display` starts with.
+    pub fn reason(&self) -> String {
+        match self {
+            Self::Template(reason) | Self::Action(reason) => reason.clone(),
+            Self::Blocked(refusal) => refusal.to_string(),
+        }
+    }
+}
+
+/// The panel's error for `e`. Keys the system refused say so in words the
+/// user knows, without naming the input layer.
 fn map_app_error(e: AppError) -> PanelError {
     match e {
         AppError::Refused(refusal) => PanelError::Blocked(refusal),
+        AppError::Input(InputError(why)) => {
+            PanelError::Action(format!("Windows did not accept the key: {why}"))
+        }
         other => PanelError::Action(other.to_string()),
     }
 }

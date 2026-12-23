@@ -1,6 +1,12 @@
 components/App.stories.tsx#LoadsTheView
 components/App.stories.tsx#ShowsTheError
+components/App.stories.tsx#ShowsTheErrorInAnotherTheme
+components/App.stories.tsx#ShowsAFailedLoad
 components/App.stories.tsx#ReloadsOnPanelChanged
+components/ErrorStrip.stories.tsx#Default
+components/ErrorStrip.stories.tsx#LongTexts
+components/ErrorStrip.stories.tsx#ALiftDismisses
+components/ErrorStrip.stories.tsx#OtherLiftsKeepIt
 components/ImportView.stories.tsx#LossesAndChanges
 components/ImportView.stories.tsx#Refused
 components/ImportView.stories.tsx#Imported

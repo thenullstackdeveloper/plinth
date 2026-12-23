@@ -1,5 +1,6 @@
 import { create } from "zustand";
 
+import { type ActionError, LOAD_TITLE, NAVIGATION_TITLE, pressTitle } from "../actionError";
 import * as panelApi from "../adapters/panelApi";
 import type {
   ComponentDto,
@@ -20,7 +21,12 @@ type PanelState = {
   view: RenderView | null;
   /** Image id → `data:` URI of the template on screen, only the URIs `safeImageSrc` lets through. */
   images: TemplateImages;
-  error: string | null;
+  /**
+   * Why the last press, change of page or load failed, shown on the error strip until it is
+   * tapped or the next one works. What Rust refuses (the lock, the last page, a view that has
+   * gone) is no error: it answers with the view.
+   */
+  error: ActionError | null;
   /** The template picked in the tray that did not load, shown on the error card until it is closed. */
   templateError: TemplateError | null;
   /** The Quit the panel is asking about, `null` while it asks nothing. */
@@ -46,6 +52,7 @@ type PanelState = {
   /**
    * The pointer that went down on `componentId`, a button that repeats, lifted, left it or was
    * cancelled: Rust stops the repeat. It goes once the down press of that button has its answer.
+   * It is the end of that press, not a new one, so it leaves the error the press left.
    */
   releasePress(componentId: string): Promise<void>;
   /** Closes the prompt, then sends its press. Does nothing without a prompt. */
@@ -56,6 +63,8 @@ type PanelState = {
   navigate(intent: NavIntent): Promise<void>;
   showTemplateError(e: TemplateError): void;
   dismissTemplateError(): void;
+  /** Takes the error strip away. */
+  dismissError(): void;
 };
 
 /**
@@ -93,7 +102,7 @@ export const usePanelStore = create<PanelState>()((set, get) => ({
     try {
       set({ view: await panelApi.renderState(), images, error: null });
     } catch (reason) {
-      set({ error: String(reason) });
+      set({ error: { title: LOAD_TITLE, reason: String(reason) } });
     }
   },
 
@@ -105,19 +114,21 @@ export const usePanelStore = create<PanelState>()((set, get) => ({
       if (shown === null || view.view.key !== shown.view.key || view.generation !== shown.generation) return;
       set({ view });
     } catch (reason) {
-      set({ error: String(reason) });
+      set({ error: { title: LOAD_TITLE, reason: String(reason) } });
     }
   },
 
   // Both keep Rust's answer as it is: the view, and how it came, are Rust's to say. A dropped
-  // press answers `null` and changes nothing, neither the view nor the error.
+  // press answers `null` and changes nothing, neither the view nor the error. The error names the
+  // button as it was when pressed.
   press: async (componentId, viewKey, touch = false, gesture) => {
+    const title = pressTitle(get().view, componentId);
     const sent = (async () => {
       try {
         const view = await panelApi.press(componentId, viewKey, touch, gesture);
         if (view !== null) set({ view, error: null });
       } catch (reason) {
-        set({ error: String(reason) });
+        set({ error: { title, reason: String(reason) } });
       }
     })();
     if (gesture !== "down") return sent;
@@ -148,12 +159,13 @@ export const usePanelStore = create<PanelState>()((set, get) => ({
   // A release waits for the down press of the same button that may still be on its way, so
   // Rust never sees it first and leaves the repeat running.
   releasePress: async (componentId) => {
+    const title = pressTitle(get().view, componentId);
     await downs.get(componentId);
     try {
       const view = await panelApi.releasePress(componentId);
-      if (view !== null) set({ view, error: null });
+      if (view !== null) set({ view });
     } catch (reason) {
-      set({ error: String(reason) });
+      set({ error: { title, reason: String(reason) } });
     }
   },
 
@@ -161,7 +173,7 @@ export const usePanelStore = create<PanelState>()((set, get) => ({
     try {
       set({ view: await panelApi.navigate(intent), error: null });
     } catch (reason) {
-      set({ error: String(reason) });
+      set({ error: { title: NAVIGATION_TITLE, reason: String(reason) } });
     }
   },
 
@@ -169,4 +181,6 @@ export const usePanelStore = create<PanelState>()((set, get) => ({
   showTemplateError: (e) => set({ templateError: e }),
 
   dismissTemplateError: () => set({ templateError: null }),
+
+  dismissError: () => set({ error: null }),
 }));

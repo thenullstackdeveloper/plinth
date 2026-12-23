@@ -101,11 +101,11 @@ export const QuitAsksFirst: Story = {
 export const PressFails: Story = {
   tags: ["!dev", "!autodocs"],
   beforeEach: () => {
-    mocked(invoke).mockRejectedValue("action: unknown");
+    mocked(invoke).mockRejectedValue("unknown");
   },
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(canvas.getByRole("button", { name: "Lock" }));
-    await expect(usePanelStore.getState().error).toBe("action: unknown");
+    await expect(usePanelStore.getState().error).toEqual({ title: '"Lock" did not work', reason: "unknown" });
   },
 };
 

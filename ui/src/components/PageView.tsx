@@ -3,6 +3,7 @@ import {
   type ComponentProps,
   type CSSProperties,
   type PointerEvent,
+  type ReactNode,
   type Ref,
   useEffect,
   useLayoutEffect,
@@ -198,11 +199,11 @@ function loopPeriod(everyMs: number): string {
 }
 
 /**
- * Whether the point of `event` falls on the button it was sent to, its edges
- * included. A finger's moves and lift reach the button it went down on even
+ * Whether the point of `event` falls on the element it was sent to, its edges
+ * included. A finger's moves and lift reach the element it went down on even
  * after moving off it, so only the point tells.
  */
-function over(event: PointerEvent<HTMLButtonElement>): boolean {
+export function over(event: PointerEvent<HTMLElement>): boolean {
   const r = event.currentTarget.getBoundingClientRect();
   return event.clientX >= r.left && event.clientX <= r.right && event.clientY >= r.top && event.clientY <= r.bottom;
 }
@@ -506,6 +507,8 @@ export function PageView(props: {
   motion: MotionMode;
   /** Whether the mouse is kept off the panel, as Rust's `mouseGuard` says. */
   mouseGuard: boolean;
+  /** What floats over the page and stays still when it changes, such as the error strip. */
+  children?: ReactNode;
 }) {
   const pressButton = usePanelStore((s) => s.pressButton);
   const navigate = usePanelStore((s) => s.navigate);
@@ -597,6 +600,7 @@ export function PageView(props: {
           {slide}
         </AnimatePresence>
       )}
+      {props.children}
     </section>
   );
 }

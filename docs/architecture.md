@@ -415,7 +415,10 @@ boundary and **only sends intent, never keys**.
   an error for a side other than `left` or `right`). The settings window reads them again on
   `panel-changed` and on `settings-changed`, which the `press` command sends when a press
   changed the mouse guard or the side; listening is all its capability
-  (`capabilities/settings.json`) allows it.
+  (`capabilities/settings.json`) allows it. A `press` or a `navigate` that fails answers
+  only the reason, in words for the user (`chrome could not be opened: …`, `Windows did not
+  accept the key: …`), and the UI adds what did not work, on the error strip over the page. What
+  the lock, the edge of the pages or a view that has gone refuses is no error.
 - `press_gate` — `PressGate`, which the `press` command asks before it takes the panel's lock. A
   press holds that lock until its last key is sent, up to 3 seconds with `steps`, so a press made
   meanwhile would wait for it and send its keys late. While a press on a button that blocks the
