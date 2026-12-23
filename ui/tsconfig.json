@@ -16,6 +16,8 @@
     ".storybook/**/*",
     "vite.config.ts",
     "vitest.config.ts",
-    "playwright.config.ts"
+    "playwright.config.ts",
+    "playwright.perf.config.ts",
+    "e2e/perf/blur-cost.perf.ts"
   ]
 }

@@ -160,6 +160,11 @@ export type FakeOptions = {
   images?: TemplateImages;
   /** The `backgroundId` of each page, by index, already resolved as Rust does; no background when absent. */
   backgrounds?: (string | undefined)[];
+  /**
+   * The key of `images` behind the whole panel, which the view carries as `panelBackgroundId`, as
+   * Rust sends it for a template with `panel_background`; none when absent.
+   */
+  panelBackgroundId?: string;
   /** The template's effects; each one absent is its default, `slide`, `lighten`, `fill`, `glow` and `pulse`, as Rust resolves it. */
   effects?: Partial<Effects>;
   /** The template's gesture times; each one absent is its default, 400 and 300 ms, as Rust resolves it. */
@@ -399,6 +404,8 @@ type TemplateData = {
   launches: Record<string, string>;
   /** The pairs of its colours that fall short of their contrast. */
   contrast: ContrastFailure[];
+  /** The key of `images` behind the whole panel, if any. */
+  panelBackgroundId?: string;
 };
 
 /** `options` as the page gets them, with the defaults filled in and the grids computed. */
@@ -422,6 +429,7 @@ function templateData(options: FakeOptions): TemplateData {
     repeats: options.repeats ?? {},
     launches: options.launches ?? {},
     contrast: options.contrast ?? [],
+    ...(options.panelBackgroundId !== undefined && { panelBackgroundId: options.panelBackgroundId }),
   };
 }
 
@@ -454,7 +462,8 @@ export type FakeCall = { cmd: string; args: unknown };
  * A new template is a new `generation`, with no folder open. A unit test replays
  * Rust's recorded answers against it. The pages, the sidebar and the
  * theme are built here, in Node, and handed to the page as an argument.
- * `template_images` answers with `options.images`. `list_displays` answers
+ * `template_images` answers with `options.images`, and every view carries
+ * `options.panelBackgroundId`, when given, as the image behind the panel. `list_displays` answers
  * with `options.displays`; `set_display_settings`, `set_key_size`,
  * `set_layout`, `set_motion`, `set_keep_mouse_off` and `set_sidebar_side`
  * keep what they get and answer with all the settings, `Medium` keys, `fill`
@@ -695,6 +704,8 @@ export function fakeWindow(
     grid: setup.grid,
     motion: state.motion,
     mouseGuard: state.mouseGuard,
+    // Left out without one, as Rust leaves it out for a template without `panel_background`.
+    ...(data.panelBackgroundId !== undefined && { panelBackgroundId: data.panelBackgroundId }),
   });
 
   const callbacks = new Map<number, (payload: unknown) => void>();

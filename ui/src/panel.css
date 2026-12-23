@@ -192,12 +192,18 @@ main:has(> .panel) {
    its padding, so on the keys at its edge a halo wider than
    `size.page.padding` is cut; between keys a halo reaches into the gap,
    and a key drawn later covers the halo of the one before. Quit takes
-   neither, below. */
+   neither, below. Under its background, what is behind it (the panel's
+   or the page's background) is blurred over `size.button.backdrop-blur`,
+   0 by default, which shows only through a translucent background. While
+   the page fades from one to the next it is not fully opaque, and
+   Chromium draws no backdrop blur inside it: the keys show the picture
+   unblurred until the page is still. Quit takes no blur either. */
 .plinth-button {
   background-color: var(--plinth-color-button-background-rest);
   box-shadow:
     0 4px 12px var(--plinth-color-button-shadow),
     0 0 var(--plinth-size-button-halo) var(--plinth-color-button-halo-rest);
+  backdrop-filter: blur(var(--plinth-size-button-backdrop-blur));
   color: var(--plinth-color-button-text-rest);
   border: var(--plinth-size-button-border-width) solid var(--plinth-color-button-border);
   border-radius: var(--plinth-size-button-radius);
@@ -374,12 +380,17 @@ main:has(> .panel) {
 }
 
 /* Quit takes the fixed `color.quit.*` tokens, at rest and pressed, and no
-   shadow or halo, so no theme can disguise it. Last, to win over the states
-   above. */
+   shadow, halo or blur, so no theme can disguise it. Every other button is
+   a stacking context of its own, by its `backdrop-filter` even at 0px, and
+   so is painted over plain boxes; `isolation` makes Quit one too, painted
+   in its place in the DOM, so it still covers the shadow and the halo of
+   the button above it. Last, to win over the states above. */
 .plinth-button[data-app-action="quit"] {
   background-color: var(--plinth-color-quit-background);
   color: var(--plinth-color-quit-text);
   box-shadow: none;
+  backdrop-filter: none;
+  isolation: isolate;
 }
 
 /* A button a press would not move now (`enabled: false`): dimmed, Quit too,

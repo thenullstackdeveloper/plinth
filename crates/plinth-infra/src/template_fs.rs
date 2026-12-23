@@ -3161,17 +3161,17 @@ sidebar: {{ default_side: right, components: [] }}
     }
 
     #[test]
-    fn rejects_more_than_36_entries() {
-        // `base` and 35 tokens at most, every token a template may write.
+    fn rejects_more_than_37_entries() {
+        // `base` and 36 tokens at most, every token a template may write.
         let mut entries: Vec<String> = vec!["base: default".into()];
-        entries.extend((0..36).map(|i| format!("size.x{i}.min: \"64px\"")));
+        entries.extend((0..37).map(|i| format!("size.x{i}.min: \"64px\"")));
         let refs: Vec<&str> = entries.iter().map(String::as_str).collect();
         let err = theme_rejection(&refs);
         assert!(
             err.contains("does not satisfy the schema at `/theme`"),
             "{err}"
         );
-        assert!(err.contains("has more than 36 properties"), "{err}");
+        assert!(err.contains("has more than 37 properties"), "{err}");
     }
 
     #[test]
@@ -4363,19 +4363,19 @@ sidebar:
     #[test]
     fn resolve_partial_returns_only_the_given_tokens() {
         let tokens = embedded_catalog().unwrap();
-        assert_eq!(tokens.specs().len(), 112);
+        assert_eq!(tokens.specs().len(), 113);
         let style = tokens
             .resolve_partial(vec![(BUTTON_BACKGROUND.into(), colour(122, 31, 43))])
             .unwrap();
         assert_eq!(style.get(BUTTON_BACKGROUND), Some(&colour(122, 31, 43)));
-        // The other 111 tokens are left out, not filled with their defaults.
+        // The other 112 tokens are left out, not filled with their defaults.
         let left_out: Vec<&str> = tokens
             .specs()
             .iter()
             .map(|spec| spec.path.as_str())
             .filter(|path| style.get(path).is_none())
             .collect();
-        assert_eq!(left_out.len(), 111, "{left_out:?}");
+        assert_eq!(left_out.len(), 112, "{left_out:?}");
         assert_eq!(style.iter().count(), 1);
 
         // Through the loader: the button carries the four colours it gives,

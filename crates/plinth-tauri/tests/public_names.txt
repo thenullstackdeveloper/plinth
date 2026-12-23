@@ -43,6 +43,7 @@ token font.label.size
 token font.label.weight
 token motion.page-transition.duration
 token motion.press-feedback.duration
+token size.button.backdrop-blur
 token size.button.border-width
 token size.button.halo
 token size.button.min

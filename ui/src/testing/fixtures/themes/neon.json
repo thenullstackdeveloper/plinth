@@ -198,6 +198,7 @@
     "--plinth-font-label-weight": "600",
     "--plinth-motion-page-transition-duration": "200ms",
     "--plinth-motion-press-feedback-duration": "80ms",
+    "--plinth-size-button-backdrop-blur": "0px",
     "--plinth-size-button-border-width": "2px",
     "--plinth-size-button-halo": "12px",
     "--plinth-size-button-min": "64px",

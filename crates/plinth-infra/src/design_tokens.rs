@@ -1679,7 +1679,7 @@ mod tests {
 
     #[test]
     fn embedded_catalog_has_the_expected_tokens() {
-        let expected: [(&str, &str, bool, _); 40] = [
+        let expected: [(&str, &str, bool, _); 41] = [
             ("color.surface.base", "#11121a", true, None),
             ("color.surface.raised", "#191b26", true, None),
             ("color.surface.accent", "#e0b05c", true, None),
@@ -1710,6 +1710,7 @@ mod tests {
             ("size.touch-target.min", "44px", false, None),
             ("size.button.radius", "10px", true, Some((0, 48))),
             ("size.button.halo", "12px", true, Some((0, 24))),
+            ("size.button.backdrop-blur", "0px", true, Some((0, 24))),
             ("size.page.padding", "8px", true, Some((0, 24))),
             ("size.page.gap", "8px", true, Some((4, 16))),
             ("size.sidebar.padding", "8px", true, Some((0, 24))),
@@ -1789,6 +1790,18 @@ mod tests {
         assert_eq!(
             halo(25).unwrap_err().to_string(),
             "theme token `size.button.halo`: 25px is outside the allowed range 0px to 24px"
+        );
+        // So does the backdrop blur's, 0px by default: 24px is the largest.
+        let blur = |px: u16| {
+            catalog.resolve_with(
+                &ThemeName::default_name(),
+                vec![("size.button.backdrop-blur".to_string(), TokenValue::Px(px))],
+            )
+        };
+        assert!(blur(24).is_ok());
+        assert_eq!(
+            blur(25).unwrap_err().to_string(),
+            "theme token `size.button.backdrop-blur`: 25px is outside the allowed range 0px to 24px"
         );
     }
 
@@ -1924,7 +1937,7 @@ mod tests {
     #[test]
     fn css_variable_names_are_unique() {
         let paths: Vec<TokenPath> = catalog().specs().iter().map(|s| s.path.clone()).collect();
-        assert_eq!(paths.len(), 112);
+        assert_eq!(paths.len(), 113);
         assert_eq!(css_name_collisions(&paths), vec![]);
         // `a.b-c` and `a.b.c` are two tokens but one `--plinth-a-b-c`.
         let clash = [

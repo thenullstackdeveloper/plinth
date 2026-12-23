@@ -112,11 +112,11 @@
       }
     },
     "theme": {
-      "description": "The theme of the panel: the name of a theme of Plinth's catalog (like 'default'), or a map with an optional base theme and overrides of the design tokens over it, from a token path ('color.button.background.rest') to a scalar. Without a theme, or without a base, it is 'default'. At most 'base' and 35 tokens, as many as a template may write. Only the shape is checked here; the token catalog decides which tokens exist, which may change and which values they accept.",
+      "description": "The theme of the panel: the name of a theme of Plinth's catalog (like 'default'), or a map with an optional base theme and overrides of the design tokens over it, from a token path ('color.button.background.rest') to a scalar. Without a theme, or without a base, it is 'default'. At most 'base' and 36 tokens, as many as a template may write. Only the shape is checked here; the token catalog decides which tokens exist, which may change and which values they accept.",
       "type": ["string", "object"],
       "if": { "type": "string" },
       "then": { "enum": ["default", "neon", "mosaico", "continuo", "arte"] },
-      "maxProperties": 36,
+      "maxProperties": 37,
       "propertyNames": { "pattern": "^(base|[a-z][a-z0-9-]*(\\.[a-z][a-z0-9-]*){1,4})$" },
       "properties": {
         "base": {
@@ -148,6 +148,7 @@
         "font.label.weight": { "description": "Font weight of a button label.", "oneOf": [{ "pattern": "^[#A-Za-z0-9.-]{1,32}$", "type": "string" }, { "type": "number" }] },
         "motion.page-transition.duration": { "description": "How long the change of page takes.", "oneOf": [{ "pattern": "^[#A-Za-z0-9.-]{1,32}$", "type": "string" }, { "type": "number" }] },
         "motion.press-feedback.duration": { "description": "How long a button takes to show it is pressed.", "oneOf": [{ "pattern": "^[#A-Za-z0-9.-]{1,32}$", "type": "string" }, { "type": "number" }] },
+        "size.button.backdrop-blur": { "description": "How much a panel button, on a page and in the sidebar but not on Quit, blurs what is behind it, such as a background picture seen through a translucent `color.button.background.rest`. 0px, no blur, by default.", "oneOf": [{ "pattern": "^[#A-Za-z0-9.-]{1,32}$", "type": "string" }, { "type": "number" }] },
         "size.button.border-width": { "description": "Border width of a panel button.", "oneOf": [{ "pattern": "^[#A-Za-z0-9.-]{1,32}$", "type": "string" }, { "type": "number" }] },
         "size.button.halo": { "description": "How far the halo of a panel button reaches: the blur of `color.button.halo.rest` and `color.button.halo.toggled`.", "oneOf": [{ "pattern": "^[#A-Za-z0-9.-]{1,32}$", "type": "string" }, { "type": "number" }] },
         "size.button.min": { "description": "Smallest width and height of a panel button.", "oneOf": [{ "pattern": "^[#A-Za-z0-9.-]{1,32}$", "type": "string" }, { "type": "number" }] },

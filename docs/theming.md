@@ -203,6 +203,50 @@ Two more colours of a button are drawn around it, not on it, and both are transp
 - **They are not measured.** [Contrast](#contrast) is measured without them, like the label's
   shadow.
 
+### The backdrop blur
+
+`size.button.backdrop-blur` blurs what is behind a button: the
+[panel background](templates.md#backgrounds), a page's background or the panel's colour. It is
+`0px` in `default`, no blur, and goes from 0px to 24px:
+`theme: { color.button.background.rest: "#0b102066", size.button.backdrop-blur: "14px" }` is a
+key of dark glass over a picture.
+
+- **Only through a translucent key.** The blur is under the button's background, so it shows only
+  where `color.button.background.rest` (or `.pressed`, `.toggled`, or a tone's) is
+  [translucent](#transparency). Over an opaque key it changes nothing you can see.
+- **Every button but Quit.** The buttons of a page and of the sidebar blur what is behind them;
+  `Quit` keeps its fixed look, with no blur.
+- **Only in `theme`.** It is a measure, not a colour: a button's [`style`](#per-button-style) and
+  its faces cannot change it.
+- **Not while the page changes.** During the change of page the page fades, and the browser
+  draws no blur under a button whose page is not fully opaque: for those
+  `motion.page-transition.duration` milliseconds the keys show their translucent background over
+  the picture as it is, and the blur comes back once the page is still.
+- **It is not measured.** [Contrast](#contrast) is measured against the colours, not against the
+  blurred picture: a key of glass over a light picture keeps its background dark enough for its
+  label on its own.
+- **It costs the graphics card.** Every blurred key is drawn again on every frame something moves
+  behind it. To measure the cost, run, from the repository (it builds the UI first and serves
+  it on port 4173, as the end-to-end tests do):
+
+  ```
+  pnpm --dir ui exec playwright test -c playwright.perf.config.ts
+  ```
+
+  It is not part of the test suite. In Chromium, the engine of WebView2, it swipes ten times
+  back and forth between two pages of 3 × 6 keys of glass over a moving panel background, once
+  with the blur at 0px and once at 16px, and writes the 95th percentile of the time between
+  frames of each pass:
+
+  ```
+  blur 0px: p95 <ms> ms over <frames> frames
+  blur 16px: p95 <ms> ms over <frames> frames
+  ```
+
+  The bar is a p95 of 20 ms or less with the blur, on the machine the panel runs on. A theme
+  whose blur misses it lowers its blur, or sets it to 0px: the cost grows with the radius, so a
+  blur that passes at 16px passes at 14px too.
+
 ## Writing a theme
 
 Besides `base`, `theme` is a flat map from a token path to a single value:
@@ -226,7 +270,7 @@ The rules:
   value, and the template is rejected with a hint to quote it.
 - **Each token once.** A key written twice anywhere in the template, `theme` included, rejects
   the template; YAML would otherwise keep the last one silently.
-- **At most 35 tokens**, besides `base`, as many as a template may write, with keys like
+- **At most 36 tokens**, besides `base`, as many as a template may write, with keys like
   `color.button.background.rest`: lowercase, two to five dot-separated parts.
 
 ### Values by type
@@ -354,7 +398,7 @@ the theme does not fit the panel: sidebar height needs 352px but only 300px are 
 
 ### Error messages
 
-A key or value with the wrong shape (spaces, `;`, braces, parentheses, more than 35 tokens) or
+A key or value with the wrong shape (spaces, `;`, braces, parentheses, more than 36 tokens) or
 a theme outside the catalog is stopped first by the template schema:
 ``the template does not satisfy the schema at `/theme/<token>` `` (or `/theme`, `/theme/base`).
 Every other problem with the `theme` block starts with `invalid theme: `, then:
@@ -532,6 +576,7 @@ for the colours of the tones, which only a theme of the catalog changes. A test
 | `size.touch-target.min` | `dimension` | `fixed` |
 | `size.button.radius` | `dimension` | `0px to 48px` |
 | `size.button.halo` | `dimension` | `0px to 24px` |
+| `size.button.backdrop-blur` | `dimension` | `0px to 24px` |
 | `size.page.padding` | `dimension` | `0px to 24px` |
 | `size.page.gap` | `dimension` | `4px to 16px` |
 | `size.sidebar.padding` | `dimension` | `0px to 24px` |

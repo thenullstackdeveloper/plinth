@@ -297,6 +297,27 @@ export const HaloAndShadow: Story = {
   },
 };
 
+export const BackdropBlur: Story = {
+  tags: ["!dev", "!autodocs"],
+  // The blur of a key of glass, as a theme writes it: on a key, on a sidebar
+  // button such as the lock, and not on Quit.
+  args: { style: themeStyle({ "--plinth-size-button-backdrop-blur": "14px" }) },
+  render: (args) => (
+    <>
+      <PanelButton {...args} />
+      <PanelButton {...args} component={appComponent("lock", "Lock", "toggle_lock")} label="Lock" />
+      <PanelButton {...args} component={appComponent("quit", "Quit", "quit")} label="Quit" />
+    </>
+  ),
+  play: async ({ canvas }) => {
+    const blur = (name: string) => getComputedStyle(canvas.getByRole("button", { name })).backdropFilter;
+    await expect(blur("Key")).toBe("blur(14px)");
+    await expect(blur("Lock")).toBe("blur(14px)");
+    // Quit keeps its fixed look.
+    await expect(blur("Quit")).toBe("none");
+  },
+};
+
 export const LabelHidden: Story = {
   tags: ["!dev", "!autodocs"],
   args: { component: hidingLabel(withIcon(component("key", "Key"), "t1i0")) },
