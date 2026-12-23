@@ -841,7 +841,7 @@ tap, and its faces say how it looks and what it sends in each one, with **`value
 
 ### `style`
 
-A page button can change its own five colours over the template's `theme`:
+A page button can change its own seven colours over the template's `theme`:
 
 ```yaml
 style:
@@ -850,18 +850,23 @@ style:
   color.button.border: "#d08770"
   color.button.background.pressed: "#9a2f3b"
   color.button.icon.rest: "#f2c14e"
+  color.button.halo.rest: "#f2c14e80"
+  color.button.shadow: "#00000073"
 ```
 
-Only those five tokens, from one to five of them, each checked like in `theme`. Every other
-token keeps the theme. `color.button.icon.rest` paints an [icon Plinth brings](#icons-plinth-brings);
+Only those seven tokens, from one to seven of them, each checked like in `theme`. Every other
+token keeps the theme. `color.button.halo.rest` is a glow around the button and
+`color.button.shadow` the shadow it casts, both transparent unless something gives them a
+colour ([The halo and the shadow of a button](theming.md#the-halo-and-the-shadow-of-a-button)).
+`color.button.icon.rest` paints an [icon Plinth brings](#icons-plinth-brings);
 a `style` that changes the text and not the icon changes the icon too, so
 `style: { color.button.text.rest: "#ffffff" }` gives a white label and a white icon. The rules
 and messages are in [Theming a template](theming.md#per-button-style).
 
-A background or a border may be translucent, `#rrggbbaa`, so a page's background picture shows
-through the key: `style: { color.button.background.rest: "#262a3b80" }` is the default key at
-half its opacity. The text must stay opaque; the colours that may be translucent are in
-[Transparency](theming.md#transparency).
+A background, a border, the halo or the shadow may be translucent, `#rrggbbaa`, so a page's
+background picture shows through the key: `style: { color.button.background.rest: "#262a3b80" }`
+is the default key at half its opacity. The text must stay opaque; the colours that may be
+translucent are in [Transparency](theming.md#transparency).
 
 ### Tones
 
@@ -875,8 +880,10 @@ A page button can ask for a colour function with `tone`, and the theme decides i
 - There are twelve. Six are of state, and keep their family of colour in every theme:
   `accent`, `danger`, `warning`, `success`, `info` and `muted`. The other six are groups, for
   buttons that belong together: `group-1` to `group-6`.
-- A tone gives the button five colours: its background at rest and pressed, its text, its
-  border and the colour of an icon Plinth brings, the theme's `color.tone.<tone>.*` tokens.
+- A tone gives the button six colours: its background at rest and pressed, its text, its
+  border, the colour of an icon Plinth brings and its halo, the theme's `color.tone.<tone>.*`
+  tokens. It gives no shadow: that stays the theme's or the `style`'s. A tone's halo replaces
+  the theme's, so in a theme that gives its tones no halo a key with a tone has none.
   Any other name is refused by the schema, which lists the tones.
 - **The order**: the theme, then the tone, then the button's `style`, then the `style` of the
   face shown. A `style` changes only the colours it gives, so

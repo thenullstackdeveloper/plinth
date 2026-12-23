@@ -1006,7 +1006,7 @@ tap, and its faces say how it looks and what it sends in each one, with **`value
 
 ### `style`
 
-A page button can change its own five colours over the template's `theme`:
+A page button can change its own seven colours over the template's `theme`:
 
 ```yaml
 style:
@@ -1015,18 +1015,23 @@ style:
   color.button.border: "#d08770"
   color.button.background.pressed: "#9a2f3b"
   color.button.icon.rest: "#f2c14e"
+  color.button.halo.rest: "#f2c14e80"
+  color.button.shadow: "#00000073"
 ```
 
-Only those five tokens, from one to five of them, each checked like in `theme`. Every other
-token keeps the theme. `color.button.icon.rest` paints an [icon Plinth brings](#icons-plinth-brings);
+Only those seven tokens, from one to seven of them, each checked like in `theme`. Every other
+token keeps the theme. `color.button.halo.rest` is a glow around the button and
+`color.button.shadow` the shadow it casts, both transparent unless something gives them a
+colour ([The halo and the shadow of a button](#the-halo-and-the-shadow-of-a-button)).
+`color.button.icon.rest` paints an [icon Plinth brings](#icons-plinth-brings);
 a `style` that changes the text and not the icon changes the icon too, so
 `style: { color.button.text.rest: "#ffffff" }` gives a white label and a white icon. The rules
 and messages are in [Theming a template](#per-button-style).
 
-A background or a border may be translucent, `#rrggbbaa`, so a page's background picture shows
-through the key: `style: { color.button.background.rest: "#262a3b80" }` is the default key at
-half its opacity. The text must stay opaque; the colours that may be translucent are in
-[Transparency](#transparency).
+A background, a border, the halo or the shadow may be translucent, `#rrggbbaa`, so a page's
+background picture shows through the key: `style: { color.button.background.rest: "#262a3b80" }`
+is the default key at half its opacity. The text must stay opaque; the colours that may be
+translucent are in [Transparency](#transparency).
 
 ### Tones
 
@@ -1040,8 +1045,10 @@ A page button can ask for a colour function with `tone`, and the theme decides i
 - There are twelve. Six are of state, and keep their family of colour in every theme:
   `accent`, `danger`, `warning`, `success`, `info` and `muted`. The other six are groups, for
   buttons that belong together: `group-1` to `group-6`.
-- A tone gives the button five colours: its background at rest and pressed, its text, its
-  border and the colour of an icon Plinth brings, the theme's `color.tone.<tone>.*` tokens.
+- A tone gives the button six colours: its background at rest and pressed, its text, its
+  border, the colour of an icon Plinth brings and its halo, the theme's `color.tone.<tone>.*`
+  tokens. It gives no shadow: that stays the theme's or the `style`'s. A tone's halo replaces
+  the theme's, so in a theme that gives its tones no halo a key with a tone has none.
   Any other name is refused by the schema, which lists the tones.
 - **The order**: the theme, then the tone, then the button's `style`, then the `style` of the
   face shown. A `style` changes only the colours it gives, so
@@ -1858,6 +1865,34 @@ transparent in `default`, `#00000000`, so there is no shadow until a theme or a 
 - **It is not measured.** [Contrast](#contrast) is measured without it: a shadow helps a label
   read on a photo, but the label has to reach its ratio on its own.
 
+### The halo and the shadow of a button
+
+Two more colours of a button are drawn around it, not on it, and both are transparent in
+`default`, `#00000000`, so a key looks as before until something gives them a colour:
+
+- **The halo**, `color.button.halo.rest`, is a glow all around the button, with no offset,
+  blurred over `size.button.halo` (12px, from 0px to 24px). A toggle that is on, such as the
+  lock, takes `color.button.halo.toggled` instead.
+- **The shadow**, `color.button.shadow`, is the shadow the button casts: 4px down, blurred over
+  12px. Only the colour is a token.
+- **Who gives them.** A theme of the catalog and a template's `theme` give both. A button's
+  [`style`](#per-button-style) and a face's give `color.button.halo.rest` and
+  `color.button.shadow`. A [tone](#tones) gives its own halo,
+  `color.tone.<tone>.halo`, and no shadow.
+- **A tone's halo covers the theme's.** Like every colour of a tone, a tone's halo replaces the
+  theme's on the buttons with that tone, even when the tone's is transparent. A theme that wants
+  a halo on every key gives one to each of its tones too; in the themes that give none, a key
+  with a tone has no halo, whatever the theme's `color.button.halo.rest` says.
+- **Every button but Quit.** The buttons of a page and of the sidebar have them; `Quit` keeps
+  its fixed look, with neither.
+- **They take no room.** Both are painted outside the button and move nothing.
+- **The page clips them past its padding.** On the keys at the edge of a page, a halo wider than
+  `size.page.padding` (8px by default, under the default 12px halo) is cut. Between keys a halo
+  reaches into the gap, and a key drawn later covers the halo of the one before it, while its
+  own halo tints the earlier one.
+- **They are not measured.** [Contrast](#contrast) is measured without them, like the label's
+  shadow.
+
 ## Writing a theme
 
 Besides `base`, `theme` is a flat map from a token path to a single value:
@@ -1881,8 +1916,8 @@ The rules:
   value, and the template is rejected with a hint to quote it.
 - **Each token once.** A key written twice anywhere in the template, `theme` included, rejects
   the template; YAML would otherwise keep the last one silently.
-- **At most 32 tokens**, besides `base`, with keys like `color.button.background.rest`: lowercase,
-  two to five dot-separated parts.
+- **At most 35 tokens**, besides `base`, as many as a template may write, with keys like
+  `color.button.background.rest`: lowercase, two to five dot-separated parts.
 
 ### Values by type
 
@@ -1906,10 +1941,11 @@ A colour may carry an alpha byte, `#rrggbbaa`: `00` is fully transparent and `ff
 [background picture](#backgrounds), shows through it. Rust writes a colour back as
 `#rrggbb` when it is opaque and as `#rrggbbaa` in lower case when it is not.
 
-- **Backgrounds, borders and shadows may be translucent**: `color.button.background.rest`,
+- **Backgrounds, borders, halos and shadows may be translucent**: `color.button.background.rest`,
   `.pressed` and `.toggled`, `color.button.border`, `color.surface.accent`,
-  `color.border.default`, and the backgrounds and borders of the tones, in `theme`, in a
-  button's [`style`](#per-button-style) and in a face's; and
+  `color.border.default`, [`color.button.halo.rest` and `.toggled`, and
+  `color.button.shadow`](#the-halo-and-the-shadow-of-a-button), and the backgrounds, borders and
+  halos of the tones, in `theme`, in a button's [`style`](#per-button-style) and in a face's; and
   [`color.label.shadow`](#the-label-shadow), which a template writes only in `theme`.
 - **Text and icons must be opaque**: every colour with a `text` or `icon` part in its name, like
   `color.button.text.rest`, `color.button.icon.rest`, `color.text.default`,
@@ -1947,7 +1983,7 @@ No template can change these; a theme that mentions one is rejected:
 ### Tokens only a theme changes
 
 The colours of the [tones](#tones), `color.tone.<tone>.background.rest`,
-`.background.pressed`, `.text`, `.border` and `.icon`, belong to the theme: a theme of the catalog
+`.background.pressed`, `.text`, `.border`, `.icon` and `.halo`, belong to the theme: a theme of the catalog
 changes them, and a template's `theme` cannot:
 ``theme token `color.tone.danger.text` can only be changed by a theme, not by a template``. A
 button can still change its own colours with `style`, over its tone.
@@ -2008,7 +2044,7 @@ the theme does not fit the panel: sidebar height needs 352px but only 300px are 
 
 ### Error messages
 
-A key or value with the wrong shape (spaces, `;`, braces, parentheses, more than 32 tokens) or
+A key or value with the wrong shape (spaces, `;`, braces, parentheses, more than 35 tokens) or
 a theme outside the catalog is stopped first by the template schema:
 ``the template does not satisfy the schema at `/theme/<token>` `` (or `/theme`, `/theme/base`).
 Every other problem with the `theme` block starts with `invalid theme: `, then:
@@ -2042,24 +2078,26 @@ pages:
           color.button.text.rest: "#ffffff"
 ```
 
-It takes only these five tokens:
+It takes only these seven tokens:
 
 - `color.button.background.rest`
 - `color.button.text.rest`
 - `color.button.border`
 - `color.button.background.pressed`
 - `color.button.icon.rest`
+- `color.button.halo.rest`
+- `color.button.shadow`
 
 The rules:
 
 - **The same values as `theme`.** Each entry is checked like a theme entry (the token exists,
   it is themeable, the value has its type), and a colour is a quoted `#rrggbb`, or `#rrggbbaa`
-  for a translucent background or border. The messages are
+  for a translucent background, border, halo or shadow. The messages are
   the theme's, starting with ``invalid style on `<id>`: `` instead of `invalid theme: `.
-- **Only those five.** Any other token, even one a `theme` may change, is rejected:
+- **Only those seven.** Any other token, even one a `theme` may change, is rejected:
   ``invalid style on `big_cooldown`: theme token `size.button.min` cannot be set on one button; its `style` only takes …``.
   Sizes, radii and type stay the theme's.
-- **One to five entries.** An empty `style` is rejected by the schema.
+- **One to seven entries.** An empty `style` is rejected by the schema.
 - **The icon follows the text.** A `style` that gives `color.button.text.rest` and not
   `color.button.icon.rest` paints the icon in the text's colour too
   ([The icon follows the text](#the-icon-follows-the-text)).
@@ -2098,6 +2136,9 @@ for the colours of the tones, which only a theme of the catalog changes. A test
 | `color.button.text.toggled` | `color` | `#rrggbb` |
 | `color.button.icon.rest` | `color` | `#rrggbb` |
 | `color.button.icon.toggled` | `color` | `#rrggbb` |
+| `color.button.halo.rest` | `color` | `#rrggbb or #rrggbbaa` |
+| `color.button.halo.toggled` | `color` | `#rrggbb or #rrggbbaa` |
+| `color.button.shadow` | `color` | `#rrggbb or #rrggbbaa` |
 | `color.label.shadow` | `color` | `#rrggbb or #rrggbbaa` |
 | `color.quit.background` | `color` | `fixed` |
 | `color.quit.text` | `color` | `fixed` |
@@ -2106,61 +2147,73 @@ for the colours of the tones, which only a theme of the catalog changes. A test
 | `color.tone.accent.text` | `color` | `theme only` |
 | `color.tone.accent.border` | `color` | `theme only` |
 | `color.tone.accent.icon` | `color` | `theme only` |
+| `color.tone.accent.halo` | `color` | `theme only` |
 | `color.tone.danger.background.rest` | `color` | `theme only` |
 | `color.tone.danger.background.pressed` | `color` | `theme only` |
 | `color.tone.danger.text` | `color` | `theme only` |
 | `color.tone.danger.border` | `color` | `theme only` |
 | `color.tone.danger.icon` | `color` | `theme only` |
+| `color.tone.danger.halo` | `color` | `theme only` |
 | `color.tone.warning.background.rest` | `color` | `theme only` |
 | `color.tone.warning.background.pressed` | `color` | `theme only` |
 | `color.tone.warning.text` | `color` | `theme only` |
 | `color.tone.warning.border` | `color` | `theme only` |
 | `color.tone.warning.icon` | `color` | `theme only` |
+| `color.tone.warning.halo` | `color` | `theme only` |
 | `color.tone.success.background.rest` | `color` | `theme only` |
 | `color.tone.success.background.pressed` | `color` | `theme only` |
 | `color.tone.success.text` | `color` | `theme only` |
 | `color.tone.success.border` | `color` | `theme only` |
 | `color.tone.success.icon` | `color` | `theme only` |
+| `color.tone.success.halo` | `color` | `theme only` |
 | `color.tone.info.background.rest` | `color` | `theme only` |
 | `color.tone.info.background.pressed` | `color` | `theme only` |
 | `color.tone.info.text` | `color` | `theme only` |
 | `color.tone.info.border` | `color` | `theme only` |
 | `color.tone.info.icon` | `color` | `theme only` |
+| `color.tone.info.halo` | `color` | `theme only` |
 | `color.tone.muted.background.rest` | `color` | `theme only` |
 | `color.tone.muted.background.pressed` | `color` | `theme only` |
 | `color.tone.muted.text` | `color` | `theme only` |
 | `color.tone.muted.border` | `color` | `theme only` |
 | `color.tone.muted.icon` | `color` | `theme only` |
+| `color.tone.muted.halo` | `color` | `theme only` |
 | `color.tone.group-1.background.rest` | `color` | `theme only` |
 | `color.tone.group-1.background.pressed` | `color` | `theme only` |
 | `color.tone.group-1.text` | `color` | `theme only` |
 | `color.tone.group-1.border` | `color` | `theme only` |
 | `color.tone.group-1.icon` | `color` | `theme only` |
+| `color.tone.group-1.halo` | `color` | `theme only` |
 | `color.tone.group-2.background.rest` | `color` | `theme only` |
 | `color.tone.group-2.background.pressed` | `color` | `theme only` |
 | `color.tone.group-2.text` | `color` | `theme only` |
 | `color.tone.group-2.border` | `color` | `theme only` |
 | `color.tone.group-2.icon` | `color` | `theme only` |
+| `color.tone.group-2.halo` | `color` | `theme only` |
 | `color.tone.group-3.background.rest` | `color` | `theme only` |
 | `color.tone.group-3.background.pressed` | `color` | `theme only` |
 | `color.tone.group-3.text` | `color` | `theme only` |
 | `color.tone.group-3.border` | `color` | `theme only` |
 | `color.tone.group-3.icon` | `color` | `theme only` |
+| `color.tone.group-3.halo` | `color` | `theme only` |
 | `color.tone.group-4.background.rest` | `color` | `theme only` |
 | `color.tone.group-4.background.pressed` | `color` | `theme only` |
 | `color.tone.group-4.text` | `color` | `theme only` |
 | `color.tone.group-4.border` | `color` | `theme only` |
 | `color.tone.group-4.icon` | `color` | `theme only` |
+| `color.tone.group-4.halo` | `color` | `theme only` |
 | `color.tone.group-5.background.rest` | `color` | `theme only` |
 | `color.tone.group-5.background.pressed` | `color` | `theme only` |
 | `color.tone.group-5.text` | `color` | `theme only` |
 | `color.tone.group-5.border` | `color` | `theme only` |
 | `color.tone.group-5.icon` | `color` | `theme only` |
+| `color.tone.group-5.halo` | `color` | `theme only` |
 | `color.tone.group-6.background.rest` | `color` | `theme only` |
 | `color.tone.group-6.background.pressed` | `color` | `theme only` |
 | `color.tone.group-6.text` | `color` | `theme only` |
 | `color.tone.group-6.border` | `color` | `theme only` |
 | `color.tone.group-6.icon` | `color` | `theme only` |
+| `color.tone.group-6.halo` | `color` | `theme only` |
 | `size.panel.padding` | `dimension` | `0px to 24px` |
 | `size.sidebar.width` | `dimension` | `96px to 240px` |
 | `size.sidebar-indicator.height` | `dimension` | `fixed` |
@@ -2168,6 +2221,7 @@ for the colours of the tones, which only a theme of the catalog changes. A test
 | `size.button.border-width` | `dimension` | `0px to 4px` |
 | `size.touch-target.min` | `dimension` | `fixed` |
 | `size.button.radius` | `dimension` | `0px to 48px` |
+| `size.button.halo` | `dimension` | `0px to 24px` |
 | `size.page.padding` | `dimension` | `0px to 24px` |
 | `size.page.gap` | `dimension` | `4px to 16px` |
 | `size.sidebar.padding` | `dimension` | `0px to 24px` |

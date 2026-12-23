@@ -3394,6 +3394,7 @@ sidebar:
   size.sidebar.padding: \"24px\"
   size.button.border-width: \"4px\"
   size.button.radius: \"48px\"
+  size.button.halo: \"24px\"
   font.label.size: \"48px\"
   font.label.weight: 900
   font.label.line-height: 1.6
@@ -3876,7 +3877,7 @@ sidebar:
             }
             assert_eq!(max[&name], at_max.to_string(), "`{}`", spec.path);
         }
-        assert_eq!(changed, 14);
+        assert_eq!(changed, 15);
     }
 
     // --- Images from a template folder ---

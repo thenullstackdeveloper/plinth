@@ -221,10 +221,10 @@ pub enum InvalidCode {
     #[error("the quit button cannot have `{field}`, so it always looks the same")]
     NotAllowedOnQuit { field: &'static str },
 
-    /// A button's `style` naming a token other than its five colours
+    /// A button's `style` naming a token other than its seven colours
     /// (`STYLE_TOKENS`).
     #[error(
-        "theme token `{token}` cannot be set on one button; its `style` only takes `color.button.background.rest`, `color.button.text.rest`, `color.button.border`, `color.button.background.pressed` and `color.button.icon.rest`"
+        "theme token `{token}` cannot be set on one button; its `style` only takes `color.button.background.rest`, `color.button.text.rest`, `color.button.border`, `color.button.background.pressed`, `color.button.icon.rest`, `color.button.halo.rest` and `color.button.shadow`"
     )]
     StyleTokenNotAllowed { token: String },
 

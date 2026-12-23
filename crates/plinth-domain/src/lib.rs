@@ -1698,6 +1698,112 @@ mod tests {
         );
     }
 
+    const HALO: &str = "color.button.halo.rest";
+    const SHADOW: &str = "color.button.shadow";
+
+    /// A catalog of the colour tokens `paths`, each black by default: a
+    /// template may change them unless they are a tone's.
+    fn colour_catalog(paths: &[&str]) -> ThemeCatalog {
+        ThemeCatalog::new(
+            paths
+                .iter()
+                .map(|path| TokenSpec {
+                    path: TokenPath::new(path).unwrap(),
+                    default: TokenValue::Color(Srgb8 { r: 0, g: 0, b: 0 }.into()),
+                    themeable: !path.starts_with("color.tone."),
+                    fixed: false,
+                    rule: TokenRule::Any,
+                    alias: None,
+                })
+                .collect(),
+        )
+        .unwrap()
+    }
+
+    fn rgba(r: u8, g: u8, b: u8, a: u8) -> TokenValue {
+        TokenValue::Color(Rgba8 { r, g, b, a })
+    }
+
+    /// The `style` a button or a face writes as `tokens`, checked like a
+    /// button's.
+    fn halo_style(tokens: &[(&str, TokenValue)]) -> Result<ThemeOverrides, TemplateInvalid> {
+        colour_catalog(&[HALO, SHADOW]).resolve_partial(
+            tokens
+                .iter()
+                .map(|(path, value)| (path.to_string(), value.clone()))
+                .collect(),
+        )
+    }
+
+    #[test]
+    fn a_tone_gives_its_halo() {
+        let catalog = ThemeCatalog::new(vec![TokenSpec {
+            path: TokenPath::new("color.tone.danger.halo").unwrap(),
+            default: rgba(0xff, 0x4d, 0x63, 255),
+            themeable: false,
+            fixed: false,
+            rule: TokenRule::Any,
+            alias: None,
+        }])
+        .unwrap();
+        let style = catalog.defaults().tone_style(theme::Tone::Danger);
+        assert_eq!(style.get(HALO), Some(&rgba(0xff, 0x4d, 0x63, 255)));
+    }
+
+    #[test]
+    fn a_style_may_set_the_halo_and_the_shadow() {
+        let halo = rgba(0x39, 0xe3, 0xff, 0x80);
+        let shadow = rgba(0, 0, 0, 0x73);
+        let style = halo_style(&[(HALO, halo.clone()), (SHADOW, shadow.clone())]);
+        assert_eq!(
+            style.as_ref().map(|s| (s.get(HALO), s.get(SHADOW))),
+            Ok((Some(&halo), Some(&shadow)))
+        );
+        let mut styled = ComponentBuilder::button("styled").build();
+        styled.style = style.unwrap();
+
+        let built = TemplateFixture::new().page(vec![styled]).build();
+
+        let button = &built.pages()[0].components()[0];
+        assert_eq!(button.style.get(HALO), Some(&halo));
+        assert_eq!(button.style.get(SHADOW), Some(&shadow));
+    }
+
+    #[test]
+    fn a_face_may_set_the_halo() {
+        let halo = rgba(0xff, 0x4d, 0x63, 0xcc);
+        let style = halo_style(&[(HALO, halo.clone())]);
+        assert_eq!(
+            style.as_ref().map(|s| s.get(HALO)),
+            Ok(Some(&halo)),
+            "a face's `style` takes the halo"
+        );
+        let hot = show::Face {
+            condition: show::Condition::Above(80),
+            label: None,
+            icon: None,
+            image: None,
+            style: style.unwrap(),
+            tone: None,
+            tap: None,
+            languages: std::collections::BTreeMap::new(),
+        };
+        let cpu = ComponentBuilder::button("cpu")
+            .no_tap()
+            .label("CPU")
+            .show(Show {
+                source: Source::SystemCpu,
+                every_ms: None,
+                faces: vec![hot],
+            })
+            .build();
+
+        let built = TemplateFixture::new().page(vec![cpu]).build();
+
+        let faced = built.pages()[0].components()[0].with_face(0);
+        assert_eq!(faced.style.get(HALO), Some(&halo));
+    }
+
     #[test]
     fn sidebar_buttons_may_share_a_cell() {
         // The sidebar is a column ordered by `row`, not a grid.

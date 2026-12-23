@@ -1142,11 +1142,12 @@ export const HoldNone: Story = {
   ...holdStory("none"),
   play: async ({ canvas }) => {
     const held = canvas.getByRole("button", { name: "Autorun" });
+    const idle = canvas.getByRole("button", { name: "Walk" });
     // Held, as the view says, but drawn as any other button.
     await expect(held).toHaveAttribute("data-active", "hold");
     await expect(getComputedStyle(held).borderTopColor).toBe(BORDER);
     await expect(getComputedStyle(held).borderTopWidth).toBe("1px");
-    await expect(getComputedStyle(held).boxShadow).toBe("none");
+    await expect(getComputedStyle(held).boxShadow).toBe(getComputedStyle(idle).boxShadow);
   },
 };
 

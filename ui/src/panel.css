@@ -185,9 +185,19 @@ main:has(> .panel) {
    tokens set on .panel. Only properties that cannot fetch anything
    (`background-color`, never the `background` shorthand); a button's picture
    is an <img>, never a `background-image`, and an icon Plinth brings by name
-   a <span> with a `mask-image`. */
+   a <span> with a `mask-image`. Around it, the shadow it casts,
+   `color.button.shadow` 4px down and blurred over 12px, and its halo,
+   `color.button.halo.rest` blurred over `size.button.halo`: both
+   transparent by default. The page's `overflow: hidden` clips them past
+   its padding, so on the keys at its edge a halo wider than
+   `size.page.padding` is cut; between keys a halo reaches into the gap,
+   and a key drawn later covers the halo of the one before. Quit takes
+   neither, below. */
 .plinth-button {
   background-color: var(--plinth-color-button-background-rest);
+  box-shadow:
+    0 4px 12px var(--plinth-color-button-shadow),
+    0 0 var(--plinth-size-button-halo) var(--plinth-color-button-halo-rest);
   color: var(--plinth-color-button-text-rest);
   border: var(--plinth-size-button-border-width) solid var(--plinth-color-button-border);
   border-radius: var(--plinth-size-button-radius);
@@ -354,17 +364,22 @@ main:has(> .panel) {
   animation: none;
 }
 
-/* A toggle that is on, such as the lock. */
+/* A toggle that is on, such as the lock, with the toggled halo. */
 .plinth-button[aria-pressed="true"] {
   background-color: var(--plinth-color-button-background-toggled);
   color: var(--plinth-color-button-text-toggled);
+  box-shadow:
+    0 4px 12px var(--plinth-color-button-shadow),
+    0 0 var(--plinth-size-button-halo) var(--plinth-color-button-halo-toggled);
 }
 
-/* Quit takes the fixed `color.quit.*` tokens, at rest and pressed, so no
-   theme can disguise it. Last, to win over the states above. */
+/* Quit takes the fixed `color.quit.*` tokens, at rest and pressed, and no
+   shadow or halo, so no theme can disguise it. Last, to win over the states
+   above. */
 .plinth-button[data-app-action="quit"] {
   background-color: var(--plinth-color-quit-background);
   color: var(--plinth-color-quit-text);
+  box-shadow: none;
 }
 
 /* A button a press would not move now (`enabled: false`): dimmed, Quit too,

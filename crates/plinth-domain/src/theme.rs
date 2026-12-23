@@ -287,7 +287,7 @@ impl fmt::Display for ThemeName {
 
 /// A colour function a button asks for, whatever the theme: six of state,
 /// which keep their family of colour in every theme, and six categorical
-/// groups. A tone is a named style: its five colours go over the theme,
+/// groups. A tone is a named style: its six colours go over the theme,
 /// under the button's own `style`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Tone {
@@ -387,12 +387,13 @@ impl Theme {
         }
     }
 
-    /// The five colours of `tone` in this theme as a button's style:
+    /// The six colours of `tone` in this theme as a button's style:
     /// `color.tone.<tone>.background.rest`, `.text`, `.border`,
-    /// `.background.pressed` and `.icon` over the five [`STYLE_TOKENS`], in
-    /// their order. A tone token the theme lacks is left out.
+    /// `.background.pressed`, `.icon` and `.halo` over the first six
+    /// [`STYLE_TOKENS`], in their order; a tone gives no shadow. A tone token
+    /// the theme lacks is left out.
     pub fn tone_style(&self, tone: Tone) -> ThemeOverrides {
-        let [background, text, border, pressed, icon] = STYLE_TOKENS;
+        let [background, text, border, pressed, icon, halo, _shadow] = STYLE_TOKENS;
         let tone = tone.as_str();
         ThemeOverrides(
             [
@@ -401,6 +402,7 @@ impl Theme {
                 (border, "border"),
                 (pressed, "background.pressed"),
                 (icon, "icon"),
+                (halo, "halo"),
             ]
             .into_iter()
             .filter_map(|(style, own)| {
@@ -453,12 +455,14 @@ pub const ROLE_TOKENS: [&str; 7] = [
 
 /// The colours a button may change for itself with its `style`, and nothing
 /// else: its size, shape and type stay those of the theme.
-pub const STYLE_TOKENS: [&str; 5] = [
+pub const STYLE_TOKENS: [&str; 7] = [
     "color.button.background.rest",
     "color.button.text.rest",
     "color.button.border",
     "color.button.background.pressed",
     "color.button.icon.rest",
+    "color.button.halo.rest",
+    "color.button.shadow",
 ];
 
 /// Each colour of a button's text and the colour of its icon in the same
@@ -1278,7 +1282,7 @@ mod tests {
     }
 
     #[test]
-    fn tone_style_takes_the_five_tone_colours_in_style_order() {
+    fn tone_style_takes_the_six_tone_colours_in_style_order() {
         let paths = [
             ("color.tone.danger.background.rest", 1),
             ("color.tone.danger.background.pressed", 2),
@@ -1286,6 +1290,7 @@ mod tests {
             ("color.tone.danger.border", 4),
             ("color.tone.success.text", 5),
             ("color.tone.danger.icon", 6),
+            ("color.tone.danger.halo", 7),
         ];
         let catalog = ThemeCatalog::new(
             paths
@@ -1304,6 +1309,7 @@ mod tests {
                 (STYLE_TOKENS[2], &colour(4, 4, 4)),
                 (STYLE_TOKENS[3], &colour(2, 2, 2)),
                 ("color.button.icon.rest", &colour(6, 6, 6)),
+                (STYLE_TOKENS[5], &colour(7, 7, 7)),
             ]
         );
         // A tone whose colours the theme lacks gives only what it has.
@@ -1591,11 +1597,11 @@ mod tests {
     }
 
     #[test]
-    fn resolve_partial_checks_like_resolve_before_the_five_tokens() {
+    fn resolve_partial_checks_like_resolve_before_the_seven_tokens() {
         let partial = |name: &str, value: TokenValue| {
             full_catalog().resolve_partial(vec![(name.to_string(), value)])
         };
-        // One of the five, alone and without the defaults of the others.
+        // One of the seven, alone and without the defaults of the others.
         let style = partial(BUTTON_BACKGROUND, colour(122, 31, 43)).unwrap();
         assert_eq!(
             style.iter().collect::<Vec<_>>(),
@@ -1607,7 +1613,7 @@ mod tests {
         assert_eq!(style.get(BUTTON_MIN), None);
 
         // The checks of `resolve` come first, in its order: unknown, fixed,
-        // kind and range, whether the token is one of the five or not.
+        // kind and range, whether the token is one of the seven or not.
         for (name, value, err) in [
             (
                 "color.button.nope",
@@ -1639,7 +1645,7 @@ mod tests {
                 }
                 .into(),
             ),
-            // Only then, a valid token outside the five.
+            // Only then, a valid token outside the seven.
             (
                 BUTTON_MIN,
                 TokenValue::Px(64),

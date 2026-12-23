@@ -264,6 +264,39 @@ export const NoLabelShadowByDefault: Story = {
   },
 };
 
+export const HaloAndShadow: Story = {
+  tags: ["!dev", "!autodocs"],
+  // A cyan halo at half its opacity and a black shadow at 45 %, as a theme
+  // writes them, with a red halo for a toggle that is on: on a key, on the
+  // lock while it is on, and on Quit, which takes neither.
+  args: {
+    style: themeStyle({
+      "--plinth-color-button-halo-rest": "#39e3ff80",
+      "--plinth-color-button-halo-toggled": "#ff4d63",
+      "--plinth-color-button-shadow": "#00000073",
+      "--plinth-size-button-halo": "12px",
+    }),
+  },
+  render: (args) => (
+    <>
+      <PanelButton {...args} />
+      <PanelButton {...args} component={component("lock", "Lock")} label="Lock" pressed />
+      <PanelButton {...args} component={appComponent("quit", "Quit", "quit")} label="Quit" />
+    </>
+  ),
+  play: async ({ canvas }) => {
+    const shadow = (name: string) => getComputedStyle(canvas.getByRole("button", { name })).boxShadow;
+    // The shadow it casts, 4px down, and its halo all around.
+    await expect(shadow("Key")).toContain("rgba(0, 0, 0, 0.45) 0px 4px 12px");
+    await expect(shadow("Key")).toContain("rgba(57, 227, 255, 0.5) 0px 0px 12px");
+    // A toggle that is on takes the toggled halo, and keeps the shadow.
+    await expect(shadow("Lock")).toContain("rgb(255, 77, 99) 0px 0px 12px");
+    await expect(shadow("Lock")).toContain("rgba(0, 0, 0, 0.45) 0px 4px 12px");
+    // Quit keeps its fixed look.
+    await expect(shadow("Quit")).toBe("none");
+  },
+};
+
 export const LabelHidden: Story = {
   tags: ["!dev", "!autodocs"],
   args: { component: hidingLabel(withIcon(component("key", "Key"), "t1i0")) },

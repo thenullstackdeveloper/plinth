@@ -275,7 +275,10 @@ export const Palette: Story = {
     await expect(toneRows.length).toBe(tones.length);
     await expect(toneRows.map((row) => row.dataset.tone).sort()).toEqual([...tones].sort());
     for (const tone of tones) {
-      const parts = tokenPaths(colorGroup.tone[tone] as TokenNode, []).map((path) => path.join("."));
+      // Its five painted colours: the halo goes around a key, and the palette does not draw it.
+      const parts = tokenPaths(colorGroup.tone[tone] as TokenNode, [])
+        .map((path) => path.join("."))
+        .filter((part) => part !== "halo");
       await expect(parts.length).toBe(5);
       for (const part of parts) {
         const swatch = palette.querySelector(`[data-tone="${tone}"] [data-swatch="${part}"]`);

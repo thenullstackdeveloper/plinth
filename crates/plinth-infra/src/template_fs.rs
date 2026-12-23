@@ -10,7 +10,7 @@
 //! The optional `theme` follows the same path: the schema checks its shape,
 //! each value is parsed to the kind its token has in the `ThemeCatalog`, and
 //! the catalog decides what a template may change. A button's `style` takes
-//! the same path, and the catalog keeps it to the five colours of a button.
+//! the same path, and the catalog keeps it to the seven colours of a button.
 //!
 //! A button's optional `show` names a source from Plinth's closed catalogue;
 //! the schema lists every source and the shape of each param, the mapping
@@ -251,7 +251,7 @@ impl FsTemplateSource {
     }
 
     /// A button's `style`, checked like the `theme` and then against the
-    /// five colours a button may change, with the icon following the text;
+    /// seven colours a button may change, with the icon following the text;
     /// only what it gives, so the rest keeps the template's theme. No
     /// `style` is an empty one.
     fn map_style(&self, node: &Value, id: &ComponentId) -> Result<ThemeOverrides, TemplateError> {
@@ -2831,6 +2831,21 @@ sidebar: {{ default_side: right, components: [] }}
         );
     }
 
+    #[test]
+    fn a_theme_halo_loads() {
+        let src = FsTemplateSource::new(catalog()).unwrap();
+        let halo = src
+            .load_str(&with_theme(&[r##"color.button.halo.rest: "#39e3ff80""##]))
+            .map_err(|e| e.0)
+            .map(|template| {
+                template
+                    .theme()
+                    .get("color.button.halo.rest")
+                    .map(ToString::to_string)
+            });
+        assert_eq!(halo, Ok(Some("#39e3ff80".to_string())));
+    }
+
     /// The theme `default` of the embedded catalog with `overrides`.
     fn default_theme_with(overrides: Vec<(&str, TokenValue)>) -> Theme {
         embedded_catalog()
@@ -3146,17 +3161,17 @@ sidebar: {{ default_side: right, components: [] }}
     }
 
     #[test]
-    fn rejects_more_than_33_entries() {
-        // `base` and 32 tokens at most.
+    fn rejects_more_than_36_entries() {
+        // `base` and 35 tokens at most, every token a template may write.
         let mut entries: Vec<String> = vec!["base: default".into()];
-        entries.extend((0..33).map(|i| format!("size.x{i}.min: \"64px\"")));
+        entries.extend((0..36).map(|i| format!("size.x{i}.min: \"64px\"")));
         let refs: Vec<&str> = entries.iter().map(String::as_str).collect();
         let err = theme_rejection(&refs);
         assert!(
             err.contains("does not satisfy the schema at `/theme`"),
             "{err}"
         );
-        assert!(err.contains("has more than 33 properties"), "{err}");
+        assert!(err.contains("has more than 36 properties"), "{err}");
     }
 
     #[test]
@@ -4348,19 +4363,19 @@ sidebar:
     #[test]
     fn resolve_partial_returns_only_the_given_tokens() {
         let tokens = embedded_catalog().unwrap();
-        assert_eq!(tokens.specs().len(), 96);
+        assert_eq!(tokens.specs().len(), 112);
         let style = tokens
             .resolve_partial(vec![(BUTTON_BACKGROUND.into(), colour(122, 31, 43))])
             .unwrap();
         assert_eq!(style.get(BUTTON_BACKGROUND), Some(&colour(122, 31, 43)));
-        // The other 95 tokens are left out, not filled with their defaults.
+        // The other 111 tokens are left out, not filled with their defaults.
         let left_out: Vec<&str> = tokens
             .specs()
             .iter()
             .map(|spec| spec.path.as_str())
             .filter(|path| style.get(path).is_none())
             .collect();
-        assert_eq!(left_out.len(), 95, "{left_out:?}");
+        assert_eq!(left_out.len(), 111, "{left_out:?}");
         assert_eq!(style.iter().count(), 1);
 
         // Through the loader: the button carries the four colours it gives,
@@ -4468,10 +4483,10 @@ sidebar:
     }
 
     #[test]
-    fn a_style_outside_the_five_tokens_is_rejected() {
+    fn a_style_outside_the_seven_tokens_is_rejected() {
         let not_allowed = |token: &str| {
             format!(
-                "invalid style on `styled`: theme token `{token}` cannot be set on one button; its `style` only takes `color.button.background.rest`, `color.button.text.rest`, `color.button.border`, `color.button.background.pressed` and `color.button.icon.rest`"
+                "invalid style on `styled`: theme token `{token}` cannot be set on one button; its `style` only takes `color.button.background.rest`, `color.button.text.rest`, `color.button.border`, `color.button.background.pressed`, `color.button.icon.rest`, `color.button.halo.rest` and `color.button.shadow`"
             )
         };
         // A size a theme may change, with a value in its range.
@@ -4479,7 +4494,7 @@ sidebar:
             style_rejection(&[r#"size.button.min: "64px""#]),
             not_allowed("size.button.min")
         );
-        // A colour of a button, but not one of the five.
+        // A colour of a button, but not one of the seven.
         assert_eq!(
             style_rejection(&[r##"color.button.background.toggled: "#000000""##]),
             not_allowed("color.button.background.toggled")
@@ -4537,6 +4552,8 @@ sidebar:
             r##"color.button.border: "#000000""##,
             r##"color.button.background.pressed: "#000000""##,
             r##"color.button.icon.rest: "#000000""##,
+            r##"color.button.halo.rest: "#000000""##,
+            r##"color.button.shadow: "#000000""##,
             r##"color.button.text.toggled: "#000000""##,
         ]);
         assert!(

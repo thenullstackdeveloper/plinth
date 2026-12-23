@@ -23,8 +23,11 @@ token color.button.background.pressed
 token color.button.background.rest
 token color.button.background.toggled
 token color.button.border
+token color.button.halo.rest
+token color.button.halo.toggled
 token color.button.icon.rest
 token color.button.icon.toggled
+token color.button.shadow
 token color.button.text.rest
 token color.button.text.toggled
 token color.label.shadow
@@ -41,6 +44,7 @@ token font.label.weight
 token motion.page-transition.duration
 token motion.press-feedback.duration
 token size.button.border-width
+token size.button.halo
 token size.button.min
 token size.button.radius
 token size.page.gap

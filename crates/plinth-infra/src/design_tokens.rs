@@ -1679,7 +1679,7 @@ mod tests {
 
     #[test]
     fn embedded_catalog_has_the_expected_tokens() {
-        let expected: [(&str, &str, bool, _); 36] = [
+        let expected: [(&str, &str, bool, _); 40] = [
             ("color.surface.base", "#11121a", true, None),
             ("color.surface.raised", "#191b26", true, None),
             ("color.surface.accent", "#e0b05c", true, None),
@@ -1696,6 +1696,9 @@ mod tests {
             ("color.button.text.toggled", "#15161e", true, None),
             ("color.button.icon.rest", "#e6e8f0", true, None),
             ("color.button.icon.toggled", "#15161e", true, None),
+            ("color.button.halo.rest", "#00000000", true, None),
+            ("color.button.halo.toggled", "#00000000", true, None),
+            ("color.button.shadow", "#00000000", true, None),
             ("color.label.shadow", "#00000000", true, None),
             ("color.quit.background", "#b23a48", false, None),
             ("color.quit.text", "#ffffff", false, None),
@@ -1706,6 +1709,7 @@ mod tests {
             ("size.button.border-width", "1px", true, Some((0, 4))),
             ("size.touch-target.min", "44px", false, None),
             ("size.button.radius", "10px", true, Some((0, 48))),
+            ("size.button.halo", "12px", true, Some((0, 24))),
             ("size.page.padding", "8px", true, Some((0, 24))),
             ("size.page.gap", "8px", true, Some((4, 16))),
             ("size.sidebar.padding", "8px", true, Some((0, 24))),
@@ -1763,10 +1767,29 @@ mod tests {
                     None,
                 ));
             }
+            // And its halo, transparent in `default`.
+            expected.push((
+                format!("color.tone.{tone}.halo"),
+                "#00000000".to_string(),
+                false,
+                None,
+            ));
         }
         actual.sort();
         expected.sort();
         assert_eq!(actual, expected);
+        // The halo's range holds at its edge: 24px is the largest it takes.
+        let halo = |px: u16| {
+            catalog.resolve_with(
+                &ThemeName::default_name(),
+                vec![("size.button.halo".to_string(), TokenValue::Px(px))],
+            )
+        };
+        assert!(halo(24).is_ok());
+        assert_eq!(
+            halo(25).unwrap_err().to_string(),
+            "theme token `size.button.halo`: 25px is outside the allowed range 0px to 24px"
+        );
     }
 
     #[test]
@@ -1792,7 +1815,7 @@ mod tests {
     }
 
     #[test]
-    fn theme_tone_style_maps_the_five_tone_tokens() {
+    fn theme_tone_style_maps_the_six_tone_tokens() {
         let theme = catalog()
             .resolve_with(&ThemeName::default_name(), vec![])
             .unwrap();
@@ -1810,6 +1833,7 @@ mod tests {
                 pair("color.button.border", "#e23645"),
                 pair("color.button.background.pressed", "#63272c"),
                 pair("color.button.icon.rest", "#f7e3e5"),
+                pair("color.button.halo.rest", "#00000000"),
             ]
         );
     }
@@ -1900,7 +1924,7 @@ mod tests {
     #[test]
     fn css_variable_names_are_unique() {
         let paths: Vec<TokenPath> = catalog().specs().iter().map(|s| s.path.clone()).collect();
-        assert_eq!(paths.len(), 96);
+        assert_eq!(paths.len(), 112);
         assert_eq!(css_name_collisions(&paths), vec![]);
         // `a.b-c` and `a.b.c` are two tokens but one `--plinth-a-b-c`.
         let clash = [
@@ -2292,7 +2316,7 @@ sidebar:
     }
 
     #[test]
-    fn theming_doc_lists_the_five_style_tokens() {
+    fn theming_doc_lists_the_seven_style_tokens() {
         let listed = theming_doc_style_tokens();
         assert_eq!(listed, plinth_domain::STYLE_TOKENS.to_vec());
         // Each one a colour a template may change, so a style takes it like
