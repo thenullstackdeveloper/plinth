@@ -57,6 +57,7 @@ pages:
           color.button.icon.rest: "#f2c14e"
           color.button.halo.rest: "#f2c14e80"
           color.button.shadow: "#00000073"
+          color.button.chip.background.rest: "#f2c14e33"
       - id: next
         position: { row: 2, col: 0, col_span: 2 }
         action: "app.next_page"

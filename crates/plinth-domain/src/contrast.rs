@@ -123,8 +123,28 @@ pub const CONTRAST_PAIRS: &[(Requirement, &str, &str)] = &[
     ),
 ];
 
-/// A pair of [`CONTRAST_PAIRS`] that falls short: whose colours, the pair,
-/// the ratio it has and the one it needs.
+/// Each icon on the chip behind it, with the key under the chip: the icon
+/// at rest on the chip at rest on the key at rest, and the toggled ones.
+/// 3:1, as an icon on its key. Apart from [`CONTRAST_PAIRS`], as it takes
+/// three layers: see [`chip_failures`].
+const CHIP_PAIRS: [(Requirement, &str, &str, &str); 2] = [
+    (
+        Requirement::NonText,
+        "color.button.icon.rest",
+        "color.button.chip.background.rest",
+        "color.button.background.rest",
+    ),
+    (
+        Requirement::NonText,
+        "color.button.icon.toggled",
+        "color.button.chip.background.toggled",
+        "color.button.background.toggled",
+    ),
+];
+
+/// A pair of [`CONTRAST_PAIRS`], or of an icon on its chip, that falls
+/// short: whose colours, the pair, the ratio it has and the one it needs.
+/// For an icon on its chip the background is the chip's token.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ContrastFailure {
     /// The button whose own colours fall short, with the face it shows;
@@ -141,25 +161,52 @@ pub struct ContrastFailure {
 }
 
 /// The pairs of [`CONTRAST_PAIRS`] that `theme` falls short of, with the
-/// colours of `tone` over it, or with its own for `None`. A pair the theme
-/// has no colours for is left out.
+/// colours of `tone` over it, or with its own for `None`, and then those of
+/// an icon on its chip ([`chip_failures`]). A pair the theme has no colours
+/// for is left out.
 pub fn theme_failures(theme: &Theme, tone: Option<Tone>) -> Vec<ContrastFailure> {
     let style = tone_style(theme, tone);
     CONTRAST_PAIRS
         .iter()
         .filter_map(|&pair| failure(pair, theme, &style))
+        .chain(chip_failures(theme, &style))
         .map(|failure| ContrastFailure { tone, ..failure })
+        .collect()
+}
+
+/// Where an icon falls short on the chip behind it, with `style`'s colours
+/// over `theme`'s, as a failure of no component and no tone: the icon at
+/// rest on the chip at rest, and the toggled ones, each at 3:1. The chip is
+/// measured as it looks, three layers: the chip over the key, and the key,
+/// if translucent, over `color.panel.background`. A transparent chip is not
+/// measured, since the icon's own pair on the key already is; nor is a pair
+/// the colours are missing for.
+pub fn chip_failures(theme: &Theme, style: &ThemeOverrides) -> Vec<ContrastFailure> {
+    CHIP_PAIRS
+        .iter()
+        .filter_map(|&(requirement, icon, chip, key)| {
+            let chip_colour = colour(theme, style, chip)?;
+            if chip_colour.a == 0 {
+                return None;
+            }
+            let below = chip_colour.over(on_panel(colour(theme, style, key)?, theme, style)?);
+            let ratio = contrast(colour(theme, style, icon)?.over(below), below);
+            shortfall(requirement, icon, chip, ratio)
+        })
         .collect()
 }
 
 /// What falls short in `template`, each failure once.
 ///
-/// - First its theme: every pair of [`CONTRAST_PAIRS`].
+/// - First its theme: every pair of [`CONTRAST_PAIRS`], and its icon on its
+///   chip.
 /// - Then each button and each of its faces, with the tone it shows (the
 ///   face's, or else the button's) and its `style` over that tone: the
 ///   pairs those colours take part in, at rest, pressed and toggled, and its
-///   border on the panel. A button with colours of its own is always on a
-///   page, since the sidebar takes no tone and no `style`.
+///   border on the panel; and its icon on its chip where those colours
+///   touch the chip, the icon or the key under them. A button with colours
+///   of its own is always on a page, since the sidebar takes no tone and no
+///   `style`.
 ///
 /// It warns and never refuses: a template that falls short still loads.
 pub fn contrast_failures(template: &Template) -> Vec<ContrastFailure> {
@@ -180,6 +227,25 @@ pub fn contrast_failures(template: &Template) -> Vec<ContrastFailure> {
                 let Some(failure) = failure(pair, theme, &style) else {
                     continue;
                 };
+                let failure = ContrastFailure {
+                    component: Some(button.id.clone()),
+                    tone: button.tone,
+                    ..failure
+                };
+                if !failures.contains(&failure) {
+                    failures.push(failure);
+                }
+            }
+            for failure in chip_failures(theme, &style) {
+                let its_own = CHIP_PAIRS.iter().any(|&(_, icon, chip, key)| {
+                    failure.background.as_str() == chip
+                        && [icon, chip, key]
+                            .iter()
+                            .any(|token| style.get(token).is_some())
+                });
+                if !its_own {
+                    continue;
+                }
                 let failure = ContrastFailure {
                     component: Some(button.id.clone()),
                     tone: button.tone,
@@ -210,12 +276,28 @@ fn failure(
 ) -> Option<ContrastFailure> {
     // A translucent background shows the panel under it, and a translucent
     // foreground the background it is measured against.
-    let below = colour(theme, style, background)?;
-    let below = match below.opaque() {
-        Some(opaque) => opaque,
-        None => below.over(colour(theme, style, PANEL_BACKGROUND)?.opaque()?),
-    };
+    let below = on_panel(colour(theme, style, background)?, theme, style)?;
     let ratio = contrast(colour(theme, style, foreground)?.over(below), below);
+    shortfall(requirement, foreground, background, ratio)
+}
+
+/// `c` as it shows on the panel: itself if opaque, or else over
+/// `color.panel.background`. `None` without an opaque panel colour.
+fn on_panel(c: Rgba8, theme: &Theme, style: &ThemeOverrides) -> Option<Srgb8> {
+    match c.opaque() {
+        Some(opaque) => Some(opaque),
+        None => Some(c.over(colour(theme, style, PANEL_BACKGROUND)?.opaque()?)),
+    }
+}
+
+/// The pair `foreground` on `background` as a failure, of no component and
+/// no tone, if `ratio` falls short of `requirement`.
+fn shortfall(
+    requirement: Requirement,
+    foreground: &str,
+    background: &str,
+    ratio: f64,
+) -> Option<ContrastFailure> {
     let required = requirement.minimum();
     (ratio < required).then(|| ContrastFailure {
         component: None,
@@ -252,10 +334,12 @@ mod tests {
     const BORDER: &str = "color.button.border";
     const ICON: &str = "color.button.icon.rest";
     const SECONDARY: &str = "color.button.secondary.text.rest";
+    const CHIP: &str = "color.button.chip.background.rest";
+    const CHIP_TOGGLED: &str = "color.button.chip.background.toggled";
 
     /// The colours of the `default` theme the pairs use, and the tone
     /// `danger`'s.
-    const DEFAULTS: [(&str, &str); 19] = [
+    const DEFAULTS: [(&str, &str); 21] = [
         (PANEL, "#11121a"),
         (SIDEBAR, "#191b26"),
         (BACKGROUND, "#262a3b"),
@@ -267,6 +351,8 @@ mod tests {
         ("color.button.icon.toggled", "#15161e"),
         (SECONDARY, "#a9b0c3"),
         ("color.button.secondary.text.toggled", "#15161e"),
+        (CHIP, "#00000000"),
+        (CHIP_TOGGLED, "#00000000"),
         (BORDER, "#626a90"),
         ("color.quit.background", "#b23a48"),
         ("color.quit.text", "#ffffff"),
@@ -592,6 +678,96 @@ mod tests {
         assert_eq!(
             pairs(&theme_failures(&dim, None)),
             ["- -: color.button.secondary.text.toggled on color.button.background.toggled needs 4.5"]
+        );
+    }
+
+    #[test]
+    fn an_icon_on_its_chip_is_measured() {
+        // A chip in the colour of the theme's icon: 1:1 at rest; the
+        // toggled chip stays transparent and is not measured.
+        let chip = style(&[(CHIP, "#e6e8f0")]);
+        let failures = chip_failures(&theme(&[]), &chip);
+        assert_eq!(
+            pairs(&failures),
+            ["- -: color.button.icon.rest on color.button.chip.background.rest needs 3"]
+        );
+        assert!((failures[0].ratio - 1.0).abs() < 1e-9);
+        // On a button with that `style`, as the button's, and nothing else.
+        let mut chipped = button("chipped", 0);
+        chipped.style = chip;
+        assert_eq!(
+            pairs(&contrast_failures(&template(theme(&[]), vec![chipped]))),
+            ["chipped -: color.button.icon.rest on color.button.chip.background.rest needs 3"]
+        );
+        // The toggled icon on the toggled chip, at 3:1 too, in the theme;
+        // a button whose colours leave the chip, the icon and the key alone
+        // adds nothing to it.
+        let toggled = theme(&[(CHIP_TOGGLED, "#15161e")]);
+        let mut bordered = button("bordered", 0);
+        bordered.style = style(&[(BORDER, "#e6e8f0")]);
+        assert_eq!(
+            pairs(&contrast_failures(&template(
+                toggled.clone(),
+                vec![bordered]
+            ))),
+            ["- -: color.button.icon.toggled on color.button.chip.background.toggled needs 3"]
+        );
+        assert_eq!(
+            pairs(&theme_failures(&toggled, None)),
+            ["- -: color.button.icon.toggled on color.button.chip.background.toggled needs 3"]
+        );
+        // The theme's light chip holds on its dark key, and falls short on a
+        // button whose `style` lightens the key under it.
+        let tinted = theme(&[(CHIP, "#e6e8f040")]);
+        let mut light = button("light", 0);
+        light.style = style(&[(BACKGROUND, "#c0c4d0")]);
+        let failures = pairs(&contrast_failures(&template(tinted, vec![light])));
+        assert!(
+            failures.contains(
+                &"light -: color.button.icon.rest on color.button.chip.background.rest needs 3"
+                    .to_string()
+            ),
+            "{failures:#?}"
+        );
+        assert!(
+            failures.iter().all(|f| f.starts_with("light ")),
+            "{failures:#?}"
+        );
+    }
+
+    #[test]
+    fn a_translucent_chip_is_composited_over_the_key_and_the_panel() {
+        // A black chip at 25 % on a light key at 50 % over the dark panel:
+        // three layers, the chip's over the key's over the panel's.
+        let glass = theme(&[(BACKGROUND, "#e6e8f080"), (ICON, "#303030")]);
+        let chip = style(&[(CHIP, "#00000040")]);
+        let failures = chip_failures(&glass, &chip);
+        let failure = failures.first().expect("the icon falls short on its chip");
+        let under = rgba("#00000040").over(rgba("#e6e8f080").over(rgb("#11121a")));
+        let ratio = contrast(rgb("#303030"), under);
+        assert!((failure.ratio - ratio).abs() < 1e-9, "{}", failure.ratio);
+        assert!(ratio < 3.0);
+        // The same chip on the opaque key holds.
+        let opaque = theme(&[(BACKGROUND, "#e6e8f0"), (ICON, "#303030")]);
+        assert_eq!(chip_failures(&opaque, &chip), vec![]);
+    }
+
+    #[test]
+    fn a_transparent_chip_is_not_measured() {
+        // The icon in the colour of the key: its own pairs fall short, and
+        // the transparent chip under it adds nothing.
+        let melted = theme(&[(ICON, "#262a3b")]);
+        let chip = style(&[(CHIP, "#e6e8f000")]);
+        assert_eq!(chip_failures(&melted, &chip), vec![]);
+        assert_eq!(chip_failures(&melted, &ThemeOverrides::default()), vec![]);
+        let mut chipped = button("chipped", 0);
+        chipped.style = chip;
+        assert_eq!(
+            pairs(&contrast_failures(&template(melted, vec![chipped]))),
+            [
+                "- -: color.button.icon.rest on color.button.background.rest needs 3",
+                "- -: color.button.icon.rest on color.button.background.pressed needs 3",
+            ]
         );
     }
 

@@ -23,6 +23,8 @@ token color.button.background.pressed
 token color.button.background.rest
 token color.button.background.toggled
 token color.button.border
+token color.button.chip.background.rest
+token color.button.chip.background.toggled
 token color.button.halo.rest
 token color.button.halo.toggled
 token color.button.icon.rest

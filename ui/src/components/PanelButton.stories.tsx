@@ -1,4 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
+import type { CSSProperties } from "react";
 import { expect, fn } from "storybook/test";
 
 import { usePanelStore } from "../store/panelStore";
@@ -9,9 +10,9 @@ import { PanelButton } from "./PageView";
 
 // The states of a `PanelButton`, one story each: at rest, toggled on and
 // off, unavailable, with a long press, keeping a key held or a loop
-// running, with a tone, as Quit, with an icon, with its label hidden, and
-// as a readout with no tap. A line comment, not a doc comment: the docs page
-// takes its description from the component's own.
+// running, with a tone, as Quit, with an icon and the chip behind it, with
+// its label hidden, and as a readout with no tap. A line comment, not a doc
+// comment: the docs page takes its description from the component's own.
 const meta = {
   title: "Components/PanelButton",
   component: PanelButton,
@@ -315,6 +316,97 @@ export const BackdropBlur: Story = {
     await expect(blur("Lock")).toBe("blur(14px)");
     // Quit keeps its fixed look.
     await expect(blur("Quit")).toBe("none");
+  },
+};
+
+/** The box of `element`, which must be there. */
+function boxOf(element: Element | null | undefined): DOMRect {
+  if (element === null || element === undefined) throw new Error("no element");
+  return element.getBoundingClientRect();
+}
+
+export const IconChip: Story = {
+  tags: ["!dev", "!autodocs"],
+  // A green chip at 22 % behind the icon, as a theme or a `style` writes it,
+  // and an amber one for a toggle that is on: next to the label as in the
+  // sidebar, on the lock while it is on with an icon Plinth brings, on a
+  // readout, on a fixed page key and on a key that fills the screen; a key
+  // with no icon has none.
+  args: {
+    component: withIcon(component("key", "Key"), "t1i0"),
+    style: themeStyle({
+      "--plinth-color-button-chip-background-rest": "#7fe6a838",
+      "--plinth-color-button-chip-background-toggled": "#e0b05c",
+    }),
+  },
+  render: (args) => (
+    <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+      <div style={{ display: "grid", width: 160, height: 80 }}>
+        <PanelButton {...args} />
+      </div>
+      <div style={{ display: "grid", width: 160, height: 80 }}>
+        <PanelButton
+          {...args}
+          component={{ ...withIcon(component("lock", "Lock"), "t1i1"), iconMask: true }}
+          label="Lock"
+          pressed
+        />
+      </div>
+      <div style={{ display: "grid", width: 160, height: 80 }}>
+        <PanelButton {...args} component={{ ...withIcon(component("cpu", "CPU"), "t1i0"), actionKind: "none" }} label="CPU" />
+      </div>
+      <div className="page-slide" style={{ display: "grid", width: 80, height: 80, "--rt-key-size": "80px" } as CSSProperties}>
+        <PanelButton {...args} component={withIcon(component("fixed", "Fixed"), "t1i0")} label="Fixed" />
+      </div>
+      <div className="page-slide">
+        <div data-mode="fill" style={{ display: "grid", width: 160, height: 160 }}>
+          <PanelButton {...args} component={withIcon(component("fill", "Fill"), "t1i0")} label="Fill" />
+        </div>
+      </div>
+      <div style={{ display: "grid", width: 160, height: 80 }}>
+        <PanelButton {...args} component={component("plain", "Plain")} label="Plain" />
+      </div>
+    </div>
+  ),
+  beforeEach: () => {
+    usePanelStore.setState({ images: { t1i0: drawnPng(), t1i1: NAMED_ICON } });
+  },
+  play: async ({ canvas }) => {
+    const keys: [string, "button" | "img"][] = [
+      ["Key", "button"],
+      ["Lock", "button"],
+      ["CPU", "img"],
+      ["Fixed", "button"],
+      ["Fill", "button"],
+    ];
+    for (const [name, role] of keys) {
+      const key = canvas.getByRole(role, { name });
+      const chip = key.querySelector<HTMLElement>(".plinth-button__chip");
+      if (chip === null) throw new Error(`no chip on ${name}`);
+      const icon = chip.nextElementSibling;
+      // Right before the icon, and drawn under it: no z-index over it, and
+      // the icon, positioned too, painted after it.
+      await expect(icon).toHaveClass("plinth-button__icon");
+      await expect(chip).toHaveAttribute("aria-hidden", "true");
+      await expect(getComputedStyle(chip).zIndex).toBe("auto");
+      await expect(getComputedStyle(chip).position).toBe("absolute");
+      if (icon === null) throw new Error(`no icon on ${name}`);
+      await expect(getComputedStyle(icon).position).toBe("relative");
+      // A circle 140 % of the icon's box, centred on it.
+      await expect(getComputedStyle(chip).borderRadius).toBe("50%");
+      const [c, i] = [boxOf(chip), boxOf(icon)];
+      await expect(i.width).toBeGreaterThan(0);
+      await expect(Math.abs(c.width - i.width * 1.4)).toBeLessThanOrEqual(1);
+      await expect(Math.abs(c.height - i.height * 1.4)).toBeLessThanOrEqual(1);
+      await expect(Math.abs(c.left + c.width / 2 - (i.left + i.width / 2))).toBeLessThanOrEqual(1);
+      await expect(Math.abs(c.top + c.height / 2 - (i.top + i.height / 2))).toBeLessThanOrEqual(1);
+      // Its colour: the toggled one on the lock, which is on.
+      await expect(getComputedStyle(chip).backgroundColor).toBe(
+        name === "Lock" ? "rgb(224, 176, 92)" : "rgba(127, 230, 168, 0.22)",
+      );
+    }
+    // A key with no icon has no chip.
+    await expect(canvas.getByRole("button", { name: "Plain" }).querySelector(".plinth-button__chip")).toBeNull();
   },
 };
 

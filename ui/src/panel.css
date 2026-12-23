@@ -494,6 +494,46 @@ main:has(> .panel) {
   background-color: var(--plinth-color-button-icon-toggled);
 }
 
+/* The chip behind an icon, from a file or one Plinth brings: a circle of
+   `color.button.chip.background.rest`, and `.toggled` on a toggle that is
+   on, transparent unless a layer gives it a colour. PageView puts it right
+   before the icon, and only with one. It is 140 % of the icon's box and
+   centred on it, wherever the layout puts the icon: the icon is its anchor.
+   Positioned, it is out of the flow, so a button is laid out the same with
+   it as without it. The icon and the text are positioned too, with no
+   offset, so they are painted over it in the order of the page, with no
+   z-index; larger than the icon, it may reach under the label. The anchor,
+   `--icon`, a name and not a token, is scoped to the button, which is the
+   box the chip is placed in. */
+.plinth-button:has(> .plinth-button__chip) {
+  anchor-scope: --icon;
+}
+
+.plinth-button__chip + .plinth-button__icon {
+  anchor-name: --icon;
+}
+
+.plinth-button__chip ~ :is(.plinth-button__icon, .plinth-button__text) {
+  position: relative;
+}
+
+.plinth-button__chip {
+  position: absolute;
+  position-anchor: --icon;
+  top: anchor(center);
+  left: anchor(center);
+  width: calc(anchor-size(width) * 1.4);
+  height: calc(anchor-size(height) * 1.4);
+  translate: -50% -50%;
+  border-radius: 50%;
+  background-color: var(--plinth-color-button-chip-background-rest);
+  pointer-events: none;
+}
+
+.plinth-button[aria-pressed="true"] .plinth-button__chip {
+  background-color: var(--plinth-color-button-chip-background-toggled);
+}
+
 /* Next to an icon the label and its sublabel may shrink, so their ellipsis
    still cuts them. */
 .plinth-button--icon > .plinth-button__text {

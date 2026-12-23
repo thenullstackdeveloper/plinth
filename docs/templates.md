@@ -610,6 +610,9 @@ A button shows a label, an icon, an image, or a combination:
   the name is the `id`.
 - The image is cropped to the face inside the border, never stretched; the icon is scaled to fit
   its box, never cropped.
+- **A chip behind the icon.** The theme, a [`style`](#style), a face or a [tone](#tones) may put
+  a circle of colour behind any icon, its chip, transparent unless one of them gives it a colour:
+  see [The chip behind the icon](theming.md#the-chip-behind-the-icon).
 - Both are paths to images in the template's folder: see [Images](#images). An `icon` may
   instead name one of the icons Plinth brings, `icon: "lucide:swords"` or
   `icon: "game:delapouite/backpack"`, drawn in the colour of the button's text: see
@@ -888,7 +891,7 @@ tap, and its faces say how it looks and what it sends in each one, with **`value
 
 ### `style`
 
-A page button can change its own seven colours over the template's `theme`:
+A page button can change its own eight colours over the template's `theme`:
 
 ```yaml
 style:
@@ -899,18 +902,22 @@ style:
   color.button.icon.rest: "#f2c14e"
   color.button.halo.rest: "#f2c14e80"
   color.button.shadow: "#00000073"
+  color.button.chip.background.rest: "#f2c14e33"
 ```
 
-Only those seven tokens, from one to seven of them, each checked like in `theme`. Every other
+Only those eight tokens, from one to eight of them, each checked like in `theme`. Every other
 token keeps the theme. `color.button.halo.rest` is a glow around the button and
 `color.button.shadow` the shadow it casts, both transparent unless something gives them a
 colour ([The halo and the shadow of a button](theming.md#the-halo-and-the-shadow-of-a-button)).
+`color.button.chip.background.rest` is a circle behind the button's `icon`,
+transparent too, and only seen on a button with an icon; its icon needs 3:1 against it
+([The chip behind the icon](theming.md#the-chip-behind-the-icon)).
 `color.button.icon.rest` paints an [icon Plinth brings](#icons-plinth-brings);
 a `style` that changes the text and not the icon changes the icon too, so
 `style: { color.button.text.rest: "#ffffff" }` gives a white label and a white icon. The rules
 and messages are in [Theming a template](theming.md#per-button-style).
 
-A background, a border, the halo or the shadow may be translucent, `#rrggbbaa`, so a page's
+A background, a border, the halo, the shadow or the chip may be translucent, `#rrggbbaa`, so a page's
 background picture shows through the key: `style: { color.button.background.rest: "#262a3b80" }`
 is the default key at half its opacity. The text must stay opaque; the colours that may be
 translucent are in [Transparency](theming.md#transparency).
@@ -927,10 +934,11 @@ A page button can ask for a colour function with `tone`, and the theme decides i
 - There are twelve. Six are of state, and keep their family of colour in every theme:
   `accent`, `danger`, `warning`, `success`, `info` and `muted`. The other six are groups, for
   buttons that belong together: `group-1` to `group-6`.
-- A tone gives the button six colours: its background at rest and pressed, its text, its
-  border, the colour of an icon Plinth brings and its halo, the theme's `color.tone.<tone>.*`
-  tokens. It gives no shadow: that stays the theme's or the `style`'s. A tone's halo replaces
-  the theme's, so in a theme that gives its tones no halo a key with a tone has none.
+- A tone gives the button seven colours: its background at rest and pressed, its text, its
+  border, the colour of an icon Plinth brings, its halo and the chip behind its icon, the
+  theme's `color.tone.<tone>.*` tokens. It gives no shadow: that stays the theme's or the
+  `style`'s. A tone's halo and chip replace the theme's, so in a theme that gives its tones no
+  halo or no chip a key with a tone has none.
   Any other name is refused by the schema, which lists the tones.
 - **The order**: the theme, then the tone, then the button's `style`, then the `style` of the
   face shown. A `style` changes only the colours it gives, so

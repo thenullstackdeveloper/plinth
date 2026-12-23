@@ -234,6 +234,36 @@ Two more colours of a button are drawn around it, not on it, and both are transp
 - **They are not measured.** [Contrast](#contrast) is measured without them, like the label's
   shadow.
 
+### The chip behind the icon
+
+`color.button.chip.background.rest` paints a chip behind a button's icon: a circle 140 % of the
+icon's box, centred on it, under the icon. A toggle that is on, such as the lock, takes
+`color.button.chip.background.toggled` instead. Both are transparent in `default`,
+`#00000000`, so there is no chip until something gives it a colour:
+`theme: { color.button.chip.background.rest: "#7fe6a838" }` puts a faint green disc behind
+every icon.
+
+- **Only behind an icon.** A button with an icon, from a file or
+  [one Plinth brings](templates.md#icons-plinth-brings), has the chip; a button without one has
+  none, whatever the colour says.
+- **Who gives it.** A theme of the catalog and a template's `theme` give both. A button's
+  [`style`](#per-button-style) and a face's give `color.button.chip.background.rest`. A
+  [tone](templates.md#tones) gives its own chip, `color.tone.<tone>.chip.background`,
+  transparent in every theme of the catalog.
+- **A tone's chip covers the theme's.** Like its halo, a tone's chip replaces the theme's on the
+  buttons with that tone, even when the tone's is transparent. A theme that wants a chip on
+  every key gives one to each of its tones too.
+- **Every button with an icon.** The buttons of a page, the buttons that only show a value, and
+  the sidebar's have it. `Quit` has no icon, so no chip.
+- **It may be [translucent](#transparency)**, and usually is: a tint of the key, not a second
+  key.
+- **It takes no room.** It is drawn under the icon and the label, and moves nothing: a button
+  with a chip is laid out as the same button without one. Larger than the icon, it may reach
+  under the label next to it.
+- **It is measured.** The icon needs 3:1 against the chip as it looks: the chip over the key,
+  and the key, if translucent, over `color.panel.background` ([Contrast](#contrast)). A
+  transparent chip is not measured, since the icon is measured against the key already.
+
 ### The backdrop blur
 
 `size.button.backdrop-blur` blurs what is behind a button: the
@@ -301,7 +331,7 @@ The rules:
   value, and the template is rejected with a hint to quote it.
 - **Each token once.** A key written twice anywhere in the template, `theme` included, rejects
   the template; YAML would otherwise keep the last one silently.
-- **At most 39 tokens**, besides `base`, as many as a template may write, with keys like
+- **At most 41 tokens**, besides `base`, as many as a template may write, with keys like
   `color.button.background.rest`: lowercase, two to five dot-separated parts.
 
 ### Values by type
@@ -326,12 +356,14 @@ A colour may carry an alpha byte, `#rrggbbaa`: `00` is fully transparent and `ff
 [background picture](templates.md#backgrounds), shows through it. Rust writes a colour back as
 `#rrggbb` when it is opaque and as `#rrggbbaa` in lower case when it is not.
 
-- **Backgrounds, borders, halos and shadows may be translucent**: `color.button.background.rest`,
-  `.pressed` and `.toggled`, `color.button.border`, `color.surface.accent`,
-  `color.border.default`, [`color.button.halo.rest` and `.toggled`, and
-  `color.button.shadow`](#the-halo-and-the-shadow-of-a-button), and the backgrounds, borders and
-  halos of the tones, in `theme`, in a button's [`style`](#per-button-style) and in a face's; and
-  [`color.label.shadow`](#the-label-shadow), which a template writes only in `theme`.
+- **Backgrounds, borders, halos, shadows and chips may be translucent**:
+  `color.button.background.rest`, `.pressed` and `.toggled`, `color.button.border`,
+  `color.surface.accent`, `color.border.default`, [`color.button.halo.rest` and `.toggled`, and
+  `color.button.shadow`](#the-halo-and-the-shadow-of-a-button),
+  [`color.button.chip.background.rest` and `.toggled`](#the-chip-behind-the-icon), and the
+  backgrounds, borders, halos and chips of the tones, in `theme`, in a button's
+  [`style`](#per-button-style) and in a face's; and [`color.label.shadow`](#the-label-shadow),
+  which a template writes only in `theme`.
 - **Text and icons must be opaque**: every colour with a `text` or `icon` part in its name, like
   `color.button.text.rest`, `color.button.icon.rest`, `color.text.default`,
   `color.tone.danger.text` or `color.quit.text`.
@@ -368,7 +400,7 @@ No template can change these; a theme that mentions one is rejected:
 ### Tokens only a theme changes
 
 The colours of the [tones](templates.md#tones), `color.tone.<tone>.background.rest`,
-`.background.pressed`, `.text`, `.border`, `.icon` and `.halo`, belong to the theme: a theme of the catalog
+`.background.pressed`, `.text`, `.border`, `.icon`, `.halo` and `.chip.background`, belong to the theme: a theme of the catalog
 changes them, and a template's `theme` cannot:
 ``theme token `color.tone.danger.text` can only be changed by a theme, not by a template``. A
 button can still change its own colours with `style`, over its tone.
@@ -430,7 +462,7 @@ the theme does not fit the panel: sidebar height needs 352px but only 300px are 
 
 ### Error messages
 
-A key or value with the wrong shape (spaces, `;`, braces, parentheses, more than 39 tokens) or
+A key or value with the wrong shape (spaces, `;`, braces, parentheses, more than 41 tokens) or
 a theme outside the catalog is stopped first by the template schema:
 ``the template does not satisfy the schema at `/theme/<token>` `` (or `/theme`, `/theme/base`).
 Every other problem with the `theme` block starts with `invalid theme: `, then:
@@ -464,7 +496,7 @@ pages:
           color.button.text.rest: "#ffffff"
 ```
 
-It takes only these seven tokens:
+It takes only these eight tokens:
 
 - `color.button.background.rest`
 - `color.button.text.rest`
@@ -473,17 +505,18 @@ It takes only these seven tokens:
 - `color.button.icon.rest`
 - `color.button.halo.rest`
 - `color.button.shadow`
+- `color.button.chip.background.rest`
 
 The rules:
 
 - **The same values as `theme`.** Each entry is checked like a theme entry (the token exists,
   it is themeable, the value has its type), and a colour is a quoted `#rrggbb`, or `#rrggbbaa`
-  for a translucent background, border, halo or shadow. The messages are
+  for a translucent background, border, halo, shadow or chip. The messages are
   the theme's, starting with ``invalid style on `<id>`: `` instead of `invalid theme: `.
-- **Only those seven.** Any other token, even one a `theme` may change, is rejected:
+- **Only those eight.** Any other token, even one a `theme` may change, is rejected:
   ``invalid style on `big_cooldown`: theme token `size.button.min` cannot be set on one button; its `style` only takes …``.
   Sizes, radii and type stay the theme's.
-- **One to seven entries.** An empty `style` is rejected by the schema.
+- **One to eight entries.** An empty `style` is rejected by the schema.
 - **The icon and the sublabel follow the text.** A `style` that gives `color.button.text.rest`
   and not `color.button.icon.rest` paints the icon in the text's colour too, and the
   [sublabel](#the-sublabel) always
@@ -528,6 +561,8 @@ for the colours of the tones, which only a theme of the catalog changes. A test
 | `color.button.halo.rest` | `color` | `#rrggbb or #rrggbbaa` |
 | `color.button.halo.toggled` | `color` | `#rrggbb or #rrggbbaa` |
 | `color.button.shadow` | `color` | `#rrggbb or #rrggbbaa` |
+| `color.button.chip.background.rest` | `color` | `#rrggbb or #rrggbbaa` |
+| `color.button.chip.background.toggled` | `color` | `#rrggbb or #rrggbbaa` |
 | `color.label.shadow` | `color` | `#rrggbb or #rrggbbaa` |
 | `color.quit.background` | `color` | `fixed` |
 | `color.quit.text` | `color` | `fixed` |
@@ -537,72 +572,84 @@ for the colours of the tones, which only a theme of the catalog changes. A test
 | `color.tone.accent.border` | `color` | `theme only` |
 | `color.tone.accent.icon` | `color` | `theme only` |
 | `color.tone.accent.halo` | `color` | `theme only` |
+| `color.tone.accent.chip.background` | `color` | `theme only` |
 | `color.tone.danger.background.rest` | `color` | `theme only` |
 | `color.tone.danger.background.pressed` | `color` | `theme only` |
 | `color.tone.danger.text` | `color` | `theme only` |
 | `color.tone.danger.border` | `color` | `theme only` |
 | `color.tone.danger.icon` | `color` | `theme only` |
 | `color.tone.danger.halo` | `color` | `theme only` |
+| `color.tone.danger.chip.background` | `color` | `theme only` |
 | `color.tone.warning.background.rest` | `color` | `theme only` |
 | `color.tone.warning.background.pressed` | `color` | `theme only` |
 | `color.tone.warning.text` | `color` | `theme only` |
 | `color.tone.warning.border` | `color` | `theme only` |
 | `color.tone.warning.icon` | `color` | `theme only` |
 | `color.tone.warning.halo` | `color` | `theme only` |
+| `color.tone.warning.chip.background` | `color` | `theme only` |
 | `color.tone.success.background.rest` | `color` | `theme only` |
 | `color.tone.success.background.pressed` | `color` | `theme only` |
 | `color.tone.success.text` | `color` | `theme only` |
 | `color.tone.success.border` | `color` | `theme only` |
 | `color.tone.success.icon` | `color` | `theme only` |
 | `color.tone.success.halo` | `color` | `theme only` |
+| `color.tone.success.chip.background` | `color` | `theme only` |
 | `color.tone.info.background.rest` | `color` | `theme only` |
 | `color.tone.info.background.pressed` | `color` | `theme only` |
 | `color.tone.info.text` | `color` | `theme only` |
 | `color.tone.info.border` | `color` | `theme only` |
 | `color.tone.info.icon` | `color` | `theme only` |
 | `color.tone.info.halo` | `color` | `theme only` |
+| `color.tone.info.chip.background` | `color` | `theme only` |
 | `color.tone.muted.background.rest` | `color` | `theme only` |
 | `color.tone.muted.background.pressed` | `color` | `theme only` |
 | `color.tone.muted.text` | `color` | `theme only` |
 | `color.tone.muted.border` | `color` | `theme only` |
 | `color.tone.muted.icon` | `color` | `theme only` |
 | `color.tone.muted.halo` | `color` | `theme only` |
+| `color.tone.muted.chip.background` | `color` | `theme only` |
 | `color.tone.group-1.background.rest` | `color` | `theme only` |
 | `color.tone.group-1.background.pressed` | `color` | `theme only` |
 | `color.tone.group-1.text` | `color` | `theme only` |
 | `color.tone.group-1.border` | `color` | `theme only` |
 | `color.tone.group-1.icon` | `color` | `theme only` |
 | `color.tone.group-1.halo` | `color` | `theme only` |
+| `color.tone.group-1.chip.background` | `color` | `theme only` |
 | `color.tone.group-2.background.rest` | `color` | `theme only` |
 | `color.tone.group-2.background.pressed` | `color` | `theme only` |
 | `color.tone.group-2.text` | `color` | `theme only` |
 | `color.tone.group-2.border` | `color` | `theme only` |
 | `color.tone.group-2.icon` | `color` | `theme only` |
 | `color.tone.group-2.halo` | `color` | `theme only` |
+| `color.tone.group-2.chip.background` | `color` | `theme only` |
 | `color.tone.group-3.background.rest` | `color` | `theme only` |
 | `color.tone.group-3.background.pressed` | `color` | `theme only` |
 | `color.tone.group-3.text` | `color` | `theme only` |
 | `color.tone.group-3.border` | `color` | `theme only` |
 | `color.tone.group-3.icon` | `color` | `theme only` |
 | `color.tone.group-3.halo` | `color` | `theme only` |
+| `color.tone.group-3.chip.background` | `color` | `theme only` |
 | `color.tone.group-4.background.rest` | `color` | `theme only` |
 | `color.tone.group-4.background.pressed` | `color` | `theme only` |
 | `color.tone.group-4.text` | `color` | `theme only` |
 | `color.tone.group-4.border` | `color` | `theme only` |
 | `color.tone.group-4.icon` | `color` | `theme only` |
 | `color.tone.group-4.halo` | `color` | `theme only` |
+| `color.tone.group-4.chip.background` | `color` | `theme only` |
 | `color.tone.group-5.background.rest` | `color` | `theme only` |
 | `color.tone.group-5.background.pressed` | `color` | `theme only` |
 | `color.tone.group-5.text` | `color` | `theme only` |
 | `color.tone.group-5.border` | `color` | `theme only` |
 | `color.tone.group-5.icon` | `color` | `theme only` |
 | `color.tone.group-5.halo` | `color` | `theme only` |
+| `color.tone.group-5.chip.background` | `color` | `theme only` |
 | `color.tone.group-6.background.rest` | `color` | `theme only` |
 | `color.tone.group-6.background.pressed` | `color` | `theme only` |
 | `color.tone.group-6.text` | `color` | `theme only` |
 | `color.tone.group-6.border` | `color` | `theme only` |
 | `color.tone.group-6.icon` | `color` | `theme only` |
 | `color.tone.group-6.halo` | `color` | `theme only` |
+| `color.tone.group-6.chip.background` | `color` | `theme only` |
 | `size.panel.padding` | `dimension` | `0px to 24px` |
 | `size.sidebar.width` | `dimension` | `96px to 240px` |
 | `size.sidebar-indicator.height` | `dimension` | `fixed` |
@@ -651,6 +698,16 @@ measured against. The formula is "source over" in sRGB, channel by channel,
 | `color.button.border` | `color.panel.background` | 3:1 | on a page |
 | `color.button.border` | `color.sidebar.background` | 3:1 | in the sidebar |
 
+An icon on its [chip](#the-chip-behind-the-icon) is measured apart, by `chip_failures` in the
+same file, because it takes three layers: the chip over the key, and the key, if translucent,
+over `color.panel.background`. A transparent chip is not measured, since the icon is measured
+against the key already:
+
+| foreground | on the chip | over the key | needs | when |
+|---|---|---|---|---|
+| `color.button.icon.rest` | `color.button.chip.background.rest` | `color.button.background.rest` | 3:1 | at rest |
+| `color.button.icon.toggled` | `color.button.chip.background.toggled` | `color.button.background.toggled` | 3:1 | toggled |
+
 - **Every theme of the catalog meets every pair**, with its own colours and with each of the
   twelve tones over them. A test of the catalog
   (`every_theme_tone_and_state_meets_its_pair`, in `crates/plinth-infra/src/design_tokens.rs`)
@@ -658,7 +715,8 @@ measured against. The formula is "source over" in sRGB, channel by channel,
 - **A template is warned, never refused.** Its theme is checked against the whole table. Each
   button and each of its faces with colours of its own, a [`tone`](templates.md#tones) or a
   `style`, is checked in the pairs those colours take part in: its text, its icon and its
-  sublabel at rest and pressed, and its border on the panel. Each pair that falls short is listed once, with the button, its tone
+  sublabel at rest and pressed, and its border on the panel; and its icon on its chip, where
+  those colours give the chip, the icon or the key. Each pair that falls short is listed once, with the button, its tone
   and the ratio, and the template loads as it is.
 
 ## How a theme reaches the panel

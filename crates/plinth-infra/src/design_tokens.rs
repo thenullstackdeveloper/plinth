@@ -1683,7 +1683,7 @@ mod tests {
 
     #[test]
     fn embedded_catalog_has_the_expected_tokens() {
-        let expected: [(&str, &str, bool, _); 44] = [
+        let expected: [(&str, &str, bool, _); 46] = [
             ("color.surface.base", "#11121a", true, None),
             ("color.surface.raised", "#191b26", true, None),
             ("color.surface.accent", "#e0b05c", true, None),
@@ -1705,6 +1705,13 @@ mod tests {
             ("color.button.halo.rest", "#00000000", true, None),
             ("color.button.halo.toggled", "#00000000", true, None),
             ("color.button.shadow", "#00000000", true, None),
+            ("color.button.chip.background.rest", "#00000000", true, None),
+            (
+                "color.button.chip.background.toggled",
+                "#00000000",
+                true,
+                None,
+            ),
             ("color.label.shadow", "#00000000", true, None),
             ("color.quit.background", "#b23a48", false, None),
             ("color.quit.text", "#ffffff", false, None),
@@ -1775,13 +1782,15 @@ mod tests {
                     None,
                 ));
             }
-            // And its halo, transparent in `default`.
-            expected.push((
-                format!("color.tone.{tone}.halo"),
-                "#00000000".to_string(),
-                false,
-                None,
-            ));
+            // And its halo and its chip, transparent in `default`.
+            for part in ["halo", "chip.background"] {
+                expected.push((
+                    format!("color.tone.{tone}.{part}"),
+                    "#00000000".to_string(),
+                    false,
+                    None,
+                ));
+            }
         }
         actual.sort();
         expected.sort();
@@ -1852,7 +1861,7 @@ mod tests {
     }
 
     #[test]
-    fn theme_tone_style_maps_the_six_tone_tokens() {
+    fn theme_tone_style_maps_the_seven_tone_tokens() {
         let theme = catalog()
             .resolve_with(&ThemeName::default_name(), vec![])
             .unwrap();
@@ -1873,6 +1882,7 @@ mod tests {
                 pair("color.button.background.pressed", "#63272c"),
                 pair("color.button.icon.rest", "#f7e3e5"),
                 pair("color.button.halo.rest", "#00000000"),
+                pair("color.button.chip.background.rest", "#00000000"),
             ]
         );
     }
@@ -1963,7 +1973,7 @@ mod tests {
     #[test]
     fn css_variable_names_are_unique() {
         let paths: Vec<TokenPath> = catalog().specs().iter().map(|s| s.path.clone()).collect();
-        assert_eq!(paths.len(), 116);
+        assert_eq!(paths.len(), 130);
         assert_eq!(css_name_collisions(&paths), vec![]);
         // `a.b-c` and `a.b.c` are two tokens but one `--plinth-a-b-c`.
         let clash = [
@@ -2023,9 +2033,9 @@ mod tests {
         }
     }
 
-    /// Every pair of `CONTRAST_PAIRS` a theme of `catalog` falls short of,
-    /// with no tone and with each tone of `Tone::ALL`, as `theme `t`, tone
-    /// `x`: `fg` on `bg` is r:1, below m:1`.
+    /// Every pair of `CONTRAST_PAIRS`, and of an icon on its chip, a theme
+    /// of `catalog` falls short of, with no tone and with each tone of
+    /// `Tone::ALL`, as `theme `t`, tone `x`: `fg` on `bg` is r:1, below m:1`.
     fn catalog_contrast_failures(catalog: &ThemeCatalog) -> Vec<String> {
         let mut failures = Vec::new();
         for name in catalog.theme_names() {
@@ -2363,7 +2373,7 @@ sidebar:
     }
 
     #[test]
-    fn theming_doc_lists_the_seven_style_tokens() {
+    fn theming_doc_lists_the_eight_style_tokens() {
         let listed = theming_doc_style_tokens();
         assert_eq!(listed, plinth_domain::STYLE_TOKENS.to_vec());
         // Each one a colour a template may change, so a style takes it like

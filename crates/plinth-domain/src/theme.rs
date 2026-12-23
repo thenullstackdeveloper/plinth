@@ -287,7 +287,7 @@ impl fmt::Display for ThemeName {
 
 /// A colour function a button asks for, whatever the theme: six of state,
 /// which keep their family of colour in every theme, and six categorical
-/// groups. A tone is a named style: its six colours go over the theme,
+/// groups. A tone is a named style: its seven colours go over the theme,
 /// under the button's own `style`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Tone {
@@ -387,16 +387,16 @@ impl Theme {
         }
     }
 
-    /// The six colours of `tone` in this theme as a button's style:
+    /// The seven colours of `tone` in this theme as a button's style:
     /// `color.tone.<tone>.background.rest`, `.text`, `.border`,
-    /// `.background.pressed`, `.icon` and `.halo` over the first six
-    /// [`STYLE_TOKENS`], in their order; a tone gives no shadow. A tone token
-    /// the theme lacks is left out. The sublabel follows the tone's text, and
+    /// `.background.pressed`, `.icon`, `.halo` and `.chip.background` over
+    /// the [`STYLE_TOKENS`] but the shadow, in their order; a tone gives no
+    /// shadow. A tone token the theme lacks is left out. The sublabel follows the tone's text, and
     /// so does the icon where the theme gives the tone none of its own
     /// ([`ThemeOverrides::with_icon_following_text`]); every tone of the
     /// catalog has its icon.
     pub fn tone_style(&self, tone: Tone) -> ThemeOverrides {
-        let [background, text, border, pressed, icon, halo, _shadow] = STYLE_TOKENS;
+        let [background, text, border, pressed, icon, halo, _shadow, chip] = STYLE_TOKENS;
         let tone = tone.as_str();
         ThemeOverrides(
             [
@@ -406,6 +406,7 @@ impl Theme {
                 (pressed, "background.pressed"),
                 (icon, "icon"),
                 (halo, "halo"),
+                (chip, "chip.background"),
             ]
             .into_iter()
             .filter_map(|(style, own)| {
@@ -459,7 +460,7 @@ pub const ROLE_TOKENS: [&str; 7] = [
 
 /// The colours a button may change for itself with its `style`, and nothing
 /// else: its size, shape and type stay those of the theme.
-pub const STYLE_TOKENS: [&str; 7] = [
+pub const STYLE_TOKENS: [&str; 8] = [
     "color.button.background.rest",
     "color.button.text.rest",
     "color.button.border",
@@ -467,6 +468,7 @@ pub const STYLE_TOKENS: [&str; 7] = [
     "color.button.icon.rest",
     "color.button.halo.rest",
     "color.button.shadow",
+    "color.button.chip.background.rest",
 ];
 
 /// Each colour of a button's text and a colour that follows it in the same
@@ -1293,7 +1295,7 @@ mod tests {
     }
 
     #[test]
-    fn tone_style_takes_the_six_tone_colours_in_style_order() {
+    fn tone_style_takes_the_seven_tone_colours_in_style_order() {
         let paths = [
             ("color.tone.danger.background.rest", 1),
             ("color.tone.danger.background.pressed", 2),
@@ -1302,6 +1304,7 @@ mod tests {
             ("color.tone.success.text", 5),
             ("color.tone.danger.icon", 6),
             ("color.tone.danger.halo", 7),
+            ("color.tone.danger.chip.background", 8),
         ];
         let catalog = ThemeCatalog::new(
             paths
@@ -1323,6 +1326,7 @@ mod tests {
                 (STYLE_TOKENS[3], &colour(2, 2, 2)),
                 ("color.button.icon.rest", &colour(6, 6, 6)),
                 (STYLE_TOKENS[5], &colour(7, 7, 7)),
+                (STYLE_TOKENS[7], &colour(8, 8, 8)),
             ]
         );
         // A tone whose colours the theme lacks gives only what it has, and
@@ -1615,11 +1619,11 @@ mod tests {
     }
 
     #[test]
-    fn resolve_partial_checks_like_resolve_before_the_seven_tokens() {
+    fn resolve_partial_checks_like_resolve_before_the_eight_tokens() {
         let partial = |name: &str, value: TokenValue| {
             full_catalog().resolve_partial(vec![(name.to_string(), value)])
         };
-        // One of the seven, alone and without the defaults of the others.
+        // One of the eight, alone and without the defaults of the others.
         let style = partial(BUTTON_BACKGROUND, colour(122, 31, 43)).unwrap();
         assert_eq!(
             style.iter().collect::<Vec<_>>(),
@@ -1631,7 +1635,7 @@ mod tests {
         assert_eq!(style.get(BUTTON_MIN), None);
 
         // The checks of `resolve` come first, in its order: unknown, fixed,
-        // kind and range, whether the token is one of the seven or not.
+        // kind and range, whether the token is one of the eight or not.
         for (name, value, err) in [
             (
                 "color.button.nope",
@@ -1663,7 +1667,7 @@ mod tests {
                 }
                 .into(),
             ),
-            // Only then, a valid token outside the seven.
+            // Only then, a valid token outside the eight.
             (
                 BUTTON_MIN,
                 TokenValue::Px(64),

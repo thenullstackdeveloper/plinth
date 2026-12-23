@@ -133,17 +133,31 @@ export function backgroundOf(uri: string | null): CSSProperties {
  * the text and not the icon. The box carries the shadow, which the mask
  * would cut off the glyph. The mask is built only from a URI that passes
  * `safeImageSrc`; nothing without one.
+ *
+ * Right before the icon, its chip: an empty `<span>` that panel.css draws as
+ * a circle of `color.button.chip.background.rest` (or `.toggled`) behind the
+ * icon, transparent unless a layer gives it a colour. Only with an icon, and
+ * before it so the icon is painted over it in the order of the page.
  */
 function ButtonIcon(props: { component: ComponentDto; uri: string }) {
+  const chip = <span className="plinth-button__chip" aria-hidden="true" />;
   if (props.component.iconMask !== true) {
-    return <img className="plinth-button__icon" src={props.uri} alt="" draggable={false} />;
+    return (
+      <>
+        {chip}
+        <img className="plinth-button__icon" src={props.uri} alt="" draggable={false} />
+      </>
+    );
   }
   const safe = safeImageSrc(props.uri);
   if (safe === null) return null;
   return (
-    <span className="plinth-button__icon" aria-hidden="true">
-      <span className="plinth-button__icon--mask" style={{ maskImage: `url("${safe}")` }} />
-    </span>
+    <>
+      {chip}
+      <span className="plinth-button__icon" aria-hidden="true">
+        <span className="plinth-button__icon--mask" style={{ maskImage: `url("${safe}")` }} />
+      </span>
+    </>
   );
 }
 

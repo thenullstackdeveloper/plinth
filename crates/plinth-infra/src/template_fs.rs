@@ -10,7 +10,7 @@
 //! The optional `theme` follows the same path: the schema checks its shape,
 //! each value is parsed to the kind its token has in the `ThemeCatalog`, and
 //! the catalog decides what a template may change. A button's `style` takes
-//! the same path, and the catalog keeps it to the seven colours of a button.
+//! the same path, and the catalog keeps it to the eight colours of a button.
 //!
 //! A button's optional `show` names a source from Plinth's closed catalogue;
 //! the schema lists every source and the shape of each param, the mapping
@@ -251,7 +251,7 @@ impl FsTemplateSource {
     }
 
     /// A button's `style`, checked like the `theme` and then against the
-    /// seven colours a button may change, with the icon following the text;
+    /// eight colours a button may change, with the icon following the text;
     /// only what it gives, so the rest keeps the template's theme. No
     /// `style` is an empty one.
     fn map_style(&self, node: &Value, id: &ComponentId) -> Result<ThemeOverrides, TemplateError> {
@@ -3170,17 +3170,17 @@ sidebar: {{ default_side: right, components: [] }}
     }
 
     #[test]
-    fn rejects_more_than_40_entries() {
-        // `base` and 39 tokens at most, every token a template may write.
+    fn rejects_more_than_42_entries() {
+        // `base` and 41 tokens at most, every token a template may write.
         let mut entries: Vec<String> = vec!["base: default".into()];
-        entries.extend((0..40).map(|i| format!("size.x{i}.min: \"64px\"")));
+        entries.extend((0..42).map(|i| format!("size.x{i}.min: \"64px\"")));
         let refs: Vec<&str> = entries.iter().map(String::as_str).collect();
         let err = theme_rejection(&refs);
         assert!(
             err.contains("does not satisfy the schema at `/theme`"),
             "{err}"
         );
-        assert!(err.contains("has more than 40 properties"), "{err}");
+        assert!(err.contains("has more than 42 properties"), "{err}");
     }
 
     #[test]
@@ -4417,19 +4417,19 @@ sidebar:
     #[test]
     fn resolve_partial_returns_only_the_given_tokens() {
         let tokens = embedded_catalog().unwrap();
-        assert_eq!(tokens.specs().len(), 116);
+        assert_eq!(tokens.specs().len(), 130);
         let style = tokens
             .resolve_partial(vec![(BUTTON_BACKGROUND.into(), colour(122, 31, 43))])
             .unwrap();
         assert_eq!(style.get(BUTTON_BACKGROUND), Some(&colour(122, 31, 43)));
-        // The other 115 tokens are left out, not filled with their defaults.
+        // The other 129 tokens are left out, not filled with their defaults.
         let left_out: Vec<&str> = tokens
             .specs()
             .iter()
             .map(|spec| spec.path.as_str())
             .filter(|path| style.get(path).is_none())
             .collect();
-        assert_eq!(left_out.len(), 115, "{left_out:?}");
+        assert_eq!(left_out.len(), 129, "{left_out:?}");
         assert_eq!(style.iter().count(), 1);
 
         // Through the loader: the button carries the four colours it gives,
@@ -4521,6 +4521,36 @@ sidebar:
     }
 
     #[test]
+    fn a_style_may_set_the_chip() {
+        // Five segments, past the four of every other token of a `style`.
+        let src = FsTemplateSource::new(catalog()).unwrap();
+        let chip = src
+            .load_str(&with_style(&[
+                r##"color.button.chip.background.rest: "#7fe6a838""##,
+            ]))
+            .map_err(|e| e.0)
+            .map(|template| {
+                template.pages()[0].components()[0]
+                    .style
+                    .get("color.button.chip.background.rest")
+                    .map(ToString::to_string)
+            });
+        assert_eq!(chip, Ok(Some("#7fe6a838".to_string())));
+        // With the other seven, eight in all, the schema still takes it.
+        let all = src.load_str(&with_style(&[
+            r##"color.button.background.rest: "#7a1f2b""##,
+            r##"color.button.text.rest: "#ffffff""##,
+            r##"color.button.border: "#d08770""##,
+            r##"color.button.background.pressed: "#9a2f3b""##,
+            r##"color.button.icon.rest: "#f2c14e""##,
+            r##"color.button.halo.rest: "#f2c14e80""##,
+            r##"color.button.shadow: "#00000073""##,
+            r##"color.button.chip.background.rest: "#f2c14e33""##,
+        ]));
+        assert_eq!(all.map(|_| ()).map_err(|e| e.0), Ok(()));
+    }
+
+    #[test]
     fn a_style_with_only_the_text_colour_also_gives_the_icon() {
         let src = FsTemplateSource::new(catalog()).unwrap();
         let template = src
@@ -4538,10 +4568,10 @@ sidebar:
     }
 
     #[test]
-    fn a_style_outside_the_seven_tokens_is_rejected() {
+    fn a_style_outside_the_eight_tokens_is_rejected() {
         let not_allowed = |token: &str| {
             format!(
-                "invalid style on `styled`: theme token `{token}` cannot be set on one button; its `style` only takes `color.button.background.rest`, `color.button.text.rest`, `color.button.border`, `color.button.background.pressed`, `color.button.icon.rest`, `color.button.halo.rest` and `color.button.shadow`"
+                "invalid style on `styled`: theme token `{token}` cannot be set on one button; its `style` only takes `color.button.background.rest`, `color.button.text.rest`, `color.button.border`, `color.button.background.pressed`, `color.button.icon.rest`, `color.button.halo.rest`, `color.button.shadow` and `color.button.chip.background.rest`"
             )
         };
         // A size a theme may change, with a value in its range.
@@ -4549,10 +4579,15 @@ sidebar:
             style_rejection(&[r#"size.button.min: "64px""#]),
             not_allowed("size.button.min")
         );
-        // A colour of a button, but not one of the seven.
+        // A colour of a button, but not one of the eight.
         assert_eq!(
             style_rejection(&[r##"color.button.background.toggled: "#000000""##]),
             not_allowed("color.button.background.toggled")
+        );
+        // The toggled chip is the theme's alone.
+        assert_eq!(
+            style_rejection(&[r##"color.button.chip.background.toggled: "#000000""##]),
+            not_allowed("color.button.chip.background.toggled")
         );
         // A fixed token is refused as fixed, like in the theme.
         assert_eq!(
@@ -4609,6 +4644,7 @@ sidebar:
             r##"color.button.icon.rest: "#000000""##,
             r##"color.button.halo.rest: "#000000""##,
             r##"color.button.shadow: "#000000""##,
+            r##"color.button.chip.background.rest: "#000000""##,
             r##"color.button.text.toggled: "#000000""##,
         ]);
         assert!(

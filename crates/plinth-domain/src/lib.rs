@@ -25,8 +25,8 @@ pub mod view;
 pub use action::{Action, ActionId, AppAction, GameAction, LauncherName, Ref};
 pub use catalog::ActionCatalog;
 pub use contrast::{
-    contrast, contrast_failures, luminance, theme_failures, ContrastFailure, Requirement,
-    CONTRAST_PAIRS,
+    chip_failures, contrast, contrast_failures, luminance, theme_failures, ContrastFailure,
+    Requirement, CONTRAST_PAIRS,
 };
 pub use error::{DomainError, InvalidCode, Location, Refusal, TemplateInvalid};
 pub use gesture::{Gesture, GestureTimes};
@@ -1804,6 +1804,61 @@ mod tests {
 
         let faced = built.pages()[0].components()[0].with_face(0);
         assert_eq!(faced.style.get(HALO), Some(&halo));
+    }
+
+    const CHIP: &str = "color.button.chip.background.rest";
+
+    #[test]
+    fn a_tone_gives_its_chip() {
+        let chip = rgba(0x7f, 0xe6, 0xa8, 0x38);
+        let catalog = ThemeCatalog::new(vec![TokenSpec {
+            path: TokenPath::new("color.tone.success.chip.background").unwrap(),
+            default: chip.clone(),
+            themeable: false,
+            fixed: false,
+            rule: TokenRule::Any,
+            alias: None,
+        }])
+        .unwrap();
+        let style = catalog.defaults().tone_style(theme::Tone::Success);
+        assert_eq!(style.get(CHIP), Some(&chip));
+    }
+
+    #[test]
+    fn a_face_may_set_the_chip() {
+        let chip = rgba(0x7f, 0xe6, 0xa8, 0x38);
+        let style = colour_catalog(&[CHIP]).resolve_partial(vec![(CHIP.to_string(), chip.clone())]);
+        assert_eq!(
+            style.as_ref().map(|s| s.get(CHIP)),
+            Ok(Some(&chip)),
+            "a face's `style` takes the chip"
+        );
+        let hot = show::Face {
+            condition: show::Condition::Above(80),
+            label: None,
+            sublabel: None,
+            icon: None,
+            image: None,
+            style: style.unwrap(),
+            tone: None,
+            tap: None,
+            languages: std::collections::BTreeMap::new(),
+        };
+        let cpu = ComponentBuilder::button("cpu")
+            .no_tap()
+            .label("CPU")
+            .show(Show {
+                source: Source::SystemCpu,
+                every_ms: None,
+                faces: vec![hot],
+            })
+            .build();
+
+        let built = TemplateFixture::new().page(vec![cpu]).build();
+
+        let button = &built.pages()[0].components()[0];
+        assert_eq!(button.style.get(CHIP), None);
+        assert_eq!(button.with_face(0).style.get(CHIP), Some(&chip));
     }
 
     /// A face of the CPU above 80 that changes only the sublabel.
