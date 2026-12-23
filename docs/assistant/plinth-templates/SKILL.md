@@ -1774,7 +1774,7 @@ theme:
   color.button.background.rest: "#1e1e2e"
 ```
 
-- **The catalog** has five themes:
+- **The catalog** has six themes:
   - `default`, the design of `design/tokens.json` as it is;
   - `neon`, for a dark picture behind the panel: nearly black keys at 85 %, so the picture shows
     through, with a 2px border and a radius of 8px. Each tone is a border and an icon in a neon
@@ -1795,10 +1795,20 @@ theme:
     the border, and a radius of 4px, on opaque keys of a warm near-black. The icons are gold,
     each tone gives its icon a colour of its own, and the pale gold labels have a black shadow at
     80 %. The same frame on every key is one file of the template, however many keys show it.
+  - `cristal`, dark glass over one picture across the whole panel, a template's
+    [`panel_background`](#backgrounds): keys of a deep blue at 40 % and lighter when
+    pressed, which [blur](#the-backdrop-blur) the picture behind them by 14px, with a soft black
+    [drop shadow](#the-halo-and-the-shadow-of-a-button), a white 1px border at 45 % and a radius
+    of 16px. The text is white, the [sublabel](#the-sublabel) a pale grey-blue, and the label has a
+    black shadow at 60 %. Each tone is a border and an icon in a pastel colour of its own, white
+    text, and a [chip](#the-chip-behind-the-icon) of that colour at 22 % behind the icon; no tone
+    gives a halo. A toggle that is on turns the key sky blue. As with `continuo`, a light picture
+    under it lowers the real contrast of the labels, which Plinth cannot measure, and the keys stop
+    blurring while the pages fade into each other.
 
   A name outside the catalog is refused by the schema, which names the first two themes and
   counts the others:
-  ``the template does not satisfy the schema at `/theme`: "paper" is not one of "default", "neon" or 3 other candidates``.
+  ``the template does not satisfy the schema at `/theme`: "paper" is not one of "default", "neon" or 4 other candidates``.
 - **Without `base`**, a map goes over `default`; without `theme`, the template is `default`.
 - **The order**: the defaults of `design/tokens.json`, then the theme's delta, then the
   template's tokens, then the [aliases](#roles-and-aliases) that are still aliases take their

@@ -72,6 +72,7 @@ components/Panel.stories.tsx#Neon
 components/Panel.stories.tsx#Mosaico
 components/Panel.stories.tsx#Continuo
 components/Panel.stories.tsx#Arte
+components/Panel.stories.tsx#Cristal
 components/PanelButton.stories.tsx#Rest
 components/PanelButton.stories.tsx#Presses
 components/PanelButton.stories.tsx#ToggledOn

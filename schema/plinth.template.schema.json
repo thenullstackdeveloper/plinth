@@ -115,12 +115,12 @@
       "description": "The theme of the panel: the name of a theme of Plinth's catalog (like 'default'), or a map with an optional base theme and overrides of the design tokens over it, from a token path ('color.button.background.rest') to a scalar. Without a theme, or without a base, it is 'default'. At most 'base' and 41 tokens, as many as a template may write. Only the shape is checked here; the token catalog decides which tokens exist, which may change and which values they accept.",
       "type": ["string", "object"],
       "if": { "type": "string" },
-      "then": { "enum": ["default", "neon", "mosaico", "continuo", "arte"] },
+      "then": { "enum": ["default", "neon", "mosaico", "continuo", "arte", "cristal"] },
       "maxProperties": 42,
       "propertyNames": { "pattern": "^(base|[a-z][a-z0-9-]*(\\.[a-z][a-z0-9-]*){1,4})$" },
       "properties": {
         "base": {
-          "enum": ["default", "neon", "mosaico", "continuo", "arte"],
+          "enum": ["default", "neon", "mosaico", "continuo", "arte", "cristal"],
           "description": "The theme of the catalog the overrides go over: 'default' when absent."
         },
         "color.border.default": { "description": "Role: the border of what can be pressed; at least 3:1 against the base and raised surfaces.", "oneOf": [{ "pattern": "^[#A-Za-z0-9.-]{1,32}$", "type": "string" }, { "type": "number" }] },

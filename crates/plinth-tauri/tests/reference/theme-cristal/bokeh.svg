@@ -1,0 +1,59 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="2048" height="512" viewBox="0 0 2048 512">
+  <!-- A night bokeh: soft discs of amber, teal and magenta light, a third of them in focus. -->
+  <defs>
+    <radialGradient id="amber-soft">
+      <stop offset="0" stop-color="#cc8f39"/>
+      <stop offset="0.55" stop-color="#cc8f39" stop-opacity="0.6"/>
+      <stop offset="1" stop-color="#cc8f39" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="teal-soft">
+      <stop offset="0" stop-color="#32aab2"/>
+      <stop offset="0.55" stop-color="#32aab2" stop-opacity="0.6"/>
+      <stop offset="1" stop-color="#32aab2" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="magenta-soft">
+      <stop offset="0" stop-color="#e05bd0"/>
+      <stop offset="0.55" stop-color="#e05bd0" stop-opacity="0.6"/>
+      <stop offset="1" stop-color="#e05bd0" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="floor" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#1c2540" stop-opacity="0"/>
+      <stop offset="1" stop-color="#1c2540"/>
+    </linearGradient>
+  </defs>
+  <rect width="2048" height="512" fill="#0b1020"/>
+  <rect y="360" width="2048" height="152" fill="url(#floor)"/>
+  <circle cx="175" cy="103" r="154" fill="url(#teal-soft)" opacity="0.67"/>
+  <circle cx="180" cy="352" r="152" fill="url(#teal-soft)" opacity="0.32"/>
+  <circle cx="484" cy="276" r="147" fill="url(#magenta-soft)" opacity="0.58"/>
+  <circle cx="267" cy="398" r="141" fill="url(#teal-soft)" opacity="0.45"/>
+  <circle cx="409" cy="239" r="128" fill="url(#magenta-soft)" opacity="0.46"/>
+  <circle cx="656" cy="167" r="115" fill="url(#magenta-soft)" opacity="0.61"/>
+  <circle cx="1564" cy="196" r="105" fill="url(#teal-soft)" opacity="0.28"/>
+  <circle cx="837" cy="167" r="101" fill="url(#teal-soft)" opacity="0.63"/>
+  <circle cx="1112" cy="214" r="97" fill="url(#magenta-soft)" opacity="0.49"/>
+  <circle cx="1114" cy="393" r="97" fill="url(#magenta-soft)" opacity="0.31"/>
+  <circle cx="1703" cy="103" r="82" fill="url(#teal-soft)" opacity="0.35"/>
+  <circle cx="1394" cy="365" r="73" fill="url(#teal-soft)" opacity="0.42"/>
+  <circle cx="1939" cy="196" r="60" fill="url(#magenta-soft)" opacity="0.38"/>
+  <circle cx="567" cy="449" r="56" fill="url(#teal-soft)" opacity="0.27"/>
+  <circle cx="875" cy="321" r="54" fill="url(#magenta-soft)" opacity="0.31"/>
+  <circle cx="224" cy="50" r="52" fill="url(#magenta-soft)" opacity="0.58"/>
+  <circle cx="1954" cy="78" r="46" fill="url(#magenta-soft)" opacity="0.44"/>
+  <circle cx="1326" cy="68" r="45" fill="url(#teal-soft)" opacity="0.62"/>
+  <circle cx="1589" cy="421" r="41" fill="url(#magenta-soft)" opacity="0.44"/>
+  <circle cx="194" cy="425" r="38" fill="url(#teal-soft)" opacity="0.36"/>
+  <circle cx="1448" cy="51" r="27" fill="url(#magenta-soft)" opacity="0.64"/>
+  <circle cx="948" cy="374" r="23" fill="url(#teal-soft)" opacity="0.55"/>
+  <circle cx="1761" cy="130" r="134" fill="#cc8f39" opacity="0.50"/>
+  <circle cx="567" cy="345" r="132" fill="#cc8f39" opacity="0.57"/>
+  <circle cx="1012" cy="113" r="124" fill="#cc8f39" opacity="0.42"/>
+  <circle cx="1329" cy="272" r="119" fill="#cc8f39" opacity="0.38"/>
+  <circle cx="1459" cy="48" r="75" fill="#cc8f39" opacity="0.25"/>
+  <circle cx="1652" cy="319" r="73" fill="#cc8f39" opacity="0.63"/>
+  <circle cx="363" cy="389" r="69" fill="#cc8f39" opacity="0.37"/>
+  <circle cx="1311" cy="252" r="56" fill="#cc8f39" opacity="0.29"/>
+  <circle cx="1779" cy="358" r="48" fill="#cc8f39" opacity="0.37"/>
+  <circle cx="541" cy="246" r="34" fill="#cc8f39" opacity="0.49"/>
+  <circle cx="1646" cy="209" r="30" fill="#cc8f39" opacity="0.57"/>
+</svg>

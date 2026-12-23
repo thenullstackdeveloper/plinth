@@ -6,6 +6,7 @@ import type { RenderView } from "../adapters/panelApi";
 import { usePanelStore } from "../store/panelStore";
 import arte from "../testing/fixtures/reference/arte.json";
 import continuo from "../testing/fixtures/reference/continuo.json";
+import cristal from "../testing/fixtures/reference/cristal.json";
 import mosaico from "../testing/fixtures/reference/mosaico.json";
 import neon from "../testing/fixtures/reference/neon.json";
 import { appComponent, component, viewWith } from "../testing/views";
@@ -334,5 +335,39 @@ export const PanelBackgroundSpansThePanel: Story = {
     const aside = canvasElement.querySelector<HTMLElement>(".sidebar");
     if (!aside) throw new Error("no .sidebar");
     await expect(getComputedStyle(aside).backgroundColor).toBe("rgba(0, 0, 0, 0)");
+  },
+};
+
+/**
+ * The reference template of the theme `cristal` as Rust draws it, from
+ * `fixtures/reference/cristal.json` like «Neon»: dark glass keys that blur
+ * a night picture across the whole panel, with readings and shortcuts in
+ * a sublabel under the label, and a tinted chip behind each tone's icon.
+ */
+export const Cristal: Story = {
+  name: "Cristal",
+  beforeEach: () => {
+    usePanelStore.setState({ view: cristal.view as unknown as RenderView, images: cristal.images });
+  },
+  play: async ({ canvas, canvasElement }) => {
+    const panel = canvasElement.querySelector(".panel[data-side]");
+    await expect(panel).toHaveAttribute("data-plinth-theme", "cristal");
+    await expect(panel).toHaveAttribute("data-panel-background");
+    const page = within(canvas.getByRole("region", { name: "Page" }));
+    // Copy has no tone: the theme's dark glass at 40 %, which blurs the
+    // picture behind it, with its soft drop shadow.
+    const copy = getComputedStyle(page.getByRole("button", { name: "Copy" }));
+    await expect(copy.backdropFilter).toBe("blur(14px)");
+    await expect(copy.backgroundColor).toBe("rgba(11, 16, 32, 0.4)");
+    await expect(copy.boxShadow).toContain("rgba(0, 0, 0, 0.45) 0px 4px 12px");
+    // The CPU reading, with no tap: its figure is the label, and its name
+    // the sublabel under it and its description.
+    const cpu = page.getByRole("img", { name: "–%" });
+    await expect(cpu.querySelector(".plinth-button__sublabel")).toHaveTextContent("CPU");
+    await expect(cpu).toHaveAttribute("aria-description", "CPU");
+    // Save is a `success` key: a chip of the tone's colour at 22 % behind its icon.
+    const chip = page.getByRole("button", { name: "Save" }).querySelector(".plinth-button__chip");
+    await expect(chip).not.toBeNull();
+    await expect(getComputedStyle(chip as Element).backgroundColor).toBe("rgba(127, 230, 168, 0.22)");
   },
 };

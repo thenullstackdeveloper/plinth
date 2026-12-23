@@ -44,6 +44,7 @@ fn every_reference_template_loads_and_fits() {
         "theme-mosaico/",
         "theme-continuo/",
         "theme-arte/",
+        "theme-cristal/",
     ] {
         assert!(
             names.iter().any(|name| name == expected),
@@ -153,6 +154,35 @@ fn the_arte_reference_frames_every_key_with_one_image() {
         .filter(|origin| matches!(origin, ImageOrigin::File(_)))
         .collect();
     assert_eq!(files.len(), 1, "not one image from a file: {files:?}");
+}
+
+/// The reference template of `cristal` lays glass keys over one picture across the panel: a
+/// panel background, readings that show a value with its name in a `sublabel` under it, and a
+/// key with a tone and an icon, so its tinted chip shows.
+#[test]
+fn the_cristal_reference_shows_readings_with_sublabels() {
+    let package = corpus().read("theme-cristal/").unwrap();
+    let template = source().load_package(&package).unwrap();
+    assert!(template.panel_background().is_some(), "no panel background");
+    let buttons: Vec<&Component> = template
+        .pages()
+        .iter()
+        .flat_map(|page| page.components())
+        .collect();
+    let readings = buttons
+        .iter()
+        .filter(|button| button.show.is_some() && button.visual.sublabel.is_some())
+        .count();
+    assert!(
+        readings >= 3,
+        "{readings} buttons show a value with a sublabel, not three"
+    );
+    assert!(
+        buttons
+            .iter()
+            .any(|button| button.tone.is_some() && button.visual.icon.is_some()),
+        "no button has a tone and an icon"
+    );
 }
 
 /// The pictures of the theme reference templates are plain drawings: no text, no script, no
