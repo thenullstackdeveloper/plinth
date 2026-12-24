@@ -371,3 +371,46 @@ export const Cristal: Story = {
     await expect(getComputedStyle(chip as Element).backgroundColor).toBe("rgba(127, 230, 168, 0.22)");
   },
 };
+
+/**
+ * The reference template `theme-cristal-motion`, loaded only by its stories: its picture, over a
+ * megabyte of text, would come with every other one.
+ */
+async function showCristalMotion(motion: RenderView["motion"]): Promise<void> {
+  const { default: moving } = await import("../testing/fixtures/reference/cristal-motion.json");
+  usePanelStore.setState({ view: { ...(moving.view as unknown as RenderView), motion }, images: moving.images });
+}
+
+/** The panel's `background-image`. */
+const panelPicture = (canvasElement: HTMLElement) => {
+  const panel = canvasElement.querySelector(".panel[data-side]");
+  if (!panel) throw new Error("no panel");
+  return getComputedStyle(panel).backgroundImage;
+};
+
+/**
+ * `cristal` with its lights in motion, as Rust draws it from
+ * `fixtures/reference/cristal-motion.json`: the keys of «Cristal» over an
+ * animated WebP, whose lights go once round their places in eight seconds.
+ * With Reduce motion it stands still.
+ */
+export const CristalMotion: Story = {
+  name: "Cristal, moving",
+  beforeEach: () => showCristalMotion("always"),
+  play: async ({ canvas, canvasElement }) => {
+    await expect(canvasElement.querySelector(".panel[data-side]")).toHaveAttribute("data-plinth-theme", "cristal");
+    await expect(panelPicture(canvasElement)).toMatch(/^url\("data:image\/webp;base64,/);
+    // The glass of «Cristal», which blurs the picture as it moves.
+    const page = within(canvas.getByRole("region", { name: "Page" }));
+    await expect(getComputedStyle(page.getByRole("button", { name: "Copy" })).backdropFilter).toBe("blur(14px)");
+  },
+};
+
+/** With Reduce motion the lights stand still: the picture is its first frame, a PNG. */
+export const CristalMotionStandsStill: Story = {
+  tags: ["!dev", "!autodocs"],
+  beforeEach: () => showCristalMotion("reduced"),
+  play: async ({ canvasElement }) => {
+    await expect(panelPicture(canvasElement)).toMatch(/^url\("data:image\/png;base64,/);
+  },
+};

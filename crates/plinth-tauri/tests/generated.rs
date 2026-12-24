@@ -3,9 +3,10 @@
 //!
 //! - `ui/src/testing/fixtures/themes/<theme>.json`: every token of the theme as the CSS variables
 //!   `render_state` sends (`vars`), and the style each tone gives a button (`tones`);
-//! - `ui/src/testing/fixtures/reference/<theme>.json`: what the panel draws with the reference
-//!   template of each theme, the folder `tests/reference/theme-<theme>/`, as
-//!   `{ "view": …, "images": … }`: the answers of `render_state` and `template_images`;
+//! - `ui/src/testing/fixtures/reference/<name>.json`: what the panel draws with each folder
+//!   `tests/reference/theme-<name>/`, the reference template of a theme or, as `cristal-motion`,
+//!   another of one, as `{ "view": …, "images": … }`: the answers of `render_state` and
+//!   `template_images`;
 //! - `ui/src/testing/fixtures/svg-stills.json`: a few animated SVGs, each with the still one Rust
 //!   makes of it, as `{ "<name>": { "svg": …, "still": … } }`;
 //! - in `schema/plinth.template.schema.json`, the names of the themes (`theme` as text and its

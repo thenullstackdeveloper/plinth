@@ -7,8 +7,8 @@ use std::path::PathBuf;
 
 use plinth_application::GameKeybindProvider;
 use plinth_domain::{
-    contrast_failures, Action, AfterPress, AppAction, Component, ImageKind, ImageOrigin, ImageRef,
-    NavIntent, PageTransition, PressEffect, ViewKey,
+    contrast_failures, Action, AfterPress, AppAction, Component, GridSize, ImageKind, ImageOrigin,
+    ImageRef, NavIntent, PageTransition, PressEffect, Template, ViewKey,
 };
 use plinth_infra::keybinds_static::StaticKeybindProvider;
 use plinth_infra::strict_yaml;
@@ -45,6 +45,7 @@ fn every_reference_template_loads_and_fits() {
         "theme-continuo/",
         "theme-arte/",
         "theme-cristal/",
+        "theme-cristal-motion/",
     ] {
         assert!(
             names.iter().any(|name| name == expected),
@@ -183,6 +184,61 @@ fn the_cristal_reference_shows_readings_with_sublabels() {
             .any(|button| button.tone.is_some() && button.visual.icon.is_some()),
         "no button has a tone and an icon"
     );
+}
+
+/// `theme-cristal-motion` is `theme-cristal` with a picture that moves behind the panel: the
+/// pages, the keys, the sidebar, the grid and the theme are the same.
+#[test]
+fn the_moving_cristal_is_cristal_with_another_background() {
+    let load = |name: &str| {
+        let package = corpus()
+            .read(name)
+            .unwrap_or_else(|e| panic!("{name} cannot be read: {}", e.0));
+        source()
+            .load_package(&package)
+            .unwrap_or_else(|e| panic!("{name} no longer loads: {}", e.0))
+    };
+    let still = load("theme-cristal/");
+    let moving = load("theme-cristal-motion/");
+
+    assert_eq!(moving.pages(), still.pages(), "the pages differ");
+    let grids = |template: &Template| -> Vec<GridSize> {
+        template
+            .pages()
+            .iter()
+            .map(|page| page.grid_size())
+            .collect()
+    };
+    assert_eq!(grids(&moving), grids(&still), "the grids differ");
+    assert_eq!(moving.folders(), still.folders(), "the folders differ");
+    assert_eq!(moving.sidebar(), still.sidebar(), "the sidebars differ");
+    assert_eq!(moving.theme_name(), still.theme_name());
+    assert_eq!(moving.theme(), still.theme(), "the themes differ");
+    assert_eq!(moving.effects(), still.effects(), "the effects differ");
+
+    let background = |template: &Template| {
+        let image = template.panel_background().expect("no panel background");
+        template.images()[image.0].clone()
+    };
+    let (picture, animation) = (background(&still), background(&moving));
+    assert_ne!(animation.origin, picture.origin, "the same background");
+    assert!(!picture.animated, "the background of `theme-cristal` moves");
+    assert!(
+        animation.animated,
+        "the background of `theme-cristal-motion` does not move"
+    );
+    // A component points at its icon by its place among the images, so the others are the same.
+    let others = |template: &Template| -> Vec<ImageOrigin> {
+        let background = template.panel_background().unwrap().0;
+        template
+            .images()
+            .iter()
+            .enumerate()
+            .filter(|(index, _)| *index != background)
+            .map(|(_, image)| image.origin.clone())
+            .collect()
+    };
+    assert_eq!(others(&moving), others(&still), "the icons differ");
 }
 
 /// The pictures of the theme reference templates are plain drawings: no text, no script, no

@@ -19,6 +19,62 @@ const plain = (markdown) => markdown.replace(/\*\*/g, "").replace(/\s+/g, " ");
 const section = (markdown, heading) =>
   markdown.split(/^## /m).find((part) => part.startsWith(`${heading}\n`));
 
+// The part under the heading `heading`, of any level, up to the next heading, or undefined.
+const part = (markdown, heading) =>
+  prose(markdown)
+    .split(/^#{1,6} /m)
+    .find((piece) => piece.startsWith(`${heading}\n`));
+
+// What each kind of background costs, as a share of one core, and the words it goes with.
+const COSTS = [
+  { name: "still, 3–4 %", figure: "3\\s*%?\\s*(?:[–-]|to)\\s*4", words: [/\bstill\b/i] },
+  { name: "WebP or APNG at 15 fps, 10 %", figure: "10", words: [/WebP/, /APNG/, /\b15 (?:fps|frames)/i] },
+  { name: "animated SVG, 20 %", figure: "20", words: [/SVG/, /animat|mov/i] },
+];
+
+// The costs `text` does not state. The figures cut the text in pieces, and the words of each one
+// are all in the piece before it («a still one, 3–4 %») or all in the piece after it («3–4 % for a
+// still one»), the same way for the three, so two swapped figures do not pass.
+const missingCosts = (text) => {
+  const percent = (figure) => `(?<![\\d.,–-])(?:${figure})\\s*(?:%|per ?cent)`;
+  const found = [...text.matchAll(new RegExp(COSTS.map((cost) => percent(cost.figure)).join("|"), "g"))];
+  const pieces = found.map((match, index) => {
+    const end = match.index + match[0].length;
+    const previous = found[index - 1];
+    return {
+      figure: match[0],
+      before: text.slice(previous ? previous.index + previous[0].length : Math.max(0, match.index - 200), match.index),
+      // The last one, up to the end of its sentence.
+      after: found[index + 1] ? text.slice(end, found[index + 1].index) : text.slice(end).split(/\.(?:\s|$)/)[0],
+    };
+  });
+  const missing = (side) =>
+    COSTS.filter(
+      ({ figure, words }) =>
+        !pieces.some(
+          (piece) => new RegExp(`^${percent(figure)}`).test(piece.figure) && words.every((word) => word.test(piece[side])),
+        ),
+    ).map((cost) => cost.name);
+  const [before, after] = [missing("before"), missing("after")];
+  return after.length < before.length ? after : before;
+};
+
+// Whether a sentence of `text` warns that what moves, named in it or in the one before, can
+// distract in a game.
+const warnsOfDistraction = (text) => {
+  const sentences = text.split(/(?<=[.!?:;])\s+/);
+  return sentences.some(
+    (sentence, index) =>
+      /\bgam(?:e|es|ing)\b/i.test(sentence) &&
+      /\bdistract/i.test(sentence) &&
+      !/\b(?:not|never|cannot|without)\s+(?:\w+\s+)?distract/i.test(sentence) &&
+      /\b(?:mov|animat|motion)/i.test(`${sentences[index - 1] ?? ""} ${sentence}`),
+  );
+};
+
+const MOVING_EXAMPLE =
+  "https://github.com/thenullstackdeveloper/plinth/tree/main/crates/plinth-tauri/tests/reference/theme-cristal-motion";
+
 const README_SECTIONS = [
   "What it is",
   "Install (Windows)",
@@ -249,6 +305,42 @@ describe("docs", () => {
     expect(plain(read("docs/templates.md"))).toContain("Quit Plinth?");
     expect(plain(read("README.md"))).toContain("Quit asks first");
   });
+
+  // The guide carries the same part, written from the format guide.
+  describe.each(["docs/templates.md", "docs/assistant/plinth-templates/SKILL.md"])(
+    "the moving backgrounds in %s",
+    (path) => {
+      const formats = () => {
+        const text = part(read(path), "Formats");
+        expect(text, `${path} has no part «Formats»`).toBeDefined();
+        return plain(text);
+      };
+
+      it("says what each kind of background costs", () => {
+        expect(missingCosts(formats()), "costs not stated").toEqual([]);
+        expect(formats()).toMatch(/\b(?:one|a|single) (?:\w+ )?core\b/i);
+      });
+
+      it("says what Reduce motion does to an svg", () => {
+        const text = plain(formats());
+        expect(text).toMatch(/An SVG, on its first instant, and it stays an SVG/);
+        expect(text).toMatch(/An image that starts empty[^.]* stands still empty/);
+      });
+
+      it("warns that a moving background can distract in a game", () => {
+        expect(warnsOfDistraction(formats()), "no warning about games").toBe(true);
+      });
+
+      it("says where the example is and which folder to copy it to", () => {
+        const text = formats();
+        const url = text.indexOf(MOVING_EXAMPLE);
+        expect(url, `no ${MOVING_EXAMPLE}`).toBeGreaterThanOrEqual(0);
+        // The whole address, not the start of a longer one.
+        expect(text.slice(url + MOVING_EXAMPLE.length)).not.toMatch(/^[\w-]/);
+        expect(text).toContain("%APPDATA%\\plinth\\templates");
+      });
+    },
+  );
 
   it("every property of the template schema is documented", () => {
     // Every key under a `properties` of the schema, at any depth: the format's fields.

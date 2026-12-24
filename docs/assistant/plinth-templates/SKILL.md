@@ -1671,6 +1671,23 @@ of 16 bits per channel, for one), an SVG with `animation` or `animation-play-sta
 `!important` in the `style` attribute of an element, and one that writes the times of its
 animations with entities of its own.
 
+**A moving background.** An animated image of any of these formats can go behind a page or behind
+the whole [panel](#backgrounds), with any theme, but it is drawn all the time the panel is on screen, not
+only when a key is pressed. On one computer, with the panel at rest at 120 Hz, the theme
+`cristal` with its keys blurring 16px and a test picture of twelve circles, it took of one
+processor core:
+
+- a still picture, 3–4 %;
+- a WebP or an APNG at 15 fps, 10 %, and the WebP is half the size of the APNG;
+- an animated SVG, 20 %.
+
+So a WebP at 15 frames a second is the one to start from. In a template for a game, a background
+that moves can also distract you from what you are playing. The folder
+[`theme-cristal-motion`](https://github.com/thenullstackdeveloper/plinth/tree/main/crates/plinth-tauri/tests/reference/theme-cristal-motion)
+is an example, `cristal` with its lights in motion. It does not come with Plinth: to use it, copy
+the folder, with its `template.yaml` and its `bokeh.webp`, to `%APPDATA%\plinth\templates`, pick
+`Reload templates` in the tray, and then `theme-cristal-motion` under `My templates`.
+
 **SVG.** The size of an SVG is its root's `width` and `height` when both are numbers, in pixels
 with an optional `px` and decimals rounded up (`width="48.5px"` is 49); otherwise the last two
 numbers of its `viewBox`, separated by spaces or commas (`viewBox="0 0 24 24"` is 24×24). An SVG
@@ -1814,7 +1831,8 @@ theme:
     text, and a [chip](#the-chip-behind-the-icon) of that colour at 22 % behind the icon; no tone
     gives a halo. A toggle that is on turns the key sky blue. As with `continuo`, a light picture
     under it lowers the real contrast of the labels, which Plinth cannot measure, and the keys stop
-    blurring while the pages fade into each other.
+    blurring while the pages fade into each other. The picture can also
+    [move](#formats), at a cost.
 
   A name outside the catalog is refused by the schema, and the message names every theme:
   ``the template does not satisfy the schema at `/theme`: "paper" is not one of "default", "neon", "mosaico", "continuo", "arte" or "cristal"``.

@@ -58,7 +58,8 @@ theme:
     text, and a [chip](#the-chip-behind-the-icon) of that colour at 22 % behind the icon; no tone
     gives a halo. A toggle that is on turns the key sky blue. As with `continuo`, a light picture
     under it lowers the real contrast of the labels, which Plinth cannot measure, and the keys stop
-    blurring while the pages fade into each other.
+    blurring while the pages fade into each other. The picture can also
+    [move](templates.md#formats), at a cost.
 
   A name outside the catalog is refused by the schema, and the message names every theme:
   ``the template does not satisfy the schema at `/theme`: "paper" is not one of "default", "neon", "mosaico", "continuo", "arte" or "cristal"``.

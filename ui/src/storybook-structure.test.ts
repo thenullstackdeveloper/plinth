@@ -9,6 +9,15 @@ type StoryModule = { default: { title?: string; tags?: string[] } } & Record<str
 /** Every story file of the design system, by its path from here: `./components/Panel.stories.tsx`. */
 const files = import.meta.glob<StoryModule>("./**/*.stories.tsx", { eager: true });
 
+/** The source of every module under `src` but this one, which names the fixture to look for it. */
+const sources = Object.entries(
+  import.meta.glob<string>(["./**/*.{ts,tsx}", "!./storybook-structure.test.ts"], {
+    eager: true,
+    query: "?raw",
+    import: "default",
+  }),
+);
+
 const roots = ["Getting started/", "Foundations/", "Components/", "Views/"];
 
 /** Every story of a file, with the name the sidebar shows and whether it is hidden from it. */
@@ -66,4 +75,25 @@ test("no story of the inventory disappears", () => {
     return module === undefined || !(key in module) || key === "default";
   });
   expect(missing).toEqual([]);
+});
+
+/** The moving background weighs over a megabyte, so only the story that shows it loads it. */
+test("the moving cristal is only loaded by the story that shows it", () => {
+  const fixture = String.raw`["'\x60][^"'\x60\n]*cristal-motion\.json[^"'\x60\n]*["'\x60]`;
+  // `from "…"` and `import "…"`, and an `import()` a constant of the module runs on loading.
+  const onLoading = [
+    new RegExp(String.raw`\b(?:from|import)\s*(?!\x60)${fixture}`),
+    new RegExp(String.raw`^(?:export\s+)?(?:const|let|var)\s[^=\n]*=\s*(?:await\s+)?import\(\s*${fixture}`, "m"),
+  ];
+  const eager = sources
+    .filter(([, source]) => onLoading.some((pattern) => pattern.test(source)))
+    .map(([path]) => path);
+  expect(eager, "modules that load cristal-motion.json whatever is shown").toEqual([]);
+
+  // A type, `typeof import("…")`, loads nothing.
+  const onDemand = new RegExp(String.raw`(?<!typeof\s+)\bimport\(\s*${fixture}`);
+  const stories = sources
+    .filter(([path, source]) => path.endsWith(".stories.tsx") && onDemand.test(source))
+    .map(([path]) => path);
+  expect(stories, "no story loads cristal-motion.json with import()").not.toEqual([]);
 });

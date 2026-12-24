@@ -1,0 +1,41 @@
+schema_version: "1.0"
+metadata:
+  game: "Desktop"
+  version: "reference-theme-cristal-motion"
+  author: "thenullstackdeveloper"
+# `theme-cristal` with its lights in motion: the same keys over the same night picture, whose
+# lights drift about their places, as an animated WebP at 15 frames a second. The picture is
+# drawn from the still one by `ui/scripts/moving-bokeh.mjs`.
+panel_background:
+  image: "bokeh.webp"
+grid: { rows: 3, cols: 6 }
+theme: cristal
+pages:
+  - id: desk
+    name: "Desk"
+    components:
+      - { id: time, position: { row: 0, col: 0 }, label: "{value}", sublabel: "Time", show: { source: clock } }
+      - { id: cpu, position: { row: 0, col: 1 }, label: "{value}%", sublabel: "CPU", show: { source: system.cpu } }
+      - { id: memory, position: { row: 0, col: 2 }, label: "{value} GB", sublabel: "RAM", show: { source: system.memory, params: { unit: gb } } }
+      - { id: mute, position: { row: 0, col: 3 }, keys: "mute", label: "Mute", icon: "lucide:volume-x", tone: group-1 }
+      - { id: play, position: { row: 0, col: 4 }, keys: "playpause", label: "Play", icon: "lucide:play", tone: group-2 }
+      - { id: next, position: { row: 0, col: 5 }, keys: "nexttrack", label: "Next", icon: "lucide:skip-forward", tone: group-2 }
+      - { id: copy, position: { row: 1, col: 0 }, keys: "ctrl+c", label: "Copy", sublabel: "Ctrl+C", icon: "lucide:copy" }
+      - { id: paste, position: { row: 1, col: 1 }, keys: "ctrl+v", label: "Paste", sublabel: "Ctrl+V", icon: "lucide:clipboard-paste" }
+      - { id: undo, position: { row: 1, col: 2 }, keys: "ctrl+z", label: "Undo", sublabel: "Ctrl+Z", icon: "lucide:undo-2" }
+      - { id: redo, position: { row: 1, col: 3 }, keys: "ctrl+y", label: "Redo", sublabel: "Ctrl+Y", icon: "lucide:redo-2" }
+      - { id: save, position: { row: 1, col: 4 }, keys: "ctrl+s", label: "Save", sublabel: "Ctrl+S", icon: "lucide:save", tone: success }
+      - { id: find, position: { row: 1, col: 5 }, keys: "ctrl+f", label: "Find", sublabel: "Ctrl+F", icon: "lucide:search", tone: info }
+      - { id: desktop, position: { row: 2, col: 0 }, keys: "win+d", label: "Desktop", icon: "lucide:monitor", tone: group-3 }
+      - { id: files, position: { row: 2, col: 1 }, keys: "win+e", label: "Files", icon: "lucide:folder", tone: group-6 }
+      - { id: capture, position: { row: 2, col: 2 }, keys: "win+shift+s", label: "Capture", icon: "lucide:camera", tone: accent }
+      - { id: refresh, position: { row: 2, col: 3 }, keys: "f5", label: "Refresh", icon: "lucide:refresh-cw", tone: warning }
+      # (2, 4) is left empty.
+      - { id: close, position: { row: 2, col: 5 }, keys: "alt+f4", label: "Close", icon: "lucide:x", tone: danger }
+sidebar:
+  default_side: right
+  components:
+    - { id: lock, position: { row: 0, col: 0 }, action: "app.toggle_lock", label: "Lock", icon: "lucide:lock" }
+    - { id: switch_side, position: { row: 1, col: 0 }, action: "app.switch_sidebar", label: "Side", icon: "lucide:arrow-left-right" }
+    - { id: mouse, position: { row: 2, col: 0 }, action: "app.toggle_mouse_guard", label: "Mouse", icon: "lucide:mouse-pointer-2" }
+    - { id: quit, position: { row: 3, col: 0 }, action: "app.quit", label: "Quit" }
