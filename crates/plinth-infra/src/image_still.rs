@@ -1,7 +1,8 @@
-//! The first frame of an animated image, as a still PNG: what the panel
-//! paints in its place when the user reduces motion. Unlike `image_check`,
-//! this decodes pixels, so it runs only for the template on screen, never
-//! while templates load.
+//! What the panel paints in place of an animated image when the user reduces
+//! motion: the first frame of a GIF, an APNG or a WebP, as a still PNG, or an
+//! SVG held at its first instant, which stays an SVG. Unlike `image_check`,
+//! this decodes pixels and rewrites markup, so it runs only for the template
+//! on screen, never while templates load.
 
 use std::io::Cursor;
 
@@ -10,6 +11,10 @@ use image::codecs::png::PngDecoder;
 use image::codecs::webp::WebPDecoder;
 use image::{AnimationDecoder, Frames, ImageFormat};
 use plinth_domain::ImageKind;
+use quick_xml::events::{BytesStart, Event};
+use quick_xml::reader::Reader;
+
+use crate::image_check::SVG_ANIMATIONS;
 
 /// The first frame of an animated GIF, APNG or WebP, composed as the
 /// animation shows it and written as a PNG of the image's size. `None` for
@@ -36,6 +41,159 @@ fn frames_of(bytes: &[u8], kind: ImageKind) -> Option<Frames<'_>> {
         ImageKind::Webp => WebPDecoder::new(reader).ok()?.into_frames(),
         ImageKind::Jpeg | ImageKind::Svg => return None,
     })
+}
+
+/// How many times as long every time of an SVG animation is made. A second
+/// of the animation then takes some thirty years, so it stays on its first
+/// instant, whatever that is: with a `begin` before 0, already on its way.
+const SLOWED: f64 = 1e9;
+
+/// The longest time written, in seconds: the engine counts them in
+/// microseconds, in 64 bits.
+const LONGEST: f64 = 9e12;
+
+/// The attributes of an SVG animation that hold times.
+const SVG_TIMES: [&[u8]; 6] = [b"begin", b"end", b"dur", b"min", b"max", b"repeatDur"];
+
+/// Pauses the CSS animations of an SVG at their first instant. In a cascade
+/// layer, and the first one, it also wins over the author's `!important`.
+const PAUSED: &str =
+    "@layer plinth-still{*,*::before,*::after{animation-play-state:paused!important}}";
+
+/// An animated SVG held at its first instant: the same SVG, with the times
+/// of its animations `SLOWED` and, first in its root, a style that pauses its
+/// CSS ones. Everything else is copied as it is, so it is as sharp as the
+/// original and takes the same shape. `None` for bytes that are not
+/// well-formed XML in UTF-8 with an `svg` root that holds something: the
+/// image is then painted as it is.
+pub fn first_instant_svg(bytes: &[u8]) -> Option<Vec<u8>> {
+    let whole = std::str::from_utf8(bytes).ok()?;
+    let mut still = String::with_capacity(whole.len() + 256);
+    // The reader leaves a byte order mark out of its positions, so it is
+    // copied apart.
+    let text = match whole.strip_prefix('\u{feff}') {
+        Some(rest) => {
+            still.push('\u{feff}');
+            rest
+        }
+        None => whole,
+    };
+    let mut reader = Reader::from_str(text);
+    // How much of `text` is already in `still`.
+    let mut copied = 0;
+    let mut depth = 0usize;
+    let mut has_root = false;
+    loop {
+        match reader.read_event().ok()? {
+            Event::Start(element) => {
+                if depth == 0 {
+                    if has_root || element.local_name().as_ref() != b"svg" {
+                        return None;
+                    }
+                    has_root = true;
+                    let end = usize::try_from(reader.buffer_position()).ok()?;
+                    still.push_str(&text[copied..end]);
+                    copied = end;
+                    let name = element.name();
+                    let prefix = name.prefix().map_or(String::new(), |prefix| {
+                        format!("{}:", String::from_utf8_lossy(prefix.as_ref()))
+                    });
+                    still.push_str(&format!("<{prefix}style>{PAUSED}</{prefix}style>"));
+                } else {
+                    slow_down(&element, text, &mut copied, &mut still);
+                }
+                depth += 1;
+            }
+            Event::Empty(element) => {
+                if depth == 0 {
+                    return None;
+                }
+                slow_down(&element, text, &mut copied, &mut still);
+            }
+            Event::End(_) => depth = depth.checked_sub(1)?,
+            Event::Eof => break,
+            _ => {}
+        }
+    }
+    if !has_root || depth > 0 {
+        return None;
+    }
+    still.push_str(&text[copied..]);
+    Some(still.into_bytes())
+}
+
+/// Copies `text` into `still` up to the last time of `element`, a tag of
+/// `text`, with those times `SLOWED`. Nothing if it is no animation.
+fn slow_down(element: &BytesStart<'_>, text: &str, copied: &mut usize, still: &mut String) {
+    if !SVG_ANIMATIONS.contains(&element.local_name().as_ref()) {
+        return;
+    }
+    for attribute in element.attributes().flatten() {
+        if !SVG_TIMES.contains(&attribute.key.as_ref()) {
+            continue;
+        }
+        // The value is a slice of `text`, so its address says where it is.
+        let start = attribute.value.as_ptr() as usize - text.as_ptr() as usize;
+        let end = start + attribute.value.len();
+        still.push_str(&text[*copied..start]);
+        still.push_str(&slowed_times(&text[start..end]));
+        *copied = end;
+    }
+}
+
+/// A list of times, separated by `;`, each `SLOWED`. Of one chained to
+/// something else, as `x.end+0.5s`, only the offset is; what is no time,
+/// such as `indefinite` or `click`, stays.
+fn slowed_times(list: &str) -> String {
+    let parts: Vec<String> = list
+        .split(';')
+        .map(|part| {
+            if let Some(time) = seconds(part.trim()) {
+                return slowed(time);
+            }
+            let offset = part
+                .rfind(['+', '-'])
+                .and_then(|at| Some((at + 1, seconds(part[at + 1..].trim())?)));
+            match offset {
+                Some((at, time)) => format!("{}{}", &part[..at], slowed(time)),
+                None => part.to_string(),
+            }
+        })
+        .collect();
+    parts.join(";")
+}
+
+fn slowed(time: f64) -> String {
+    format!("{:.0}s", (time * SLOWED).clamp(-LONGEST, LONGEST))
+}
+
+/// The seconds of a time as SMIL writes it: `2s`, `300ms`, `1.5min`, `1h`,
+/// `2`, `00:02` or `01:02:03.5`, with an optional sign. `None` if it is none.
+fn seconds(time: &str) -> Option<f64> {
+    let (sign, time) = match time.strip_prefix('-') {
+        Some(rest) => (-1.0, rest),
+        None => (1.0, time.strip_prefix('+').unwrap_or(time)),
+    };
+    if time.contains(':') {
+        let fields: Vec<f64> = time.split(':').map(number).collect::<Option<_>>()?;
+        return (fields.len() <= 3)
+            .then(|| sign * fields.iter().fold(0.0, |total, field| total * 60.0 + field));
+    }
+    // `ms` before `s`, which also ends it.
+    let units = [("ms", 0.001), ("min", 60.0), ("h", 3600.0), ("s", 1.0)];
+    let (value, unit) = units
+        .iter()
+        .find_map(|(unit, length)| Some((time.strip_suffix(unit)?, *length)))
+        .unwrap_or((time, 1.0));
+    Some(sign * number(value)? * unit)
+}
+
+/// A number of digits with an optional point, and nothing `f64` reads
+/// besides: no sign, exponent, `inf` or `nan`.
+fn number(text: &str) -> Option<f64> {
+    text.bytes()
+        .all(|byte| byte.is_ascii_digit() || byte == b'.')
+        .then(|| text.parse().ok())?
 }
 
 #[cfg(test)]
@@ -243,5 +401,250 @@ mod tests {
         ] {
             assert_eq!(first_frame_png(bytes, kind), None, "{kind:?}");
         }
+    }
+
+    /// The rule that pauses the CSS of an SVG, over any of its own.
+    const PAUSED: &str =
+        "@layer plinth-still{*,*::before,*::after{animation-play-state:paused!important}}";
+
+    /// The first instant of `svg`, as text.
+    fn first_instant(svg: &str) -> Option<String> {
+        first_instant_svg(svg.as_bytes()).map(|still| String::from_utf8(still).expect("UTF-8"))
+    }
+
+    #[test]
+    fn an_svg_animation_is_slowed_to_its_first_instant() {
+        // Each animation as written, and as it comes out: every time in
+        // seconds, a thousand million times as long, and nothing else changed.
+        for (written, slowed) in [
+            // Each unit, and none, which is seconds.
+            (r#"<animate dur="2s"/>"#, r#"<animate dur="2000000000s"/>"#),
+            (r#"<animate dur="2"/>"#, r#"<animate dur="2000000000s"/>"#),
+            (
+                r#"<animate dur="300ms"/>"#,
+                r#"<animate dur="300000000s"/>"#,
+            ),
+            (
+                r#"<animate dur="1min"/>"#,
+                r#"<animate dur="60000000000s"/>"#,
+            ),
+            (
+                r#"<animate dur="1h"/>"#,
+                r#"<animate dur="3600000000000s"/>"#,
+            ),
+            // The clock forms.
+            (
+                r#"<animate dur="00:02"/>"#,
+                r#"<animate dur="2000000000s"/>"#,
+            ),
+            (
+                r#"<animate dur="01:02:03"/>"#,
+                r#"<animate dur="3723000000000s"/>"#,
+            ),
+            // With decimals.
+            (
+                r#"<animate dur="1.5s"/>"#,
+                r#"<animate dur="1500000000s"/>"#,
+            ),
+            (
+                r#"<animate dur="0.5min"/>"#,
+                r#"<animate dur="30000000000s"/>"#,
+            ),
+            (
+                r#"<animate dur="00:02.5"/>"#,
+                r#"<animate dur="2500000000s"/>"#,
+            ),
+            (
+                r#"<animate dur="01:02:03.5"/>"#,
+                r#"<animate dur="3723500000000s"/>"#,
+            ),
+            // A begin before the image loads: it shows the same instant.
+            (
+                r#"<animate begin="-1.5s" dur="2s"/>"#,
+                r#"<animate begin="-1500000000s" dur="2000000000s"/>"#,
+            ),
+            (
+                r#"<animate begin="0s" dur="2s" end="5s"/>"#,
+                r#"<animate begin="0s" dur="2000000000s" end="5000000000s"/>"#,
+            ),
+            // Lists, each part on its own.
+            (
+                r#"<animate begin="-1s;300ms;00:02" end="1s;4s"/>"#,
+                r#"<animate begin="-1000000000s;300000000s;2000000000s" end="1000000000s;4000000000s"/>"#,
+            ),
+            // Chained to another animation: only the offset is a time.
+            (
+                r#"<animate begin="x.begin+0.2s" end="x.end-1s"/>"#,
+                r#"<animate begin="x.begin+200000000s" end="x.end-1000000000s"/>"#,
+            ),
+            (
+                r#"<animate begin="0s;x.end+0.5s;click;x.end"/>"#,
+                r#"<animate begin="0s;x.end+500000000s;click;x.end"/>"#,
+            ),
+            // What is no time stays.
+            (
+                r#"<animate begin="indefinite" dur="indefinite" end="click"/>"#,
+                r#"<animate begin="indefinite" dur="indefinite" end="click"/>"#,
+            ),
+            // The other attributes stay, whatever they look like.
+            (
+                r#"<animate attributeName="x" values="0;10;0" keyTimes="0;0.5;1" dur="2s" repeatCount="3"/>"#,
+                r#"<animate attributeName="x" values="0;10;0" keyTimes="0;0.5;1" dur="2000000000s" repeatCount="3"/>"#,
+            ),
+            // Every animation, by its local name, empty or not.
+            (
+                r#"<animateTransform type="rotate" from="0" to="360" dur="2s"/>"#,
+                r#"<animateTransform type="rotate" from="0" to="360" dur="2000000000s"/>"#,
+            ),
+            (
+                r##"<animateMotion dur="2s"><mpath href="#p"/></animateMotion>"##,
+                r##"<animateMotion dur="2000000000s"><mpath href="#p"/></animateMotion>"##,
+            ),
+            (
+                r#"<set attributeName="x" to="2" begin="1s"/>"#,
+                r#"<set attributeName="x" to="2" begin="1000000000s"/>"#,
+            ),
+            (
+                r#"<s:animate xmlns:s="http://www.w3.org/2000/svg" dur="2s"/>"#,
+                r#"<s:animate xmlns:s="http://www.w3.org/2000/svg" dur="2000000000s"/>"#,
+            ),
+        ] {
+            let root = r#"<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4">"#;
+            assert_eq!(
+                first_instant(&format!("{root}<rect>{written}</rect></svg>")),
+                Some(format!(
+                    "{root}<style>{PAUSED}</style><rect>{slowed}</rect></svg>"
+                )),
+                "{written}"
+            );
+        }
+    }
+
+    #[test]
+    fn every_time_of_an_svg_animation_is_slowed() {
+        for (written, slowed) in [
+            // What ends or cuts an animation grows with it, or it would stop.
+            (
+                r#"<animate dur="2s" repeatDur="5s" min="1s" max="3s"/>"#,
+                r#"<animate dur="2000000000s" repeatDur="5000000000s" min="1000000000s" max="3000000000s"/>"#,
+            ),
+            // Spaces around a time, and a sign that says nothing.
+            (
+                r#"<animate begin=" +1s ; x.end + 2s"/>"#,
+                r#"<animate begin="1000000000s; x.end +2000000000s"/>"#,
+            ),
+            // A dash in a name is no sign, and these are no numbers.
+            (
+                r#"<animate begin="my-bar.end;inf;1e3;s"/>"#,
+                r#"<animate begin="my-bar.end;inf;1e3;s"/>"#,
+            ),
+            // Never past what the engine counts.
+            (
+                r#"<animate dur="99h"/>"#,
+                r#"<animate dur="9000000000000s"/>"#,
+            ),
+        ] {
+            let root = r#"<svg xmlns="http://www.w3.org/2000/svg">"#;
+            assert_eq!(
+                first_instant(&format!("{root}{written}</svg>")),
+                Some(format!("{root}<style>{PAUSED}</style>{slowed}</svg>")),
+                "{written}"
+            );
+        }
+    }
+
+    #[test]
+    fn the_css_of_an_svg_is_paused_first() {
+        let css = "@keyframes a{to{opacity:0}}rect{animation:a 1s infinite}";
+        // The style takes the root's prefix, or it would be no style of SVG.
+        for (root, style, end) in [
+            (
+                r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 4 4">"#,
+                "style",
+                "</svg>",
+            ),
+            (
+                r#"<svg:svg xmlns:svg="http://www.w3.org/2000/svg" viewBox="0 0 4 4">"#,
+                "svg:style",
+                "</svg:svg>",
+            ),
+        ] {
+            let own = format!("<{style}>{css}</{style}>");
+            assert_eq!(
+                first_instant(&format!("{root}{own}{end}")),
+                Some(format!("{root}<{style}>{PAUSED}</{style}>{own}{end}")),
+                "{root}"
+            );
+        }
+    }
+
+    #[test]
+    fn the_rest_of_an_svg_stays_the_same() {
+        let before = concat!(
+            "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n",
+            "<!-- made by hand -->\n",
+            "<!DOCTYPE svg [<!ENTITY fill \"red\">]>\n",
+            "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 4 4\" preserveAspectRatio=\"none\">",
+        );
+        // Neither `begin` nor `dur` is a time outside an animation.
+        let after = concat!(
+            "\n  <title>Fire &amp; ice &#169; &fill; é</title>\n",
+            "  <!-- a <comment> & more -->\n",
+            "  <?tool keep=\"1\"?>\n",
+            "  <style><![CDATA[g > rect { fill: red } /* & < */]]></style>\n",
+            "  <g begin=\"1s\" dur=\"2s\"><rect width='4' height=\"4\" aria-label=\"a &lt; b\"/></g>\n",
+            "</svg>\n",
+        );
+        assert_eq!(
+            first_instant(&format!("{before}{after}")),
+            Some(format!("{before}<style>{PAUSED}</style>{after}"))
+        );
+    }
+
+    #[test]
+    fn an_svg_with_a_byte_order_mark_has_its_first_instant() {
+        for root in [
+            r#"<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4">"#,
+            // With more than one byte where the mark would shift the end of the root.
+            r#"<svg xmlns="http://www.w3.org/2000/svg" width="4" aria-label="é">"#,
+        ] {
+            assert_eq!(
+                first_instant(&format!("\u{feff}{root}<animate dur=\"2s\"/></svg>")),
+                Some(format!(
+                    "\u{feff}{root}<style>{PAUSED}</style><animate dur=\"2000000000s\"/></svg>"
+                )),
+                "{root}"
+            );
+        }
+    }
+
+    #[test]
+    fn what_is_no_svg_has_no_first_instant() {
+        let whole =
+            r#"<svg xmlns="http://www.w3.org/2000/svg"><rect><animate dur="1s"/></rect></svg>"#;
+        let mut not_utf8 = whole.as_bytes().to_vec();
+        let at = whole.find("<rect>").unwrap();
+        not_utf8.insert(at, 0xFF);
+        for bytes in [
+            &b""[..],
+            &b"not an image"[..],
+            &b"\x89PNG\r\n\x1a\n"[..],
+            // In UTF-8 but for one byte.
+            &not_utf8[..],
+            // Not well formed: cut short, and closed in the wrong order.
+            br#"<svg xmlns="http://www.w3.org/2000/svg"><rect><animate dur="1s"/></rect>"#,
+            br#"<svg xmlns="http://www.w3.org/2000/svg"><rect><animate dur="1s"/></svg></rect>"#,
+            // Another root.
+            br#"<html><svg xmlns="http://www.w3.org/2000/svg"><animate dur="1s"/></svg></html>"#,
+        ] {
+            assert_eq!(
+                first_instant_svg(bytes),
+                None,
+                "{}",
+                String::from_utf8_lossy(bytes)
+            );
+        }
+        // The control: the same SVG, whole, has one.
+        assert!(first_instant(whole).is_some(), "the whole SVG has one");
     }
 }

@@ -1,6 +1,17 @@
 import { expect, type Locator, type Page, test } from "@playwright/test";
 
-import { app, calls, DEFAULT_GRID, emitPanelChanged, game, installFakeBackend } from "./fakeBackend";
+import svgStills from "../src/testing/fixtures/svg-stills.json" with { type: "json" };
+import {
+  app,
+  calls,
+  DEFAULT_GRID,
+  emitPanelChanged,
+  emitReadings,
+  type FakeOptions,
+  game,
+  installFakeBackend,
+  spanning,
+} from "./fakeBackend";
 import { blankPoint, box, swipe } from "./gestures";
 
 /**
@@ -325,4 +336,261 @@ test("each page shows its effective background", async ({ page }) => {
   await expect(page.getByRole("button", { name: "Quest log" })).toBeVisible();
   await expect(slide).toHaveCount(1);
   expect(await background()).toBe("none");
+});
+
+// --- Animated SVGs with reduced motion ---
+
+/** An animated SVG of the fixture Rust generates, with the still one it makes of it. */
+type AnimatedSvg = keyof typeof svgStills;
+
+/** The original of `name` and its still, as Rust sends them. */
+const urisOf = (name: AnimatedSvg) => ({ moving: svgUri(svgStills[name].svg), still: svgUri(svgStills[name].still) });
+
+/** What `template_images` answers for `name` as image `id`. */
+const svgImages = (name: AnimatedSvg, id = "t1i0") => ({
+  [id]: urisOf(name).moving,
+  [`${id}-still`]: urisOf(name).still,
+});
+
+/** The source an `<img>` or a CSS background paints. */
+const paintedBy = (el: Locator) =>
+  el.evaluate((node) =>
+    node instanceof HTMLImageElement
+      ? node.getAttribute("src")
+      : getComputedStyle(node).backgroundImage.replace(/^url\("(.*)"\)$/, "$1"),
+  );
+
+/** Each place an image goes: a template with image `id` there, what paints it and what to capture. */
+const PLACES: {
+  place: string;
+  template: (id: string) => FakeOptions;
+  painter: (page: Page) => Locator;
+  shown: (page: Page) => Locator;
+}[] = [
+  {
+    place: "panel background",
+    template: (id) => ({ pages: [[game("bags", "Bags", 0, 0)]], panelBackgroundId: id }),
+    painter: (page) => page.locator(".panel"),
+    shown: (page) => page.locator(".panel"),
+  },
+  {
+    place: "page background",
+    template: (id) => ({ pages: [[game("bags", "Bags", 0, 0)]], backgrounds: [id] }),
+    painter: (page) => page.locator(".page-slide"),
+    shown: (page) => page.locator(".page-slide"),
+  },
+  {
+    place: "key image",
+    template: (id) => ({ pages: [[{ ...game("bags", "Bags", 0, 0), imageId: id }]] }),
+    painter: (page) => page.getByRole("button", { name: "Bags" }).locator("img"),
+    shown: (page) => page.getByRole("button", { name: "Bags" }),
+  },
+  {
+    place: "icon",
+    template: (id) => ({ pages: [[{ ...game("bags", "Bags", 0, 0), iconId: id }]] }),
+    painter: (page) => page.getByRole("button", { name: "Bags" }).locator("img"),
+    shown: (page) => page.getByRole("button", { name: "Bags" }),
+  },
+];
+
+/** Waits until the page on screen has come in, so only an image can still move. */
+async function settled(page: Page): Promise<void> {
+  await expect(page.locator(".page-slide")).toHaveCSS("opacity", "1");
+  await page.waitForTimeout(300);
+}
+
+/** Whether two captures of `el`, 700 ms apart, are the same. */
+async function standsStill(page: Page, el: Locator): Promise<boolean> {
+  await settled(page);
+  const first = await el.screenshot();
+  await page.waitForTimeout(700);
+  return first.equals(await el.screenshot());
+}
+
+/** How far apart two captures, as PNGs in base64, are: the largest difference in one channel of one pixel, of 255. */
+async function furthest(page: Page, one: string, other: string): Promise<number> {
+  return page.evaluate(
+    async (captures) => {
+      const [a, b] = await Promise.all(
+        captures.map(async (png) => {
+          const image = new Image();
+          image.src = `data:image/png;base64,${png}`;
+          await image.decode();
+          const canvas = document.createElement("canvas");
+          canvas.width = image.width;
+          canvas.height = image.height;
+          const context = canvas.getContext("2d");
+          if (!context) throw new Error("no 2d context");
+          context.drawImage(image, 0, 0);
+          return context.getImageData(0, 0, image.width, image.height);
+        }),
+      );
+      if (a.width !== b.width || a.height !== b.height) return Number.POSITIVE_INFINITY;
+      return a.data.reduce((most, value, i) => Math.max(most, Math.abs(value - b.data[i])), 0);
+    },
+    [one, other],
+  );
+}
+
+for (const name of ["smil", "css", "negative-begin"] as const) {
+  for (const { place, template, painter, shown } of PLACES) {
+    test(`with reduce motion an animated svg stands still: ${name}, ${place}`, async ({ page }) => {
+      await installFakeBackend(page, { ...template("t1i0"), images: svgImages(name), motion: "reduced" });
+      await page.goto("/");
+
+      await expect.poll(() => paintedBy(painter(page))).toBe(urisOf(name).still);
+      expect(await standsStill(page, shown(page)), "two captures 700 ms apart are equal").toBe(true);
+    });
+  }
+}
+
+test("an svg that starts unseen stays unseen with reduce motion", async ({ page }) => {
+  await installFakeBackend(page, {
+    pages: [[game("bags", "Bags", 0, 0)]],
+    panelBackgroundId: "t1i0",
+    images: svgImages("fade-in"),
+    motion: "reduced",
+  });
+  await page.goto("/");
+  const panel = page.locator(".panel");
+  await expect.poll(() => paintedBy(panel)).toBe(urisOf("fade-in").still);
+  expect(await standsStill(page, panel), "two captures 700 ms apart are equal").toBe(true);
+
+  // The same panel without its picture: nothing of it was seen.
+  const captured = (await panel.screenshot()).toString("base64");
+  await panel.evaluate((el) => {
+    (el as HTMLElement).style.backgroundImage = "none";
+  });
+  expect(await furthest(page, captured, (await panel.screenshot()).toString("base64"))).toBe(0);
+});
+
+test("a stretched svg keeps its shape standing still", async ({ page, context }) => {
+  /** A key three times as wide as the others with image `images.t1i0`, captured on `on`. */
+  const captured = async (on: Page, images: Record<string, string>) => {
+    await installFakeBackend(on, {
+      pages: [[{ ...spanning(game("bags", "Bags", 0, 0), 1, 3), imageId: "t1i0" }, game("map", "Map", 1, 0)]],
+      images,
+      motion: "reduced",
+    });
+    await on.goto("/");
+    const key = on.getByRole("button", { name: "Bags" });
+    await expect.poll(() => key.locator("img").evaluate((img: HTMLImageElement) => img.complete)).toBe(true);
+    // Wide enough that a picture that kept its ratio would not fill it as this one does.
+    const face = await box(key);
+    expect(face.width).toBeGreaterThan(2 * face.height);
+    await settled(on);
+    // Long enough for one that moves to be seen away from where it starts.
+    await on.waitForTimeout(700);
+    return (await key.screenshot()).toString("base64");
+  };
+
+  // The same drawing with its animation taken out.
+  const plain = svgStills.stretched.svg.replace(/<animate [^>]*\/>/, "");
+  expect(plain).not.toContain("<animate");
+  const still = await captured(page, svgImages("stretched"));
+  const other = await context.newPage();
+  const drawn = await captured(other, { t1i0: svgUri(plain) });
+  await other.close();
+  // Not byte by byte: Chromium smooths the key's round corners a little differently (3 of 255) over
+  // an image that has an animation, even one that does not move.
+  expect(await furthest(page, still, drawn), "from the drawing without its animation").toBeLessThanOrEqual(8);
+});
+
+for (const name of ["smil", "css"] as const) {
+  for (const { place, template, painter, shown } of PLACES) {
+    test(`following the system an animated svg stands still: ${name}, ${place}`, async ({ page }) => {
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      await installFakeBackend(page, { ...template("t1i0"), images: svgImages(name), motion: "system" });
+      await page.goto("/");
+
+      await expect.poll(() => paintedBy(painter(page))).toBe(urisOf(name).still);
+      expect(await standsStill(page, shown(page)), "two captures 700 ms apart are equal").toBe(true);
+    });
+  }
+
+  test(`motion back on, the svg plays again: ${name}`, async ({ page }) => {
+    await installFakeBackend(page, {
+      pages: [[{ ...game("bags", "Bags", 0, 0), imageId: "t1i0" }]],
+      images: svgImages(name),
+      motion: "reduced",
+    });
+    await page.goto("/");
+    const key = page.getByRole("button", { name: "Bags" });
+    await expect(key.locator("img")).toHaveAttribute("src", urisOf(name).still);
+    expect(await standsStill(page, key), "still before the change").toBe(true);
+
+    // The settings window sets it, and the panel asks for its view again.
+    await page.evaluate(() =>
+      (
+        window as unknown as { __TAURI_INTERNALS__: { invoke: (cmd: string, args: unknown) => Promise<unknown> } }
+      ).__TAURI_INTERNALS__.invoke("set_motion", { motion: "always" }),
+    );
+    await emitReadings(page, {});
+    await expect(page.locator(".panel")).toHaveAttribute("data-motion", "always");
+    await expect(key.locator("img")).toHaveAttribute("src", urisOf(name).moving);
+    expect(await standsStill(page, key), "still after the change").toBe(false);
+  });
+}
+
+test("a reload never shows it moving", async ({ page }) => {
+  // Every source an `<img>` or an inline background has had since the page began, even for an instant.
+  await page.addInitScript(() => {
+    const painted: string[] = [];
+    (window as unknown as { __plinthPainted: string[] }).__plinthPainted = painted;
+    new MutationObserver((records) => {
+      for (const record of records) if (record.oldValue !== null) painted.push(record.oldValue);
+      for (const el of document.querySelectorAll("img[src], [style]")) {
+        painted.push(el.getAttribute(el instanceof HTMLImageElement ? "src" : "style") ?? "");
+      }
+    }).observe(document, {
+      subtree: true,
+      childList: true,
+      attributes: true,
+      attributeFilter: ["src", "style"],
+      attributeOldValue: true,
+    });
+  });
+  const painted = (uri: string) =>
+    page.evaluate(
+      (sought) =>
+        (window as unknown as { __plinthPainted: string[] }).__plinthPainted.filter((source) => source.includes(sought))
+          .length,
+      uri,
+    );
+  /** A template with `name` in every place an image goes. */
+  const everywhere = (name: AnimatedSvg, id: string): FakeOptions => ({
+    pages: [
+      [
+        { ...game("bags", "Bags", 0, 0), imageId: id },
+        { ...game("map", "Map", 0, 1), iconId: id },
+      ],
+    ],
+    backgrounds: [id],
+    panelBackgroundId: id,
+    images: svgImages(name, id),
+  });
+  /** Waits until every place of the template on screen paints `uri`. */
+  const allPaint = async (uri: string) => {
+    await expect(page.locator(".page-slide")).toHaveCount(1);
+    for (const place of [
+      page.getByRole("button", { name: "Bags" }).locator("img"),
+      page.getByRole("button", { name: "Map" }).locator("img"),
+      page.locator(".page-slide"),
+      page.locator(".panel"),
+    ]) {
+      await expect.poll(() => paintedBy(place)).toBe(uri);
+    }
+  };
+
+  await installFakeBackend(page, { ...everywhere("smil", "t1i0"), motion: "reduced" });
+  await page.goto("/");
+  await allPaint(urisOf("smil").still);
+  await emitPanelChanged(page, everywhere("css", "t2i0"));
+  await allPaint(urisOf("css").still);
+
+  for (const name of ["smil", "css"] as const) {
+    // The control: the observer did see the image.
+    expect(await painted(urisOf(name).still), `${name}: the still is painted`).toBeGreaterThan(0);
+    expect(await painted(urisOf(name).moving), `${name}: times the moving one was painted`).toBe(0);
+  }
 });

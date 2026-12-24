@@ -21,8 +21,9 @@ export function safeImageSrc(uri: string | null | undefined): string | null {
 
 /**
  * The images to paint: `images` as they are, or, with `reduced`, each id
- * that has a first frame (its `-still`, a PNG Rust adds for an animated GIF,
- * APNG or WebP) mapped to that frame instead. Everything else stays.
+ * that has a still one (its `-still`, which Rust adds for an animated image:
+ * the first frame of a GIF, an APNG or a WebP, as a PNG, or an SVG held at its
+ * first instant) mapped to it instead. Everything else stays.
  */
 export function stillImages(images: TemplateImages, reduced: boolean): TemplateImages {
   if (!reduced) return images;

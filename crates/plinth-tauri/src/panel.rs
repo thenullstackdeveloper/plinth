@@ -22,11 +22,11 @@ use plinth_application::{
 use plinth_domain::template::LoopEffect;
 use plinth_domain::{
     Action, AppAction, Component, ComponentId, Effects, Gesture, GestureTimes, HoldEffect,
-    ImageOrigin, ImageRef, InvalidViewId, LanguageTag, LauncherName, LongPressEffect, NavIntent,
-    NavTransition, PageTransition, PanelSize, PressEffect, Refusal, RuntimeState, SidebarSide,
-    Template, ViewKey,
+    ImageKind, ImageOrigin, ImageRef, InvalidViewId, LanguageTag, LauncherName, LongPressEffect,
+    NavIntent, NavTransition, PageTransition, PanelSize, PressEffect, Refusal, RuntimeState,
+    SidebarSide, Template, ViewKey,
 };
-use plinth_infra::image_still::first_frame_png;
+use plinth_infra::image_still::{first_frame_png, first_instant_svg};
 use plinth_infra::key_state::NullKeyState;
 use plinth_infra::template_dir::TemplatePackage;
 use plinth_infra::template_fs::FsTemplateSource;
@@ -1376,21 +1376,25 @@ fn shown_with(
 }
 
 /// The images of `template` as `data:` URIs, by the ids `render` gives them.
-/// An animated GIF, APNG or WebP also has its first frame, a PNG, by its id
-/// and `-still`: what the UI paints in its place when the user reduces
-/// motion. One whose frames cannot be read has none, and stays animated.
+/// An animated one also has a still one, by its id and `-still`: what the UI
+/// paints in its place when the user reduces motion. It is the first frame of
+/// a GIF, an APNG or a WebP, as a PNG, and an SVG held at its first instant.
+/// One whose frames cannot be read has none, and stays animated.
 fn encode_images(template: &Template, generation: u64) -> BTreeMap<String, String> {
     let mut images = BTreeMap::new();
     for (index, asset) in template.images().iter().enumerate() {
         let id = image_id(generation, ImageRef(index));
-        let still = asset
-            .animated
-            .then(|| first_frame_png(&asset.bytes, asset.kind))
-            .flatten();
-        if let Some(still) = still {
+        let still = if !asset.animated {
+            None
+        } else if asset.kind == ImageKind::Svg {
+            first_instant_svg(&asset.bytes).map(|svg| ("svg+xml", svg))
+        } else {
+            first_frame_png(&asset.bytes, asset.kind).map(|png| ("png", png))
+        };
+        if let Some((format, still)) = still {
             images.insert(
                 format!("{id}-still"),
-                format!("data:image/png;base64,{}", data_uri::base64(&still)),
+                format!("data:image/{format};base64,{}", data_uri::base64(&still)),
             );
         }
         images.insert(id, data_uri::of(asset));
@@ -1423,9 +1427,7 @@ mod tests {
         ShowAllLaunchers, Timeline,
     };
     use plinth_application::{ConfigError, KeyEvent};
-    use plinth_domain::{
-        ActionCatalog, ActionId, DomainError, FolderId, ImageKind, PageId, ScanCode,
-    };
+    use plinth_domain::{ActionCatalog, ActionId, DomainError, FolderId, PageId, ScanCode};
     use plinth_infra::keybinds_static::StaticKeybindProvider;
     use plinth_infra::launchers::{LaunchTarget, LauncherEntry, TableLaunchers};
 
@@ -4094,6 +4096,33 @@ sidebar:
             vec![Some("t1i0"), Some("t1i1"), Some("t1i2"), None]
         );
         let _ = std::fs::remove_dir_all(folder);
+    }
+
+    #[test]
+    fn an_animated_svg_has_its_first_instant_and_a_still_one_has_none() {
+        let animated = br#"<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4"><rect width="4" height="4"><animate attributeName="x" from="0" to="4" dur="1s"/></rect></svg>"#;
+        let plain = br#"<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4"><rect width="4" height="4"/></svg>"#;
+        let folder = image_folder(
+            "still-svg",
+            &[
+                ("moving.svg", animated.to_vec()),
+                ("plain.svg", plain.to_vec()),
+            ],
+        );
+        let package = folder_package(
+            &folder,
+            image_template(&[("one", "moving.svg"), ("two", "plain.svg")]),
+        );
+        let images = panel_of(&package, small_keys()).template_images();
+        let _ = std::fs::remove_dir_all(folder);
+
+        assert_eq!(
+            images.keys().collect::<Vec<_>>(),
+            vec!["t1i0", "t1i0-still", "t1i1"]
+        );
+        let still = &images["t1i0-still"];
+        assert!(still.starts_with("data:image/svg+xml;base64,"), "{still}");
+        assert_ne!(still, &images["t1i0"]);
     }
 
     #[test]

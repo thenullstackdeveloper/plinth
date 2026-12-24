@@ -105,7 +105,7 @@ function imageOf(images: TemplateImages, id: string | undefined): string | null 
 /**
  * The store's images as a key paints them: with motion reduced, as
  * `PageView` reads it from the user's `motion` in the view and the system,
- * each animated image as its first frame. The panel's background takes them
+ * each animated image standing still. The panel's background takes them
  * the same way.
  */
 export function useKeyImages(): TemplateImages {
@@ -518,7 +518,7 @@ export function PageView(props: {
   const kind = props.transition ?? "slide";
   // The system's `null` before its preference is known: as if not reduced.
   const reduced = isReduced(props.motion, useReducedMotion() ?? false);
-  // An animated background stands still on its first frame with motion reduced.
+  // An animated background stands still with motion reduced.
   const images = stillImages(usePanelStore((s) => s.images), reduced);
   const move = viewChange(props.change, kind, reduced);
   // Only fixed keys show the cells without a button, on all the keys.

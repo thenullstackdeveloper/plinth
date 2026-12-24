@@ -355,7 +355,8 @@ fn describe_gif(rest: &[u8]) -> Result<Header, ImageError> {
 const SVG_NAMESPACE: &[u8] = b"http://www.w3.org/2000/svg";
 
 /// The SVG elements that animate it.
-const SVG_ANIMATIONS: [&[u8]; 4] = [b"animate", b"animateTransform", b"animateMotion", b"set"];
+pub(crate) const SVG_ANIMATIONS: [&[u8]; 4] =
+    [b"animate", b"animateTransform", b"animateMotion", b"set"];
 
 /// Bytes that are not well-formed XML in UTF-8 with an `svg` root are no
 /// image. Before and after the root, only the declaration, a doctype,

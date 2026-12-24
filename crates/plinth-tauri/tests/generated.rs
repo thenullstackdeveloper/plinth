@@ -6,6 +6,8 @@
 //! - `ui/src/testing/fixtures/reference/<theme>.json`: what the panel draws with the reference
 //!   template of each theme, the folder `tests/reference/theme-<theme>/`, as
 //!   `{ "view": …, "images": … }`: the answers of `render_state` and `template_images`;
+//! - `ui/src/testing/fixtures/svg-stills.json`: a few animated SVGs, each with the still one Rust
+//!   makes of it, as `{ "<name>": { "svg": …, "still": … } }`;
 //! - in `schema/plinth.template.schema.json`, the names of the themes (`theme` as text and its
 //!   `base`), the names of the tones (`tone`), and a `properties` entry for each key a template
 //!   may write in `theme` and in `style`. Those entries only document the keys for an author's
@@ -30,6 +32,7 @@ use plinth_application::{Prefs, ThemeVar};
 use plinth_domain::theme::Tone;
 use plinth_domain::{SidebarSide, ThemeCatalog, STYLE_TOKENS};
 use plinth_infra::design_tokens::{embedded_catalog, TOKENS_SRC};
+use plinth_infra::image_still::first_instant_svg;
 use plinth_infra::keybinds_static::StaticKeybindProvider;
 use plinth_infra::template_dir::TemplateDir;
 use plinth_tauri_lib::panel::{Panel, PANEL_SIZE};
@@ -50,6 +53,9 @@ const REFERENCE_DIR: &str = "tests/reference";
 
 /// What the reference templates of the themes draw, relative to this crate.
 const REFERENCE_FIXTURES_DIR: &str = "../../ui/src/testing/fixtures/reference";
+
+/// The animated SVGs with their first instants, relative to this crate.
+const SVG_STILLS: &str = "../../ui/src/testing/fixtures/svg-stills.json";
 
 /// The template schema, relative to this crate.
 const SCHEMA: &str = "../../schema/plinth.template.schema.json";
@@ -146,6 +152,53 @@ fn reference_fixtures() -> Vec<(String, String)> {
             ))
         })
         .collect()
+}
+
+// --- The first instants of animated SVGs ---
+
+/// The animated SVGs of the UI's tests, by name: most of them, a red bar that crosses a blue
+/// square in four seconds, over and over.
+const ANIMATED_SVGS: [(&str, &str); 5] = [
+    (
+        "smil",
+        r##"<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40"><rect width="40" height="40" fill="#2850c8"/><rect width="10" height="40" fill="#c82828"><animate attributeName="x" from="0" to="30" dur="4s" repeatCount="indefinite"/></rect></svg>"##,
+    ),
+    (
+        "css",
+        r##"<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40"><style>@keyframes cross{from{transform:translateX(0)}to{transform:translateX(30px)}}.bar{animation:cross 4s linear infinite}</style><rect width="40" height="40" fill="#2850c8"/><rect class="bar" width="10" height="40" fill="#c82828"/></svg>"##,
+    ),
+    // No size of its own and no ratio kept: it takes the shape of its key.
+    (
+        "stretched",
+        r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40" preserveAspectRatio="none"><rect width="40" height="40" fill="#2850c8"/><circle cx="10" cy="20" r="10" fill="#c82828"><animate attributeName="cx" from="10" to="30" dur="4s" repeatCount="indefinite"/></circle></svg>"##,
+    ),
+    // Already a quarter of the way when it loads.
+    (
+        "negative-begin",
+        r##"<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40"><rect width="40" height="40" fill="#2850c8"/><rect width="10" height="40" fill="#c82828"><animate attributeName="x" from="0" to="30" begin="-1s" dur="4s" repeatCount="indefinite"/></rect></svg>"##,
+    ),
+    // Not seen at its first instant: it fades in.
+    (
+        "fade-in",
+        r##"<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40"><rect width="40" height="40" fill="#c82828"><animate attributeName="opacity" values="0;1" dur="1s" repeatCount="indefinite"/></rect></svg>"##,
+    ),
+];
+
+/// Each of `ANIMATED_SVGS` with what `first_instant_svg` makes of it, or itself if it makes none:
+/// the UI's tests then see it move.
+fn svg_stills() -> Vec<(String, String)> {
+    let stills: Map<String, Value> = ANIMATED_SVGS
+        .into_iter()
+        .map(|(name, svg)| {
+            let still = first_instant_svg(svg.as_bytes()).map_or_else(
+                || svg.to_string(),
+                |still| String::from_utf8(still).expect("a still SVG is UTF-8"),
+            );
+            (name.to_string(), json!({ "svg": svg, "still": still }))
+        })
+        .collect();
+    let text = serde_json::to_string_pretty(&Value::Object(stills)).unwrap();
+    vec![(SVG_STILLS.to_string(), format!("{text}\n"))]
 }
 
 // --- The generated parts of the schema ---
@@ -338,7 +391,7 @@ fn generated_files_are_up_to_date() {
     // The reference fixtures go last: their templates load with the schema the build embeds, so
     // with a new theme the update writes the schema first and only a second run, built with it,
     // writes what its template draws.
-    let groups: [GeneratedFiles; 2] = [catalog_files, reference_fixtures];
+    let groups: [GeneratedFiles; 3] = [catalog_files, svg_stills, reference_fixtures];
     for group in groups {
         for (path, expected) in group() {
             let file = at(&path);

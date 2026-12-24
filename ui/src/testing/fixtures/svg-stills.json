@@ -1,0 +1,22 @@
+{
+  "css": {
+    "still": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"40\" height=\"40\"><style>@layer plinth-still{*,*::before,*::after{animation-play-state:paused!important}}</style><style>@keyframes cross{from{transform:translateX(0)}to{transform:translateX(30px)}}.bar{animation:cross 4s linear infinite}</style><rect width=\"40\" height=\"40\" fill=\"#2850c8\"/><rect class=\"bar\" width=\"10\" height=\"40\" fill=\"#c82828\"/></svg>",
+    "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"40\" height=\"40\"><style>@keyframes cross{from{transform:translateX(0)}to{transform:translateX(30px)}}.bar{animation:cross 4s linear infinite}</style><rect width=\"40\" height=\"40\" fill=\"#2850c8\"/><rect class=\"bar\" width=\"10\" height=\"40\" fill=\"#c82828\"/></svg>"
+  },
+  "fade-in": {
+    "still": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"40\" height=\"40\"><style>@layer plinth-still{*,*::before,*::after{animation-play-state:paused!important}}</style><rect width=\"40\" height=\"40\" fill=\"#c82828\"><animate attributeName=\"opacity\" values=\"0;1\" dur=\"1000000000s\" repeatCount=\"indefinite\"/></rect></svg>",
+    "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"40\" height=\"40\"><rect width=\"40\" height=\"40\" fill=\"#c82828\"><animate attributeName=\"opacity\" values=\"0;1\" dur=\"1s\" repeatCount=\"indefinite\"/></rect></svg>"
+  },
+  "negative-begin": {
+    "still": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"40\" height=\"40\"><style>@layer plinth-still{*,*::before,*::after{animation-play-state:paused!important}}</style><rect width=\"40\" height=\"40\" fill=\"#2850c8\"/><rect width=\"10\" height=\"40\" fill=\"#c82828\"><animate attributeName=\"x\" from=\"0\" to=\"30\" begin=\"-1000000000s\" dur=\"4000000000s\" repeatCount=\"indefinite\"/></rect></svg>",
+    "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"40\" height=\"40\"><rect width=\"40\" height=\"40\" fill=\"#2850c8\"/><rect width=\"10\" height=\"40\" fill=\"#c82828\"><animate attributeName=\"x\" from=\"0\" to=\"30\" begin=\"-1s\" dur=\"4s\" repeatCount=\"indefinite\"/></rect></svg>"
+  },
+  "smil": {
+    "still": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"40\" height=\"40\"><style>@layer plinth-still{*,*::before,*::after{animation-play-state:paused!important}}</style><rect width=\"40\" height=\"40\" fill=\"#2850c8\"/><rect width=\"10\" height=\"40\" fill=\"#c82828\"><animate attributeName=\"x\" from=\"0\" to=\"30\" dur=\"4000000000s\" repeatCount=\"indefinite\"/></rect></svg>",
+    "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"40\" height=\"40\"><rect width=\"40\" height=\"40\" fill=\"#2850c8\"/><rect width=\"10\" height=\"40\" fill=\"#c82828\"><animate attributeName=\"x\" from=\"0\" to=\"30\" dur=\"4s\" repeatCount=\"indefinite\"/></rect></svg>"
+  },
+  "stretched": {
+    "still": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 40 40\" preserveAspectRatio=\"none\"><style>@layer plinth-still{*,*::before,*::after{animation-play-state:paused!important}}</style><rect width=\"40\" height=\"40\" fill=\"#2850c8\"/><circle cx=\"10\" cy=\"20\" r=\"10\" fill=\"#c82828\"><animate attributeName=\"cx\" from=\"10\" to=\"30\" dur=\"4000000000s\" repeatCount=\"indefinite\"/></circle></svg>",
+    "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 40 40\" preserveAspectRatio=\"none\"><rect width=\"40\" height=\"40\" fill=\"#2850c8\"/><circle cx=\"10\" cy=\"20\" r=\"10\" fill=\"#c82828\"><animate attributeName=\"cx\" from=\"10\" to=\"30\" dur=\"4s\" repeatCount=\"indefinite\"/></circle></svg>"
+  }
+}
