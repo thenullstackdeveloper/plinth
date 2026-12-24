@@ -101,8 +101,10 @@ impl Measured {
 /// The mean difference of a red, green or blue value between two RGBA frames.
 fn difference(one: &[u8], other: &[u8]) -> f64 {
     let sum: u64 = one
-        .chunks_exact(4)
-        .zip(other.chunks_exact(4))
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .zip(other.as_chunks::<4>().0)
         .map(|(a, b)| {
             u64::from(a[0].abs_diff(b[0]))
                 + u64::from(a[1].abs_diff(b[1]))
@@ -133,7 +135,7 @@ fn measure(file: &[u8]) -> Measured {
     for frame in frames {
         let pixels = frame.unwrap().into_buffer().into_raw();
         let mut top = 0.0;
-        for pixel in pixels.chunks_exact(4) {
+        for pixel in pixels.as_chunks::<4>().0 {
             let light = 0.2126 * linear[usize::from(pixel[0])]
                 + 0.7152 * linear[usize::from(pixel[1])]
                 + 0.0722 * linear[usize::from(pixel[2])];
