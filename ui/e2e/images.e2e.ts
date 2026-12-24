@@ -464,36 +464,52 @@ test("an svg that starts unseen stays unseen with reduce motion", async ({ page 
   expect(await furthest(page, captured, (await panel.screenshot()).toString("base64"))).toBe(0);
 });
 
-test("a stretched svg keeps its shape standing still", async ({ page, context }) => {
-  /** A key three times as wide as the others with image `images.t1i0`, captured on `on`. */
-  const captured = async (on: Page, images: Record<string, string>) => {
-    await installFakeBackend(on, {
-      pages: [[{ ...spanning(game("bags", "Bags", 0, 0), 1, 3), imageId: "t1i0" }, game("map", "Map", 1, 0)]],
-      images,
-      motion: "reduced",
-    });
-    await on.goto("/");
-    const key = on.getByRole("button", { name: "Bags" });
-    await expect.poll(() => key.locator("img").evaluate((img: HTMLImageElement) => img.complete)).toBe(true);
-    // Wide enough that a picture that kept its ratio would not fill it as this one does.
-    const face = await box(key);
-    expect(face.width).toBeGreaterThan(2 * face.height);
-    await settled(on);
-    // Long enough for one that moves to be seen away from where it starts.
-    await on.waitForTimeout(700);
-    return (await key.screenshot()).toString("base64");
-  };
+/** A key three times as wide as the others with image `images.t1i0`, captured on `on` with reduced motion. */
+async function wideKey(on: Page, images: Record<string, string>): Promise<string> {
+  await installFakeBackend(on, {
+    pages: [[{ ...spanning(game("bags", "Bags", 0, 0), 1, 3), imageId: "t1i0" }, game("map", "Map", 1, 0)]],
+    images,
+    motion: "reduced",
+  });
+  await on.goto("/");
+  const key = on.getByRole("button", { name: "Bags" });
+  await expect.poll(() => key.locator("img").evaluate((img: HTMLImageElement) => img.complete)).toBe(true);
+  // Wide enough that a picture that kept its ratio would not fill it as a stretched one does.
+  const face = await box(key);
+  expect(face.width).toBeGreaterThan(2 * face.height);
+  await settled(on);
+  // Long enough for one that moves to be seen away from where it starts.
+  await on.waitForTimeout(700);
+  return (await key.screenshot()).toString("base64");
+}
 
-  // The same drawing with its animation taken out.
-  const plain = svgStills.stretched.svg.replace(/<animate [^>]*\/>/, "");
+/** How far the still of `name` is, on a wide key, from the same drawing with its animation taken out. */
+async function fromItsDrawing(page: Page, name: AnimatedSvg): Promise<number> {
+  const plain = svgStills[name].svg.replace(/<animate [^>]*\/>/, "");
   expect(plain).not.toContain("<animate");
-  const still = await captured(page, svgImages("stretched"));
-  const other = await context.newPage();
-  const drawn = await captured(other, { t1i0: svgUri(plain) });
+  const still = await wideKey(page, svgImages(name));
+  const other = await page.context().newPage();
+  const drawn = await wideKey(other, { t1i0: svgUri(plain) });
   await other.close();
-  // Not byte by byte: Chromium smooths the key's round corners a little differently (3 of 255) over
-  // an image that has an animation, even one that does not move.
-  expect(await furthest(page, still, drawn), "from the drawing without its animation").toBeLessThanOrEqual(8);
+  return furthest(page, still, drawn);
+}
+
+/**
+ * The most `fromItsDrawing` may give. Not 0: Chromium smooths the key's round corners a little differently
+ * (3 of 255) over an image that has an animation, even one that does not move.
+ */
+const SAME_DRAWING = 8;
+
+test("a stretched svg keeps its shape standing still", async ({ page }) => {
+  expect(await fromItsDrawing(page, "stretched"), "from the drawing without its animation").toBeLessThanOrEqual(
+    SAME_DRAWING,
+  );
+});
+
+test("a still svg keeps its author's selectors", async ({ page }) => {
+  expect(await fromItsDrawing(page, "nth-child"), "from the drawing without its animation").toBeLessThanOrEqual(
+    SAME_DRAWING,
+  );
 });
 
 for (const name of ["smil", "css"] as const) {

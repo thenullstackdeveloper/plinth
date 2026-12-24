@@ -158,7 +158,7 @@ fn reference_fixtures() -> Vec<(String, String)> {
 
 /// The animated SVGs of the UI's tests, by name: most of them, a red bar that crosses a blue
 /// square in four seconds, over and over.
-const ANIMATED_SVGS: [(&str, &str); 5] = [
+const ANIMATED_SVGS: [(&str, &str); 6] = [
     (
         "smil",
         r##"<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40"><rect width="40" height="40" fill="#2850c8"/><rect width="10" height="40" fill="#c82828"><animate attributeName="x" from="0" to="30" dur="4s" repeatCount="indefinite"/></rect></svg>"##,
@@ -181,6 +181,11 @@ const ANIMATED_SVGS: [(&str, &str); 5] = [
     (
         "fade-in",
         r##"<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40"><rect width="40" height="40" fill="#c82828"><animate attributeName="opacity" values="0;1" dur="1s" repeatCount="indefinite"/></rect></svg>"##,
+    ),
+    // Its bar takes its colour by position: one more element before it, and the other is painted.
+    (
+        "nth-child",
+        r##"<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40"><rect width="40" height="40" fill="#2850c8"/><rect width="10" height="40"><animate attributeName="x" from="0" to="30" dur="4s" repeatCount="indefinite"/></rect><style>rect:nth-child(2){fill:#c82828}</style></svg>"##,
     ),
 ];
 

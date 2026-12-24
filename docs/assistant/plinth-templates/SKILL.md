@@ -1666,9 +1666,10 @@ image stands still on a button, as an icon and as a background:
 
 The still image does not count towards the 16 MiB of the template. An image that starts empty,
 such as an icon that fades in, stands still empty: draw what has to be seen in its first instant.
-Two rare ones keep playing: an animated image whose frames Plinth cannot read (an APNG of 16
-bits per channel, for one), and an SVG whose element has its `animation` in its own `style`
-attribute with `!important`.
+Some rare ones keep playing, such as an animated image whose frames Plinth cannot read (an APNG
+of 16 bits per channel, for one), an SVG with `animation` or `animation-play-state` as
+`!important` in the `style` attribute of an element, and one that writes the times of its
+animations with entities of its own.
 
 **SVG.** The size of an SVG is its root's `width` and `height` when both are numbers, in pixels
 with an optional `px` and decimals rounded up (`width="48.5px"` is 49); otherwise the last two

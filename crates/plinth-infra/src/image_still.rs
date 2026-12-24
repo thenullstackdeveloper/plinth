@@ -11,6 +11,7 @@ use image::codecs::png::PngDecoder;
 use image::codecs::webp::WebPDecoder;
 use image::{AnimationDecoder, Frames, ImageFormat};
 use plinth_domain::ImageKind;
+use quick_xml::escape::{escape, unescape};
 use quick_xml::events::{BytesStart, Event};
 use quick_xml::reader::Reader;
 
@@ -56,16 +57,19 @@ const LONGEST: f64 = 9e12;
 const SVG_TIMES: [&[u8]; 6] = [b"begin", b"end", b"dur", b"min", b"max", b"repeatDur"];
 
 /// Pauses the CSS animations of an SVG at their first instant. In a cascade
-/// layer, and the first one, it also wins over the author's `!important`.
+/// layer, and before any of the document's own, it also wins over the
+/// author's `!important`, unless a sheet the author linked before the root
+/// has it in a layer.
 const PAUSED: &str =
     "@layer plinth-still{*,*::before,*::after{animation-play-state:paused!important}}";
 
 /// An animated SVG held at its first instant: the same SVG, with the times
-/// of its animations `SLOWED` and, first in its root, a style that pauses its
-/// CSS ones. Everything else is copied as it is, so it is as sharp as the
-/// original and takes the same shape. `None` for bytes that are not
-/// well-formed XML in UTF-8 with an `svg` root that holds something: the
-/// image is then painted as it is.
+/// of its animations `SLOWED` and a style sheet that pauses its CSS ones. The
+/// sheet comes before the root, not in it, so the selectors that count
+/// elements (`:nth-child`) still find the author's. Everything else is copied
+/// as it is, so it is as sharp as the original and takes the same shape.
+/// `None` for bytes that are not well-formed XML in UTF-8 with an `svg` root
+/// that holds something: the image is then painted as it is.
 pub fn first_instant_svg(bytes: &[u8]) -> Option<Vec<u8>> {
     let whole = std::str::from_utf8(bytes).ok()?;
     let mut still = String::with_capacity(whole.len() + 256);
@@ -84,6 +88,7 @@ pub fn first_instant_svg(bytes: &[u8]) -> Option<Vec<u8>> {
     let mut depth = 0usize;
     let mut has_root = false;
     loop {
+        let start = usize::try_from(reader.buffer_position()).ok()?;
         match reader.read_event().ok()? {
             Event::Start(element) => {
                 if depth == 0 {
@@ -91,14 +96,9 @@ pub fn first_instant_svg(bytes: &[u8]) -> Option<Vec<u8>> {
                         return None;
                     }
                     has_root = true;
-                    let end = usize::try_from(reader.buffer_position()).ok()?;
-                    still.push_str(&text[copied..end]);
-                    copied = end;
-                    let name = element.name();
-                    let prefix = name.prefix().map_or(String::new(), |prefix| {
-                        format!("{}:", String::from_utf8_lossy(prefix.as_ref()))
-                    });
-                    still.push_str(&format!("<{prefix}style>{PAUSED}</{prefix}style>"));
+                    still.push_str(&text[copied..start]);
+                    copied = start;
+                    still.push_str(&pausing_sheet());
                 } else {
                     slow_down(&element, text, &mut copied, &mut still);
                 }
@@ -122,6 +122,21 @@ pub fn first_instant_svg(bytes: &[u8]) -> Option<Vec<u8>> {
     Some(still.into_bytes())
 }
 
+/// The instruction that gives a document the sheet of `PAUSED`, in its own
+/// address: every byte that is no letter, digit or `-_.~` as `%XX`.
+fn pausing_sheet() -> String {
+    let mut sheet = String::from(r#"<?xml-stylesheet type="text/css" href="data:text/css,"#);
+    for byte in PAUSED.bytes() {
+        if byte.is_ascii_alphanumeric() || b"-_.~".contains(&byte) {
+            sheet.push(char::from(byte));
+        } else {
+            sheet.push_str(&format!("%{byte:02X}"));
+        }
+    }
+    sheet.push_str(r#""?>"#);
+    sheet
+}
+
 /// Copies `text` into `still` up to the last time of `element`, a tag of
 /// `text`, with those times `SLOWED`. Nothing if it is no animation.
 fn slow_down(element: &BytesStart<'_>, text: &str, copied: &mut usize, still: &mut String) {
@@ -136,8 +151,18 @@ fn slow_down(element: &BytesStart<'_>, text: &str, copied: &mut usize, still: &m
         let start = attribute.value.as_ptr() as usize - text.as_ptr() as usize;
         let end = start + attribute.value.len();
         still.push_str(&text[*copied..start]);
-        still.push_str(&slowed_times(&text[start..end]));
+        still.push_str(&slowed_value(&text[start..end]));
         *copied = end;
+    }
+}
+
+/// The value of an attribute with its times `SLOWED`, read with its character
+/// references (`&#50;s`) resolved. As it is with an entity of the document's
+/// own, whose value is not known here.
+fn slowed_value(value: &str) -> String {
+    match unescape(value) {
+        Ok(times) => escape(slowed_times(&times)).into_owned(),
+        Err(_) => value.to_string(),
     }
 }
 
@@ -403,9 +428,10 @@ mod tests {
         }
     }
 
-    /// The rule that pauses the CSS of an SVG, over any of its own.
-    const PAUSED: &str =
-        "@layer plinth-still{*,*::before,*::after{animation-play-state:paused!important}}";
+    /// The instruction that pauses the CSS of an SVG, over any of its own:
+    /// `@layer plinth-still{*,*::before,*::after{animation-play-state:paused!important}}`
+    /// as a style sheet in a `data:` URL.
+    const PAUSE: &str = r#"<?xml-stylesheet type="text/css" href="data:text/css,%40layer%20plinth-still%7B%2A%2C%2A%3A%3Abefore%2C%2A%3A%3Aafter%7Banimation-play-state%3Apaused%21important%7D%7D"?>"#;
 
     /// The first instant of `svg`, as text.
     fn first_instant(svg: &str) -> Option<String> {
@@ -481,6 +507,21 @@ mod tests {
                 r#"<animate begin="0s;x.end+0.5s;click;x.end"/>"#,
                 r#"<animate begin="0s;x.end+500000000s;click;x.end"/>"#,
             ),
+            // With character references, read as what they stand for.
+            (
+                r#"<animate dur="&#50;s"/>"#,
+                r#"<animate dur="2000000000s"/>"#,
+            ),
+            (
+                r#"<animate dur="&#x32;s"/>"#,
+                r#"<animate dur="2000000000s"/>"#,
+            ),
+            // An entity stays, whether the document declares it or not.
+            (r#"<animate dur="&d;"/>"#, r#"<animate dur="&d;"/>"#),
+            (
+                r#"<animate dur="&unknown;"/>"#,
+                r#"<animate dur="&unknown;"/>"#,
+            ),
             // What is no time stays.
             (
                 r#"<animate begin="indefinite" dur="indefinite" end="click"/>"#,
@@ -509,12 +550,11 @@ mod tests {
                 r#"<s:animate xmlns:s="http://www.w3.org/2000/svg" dur="2000000000s"/>"#,
             ),
         ] {
+            let doctype = r#"<!DOCTYPE svg [<!ENTITY d "2s">]>"#;
             let root = r#"<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4">"#;
             assert_eq!(
-                first_instant(&format!("{root}<rect>{written}</rect></svg>")),
-                Some(format!(
-                    "{root}<style>{PAUSED}</style><rect>{slowed}</rect></svg>"
-                )),
+                first_instant(&format!("{doctype}{root}<rect>{written}</rect></svg>")),
+                Some(format!("{doctype}{PAUSE}{root}<rect>{slowed}</rect></svg>")),
                 "{written}"
             );
         }
@@ -538,6 +578,16 @@ mod tests {
                 r#"<animate begin="my-bar.end;inf;1e3;s"/>"#,
                 r#"<animate begin="my-bar.end;inf;1e3;s"/>"#,
             ),
+            // An entity of the document's own is not known, so nothing of its value is touched, and
+            // what had to be escaped still is.
+            (
+                r#"<animate begin="&d;+1s;2s"/>"#,
+                r#"<animate begin="&d;+1s;2s"/>"#,
+            ),
+            (
+                r#"<animate begin="a&amp;b.end+1s"/>"#,
+                r#"<animate begin="a&amp;b.end+1000000000s"/>"#,
+            ),
             // Never past what the engine counts.
             (
                 r#"<animate dur="99h"/>"#,
@@ -547,34 +597,26 @@ mod tests {
             let root = r#"<svg xmlns="http://www.w3.org/2000/svg">"#;
             assert_eq!(
                 first_instant(&format!("{root}{written}</svg>")),
-                Some(format!("{root}<style>{PAUSED}</style>{slowed}</svg>")),
+                Some(format!("{PAUSE}{root}{slowed}</svg>")),
                 "{written}"
             );
         }
     }
 
     #[test]
-    fn the_css_of_an_svg_is_paused_first() {
+    fn the_css_of_an_svg_is_paused_from_outside_its_root() {
         let css = "@keyframes a{to{opacity:0}}rect{animation:a 1s infinite}";
-        // The style takes the root's prefix, or it would be no style of SVG.
-        for (root, style, end) in [
-            (
-                r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 4 4">"#,
-                "style",
-                "</svg>",
+        // Nothing goes inside the root, with a prefix or without: an element
+        // there would move the author's selectors by position.
+        for svg in [
+            format!(
+                r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 4 4"><style>{css}</style></svg>"#
             ),
-            (
-                r#"<svg:svg xmlns:svg="http://www.w3.org/2000/svg" viewBox="0 0 4 4">"#,
-                "svg:style",
-                "</svg:svg>",
+            format!(
+                r#"<svg:svg xmlns:svg="http://www.w3.org/2000/svg" viewBox="0 0 4 4"><svg:style>{css}</svg:style></svg:svg>"#
             ),
         ] {
-            let own = format!("<{style}>{css}</{style}>");
-            assert_eq!(
-                first_instant(&format!("{root}{own}{end}")),
-                Some(format!("{root}<{style}>{PAUSED}</{style}>{own}{end}")),
-                "{root}"
-            );
+            assert_eq!(first_instant(&svg), Some(format!("{PAUSE}{svg}")), "{svg}");
         }
     }
 
@@ -584,10 +626,10 @@ mod tests {
             "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n",
             "<!-- made by hand -->\n",
             "<!DOCTYPE svg [<!ENTITY fill \"red\">]>\n",
-            "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 4 4\" preserveAspectRatio=\"none\">",
         );
         // Neither `begin` nor `dur` is a time outside an animation.
         let after = concat!(
+            "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 4 4\" preserveAspectRatio=\"none\">",
             "\n  <title>Fire &amp; ice &#169; &fill; é</title>\n",
             "  <!-- a <comment> & more -->\n",
             "  <?tool keep=\"1\"?>\n",
@@ -597,23 +639,27 @@ mod tests {
         );
         assert_eq!(
             first_instant(&format!("{before}{after}")),
-            Some(format!("{before}<style>{PAUSED}</style>{after}"))
+            Some(format!("{before}{PAUSE}{after}"))
         );
     }
 
     #[test]
     fn an_svg_with_a_byte_order_mark_has_its_first_instant() {
-        for root in [
-            r#"<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4">"#,
-            // With more than one byte where the mark would shift the end of the root.
-            r#"<svg xmlns="http://www.w3.org/2000/svg" width="4" aria-label="é">"#,
+        let root = r#"<svg xmlns="http://www.w3.org/2000/svg" width="4" aria-label="é">"#;
+        for before in [
+            "",
+            r#"<?xml version="1.0"?>"#,
+            // With more than one byte where the mark would shift the start of the root.
+            "<?tool é?>",
         ] {
             assert_eq!(
-                first_instant(&format!("\u{feff}{root}<animate dur=\"2s\"/></svg>")),
-                Some(format!(
-                    "\u{feff}{root}<style>{PAUSED}</style><animate dur=\"2000000000s\"/></svg>"
+                first_instant(&format!(
+                    "\u{feff}{before}{root}<animate dur=\"2s\"/></svg>"
                 )),
-                "{root}"
+                Some(format!(
+                    "\u{feff}{before}{PAUSE}{root}<animate dur=\"2000000000s\"/></svg>"
+                )),
+                "{before}"
             );
         }
     }
