@@ -136,6 +136,11 @@ tested.
 With the game in *Windowed (Fullscreen)* the taskbar is hidden, so picking a template from the
 tray means leaving the game for a moment. The panel itself never takes focus.
 
+The panel stays above normal windows, also one placed over its display. Another window that stays
+on top too can cover it if it opens later, such as a search box some app opens when a button sends
+it `Ctrl+F`. Plinth does not raise itself over that window, since it would hide what the button
+just opened: move or close it, and the panel is there again.
+
 ### Using a touch screen on Windows
 
 Plinth is meant for a small touch screen next to the main one, such as a bar display. To set
