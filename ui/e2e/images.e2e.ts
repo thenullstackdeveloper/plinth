@@ -1,4 +1,4 @@
-import { expect, type Locator, type Page, test } from "@playwright/test";
+import { type BrowserContext, expect, type Locator, type Page, test } from "@playwright/test";
 
 import svgStills from "../src/testing/fixtures/svg-stills.json" with { type: "json" };
 import {
@@ -483,10 +483,16 @@ async function wideKey(on: Page, images: Record<string, string>): Promise<string
   return (await key.screenshot()).toString("base64");
 }
 
-/** How far the still of `name` is, on a wide key, from the same drawing with its animation taken out. */
-async function fromItsDrawing(page: Page, name: AnimatedSvg): Promise<number> {
-  const plain = svgStills[name].svg.replace(/<animate [^>]*\/>/, "");
+/** The drawing of `name` with its animations taken out. */
+function withoutAnimations(name: AnimatedSvg): string {
+  const plain = svgStills[name].svg.replace(/<animate [^>]*\/>/g, "");
   expect(plain).not.toContain("<animate");
+  return plain;
+}
+
+/** How far the still of `name` is, on a wide key, from the same drawing with its animations taken out. */
+async function fromItsDrawing(page: Page, name: AnimatedSvg): Promise<number> {
+  const plain = withoutAnimations(name);
   const still = await wideKey(page, svgImages(name));
   const other = await page.context().newPage();
   const drawn = await wideKey(other, { t1i0: svgUri(plain) });
@@ -510,6 +516,67 @@ test("a still svg keeps its author's selectors", async ({ page }) => {
   expect(await fromItsDrawing(page, "nth-child"), "from the drawing without its animation").toBeLessThanOrEqual(
     SAME_DRAWING,
   );
+});
+
+test("an svg already on its way when it loads is held there", async ({ page }) => {
+  // One second into the four its bar takes to go from 0 to 30: at 7.5.
+  const there = withoutAnimations("negative-begin").replace('<rect width="10"', '<rect x="7.5" width="10"');
+  expect(there).toContain('x="7.5"');
+  const still = await wideKey(page, svgImages("negative-begin"));
+  const other = await page.context().newPage();
+  const drawn = await wideKey(other, { t1i0: svgUri(there) });
+  await other.close();
+  expect(await furthest(page, still, drawn), "from the bar drawn at 7.5").toBeLessThanOrEqual(SAME_DRAWING);
+});
+
+test("a still svg does not go on to the animation that follows its first", async ({ page }) => {
+  // The control: by the time a key is captured the first animation is over, and the second one is seen.
+  const moving = await wideKey(page, { t1i0: urisOf("chained").moving });
+  const other = await page.context().newPage();
+  const start = await wideKey(other, { t1i0: svgUri(withoutAnimations("chained")) });
+  await other.close();
+  expect(await furthest(page, moving, start), "the moving one, from where it starts").toBeGreaterThan(100);
+
+  const still = await page.context().newPage();
+  expect(await fromItsDrawing(still, "chained"), "the still, from where it starts").toBeLessThanOrEqual(SAME_DRAWING);
+});
+
+/** The seconds of work the page does in two, with `busy` as the panel background and this `motion`. */
+async function workInTwoSeconds(context: BrowserContext, motion: "always" | "reduced"): Promise<number> {
+  const page = await context.newPage();
+  await installFakeBackend(page, {
+    pages: [[game("bags", "Bags", 0, 0)]],
+    panelBackgroundId: "t1i0",
+    images: svgImages("busy"),
+    motion,
+  });
+  await page.goto("/");
+  const { moving, still } = urisOf("busy");
+  await expect.poll(() => paintedBy(page.locator(".panel"))).toBe(motion === "always" ? moving : still);
+  await settled(page);
+
+  const session = await context.newCDPSession(page);
+  await session.send("Performance.enable");
+  const work = async () => {
+    const { metrics } = await session.send("Performance.getMetrics");
+    const total = metrics.find(({ name }) => name === "TaskDuration");
+    if (!total) throw new Error("no TaskDuration");
+    return total.value;
+  };
+  const before = await work();
+  await page.waitForTimeout(2000);
+  const spent = (await work()) - before;
+  await page.close();
+  return spent;
+}
+
+test("a still svg costs next to nothing beside the moving one", async ({ context }) => {
+  const moving = await workInTwoSeconds(context, "always");
+  // The control: a moving one is real work.
+  expect(moving, "seconds of work of the moving one").toBeGreaterThan(0.01);
+
+  const still = await workInTwoSeconds(context, "reduced");
+  expect(still, `seconds of work of the still one, against ${moving} of the moving one`).toBeLessThan(moving / 10);
 });
 
 for (const name of ["smil", "css"] as const) {

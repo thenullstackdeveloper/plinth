@@ -1662,14 +1662,13 @@ image stands still on a button, as an icon and as a background:
   when the template goes on screen and sends it as a PNG of the same size along with the image.
 - An SVG, on its first instant, and it stays an SVG, as sharp as it moves. An animation that
   begins later does not show, and one with a negative `begin` or delay is held already on its
-  way. Plinth sends that SVG along with the image.
+  way. Plinth sends that SVG along with the image, and it takes no more to draw than a still one.
 
 The still image does not count towards the 16 MiB of the template. An image that starts empty,
 such as an icon that fades in, stands still empty: draw what has to be seen in its first instant.
 Some rare ones keep playing, such as an animated image whose frames Plinth cannot read (an APNG
-of 16 bits per channel, for one), an SVG with `animation` or `animation-play-state` as
-`!important` in the `style` attribute of an element, and one that writes the times of its
-animations with entities of its own.
+of 16 bits per channel, for one), and an SVG with `animation` or `animation-play-state` as
+`!important` in the `style` attribute of an element.
 
 **A moving background.** An animated image of any of these formats can go behind a page or behind
 the whole [panel](#backgrounds), with any theme, but it is drawn all the time the panel is on screen, not

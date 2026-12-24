@@ -159,7 +159,7 @@ fn reference_fixtures() -> Vec<(String, String)> {
 
 /// The animated SVGs of the UI's tests, by name: most of them, a red bar that crosses a blue
 /// square in four seconds, over and over.
-const ANIMATED_SVGS: [(&str, &str); 6] = [
+const ANIMATED_SVGS: [(&str, &str); 8] = [
     (
         "smil",
         r##"<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40"><rect width="40" height="40" fill="#2850c8"/><rect width="10" height="40" fill="#c82828"><animate attributeName="x" from="0" to="30" dur="4s" repeatCount="indefinite"/></rect></svg>"##,
@@ -187,6 +187,16 @@ const ANIMATED_SVGS: [(&str, &str); 6] = [
     (
         "nth-child",
         r##"<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40"><rect width="40" height="40" fill="#2850c8"/><rect width="10" height="40"><animate attributeName="x" from="0" to="30" dur="4s" repeatCount="indefinite"/></rect><style>rect:nth-child(2){fill:#c82828}</style></svg>"##,
+    ),
+    // Its bar moves a little, and just before that ends it covers most of the square.
+    (
+        "chained",
+        r##"<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40"><rect width="40" height="40" fill="#2850c8"/><rect width="10" height="40" fill="#c82828"><animate id="first" attributeName="x" from="0" to="5" dur="0.2s"/><animate attributeName="width" from="30" to="35" begin="first.end-0.1s" dur="4s" repeatCount="indefinite"/></rect></svg>"##,
+    ),
+    // As large as a panel, with a dozen shapes on the move: costly to paint.
+    (
+        "busy",
+        r##"<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="760"><rect width="1200" height="760" fill="#2850c8"/><circle cx="100" cy="50" r="60" fill="#c82828"><animate attributeName="cx" from="100" to="1100" dur="3s" repeatCount="indefinite"/></circle><circle cx="150" cy="110" r="80" fill="#28c850"><animate attributeName="cx" from="150" to="1050" dur="4s" repeatCount="indefinite"/></circle><circle cx="200" cy="170" r="100" fill="#c8c828"><animate attributeName="cx" from="200" to="1000" dur="5s" repeatCount="indefinite"/></circle><circle cx="250" cy="230" r="60" fill="#c828c8"><animate attributeName="cx" from="250" to="950" dur="6s" repeatCount="indefinite"/></circle><circle cx="100" cy="290" r="80" fill="#c82828"><animate attributeName="cx" from="100" to="1100" dur="7s" repeatCount="indefinite"/></circle><circle cx="150" cy="350" r="100" fill="#28c850"><animate attributeName="cx" from="150" to="1050" dur="3s" repeatCount="indefinite"/></circle><circle cx="200" cy="410" r="60" fill="#c8c828"><animate attributeName="cx" from="200" to="1000" dur="4s" repeatCount="indefinite"/></circle><circle cx="250" cy="470" r="80" fill="#c828c8"><animate attributeName="cx" from="250" to="950" dur="5s" repeatCount="indefinite"/></circle><circle cx="100" cy="530" r="100" fill="#c82828"><animate attributeName="cx" from="100" to="1100" dur="6s" repeatCount="indefinite"/></circle><circle cx="150" cy="590" r="60" fill="#28c850"><animate attributeName="cx" from="150" to="1050" dur="7s" repeatCount="indefinite"/></circle><circle cx="200" cy="650" r="80" fill="#c8c828"><animate attributeName="cx" from="200" to="1000" dur="3s" repeatCount="indefinite"/></circle><circle cx="250" cy="710" r="100" fill="#c828c8"><animate attributeName="cx" from="250" to="950" dur="4s" repeatCount="indefinite"/></circle></svg>"##,
     ),
 ];
 
