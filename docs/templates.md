@@ -1515,7 +1515,8 @@ processor core:
 - a WebP or an APNG at 15 fps, 10 %, and the WebP is half the size of the APNG;
 - an animated SVG, 20 %.
 
-So a WebP at 15 frames a second is the one to start from. In a template for a game, a background
+Two or three points of each are the meter that timed the frames meanwhile. So a WebP at 15 frames
+a second is the one to start from. In a template for a game, a background
 that moves can also distract you from what you are playing. The folder
 [`theme-cristal-motion`](https://github.com/thenullstackdeveloper/plinth/tree/main/crates/plinth-tauri/tests/reference/theme-cristal-motion)
 is an example, `cristal` with its lights in motion. It does not come with Plinth: to use it, copy
