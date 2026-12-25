@@ -5,6 +5,7 @@
 #[cfg(not(target_os = "windows"))]
 use plinth_application::InstanceError;
 use plinth_application::{InstanceLock, SingleInstance};
+use plinth_infra::data_dir::DataDir;
 
 /// What [`startup`] decided.
 pub enum Startup {
@@ -28,19 +29,23 @@ pub fn startup(instance: &dyn SingleInstance) -> Startup {
     }
 }
 
-/// The single instance check of the running platform: a named mutex on
-/// Windows, a lock file in the config folder elsewhere.
+/// The single instance check of the running platform, one for each data
+/// folder: a named mutex on Windows, a lock file in the folder elsewhere.
 #[cfg(target_os = "windows")]
-pub fn platform_single_instance() -> Box<dyn SingleInstance> {
-    use plinth_infra::instance::{NamedMutexInstance, PLINTH_MUTEX};
-    Box::new(NamedMutexInstance::new(PLINTH_MUTEX))
+pub fn platform_single_instance(data: Option<&DataDir>) -> Box<dyn SingleInstance> {
+    use plinth_infra::data_dir::PLINTH_MUTEX;
+    use plinth_infra::instance::NamedMutexInstance;
+    let name = data.map_or_else(|| PLINTH_MUTEX.into(), DataDir::mutex_name);
+    Box::new(NamedMutexInstance::new(&name))
 }
 
 #[cfg(not(target_os = "windows"))]
-pub fn platform_single_instance() -> Box<dyn SingleInstance> {
-    match plinth_infra::instance::LockFileInstance::at_default_location() {
-        Ok(instance) => Box::new(instance),
-        Err(e) => Box::new(UncheckedInstance(e)),
+pub fn platform_single_instance(data: Option<&DataDir>) -> Box<dyn SingleInstance> {
+    match data {
+        Some(data) => Box::new(plinth_infra::instance::LockFileInstance::in_dir(data)),
+        None => Box::new(UncheckedInstance(InstanceError(
+            crate::NO_CONFIG_DIR.into(),
+        ))),
     }
 }
 

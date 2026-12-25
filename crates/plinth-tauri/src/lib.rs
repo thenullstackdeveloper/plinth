@@ -14,6 +14,7 @@ use plinth_application::{
 use plinth_domain::{ComponentId, LanguageTag};
 use plinth_infra::clock::SystemClock;
 use plinth_infra::config_fs::FsConfigStore;
+use plinth_infra::data_dir::DataDir;
 use plinth_infra::keybinds_static::StaticKeybindProvider;
 use plinth_infra::template_dir::TemplateDir;
 use tauri::{Emitter, Manager, Runtime};
@@ -30,6 +31,8 @@ pub mod panel;
 pub mod press_gate;
 pub mod readings;
 pub mod templates;
+#[cfg(feature = "test-mode")]
+pub mod test_mode;
 pub mod tray;
 pub mod window;
 
@@ -209,22 +212,41 @@ fn platform_readings() -> Arc<dyn SystemReadings> {
     Arc::new(plinth_application::NoReadings)
 }
 
+/// Why Plinth does not start on a system without a config folder.
+const NO_CONFIG_DIR: &str = "could not determine the config directory";
+
+/// The folder this Plinth keeps its data in: the user's, if the system has a
+/// place for it.
+#[cfg(not(feature = "test-mode"))]
+fn data_dir() -> Option<DataDir> {
+    DataDir::user()
+}
+
+/// The folder of a test build: the one of the test, or the process ends.
+#[cfg(feature = "test-mode")]
+fn data_dir() -> Option<DataDir> {
+    Some(test_mode::data_dir_or_exit())
+}
+
 pub fn run() {
+    let data = data_dir();
     // A second Plinth ends here, before any window or tray icon exists.
-    let _instance = match instance::startup(instance::platform_single_instance().as_ref()) {
+    let instance = instance::platform_single_instance(data.as_ref());
+    let _instance = match instance::startup(instance.as_ref()) {
         instance::Startup::AlreadyRunning => return,
         instance::Startup::Run(lock) => lock,
     };
     tauri::Builder::default()
-        .setup(|app| {
+        .setup(move |app| {
+            let data = data.ok_or(NO_CONFIG_DIR)?;
             // The built-in templates are installed next to the executable
             // and renewed with every version; Plinth writes in the user's
             // own only to import a profile, and only if the user picks it.
             let folders = TemplateFolders {
                 builtin: TemplateDir::new(app.path().resource_dir()?.join("templates")),
-                user: TemplateDir::at_default_location()?,
+                user: TemplateDir::user_in(&data),
             };
-            let config = FsConfigStore::at_default_location()?;
+            let config = FsConfigStore::in_dir(&data);
             let saved = config.load().ok();
             let last = saved.as_ref().and_then(|prefs| prefs.last_template.clone());
             let key_size = saved
@@ -276,7 +298,8 @@ pub fn run() {
             // `launchers.json`, and none if it is not valid; the panel keeps
             // why until the UI asks (`launchers_error`), since it is not
             // listening yet.
-            let loaded = tray::user_launchers(plinth_infra::launchers::launchers_path().as_deref());
+            let loaded =
+                tray::user_launchers(Some(&plinth_infra::launchers::launchers_path(&data)));
             panel.set_launchers(Arc::new(loaded.launchers));
             panel.set_launchers_error(loaded.error.map(|error| error.message));
             let menu = tray::templates_menu_for(
@@ -291,6 +314,7 @@ pub fn run() {
                 Arc::clone(&panel_window),
                 panel.mouse_guard_switch(),
             );
+            app.manage(data);
             app.manage(Mutex::new(panel));
             app.manage(mouse_guard);
             start_watching(app.handle())?;
@@ -311,6 +335,8 @@ pub fn run() {
             tray::build_tray(app, menu)?;
             // Placed and with its tray, the panel follows the displays.
             displays::watch_displays(app.handle());
+            #[cfg(feature = "test-mode")]
+            test_mode::quit_with_stdin(app.handle().clone())?;
             Ok(())
         })
         // The panel is only ever moved by Plinth: if the system moves it,

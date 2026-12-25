@@ -464,6 +464,33 @@ describe("docs", () => {
       expect(steps).toMatch(/cargo test\b.*--workspace\b/);
       expect(steps).not.toContain("--exclude");
       expect(steps).toContain("scripts/fitness.sh");
+
+      // A warning of Clippy that does not fail is one nobody reads.
+      for (const file of ["ci.yml", "windows.yml"]) {
+        const lints = jobsOf(file).flatMap(({ job }) => (job.get("steps") ?? "").match(/cargo clippy\b.*/g) ?? []);
+        expect(lints.length, file).toBeGreaterThan(0);
+        expect(lints.filter((lint) => !lint.endsWith("-- -D warnings")), file).toEqual([]);
+      }
+    });
+
+    it("the Windows workflow opens the real panel, and the readme says so", () => {
+      const panel = jobsOf("windows.yml").find(({ id }) => id === "real-panel")?.job;
+      expect(panel, "windows.yml has no job «real-panel»").toBeDefined();
+      expect(panel.get("runs-on")).toMatch(/^windows-/);
+      const steps = panel.get("steps");
+      // The published program first, kept under another name, and the test build in its place.
+      const order = [
+        /cargo build -p plinth-tauri --features custom-protocol\n/,
+        /target\/debug\/plinth-normal\.exe/,
+        /cargo build -p plinth-tauri --features custom-protocol,test-mode\b/,
+        /pnpm --dir ui e2e:real\b/,
+      ].map((step) => steps.search(step));
+      expect(order.every((index) => index >= 0), order.join(", ")).toBe(true);
+      expect([...order].sort((a, b) => a - b)).toEqual(order);
+      // A failure there fails the workflow.
+      expect(steps).not.toContain("continue-on-error");
+      expect(panel.has("continue-on-error")).toBe(false);
+      expect(said("windows.yml")).toMatch(/\breal panel\b/i);
     });
 
     describe.each([
@@ -506,8 +533,10 @@ describe("docs", () => {
 
       it("cancels the run a newer push replaces, except on main", () => {
         const concurrency = entries(workflow(file).get("concurrency") ?? "");
-        // By branch, so a push does not cancel the run of another one.
-        expect(concurrency.get("group")).toMatch(/github\.(?:ref|head_ref)/);
+        // By branch, so a push does not cancel the run of another one; and by workflow, so the two
+        // do not cancel each other.
+        expect(concurrency.get("group")).toMatch(/github\.(?:ref|head_ref)\b/);
+        expect(concurrency.get("group")).toMatch(/github\.workflow\b/);
         expect(expression(concurrency.get("cancel-in-progress"))).toBe("github.ref!='refs/heads/main'");
       });
     });

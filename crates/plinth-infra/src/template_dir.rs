@@ -1,4 +1,4 @@
-//! A folder of templates: the user's, `dirs::config_dir()/plinth/templates`
+//! A folder of templates: the user's, `templates` in the [`DataDir`]
 //! (`%APPDATA%\plinth\templates` on Windows), or the built-in one installed
 //! next to the executable.
 //!
@@ -14,6 +14,8 @@ use std::path::{Path, PathBuf};
 
 use plinth_application::TemplateError;
 use plinth_domain::ImagePath;
+
+use crate::data_dir::DataDir;
 
 /// The file a template folder holds its YAML in.
 pub const FOLDER_TEMPLATE_FILE: &str = "template.yaml";
@@ -117,11 +119,9 @@ impl TemplateDir {
         Self { root }
     }
 
-    /// `dirs::config_dir()/plinth/templates`.
-    pub fn at_default_location() -> Result<Self, TemplateError> {
-        let dir = dirs::config_dir()
-            .ok_or_else(|| TemplateError("could not determine the config directory".into()))?;
-        Ok(Self::new(dir.join("plinth").join("templates")))
+    /// The user's templates in `data`.
+    pub fn user_in(data: &DataDir) -> Self {
+        Self::new(data.path().join("templates"))
     }
 
     /// The folder itself.

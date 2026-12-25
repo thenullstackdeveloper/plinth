@@ -1,6 +1,6 @@
 //! Importing a Stream Deck profile from the tray. The user picks a
 //! `.streamDeckProfile`; Plinth reads it, translates it and writes the
-//! template to a work folder in the system's cache, where the loader checks
+//! template to a work folder of its own, where the loader checks
 //! it as it checks any template ([`prepare_import`]). The `import` window
 //! shows what was left out or changed. Only on `Import`, and in the folder
 //! the user picks then, is the template written: to a hidden folder first,
@@ -26,6 +26,7 @@ use std::sync::Mutex;
 use plinth_application::ports::KeySize;
 use plinth_application::GameKeybindProvider;
 use plinth_domain::{contrast_failures, ContrastFailure, PanelSize, Template};
+use plinth_infra::data_dir::DataDir;
 use plinth_infra::keybinds_static::StaticKeybindProvider;
 use plinth_infra::launchers::{
     default_launchers, launchers_json, launchers_path, merge_launchers, read_launchers,
@@ -649,13 +650,13 @@ fn note_dtos(notes: &[Note]) -> Vec<NoteDto> {
         .collect()
 }
 
-/// The launchers the user has now: those of `launchers.json`, Plinth's
+/// The launchers the user has now: those of the `launchers.json` of `data`, Plinth's
 /// own without the file, and none when it is not valid.
-fn current_launchers() -> Vec<LauncherEntry> {
-    match launchers_path().as_deref().map(read_launchers) {
-        Some(Ok(Some(entries))) => entries,
-        Some(Ok(None)) | None => default_launchers(),
-        Some(Err(_)) => Vec::new(),
+fn current_launchers(data: &DataDir) -> Vec<LauncherEntry> {
+    match read_launchers(&launchers_path(data)) {
+        Ok(Some(entries)) => entries,
+        Ok(None) => default_launchers(),
+        Err(_) => Vec::new(),
     }
 }
 
@@ -693,20 +694,21 @@ pub fn start_import<R: Runtime>(app: &AppHandle<R>) {
 }
 
 /// [`prepare`] for the panel's size and key size, in the work folder of
-/// the system's cache.
+/// Plinth's [`DataDir`].
 fn prepare_for<R: Runtime>(app: &AppHandle<R>, profile: &Path) -> Result<ImportReady, String> {
     let (size, key) = {
         let panel = app.state::<Mutex<AppPanel>>();
         let panel = panel.lock().map_err(|e| e.to_string())?;
         (panel.size(), panel.key_size())
     };
-    let staging_root = app
-        .path()
-        .cache_dir()
-        .map_err(|e| format!("There is no folder to prepare the import in: {e}"))?
-        .join("plinth")
-        .join("import");
-    prepare(profile, size, key, current_launchers(), &staging_root)
+    let data = app.state::<DataDir>();
+    prepare(
+        profile,
+        size,
+        key,
+        current_launchers(&data),
+        data.import_dir(),
+    )
 }
 
 /// Puts `next` as the import the window shows; the one before, if ready,
@@ -755,17 +757,13 @@ pub async fn accept_import<R: Runtime>(
     };
     let proposes_launchers = !pending.translation.launchers.is_empty();
     let my_templates = app.state::<TemplateFolders>().user.root().to_path_buf();
+    let launchers = launchers_path(app.state::<DataDir>().inner());
+    let written = launchers.clone();
     let handle = app.clone();
     let done = tauri::async_runtime::spawn_blocking(move || {
         let start = my_templates.is_dir().then(|| my_templates.clone());
         match RfdPicker::new(handle).pick_folder(start.as_deref()) {
-            Some(dest) => finish_import(
-                &pending,
-                &dest,
-                &my_templates,
-                &accepted,
-                launchers_path().as_deref(),
-            ),
+            Some(dest) => finish_import(&pending, &dest, &my_templates, &accepted, Some(&written)),
             None => Ok(ImportDoneDto {
                 path: None,
                 in_my_templates: false,
@@ -781,7 +779,7 @@ pub async fn accept_import<R: Runtime>(
             Ok(mut panel) => {
                 let changed = proposes_launchers
                     && done.launchers_error.is_none()
-                    && reload_launchers(&mut panel, launchers_path().as_deref()).0;
+                    && reload_launchers(&mut panel, Some(&launchers)).0;
                 rebuild_templates_menu(app, &panel);
                 changed
             }
@@ -1081,5 +1079,122 @@ mod tests {
             serde_json::to_value(done).unwrap(),
             serde_json::json!({ "path": "x", "inMyTemplates": true, "launchersError": null })
         );
+    }
+
+    /// The user's own `launchers.json`, as it is on this machine: a test of
+    /// a test folder must leave it alone.
+    fn the_user_s_launchers() -> Option<Vec<u8>> {
+        let data = plinth_infra::data_dir::DataDir::user()?;
+        std::fs::read(launchers_path(&data)).ok()
+    }
+
+    #[test]
+    fn importing_in_a_test_folder_stays_in_it() {
+        use crate::panel::PANEL_SIZE;
+        use plinth_infra::data_dir::DataDir;
+        use plinth_infra::streamdeck::testing::{
+            action, with_settings, PageBuilder, ProfileBuilder,
+        };
+
+        /// Deletes its folder when the test ends, passed or not.
+        struct Gone(PathBuf);
+        impl Drop for Gone {
+            fn drop(&mut self) {
+                let _ = std::fs::remove_dir_all(&self.0);
+            }
+        }
+        fn names(dir: &Path) -> Vec<String> {
+            let mut names: Vec<String> = std::fs::read_dir(dir)
+                .unwrap()
+                .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+                .collect();
+            names.sort();
+            names
+        }
+        /// `dir` as the data folder writes it: canonical, without the
+        /// `\\?\` Windows puts before it.
+        fn plain(dir: &Path) -> PathBuf {
+            let path = dir.canonicalize().unwrap();
+            match path.to_str().and_then(|path| path.strip_prefix(r"\\?\")) {
+                Some(plain) => PathBuf::from(plain),
+                None => path,
+            }
+        }
+        let root =
+            std::env::temp_dir().join(format!("plinth-import-test-folder-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let _gone = Gone(root.clone());
+        let (own, other) = (root.join("own"), root.join("other"));
+        for dir in [&own, &other] {
+            std::fs::create_dir_all(dir).unwrap();
+        }
+        let users = the_user_s_launchers();
+        let (data, neighbour) = (DataDir::test(&own).unwrap(), DataDir::test(&other).unwrap());
+        // Before anything is written: this test never writes in the user's.
+        let templates = TemplateDir::user_in(&data);
+        for path in [data.import_dir(), templates.root(), &launchers_path(&data)] {
+            assert!(path.starts_with(data.path()), "{}", path.display());
+        }
+        assert_eq!(data.path(), plain(&own));
+        // One launcher, that no list of Plinth's has.
+        std::fs::write(
+            own.join("launchers.json"),
+            r#"{ "launchers": [ { "name": "only-here", "target": "notepad.exe" } ] }"#,
+        )
+        .unwrap();
+        let profile = root.join("Link.streamDeckProfile");
+        let link = with_settings(
+            action("com.elgato.streamdeck.system.website", "Website"),
+            serde_json::json!({ "openInBrowser": true, "path": "https://example.com" }),
+        );
+        let bytes = ProfileBuilder::v3()
+            .name("Link")
+            .model("20GBA9901")
+            .page(PageBuilder::new().key(0, 0, link))
+            .build();
+        std::fs::write(&profile, bytes).unwrap();
+
+        // Prepared in the folder's own work folder.
+        let pending = prepare_import(
+            &profile,
+            PANEL_SIZE,
+            KeySize::Small,
+            current_launchers(&data),
+            data.import_dir(),
+        )
+        .unwrap();
+        assert_eq!(names(&own), ["import", "launchers.json"]);
+        assert_eq!(names(&own.join("import")), ["Link"]);
+
+        // Imported to its own templates, and its launchers to its own file.
+        templates.ensure_exists().unwrap();
+        let done = finish_import(
+            &pending,
+            templates.root(),
+            templates.root(),
+            &["example-com".to_string()],
+            Some(&launchers_path(&data)),
+        )
+        .unwrap();
+        cancel_import(pending);
+        assert_eq!(done.launchers_error, None);
+        assert_eq!(names(&own.join("templates")), ["Link"]);
+        assert_eq!(names(&own.join("import")), Vec::<String>::new());
+        let launchers = |data: &DataDir| -> Vec<String> {
+            current_launchers(data)
+                .iter()
+                .map(|entry| entry.name.to_string())
+                .collect()
+        };
+        assert_eq!(launchers(&data), ["only-here", "example-com"]);
+
+        // Nothing of it is in another folder, nor in the user's.
+        assert_eq!(names(&other), Vec::<String>::new());
+        assert_eq!(current_launchers(&neighbour), default_launchers());
+        assert_eq!(the_user_s_launchers(), users);
+
+        // A file that is not valid gives none, not Plinth's own.
+        std::fs::write(other.join("launchers.json"), "{ not json").unwrap();
+        assert_eq!(current_launchers(&neighbour), Vec::new());
     }
 }

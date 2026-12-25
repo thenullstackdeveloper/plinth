@@ -1,6 +1,4 @@
-//! `ConfigStore` on the filesystem: JSON under `dirs::config_dir()`, which is
-//! `$XDG_CONFIG_HOME` on Linux, `~/Library/Application Support` on macOS and
-//! `%APPDATA%` on Windows.
+//! `ConfigStore` on the filesystem: the JSON `prefs.json` of a [`DataDir`].
 
 use std::path::PathBuf;
 
@@ -8,6 +6,8 @@ use plinth_application::ports::{DisplayPrefs, KeySize, Layout, Motion};
 use plinth_application::{ConfigError, ConfigStore, Prefs};
 use plinth_domain::SidebarSide;
 use serde::{Deserialize, Serialize};
+
+use crate::data_dir::DataDir;
 
 /// Serializable mirror of `Prefs`. Keeps `serde` out of the application layer:
 /// the domain↔disk mapping lives here.
@@ -52,11 +52,9 @@ impl FsConfigStore {
         Self { path }
     }
 
-    /// Default location: `dirs::config_dir()/plinth/prefs.json`.
-    pub fn at_default_location() -> Result<Self, ConfigError> {
-        let dir = dirs::config_dir()
-            .ok_or_else(|| ConfigError("could not determine the config directory".into()))?;
-        Ok(Self::new(dir.join("plinth").join("prefs.json")))
+    /// The `prefs.json` of `data`.
+    pub fn in_dir(data: &DataDir) -> Self {
+        Self::new(data.path().join("prefs.json"))
     }
 }
 

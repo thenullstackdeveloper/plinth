@@ -337,11 +337,17 @@ stays: `on_success` is applied with `LockRule::Blocks`.
   there (`SetCursorPos`), if there is one. The panel's `HWND` exists only after the panel is
   built, so the composition root hands the keeper an `Arc<AtomicIsize>` it fills once the window
   is up; while it is 0 nothing is remembered. A position may lag the mouse by up to 16 ms.
+- `data_dir` — `DataDir`, the folder one Plinth keeps its things in: `prefs.json`, `launchers.json`
+  and `templates/`, with where an import is prepared, where the webview keeps its data and the name
+  of the mutex. `DataDir::user` is `dirs::config_dir()/plinth`; `DataDir::test` is the folder of a
+  test, which has all of them of its own. The composition root gets one and manages it; every other
+  adapter is told which (`FsConfigStore::in_dir`, `TemplateDir::user_in`, `launchers_path`), and
+  nothing else asks the system for its folders.
 - `instance` — the `SingleInstance` adapters. `NamedMutexInstance`, on Windows only, creates the
   named mutex `Local\Plinth.SingleInstance` (`CreateMutexW`; `Local\` keeps it to the user's
   session) and finds another Plinth when it already existed (`ERROR_ALREADY_EXISTS`).
   `LockFileInstance`, used on macOS and Linux, takes an exclusive lock (`File::try_lock`) on
-  `dirs::config_dir()/plinth/plinth.lock`. Dropping the lock lets the mutex or the file go, and
+  `plinth.lock` in the data folder. Dropping the lock lets the mutex or the file go, and
   the system lets it go when the process ends.
 - `readings` — `WindowsReadings` → `SystemReadings` impl, on Windows only: `local_time` with
   `GetLocalTime`, its `SYSTEMTIME` turned into a `LocalTime` by `local_time_of`, which refuses a
@@ -482,7 +488,7 @@ boundary and **only sends intent, never keys**.
   submenu, which switches templates, imports a Stream Deck profile, reads both folders again and
   opens the user's.
 - `import` — imports a Stream Deck profile: `prepare_import` reads and translates it
-  (`plinth_infra::streamdeck`), writes the template to a work folder in the system's cache and
+  (`plinth_infra::streamdeck`), writes the template to a work folder (`DataDir::import_dir`) and
   checks it there with the loader; `finish_import` writes it to the folder the user picks, to a
   hidden folder first and then renamed, never over one that exists, with `import-report.json`;
   `cancel_import` deletes the work folder. `prepare` is the window's: a profile with nothing
@@ -493,6 +499,11 @@ boundary and **only sends intent, never keys**.
   (`import_summary`) and answers with `import_accept`, `import_save_report` (a profile with
   nothing to import) or `import_cancel`; closing it cancels. Templates are checked against the panel's size; at start, a saved
   display on which no template fits gives way to the window on the primary display.
+- `test_mode` — only with the Cargo feature `test-mode`, which the installer never asks for: the
+  one place that reads `PLINTH_TEST_DIR`, the folder of the test (`DataDir::test`). Without a
+  valid one the program says why and ends with code 2, before anything of the user's is read. It
+  closes, as Quit does, when its standard input ends: whoever starts it holds the pipe, so it
+  never outlives a test cut short. Its tray icon says `Plinth (test)`.
 - Packaged as an NSIS installer (`pnpm --dir ui release`), with `LICENSE`,
   `THIRD-PARTY-NOTICES.md` and the built-in templates (`templates`) next to the executable.
 
@@ -589,6 +600,12 @@ second game = a new implementation of the port, without touching the core.
     sequences on the plain one never change), and the fake copies it as `FOLDERS_TEMPLATE`: it
     keeps the stack of open folders, applies each folder's `after_press` after a key, and learns
     which folder a button opens from its `opens` map, since the view only says `open_folder`.
+- **The real panel** (`pnpm --dir ui e2e:real`, `ui/e2e/real/`): a build with `test-mode`, opened on
+  Windows with a data folder of its own and driven through the debugging port of its WebView2,
+  which the tests open and Plinth never does. A real click and an injected finger
+  (`windows.ps1`) press its keys, and a Notepad in front receives them. The job `real-panel` of
+  the `Windows` workflow runs them on every push; anywhere else they refuse to start without
+  `PLINTH_TAKES_OVER_THIS_PC=1`.
 
 Commands: see `README.md` and `docs/input-linux.md`.
 

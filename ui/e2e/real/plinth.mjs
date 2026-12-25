@@ -1,0 +1,146 @@
+// Starts the test build of Plinth on a data folder of its own, with one template, and closes it.
+import { spawn } from "node:child_process";
+import { cpSync, existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { connect } from "node:net";
+import { basename, dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
+import { chromium } from "@playwright/test";
+
+import { isRunning, kill } from "./windows.mjs";
+
+const TARGET = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..", "target");
+
+/** The test build: `cargo build -p plinth-tauri --features custom-protocol,test-mode`. */
+export const EXE = resolve(process.env.PLINTH_EXE ?? join(TARGET, "debug", "plinth-tauri.exe"));
+
+/** The same program without `test-mode`, as it is published. */
+export const NORMAL_EXE = join(TARGET, "debug", "plinth-normal.exe");
+
+/** Where the data folders and the pictures of the tests go. */
+export const DATA_ROOT = join(TARGET, "real-panel");
+mkdirSync(DATA_ROOT, { recursive: true });
+
+// The port WebView2 opens for whoever tests. Plinth never opens it: the variable below does, or,
+// where WebView2 does not read it, the policy that windows.yml writes with this same number.
+const PORT = 9333;
+
+const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
+
+/** Waits until `condition` gives something true, and returns it; after `ms`, throws `why`. */
+const until = async (condition, ms, why) => {
+  const end = Date.now() + ms;
+  for (;;) {
+    const value = await condition();
+    if (value) return value;
+    if (Date.now() > end) throw new Error(typeof why === "function" ? why() : why);
+    await sleep(100);
+  }
+};
+
+const portIsOpen = () =>
+  new Promise((done) => {
+    const socket = connect(PORT, "127.0.0.1");
+    const answer = (open) => {
+      socket.destroy();
+      done(open);
+    };
+    socket.once("connect", () => answer(true));
+    socket.once("error", () => answer(false));
+  });
+
+let folders = 0;
+
+/** Starts Plinth with the template in the folder `template`, and waits for its panel. */
+export async function startPlinth({ template, prefs = {}, launchers }) {
+  if (await portIsOpen()) throw new Error(`Something listens on port ${PORT} already.`);
+  folders += 1;
+  const dir = join(DATA_ROOT, `data-${process.pid}-${folders}`);
+  const name = basename(template);
+  cpSync(template, join(dir, "templates", name), { recursive: true });
+  const saved = {
+    sidebar_side: "right",
+    last_template: `${name}/`,
+    monitor: null,
+    full_screen: false,
+    key_size: "small",
+    keep_mouse_off: false,
+    ...prefs,
+  };
+  writeFileSync(join(dir, "prefs.json"), JSON.stringify(saved));
+  if (launchers) writeFileSync(join(dir, "launchers.json"), JSON.stringify(launchers));
+
+  const child = spawn(EXE, [], {
+    env: {
+      ...process.env,
+      PLINTH_TEST_DIR: dir,
+      WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${PORT}`,
+    },
+    stdio: ["pipe", "ignore", "pipe"],
+  });
+  let said = "";
+  child.stderr.setEncoding("utf8").on("data", (text) => (said += text));
+  child.stdin.on("error", () => {}); // It ended first.
+  const exited = new Promise((done, fail) => {
+    child.once("exit", done);
+    child.once("error", fail);
+  });
+  exited.catch(() => {});
+
+  let browser;
+  let stopped;
+  const end = async () => {
+    await browser?.close().catch(() => {});
+    child.stdin.end();
+    const inTime = await Promise.race([exited.then(() => true, () => true), sleep(5_000)]);
+    if (!inTime && isRunning(child.pid)) await kill(child.pid);
+    await until(async () => !(await portIsOpen()), 10_000, `Port ${PORT} is still open.`);
+    rmSync(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
+    if (!inTime) throw new Error("Plinth did not close when its input ended.");
+  };
+  const stop = () => (stopped ??= end());
+
+  try {
+    let why = "";
+    await until(
+      async () => {
+        if (child.exitCode !== null) throw new Error(`Plinth ended with ${child.exitCode}: ${said}`);
+        browser = await chromium.connectOverCDP(`http://127.0.0.1:${PORT}`).catch((e) => {
+          why = String(e).split("\n")[0];
+        });
+        return browser;
+      },
+      30_000,
+      () => `Plinth did not open its debugging port: ${why}\n${said}`,
+    );
+    const page = await until(
+      () =>
+        browser
+          .contexts()
+          .flatMap((context) => context.pages())
+          .find((candidate) => candidate.url().includes("tauri")),
+      15_000,
+      "Plinth has no panel.",
+    );
+    await page.waitForSelector(".panel[data-side]", { timeout: 20_000 });
+    if (!existsSync(join(dir, "webview"))) {
+      throw new Error(`${EXE} is not a test build: it keeps its data somewhere else.`);
+    }
+    return { page, dir, child, stderr: () => said, exited, stop };
+  } catch (error) {
+    if (isRunning(child.pid)) await kill(child.pid);
+    await stop().catch(() => {});
+    throw error;
+  }
+}
+
+/** The centre of the button called `name`, in physical pixels of the screen. */
+export async function centerOf(page, name) {
+  const box = await page.getByRole("button", { name, exact: true }).boundingBox();
+  if (!box) throw new Error(`The button ${name} is not on the panel.`);
+  const [left, top, scale] = await page.evaluate(() => [screenX, screenY, devicePixelRatio]);
+  return {
+    x: Math.round((left + box.x + box.width / 2) * scale),
+    y: Math.round((top + box.y + box.height / 2) * scale),
+  };
+}

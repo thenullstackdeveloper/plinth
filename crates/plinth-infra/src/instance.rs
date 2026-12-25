@@ -9,8 +9,10 @@ use std::path::PathBuf;
 
 use plinth_application::{InstanceError, InstanceLock, SingleInstance};
 
+use crate::data_dir::DataDir;
+
 #[cfg(target_os = "windows")]
-pub use windows_mutex::{NamedMutexInstance, PLINTH_MUTEX};
+pub use windows_mutex::NamedMutexInstance;
 
 /// Claims the instance with an exclusive lock on a file. Plinth uses it on
 /// macOS and Linux.
@@ -23,11 +25,9 @@ impl LockFileInstance {
         Self { path }
     }
 
-    /// Default location: `dirs::config_dir()/plinth/plinth.lock`.
-    pub fn at_default_location() -> Result<Self, InstanceError> {
-        let dir = dirs::config_dir()
-            .ok_or_else(|| InstanceError("could not determine the config directory".into()))?;
-        Ok(Self::new(dir.join("plinth").join("plinth.lock")))
+    /// The `plinth.lock` of `data`.
+    pub fn in_dir(data: &DataDir) -> Self {
+        Self::new(data.path().join("plinth.lock"))
     }
 }
 
@@ -64,10 +64,6 @@ mod windows_mutex {
     use windows::core::PCWSTR;
     use windows::Win32::Foundation::{CloseHandle, GetLastError, ERROR_ALREADY_EXISTS, HANDLE};
     use windows::Win32::System::Threading::CreateMutexW;
-
-    /// The mutex of the Plinth running. `Local\` keeps it to the user's
-    /// session: another Windows session can have its own Plinth.
-    pub const PLINTH_MUTEX: &str = "Local\\Plinth.SingleInstance";
 
     /// Claims the instance with a named mutex: the first to create it is
     /// the only one.

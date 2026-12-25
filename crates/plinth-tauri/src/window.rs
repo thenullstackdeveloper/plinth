@@ -8,6 +8,7 @@
 
 use plinth_application::ports::DisplayPrefs;
 use plinth_domain::PanelSize;
+use plinth_infra::data_dir::DataDir;
 use tauri::{
     Manager, Monitor, PhysicalPosition, PhysicalSize, Runtime, WebviewUrl, WebviewWindow,
     WebviewWindowBuilder,
@@ -55,12 +56,29 @@ pub fn panel_window_spec() -> PanelWindowSpec {
     }
 }
 
+/// The start of every window of Plinth: its page, with the webview's data in
+/// the managed [`DataDir`] when it has a place for it.
+fn window_builder<'a, R: Runtime, M: Manager<R>>(
+    manager: &'a M,
+    label: &str,
+    page: WebviewUrl,
+) -> WebviewWindowBuilder<'a, R, M> {
+    let builder = WebviewWindowBuilder::new(manager, label, page);
+    let webview = manager
+        .try_state::<DataDir>()
+        .and_then(|data| data.webview_dir());
+    match webview {
+        Some(dir) => builder.data_directory(dir),
+        None => builder,
+    }
+}
+
 /// Creates the panel window, applying every field of [`panel_window_spec`].
 pub fn build_panel_window<R: Runtime, M: Manager<R>>(
     manager: &M,
 ) -> tauri::Result<WebviewWindow<R>> {
     let spec = panel_window_spec();
-    WebviewWindowBuilder::new(manager, spec.label, WebviewUrl::App("index.html".into()))
+    window_builder(manager, spec.label, WebviewUrl::App("index.html".into()))
         .title(spec.title)
         .position(spec.x, spec.y)
         .inner_size(spec.width, spec.height)
@@ -279,7 +297,7 @@ pub fn build_settings_window<R: Runtime, M: Manager<R>>(
         return Ok(window);
     }
     let spec = settings_window_spec();
-    let mut builder = WebviewWindowBuilder::new(
+    let mut builder = window_builder(
         manager,
         SETTINGS_WINDOW_LABEL,
         WebviewUrl::App("index.html#settings".into()),
@@ -326,7 +344,7 @@ pub fn build_import_window<R: Runtime, M: Manager<R>>(
         return Ok(window);
     }
     let spec = import_window_spec();
-    let mut builder = WebviewWindowBuilder::new(
+    let mut builder = window_builder(
         manager,
         IMPORT_WINDOW_LABEL,
         WebviewUrl::App("index.html#import".into()),

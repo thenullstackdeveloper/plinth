@@ -13,6 +13,7 @@ use std::sync::{Arc, Mutex};
 use plinth_application::ports::KeySize;
 use plinth_application::{Clock, ConfigStore, GameKeybindProvider, InputSender};
 use plinth_domain::PanelSize;
+use plinth_infra::data_dir::DataDir;
 use plinth_infra::launchers::{
     default_launchers, launchers_path, platform_launchers, read_launchers, TableLaunchers,
     LAUNCHERS_FILE,
@@ -261,6 +262,13 @@ fn build_menu<R: Runtime, M: Manager<R>>(
     Ok((menu, items))
 }
 
+/// What the tray icon is called. A test build says so, next to the user's.
+const TOOLTIP: &str = if cfg!(feature = "test-mode") {
+    "Plinth (test)"
+} else {
+    "Plinth"
+};
+
 /// Builds the tray icon with its menu for `lines` (see
 /// [`templates_menu_for`]), and manages the template items as
 /// [`TrayTemplateItems`].
@@ -272,7 +280,7 @@ pub fn build_tray<R: Runtime, M: Manager<R>>(
     manager.manage(TrayTemplateItems(Mutex::new(items)));
 
     let mut builder = TrayIconBuilder::with_id(TRAY_ID)
-        .tooltip("Plinth")
+        .tooltip(TOOLTIP)
         .menu(&menu);
     if let Some(icon) = manager.app_handle().default_window_icon().cloned() {
         builder = builder.icon(icon);
@@ -317,7 +325,8 @@ fn open_settings_window<R: Runtime>(app: &AppHandle<R>) {
 fn reload_templates<R: Runtime>(app: &AppHandle<R>) {
     let (changed, error) = match app.state::<Mutex<AppPanel>>().lock() {
         Ok(mut panel) => {
-            let reloaded = reload_launchers(&mut panel, launchers_path().as_deref());
+            let path = launchers_path(app.state::<DataDir>().inner());
+            let reloaded = reload_launchers(&mut panel, Some(&path));
             rebuild_templates_menu(app, &panel);
             reloaded
         }
@@ -1128,5 +1137,43 @@ sidebar:
         );
         assert_eq!(template_name_from_menu_id(TRAY_QUIT_ID), None);
         assert_eq!(template_name_from_menu_id("templates"), None);
+    }
+
+    #[test]
+    fn reloading_reads_the_launchers_of_the_test_folder() {
+        use plinth_infra::data_dir::DataDir;
+
+        let (root, _) = folder("test-folder", &[]);
+        let (own, other) = (root.join("own"), root.join("other"));
+        for dir in [&own, &other] {
+            std::fs::create_dir_all(dir).unwrap();
+        }
+        let users = DataDir::user().map(|data| launchers_path(&data));
+        let read_users = || users.as_ref().and_then(|path| std::fs::read(path).ok());
+        let before = read_users();
+        let (own_data, other_data) = (DataDir::test(&own).unwrap(), DataDir::test(&other).unwrap());
+        let text = r#"{ "launchers": [ { "name": "notes", "target": "notepad.exe" } ] }"#;
+        std::fs::write(own.join("launchers.json"), text).unwrap();
+        let mut panel = notes_panel();
+
+        // The folder with the file shows its launcher.
+        let (changed, error) = reload_launchers(&mut panel, Some(&launchers_path(&own_data)));
+        assert!(changed);
+        assert_eq!(error, None);
+        assert_eq!(page_ids(&panel), vec!["notes", "map"]);
+
+        // The one without it has Plinth's own list, which has no `notes`.
+        assert!(reload_launchers(&mut panel, Some(&launchers_path(&other_data))).0);
+        assert_eq!(page_ids(&panel), vec!["map"]);
+
+        // Reading writes nothing, in either or in the user's.
+        assert_eq!(std::fs::read_dir(&other).unwrap().count(), 0);
+        assert_eq!(std::fs::read_dir(&own).unwrap().count(), 1);
+        assert_eq!(
+            std::fs::read_to_string(own.join("launchers.json")).unwrap(),
+            text
+        );
+        assert_eq!(read_users(), before);
+        std::fs::remove_dir_all(&root).unwrap();
     }
 }

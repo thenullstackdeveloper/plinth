@@ -1,0 +1,75 @@
+// What the tests need of Windows and WebView2 cannot give: the window in front, a Notepad, and a
+// real mouse and finger. `windows.ps1` does it. Points are in physical pixels of the screen.
+import { execFile, spawn } from "node:child_process";
+import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
+
+const run = promisify(execFile);
+const SCRIPT = fileURLToPath(new URL("windows.ps1", import.meta.url));
+
+const windows = async (what, ...values) => {
+  const { stdout } = await run(
+    "powershell",
+    ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", SCRIPT, what, ...values.map(String)],
+    { timeout: 30_000, windowsHide: true },
+  );
+  return stdout.replace(/\r?\n$/, "");
+};
+
+/** Opens a Notepad and waits until it is the window in front. */
+export async function openNotepad() {
+  const { pid } = spawn("notepad.exe", { stdio: "ignore" });
+  try {
+    return { pid, hwnd: await windows("front", pid) };
+  } catch (error) {
+    await kill(pid);
+    throw error;
+  }
+}
+
+/** The text written in the Notepad `hwnd`. */
+export const notepadText = (hwnd) => windows("text", hwnd);
+
+/** The window in front. */
+export const foreground = () => windows("foreground");
+
+/** A click of the mouse. */
+export const click = (x, y) => windows("click", x, y);
+
+/** A finger down for `ms`. */
+export const touch = (x, y, ms) => windows("finger", x, y, x, ms);
+
+/** A finger that goes from `x1` to `x2` in `ms`. */
+export const swipe = (x1, y, x2, ms) => windows("finger", x1, y, x2, ms);
+
+export function isRunning(pid) {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Ends `pid` and every process under it, by force. One already gone is fine. */
+export async function kill(pid) {
+  await run("taskkill", ["/F", "/T", "/PID", String(pid)]).catch((error) => {
+    if (isRunning(pid)) throw error;
+  });
+}
+
+/** `pid` and every process under it. */
+export async function processTree(pid) {
+  const all = JSON.parse(await windows("processes"));
+  const found = all.filter((one) => one.pid === pid);
+  for (const parent of found) {
+    found.push(...all.filter((one) => one.parent === parent.pid && !found.includes(one)));
+  }
+  return found.map(({ pid: id, name }) => ({ pid: id, name }));
+}
+
+/** The TCP ports the processes `pids` listen on. */
+export async function listeningPorts(pids) {
+  const all = JSON.parse(await windows("ports"));
+  return all.filter((one) => pids.includes(one.pid)).map((one) => one.port);
+}

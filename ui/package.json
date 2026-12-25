@@ -10,6 +10,7 @@
     "build": "tsc --noEmit && vite build",
     "test": "vitest run",
     "e2e": "playwright test",
+    "e2e:real": "playwright test -c playwright.real.config.mjs",
     "storybook": "storybook dev -p 6006 --no-open --no-version-updates",
     "build-storybook": "storybook build",
     "test-storybook": "vitest run --project=storybook",

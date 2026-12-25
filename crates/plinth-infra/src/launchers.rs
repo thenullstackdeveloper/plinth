@@ -21,15 +21,15 @@ use plinth_application::{LaunchError, Launchers};
 use plinth_domain::LauncherName;
 use serde::{Deserialize, Serialize};
 
+use crate::data_dir::DataDir;
 use crate::streamdeck::ProposedLauncher;
 
 /// The file's name, in the folder of `prefs.json`.
 pub const LAUNCHERS_FILE: &str = "launchers.json";
 
-/// Where `launchers.json` is: `dirs::config_dir()/plinth/launchers.json`.
-/// `None` when the system has no config folder.
-pub fn launchers_path() -> Option<PathBuf> {
-    dirs::config_dir().map(|dir| dir.join("plinth").join(LAUNCHERS_FILE))
+/// Where the `launchers.json` of `data` is.
+pub fn launchers_path(data: &DataDir) -> PathBuf {
+    data.path().join(LAUNCHERS_FILE)
 }
 
 /// What a launcher opens: a link, by the application its scheme belongs to,

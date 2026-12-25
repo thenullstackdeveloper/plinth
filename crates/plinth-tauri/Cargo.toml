@@ -15,6 +15,9 @@ path = "src/main.rs"
 [features]
 # Production build: embeds `ui/dist` instead of loading the dev server.
 custom-protocol = ["tauri/custom-protocol"]
+# A build to be tested, with its data in the folder `PLINTH_TEST_DIR` names
+# (`src/test_mode.rs`). Never in the published program.
+test-mode = []
 
 [dependencies]
 plinth-domain.workspace = true

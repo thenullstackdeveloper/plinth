@@ -1,0 +1,19 @@
+# The template of the checks on the real panel: `keys.real.mjs` presses these
+# buttons by their labels and reads what they type in a Notepad.
+schema_version: "1.0"
+metadata: { game: "Desktop", version: "real-panel", author: "plinth" }
+grid: { rows: 2, cols: 5 }
+pages:
+  - id: first
+    components:
+      - { id: chord, position: { row: 0, col: 0 }, keys: "shift+a", label: "Chord" }
+      # The farthest from `Chord`: a swipe goes from one to the other.
+      - { id: key, position: { row: 0, col: 4 }, keys: "m", label: "Key" }
+  - id: second
+    components:
+      - { id: other, position: { row: 0, col: 2 }, keys: "n", label: "Other" }
+sidebar:
+  default_side: right
+  components:
+    - { id: lock, position: { row: 0, col: 0 }, action: "app.toggle_lock", label: "Lock" }
+    - { id: quit, position: { row: 1, col: 0 }, action: "app.quit", label: "Quit" }

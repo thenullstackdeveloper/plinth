@@ -65,3 +65,68 @@ jobs:
       - name: Architectural fitness test
         shell: bash
         run: ./scripts/fitness.sh
+
+  real-panel:
+    # Opens the real Plinth, a test build with data of its own, and drives it: a mouse and a
+    # finger press its keys and a Notepad in front receives them.
+    if: github.event_name == 'push' || github.event.pull_request.head.repo.fork
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Install Rust toolchain
+        run: rustup toolchain install stable --profile minimal --component clippy
+
+      - name: Cache cargo registry and build
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: windows-real-panel-${{ hashFiles('Cargo.lock') }}
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+
+      - name: Install pnpm (the version in ui/package.json)
+        uses: pnpm/action-setup@v6
+        with:
+          package_json_file: ui/package.json
+          cache: true
+          cache_dependency_path: ui/pnpm-lock.yaml
+
+      - name: Install dependencies
+        run: pnpm --dir ui install --frozen-lockfile
+
+      - name: Build the interface, which plinth-tauri embeds
+        run: pnpm --dir ui build
+
+      - name: Build Plinth as it is published, to compare
+        run: |
+          cargo build -p plinth-tauri --features custom-protocol
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Copy-Item target/debug/plinth-tauri.exe target/debug/plinth-normal.exe
+
+      - name: Build Plinth to be tested
+        run: cargo build -p plinth-tauri --features custom-protocol,test-mode
+
+      - name: Clippy and tests of what only a test build has
+        run: |
+          cargo clippy -p plinth-tauri --all-targets --features custom-protocol,test-mode,plinth-application/testing -- -D warnings
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          cargo test -p plinth-tauri --lib --features custom-protocol,test-mode,plinth-application/testing
+
+      # On this Windows the variable WebView2 reads does not open the port; the policy does.
+      - name: Open the debugging port of the test build only
+        run: |
+          $policy = 'HKLM:\SOFTWARE\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments'
+          New-Item -Path $policy -Force | Out-Null
+          New-ItemProperty -Path $policy -Name plinth-tauri.exe -Value '--remote-debugging-port=9333' | Out-Null
+          (Get-CimInstance Win32_OperatingSystem).Caption
+          (Get-ItemProperty 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}').pv
+
+      - name: Drive the real panel
+        run: pnpm --dir ui e2e:real

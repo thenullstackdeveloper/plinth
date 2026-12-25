@@ -130,6 +130,30 @@ fn the_installed_program_is_named_plinth() {
     );
 }
 
+#[test]
+fn the_installer_never_has_the_test_mode() {
+    let manifest = repo_file("crates/plinth-tauri/Cargo.toml").expect("Cargo.toml exists");
+    assert!(
+        manifest.contains("\ntest-mode = []\n"),
+        "the feature exists"
+    );
+    assert!(
+        !manifest.contains("\ndefault = "),
+        "no feature is on unless someone asks for it"
+    );
+    // What builds the installer asks for no feature.
+    let release = repo_file("ui/scripts/release.mjs").expect("release.mjs exists");
+    for (name, text) in [
+        ("tauri.conf.json", tauri_conf().to_string()),
+        ("release.mjs", release),
+    ] {
+        assert!(
+            !text.contains("test-mode") && !text.contains("features"),
+            "{name} asks for a feature"
+        );
+    }
+}
+
 /// The window's Content Security Policy: only the app's own scripts, styles
 /// and `data:` images, and no network beyond the IPC bridge.
 const CSP: &str = "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; \
