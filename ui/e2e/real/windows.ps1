@@ -117,7 +117,9 @@ switch ($What) {
   'finger' { [Desk]::Finger($A, $B, $C, $D) }
   'processes' {
     ConvertTo-Json -Compress @(Get-CimInstance Win32_Process | ForEach-Object {
-      @{ pid = [int]$_.ProcessId; parent = [int]$_.ParentProcessId; name = $_.Name } })
+      # The idle process has no date.
+      $started = if ($_.CreationDate) { $_.CreationDate.ToUniversalTime().ToString('o') } else { '' }
+      @{ pid = [int]$_.ProcessId; parent = [int]$_.ParentProcessId; name = $_.Name; started = $started } })
   }
   'ports' {
     ConvertTo-Json -Compress @(Get-NetTCPConnection -State Listen | ForEach-Object {

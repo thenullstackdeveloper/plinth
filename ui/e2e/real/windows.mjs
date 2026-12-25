@@ -61,15 +61,23 @@ export async function kill(pid) {
   });
 }
 
-/** `pid` and every process under it. */
-export async function processTree(pid) {
-  const all = JSON.parse(await windows("processes"));
+/**
+ * The process `pid` of `all` and every one under it. Windows gives the number of a process that
+ * ended to a new one, and its orphans keep that number as their parent: a child is one that
+ * started after its parent, or it is somebody else's.
+ */
+export function descendants(all, pid) {
   const found = all.filter((one) => one.pid === pid);
   for (const parent of found) {
-    found.push(...all.filter((one) => one.parent === parent.pid && !found.includes(one)));
+    found.push(
+      ...all.filter((one) => one.parent === parent.pid && one.started >= parent.started && !found.includes(one)),
+    );
   }
   return found.map(({ pid: id, name }) => ({ pid: id, name }));
 }
+
+/** `pid` and every process under it. */
+export const processTree = async (pid) => descendants(JSON.parse(await windows("processes")), pid);
 
 /** The TCP ports the processes `pids` listen on. */
 export async function listeningPorts(pids) {
