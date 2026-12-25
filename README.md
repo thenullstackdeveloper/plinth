@@ -392,6 +392,13 @@ pnpm --dir ui storybook                                        # browse the comp
 cargo test -p plinth-infra -- --ignored                        # real uinput test (Linux, needs /dev/uinput)
 ```
 
+GitHub runs these checks on every push, to any branch, in two workflows:
+
+- [`CI`](.github/workflows/ci.yml): formatting, Clippy and the Rust tests of the portable crates
+  on Linux, and the interface tests, Vitest and Playwright, on Windows.
+- [`Windows`](.github/workflows/windows.yml): Clippy, all the Rust tests and the architecture
+  boundaries, on Windows.
+
 The design system, with every component under each theme, the tones, the token reference and
 an introduction, is published from `main` as a Storybook:
 [thenullstackdeveloper.github.io/plinth](https://thenullstackdeveloper.github.io/plinth/).

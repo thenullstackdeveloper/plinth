@@ -2,15 +2,25 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: ["**"]
   pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 env:
   CARGO_TERM_COLOR: always
 
 jobs:
   build-test:
+    # A branch of this repository is tested by its push; only a fork needs the pull request.
+    if: github.event_name == 'push' || github.event.pull_request.head.repo.fork
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v5
 
@@ -30,9 +40,11 @@ jobs:
         run: ./scripts/fitness.sh
 
   ui:
+    if: github.event_name == 'push' || github.event.pull_request.head.repo.fork
     # Windows, where Plinth runs: Chromium is the engine of WebView2, and the
     # panel's system font is Segoe UI, so layout tests measure what users see.
     runs-on: windows-latest
+    timeout-minutes: 20
     env:
       STORYBOOK_DISABLE_TELEMETRY: 1
     steps:

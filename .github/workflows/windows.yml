@@ -1,0 +1,67 @@
+name: Windows
+
+# Everything in Rust on Windows, where Plinth runs: the input adapter, the window
+# and the tray only compile there. The interface tests run on Windows in CI.
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  rust:
+    # A branch of this repository is tested by its push; only a fork needs the pull request.
+    if: github.event_name == 'push' || github.event.pull_request.head.repo.fork
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Install Rust toolchain
+        run: rustup toolchain install stable --profile minimal --component clippy
+
+      - name: Cache cargo registry and build
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: windows-rust-${{ hashFiles('Cargo.lock') }}
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+
+      - name: Install pnpm (the version in ui/package.json)
+        uses: pnpm/action-setup@v6
+        with:
+          package_json_file: ui/package.json
+          cache: true
+          cache_dependency_path: ui/pnpm-lock.yaml
+
+      - name: Install dependencies
+        run: pnpm --dir ui install --frozen-lockfile
+
+      - name: Build the interface, which plinth-tauri embeds
+        run: pnpm --dir ui build
+
+      - name: Clippy
+        run: cargo clippy --workspace --all-targets --features plinth-application/testing -- -D warnings
+
+      - name: Tests
+        run: cargo test --workspace --features plinth-application/testing
+
+      - name: Architectural fitness test
+        shell: bash
+        run: ./scripts/fitness.sh

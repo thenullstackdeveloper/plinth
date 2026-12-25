@@ -72,6 +72,63 @@ const warnsOfDistraction = (text) => {
   );
 };
 
+// The keys of the YAML mapping `yaml` and the text of each one's value, without its indentation:
+// enough to read a workflow with block mappings, one level at a time.
+const entries = (yaml) => {
+  const found = new Map();
+  let key;
+  for (const line of yaml.replace(/(^|\s)#.*$/gm, "$1").split("\n")) {
+    const start = line.match(/^(["']?)([\w-]+)\1:(?:\s+(.*))?$/);
+    if (start) {
+      key = start[2];
+      found.set(key, start[3]?.trim() ? [start[3].trim()] : []);
+    } else if (key !== undefined && line.trim() !== "") {
+      found.get(key).push(line.trimEnd());
+    }
+  }
+  return new Map(
+    [...found].map(([name, lines]) => {
+      const indent = Math.min(...lines.map((line) => line.search(/\S/)));
+      return [name, lines.map((line) => line.slice(indent)).join("\n")];
+    }),
+  );
+};
+
+const workflow = (file) => entries(read(`.github/workflows/${file}`));
+const jobsOf = (file) =>
+  [...entries(workflow(file).get("jobs") ?? "")].map(([id, job]) => ({ id, job: entries(job) }));
+
+// An expression without its `${{ }}` or its spaces.
+const expression = (text = "") => text.replace(/^\$\{\{|\}\}$/g, "").replace(/\s+/g, "");
+
+// What `markdown` says next to each of `names`, written as a link, in code or in bold: from the
+// name up to the next of them or the end of the paragraph or list. A name written more than once
+// has its pieces together; one never written has none.
+const saidOf = (markdown, names) => {
+  const mark = new RegExp(`(?:\\[|\`|\\*\\*)+(${names.join("|")})[.:]?(?:\\]|\`|\\*\\*)+`, "g");
+  const said = new Map();
+  for (const paragraph of markdown.split(/\n\s*\n/)) {
+    const found = [...paragraph.matchAll(mark)];
+    found.forEach((match, index) => {
+      const piece = paragraph.slice(match.index + match[0].length, found[index + 1]?.index);
+      said.set(match[1], `${said.get(match[1]) ?? ""} ${plain(piece)}`);
+    });
+  }
+  return said;
+};
+
+// Whether `text` gives each platform its own `words`: all before the platform's name («Clippy on
+// Linux») or all after it («on Linux, Clippy»), the same way for all, so two swapped do not pass.
+const runsOn = (text, words) => {
+  const pieces = text.split(new RegExp(`\\b(${Object.keys(words).join("|")})\\b`));
+  const side = (step) =>
+    Object.entries(words).every(([platform, all]) => {
+      const near = pieces.filter((_, index) => index % 2 === 0 && pieces[index + step] === platform).join(" ");
+      return all.every((word) => word.test(near));
+    });
+  return side(1) || side(-1);
+};
+
 const MOVING_EXAMPLE =
   "https://github.com/thenullstackdeveloper/plinth/tree/main/crates/plinth-tauri/tests/reference/theme-cristal-motion";
 
@@ -341,6 +398,120 @@ describe("docs", () => {
       });
     },
   );
+
+  describe("the checks on GitHub", () => {
+    const development = () => {
+      const text = section(prose(read("README.md")), "Development");
+      expect(text).toBeDefined();
+      return text;
+    };
+    // By the names the files give them, so the readme cannot keep an old one.
+    const said = (file) => {
+      const names = ["ci.yml", "windows.yml"].map((each) => workflow(each).get("name"));
+      const name = workflow(file).get("name");
+      const text = saidOf(development(), names).get(name);
+      expect(text, `Development does not name the workflow «${name}»`).toBeDefined();
+      return text;
+    };
+
+    it("the readme says what the CI workflow checks, and where", () => {
+      const text = said("ci.yml");
+      expect(text).toMatch(/\b(?:portable|crates)\b/i);
+      expect(
+        runsOn(text, {
+          Linux: [/\bformat/i, /\bClippy\b/i, /\btests?\b/i],
+          Windows: [/\binterface\b/i, /\bVitest\b/, /\bPlaywright\b/],
+        }),
+        `Rust on Linux and the interface on Windows, in: ${text}`,
+      ).toBe(true);
+    });
+
+    it("the readme says what the Windows workflow checks", () => {
+      const text = said("windows.yml");
+      expect(text).toMatch(/\bClippy\b/i);
+      expect(text).toMatch(/\b(?:all|every|whole|full)\b[^.;]*\btests?\b/i);
+      expect(text).toMatch(/\b(?:architectur|fitness)/i);
+    });
+
+    it("the readme says the workflows run on every push, to any branch", () => {
+      const sentences = plain(development()).split(/(?<=[.!?])\s+/);
+      expect(
+        sentences.some(
+          (sentence) =>
+            /\b(?:every|each|any) push\b/i.test(sentence) &&
+            /\b(?:any|every|each|all|whatever the) (?:\w+ )?branch(?:es)?\b/i.test(sentence),
+        ),
+        "no sentence about every push to any branch",
+      ).toBe(true);
+    });
+
+    it("the workflows run what the readme says", () => {
+      const runs = (file, runner, commands) =>
+        jobsOf(file).some(
+          ({ job }) =>
+            job.get("runs-on")?.startsWith(runner) &&
+            commands.every((command) => command.test(job.get("steps") ?? "")),
+        );
+      expect(runs("ci.yml", "ubuntu", [/cargo fmt\b/, /cargo clippy\b/, /cargo test\b/]), "Rust in CI").toBe(true);
+      expect(runs("ci.yml", "windows", [/pnpm --dir ui test\b/, /pnpm --dir ui e2e\b/]), "interface in CI").toBe(true);
+
+      const rust = jobsOf("windows.yml").find(({ id }) => id === "rust")?.job;
+      expect(rust, "windows.yml has no job «rust»").toBeDefined();
+      expect(rust.get("runs-on")).toMatch(/^windows-/);
+      const steps = rust.get("steps");
+      expect(steps).toMatch(/cargo clippy\b/);
+      // All the crates, plinth-tauri too.
+      expect(steps).toMatch(/cargo test\b.*--workspace\b/);
+      expect(steps).not.toContain("--exclude");
+      expect(steps).toContain("scripts/fitness.sh");
+    });
+
+    describe.each([
+      { file: "ci.yml", name: "CI" },
+      { file: "windows.yml", name: "Windows" },
+    ])("the workflow in $file", ({ file, name }) => {
+      it(`is called ${name}`, () => {
+        expect(workflow(file).get("name")?.replace(/["']/g, "")).toBe(name);
+      });
+
+      it("runs on a push to any branch and on pull requests", () => {
+        const triggers = entries(workflow(file).get("on") ?? "");
+        for (const trigger of ["push", "pull_request"]) {
+          expect(triggers.has(trigger), trigger).toBe(true);
+          // No filter, or one that lets every branch through.
+          const filters = [...entries(triggers.get(trigger))].filter(
+            ([key, value]) => !(key === "branches" && value.replace(/[\s"'[\]-]/g, "") === "**"),
+          );
+          expect(filters, `filters of ${trigger}`).toEqual([]);
+        }
+      });
+
+      it("runs each job once, for at most 20 minutes", () => {
+        const jobs = jobsOf(file);
+        expect(jobs.length).toBeGreaterThan(0);
+        for (const { id, job } of jobs) {
+          // The pull request of an own branch has had its push already.
+          expect(expression(job.get("if")), `if of ${id}`).toBe(
+            "github.event_name=='push'||github.event.pull_request.head.repo.fork",
+          );
+          expect(job.get("timeout-minutes"), `timeout-minutes of ${id}`).toBe("20");
+        }
+      });
+
+      it("only reads the repository", () => {
+        expect([...entries(workflow(file).get("permissions") ?? "")]).toEqual([["contents", "read"]]);
+        // The permissions of a job replace those of the workflow.
+        expect(jobsOf(file).filter(({ job }) => job.has("permissions")).map(({ id }) => id)).toEqual([]);
+      });
+
+      it("cancels the run a newer push replaces, except on main", () => {
+        const concurrency = entries(workflow(file).get("concurrency") ?? "");
+        // By branch, so a push does not cancel the run of another one.
+        expect(concurrency.get("group")).toMatch(/github\.(?:ref|head_ref)/);
+        expect(expression(concurrency.get("cancel-in-progress"))).toBe("github.ref!='refs/heads/main'");
+      });
+    });
+  });
 
   it("every property of the template schema is documented", () => {
     // Every key under a `properties` of the schema, at any depth: the format's fields.
