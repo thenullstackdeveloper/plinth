@@ -1737,7 +1737,7 @@ the message of the first problem found; `Close` dismisses it, and the panel keep
 had. The same card appears if a template that was listed as valid fails when it is picked, and when
 Plinth starts if the template you used last does not load, or is gone: Plinth opens its default one
 and keeps your choice, so once the file is mended it opens at the next start. A template that is
-only too large says nothing at the start while the display you chose is not connected. After fixing
+only too large says nothing at the start while the display it was to fill is not connected. After fixing
 it, pick `Reload templates`.
 
 The checks run in this order, and the first problem is the one reported:

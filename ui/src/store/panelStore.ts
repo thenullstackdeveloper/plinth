@@ -66,7 +66,10 @@ type PanelState = {
   navigate(intent: NavIntent): Promise<void>;
   /** Puts what did not load at the start behind any card already shown. */
   queueTemplateErrors(errors: TemplateError[]): void;
-  /** Shows what the user has just picked in the tray in place of the card on screen, if any. */
+  /**
+   * Shows what the user has just picked in the tray in place of the card on screen, if any. One
+   * waiting for the same file says nothing newer, so it goes.
+   */
   showTemplateError(e: TemplateError): void;
   /** Takes the card away, and shows the next one waiting. */
   dismissTemplateError(): void;
@@ -187,7 +190,8 @@ export const usePanelStore = create<PanelState>()((set, get) => ({
   // Only the card changes: the view stays the one of the template on screen.
   queueTemplateErrors: (errors) => set((s) => ({ templateErrors: [...s.templateErrors, ...errors] })),
 
-  showTemplateError: (e) => set((s) => ({ templateErrors: [e, ...s.templateErrors.slice(1)] })),
+  showTemplateError: (e) =>
+    set((s) => ({ templateErrors: [e, ...s.templateErrors.slice(1).filter((waiting) => waiting.name !== e.name)] })),
 
   dismissTemplateError: () => set((s) => ({ templateErrors: s.templateErrors.slice(1) })),
 

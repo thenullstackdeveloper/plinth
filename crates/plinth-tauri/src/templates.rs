@@ -12,7 +12,7 @@ use plinth_infra::template_fs::FsTemplateSource;
 use crate::commands::TemplateErrorPayload;
 use crate::panel::{DESKTOP_FALLBACK_TEMPLATE, PANEL_SIZE};
 use crate::tray::template_label;
-use crate::window::{panel_size, placement, MonitorInfo, Placement};
+use crate::window::{chosen_monitor, panel_size, placement, MonitorInfo, Placement};
 
 /// Starts the key of a built-in template; the key of a user template is its
 /// bare name in the folder. A name never holds `:`, so the two never clash.
@@ -173,8 +173,8 @@ fn pick_and_tell(
 /// a template fits.
 ///
 /// A last template that did not open is told, for the panel it was tried on
-/// at the end. Not when it is only too large and the saved display is not
-/// connected: it is waiting for it.
+/// at the end. Not when it is only too large and the display the panel was to
+/// fill is not connected: it is waiting for it.
 pub fn startup_display(
     display: &DisplayPrefs,
     monitors: &[MonitorInfo],
@@ -183,10 +183,10 @@ pub fn startup_display(
     key: KeySize,
 ) -> (DisplayPrefs, PanelSize, StartupTemplate) {
     let size = panel_size(display, monitors);
-    let waits = display
-        .monitor
-        .as_deref()
-        .is_some_and(|saved| !monitors.iter().any(|m| m.id.as_deref() == Some(saved)));
+    // In the window the panel measures the same on any display.
+    let waits = display.full_screen
+        && display.monitor.is_some()
+        && chosen_monitor(display, monitors).is_none();
     let tell = |why: &Refused| !(waits && matches!(why, Refused::Fit(_)));
     let pick = |size| {
         pick_and_tell(
@@ -956,6 +956,16 @@ mod tests {
         };
         assert_eq!(
             start(&here, &primary, "big.yaml"),
+            card("big", &does_not_fit(&big, PANEL_SIZE, KeySize::Small))
+        );
+        // Nor one on the window of a display that is away: the window is the
+        // same on any, so it would not fit there either.
+        let window_away = DisplayPrefs {
+            full_screen: false,
+            ..away
+        };
+        assert_eq!(
+            start(&window_away, &primary, "big.yaml"),
             card("big", &does_not_fit(&big, PANEL_SIZE, KeySize::Small))
         );
         let _ = std::fs::remove_dir_all(root);

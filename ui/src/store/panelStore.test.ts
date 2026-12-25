@@ -132,6 +132,17 @@ test("an error of the tray takes the place of the one shown, and the rest still 
   expect(usePanelStore.getState().templateErrors).toEqual([launchers]);
 });
 
+test("an error of the tray leaves none older of the same file waiting", () => {
+  const { queueTemplateErrors, showTemplateError } = usePanelStore.getState();
+  queueTemplateErrors([broken, launchers]);
+  const again: TemplateError = { name: launchers.name, message: "launchers.json is not valid: line 3" };
+
+  // `Reload templates` with the file still wrong: one card, with what is wrong now.
+  showTemplateError(again);
+
+  expect(usePanelStore.getState().templateErrors).toEqual([again]);
+});
+
 test("the errors of the start wait behind one of the tray that came first", () => {
   const { queueTemplateErrors, showTemplateError } = usePanelStore.getState();
   showTemplateError(picked);

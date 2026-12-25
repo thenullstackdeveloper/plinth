@@ -215,7 +215,7 @@ pub fn panel_size(choice: &DisplayPrefs, monitors: &[MonitorInfo]) -> PanelSize 
 }
 
 /// The display `choice` names, if it is among `monitors`.
-fn chosen_monitor<'a>(
+pub(crate) fn chosen_monitor<'a>(
     choice: &DisplayPrefs,
     monitors: &'a [MonitorInfo],
 ) -> Option<&'a MonitorInfo> {
