@@ -7,7 +7,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { afterEach, describe, expect, it } from "vitest";
 
-import { changedPercent, corePercent, parseOptions, preferences } from "./measure.mjs";
+import { changedPercent, corePercent, environment, parseOptions, preferences, refusal } from "./measure.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const SCRIPT = join(here, "measure.mjs");
@@ -218,6 +218,21 @@ describe("the settings of the Plinth that is measured", () => {
         if (name in saved) expect(saved[name], name).toBeTypeOf("string");
       }
     }
+  });
+});
+
+describe("the Plinth that is measured", () => {
+  it("has a folder and a record of its own, and opens no debugging port", () => {
+    const env = { PATH: "p", WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: "--remote-debugging-port=9333", PLINTH_TEST_DIR: "x" };
+    expect(environment(env, { dir: "d", record: "r" })).toEqual({ PATH: "p", PLINTH_TEST_DIR: "d", PLINTH_TEST_RECORD: "r" });
+  });
+
+  it("says when it did not open the template asked for", () => {
+    expect(refusal("[1:ERROR] x\r\nplinth: `wide` did not load: page grid width needs 900px\r\n")).toMatch(
+      /^`wide` did not load: page grid width needs 900px\s*$/,
+    );
+    expect(refusal("")).toBeUndefined();
+    expect(refusal("plinth: could not check for another Plinth: x\n")).toBeUndefined();
   });
 });
 

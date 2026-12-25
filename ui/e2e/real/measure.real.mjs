@@ -87,6 +87,13 @@ const test = base.extend({
   /** The published Plinth, open on the user's data as they leave it, and then a Notepad in front of the other windows. */
   // Playwright reads the first parameter: it has to be a pattern.
   desk: async ({}, use) => {
+    // Something of the user's to leave as it is; a computer that has it keeps its own.
+    const seeded = !existsSync(USERS);
+    if (seeded) {
+      mkdirSync(USERS, { recursive: true });
+      writeFileSync(join(USERS, "prefs.json"), JSON.stringify({ sidebar_side: "left", last_template: null }));
+      writeFileSync(join(USERS, "launchers.json"), JSON.stringify({ launchers: [{ name: "mine", target: "calc.exe" }] }));
+    }
     const normal = spawn(NORMAL_EXE, [], { env: environment(), stdio: "ignore" });
     try {
       await treeWithWebView(normal.pid, NORMAL_EXE);
@@ -100,6 +107,7 @@ const test = base.extend({
       }
     } finally {
       await kill(normal.pid);
+      if (seeded) removeFolder(USERS);
     }
   },
 });
@@ -308,8 +316,8 @@ test("two Plinths live side by side", async ({ desk: { normal, notepad } }) => {
     // GitHub's Windows has no graphics card, so it may have nothing to say of it.
     if (result.gpu !== null) expect(result.gpu).toBeGreaterThanOrEqual(0);
     expect(pictures.map(sizeOf)).toEqual([result.size, result.size]);
-    // The user's prefs choose where it goes; without them it is the 900×300 window, at any scale.
-    if (!existsSync(join(USERS, "prefs.json"))) {
+    // The user's prefs choose where it goes; those of a computer without any, the 900×300 window.
+    if (JSON.parse(readFileSync(join(USERS, "prefs.json"), "utf8")).monitor == null) {
       expect(result.size.width / result.size.height).toBeCloseTo(3, 1);
     }
     // Its own WebView2 and not the other Plinth's, which has about as many processes.
@@ -343,6 +351,31 @@ test("a panel that does not move does not change", async () => {
         const { result } = await resultOf(measure, before);
         expect(result, template).toMatchObject({ motion, seconds: 1, changed: 0 });
         expect(result.template).toContain(template);
+      } finally {
+        await cleanUp(measure, [], before);
+      }
+    }
+  } finally {
+    removeFolder(from);
+  }
+});
+
+test("it measures what was asked for, or nothing", async () => {
+  const from = templates();
+  writeFileSync(join(from, "wide.yaml"), quiet().replace("{ row: 0, col: 2 }", "{ row: 0, col: 19 }").replace("cols: 5", "cols: 20"));
+  try {
+    for (const [args, why] of [
+      [["--template", "wide.yaml"], /`wide` did not load: .*page grid width/],
+      [["--template", "still.yaml", "--display", "\\\\.\\DISPLAY99"], /DISPLAY99 is not connected/],
+    ]) {
+      const before = made();
+      const measure = startMeasure(from, [...args, "--seconds", "1"]);
+      try {
+        await expect.poll(() => measure.ended, { timeout: 60_000, message: "measure ends by itself" }).not.toBeNull();
+        expect(measure.stderr).toMatch(why);
+        expect(measure.ended.code).toBe(1);
+        const folder = made().find((name) => name.startsWith("measure-") && !before.includes(name));
+        expect(existsSync(join(DATA_ROOT, folder, "result.json"))).toBe(false);
       } finally {
         await cleanUp(measure, [], before);
       }

@@ -291,6 +291,12 @@ pub fn run() {
             // What did not load is told when the UI asks (`startup_errors`),
             // since it is not listening yet: first the template, which is
             // what the user sees changed.
+            if let Some(refused) = &startup.refused {
+                eprintln!(
+                    "plinth: `{}` did not load: {}",
+                    refused.name, refused.message
+                );
+            }
             panel.set_startup_errors(startup.refused.into_iter().chain(loaded.error).collect());
             let menu = tray::templates_menu_for(
                 &folders,

@@ -3,7 +3,17 @@
 // settings are only read. The one measured keeps its data in a folder of this run, writes its keys
 // and launchers down instead of sending them, and closes with this process, however it ends.
 import { spawn } from "node:child_process";
-import { cpSync, existsSync, mkdirSync, openSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  openSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
@@ -69,6 +79,15 @@ export function preferences(users, { display, motion, template }) {
   };
 }
 
+/** What the Plinth measured is started with: `env`, its own folder and record, and no debugging port. */
+export function environment(env, { dir, record }) {
+  const { WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: _, ...rest } = env;
+  return { ...rest, PLINTH_TEST_DIR: dir, PLINTH_TEST_RECORD: record };
+}
+
+/** Why Plinth did not open the template asked for, from what it wrote in its `log`, or `undefined`. */
+export const refusal = (log) => /^plinth: (`.*` did not load: .*)$/m.exec(log)?.[1];
+
 const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
 
 /** The user's saved settings, or `undefined` if there are none to read. */
@@ -81,11 +100,11 @@ function usersPreferences() {
 }
 
 /** Runs `measure.ps1`, which looks from outside and touches nothing, and gives what it saw. */
-function look(pid, webview, seconds, out) {
+function look(pid, webview, seconds, out, display) {
   return new Promise((done, fail) => {
     const script = join(here, "measure.ps1");
     const args = ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", script];
-    const child = spawn("powershell", [...args, pid, webview, seconds, out], {
+    const child = spawn("powershell", [...args, pid, webview, seconds, out, ...(display ? [display] : [])], {
       stdio: ["ignore", "pipe", "inherit"],
       windowsHide: true,
     });
@@ -94,6 +113,16 @@ function look(pid, webview, seconds, out) {
     child.once("error", fail);
     child.once("close", (code) => (code === 0 ? done(JSON.parse(said)) : fail(new Error("Plinth could not be measured."))));
   });
+}
+
+/** Deletes the data a measure cut short left behind; none lasts two hours, so nobody is using it. */
+function forgetOldData() {
+  const all = join(target, "real-panel");
+  if (!existsSync(all)) return;
+  for (const name of readdirSync(all).filter((each) => each.startsWith("measure-"))) {
+    const old = Date.now() - statSync(join(all, name)).mtimeMs > 2 * 60 * 60 * 1000;
+    if (old) rmSync(join(all, name, "data"), { recursive: true, force: true });
+  }
 }
 
 async function measure(options) {
@@ -116,6 +145,7 @@ async function measure(options) {
   const data = join(out, "data");
   const name = basename(template);
   const isFolder = statSync(template).isDirectory();
+  forgetOldData();
   mkdirSync(join(data, "templates"), { recursive: true });
   cpSync(template, join(data, "templates", name), { recursive: true });
   const saved = preferences(usersPreferences(), { display, motion, template: isFolder ? `${name}/` : name });
@@ -126,7 +156,7 @@ async function measure(options) {
   // `detached`: Node ends its ordinary children with itself, before Plinth can close as it should.
   const plinth = spawn(exe, [], {
     detached: true,
-    env: { ...process.env, PLINTH_TEST_DIR: data, PLINTH_TEST_RECORD: record },
+    env: environment(process.env, { dir: data, record }),
     // To a file, that outlives this process: WebView2 writes there as it closes.
     stdio: ["pipe", "ignore", openSync(log, "w")],
   });
@@ -136,11 +166,24 @@ async function measure(options) {
     plinth.once("error", fail);
   });
   exited.catch(() => {});
+  // Plinth opens its default template in place of one it refuses, and that is not what was asked.
+  let watch;
+  const refused = new Promise((_, fail) => {
+    watch = setInterval(() => {
+      const why = refusal(readFileSync(log, "utf8"));
+      if (why) fail(new Error(why));
+    }, 250);
+  });
+  refused.catch(() => {});
   try {
     const ended = exited.then((code) => {
       throw new Error(`Plinth ended with ${code} before it was measured.`);
     });
-    const seen = await Promise.race([look(plinth.pid, join(data, "webview"), seconds, out), ended]);
+    const seen = await Promise.race([
+      look(plinth.pid, join(data, "webview"), seconds, out, saved.monitor),
+      ended,
+      refused,
+    ]);
     const raw = [1, 2].map((index) => join(out, `${index}.bgra`));
     const result = {
       template: name,
@@ -170,8 +213,9 @@ async function measure(options) {
     return 0;
   } catch (error) {
     const said = readFileSync(log, "utf8").trim();
-    throw new Error(said ? `${error.message}\n${said}` : error.message);
+    throw new Error(said && !said.includes(error.message) ? `${error.message}\n${said}` : error.message);
   } finally {
+    clearInterval(watch);
     plinth.stdin.end();
     const inTime = await Promise.race([exited.then(() => true, () => true), sleep(5_000)]);
     if (!inTime) plinth.kill();

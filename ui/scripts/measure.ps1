@@ -4,7 +4,8 @@ param(
   [Parameter(Mandatory)][int]$Plinth,
   [Parameter(Mandatory)][string]$Webview,
   [Parameter(Mandatory)][int]$Seconds,
-  [Parameter(Mandatory)][string]$Out
+  [Parameter(Mandatory)][string]$Out,
+  [string]$Display
 )
 $ErrorActionPreference = 'Stop'
 
@@ -108,6 +109,12 @@ function Get-Gpu([int[]]$Ids) {
       Where-Object { $_.Name -match '^pid_(\d+)_' -and [int]$Matches[1] -in $Ids })
     if ($engines) { ($engines | Measure-Object UtilizationPercentage -Sum).Sum }
   } catch { }
+}
+
+# Plinth goes to the primary display when its own is away, and that is not what was asked.
+Add-Type -AssemblyName System.Windows.Forms
+if ($Display -and $Display -notin [Windows.Forms.Screen]::AllScreens.DeviceName) {
+  throw "the display $Display is not connected"
 }
 
 $limit = (Get-Date).AddSeconds(30)
