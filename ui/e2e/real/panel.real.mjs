@@ -1,0 +1,177 @@
+import { setTimeout as pause } from "node:timers/promises";
+import { fileURLToPath } from "node:url";
+
+import { expect, test as base } from "@playwright/test";
+
+import { centerOf, shot, startPlinth } from "./plinth.mjs";
+import { click, kill, notepadText, openNotepad, swipe, touch } from "./windows.mjs";
+
+const TEMPLATE = fileURLToPath(new URL("./panel", import.meta.url));
+
+/** The launcher of the button `Music`: a program no computer has. */
+const LAUNCHERS = { launchers: [{ name: "music", target: "no-such-plinth.exe" }] };
+
+/** How long to wait before saying that something did not happen, and between two looks at a picture. */
+const QUIET_MS = 700;
+/** The limit of what types, which takes well under a second to do. */
+const TYPED = { timeout: 5_000 };
+
+/** The real panel, and a Notepad in front for the tests that type. Both are closed even if the test fails. */
+const test = base.extend({
+  // Playwright reads the first parameter: it has to be a pattern.
+  plinth: async ({}, use) => {
+    const plinth = await startPlinth({ template: TEMPLATE, launchers: LAUNCHERS });
+    try {
+      await use(plinth);
+    } finally {
+      await plinth.stop();
+    }
+  },
+  // `plinth` is asked for so that the Notepad opens after it, in front.
+  notepad: async ({ plinth: _ }, use) => {
+    const notepad = await openNotepad();
+    try {
+      await use(notepad);
+    } finally {
+      await kill(notepad.pid);
+    }
+  },
+});
+
+test.describe.configure({ timeout: 120_000 });
+
+const button = (page, name) => page.getByRole("button", { name, exact: true });
+const strip = (page, name) => page.getByRole("img", { name, exact: true });
+
+/** A real click on the button `name` of `scope`, the page or something in it. */
+async function press(scope, name) {
+  const { x, y } = await centerOf(scope, name);
+  await click(x, y);
+}
+
+/** Until the change of page or of folder has ended, and the only page left is the one the strip calls `where`. */
+async function settledOn(page, where) {
+  await expect(strip(page, where)).toBeVisible();
+  await expect(page.locator(".page-slide")).toHaveCount(1);
+}
+
+test("a long press sends its own key", async ({ plinth: { page }, notepad }) => {
+  const { x, y } = await centerOf(page, "Hold");
+  // The tap has a key of its own, so its absence later means something.
+  await touch(x, y, 60);
+  await expect.poll(() => notepadText(notepad.hwnd), TYPED).toBe("h");
+
+  await touch(x, y, 900);
+
+  await expect.poll(() => notepadText(notepad.hwnd), TYPED).toBe("hl");
+  // Nor does the lift send the tap's key after it.
+  await pause(QUIET_MS);
+  expect(await notepadText(notepad.hwnd)).toBe("hl");
+  await shot(page, "long-press");
+});
+
+test("a folder opens, and back leaves it", async ({ plinth: { page } }) => {
+  await settledOn(page, "Page 1 of 2");
+
+  await press(page, "Tools");
+  await settledOn(page, "Folder Tools");
+  await expect(button(page, "Hammer")).toBeVisible();
+  await expect(button(page, "Key")).toHaveCount(0);
+  await shot(page, "folder");
+
+  await press(page, "Back");
+  await settledOn(page, "Page 1 of 2");
+  await expect(button(page, "Key")).toBeVisible();
+  await expect(button(page, "Hammer")).toHaveCount(0);
+});
+
+test("the lock stops the swipe", async ({ plinth: { page } }) => {
+  await settledOn(page, "Page 1 of 2");
+  const right = await centerOf(page, "Key");
+  const left = await centerOf(page, "Chord");
+  const swipeToNext = () => swipe(right.x, right.y, left.x, 250);
+
+  // Without the lock this swipe does change page, and another one comes back.
+  await swipeToNext();
+  await settledOn(page, "Page 2 of 2");
+  await swipe(left.x, left.y, right.x, 250);
+  await settledOn(page, "Page 1 of 2");
+
+  await press(page, "Lock");
+  await expect(button(page, "Unlock")).toBeVisible();
+  await swipeToNext();
+  await pause(QUIET_MS);
+  await settledOn(page, "Page 1 of 2");
+  await expect(button(page, "Key")).toBeVisible();
+  await shot(page, "lock");
+
+  // It was the lock: without it the same swipe works again.
+  await press(page, "Unlock");
+  await expect(button(page, "Lock")).toBeVisible();
+  await swipeToNext();
+  await settledOn(page, "Page 2 of 2");
+});
+
+test("an application that does not exist says so", async ({ plinth: { page } }) => {
+  await expect(page.getByRole("alert")).toHaveCount(0);
+
+  await press(page, "Music");
+
+  const error = page.getByRole("alert");
+  await expect(error.locator(".error-strip__title")).toHaveText('"Music" did not work');
+  // The words are Windows' and in its language; the code, "file not found", is the same in all.
+  await expect(error.locator(".error-strip__reason")).toHaveText(/^music could not be opened: .+ \(0x80070002\)$/);
+  await shot(page, "missing-application");
+});
+
+/** Asks for `motion`, as the settings window does, and waits until the panel paints `picture` that way. */
+async function setMotion(page, picture, motion) {
+  await page.evaluate((value) => window.__TAURI_INTERNALS__.invoke("set_motion", { motion: value }), motion);
+  await expect(page.locator(".panel")).toHaveAttribute("data-motion", motion);
+  // The still picture is another image: until it is decoded there is nothing to look at.
+  await picture.evaluate((image) => image.decode());
+}
+
+/** Whether `picture` looks different after a while. */
+async function moves(picture) {
+  const before = await picture.screenshot();
+  await pause(QUIET_MS);
+  return !before.equals(await picture.screenshot());
+}
+
+test("reduce motion stops an animated picture, and always animate plays it again", async ({ plinth: { page } }) => {
+  const picture = button(page, "Moving").locator("img.plinth-button__image");
+  await expect(picture).toBeVisible();
+
+  await setMotion(page, picture, "always");
+  expect(await moves(picture), "it moves to begin with").toBe(true);
+
+  await setMotion(page, picture, "reduced");
+  expect(await moves(picture), "it moves with motion reduced").toBe(false);
+  await shot(page, "reduce-motion");
+
+  await setMotion(page, picture, "always");
+  expect(await moves(picture), "it moves again").toBe(true);
+});
+
+test("quit asks, and closes Plinth", async ({ plinth: { page, exited } }) => {
+  let ended = null;
+  exited.then((code) => (ended = { code }));
+  const dialog = page.getByRole("alertdialog", { name: "Quit Plinth?", exact: true });
+
+  await press(page, "Quit");
+  await expect(dialog).toBeVisible();
+  await expect(button(dialog, "Quit")).toBeVisible();
+  await shot(page, "quit");
+  // It only asks: Plinth is still there, and stays if the answer is no.
+  await press(dialog, "Cancel");
+  await expect(dialog).toHaveCount(0);
+  await pause(QUIET_MS);
+  expect(ended).toBeNull();
+
+  await press(page, "Quit");
+  await expect(dialog).toBeVisible();
+  // The dialog's own Quit, not the sidebar's. A real click: one of Playwright's would wait for a page that is gone.
+  await press(dialog, "Quit");
+  await expect.poll(() => ended, { timeout: 15_000, message: "Plinth ends by itself" }).toEqual({ code: 0 });
+});

@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="120" height="120" viewBox="0 0 120 120">
+  <!-- A hand that goes round once in five seconds, always the same way: two looks less than five
+       seconds apart never find it in the same place. -->
+  <rect width="120" height="120" fill="#10243a"/>
+  <g>
+    <rect x="52" y="8" width="16" height="60" fill="#ffd34d"/>
+    <animateTransform attributeName="transform" type="rotate" from="0 60 60" to="360 60 60" dur="5s" repeatCount="indefinite"/>
+  </g>
+</svg>

@@ -1,5 +1,5 @@
-# The template of the checks on the real panel: `keys.real.mjs` presses these
-# buttons by their labels and reads what they type in a Notepad.
+# The template of the checks on the real panel: `keys.real.mjs` and `panel.real.mjs` press these
+# buttons by their labels and read what they type in a Notepad.
 schema_version: "1.0"
 metadata: { game: "Desktop", version: "real-panel", author: "plinth" }
 grid: { rows: 2, cols: 5 }
@@ -7,11 +7,24 @@ pages:
   - id: first
     components:
       - { id: chord, position: { row: 0, col: 0 }, keys: "shift+a", label: "Chord" }
-      # The farthest from `Chord`: a swipe goes from one to the other.
+      # The farthest from `Chord`, with nothing between them: a swipe goes from one to the other.
       - { id: key, position: { row: 0, col: 4 }, keys: "m", label: "Key" }
+      - { id: hold, position: { row: 1, col: 0 }, keys: "h", long_press: { keys: "l" }, label: "Hold" }
+      - { id: open_tools, position: { row: 1, col: 1 }, action: "app.open_folder:tools", label: "Tools" }
+      # Drawn only for a test that brings a launcher `music`.
+      - { id: music, position: { row: 1, col: 2 }, action: "app.launch:music", label: "Music" }
+      - { id: moving, position: { row: 1, col: 3 }, keys: "v", label: "Moving", image: "moving.svg" }
   - id: second
     components:
       - { id: other, position: { row: 0, col: 2 }, keys: "n", label: "Other" }
+folders:
+  - id: tools
+    name: "Tools"
+    pages:
+      - id: main
+        components:
+          - { id: tools_back, position: { row: 0, col: 0 }, action: "app.back", label: "Back" }
+          - { id: hammer, position: { row: 0, col: 1 }, keys: "i", label: "Hammer" }
 sidebar:
   default_side: right
   components:

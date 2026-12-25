@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 
 import { expect, test as base } from "@playwright/test";
 
-import { centerOf, DATA_ROOT, EXE, NORMAL_EXE, startPlinth } from "./plinth.mjs";
+import { centerOf, DATA_ROOT, EXE, NORMAL_EXE, shot, startPlinth } from "./plinth.mjs";
 import {
   click,
   foreground,
@@ -91,10 +91,12 @@ async function keyAndChord({ page, notepad }, press, type) {
 
 test("a key and a chord reach the window in front", async ({ desk }) => {
   await keyAndChord(desk, ({ x, y }) => click(x, y), "mouse");
+  await shot(desk.page, "mouse");
 });
 
 test("a finger does the same", async ({ desk }) => {
   await keyAndChord(desk, ({ x, y }) => touch(x, y, 60), "touch");
+  await shot(desk.page, "finger");
 });
 
 test("a finger swipes to the next page and sends nothing", async ({ desk: { page, notepad } }) => {
@@ -111,6 +113,7 @@ test("a finger swipes to the next page and sends nothing", async ({ desk: { page
 
   await expect(page.getByRole("img", { name: "Page 2 of 2", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Other", exact: true })).toBeVisible();
+  await shot(page, "swipe");
   await pause(QUIET_MS);
   expect(await notepadText(notepad.hwnd)).toBe("m");
   expect(await foreground()).toBe(notepad.hwnd);
@@ -163,6 +166,7 @@ test("the published program has no test mode", async () => {
   // The test build is driven through a port, and it is seen here: what finds none below does find one.
   const plinth = await startPlinth({ template: TEMPLATE });
   try {
+    await shot(plinth.page, "test-build");
     expect(await listeningPorts(await treeWithWebView(plinth.child.pid))).not.toEqual([]);
   } finally {
     await plinth.stop();

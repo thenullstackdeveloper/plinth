@@ -398,7 +398,8 @@ GitHub runs these checks on every push, to any branch, in two workflows:
   on Linux, and the interface tests, Vitest and Playwright, on Windows.
 - [`Windows`](.github/workflows/windows.yml): Clippy, all the Rust tests and the architecture
   boundaries, on Windows. It also opens the real panel and presses its keys with a mouse and a
-  finger, with a Notepad in front of it.
+  finger, with a Notepad in front of it. The pictures it takes stay a week with each run, as
+  `real-panel`, for anyone with a GitHub account.
 
 Those last tests need a build of their own, with the `test-mode` feature, that is never in the
 installer: it keeps its settings, templates and launchers in the folder `PLINTH_TEST_DIR` names

@@ -134,6 +134,23 @@ export async function startPlinth({ template, prefs = {}, launchers }) {
   }
 }
 
+/**
+ * A picture of the panel, to look at: `target/real-panel/shots/<name>.png`. Nothing compares it. It
+ * waits for a change of page or a dialog to end its movement; an animated picture never ends.
+ */
+export async function shot(page, name) {
+  await page.waitForFunction(
+    () =>
+      document.querySelectorAll(".page-slide").length < 2 &&
+      document
+        .getAnimations()
+        .every((each) => each.playState !== "running" || each.effect?.getComputedTiming().iterations === Infinity),
+    undefined,
+    { timeout: 5_000 },
+  );
+  await page.screenshot({ path: join(DATA_ROOT, "shots", `${name}.png`) });
+}
+
 /** The centre of the button called `name`, in physical pixels of the screen. */
 export async function centerOf(page, name) {
   const box = await page.getByRole("button", { name, exact: true }).boundingBox();

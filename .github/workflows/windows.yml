@@ -130,3 +130,12 @@ jobs:
 
       - name: Drive the real panel
         run: pnpm --dir ui e2e:real
+
+      # To look at, not to compare: a picture of each template and of each check.
+      - name: Keep the pictures of the panel for a week
+        if: ${{ !cancelled() && hashFiles('target/real-panel/shots/*.png') != '' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: real-panel
+          path: target/real-panel/shots
+          retention-days: 7
