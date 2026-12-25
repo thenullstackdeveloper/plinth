@@ -1,37 +1,49 @@
 //! What only a test build does (the `test-mode` feature, never in the
 //! published program): it keeps its data in the folder `PLINTH_TEST_DIR`
-//! names, never in the user's, and closes when whoever started it goes.
+//! names, never in the user's; writes the keys and the launchers down in the
+//! file `PLINTH_TEST_RECORD` names, if there is one, instead of sending and
+//! opening them; and closes when whoever started it goes.
 
 use std::ffi::OsString;
 use std::path::Path;
 
 use plinth_infra::data_dir::DataDir;
+use plinth_infra::record::Record;
 use tauri::{AppHandle, Runtime};
+
+use crate::commands::Outputs;
 
 /// The folder of a test: an absolute path that exists.
 pub const DIR_VARIABLE: &str = "PLINTH_TEST_DIR";
-/// The file that takes the keys and launches instead of the system.
+/// The file that takes the keys and the launchers instead of the system.
 pub const RECORD_VARIABLE: &str = "PLINTH_TEST_RECORD";
 
-/// The data folder for the values of the two variables, or why a test build
-/// does not start with them.
-pub fn data_dir(dir: Option<OsString>, record: Option<OsString>) -> Result<DataDir, String> {
+/// The data folder and the outputs for the values of the two variables, or
+/// why a test build does not start with them.
+pub fn setup(
+    dir: Option<OsString>,
+    record: Option<OsString>,
+) -> Result<(DataDir, Outputs), String> {
     let dir = dir.ok_or_else(|| format!("{DIR_VARIABLE} is not set"))?;
     let data = DataDir::test(Path::new(&dir)).map_err(|e| format!("{DIR_VARIABLE}: {e}"))?;
-    if record.is_some() {
-        return Err(format!("{RECORD_VARIABLE} is not supported yet"));
-    }
-    Ok(data)
+    let outputs = match record {
+        Some(path) => Outputs::recorded(
+            Record::open(Path::new(&path)).map_err(|e| format!("{RECORD_VARIABLE}: {e}"))?,
+        ),
+        None => Outputs::default(),
+    };
+    Ok((data, outputs))
 }
 
-/// The data folder of this process. Without a valid one it ends here, with
-/// code 2 and the reason: a test build never falls back on the user's data.
-pub fn data_dir_or_exit() -> DataDir {
-    match data_dir(
+/// [`setup`] for this process. If it cannot be, it ends here, with code 2
+/// and the reason: a test build never falls back on the user's data, nor on
+/// sending keys it was asked to write down.
+pub fn setup_or_exit() -> (DataDir, Outputs) {
+    match setup(
         std::env::var_os(DIR_VARIABLE),
         std::env::var_os(RECORD_VARIABLE),
     ) {
-        Ok(data) => data,
+        Ok(setup) => setup,
         Err(e) => {
             eprintln!("plinth: {e}");
             std::process::exit(2);
@@ -56,7 +68,20 @@ pub fn quit_with_stdin<R: Runtime>(app: AppHandle<R>) -> std::io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::commands::{answer_button, ButtonInput, Outputs, Sender};
+    use crate::panel::{Panel, PANEL_SIZE};
+    use crate::press_gate::PressGate;
+    use crate::{background::ThreadBackground, watch_once};
+    use plinth_application::testing::{FakeClock, InMemoryConfigStore};
+    use plinth_application::{InputSender, KeyEvent};
+    use plinth_domain::{Gesture, LauncherName, ScanCode};
+    use plinth_infra::keybinds_static::StaticKeybindProvider;
+    use plinth_infra::launchers::{LaunchTarget, LauncherEntry, TableLaunchers};
+    use plinth_infra::template_dir::TemplatePackage;
     use std::path::PathBuf;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::{mpsc, Arc, Mutex};
+    use std::time::{Duration, Instant};
 
     /// An empty folder of its own for a test, deleted when it ends, passed
     /// or not.
@@ -70,6 +95,22 @@ mod tests {
             std::fs::create_dir_all(&dir).unwrap();
             Self(dir)
         }
+
+        fn record(&self) -> PathBuf {
+            self.0.join("record.txt")
+        }
+
+        /// What the record says so far.
+        fn recorded(&self) -> String {
+            std::fs::read_to_string(self.record()).unwrap()
+        }
+
+        /// Where the keys and the launches go with a record in this folder.
+        fn outputs(&self) -> Outputs {
+            setup(Some(self.0.clone().into()), Some(self.record().into()))
+                .map(|(_, outputs)| outputs)
+                .unwrap()
+        }
     }
 
     impl Drop for Folder {
@@ -78,24 +119,39 @@ mod tests {
         }
     }
 
+    /// The data folder `setup` gives, or its reason.
+    fn data_of(dir: Option<OsString>, record: Option<OsString>) -> Result<DataDir, String> {
+        setup(dir, record).map(|(data, _)| data)
+    }
+
     #[test]
     fn a_folder_that_exists_is_the_data_folder() {
         let folder = Folder::new("exists");
-        let data = data_dir(Some(folder.0.clone().into()), None);
-        assert_eq!(data, DataDir::test(&folder.0));
-        assert!(data.is_ok(), "{data:?}");
+        let expected = DataDir::test(&folder.0);
+        assert!(expected.is_ok(), "{expected:?}");
+        for record in [None, Some(folder.record().into())] {
+            let data = data_of(Some(folder.0.clone().into()), record.clone());
+            assert_eq!(data, expected, "{record:?}");
+        }
     }
 
     #[test]
     fn without_a_folder_there_is_no_data_folder() {
+        let folder = Folder::new("unset");
         // Never the user's, whatever the other variable says.
-        for record in [None, Some("".into()), Some("record.jsonl".into())] {
+        for record in [
+            None,
+            Some("".into()),
+            Some("record.txt".into()),
+            Some(folder.record().into()),
+        ] {
             assert_eq!(
-                data_dir(None, record.clone()),
+                data_of(None, record.clone()),
                 Err("PLINTH_TEST_DIR is not set".into()),
                 "{record:?}"
             );
         }
+        assert!(!folder.record().exists(), "no record is left behind");
     }
 
     #[test]
@@ -119,28 +175,239 @@ mod tests {
                 format!("`{}` is not a folder", file.display()),
             ),
         ] {
-            // The folder is looked at first: a record does not hide it.
-            for record in [None, Some("".into()), Some("record.jsonl".into())] {
+            // The folder is looked at first: a record does not hide it, nor is it made.
+            for record in [
+                None,
+                Some("".into()),
+                Some("record.txt".into()),
+                Some(folder.record().into()),
+            ] {
                 assert_eq!(
-                    data_dir(Some(dir.clone().into()), record.clone()),
+                    data_of(Some(dir.clone().into()), record.clone()),
                     Err(format!("PLINTH_TEST_DIR: {why}")),
                     "{record:?}"
                 );
             }
         }
+        assert!(!folder.record().exists(), "no record is left behind");
     }
 
     #[test]
-    fn a_record_is_refused_and_not_written() {
-        let folder = Folder::new("record");
-        let record = folder.0.join("record.jsonl");
-        for record in [OsString::new(), record.into_os_string()] {
+    fn a_record_that_is_refused_says_why() {
+        let folder = Folder::new("bad-record");
+        let closed = folder.0.join("missing").join("record.txt");
+        let system = std::fs::File::create(&closed).unwrap_err();
+        for (record, why) in [
+            (PathBuf::new(), "the record is empty".to_string()),
+            (
+                PathBuf::from("no-such-folder/record.txt"),
+                "`no-such-folder/record.txt` is not an absolute path".to_string(),
+            ),
+            (
+                closed.clone(),
+                format!("`{}` could not be opened: {system}", closed.display()),
+            ),
+        ] {
+            // Never the keys of the system in its place.
             assert_eq!(
-                data_dir(Some(folder.0.clone().into()), Some(record.clone())),
-                Err("PLINTH_TEST_RECORD is not supported yet".into()),
-                "{record:?}"
+                data_of(Some(folder.0.clone().into()), Some(record.into())),
+                Err(format!("PLINTH_TEST_RECORD: {why}"))
             );
         }
         assert_eq!(std::fs::read_dir(&folder.0).unwrap().count(), 0);
+    }
+
+    /// The launcher `notes`, and how many times it was opened.
+    fn notes() -> (TableLaunchers, Arc<AtomicUsize>) {
+        let opened = Arc::new(AtomicUsize::new(0));
+        let count = Arc::clone(&opened);
+        let entry = LauncherEntry {
+            name: LauncherName::new("notes").unwrap(),
+            target: LaunchTarget::Program("notepad.exe".into()),
+            args: vec![],
+            show: true,
+        };
+        let table = TableLaunchers::new(
+            vec![entry],
+            Box::new(move |_, _| {
+                count.fetch_add(1, Ordering::SeqCst);
+                Ok(())
+            }),
+            Box::new(|_| true),
+        );
+        (table, opened)
+    }
+
+    #[test]
+    fn without_a_record_the_outputs_are_the_system_s() {
+        let folder = Folder::new("system");
+        let (_, outputs) = setup(Some(folder.0.clone().into()), None).unwrap();
+
+        // Nothing is sent: the real keys would go to whoever runs the tests.
+        assert!(matches!(outputs.sender(), Sender::System(..)));
+        assert!(matches!(Outputs::default().sender(), Sender::System(..)));
+        // The reader without a keyboard says that every key is down.
+        #[cfg(target_os = "windows")]
+        assert!(!outputs.key_state().is_down(F));
+        let (table, opened) = notes();
+        let launchers = outputs.launchers(table);
+        launchers
+            .launch(&LauncherName::new("notes").unwrap())
+            .unwrap();
+        assert_eq!(opened.load(Ordering::SeqCst), 1);
+        assert_eq!(std::fs::read_dir(&folder.0).unwrap().count(), 0);
+    }
+
+    #[cfg(target_os = "windows")]
+    const F: ScanCode = ScanCode(33);
+    const W: ScanCode = ScanCode(17);
+
+    /// `chord` sends shift+a, `run` holds W, `zoom` repeats Q every 20 ms
+    /// and `notes` opens the launcher `notes`.
+    const TEMPLATE: &str = r#"schema_version: "1.0"
+metadata: { game: "Desktop", version: "1.0", author: "plinth" }
+pages:
+  - id: main
+    components:
+      - { id: chord, position: { row: 0, col: 0 }, keys: "shift+a", label: "Chord" }
+      - { id: run, position: { row: 0, col: 1 }, hold: "w", label: "Run" }
+      - { id: zoom, position: { row: 0, col: 2 }, repeat: { keys: "q", every_ms: 20 }, label: "Zoom" }
+      - { id: notes, position: { row: 0, col: 3 }, action: "app.launch:notes", label: "Notes" }
+sidebar:
+  default_side: right
+  components:
+    - { id: lock, position: { row: 0, col: 0 }, action: "app.toggle_lock", label: "Lock" }
+"#;
+
+    type RecordedPanel =
+        Mutex<Panel<Sender, StaticKeybindProvider, FakeClock, InMemoryConfigStore>>;
+
+    /// A panel of `TEMPLATE` with everything it sends and reads from
+    /// `outputs`, as the app wires it, and how many times `notes` was opened.
+    fn panel_with(outputs: &Outputs) -> (RecordedPanel, Arc<AtomicUsize>) {
+        let sender = outputs.sender();
+        assert!(
+            matches!(sender, Sender::Record(_)),
+            "the keys of a test would go to whoever runs it"
+        );
+        let (table, opened) = notes();
+        let mut panel = Panel::new(
+            &TemplatePackage::single_file(TEMPLATE),
+            StaticKeybindProvider::wow_defaults(),
+            sender,
+            FakeClock::new(),
+            InMemoryConfigStore::default(),
+            PANEL_SIZE,
+        )
+        .expect("the template loads");
+        panel.set_key_state(outputs.key_state());
+        panel.set_launchers(outputs.launchers(table));
+        (Mutex::new(panel), opened)
+    }
+
+    fn press(panel: &RecordedPanel, id: &str, gesture: Gesture) {
+        let seen = panel.lock().unwrap().render().view.key;
+        let input = ButtonInput::Press {
+            component_id: id,
+            view_key: &seen,
+            touch: false,
+            gesture,
+        };
+        let answer = answer_button(panel, &PressGate::new(), input).unwrap();
+        assert!(answer.is_some(), "the press on {id} is not dropped");
+    }
+
+    /// Whether the button `id` shows as running.
+    fn is_active(panel: &RecordedPanel, id: &str) -> bool {
+        let view = serde_json::to_value(panel.lock().unwrap().render()).unwrap();
+        let components = view["view"]["page"]["components"].as_array().unwrap();
+        let button = components.iter().find(|c| c["id"] == id).unwrap();
+        button.get("active").is_some()
+    }
+
+    #[test]
+    fn with_a_record_no_key_is_sent() {
+        let folder = Folder::new("keys");
+        let outputs = folder.outputs();
+        let (panel, _) = panel_with(&outputs);
+        assert_eq!(folder.recorded(), "");
+
+        press(&panel, "chord", Gesture::Tap);
+
+        let chord = "key 42 down\nkey 30 down\nkey 30 up\nkey 42 up\n";
+        assert_eq!(folder.recorded(), chord);
+        // Every sender writes in the one record, the ones of a copy too.
+        let copy = outputs.clone().sender();
+        assert!(matches!(copy, Sender::Record(_)));
+        copy.emit(&[KeyEvent::down(W)]).unwrap();
+        assert_eq!(folder.recorded(), format!("{chord}key 17 down\n"));
+    }
+
+    #[test]
+    fn with_a_record_nothing_is_opened() {
+        let folder = Folder::new("launch");
+        // The button is on the panel, as without a record.
+        let (panel, opened) = panel_with(&folder.outputs());
+
+        press(&panel, "notes", Gesture::Tap);
+
+        assert_eq!(folder.recorded(), "open notes\n");
+        assert_eq!(opened.load(Ordering::SeqCst), 0);
+    }
+
+    #[test]
+    fn a_held_key_stays_held_with_a_record() {
+        let folder = Folder::new("hold");
+        let (panel, _) = panel_with(&folder.outputs());
+        let emitted = std::cell::Cell::new(0);
+        let watch = || watch_once(&panel, || emitted.set(emitted.get() + 1));
+
+        press(&panel, "run", Gesture::Tap);
+
+        // The keyboard has the key up all the time, and two looks at it
+        // would forget the hold.
+        for look in 1..=5 {
+            assert!(watch(), "look {look}");
+        }
+        assert_eq!(emitted.get(), 0);
+        assert!(is_active(&panel, "run"));
+        assert_eq!(folder.recorded(), "key 17 down\n");
+
+        // The button lets it go, not the watch.
+        press(&panel, "run", Gesture::Tap);
+        assert_eq!(folder.recorded(), "key 17 down\nkey 17 up\n");
+        assert!(!is_active(&panel, "run"));
+        assert!(!watch());
+    }
+
+    #[test]
+    fn a_repeat_is_recorded_too() {
+        let folder = Folder::new("repeat");
+        let outputs = folder.outputs();
+        let (panel, _) = panel_with(&outputs);
+        let (failed, failures) = mpsc::channel();
+        let background = ThreadBackground::new(move || outputs.sender(), failed, Arc::new(|| {}));
+        panel.lock().unwrap().set_background(Arc::new(background));
+
+        press(&panel, "zoom", Gesture::Down);
+
+        let round = "key 16 down\nkey 16 up\n";
+        let limit = Instant::now() + Duration::from_secs(5);
+        while folder.recorded().len() < round.len() * 3 {
+            assert!(Instant::now() < limit, "{}", folder.recorded());
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        let release = ButtonInput::Release {
+            component_id: "zoom",
+        };
+        answer_button(&panel, &PressGate::new(), release).unwrap();
+        let background = panel.lock().unwrap().background();
+        background.stop_all();
+
+        // Whole rounds and nothing else, with the key up at the end.
+        let recorded = folder.recorded();
+        let rounds = recorded.len() / round.len();
+        assert_eq!(recorded, round.repeat(rounds));
+        assert!(failures.try_recv().is_err(), "no send failed");
     }
 }

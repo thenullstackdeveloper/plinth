@@ -32,6 +32,7 @@ public static class Desk {
   [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
   [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr window);
   [DllImport("user32.dll", SetLastError = true)] static extern bool SetCursorPos(int x, int y);
+  [DllImport("user32.dll", SetLastError = true)] static extern bool GetCursorPos(out Point at);
   [DllImport("user32.dll", SetLastError = true)] static extern uint SendInput(uint count, Input[] inputs, int size);
   [DllImport("user32.dll", SetLastError = true)] static extern bool InitializeTouchInjection(uint count, uint mode);
   [DllImport("user32.dll", SetLastError = true)] static extern bool InjectTouchInput(uint count, [In] Contact[] contacts);
@@ -42,6 +43,8 @@ public static class Desk {
 
   // Per monitor, version 2: points are physical pixels at any scale.
   public static void UsePixels() { SetProcessDpiAwarenessContext(new IntPtr(-4)); }
+
+  public static string Cursor() { Point at; Check(GetCursorPos(out at)); return at.X + "," + at.Y; }
 
   public static long Foreground() { return GetForegroundWindow().ToInt64(); }
 
@@ -109,6 +112,7 @@ switch ($What) {
   }
   'foreground' { "$([Desk]::Foreground())" }
   'text' { [Desk]::Text($A) }
+  'cursor' { [Desk]::Cursor() }
   'click' { [Desk]::Click($A, $B) }
   'finger' { [Desk]::Finger($A, $B, $C, $D) }
   'processes' {

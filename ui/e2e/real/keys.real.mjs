@@ -225,7 +225,7 @@ test("a test build without its folder does not start", async () => {
     for (const [variables, why] of [
       [{}, "PLINTH_TEST_DIR is not set"],
       [{ PLINTH_TEST_DIR: missing }, `PLINTH_TEST_DIR: \`${missing}\` does not exist`],
-      [{ PLINTH_TEST_DIR: dir, PLINTH_TEST_RECORD: join(dir, "record.jsonl") }, "PLINTH_TEST_RECORD is not supported yet"],
+      [{ PLINTH_TEST_DIR: dir, PLINTH_TEST_RECORD: "record.txt" }, "PLINTH_TEST_RECORD: `record.txt` is not an absolute path"],
     ]) {
       const { code, stderr } = await runToItsEnd(variables);
       expect(stderr).toContain(why);

@@ -352,6 +352,9 @@ stays: `on_success` is applied with `LockRule::Blocks`.
 - `readings` — `WindowsReadings` → `SystemReadings` impl, on Windows only: `local_time` with
   `GetLocalTime`, its `SYSTEMTIME` turned into a `LocalTime` by `local_time_of`, which refuses a
   field out of its range.
+- `record` — `Record`, the file a test build writes down what it would do in, whole lines at once:
+  an `InputSender` (`key <code> down`), and `RecordedLaunchers`, which shows the same buttons as
+  the `TableLaunchers` inside and only notes the one opened (`open <name>`).
 - `key_state_windows` — `WindowsKeyState` → `KeyStateReader` impl, on Windows only:
   `GetAsyncKeyState` on the virtual key `win_keys::key_read` gives for the scancode: for the main
   block (evdev codes 1 to 88), the one `MapVirtualKeyW(…, MAPVK_VSC_TO_VK)` gives by the layout
@@ -504,8 +507,11 @@ boundary and **only sends intent, never keys**.
   display on which no template fits gives way to the window on the primary display.
 - `test_mode` — only with the Cargo feature `test-mode`, which the installer never asks for: the
   one place that reads `PLINTH_TEST_DIR`, the folder of the test (`DataDir::test`). Without a
-  valid one the program says why and ends with code 2, before anything of the user's is read. It
-  closes, as Quit does, when its standard input ends: whoever starts it holds the pipe, so it
+  valid one the program says why and ends with code 2, before anything of the user's is read. With
+  `PLINTH_TEST_RECORD`, a file, the keys and the launchers are written down there (`record`, in
+  `plinth-infra`) and neither sent nor opened: `commands::Outputs` decides it in one place, for
+  the panel, its loops and `launchers.json` read again, and the keyboard is not read back, since
+  a key only written down is never down. It closes, as Quit does, when its standard input ends: whoever starts it holds the pipe, so it
   never outlives a test cut short. Its tray icon says `Plinth (test)`.
 - Packaged as an NSIS installer (`pnpm --dir ui release`), with `LICENSE`,
   `THIRD-PARTY-NOTICES.md` and the built-in templates (`templates`) next to the executable.
@@ -609,6 +615,11 @@ second game = a new implementation of the port, without touching the core.
   (`windows.ps1`) press its keys, and a Notepad in front receives them. The job `real-panel` of
   the `Windows` workflow runs them on every push; anywhere else they refuse to start without
   `PLINTH_TAKES_OVER_THIS_PC=1`.
+- **What a template costs** (`pnpm --dir ui measure`, `ui/scripts/measure.mjs`): the one thing GitHub
+  cannot say, since it has no graphics card. It opens a test build with a record on the user's
+  display, next to their own Plinth, and `measure.ps1` looks at it from outside: the processor
+  time of Plinth and of the WebView2 processes of its folder, the graphics card from Windows'
+  counters, and two pictures of the window.
 
 Commands: see `README.md` and `docs/input-linux.md`.
 

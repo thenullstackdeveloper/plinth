@@ -8,7 +8,7 @@
 
 use std::path::Path;
 use std::process::Command;
-use std::sync::{Arc, Mutex};
+use std::sync::Mutex;
 
 use plinth_application::ports::KeySize;
 use plinth_application::{Clock, ConfigStore, GameKeybindProvider, InputSender};
@@ -23,7 +23,9 @@ use tauri::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem, Submenu};
 use tauri::tray::{TrayIcon, TrayIconBuilder};
 use tauri::{AppHandle, Emitter, Manager, Runtime};
 
-use crate::commands::{AppPanel, TemplateErrorPayload, PANEL_CHANGED_EVENT, TEMPLATE_ERROR_EVENT};
+use crate::commands::{
+    AppPanel, Outputs, TemplateErrorPayload, PANEL_CHANGED_EVENT, TEMPLATE_ERROR_EVENT,
+};
 use crate::import::start_import;
 use crate::panel::Panel;
 use crate::templates::{
@@ -326,7 +328,7 @@ fn reload_templates<R: Runtime>(app: &AppHandle<R>) {
     let (changed, error) = match app.state::<Mutex<AppPanel>>().lock() {
         Ok(mut panel) => {
             let path = launchers_path(app.state::<DataDir>().inner());
-            let reloaded = reload_launchers(&mut panel, Some(&path));
+            let reloaded = reload_launchers(&mut panel, Some(&path), &app.state::<Outputs>());
             rebuild_templates_menu(app, &panel);
             reloaded
         }
@@ -384,12 +386,13 @@ pub fn user_launchers(path: Option<&Path>) -> LoadedLaunchers {
 }
 
 /// Reads the `launchers.json` at `path` again and gives its launchers to
-/// `panel` ([`Panel::set_launchers`]). Returns whether what the panel shows
+/// `panel` ([`Panel::set_launchers`]), to open as `outputs` says. Returns whether what the panel shows
 /// changed, and why the file was not read, if so, to tell the UI now; the
 /// panel keeps no reason of an earlier read.
 pub fn reload_launchers<I, P, C, S>(
     panel: &mut Panel<I, P, C, S>,
     path: Option<&Path>,
+    outputs: &Outputs,
 ) -> (bool, Option<TemplateErrorPayload>)
 where
     I: InputSender,
@@ -399,7 +402,7 @@ where
 {
     let loaded = user_launchers(path);
     (
-        panel.set_launchers(Arc::new(loaded.launchers)),
+        panel.set_launchers(outputs.launchers(loaded.launchers)),
         loaded.error,
     )
 }
@@ -616,26 +619,26 @@ sidebar:
         assert_eq!(page_ids(&panel), vec!["map"]);
 
         // No file: the defaults, which have no `notes`, and nothing changes.
-        assert!(!reload_launchers(&mut panel, Some(&path)).0);
-        assert!(!reload_launchers(&mut panel, None).0);
+        assert!(!reload_launchers(&mut panel, Some(&path), &Outputs::default()).0);
+        assert!(!reload_launchers(&mut panel, None, &Outputs::default()).0);
 
         write(r#"{ "launchers": [ { "name": "notes", "target": "notepad.exe" } ] }"#);
-        assert!(reload_launchers(&mut panel, Some(&path)).0);
+        assert!(reload_launchers(&mut panel, Some(&path), &Outputs::default()).0);
         assert_eq!(page_ids(&panel), vec!["notes", "map"]);
         // Read again unchanged, it changes nothing.
-        assert!(!reload_launchers(&mut panel, Some(&path)).0);
+        assert!(!reload_launchers(&mut panel, Some(&path), &Outputs::default()).0);
 
         write(
             r#"{ "launchers": [ { "name": "notes", "target": "notepad.exe", "show": false } ] }"#,
         );
-        assert!(reload_launchers(&mut panel, Some(&path)).0);
+        assert!(reload_launchers(&mut panel, Some(&path), &Outputs::default()).0);
         assert_eq!(page_ids(&panel), vec!["map"]);
 
         // A file that is not valid shows none.
         write(r#"{ "launchers": [ { "name": "notes", "target": "notepad.exe" } ] }"#);
-        assert!(reload_launchers(&mut panel, Some(&path)).0);
+        assert!(reload_launchers(&mut panel, Some(&path), &Outputs::default()).0);
         write(r#"{ "launchers": [ { "name": "notes", "target": "" } ] }"#);
-        let (changed, error) = reload_launchers(&mut panel, Some(&path));
+        let (changed, error) = reload_launchers(&mut panel, Some(&path), &Outputs::default());
         assert!(changed);
         assert_eq!(page_ids(&panel), vec!["map"]);
         // And the reload says why, for the error card.
@@ -644,7 +647,10 @@ sidebar:
         assert!(error.message.contains("empty target"), "{}", error.message);
         // Mended, it says nothing.
         write(r#"{ "launchers": [ { "name": "notes", "target": "notepad.exe" } ] }"#);
-        assert_eq!(reload_launchers(&mut panel, Some(&path)).1, None);
+        assert_eq!(
+            reload_launchers(&mut panel, Some(&path), &Outputs::default()).1,
+            None
+        );
 
         std::fs::remove_dir_all(&root).unwrap();
     }
@@ -1160,13 +1166,24 @@ sidebar:
         let mut panel = notes_panel();
 
         // The folder with the file shows its launcher.
-        let (changed, error) = reload_launchers(&mut panel, Some(&launchers_path(&own_data)));
+        let (changed, error) = reload_launchers(
+            &mut panel,
+            Some(&launchers_path(&own_data)),
+            &Outputs::default(),
+        );
         assert!(changed);
         assert_eq!(error, None);
         assert_eq!(page_ids(&panel), vec!["notes", "map"]);
 
         // The one without it has Plinth's own list, which has no `notes`.
-        assert!(reload_launchers(&mut panel, Some(&launchers_path(&other_data))).0);
+        assert!(
+            reload_launchers(
+                &mut panel,
+                Some(&launchers_path(&other_data)),
+                &Outputs::default()
+            )
+            .0
+        );
         assert_eq!(page_ids(&panel), vec!["map"]);
 
         // Reading writes nothing, in either or in the user's.

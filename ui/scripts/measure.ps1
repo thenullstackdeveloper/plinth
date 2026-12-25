@@ -1,0 +1,150 @@
+# Looks at a running Plinth from outside for measure.mjs, and says what it costs, as JSON. It sends
+# no input, moves nothing and never asks for the focus.
+param(
+  [Parameter(Mandatory)][int]$Plinth,
+  [Parameter(Mandatory)][string]$Webview,
+  [Parameter(Mandatory)][int]$Seconds,
+  [Parameter(Mandatory)][string]$Out
+)
+$ErrorActionPreference = 'Stop'
+
+Add-Type -ReferencedAssemblies System.Drawing @'
+using System;
+using System.Drawing;
+using System.Drawing.Imaging;
+using System.IO;
+using System.Runtime.InteropServices;
+using System.Text;
+
+public static class Look {
+  [StructLayout(LayoutKind.Sequential)] public struct Rect { public int Left, Top, Right, Bottom; }
+  delegate bool Each(IntPtr window, IntPtr data);
+  [DllImport("user32.dll")] static extern bool SetProcessDpiAwarenessContext(IntPtr context);
+  [DllImport("user32.dll")] static extern bool EnumWindows(Each each, IntPtr data);
+  [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr window, out uint process);
+  [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr window);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr window, StringBuilder text, int size);
+  [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr window, out Rect rect);
+  [DllImport("user32.dll")] static extern bool PrintWindow(IntPtr window, IntPtr device, uint flags);
+
+  // Per monitor, version 2: the window in physical pixels, at any scale.
+  public static void UsePixels() { SetProcessDpiAwarenessContext(new IntPtr(-4)); }
+
+  // The panel of the process, or zero while it has none.
+  public static IntPtr Panel(int process) {
+    IntPtr found = IntPtr.Zero;
+    EnumWindows((window, data) => {
+      uint owner;
+      GetWindowThreadProcessId(window, out owner);
+      var title = new StringBuilder(100);
+      GetWindowText(window, title, title.Capacity);
+      if (owner != process || !IsWindowVisible(window) || title.ToString() != "Plinth") return true;
+      found = window;
+      return false;
+    }, IntPtr.Zero);
+    return found;
+  }
+
+  // What the window draws, whatever lies over it. False if it is one flat colour: nothing drawn.
+  public static bool Picture(IntPtr window, string path) {
+    Rect rect;
+    GetWindowRect(window, out rect);
+    using (var picture = new Bitmap(rect.Right - rect.Left, rect.Bottom - rect.Top, PixelFormat.Format32bppArgb)) {
+      using (var graphics = Graphics.FromImage(picture)) {
+        IntPtr device = graphics.GetHdc();
+        PrintWindow(window, device, 2); // PW_RENDERFULLCONTENT
+        graphics.ReleaseHdc(device);
+      }
+      var all = new Rectangle(0, 0, picture.Width, picture.Height);
+      var data = picture.LockBits(all, ImageLockMode.ReadOnly, PixelFormat.Format32bppArgb);
+      var bytes = new byte[data.Stride * data.Height];
+      Marshal.Copy(data.Scan0, bytes, 0, bytes.Length);
+      picture.UnlockBits(data);
+      bool flat = true;
+      for (int i = 4; i < bytes.Length && flat; i += 4)
+        flat = bytes[i] == bytes[0] && bytes[i + 1] == bytes[1] && bytes[i + 2] == bytes[2];
+      if (flat) return false;
+      File.WriteAllBytes(path + ".bgra", bytes);
+      picture.Save(path + ".png", ImageFormat.Png);
+      return true;
+    }
+  }
+
+  public static int[] Size(IntPtr window) {
+    Rect rect;
+    GetWindowRect(window, out rect);
+    return new[] { rect.Right - rect.Left, rect.Bottom - rect.Top };
+  }
+}
+'@
+[Look]::UsePixels()
+
+# Plinth and the WebView2 processes that keep their data in its folder, with those under them. The
+# user's own Plinth has a WebView2 too, in another folder.
+function Get-Measured {
+  $all = @(Get-CimInstance Win32_Process -Filter "Name = 'msedgewebview2.exe'")
+  $found = @($all | Where-Object { $_.CommandLine -and $_.CommandLine.IndexOf($Webview, [StringComparison]::OrdinalIgnoreCase) -ge 0 } | ForEach-Object { $_.ProcessId })
+  do {
+    $more = @($all | Where-Object { $_.ParentProcessId -in $found -and $_.ProcessId -notin $found } | ForEach-Object { $_.ProcessId })
+    $found += $more
+  } while ($more)
+  if (-not $found) { throw "Plinth has no WebView2 in $Webview" }
+  @($Plinth) + $found
+}
+
+# The processor time of each process so far, in milliseconds. Windows counts it in steps of 15.6 ms
+# and only for whoever runs when one ends, so a short measure of something cheap can give none.
+function Get-Cpu([int[]]$Ids) {
+  $times = @{}
+  Get-Process -Id $Ids -ErrorAction SilentlyContinue | ForEach-Object { $times[$_.Id] = $_.TotalProcessorTime.TotalMilliseconds }
+  $times
+}
+
+# What the processes use of the graphics card now, in %, or nothing where Windows does not say. The
+# names of this class are the same in every language, unlike those of the counters.
+function Get-Gpu([int[]]$Ids) {
+  try {
+    $engines = @(Get-CimInstance Win32_PerfFormattedData_GPUPerformanceCounters_GPUEngine -ErrorAction Stop |
+      Where-Object { $_.Name -match '^pid_(\d+)_' -and [int]$Matches[1] -in $Ids })
+    if ($engines) { ($engines | Measure-Object UtilizationPercentage -Sum).Sum }
+  } catch { }
+}
+
+$limit = (Get-Date).AddSeconds(30)
+do {
+  if ((Get-Date) -gt $limit) { throw 'the panel did not draw anything' }
+  Start-Sleep -Milliseconds 250
+  $window = [Look]::Panel($Plinth)
+} until ($window -ne [IntPtr]::Zero -and [Look]::Picture($window, "$Out\1"))
+# Past the start: what is measured is a panel that nobody touches.
+Start-Sleep -Seconds 5
+
+$ids = Get-Measured
+$before = Get-Cpu $ids
+$clock = [Diagnostics.Stopwatch]::StartNew()
+$gpu = @()
+while ($clock.Elapsed.TotalSeconds -lt $Seconds) {
+  $gpu += @(Get-Gpu $ids)
+  $left = $Seconds - $clock.Elapsed.TotalSeconds
+  if ($left -gt 0) { Start-Sleep -Milliseconds ([int](1000 * [Math]::Min($left, 5))) }
+}
+$ids = Get-Measured
+$after = Get-Cpu $ids
+$wall = $clock.Elapsed.TotalMilliseconds
+$cpu = 0
+foreach ($id in $after.Keys) { $cpu += $after[$id] - [double]$before[$id] }
+
+# After the measure, since taking a picture costs.
+if (-not [Look]::Picture($window, "$Out\1")) { throw 'the panel is blank' }
+Start-Sleep -Milliseconds 700
+if (-not [Look]::Picture($window, "$Out\2")) { throw 'the panel is blank' }
+$size = [Look]::Size($window)
+
+ConvertTo-Json -Compress @{
+  cpuMs = $cpu
+  wallMs = $wall
+  gpu = $(if ($gpu) { [Math]::Round(($gpu | Measure-Object -Average).Average, 1) } else { $null })
+  processes = $ids.Count
+  width = $size[0]
+  height = $size[1]
+}

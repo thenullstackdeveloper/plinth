@@ -1,5 +1,5 @@
 //! `Launchers` from `launchers.json`, next to `prefs.json` in
-//! `dirs::config_dir()/plinth/`: what each name a template's
+//! the [`DataDir`]: what each name a template's
 //! `app.launch:<name>` points to opens. Plinth reads the file at startup and
 //! with "Reload templates". It writes it only when the user imports a Stream
 //! Deck profile whose keys open links or programs: [`merge_launchers`] adds
@@ -281,6 +281,11 @@ pub fn is_available_with(
     }
 }
 
+/// Why a launcher that is not shown does not open.
+pub(crate) fn not_shown(name: &LauncherName) -> LaunchError {
+    LaunchError(format!("no launcher `{name}` is shown"))
+}
+
 /// `Launchers` over a list of entries: it shows the ones the user shows and
 /// opens each with `open`.
 pub struct TableLaunchers {
@@ -318,9 +323,7 @@ impl Launchers for TableLaunchers {
     }
 
     fn launch(&self, name: &LauncherName) -> Result<(), LaunchError> {
-        let entry = self
-            .shown(name)
-            .ok_or_else(|| LaunchError(format!("no launcher `{name}` is shown")))?;
+        let entry = self.shown(name).ok_or_else(|| not_shown(name))?;
         (self.open)(&entry.target, &entry.args)
             .map_err(|e| LaunchError(format!("{name} could not be opened: {e}")))
     }

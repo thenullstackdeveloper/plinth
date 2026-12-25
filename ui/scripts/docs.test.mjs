@@ -480,6 +480,9 @@ describe("docs", () => {
       const steps = panel.get("steps");
       // The published program first, kept under another name, and the test build in its place.
       const order = [
+        // What an earlier run left in the cache of `target` would pass for this one's.
+        /actions\/cache@/,
+        /Remove-Item target\/real-panel -Recurse/,
         /cargo build -p plinth-tauri --features custom-protocol\n/,
         /target\/debug\/plinth-normal\.exe/,
         /cargo build -p plinth-tauri --features custom-protocol,test-mode\b/,

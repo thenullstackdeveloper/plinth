@@ -7,7 +7,6 @@ use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::time::Duration;
 
 use plinth_application::ports::DisplayPrefs;
-use plinth_application::ports::KeyStateReader;
 use plinth_application::{
     Clock, ConfigStore, CursorKeeper, GameKeybindProvider, InputSender, SystemReadings,
 };
@@ -37,6 +36,7 @@ pub mod tray;
 pub mod window;
 
 use background::ThreadBackground;
+use commands::Outputs;
 use panel::Panel;
 use press_gate::PressGate;
 use templates::{startup_display, TemplateFolders};
@@ -136,13 +136,13 @@ where
 
 /// Starts the thread that watches the held keys and the loops of the
 /// managed panel, and gives the panel its [`ThreadBackground`], whose loops
-/// send through their own `commands::platform_sender`. The thread sleeps
+/// send through their own sender of `outputs`. The thread sleeps
 /// until a press leaves a key held to watch or a loop fails, then forgets
 /// the loops that failed and looks at the held keys every [`WATCH_EVERY`]
 /// while one is held, and tells the UI when something stopped by itself.
 /// The panel wakes it through its held waker, and a failed loop through
 /// the background's.
-fn start_watching(app: &tauri::AppHandle) -> std::io::Result<()> {
+fn start_watching(app: &tauri::AppHandle, outputs: Outputs) -> std::io::Result<()> {
     let watcher: Arc<OnceLock<std::thread::Thread>> = Arc::new(OnceLock::new());
     let wake: Arc<dyn Fn() + Send + Sync> = {
         let watcher = Arc::clone(&watcher);
@@ -153,7 +153,7 @@ fn start_watching(app: &tauri::AppHandle) -> std::io::Result<()> {
         })
     };
     let (failed, failures) = mpsc::channel();
-    let background = ThreadBackground::new(commands::platform_sender, failed, Arc::clone(&wake));
+    let background = ThreadBackground::new(move || outputs.sender(), failed, Arc::clone(&wake));
     let handle = app.clone();
     let thread = std::thread::Builder::new()
         .name("plinth-held-keys".into())
@@ -188,18 +188,6 @@ fn start_watching(app: &tauri::AppHandle) -> std::io::Result<()> {
     Ok(())
 }
 
-/// The reader of the keyboard of the running platform. Only Windows reads
-/// it; elsewhere every key reads down, so a hold never goes off by itself.
-#[cfg(target_os = "windows")]
-fn platform_key_state() -> Arc<dyn KeyStateReader> {
-    Arc::new(plinth_infra::key_state_windows::WindowsKeyState::new())
-}
-
-#[cfg(not(target_os = "windows"))]
-fn platform_key_state() -> Arc<dyn KeyStateReader> {
-    Arc::new(plinth_infra::key_state::NullKeyState)
-}
-
 /// What reads the system the buttons show on the running platform. Only
 /// Windows is read; elsewhere every value shows as not read.
 #[cfg(target_os = "windows")]
@@ -215,21 +203,22 @@ fn platform_readings() -> Arc<dyn SystemReadings> {
 /// Why Plinth does not start on a system without a config folder.
 const NO_CONFIG_DIR: &str = "could not determine the config directory";
 
-/// The folder this Plinth keeps its data in: the user's, if the system has a
-/// place for it.
+/// The folder this Plinth keeps its data in, the user's if the system has a
+/// place for it, and where what it does goes.
 #[cfg(not(feature = "test-mode"))]
-fn data_dir() -> Option<DataDir> {
-    DataDir::user()
+fn setup() -> (Option<DataDir>, Outputs) {
+    (DataDir::user(), Outputs::default())
 }
 
-/// The folder of a test build: the one of the test, or the process ends.
+/// Those of a test build: what the test says, or the process ends.
 #[cfg(feature = "test-mode")]
-fn data_dir() -> Option<DataDir> {
-    Some(test_mode::data_dir_or_exit())
+fn setup() -> (Option<DataDir>, Outputs) {
+    let (data, outputs) = test_mode::setup_or_exit();
+    (Some(data), outputs)
 }
 
 pub fn run() {
-    let data = data_dir();
+    let (data, outputs) = setup();
     // A second Plinth ends here, before any window or tray icon exists.
     let instance = instance::platform_single_instance(data.as_ref());
     let _instance = match instance::startup(instance.as_ref()) {
@@ -277,14 +266,14 @@ pub fn run() {
             let mut panel: commands::AppPanel = Panel::new(
                 &startup.package,
                 StaticKeybindProvider::wow_defaults(),
-                commands::platform_sender(),
+                outputs.sender(),
                 SystemClock::new(),
                 config,
                 size,
             )?
             .named(startup.name);
             panel.set_cursor_keeper(Arc::clone(&keeper));
-            panel.set_key_state(platform_key_state());
+            panel.set_key_state(outputs.key_state());
             panel.set_readings(platform_readings());
             // The languages of the user interface, read once: every
             // template is shown in the one it takes for them.
@@ -298,7 +287,7 @@ pub fn run() {
             // `launchers.json`, and none if it is not valid.
             let loaded =
                 tray::user_launchers(Some(&plinth_infra::launchers::launchers_path(&data)));
-            panel.set_launchers(Arc::new(loaded.launchers));
+            panel.set_launchers(outputs.launchers(loaded.launchers));
             // What did not load is told when the UI asks (`startup_errors`),
             // since it is not listening yet: first the template, which is
             // what the user sees changed.
@@ -318,7 +307,8 @@ pub fn run() {
             app.manage(data);
             app.manage(Mutex::new(panel));
             app.manage(mouse_guard);
-            start_watching(app.handle())?;
+            start_watching(app.handle(), outputs.clone())?;
+            app.manage(outputs);
             readings::start_reading(app.handle())?;
             app.manage(PressGate::new());
             app.manage(keeper);
@@ -397,6 +387,7 @@ pub fn run() {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use plinth_application::ports::KeyStateReader;
     use plinth_application::testing::{
         FakeClock, FakeInputSender, FakeKeyState, InMemoryConfigStore, RecordingBackground,
     };

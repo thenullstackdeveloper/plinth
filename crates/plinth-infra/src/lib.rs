@@ -28,6 +28,7 @@ pub mod launch_windows;
 pub mod launchers;
 pub mod mouse_guard;
 pub mod readings;
+pub mod record;
 #[cfg(test)]
 mod schema_walk;
 pub mod streamdeck;

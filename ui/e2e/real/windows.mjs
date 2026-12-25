@@ -33,6 +33,9 @@ export const notepadText = (hwnd) => windows("text", hwnd);
 /** The window in front. */
 export const foreground = () => windows("foreground");
 
+/** Where the pointer of the mouse is, as `x,y`. */
+export const cursor = () => windows("cursor");
+
 /** A click of the mouse. */
 export const click = (x, y) => windows("click", x, y);
 

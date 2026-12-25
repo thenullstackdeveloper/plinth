@@ -41,7 +41,7 @@ use plinth_infra::template_fs::FsTemplateSource;
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, Runtime};
 
-use crate::commands::{AppPanel, ContrastFailureDto, PANEL_CHANGED_EVENT};
+use crate::commands::{AppPanel, ContrastFailureDto, Outputs, PANEL_CHANGED_EVENT};
 use crate::templates::{check_with_wow_catalog, TemplateFolders};
 use crate::tray::{rebuild_templates_menu, reload_launchers};
 use crate::window::{build_import_window, IMPORT_WINDOW_LABEL};
@@ -779,7 +779,7 @@ pub async fn accept_import<R: Runtime>(
             Ok(mut panel) => {
                 let changed = proposes_launchers
                     && done.launchers_error.is_none()
-                    && reload_launchers(&mut panel, Some(&launchers)).0;
+                    && reload_launchers(&mut panel, Some(&launchers), &app.state::<Outputs>()).0;
                 rebuild_templates_menu(app, &panel);
                 changed
             }

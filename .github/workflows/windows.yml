@@ -87,6 +87,10 @@ jobs:
             target
           key: windows-real-panel-${{ hashFiles('Cargo.lock') }}
 
+      # The cache of `target` can bring those of another run, which would pass for this one's.
+      - name: Forget the pictures of earlier runs
+        run: if (Test-Path target/real-panel) { Remove-Item target/real-panel -Recurse -Force }
+
       - uses: actions/setup-node@v7
         with:
           node-version: 24

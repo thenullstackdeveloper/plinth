@@ -1,6 +1,6 @@
 // Starts the test build of Plinth on a data folder of its own, with one template, and closes it.
 import { spawn } from "node:child_process";
-import { cpSync, existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { connect } from "node:net";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -53,9 +53,10 @@ let folders = 0;
 
 /**
  * Starts Plinth with the template in the folder `template`, and waits for its panel. `files` are
- * texts written last in its data folder, by their path there.
+ * texts written last in its data folder, by their path there. With `record`, it writes its keys and
+ * launchers down instead, and `recorded()` gives them.
  */
-export async function startPlinth({ template, prefs = {}, launchers, files = {} }) {
+export async function startPlinth({ template, prefs = {}, launchers, files = {}, record = false }) {
   if (await portIsOpen()) throw new Error(`Something listens on port ${PORT} already.`);
   folders += 1;
   const dir = join(DATA_ROOT, `data-${process.pid}-${folders}`);
@@ -74,10 +75,12 @@ export async function startPlinth({ template, prefs = {}, launchers, files = {} 
   if (launchers) writeFileSync(join(dir, "launchers.json"), JSON.stringify(launchers));
   for (const [path, text] of Object.entries(files)) writeFileSync(join(dir, path), text);
 
+  const recordPath = join(dir, "record.txt");
   const child = spawn(EXE, [], {
     env: {
       ...process.env,
       PLINTH_TEST_DIR: dir,
+      ...(record && { PLINTH_TEST_RECORD: recordPath }),
       WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${PORT}`,
     },
     stdio: ["pipe", "ignore", "pipe"],
@@ -130,7 +133,7 @@ export async function startPlinth({ template, prefs = {}, launchers, files = {} 
     if (!existsSync(join(dir, "webview"))) {
       throw new Error(`${EXE} is not a test build: it keeps its data somewhere else.`);
     }
-    return { page, dir, child, stderr: () => said, exited, stop };
+    return { page, dir, child, stderr: () => said, recorded: () => readFileSync(recordPath, "utf8"), exited, stop };
   } catch (error) {
     if (isRunning(child.pid)) await kill(child.pid);
     await stop().catch(() => {});

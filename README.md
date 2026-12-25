@@ -405,7 +405,8 @@ GitHub runs these checks on every push, to any branch, in two workflows:
 Those last tests need a build of their own, with the `test-mode` feature, that is never in the
 installer: it keeps its settings, templates and launchers in the folder `PLINTH_TEST_DIR` names
 instead of yours, and closes with the program that started it. They open windows, move the mouse
-and press keys, so outside GitHub they only start if you say so (PowerShell, from the root):
+and press keys, so outside GitHub they only start if you say so. They also open Plinth as it is
+published, on your data, so close yours first (PowerShell, from the root):
 
 ```powershell
 pnpm --dir ui build
@@ -414,6 +415,21 @@ Copy-Item target/debug/plinth-tauri.exe target/debug/plinth-normal.exe
 cargo build -p plinth-tauri --features custom-protocol,test-mode
 $env:PLINTH_TAKES_OVER_THIS_PC = 1; pnpm --dir ui e2e:real
 ```
+
+To know what a template costs on your own display and graphics card, measure it with a Plinth
+apart. Yours stays open, with nothing of it touched, but the other covers the panel meanwhile:
+
+```powershell
+pnpm --dir ui build
+cargo build --release -p plinth-tauri --features custom-protocol,test-mode
+pnpm --dir ui measure --template path/to/a/template --seconds 60   # a folder or a .yaml; Ctrl+C stops it
+```
+
+It opens on the display and with the key size of your settings (`--display` for another one,
+`--motion reduced` for Reduce motion), and prints the processor and graphics card it used and how
+much of the picture changes. It sends no key, opens no application, moves no mouse and takes no
+focus. The figures and two pictures stay in `target/real-panel/`. Windows counts the processor in
+steps of 15.6 ms, so give it a minute: in a few seconds a cheap template can read 0.
 
 The design system, with every component under each theme, the tones, the token reference and
 an introduction, is published from `main` as a Storybook:

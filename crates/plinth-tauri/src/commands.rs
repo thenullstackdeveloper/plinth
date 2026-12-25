@@ -6,10 +6,11 @@
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 
-use plinth_application::ports::{DisplayPrefs, KeySize, Layout, Motion};
+use plinth_application::ports::{DisplayPrefs, KeySize, KeyStateReader, Launchers, Layout, Motion};
 use plinth_application::theme_css::theme_vars;
 use plinth_application::{
-    Clock, ConfigStore, CursorKeeper, GameKeybindProvider, InputSender, LaunchError,
+    Clock, ConfigStore, CursorKeeper, GameKeybindProvider, InputError, InputSender, KeyEvent,
+    LaunchError,
 };
 use plinth_domain::theme::ThemeName;
 use plinth_domain::{
@@ -19,6 +20,9 @@ use plinth_infra::clock::SystemClock;
 use plinth_infra::config_fs::FsConfigStore;
 use plinth_infra::design_tokens::embedded_catalog;
 use plinth_infra::keybinds_static::StaticKeybindProvider;
+use plinth_infra::launchers::TableLaunchers;
+#[cfg(feature = "test-mode")]
+use plinth_infra::record::{Record, RecordedLaunchers};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, LogicalSize, Manager, Runtime, State};
 
@@ -40,18 +44,96 @@ use crate::window::{
 /// The input adapter of the running platform. Only Windows sends real keys;
 /// elsewhere the panel logs them.
 #[cfg(target_os = "windows")]
-pub type Sender = plinth_infra::input_windows::WindowsInputSender;
+type SystemSender = plinth_infra::input_windows::WindowsInputSender;
 #[cfg(not(target_os = "windows"))]
-pub type Sender = plinth_infra::input_log::LogInputSender<std::io::Stderr>;
+type SystemSender = plinth_infra::input_log::LogInputSender<std::io::Stderr>;
 
 #[cfg(target_os = "windows")]
-pub fn platform_sender() -> Sender {
+fn system_sender() -> SystemSender {
     plinth_infra::input_windows::WindowsInputSender::new()
 }
 
 #[cfg(not(target_os = "windows"))]
-pub fn platform_sender() -> Sender {
+fn system_sender() -> SystemSender {
     plinth_infra::input_log::stderr()
+}
+
+/// The reader of the keyboard of the running platform. Only Windows reads
+/// it; elsewhere every key reads down, so a hold never goes off by itself.
+#[cfg(target_os = "windows")]
+fn system_key_state() -> Arc<dyn KeyStateReader> {
+    Arc::new(plinth_infra::key_state_windows::WindowsKeyState::new())
+}
+
+#[cfg(not(target_os = "windows"))]
+fn system_key_state() -> Arc<dyn KeyStateReader> {
+    Arc::new(plinth_infra::key_state::NullKeyState)
+}
+
+/// Where the keys of the panel go: the system, or the record of a test
+/// build.
+pub enum Sender {
+    System(SystemSender),
+    #[cfg(feature = "test-mode")]
+    Record(Record),
+}
+
+impl InputSender for Sender {
+    fn emit(&self, events: &[KeyEvent]) -> Result<(), InputError> {
+        match self {
+            Self::System(sender) => sender.emit(events),
+            #[cfg(feature = "test-mode")]
+            Self::Record(record) => record.emit(events),
+        }
+    }
+}
+
+/// Where everything the panel does outside itself goes: the keys, the
+/// launchers it opens, and the keyboard it reads back. The system, or, only
+/// in a test build, a record. One place decides it, so nothing reaches the
+/// system by a way of its own.
+#[derive(Clone, Default)]
+pub struct Outputs {
+    #[cfg(feature = "test-mode")]
+    record: Option<Record>,
+}
+
+impl Outputs {
+    /// Everything is written down in `record`, and nothing is sent or opened.
+    #[cfg(feature = "test-mode")]
+    pub fn recorded(record: Record) -> Self {
+        Self {
+            record: Some(record),
+        }
+    }
+
+    /// Where the keys go. The panel has one, and every loop its own.
+    pub fn sender(&self) -> Sender {
+        #[cfg(feature = "test-mode")]
+        if let Some(record) = &self.record {
+            return Sender::Record(record.clone());
+        }
+        Sender::System(system_sender())
+    }
+
+    /// What tells whether a key held is still down. A key only written down
+    /// never is for the system, which would let every hold go.
+    pub fn key_state(&self) -> Arc<dyn KeyStateReader> {
+        #[cfg(feature = "test-mode")]
+        if self.record.is_some() {
+            return Arc::new(plinth_infra::key_state::NullKeyState);
+        }
+        system_key_state()
+    }
+
+    /// What the buttons open, as `launchers` shows them.
+    pub fn launchers(&self, launchers: TableLaunchers) -> Arc<dyn Launchers> {
+        #[cfg(feature = "test-mode")]
+        if let Some(record) = &self.record {
+            return Arc::new(RecordedLaunchers::new(launchers, record.clone()));
+        }
+        Arc::new(launchers)
+    }
 }
 
 /// Event telling the UI the panel changed outside a command (a template

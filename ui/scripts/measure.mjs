@@ -1,0 +1,202 @@
+// Measures what a template costs on the display of the panel, with a Plinth of its own:
+// `pnpm --dir ui measure --template <folder or .yaml>`. The user's Plinth stays open, and its
+// settings are only read. The one measured keeps its data in a folder of this run, writes its keys
+// and launchers down instead of sending them, and closes with this process, however it ends.
+import { spawn } from "node:child_process";
+import { cpSync, existsSync, mkdirSync, openSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { basename, dirname, join, resolve } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+
+const here = dirname(fileURLToPath(import.meta.url));
+const target = join(here, "..", "..", "target");
+
+/** `cpuMs` of processor time in `wallMs`, in % of one core. */
+export const corePercent = (cpuMs, wallMs) => Math.round((cpuMs / wallMs) * 1000) / 10;
+
+/** The % of pixels that differ between two pictures of the same size, in BGRA bytes. */
+export function changedPercent(before, after) {
+  if (before.length === 0 || before.length % 4 !== 0 || before.length !== after.length) {
+    throw new Error(`These are not two pictures of the same size: ${before.length} and ${after.length} bytes.`);
+  }
+  let changed = 0;
+  for (let i = 0; i < before.length; i += 4) {
+    if (before[i] !== after[i] || before[i + 1] !== after[i + 1] || before[i + 2] !== after[i + 2]) changed += 1;
+  }
+  return Math.round((changed / (before.length / 4)) * 1000) / 10;
+}
+
+const OPTIONS = ["template", "motion", "seconds", "display", "exe"];
+
+/** What the command line `argv` asks for, with its paths from `cwd`. Throws an error for the user. */
+export function parseOptions(argv, { cwd }) {
+  const given = {};
+  const words = argv.filter((word, index) => !(word === "--" && argv.indexOf("--") === index));
+  for (let i = 0; i < words.length; i += 2) {
+    const name = words[i].replace(/^--/, "");
+    if (!words[i].startsWith("--") || !OPTIONS.includes(name)) throw new Error(`Unknown option: ${words[i]}`);
+    const value = words[i + 1];
+    if (value === undefined || value === "" || value.startsWith("--")) throw new Error(`--${name} needs a value.`);
+    given[name] = value;
+  }
+  if (given.template === undefined) throw new Error("--template is missing: a template's folder or .yaml file.");
+  const motion = given.motion ?? "always";
+  if (!["always", "reduced"].includes(motion)) throw new Error(`--motion is always or reduced, not ${motion}.`);
+  const seconds = given.seconds ?? "60";
+  if (!/^\d+$/.test(seconds) || Number(seconds) < 1 || Number(seconds) > 3600) {
+    throw new Error(`--seconds is a whole number from 1 to 3600, not ${seconds}.`);
+  }
+  return {
+    template: resolve(cwd, given.template),
+    motion,
+    seconds: Number(seconds),
+    display: given.display,
+    exe: given.exe && resolve(cwd, given.exe),
+  };
+}
+
+/** The `prefs.json` of the Plinth measured: the user's panel, from their own `users`, on this template. */
+export function preferences(users, { display, motion, template }) {
+  return {
+    sidebar_side: users?.sidebar_side ?? "right",
+    last_template: template,
+    monitor: display ?? users?.monitor ?? null,
+    full_screen: users?.full_screen ?? display !== undefined,
+    ...(users?.key_size && { key_size: users.key_size }),
+    ...(users?.layout && { layout: users.layout }),
+    motion,
+    // The guard moves the mouse of whoever is using the computer.
+    keep_mouse_off: false,
+  };
+}
+
+const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
+
+/** The user's saved settings, or `undefined` if there are none to read. */
+function usersPreferences() {
+  try {
+    return JSON.parse(readFileSync(join(process.env.APPDATA, "plinth", "prefs.json"), "utf8"));
+  } catch {
+    return undefined;
+  }
+}
+
+/** Runs `measure.ps1`, which looks from outside and touches nothing, and gives what it saw. */
+function look(pid, webview, seconds, out) {
+  return new Promise((done, fail) => {
+    const script = join(here, "measure.ps1");
+    const args = ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", script];
+    const child = spawn("powershell", [...args, pid, webview, seconds, out], {
+      stdio: ["ignore", "pipe", "inherit"],
+      windowsHide: true,
+    });
+    let said = "";
+    child.stdout.setEncoding("utf8").on("data", (text) => (said += text));
+    child.once("error", fail);
+    child.once("close", (code) => (code === 0 ? done(JSON.parse(said)) : fail(new Error("Plinth could not be measured."))));
+  });
+}
+
+async function measure(options) {
+  const { template, motion, seconds, display } = options;
+  const exe = options.exe ?? join(target, "release", "plinth-tauri.exe");
+  if (!existsSync(exe)) {
+    console.error(
+      `There is no ${exe}. Build it first:\n` +
+        "  pnpm --dir ui build\n" +
+        "  cargo build --release -p plinth-tauri --features custom-protocol,test-mode",
+    );
+    return 2;
+  }
+  if (!existsSync(template)) {
+    console.error(`There is no ${template}.`);
+    return 2;
+  }
+
+  const out = join(target, "real-panel", `measure-${new Date().toISOString().replace(/[:.]/g, "-")}`);
+  const data = join(out, "data");
+  const name = basename(template);
+  const isFolder = statSync(template).isDirectory();
+  mkdirSync(join(data, "templates"), { recursive: true });
+  cpSync(template, join(data, "templates", name), { recursive: true });
+  const saved = preferences(usersPreferences(), { display, motion, template: isFolder ? `${name}/` : name });
+  writeFileSync(join(data, "prefs.json"), JSON.stringify(saved));
+  const record = join(out, "record.txt");
+  const log = join(out, "plinth.log");
+
+  // `detached`: Node ends its ordinary children with itself, before Plinth can close as it should.
+  const plinth = spawn(exe, [], {
+    detached: true,
+    env: { ...process.env, PLINTH_TEST_DIR: data, PLINTH_TEST_RECORD: record },
+    // To a file, that outlives this process: WebView2 writes there as it closes.
+    stdio: ["pipe", "ignore", openSync(log, "w")],
+  });
+  plinth.stdin.on("error", () => {}); // It ended first.
+  const exited = new Promise((done, fail) => {
+    plinth.once("exit", done);
+    plinth.once("error", fail);
+  });
+  exited.catch(() => {});
+  try {
+    const ended = exited.then((code) => {
+      throw new Error(`Plinth ended with ${code} before it was measured.`);
+    });
+    const seen = await Promise.race([look(plinth.pid, join(data, "webview"), seconds, out), ended]);
+    const raw = [1, 2].map((index) => join(out, `${index}.bgra`));
+    const result = {
+      template: name,
+      motion,
+      seconds,
+      display: saved.monitor,
+      cpu: corePercent(seen.cpuMs, seen.wallMs),
+      gpu: seen.gpu,
+      changed: changedPercent(...raw.map((path) => readFileSync(path))),
+      size: { width: seen.width, height: seen.height },
+      processes: seen.processes,
+      pictures: ["1.png", "2.png"],
+      keys: readFileSync(record, "utf8").split("\n").filter(Boolean).length,
+    };
+    raw.forEach((path) => rmSync(path));
+    writeFileSync(join(out, "result.json"), `${JSON.stringify(result, null, 2)}\n`);
+    console.table({
+      [name]: {
+        motion,
+        size: `${seen.width}×${seen.height}`,
+        "CPU, % of a core": result.cpu,
+        "GPU, %": result.gpu ?? "not read",
+        "pixels that change, %": result.changed,
+      },
+    });
+    console.log(out);
+    return 0;
+  } catch (error) {
+    const said = readFileSync(log, "utf8").trim();
+    throw new Error(said ? `${error.message}\n${said}` : error.message);
+  } finally {
+    plinth.stdin.end();
+    const inTime = await Promise.race([exited.then(() => true, () => true), sleep(5_000)]);
+    if (!inTime) plinth.kill();
+    rmSync(data, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
+  }
+}
+
+async function main() {
+  let options;
+  try {
+    // pnpm runs this from `ui/`, and says where the user was.
+    options = parseOptions(process.argv.slice(2), { cwd: process.env.INIT_CWD ?? process.cwd() });
+  } catch (error) {
+    console.error(error.message);
+    return 2;
+  }
+  return measure(options);
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
+  main().then(
+    (code) => process.exit(code),
+    (error) => {
+      console.error(error.message);
+      process.exit(1);
+    },
+  );
+}
