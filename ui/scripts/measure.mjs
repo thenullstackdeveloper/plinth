@@ -115,13 +115,19 @@ function look(pid, webview, seconds, out, display) {
   });
 }
 
-/** Deletes the data a measure cut short left behind; none lasts two hours, so nobody is using it. */
-function forgetOldData() {
-  const all = join(target, "real-panel");
+/**
+ * Deletes the data that measures cut short left in `all`. None lasts two hours, so nobody is using
+ * those. One that cannot be deleted stays: it is no reason not to measure.
+ */
+export function forgetOldData(all) {
   if (!existsSync(all)) return;
   for (const name of readdirSync(all).filter((each) => each.startsWith("measure-"))) {
-    const old = Date.now() - statSync(join(all, name)).mtimeMs > 2 * 60 * 60 * 1000;
-    if (old) rmSync(join(all, name, "data"), { recursive: true, force: true });
+    try {
+      const old = Date.now() - statSync(join(all, name)).mtimeMs > 2 * 60 * 60 * 1000;
+      if (old) rmSync(join(all, name, "data"), { recursive: true, force: true });
+    } catch (error) {
+      console.error(`${name} could not be cleaned: ${error.message}`);
+    }
   }
 }
 
@@ -145,7 +151,7 @@ async function measure(options) {
   const data = join(out, "data");
   const name = basename(template);
   const isFolder = statSync(template).isDirectory();
-  forgetOldData();
+  forgetOldData(join(target, "real-panel"));
   mkdirSync(join(data, "templates"), { recursive: true });
   cpSync(template, join(data, "templates", name), { recursive: true });
   const saved = preferences(usersPreferences(), { display, motion, template: isFolder ? `${name}/` : name });

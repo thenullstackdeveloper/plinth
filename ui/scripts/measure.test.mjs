@@ -1,13 +1,13 @@
 // @vitest-environment node
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { afterEach, describe, expect, it } from "vitest";
 
-import { changedPercent, corePercent, environment, parseOptions, preferences, refusal } from "./measure.mjs";
+import { changedPercent, corePercent, environment, forgetOldData, parseOptions, preferences, refusal } from "./measure.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const SCRIPT = join(here, "measure.mjs");
@@ -233,6 +233,37 @@ describe("the Plinth that is measured", () => {
     );
     expect(refusal("")).toBeUndefined();
     expect(refusal("plinth: could not check for another Plinth: x\n")).toBeUndefined();
+  });
+});
+
+describe("what a measure cut short left", () => {
+  it("goes when it is old, and the figures and everything else stay", () => {
+    const all = mkdtempSync(join(tmpdir(), "measures-"));
+    try {
+      const old = Date.now() / 1000 - 3 * 60 * 60;
+      for (const [name, time] of [
+        ["measure-old", old],
+        ["measure-now", Date.now() / 1000],
+        ["data-other", old],
+      ]) {
+        mkdirSync(join(all, name, "data"), { recursive: true });
+        writeFileSync(join(all, name, "data", "prefs.json"), "{}");
+        writeFileSync(join(all, name, "result.json"), "{}");
+        utimesSync(join(all, name), time, time);
+      }
+
+      forgetOldData(all);
+
+      expect(existsSync(join(all, "measure-old", "data"))).toBe(false);
+      expect(existsSync(join(all, "measure-old", "result.json"))).toBe(true);
+      // One that may be running, and what is not a measure.
+      expect(existsSync(join(all, "measure-now", "data", "prefs.json"))).toBe(true);
+      expect(existsSync(join(all, "data-other", "data", "prefs.json"))).toBe(true);
+      // The first measure of all has no folder yet.
+      expect(() => forgetOldData(join(all, "missing"))).not.toThrow();
+    } finally {
+      rmSync(all, { recursive: true, force: true });
+    }
   });
 });
 
