@@ -486,7 +486,8 @@ where
         message,
     };
     let package = folders.read(key).map_err(|e| explain(e.0))?;
-    check_with_wow_catalog(&package, panel.size(), panel.key_size()).map_err(explain)?;
+    check_with_wow_catalog(&package, panel.size(), panel.key_size())
+        .map_err(|e| explain(e.to_string()))?;
     panel
         .switch_template(key, &package)
         .map_err(|e| explain(e.to_string()))
@@ -818,7 +819,8 @@ sidebar:
             SMALL_DISPLAY,
             KeySize::Small,
         )
-        .unwrap_err();
+        .unwrap_err()
+        .to_string();
         assert_eq!(
             switch_or_explain(&folders, &mut panel, "ten.yaml"),
             Err(TemplateErrorPayload {
@@ -892,7 +894,8 @@ sidebar:
             PANEL_SIZE,
             KeySize::Medium,
         )
-        .unwrap_err();
+        .unwrap_err()
+        .to_string();
         assert_eq!(
             switch_or_explain(&folders, &mut panel, "nine.yaml"),
             Err(TemplateErrorPayload {

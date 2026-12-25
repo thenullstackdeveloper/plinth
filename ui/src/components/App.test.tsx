@@ -4,7 +4,7 @@ import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
-import type { RenderView } from "../adapters/panelApi";
+import type { RenderView, TemplateError } from "../adapters/panelApi";
 import { usePanelStore } from "../store/panelStore";
 import { component, viewWith } from "../testing/views";
 import { App } from "./App";
@@ -152,34 +152,87 @@ test("shows why a template did not load, over the panel, until Close", async () 
   expect(screen.queryByRole("alert")).toBeNull();
 });
 
-test("tells on start why launchers.json was not read", async () => {
-  const message = "launchers.json is not valid: expected value at line 1 column 1. No launcher is shown";
+const broken: TemplateError = { name: "broken", message: "components `a` and `b` share a cell on page main" };
+const launchers: TemplateError = {
+  name: "launchers.json",
+  message: "launchers.json is not valid: expected value at line 1 column 1. No launcher is shown",
+};
+
+/** The backend starts with `errors` to tell, given by `startup_errors`. */
+function startsWith(errors: TemplateError[] | Promise<TemplateError[]>) {
   invokeMock.mockImplementation((command: string) => {
     if (command === "render_state") return Promise.resolve(viewWith([[worldMap]]));
-    if (command === "launchers_error") return Promise.resolve({ name: "launchers.json", message });
+    if (command === "startup_errors") return Promise.resolve(errors);
     return Promise.reject(new Error(`unexpected command ${command}`));
   });
+}
+
+/** How many times the app asked for the errors of the start. */
+const timesAsked = () => invokeMock.mock.calls.filter(([command]) => command === "startup_errors").length;
+
+/** The only card on screen is the one of `error`. */
+function expectCard(error: TemplateError) {
+  const alert = screen.getByRole("alert");
+  expect(alert.textContent).toContain(`\`${error.name}\` did not load`);
+  expect(alert.textContent).toContain(error.message);
+}
+
+const close = () => userEvent.click(screen.getByRole("button", { name: "Close" }));
+
+test("tells on start what did not load, one card after another", async () => {
+  startsWith([broken, launchers]);
   render(<App />);
 
-  const alert = await screen.findByRole("alert");
-  expect(alert.textContent).toContain("`launchers.json` did not load");
-  expect(alert.textContent).toContain(message);
+  await screen.findByRole("alert");
+  expectCard(broken);
   expect(screen.getByRole("button", { name: "World map" })).toBeTruthy();
+
+  await close();
+  expectCard(launchers);
+  await close();
+  expect(screen.queryByRole("alert")).toBeNull();
   // Asked once, as the panel starts.
-  expect(invokeMock.mock.calls.filter(([command]) => command === "launchers_error")).toHaveLength(1);
+  expect(timesAsked()).toBe(1);
 });
 
-test("shows no card when launchers.json was read", async () => {
-  invokeMock.mockImplementation((command: string) => {
-    if (command === "render_state") return Promise.resolve(viewWith([[worldMap]]));
-    if (command === "launchers_error") return Promise.resolve(null);
-    return Promise.reject(new Error(`unexpected command ${command}`));
-  });
+test("shows no card when everything loaded on start", async () => {
+  startsWith([]);
   render(<App />);
   await screen.findByRole("button", { name: "World map" });
   await act(async () => {});
-  expect(invokeMock.mock.calls.filter(([command]) => command === "launchers_error")).toHaveLength(1);
+  expect(timesAsked()).toBe(1);
   expect(screen.queryByRole("alert")).toBeNull();
+});
+
+test("a template picked in the tray takes the card on screen, and the next one still waits", async () => {
+  startsWith([broken, launchers]);
+  render(<App />);
+  await screen.findByRole("alert");
+  const picked = { name: "picked", message: "page grid width" };
+
+  await act(async () => emit("template-error", picked));
+
+  expectCard(picked);
+  expect(screen.getByRole("alert").textContent).not.toContain("broken");
+  await close();
+  expectCard(launchers);
+  await close();
+  expect(screen.queryByRole("alert")).toBeNull();
+});
+
+test("what did not load on start waits behind a template picked before Rust answered", async () => {
+  let answer: (errors: TemplateError[]) => void = () => {};
+  startsWith(new Promise((resolve) => (answer = resolve)));
+  render(<App />);
+  await screen.findByRole("button", { name: "World map" });
+  const picked = { name: "picked", message: "page grid width" };
+  await act(async () => emit("template-error", picked));
+
+  await act(async () => answer([broken]));
+
+  expectCard(picked);
+  await close();
+  expectCard(broken);
 });
 
 // Three subscriptions: `panel-changed`, `panel-readings` and `template-error`.

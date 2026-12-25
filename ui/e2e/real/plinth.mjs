@@ -51,8 +51,11 @@ const portIsOpen = () =>
 
 let folders = 0;
 
-/** Starts Plinth with the template in the folder `template`, and waits for its panel. */
-export async function startPlinth({ template, prefs = {}, launchers }) {
+/**
+ * Starts Plinth with the template in the folder `template`, and waits for its panel. `files` are
+ * texts written last in its data folder, by their path there.
+ */
+export async function startPlinth({ template, prefs = {}, launchers, files = {} }) {
   if (await portIsOpen()) throw new Error(`Something listens on port ${PORT} already.`);
   folders += 1;
   const dir = join(DATA_ROOT, `data-${process.pid}-${folders}`);
@@ -69,6 +72,7 @@ export async function startPlinth({ template, prefs = {}, launchers }) {
   };
   writeFileSync(join(dir, "prefs.json"), JSON.stringify(saved));
   if (launchers) writeFileSync(join(dir, "launchers.json"), JSON.stringify(launchers));
+  for (const [path, text] of Object.entries(files)) writeFileSync(join(dir, path), text);
 
   const child = spawn(EXE, [], {
     env: {

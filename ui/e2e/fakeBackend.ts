@@ -220,6 +220,8 @@ export type FakeOptions = {
    * to My templates, when absent.
    */
   importDone?: ImportDone;
+  /** What `startup_errors` answers the first time, in order; `[]` when absent, and always after. */
+  startupErrors?: TemplateError[];
 };
 
 /**
@@ -500,6 +502,7 @@ export type FakeSetup = Pick<FakeOptions, "sidebarSide" | "failPress" | "motion"
   grid: KeyGrid;
   importSummary: ImportSummary;
   importDone: ImportDone;
+  startupErrors: TemplateError[];
 };
 
 /** The setup of a fake backend for `options`. */
@@ -514,6 +517,7 @@ export function fakeSetup(options: FakeOptions = {}): FakeSetup {
     motion: options.motion ?? "always",
     importSummary: options.importSummary ?? DEFAULT_IMPORT_SUMMARY,
     importDone: options.importDone ?? DEFAULT_IMPORT_DONE,
+    startupErrors: [...(options.startupErrors ?? [])],
   };
 }
 
@@ -803,8 +807,8 @@ export function fakeWindow(
       switch (cmd) {
         case "render_state":
           return view();
-        case "launchers_error":
-          return null;
+        case "startup_errors":
+          return setup.startupErrors.splice(0);
         case "template_images":
           return data.images;
         case "navigate": {

@@ -410,9 +410,10 @@ boundary and **only sends intent, never keys**.
   down on a button that repeats `gesture`: `longPress`, `doubleTap` or `down`; a tap sends
   none), `release_press` (the pointer that went down on a button that repeats lifted, left it
   or was cancelled: its repeat stops), `touch_ended` (the last finger left the panel),
-  `navigate` (an intent, such as the next page) and `launchers_error` (why `launchers.json`
-  was not read at start, once: the UI asks as it starts, since nothing could tell it then; a
-  reload tells it with `template-error`) for the panel, and
+  `navigate` (an intent, such as the next page) and `startup_errors` (what did not load at start,
+  once: the last template, then `launchers.json`; the UI asks as it starts, since nothing could
+  tell it then, and shows one card after another; what the tray tries later is told with
+  `template-error`) for the panel, and
   `list_displays`, `display_settings`, `set_display_settings`, `set_key_size`, `set_layout`,
   `set_motion`, `set_keep_mouse_off` and `set_sidebar_side` for the settings: the only calls the
   UI can make. `set_display_settings` refuses a display the template on screen does not fit, and
@@ -484,7 +485,9 @@ boundary and **only sends intent, never keys**.
   `full_template`, so a template that fits keeps fitting whatever launchers show.
 - `templates` + `tray` — read the built-in templates installed next to the executable and the
   user's in `%APPDATA%\plinth\templates` (written only by an import the user accepts, and only
-  when they pick it), pick the startup template, and list both groups in the tray's `Templates`
+  when they pick it), pick the startup template (the last one, or the default one and why the last
+  did not open, `StartupTemplate::refused`; one that is only too large for the panel is not told
+  while its display is away), and list both groups in the tray's `Templates`
   submenu, which switches templates, imports a Stream Deck profile, reads both folders again and
   opens the user's.
 - `import` — imports a Stream Deck profile: `prepare_import` reads and translates it

@@ -2,10 +2,10 @@ import { useEffect, useState } from "react";
 
 import {
   defaultTheme,
-  launchersError,
   onPanelChanged,
   onReadingsChanged,
   onTemplateError,
+  startupErrors,
   type ThemeVars,
 } from "../adapters/panelApi";
 import { usePanelStore } from "../store/panelStore";
@@ -104,7 +104,8 @@ function PanelApp() {
   const dismissError = usePanelStore((s) => s.dismissError);
   const hasView = usePanelStore((s) => s.view !== null);
   const theme = usePanelStore((s) => s.view?.theme);
-  const templateError = usePanelStore((s) => s.templateError);
+  const templateError = usePanelStore((s) => s.templateErrors[0]);
+  const queueTemplateErrors = usePanelStore((s) => s.queueTemplateErrors);
   const showTemplateError = usePanelStore((s) => s.showTemplateError);
   const dismissTemplateError = usePanelStore((s) => s.dismissTemplateError);
 
@@ -124,22 +125,18 @@ function PanelApp() {
   // template, so nothing is asked again.
   useEffect(() => subscription(onTemplateError(showTemplateError)), [showTemplateError]);
 
-  // Show why `launchers.json` was not read when Plinth started: nothing
-  // could tell the panel then. Without an answer, nothing is shown.
+  // Show what did not load when Plinth started, the last template or
+  // `launchers.json`: nothing could tell the panel then. Without an answer,
+  // nothing is shown.
   useEffect(() => {
-    launchersError().then(
-      (error) => {
-        if (error !== null) showTemplateError(error);
-      },
-      () => {},
-    );
-  }, [showTemplateError]);
+    startupErrors().then(queueTemplateErrors, () => {});
+  }, [queueTemplateErrors]);
 
   return (
     <main>
       <Panel />
       {error !== null && !hasView && <ErrorWithoutPanel error={error} onDismiss={dismissError} />}
-      {templateError !== null && (
+      {templateError !== undefined && (
         <div className="template-error-layer" style={themeStyle(theme ?? {})}>
           <TemplateErrorCard error={templateError} onClose={dismissTemplateError} />
         </div>

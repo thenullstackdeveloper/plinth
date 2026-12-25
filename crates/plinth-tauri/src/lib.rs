@@ -295,13 +295,14 @@ pub fn run() {
                     .collect(),
             );
             // The user's launchers: Plinth's defaults without
-            // `launchers.json`, and none if it is not valid; the panel keeps
-            // why until the UI asks (`launchers_error`), since it is not
-            // listening yet.
+            // `launchers.json`, and none if it is not valid.
             let loaded =
                 tray::user_launchers(Some(&plinth_infra::launchers::launchers_path(&data)));
             panel.set_launchers(Arc::new(loaded.launchers));
-            panel.set_launchers_error(loaded.error.map(|error| error.message));
+            // What did not load is told when the UI asks (`startup_errors`),
+            // since it is not listening yet: first the template, which is
+            // what the user sees changed.
+            panel.set_startup_errors(startup.refused.into_iter().chain(loaded.error).collect());
             let menu = tray::templates_menu_for(
                 &folders,
                 panel.template_name(),
@@ -363,7 +364,7 @@ pub fn run() {
             commands::press,
             commands::release_press,
             commands::touch_ended,
-            commands::launchers_error,
+            commands::startup_errors,
             commands::navigate,
             commands::list_displays,
             commands::display_settings,

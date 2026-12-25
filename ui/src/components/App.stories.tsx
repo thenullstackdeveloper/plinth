@@ -13,11 +13,12 @@ import { App } from "./App";
 const worldMap = component("world_map", "World map");
 
 /**
- * Rust's answers as the panel starts: the view, and `null` for
- * `launchers_error`, as `launchers.json` was read. Any other command answers
- * `null` too, never the view: the view taken for an error would show its card.
+ * Rust's answers as the panel starts: the view, and `[]` for
+ * `startup_errors`, as everything loaded. Any other command answers `null`,
+ * never the view: the view taken for an error would show its card.
  */
 async function answerAsRust(command: string): Promise<unknown> {
+  if (command === "startup_errors") return [];
   return command === "render_state" ? viewWith([[worldMap]]) : null;
 }
 
@@ -44,8 +45,8 @@ export const LoadsTheView: Story = {
     // The app's own panel fills the window, as in the app.
     const panel = canvasElement.querySelector("main > .panel")?.getBoundingClientRect();
     await expect([panel?.width, panel?.height]).toEqual([900, 300]);
-    // `launchers.json` was read: no card says it was not.
-    await waitFor(() => expect(invoke).toHaveBeenCalledWith("launchers_error"));
+    // Everything loaded: no card says it did not.
+    await waitFor(() => expect(invoke).toHaveBeenCalledWith("startup_errors"));
     await expect(canvas.queryByRole("alert")).toBeNull();
   },
 };
@@ -56,7 +57,7 @@ export const LaunchersErrorOverThePanel: Story = {
   beforeEach: () => {
     mocked(invoke).mockImplementation(async (cmd: string) => {
       if (cmd === "render_state") return viewWith([[worldMap]]);
-      if (cmd === "launchers_error") return { name: "launchers.json", message: "line 3: expected a list" };
+      if (cmd === "startup_errors") return [{ name: "launchers.json", message: "line 3: expected a list" }];
       return null;
     });
   },
@@ -74,7 +75,7 @@ function refusing(view: RenderView) {
     if (cmd === "render_state") return Promise.resolve(view);
     return cmd === "press"
       ? Promise.reject("Windows did not accept the key: SendInput delivered 0 of 2 events")
-      : Promise.resolve(null);
+      : answerAsRust(cmd);
   });
 }
 

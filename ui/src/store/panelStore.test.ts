@@ -1,7 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { beforeEach, expect, test, vi } from "vitest";
 
-import type { NavIntent, RenderView } from "../adapters/panelApi";
+import type { NavIntent, RenderView, TemplateError } from "../adapters/panelApi";
 import contract from "../testing/fixtures/view-contract.json";
 import { appComponent, component, hidingLabel, viewWith } from "../testing/views";
 import { usePanelStore } from "./panelStore";
@@ -85,22 +85,61 @@ test("a dropped press keeps the view and the error", async () => {
   expect(usePanelStore.getState().error).toBe(error);
 });
 
+const broken: TemplateError = { name: "broken", message: "components `a` and `b` share a cell on page 0" };
+const launchers: TemplateError = { name: "launchers.json", message: "launchers.json is not valid" };
+const picked: TemplateError = { name: "picked", message: "page grid width" };
+
 test("showTemplateError keeps the error and dismissTemplateError clears it", () => {
   const view = viewWith([[component("a")]]);
   usePanelStore.setState({ view });
-  const error = { name: "broken", message: "components `a` and `b` share a cell on page 0" };
 
-  usePanelStore.getState().showTemplateError(error);
+  usePanelStore.getState().showTemplateError(broken);
 
-  expect(usePanelStore.getState().templateError).toEqual(error);
+  expect(usePanelStore.getState().templateErrors).toEqual([broken]);
   // The panel keeps its template.
   expect(usePanelStore.getState().view).toBe(view);
   expect(invokeMock).not.toHaveBeenCalled();
 
   usePanelStore.getState().dismissTemplateError();
 
-  expect(usePanelStore.getState().templateError).toBeNull();
+  expect(usePanelStore.getState().templateErrors).toEqual([]);
   expect(usePanelStore.getState().view).toBe(view);
+});
+
+test("the errors of the start wait in order, and dismissing one shows the next", () => {
+  const { queueTemplateErrors, dismissTemplateError } = usePanelStore.getState();
+
+  queueTemplateErrors([broken, launchers]);
+  expect(usePanelStore.getState().templateErrors).toEqual([broken, launchers]);
+
+  dismissTemplateError();
+  expect(usePanelStore.getState().templateErrors).toEqual([launchers]);
+  dismissTemplateError();
+  expect(usePanelStore.getState().templateErrors).toEqual([]);
+  // With none left, there is nothing to dismiss.
+  dismissTemplateError();
+  expect(usePanelStore.getState().templateErrors).toEqual([]);
+});
+
+test("an error of the tray takes the place of the one shown, and the rest still wait", () => {
+  const { queueTemplateErrors, showTemplateError, dismissTemplateError } = usePanelStore.getState();
+  queueTemplateErrors([broken, launchers]);
+
+  showTemplateError(picked);
+  expect(usePanelStore.getState().templateErrors).toEqual([picked, launchers]);
+
+  dismissTemplateError();
+  expect(usePanelStore.getState().templateErrors).toEqual([launchers]);
+});
+
+test("the errors of the start wait behind one of the tray that came first", () => {
+  const { queueTemplateErrors, showTemplateError } = usePanelStore.getState();
+  showTemplateError(picked);
+
+  queueTemplateErrors([]);
+  expect(usePanelStore.getState().templateErrors).toEqual([picked]);
+  queueTemplateErrors([broken, launchers]);
+  expect(usePanelStore.getState().templateErrors).toEqual([picked, broken, launchers]);
 });
 
 test("pressButton on an enabled Quit opens the prompt and sends nothing", async () => {
@@ -175,11 +214,12 @@ const STATE_KEYS = [
   "navigate",
   "press",
   "pressButton",
+  "queueTemplateErrors",
   "quitPrompt",
   "refresh",
   "releasePress",
   "showTemplateError",
-  "templateError",
+  "templateErrors",
   "view",
 ];
 

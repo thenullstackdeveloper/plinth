@@ -262,7 +262,7 @@ pub fn prepare(
         .read(&format!("{}/", translation.folder_name))
         .map_err(|e| e.0)
         .and_then(|package| {
-            check_with_wow_catalog(&package, size, key)?;
+            check_with_wow_catalog(&package, size, key).map_err(|e| e.to_string())?;
             load_with_wow_catalog(&package)
         });
     let template = match checked {

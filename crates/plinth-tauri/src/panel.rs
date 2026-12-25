@@ -32,6 +32,7 @@ use plinth_infra::template_dir::TemplatePackage;
 use plinth_infra::template_fs::FsTemplateSource;
 use serde::{Deserialize, Serialize};
 
+use crate::commands::TemplateErrorPayload;
 use crate::data_uri;
 use crate::readings::Schedule;
 
@@ -528,9 +529,9 @@ where
     /// The launchers the buttons open; `NoLaunchers`, which shows none,
     /// until the composition root sets the user's.
     launchers: Arc<dyn Launchers>,
-    /// Why `launchers.json` was not read, until the UI asks for it once
-    /// (`take_launchers_error`): at startup the UI is not listening yet.
-    launchers_error: Option<String>,
+    /// What did not load when Plinth started, until the UI asks for it once
+    /// (`take_startup_errors`): it is not listening yet then.
+    startup_errors: Vec<TemplateErrorPayload>,
     /// The template on screen, by file name; `None` for the embedded one.
     template_name: Option<String>,
     /// The template the user last chose, as saved in the prefs. It only
@@ -641,7 +642,7 @@ where
             full_template: template,
             languages,
             launchers,
-            launchers_error: None,
+            startup_errors: Vec::new(),
             template_name: None,
             last_template,
             display,
@@ -962,14 +963,15 @@ where
         }
     }
 
-    /// Keeps why `launchers.json` was not read, or forgets it with `None`.
-    pub fn set_launchers_error(&mut self, error: Option<String>) {
-        self.launchers_error = error;
+    /// Keeps what did not load when Plinth started, in the order to tell it.
+    pub fn set_startup_errors(&mut self, errors: Vec<TemplateErrorPayload>) {
+        self.startup_errors = errors;
     }
 
-    /// Why `launchers.json` was not read, once: a second call gives `None`.
-    pub fn take_launchers_error(&mut self) -> Option<String> {
-        self.launchers_error.take()
+    /// What did not load when Plinth started, once: a second call gives
+    /// nothing.
+    pub fn take_startup_errors(&mut self) -> Vec<TemplateErrorPayload> {
+        std::mem::take(&mut self.startup_errors)
     }
 
     /// What the buttons open, to open one once the panel is let go.
@@ -1890,18 +1892,20 @@ folders:
     }
 
     #[test]
-    fn the_launchers_error_is_told_once() {
+    fn the_startup_errors_are_told_once_and_in_order() {
+        let error = |name: &str, message: &str| crate::commands::TemplateErrorPayload {
+            name: name.into(),
+            message: message.into(),
+        };
         let mut panel = panel_with(LAUNCH_TEMPLATE);
-        assert_eq!(panel.take_launchers_error(), None);
-        panel.set_launchers_error(Some("launchers.json is not valid".into()));
-        assert_eq!(
-            panel.take_launchers_error(),
-            Some("launchers.json is not valid".into())
-        );
-        assert_eq!(panel.take_launchers_error(), None);
-        panel.set_launchers_error(Some("x".into()));
-        panel.set_launchers_error(None);
-        assert_eq!(panel.take_launchers_error(), None);
+        assert_eq!(panel.take_startup_errors(), []);
+
+        // The template first, though its name goes after in the alphabet.
+        let template = error("zeta", "components `a` and `b` share a cell on page main");
+        let launchers = error("launchers.json", "launchers.json is not valid: x");
+        panel.set_startup_errors(vec![template.clone(), launchers.clone()]);
+        assert_eq!(panel.take_startup_errors(), [template, launchers]);
+        assert_eq!(panel.take_startup_errors(), []);
     }
 
     #[test]

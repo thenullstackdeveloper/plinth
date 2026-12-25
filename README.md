@@ -71,7 +71,8 @@ tested.
     **My templates**. Pick one to switch the panel to it; the active one has a check mark, and
     Plinth opens with it next time. A template that does not load is listed as
     `name (invalid)`: pick it and the panel shows a card with the reason, while it keeps the
-    template it had. **Close** dismisses the card.
+    template it had. The card also shows when Plinth starts and your last template does not load:
+    Plinth opens its default one. **Close** dismisses the card.
   - **Reload templates**, in the same submenu, reads both folders again, so a template you have
     just added or fixed is listed without restarting Plinth.
   - **Open templates folder** opens your templates folder in the Explorer, and creates it if it

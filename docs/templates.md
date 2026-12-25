@@ -1734,8 +1734,11 @@ and 3.0 are imported, the same way; format 1.0 is not yet.
 A template that breaks any rule shows as `(invalid)` in the tray's `Templates` menu, and the panel
 keeps working with another one. Pick it and the panel shows a card, `` `name` did not load ``, with
 the message of the first problem found; `Close` dismisses it, and the panel keeps the template it
-had. The same card appears if a template that was listed as valid fails when it is picked. After
-fixing it, pick `Reload templates`.
+had. The same card appears if a template that was listed as valid fails when it is picked, and when
+Plinth starts if the template you used last does not load, or is gone: Plinth opens its default one
+and keeps your choice, so once the file is mended it opens at the next start. A template that is
+only too large says nothing at the start while the display you chose is not connected. After fixing
+it, pick `Reload templates`.
 
 The checks run in this order, and the first problem is the one reported:
 

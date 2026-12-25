@@ -27,8 +27,11 @@ type PanelState = {
    * gone) is no error: it answers with the view.
    */
   error: ActionError | null;
-  /** The template picked in the tray that did not load, shown on the error card until it is closed. */
-  templateError: TemplateError | null;
+  /**
+   * What did not load, a template or `launchers.json`: the first is on the error card, and closing
+   * it shows the next.
+   */
+  templateErrors: TemplateError[];
   /** The Quit the panel is asking about, `null` while it asks nothing. */
   quitPrompt: QuitPrompt | null;
   load(): Promise<void>;
@@ -61,7 +64,11 @@ type PanelState = {
   cancelQuit(): void;
   /** A change of view, such as a swipe's next page. */
   navigate(intent: NavIntent): Promise<void>;
+  /** Puts what did not load at the start behind any card already shown. */
+  queueTemplateErrors(errors: TemplateError[]): void;
+  /** Shows what the user has just picked in the tray in place of the card on screen, if any. */
   showTemplateError(e: TemplateError): void;
+  /** Takes the card away, and shows the next one waiting. */
   dismissTemplateError(): void;
   /** Takes the error strip away. */
   dismissError(): void;
@@ -93,7 +100,7 @@ export const usePanelStore = create<PanelState>()((set, get) => ({
   view: null,
   images: {},
   error: null,
-  templateError: null,
+  templateErrors: [],
   quitPrompt: null,
 
   // The images first, so the view never names an image the table does not have yet.
@@ -178,9 +185,11 @@ export const usePanelStore = create<PanelState>()((set, get) => ({
   },
 
   // Only the card changes: the view stays the one of the template on screen.
-  showTemplateError: (e) => set({ templateError: e }),
+  queueTemplateErrors: (errors) => set((s) => ({ templateErrors: [...s.templateErrors, ...errors] })),
 
-  dismissTemplateError: () => set({ templateError: null }),
+  showTemplateError: (e) => set((s) => ({ templateErrors: [e, ...s.templateErrors.slice(1)] })),
+
+  dismissTemplateError: () => set((s) => ({ templateErrors: s.templateErrors.slice(1) })),
 
   dismissError: () => set({ error: null }),
 }));

@@ -1749,8 +1749,11 @@ symbolic link or a junction, that it stays inside the folder, and that it is a r
 A template that breaks any rule shows as `(invalid)` in the tray's `Templates` menu, and the panel
 keeps working with another one. Pick it and the panel shows a card, `` `name` did not load ``, with
 the message of the first problem found; `Close` dismisses it, and the panel keeps the template it
-had. The same card appears if a template that was listed as valid fails when it is picked. After
-fixing it, pick `Reload templates`.
+had. The same card appears if a template that was listed as valid fails when it is picked, and when
+Plinth starts if the template you used last does not load, or is gone: Plinth opens its default one
+and keeps your choice, so once the file is mended it opens at the next start. A template that is
+only too large says nothing at the start while the display you chose is not connected. After fixing
+it, pick `Reload templates`.
 
 The checks run in this order, and the first problem is the one reported:
 
@@ -2245,9 +2248,10 @@ The layout also sets where a page button's icon goes and how large its text is. 
 the text from `font.label.size` up to 48px, on up to two lines. A [sublabel](#the-sublabel) goes
 under the text, `font.sublabel.size` on one line, and with **Fill screen** grows up to 30px.
 
-A template that does not fit shows as `(invalid)` in the tray's `Templates` menu and is not
-picked at startup. Picking it in the tray shows the reason on the panel: the error the template
-loader returns, for example:
+A template that does not fit shows as `(invalid)` in the tray's `Templates` menu. Picking it
+there, or starting Plinth with it as the last one, shows the reason on the panel: the error the
+template loader returns, for example the one below. At startup Plinth opens the default template
+instead, and says nothing while the display it was chosen for is not connected.
 
 ```
 the theme does not fit the panel: sidebar height needs 352px but only 300px are available

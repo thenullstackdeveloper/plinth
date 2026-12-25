@@ -9,7 +9,9 @@ use plinth_infra::keybinds_static::StaticKeybindProvider;
 use plinth_infra::template_dir::{TemplateDir, TemplatePackage};
 use plinth_infra::template_fs::FsTemplateSource;
 
+use crate::commands::TemplateErrorPayload;
 use crate::panel::{DESKTOP_FALLBACK_TEMPLATE, PANEL_SIZE};
+use crate::tray::template_label;
 use crate::window::{panel_size, placement, MonitorInfo, Placement};
 
 /// Starts the key of a built-in template; the key of a user template is its
@@ -57,12 +59,32 @@ impl TemplateFolders {
     }
 }
 
-/// The template to open: its key (`None` for the embedded fallback) and
-/// what was read for it.
+/// The template to open: its key (`None` for the embedded fallback), what
+/// was read for it and, if it is not the last one chosen, what to tell the
+/// user about that one.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct StartupTemplate {
     pub name: Option<String>,
     pub package: TemplatePackage,
+    pub refused: Option<TemplateErrorPayload>,
+}
+
+/// Why a template cannot be shown, in the words of the error card. Apart,
+/// because one that does not fit now can fit another display.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Refused {
+    /// It could not be read, or it is not a valid template.
+    Load(String),
+    /// It is valid, but larger than the panel.
+    Fit(String),
+}
+
+impl std::fmt::Display for Refused {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Load(reason) | Self::Fit(reason) => f.write_str(reason),
+        }
+    }
 }
 
 /// Why `package` does not load as a template against the WoW catalog, images
@@ -72,13 +94,15 @@ pub fn check_with_wow_catalog(
     package: &TemplatePackage,
     size: PanelSize,
     key: KeySize,
-) -> Result<(), String> {
-    let source =
-        FsTemplateSource::new(StaticKeybindProvider::wow_defaults().catalog()).map_err(|e| e.0)?;
-    let template = source.load_package(package).map_err(|e| e.0)?;
+) -> Result<(), Refused> {
+    let source = FsTemplateSource::new(StaticKeybindProvider::wow_defaults().catalog())
+        .map_err(|e| Refused::Load(e.0))?;
+    let template = source
+        .load_package(package)
+        .map_err(|e| Refused::Load(e.0))?;
     template
         .check_fit_keys(size, key.px())
-        .map_err(|e| e.to_string())
+        .map_err(|e| Refused::Fit(e.to_string()))
 }
 
 /// Whether `package` loads as a template against the WoW catalog, images
@@ -89,28 +113,54 @@ pub fn loads_with_wow_catalog(package: &TemplatePackage, size: PanelSize, key: K
 
 /// Tries the last chosen template, then the default built-in one; the
 /// first one that reads and loads wins. If none does, the embedded
-/// [`DESKTOP_FALLBACK_TEMPLATE`] opens, so the panel always starts.
+/// [`DESKTOP_FALLBACK_TEMPLATE`] opens, so the panel always starts. If the
+/// last one did not open, `refused` says which one and why.
 pub fn pick_startup_template(
     folders: &TemplateFolders,
     last: Option<&str>,
-    package_loads: impl Fn(&TemplatePackage) -> bool,
+    check: impl Fn(&TemplatePackage) -> Result<(), Refused>,
 ) -> StartupTemplate {
-    let candidates = last
-        .into_iter()
-        .chain(std::iter::once(DEFAULT_TEMPLATE_KEY));
-    for key in candidates {
-        if let Ok(package) = folders.read(key) {
-            if package_loads(&package) {
-                return StartupTemplate {
-                    name: Some(key.to_string()),
-                    package,
-                };
+    pick_and_tell(folders, last, check, |_| true)
+}
+
+/// [`pick_startup_template`], with what was wrong with the last template
+/// told only if `tell` says so.
+fn pick_and_tell(
+    folders: &TemplateFolders,
+    last: Option<&str>,
+    check: impl Fn(&TemplatePackage) -> Result<(), Refused>,
+    tell: impl Fn(&Refused) -> bool,
+) -> StartupTemplate {
+    let open = |key: &str| {
+        let package = folders.read(key).map_err(|e| Refused::Load(e.0))?;
+        check(&package)?;
+        Ok(package)
+    };
+    let refused = match last.map(|key| (key, open(key))) {
+        Some((key, Ok(package))) => {
+            return StartupTemplate {
+                name: Some(key.to_string()),
+                package,
+                refused: None,
             }
         }
-    }
-    StartupTemplate {
-        name: None,
-        package: TemplatePackage::single_file(DESKTOP_FALLBACK_TEMPLATE),
+        Some((key, Err(why))) => tell(&why).then(|| TemplateErrorPayload {
+            name: template_label(key).to_string(),
+            message: why.to_string(),
+        }),
+        None => None,
+    };
+    match open(DEFAULT_TEMPLATE_KEY) {
+        Ok(package) => StartupTemplate {
+            name: Some(DEFAULT_TEMPLATE_KEY.to_string()),
+            package,
+            refused,
+        },
+        Err(_) => StartupTemplate {
+            name: None,
+            package: TemplatePackage::single_file(DESKTOP_FALLBACK_TEMPLATE),
+            refused,
+        },
     }
 }
 
@@ -121,6 +171,10 @@ pub fn pick_startup_template(
 /// the primary display (`DisplayPrefs::default()`, 900×300), so it always
 /// starts; what is saved does not change, and the choice applies again once
 /// a template fits.
+///
+/// A last template that did not open is told, for the panel it was tried on
+/// at the end. Not when it is only too large and the saved display is not
+/// connected: it is waiting for it.
 pub fn startup_display(
     display: &DisplayPrefs,
     monitors: &[MonitorInfo],
@@ -129,17 +183,25 @@ pub fn startup_display(
     key: KeySize,
 ) -> (DisplayPrefs, PanelSize, StartupTemplate) {
     let size = panel_size(display, monitors);
-    let startup = pick_startup_template(folders, last, |package| {
-        loads_with_wow_catalog(package, size, key)
-    });
+    let waits = display
+        .monitor
+        .as_deref()
+        .is_some_and(|saved| !monitors.iter().any(|m| m.id.as_deref() == Some(saved)));
+    let tell = |why: &Refused| !(waits && matches!(why, Refused::Fit(_)));
+    let pick = |size| {
+        pick_and_tell(
+            folders,
+            last,
+            |package| check_with_wow_catalog(package, size, key),
+            tell,
+        )
+    };
+    let startup = pick(size);
     // A template of the folders fits; the embedded one is only the last resort.
     if startup.name.is_some() {
         return (display.clone(), size, startup);
     }
-    let startup = pick_startup_template(folders, last, |package| {
-        loads_with_wow_catalog(package, PANEL_SIZE, key)
-    });
-    (DisplayPrefs::default(), PANEL_SIZE, startup)
+    (DisplayPrefs::default(), PANEL_SIZE, pick(PANEL_SIZE))
 }
 
 /// What the panel becomes when the displays change: its size, its template
@@ -156,6 +218,7 @@ pub struct Follow {
 /// the window placed for the display it gives back, which is the window on
 /// the primary display when no template fits the saved one. What is saved
 /// does not change: when its display comes back, the next call gives it.
+/// Nothing is told of a template: only the start tells it.
 pub fn follow_displays(
     saved: &DisplayPrefs,
     monitors: &[MonitorInfo],
@@ -163,7 +226,8 @@ pub fn follow_displays(
     last: Option<&str>,
     key: KeySize,
 ) -> Follow {
-    let (display, size, template) = startup_display(saved, monitors, folders, last, key);
+    let (display, size, mut template) = startup_display(saved, monitors, folders, last, key);
+    template.refused = None;
     Follow {
         size,
         template,
@@ -290,7 +354,7 @@ mod tests {
     fn last_template_wins_when_it_loads() {
         let (root, folders) = folders("last-wins", &[]);
         let picked = pick_startup_template(&folders, Some("builtin:wow-demo.yaml"), |package| {
-            loads_with_wow_catalog(package, PANEL_SIZE, KeySize::Small)
+            check_with_wow_catalog(package, PANEL_SIZE, KeySize::Small)
         });
         assert_eq!(picked.name.as_deref(), Some("builtin:wow-demo.yaml"));
         assert_eq!(picked.package.yaml, WOW_DEMO_TEMPLATE);
@@ -302,7 +366,7 @@ mod tests {
         // A copy left in the user's folder by an earlier Plinth, edited since.
         let (root, folders) = folders("old-last", &[("wow-default-keys.yaml", WOW_DEMO_TEMPLATE)]);
         let picked = pick_startup_template(&folders, Some("wow-default-keys.yaml"), |package| {
-            loads_with_wow_catalog(package, PANEL_SIZE, KeySize::Small)
+            check_with_wow_catalog(package, PANEL_SIZE, KeySize::Small)
         });
         assert_eq!(picked.name.as_deref(), Some("wow-default-keys.yaml"));
         assert_eq!(picked.package.yaml, WOW_DEMO_TEMPLATE);
@@ -313,7 +377,7 @@ mod tests {
     fn falls_back_to_default_when_last_is_missing() {
         let (root, folders) = folders("last-missing", &[]);
         let picked = pick_startup_template(&folders, Some("gone.yaml"), |package| {
-            loads_with_wow_catalog(package, PANEL_SIZE, KeySize::Small)
+            check_with_wow_catalog(package, PANEL_SIZE, KeySize::Small)
         });
         assert_eq!(picked.name.as_deref(), Some(DEFAULT_TEMPLATE_KEY));
         assert_eq!(picked.name.as_deref(), Some("builtin:desktop/"));
@@ -328,7 +392,7 @@ mod tests {
     fn falls_back_to_default_when_last_is_invalid() {
         let (root, folders) = folders("last-invalid", &[("broken.yaml", "pages: nope\n")]);
         let picked = pick_startup_template(&folders, Some("broken.yaml"), |package| {
-            loads_with_wow_catalog(package, PANEL_SIZE, KeySize::Small)
+            check_with_wow_catalog(package, PANEL_SIZE, KeySize::Small)
         });
         assert_eq!(picked.name.as_deref(), Some("builtin:desktop/"));
         let _ = std::fs::remove_dir_all(root);
@@ -338,7 +402,7 @@ mod tests {
     fn falls_back_to_default_without_a_last_template() {
         let (root, folders) = folders("no-last", &[]);
         let picked = pick_startup_template(&folders, None, |package| {
-            loads_with_wow_catalog(package, PANEL_SIZE, KeySize::Small)
+            check_with_wow_catalog(package, PANEL_SIZE, KeySize::Small)
         });
         assert_eq!(picked.name.as_deref(), Some("builtin:desktop/"));
         let _ = std::fs::remove_dir_all(root);
@@ -353,7 +417,7 @@ mod tests {
             user: TemplateDir::new(root.join("user")),
         };
         let picked = pick_startup_template(&folders, Some("builtin:wow-demo.yaml"), |package| {
-            loads_with_wow_catalog(package, PANEL_SIZE, KeySize::Small)
+            check_with_wow_catalog(package, PANEL_SIZE, KeySize::Small)
         });
         assert_eq!(picked.name, None);
         assert_eq!(
@@ -513,15 +577,14 @@ mod tests {
 
     #[test]
     fn check_with_wow_catalog_gives_the_validation_message() {
-        let shared = one_page_template(&(button("a", 0, 0) + &button("b", 0, 0)));
-        assert_eq!(
-            check_with_wow_catalog(
-                &TemplatePackage::single_file(shared),
-                PANEL_SIZE,
-                KeySize::Small
-            ),
-            Err("components `a` and `b` share a cell on page main".to_string())
-        );
+        let refused = check_with_wow_catalog(
+            &TemplatePackage::single_file(shared_cell()),
+            PANEL_SIZE,
+            KeySize::Small,
+        )
+        .expect_err("two buttons share a cell");
+        assert_eq!(refused, Refused::Load(SHARED_CELL_REASON.to_string()));
+        assert_eq!(refused.to_string(), SHARED_CELL_REASON);
         assert_eq!(
             check_with_wow_catalog(
                 &TemplatePackage::single_file(WOW_DEFAULT_KEYS_TEMPLATE),
@@ -544,14 +607,14 @@ mod tests {
             .expect_err("the wide template does not fit")
             .to_string();
         assert!(fit_error.contains("does not fit the panel"), "{fit_error}");
-        assert_eq!(
-            check_with_wow_catalog(
-                &TemplatePackage::single_file(wide),
-                PANEL_SIZE,
-                KeySize::Small
-            ),
-            Err(fit_error)
-        );
+        let refused = check_with_wow_catalog(
+            &TemplatePackage::single_file(wide),
+            PANEL_SIZE,
+            KeySize::Small,
+        )
+        .expect_err("the wide template does not fit");
+        assert_eq!(refused.to_string(), fit_error);
+        assert_eq!(refused, Refused::Fit(fit_error));
     }
 
     #[test]
@@ -567,7 +630,7 @@ mod tests {
         };
         let message = check_with_wow_catalog(&ten, small, KeySize::Small)
             .expect_err("it does not fit 853×480");
-        assert!(message.contains("page grid width"), "{message}");
+        assert!(message.to_string().contains("page grid width"), "{message}");
     }
 
     fn monitor(
@@ -673,7 +736,7 @@ mod tests {
 
         let (root, folders) = folders("does-not-fit", &[("wide.yaml", &wide)]);
         let picked = pick_startup_template(&folders, Some("wide.yaml"), |package| {
-            loads_with_wow_catalog(package, PANEL_SIZE, KeySize::Small)
+            check_with_wow_catalog(package, PANEL_SIZE, KeySize::Small)
         });
         assert_eq!(picked.name.as_deref(), Some("builtin:desktop/"));
         let _ = std::fs::remove_dir_all(root);
@@ -691,7 +754,7 @@ mod tests {
         );
         let message = check_with_wow_catalog(&package, PANEL_SIZE, KeySize::Medium)
             .expect_err("nine columns of 80px do not fit");
-        assert!(message.contains("page grid width"), "{message}");
+        assert!(message.to_string().contains("page grid width"), "{message}");
         assert!(!loads_with_wow_catalog(
             &package,
             PANEL_SIZE,
@@ -716,12 +779,276 @@ mod tests {
         let _ = std::fs::remove_dir_all(root);
     }
 
+    // --- What is told of the last template at startup ---
+
+    /// Two buttons `a` and `b` in the same cell of the only page.
+    fn shared_cell() -> String {
+        one_page_template(&(button("a", 0, 0) + &button("b", 0, 0)))
+    }
+
+    const SHARED_CELL_REASON: &str = "components `a` and `b` share a cell on page main";
+
+    /// 853×480 logical pixels: 725px next to the sidebar, too few for ten
+    /// `Small` keys, which do fit the window.
+    const SMALL_DISPLAY: PanelSize = PanelSize {
+        width: 853,
+        height: 480,
+    };
+
+    /// The primary display, and [`SMALL_DISPLAY`] as `\\.\DISPLAY2`.
+    fn with_a_small_display() -> [MonitorInfo; 2] {
+        [
+            monitor(r"\\.\DISPLAY1", 0, 1920, 1080, 1.0, true),
+            monitor(r"\\.\DISPLAY2", 1920, 1280, 720, 1.5, false),
+        ]
+    }
+
+    /// The error card of `name`, with `reason`.
+    fn card(name: &str, reason: &str) -> Option<TemplateErrorPayload> {
+        Some(TemplateErrorPayload {
+            name: name.into(),
+            message: reason.into(),
+        })
+    }
+
+    /// Why the template `yaml` does not fit a panel of `size`.
+    fn does_not_fit(yaml: &str, size: PanelSize, key: KeySize) -> String {
+        match check_with_wow_catalog(&TemplatePackage::single_file(yaml), size, key) {
+            Err(Refused::Fit(reason)) => reason,
+            other => panic!("it must load and not fit: {other:?}"),
+        }
+    }
+
+    #[test]
+    fn a_last_template_that_does_not_load_is_told_with_its_reason() {
+        let (root, folders) = folders("told-broken", &[("broken.yaml", &shared_cell())]);
+        std::fs::write(root.join("builtin").join("broken.yaml"), "pages: nope\n").unwrap();
+        let decks = root.join("user").join("decks");
+        std::fs::create_dir_all(&decks).unwrap();
+        std::fs::write(decks.join("template.yaml"), shared_cell()).unwrap();
+        let start = |last| {
+            let (_, _, startup) = startup_display(
+                &DisplayPrefs::default(),
+                &[],
+                &folders,
+                Some(last),
+                KeySize::Small,
+            );
+            assert_eq!(startup.name.as_deref(), Some(DEFAULT_TEMPLATE_KEY));
+            startup.refused
+        };
+
+        assert_eq!(start("broken.yaml"), card("broken", SHARED_CELL_REASON));
+
+        // Named as in the tray menu, wherever it comes from.
+        let builtin = start("builtin:broken.yaml").expect("the built-in one is told");
+        assert_eq!(builtin.name, "broken");
+        assert_ne!(builtin.message, SHARED_CELL_REASON);
+        assert_eq!(
+            start("decks/"),
+            card(crate::tray::template_label("decks/"), SHARED_CELL_REASON)
+        );
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn a_missing_last_template_is_told() {
+        let (root, folders) = folders("told-missing", &[]);
+        let start = || {
+            let (_, _, startup) = startup_display(
+                &DisplayPrefs::default(),
+                &[],
+                &folders,
+                Some("gone.yaml"),
+                KeySize::Small,
+            );
+            startup
+        };
+        let reason = folders.user.read("gone.yaml").unwrap_err().0;
+
+        let without = start();
+        assert_eq!(without.name.as_deref(), Some(DEFAULT_TEMPLATE_KEY));
+        assert_eq!(without.refused, card("gone", &reason));
+
+        // Back in its folder, it opens and there is nothing to tell.
+        std::fs::write(root.join("user").join("gone.yaml"), WOW_DEMO_TEMPLATE).unwrap();
+        let back = start();
+        assert_eq!(back.name.as_deref(), Some("gone.yaml"));
+        assert_eq!(back.refused, None);
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn without_a_last_template_nothing_is_told() {
+        // The default one is refused too, and the embedded one opens: it is
+        // not the user's choice, so it is never told.
+        let (root, folders) = folders("told-no-last", &[]);
+        std::fs::write(
+            root.join("builtin").join("desktop").join("template.yaml"),
+            shared_cell(),
+        )
+        .unwrap();
+        let start = |last| {
+            let (_, _, startup) = startup_display(
+                &DisplayPrefs::default(),
+                &[],
+                &folders,
+                last,
+                KeySize::Small,
+            );
+            assert_eq!(startup.name, None);
+            startup.refused
+        };
+
+        assert_eq!(start(None), None);
+        // With a last one, it is that one that is told, not the default.
+        let reason = folders.user.read("gone.yaml").unwrap_err().0;
+        assert_eq!(start(Some("gone.yaml")), card("gone", &reason));
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    /// The start told it already: a cable that moves does not tell it again.
+    #[test]
+    fn a_change_of_displays_tells_no_template() {
+        let (root, folders) = folders("follow-tells-nothing", &[("broken.yaml", "pages: nope\n")]);
+        let monitors = [monitor("A", 0, 1920, 1080, 1.0, true)];
+        let saved = DisplayPrefs::default();
+        let last = Some("broken.yaml");
+        let (_, _, start) = startup_display(&saved, &monitors, &folders, last, KeySize::Small);
+        assert!(start.refused.is_some(), "the start tells it");
+
+        let follow = follow_displays(&saved, &monitors, &folders, last, KeySize::Small);
+
+        assert_eq!(follow.template.refused, None);
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn a_template_that_waits_for_its_display_is_not_told() {
+        // Twenty columns fit DISPLAY2 in full screen and not the window.
+        let big = columns_template(20);
+        let (root, folders) = folders(
+            "told-waits",
+            &[("big.yaml", &big), ("broken.yaml", &shared_cell())],
+        );
+        let primary = [monitor(r"\\.\DISPLAY1", 0, 1920, 1080, 1.0, true)];
+        let start = |display: &DisplayPrefs, monitors: &[MonitorInfo], last| {
+            let (_, _, startup) =
+                startup_display(display, monitors, &folders, Some(last), KeySize::Small);
+            assert_eq!(startup.name.as_deref(), Some(DEFAULT_TEMPLATE_KEY));
+            startup.refused
+        };
+        let away = full_screen_on(r"\\.\DISPLAY2");
+
+        assert_eq!(start(&away, &primary, "big.yaml"), None);
+        // The same when the displays could not be read.
+        assert_eq!(start(&away, &[], "big.yaml"), None);
+
+        // One that does not load is not waiting for anything.
+        assert_eq!(
+            start(&away, &primary, "broken.yaml"),
+            card("broken", SHARED_CELL_REASON)
+        );
+        // Nor is one whose saved display, with the window on it, is here.
+        let here = DisplayPrefs {
+            monitor: Some(r"\\.\DISPLAY1".into()),
+            full_screen: false,
+        };
+        assert_eq!(
+            start(&here, &primary, "big.yaml"),
+            card("big", &does_not_fit(&big, PANEL_SIZE, KeySize::Small))
+        );
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn a_template_too_large_for_its_display_is_told() {
+        let ten = ten_columns_template();
+        let wide = wide_template();
+        let nine = columns_template(9);
+        let (root, folders) = folders(
+            "told-too-large",
+            &[
+                ("ten.yaml", &ten),
+                ("wide.yaml", &wide),
+                ("nine.yaml", &nine),
+            ],
+        );
+        let start = |display: &DisplayPrefs, last, key| {
+            let (opened, _, startup) =
+                startup_display(display, &with_a_small_display(), &folders, Some(last), key);
+            assert_eq!(&opened, display);
+            assert_eq!(startup.name.as_deref(), Some(DEFAULT_TEMPLATE_KEY));
+            startup.refused
+        };
+
+        // Its display is connected, and it is the one it does not fit.
+        assert_eq!(
+            start(&full_screen_on(r"\\.\DISPLAY2"), "ten.yaml", KeySize::Small),
+            card("ten", &does_not_fit(&ten, SMALL_DISPLAY, KeySize::Small))
+        );
+        // No display saved: it is the window it does not fit, whatever is connected.
+        let window = DisplayPrefs::default();
+        assert_eq!(
+            start(&window, "wide.yaml", KeySize::Small),
+            card("wide", &does_not_fit(&wide, PANEL_SIZE, KeySize::Small))
+        );
+        // Nor with the keys the user chose.
+        assert_eq!(
+            start(&window, "nine.yaml", KeySize::Medium),
+            card("nine", &does_not_fit(&nine, PANEL_SIZE, KeySize::Medium))
+        );
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn a_last_template_that_opens_in_the_window_is_not_told() {
+        // No template fits the small display, not even the default one, so
+        // the panel opens as the window, where the last one fits.
+        let ten = ten_columns_template();
+        let wide = wide_template();
+        let (root, folders) = folders("told-window", &[("ten.yaml", &ten), ("wide.yaml", &wide)]);
+        std::fs::write(
+            root.join("builtin").join("desktop").join("template.yaml"),
+            &ten,
+        )
+        .unwrap();
+        let start = |last| {
+            let (opened, size, startup) = startup_display(
+                &full_screen_on(r"\\.\DISPLAY2"),
+                &with_a_small_display(),
+                &folders,
+                Some(last),
+                KeySize::Small,
+            );
+            assert_eq!(opened, DisplayPrefs::default());
+            assert_eq!(size, PANEL_SIZE);
+            startup
+        };
+
+        let opens = start("ten.yaml");
+        assert_eq!(opens.name.as_deref(), Some("ten.yaml"));
+        assert_eq!(opens.refused, None);
+
+        // One that fits neither is told for the window, which is what opens,
+        // not for the display.
+        let neither = start("wide.yaml");
+        let for_the_window = does_not_fit(&wide, PANEL_SIZE, KeySize::Small);
+        assert_ne!(
+            for_the_window,
+            does_not_fit(&wide, SMALL_DISPLAY, KeySize::Small)
+        );
+        assert_eq!(neither.name.as_deref(), Some(DEFAULT_TEMPLATE_KEY));
+        assert_eq!(neither.refused, card("wide", &for_the_window));
+        let _ = std::fs::remove_dir_all(root);
+    }
+
     #[test]
     fn the_default_is_the_desktop_template() {
         assert_eq!(DEFAULT_TEMPLATE_KEY, "builtin:desktop/");
         let (root, folders) = folders("default-desktop", &[]);
         let picked = pick_startup_template(&folders, None, |package| {
-            loads_with_wow_catalog(package, PANEL_SIZE, KeySize::Medium)
+            check_with_wow_catalog(package, PANEL_SIZE, KeySize::Medium)
         });
         assert_eq!(picked.name.as_deref(), Some("builtin:desktop/"));
         let desktop = root.join("builtin").join("desktop");

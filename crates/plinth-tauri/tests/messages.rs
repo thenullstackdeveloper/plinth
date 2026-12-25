@@ -616,7 +616,7 @@ fn corpus() -> TemplateDir {
 
 /// What the error card shows for `package`.
 fn refusal(package: &TemplatePackage) -> Result<(), String> {
-    check_with_wow_catalog(package, PANEL_SIZE, KeySize::Small)
+    check_with_wow_catalog(package, PANEL_SIZE, KeySize::Small).map_err(|e| e.to_string())
 }
 
 /// The template every fixture starts from, with its sixth line (the page's only button)

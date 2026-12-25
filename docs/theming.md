@@ -472,9 +472,10 @@ The layout also sets where a page button's icon goes and how large its text is. 
 the text from `font.label.size` up to 48px, on up to two lines. A [sublabel](#the-sublabel) goes
 under the text, `font.sublabel.size` on one line, and with **Fill screen** grows up to 30px.
 
-A template that does not fit shows as `(invalid)` in the tray's `Templates` menu and is not
-picked at startup. Picking it in the tray shows the reason on the panel: the error the template
-loader returns, for example:
+A template that does not fit shows as `(invalid)` in the tray's `Templates` menu. Picking it
+there, or starting Plinth with it as the last one, shows the reason on the panel: the error the
+template loader returns, for example the one below. At startup Plinth opens the default template
+instead, and says nothing while the display it was chosen for is not connected.
 
 ```
 the theme does not fit the panel: sidebar height needs 352px but only 300px are available

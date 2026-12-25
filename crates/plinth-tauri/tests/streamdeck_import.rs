@@ -172,7 +172,7 @@ fn checked(profile: &ProfileBuilder, key: KeySize) -> Result<Vec<String>, String
     let translation = translate(&read_profile(&profile.build()).unwrap(), &options).unwrap();
     let pages = translation.pages as usize;
     let package = TemplatePackage::single_file(translation.yaml);
-    check_with_wow_catalog(&package, PANEL_SIZE, key)?;
+    check_with_wow_catalog(&package, PANEL_SIZE, key).map_err(|e| e.to_string())?;
     let template = FsTemplateSource::new(StaticKeybindProvider::wow_defaults().catalog())
         .unwrap()
         .load_package(&package)
