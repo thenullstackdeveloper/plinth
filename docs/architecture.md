@@ -260,7 +260,8 @@ core.
     the displays connected now, and moves the panel; nothing is saved.
   - `ScreenWatcher` — tells when nobody can see any display (`ScreenNotice`): they went off or came
     back, the session was locked or unlocked, or somebody connected to it. On Windows,
-    `screen_watch` keeps a hidden window that Windows tells when the displays go off, on or dim;
+    `screen_watch` keeps a hidden window that Windows tells when the displays go off, on or dim,
+    and when the session is locked, unlocked or connected to (one of the two is enough to go on);
     elsewhere a no-op never calls. What is done about it is in `plinth-tauri`'s `visibility`.
   - `CursorKeeper` — puts the mouse pointer back where it was before a finger touched the panel.
     A touch on the screen moves the pointer to the point touched, and a game that aims with it
@@ -623,7 +624,8 @@ second game = a new implementation of the port, without touching the core.
   which the tests open and Plinth never does. A real click and an injected finger
   (`windows.ps1`) press its keys, and a Notepad in front receives them. The job `real-panel` of
   the `Windows` workflow runs them on every push; anywhere else they refuse to start without
-  `PLINTH_TAKES_OVER_THIS_PC=1`.
+  `PLINTH_TAKES_OVER_THIS_PC=1`. `lock.last.mjs` locks the session for real, which nothing there can
+  undo, so it runs once all the others have passed.
 - **What a template costs** (`pnpm --dir ui measure`, `ui/scripts/measure.mjs`): the one thing GitHub
   cannot say, since it has no graphics card. It opens a test build with a record on the user's
   display, next to their own Plinth, and `measure.ps1` looks at it from outside: the processor

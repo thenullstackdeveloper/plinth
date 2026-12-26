@@ -10,12 +10,16 @@ import {
   click,
   foreground,
   kill,
+  LOCKED,
   notepadText,
   openNotepad,
   screensOff,
   screensOn,
+  tellSession,
   touch,
   touchAndScreensOff,
+  touchAndTellSession,
+  UNLOCKED,
 } from "./windows.mjs";
 
 /** Lights that move behind the whole panel, at 15 frames a second. */
@@ -85,7 +89,7 @@ const test = base.extend({
       try {
         const notepad = await openNotepad();
         try {
-          await use({ page: plinth.page, notepad });
+          await use({ page: plinth.page, notepad, pid: plinth.child.pid });
         } finally {
           try {
             await screensOn();
@@ -278,6 +282,113 @@ test("a finger that was down when it hid leaves nothing behind", async ({ desk: 
     await touch(long.x, long.y, 60);
     typed += "p";
     await expect.poll(text, TYPED).toBe(typed);
+    // The same finger does send its long press while the panel is seen, so its silence meant something.
+    await touch(long.x, long.y, 3 * LONG_PRESS_MS);
+    typed += "l";
+    await expect.poll(text, TYPED).toBe(typed);
+  });
+});
+
+test("a notice of a lock and of an unlock", async ({ desk: { page, notepad, pid } }) => {
+  await expectLightsToMove(page);
+  expect(await drawn(page, 1_000)).toBeGreaterThan(20);
+
+  await test.step("alone", async () => {
+    await tellSession(pid, LOCKED);
+    await stopsDrawing(page);
+    expect(await drawn(page, 3_000)).toBeLessThan(10);
+
+    await tellSession(pid, UNLOCKED);
+    await drawsAgain(page);
+    expect(await drawn(page, 3_000)).toBeGreaterThan(60);
+  });
+
+  await test.step("with the displays off too", async () => {
+    await screensOff();
+    await stopsDrawing(page);
+    await tellSession(pid, LOCKED);
+    await tellSession(pid, UNLOCKED);
+    expect(await drawn(page, 1_500), "unlocked, with the displays still off").toBeLessThan(10);
+
+    await tellSession(pid, LOCKED);
+    await screensOn();
+    expect(await drawn(page, 1_500), "the displays on, and still locked").toBeLessThan(10);
+
+    await tellSession(pid, UNLOCKED);
+    await drawsAgain(page);
+  });
+  await expectLightsToMove(page);
+  expect(await foreground()).toBe(notepad.hwnd);
+});
+
+test("a finger that is down when the notice of a lock comes leaves nothing behind", async ({
+  desk: { page, notepad, pid },
+}) => {
+  await page.evaluate(() => {
+    window.pointers = [];
+    for (const type of ["pointerdown", "pointerup", "pointercancel"]) {
+      window.addEventListener(type, (e) => window.pointers.push(`${e.pointerType} ${type}`), true);
+    }
+  });
+  /** What the page has seen of the fingers, to tell with what was sent. */
+  const pointers = () => page.evaluate(() => window.pointers);
+  const downs = async () => (await pointers()).filter((each) => each === "touch pointerdown").length;
+  const repeat = await centerOf(page, "Repeat");
+  const long = await centerOf(page, "Long");
+  const text = () => notepadText(notepad.hwnd);
+  let typed = "";
+  /** Nothing but `typed` has been sent. */
+  const expectNothingMore = async (when) =>
+    expect(await text(), `${when}; the page saw ${(await pointers()).join(", ")}`).toBe(typed);
+
+  await test.step("on a repeat", async () => {
+    let lifted = false;
+    // Far longer than all that happens until it lifts.
+    const finger = touch(repeat.x, repeat.y, 15_000).then(() => (lifted = true));
+    finger.catch(() => {}); // Told below.
+    try {
+      await expect.poll(text, { timeout: 10_000, message: "it repeats" }).toMatch(/^rr+$/);
+
+      await tellSession(pid, LOCKED);
+      await stopsDrawing(page);
+
+      typed = await text();
+      await pause(QUIET_MS);
+      await expectNothingMore("it has stopped");
+      expect(lifted, "the finger is still down").toBe(false);
+      await finger;
+    } finally {
+      await finger.catch(() => {});
+    }
+    await pause(QUIET_MS);
+    await expectNothingMore("the lift sends nothing");
+    expect(await active(page)).toEqual([]);
+
+    await tellSession(pid, UNLOCKED);
+    await drawsAgain(page);
+    await pause(QUIET_MS);
+    await expectNothingMore("nor does coming back");
+    await touch(repeat.x, repeat.y, 60);
+    typed += "r";
+    await expect.poll(text, { ...TYPED, message: "it answers the first touch" }).toBe(typed);
+    await pause(QUIET_MS);
+    await expectNothingMore("one touch, one key");
+  });
+
+  await test.step("on a long press", async () => {
+    const before = await downs();
+    await touchAndTellSession(long.x, long.y, 3 * LONG_PRESS_MS, 200, pid, LOCKED);
+    await stopsDrawing(page);
+    expect(await downs(), "the finger did go down").toBe(before + 1);
+    await expectNothingMore("neither the long press nor the lift sends anything");
+
+    await tellSession(pid, UNLOCKED);
+    await drawsAgain(page);
+    await pause(QUIET_MS);
+    await expectNothingMore("nor does coming back");
+    await touch(long.x, long.y, 60);
+    typed += "p";
+    await expect.poll(text, { ...TYPED, message: "it answers the first touch" }).toBe(typed);
     // The same finger does send its long press while the panel is seen, so its silence meant something.
     await touch(long.x, long.y, 3 * LONG_PRESS_MS);
     typed += "l";

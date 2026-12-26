@@ -1,5 +1,5 @@
 # The hands and eyes of the tests of the real panel (windows.mjs): one action for each call.
-param([Parameter(Mandatory)][string]$What, [long]$A = 0, [long]$B = 0, [long]$C = 0, [long]$D = 0)
+param([Parameter(Mandatory)][string]$What, [long]$A = 0, [long]$B = 0, [long]$C = 0, [long]$D = 0, [long]$E = 0, [long]$F = 0)
 $ErrorActionPreference = 'Stop'
 
 Add-Type @'
@@ -40,6 +40,9 @@ public static class Desk {
   [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr SendMessage(IntPtr window, uint message, IntPtr size, StringBuilder text);
 
   [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr SendMessageTimeout(IntPtr window, uint message, IntPtr size, IntPtr value, uint flags, uint limit, out IntPtr answer);
+
+  [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr window, out uint process);
+  [DllImport("user32.dll", SetLastError = true)] static extern bool LockWorkStation();
 
   static void Check(bool done) { if (!done) throw new Win32Exception(Marshal.GetLastWin32Error()); }
 
@@ -118,13 +121,47 @@ public static class Desk {
     Check(SendInput(2, key, Marshal.SizeOf(typeof(Input))) == 2);
   }
 
-  // A finger down for `ms`, with the displays switched off `after` ms from when it went down.
-  public static void FingerScreensOff(int x, int y, int ms, int after) {
-    var off = new Thread(() => { Thread.Sleep(after); ScreensOff(); });
-    off.IsBackground = true;
-    off.Start();
+  public static void LockSession() { Check(LockWorkStation()); }
+
+  // The first window of `process` with this class and this title, null for any.
+  static IntPtr WindowOf(long process, string kind, string title) {
+    IntPtr window = IntPtr.Zero;
+    while ((window = FindWindowEx(IntPtr.Zero, window, kind, title)) != IntPtr.Zero) {
+      uint owner;
+      GetWindowThreadProcessId(window, out owner);
+      if (owner == process) return window;
+    }
+    throw new Exception("process " + process + " has no window " + (kind ?? title));
+  }
+
+  // WM_WTSSESSION_CHANGE to the hidden window of the Plinth `process`, as Windows sends it.
+  public static void TellSession(long process, int what) {
+    IntPtr window = WindowOf(process, "PlinthScreenWatcher", null);
+    IntPtr session = new IntPtr(System.Diagnostics.Process.GetProcessById((int)process).SessionId);
+    IntPtr answer;
+    if (SendMessageTimeout(window, 0x02B1, new IntPtr(what), session, 0x0002, 5000, out answer) == IntPtr.Zero) throw new Exception("that Plinth does not answer");
+  }
+
+  // A finger down for `ms`, with `act` done `after` ms from when it went down.
+  static void FingerAnd(int x, int y, int ms, int after, Action act) {
+    Exception failed = null;
+    var other = new Thread(() => {
+      Thread.Sleep(after);
+      try { act(); } catch (Exception e) { failed = e; }
+    });
+    other.IsBackground = true;
+    other.Start();
     Finger(x, y, x, ms);
-    off.Join();
+    other.Join();
+    if (failed != null) throw failed;
+  }
+
+  public static void FingerScreensOff(int x, int y, int ms, int after) {
+    FingerAnd(x, y, ms, after, ScreensOff);
+  }
+
+  public static void FingerTellSession(int x, int y, int ms, int after, long process, int what) {
+    FingerAnd(x, y, ms, after, () => TellSession(process, what));
   }
 }
 '@
@@ -147,8 +184,11 @@ switch ($What) {
   'click' { [Desk]::Click($A, $B) }
   'finger' { [Desk]::Finger($A, $B, $C, $D) }
   'finger-screens-off' { [Desk]::FingerScreensOff($A, $B, $C, $D) }
+  'finger-tell-session' { [Desk]::FingerTellSession($A, $B, $C, $D, $E, $F) }
   'screens-off' { [Desk]::ScreensOff() }
   'screens-on' { [Desk]::ScreensOn() }
+  'lock-session' { [Desk]::LockSession() }
+  'tell-session' { [Desk]::TellSession($A, $B) }
   'processes' {
     ConvertTo-Json -Compress @(Get-CimInstance Win32_Process | ForEach-Object {
       # The idle process has no date.

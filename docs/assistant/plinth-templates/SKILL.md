@@ -1689,7 +1689,7 @@ the folder, with its `template.yaml` and its `bokeh.webp`, to `%APPDATA%\plinth\
 `Reload templates` in the tray, and then `theme-cristal-motion` under `My templates`.
 
 Plinth does not draw the panel, so nothing in it moves or costs, while Windows has the displays
-off; it goes on by itself when they come back. Behind another window it is drawn all the same,
+off or its session is locked; it goes on by itself when you can see it again. Behind another window it is drawn all the same,
 and so it is when only the touch screen is switched off with its own button, which Windows does not
 know of.
 

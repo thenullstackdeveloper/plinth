@@ -57,6 +57,23 @@ export const screensOn = () => windows("screens-on");
  */
 export const touchAndScreensOff = (x, y, ms, after) => windows("finger-screens-off", x, y, ms, after);
 
+/** Locks the session for real. Nothing can be pressed after it, and nothing here unlocks it. */
+export const lockSession = () => windows("lock-session");
+
+/** What Windows calls a session that is locked, and one that is unlocked. */
+export const LOCKED = 7;
+export const UNLOCKED = 8;
+
+/**
+ * Tells the Plinth `pid` that `event` happened to the session, as Windows does, and waits until it
+ * has heard. The session stays as it is. Fails if that Plinth is not listening.
+ */
+export const tellSession = (pid, event) => windows("tell-session", pid, event);
+
+/** A finger down for `ms`, with `tellSession(pid, event)` `after` ms from when it went down, from the same process too. */
+export const touchAndTellSession = (x, y, ms, after, pid, event) =>
+  windows("finger-tell-session", x, y, ms, after, pid, event);
+
 export function isRunning(pid) {
   try {
     process.kill(pid, 0);
