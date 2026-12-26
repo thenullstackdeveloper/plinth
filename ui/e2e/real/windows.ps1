@@ -39,6 +39,8 @@ public static class Desk {
   [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr FindWindowEx(IntPtr parent, IntPtr after, string kind, string title);
   [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr SendMessage(IntPtr window, uint message, IntPtr size, StringBuilder text);
 
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr SendMessageTimeout(IntPtr window, uint message, IntPtr size, IntPtr value, uint flags, uint limit, out IntPtr answer);
+
   static void Check(bool done) { if (!done) throw new Win32Exception(Marshal.GetLastWin32Error()); }
 
   // Per monitor, version 2: points are physical pixels at any scale.
@@ -95,6 +97,35 @@ public static class Desk {
     }
     Send(to, y, 0x40000); // UP
   }
+
+  // WM_SYSCOMMAND with SC_MONITORPOWER, to every window: 2 is off and -1 on. What it answers says
+  // nothing of the displays, and a window that hangs is left out.
+  static void Displays(int power) {
+    IntPtr answer;
+    SendMessageTimeout(new IntPtr(0xFFFF), 0x0112, new IntPtr(0xF170), new IntPtr(power), 0x0002, 200, out answer);
+  }
+
+  public static void ScreensOff() { Displays(2); }
+
+  // Only something pressed wakes them for sure: the key 0xE8, which is nobody's. KEYBDINPUT lies
+  // over MOUSEINPUT with its key in X and its flags in Y.
+  public static void ScreensOn() {
+    Displays(-1);
+    var key = new[] {
+      new Input { Type = 1, Mouse = new Mouse { X = 0xE8 } },
+      new Input { Type = 1, Mouse = new Mouse { X = 0xE8, Y = 0x0002 } }, // KEYEVENTF_KEYUP
+    };
+    Check(SendInput(2, key, Marshal.SizeOf(typeof(Input))) == 2);
+  }
+
+  // A finger down for `ms`, with the displays switched off `after` ms from when it went down.
+  public static void FingerScreensOff(int x, int y, int ms, int after) {
+    var off = new Thread(() => { Thread.Sleep(after); ScreensOff(); });
+    off.IsBackground = true;
+    off.Start();
+    Finger(x, y, x, ms);
+    off.Join();
+  }
 }
 '@
 [Desk]::UsePixels()
@@ -115,6 +146,9 @@ switch ($What) {
   'cursor' { [Desk]::Cursor() }
   'click' { [Desk]::Click($A, $B) }
   'finger' { [Desk]::Finger($A, $B, $C, $D) }
+  'finger-screens-off' { [Desk]::FingerScreensOff($A, $B, $C, $D) }
+  'screens-off' { [Desk]::ScreensOff() }
+  'screens-on' { [Desk]::ScreensOn() }
   'processes' {
     ConvertTo-Json -Compress @(Get-CimInstance Win32_Process | ForEach-Object {
       # The idle process has no date.

@@ -45,6 +45,18 @@ export const touch = (x, y, ms) => windows("finger", x, y, x, ms);
 /** A finger that goes from `x1` to `x2` in `ms`. */
 export const swipe = (x1, y, x2, ms) => windows("finger", x1, y, x2, ms);
 
+/** Switches the displays off, as Windows does after a while. Anything pressed switches them on. */
+export const screensOff = () => windows("screens-off");
+
+/** Switches the displays on. */
+export const screensOn = () => windows("screens-on");
+
+/**
+ * A finger down for `ms`, with the displays switched off `after` ms from when it went down: from
+ * the same process, since another takes longer to start than a long press.
+ */
+export const touchAndScreensOff = (x, y, ms, after) => windows("finger-screens-off", x, y, ms, after);
+
 export function isRunning(pid) {
   try {
     process.kill(pid, 0);

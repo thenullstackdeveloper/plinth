@@ -15,7 +15,8 @@ use crate::ports::{
     Background, Clock, ConfigError, ConfigStore, CursorKeeper, DisplayPrefs, DisplayWatcher,
     GameKeybindProvider, InputError, InputSender, KeyEvent, KeySize, KeyStateReader, LaunchError,
     Launchers, Layout, LoopJob, Motion, PlacementError, Prefs, ProviderError, ReadError,
-    ResolveError, SystemReadings, TemplateError, TemplateSource, WatchError, WindowPlacement,
+    ResolveError, ScreenNotice, ScreenWatcher, SystemReadings, TemplateError, TemplateSource,
+    WatchError, WindowPlacement,
 };
 
 /// `SystemReadings` that answer what the test sets, and count how many
@@ -520,5 +521,57 @@ impl DisplayWatcher for FakeDisplayWatcher {
     fn watch(&self, on_change: Box<dyn Fn() + Send + 'static>) -> Result<(), WatchError> {
         *self.on_change.lock().unwrap() = Some(on_change);
         Ok(())
+    }
+}
+
+type OnNotice = Box<dyn Fn(ScreenNotice) + Send>;
+
+/// A `ScreenWatcher` the test speaks for: it keeps the last `on_notice` and
+/// calls it on [`FakeScreenWatcher::send`].
+#[derive(Default)]
+pub struct FakeScreenWatcher {
+    on_notice: Mutex<Option<OnNotice>>,
+}
+
+impl FakeScreenWatcher {
+    /// Gives the watcher `notice`, as the system would. Panics if nobody
+    /// watches: a notice nobody hears would prove nothing.
+    pub fn send(&self, notice: ScreenNotice) {
+        let on_notice = self.on_notice.lock().unwrap();
+        on_notice.as_ref().expect("somebody watches the screens")(notice);
+    }
+}
+
+impl ScreenWatcher for FakeScreenWatcher {
+    fn watch(
+        &self,
+        on_notice: Box<dyn Fn(ScreenNotice) + Send + 'static>,
+    ) -> Result<(), WatchError> {
+        *self.on_notice.lock().unwrap() = Some(on_notice);
+        Ok(())
+    }
+}
+
+/// A `ScreenWatcher` that cannot start, and counts how many times it was
+/// asked to.
+#[derive(Default)]
+pub struct FailingScreenWatcher {
+    calls: AtomicUsize,
+}
+
+impl FailingScreenWatcher {
+    /// How many times `watch` was called.
+    pub fn calls(&self) -> usize {
+        self.calls.load(Ordering::SeqCst)
+    }
+}
+
+impl ScreenWatcher for FailingScreenWatcher {
+    fn watch(
+        &self,
+        _on_notice: Box<dyn Fn(ScreenNotice) + Send + 'static>,
+    ) -> Result<(), WatchError> {
+        self.calls.fetch_add(1, Ordering::SeqCst);
+        Err(WatchError("the screens cannot be watched".into()))
     }
 }

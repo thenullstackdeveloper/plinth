@@ -31,6 +31,7 @@ pub mod readings;
 pub mod record;
 #[cfg(test)]
 mod schema_walk;
+pub mod screen_watch;
 pub mod streamdeck;
 pub mod strict_yaml;
 pub mod template_dir;

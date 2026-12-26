@@ -276,6 +276,29 @@ pub trait DisplayWatcher {
     fn watch(&self, on_change: Box<dyn Fn() + Send + 'static>) -> Result<(), WatchError>;
 }
 
+/// What the system says of whether the panel can be seen.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ScreenNotice {
+    /// The displays went off, or came back on. Dimmed ones are on.
+    DisplaysOff(bool),
+    /// The session was locked, or unlocked.
+    Locked(bool),
+    /// Somebody is in front of the session again: its displays are on and it
+    /// is not locked, whatever was said before.
+    Connected,
+}
+
+/// Tells when the displays go off or on and the session is locked or
+/// unlocked.
+pub trait ScreenWatcher {
+    /// Starts watching; `on_notice` is called, from any thread, with every
+    /// notice. Returns once watching has started. Called once per process.
+    fn watch(
+        &self,
+        on_notice: Box<dyn Fn(ScreenNotice) + Send + 'static>,
+    ) -> Result<(), WatchError>;
+}
+
 /// Puts the mouse pointer back where it was before a finger touched the
 /// panel. A touch on the screen moves the pointer to the point touched, and a
 /// game that aims with it, such as a WoW `[@cursor]` macro, would read the
@@ -388,5 +411,28 @@ mod tests {
         fake.fire();
 
         assert_eq!(calls.load(Ordering::SeqCst), 1);
+    }
+
+    #[test]
+    fn screen_watcher_is_object_safe() {
+        use crate::testing::FakeScreenWatcher;
+        use std::sync::mpsc;
+
+        let fake = FakeScreenWatcher::default();
+        let watcher: &dyn ScreenWatcher = &fake;
+        let (heard, notices) = mpsc::channel();
+        watcher
+            .watch(Box::new(move |notice| {
+                let _ = heard.send(notice);
+            }))
+            .unwrap();
+
+        fake.send(ScreenNotice::DisplaysOff(true));
+        fake.send(ScreenNotice::Connected);
+
+        assert_eq!(
+            notices.try_iter().collect::<Vec<_>>(),
+            [ScreenNotice::DisplaysOff(true), ScreenNotice::Connected]
+        );
     }
 }

@@ -1688,6 +1688,11 @@ is an example, `cristal` with its lights in motion. It does not come with Plinth
 the folder, with its `template.yaml` and its `bokeh.webp`, to `%APPDATA%\plinth\templates`, pick
 `Reload templates` in the tray, and then `theme-cristal-motion` under `My templates`.
 
+Plinth does not draw the panel, so nothing in it moves or costs, while Windows has the displays
+off; it goes on by itself when they come back. Behind another window it is drawn all the same,
+and so it is when only the touch screen is switched off with its own button, which Windows does not
+know of.
+
 **SVG.** The size of an SVG is its root's `width` and `height` when both are numbers, in pixels
 with an optional `px` and decimals rounded up (`width="48.5px"` is 49); otherwise the last two
 numbers of its `viewBox`, separated by spaces or commas (`viewBox="0 0 24 24"` is 24×24). An SVG

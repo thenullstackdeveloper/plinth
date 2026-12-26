@@ -33,6 +33,7 @@ pub mod templates;
 #[cfg(feature = "test-mode")]
 pub mod test_mode;
 pub mod tray;
+pub mod visibility;
 pub mod window;
 
 use background::ThreadBackground;
@@ -321,6 +322,7 @@ pub fn run() {
             app.manage(folders);
             app.manage(Mutex::new(displays::PanelPlace::default()));
             app.manage(import::ImportState::default());
+            app.manage(visibility::PanelVisibility::default());
             let main = window::build_panel_window(app)?;
             #[cfg(target_os = "windows")]
             if let Some(hwnd) = displays::panel_hwnd(&main) {
@@ -332,6 +334,11 @@ pub fn run() {
             tray::build_tray(app, menu)?;
             // Placed and with its tray, the panel follows the displays.
             displays::watch_displays(app.handle());
+            // And it is not drawn while nobody can see it.
+            let handle = app.handle().clone();
+            visibility::watch_screens(&visibility::ScreenWatcherImpl::new(), move |why, on| {
+                visibility::on_change(&handle, why, on);
+            });
             #[cfg(feature = "test-mode")]
             test_mode::quit_with_stdin(app.handle().clone())?;
             Ok(())

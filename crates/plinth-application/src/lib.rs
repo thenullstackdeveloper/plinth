@@ -25,8 +25,8 @@ pub use ports::{
     Background, Clock, ConfigError, ConfigStore, CursorKeeper, DisplayWatcher, GameKeybindProvider,
     InputError, InputSender, InstanceError, InstanceLock, KeyEvent, KeyValue, LaunchError,
     Launchers, LoopJob, NoBackground, NoCursorKeeper, NoLaunchers, NoReadings, PlacementError,
-    Prefs, ProviderError, ReadError, ResolveError, SingleInstance, SystemReadings, TemplateError,
-    TemplateSource, WatchError, WindowPlacement,
+    Prefs, ProviderError, ReadError, ResolveError, ScreenNotice, ScreenWatcher, SingleInstance,
+    SystemReadings, TemplateError, TemplateSource, WatchError, WindowPlacement,
 };
 pub use usecases::{
     load_template, navigate, press, query_render_state, read_sources, refresh_keybinds,

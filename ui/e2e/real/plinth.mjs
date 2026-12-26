@@ -168,3 +168,34 @@ export async function centerOf(page, name) {
     y: Math.round((top + box.y + box.height / 2) * scale),
   };
 }
+
+/**
+ * How many times the panel is drawn in `ms`: about 60 a second, and next to none while it is hidden.
+ * Only with something that moves on it: with nothing to paint, the count goes on all the same.
+ */
+export async function drawn(page, ms) {
+  const frames = () =>
+    page.evaluate(() => {
+      if (window.framesDrawn === undefined) {
+        window.framesDrawn = 0;
+        const next = () => {
+          window.framesDrawn += 1;
+          requestAnimationFrame(next);
+        };
+        requestAnimationFrame(next);
+      }
+      return window.framesDrawn;
+    });
+  const before = await frames();
+  // Timed here: a page that is hidden may be slow with its own timers.
+  await sleep(ms);
+  return (await frames()) - before;
+}
+
+/** Waits until the panel is no longer drawn: it may take a moment after it is hidden. */
+export const stopsDrawing = (page) =>
+  until(async () => (await drawn(page, 500)) < 3, 15_000, "The panel is still drawn.");
+
+/** Waits until the panel is drawn again. */
+export const drawsAgain = (page) =>
+  until(async () => (await drawn(page, 500)) > 10, 15_000, "The panel is not drawn again.");

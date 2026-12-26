@@ -1,0 +1,424 @@
+//! Not drawing the panel while nobody can see it. The displays off, the
+//! session locked or the panel minimized are each a reason ([`Unseen`]) to
+//! hide its webview, which stops everything that moves in it; without any
+//! reason left it is shown again. In doubt, it is drawn.
+//!
+//! Taking note of a notice and acting on it are apart, and neither takes the
+//! panel's lock, which a press may hold for the waits of its steps.
+
+use std::sync::{Mutex, PoisonError};
+
+use plinth_application::{ScreenNotice, ScreenWatcher};
+use tauri::{AppHandle, Manager, Runtime};
+
+/// The screen watcher of the running platform. Only Windows has a real one;
+/// elsewhere the panel is always drawn.
+#[cfg(target_os = "windows")]
+pub type ScreenWatcherImpl = plinth_infra::screen_watch::WindowsScreenWatcher;
+#[cfg(not(target_os = "windows"))]
+pub type ScreenWatcherImpl = plinth_infra::screen_watch::NoopScreenWatcher;
+
+/// Why nobody can see the panel.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Unseen {
+    DisplaysOff,
+    Locked,
+    Minimized,
+}
+
+/// The reasons there are now not to draw the panel, and what is left to do
+/// about them.
+#[derive(Debug, Default)]
+pub struct Visibility {
+    displays_off: bool,
+    locked: bool,
+    minimized: bool,
+    pending: Option<bool>,
+}
+
+impl Visibility {
+    /// Takes note that `why` holds, or no longer does.
+    ///
+    /// Hiding is left to do only when the first reason comes. Showing is
+    /// left to do on every notice that finds the panel seen, even if it was
+    /// already shown: a webview that failed to show says nothing.
+    pub fn set(&mut self, why: Unseen, on: bool) {
+        let was_seen = self.seen();
+        match why {
+            Unseen::DisplaysOff => self.displays_off = on,
+            Unseen::Locked => self.locked = on,
+            Unseen::Minimized => self.minimized = on,
+        }
+        if self.seen() {
+            self.pending = Some(true);
+        } else if was_seen {
+            self.pending = Some(false);
+        }
+    }
+
+    /// Whether the panel is to be drawn: there is no reason not to.
+    pub fn seen(&self) -> bool {
+        !(self.displays_off || self.locked || self.minimized)
+    }
+
+    /// Whether to show the panel (`true`) or hide it, if there is anything
+    /// left to do, which is taken as done.
+    pub fn take_pending(&mut self) -> Option<bool> {
+        self.pending.take()
+    }
+
+    /// Leaves `seen`, which could not be done, for the next notice, unless
+    /// one has already said something newer.
+    fn put_back(&mut self, seen: bool) {
+        self.pending.get_or_insert(seen);
+    }
+}
+
+/// Does what `state` has pending, one call at a time, until nothing is: the
+/// last notice always wins. What `apply` cannot do is said and waits for the
+/// next notice.
+pub fn settle(
+    state: &Mutex<Visibility>,
+    turn: &Mutex<()>,
+    apply: impl Fn(bool) -> Result<(), String>,
+) {
+    let _turn = turn.lock().unwrap_or_else(PoisonError::into_inner);
+    let state = || state.lock().unwrap_or_else(PoisonError::into_inner);
+    loop {
+        let Some(seen) = state().take_pending() else {
+            return;
+        };
+        if let Err(e) = apply(seen) {
+            let what = if seen { "show" } else { "hide" };
+            eprintln!("plinth: could not {what} what the panel draws: {e}");
+            state().put_back(seen);
+            return;
+        }
+    }
+}
+
+/// Starts `watcher` and calls `on_change` with what each notice changes. If
+/// it does not start, the panel is always drawn.
+pub fn watch_screens(
+    watcher: &dyn ScreenWatcher,
+    on_change: impl Fn(Unseen, bool) + Send + 'static,
+) {
+    let on_notice = Box::new(move |notice| match notice {
+        ScreenNotice::DisplaysOff(off) => on_change(Unseen::DisplaysOff, off),
+        ScreenNotice::Locked(locked) => on_change(Unseen::Locked, locked),
+        // Somebody is looking: a notice that was lost must not leave the
+        // panel hidden.
+        ScreenNotice::Connected => {
+            on_change(Unseen::DisplaysOff, false);
+            on_change(Unseen::Locked, false);
+        }
+    });
+    if let Err(e) = watcher.watch(on_notice) {
+        eprintln!("plinth: the panel will be drawn even when nobody sees it: {e}");
+    }
+}
+
+/// The [`Visibility`] of the panel, managed by the app, and the turn to act
+/// on it.
+#[derive(Default)]
+pub(crate) struct PanelVisibility {
+    state: Mutex<Visibility>,
+    turn: Mutex<()>,
+}
+
+/// Takes note that `why` holds, or no longer does, and shows or hides what
+/// the panel draws on a thread of its own, so whoever tells never waits.
+pub(crate) fn on_change<R: Runtime>(app: &AppHandle<R>, why: Unseen, on: bool) {
+    app.state::<PanelVisibility>()
+        .state
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .set(why, on);
+    let app = app.clone();
+    std::thread::spawn(move || {
+        let visibility = app.state::<PanelVisibility>();
+        settle(&visibility.state, &visibility.turn, |seen| {
+            let window = app
+                .get_webview_window("main")
+                .ok_or("the panel window is gone")?;
+            // The webview and not the window: `WebviewWindow::hide` would
+            // take the panel off the screen.
+            let webview: &tauri::Webview<R> = window.as_ref();
+            if seen { webview.show() } else { webview.hide() }.map_err(|e| e.to_string())
+        });
+    });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use plinth_application::testing::{FailingScreenWatcher, FakeScreenWatcher};
+    use plinth_application::ScreenNotice;
+    use std::cell::RefCell;
+    use std::sync::mpsc;
+    use std::sync::Arc;
+    use std::time::Duration;
+
+    const ALL: [Unseen; 3] = [Unseen::DisplaysOff, Unseen::Locked, Unseen::Minimized];
+
+    /// What is applied when there is nothing to apply.
+    const NOTHING: [bool; 0] = [];
+
+    /// The limit of what another thread does at once.
+    const SOON: Duration = Duration::from_secs(5);
+    /// How long to wait before saying that something did not happen.
+    const QUIET: Duration = Duration::from_millis(200);
+
+    /// What `settle` applies to `state`, in order, when nothing fails.
+    fn settled(state: &Mutex<Visibility>) -> Vec<bool> {
+        let applied = RefCell::new(Vec::new());
+        settle(state, &Mutex::new(()), |seen| {
+            applied.borrow_mut().push(seen);
+            Ok(())
+        });
+        applied.into_inner()
+    }
+
+    #[test]
+    fn it_starts_seen_with_nothing_pending() {
+        let mut visibility = Visibility::default();
+
+        assert!(visibility.seen());
+        assert_eq!(visibility.take_pending(), None);
+    }
+
+    #[test]
+    fn one_reason_is_enough_to_hide_it() {
+        for why in ALL {
+            let mut visibility = Visibility::default();
+
+            visibility.set(why, true);
+
+            assert!(!visibility.seen(), "{why:?}");
+            assert_eq!(visibility.take_pending(), Some(false), "{why:?}");
+            assert_eq!(visibility.take_pending(), None, "{why:?}: taken once");
+        }
+    }
+
+    #[test]
+    fn it_shows_only_when_no_reason_is_left() {
+        for order in [
+            [0, 1, 2],
+            [0, 2, 1],
+            [1, 0, 2],
+            [1, 2, 0],
+            [2, 0, 1],
+            [2, 1, 0],
+        ] {
+            let mut visibility = Visibility::default();
+            for why in ALL {
+                visibility.set(why, true);
+            }
+            assert_eq!(visibility.take_pending(), Some(false));
+
+            let [first, second, last] = order.map(|i| ALL[i]);
+            for why in [first, second] {
+                visibility.set(why, false);
+                assert!(!visibility.seen(), "{order:?}: without {why:?}");
+                assert_eq!(visibility.take_pending(), None, "{order:?}: {why:?}");
+            }
+            visibility.set(last, false);
+
+            assert!(visibility.seen(), "{order:?}");
+            assert_eq!(visibility.take_pending(), Some(true), "{order:?}");
+            assert_eq!(visibility.take_pending(), None, "{order:?}: taken once");
+        }
+    }
+
+    #[test]
+    fn a_reason_twice_hides_once() {
+        let mut visibility = Visibility::default();
+
+        visibility.set(Unseen::DisplaysOff, true);
+        visibility.set(Unseen::DisplaysOff, true);
+        assert_eq!(visibility.take_pending(), Some(false));
+        assert_eq!(visibility.take_pending(), None);
+
+        visibility.set(Unseen::DisplaysOff, true);
+        assert_eq!(visibility.take_pending(), None, "it was hidden already");
+
+        // Reasons are not counted: one notice takes away what two gave.
+        visibility.set(Unseen::DisplaysOff, false);
+        assert!(visibility.seen());
+        assert_eq!(visibility.take_pending(), Some(true));
+    }
+
+    #[test]
+    fn every_way_back_shows_again() {
+        let mut visibility = Visibility::default();
+        for why in ALL {
+            // Shown already, and shown again all the same: the time before
+            // may have failed without a word.
+            for _ in 0..2 {
+                visibility.set(why, false);
+                assert!(visibility.seen(), "{why:?}");
+                assert_eq!(visibility.take_pending(), Some(true), "{why:?}");
+                assert_eq!(visibility.take_pending(), None, "{why:?}: taken once");
+            }
+        }
+    }
+
+    #[test]
+    fn a_notice_undone_before_it_is_applied_ends_seen() {
+        let state = Mutex::new(Visibility::default());
+
+        state.lock().unwrap().set(Unseen::DisplaysOff, true);
+        state.lock().unwrap().set(Unseen::DisplaysOff, false);
+
+        assert!(state.lock().unwrap().seen());
+        assert_eq!(settled(&state), [true]);
+        assert_eq!(settled(&state), NOTHING, "nothing is left");
+    }
+
+    #[test]
+    fn what_could_not_be_applied_waits_for_the_next_notice() {
+        let turn = Mutex::new(());
+        // The next notice is one more reason, or the way back.
+        for (why, on, then) in [
+            (Unseen::Locked, true, false),
+            (Unseen::DisplaysOff, false, true),
+        ] {
+            let state = Mutex::new(Visibility::default());
+            state.lock().unwrap().set(Unseen::DisplaysOff, true);
+
+            let tried = RefCell::new(Vec::new());
+            settle(&state, &turn, |seen| {
+                tried.borrow_mut().push(seen);
+                Err("the view is gone".into())
+            });
+            assert_eq!(tried.into_inner(), [false], "tried once, not in a loop");
+
+            state.lock().unwrap().set(why, on);
+            assert_eq!(settled(&state), [then], "after {why:?} {on}");
+            assert_eq!(settled(&state), NOTHING, "nothing is left");
+        }
+    }
+
+    #[test]
+    fn a_failure_does_not_undo_a_newer_notice() {
+        let state = Mutex::new(Visibility::default());
+        state.lock().unwrap().set(Unseen::DisplaysOff, true);
+
+        settle(&state, &Mutex::new(()), |_| {
+            // The displays come back while it is being hidden.
+            state.lock().unwrap().set(Unseen::DisplaysOff, false);
+            Err("the view is gone".into())
+        });
+
+        assert_eq!(settled(&state), [true]);
+    }
+
+    #[test]
+    fn the_last_notice_wins() {
+        let state = Mutex::new(Visibility::default());
+        let turn = Mutex::new(());
+        let applied = Mutex::new(Vec::new());
+        let (hiding, is_hiding) = mpsc::channel();
+        let (go_on, may_go_on) = mpsc::channel::<()>();
+        let (ended, has_ended) = mpsc::channel();
+
+        state.lock().unwrap().set(Unseen::DisplaysOff, true);
+        std::thread::scope(|scope| {
+            // Owned here, so a failure below lets the first thread go on.
+            let go_on = go_on;
+            let (state, turn, applied) = (&state, &turn, &applied);
+            // The first notice is being applied, and takes its time.
+            scope.spawn(move || {
+                settle(state, turn, |seen| {
+                    if !seen {
+                        let _ = hiding.send(());
+                        let _ = may_go_on.recv_timeout(SOON);
+                    }
+                    applied.lock().unwrap().push(seen);
+                    Ok(())
+                });
+            });
+            is_hiding.recv_timeout(SOON).expect("it is being hidden");
+
+            // The second one comes meanwhile. Whoever brings it does not wait
+            // to write it down.
+            state
+                .try_lock()
+                .expect("the state is free while it is applied")
+                .set(Unseen::DisplaysOff, false);
+            scope.spawn(move || {
+                settle(state, turn, |seen| {
+                    applied.lock().unwrap().push(seen);
+                    Ok(())
+                });
+                let _ = ended.send(());
+            });
+
+            // It is not applied before the first one, which would then hide
+            // the panel for good.
+            let _ = has_ended.recv_timeout(QUIET);
+            assert_eq!(*applied.lock().unwrap(), NOTHING, "it waits its turn");
+            go_on.send(()).expect("the first is still waiting");
+        });
+
+        assert_eq!(*applied.lock().unwrap(), [false, true]);
+        assert!(state.lock().unwrap().seen());
+        assert_eq!(settled(&state), NOTHING, "nothing is left");
+    }
+
+    /// Watches `watcher` and keeps in a `Visibility` what it says, and in the
+    /// channel every change.
+    fn watched(
+        watcher: &dyn ScreenWatcher,
+    ) -> (Arc<Mutex<Visibility>>, mpsc::Receiver<(Unseen, bool)>) {
+        let state = Arc::new(Mutex::new(Visibility::default()));
+        let (said, changes) = mpsc::channel();
+        let written = Arc::clone(&state);
+        watch_screens(watcher, move |why, on| {
+            written.lock().unwrap().set(why, on);
+            let _ = said.send((why, on));
+        });
+        (state, changes)
+    }
+
+    #[test]
+    fn a_connection_clears_displays_and_lock() {
+        let watcher = FakeScreenWatcher::default();
+        let (state, changes) = watched(&watcher);
+
+        for (notice, change) in [
+            (
+                ScreenNotice::DisplaysOff(false),
+                (Unseen::DisplaysOff, false),
+            ),
+            (ScreenNotice::DisplaysOff(true), (Unseen::DisplaysOff, true)),
+            (ScreenNotice::Locked(false), (Unseen::Locked, false)),
+            (ScreenNotice::Locked(true), (Unseen::Locked, true)),
+        ] {
+            watcher.send(notice);
+            assert_eq!(changes.try_iter().collect::<Vec<_>>(), [change]);
+        }
+        assert!(!state.lock().unwrap().seen());
+
+        watcher.send(ScreenNotice::Connected);
+        assert!(state.lock().unwrap().seen());
+        assert_eq!(settled(&state), [true]);
+
+        // A panel that is minimized stays so, whoever connects.
+        state.lock().unwrap().set(Unseen::Minimized, true);
+        watcher.send(ScreenNotice::Connected);
+        assert!(!state.lock().unwrap().seen());
+    }
+
+    #[test]
+    fn without_notices_the_panel_stays_seen() {
+        let watcher = FailingScreenWatcher::default();
+
+        let (state, changes) = watched(&watcher);
+
+        assert_eq!(watcher.calls(), 1);
+        assert_eq!(changes.try_iter().collect::<Vec<_>>(), []);
+        assert!(state.lock().unwrap().seen());
+        assert_eq!(settled(&state), NOTHING);
+    }
+}

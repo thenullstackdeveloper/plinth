@@ -258,6 +258,10 @@ core.
     top-level window that gets `WM_DISPLAYCHANGE`; elsewhere a no-op never calls. On each change
     `plinth-tauri`'s `displays` module makes the startup decision again with what is saved and
     the displays connected now, and moves the panel; nothing is saved.
+  - `ScreenWatcher` — tells when nobody can see any display (`ScreenNotice`): they went off or came
+    back, the session was locked or unlocked, or somebody connected to it. On Windows,
+    `screen_watch` keeps a hidden window that Windows tells when the displays go off, on or dim;
+    elsewhere a no-op never calls. What is done about it is in `plinth-tauri`'s `visibility`.
   - `CursorKeeper` — puts the mouse pointer back where it was before a finger touched the panel.
     A touch on the screen moves the pointer to the point touched, and a game that aims with it
     (a WoW `[@cursor]` macro) would read the panel's position. It is restored twice, and only
@@ -408,6 +412,11 @@ boundary and **only sends intent, never keys**.
   the whole display, in physical pixels (`placement`); the size the panel has there in logical
   pixels, which every template is checked against (`panel_size`); and the `Plinth settings`
   window, the same UI on `#settings`.
+- `visibility` — while nobody can see the panel, its webview is hidden (`Webview::hide`, not the
+  window), which stops everything that moves in it; the keys, the loops and the events to the page
+  go on. `Visibility` keeps the reasons and `settle` applies the last word, one at a time and on a
+  thread of its own. `show` and `hide` only queue their work and a failure does not come back, so every
+  notice that finds the panel seen shows it again. Without notices the panel is always drawn.
 - `commands` — `render_state`, `template_images`, `press` (a component, the key of the view it
   was seen on, from a finger `touch`, and for a long press, a double tap or the pointer going
   down on a button that repeats `gesture`: `longPress`, `doubleTap` or `down`; a tap sends
