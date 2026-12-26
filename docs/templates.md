@@ -1524,9 +1524,10 @@ the folder, with its `template.yaml` and its `bokeh.webp`, to `%APPDATA%\plinth\
 `Reload templates` in the tray, and then `theme-cristal-motion` under `My templates`.
 
 Plinth does not draw the panel, so nothing in it moves or costs, while Windows has the displays
-off or its session is locked; it goes on by itself when you can see it again. Behind another window it is drawn all the same,
-and so it is when only the touch screen is switched off with its own button, which Windows does not
-know of.
+off or its session is locked, or while the panel is minimized; it goes on by itself when you can
+see it again. A key that Plinth sends switches the displays on, as one of the keyboard does, so a
+loop does not let them stay off. Behind another window the panel is drawn all the same, and so it
+is when only the touch screen is switched off with its own button, which Windows does not know of.
 
 **SVG.** The size of an SVG is its root's `width` and `height` when both are numbers, in pixels
 with an optional `px` and decimals rounded up (`width="48.5px"` is 49); otherwise the last two

@@ -9,7 +9,18 @@ import { promisify } from "node:util";
 import { expect, test as base } from "@playwright/test";
 
 import { centerOf, DATA_ROOT, EXE, NORMAL_EXE, startPlinth } from "./plinth.mjs";
-import { click, cursor, foreground, isRunning, kill, notepadText, openNotepad, processTree } from "./windows.mjs";
+import {
+  click,
+  cursor,
+  foreground,
+  isMinimized,
+  isRunning,
+  kill,
+  notepadText,
+  openNotepad,
+  panelWindow,
+  processTree,
+} from "./windows.mjs";
 
 const run = promisify(execFile);
 const MEASURE = fileURLToPath(new URL("../../scripts/measure.mjs", import.meta.url));
@@ -258,15 +269,16 @@ const treeOf = (measure) =>
     if (measure.ended) throw new Error(`measure ended with ${measure.ended.code}: ${measure.stderr}`);
   });
 
-/** Waits for `measure`, started when `before` was all there was, to end well: its `result.json` and its two pictures. */
-async function resultOf(measure, before) {
+/** Waits for `measure`, started when `before` was all there was, to end well: its `result.json` and `names`, all the pictures it left. */
+async function resultOf(measure, before, names = ["1.png", "2.png"]) {
   await expect.poll(() => measure.ended, { timeout: 90_000, message: "measure ends by itself" }).not.toBeNull();
   expect(measure.ended.code, measure.stderr).toBe(0);
   const folders = made().filter((name) => name.startsWith("measure-") && !before.includes(name));
   expect(folders).toHaveLength(1);
   const folder = join(DATA_ROOT, folders[0]);
   const result = JSON.parse(readFileSync(join(folder, "result.json"), "utf8"));
-  expect(result.pictures).toEqual(["1.png", "2.png"]);
+  expect(result.pictures).toEqual(names);
+  expect(readdirSync(folder).filter((name) => /\.(png|bgra)$/i.test(name)).sort()).toEqual(names);
   return { result, pictures: result.pictures.map((name) => readFileSync(join(folder, name))) };
 }
 
@@ -306,7 +318,7 @@ test("two Plinths live side by side", async ({ desk: { normal, notepad } }) => {
 
     const { result, pictures } = await resultOf(measure, before);
 
-    expect(result).toMatchObject({ motion: "always", seconds: 5, keys: 0 });
+    expect(result).toMatchObject({ motion: "always", seconds: 5, hidden: false, keys: 0 });
     expect(result.template).toContain(basename(GLASS));
     expect(result.display ?? null).toBeNull();
     // Lights that move cost something, and are not the same 700 ms later.
@@ -356,6 +368,44 @@ test("a panel that does not move does not change", async () => {
       }
     }
   } finally {
+    removeFolder(from);
+  }
+});
+
+test("a hidden panel is measured without a picture", async () => {
+  const from = templates();
+  const before = made();
+  const notepad = await openNotepad();
+  let measure;
+  let tree = [];
+  try {
+    const mouse = await cursor();
+    measure = startMeasure(from, ["--hidden", "--template", "moving", "--seconds", "5"]);
+    tree = await treeOf(measure);
+    const plinth = tree.find(({ name }) => name.toLowerCase() === basename(EXE).toLowerCase());
+    const hidden = async () => {
+      if (measure.ended) throw new Error(`measure ended with ${measure.ended.code}: ${measure.stderr}`);
+      // It may have no window yet.
+      const panel = await panelWindow(plinth.pid).catch(() => null);
+      return panel !== null && (await isMinimized(panel));
+    };
+    await expect.poll(hidden, { ...PROCESS, message: "the panel is minimized to be measured" }).toBe(true);
+    expect(await foreground()).toBe(notepad.hwnd);
+    expect(await cursor()).toBe(mouse);
+
+    const { result } = await resultOf(measure, before, []);
+
+    expect(result).toMatchObject({ motion: "always", seconds: 5, hidden: true, changed: null, keys: 0 });
+    // The panel's before it was minimized: the 900×300 window, unless the user's prefs say another thing.
+    if (!existsSync(join(USERS, "prefs.json"))) expect(result.size).toEqual({ width: 900, height: 300 });
+    expect(result.cpu, JSON.stringify(result)).toBeGreaterThanOrEqual(0);
+    expect(result.processes).toBeGreaterThanOrEqual(4);
+    expect(measure.stdout, "the table says it").toMatch(/hidden/i);
+    expect(await foreground()).toBe(notepad.hwnd);
+    expect(await cursor()).toBe(mouse);
+  } finally {
+    if (measure) await cleanUp(measure, tree, before);
+    await kill(notepad.pid);
     removeFolder(from);
   }
 });

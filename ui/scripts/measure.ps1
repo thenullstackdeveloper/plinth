@@ -1,11 +1,12 @@
 # Looks at a running Plinth from outside for measure.mjs, and says what it costs, as JSON. It sends
-# no input, moves nothing and never asks for the focus.
+# no input, moves no mouse and never asks for the focus. With -Hidden it minimizes that Plinth first.
 param(
   [Parameter(Mandatory)][int]$Plinth,
   [Parameter(Mandatory)][string]$Webview,
   [Parameter(Mandatory)][int]$Seconds,
   [Parameter(Mandatory)][string]$Out,
-  [string]$Display
+  [string]$Display,
+  [switch]$Hidden
 )
 $ErrorActionPreference = 'Stop'
 
@@ -26,6 +27,8 @@ public static class Look {
   [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr window);
   [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr window, StringBuilder text, int size);
   [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr window, out Rect rect);
+  [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr window, int how);
+  [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr window);
   [DllImport("user32.dll")] static extern bool PrintWindow(IntPtr window, IntPtr device, uint flags);
 
   // Per monitor, version 2: the window in physical pixels, at any scale.
@@ -70,6 +73,9 @@ public static class Look {
       return true;
     }
   }
+
+  // SW_SHOWMINNOACTIVE: nobody gets the focus.
+  public static void Minimize(IntPtr window) { ShowWindow(window, 7); }
 
   public static int[] Size(IntPtr window) {
     Rect rect;
@@ -123,6 +129,12 @@ do {
   Start-Sleep -Milliseconds 250
   $window = [Look]::Panel($Plinth)
 } until ($window -ne [IntPtr]::Zero -and [Look]::Picture($window, "$Out\1"))
+if ($Hidden) {
+  # Minimized, it has neither a size nor a picture.
+  $size = [Look]::Size($window)
+  Remove-Item "$Out\1.bgra", "$Out\1.png"
+  [Look]::Minimize($window)
+}
 # Past the start: what is measured is a panel that nobody touches.
 Start-Sleep -Seconds 5
 
@@ -141,11 +153,16 @@ $wall = $clock.Elapsed.TotalMilliseconds
 $cpu = 0
 foreach ($id in $after.Keys) { $cpu += $after[$id] - [double]$before[$id] }
 
-# After the measure, since taking a picture costs.
-if (-not [Look]::Picture($window, "$Out\1")) { throw 'the panel is blank' }
-Start-Sleep -Milliseconds 700
-if (-not [Look]::Picture($window, "$Out\2")) { throw 'the panel is blank' }
-$size = [Look]::Size($window)
+if ($Hidden) {
+  # Somebody restored it meanwhile, or it never was: this is not what was asked.
+  if (-not [Look]::IsIconic($window)) { throw 'the panel did not stay minimized' }
+} else {
+  # After the measure, since taking a picture costs.
+  if (-not [Look]::Picture($window, "$Out\1")) { throw 'the panel is blank' }
+  Start-Sleep -Milliseconds 700
+  if (-not [Look]::Picture($window, "$Out\2")) { throw 'the panel is blank' }
+  $size = [Look]::Size($window)
+}
 
 ConvertTo-Json -Compress @{
   cpuMs = $cpu

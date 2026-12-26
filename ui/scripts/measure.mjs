@@ -36,15 +36,22 @@ export function changedPercent(before, after) {
 }
 
 const OPTIONS = ["template", "motion", "seconds", "display", "exe"];
+/** The options without a value: there or not. */
+const SWITCHES = ["hidden"];
 
 /** What the command line `argv` asks for, with its paths from `cwd`. Throws an error for the user. */
 export function parseOptions(argv, { cwd }) {
   const given = {};
   const words = argv.filter((word, index) => !(word === "--" && argv.indexOf("--") === index));
-  for (let i = 0; i < words.length; i += 2) {
+  for (let i = 0; i < words.length; i += 1) {
     const name = words[i].replace(/^--/, "");
+    if (words[i].startsWith("--") && SWITCHES.includes(name)) {
+      given[name] = true;
+      continue;
+    }
     if (!words[i].startsWith("--") || !OPTIONS.includes(name)) throw new Error(`Unknown option: ${words[i]}`);
-    const value = words[i + 1];
+    i += 1;
+    const value = words[i];
     if (value === undefined || value === "" || value.startsWith("--")) throw new Error(`--${name} needs a value.`);
     given[name] = value;
   }
@@ -61,6 +68,7 @@ export function parseOptions(argv, { cwd }) {
     seconds: Number(seconds),
     display: given.display,
     exe: given.exe && resolve(cwd, given.exe),
+    hidden: given.hidden ?? false,
   };
 }
 
@@ -99,12 +107,13 @@ function usersPreferences() {
   }
 }
 
-/** Runs `measure.ps1`, which looks from outside and touches nothing, and gives what it saw. */
-function look(pid, webview, seconds, out, display) {
+/** Runs `measure.ps1`, which looks from outside and touches nothing but to minimize a `hidden` panel, and gives what it saw. */
+function look(pid, webview, seconds, out, { display, hidden }) {
   return new Promise((done, fail) => {
     const script = join(here, "measure.ps1");
     const args = ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", script];
-    const child = spawn("powershell", [...args, pid, webview, seconds, out, ...(display ? [display] : [])], {
+    const asked = [...(display ? [display] : []), ...(hidden ? ["-Hidden"] : [])];
+    const child = spawn("powershell", [...args, pid, webview, seconds, out, ...asked], {
       stdio: ["ignore", "pipe", "inherit"],
       windowsHide: true,
     });
@@ -132,7 +141,7 @@ export function forgetOldData(all) {
 }
 
 async function measure(options) {
-  const { template, motion, seconds, display } = options;
+  const { template, motion, seconds, display, hidden } = options;
   const exe = options.exe ?? join(target, "release", "plinth-tauri.exe");
   if (!existsSync(exe)) {
     console.error(
@@ -186,22 +195,24 @@ async function measure(options) {
       throw new Error(`Plinth ended with ${code} before it was measured.`);
     });
     const seen = await Promise.race([
-      look(plinth.pid, join(data, "webview"), seconds, out, saved.monitor),
+      look(plinth.pid, join(data, "webview"), seconds, out, { display: saved.monitor, hidden }),
       ended,
       refused,
     ]);
-    const raw = [1, 2].map((index) => join(out, `${index}.bgra`));
+    // A minimized panel has no picture to compare.
+    const raw = hidden ? [] : [1, 2].map((index) => join(out, `${index}.bgra`));
     const result = {
       template: name,
       motion,
       seconds,
       display: saved.monitor,
+      hidden,
       cpu: corePercent(seen.cpuMs, seen.wallMs),
       gpu: seen.gpu,
-      changed: changedPercent(...raw.map((path) => readFileSync(path))),
+      changed: hidden ? null : changedPercent(...raw.map((path) => readFileSync(path))),
       size: { width: seen.width, height: seen.height },
       processes: seen.processes,
-      pictures: ["1.png", "2.png"],
+      pictures: hidden ? [] : ["1.png", "2.png"],
       keys: readFileSync(record, "utf8").split("\n").filter(Boolean).length,
     };
     raw.forEach((path) => rmSync(path));
@@ -212,7 +223,7 @@ async function measure(options) {
         size: `${seen.width}×${seen.height}`,
         "CPU, % of a core": result.cpu,
         "GPU, %": result.gpu ?? "not read",
-        "pixels that change, %": result.changed,
+        "pixels that change, %": result.changed ?? "hidden",
       },
     });
     console.log(out);

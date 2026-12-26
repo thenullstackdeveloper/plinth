@@ -344,7 +344,8 @@ pub fn run() {
             Ok(())
         })
         // The panel is only ever moved by Plinth: if the system moves it,
-        // it is put back. The import window, however it is closed, lets its
+        // it is put back. Minimized, which comes as a move, it is not drawn;
+        // without an answer, it is. The import window, however it is closed, lets its
         // import go.
         .on_window_event(|window, event| {
             if window.label() == "main"
@@ -354,6 +355,11 @@ pub fn run() {
                 )
             {
                 displays::on_panel_moved(window.app_handle());
+                visibility::on_change(
+                    window.app_handle(),
+                    visibility::Unseen::Minimized,
+                    window.is_minimized().unwrap_or(false),
+                );
             }
             if window.label() == window::IMPORT_WINDOW_LABEL
                 && matches!(event, tauri::WindowEvent::Destroyed)

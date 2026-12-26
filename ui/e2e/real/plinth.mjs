@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 
 import { chromium } from "@playwright/test";
 
-import { isRunning, kill } from "./windows.mjs";
+import { isRunning, kill, panelWindow } from "./windows.mjs";
 
 const TARGET = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..", "target");
 
@@ -133,7 +133,16 @@ export async function startPlinth({ template, prefs = {}, launchers, files = {},
     if (!existsSync(join(dir, "webview"))) {
       throw new Error(`${EXE} is not a test build: it keeps its data somewhere else.`);
     }
-    return { page, dir, child, stderr: () => said, recorded: () => readFileSync(recordPath, "utf8"), exited, stop };
+    return {
+      page,
+      dir,
+      child,
+      hwnd: () => panelWindow(child.pid),
+      stderr: () => said,
+      recorded: () => readFileSync(recordPath, "utf8"),
+      exited,
+      stop,
+    };
   } catch (error) {
     if (isRunning(child.pid)) await kill(child.pid);
     await stop().catch(() => {});

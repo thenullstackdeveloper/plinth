@@ -43,6 +43,10 @@ public static class Desk {
 
   [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr window, out uint process);
   [DllImport("user32.dll", SetLastError = true)] static extern bool LockWorkStation();
+  [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr window);
+  [DllImport("user32.dll")] static extern bool IsWindow(IntPtr window);
+  [DllImport("user32.dll")] static extern bool IsIconic(IntPtr window);
+  [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr window, int how);
 
   static void Check(bool done) { if (!done) throw new Win32Exception(Marshal.GetLastWin32Error()); }
 
@@ -123,15 +127,30 @@ public static class Desk {
 
   public static void LockSession() { Check(LockWorkStation()); }
 
-  // The first window of `process` with this class and this title, null for any.
+  // The first window of `process` with this class, or the visible one with this title. A minimized one is visible.
   static IntPtr WindowOf(long process, string kind, string title) {
     IntPtr window = IntPtr.Zero;
     while ((window = FindWindowEx(IntPtr.Zero, window, kind, title)) != IntPtr.Zero) {
       uint owner;
       GetWindowThreadProcessId(window, out owner);
-      if (owner == process) return window;
+      if (owner == process && (title == null || IsWindowVisible(window))) return window;
     }
     throw new Exception("process " + process + " has no window " + (kind ?? title));
+  }
+
+  public static long Panel(long process) { return WindowOf(process, null, "Plinth").ToInt64(); }
+
+  public static bool Minimized(long window) {
+    if (!IsWindow(new IntPtr(window))) throw new Exception("there is no window " + window);
+    return IsIconic(new IntPtr(window));
+  }
+
+  // Neither gives the focus to anybody: SW_SHOWMINNOACTIVE and SW_SHOWNOACTIVATE.
+  public static void Minimize(long window, bool minimized) {
+    ShowWindow(new IntPtr(window), minimized ? 7 : 4);
+    if (Minimized(window) != minimized) {
+      throw new Exception("the window " + window + (minimized ? " was not minimized" : " was not restored"));
+    }
   }
 
   // WM_WTSSESSION_CHANGE to the hidden window of the Plinth `process`, as Windows sends it.
@@ -187,6 +206,10 @@ switch ($What) {
   'finger-tell-session' { [Desk]::FingerTellSession($A, $B, $C, $D, $E, $F) }
   'screens-off' { [Desk]::ScreensOff() }
   'screens-on' { [Desk]::ScreensOn() }
+  'panel' { "$([Desk]::Panel($A))" }
+  'minimize' { [Desk]::Minimize($A, $true) }
+  'restore' { [Desk]::Minimize($A, $false) }
+  'minimized' { "$([Desk]::Minimized($A))" }
   'lock-session' { [Desk]::LockSession() }
   'tell-session' { [Desk]::TellSession($A, $B) }
   'processes' {

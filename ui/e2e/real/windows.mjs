@@ -57,6 +57,18 @@ export const screensOn = () => windows("screens-on");
  */
 export const touchAndScreensOff = (x, y, ms, after) => windows("finger-screens-off", x, y, ms, after);
 
+/** The window of the panel of the Plinth `pid`. */
+export const panelWindow = (pid) => windows("panel", pid);
+
+/** Minimizes the window `hwnd`, and gives the focus to nobody. */
+export const minimize = (hwnd) => windows("minimize", hwnd);
+
+/** Puts the window `hwnd` back where it was before it was minimized, without the focus. */
+export const restore = (hwnd) => windows("restore", hwnd);
+
+/** Whether the window `hwnd` is minimized. */
+export const isMinimized = async (hwnd) => (await windows("minimized", hwnd)) === "True";
+
 /** Locks the session for real. Nothing can be pressed after it, and nothing here unlocks it. */
 export const lockSession = () => windows("lock-session");
 

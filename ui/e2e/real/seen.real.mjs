@@ -9,10 +9,13 @@ import { centerOf, DATA_ROOT, drawn, drawsAgain, shot, startPlinth, stopsDrawing
 import {
   click,
   foreground,
+  isMinimized,
   kill,
   LOCKED,
+  minimize,
   notepadText,
   openNotepad,
+  restore,
   screensOff,
   screensOn,
   tellSession,
@@ -89,7 +92,7 @@ const test = base.extend({
       try {
         const notepad = await openNotepad();
         try {
-          await use({ page: plinth.page, notepad, pid: plinth.child.pid });
+          await use({ page: plinth.page, notepad, pid: plinth.child.pid, hwnd: plinth.hwnd });
         } finally {
           try {
             await screensOn();
@@ -393,6 +396,58 @@ test("a finger that is down when the notice of a lock comes leaves nothing behin
     await touch(long.x, long.y, 3 * LONG_PRESS_MS);
     typed += "l";
     await expect.poll(text, TYPED).toBe(typed);
+  });
+});
+
+test("a minimized panel is not drawn", async ({ desk: { page, notepad, hwnd } }) => {
+  const panel = await hwnd();
+  await expectLightsToMove(page);
+  expect(await drawn(page, 3_000)).toBeGreaterThan(60);
+  expect(await foreground()).toBe(notepad.hwnd);
+
+  await test.step("alone", async () => {
+    await minimize(panel);
+    await stopsDrawing(page);
+    expect(await drawn(page, 3_000)).toBeLessThan(10);
+    expect(await isMinimized(panel), "it stays minimized").toBe(true);
+    expect(await foreground()).toBe(notepad.hwnd);
+
+    await restore(panel);
+    await drawsAgain(page);
+    expect(await drawn(page, 3_000)).toBeGreaterThan(60);
+    await expectLightsToMove(page);
+    expect(await foreground()).toBe(notepad.hwnd);
+    await shot(page, "seen-restored");
+  });
+
+  await test.step("what it was doing goes on", async () => {
+    await press(page, "Hold");
+    await press(page, "Loop");
+    await expect.poll(() => notepadText(notepad.hwnd), TYPED).toBe("wf");
+    await minimize(panel);
+    await stopsDrawing(page);
+    await expect.poll(() => notepadText(notepad.hwnd), { timeout: LOOP_MS + 5_000 }).toBe("wff");
+    // Unlike displays that are off, a key does not bring it back.
+    expect(await drawn(page, 1_500)).toBeLessThan(10);
+    expect(await active(page)).toEqual(["Hold", "Loop"]);
+
+    await restore(panel);
+    await drawsAgain(page);
+    await press(page, "Loop");
+    await press(page, "Hold");
+    await expect.poll(() => active(page)).toEqual([]);
+  });
+
+  await test.step("with the displays off too", async () => {
+    await screensOff();
+    await stopsDrawing(page);
+    await minimize(panel);
+    await screensOn();
+    expect(await drawn(page, 1_500), "the displays on, and still minimized").toBeLessThan(10);
+    expect(await isMinimized(panel), "it stays minimized").toBe(true);
+
+    await restore(panel);
+    await drawsAgain(page);
   });
 });
 

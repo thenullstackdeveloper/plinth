@@ -405,7 +405,8 @@ GitHub runs these checks on every push, to any branch, in two workflows:
 Those last tests need a build of their own, with the `test-mode` feature, that is never in the
 installer: it keeps its settings, templates and launchers in the folder `PLINTH_TEST_DIR` names
 instead of yours, and closes with the program that started it. They open windows, move the mouse
-and press keys, so outside GitHub they only start if you say so. They also open Plinth as it is
+and press keys, and the last one locks your session, so outside GitHub they only start if you say
+so. They also open Plinth as it is
 published, on your data, so close yours first (PowerShell, from the root):
 
 ```powershell
@@ -426,7 +427,8 @@ pnpm --dir ui measure --template path/to/a/template --seconds 60   # a folder or
 ```
 
 It opens on the display and with the key size of your settings (`--display` for another one,
-`--motion reduced` for Reduce motion), and prints the processor and graphics card it used and how
+`--motion reduced` for Reduce motion, `--hidden` to minimize it first and see what it costs while
+nobody sees it, without pictures), and prints the processor and graphics card it used and how
 much of the picture changes. It sends no key, opens no application, moves no mouse and takes no
 focus. The figures and two pictures stay in `target/real-panel/`. Windows counts the processor in
 steps of 15.6 ms, so give it a minute: in a few seconds a cheap template can read 0.

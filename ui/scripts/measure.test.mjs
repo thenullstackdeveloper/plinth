@@ -81,13 +81,14 @@ describe("the options", () => {
       seconds: 60,
       display: undefined,
       exe: undefined,
+      hidden: false,
     });
   });
 
   it("takes them all, in any order", () => {
     expect(
       parse(
-        ...["--exe", "../build/plinth.exe", "--seconds", "5", "--display", "\\\\.\\DISPLAY2"],
+        ...["--exe", "../build/plinth.exe", "--seconds", "5", "--hidden", "--display", "\\\\.\\DISPLAY2"],
         ...["--motion", "reduced", "--template", "panel.yaml"],
       ),
     ).toEqual({
@@ -96,7 +97,34 @@ describe("the options", () => {
       seconds: 5,
       display: "\\\\.\\DISPLAY2",
       exe: resolve(cwd, "..", "build", "plinth.exe"),
+      hidden: true,
     });
+  });
+
+  it("takes `--hidden` alone, wherever it is", () => {
+    const template = ["--template", "cristal"];
+    for (const argv of [
+      ["--hidden", ...template, "--seconds", "5"],
+      [...template, "--hidden", "--seconds", "5"],
+      [...template, "--seconds", "5", "--hidden"],
+      ["--", "--hidden", ...template, "--seconds", "5"],
+    ]) {
+      expect(parse(...argv), argv.join(" ")).toEqual({
+        template: join(cwd, "cristal"),
+        motion: "always",
+        seconds: 5,
+        display: undefined,
+        exe: undefined,
+        hidden: true,
+      });
+    }
+  });
+
+  it("names a value after `--hidden`, which has none", () => {
+    for (const value of ["yes", "true", "false", "7"]) {
+      expect(() => parse("--template", "cristal", "--hidden", value), value).toThrow(new RegExp(`\\b${value}\\b`));
+      expect(() => parse("--hidden", value, "--template", "cristal"), value).toThrow(new RegExp(`\\b${value}\\b`));
+    }
   });
 
   it("leaves an absolute path as it is", () => {
