@@ -1,44 +1,327 @@
-import { expect, test } from "@playwright/test";
+import { expect, type Locator, type Page, test } from "@playwright/test";
 
 import defaultTheme from "../src/testing/fixtures/themes/default.json" with { type: "json" };
 import {
   calls,
+  contrastProblems,
   emitPanelChanged,
   emitSettingsChanged,
   type FakeCall,
+  type FakeOptions,
   installFakeBackend,
+  THREE_DISPLAYS,
 } from "./fakeBackend";
+
+// The page of the settings window as it opens: `settings_window_spec` in crates/plinth-tauri/src/window.rs.
+test.use({ viewport: { width: 880, height: 600 } });
 
 test.beforeEach(async ({ page }) => {
   await installFakeBackend(page);
 });
 
-/** The arguments of the last `set_display_settings` the UI sent. */
-async function lastSet(page: Parameters<typeof calls>[0]): Promise<FakeCall["args"]> {
-  const sets = (await calls(page)).filter((c) => c.cmd === "set_display_settings");
-  return sets.at(-1)?.args;
+/** The arguments of the last `cmd` the UI sent. */
+async function lastArgs(page: Page, cmd: string): Promise<FakeCall["args"]> {
+  return (await calls(page)).filter((c) => c.cmd === cmd).at(-1)?.args;
 }
 
-test("the settings view lists the displays and saves a choice", async ({ page }) => {
+/** The arguments of the last `set_display_settings` the UI sent. */
+const lastSet = (page: Page) => lastArgs(page, "set_display_settings");
+
+/** The two displays of the fake backend, by the name the map gives them. */
+const MAIN = "DISPLAY1, 1920 × 1080, main display";
+const SECOND = "DISPLAY2, 2560 × 1440";
+
+/** What the user presses to pick `name`: the label of its choice. */
+function choice(page: Page, name: string): Locator {
+  return page.locator("label", { has: page.getByRole("radio", { name, exact: true }) });
+}
+
+/**
+ * Opens Plinth settings on the backend of `options` and waits until it is
+ * painted: every setting there, on the default theme, with its fonts.
+ */
+async function openSettings(page: Page, options: FakeOptions = {}): Promise<void> {
+  await installFakeBackend(page, options);
   await page.goto("/#settings");
-  const primaryWindow = page.getByRole("radio", { name: "Window on the primary display" });
-  const display2 = page.getByRole("radio", { name: "DISPLAY2 · 2560×1440" });
-  const fullScreen = page.getByRole("checkbox", { name: "Full screen" });
-  await expect(primaryWindow).toBeChecked();
-  await expect(page.getByRole("radio", { name: "DISPLAY1 · 1920×1080 (primary)" })).toBeVisible();
-  await expect(display2).toBeVisible();
+  for (const name of ["Where the panel goes", "Show as", "Sidebar side", "Layout", "Key size", "Animations"]) {
+    await expect(page.getByRole("group", { name })).toBeVisible();
+  }
+  await expect(page.getByRole("region", { name: "Template check" })).toBeVisible();
+  await expect(page.locator("main.settings-window")).toHaveCSS("background-color", "rgb(17, 18, 26)");
+  await page.evaluate(async () => {
+    await document.fonts.ready;
+    await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+  });
+}
+
+/** How much taller and wider than its box the content of `selector` is: zeros when nothing overflows it. */
+function overflowOf(page: Page, selector: string): Promise<{ down: number; across: number }> {
+  return page.locator(selector).evaluate((element) => ({
+    down: element.scrollHeight - element.clientHeight,
+    across: element.scrollWidth - element.clientWidth,
+  }));
+}
+
+/**
+ * The texts of the window that are not whole: out of the window, or cut by
+ * an element around them that hides or scrolls what does not fit. A text for
+ * screen readers alone, in a box of a pixel, is not on screen to be cut.
+ */
+function cutTexts(page: Page): Promise<string[]> {
+  return page.locator("main.settings-window").evaluate((main) => {
+    const cut: string[] = [];
+    const texts = document.createTreeWalker(main, NodeFilter.SHOW_TEXT);
+    while (texts.nextNode()) {
+      const text = texts.currentNode;
+      if (text.textContent?.trim() === "") continue;
+      const range = document.createRange();
+      range.selectNodeContents(text);
+      const box = range.getBoundingClientRect();
+      const around: Element[] = [];
+      for (let element = text.parentElement; element !== null; element = element.parentElement) around.push(element);
+      const readOnly = around.some((element) => {
+        const { width, height } = element.getBoundingClientRect();
+        return width <= 1 && height <= 1;
+      });
+      if (readOnly) continue;
+      const windowBox = new DOMRect(0, 0, window.innerWidth, window.innerHeight);
+      const limits = around
+        .filter((element) => getComputedStyle(element).overflow !== "visible")
+        .map((element) => element.getBoundingClientRect());
+      // Half a pixel of rounding across, and two down: the box of a text is taller than its letters.
+      const whole = [windowBox, ...limits].every(
+        (limit) =>
+          box.left >= limit.left - 0.5 &&
+          box.right <= limit.right + 0.5 &&
+          box.top >= limit.top - 2 &&
+          box.bottom <= limit.bottom + 2,
+      );
+      if (!whole) cut.push(text.textContent ?? "");
+    }
+    return cut;
+  });
+}
+
+const NO_OVERFLOW = { down: 0, across: 0 };
+
+/** What could scroll in the window: the page, the window, what holds the two columns and each of them. */
+const SCROLLERS = [
+  "html",
+  "main.settings-window",
+  ".settings-window__body",
+  ".settings-window__map",
+  ".settings-window__options",
+];
+
+test("the settings view draws the displays and saves a choice", async ({ page }) => {
+  await page.goto("/#settings");
+  const main = page.getByRole("radio", { name: MAIN });
+  const display2 = page.getByRole("radio", { name: SECOND });
+  const fullScreen = page.getByRole("radio", { name: "Full screen", exact: true });
+  const asWindow = page.getByRole("radio", { name: "Window", exact: true });
+  await expect(main).toBeChecked();
+  await expect(asWindow).toBeChecked();
+  await expect(page.getByText("Window on DISPLAY1", { exact: true })).toBeVisible();
   // The panel is not drawn in the settings window.
   await expect(page.getByRole("button")).toHaveCount(0);
 
-  await display2.check();
-  await expect(fullScreen).toBeEnabled();
-  await fullScreen.check();
+  await choice(page, SECOND).click();
+  await expect.poll(() => lastSet(page)).toEqual({ monitor: "\\\\.\\DISPLAY2", fullScreen: false });
+  await expect(display2).toBeChecked();
+  await choice(page, "Full screen").click();
   await expect.poll(() => lastSet(page)).toEqual({ monitor: "\\\\.\\DISPLAY2", fullScreen: true });
+  await expect(page.getByText("Full screen on DISPLAY2", { exact: true })).toBeVisible();
 
-  await primaryWindow.check();
+  // Another display keeps the full screen.
+  await choice(page, MAIN).click();
+  await expect.poll(() => lastSet(page)).toEqual({ monitor: "\\\\.\\DISPLAY1", fullScreen: true });
+  await expect(main).toBeChecked();
+  await expect(fullScreen).toBeChecked();
+
+  await choice(page, "Window").click();
   await expect.poll(() => lastSet(page)).toEqual({ monitor: null, fullScreen: false });
-  await expect(fullScreen).toBeDisabled();
-  await expect(fullScreen).not.toBeChecked();
+  await expect(asWindow).toBeChecked();
+  await expect(main).toBeChecked();
+});
+
+test("a saved display that is not connected gives way to another one, as a window", async ({ page }) => {
+  await openSettings(page, { saved: { monitor: "\\\\.\\DISPLAY6", fullScreen: true } });
+  await expect(page.getByRole("radio", { name: "DISPLAY6 · not connected" })).toBeChecked();
+  await expect(page.getByText("The panel is a window on the main display until it is back.")).toBeVisible();
+  await expect(page.getByText("Window on DISPLAY1", { exact: true })).toBeVisible();
+  expect(await cutTexts(page)).toEqual([]);
+
+  await choice(page, SECOND).click();
+  await expect.poll(() => lastSet(page)).toEqual({ monitor: "\\\\.\\DISPLAY2", fullScreen: false });
+  await expect(page.getByText(/not connected/)).toHaveCount(0);
+  await expect(page.getByText("Window on DISPLAY2", { exact: true })).toBeVisible();
+});
+
+const DESKS: { name: string; options: FakeOptions; displays: number }[] = [
+  { name: "one display", options: { displays: THREE_DISPLAYS.slice(0, 1) }, displays: 1 },
+  { name: "two displays", options: {}, displays: 2 },
+  { name: "three displays", options: { displays: THREE_DISPLAYS }, displays: 3 },
+];
+
+for (const { name, options, displays } of DESKS) {
+  test(`every setting is in view with ${name}`, async ({ page }) => {
+    await openSettings(page, options);
+    const map = page.getByRole("group", { name: "Where the panel goes" });
+    await expect(map.getByRole("radio")).toHaveCount(displays);
+    for (const selector of SCROLLERS) expect(await overflowOf(page, selector), selector).toEqual(NO_OVERFLOW);
+    expect(await cutTexts(page)).toEqual([]);
+    await expect(page.getByText("No contrast problems")).toBeInViewport({ ratio: 1 });
+  });
+}
+
+test("the choices of each setting are in one row", async ({ page }) => {
+  await openSettings(page);
+  for (const [name, count] of [
+    ["Show as", 2],
+    ["Sidebar side", 2],
+    ["Layout", 2],
+    ["Key size", 3],
+    ["Animations", 3],
+  ] as const) {
+    const labels = page.getByRole("group", { name }).locator("label");
+    await expect(labels).toHaveCount(count);
+    const boxes = await labels.evaluateAll((all) =>
+      all.map((label) => {
+        const { left, right, top } = label.getBoundingClientRect();
+        return { left, right, top };
+      }),
+    );
+    for (const [index, box] of boxes.entries()) {
+      expect(box.top, `${name}, choice ${index + 1}`).toBeCloseTo(boxes[0].top, 0);
+      if (index > 0) expect(box.left, `${name}, choice ${index + 1}`).toBeGreaterThanOrEqual(boxes[index - 1].right - 1);
+    }
+  }
+});
+
+const REFUSAL =
+  "`full/` does not fit this key size: the theme does not fit the panel: page grid height needs 328px but only 300px are available";
+
+test("with many contrast problems only the settings scroll, and a refusal is still in view", async ({ page }) => {
+  await openSettings(page, { displays: THREE_DISPLAYS, contrast: contrastProblems(20), refuse: REFUSAL });
+  const lines = page.getByRole("region", { name: "Template check" }).getByRole("listitem");
+  await expect(lines).toHaveCount(20);
+  const options = page.locator(".settings-window__options");
+  const others = SCROLLERS.filter((selector) => selector !== ".settings-window__options");
+  expect((await overflowOf(page, ".settings-window__options")).down).toBeGreaterThan(0);
+  expect((await overflowOf(page, ".settings-window__options")).across).toBe(0);
+  for (const selector of others) expect(await overflowOf(page, selector), selector).toEqual(NO_OVERFLOW);
+
+  // The last problem is reached with the wheel, and the map does not move.
+  const map = page.getByRole("group", { name: "Where the panel goes" });
+  const before = await map.boundingBox();
+  await options.hover();
+  await page.mouse.wheel(0, 5000);
+  await expect(lines.last()).toBeInViewport({ ratio: 1 });
+  expect(await map.boundingBox()).toEqual(before);
+
+  // A refused display is told at the foot, whatever is scrolled, and nothing changes.
+  const alert = page.getByRole("alert");
+  await choice(page, "DISPLAY2, 1920 × 480").click();
+  await expect(alert).toHaveText(REFUSAL);
+  await expect(alert).toBeInViewport({ ratio: 1 });
+  await expect(page.getByRole("radio", { name: "DISPLAY1, 5120 × 1440, main display" })).toBeChecked();
+  await expect(page.getByText("Window on DISPLAY1", { exact: true })).toBeVisible();
+
+  // So is a refused key size, with its choices at the top of the column.
+  await choice(page, "Large").click();
+  await expect(alert).toBeInViewport({ ratio: 1 });
+  await expect(page.getByRole("radio", { name: "Medium", exact: true })).toBeChecked();
+  for (const selector of others) expect(await overflowOf(page, selector), selector).toEqual(NO_OVERFLOW);
+});
+
+/** Turns the wheel over `selector` until `target` is whole in the window; it fails if that never happens. */
+async function wheelTo(page: Page, selector: string, target: Locator): Promise<void> {
+  await page.locator(selector).hover({ position: { x: 5, y: 5 } });
+  await page.mouse.wheel(0, 5000);
+  await expect(target).toBeInViewport({ ratio: 1 });
+}
+
+test("in a small window the columns become one, and everything is reached", async ({ page }) => {
+  await page.setViewportSize({ width: 600, height: 400 });
+  await openSettings(page, { displays: THREE_DISPLAYS });
+  const map = page.locator(".settings-window__map");
+  const options = page.locator(".settings-window__options");
+  const [above, below] = [(await map.boundingBox())!, (await options.boundingBox())!];
+  expect(below.y).toBeGreaterThanOrEqual(above.y + above.height);
+  // It scrolls whole, and only downwards.
+  expect((await overflowOf(page, ".settings-window__body")).down).toBeGreaterThan(0);
+  expect(await overflowOf(page, ".settings-window__options")).toEqual(NO_OVERFLOW);
+  for (const selector of SCROLLERS) expect((await overflowOf(page, selector)).across, selector).toBe(0);
+
+  await wheelTo(page, ".settings-window__body", page.getByText("No contrast problems"));
+  // Every choice can be brought into the window whole.
+  const labels = page.locator("main.settings-window label");
+  const count = await labels.count();
+  // Three displays, twelve choices and the mouse.
+  expect(count).toBe(16);
+  for (let index = 0; index < count; index += 1) {
+    await labels.nth(index).scrollIntoViewIfNeeded();
+    await expect(labels.nth(index)).toBeInViewport({ ratio: 1 });
+  }
+});
+
+test("the columns become one under 760 pixels of width", async ({ page }) => {
+  await openSettings(page);
+  const isBeside = async () => {
+    const map = (await page.locator(".settings-window__map").boundingBox())!;
+    const options = (await page.locator(".settings-window__options").boundingBox())!;
+    return options.x >= map.x + map.width;
+  };
+  await page.setViewportSize({ width: 760, height: 600 });
+  await expect.poll(isBeside).toBe(true);
+  await page.setViewportSize({ width: 759, height: 600 });
+  await expect.poll(isBeside).toBe(false);
+});
+
+test("in a low window both columns are reached", async ({ page }) => {
+  // A display lower than the settings: the window is cut to its work area.
+  await page.setViewportSize({ width: 880, height: 360 });
+  await openSettings(page, { displays: THREE_DISPLAYS });
+  await wheelTo(page, ".settings-window__map", page.getByText("Window on DISPLAY1", { exact: true }));
+  await wheelTo(page, ".settings-window__options", page.getByText("No contrast problems"));
+});
+
+test("every setting is reached and changed with the keyboard", async ({ page }) => {
+  await openSettings(page);
+  const group = (name: string) => page.getByRole("group", { name });
+  const steps: { stop: Locator; key: string; cmd: string; args: unknown }[] = [
+    {
+      stop: group("Where the panel goes"),
+      key: "ArrowRight",
+      cmd: "set_display_settings",
+      args: { monitor: "\\\\.\\DISPLAY2", fullScreen: false },
+    },
+    {
+      stop: group("Show as"),
+      key: "ArrowLeft",
+      cmd: "set_display_settings",
+      args: { monitor: "\\\\.\\DISPLAY2", fullScreen: true },
+    },
+    { stop: group("Sidebar side"), key: "ArrowLeft", cmd: "set_sidebar_side", args: { side: "left" } },
+    {
+      stop: page.locator("label", { has: page.getByRole("checkbox", { name: "Keep the mouse off the panel" }) }),
+      key: "Space",
+      cmd: "set_keep_mouse_off",
+      args: { on: false },
+    },
+    { stop: group("Layout"), key: "ArrowRight", cmd: "set_layout", args: { layout: "fixed" } },
+    { stop: group("Key size"), key: "ArrowRight", cmd: "set_key_size", args: { keySize: "large" } },
+    { stop: group("Animations"), key: "ArrowRight", cmd: "set_motion", args: { motion: "system" } },
+  ];
+  // One stop of the Tab key for each setting, in the order they are read.
+  for (const { stop, key, cmd, args } of steps) {
+    await page.keyboard.press("Tab");
+    await expect(stop.locator("input:focus")).toHaveCount(1);
+    await page.keyboard.press(key);
+    await expect.poll(() => lastArgs(page, cmd)).toEqual(args);
+    // The change is shown, with the focus still there to go on.
+    await expect(stop.locator("input:focus")).toBeChecked({ checked: key !== "Space" });
+  }
 });
 
 test("the settings view changes the key size", async ({ page }) => {
@@ -175,8 +458,8 @@ test("settings uses the default theme whatever the template", async ({ page }) =
   // Each window loads the page anew on its hash.
   await page.goto("/#settings");
   await page.reload();
-  await expect(page.getByRole("group", { name: "Display" })).toBeVisible();
-  await expect.poll(() => background("main.settings")).toEqual(fromDefault);
+  await expect(page.getByRole("group", { name: "Where the panel goes" })).toBeVisible();
+  await expect.poll(() => background("main.settings-window")).toEqual(fromDefault);
   await page.goto("/#import");
   await page.reload();
   await expect(page.getByRole("heading", { name: "Import Stream Deck profile" })).toBeVisible();

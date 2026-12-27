@@ -82,16 +82,20 @@ tested.
 - **One Plinth at a time.** Launching Plinth while it is already open does nothing: the new one
   closes at once, without a window or a second panel. If Plinth does not start, look in the Task
   Manager for a Plinth still running in the background, and end it.
-- **Plinth settings.** **Display** lists the connected displays, such as `DISPLAY2 · 2560×1440`,
-  and **Window on the primary display**, which is how Plinth starts the first time. Pick a display
-  to put the panel there as the 900×300 window, and tick **Full screen** to make it fill that
-  display, the way a touch screen is used. A change applies at once and Plinth opens there next
-  time. If that display is not connected when Plinth opens, or none of your templates fits it,
-  the panel opens as the window on the primary display, and your choice is kept for next time.
-- **Keep the mouse off the panel.** Also in **Plinth settings**, and ticked by default: while
+- **Plinth settings.** A window for the mouse, made for your main display. On the left,
+  **Where the panel goes** draws your displays as Windows arranges them, each with its
+  resolution and the main one marked. Click one to put the panel there, and choose in **Show as**
+  whether it fills that display (**Full screen**, the way a touch screen is used) or is the
+  900×300 window on it (**Window**), which is how Plinth starts the first time, on the main
+  display; if you change which display is the main one, that window goes with it. A line under
+  the map says where the panel is now. A change applies at once and Plinth opens there next time.
+  If that display is not connected, or none of your templates fits it, the panel is a window on
+  the main display, a line under the map says so, and your choice is kept. Why a change was
+  refused is read at the foot of the window.
+- **Keep the mouse off the panel.** Also in **Plinth settings**, and on by default: while
   the panel is full screen on a display that is not the main one, the mouse stops at the panel's
   edge and slides along it instead of going in, and a finger still presses the buttons. As a
-  window, or full screen on the main display, the mouse goes in as usual. Untick it to let the
+  window, or full screen on the main display, the mouse goes in as usual. Turn it off to let the
   mouse in, or touch **Mouse** in the sidebar of Plinth's templates: both change the same choice,
   it applies at once and is kept for next time.
 - **Sidebar side.** Also in **Plinth settings**: **Left** or **Right**. The first time Plinth
@@ -154,7 +158,8 @@ one up:
    Settings** (search for it in the Start menu), then **Setup… → Touch input**, and touch the
    screen it names; or run `MultiDigiMon -touch`, which does the same. Do it with Plinth
    closed: in full screen the panel covers the screen Windows asks you to touch.
-3. **Open Plinth on that display** with **Plinth settings → Display** and tick **Full screen**.
+3. **Open Plinth on that display:** click it in **Plinth settings** and choose **Full screen** in
+   **Show as**.
 4. **Turn off Windows' three- and four-finger gestures** in *Settings → Bluetooth & devices →
    Touch*. With them on, three fingers on the panel minimise every window, the game included,
    and the touch never reaches Plinth.
@@ -172,7 +177,7 @@ Then, with a finger:
   your mouse was).
 - **The mouse stays off the panel.** With the panel full screen on the touch screen, the mouse
   stops at its edge, so it does not wander onto the panel on its way down. It is on by default;
-  untick **Keep the mouse off the panel** in **Plinth settings**, or touch **Mouse** in the
+  turn off **Keep the mouse off the panel** in **Plinth settings**, or touch **Mouse** in the
   sidebar, to let it in.
 - **Animations are on by default.** Pages slide and folders zoom even with Windows' **Animation
   effects** off (*Settings › Accessibility › Visual effects*); to follow that setting, or to fade

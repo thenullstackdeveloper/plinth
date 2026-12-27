@@ -67,12 +67,22 @@ function useDefaultTheme(): ThemeVars {
   return theme;
 }
 
-/** The settings window, on the default theme. */
-function SettingsApp() {
+/**
+ * The settings window, on the default theme: the settings, and at its foot,
+ * always in view, why the last change was refused, until another choice is
+ * picked.
+ */
+export function SettingsApp() {
   const theme = useDefaultTheme();
+  const [error, setError] = useState<string | null>(null);
   return (
-    <main className="settings" style={themeStyle(theme)}>
-      <SettingsView />
+    <main className="settings-window" style={themeStyle(theme)}>
+      <SettingsView onError={setError} />
+      {error !== null && (
+        <p className="settings-window__foot" role="alert">
+          {error}
+        </p>
+      )}
     </main>
   );
 }

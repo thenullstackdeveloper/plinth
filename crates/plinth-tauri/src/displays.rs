@@ -10,10 +10,10 @@ use std::sync::{Arc, Mutex};
 use plinth_application::{CursorKeeper, DisplayWatcher, WindowPlacement};
 use tauri::{AppHandle, Emitter, Manager, Runtime, WebviewWindow};
 
-use crate::commands::{system_monitors, AppPanel, PANEL_CHANGED_EVENT};
+use crate::commands::{system_monitors, AppPanel, PlacedDto, PANEL_CHANGED_EVENT};
 use crate::templates::{follow_displays, TemplateFolders};
 use crate::tray::rebuild_templates_menu;
-use crate::window::{apply_placement, Placement};
+use crate::window::{apply_placement, MonitorInfo, Placement};
 
 /// The display watcher of the running platform. Only Windows has a real
 /// one; elsewhere the panel does not follow the displays.
@@ -139,6 +139,11 @@ impl PanelPlace {
         self.put_backs = 0;
     }
 
+    /// Where Plinth last put the panel, if it did.
+    pub fn target(&self) -> Option<&Placement> {
+        self.target.as_ref()
+    }
+
     /// The placement to apply again when the panel is at `now` and that is
     /// not where Plinth put it; none when it is, when Plinth has not placed
     /// it, or after [`MAX_PUT_BACKS`] since the last [`PanelPlace::set`].
@@ -150,6 +155,29 @@ impl PanelPlace {
         }
         self.put_backs += 1;
         Some(target.clone())
+    }
+}
+
+/// Where a panel put at `target` is among `monitors`: on the display its
+/// corner is in, and full screen when it covers that display exactly.
+/// Nowhere when it is not placed or its corner is in none of them.
+pub fn placed(target: Option<&Placement>, monitors: &[MonitorInfo]) -> PlacedDto {
+    let inside = |start: i32, length: u32, at: i32| {
+        let from_start = i64::from(at) - i64::from(start);
+        (0..i64::from(length)).contains(&from_start)
+    };
+    let found = target.and_then(|p| {
+        monitors
+            .iter()
+            .find(|m| inside(m.x, m.width, p.x) && inside(m.y, m.height, p.y))
+            .map(|m| (p, m))
+    });
+    match found {
+        Some((p, m)) => PlacedDto {
+            monitor: m.id.clone(),
+            full_screen: (p.x, p.y, p.width, p.height) == (m.x, m.y, m.width, m.height),
+        },
+        None => PlacedDto::default(),
     }
 }
 
@@ -371,6 +399,71 @@ mod tests {
     fn nothing_is_put_back_before_plinth_places_the_panel() {
         let mut place = PanelPlace::default();
         assert_eq!(place.put_back(rect(-8, -1088, 1936, 1096)), None);
+    }
+
+    /// The primary display, one to its right and one above it.
+    fn three_monitors() -> [MonitorInfo; 3] {
+        let monitor = |id: &str, x, y, width, height, primary| MonitorInfo {
+            id: Some(id.to_string()),
+            x,
+            y,
+            width,
+            height,
+            scale: 1.0,
+            primary,
+        };
+        [
+            monitor(r"\\.\DISPLAY1", 0, 0, 1920, 1080, true),
+            monitor(r"\\.\DISPLAY2", 1920, 0, 2560, 1440, false),
+            monitor(r"\\.\DISPLAY6", 0, -1080, 1920, 1080, false),
+        ]
+    }
+
+    /// What [`placed`] says of the panel put at that rectangle.
+    fn placed_at(x: i32, y: i32, width: u32, height: u32) -> (Option<String>, bool) {
+        let target = Placement {
+            monitor: None,
+            x,
+            y,
+            width,
+            height,
+        };
+        let placed = placed(Some(&target), &three_monitors());
+        (placed.monitor, placed.full_screen)
+    }
+
+    #[test]
+    fn placed_is_where_the_panel_really_is() {
+        let on = |id: &str, full_screen| (Some(id.to_string()), full_screen);
+        // Full screen: the corner and the size are the display's.
+        assert_eq!(placed_at(1920, 0, 2560, 1440), on(r"\\.\DISPLAY2", true));
+        // The window on it, and on the primary display.
+        assert_eq!(placed_at(2020, 100, 900, 300), on(r"\\.\DISPLAY2", false));
+        assert_eq!(placed_at(100, 100, 900, 300), on(r"\\.\DISPLAY1", false));
+        // A display above the primary one has negative coordinates.
+        assert_eq!(placed_at(0, -1080, 1920, 1080), on(r"\\.\DISPLAY6", true));
+        assert_eq!(placed_at(100, -980, 900, 300), on(r"\\.\DISPLAY6", false));
+    }
+
+    #[test]
+    fn placed_is_full_screen_only_with_the_corner_and_the_size_of_the_display() {
+        let window_on_display1 = (Some(r"\\.\DISPLAY1".to_string()), false);
+        // Its corner, but not its size; and its size, but not its corner.
+        assert_eq!(placed_at(0, 0, 900, 300), window_on_display1);
+        assert_eq!(placed_at(100, 100, 1920, 1080), window_on_display1);
+    }
+
+    #[test]
+    fn placed_is_no_display_when_the_panel_is_on_none() {
+        // Plinth has not placed the panel yet.
+        let nowhere = placed(None, &three_monitors());
+        assert_eq!((nowhere.monitor, nowhere.full_screen), (None, false));
+        // Its corner is outside every display, right past the edge of the last.
+        assert_eq!(placed_at(4480, 0, 900, 300), (None, false));
+        assert_eq!(placed_at(-1, 0, 1920, 1080), (None, false));
+        // There is no display at all.
+        let alone = placed(Some(&full_screen_on_display6()), &[]);
+        assert_eq!((alone.monitor, alone.full_screen), (None, false));
     }
 
     #[test]

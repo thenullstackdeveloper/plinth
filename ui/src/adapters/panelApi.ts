@@ -302,8 +302,20 @@ export function onTemplateError(handler: (e: TemplateError) => void): Promise<()
   return listen<TemplateError>(TEMPLATE_ERROR_EVENT, (event) => handler(event.payload));
 }
 
-/** A display the panel can go on. `id` is the system's name (`\\.\DISPLAY2`), or null when it has none: then it cannot be chosen. */
-export type Display = { id: string | null; label: string; primary: boolean };
+/**
+ * A display the system has now: its `id`, null when the system names none and so it cannot be saved;
+ * its name for the user; its place and size among the others, in physical pixels; and whether it is
+ * the main one.
+ */
+export type Display = {
+  id: string | null;
+  name: string;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  primary: boolean;
+};
 
 /** The side of a page key the user chose: 64, 80 or 96 px, or the theme's `size.button.min` when larger. */
 export type KeySize = "small" | "medium" | "large";
@@ -312,8 +324,10 @@ export type KeySize = "small" | "medium" | "large";
  * Where the panel goes: a display by its `id`, or null for the window on the
  * primary one, and whether it covers it; the side of its keys; how the page
  * lays them out; how the panel moves; whether the mouse is kept off it; the side
- * of its sidebar; and the rows, and keys in a row, that fit the panel with those
- * keys, as Rust counts them.
+ * of its sidebar; the rows, and keys in a row, that fit the panel with those
+ * keys, as Rust counts them; and where the panel really is (`placed`), which is
+ * the window on the main display while the chosen one is missing or no template
+ * fits it. Its `monitor` is null when that display has no `id`.
  */
 export type DisplaySettings = {
   monitor: string | null;
@@ -325,6 +339,7 @@ export type DisplaySettings = {
   sidebarSide: SidebarSide;
   fitRows: number;
   fitCols: number;
+  placed: { monitor: string | null; fullScreen: boolean };
 };
 
 /** The displays connected now, in the system's order. */
@@ -365,14 +380,6 @@ export function setKeepMouseOff(on: boolean): Promise<DisplaySettings> {
 /** Saves the side of the sidebar and redraws the panel at once; resolves to the settings as saved, or rejects with the reason in text. */
 export function setSidebarSide(side: SidebarSide): Promise<DisplaySettings> {
   return invoke<DisplaySettings>("set_sidebar_side", { side });
-}
-
-/**
- * Asks the settings window for `height`, its content's height in CSS pixels;
- * Rust keeps it within the display it is on, and centres it there.
- */
-export function fitSettingsWindow(height: number): Promise<void> {
-  return invoke<void>("fit_settings_window", { height });
 }
 
 /**

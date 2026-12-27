@@ -10,8 +10,8 @@ use plinth_application::ports::DisplayPrefs;
 use plinth_domain::PanelSize;
 use plinth_infra::data_dir::DataDir;
 use tauri::{
-    Manager, Monitor, PhysicalPosition, PhysicalSize, Runtime, WebviewUrl, WebviewWindow,
-    WebviewWindowBuilder,
+    LogicalSize, Manager, Monitor, PhysicalPosition, PhysicalSize, Runtime, WebviewUrl,
+    WebviewWindow, WebviewWindowBuilder,
 };
 
 use crate::panel::PANEL_SIZE;
@@ -253,26 +253,25 @@ pub struct SettingsWindowSpec {
     pub resizable: bool,
 }
 
-/// The lowest inner height the settings window asks for, in logical pixels.
-pub const SETTINGS_MIN_HEIGHT: f64 = 320.0;
-
-/// The inner height the settings window asks for: its content's, at least
-/// `SETTINGS_MIN_HEIGHT`, and never more than the work area minus the frame.
-///
-/// `content`, `work_area` and `frame` are in logical pixels; `frame` is the
-/// outer height less the inner one, the title bar. On a display too low for
-/// the minimum, the work area wins and the content scrolls.
-pub fn fit_settings_height(content: f64, work_area: f64, frame: f64) -> f64 {
-    content.max(SETTINGS_MIN_HEIGHT).min(work_area - frame)
+/// The inner size the settings window opens at, in logical pixels: the one
+/// of [`settings_window_spec`], less what does not fit the display. `frame`
+/// is what the title bar and the borders add to it; on a display too low or
+/// too narrow for both, the work area wins and the content scrolls.
+pub fn settings_size(work_area: (f64, f64), frame: (f64, f64)) -> (f64, f64) {
+    let spec = settings_window_spec();
+    (
+        spec.width.min(work_area.0 - frame.0),
+        spec.height.min(work_area.1 - frame.1),
+    )
 }
 
 pub fn settings_window_spec() -> SettingsWindowSpec {
     SettingsWindowSpec {
         title: "Plinth settings",
-        // Only the size it opens at: the UI then asks for its content's
-        // height (`fit_settings_window`), which grows with the displays.
-        width: 480.0,
-        height: 640.0,
+        // Wide enough for the displays and the settings side by side, with
+        // everything in view.
+        width: 880.0,
+        height: 600.0,
         decorations: true,
         // The panel is always on top; this window opens after it and takes
         // the focus, so it stays above it.
@@ -285,9 +284,10 @@ pub fn settings_window_spec() -> SettingsWindowSpec {
 }
 
 /// Opens the settings window as [`settings_window_spec`] says: centred and
-/// above the panel. The UI shows the settings on `#settings`. A new window
-/// asks for the focus as soon as it is built; if it is already open, it is
-/// shown and focused.
+/// above the panel. The UI shows the settings on `#settings`. Its frame is
+/// not known until it exists, so it is built hidden, cut to the work area if
+/// it does not fit ([`settings_size`]), and shown and focused then; if it is
+/// already open, it is shown and focused as it is.
 pub fn build_settings_window<R: Runtime, M: Manager<R>>(
     manager: &M,
 ) -> tauri::Result<WebviewWindow<R>> {
@@ -306,11 +306,17 @@ pub fn build_settings_window<R: Runtime, M: Manager<R>>(
     .inner_size(spec.width, spec.height)
     .resizable(spec.resizable)
     .decorations(spec.decorations)
-    .always_on_top(spec.always_on_top);
+    .always_on_top(spec.always_on_top)
+    .visible(false);
     if spec.centered {
         builder = builder.center();
     }
     let window = builder.build()?;
+    // A window that cannot be measured still opens, at its full size.
+    if let Err(e) = fit_work_area(&window) {
+        eprintln!("plinth: could not fit the settings window to its display: {e}");
+    }
+    window.show()?;
     // Only this window takes the focus; the panel never does.
     if let Err(e) = window.set_focus() {
         eprintln!("plinth: could not focus the settings window: {e}");
@@ -318,11 +324,39 @@ pub fn build_settings_window<R: Runtime, M: Manager<R>>(
     Ok(window)
 }
 
+/// Cuts the settings `window` to the work area of its display (the primary
+/// one if that cannot be told) when it does not fit there, and centres it.
+fn fit_work_area<R: Runtime>(window: &WebviewWindow<R>) -> tauri::Result<()> {
+    let monitor = match window.current_monitor()? {
+        Some(monitor) => Some(monitor),
+        None => window.primary_monitor()?,
+    };
+    let Some(monitor) = monitor else {
+        return Ok(());
+    };
+    let logical = |size: PhysicalSize<u32>, scale: f64| {
+        let size = size.to_logical::<f64>(scale);
+        (size.width, size.height)
+    };
+    let scale = window.scale_factor()?;
+    let outer = logical(window.outer_size()?, scale);
+    let inner = logical(window.inner_size()?, scale);
+    let (width, height) = settings_size(
+        logical(monitor.work_area().size, monitor.scale_factor()),
+        (outer.0 - inner.0, outer.1 - inner.1),
+    );
+    if width < inner.0 || height < inner.1 {
+        window.set_size(LogicalSize::new(width, height))?;
+        window.center()?;
+    }
+    Ok(())
+}
+
 /// Label of the window that shows a Stream Deck profile being imported.
 pub const IMPORT_WINDOW_LABEL: &str = "import";
 
-/// How the import window is built: like the settings window, a little
-/// wider for the notes.
+/// How the import window is built: like the settings window, tall and
+/// narrow for its notes.
 pub fn import_window_spec() -> SettingsWindowSpec {
     SettingsWindowSpec {
         title: "Import Stream Deck profile",
@@ -369,7 +403,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_import_window_is_a_wider_settings_window() {
+    fn the_import_window_keeps_its_size() {
         let spec = import_window_spec();
         assert_eq!(IMPORT_WINDOW_LABEL, "import");
         assert_eq!(spec.title, "Import Stream Deck profile");
@@ -405,27 +439,30 @@ mod tests {
     fn settings_window_stays_above_the_panel() {
         // The panel is always on top: the settings window has to be too, and
         // centred, or it opens under the panel where it cannot be reached.
-        // It opens at 480×640 and the UI then asks for its content's height;
-        // the user can still resize it.
+        // Every setting is in view at 880×600; the user can still resize it.
         let spec = settings_window_spec();
         assert!(spec.always_on_top);
         assert!(spec.centered);
         assert!(spec.decorations);
         assert!(spec.resizable);
         assert_eq!(spec.title, "Plinth settings");
-        assert_eq!((spec.width, spec.height), (480.0, 640.0));
+        assert_eq!((spec.width, spec.height), (880.0, 600.0));
     }
 
     #[test]
-    fn fit_settings_height_follows_the_content() {
-        // Its content's height, when the display has room for it.
-        assert_eq!(fit_settings_height(700.0, 1400.0, 39.0), 700.0);
-        // The work area less the title bar, when the content is taller.
-        assert_eq!(fit_settings_height(1200.0, 800.0, 39.0), 761.0);
-        // Never lower than the minimum.
-        assert_eq!(fit_settings_height(200.0, 1400.0, 39.0), 320.0);
-        // The work area wins over the minimum on a very low display.
-        assert_eq!(fit_settings_height(900.0, 300.0, 39.0), 261.0);
+    fn the_settings_fit_the_work_area() {
+        // The frame around the page: the borders, and the title bar.
+        let frame = (16.0, 39.0);
+        // With room to spare, the size of the spec.
+        assert_eq!(settings_size((2560.0, 1400.0), frame), (880.0, 600.0));
+        // Exactly the room it needs is enough.
+        assert_eq!(settings_size((896.0, 639.0), frame), (880.0, 600.0));
+        // A lower display takes height only, and the title bar stays in it.
+        assert_eq!(settings_size((1280.0, 560.0), frame), (880.0, 521.0));
+        // A narrower one takes width only.
+        assert_eq!(settings_size((800.0, 1400.0), frame), (784.0, 600.0));
+        // Lower and narrower.
+        assert_eq!(settings_size((800.0, 560.0), frame), (784.0, 521.0));
     }
 
     #[test]

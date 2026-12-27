@@ -12,44 +12,44 @@ import type {
   MotionMode,
   SidebarSide,
 } from "../adapters/panelApi";
-import { SettingsView } from "./SettingsView";
+import defaultTheme from "../testing/fixtures/themes/default.json";
+import { SettingsApp } from "./App";
 
 const DISPLAY1 = "\\\\.\\DISPLAY1";
 const DISPLAY2 = "\\\\.\\DISPLAY2";
 
 const twoDisplays: Display[] = [
-  { id: DISPLAY1, label: "DISPLAY1 · 1920×1080 (primary)", primary: true },
-  { id: DISPLAY2, label: "DISPLAY2 · 2560×1440", primary: false },
+  { id: DISPLAY1, name: "DISPLAY1", x: 0, y: 0, width: 1920, height: 1080, primary: true },
+  { id: DISPLAY2, name: "DISPLAY2", x: 1920, y: 0, width: 2560, height: 1440, primary: false },
 ];
 
-const fourDisplays: Display[] = [
-  ...twoDisplays,
-  { id: "\\\\.\\DISPLAY3", label: "DISPLAY3 · 1920×1080", primary: false },
-  { id: "\\\\.\\DISPLAY4", label: "DISPLAY4 · 5120×1440", primary: false },
+/** A very wide main display, one above it and a low touch screen under it. */
+const threeDisplays: Display[] = [
+  { id: DISPLAY1, name: "DISPLAY1", x: 0, y: 0, width: 5120, height: 1440, primary: true },
+  { id: "\\\\.\\DISPLAY6", name: "DISPLAY6", x: 0, y: -1080, width: 1920, height: 1080, primary: false },
+  { id: DISPLAY2, name: "DISPLAY2", x: 1528, y: 1440, width: 1920, height: 480, primary: false },
 ];
 
-/**
- * The arguments of the last `cmd` the view sent. The view also asks the
- * window for its height whenever its content changes, so the last command of
- * all is not always the one a story is looking at.
- */
+/** The two displays of `twoDisplays`, by the name the map gives them. */
+const MAIN = "DISPLAY1, 1920 × 1080, main display";
+const SECOND = "DISPLAY2, 2560 × 1440";
+
+/** What is saved before the user chooses: the window on the main display. */
+const byDefault: Omit<DisplaySettings, "placed"> = {
+  monitor: null,
+  fullScreen: false,
+  keySize: "medium",
+  layout: "fill",
+  motion: "always",
+  keepMouseOff: true,
+  sidebarSide: "right",
+  fitRows: 3,
+  fitCols: 8,
+};
+
+/** The arguments of the last `cmd` the view sent. */
 function lastCall(cmd: string): unknown {
   return mocked(invoke).mock.calls.filter(([c]) => c === cmd).at(-1)?.[1];
-}
-
-/** The heights the view asked the window for, in order. */
-function fitHeights(): number[] {
-  return mocked(invoke)
-    .mock.calls.filter(([cmd]) => cmd === "fit_settings_window")
-    .map(([, args]) => (args as { height: number }).height);
-}
-
-/**
- * The content's height as the story draws it: the frame, padding included,
- * which takes its content's height.
- */
-function contentHeight(canvasElement: HTMLElement): number {
-  return canvasElement.querySelector<HTMLElement>("main.settings")!.getBoundingClientRect().height;
 }
 
 /** The settings the backend holds now: the commands change them, and so does `fromThePanel`. */
@@ -71,18 +71,26 @@ function fromThePanel(patch: Partial<DisplaySettings>) {
  * The backend as the Tauri commands answer: `set_display_settings`,
  * `set_key_size`, `set_layout`, `set_motion`, `set_keep_mouse_off` and
  * `set_sidebar_side` save what they get and answer with all the settings, or
- * throw `failSet` when it is given; `fit_settings_window` does nothing, and
- * `template_checks` answers `checks`.
+ * throw `failSet` when it is given; `template_checks` answers `checks`, and
+ * `default_theme` the default theme. The panel is where the choice puts it,
+ * or the window on the main display when that one is missing, unless `saved`
+ * says where it is.
  */
-function backend(displays: Display[], saved: DisplaySettings, failSet?: string) {
-  settings = saved;
+function backend(displays: Display[], saved: Partial<DisplaySettings> = {}, failSet?: string) {
+  const placedFor = ({ monitor, fullScreen }: Pick<DisplaySettings, "monitor" | "fullScreen">) =>
+    monitor !== null && displays.some((display) => display.id === monitor)
+      ? { monitor, fullScreen }
+      : { monitor: displays.find((display) => display.primary)?.id ?? null, fullScreen: false };
+  const choice = { ...byDefault, ...saved };
+  settings = { ...choice, placed: saved.placed ?? placedFor(choice) };
   mocked(invoke).mockImplementation(async (cmd: string, args?: unknown) => {
+    if (cmd === "default_theme") return defaultTheme.vars;
     if (cmd === "list_displays") return displays;
     if (cmd === "display_settings") return settings;
     if (cmd === "set_display_settings") {
       if (failSet !== undefined) throw failSet;
       const { monitor, fullScreen } = args as Pick<DisplaySettings, "monitor" | "fullScreen">;
-      settings = { ...settings, monitor, fullScreen };
+      settings = { ...settings, monitor, fullScreen, placed: placedFor({ monitor, fullScreen }) };
       return settings;
     }
     if (cmd === "set_key_size") {
@@ -95,7 +103,6 @@ function backend(displays: Display[], saved: DisplaySettings, failSet?: string) 
       settings = { ...settings, layout: (args as { layout: LayoutMode }).layout };
       return settings;
     }
-    if (cmd === "fit_settings_window") return undefined;
     if (cmd === "template_checks") return checks;
     if (cmd === "set_motion") {
       if (failSet !== undefined) throw failSet;
@@ -118,17 +125,10 @@ function backend(displays: Display[], saved: DisplaySettings, failSet?: string) 
 
 const meta = {
   title: "Views/SettingsView",
-  component: SettingsView,
-  // Inside the settings window as `SettingsApp` draws it, as tall as its
-  // content, which is the height the view asks the window for.
+  // The whole window, as it opens: SettingsView, and the foot that says why a
+  // change was refused.
+  component: SettingsApp,
   parameters: { window: "settings" },
-  decorators: [
-    (Story) => (
-      <main className="settings">
-        <Story />
-      </main>
-    ),
-  ],
   beforeEach: () => {
     mocked(invoke).mockReset();
     checks = [];
@@ -138,9 +138,9 @@ const meta = {
       handlers[event] = () => handler({ event, id: 1, payload: null });
       return () => {};
     });
-    backend(twoDisplays, { monitor: null, fullScreen: false, keySize: "medium", layout: "fill", motion: "always", keepMouseOff: true, sidebarSide: "right", fitRows: 3, fitCols: 8 });
+    backend(twoDisplays);
   },
-} satisfies Meta<typeof SettingsView>;
+} satisfies Meta<typeof SettingsApp>;
 
 export default meta;
 type Story = StoryObj<typeof meta>;
@@ -148,88 +148,177 @@ type Story = StoryObj<typeof meta>;
 export const TwoDisplays: Story = {
   name: "Two displays",
   play: async ({ canvas, canvasElement }) => {
-    const group = await canvas.findByRole("group", { name: "Display" });
-    await expect(group).toBeVisible();
-    // In the settings window, 480 wide, not in the panel's frame.
+    const map = await canvas.findByRole("group", { name: "Where the panel goes" });
+    await expect(map).toBeVisible();
+    // In the settings window, 880 × 600, not in the panel's frame.
     await expect(canvasElement.querySelector(".panel")).toBeNull();
-    await expect(canvasElement.querySelector("main.settings")?.getBoundingClientRect().width).toBe(480);
-    await expect(canvas.getByRole("radio", { name: "Window on the primary display" })).toBeChecked();
-    await expect(canvas.getByRole("radio", { name: "DISPLAY1 · 1920×1080 (primary)" })).not.toBeChecked();
-    await expect(canvas.getByRole("radio", { name: "DISPLAY2 · 2560×1440" })).not.toBeChecked();
-    // Full screen only means something on a chosen display.
-    await expect(canvas.getByRole("checkbox", { name: "Full screen" })).toBeDisabled();
+    const frame = canvasElement.querySelector("main.settings-window")!.getBoundingClientRect();
+    await expect([frame.width, frame.height]).toEqual([880, 600]);
+    await expect(canvas.getByRole("radio", { name: MAIN })).toBeChecked();
+    await expect(canvas.getByRole("radio", { name: SECOND })).not.toBeChecked();
+    await expect(canvas.getByRole("radio", { name: "Window" })).toBeChecked();
+    await expect(canvas.getByRole("radio", { name: "Full screen" })).toBeEnabled();
+    await expect(canvas.getByText("Window on DISPLAY1")).toBeVisible();
+    // The map at the left, and the settings at its right, in this order.
+    const groups = canvas.getAllByRole("group").filter((group) => group !== map);
+    await expect(groups.map((group) => group.querySelector("legend")?.textContent)).toEqual([
+      "Show as",
+      "Sidebar side",
+      "Layout",
+      "Key size",
+      "Animations",
+    ]);
+    for (const group of groups) {
+      await expect(group.getBoundingClientRect().left).toBeGreaterThan(map.getBoundingClientRect().right);
+    }
+    // The window keeps its size: it is not asked for another.
+    await expect(invoke).not.toHaveBeenCalledWith("fit_settings_window", expect.anything());
+  },
+};
+
+export const OneDisplay: Story = {
+  name: "One display",
+  beforeEach: () => {
+    backend(twoDisplays.slice(0, 1));
+  },
+  play: async ({ canvas }) => {
+    const map = await canvas.findByRole("group", { name: "Where the panel goes" });
+    await expect(within(map).getAllByRole("radio")).toHaveLength(1);
+    await expect(canvas.getByRole("radio", { name: MAIN })).toBeChecked();
+  },
+};
+
+export const ThreeDisplays: Story = {
+  name: "Three displays",
+  beforeEach: () => {
+    backend(threeDisplays, { monitor: DISPLAY2, fullScreen: true });
+  },
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByRole("radio", { name: "DISPLAY2, 1920 × 480" })).toBeChecked();
+    await expect(canvas.getByRole("radio", { name: "Full screen" })).toBeChecked();
+    await expect(canvas.getByText("Full screen on DISPLAY2")).toBeVisible();
   },
 };
 
 export const ChoosingADisplayCallsSet: Story = {
   tags: ["!dev", "!autodocs"],
   play: async ({ canvas, userEvent }) => {
-    await userEvent.click(await canvas.findByRole("radio", { name: "DISPLAY2 · 2560×1440" }));
+    await userEvent.click((await canvas.findByRole("radio", { name: SECOND })).closest("label")!);
     await waitFor(() =>
       expect(lastCall("set_display_settings")).toEqual({ monitor: DISPLAY2, fullScreen: false }),
     );
-    const fullScreen = canvas.getByRole("checkbox", { name: "Full screen" });
-    await waitFor(() => expect(fullScreen).toBeEnabled());
-    await expect(canvas.getByRole("radio", { name: "DISPLAY2 · 2560×1440" })).toBeChecked();
+    await waitFor(() => expect(canvas.getByRole("radio", { name: SECOND })).toBeChecked());
 
-    await userEvent.click(fullScreen);
+    await userEvent.click(canvas.getByRole("radio", { name: "Full screen" }));
     await waitFor(() =>
       expect(lastCall("set_display_settings")).toEqual({ monitor: DISPLAY2, fullScreen: true }),
     );
-    await waitFor(() => expect(fullScreen).toBeChecked());
+    await waitFor(() => expect(canvas.getByRole("radio", { name: "Full screen" })).toBeChecked());
+
+    // Another display keeps the full screen.
+    await userEvent.click(canvas.getByRole("radio", { name: MAIN }).closest("label")!);
+    await waitFor(() =>
+      expect(lastCall("set_display_settings")).toEqual({ monitor: DISPLAY1, fullScreen: true }),
+    );
+    await waitFor(() => expect(canvas.getByRole("radio", { name: MAIN })).toBeChecked());
+
+    // The window on the main display is saved as no display: it follows the main one.
+    await userEvent.click(canvas.getByRole("radio", { name: "Window" }));
+    await waitFor(() => expect(lastCall("set_display_settings")).toEqual({ monitor: null, fullScreen: false }));
+    await waitFor(() => expect(canvas.getByRole("radio", { name: "Window" })).toBeChecked());
+    await expect(canvas.getByRole("radio", { name: MAIN })).toBeChecked();
   },
 };
 
 export const AnUnnamedDisplayIsDisabled: Story = {
   tags: ["!dev", "!autodocs"],
   beforeEach: () => {
-    backend([...twoDisplays, { id: null, label: "Display 3 · 800×600", primary: false }], {
-      monitor: DISPLAY1,
-      fullScreen: true,
-      keySize: "medium",
-      layout: "fill",
-      motion: "always",
-      keepMouseOff: true,
-      sidebarSide: "right",
-      fitRows: 3,
-      fitCols: 8,
-    });
+    backend(
+      [...twoDisplays, { id: null, name: "Display 3", x: 4480, y: 0, width: 800, height: 600, primary: false }],
+      { monitor: DISPLAY1, fullScreen: true },
+    );
   },
   play: async ({ canvas }) => {
-    await expect(await canvas.findByRole("radio", { name: "Display 3 · 800×600" })).toBeDisabled();
-    await expect(canvas.getByRole("radio", { name: "DISPLAY2 · 2560×1440" })).toBeEnabled();
+    await expect(await canvas.findByRole("radio", { name: "Display 3, 800 × 600" })).toBeDisabled();
+    await expect(canvas.getByRole("radio", { name: SECOND })).toBeEnabled();
     // The saved choice is shown as it is.
-    await expect(canvas.getByRole("radio", { name: "DISPLAY1 · 1920×1080 (primary)" })).toBeChecked();
-    await expect(canvas.getByRole("checkbox", { name: "Full screen" })).toBeChecked();
+    await expect(canvas.getByRole("radio", { name: MAIN })).toBeChecked();
+    await expect(canvas.getByRole("radio", { name: "Full screen" })).toBeChecked();
   },
 };
 
 export const ShowsTheError: Story = {
   name: "Error",
   beforeEach: () => {
-    backend(twoDisplays, { monitor: null, fullScreen: false, keySize: "medium", layout: "fill", motion: "always", keepMouseOff: true, sidebarSide: "right", fitRows: 3, fitCols: 8 }, "`big` does not fit this display: too wide");
+    backend(twoDisplays, {}, "`big` does not fit this display: too wide");
   },
   play: async ({ canvas, userEvent }) => {
-    await userEvent.click(await canvas.findByRole("radio", { name: "DISPLAY2 · 2560×1440" }));
+    await userEvent.click(await canvas.findByRole("radio", { name: SECOND }));
     await expect(await canvas.findByRole("alert")).toHaveTextContent("`big` does not fit this display: too wide");
     // Nothing changed: the saved choice is still the one shown.
-    await expect(canvas.getByRole("radio", { name: "Window on the primary display" })).toBeChecked();
+    await expect(canvas.getByRole("radio", { name: MAIN })).toBeChecked();
   },
 };
 
 export const ASavedDisplayThatIsNotConnected: Story = {
   name: "Missing display",
   beforeEach: () => {
-    backend(twoDisplays, { monitor: "\\\\.\\DISPLAY6", fullScreen: true, keySize: "medium", layout: "fill", motion: "always", keepMouseOff: true, sidebarSide: "right", fitRows: 3, fitCols: 8 });
+    backend(twoDisplays, { monitor: "\\\\.\\DISPLAY6", fullScreen: true });
   },
   play: async ({ canvas }) => {
     // The saved display is kept, shown as such, and cannot be chosen again.
     const saved = await canvas.findByRole("radio", { name: "DISPLAY6 · not connected" });
     await expect(saved).toBeChecked();
     await expect(saved).toBeDisabled();
-    await expect(canvas.getByRole("radio", { name: "Window on the primary display" })).not.toBeChecked();
+    await expect(canvas.getByText("The panel is a window on the main display until it is back.")).toBeVisible();
+    await expect(canvas.getByText("Window on DISPLAY1")).toBeVisible();
+    // It has no place in the map, so it is under it.
+    const map = canvas.getByRole("radio", { name: SECOND }).closest("label")!;
+    await expect(saved.closest("label")!.getBoundingClientRect().top).toBeGreaterThanOrEqual(
+      map.getBoundingClientRect().bottom,
+    );
+    await expect(canvas.getByRole("radio", { name: MAIN })).not.toBeChecked();
+    await expect(canvas.getByRole("radio", { name: SECOND })).not.toBeChecked();
     // Full screen does not apply while that display is missing.
-    await expect(canvas.getByRole("checkbox", { name: "Full screen" })).toBeDisabled();
+    await expect(canvas.getByRole("radio", { name: "Full screen" })).toBeDisabled();
+    await expect(canvas.getByRole("radio", { name: "Window" })).toBeEnabled();
+  },
+};
+
+export const AnotherDisplayInsteadOfTheMissingOne: Story = {
+  tags: ["!dev", "!autodocs"],
+  beforeEach: () => {
+    backend(twoDisplays, { monitor: "\\\\.\\DISPLAY6", fullScreen: true });
+  },
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click((await canvas.findByRole("radio", { name: SECOND })).closest("label")!);
+    // As a window: it was full screen on the other one.
+    await waitFor(() =>
+      expect(lastCall("set_display_settings")).toEqual({ monitor: DISPLAY2, fullScreen: false }),
+    );
+    await waitFor(() => expect(canvas.queryByText(/not connected/)).toBeNull());
+    await expect(canvas.getByText("Window on DISPLAY2")).toBeVisible();
+  },
+};
+
+export const ADisplayNoTemplateFits: Story = {
+  name: "No template fits",
+  beforeEach: () => {
+    backend(twoDisplays, {
+      monitor: DISPLAY2,
+      fullScreen: true,
+      placed: { monitor: DISPLAY1, fullScreen: false },
+    });
+  },
+  play: async ({ canvas }) => {
+    await expect(
+      await canvas.findByText("No template fits DISPLAY2. The panel is a window on the main display."),
+    ).toBeVisible();
+    await expect(canvas.getByText("Window on DISPLAY1")).toBeVisible();
+    // The choice is kept, and can be changed.
+    await expect(canvas.getByRole("radio", { name: SECOND })).toBeChecked();
+    await expect(canvas.getByRole("radio", { name: "Full screen" })).toBeChecked();
+    await expect(canvas.getByRole("radio", { name: "Full screen" })).toBeEnabled();
   },
 };
 
@@ -289,7 +378,7 @@ export const ChoosingAKeySizeCallsSet: Story = {
     await waitFor(() => expect(lastCall("set_key_size")).toEqual({ keySize: "large" }));
     await waitFor(() => expect(canvas.getByRole("radio", { name: "Large" })).toBeChecked());
     // The display stays as it was.
-    await expect(canvas.getByRole("radio", { name: "Window on the primary display" })).toBeChecked();
+    await expect(canvas.getByRole("radio", { name: MAIN })).toBeChecked();
   },
 };
 
@@ -298,7 +387,7 @@ export const ARefusedKeySizeShowsWhy: Story = {
   beforeEach: () => {
     backend(
       twoDisplays,
-      { monitor: null, fullScreen: false, keySize: "medium", layout: "fill", motion: "always", keepMouseOff: true, sidebarSide: "right", fitRows: 3, fitCols: 8 },
+      {},
       "`tall` does not fit this key size: page grid height needs 328px",
     );
   },
@@ -364,7 +453,7 @@ export const AnimationsFollowWindows: Story = {
 export const AnimationsReduceMotion: Story = {
   tags: ["!dev", "!autodocs"],
   beforeEach: () => {
-    backend(twoDisplays, { monitor: null, fullScreen: false, keySize: "medium", layout: "fill", motion: "reduced", keepMouseOff: true, sidebarSide: "right", fitRows: 3, fitCols: 8 });
+    backend(twoDisplays, { motion: "reduced" });
   },
   play: async ({ canvas }) => {
     // The saved choice is the one shown.
@@ -377,44 +466,13 @@ export const AnimationsReduceMotion: Story = {
   },
 };
 
-export const TheWindowAsksForItsContentHeight: Story = {
-  tags: ["!dev", "!autodocs"],
-  play: async ({ canvas, canvasElement }) => {
-    await expect(await canvas.findByRole("group", { name: "Animations" })).toBeVisible();
-    // Two displays, `Full screen`, `Keep the mouse off the panel`, `Layout`,
-    // `Sidebar side`, `Key size` and `Animations`, with their hints: the window
-    // is asked for exactly their height.
-    await waitFor(() => expect(invoke).toHaveBeenCalledWith("fit_settings_window", expect.anything()));
-    await waitFor(() => expect(Math.abs(fitHeights().at(-1)! - contentHeight(canvasElement))).toBeLessThanOrEqual(1));
-  },
-};
-
-export const FourDisplaysAskForMoreHeight: Story = {
-  tags: ["!dev", "!autodocs"],
-  beforeEach: () => {
-    backend(fourDisplays, { monitor: null, fullScreen: false, keySize: "medium", layout: "fill", motion: "always", keepMouseOff: true, sidebarSide: "right", fitRows: 3, fitCols: 8 });
-  },
-  play: async ({ canvas, canvasElement }) => {
-    await expect(await canvas.findByRole("group", { name: "Animations" })).toBeVisible();
-    await waitFor(() => expect(invoke).toHaveBeenCalledWith("fit_settings_window", expect.anything()));
-    const content = contentHeight(canvasElement);
-    await waitFor(() => expect(Math.abs(fitHeights().at(-1)! - content)).toBeLessThanOrEqual(1));
-    // Without the last two displays the content would be lower by their
-    // lines: the window asks for more than with two.
-    const second = canvas.getByRole("radio", { name: "DISPLAY2 · 2560×1440" }).closest("label")!;
-    const fourth = canvas.getByRole("radio", { name: "DISPLAY4 · 5120×1440" }).closest("label")!;
-    const withTwo = content - (fourth.getBoundingClientRect().bottom - second.getBoundingClientRect().bottom);
-    await expect(fitHeights().at(-1)!).toBeGreaterThan(withTwo);
-  },
-};
-
 export const ALongRefusalIsReadWithoutScrolling: Story = {
   tags: ["!dev", "!autodocs"],
   beforeEach: () => {
-    // The refusal as Windows showed it, under a window that is already full.
+    // The refusal as Windows showed it.
     backend(
       twoDisplays,
-      { monitor: null, fullScreen: false, keySize: "small", layout: "fill", motion: "always", keepMouseOff: true, sidebarSide: "right", fitRows: 3, fitCols: 10 },
+      { keySize: "small", fitRows: 4, fitCols: 10 },
       "`full/` does not fit this key size: the theme does not fit the panel: page grid height needs 328px but only 300px are available",
     );
   },
@@ -422,15 +480,17 @@ export const ALongRefusalIsReadWithoutScrolling: Story = {
     await userEvent.click(await canvas.findByRole("radio", { name: "Large" }));
     const alert = await canvas.findByRole("alert");
     await expect(alert).toHaveTextContent("only 300px are available");
-    // The whole message is inside the window as it opens, without scrolling.
-    const frame = canvasElement.querySelector<HTMLElement>("main.settings")!;
-    await expect(frame.scrollTop).toBe(0);
-    const inside = frame.getBoundingClientRect();
+    // The whole message is at the foot of the window, right across it, under both columns.
+    const boxOf = (selector: string) => canvasElement.querySelector(selector)!.getBoundingClientRect();
+    const inside = boxOf("main.settings-window");
     const message = alert.getBoundingClientRect();
-    await expect(message.top).toBeGreaterThanOrEqual(inside.top);
     await expect(message.bottom).toBeLessThanOrEqual(inside.bottom);
-    // The window is asked for a height that takes the message in.
-    await waitFor(() => expect(fitHeights().at(-1)).toBeGreaterThanOrEqual(message.bottom - inside.top));
+    await expect(alert.scrollHeight).toBeLessThanOrEqual(alert.clientHeight);
+    for (const column of [boxOf(".settings-window__map"), boxOf(".settings-window__options")]) {
+      await expect(message.top).toBeGreaterThanOrEqual(column.bottom);
+      await expect(message.left).toBeLessThan(column.left + column.width / 2);
+      await expect(message.right).toBeGreaterThan(column.left + column.width / 2);
+    }
     // The choices are still there to pick another size.
     await expect(canvas.getByRole("radio", { name: "Small" })).toBeChecked();
   },
@@ -441,7 +501,7 @@ export const PickingTheCheckedChoiceDismissesTheRefusal: Story = {
   beforeEach: () => {
     backend(
       twoDisplays,
-      { monitor: null, fullScreen: false, keySize: "small", layout: "fill", motion: "always", keepMouseOff: true, sidebarSide: "right", fitRows: 3, fitCols: 10 },
+      { keySize: "small", fitRows: 4, fitCols: 10 },
       "`full/` does not fit this key size: page grid height needs 328px",
     );
   },

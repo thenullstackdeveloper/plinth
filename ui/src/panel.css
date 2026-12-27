@@ -881,10 +881,8 @@ main:has(> .panel) {
   padding: 0 var(--plinth-size-page-padding);
 }
 
-/* The settings window: the same page on `#settings`, on the panel's tokens,
-   which SettingsApp sets on it. The window asks for its content's height;
-   it scrolls if the display is lower than that, or the window is made
-   smaller by hand. */
+/* The import window's frame: the same page on `#import`, on the panel's
+   tokens, which ImportApp sets on it. It scrolls when its notes are longer. */
 .settings {
   box-sizing: border-box;
   overflow: auto;
@@ -896,54 +894,362 @@ main:has(> .panel) {
   line-height: var(--plinth-font-label-line-height);
 }
 
-/* As tall as its content, never stretched or squeezed to the window: its
-   height is what SettingsView asks the window for. */
-.settings-view {
+/* The settings window: the same page on `#settings`, on the colours of the
+   `default` theme, which SettingsApp sets on it. It is for a mouse on the main
+   display, so it has sizes of its own instead of the panel's, made for a
+   finger. The two columns take the window, and only the foot stays out of what
+   scrolls. */
+.settings-window {
+  --settings-title: 15px;
+  --settings-label: 14px;
+  --settings-text: 13px;
+  --settings-hint: 12px;
+  --settings-option-height: 30px;
+  --settings-side: 24px;
+  --settings-line: color-mix(in srgb, var(--plinth-color-border-default) 50%, transparent);
+
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  background-color: var(--plinth-color-panel-background);
+  color: var(--plinth-color-text-default);
+  font-family: var(--plinth-font-label-family);
+  font-size: var(--settings-text);
+  /* Whole pixels, so what is scrolled to is never cut by a part of one. */
+  line-height: 17px;
+}
+
+.settings-window__body {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+
+.settings-window__map {
+  box-sizing: border-box;
   display: flex;
   flex: none;
   flex-direction: column;
-  gap: var(--plinth-size-page-gap);
+  gap: 12px;
+  width: 428px;
+  padding: 16px var(--settings-side);
+  overflow: auto;
+  background-color: var(--plinth-color-surface-raised);
 }
 
-.settings-view__group {
-  display: flex;
-  flex-direction: column;
-  gap: var(--plinth-size-sidebar-gap);
+.settings-window__options {
+  box-sizing: border-box;
+  flex: 1;
+  min-width: 0;
+  padding: 8px var(--settings-side);
+  overflow: auto;
+}
+
+/* Not wide enough for both: one under the other, and they scroll together. */
+@media (max-width: 759px) {
+  .settings-window__body {
+    display: block;
+    overflow: auto;
+  }
+
+  .settings-window__map,
+  .settings-window__options {
+    width: auto;
+    overflow: visible;
+  }
+}
+
+.settings-window__title {
+  padding: 0;
+  font-size: var(--settings-title);
+  font-weight: 600;
+}
+
+/* A setting is a row: its name and what explains it, then its choices. A
+   floated legend is laid out in the grid as any other element. */
+.settings-window__setting {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-content: center;
+  align-items: center;
+  gap: 1px 16px;
   margin: 0;
-  padding: var(--plinth-size-sidebar-padding) var(--plinth-size-page-padding);
-  border: var(--plinth-size-button-border-width) solid var(--plinth-color-button-border);
-  border-radius: var(--plinth-size-button-radius);
+  padding: 9px 0;
+  border: 0;
+  border-bottom: 1px solid var(--settings-line);
 }
 
-.settings-view__group > legend {
-  padding: 0 var(--plinth-size-sidebar-padding);
-  font-weight: var(--plinth-font-label-weight);
+.settings-window__label {
+  float: left;
+  grid-column: 1;
+  padding: 0;
+  font-size: var(--settings-label);
+  font-weight: 600;
+  line-height: 18px;
 }
 
-/* Each choice is a whole line a finger can hit. */
-.settings-view__option {
+/* The label takes the row, so a click on any of it moves the switch; what
+   explains it lies over it. */
+.settings-window__switch-label {
+  display: grid;
+  grid-row: 1 / span 2;
+  grid-column: 1 / -1;
+  grid-template-rows: subgrid;
+  grid-template-columns: subgrid;
+  align-items: center;
+}
+
+.settings-window__switch-label + .settings-window__hints {
+  grid-row: 2;
+  pointer-events: none;
+}
+
+.settings-window__hints {
+  display: flex;
+  grid-column: 1;
+  flex-direction: column;
+  color: var(--plinth-color-button-secondary-text-rest);
+  font-size: var(--settings-hint);
+  line-height: 16px;
+}
+
+.settings-window__options-row,
+.settings-window__switch {
+  grid-row: 1 / span 2;
+  grid-column: 2;
+}
+
+/* With nothing to explain there is only one row, and both are centred in it. */
+.settings-window__setting:not(:has(> .settings-window__hints)) > .settings-window__options-row {
+  grid-row: 1;
+}
+
+/* Its choices are too long to share the row with its name. */
+.settings-window__setting[data-stacked] {
+  grid-template-columns: auto;
+  justify-content: start;
+}
+
+.settings-window__setting[data-stacked] > .settings-window__options-row {
+  grid-row: auto;
+  grid-column: 1;
+  margin-top: 6px;
+}
+
+.settings-window__options-row {
+  display: flex;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid var(--settings-line);
+  border-radius: 8px;
+}
+
+/* The choice drawn is the label; its radio covers it, with nothing to see. */
+.settings-window__option {
+  position: relative;
   display: flex;
   align-items: center;
-  gap: var(--plinth-size-sidebar-gap);
-  min-height: var(--plinth-size-touch-target-min);
+  height: var(--settings-option-height);
+  padding: 0 14px;
+  border-radius: 6px;
+  font-weight: 600;
+  white-space: nowrap;
 }
 
-.settings-view__option:has(input:disabled) {
-  opacity: 0.6;
-}
-
-/* Why a change was refused stays at the foot of the window while the
-   content above it is taller than the window, so it is read as soon as it
-   shows; scrolled to the end, it is back in its place under the groups. */
-.settings-view__error {
-  position: sticky;
-  bottom: 0;
+.settings-window__option > input,
+.display-map__display > input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
   margin: 0;
-  padding: var(--plinth-size-sidebar-padding) 0;
-  border-top: var(--plinth-size-button-border-width) solid var(--plinth-color-button-border);
-  background-color: var(--plinth-color-panel-background);
+  appearance: none;
+  cursor: pointer;
+}
+
+.settings-window__option:has(input:checked) {
+  background-color: var(--plinth-color-surface-accent);
+  color: var(--plinth-color-text-on-accent);
+}
+
+.settings-window__option:has(input:disabled),
+.display-map__display:has(input:disabled) {
+  opacity: 0.5;
+}
+
+.settings-window input:disabled {
+  cursor: default;
+}
+
+.settings-window__option > input:focus-visible,
+.settings-window__switch:focus-visible,
+.display-map__display > input:focus-visible {
+  outline: 2px solid var(--plinth-color-text-default);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+
+.settings-window__switch {
+  position: relative;
+  width: 42px;
+  height: 24px;
+  margin: 0;
+  border: 1px solid var(--plinth-color-button-secondary-text-rest);
+  border-radius: 12px;
+  appearance: none;
+  cursor: pointer;
+}
+
+.settings-window__switch:focus-visible {
+  border-radius: 12px;
+}
+
+.settings-window__switch::before {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 16px;
+  height: 16px;
+  border-radius: 8px;
+  background-color: var(--plinth-color-text-default);
+  content: "";
+}
+
+.settings-window__switch:checked {
+  border-color: var(--plinth-color-surface-accent);
+  background-color: var(--plinth-color-surface-accent);
+}
+
+.settings-window__switch:checked::before {
+  left: 21px;
+  background-color: var(--plinth-color-text-on-accent);
+}
+
+/* The template check, whose lines the import window draws in a box. */
+.settings-window .import-view__notes {
+  gap: 2px;
+  padding: 11px 0;
+  border: 0;
+}
+
+.settings-window .import-view__heading {
+  font-size: var(--settings-label);
+  font-weight: 600;
+}
+
+.settings-window .import-view__summary {
+  color: var(--plinth-color-button-secondary-text-rest);
+}
+
+/* Where the panel is now, at the foot of its column. */
+.settings-window__where {
+  margin: auto 0 0;
+  font-weight: 600;
+}
+
+.settings-window__missing {
+  margin: 0;
+  color: var(--plinth-color-surface-accent);
+  font-size: var(--settings-hint);
+}
+
+.settings-window__missing > p {
+  margin: 2px 0 0;
+}
+
+.settings-window__missing > label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+}
+
+.settings-window__missing input {
+  margin: 0;
+}
+
+/* Why a change was refused: across the window, whatever is scrolled. */
+.settings-window__foot {
+  flex: none;
+  max-height: 40%;
+  margin: 0;
+  padding: 10px var(--settings-side);
+  overflow: auto;
+  border-top: 1px solid var(--plinth-color-surface-accent);
+  background-color: var(--plinth-color-surface-raised);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+
+/* The displays, placed by `layOut` as the system arranges them. */
+.display-map {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.display-map__area {
+  position: relative;
+  max-width: 100%;
+  margin-top: 12px;
+}
+
+.display-map__display {
+  position: absolute;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  border: 1px solid var(--plinth-color-border-default);
+  border-radius: 6px;
+  background-color: var(--plinth-color-surface-raised);
+  font-size: var(--settings-hint);
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.display-map__display[data-shown] {
+  border-color: var(--plinth-color-surface-accent);
+  box-shadow: inset 0 0 0 1px var(--plinth-color-surface-accent);
+}
+
+.display-map__display[data-shown="full"] {
+  background-color: var(--plinth-color-surface-accent);
+  color: var(--plinth-color-text-on-accent);
+}
+
+/* The outline goes inside: a display's edges are cut to its shape. */
+.display-map__display > input:focus-visible {
+  outline-offset: -4px;
+}
+
+.display-map__display[data-shown="full"] > input:focus-visible {
+  outline-color: var(--plinth-color-text-on-accent);
+}
+
+.display-map__window {
+  position: absolute;
+  box-sizing: border-box;
+  border: 1px solid var(--plinth-color-surface-accent);
+  border-radius: 3px;
+  background-color: var(--plinth-color-tone-accent-background-rest);
+}
+
+.display-map__name,
+.display-map__size {
+  position: relative;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
+}
+
+.display-map__name {
+  font-weight: 600;
 }
 
 /* The import window: the profile, what was left out or changed, and its
@@ -984,6 +1290,14 @@ main:has(> .panel) {
   margin: 0;
   padding: 0;
   list-style: none;
+}
+
+/* A launcher to import, with its box: a whole line a finger can hit. */
+.settings-view__option {
+  display: flex;
+  align-items: center;
+  gap: var(--plinth-size-sidebar-gap);
+  min-height: var(--plinth-size-touch-target-min);
 }
 
 .import-view__note {

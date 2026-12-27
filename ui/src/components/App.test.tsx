@@ -258,21 +258,68 @@ test("stops listening when unmounted before listen resolves", async () => {
   expect(unlisten).toHaveBeenCalledTimes(3);
 });
 
-test("renders the settings view on #settings and not the panel", async () => {
+/** The settings window opens on one display, and every change of the key size is refused with `refusal`. */
+function settingsBackend(refusal = "unexpected") {
   invokeMock.mockImplementation((command: string) => {
     if (command === "render_state") return Promise.resolve(viewWith([[worldMap]]));
     if (command === "list_displays") {
-      return Promise.resolve([{ id: "\\\\.\\DISPLAY1", label: "DISPLAY1 · 1920×1080 (primary)", primary: true }]);
+      return Promise.resolve([
+        { id: "\\\\.\\DISPLAY1", name: "DISPLAY1", x: 0, y: 0, width: 1920, height: 1080, primary: true },
+      ]);
     }
-    if (command === "display_settings") return Promise.resolve({ monitor: null, fullScreen: false });
+    if (command === "display_settings") {
+      return Promise.resolve({
+        monitor: null,
+        fullScreen: false,
+        keySize: "medium",
+        layout: "fill",
+        motion: "always",
+        keepMouseOff: true,
+        sidebarSide: "right",
+        fitRows: 3,
+        fitCols: 8,
+        placed: { monitor: "\\\\.\\DISPLAY1", fullScreen: false },
+      });
+    }
+    if (command === "set_key_size") return Promise.reject(refusal);
     return Promise.reject(new Error(`unexpected command ${command}`));
   });
   window.location.hash = "#settings";
+}
+
+test("renders the settings view on #settings and not the panel", async () => {
+  settingsBackend();
   render(<App />);
-  expect(await screen.findByRole("group", { name: "Display" })).toBeTruthy();
+  expect(await screen.findByRole("group", { name: "Where the panel goes" })).toBeTruthy();
   expect(screen.queryAllByRole("button")).toHaveLength(0);
+  expect(screen.queryByRole("alert")).toBeNull();
   // It listens only to what makes it read the settings again: its window may
   // listen, and nothing else (`capabilities/settings.json`).
   await waitFor(() => expect(listenMock).toHaveBeenCalledTimes(2));
   expect(listenMock.mock.calls.map(([event]) => event).sort()).toEqual(["panel-changed", "settings-changed"]);
+});
+
+test("the settings window shows a refusal at its foot, until another choice", async () => {
+  settingsBackend("`tall` does not fit this key size");
+  render(<App />);
+  await userEvent.click(await screen.findByRole("radio", { name: "Large" }));
+
+  const alert = await screen.findByRole("alert");
+  expect(alert.textContent).toBe("`tall` does not fit this key size");
+  // Outside of what scrolls.
+  expect(alert.closest(".settings-window__body")).toBeNull();
+  expect(alert.closest("main.settings-window")).not.toBeNull();
+
+  await userEvent.click(screen.getByRole("radio", { name: "Medium" }));
+  expect(screen.queryByRole("alert")).toBeNull();
+});
+
+test("the settings window says when the settings could not be read", async () => {
+  settingsBackend();
+  const answer = invokeMock.getMockImplementation()!;
+  invokeMock.mockImplementation((command, args, options) =>
+    command === "display_settings" ? Promise.reject("poisoned lock") : answer(command, args, options),
+  );
+  render(<App />);
+  expect((await screen.findByRole("alert")).textContent).toBe("poisoned lock");
 });

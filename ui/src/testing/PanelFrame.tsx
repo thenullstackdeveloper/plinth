@@ -28,17 +28,17 @@ export function PanelFrame({ children, theme = defaultTheme.vars }: { children: 
  */
 export type StoryWindow = "panel" | "app" | "settings" | "import";
 
-/**
- * The width of the windows that are not the panel, from `settings_window_spec`
- * and `import_window_spec` in crates/plinth-tauri/src/window.rs. Their height
- * is their content's: the settings view asks its window for it.
- */
-const WINDOW_WIDTHS: Record<Exclude<StoryWindow, "panel" | "app">, number> = { settings: 480, import: 560 };
+/** The size `App` has for its `<main>` in each window it draws whole: `panel_window_spec` and `settings_window_spec` in crates/plinth-tauri/src/window.rs. */
+const WINDOW_SIZES = { app: { width: 900, height: 300 }, settings: { width: 880, height: 600 } };
+
+/** The width of the import window, from `import_window_spec` there. A story of it is as tall as its content. */
+const IMPORT_WIDTH = 560;
 
 /**
  * A story inside its window, with the theme: the panel frame for the panel,
- * and for the other windows a frame of their width that only carries the
- * theme, as the `<main>` they render brings its own background. With `canvas`,
+ * a frame of the window's size for `App` and Plinth settings, and for the
+ * import window one of its width. Those only carry the theme, as the `<main>`
+ * they render brings its own background. With `canvas`,
  * the canvas around the window takes the theme's raised surface, as
  * Storybook's own window does, instead of white.
  */
@@ -63,17 +63,17 @@ export function StoryFrame({
     };
   }, [canvas, background]);
   if (window === "panel") return <PanelFrame theme={theme}>{children}</PanelFrame>;
-  // The panel window with nothing in it: App's <main> fills its one cell, as
-  // it fills the window in the app, and what App fixes to the window is
+  // The window with nothing in it: App's <main> fills its one cell, and never
+  // outgrows it, as it fills the window in the app, and what App fixes to the window is
   // fixed to it, as in PanelFrame. The window has a page's own colours, as
   // index.html gives it none: what App draws outside its panel shows on them.
-  if (window === "app")
+  if (window === "app" || window === "settings")
     return (
       <div
         style={{
           display: "grid",
-          width: 900,
-          height: 300,
+          gridTemplate: "minmax(0, 1fr) / minmax(0, 1fr)",
+          ...WINDOW_SIZES[window],
           transform: "translate(0, 0)",
           backgroundColor: "Canvas",
           color: "CanvasText",
@@ -83,5 +83,5 @@ export function StoryFrame({
         {children}
       </div>
     );
-  return <div style={{ width: WINDOW_WIDTHS[window], ...themeStyle(theme) }}>{children}</div>;
+  return <div style={{ width: IMPORT_WIDTH, ...themeStyle(theme) }}>{children}</div>;
 }

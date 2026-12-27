@@ -412,7 +412,8 @@ boundary and **only sends intent, never keys**.
   (`WS_EX_NOACTIVATE` on Windows); where it goes on the chosen display, as the 900×300 window or
   the whole display, in physical pixels (`placement`); the size the panel has there in logical
   pixels, which every template is checked against (`panel_size`); and the `Plinth settings`
-  window, the same UI on `#settings`.
+  window, the same UI on `#settings`, which opens at 880×600, cut to the work area of its display
+  when that is smaller (`settings_size`).
 - `visibility` — while nobody can see the panel, its webview is hidden (`Webview::hide`, not the
   window), which stops everything that moves in it; the keys, the loops and the events to the page
   go on. `Visibility` keeps the reasons and `settle` applies the last word, one at a time and on a
@@ -432,7 +433,9 @@ boundary and **only sends intent, never keys**.
   UI can make. `set_display_settings` refuses a display the template on screen does not fit, and
   `set_key_size` a key size it does not fit with; `set_layout`, `set_motion`,
   `set_keep_mouse_off` and `set_sidebar_side` are never refused (`set_sidebar_side` only answers
-  an error for a side other than `left` or `right`). The settings window reads them again on
+  an error for a side other than `left` or `right`). They all answer with the settings as saved and
+  with where the panel really is (`placed`, from `displays::PanelPlace`): the window on the main
+  display while the saved one is missing or no template fits it. The settings window reads them again on
   `panel-changed` and on `settings-changed`, which the `press` command sends when a press
   changed the mouse guard or the side; listening is all its capability
   (`capabilities/settings.json`) allows it. A `press` or a `navigate` that fails answers

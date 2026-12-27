@@ -1,4 +1,4 @@
-import { type RefObject, useCallback, useEffect, useRef, useState } from "react";
+import { type MouseEvent, type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 
 import {
   type ContrastFailure,
@@ -9,7 +9,6 @@ import {
   type MotionMode,
   type SidebarSide,
   displaySettings,
-  fitSettingsWindow,
   listDisplays,
   onPanelChanged,
   onSettingsChanged,
@@ -21,11 +20,14 @@ import {
   setSidebarSide,
   templateChecks,
 } from "../adapters/panelApi";
+import { mainDisplay } from "../displayMap";
+import { DisplayMap } from "./DisplayMap";
 
-/** Where the panel goes when no display is chosen, with the key size, layout and motion of `settings`. */
-function primaryWindow(settings: DisplaySettings): DisplaySettings {
-  return { ...settings, monitor: null, fullScreen: false };
-}
+/** Whether the panel covers its display or is a window on it, as the settings name them. */
+const SHOWN_AS: { fullScreen: boolean; label: string }[] = [
+  { fullScreen: true, label: "Full screen" },
+  { fullScreen: false, label: "Window" },
+];
 
 /** The key sizes, smallest first, as the settings name them. */
 const KEY_SIZES: { size: KeySize; label: string }[] = [
@@ -59,35 +61,6 @@ const MOTIONS: { motion: MotionMode; label: string; hint: string }[] = [
   { motion: "system", label: "Follow Windows", hint: "Slides and zooms unless Windows asks for less motion" },
   { motion: "reduced", label: "Reduce motion", hint: "Fades instead of sliding or zooming" },
 ];
-
-/**
- * Asks the settings window for the height of `content`, and asks again each
- * time it changes: more displays, a refusal, another hint. The padding of the
- * window's `main.settings` is counted in. Nothing is asked while there is
- * nothing to show, nor twice for the same height. If the window cannot be
- * sized, it stays as it is.
- */
-function useFitWindow(content: RefObject<HTMLElement | null>) {
-  useEffect(() => {
-    const element = content.current;
-    if (element === null || typeof ResizeObserver === "undefined") return;
-    let asked = 0;
-    const fit = () => {
-      const own = element.getBoundingClientRect().height;
-      if (own === 0) return;
-      const frame = element.closest<HTMLElement>("main.settings");
-      const style = frame === null ? null : getComputedStyle(frame);
-      const padding = style === null ? 0 : parseFloat(style.paddingTop) + parseFloat(style.paddingBottom);
-      const height = Math.ceil(own + padding);
-      if (height === asked) return;
-      asked = height;
-      fitSettingsWindow(height).catch(() => {});
-    };
-    const observer = new ResizeObserver(fit);
-    observer.observe(element);
-    return () => observer.disconnect();
-  }, [content]);
-}
 
 /**
  * Reads the settings again every time the panel changes or a press on it
@@ -152,228 +125,275 @@ function displayName(id: string): string {
   return id.replace(/^\\\\\.\\/, "");
 }
 
+/** What the map and the lines under it say, from what is saved and the displays connected. */
+function panelPlace(settings: DisplaySettings, displays: Display[]) {
+  const main = mainDisplay(displays);
+  const { monitor, placed } = settings;
+  const found = displays.findIndex((display) => display.id === monitor);
+  const missing = monitor !== null && found === -1 ? monitor : null;
+  // The window on the main display is saved without one, whatever it is.
+  const chosen = missing !== null ? null : monitor === null ? main : found;
+  // With no display saved the panel is that window, even if `fullScreen` came with it.
+  const fullScreen = monitor !== null && settings.fullScreen;
+  const on = displays[placed.monitor === null ? main : displays.findIndex((d) => d.id === placed.monitor)];
+  return {
+    main,
+    missing,
+    chosen: chosen === -1 ? null : chosen,
+    fullScreen,
+    where: `${placed.fullScreen ? "Full screen" : "Window"} on ${on?.name ?? "the main display"}`,
+    /** The chosen display, connected but with the panel elsewhere. */
+    unfit:
+      monitor !== null && missing === null && (placed.monitor !== monitor || placed.fullScreen !== fullScreen)
+        ? displays[found].name
+        : null,
+  };
+}
+
 /**
- * The display settings: the window on the primary display or one display of
- * the list, and `Full screen` on a chosen one. Every change is sent at once,
- * and what Rust answers is what is shown; a change it refuses shows why, and
- * the saved choice stays. The reason goes when any choice is picked, the
- * checked one included, which sends nothing. A display without a name cannot
- * be saved, so it is disabled. A saved display that is not connected is kept and shown checked
- * but disabled, and `Full screen` does not apply while it is missing.
- * `Keep the mouse off the panel` is never refused, and a line under it says
- * when it acts. `Sidebar side` puts the sidebar on the left or the right;
- * it is never refused either. Both change too from a button of the panel,
- * and the view reads the settings again when they do.
- * `Layout` chooses how the page lays out its keys, `Fill screen` or `Fixed
- * keys`; it is never refused. `Key size` sets the side of the panel's keys,
- * refused in the same way when the template on screen does not fit with it;
- * a line under it says what that side means in the layout chosen, and
- * another how many rows and keys fit the panel with it, as Rust counts them.
- * `Animations` chooses how the panel moves, `Always animate`, `Follow
- * Windows` or `Reduce motion`; it is never refused, and a line under it says
- * what the choice does. `Template check` lists the pairs of the active
- * template's colours that fall short of their contrast, one line each, or
- * says there are none; it is read again with the settings, so a template
- * picked in the tray is checked too, and it only warns. The window is asked
- * for the height of all this, so it opens with everything in view when the
- * display has room for it.
+ * One choice of a group: a radio whose label is the button drawn. `onPick` is
+ * for another choice; `onKeep`, for the checked one picked again.
  */
-export function SettingsView() {
+function Option(props: {
+  name: string;
+  label: string;
+  checked: boolean;
+  disabled?: boolean;
+  onPick: () => void;
+  onKeep?: () => void;
+}) {
+  return (
+    <label className="settings-window__option">
+      <input
+        type="radio"
+        name={props.name}
+        disabled={props.disabled}
+        checked={props.checked}
+        onChange={props.onPick}
+        onClick={props.checked ? props.onKeep : undefined}
+      />
+      {props.label}
+    </label>
+  );
+}
+
+/** A setting with its choices in one row, and the lines that explain it, by their ids. */
+function Setting(props: {
+  title: string;
+  hints?: { id: string; text: ReactNode }[];
+  stacked?: boolean;
+  children: ReactNode;
+}) {
+  const { hints = [] } = props;
+  return (
+    <fieldset
+      className="settings-window__setting"
+      data-stacked={props.stacked}
+      aria-describedby={hints.length === 0 ? undefined : hints.map(({ id }) => id).join(" ")}
+    >
+      <legend className="settings-window__label">{props.title}</legend>
+      {hints.length > 0 && (
+        <div className="settings-window__hints">
+          {hints.map(({ id, text }) => (
+            <span id={id} key={id}>
+              {text}
+            </span>
+          ))}
+        </div>
+      )}
+      <div className="settings-window__options-row">{props.children}</div>
+    </fieldset>
+  );
+}
+
+/**
+ * The settings of the panel: on the left where it goes, a map of the
+ * displays and a line that says where it is now; on the right the rest. Every
+ * change is sent at once, and what Rust answers is what is shown; a change it
+ * refuses goes to `onError`, and the saved choice stays. Any choice picked
+ * clears it, the checked one included, which sends nothing.
+ *
+ * `Window` on the main display is saved as no display at all, so it follows
+ * the main display wherever Windows puts it. Picking another display keeps
+ * `Full screen` or `Window`. A saved display that is not connected is kept and
+ * shown under the map, checked but disabled, with the panel as a window
+ * meanwhile: `Full screen` waits for it, `Window` gives it up, and a display
+ * picked then gets the panel as a window. If the saved one is connected but
+ * no template fits it, a line says so.
+ *
+ * Everything is read again when the panel changes and when a press on it
+ * changes a setting shown here. `Template check` lists the pairs of the active
+ * template's colours that fall short of their contrast, or says there are
+ * none; it only warns.
+ */
+export function SettingsView({ onError }: { onError: (reason: string | null) => void }) {
   const [displays, setDisplays] = useState<Display[] | null>(null);
   const [settings, setSettings] = useState<DisplaySettings | null>(null);
-  const [error, setError] = useState<string | null>(null);
   const [checks, setChecks] = useState<ContrastFailure[] | null>(null);
-  const content = useRef<HTMLDivElement>(null);
-  useFitWindow(content);
-  // Without an answer, the template check is not shown.
-  const readChecks = useCallback(() => {
-    templateChecks().then(setChecks, () => {});
-  }, []);
+  /** The last read asked for: an older answer that comes later is not shown. */
+  const reading = useRef(0);
   const read = useCallback(() => {
-    displaySettings().then(setSettings, (e: unknown) => setError(String(e)));
-    readChecks();
-  }, [readChecks]);
-  useSettingsChanges(read);
-
-  useEffect(() => {
+    const turn = ++reading.current;
     Promise.all([listDisplays(), displaySettings()]).then(
       ([list, saved]) => {
+        if (turn !== reading.current) return;
         setDisplays(list);
         setSettings(saved);
       },
-      (e: unknown) => setError(String(e)),
+      (e: unknown) => onError(String(e)),
     );
-    readChecks();
-  }, [readChecks]);
+    // Without an answer, the template check is not shown.
+    templateChecks().then(setChecks, () => {});
+  }, [onError]);
+  useSettingsChanges(read);
+  useEffect(read, [read]);
 
   /** Shows what Rust saved, or why it refused. */
   const answer = (request: Promise<DisplaySettings>) => {
     request.then(
       (saved) => {
         setSettings(saved);
-        setError(null);
+        onError(null);
       },
-      (e: unknown) => setError(String(e)),
+      (e: unknown) => onError(String(e)),
     );
   };
-  const send = (next: DisplaySettings) => answer(setDisplaySettings(next));
-  const sendKeySize = (size: KeySize) => answer(setKeySize(size));
-  const sendLayout = (layout: LayoutMode) => answer(setLayout(layout));
-  const sendMotion = (motion: MotionMode) => answer(setMotion(motion));
-  const sendKeepMouseOff = (on: boolean) => answer(setKeepMouseOff(on));
-  const sendSidebarSide = (side: SidebarSide) => answer(setSidebarSide(side));
-  /**
-   * Any choice picked answers a refusal, the checked one too, which sends
-   * nothing; a new change that is refused shows its own reason.
-   */
-  const dismiss = () => setError(null);
+  const dismiss = (event: MouseEvent) => {
+    if (event.target instanceof HTMLInputElement) onError(null);
+  };
 
-  const missing =
-    settings !== null &&
-    displays !== null &&
-    settings.monitor !== null &&
-    !displays.some((display) => display.id === settings.monitor);
+  const place = displays !== null && settings !== null ? panelPlace(settings, displays) : null;
+  const sendPlace = (index: number | null, fullScreen: boolean) => {
+    if (displays === null || settings === null || place === null) return;
+    const window = !fullScreen && (index === null || index === place.main);
+    const monitor = window || index === null ? null : displays[index].id;
+    answer(setDisplaySettings({ ...settings, monitor, fullScreen }));
+  };
 
   return (
-    <div className="settings-view" ref={content}>
-      {displays !== null && settings !== null && (
-        <>
-          <fieldset className="settings-view__group">
-            <legend>Display</legend>
-            <label className="settings-view__option">
-              <input
-                type="radio"
-                onClick={dismiss}
-                name="display"
-                checked={settings.monitor === null}
-                onChange={() => send(primaryWindow(settings))}
-              />
-              Window on the primary display
-            </label>
-            {displays.map((display, index) => (
-              <label className="settings-view__option" key={display.id ?? `unnamed-${index}`}>
-                <input
-                  type="radio"
-                  onClick={dismiss}
-                  name="display"
-                  disabled={display.id === null}
-                  checked={display.id !== null && settings.monitor === display.id}
-                  onChange={() =>
-                    send({ ...settings, monitor: display.id })
-                  }
-                />
-                {display.label}
-              </label>
-            ))}
-            {missing && settings.monitor !== null && (
-              <label className="settings-view__option">
-                <input type="radio" name="display" disabled checked readOnly />
-                {displayName(settings.monitor)} · not connected
-              </label>
+    <div className="settings-window__body" onClick={dismiss}>
+      <div className="settings-window__map">
+        {displays !== null && place !== null && (
+          <>
+            <DisplayMap
+              displays={displays}
+              chosen={place.chosen}
+              fullScreen={place.missing === null && place.fullScreen}
+              onPick={(index) => sendPlace(index, place.missing === null && place.fullScreen)}
+            />
+            {place.missing !== null && (
+              <div className="settings-window__missing">
+                <label>
+                  <input type="radio" name="display" disabled checked readOnly />
+                  {displayName(place.missing)} · not connected
+                </label>
+                <p>The panel is a window on the main display until it is back.</p>
+              </div>
             )}
-          </fieldset>
-          <label className="settings-view__option">
-            <input
-              type="checkbox"
-              disabled={settings.monitor === null || missing}
-              checked={settings.monitor !== null && settings.fullScreen}
-              onChange={(event) =>
-                send({ ...settings, fullScreen: event.target.checked })
-              }
-            />
-            Full screen
-          </label>
-          <label className="settings-view__option">
-            <input
-              type="checkbox"
-              aria-describedby="mouse-hint"
-              checked={settings.keepMouseOff}
-              onChange={(event) => sendKeepMouseOff(event.target.checked)}
-            />
-            Keep the mouse off the panel
-          </label>
-          <span className="settings-view__hint" id="mouse-hint">
-            Only while the panel is full screen, on a display that is not the main one
-          </span>
-          <fieldset className="settings-view__group">
-            <legend>Layout</legend>
-            {LAYOUTS.map(({ layout, label }) => (
-              <label className="settings-view__option" key={layout}>
-                <input
-                  type="radio"
-                  onClick={dismiss}
-                  name="layout"
-                  checked={settings.layout === layout}
-                  onChange={() => sendLayout(layout)}
+            {place.unfit !== null && (
+              <p className="settings-window__missing">
+                No template fits {place.unfit}. The panel is a window on the main display.
+              </p>
+            )}
+            <p className="settings-window__where">{place.where}</p>
+          </>
+        )}
+      </div>
+      <div className="settings-window__options">
+        {displays !== null && settings !== null && place !== null && (
+          <>
+            <Setting title="Show as">
+              {SHOWN_AS.map(({ fullScreen, label }) => (
+                <Option
+                  key={label}
+                  name="shown-as"
+                  label={label}
+                  disabled={fullScreen && (place.chosen === null || displays[place.chosen].id === null)}
+                  checked={place.fullScreen === fullScreen}
+                  onPick={() => sendPlace(place.chosen, fullScreen)}
+                  // A window on a missing display: kept, it is given up for the main one.
+                  onKeep={place.missing === null ? undefined : () => sendPlace(null, false)}
                 />
-                {label}
-              </label>
-            ))}
-          </fieldset>
-          <fieldset className="settings-view__group">
-            <legend>Sidebar side</legend>
-            {SIDEBAR_SIDES.map(({ side, label }) => (
-              <label className="settings-view__option" key={side}>
-                <input
-                  type="radio"
-                  onClick={dismiss}
+              ))}
+            </Setting>
+            <Setting title="Sidebar side">
+              {SIDEBAR_SIDES.map(({ side, label }) => (
+                <Option
+                  key={side}
                   name="sidebar-side"
+                  label={label}
                   checked={settings.sidebarSide === side}
-                  onChange={() => sendSidebarSide(side)}
+                  onPick={() => answer(setSidebarSide(side))}
                 />
-                {label}
-              </label>
-            ))}
-          </fieldset>
-          <fieldset className="settings-view__group" aria-describedby="key-size-hint fit-hint">
-            <legend>Key size</legend>
-            {KEY_SIZES.map(({ size, label }) => (
-              <label className="settings-view__option" key={size}>
+              ))}
+            </Setting>
+            <div className="settings-window__setting">
+              <label className="settings-window__switch-label">
+                <span className="settings-window__label">Keep the mouse off the panel</span>
                 <input
-                  type="radio"
-                  onClick={dismiss}
+                  className="settings-window__switch"
+                  type="checkbox"
+                  aria-describedby="mouse-hint"
+                  checked={settings.keepMouseOff}
+                  onChange={(event) => answer(setKeepMouseOff(event.target.checked))}
+                />
+              </label>
+              <span className="settings-window__hints" id="mouse-hint">
+                Only while the panel is full screen, on a display that is not the main one
+              </span>
+            </div>
+            <Setting title="Layout">
+              {LAYOUTS.map(({ layout, label }) => (
+                <Option
+                  key={layout}
+                  name="layout"
+                  label={label}
+                  checked={settings.layout === layout}
+                  onPick={() => answer(setLayout(layout))}
+                />
+              ))}
+            </Setting>
+            <Setting
+              title="Key size"
+              hints={[
+                {
+                  id: "key-size-hint",
+                  text: LAYOUTS.find(({ layout }) => layout === settings.layout)?.keySizeHint,
+                },
+                { id: "fit-hint", text: fitLine(settings.fitRows, settings.fitCols) },
+              ]}
+            >
+              {KEY_SIZES.map(({ size, label }) => (
+                <Option
+                  key={size}
                   name="key-size"
+                  label={label}
                   checked={settings.keySize === size}
-                  onChange={() => sendKeySize(size)}
+                  onPick={() => answer(setKeySize(size))}
                 />
-                {label}
-              </label>
-            ))}
-            <span className="settings-view__hint" id="key-size-hint">
-              {LAYOUTS.find(({ layout }) => layout === settings.layout)?.keySizeHint}
-            </span>
-            <span className="settings-view__hint" id="fit-hint">
-              {fitLine(settings.fitRows, settings.fitCols)}
-            </span>
-          </fieldset>
-          <fieldset className="settings-view__group" aria-describedby="motion-hint">
-            <legend>Animations</legend>
-            {MOTIONS.map(({ motion, label }) => (
-              <label className="settings-view__option" key={motion}>
-                <input
-                  type="radio"
-                  onClick={dismiss}
+              ))}
+            </Setting>
+            <Setting
+              title="Animations"
+              stacked
+              hints={[{ id: "motion-hint", text: MOTIONS.find(({ motion }) => motion === settings.motion)?.hint }]}
+            >
+              {MOTIONS.map(({ motion, label }) => (
+                <Option
+                  key={motion}
                   name="motion"
+                  label={label}
                   checked={settings.motion === motion}
-                  onChange={() => sendMotion(motion)}
+                  onPick={() => answer(setMotion(motion))}
                 />
-                {label}
-              </label>
-            ))}
-            <span className="settings-view__hint" id="motion-hint">
-              {MOTIONS.find(({ motion }) => motion === settings.motion)?.hint}
-            </span>
-          </fieldset>
-        </>
-      )}
-      {checks !== null && (
-        <ContrastProblems heading="Template check" failures={checks} none="No contrast problems" />
-      )}
-      {error !== null && (
-        <p className="settings-view__error" role="alert">
-          {error}
-        </p>
-      )}
+              ))}
+            </Setting>
+          </>
+        )}
+        {checks !== null && (
+          <ContrastProblems heading="Template check" failures={checks} none="No contrast problems" />
+        )}
+      </div>
     </div>
   );
 }

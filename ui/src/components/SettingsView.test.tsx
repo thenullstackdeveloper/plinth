@@ -1,10 +1,10 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, test, vi } from "vitest";
 
-import type { DisplaySettings } from "../adapters/panelApi";
+import type { Display, DisplaySettings } from "../adapters/panelApi";
 import { SettingsView } from "./SettingsView";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
@@ -26,12 +26,36 @@ function emit(event: string) {
 /** The settings the backend holds now: the commands change them, and a test can too. */
 let saved: DisplaySettings;
 
+const DISPLAY1 = "\\\\.\\DISPLAY1";
+const DISPLAY2 = "\\\\.\\DISPLAY2";
+const DISPLAY3 = "\\\\.\\DISPLAY3";
+
+/** The main display, not the first of the list, and one at each side of it. */
+const threeDisplays: Display[] = [
+  { id: DISPLAY2, name: "DISPLAY2", x: 2560, y: 0, width: 1920, height: 480, primary: false },
+  { id: DISPLAY1, name: "DISPLAY1", x: 0, y: 0, width: 2560, height: 1440, primary: true },
+  { id: DISPLAY3, name: "DISPLAY3", x: -1920, y: 0, width: 1920, height: 1080, primary: false },
+];
+
+/** The displays connected now; a test can change them. */
+let displays: Display[];
+
+/** Where the panel is for the choice in `saved`: on that display, or the window on the main one, as Rust places it. */
+function placedNow(): DisplaySettings["placed"] {
+  if (saved.monitor !== null && displays.some(({ id }) => id === saved.monitor)) {
+    return { monitor: saved.monitor, fullScreen: saved.fullScreen };
+  }
+  return { monitor: (displays.find(({ primary }) => primary) ?? displays[0])?.id ?? null, fullScreen: false };
+}
+
 /**
- * The backend answers the settings with `fitRows` by `fitCols`, and no display;
- * `set_keep_mouse_off` and `set_sidebar_side` save what they get and answer with
- * all the settings.
+ * The backend answers the settings with `fitRows` by `fitCols` and the
+ * displays given, none unless told; the panel is where the saved choice puts
+ * it, unless `patch` says `placed`. `set_display_settings`, `set_keep_mouse_off`
+ * and `set_sidebar_side` save what they get and answer with all the settings.
  */
-function backend(fitRows: number, fitCols: number, patch: Partial<DisplaySettings> = {}) {
+function backend(fitRows: number, fitCols: number, patch: Partial<DisplaySettings> = {}, connected: Display[] = []) {
+  displays = connected;
   saved = {
     monitor: null,
     fullScreen: false,
@@ -42,12 +66,18 @@ function backend(fitRows: number, fitCols: number, patch: Partial<DisplaySetting
     sidebarSide: "right",
     fitRows,
     fitCols,
+    placed: { monitor: null, fullScreen: false },
     ...patch,
   };
+  if (patch.placed === undefined) saved = { ...saved, placed: placedNow() };
   invokeMock.mockImplementation((command: string, args?: unknown) => {
-    if (command === "list_displays") return Promise.resolve([]);
+    if (command === "list_displays") return Promise.resolve(displays);
     if (command === "display_settings") return Promise.resolve(saved);
-    if (command === "fit_settings_window") return Promise.resolve();
+    if (command === "set_display_settings") {
+      saved = { ...saved, ...(args as Pick<DisplaySettings, "monitor" | "fullScreen">) };
+      saved = { ...saved, placed: placedNow() };
+      return Promise.resolve(saved);
+    }
     if (command === "set_keep_mouse_off") {
       saved = { ...saved, keepMouseOff: (args as { on: boolean }).on };
       return Promise.resolve(saved);
@@ -58,6 +88,33 @@ function backend(fitRows: number, fitCols: number, patch: Partial<DisplaySetting
     }
     return Promise.reject(new Error(`unexpected command ${command}`));
   });
+}
+
+/** The view, with what it says when a change is refused, or picked. */
+function show() {
+  const onError = vi.fn<(reason: string | null) => void>();
+  return { onError, ...render(<SettingsView onError={onError} />) };
+}
+
+/** The three displays of `threeDisplays`, by the name the map gives them. */
+const MAIN = "DISPLAY1, 2560 × 1440, main display";
+const TOUCH = "DISPLAY2, 1920 × 480";
+const SIDE = "DISPLAY3, 1920 × 1080";
+
+const radio = (name: string) => screen.getByRole<HTMLInputElement>("radio", { name });
+
+/** The names of the checked choices of the group `name`, by their label. */
+async function checkedIn(name: string): Promise<string[]> {
+  const group = await screen.findByRole("group", { name });
+  return within(group)
+    .getAllByRole<HTMLInputElement>("radio")
+    .filter((input) => input.checked)
+    .map((input) => [MAIN, TOUCH, SIDE, "Full screen", "Window"].find((label) => radio(label) === input) ?? "another");
+}
+
+/** What the view sent last to place the panel; undefined when it sent nothing. */
+function lastPlace(): unknown {
+  return invokeMock.mock.calls.filter(([command]) => command === "set_display_settings").at(-1)?.[1];
 }
 
 /** How many times the view asked for the settings. */
@@ -78,7 +135,7 @@ beforeEach(() => {
 
 test("the key size says the grid that fits the panel", async () => {
   backend(3, 8);
-  render(<SettingsView />);
+  show();
   const hint = await screen.findByText("Your panel fits up to 3 rows × 8 keys");
   expect(hint.id).toBe("fit-hint");
   expect(screen.getByRole("group", { name: "Key size" }).getAttribute("aria-describedby")).toBe(
@@ -88,13 +145,13 @@ test("the key size says the grid that fits the panel", async () => {
 
 test("one row and one key are named in the singular", async () => {
   backend(1, 1);
-  render(<SettingsView />);
+  show();
   expect(await screen.findByText("Your panel fits up to 1 row × 1 key")).toBeTruthy();
 });
 
 test("the mouse box shows the saved choice with its line, and sends a change", async () => {
   backend(3, 8);
-  render(<SettingsView />);
+  show();
   const box = await screen.findByRole("checkbox", { name: "Keep the mouse off the panel" });
   expect(box).toHaveProperty("checked", true);
   expect(box.getAttribute("aria-describedby")).toBe("mouse-hint");
@@ -109,7 +166,7 @@ test("the mouse box shows the saved choice with its line, and sends a change", a
 
 test("the sidebar side shows the saved side, and sends another", async () => {
   backend(3, 8);
-  render(<SettingsView />);
+  show();
   const group = await screen.findByRole("group", { name: "Sidebar side" });
   const right = screen.getByRole("radio", { name: "Right" });
   const left = screen.getByRole("radio", { name: "Left" });
@@ -126,7 +183,7 @@ test("the sidebar side shows the saved side, and sends another", async () => {
 
 test("a press that changes a setting reads the settings again", async () => {
   backend(3, 8);
-  render(<SettingsView />);
+  show();
   const box = await screen.findByRole("checkbox", { name: "Keep the mouse off the panel" });
   await waitFor(() => expect(handlers["settings-changed"]).toBeDefined());
   const before = reads();
@@ -140,7 +197,7 @@ test("a press that changes a setting reads the settings again", async () => {
 
 test("a change of the panel reads the settings again", async () => {
   backend(3, 8);
-  render(<SettingsView />);
+  show();
   const right = await screen.findByRole("radio", { name: "Right" });
   await waitFor(() => expect(handlers["panel-changed"]).toBeDefined());
   const before = reads();
@@ -155,7 +212,7 @@ test("a change of the panel reads the settings again", async () => {
 
 test("stops listening on unmount", async () => {
   backend(3, 8);
-  const { unmount } = render(<SettingsView />);
+  const { unmount } = show();
   await screen.findByRole("checkbox", { name: "Keep the mouse off the panel" });
   await waitFor(() => expect(Object.keys(handlers).sort()).toEqual(["panel-changed", "settings-changed"]));
   unmount();
@@ -168,9 +225,222 @@ test("stops listening when unmounted before listen resolves", async () => {
   listenMock.mockImplementation(
     () => new Promise((resolve) => resolvers.push(resolve as (fn: () => void) => void)),
   );
-  const { unmount } = render(<SettingsView />);
+  const { unmount } = show();
   unmount();
   expect(resolvers).toHaveLength(2);
   await act(async () => resolvers.forEach((resolve) => resolve(unlisten)));
   expect(unlisten).toHaveBeenCalledTimes(2);
+});
+
+// Where the panel goes. What is saved: the display checked in the map, how it is shown, and the
+// line under the map.
+const savedPlaces: [string, Partial<DisplaySettings>, string, string, string][] = [
+  ["nothing chosen", { monitor: null, fullScreen: false }, MAIN, "Window", "Window on DISPLAY1"],
+  // Without a display, `fullScreen` means nothing: the panel is a window.
+  ["nothing chosen, in full screen", { monitor: null, fullScreen: true }, MAIN, "Window", "Window on DISPLAY1"],
+  ["the main display", { monitor: DISPLAY1, fullScreen: false }, MAIN, "Window", "Window on DISPLAY1"],
+  ["all the main display", { monitor: DISPLAY1, fullScreen: true }, MAIN, "Full screen", "Full screen on DISPLAY1"],
+  ["another display", { monitor: DISPLAY2, fullScreen: false }, TOUCH, "Window", "Window on DISPLAY2"],
+  ["all of another display", { monitor: DISPLAY2, fullScreen: true }, TOUCH, "Full screen", "Full screen on DISPLAY2"],
+];
+
+test.each(savedPlaces)("shows what was saved: %s", async (_, patch, display, mode, line) => {
+  backend(3, 8, patch, threeDisplays);
+  show();
+  expect(await checkedIn("Where the panel goes")).toEqual([display]);
+  expect(await checkedIn("Show as")).toEqual([mode]);
+  expect(screen.getByText(line)).toBeTruthy();
+  expect(screen.queryByText(/No template fits|not connected/)).toBeNull();
+});
+
+const picks: [string, Partial<DisplaySettings>, string, unknown][] = [
+  ["a display, as a window", { monitor: null }, TOUCH, { monitor: DISPLAY2, fullScreen: false }],
+  ["a display, in full screen", { monitor: DISPLAY2, fullScreen: true }, SIDE, { monitor: DISPLAY3, fullScreen: true }],
+  // Full screen without a display was a window all along.
+  ["a display, from nothing chosen", { monitor: null, fullScreen: true }, TOUCH, { monitor: DISPLAY2, fullScreen: false }],
+  // The window on the main display follows it if Windows makes another one the main.
+  ["the main display, as a window", { monitor: DISPLAY2 }, MAIN, { monitor: null, fullScreen: false }],
+  [
+    "the main display, in full screen",
+    { monitor: DISPLAY2, fullScreen: true },
+    MAIN,
+    { monitor: DISPLAY1, fullScreen: true },
+  ],
+  ["full screen on another display", { monitor: DISPLAY2 }, "Full screen", { monitor: DISPLAY2, fullScreen: true }],
+  ["full screen on the main display", { monitor: null }, "Full screen", { monitor: DISPLAY1, fullScreen: true }],
+  [
+    "the window on another display",
+    { monitor: DISPLAY2, fullScreen: true },
+    "Window",
+    { monitor: DISPLAY2, fullScreen: false },
+  ],
+  [
+    "the window on the main display",
+    { monitor: DISPLAY1, fullScreen: true },
+    "Window",
+    { monitor: null, fullScreen: false },
+  ],
+];
+
+test.each(picks)("picking %s saves it", async (_, patch, choice, sent) => {
+  backend(3, 8, patch, threeDisplays);
+  show();
+  await screen.findByRole("group", { name: "Where the panel goes" });
+
+  await userEvent.click(radio(choice));
+
+  expect(lastPlace()).toEqual(sent);
+  await waitFor(() => expect(radio(choice).checked).toBe(true));
+});
+
+test("the line under the map says where the panel is after each change", async () => {
+  backend(3, 8, {}, threeDisplays);
+  show();
+  await screen.findByText("Window on DISPLAY1");
+
+  await userEvent.click(radio(TOUCH));
+  expect(await screen.findByText("Window on DISPLAY2")).toBeTruthy();
+  await userEvent.click(radio("Full screen"));
+  expect(await screen.findByText("Full screen on DISPLAY2")).toBeTruthy();
+  expect(screen.queryByText("Window on DISPLAY2")).toBeNull();
+});
+
+test("a panel on no known display is said to be on the main one", async () => {
+  backend(3, 8, { placed: { monitor: null, fullScreen: false } }, threeDisplays);
+  show();
+  expect(await screen.findByText("Window on DISPLAY1")).toBeTruthy();
+});
+
+test("without a main display, the first one stands for it", async () => {
+  backend(3, 8, {}, threeDisplays.map((display) => ({ ...display, primary: false })));
+  show();
+  expect(await screen.findByText("Window on DISPLAY2")).toBeTruthy();
+  expect(radio(TOUCH).checked).toBe(true);
+});
+
+// The saved display is not connected.
+const DISPLAY9 = "\\\\.\\DISPLAY9";
+const UNTIL_BACK = "The panel is a window on the main display until it is back.";
+
+test.each([
+  ["full screen", true, "Full screen"],
+  ["a window", false, "Window"],
+])("a saved display that is missing is kept and said, saved as %s", async (_, fullScreen, mode) => {
+  backend(3, 8, { monitor: DISPLAY9, fullScreen }, threeDisplays);
+  show();
+  const missing = await screen.findByRole<HTMLInputElement>("radio", { name: "DISPLAY9 · not connected" });
+  expect(missing.checked).toBe(true);
+  expect(missing.disabled).toBe(true);
+  expect(screen.getByText(UNTIL_BACK)).toBeTruthy();
+  expect(screen.getByText("Window on DISPLAY1")).toBeTruthy();
+  // No connected display is taken for the choice.
+  expect([MAIN, TOUCH, SIDE].map((name) => radio(name).checked)).toEqual([false, false, false]);
+  expect(await checkedIn("Show as")).toEqual([mode]);
+  expect(radio("Full screen").disabled).toBe(true);
+  expect(radio("Window").disabled).toBe(false);
+  expect(screen.queryByText(/No template fits/)).toBeNull();
+  // Nothing is sent by looking.
+  expect(lastPlace()).toBeUndefined();
+});
+
+test.each([true, false])(
+  "with the saved display missing, Window gives it up for the main one (full screen: %s)",
+  async (fullScreen) => {
+    backend(3, 8, { monitor: DISPLAY9, fullScreen }, threeDisplays);
+    show();
+    await screen.findByText(UNTIL_BACK);
+
+    // Also when it is the one already checked.
+    await userEvent.click(radio("Window"));
+
+    await waitFor(() => expect(lastPlace()).toEqual({ monitor: null, fullScreen: false }));
+    await waitFor(() => expect(screen.queryByText(UNTIL_BACK)).toBeNull());
+    expect(await checkedIn("Where the panel goes")).toEqual([MAIN]);
+  },
+);
+
+test("with the saved display missing, another display takes the panel as a window", async () => {
+  backend(3, 8, { monitor: DISPLAY9, fullScreen: true }, threeDisplays);
+  show();
+  await screen.findByText(UNTIL_BACK);
+
+  await userEvent.click(radio(TOUCH));
+
+  expect(lastPlace()).toEqual({ monitor: DISPLAY2, fullScreen: false });
+  expect(await screen.findByText("Window on DISPLAY2")).toBeTruthy();
+  expect(screen.queryByText(UNTIL_BACK)).toBeNull();
+  expect(screen.queryByRole("radio", { name: "DISPLAY9 · not connected" })).toBeNull();
+});
+
+test("a display unplugged while the settings are open is said to be missing", async () => {
+  backend(3, 8, { monitor: DISPLAY2, fullScreen: true }, threeDisplays);
+  show();
+  await screen.findByText("Full screen on DISPLAY2");
+  await waitFor(() => expect(handlers["settings-changed"]).toBeDefined());
+
+  displays = threeDisplays.slice(1);
+  saved = { ...saved, placed: placedNow() };
+  await act(async () => emit("settings-changed"));
+
+  expect(await screen.findByText(UNTIL_BACK)).toBeTruthy();
+  expect(screen.getByRole("radio", { name: "DISPLAY2 · not connected" })).toBeTruthy();
+  expect(screen.queryByRole("radio", { name: TOUCH })).toBeNull();
+  expect(screen.getByText("Window on DISPLAY1")).toBeTruthy();
+});
+
+const onMain = { monitor: DISPLAY1, fullScreen: false };
+
+test.each<[string, Partial<DisplaySettings>, string | null]>([
+  ["another display", { monitor: DISPLAY2, fullScreen: true, placed: onMain }, "DISPLAY2"],
+  ["the main display in full screen", { monitor: DISPLAY1, fullScreen: true, placed: onMain }, "DISPLAY1"],
+  // The window on the main display always fits, and what is where it was asked is not said.
+  ["nothing chosen", { monitor: null, fullScreen: true, placed: onMain }, null],
+  ["the display it is on", { monitor: DISPLAY2, fullScreen: true }, null],
+])("a panel that is not where it was saved says why: %s", async (_, patch, name) => {
+  backend(3, 8, patch, threeDisplays);
+  show();
+  await screen.findByRole("group", { name: "Where the panel goes" });
+  if (name === null) {
+    expect(screen.queryByText(/No template fits/)).toBeNull();
+    return;
+  }
+  expect(screen.getByText(`No template fits ${name}. The panel is a window on the main display.`)).toBeTruthy();
+  expect(screen.getByText("Window on DISPLAY1")).toBeTruthy();
+  // The choice is kept.
+  expect(await checkedIn("Show as")).toEqual(["Full screen"]);
+});
+
+test("a main display without a name takes the window and not the full screen", async () => {
+  const [touch, main] = threeDisplays;
+  backend(3, 8, { monitor: DISPLAY2 }, [touch, { ...main, id: null, name: "Display 2" }]);
+  show();
+  const unnamed = await screen.findByRole<HTMLInputElement>("radio", { name: "Display 2, 2560 × 1440, main display" });
+  expect(unnamed.disabled).toBe(false);
+
+  await userEvent.click(unnamed);
+
+  expect(lastPlace()).toEqual({ monitor: null, fullScreen: false });
+  await waitFor(() => expect(unnamed.checked).toBe(true));
+  expect(radio("Full screen").disabled).toBe(true);
+});
+
+test("a refusal is told with its reason, and any pick takes it back", async () => {
+  backend(3, 8, {}, threeDisplays);
+  const answer = invokeMock.getMockImplementation()!;
+  invokeMock.mockImplementation((command, args, options) =>
+    command === "set_display_settings" ? Promise.reject("`big` does not fit this display") : answer(command, args, options),
+  );
+  const { onError } = show();
+  await screen.findByRole("group", { name: "Where the panel goes" });
+
+  await userEvent.click(radio(TOUCH));
+  await waitFor(() => expect(onError).toHaveBeenLastCalledWith("`big` does not fit this display"));
+  // Everything stays as it was.
+  expect(await checkedIn("Where the panel goes")).toEqual([MAIN]);
+  expect(screen.getByText("Window on DISPLAY1")).toBeTruthy();
+
+  // The choice already checked is an answer too, though it sends nothing.
+  await userEvent.click(radio("Medium"));
+  expect(onError).toHaveBeenLastCalledWith(null);
+  expect(invokeMock).not.toHaveBeenCalledWith("set_key_size", expect.anything());
 });

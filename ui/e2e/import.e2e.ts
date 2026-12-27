@@ -62,6 +62,28 @@ test("each launcher shows what it opens, unticked, and Import sends only the tic
   ]);
 });
 
+test("each launcher's box and name are in one line a finger can hit", async ({ page }) => {
+  await installFakeBackend(page);
+  await page.goto("/#import");
+  const label = page.locator("label", { has: page.getByRole("checkbox", { name: "notepad" }) });
+  const measured = await label.evaluate((line) => {
+    const box = line.querySelector("input")!.getBoundingClientRect();
+    const text = document.createRange();
+    text.selectNodeContents([...line.childNodes].find((node) => node.textContent?.trim())!);
+    const name = text.getBoundingClientRect();
+    const middle = (r: DOMRect) => r.top + r.height / 2;
+    return {
+      height: line.getBoundingClientRect().height,
+      gap: name.left - box.right,
+      apart: Math.abs(middle(box) - middle(name)),
+    };
+  });
+  expect(measured.height).toBeGreaterThanOrEqual(44);
+  expect(measured.apart).toBeLessThan(2);
+  // The margin a browser gives a checkbox is less.
+  expect(measured.gap).toBeGreaterThanOrEqual(8);
+});
+
 test("Cancel lets the import go", async ({ page }) => {
   await installFakeBackend(page);
   await page.goto("/#import");

@@ -144,6 +144,9 @@ export type FakeFolder = {
   pageNames?: (string | null)[];
 };
 
+/** A saved choice of display: `set_display_settings`'s arguments. */
+export type SavedPlace = Pick<DisplaySettings, "monitor" | "fullScreen">;
+
 export type FakeOptions = {
   sidebarSide?: "left" | "right";
   /** The pages the backend sends, one list of components per page; three pages of two when absent. */
@@ -174,6 +177,10 @@ export type FakeOptions = {
   gestures?: Partial<Gestures>;
   /** What `list_displays` answers; DISPLAY1, the primary, and DISPLAY2 when absent. */
   displays?: Display[];
+  /** Where the panel goes, as saved before Plinth settings opens; the window on the primary display when absent. */
+  saved?: SavedPlace;
+  /** Why `set_display_settings` and `set_key_size` refuse every change, as Rust does when the template does not fit; they accept when absent. */
+  refuse?: string;
   /** The square keys of the page area; `Medium` keys in the 900×300 window, 8×3 of 80px, filling the page area, when absent. */
   grid?: KeyGrid;
   /** The template's folders, in the order it declares them; none when absent. */
@@ -372,9 +379,28 @@ export const DEFAULT_GRID: KeyGrid = { cols: 8, rows: 3, keySize: 80, mode: "fil
 
 /** Two displays, as `list_displays` names them on Windows. */
 const DEFAULT_DISPLAYS: Display[] = [
-  { id: "\\\\.\\DISPLAY1", label: "DISPLAY1 · 1920×1080 (primary)", primary: true },
-  { id: "\\\\.\\DISPLAY2", label: "DISPLAY2 · 2560×1440", primary: false },
+  { id: "\\\\.\\DISPLAY1", name: "DISPLAY1", x: 0, y: 0, width: 1920, height: 1080, primary: true },
+  { id: "\\\\.\\DISPLAY2", name: "DISPLAY2", x: 1920, y: 0, width: 2560, height: 1440, primary: false },
 ];
+
+/** Three displays: a very wide primary one, one above it and a low touch screen under it. */
+export const THREE_DISPLAYS: Display[] = [
+  { id: "\\\\.\\DISPLAY1", name: "DISPLAY1", x: 0, y: 0, width: 5120, height: 1440, primary: true },
+  { id: "\\\\.\\DISPLAY6", name: "DISPLAY6", x: 0, y: -1080, width: 1920, height: 1080, primary: false },
+  { id: "\\\\.\\DISPLAY2", name: "DISPLAY2", x: 1528, y: 1440, width: 1920, height: 480, primary: false },
+];
+
+/** `count` pairs of colours that fall short of their contrast, each of its own button: `key_1`, `key_2`… */
+export function contrastProblems(count: number): ContrastFailure[] {
+  return Array.from({ length: count }, (_, index) => ({
+    component: `key_${index + 1}`,
+    tone: null,
+    foreground: "color.button.text.rest",
+    background: "color.button.background.rest",
+    ratio: 2.08,
+    required: 4.5,
+  }));
+}
 
 /** What the backend holds of its template, and changes on `emitPanelChanged`. */
 type TemplateData = {
@@ -469,7 +495,10 @@ export type FakeCall = { cmd: string; args: unknown };
  * theme are built here, in Node, and handed to the page as an argument.
  * `template_images` answers with `options.images`, and every view carries
  * `options.panelBackgroundId`, when given, as the image behind the panel. `list_displays` answers
- * with `options.displays`; `set_display_settings`, `set_key_size`,
+ * with `options.displays`, and the settings start on `options.saved`; `placed`, where the panel is,
+ * is the saved display while it is among them, and otherwise the window on the primary one, as
+ * Rust's `placement` does. With `options.refuse`, a display or a key size is refused with that
+ * text and nothing changes; without it, `set_display_settings`, `set_key_size`,
  * `set_layout`, `set_motion`, `set_keep_mouse_off` and `set_sidebar_side`
  * keep what they get and answer with all the settings, `Medium` keys, `fill`
  * and `options.motion` at first, as `display_settings` does after, with the
@@ -494,11 +523,12 @@ export async function installFakeBackend(page: Page, options: FakeOptions = {}):
 }
 
 /** What the fake backend starts from: `options` with the defaults filled in, as the page gets them. */
-export type FakeSetup = Pick<FakeOptions, "sidebarSide" | "failPress" | "motion"> & {
+export type FakeSetup = Pick<FakeOptions, "sidebarSide" | "failPress" | "motion" | "refuse"> & {
   data: TemplateData;
   /** What `default_theme` answers: Plinth's default theme. */
   defaultTheme: ThemeVars;
   displays: Display[];
+  saved: SavedPlace;
   grid: KeyGrid;
   importSummary: ImportSummary;
   importDone: ImportDone;
@@ -513,6 +543,8 @@ export function fakeSetup(options: FakeOptions = {}): FakeSetup {
     data: templateData(options),
     defaultTheme: defaultTheme.vars,
     displays: options.displays ?? DEFAULT_DISPLAYS,
+    saved: options.saved ?? { monitor: null, fullScreen: false },
+    refuse: options.refuse,
     grid: options.grid ?? DEFAULT_GRID,
     motion: options.motion ?? "always",
     importSummary: options.importSummary ?? DEFAULT_IMPORT_SUMMARY,
@@ -566,20 +598,34 @@ export function fakeWindow(
     medium: { fitRows: 3, fitCols: 8 },
     large: { fitRows: 2, fitCols: 7 },
   };
-  /** The settings the view does not hold too: whether the mouse is kept off and the side are `state`'s. */
-  let displaySettings: Omit<DisplaySettings, "keepMouseOff" | "sidebarSide"> = {
-    monitor: null,
-    fullScreen: false,
+  /**
+   * The settings the view does not hold too: whether the mouse is kept off and the side are
+   * `state`'s. Where the panel is comes from these and the displays.
+   */
+  let displaySettings: Omit<DisplaySettings, "keepMouseOff" | "sidebarSide" | "placed"> = {
+    ...setup.saved,
     keySize: "medium",
     layout: "fill",
     motion: state.motion,
     ...FIT_GRIDS.medium,
+  };
+  /** Where the panel is for the saved choice: on its display, or the window on the primary one. */
+  const placedNow = (): DisplaySettings["placed"] => {
+    const { monitor, fullScreen } = displaySettings;
+    if (monitor !== null && setup.displays.some((display) => display.id === monitor)) return { monitor, fullScreen };
+    const main = setup.displays.find((display) => display.primary) ?? setup.displays[0];
+    return { monitor: main?.id ?? null, fullScreen: false };
+  };
+  /** Refuses a change when the setup says so, with the text as Rust sends it. */
+  const refuseIfTold = () => {
+    if (setup.refuse !== undefined) throw setup.refuse;
   };
   /** All the settings, as `display_settings` answers them. */
   const settingsNow = (): DisplaySettings => ({
     ...displaySettings,
     keepMouseOff: state.mouseGuard,
     sidebarSide: state.sidebarSide,
+    placed: placedNow(),
   });
 
   /** The folder of `id`, if the template has it. */
@@ -941,11 +987,13 @@ export function fakeWindow(
         case "display_settings":
           return settingsNow();
         case "set_display_settings": {
+          refuseIfTold();
           const { monitor, fullScreen } = args as Pick<DisplaySettings, "monitor" | "fullScreen">;
           displaySettings = { ...displaySettings, monitor, fullScreen };
           return settingsNow();
         }
         case "set_key_size": {
+          refuseIfTold();
           const keySize = (args as { keySize: KeySize }).keySize;
           displaySettings = { ...displaySettings, keySize, ...FIT_GRIDS[keySize] };
           return settingsNow();

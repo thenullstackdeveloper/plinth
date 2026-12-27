@@ -383,7 +383,6 @@ pub fn run() {
             commands::set_motion,
             commands::set_keep_mouse_off,
             commands::set_sidebar_side,
-            commands::fit_settings_window,
             commands::template_checks,
             commands::default_theme,
             commands::import_summary,

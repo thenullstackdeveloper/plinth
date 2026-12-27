@@ -24,9 +24,9 @@ use plinth_infra::launchers::TableLaunchers;
 #[cfg(feature = "test-mode")]
 use plinth_infra::record::{Record, RecordedLaunchers};
 use serde::Serialize;
-use tauri::{AppHandle, Emitter, LogicalSize, Manager, Runtime, State};
+use tauri::{AppHandle, Emitter, Manager, Runtime, State};
 
-use crate::displays::place_panel_at;
+use crate::displays::{place_panel_at, placed, PanelPlace};
 use crate::import::{
     accept_import, cancel_and_close, import_summary_of, save_import_report, ImportDoneDto,
     ImportState, ImportSummaryDto,
@@ -36,10 +36,7 @@ use crate::panel::{
 };
 use crate::press_gate::PressGate;
 use crate::tray::{rebuild_templates_menu, template_label};
-use crate::window::{
-    fit_settings_height, monitor_infos, panel_size, placement, settings_window_spec, MonitorInfo,
-    SETTINGS_WINDOW_LABEL,
-};
+use crate::window::{monitor_infos, panel_size, placement, MonitorInfo};
 
 /// The input adapter of the running platform. Only Windows sends real keys;
 /// elsewhere the panel logs them.
@@ -403,20 +400,36 @@ pub async fn navigate(
     answer_navigation(panel.inner(), &intent)
 }
 
-/// A display the settings list, and choose by its `id`.
+/// A display the settings draw, and choose by its `id`: its name, and its
+/// place and size among the others, in physical pixels.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct DisplayDto {
     /// The system's name (`\\.\DISPLAY2`), or `None` when it has none: such
     /// a display cannot be saved, so the settings show it disabled.
     pub id: Option<String>,
-    pub label: String,
+    pub name: String,
+    pub x: i32,
+    pub y: i32,
+    pub width: u32,
+    pub height: u32,
     pub primary: bool,
+}
+
+/// Where the panel is now, which is not always what is saved: with its
+/// display gone, or with no template that fits it, the panel is the window
+/// on the primary one. `monitor` is the display's `id`, or `None` when it
+/// has none or the panel is not placed.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PlacedDto {
+    pub monitor: Option<String>,
+    pub full_screen: bool,
 }
 
 /// The display settings as the UI reads them: where the panel goes, the
 /// side of its keys, how the page lays them out, how the panel moves,
-/// whether the mouse is kept off it, the side of its sidebar, and the grid
-/// that fits the panel with those keys.
+/// whether the mouse is kept off it, the side of its sidebar, the grid that
+/// fits the panel with those keys, and where the panel really is.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DisplaySettingsDto {
@@ -437,11 +450,12 @@ pub struct DisplaySettingsDto {
     /// now and the default theme, as [`key_capacity_with`] counts them.
     pub fit_rows: u16,
     pub fit_cols: u16,
+    pub placed: PlacedDto,
 }
 
 impl DisplaySettingsDto {
-    /// The settings `panel` has now.
-    pub fn of<I, P, C, S>(panel: &Panel<I, P, C, S>) -> Self
+    /// The settings `panel` has now, with its window at `placed`.
+    pub fn of<I, P, C, S>(panel: &Panel<I, P, C, S>, placed: PlacedDto) -> Self
     where
         I: InputSender,
         P: GameKeybindProvider,
@@ -464,6 +478,7 @@ impl DisplaySettingsDto {
             sidebar_side: sidebar_side_name(panel.sidebar_side()),
             fit_rows: narrow(fit.rows),
             fit_cols: narrow(fit.cols),
+            placed,
         }
     }
 }
@@ -525,16 +540,30 @@ pub fn parse_sidebar_side(name: &str) -> Option<SidebarSide> {
 }
 
 /// How the settings name the display `m`, the `index`-th of the list:
-/// `DISPLAY2 · 2560×1440`, its name without the `\\.\` of Windows and its
-/// physical resolution, with ` (primary)` for the primary one. One without a
-/// name is `Display <n>`, counting from 1.
-pub fn display_label(m: &MonitorInfo, index: usize) -> String {
-    let name = match m.id.as_deref() {
+/// `DISPLAY2`, its name without the `\\.\` of Windows. One without a name
+/// is `Display <n>`, counting from 1.
+pub fn display_name(m: &MonitorInfo, index: usize) -> String {
+    match m.id.as_deref() {
         Some(id) => id.strip_prefix(r"\\.\").unwrap_or(id).to_string(),
         None => format!("Display {}", index + 1),
-    };
-    let primary = if m.primary { " (primary)" } else { "" };
-    format!("{name} · {}×{}{primary}", m.width, m.height)
+    }
+}
+
+/// `monitors` as the settings draw them, in the same order.
+pub fn display_dtos(monitors: &[MonitorInfo]) -> Vec<DisplayDto> {
+    monitors
+        .iter()
+        .enumerate()
+        .map(|(index, m)| DisplayDto {
+            id: m.id.clone(),
+            name: display_name(m, index),
+            x: m.x,
+            y: m.y,
+            width: m.width,
+            height: m.height,
+            primary: m.primary,
+        })
+        .collect()
 }
 
 /// The system's displays, as [`monitor_infos`] reads them.
@@ -547,22 +576,29 @@ pub(crate) fn system_monitors<R: Runtime>(app: &AppHandle<R>) -> Result<Vec<Moni
 /// The displays connected now, in the system's order.
 #[tauri::command]
 pub async fn list_displays(app: AppHandle) -> Result<Vec<DisplayDto>, String> {
-    Ok(system_monitors(&app)?
-        .iter()
-        .enumerate()
-        .map(|(index, m)| DisplayDto {
-            id: m.id.clone(),
-            label: display_label(m, index),
-            primary: m.primary,
-        })
-        .collect())
+    Ok(display_dtos(&system_monitors(&app)?))
 }
 
-/// The display the panel goes on, as saved.
+/// Where the panel is now. It reads the displays, which waits for the main
+/// thread, so it is asked for without the panel's lock. Without them, the
+/// panel counts as not placed.
+fn placed_now<R: Runtime>(app: &AppHandle<R>) -> PlacedDto {
+    let monitors = system_monitors(app).unwrap_or_default();
+    match app.state::<Mutex<PanelPlace>>().lock() {
+        Ok(place) => placed(place.target(), &monitors),
+        Err(_) => PlacedDto::default(),
+    }
+}
+
+/// The settings as saved, and where the panel is now.
 #[tauri::command]
-pub fn display_settings(panel: State<'_, Mutex<AppPanel>>) -> Result<DisplaySettingsDto, String> {
+pub async fn display_settings(
+    panel: State<'_, Mutex<AppPanel>>,
+    app: AppHandle,
+) -> Result<DisplaySettingsDto, String> {
+    let placed = placed_now(&app);
     let panel = panel.lock().map_err(|e| e.to_string())?;
-    Ok(DisplaySettingsDto::of(&panel))
+    Ok(DisplaySettingsDto::of(&panel, placed))
 }
 
 /// Why a display or a key size was refused: the template on screen, named
@@ -605,10 +641,9 @@ pub async fn set_display_settings(
         }
         panel.set_display(choice);
         rebuild_templates_menu(&app, &panel);
-        (
-            placement(panel.display(), &monitors),
-            DisplaySettingsDto::of(&panel),
-        )
+        let target = placement(panel.display(), &monitors);
+        let saved = DisplaySettingsDto::of(&panel, placed(Some(&target), &monitors));
+        (target, saved)
     };
     place_panel_at(&window, &target).map_err(|e| e.to_string())?;
     if let Err(e) = app.emit(PANEL_CHANGED_EVENT, ()) {
@@ -629,13 +664,14 @@ pub async fn set_key_size(
     app: AppHandle,
 ) -> Result<DisplaySettingsDto, String> {
     let key = parse_key_size(&key_size).ok_or_else(|| format!("unknown key size `{key_size}`"))?;
+    let placed = placed_now(&app);
     let saved = {
         let mut panel = panel.lock().map_err(|e| e.to_string())?;
         if let Err(e) = panel.set_key_size(key) {
             return Err(does_not_fit_message(panel.template_name(), &e, "key size"));
         }
         rebuild_templates_menu(&app, &panel);
-        DisplaySettingsDto::of(&panel)
+        DisplaySettingsDto::of(&panel, placed)
     };
     if let Err(e) = app.emit(PANEL_CHANGED_EVENT, ()) {
         eprintln!("plinth: could not tell the UI the panel changed: {e}");
@@ -654,10 +690,11 @@ pub async fn set_layout(
     app: AppHandle,
 ) -> Result<DisplaySettingsDto, String> {
     let layout = parse_layout(&layout).ok_or_else(|| format!("unknown layout `{layout}`"))?;
+    let placed = placed_now(&app);
     let saved = {
         let mut panel = panel.lock().map_err(|e| e.to_string())?;
         panel.set_layout(layout);
-        DisplaySettingsDto::of(&panel)
+        DisplaySettingsDto::of(&panel, placed)
     };
     if let Err(e) = app.emit(PANEL_CHANGED_EVENT, ()) {
         eprintln!("plinth: could not tell the UI the panel changed: {e}");
@@ -676,10 +713,11 @@ pub async fn set_motion(
     app: AppHandle,
 ) -> Result<DisplaySettingsDto, String> {
     let motion = parse_motion(&motion).ok_or_else(|| format!("unknown motion `{motion}`"))?;
+    let placed = placed_now(&app);
     let saved = {
         let mut panel = panel.lock().map_err(|e| e.to_string())?;
         panel.set_motion(motion);
-        DisplaySettingsDto::of(&panel)
+        DisplaySettingsDto::of(&panel, placed)
     };
     if let Err(e) = app.emit(PANEL_CHANGED_EVENT, ()) {
         eprintln!("plinth: could not tell the UI the panel changed: {e}");
@@ -697,10 +735,11 @@ pub async fn set_keep_mouse_off(
     panel: State<'_, Mutex<AppPanel>>,
     app: AppHandle,
 ) -> Result<DisplaySettingsDto, String> {
+    let placed = placed_now(&app);
     let saved = {
         let mut panel = panel.lock().map_err(|e| e.to_string())?;
         panel.set_keep_mouse_off(on);
-        DisplaySettingsDto::of(&panel)
+        DisplaySettingsDto::of(&panel, placed)
     };
     if let Err(e) = app.emit(PANEL_CHANGED_EVENT, ()) {
         eprintln!("plinth: could not tell the UI the panel changed: {e}");
@@ -718,43 +757,16 @@ pub async fn set_sidebar_side(
     app: AppHandle,
 ) -> Result<DisplaySettingsDto, String> {
     let side = parse_sidebar_side(&side).ok_or_else(|| format!("unknown sidebar side `{side}`"))?;
+    let placed = placed_now(&app);
     let saved = {
         let mut panel = panel.lock().map_err(|e| e.to_string())?;
         panel.set_sidebar_side(side);
-        DisplaySettingsDto::of(&panel)
+        DisplaySettingsDto::of(&panel, placed)
     };
     if let Err(e) = app.emit(PANEL_CHANGED_EVENT, ()) {
         eprintln!("plinth: could not tell the UI the panel changed: {e}");
     }
     Ok(saved)
-}
-
-/// Sizes the settings window to `height`, its content's height in logical
-/// pixels as the UI measures it, as [`fit_settings_height`] says for the
-/// display it is on (the primary one if that cannot be told), and centres it
-/// there. The width stays the one it opens with.
-#[tauri::command]
-pub async fn fit_settings_window(height: f64, app: AppHandle) -> Result<(), String> {
-    let window = app
-        .get_webview_window(SETTINGS_WINDOW_LABEL)
-        .ok_or_else(|| "the settings window is gone".to_string())?;
-    let monitor = match window.current_monitor().map_err(|e| e.to_string())? {
-        Some(monitor) => Some(monitor),
-        None => window.primary_monitor().map_err(|e| e.to_string())?,
-    }
-    .ok_or_else(|| "no display to fit the settings window on".to_string())?;
-    let work_area = f64::from(monitor.work_area().size.height) / monitor.scale_factor();
-    let scale = window.scale_factor().map_err(|e| e.to_string())?;
-    let outer = window.outer_size().map_err(|e| e.to_string())?.height;
-    let inner = window.inner_size().map_err(|e| e.to_string())?.height;
-    let frame = f64::from(outer.saturating_sub(inner)) / scale;
-    window
-        .set_size(LogicalSize::new(
-            settings_window_spec().width,
-            fit_settings_height(height, work_area, frame),
-        ))
-        .map_err(|e| e.to_string())?;
-    window.center().map_err(|e| e.to_string())
 }
 
 /// A pair of a template's colours that falls short of its contrast, as
@@ -1241,19 +1253,79 @@ sidebar:
         }
     }
 
+    /// The panel on no display, as before Plinth places it.
+    fn nowhere() -> PlacedDto {
+        PlacedDto {
+            monitor: None,
+            full_screen: false,
+        }
+    }
+
     #[test]
-    fn display_labels_drop_the_prefix_and_mark_the_primary() {
+    fn display_names_drop_the_prefix() {
+        // The size and the primary display are told apart, not in the name.
         assert_eq!(
-            display_label(&monitor(Some(r"\\.\DISPLAY1"), 1920, 1080, true), 0),
-            "DISPLAY1 · 1920×1080 (primary)"
+            display_name(&monitor(Some(r"\\.\DISPLAY1"), 1920, 1080, true), 0),
+            "DISPLAY1"
+        );
+        // The number is the system's, not the place in the list.
+        assert_eq!(
+            display_name(&monitor(Some(r"\\.\DISPLAY6"), 2560, 1440, false), 1),
+            "DISPLAY6"
         );
         assert_eq!(
-            display_label(&monitor(Some(r"\\.\DISPLAY2"), 2560, 1440, false), 1),
-            "DISPLAY2 · 2560×1440"
+            display_name(&monitor(None, 800, 600, false), 2),
+            "Display 3"
         );
+    }
+
+    #[test]
+    fn displays_say_where_they_are() {
+        let monitors = [
+            MonitorInfo {
+                scale: 1.5,
+                ..monitor(Some(r"\\.\DISPLAY1"), 5120, 1440, true)
+            },
+            MonitorInfo {
+                y: -1080,
+                ..monitor(Some(r"\\.\DISPLAY6"), 1920, 1080, false)
+            },
+            MonitorInfo {
+                x: 1528,
+                y: 1440,
+                ..monitor(None, 1920, 480, false)
+            },
+        ];
+        // In physical pixels, whatever the scale, and in the system's order.
         assert_eq!(
-            display_label(&monitor(None, 800, 600, false), 2),
-            "Display 3 · 800×600"
+            serde_json::to_string(&display_dtos(&monitors)).unwrap(),
+            concat!(
+                r#"[{"id":"\\\\.\\DISPLAY1","name":"DISPLAY1","x":0,"y":0,"width":5120,"height":1440,"primary":true},"#,
+                r#"{"id":"\\\\.\\DISPLAY6","name":"DISPLAY6","x":0,"y":-1080,"width":1920,"height":1080,"primary":false},"#,
+                r#"{"id":null,"name":"Display 3","x":1528,"y":1440,"width":1920,"height":480,"primary":false}]"#
+            )
+        );
+        assert!(display_dtos(&[]).is_empty());
+    }
+
+    #[test]
+    fn display_settings_carry_where_the_panel_is() {
+        // The saved choice and the place are told apart: here the panel is
+        // on a display nobody chose.
+        let (panel, _) = repeat_panel();
+        let panel = panel.into_inner().unwrap();
+        let placed = PlacedDto {
+            monitor: Some(r"\\.\DISPLAY2".into()),
+            full_screen: true,
+        };
+        let settings = DisplaySettingsDto::of(&panel, placed);
+        assert_eq!((settings.monitor, settings.full_screen), (None, false));
+        assert_eq!(
+            (
+                settings.placed.monitor.as_deref(),
+                settings.placed.full_screen
+            ),
+            (Some(r"\\.\DISPLAY2"), true)
         );
     }
 
@@ -1288,10 +1360,14 @@ sidebar:
             sidebar_side: "left",
             fit_rows: 2,
             fit_cols: 7,
+            placed: PlacedDto {
+                monitor: Some(r"\\.\DISPLAY1".into()),
+                full_screen: false,
+            },
         };
         assert_eq!(
             serde_json::to_string(&settings).unwrap(),
-            r#"{"monitor":"\\\\.\\DISPLAY2","fullScreen":true,"keySize":"large","layout":"fixed","motion":"reduced","keepMouseOff":false,"sidebarSide":"left","fitRows":2,"fitCols":7}"#
+            r#"{"monitor":"\\\\.\\DISPLAY2","fullScreen":true,"keySize":"large","layout":"fixed","motion":"reduced","keepMouseOff":false,"sidebarSide":"left","fitRows":2,"fitCols":7,"placed":{"monitor":"\\\\.\\DISPLAY1","fullScreen":false}}"#
         );
     }
 
@@ -1300,10 +1376,10 @@ sidebar:
         let (panel, _) = repeat_panel();
         let mut panel = panel.into_inner().unwrap();
         panel.set_key_size(KeySize::Medium).unwrap();
-        let settings = DisplaySettingsDto::of(&panel);
+        let settings = DisplaySettingsDto::of(&panel, nowhere());
         assert_eq!((settings.fit_rows, settings.fit_cols), (3, 8));
         panel.set_key_size(KeySize::Large).unwrap();
-        let settings = DisplaySettingsDto::of(&panel);
+        let settings = DisplaySettingsDto::of(&panel, nowhere());
         assert_eq!((settings.fit_rows, settings.fit_cols), (2, 7));
         // The touch screen of 1920×480 fits more than the importer's 4 × 10.
         let wide = PanelSize {
@@ -1312,7 +1388,7 @@ sidebar:
         };
         panel.set_size(wide).unwrap();
         panel.set_key_size(KeySize::Small).unwrap();
-        let settings = DisplaySettingsDto::of(&panel);
+        let settings = DisplaySettingsDto::of(&panel, nowhere());
         assert_eq!((settings.fit_rows, settings.fit_cols), (6, 24));
         // What fits is what the domain counts with the default theme.
         let defaults = plinth_infra::design_tokens::embedded_catalog()
@@ -1322,7 +1398,7 @@ sidebar:
             panel.set_size(size).unwrap();
             for key in [KeySize::Small, KeySize::Medium, KeySize::Large] {
                 panel.set_key_size(key).unwrap();
-                let settings = DisplaySettingsDto::of(&panel);
+                let settings = DisplaySettingsDto::of(&panel, nowhere());
                 let fit = key_capacity_with(&defaults, size, key.px());
                 assert_eq!(
                     (u32::from(settings.fit_rows), u32::from(settings.fit_cols)),
@@ -1347,11 +1423,11 @@ sidebar:
         )
         .expect("the template loads");
         assert_eq!(
-            serde_json::to_string(&DisplaySettingsDto::of(&panel)).unwrap(),
-            r#"{"monitor":null,"fullScreen":false,"keySize":"small","layout":"fill","motion":"always","keepMouseOff":true,"sidebarSide":"right","fitRows":4,"fitCols":10}"#
+            serde_json::to_string(&DisplaySettingsDto::of(&panel, nowhere())).unwrap(),
+            r#"{"monitor":null,"fullScreen":false,"keySize":"small","layout":"fill","motion":"always","keepMouseOff":true,"sidebarSide":"right","fitRows":4,"fitCols":10,"placed":{"monitor":null,"fullScreen":false}}"#
         );
         panel.set_key_size(KeySize::Medium).unwrap();
-        assert_eq!(DisplaySettingsDto::of(&panel).key_size, "medium");
+        assert_eq!(DisplaySettingsDto::of(&panel, nowhere()).key_size, "medium");
     }
 
     #[test]
@@ -1366,11 +1442,11 @@ sidebar:
         )
         .expect("the template loads");
         assert_eq!(
-            serde_json::to_string(&DisplaySettingsDto::of(&panel)).unwrap(),
-            r#"{"monitor":null,"fullScreen":false,"keySize":"small","layout":"fill","motion":"always","keepMouseOff":true,"sidebarSide":"right","fitRows":4,"fitCols":10}"#
+            serde_json::to_string(&DisplaySettingsDto::of(&panel, nowhere())).unwrap(),
+            r#"{"monitor":null,"fullScreen":false,"keySize":"small","layout":"fill","motion":"always","keepMouseOff":true,"sidebarSide":"right","fitRows":4,"fitCols":10,"placed":{"monitor":null,"fullScreen":false}}"#
         );
         panel.set_layout(Layout::FixedKeys);
-        assert_eq!(DisplaySettingsDto::of(&panel).layout, "fixed");
+        assert_eq!(DisplaySettingsDto::of(&panel, nowhere()).layout, "fixed");
     }
 
     #[test]
@@ -1394,11 +1470,11 @@ sidebar:
         )
         .expect("the template loads");
         assert_eq!(
-            serde_json::to_string(&DisplaySettingsDto::of(&panel)).unwrap(),
-            r#"{"monitor":null,"fullScreen":false,"keySize":"small","layout":"fill","motion":"always","keepMouseOff":true,"sidebarSide":"right","fitRows":4,"fitCols":10}"#
+            serde_json::to_string(&DisplaySettingsDto::of(&panel, nowhere())).unwrap(),
+            r#"{"monitor":null,"fullScreen":false,"keySize":"small","layout":"fill","motion":"always","keepMouseOff":true,"sidebarSide":"right","fitRows":4,"fitCols":10,"placed":{"monitor":null,"fullScreen":false}}"#
         );
         panel.set_motion(Motion::Reduced);
-        assert_eq!(DisplaySettingsDto::of(&panel).motion, "reduced");
+        assert_eq!(DisplaySettingsDto::of(&panel, nowhere()).motion, "reduced");
     }
 
     #[test]
@@ -1416,7 +1492,7 @@ sidebar:
             PANEL_SIZE,
         )
         .expect("the template loads");
-        let json = serde_json::to_string(&DisplaySettingsDto::of(&panel)).unwrap();
+        let json = serde_json::to_string(&DisplaySettingsDto::of(&panel, nowhere())).unwrap();
         assert!(
             json.contains(r#""keepMouseOff":true,"sidebarSide":"left""#),
             "{json}"
@@ -1427,16 +1503,22 @@ sidebar:
     fn the_settings_change_the_mouse_and_the_side_and_save_them() {
         let (panel, _) = repeat_panel();
         let mut panel = panel.into_inner().unwrap();
-        assert!(DisplaySettingsDto::of(&panel).keep_mouse_off);
-        assert_eq!(DisplaySettingsDto::of(&panel).sidebar_side, "right");
+        assert!(DisplaySettingsDto::of(&panel, nowhere()).keep_mouse_off);
+        assert_eq!(
+            DisplaySettingsDto::of(&panel, nowhere()).sidebar_side,
+            "right"
+        );
 
         panel.set_keep_mouse_off(false);
-        assert!(!DisplaySettingsDto::of(&panel).keep_mouse_off);
+        assert!(!DisplaySettingsDto::of(&panel, nowhere()).keep_mouse_off);
         assert!(!panel.config().load().unwrap().keep_mouse_off);
 
         panel.set_sidebar_side(SidebarSide::Left);
         assert_eq!(panel.sidebar_side(), SidebarSide::Left);
-        assert_eq!(DisplaySettingsDto::of(&panel).sidebar_side, "left");
+        assert_eq!(
+            DisplaySettingsDto::of(&panel, nowhere()).sidebar_side,
+            "left"
+        );
         assert_eq!(panel.render().sidebar_side, "left");
         assert_eq!(
             panel.config().load().unwrap().sidebar_side,
@@ -1445,10 +1527,16 @@ sidebar:
 
         // The side it already has stays.
         panel.set_sidebar_side(SidebarSide::Left);
-        assert_eq!(DisplaySettingsDto::of(&panel).sidebar_side, "left");
+        assert_eq!(
+            DisplaySettingsDto::of(&panel, nowhere()).sidebar_side,
+            "left"
+        );
 
         panel.set_sidebar_side(SidebarSide::Right);
-        assert_eq!(DisplaySettingsDto::of(&panel).sidebar_side, "right");
+        assert_eq!(
+            DisplaySettingsDto::of(&panel, nowhere()).sidebar_side,
+            "right"
+        );
         assert_eq!(
             panel.config().load().unwrap().sidebar_side,
             SidebarSide::Right
