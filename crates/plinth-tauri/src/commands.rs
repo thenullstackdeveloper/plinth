@@ -452,6 +452,13 @@ pub struct DisplaySettingsDto {
     pub key_size: &'static str,
     /// The side the panel uses now ([`Panel::key_in_use`]), named the same.
     pub key_in_use: &'static str,
+    /// The sides with which the template on screen fits the panel
+    /// ([`Panel::fits_key`]), named the same, from the smallest. They only
+    /// count with `"fixed"`, but are the same in both layouts.
+    pub keys_that_fit: Vec<&'static str>,
+    /// Whether the three sides give the same keys, those of the template's
+    /// theme ([`Panel::template_sets_keys`]).
+    pub template_sets_keys: bool,
     /// `"fill"` or `"fixed"`, as [`layout_name`] names it.
     pub layout: &'static str,
     /// `"always"`, `"system"` or `"reduced"`, as [`motion_name`] names it.
@@ -492,6 +499,12 @@ impl DisplaySettingsDto {
             full_screen: display.full_screen,
             key_size: key_size_name(panel.key_size()),
             key_in_use: key_size_name(key_in_use),
+            keys_that_fit: [KeySize::Small, KeySize::Medium, KeySize::Large]
+                .into_iter()
+                .filter(|&key| panel.fits_key(key))
+                .map(key_size_name)
+                .collect(),
+            template_sets_keys: panel.template_sets_keys(),
             layout: layout_name(panel.layout()),
             motion: motion_name(panel.motion()),
             keep_mouse_off: panel.keep_mouse_off(),
@@ -1605,6 +1618,8 @@ sidebar:
             full_screen: true,
             key_size: "large",
             key_in_use: "medium",
+            keys_that_fit: vec!["small", "medium"],
+            template_sets_keys: false,
             layout: "fixed",
             motion: "reduced",
             keep_mouse_off: false,
@@ -1620,7 +1635,7 @@ sidebar:
         };
         assert_eq!(
             serde_json::to_string(&settings).unwrap(),
-            r#"{"monitor":"\\\\.\\DISPLAY2","fullScreen":true,"keySize":"large","keyInUse":"medium","layout":"fixed","motion":"reduced","keepMouseOff":false,"sidebarSide":"left","fitRows":2,"fitCols":7,"panelWidth":1920,"panelHeight":480,"placed":{"monitor":"\\\\.\\DISPLAY1","fullScreen":false}}"#
+            r#"{"monitor":"\\\\.\\DISPLAY2","fullScreen":true,"keySize":"large","keyInUse":"medium","keysThatFit":["small","medium"],"templateSetsKeys":false,"layout":"fixed","motion":"reduced","keepMouseOff":false,"sidebarSide":"left","fitRows":2,"fitCols":7,"panelWidth":1920,"panelHeight":480,"placed":{"monitor":"\\\\.\\DISPLAY1","fullScreen":false}}"#
         );
     }
 
@@ -1720,6 +1735,77 @@ sidebar:
         assert_eq!(told(&panel), ("large", "small", (4, 10)));
     }
 
+    /// The key sizes that fit, and whether the template sets its own, as the
+    /// settings of `panel` say them: the same whatever its layout.
+    fn told_of_the_keys(panel: &mut PickPanel) -> (Vec<&'static str>, bool) {
+        let [fill, fixed] = [Layout::Fill, Layout::FixedKeys].map(|layout| {
+            panel.set_layout(layout);
+            let settings = DisplaySettingsDto::of(panel, nowhere());
+            (settings.keys_that_fit, settings.template_sets_keys)
+        });
+        assert_eq!(fill, fixed, "the layout does not count");
+        fixed
+    }
+
+    #[test]
+    fn the_settings_say_which_key_sizes_fit() {
+        let mut panel = picked_panel(PANEL_SIZE);
+        let wide = PanelSize {
+            width: 1920,
+            height: 480,
+        };
+        for (cols, in_the_window) in [
+            (9, vec!["small"]),
+            (8, vec!["small", "medium"]),
+            (7, vec!["small", "medium", "large"]),
+        ] {
+            panel.set_size(PANEL_SIZE).unwrap();
+            panel
+                .switch_template(
+                    "columns.yaml",
+                    &TemplatePackage::single_file(columns_template(cols)),
+                )
+                .expect("the columns fit the smallest keys");
+            // What fits does not depend on what was chosen.
+            for chosen in [KeySize::Small, KeySize::Medium, KeySize::Large] {
+                panel.set_key_size(chosen);
+                assert_eq!(
+                    told_of_the_keys(&mut panel),
+                    (in_the_window.clone(), false),
+                    "{cols} columns in the window with {chosen:?}"
+                );
+            }
+            // The panel grows with the template on it.
+            panel.set_size(wide).unwrap();
+            assert_eq!(
+                told_of_the_keys(&mut panel),
+                (vec!["small", "medium", "large"], false),
+                "{cols} columns at 1920×480"
+            );
+        }
+    }
+
+    #[test]
+    fn a_theme_with_large_keys_sets_them() {
+        // `Large` is 96px, the most a theme can ask for: from there the three
+        // sizes are the same.
+        for (min, sets) in [(96, true), (95, false), (80, false)] {
+            let mut panel = picked_panel(PANEL_SIZE);
+            let themed = format!(
+                "{}theme:\n  size.button.min: \"{min}px\"\n",
+                columns_template(7)
+            );
+            panel
+                .switch_template("themed.yaml", &TemplatePackage::single_file(themed))
+                .expect("seven columns fit the largest keys");
+            assert_eq!(
+                told_of_the_keys(&mut panel),
+                (vec!["small", "medium", "large"], sets),
+                "a theme of {min}px"
+            );
+        }
+    }
+
     #[test]
     fn display_settings_carry_the_size_of_the_panel() {
         let (panel, _) = repeat_panel();
@@ -1764,7 +1850,7 @@ sidebar:
         .expect("the template loads");
         assert_eq!(
             serde_json::to_string(&DisplaySettingsDto::of(&panel, nowhere())).unwrap(),
-            r#"{"monitor":null,"fullScreen":false,"keySize":"small","keyInUse":"small","layout":"fill","motion":"always","keepMouseOff":true,"sidebarSide":"right","fitRows":4,"fitCols":10,"panelWidth":900,"panelHeight":300,"placed":{"monitor":null,"fullScreen":false}}"#
+            r#"{"monitor":null,"fullScreen":false,"keySize":"small","keyInUse":"small","keysThatFit":["small","medium","large"],"templateSetsKeys":false,"layout":"fill","motion":"always","keepMouseOff":true,"sidebarSide":"right","fitRows":4,"fitCols":10,"panelWidth":900,"panelHeight":300,"placed":{"monitor":null,"fullScreen":false}}"#
         );
         panel.set_key_size(KeySize::Medium);
         assert_eq!(DisplaySettingsDto::of(&panel, nowhere()).key_size, "medium");
@@ -1783,7 +1869,7 @@ sidebar:
         .expect("the template loads");
         assert_eq!(
             serde_json::to_string(&DisplaySettingsDto::of(&panel, nowhere())).unwrap(),
-            r#"{"monitor":null,"fullScreen":false,"keySize":"small","keyInUse":"small","layout":"fill","motion":"always","keepMouseOff":true,"sidebarSide":"right","fitRows":4,"fitCols":10,"panelWidth":900,"panelHeight":300,"placed":{"monitor":null,"fullScreen":false}}"#
+            r#"{"monitor":null,"fullScreen":false,"keySize":"small","keyInUse":"small","keysThatFit":["small","medium","large"],"templateSetsKeys":false,"layout":"fill","motion":"always","keepMouseOff":true,"sidebarSide":"right","fitRows":4,"fitCols":10,"panelWidth":900,"panelHeight":300,"placed":{"monitor":null,"fullScreen":false}}"#
         );
         panel.set_layout(Layout::FixedKeys);
         assert_eq!(DisplaySettingsDto::of(&panel, nowhere()).layout, "fixed");
@@ -1811,7 +1897,7 @@ sidebar:
         .expect("the template loads");
         assert_eq!(
             serde_json::to_string(&DisplaySettingsDto::of(&panel, nowhere())).unwrap(),
-            r#"{"monitor":null,"fullScreen":false,"keySize":"small","keyInUse":"small","layout":"fill","motion":"always","keepMouseOff":true,"sidebarSide":"right","fitRows":4,"fitCols":10,"panelWidth":900,"panelHeight":300,"placed":{"monitor":null,"fullScreen":false}}"#
+            r#"{"monitor":null,"fullScreen":false,"keySize":"small","keyInUse":"small","keysThatFit":["small","medium","large"],"templateSetsKeys":false,"layout":"fill","motion":"always","keepMouseOff":true,"sidebarSide":"right","fitRows":4,"fitCols":10,"panelWidth":900,"panelHeight":300,"placed":{"monitor":null,"fullScreen":false}}"#
         );
         panel.set_motion(Motion::Reduced);
         assert_eq!(DisplaySettingsDto::of(&panel, nowhere()).motion, "reduced");

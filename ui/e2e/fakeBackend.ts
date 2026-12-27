@@ -557,7 +557,9 @@ export type FakeCall = { cmd: string; args: unknown };
  * size of the panel, its display's when it is full screen and 900×300 as a
  * window, the key size in use (`keyInUse`): with `fill`, `small`, and with `fixed` the largest
  * up to the chosen one with which every page and folder of the template fits, as Rust's
- * `key_in_use`; and the grid that fits it with that size; every view carries the
+ * `key_in_use`; the sizes with which it fits (`keysThatFit`) and whether its theme asks for keys
+ * as large as the largest (`templateSetsKeys`), the same in both layouts, as Rust's `fits_key` and
+ * `template_sets_keys`; and the grid that fits it with that size; every view carries the
  * grid of that size too, unless `options.grid` gives one, and the
  * motion, and whether the mouse is kept off the panel (`mouseGuard`), on at
  * first, which a tap on a mouse button (`appAction` `toggle_mouse_guard`) and
@@ -705,6 +707,8 @@ export function fakeWindow(
     const fit = capacity(data.theme, key);
     return pages.every((page) => page.rows <= fit.rows && page.cols <= fit.cols);
   };
+  /** Whether the keys of the template are as large as `large` with any size, as Rust's `template_sets_keys`. */
+  const templateSetsKeys = (): boolean => capacity(data.theme, "small").keySize >= KEY_PX.large;
   /** The key size the panel uses, as Rust's `key_in_use`: it is not saved, so the chosen one comes back where it fits. */
   const keyInUse = (): KeySize => {
     if (displaySettings.layout === "fill") return "small";
@@ -722,6 +726,8 @@ export function fakeWindow(
     return {
       ...displaySettings,
       keyInUse: keyInUse(),
+      keysThatFit: (["small", "medium", "large"] as const).filter(fitsKey),
+      templateSetsKeys: templateSetsKeys(),
       keepMouseOff: state.mouseGuard,
       sidebarSide: state.sidebarSide,
       fitRows: fit.rows,

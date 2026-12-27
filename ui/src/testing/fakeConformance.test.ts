@@ -12,6 +12,7 @@ import {
   type FakeOptions,
 } from "../../e2e/fakeBackend";
 import contract from "./fixtures/view-contract.json";
+import defaultTheme from "./fixtures/themes/default.json";
 
 /**
  * The e2e fake backend against what Rust answers. Every sequence of
@@ -105,6 +106,37 @@ describe("the e2e fake backend", () => {
     const keySize = options.saved?.keySize;
     expect(await invoke("display_settings", {})).toMatchObject({ keySize, keyInUse });
     expect(await invoke("render_state", {})).toMatchObject({ grid: { keySize: px, mode: options.saved?.layout } });
+  });
+
+  const TOUCH = { id: "TOUCH", name: "TOUCH", x: 0, y: 0, width: 1920, height: 480, scale: 1, primary: true };
+  /** Seven columns with a theme whose keys are `min` pixels at least. */
+  const themed = (min: number): FakeOptions => ({
+    pages: [inARow(7)],
+    theme: { ...defaultTheme.vars, "--plinth-size-button-min": `${min}px` },
+  });
+
+  // The same counts as `the_settings_say_which_key_sizes_fit` and `a_theme_with_large_keys_sets_them`
+  // in crates/plinth-tauri/src/commands.rs.
+  test.each<[string, FakeOptions, string[], boolean]>([
+    ["nine columns", { pages: [inARow(9)] }, ["small"], false],
+    ["eight columns", { pages: [inARow(8)] }, ["small", "medium"], false],
+    ["seven columns", { pages: [inARow(7)] }, ["small", "medium", "large"], false],
+    [
+      "nine columns on 1920×480",
+      { pages: [inARow(9)], displays: [TOUCH], saved: { monitor: "TOUCH", fullScreen: true } },
+      ["small", "medium", "large"],
+      false,
+    ],
+    ["a theme of 96px", themed(96), ["small", "medium", "large"], true],
+    ["a theme of 95px", themed(95), ["small", "medium", "large"], false],
+    ["a theme of 80px", themed(80), ["small", "medium", "large"], false],
+  ])("the fake says which key sizes fit as Rust would: %s", async (_, options, keysThatFit, templateSetsKeys) => {
+    for (const layout of ["fill", "fixed"] as const) {
+      const w: Record<string, unknown> = {};
+      fakeWindow(fakeSetup({ ...options, saved: { ...options.saved, layout } }), w);
+      const settings = await (w as unknown as FakeWindow).__TAURI_INTERNALS__.invoke("display_settings", {});
+      expect(settings, layout).toMatchObject({ layout, keysThatFit, templateSetsKeys });
+    }
   });
 
   test("the default grid is the one of the fake until something changes", async () => {

@@ -813,6 +813,12 @@ where
         }
     }
 
+    /// Whether the theme of the template on screen asks for keys as large as
+    /// `Large` ones: the three key sizes then give the same keys.
+    pub fn template_sets_keys(&self) -> bool {
+        self.full_template.key_px(KeySize::Small.px()) >= u32::from(KeySize::Large.px())
+    }
+
     /// How the page lays out its buttons, as last chosen.
     pub fn layout(&self) -> Layout {
         self.layout

@@ -1,6 +1,7 @@
 import { type BrowserContext, expect, type Locator, type Page, test } from "@playwright/test";
 
 import svgStills from "../src/testing/fixtures/svg-stills.json" with { type: "json" };
+import type { KeySize } from "../src/adapters/panelApi";
 import defaultTheme from "../src/testing/fixtures/themes/default.json" with { type: "json" };
 import {
   app,
@@ -973,6 +974,135 @@ test("another layout or another template changes the keys that fit and those of 
   expect((await calls(page)).filter(({ cmd }) => cmd === "set_key_size")).toEqual([]);
 });
 
+/** `inARow(count)` with a theme whose keys are at least as large as `Large`. */
+const withItsOwnKeys = (count: number): FakeOptions => ({
+  ...inARow(count),
+  theme: { ...defaultTheme.vars, "--plinth-size-button-min": "96px" },
+});
+
+/** The key sizes the window sent, in order. */
+const sizesSent = async (page: Page): Promise<unknown[]> =>
+  (await calls(page)).filter(({ cmd }) => cmd === "set_key_size").map(({ args }) => args);
+
+/** Until `Key size` says `line`, with `checked` checked and only the sizes of `enabled` to be picked. */
+async function expectKeySize(page: Page, line: string, checked: string, enabled: string[]): Promise<void> {
+  await expect(page.locator("#key-size-hint")).toHaveText(line);
+  const sizes = page.getByRole("group", { name: "Key size" }).getByRole("radio");
+  await expect
+    .poll(() =>
+      sizes.evaluateAll((inputs: HTMLInputElement[]) => {
+        const names = (some: HTMLInputElement[]) => some.map((input) => input.closest("label")?.textContent);
+        return { checked: names(inputs.filter((i) => i.checked)), enabled: names(inputs.filter((i) => !i.disabled)) };
+      }),
+    )
+    .toEqual({ checked: [checked], enabled });
+}
+
+test("the key sizes that fit and their line follow the template", async ({ page }) => {
+  await openListening(page, { ...inARow(9), saved: { keySize: "large", layout: "fixed" } });
+  await expectKeySize(page, "Only Small fits here. Large returns where it fits", "Small", ["Small"]);
+
+  await emitPanelChanged(page, inARow(8));
+  await expectKeySize(page, "Large is too big here. It returns where it fits", "Medium", ["Small", "Medium"]);
+  await emitPanelChanged(page, inARow(7));
+  await expectKeySize(page, "The size of every key", "Large", ["Small", "Medium", "Large"]);
+  await emitPanelChanged(page, withItsOwnKeys(7));
+  await expectKeySize(page, "This template sets its own key size", "Large", []);
+  await emitPanelChanged(page, inARow(9));
+  await expectKeySize(page, "Only Small fits here. Large returns where it fits", "Small", ["Small"]);
+
+  // The window only followed, and the panel says nothing of it.
+  expect(await sizesSent(page)).toEqual([]);
+  await expect(page.getByRole("alert")).toHaveCount(0);
+});
+
+test("the key sizes that fit and their line follow the display", async ({ page }) => {
+  await openListening(page, {
+    ...inARow(9),
+    displays: THREE_DISPLAYS,
+    saved: { monitor: TOUCH.id, fullScreen: true, keySize: "medium", layout: "fixed" },
+  });
+  await expectKeySize(page, "The size of every key", "Medium", ["Small", "Medium", "Large"]);
+
+  // Its display goes away, and the panel is the window meanwhile.
+  await emitDisplaysChanged(page, [WIDE, ABOVE]);
+  await expectKeySize(page, "Only Small fits here. Medium returns where it fits", "Small", ["Small"]);
+  await emitDisplaysChanged(page, THREE_DISPLAYS);
+  await expectKeySize(page, "The size of every key", "Medium", ["Small", "Medium", "Large"]);
+
+  // The same when it is the user who moves the panel.
+  await choice(page, "Window").click();
+  await expectKeySize(page, "Only Small fits here. Medium returns where it fits", "Small", ["Small"]);
+  await choice(page, "Full screen").click();
+  await expectKeySize(page, "The size of every key", "Medium", ["Small", "Medium", "Large"]);
+  expect(await sizesSent(page)).toEqual([]);
+});
+
+for (const [how, pickAgain] of [
+  ["the mouse", (page: Page) => choice(page, "Small").click()],
+  [
+    "the space bar",
+    async (page: Page) => {
+      await page.getByRole("radio", { name: "Small", exact: true }).focus();
+      await page.keyboard.press("Space");
+    },
+  ],
+] as const) {
+  test(`the key size in use picked with ${how} is the chosen one from then on`, async ({ page }) => {
+    await openListening(page, { ...inARow(9), saved: { keySize: "large", layout: "fixed" } });
+    await expectKeySize(page, "Only Small fits here. Large returns where it fits", "Small", ["Small"]);
+
+    await pickAgain(page);
+    await expectKeySize(page, "Only Small fits here", "Small", ["Small"]);
+    expect(await sizesSent(page)).toEqual([{ keySize: "small" }]);
+    // Once more, there is nothing to change.
+    await pickAgain(page);
+    // Whatever that sent would be before this one.
+    await choice(page, "Reduce motion").click();
+    await expect.poll(() => lastArgs(page, "set_motion")).toEqual({ motion: "reduced" });
+    expect(await sizesSent(page)).toEqual([{ keySize: "small" }]);
+
+    // `Large` was forgotten: it does not come back where it fits.
+    await emitPanelChanged(page, inARow(7));
+    await expectKeySize(page, "The size of every key", "Small", ["Small", "Medium", "Large"]);
+    await expect.poll(() => keyWidth(page)).toBeCloseTo(64, 0);
+  });
+}
+
+test("the arrows go over the key sizes that do not fit", async ({ page }) => {
+  await openListening(page, { ...inARow(8), saved: { keySize: "medium", layout: "fixed" } });
+  const size = (name: string) => page.getByRole("radio", { name, exact: true });
+  await expectKeySize(page, "Large is too big here", "Medium", ["Small", "Medium"]);
+
+  // From the last that fits to the first, and back.
+  await size("Medium").focus();
+  await page.keyboard.press("ArrowRight");
+  await expectKeySize(page, "Large is too big here", "Small", ["Small", "Medium"]);
+  await expect(size("Small")).toBeFocused();
+  await page.keyboard.press("ArrowLeft");
+  await expectKeySize(page, "Large is too big here", "Medium", ["Small", "Medium"]);
+  await expect(size("Medium")).toBeFocused();
+  expect(await sizesSent(page)).toEqual([{ keySize: "small" }, { keySize: "medium" }]);
+});
+
+test("the space bar on the checked Window gives a missing display up", async ({ page }) => {
+  await openListening(page, {
+    displays: THREE_DISPLAYS,
+    saved: { monitor: "\\\\.\\DISPLAY9", fullScreen: false },
+  });
+  const asWindow = page.getByRole("radio", { name: "Window", exact: true });
+  await expect(page.getByRole("radio", { name: "DISPLAY9 · not connected" })).toBeChecked();
+  await expect(asWindow).toBeChecked();
+
+  await asWindow.focus();
+  await page.keyboard.press("Space");
+
+  await expect(page.getByText(/not connected/)).toHaveCount(0);
+  await expect(page.getByRole("radio", { name: "DISPLAY1, 5120 × 1440, main display" })).toBeChecked();
+  const places = (await calls(page)).filter(({ cmd }) => cmd === "set_display_settings").map(({ args }) => args);
+  expect(places).toEqual([{ monitor: null, fullScreen: false }]);
+});
+
 test("the small panel follows its display, and whether it fills it", async ({ page }) => {
   await openListening(page, { displays: THREE_DISPLAYS });
   await expect.poll(() => shapeOf(page)).toBeCloseTo(900 / 300, 1);
@@ -1312,6 +1442,35 @@ for (const { name, options, told } of [
     await choice(page, "Fixed keys").click();
     await expect(page.getByText("The size of every key", { exact: true })).toBeVisible();
     await nothingOverflows();
+  });
+}
+
+// The most the columns hold: a template that waits, a display that is missing and each line of `Key size`.
+for (const { line, options, keySize } of [
+  { line: "The size of every key", options: inARow(7), keySize: "large" },
+  { line: "Large is too big here", options: inARow(8), keySize: "medium" },
+  { line: "Large is too big here. It returns where it fits", options: inARow(8), keySize: "large" },
+  { line: "Only Small fits here", options: inARow(9), keySize: "small" },
+  { line: "Only Small fits here. Medium returns where it fits", options: inARow(9), keySize: "medium" },
+  { line: "Only Small fits here. Large returns where it fits", options: inARow(9), keySize: "large" },
+  { line: "This template sets its own key size", options: withItsOwnKeys(7), keySize: "large" },
+] satisfies { line: string; options: FakeOptions; keySize: KeySize }[]) {
+  test(`with the columns full nothing overflows: ${line}`, async ({ page }) => {
+    await openListening(page, {
+      ...options,
+      displays: THREE_DISPLAYS,
+      saved: { monitor: "\\\\.\\DISPLAY9", fullScreen: true, keySize, layout: "fixed" },
+      templates: { waiting: RAID_NAMED, user: [RAID] },
+    });
+    await expect(waitingLine(page)).toHaveText("`raid` comes back with its display.");
+    await expect(page.getByText("The panel is a window on the main display until it is back.")).toBeVisible();
+    const hint = page.locator("#key-size-hint");
+    await expect(hint).toHaveText(line);
+    // Two lines of 16px at most.
+    expect((await hint.boundingBox())!.height).toBeLessThanOrEqual(32);
+    for (const selector of SCROLLERS) expect(await overflowOf(page, selector), selector).toEqual(NO_OVERFLOW);
+    expect(await cutTexts(page)).toEqual([]);
+    await expect(page.locator(".panel-miniature")).toBeInViewport({ ratio: 1 });
   });
 }
 

@@ -285,6 +285,8 @@ function settingsBackend(refusal = "unexpected") {
         fullScreen: false,
         keySize: "medium",
         keyInUse: "small",
+        keysThatFit: ["small", "medium", "large"],
+        templateSetsKeys: false,
         layout: "fill",
         motion: "always",
         keepMouseOff: true,

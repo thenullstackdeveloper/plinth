@@ -1,10 +1,10 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { act, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, test, vi } from "vitest";
 
-import type { Display, DisplaySettings } from "../adapters/panelApi";
+import type { Display, DisplaySettings, KeySize } from "../adapters/panelApi";
 import { usePanelStore } from "../store/panelStore";
 import { component, viewWith } from "../testing/views";
 import { SettingsView } from "./SettingsView";
@@ -56,11 +56,18 @@ function sizeAt({ monitor, fullScreen }: DisplaySettings["placed"]) {
   return { panelWidth: on?.width ?? 900, panelHeight: on?.height ?? 300 };
 }
 
+const SIZES: KeySize[] = ["small", "medium", "large"];
+
+/** The size the panel uses with `Fixed keys` when `chosen` is saved: the largest of `fit` up to it, as Rust picks it. */
+function inUse(chosen: KeySize, fit: KeySize[]): KeySize {
+  return fit.filter((size) => SIZES.indexOf(size) <= SIZES.indexOf(chosen)).at(-1) ?? "small";
+}
+
 /**
  * The backend answers the settings with `fitRows` by `fitCols` and the
  * displays given, none unless told; the panel is where the saved choice puts
- * it, unless `patch` says `placed`. `set_display_settings`, `set_keep_mouse_off`
- * and `set_sidebar_side` save what they get and answer with all the settings.
+ * it, unless `patch` says `placed`. `set_display_settings`, `set_key_size`,
+ * `set_keep_mouse_off` and `set_sidebar_side` save what they get and answer with all the settings.
  * The panel has one key, `World map`, and no images.
  */
 function backend(fitRows: number, fitCols: number, patch: Partial<DisplaySettings> = {}, connected: Display[] = []) {
@@ -70,6 +77,8 @@ function backend(fitRows: number, fitCols: number, patch: Partial<DisplaySetting
     fullScreen: false,
     keySize: "medium",
     keyInUse: "small",
+    keysThatFit: ["small", "medium", "large"],
+    templateSetsKeys: false,
     layout: "fill",
     motion: "always",
     keepMouseOff: true,
@@ -92,6 +101,11 @@ function backend(fitRows: number, fitCols: number, patch: Partial<DisplaySetting
       saved = { ...saved, ...(args as Pick<DisplaySettings, "monitor" | "fullScreen">) };
       saved = { ...saved, placed: placedNow() };
       saved = { ...saved, ...sizeAt(saved.placed) };
+      return Promise.resolve(saved);
+    }
+    if (command === "set_key_size") {
+      const { keySize } = args as Pick<DisplaySettings, "keySize">;
+      saved = { ...saved, keySize, keyInUse: inUse(keySize, saved.keysThatFit) };
       return Promise.resolve(saved);
     }
     if (command === "set_keep_mouse_off") {
@@ -186,16 +200,183 @@ test("with Fill screen the key size is the chosen one, greyed out, and says why"
   expect(invokeMock).not.toHaveBeenCalledWith("set_key_size", expect.anything());
 });
 
-test("with Fixed keys the key size checked is the one in use", async () => {
-  backend(4, 10, { keySize: "large", keyInUse: "small", layout: "fixed" });
+test.each<[string, Partial<DisplaySettings>]>([
+  ["not every size fits", { keySize: "large", keysThatFit: ["small"] }],
+  ["the template sets its keys", { keySize: "large", templateSetsKeys: true }],
+])("with Fill screen the line of the key size is the same when %s", async (_, patch) => {
+  backend(4, 10, { ...patch, keyInUse: "small", layout: "fill" });
   show();
   expect(await keySizes()).toEqual([
-    ["Small", true, true],
-    ["Medium", false, true],
-    ["Large", false, true],
+    ["Small", false, false],
+    ["Medium", false, false],
+    ["Large", true, false],
   ]);
-  expect(screen.getByText("The size of every key").id).toBe("key-size-hint");
-  expect(screen.queryByText(/Only for Fixed keys/)).toBeNull();
+  expect(keySizeLines()).toEqual([
+    "Only for Fixed keys: Fill screen sizes keys itself",
+    "Your panel fits up to 4 rows × 10 keys",
+  ]);
+});
+
+/** The lines that explain `Key size`, in order. */
+function keySizeLines(): (string | null)[] {
+  const group = screen.getByRole("group", { name: "Key size" });
+  const ids = group.getAttribute("aria-describedby")?.split(" ") ?? [];
+  const lines = ids.map((id) => document.getElementById(id));
+  // What describes the group is all that is written under its name.
+  expect([...group.querySelectorAll(".settings-window__hints > *")]).toEqual(lines);
+  return lines.map((line) => line?.textContent ?? null);
+}
+
+const ALL_FIT = SIZES;
+const NOT_LARGE: KeySize[] = ["small", "medium"];
+const ONLY_SMALL: KeySize[] = ["small"];
+
+// With `Fixed keys`: the size chosen, the ones that fit, the one checked and the line.
+const fixedKeys: [KeySize, KeySize[], KeySize, string][] = [
+  ["small", ALL_FIT, "small", "The size of every key"],
+  ["medium", ALL_FIT, "medium", "The size of every key"],
+  ["large", ALL_FIT, "large", "The size of every key"],
+  ["small", NOT_LARGE, "small", "Large is too big here"],
+  ["medium", NOT_LARGE, "medium", "Large is too big here"],
+  ["large", NOT_LARGE, "medium", "Large is too big here. It returns where it fits"],
+  ["small", ONLY_SMALL, "small", "Only Small fits here"],
+  ["medium", ONLY_SMALL, "small", "Only Small fits here. Medium returns where it fits"],
+  ["large", ONLY_SMALL, "small", "Only Small fits here. Large returns where it fits"],
+];
+
+test.each(fixedKeys)("with %s chosen and %j that fit, %s is checked: %s", async (keySize, keysThatFit, used, line) => {
+  backend(4, 10, { keySize, keyInUse: used, keysThatFit, layout: "fixed" });
+  show();
+  expect(await keySizes()).toEqual([
+    ["Small", used === "small", true],
+    ["Medium", used === "medium", keysThatFit.includes("medium")],
+    ["Large", used === "large", keysThatFit.includes("large")],
+  ]);
+  expect(keySizeLines()).toEqual([line, "Your panel fits up to 4 rows × 10 keys"]);
+  // It explains, it does not warn.
+  expect(screen.queryByRole("alert")).toBeNull();
+});
+
+test.each<KeySize>(["small", "medium", "large"])(
+  "a template that sets its keys greys the three sizes, with the chosen one checked: %s",
+  async (keySize) => {
+    backend(2, 7, { keySize, keyInUse: keySize, templateSetsKeys: true, layout: "fixed" });
+    show();
+    expect(await keySizes()).toEqual([
+      ["Small", keySize === "small", false],
+      ["Medium", keySize === "medium", false],
+      ["Large", keySize === "large", false],
+    ]);
+    expect(keySizeLines()).toEqual([
+      "This template sets its own key size",
+      "Your panel fits up to 2 rows × 7 keys",
+    ]);
+    expect(screen.queryByRole("alert")).toBeNull();
+
+    for (const name of ["Small", "Medium", "Large"]) await userEvent.click(radio(name));
+    expect(sizesSent()).toEqual([]);
+  },
+);
+
+/** The key sizes the view sent, in order. */
+function sizesSent(): unknown[] {
+  return invokeMock.mock.calls.filter(([command]) => command === "set_key_size").map(([, args]) => args);
+}
+
+/** The space bar going down on `input`, which has the focus: true when the view attends it itself. */
+function spaceOn(input: HTMLInputElement): boolean {
+  act(() => input.focus());
+  return !fireEvent.keyDown(input, { key: " ", code: "Space" });
+}
+
+test("a size that does not fit cannot be picked", async () => {
+  backend(4, 10, { keySize: "medium", keyInUse: "small", keysThatFit: ["small"], layout: "fixed" });
+  show();
+  await screen.findByText("Only Small fits here. Medium returns where it fits");
+
+  await userEvent.click(radio("Medium"));
+  await userEvent.click(radio("Large"));
+
+  expect(sizesSent()).toEqual([]);
+  expect(radio("Small").checked).toBe(true);
+});
+
+test("another size that fits is picked as always", async () => {
+  backend(3, 8, { keySize: "large", keyInUse: "medium", keysThatFit: ["small", "medium"], layout: "fixed" });
+  show();
+  await screen.findByText("Large is too big here. It returns where it fits");
+
+  await userEvent.click(radio("Small"));
+
+  expect(sizesSent()).toEqual([{ keySize: "small" }]);
+  await waitFor(() => expect(keySizeLines()[0]).toBe("Large is too big here"));
+  expect(radio("Small").checked).toBe(true);
+});
+
+/** The two ways to pick the checked choice again. */
+const again: [string, (input: HTMLInputElement) => Promise<void>][] = [
+  ["the mouse", (input) => userEvent.click(input)],
+  [
+    "the space bar",
+    async (input) => {
+      act(() => input.focus());
+      await userEvent.keyboard(" ");
+    },
+  ],
+];
+
+// The size chosen, the ones that fit, the one in use, and the line before and after it is kept.
+const kept: [KeySize, KeySize[], KeySize, string, string][] = [
+  ["large", ["small"], "small", "Only Small fits here. Large returns where it fits", "Only Small fits here"],
+  ["medium", ["small"], "small", "Only Small fits here. Medium returns where it fits", "Only Small fits here"],
+  ["large", ["small", "medium"], "medium", "Large is too big here. It returns where it fits", "Large is too big here"],
+];
+
+for (const [how, pickAgain] of again) {
+  test.each(kept)(`the size in use picked with ${how} becomes the chosen one: %s, of %j`, async (...row) => {
+    const [keySize, keysThatFit, used, before, after] = row;
+    backend(4, 10, { keySize, keyInUse: used, keysThatFit, layout: "fixed" });
+    show();
+    await screen.findByText(before);
+    const input = radio(used === "small" ? "Small" : "Medium");
+
+    await pickAgain(input);
+    expect(sizesSent()).toEqual([{ keySize: used }]);
+    await waitFor(() => expect(keySizeLines()[0]).toBe(after));
+    expect(input.checked).toBe(true);
+
+    // It is the chosen one now: there is nothing more to send.
+    await pickAgain(input);
+    expect(sizesSent()).toEqual([{ keySize: used }]);
+  });
+
+  test(`the chosen size, in use, picked again with ${how} sends nothing`, async () => {
+    backend(3, 8, { keySize: "medium", keyInUse: "medium", layout: "fixed" });
+    show();
+    await screen.findByText("The size of every key");
+    await pickAgain(radio("Medium"));
+    expect(sizesSent()).toEqual([]);
+  });
+}
+
+// A browser makes no click of the space bar on a checked radio, and the tests' keyboard does:
+// here only the key goes down.
+test("the space bar on the size in use is attended by the view, once", async () => {
+  backend(4, 10, { keySize: "large", keyInUse: "small", keysThatFit: ["small"], layout: "fixed" });
+  show();
+  await screen.findByText("Only Small fits here. Large returns where it fits");
+
+  // No other key does it.
+  fireEvent.keyDown(radio("Small"), { key: "Enter", code: "Enter" });
+  expect(sizesSent()).toEqual([]);
+
+  // Nor the space bar as it is held, from another control.
+  fireEvent.keyDown(radio("Small"), { key: " ", code: "Space", repeat: true });
+  expect(sizesSent()).toEqual([]);
+
+  expect(spaceOn(radio("Small"))).toBe(true);
+  expect(sizesSent()).toEqual([{ keySize: "small" }]);
+  await waitFor(() => expect(keySizeLines()[0]).toBe("Only Small fits here"));
 });
 
 test("one row and one key are named in the singular", async () => {
@@ -441,6 +622,30 @@ test.each([true, false])(
     expect(await checkedIn("Where the panel goes")).toEqual([MAIN]);
   },
 );
+
+test.each<[string, Partial<DisplaySettings>]>([
+  ["the saved display is missing", { monitor: DISPLAY9 }],
+  ["it is the main display's", { monitor: DISPLAY1 }],
+])("the space bar on the checked Window gives the display up when %s", async (_, patch) => {
+  backend(3, 8, { ...patch, fullScreen: false }, threeDisplays);
+  show();
+  await screen.findByText("Window on DISPLAY1");
+  expect(radio("Window").checked).toBe(true);
+
+  expect(spaceOn(radio("Window"))).toBe(true);
+
+  const places = invokeMock.mock.calls.filter(([command]) => command === "set_display_settings");
+  expect(places.map(([, args]) => args)).toEqual([{ monitor: null, fullScreen: false }]);
+  await waitFor(async () => expect(await checkedIn("Where the panel goes")).toEqual([MAIN]));
+});
+
+test("the space bar on a checked Window with nothing to give up sends nothing", async () => {
+  backend(3, 8, { monitor: DISPLAY2, fullScreen: false }, threeDisplays);
+  show();
+  await screen.findByText("Window on DISPLAY2");
+  spaceOn(radio("Window"));
+  expect(lastPlace()).toBeUndefined();
+});
 
 test("with the saved display missing, another display takes the panel as a window", async () => {
   backend(3, 8, { monitor: DISPLAY9, fullScreen: true }, threeDisplays);

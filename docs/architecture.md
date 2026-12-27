@@ -439,7 +439,8 @@ boundary and **only sends intent, never keys**.
   while it holds the panel. `set_display_settings` refuses a display the template on screen does
   not fit; the others are never refused for the template (a name the UI never sends is an
   error). They all answer with the settings as saved, with the key size in use next to the one
-  chosen (`key_in_use`), and with where the panel really is (`placed`, from
+  chosen (`key_in_use`), the ones that fit (`keys_that_fit`) and whether the template sets its
+  own (`template_sets_keys`), and with where the panel really is (`placed`, from
   `displays::PanelPlace`): the window on the main display while the saved one is missing or no
   template fits it. They carry the panel's size too, for the
   small panel of the window: the same `PanelScreen` the panel draws, scaled down and `inert`, which

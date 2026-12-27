@@ -39,7 +39,7 @@ const SECOND = "DISPLAY2, 2560 × 1440";
 /** What is saved before the user chooses: the window on the main display. */
 const byDefault: Omit<
   DisplaySettings,
-  "keyInUse" | "fitRows" | "fitCols" | "panelWidth" | "panelHeight" | "placed"
+  "keyInUse" | "keysThatFit" | "templateSetsKeys" | "fitRows" | "fitCols" | "panelWidth" | "panelHeight" | "placed"
 > = {
   monitor: null,
   fullScreen: false,
@@ -57,9 +57,18 @@ const FITS: Record<KeySize, Pick<DisplaySettings, "fitRows" | "fitCols">> = {
   large: { fitRows: 2, fitCols: 7 },
 };
 
-/** The key size the panel uses, with a template that fits every one, and what fits with it. */
-function inUse({ layout, keySize }: Pick<DisplaySettings, "layout" | "keySize">) {
-  const keyInUse: KeySize = layout === "fill" ? "small" : keySize;
+/**
+ * The key size the panel uses, with a template that fits the sizes `keysThatFit`, every one when
+ * absent, and what fits with it.
+ */
+function inUse({
+  layout,
+  keySize,
+  keysThatFit = ["small", "medium", "large"],
+}: Pick<DisplaySettings, "layout" | "keySize"> & Partial<Pick<DisplaySettings, "keysThatFit">>) {
+  const upToChosen = (["large", "medium"] as const).slice(keySize === "large" ? 0 : keySize === "medium" ? 1 : 2);
+  const keyInUse: KeySize =
+    layout === "fill" ? "small" : (upToChosen.find((size) => keysThatFit.includes(size)) ?? "small");
   return { keyInUse, ...FITS[keyInUse] };
 }
 
@@ -99,7 +108,7 @@ function fromThePanel(patch: Partial<DisplaySettings>) {
  * `default_theme` the default theme. The panel is where the choice puts it,
  * or the window on the main display when that one is missing, unless `saved`
  * says where it is, and as large as its display in full screen; its keys are
- * the ones `inUse` says;
+ * the ones `inUse` says, and every size fits unless `saved` says which;
  * `render_state` answers `panelNow`, with no images.
  */
 function backend(displays: Display[], saved: Partial<DisplaySettings> = {}, failSet?: string) {
@@ -113,7 +122,8 @@ function backend(displays: Display[], saved: Partial<DisplaySettings> = {}, fail
   };
   const choice = { ...byDefault, ...saved };
   const placed = saved.placed ?? placedFor(choice);
-  settings = { ...inUse(choice), ...choice, ...sizeAt(placed), placed };
+  const keys = { keysThatFit: ["small", "medium", "large"] as KeySize[], templateSetsKeys: false };
+  settings = { ...keys, ...inUse(choice), ...choice, ...sizeAt(placed), placed };
   mocked(invoke).mockImplementation(async (cmd: string, args?: unknown) => {
     if (cmd === "default_theme") return defaultTheme.vars;
     if (cmd === "list_displays") return displays;
@@ -479,6 +489,185 @@ export const WithFillScreenTheKeySizeDoesNotCount: Story = {
     await userEvent.click(canvas.getByRole("radio", { name: "Fill screen" }));
     await waitFor(() => expect(size("Medium")).toBeDisabled());
     await expect(size("Medium")).toBeChecked();
+  },
+};
+
+/** The choices of `Key size`, each with whether it is checked and whether it can be picked, and its lines. */
+type KeySizeShown = { small: string; medium: string; large: string; line: string; fits: string };
+
+/** Until `Key size` is as `shown`: each choice `checked` or not, and `greyed` or not. */
+async function expectKeySize(canvas: Pick<ReturnType<typeof within>, "findByRole">, shown: KeySizeShown) {
+  const group = await canvas.findByRole("group", { name: "Key size" });
+  const state = (name: string) => {
+    const input = within(group).getByRole<HTMLInputElement>("radio", { name });
+    return [input.checked && "checked", input.disabled && "greyed"].filter(Boolean).join(" ");
+  };
+  await waitFor(() =>
+    expect({ small: state("Small"), medium: state("Medium"), large: state("Large") }).toEqual({
+      small: shown.small,
+      medium: shown.medium,
+      large: shown.large,
+    }),
+  );
+  await waitFor(() => expect(group).toHaveAccessibleDescription(`${shown.line} Your panel fits up to ${shown.fits}`));
+  await expect(within(group).getByText(shown.line, { exact: true })).toBeVisible();
+  // It explains, it does not warn.
+  await expect(within(group).queryByRole("alert")).toBeNull();
+}
+
+/** The key sizes the view sent, in order. */
+const sizesSent = () =>
+  mocked(invoke)
+    .mock.calls.filter(([cmd]) => cmd === "set_key_size")
+    .map(([, args]) => args);
+
+const FITS_SMALL = "4 rows × 10 keys";
+const FITS_MEDIUM = "3 rows × 8 keys";
+const FITS_LARGE = "2 rows × 7 keys";
+
+export const EveryKeySizeFits: Story = {
+  tags: ["!dev", "!autodocs"],
+  beforeEach: () => {
+    backend(twoDisplays, { layout: "fixed", keySize: "medium" });
+  },
+  play: async ({ canvas }) => {
+    const line = "The size of every key";
+    await expectKeySize(canvas, { small: "", medium: "checked", large: "", line, fits: FITS_MEDIUM });
+  },
+};
+
+export const EveryKeySizeFitsWithLarge: Story = {
+  tags: ["!dev", "!autodocs"],
+  beforeEach: () => {
+    backend(twoDisplays, { layout: "fixed", keySize: "large" });
+  },
+  play: async ({ canvas }) => {
+    const line = "The size of every key";
+    await expectKeySize(canvas, { small: "", medium: "", large: "checked", line, fits: FITS_LARGE });
+  },
+};
+
+export const LargeIsTooBig: Story = {
+  name: "Large too big",
+  beforeEach: () => {
+    backend(twoDisplays, { layout: "fixed", keySize: "large", keysThatFit: ["small", "medium"] });
+  },
+  play: async ({ canvas }) => {
+    const line = "Large is too big here. It returns where it fits";
+    await expectKeySize(canvas, { small: "", medium: "checked", large: "greyed", line, fits: FITS_MEDIUM });
+  },
+};
+
+export const LargeIsTooBigWithMedium: Story = {
+  tags: ["!dev", "!autodocs"],
+  beforeEach: () => {
+    backend(twoDisplays, { layout: "fixed", keySize: "medium", keysThatFit: ["small", "medium"] });
+  },
+  play: async ({ canvas }) => {
+    const line = "Large is too big here";
+    await expectKeySize(canvas, { small: "", medium: "checked", large: "greyed", line, fits: FITS_MEDIUM });
+  },
+};
+
+export const OnlySmallFits: Story = {
+  name: "Only Small fits",
+  beforeEach: () => {
+    backend(twoDisplays, { layout: "fixed", keySize: "large", keysThatFit: ["small"] });
+  },
+  play: async ({ canvas, userEvent }) => {
+    const shown = {
+      small: "checked",
+      medium: "greyed",
+      large: "greyed",
+      line: "Only Small fits here. Large returns where it fits",
+      fits: FITS_SMALL,
+    };
+    await expectKeySize(canvas, shown);
+
+    // A press on one that does not fit sends nothing.
+    await userEvent.click(canvas.getByRole("radio", { name: "Medium" }).closest("label")!);
+    await userEvent.click(canvas.getByRole("radio", { name: "Large" }).closest("label")!);
+    await expect(sizesSent()).toEqual([]);
+    await expectKeySize(canvas, shown);
+  },
+};
+
+export const OnlySmallFitsWithMedium: Story = {
+  tags: ["!dev", "!autodocs"],
+  beforeEach: () => {
+    backend(twoDisplays, { layout: "fixed", keySize: "medium", keysThatFit: ["small"] });
+  },
+  play: async ({ canvas }) => {
+    const line = "Only Small fits here. Medium returns where it fits";
+    await expectKeySize(canvas, { small: "checked", medium: "greyed", large: "greyed", line, fits: FITS_SMALL });
+  },
+};
+
+export const TheKeySizeInUseBecomesTheChosenOne: Story = {
+  tags: ["!dev", "!autodocs"],
+  beforeEach: () => {
+    backend(twoDisplays, { layout: "fixed", keySize: "large", keysThatFit: ["small"] });
+  },
+  play: async ({ canvas, userEvent }) => {
+    const small = await canvas.findByRole("radio", { name: "Small" });
+    await expect(small).toBeChecked();
+    await userEvent.click(small.closest("label")!);
+
+    // The other one is forgotten, and the line no longer names it.
+    const line = "Only Small fits here";
+    await expectKeySize(canvas, { small: "checked", medium: "greyed", large: "greyed", line, fits: FITS_SMALL });
+    await expect(sizesSent()).toEqual([{ keySize: "small" }]);
+
+    // Pressed once more, there is nothing to change.
+    await userEvent.click(small.closest("label")!);
+    await expect(sizesSent()).toEqual([{ keySize: "small" }]);
+  },
+};
+
+export const TheKeySizeInUseWithTheSpaceBar: Story = {
+  tags: ["!dev", "!autodocs"],
+  beforeEach: () => {
+    backend(twoDisplays, { layout: "fixed", keySize: "large", keysThatFit: ["small", "medium"] });
+  },
+  play: async ({ canvas, userEvent }) => {
+    const medium = await canvas.findByRole("radio", { name: "Medium" });
+    await expect(medium).toBeChecked();
+    medium.focus();
+    await userEvent.keyboard(" ");
+
+    const line = "Large is too big here";
+    await expectKeySize(canvas, { small: "", medium: "checked", large: "greyed", line, fits: FITS_MEDIUM });
+    await expect(sizesSent()).toEqual([{ keySize: "medium" }]);
+    await expect(medium).toHaveFocus();
+  },
+};
+
+export const TheTemplateSetsItsKeys: Story = {
+  name: "Template sets keys",
+  beforeEach: () => {
+    backend(twoDisplays, { layout: "fixed", keySize: "medium", templateSetsKeys: true });
+  },
+  play: async ({ canvas, userEvent }) => {
+    const line = "This template sets its own key size";
+    const shown = { small: "greyed", medium: "checked greyed", large: "greyed", line, fits: FITS_MEDIUM };
+    await expectKeySize(canvas, shown);
+
+    for (const name of ["Small", "Medium", "Large"]) {
+      await userEvent.click(canvas.getByRole("radio", { name }).closest("label")!);
+    }
+    await expect(sizesSent()).toEqual([]);
+    await expectKeySize(canvas, shown);
+  },
+};
+
+export const TheTemplateSetsItsKeysWithLarge: Story = {
+  tags: ["!dev", "!autodocs"],
+  beforeEach: () => {
+    backend(twoDisplays, { layout: "fixed", keySize: "large", templateSetsKeys: true });
+  },
+  play: async ({ canvas }) => {
+    const line = "This template sets its own key size";
+    await expectKeySize(canvas, { small: "greyed", medium: "greyed", large: "checked greyed", line, fits: FITS_LARGE });
   },
 };
 

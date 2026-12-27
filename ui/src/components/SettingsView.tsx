@@ -46,6 +46,21 @@ const LAYOUTS: { layout: LayoutMode; label: string }[] = [
   { layout: "fixed", label: "Fixed keys" },
 ];
 
+/**
+ * What `Key size` means now, in one line: that `Fill screen` does not count it, that the template
+ * sets its own, or which sizes are too big for the panel and what happens to the saved one if it is
+ * one of them.
+ */
+function keySizeLine({ layout, keySize, keysThatFit, templateSetsKeys }: DisplaySettings): string {
+  if (layout === "fill") return "Only for Fixed keys: Fill screen sizes keys itself";
+  if (templateSetsKeys) return "This template sets its own key size";
+  if (keysThatFit.includes("large")) return "The size of every key";
+  const waits = !keysThatFit.includes(keySize);
+  if (keysThatFit.includes("medium")) return `Large is too big here${waits ? ". It returns where it fits" : ""}`;
+  const saved = KEY_SIZES.find(({ size }) => size === keySize)?.label;
+  return `Only Small fits here${waits ? `. ${saved} returns where it fits` : ""}`;
+}
+
 /** The sides of the sidebar, as the settings name them. */
 const SIDEBAR_SIDES: { side: SidebarSide; label: string }[] = [
   { side: "left", label: "Left" },
@@ -156,7 +171,8 @@ function panelPlace(settings: DisplaySettings, displays: Display[]) {
 
 /**
  * One choice of a group: a radio whose label is the button drawn. `onPick` is
- * for another choice; `onKeep`, for the checked one picked again.
+ * for another choice; `onKeep`, for the checked one picked again, with a click or with the space bar,
+ * which clicks no radio that is already checked.
  */
 function Option(props: {
   name: string;
@@ -175,6 +191,11 @@ function Option(props: {
         checked={props.checked}
         onChange={props.onPick}
         onClick={props.checked ? props.onKeep : undefined}
+        onKeyDown={(event) => {
+          if (event.key !== " " || !props.checked || props.onKeep === undefined) return;
+          event.preventDefault();
+          if (!event.repeat) props.onKeep();
+        }}
       />
       {props.label}
     </label>
@@ -227,8 +248,10 @@ function Setting(props: {
  * no template fits it, a line says so.
  *
  * `Key size` only counts with `Fixed keys`, and there the one checked is the
- * one the panel uses. With `Fill screen` its choices are disabled, with the
- * saved one checked, and a line says why.
+ * one the panel uses: those that do not fit are disabled, and picking the one
+ * checked saves it in place of a larger one that waits for room. With
+ * `Fill screen`, or with a template that sets its own keys, all are disabled
+ * and the saved one is checked. A line says which it is.
  *
  * Everything is read again when the panel changes and when a press on it
  * changes a setting shown here. `Template check` lists the pairs of the active
@@ -271,7 +294,8 @@ export function SettingsView({ onError }: { onError: (reason: string | null) => 
     if (event.target instanceof HTMLInputElement) onError(null);
   };
 
-  const fills = settings?.layout === "fill";
+  // The key size changes nothing now: the layout or the template sets the keys.
+  const keysAreSet = settings !== null && (settings.layout === "fill" || settings.templateSetsKeys);
   const place = displays !== null && settings !== null ? panelPlace(settings, displays) : null;
   const sendPlace = (index: number | null, fullScreen: boolean) => {
     if (displays === null || settings === null || place === null) return;
@@ -372,10 +396,7 @@ export function SettingsView({ onError }: { onError: (reason: string | null) => 
             <Setting
               title="Key size"
               hints={[
-                {
-                  id: "key-size-hint",
-                  text: fills ? "Only for Fixed keys: Fill screen sizes keys itself" : "The size of every key",
-                },
+                { id: "key-size-hint", text: keySizeLine(settings) },
                 { id: "fit-hint", text: fitLine(settings.fitRows, settings.fitCols) },
               ]}
             >
@@ -384,9 +405,10 @@ export function SettingsView({ onError }: { onError: (reason: string | null) => 
                   key={size}
                   name="key-size"
                   label={label}
-                  disabled={fills}
-                  checked={size === (fills ? settings.keySize : settings.keyInUse)}
+                  disabled={keysAreSet || !settings.keysThatFit.includes(size)}
+                  checked={size === (keysAreSet ? settings.keySize : settings.keyInUse)}
                   onPick={() => answer(setKeySize(size))}
+                  onKeep={size === settings.keySize ? undefined : () => answer(setKeySize(size))}
                 />
               ))}
             </Setting>

@@ -299,6 +299,9 @@ const scrolling = (settings) =>
       .map(([selector]) => selector),
   );
 
+/** The line under `Key size` that says which fit. */
+const keySizeLine = (settings) => settings.locator("#key-size-hint");
+
 test("a template too wide for the keys chosen opens, and gets them where they fit", async () => {
   const plinth = await startPlinth({
     template: TEMPLATE,
@@ -323,6 +326,10 @@ test("a template too wide for the keys chosen opens, and gets them where they fi
     await pick(settings, "Fixed keys");
     await expect.poll(() => keySides(page), DONE).toEqual(["64 × 64"]);
     await expect(radio(settings, "Small")).toBeChecked();
+    await expect(keySizeLine(settings)).toHaveText("Only Small fits here. Large returns where it fits");
+    await expect(radio(settings, "Small")).toBeEnabled();
+    await expect(radio(settings, "Medium")).toBeDisabled();
+    await expect(radio(settings, "Large")).toBeDisabled();
     await expect(settings.getByRole("alert")).toHaveCount(0);
     expect(await scrolling(settings)).toEqual([]);
     await shot(settings, "settings-key-size-fixed");
@@ -334,8 +341,27 @@ test("a template too wide for the keys chosen opens, and gets them where they fi
       await expectPanelAt(plinth, { x: 0, y: 0, ...OTHER });
       await expect.poll(() => keySides(page), DONE).toEqual(["96 × 96"]);
       await expect(radio(settings, "Large")).toBeChecked();
+      await expect(keySizeLine(settings)).toHaveText("The size of every key");
       // What was chosen is what is saved, all along.
-      expect(JSON.parse(readFileSync(join(dir, "prefs.json"), "utf8")).key_size).toBe("large");
+      const savedKeySize = () => JSON.parse(readFileSync(join(dir, "prefs.json"), "utf8")).key_size;
+      expect(savedKeySize()).toBe("large");
+
+      // Back in the window, the one in use is picked: it is the chosen one from then on.
+      await pick(settings, "Window");
+      await expect(keySizeLine(settings)).toHaveText("Only Small fits here. Large returns where it fits", DONE);
+      await expect(radio(settings, "Small")).toBeChecked();
+      await pick(settings, "Small");
+      await expect(keySizeLine(settings)).toHaveText("Only Small fits here", DONE);
+      await expect.poll(savedKeySize, DONE).toBe("small");
+      expect(await scrolling(settings)).toEqual([]);
+      await shot(settings, "settings-key-size-kept");
+
+      await pick(settings, "Full screen");
+      await expectPanelAt(plinth, { x: 0, y: 0, ...OTHER });
+      await expect(keySizeLine(settings)).toHaveText("The size of every key", DONE);
+      await expect(radio(settings, "Small")).toBeChecked();
+      await expect.poll(() => keySides(page), DONE).toEqual(["64 × 64"]);
+      expect(savedKeySize()).toBe("small");
     } finally {
       await setResolution(before.width, before.height);
     }

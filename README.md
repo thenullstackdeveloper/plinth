@@ -112,21 +112,23 @@ tested.
   of the page until they cover the whole panel, and their icon and text grow with them;
   **Fixed keys** draws every button as a square key of one size, centred, with the empty keys
   showing. A change applies at once and is kept for next time. It is never refused.
-- **Key size.** Also in **Plinth settings**: **Small** (64 pixels, the default), **Medium** (80)
-  or **Large** (96). It is only for **Fixed keys**, where it is the side of every key: **Fill
-  screen**, the default layout, sizes the keys itself, down to 64 pixels, so there none of the
-  three can be picked and yours is kept. Bigger keys are easier to hit with a finger, smaller
-  ones let more of them fit. A change applies at once and is kept for next time. A template
-  whose theme asks for bigger keys keeps them. If your size does not fit with the template on
-  screen, the keys take the largest of the smaller ones that does, the same for every page and
-  folder of the template, and yours comes back where it fits: with another template or on
-  another display. Another line under **Key size** says how many rows, and keys in a row, fit
-  your panel, such as «Your panel fits up to 3 rows × 8 keys», with keys of 64 pixels in **Fill
-  screen** and of the size they have now in **Fixed keys**. It is counted with the default
-  theme: a guide to how big a page can be. A template with a theme of its own, with other key,
-  gap or sidebar sizes, may fit a different grid. The importer still splits a big Stream Deck
-  profile into pages of at most 4 rows of 10 keys, whatever the line says. The guide for making
-  a template with an assistant asks for it.
+- **Key size.** Also in **Plinth settings**: **Small** (64 pixels, the default), **Medium**
+  (80) or **Large** (96). It is only for **Fixed keys**, where it is the side of every key:
+  **Fill screen**, the default layout, sizes the keys itself, down to 64 pixels, so there none
+  of the three can be picked and yours is kept. Bigger keys are easier to hit with a finger,
+  smaller ones let more of them fit. A change applies at once and is kept for next time. A
+  template whose theme asks for bigger keys keeps them. If your size does not fit with the
+  template on screen, the keys take the largest of the smaller ones that does, the same for
+  every page and folder of the template, and yours comes back where it fits: with another
+  template or on another display. The sizes that do not fit cannot be picked, the one your keys
+  have is the one marked, and a line says so; pick the marked one to keep it for good. Another
+  line under **Key size** says how many rows, and keys in a row, fit your panel, such as «Your
+  panel fits up to 3 rows × 8 keys», with keys of 64 pixels in **Fill screen** and of the size
+  they have now in **Fixed keys**. It is counted with the default theme: a guide to how big a
+  page can be. A template with a theme of its own, with other key, gap or sidebar sizes, may
+  fit a different grid. The importer still splits a big Stream Deck profile into pages of at
+  most 4 rows of 10 keys, whatever the line says. The guide for making a template with an
+  assistant asks for it.
 - **Animations.** Also in **Plinth settings**: **Always animate**, the default, slides the page
   across and zooms into a folder and out of it, and shrinks a key a little while it is held when
   the template asks for it, even when Windows asks for less motion; **Follow Windows** does so

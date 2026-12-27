@@ -325,20 +325,25 @@ export type KeySize = "small" | "medium" | "large";
 /**
  * Where the panel goes: a display by its `id`, or null for the window on the
  * primary one, and whether it covers it; the side of its keys the user chose
- * (`keySize`) and the one the panel uses (`keyInUse`): with `fixed`, the largest
- * up to that one that fits, and with `fill` always `small`; how the page lays
- * the keys out; how the panel moves; whether the mouse is kept off it; the side
- * of its sidebar; the rows, and keys in a row, that fit the panel with the keys
- * in use, as Rust counts them; the panel's size, in CSS pixels; and where the
- * panel really is (`placed`), which is the window on the main display while the
- * chosen one is missing or no template fits it. Its `monitor` is null when that
- * display has no `id`.
+ * (`keySize`) and the one the panel uses (`keyInUse`): with `fixed`, the
+ * largest up to that one that fits, and with `fill` always `small`; the sides
+ * that fit the panel with the template on it, from the smallest
+ * (`keysThatFit`), and whether they all give the same keys, those the template
+ * asks for (`templateSetsKeys`), both whatever the layout; how the page lays
+ * the keys out; how the panel moves; whether the mouse is kept off it; the
+ * side of its sidebar; the rows, and keys in a row, that fit the panel with
+ * the keys in use, as Rust counts them; the panel's size, in CSS pixels; and
+ * where the panel really is (`placed`), which is the window on the main
+ * display while the chosen one is missing or no template fits it. Its
+ * `monitor` is null when that display has no `id`.
  */
 export type DisplaySettings = {
   monitor: string | null;
   fullScreen: boolean;
   keySize: KeySize;
   keyInUse: KeySize;
+  keysThatFit: KeySize[];
+  templateSetsKeys: boolean;
   layout: LayoutMode;
   motion: MotionMode;
   keepMouseOff: boolean;

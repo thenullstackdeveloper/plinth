@@ -128,6 +128,16 @@ components/SettingsView.stories.tsx#TheMouseButtonOfThePanelUnchecksTheBox
 components/SettingsView.stories.tsx#ChoosingASidebarSideCallsSet
 components/SettingsView.stories.tsx#ChoosingAKeySizeCallsSet
 components/SettingsView.stories.tsx#WithFillScreenTheKeySizeDoesNotCount
+components/SettingsView.stories.tsx#EveryKeySizeFits
+components/SettingsView.stories.tsx#EveryKeySizeFitsWithLarge
+components/SettingsView.stories.tsx#LargeIsTooBig
+components/SettingsView.stories.tsx#LargeIsTooBigWithMedium
+components/SettingsView.stories.tsx#OnlySmallFits
+components/SettingsView.stories.tsx#OnlySmallFitsWithMedium
+components/SettingsView.stories.tsx#TheKeySizeInUseBecomesTheChosenOne
+components/SettingsView.stories.tsx#TheKeySizeInUseWithTheSpaceBar
+components/SettingsView.stories.tsx#TheTemplateSetsItsKeys
+components/SettingsView.stories.tsx#TheTemplateSetsItsKeysWithLarge
 components/SettingsView.stories.tsx#ARefusedDisplayShowsWhy
 components/SettingsView.stories.tsx#ChoosingALayoutCallsSet
 components/SettingsView.stories.tsx#AnimationsAlwaysAnimateByDefault

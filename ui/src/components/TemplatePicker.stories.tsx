@@ -45,6 +45,8 @@ function backend(list: Partial<TemplateList> = {}, monitor: string | null = null
     fullScreen: monitor !== null,
     keySize: "medium",
     keyInUse: "small",
+    keysThatFit: ["small", "medium", "large"],
+    templateSetsKeys: false,
     layout: "fill",
     motion: "always",
     keepMouseOff: true,
