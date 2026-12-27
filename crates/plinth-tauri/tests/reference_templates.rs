@@ -415,8 +415,8 @@ fn svgs_under(folder: &Path) -> Vec<PathBuf> {
 }
 
 /// The pictures of the theme reference templates and of `niebla` are plain drawings: no text, no
-/// script, no embedded image and no external reference. The validation of a template's images only checks
-/// an SVG's namespace and size, so this is where what one holds is checked.
+/// script, no embedded image and no external reference. The validation of a template's images only
+/// checks an SVG's namespace and size, so this is where what one holds is checked.
 #[test]
 fn reference_svgs_are_plain() {
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"))

@@ -1691,6 +1691,13 @@ is an example, `cristal` with its lights in motion. It does not come with Plinth
 the folder, with its `template.yaml` and its `bokeh.webp`, to `%APPDATA%\plinth\templates`, pick
 `Reload templates` in the tray, and then `theme-cristal-motion` under `My templates`.
 
+A whole template that moves is
+[`niebla`](https://github.com/thenullstackdeveloper/plinth/tree/main/crates/plinth-tauri/tests/reference/niebla),
+«Niebla», for the game Enshrouded: a WebP of mist at 15 frames a second behind the panel, another of a
+bonfire on one key, that key's `steps` with a wait and a held key, and a clock. It is an unofficial fan
+template, not affiliated with Keen Games, and does not come with Plinth: copy its folder, with its
+`template.yaml` and its `images`, to `%APPDATA%\plinth\templates` the same way, and pick `niebla`.
+
 Plinth does not draw the panel, so nothing in it moves or costs, while Windows has the displays
 off or its session is locked, or while the panel is minimized; it goes on by itself when you can
 see it again. A key that Plinth sends switches the displays on, as one of the keyboard does, so a

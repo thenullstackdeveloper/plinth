@@ -23,9 +23,10 @@ const themes: Record<string, { vars: ThemeVars }> = Object.fromEntries(
 
 const preview: Preview = {
   // Every story inside its window (`parameters.window`, the panel unless it
-  // says otherwise), with its `parameters.caption` under it, and with the theme the toolbar picks, `default` until another
-  // is chosen. A story alone paints the canvas around it; a docs page keeps
-  // its own. This file is not .tsx, hence createElement.
+  // says otherwise), with its `parameters.caption` under it, and with the
+  // theme the toolbar picks, `default` until another is chosen. A story alone
+  // paints the canvas around it; a docs page keeps its own. This file is not
+  // .tsx, hence createElement.
   decorators: [
     (Story, context) =>
       createElement(StoryFrame, {

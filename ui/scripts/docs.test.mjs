@@ -3,6 +3,7 @@ import { existsSync, readFileSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { storyNameFromExport, toId } from "storybook/internal/csf";
 import { describe, expect, it } from "vitest";
 
 const repo = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
@@ -129,8 +130,45 @@ const runsOn = (text, words) => {
   return side(1) || side(-1);
 };
 
-const MOVING_EXAMPLE =
-  "https://github.com/thenullstackdeveloper/plinth/tree/main/crates/plinth-tauri/tests/reference/theme-cristal-motion";
+const REFERENCE = "https://github.com/thenullstackdeveloper/plinth/tree/main/crates/plinth-tauri/tests/reference";
+const NIEBLA_EXAMPLE = `${REFERENCE}/niebla`;
+const MOVING_EXAMPLES = [`${REFERENCE}/theme-cristal-motion`, NIEBLA_EXAMPLE];
+
+const NIEBLA_STORY = "https://thenullstackdeveloper.github.io/plinth/?path=/story/views-panel--niebla";
+const NIEBLA_NOTICE =
+  "«Niebla», a template for Enshrouded, on a 1920 × 480 touch screen. It is an unofficial fan template, not affiliated with Keen Games, and does not come with Plinth.";
+
+const paragraphs = (markdown) => prose(markdown).split(/\n\s*\n/);
+
+// Whether `text` has the address `url` whole, not as the start of a longer one.
+const hasAddress = (text, url) => text.split(url).slice(1).some((rest) => !/^[\w/-]/.test(rest));
+
+// What the readme says before its first section.
+const opening = () => prose(read("README.md")).split(/^## /m)[0];
+
+// The first picture of the readme's opening that is a link: its text, its file and what it opens.
+const linkedPicture = () => {
+  const found = opening().match(/\[!\[([^\]]*)\]\(([^)\s]+)\)\]\(([^)\s]+)\)/);
+  expect(found, "no picture with a link before the first section").not.toBeNull();
+  const [, alt, file, link] = found;
+  return { alt, file, link };
+};
+
+// The width and height of the JPEG `bytes`, from its frame header, or undefined if it is not one.
+const jpegSize = (bytes) => {
+  if (bytes.length < 4 || bytes.readUInt16BE(0) !== 0xffd8) return undefined;
+  let at = 2;
+  while (at + 9 <= bytes.length && bytes[at] === 0xff) {
+    const marker = bytes[at + 1];
+    // Every SOF; C4, C8 and CC are in their range and are not frame headers.
+    if (marker >= 0xc0 && marker <= 0xcf && ![0xc4, 0xc8, 0xcc].includes(marker)) {
+      return { width: bytes.readUInt16BE(at + 7), height: bytes.readUInt16BE(at + 5) };
+    }
+    // A marker can have any number of 0xff before it.
+    at += marker === 0xff ? 1 : 2 + bytes.readUInt16BE(at + 2);
+  }
+  return undefined;
+};
 
 const README_SECTIONS = [
   "What it is",
@@ -163,6 +201,53 @@ describe("docs", () => {
       return !existsSync(path) || !statSync(path).isFile();
     });
     expect(missing).toEqual([]);
+  });
+
+  it("the readme shows a picture of a panel", () => {
+    const { alt, file, link } = linkedPicture();
+    expect(link).toBe(NIEBLA_STORY);
+    expect(alt).toContain("Niebla");
+    expect(alt).toContain("Enshrouded");
+    const path = join(repo, file);
+    expect(existsSync(path), `${file} does not exist`).toBe(true);
+    expect(jpegSize(readFileSync(path)), `${file} as a JPEG`).toEqual({ width: 1920, height: 480 });
+    expect(statSync(path).size).toBeLessThan(300_000);
+  });
+
+  it("the story the picture opens exists", () => {
+    const file = "components/Panel.stories.tsx";
+    const stories = read(`ui/src/${file}`);
+    const [meta] = stories.match(/^const meta\b[\s\S]*?^\}/m) ?? [];
+    const [story] = stories.match(/^export const Niebla: Story = \{[\s\S]*?^\};/m) ?? [];
+    expect(meta, `no meta in ${file}`).toBeDefined();
+    expect(story, `no story Niebla in ${file}`).toBeDefined();
+    const title = meta.match(/\btitle: "([^"]+)"/)?.[1];
+    const id = new URL(linkedPicture().link).searchParams.get("path")?.replace(/^\/story\//, "");
+    expect(id).toBe(toId(title, storyNameFromExport("Niebla")));
+    expect(read("ui/src/story-inventory.txt").split(/\r?\n/)).toContain(`${file}#Niebla`);
+    // A story with `!dev` is not in the menu.
+    expect(meta).not.toContain("!dev");
+    expect(story).not.toContain("!dev");
+  });
+
+  it("the docs say niebla is unofficial", () => {
+    // In the readme, next to the picture; in the guides, next to the address of its folder.
+    const example = (path) => paragraphs(read(path)).find((paragraph) => hasAddress(paragraph, NIEBLA_EXAMPLE)) ?? "";
+    for (const [path, text] of [
+      ["README.md", opening()],
+      ...["docs/templates.md", "docs/assistant/plinth-templates/SKILL.md"].map((guide) => [guide, example(guide)]),
+    ]) {
+      const notice = paragraphs(text).find((paragraph) =>
+        [/niebla/i, /enshrouded/i, /unofficial/i, /keen games/i].every((words) => words.test(plain(paragraph))),
+      );
+      expect(notice, `${path} has no paragraph with the notice`).toBeDefined();
+    }
+    // Among the reference templates too, on its own line of the list.
+    const list = section(read("docs/templates.md"), "The reference templates") ?? "";
+    expect(plain(list.split(/^- /m).find((item) => item.startsWith("`niebla/`")) ?? "")).toMatch(/Enshrouded.*unofficial/);
+    // The sentence as it is read, without the addresses of its links.
+    expect(plain(opening().replace(/\[([^[\]]*)\]\([^)\s]+\)/g, "$1"))).toContain(NIEBLA_NOTICE);
+    expect(hasAddress(opening(), NIEBLA_EXAMPLE), `no ${NIEBLA_EXAMPLE} in the readme`).toBe(true);
   });
 
   it("the readme links the template format guide", () => {
@@ -389,12 +474,10 @@ describe("docs", () => {
         expect(warnsOfDistraction(formats()), "no warning about games").toBe(true);
       });
 
-      it("says where the example is and which folder to copy it to", () => {
-        const text = formats();
-        const url = text.indexOf(MOVING_EXAMPLE);
-        expect(url, `no ${MOVING_EXAMPLE}`).toBeGreaterThanOrEqual(0);
-        // The whole address, not the start of a longer one.
-        expect(text.slice(url + MOVING_EXAMPLE.length)).not.toMatch(/^[\w-]/);
+      it.each(MOVING_EXAMPLES)("says where the example is and which folder to copy it to: %s", (example) => {
+        const text = paragraphs(part(read(path), "Formats") ?? "").find((each) => hasAddress(each, example));
+        expect(text, `no ${example}`).toBeDefined();
+        // In its own paragraph, so an example does not pass with what another one says.
         expect(text).toContain("%APPDATA%\\plinth\\templates");
       });
     },

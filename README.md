@@ -4,6 +4,12 @@ A touchscreen control panel for PC games, made for a small ultrawide touchscreen
 the monitor. Tap a button and Plinth sends its keys to the game, without ever taking the
 keyboard away from it.
 
+[![«Niebla», a template for Enshrouded: a big Return to base key with a bonfire, six keys with drawings of a map, a journal, an anvil, a backpack, a character and skills, a clock, and a misty landscape behind them](docs/images/niebla.jpg)](https://thenullstackdeveloper.github.io/plinth/?path=/story/views-panel--niebla)
+
+[«Niebla»](https://github.com/thenullstackdeveloper/plinth/tree/main/crates/plinth-tauri/tests/reference/niebla),
+a template for Enshrouded, on a 1920 × 480 touch screen. It is an unofficial fan template, not
+affiliated with Keen Games, and does not come with Plinth. Click the picture to see it move.
+
 ## What it is
 
 Plinth is a strip of big buttons, in the same family as a macro keypad or a Stream Deck, but
