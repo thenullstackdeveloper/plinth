@@ -11,6 +11,7 @@ const DISPLAY1: Display = {
   y: 0,
   width: 2560,
   height: 1440,
+  scale: 1,
   primary: true,
 };
 const DISPLAY2: Display = {
@@ -20,6 +21,7 @@ const DISPLAY2: Display = {
   y: 0,
   width: 1920,
   height: 1080,
+  scale: 1,
   primary: false,
 };
 

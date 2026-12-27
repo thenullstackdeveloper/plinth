@@ -34,9 +34,9 @@ const DISPLAY3 = "\\\\.\\DISPLAY3";
 
 /** The main display, not the first of the list, and one at each side of it. */
 const threeDisplays: Display[] = [
-  { id: DISPLAY2, name: "DISPLAY2", x: 2560, y: 0, width: 1920, height: 480, primary: false },
-  { id: DISPLAY1, name: "DISPLAY1", x: 0, y: 0, width: 2560, height: 1440, primary: true },
-  { id: DISPLAY3, name: "DISPLAY3", x: -1920, y: 0, width: 1920, height: 1080, primary: false },
+  { id: DISPLAY2, name: "DISPLAY2", x: 2560, y: 0, width: 1920, height: 480, scale: 1, primary: false },
+  { id: DISPLAY1, name: "DISPLAY1", x: 0, y: 0, width: 2560, height: 1440, scale: 1, primary: true },
+  { id: DISPLAY3, name: "DISPLAY3", x: -1920, y: 0, width: 1920, height: 1080, scale: 1, primary: false },
 ];
 
 /** The displays connected now; a test can change them. */
@@ -273,6 +273,15 @@ test.each(savedPlaces)("shows what was saved: %s", async (_, patch, display, mod
   expect(await checkedIn("Show as")).toEqual([mode]);
   expect(screen.getByText(line)).toBeTruthy();
   expect(screen.queryByText(/No template fits|not connected/)).toBeNull();
+});
+
+test("the panel's window is drawn in the scale of its display", async () => {
+  backend(3, 8, { monitor: DISPLAY2 }, threeDisplays.map((display) => ({ ...display, width: 1800, height: 900, scale: 1.5 })));
+  show();
+  await screen.findByRole("group", { name: "Where the panel goes" });
+  // 900 × 300 at 100,100, half as large again.
+  const { left, top, width, height } = document.querySelector<HTMLElement>(".display-map__window")!.style;
+  expect([left, top, width, height].map((share) => Number(parseFloat(share).toFixed(2)))).toEqual([8.33, 16.67, 75, 50]);
 });
 
 const picks: [string, Partial<DisplaySettings>, string, unknown][] = [

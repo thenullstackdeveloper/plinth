@@ -2,6 +2,7 @@
 //! here what it needs from the world; infra implements them. The dependency
 //! direction is inverted: infra → application, never the other way around.
 
+use std::collections::BTreeMap;
 use std::time::Duration;
 
 use plinth_domain::{
@@ -276,6 +277,13 @@ pub trait DisplayWatcher {
     fn watch(&self, on_change: Box<dyn Fn() + Send + 'static>) -> Result<(), WatchError>;
 }
 
+/// How the system calls its displays, for the user to recognise them.
+pub trait DisplayNames {
+    /// The name of each display that has one (`ZeroMOD`), by the id the
+    /// system gives it (`\\.\DISPLAY2`). Empty when the system does not say.
+    fn names(&self) -> BTreeMap<String, String>;
+}
+
 /// What the system says of whether the panel can be seen.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ScreenNotice {
@@ -411,6 +419,17 @@ mod tests {
         fake.fire();
 
         assert_eq!(calls.load(Ordering::SeqCst), 1);
+    }
+
+    #[test]
+    fn display_names_is_object_safe() {
+        use crate::testing::FakeDisplayNames;
+        use std::collections::BTreeMap;
+
+        let given = BTreeMap::from([(r"\\.\DISPLAY2".to_string(), "ZeroMOD".to_string())]);
+        let names: Box<dyn DisplayNames> = Box::new(FakeDisplayNames(given.clone()));
+
+        assert_eq!(names.names(), given);
     }
 
     #[test]

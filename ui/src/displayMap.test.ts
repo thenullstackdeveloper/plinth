@@ -16,7 +16,7 @@ const SLACK = GAP + 2;
 
 /** The display `DISPLAY<n>` of `width` × `height` with its corner at `x`, `y`. */
 function display(n: number, x: number, y: number, width: number, height: number, primary = false): Display {
-  return { id: `\\\\.\\DISPLAY${n}`, name: `DISPLAY${n}`, x, y, width, height, primary };
+  return { id: `\\\\.\\DISPLAY${n}`, name: `DISPLAY${n}`, x, y, width, height, scale: 1, primary };
 }
 
 const right = (place: Place) => place.left + place.width;

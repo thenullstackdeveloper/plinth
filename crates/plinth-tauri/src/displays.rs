@@ -7,7 +7,7 @@
 use std::sync::atomic::{AtomicBool, AtomicIsize};
 use std::sync::{Arc, Mutex};
 
-use plinth_application::{CursorKeeper, DisplayWatcher, WindowPlacement};
+use plinth_application::{CursorKeeper, DisplayNames, DisplayWatcher, WindowPlacement};
 use tauri::{AppHandle, Emitter, Manager, Runtime, WebviewWindow};
 
 use crate::commands::{
@@ -32,6 +32,17 @@ pub fn platform_display_watcher() -> DisplayWatcherImpl {
 #[cfg(not(target_os = "windows"))]
 pub fn platform_display_watcher() -> DisplayWatcherImpl {
     plinth_infra::display_watch::NoopDisplayWatcher::new()
+}
+
+/// How the running platform names its displays. Only Windows is asked.
+#[cfg(target_os = "windows")]
+pub fn platform_display_names() -> impl DisplayNames {
+    plinth_infra::display_names::WindowsDisplayNames
+}
+
+#[cfg(not(target_os = "windows"))]
+pub fn platform_display_names() -> impl DisplayNames {
+    plinth_infra::display_names::NoDisplayNames
 }
 
 /// The window placement of the running platform, for the panel `window`.

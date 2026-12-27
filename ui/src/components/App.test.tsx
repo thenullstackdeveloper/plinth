@@ -265,7 +265,7 @@ function settingsBackend(refusal = "unexpected") {
     if (command === "template_images") return Promise.resolve({});
     if (command === "list_displays") {
       return Promise.resolve([
-        { id: "\\\\.\\DISPLAY1", name: "DISPLAY1", x: 0, y: 0, width: 1920, height: 1080, primary: true },
+        { id: "\\\\.\\DISPLAY1", name: "DISPLAY1", x: 0, y: 0, width: 1920, height: 1080, scale: 1, primary: true },
       ]);
     }
     if (command === "display_settings") {

@@ -304,8 +304,8 @@ export function onTemplateError(handler: (e: TemplateError) => void): Promise<()
 
 /**
  * A display the system has now: its `id`, null when the system names none and so it cannot be saved;
- * its name for the user; its place and size among the others, in physical pixels; and whether it is
- * the main one.
+ * its name for the user; its place and size among the others, in physical pixels; how many of those
+ * are a CSS pixel; and whether it is the main one.
  */
 export type Display = {
   id: string | null;
@@ -314,6 +314,7 @@ export type Display = {
   y: number;
   width: number;
   height: number;
+  scale: number;
   primary: boolean;
 };
 

@@ -51,6 +51,9 @@ export const resolution = async () => JSON.parse(await windows("resolution"));
 /** Changes the size of the main display to one it has. Windows forgets it when the session ends. */
 export const setResolution = (width, height) => windows("set-resolution", width, height);
 
+/** What the monitors say they are called, those that say it. */
+export const monitorNames = async () => JSON.parse(await windows("monitor-names"));
+
 /** Where the window `hwnd` is and what it takes, frame included. */
 export const windowSize = async (hwnd) => JSON.parse(await windows("window-size", hwnd));
 

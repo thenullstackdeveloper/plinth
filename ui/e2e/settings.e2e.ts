@@ -509,7 +509,7 @@ test("a display that changes its resolution is drawn with the new one", async ({
   // Turned on its side.
   await emitDisplaysChanged(page, [
     { ...WIDE, width: 1920, height: 1080 },
-    { id: "\\\\.\\DISPLAY2", name: "DISPLAY2", x: 1920, y: 0, width: 1440, height: 2560, primary: false },
+    { id: "\\\\.\\DISPLAY2", name: "DISPLAY2", x: 1920, y: 0, width: 1440, height: 2560, scale: 1, primary: false },
   ]);
 
   const turned = choice(page, "DISPLAY2, 1440 × 2560");
@@ -575,6 +575,92 @@ test("a chosen display that no template fits any more is told", async ({ page })
   await expect(page.getByRole("radio", { name: "DISPLAY2, 640 × 160" })).toBeChecked();
   // The panel is drawn as it is, the window, and not as it was asked.
   await expect.poll(() => shapeOf(page)).toBeCloseTo(900 / 300, 1);
+});
+
+/** The three displays, with the names the system gives them. */
+const NAMED = [
+  { ...WIDE, name: "C49RG9x" },
+  { ...ABOVE, name: "LG FHD" },
+  { ...TOUCH, name: "ZeroMOD" },
+];
+
+test("the displays are called by their names, in the map and in the line that says where the panel is", async ({
+  page,
+}) => {
+  await openSettings(page, { displays: NAMED });
+  await expect(drawnDisplays(page)).toHaveText(["C49RG9x · main", "LG FHD", "ZeroMOD"]);
+  await expect(page.getByText("Window on C49RG9x", { exact: true })).toBeVisible();
+
+  await choice(page, "ZeroMOD, 1920 × 480").click();
+
+  // It is still saved by its `id`.
+  await expect.poll(() => lastSet(page)).toEqual({ monitor: TOUCH.id, fullScreen: false });
+  await expect(page.getByText("Window on ZeroMOD", { exact: true })).toBeVisible();
+  await choice(page, "Full screen").click();
+  await expect(page.getByText("Full screen on ZeroMOD", { exact: true })).toBeVisible();
+  await expect(page.getByText(/DISPLAY\d/)).toHaveCount(0);
+  expect(await cutTexts(page)).toEqual([]);
+});
+
+test("a display with a name that no template fits is told by it", async ({ page }) => {
+  await openListening(page, { displays: NAMED, saved: { monitor: TOUCH.id, fullScreen: true } });
+
+  const low = { ...NAMED[2], width: 640, height: 160 };
+  await emitDisplaysChanged(page, [NAMED[0], NAMED[1], low], { monitor: WIDE.id, fullScreen: false });
+
+  await expect(page.getByText("No template fits ZeroMOD. The panel is a window on the main display.")).toBeVisible();
+  await expect(page.getByText("Window on C49RG9x", { exact: true })).toBeVisible();
+});
+
+test("a display that goes away is missed by its number, since its name is not saved", async ({ page }) => {
+  await openListening(page, { displays: NAMED, saved: { monitor: TOUCH.id, fullScreen: true } });
+  await expect(page.getByRole("radio", { name: "ZeroMOD, 1920 × 480" })).toBeChecked();
+
+  await emitDisplaysChanged(page, NAMED.slice(0, 2));
+
+  await expect(page.getByRole("radio", { name: "DISPLAY2 · not connected" })).toBeChecked();
+  await expect(page.getByText(/ZeroMOD/)).toHaveCount(0);
+  await expect(drawnDisplays(page)).toHaveText(["C49RG9x · main", "LG FHD"]);
+  await expect(page.getByText("Window on C49RG9x", { exact: true })).toBeVisible();
+});
+
+test("a name of 40 letters stays inside its display", async ({ page }) => {
+  const long = "Ultrawide Curved Gaming Monitor UltraHDR";
+  expect(long).toHaveLength(40);
+  await openSettings(page, { displays: THREE_DISPLAYS.map((display) => ({ ...display, name: long })) });
+
+  const displays = page.locator(".display-map__display");
+  await expect(displays).toHaveCount(3);
+  for (const [index, { width, height, primary }] of THREE_DISPLAYS.entries()) {
+    const display = displays.nth(index);
+    const name = display.locator(".display-map__name");
+    const size = display.locator(".display-map__size");
+    await expect(name).toHaveText(primary ? `${long} · main` : long);
+    const around = (await display.boundingBox())!;
+    for (const [what, text] of [["name", name], ["resolution", size]] as const) {
+      const box = (await text.boundingBox())!;
+      const where = `the ${what} of display ${index + 1}`;
+      expect(box.x, where).toBeGreaterThanOrEqual(around.x);
+      expect(box.x + box.width, where).toBeLessThanOrEqual(around.x + around.width);
+      expect(box.y, where).toBeGreaterThanOrEqual(around.y);
+      expect(box.y + box.height, where).toBeLessThanOrEqual(around.y + around.height);
+    }
+    // The whole name is in the title of its label.
+    const whole = `${long}, ${width} × ${height}${primary ? ", main display" : ""}`;
+    await expect(display).toHaveAttribute("title", whole);
+  }
+
+  // The narrow ones cut it with an ellipsis, in one line.
+  for (const index of [1, 2]) {
+    const name = displays.nth(index).locator(".display-map__name");
+    expect(await name.evaluate((element) => element.scrollWidth - element.clientWidth)).toBeGreaterThan(0);
+    await expect(name).toHaveCSS("text-overflow", "ellipsis");
+    await expect(name).toHaveCSS("overflow-x", "hidden");
+    await expect(name).toHaveCSS("white-space", "nowrap");
+  }
+  // And the line under the map says it whole.
+  await expect(page.getByText(`Window on ${long}`, { exact: true })).toBeInViewport({ ratio: 1 });
+  for (const selector of SCROLLERS) expect(await overflowOf(page, selector), selector).toEqual(NO_OVERFLOW);
 });
 
 test("settings uses the default theme whatever the template", async ({ page }) => {

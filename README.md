@@ -83,8 +83,8 @@ tested.
   closes at once, without a window or a second panel. If Plinth does not start, look in the Task
   Manager for a Plinth still running in the background, and end it.
 - **Plinth settings.** A window for the mouse, made for your main display. On the left,
-  **Where the panel goes** draws your displays as Windows arranges them, each with its
-  resolution and the main one marked. Click one to put the panel there, and choose in **Show as**
+  **Where the panel goes** draws your displays as Windows arranges them, each with the name and
+  the resolution Windows gives it (`DISPLAY2` when it has no name) and the main one marked. Click one to put the panel there, and choose in **Show as**
   whether it fills that display (**Full screen**, the way a touch screen is used) or is the
   900×300 window on it (**Window**), which is how Plinth starts the first time, on the main
   display; if you change which display is the main one, that window goes with it. Under the

@@ -258,6 +258,9 @@ core.
     top-level window that gets `WM_DISPLAYCHANGE`; elsewhere a no-op never calls. On each change
     `plinth-tauri`'s `displays` module makes the startup decision again with what is saved and
     the displays connected now, and moves the panel; nothing is saved.
+  - `DisplayNames` — how the system calls each display, by its id, for the user to recognise it in
+    the settings. On Windows, `display_names` asks `QueryDisplayConfig` for the name each monitor
+    gives of itself; elsewhere it says nothing, and a display is called by its id.
   - `ScreenWatcher` — tells when nobody can see any display (`ScreenNotice`): they went off or came
     back, the session was locked or unlocked, or somebody connected to it. On Windows,
     `screen_watch` keeps a hidden window that Windows tells when the displays go off, on or dim,

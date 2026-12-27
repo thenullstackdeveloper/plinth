@@ -6,12 +6,12 @@ import { layOut, mainDisplay, MIN_SIDE } from "../displayMap";
 /** The room the map has in the window: its column's width, and what leaves the rest of the column in view. */
 const BOX = { width: 380, height: 220 };
 
-/** The panel as a window, 900×300 and 100×100 from the corner of its display (`panel_window_spec`). */
+/** The panel as a window, 900×300 and 100×100 from the corner of its display, in its scale (`panel_window_spec`). */
 const PANEL_WINDOW = { x: 100, y: 100, width: 900, height: 300 };
 
 /** The panel's window on `display`, as shares of it. */
 function windowOn(display: Display): CSSProperties {
-  const share = (part: number, whole: number) => `${(100 * part) / whole}%`;
+  const share = (part: number, whole: number) => `${(100 * part * display.scale) / whole}%`;
   return {
     left: share(PANEL_WINDOW.x, display.width),
     top: share(PANEL_WINDOW.y, display.height),

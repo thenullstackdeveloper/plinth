@@ -21,15 +21,15 @@ const DISPLAY1 = "\\\\.\\DISPLAY1";
 const DISPLAY2 = "\\\\.\\DISPLAY2";
 
 const twoDisplays: Display[] = [
-  { id: DISPLAY1, name: "DISPLAY1", x: 0, y: 0, width: 1920, height: 1080, primary: true },
-  { id: DISPLAY2, name: "DISPLAY2", x: 1920, y: 0, width: 2560, height: 1440, primary: false },
+  { id: DISPLAY1, name: "DISPLAY1", x: 0, y: 0, width: 1920, height: 1080, scale: 1, primary: true },
+  { id: DISPLAY2, name: "DISPLAY2", x: 1920, y: 0, width: 2560, height: 1440, scale: 1, primary: false },
 ];
 
 /** A very wide main display, one above it and a low touch screen under it. */
 const threeDisplays: Display[] = [
-  { id: DISPLAY1, name: "DISPLAY1", x: 0, y: 0, width: 5120, height: 1440, primary: true },
-  { id: "\\\\.\\DISPLAY6", name: "DISPLAY6", x: 0, y: -1080, width: 1920, height: 1080, primary: false },
-  { id: DISPLAY2, name: "DISPLAY2", x: 1528, y: 1440, width: 1920, height: 480, primary: false },
+  { id: DISPLAY1, name: "DISPLAY1", x: 0, y: 0, width: 5120, height: 1440, scale: 1, primary: true },
+  { id: "\\\\.\\DISPLAY6", name: "DISPLAY6", x: 0, y: -1080, width: 1920, height: 1080, scale: 1, primary: false },
+  { id: DISPLAY2, name: "DISPLAY2", x: 1528, y: 1440, width: 1920, height: 480, scale: 1, primary: false },
 ];
 
 /** The two displays of `twoDisplays`, by the name the map gives them. */
@@ -266,7 +266,7 @@ export const AnUnnamedDisplayIsDisabled: Story = {
   tags: ["!dev", "!autodocs"],
   beforeEach: () => {
     backend(
-      [...twoDisplays, { id: null, name: "Display 3", x: 4480, y: 0, width: 800, height: 600, primary: false }],
+      [...twoDisplays, { id: null, name: "Display 3", x: 4480, y: 0, width: 800, height: 600, scale: 1, primary: false }],
       { monitor: DISPLAY1, fullScreen: true },
     );
   },

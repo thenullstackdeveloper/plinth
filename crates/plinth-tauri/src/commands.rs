@@ -9,8 +9,8 @@ use std::sync::{Arc, Mutex};
 use plinth_application::ports::{DisplayPrefs, KeySize, KeyStateReader, Launchers, Layout, Motion};
 use plinth_application::theme_css::theme_vars;
 use plinth_application::{
-    Clock, ConfigStore, CursorKeeper, GameKeybindProvider, InputError, InputSender, KeyEvent,
-    LaunchError,
+    Clock, ConfigStore, CursorKeeper, DisplayNames, GameKeybindProvider, InputError, InputSender,
+    KeyEvent, LaunchError,
 };
 use plinth_domain::theme::ThemeName;
 use plinth_domain::{
@@ -26,7 +26,7 @@ use plinth_infra::record::{Record, RecordedLaunchers};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, Runtime, State};
 
-use crate::displays::{place_panel_at, placed, PanelPlace};
+use crate::displays::{place_panel_at, placed, platform_display_names, PanelPlace};
 use crate::import::{
     accept_import, cancel_and_close, import_summary_of, save_import_report, ImportDoneDto,
     ImportState, ImportSummaryDto,
@@ -402,7 +402,7 @@ pub async fn navigate(
 
 /// A display the settings draw, and choose by its `id`: its name, and its
 /// place and size among the others, in physical pixels.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct DisplayDto {
     /// The system's name (`\\.\DISPLAY2`), or `None` when it has none: such
     /// a display cannot be saved, so the settings show it disabled.
@@ -412,6 +412,9 @@ pub struct DisplayDto {
     pub y: i32,
     pub width: u32,
     pub height: u32,
+    /// How many of those pixels are one logical pixel: the panel's window is
+    /// measured in these.
+    pub scale: f64,
     pub primary: bool,
 }
 
@@ -544,28 +547,55 @@ pub fn parse_sidebar_side(name: &str) -> Option<SidebarSide> {
     }
 }
 
-/// How the settings name the display `m`, the `index`-th of the list:
-/// `DISPLAY2`, its name without the `\\.\` of Windows. One without a name
-/// is `Display <n>`, counting from 1.
-pub fn display_name(m: &MonitorInfo, index: usize) -> String {
+/// How the settings name the display `m`, the `index`-th of the list, when
+/// the system has no name for it: `DISPLAY2`, its id without the `\\.\` of
+/// Windows. One without an id is `Display <n>`, counting from 1.
+fn display_id_name(m: &MonitorInfo, index: usize) -> String {
     match m.id.as_deref() {
         Some(id) => id.strip_prefix(r"\\.\").unwrap_or(id).to_string(),
         None => format!("Display {}", index + 1),
     }
 }
 
-/// `monitors` as the settings draw them, in the same order.
-pub fn display_dtos(monitors: &[MonitorInfo]) -> Vec<DisplayDto> {
+/// How the settings name each of `monitors`: as the system does in `names`,
+/// by id (`ZeroMOD`), and with its id too when another has that name
+/// (`LG FHD (DISPLAY6)`). One with no name is its [`display_id_name`].
+pub fn display_names(monitors: &[MonitorInfo], names: &BTreeMap<String, String>) -> Vec<String> {
+    let given: Vec<Option<&str>> = monitors
+        .iter()
+        .map(|m| {
+            let name = names.get(m.id.as_deref()?)?.trim();
+            (!name.is_empty()).then_some(name)
+        })
+        .collect();
+    let times = |name: &str| given.iter().filter(|given| **given == Some(name)).count();
     monitors
         .iter()
         .enumerate()
-        .map(|(index, m)| DisplayDto {
+        .map(|(index, m)| {
+            let id = display_id_name(m, index);
+            match given[index] {
+                Some(name) if times(name) > 1 => format!("{name} ({id})"),
+                Some(name) => name.to_string(),
+                None => id,
+            }
+        })
+        .collect()
+}
+
+/// `monitors` as the settings draw them, in the same order, named with `names`.
+pub fn display_dtos(monitors: &[MonitorInfo], names: &BTreeMap<String, String>) -> Vec<DisplayDto> {
+    monitors
+        .iter()
+        .zip(display_names(monitors, names))
+        .map(|(m, name)| DisplayDto {
             id: m.id.clone(),
-            name: display_name(m, index),
+            name,
             x: m.x,
             y: m.y,
             width: m.width,
             height: m.height,
+            scale: m.scale,
             primary: m.primary,
         })
         .collect()
@@ -581,7 +611,8 @@ pub(crate) fn system_monitors<R: Runtime>(app: &AppHandle<R>) -> Result<Vec<Moni
 /// The displays connected now, in the system's order.
 #[tauri::command]
 pub async fn list_displays(app: AppHandle) -> Result<Vec<DisplayDto>, String> {
-    Ok(display_dtos(&system_monitors(&app)?))
+    let names = platform_display_names().names();
+    Ok(display_dtos(&system_monitors(&app)?, &names))
 }
 
 /// Where the panel is now. It reads the displays, which waits for the main
@@ -894,6 +925,7 @@ mod tests {
     use plinth_application::{Background, Launchers};
     use plinth_domain::{ComponentId, DomainError, LauncherName, PageId, PanelSize};
     use plinth_infra::template_dir::TemplatePackage;
+    use std::collections::BTreeMap;
 
     #[test]
     fn touch_ended_restores_the_cursor() {
@@ -1266,21 +1298,89 @@ sidebar:
         }
     }
 
+    /// What the system calls its displays: `(id, name)` pairs.
+    fn names<const N: usize>(pairs: [(&str, &str); N]) -> BTreeMap<String, String> {
+        pairs
+            .map(|(id, name)| (id.to_string(), name.to_string()))
+            .into()
+    }
+
     #[test]
     fn display_names_drop_the_prefix() {
-        // The size and the primary display are told apart, not in the name.
+        let monitors = [
+            monitor(Some(r"\\.\DISPLAY1"), 1920, 1080, true),
+            monitor(Some(r"\\.\DISPLAY6"), 2560, 1440, false),
+            monitor(None, 800, 600, false),
+        ];
+        // The size and the primary display are told apart, not in the name,
+        // and the number is the system's, not the place in the list.
         assert_eq!(
-            display_name(&monitor(Some(r"\\.\DISPLAY1"), 1920, 1080, true), 0),
-            "DISPLAY1"
+            display_names(&monitors, &BTreeMap::new()),
+            ["DISPLAY1", "DISPLAY6", "Display 3"]
         );
-        // The number is the system's, not the place in the list.
+        assert!(display_names(&[], &BTreeMap::new()).is_empty());
+    }
+
+    #[test]
+    fn a_display_is_called_as_the_system_calls_it() {
+        let monitors = [
+            monitor(Some(r"\\.\DISPLAY1"), 5120, 1440, true),
+            monitor(Some(r"\\.\DISPLAY6"), 1920, 1080, false),
+            monitor(Some(r"\\.\DISPLAY2"), 1920, 480, false),
+        ];
+        // In the order of the monitors, not of the names, without the spaces around.
+        let names = names([
+            (r"\\.\DISPLAY1", "C49RG9x"),
+            (r"\\.\DISPLAY2", " ZeroMOD  "),
+            (r"\\.\DISPLAY6", "LG FHD"),
+        ]);
         assert_eq!(
-            display_name(&monitor(Some(r"\\.\DISPLAY6"), 2560, 1440, false), 1),
-            "DISPLAY6"
+            display_names(&monitors, &names),
+            ["C49RG9x", "LG FHD", "ZeroMOD"]
         );
+    }
+
+    #[test]
+    fn two_displays_with_one_name_say_which() {
+        let monitors = [
+            monitor(Some(r"\\.\DISPLAY6"), 1920, 1080, true),
+            monitor(Some(r"\\.\DISPLAY2"), 1920, 480, false),
+            monitor(Some(r"\\.\DISPLAY1"), 1920, 1080, false),
+        ];
+        // The same name once the spaces around are gone.
+        let twice = names([
+            (r"\\.\DISPLAY1", "LG FHD "),
+            (r"\\.\DISPLAY2", "ZeroMOD"),
+            (r"\\.\DISPLAY6", "LG FHD"),
+        ]);
         assert_eq!(
-            display_name(&monitor(None, 800, 600, false), 2),
-            "Display 3"
+            display_names(&monitors, &twice),
+            ["LG FHD (DISPLAY6)", "ZeroMOD", "LG FHD (DISPLAY1)"]
+        );
+
+        // A name given to a display that is not in the list repeats nothing.
+        assert_eq!(display_names(&monitors[..2], &twice), ["LG FHD", "ZeroMOD"]);
+    }
+
+    #[test]
+    fn a_display_without_a_name_keeps_its_number() {
+        let monitors = [
+            monitor(Some(r"\\.\DISPLAY1"), 1920, 1080, true),
+            monitor(Some(r"\\.\DISPLAY6"), 1920, 1080, false),
+            monitor(None, 800, 600, false),
+            monitor(Some(r"\\.\DISPLAY2"), 1920, 480, false),
+            monitor(Some(r"\\.\DISPLAY3"), 1920, 480, false),
+        ];
+        // Empty, blank twice, which is no name to repeat, and one the system does not tell.
+        let names = names([
+            (r"\\.\DISPLAY1", ""),
+            (r"\\.\DISPLAY2", "ZeroMOD"),
+            (r"\\.\DISPLAY3", "  "),
+            (r"\\.\DISPLAY6", "  "),
+        ]);
+        assert_eq!(
+            display_names(&monitors, &names),
+            ["DISPLAY1", "DISPLAY6", "Display 3", "ZeroMOD", "DISPLAY3"]
         );
     }
 
@@ -1301,16 +1401,17 @@ sidebar:
                 ..monitor(None, 1920, 480, false)
             },
         ];
+        let names = names([(r"\\.\DISPLAY6", "LG FHD")]);
         // In physical pixels, whatever the scale, and in the system's order.
         assert_eq!(
-            serde_json::to_string(&display_dtos(&monitors)).unwrap(),
+            serde_json::to_string(&display_dtos(&monitors, &names)).unwrap(),
             concat!(
-                r#"[{"id":"\\\\.\\DISPLAY1","name":"DISPLAY1","x":0,"y":0,"width":5120,"height":1440,"primary":true},"#,
-                r#"{"id":"\\\\.\\DISPLAY6","name":"DISPLAY6","x":0,"y":-1080,"width":1920,"height":1080,"primary":false},"#,
-                r#"{"id":null,"name":"Display 3","x":1528,"y":1440,"width":1920,"height":480,"primary":false}]"#
+                r#"[{"id":"\\\\.\\DISPLAY1","name":"DISPLAY1","x":0,"y":0,"width":5120,"height":1440,"scale":1.5,"primary":true},"#,
+                r#"{"id":"\\\\.\\DISPLAY6","name":"LG FHD","x":0,"y":-1080,"width":1920,"height":1080,"scale":1.0,"primary":false},"#,
+                r#"{"id":null,"name":"Display 3","x":1528,"y":1440,"width":1920,"height":480,"scale":1.0,"primary":false}]"#
             )
         );
-        assert!(display_dtos(&[]).is_empty());
+        assert!(display_dtos(&[], &names).is_empty());
     }
 
     #[test]

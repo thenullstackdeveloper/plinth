@@ -2,6 +2,7 @@
 //! feature so they are not compiled into production builds.
 
 use std::cell::{Cell, RefCell};
+use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -12,11 +13,11 @@ use plinth_domain::{
 };
 
 use crate::ports::{
-    Background, Clock, ConfigError, ConfigStore, CursorKeeper, DisplayPrefs, DisplayWatcher,
-    GameKeybindProvider, InputError, InputSender, KeyEvent, KeySize, KeyStateReader, LaunchError,
-    Launchers, Layout, LoopJob, Motion, PlacementError, Prefs, ProviderError, ReadError,
-    ResolveError, ScreenNotice, ScreenWatcher, SystemReadings, TemplateError, TemplateSource,
-    WatchError, WindowPlacement,
+    Background, Clock, ConfigError, ConfigStore, CursorKeeper, DisplayNames, DisplayPrefs,
+    DisplayWatcher, GameKeybindProvider, InputError, InputSender, KeyEvent, KeySize,
+    KeyStateReader, LaunchError, Launchers, Layout, LoopJob, Motion, PlacementError, Prefs,
+    ProviderError, ReadError, ResolveError, ScreenNotice, ScreenWatcher, SystemReadings,
+    TemplateError, TemplateSource, WatchError, WindowPlacement,
 };
 
 /// `SystemReadings` that answer what the test sets, and count how many
@@ -525,6 +526,16 @@ impl DisplayWatcher for FakeDisplayWatcher {
 }
 
 type OnNotice = Box<dyn Fn(ScreenNotice) + Send>;
+
+/// `DisplayNames` that answers what the test says.
+#[derive(Default)]
+pub struct FakeDisplayNames(pub BTreeMap<String, String>);
+
+impl DisplayNames for FakeDisplayNames {
+    fn names(&self) -> BTreeMap<String, String> {
+        self.0.clone()
+    }
+}
 
 /// A `ScreenWatcher` the test speaks for: it keeps the last `on_notice` and
 /// calls it on [`FakeScreenWatcher::send`].

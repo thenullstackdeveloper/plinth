@@ -3,7 +3,7 @@ import { fileURLToPath } from "node:url";
 import { expect, test as base } from "@playwright/test";
 
 import { shot, startPlinth } from "./plinth.mjs";
-import { resolution, setResolution, windowSize } from "./windows.mjs";
+import { monitorNames, resolution, setResolution, windowSize } from "./windows.mjs";
 
 const TEMPLATE = fileURLToPath(new URL("./panel", import.meta.url));
 
@@ -68,6 +68,18 @@ test("the settings open whole, with the display there is", async ({ plinth: { se
   await expect(main.getByRole("radio")).toBeChecked();
   await expect(radio(settings, "Window")).toBeChecked();
   await shot(settings, "settings");
+});
+
+test("the map calls the displays as Windows does", async ({ plinth: { settingsPage: settings } }) => {
+  const names = await monitorNames();
+  const drawn = await settings.locator(".display-map__name").allTextContents();
+  console.log(`Windows names ${JSON.stringify(names)}, and the map ${JSON.stringify(drawn)}`);
+  test.skip(names.length === 0, "Windows gives no monitor a name");
+
+  // Without what the map adds: the mark of the main display, and the number of two with one name.
+  const called = drawn.map((text) => text.replace(/ · main$/, "").replace(/ \(DISPLAY\d+\)$/, ""));
+  for (const name of names) expect(called).toContain(name.trim());
+  await shot(settings, "settings-names");
 });
 
 test("full screen and window move the panel, and the settings say so", async ({ plinth }) => {

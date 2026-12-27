@@ -249,6 +249,12 @@ switch ($What) {
   'finger-tell-session' { [Desk]::FingerTellSession($A, $B, $C, $D, $E, $F) }
   'resolution' { [Desk]::Resolution() }
   'set-resolution' { [Desk]::SetResolution($A, $B) }
+  'monitor-names' {
+    # Windows fails when no monitor says anything: here that is an empty list.
+    $monitors = @(Get-CimInstance -Namespace root/wmi -ClassName WmiMonitorID -ErrorAction SilentlyContinue | Where-Object Active)
+    $names = @($monitors | ForEach-Object { (-join [char[]]@($_.UserFriendlyName | Where-Object { $_ })).Trim() } | Where-Object { $_ })
+    ConvertTo-Json -Compress -InputObject $names
+  }
   'window-size' { [Desk]::WindowSize($A) }
   'screens-off' { [Desk]::ScreensOff() }
   'screens-on' { [Desk]::ScreensOn() }

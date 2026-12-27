@@ -383,15 +383,15 @@ export const DEFAULT_GRID: KeyGrid = { cols: 8, rows: 3, keySize: 80, mode: "fil
 
 /** Two displays, as `list_displays` names them on Windows. */
 const DEFAULT_DISPLAYS: Display[] = [
-  { id: "\\\\.\\DISPLAY1", name: "DISPLAY1", x: 0, y: 0, width: 1920, height: 1080, primary: true },
-  { id: "\\\\.\\DISPLAY2", name: "DISPLAY2", x: 1920, y: 0, width: 2560, height: 1440, primary: false },
+  { id: "\\\\.\\DISPLAY1", name: "DISPLAY1", x: 0, y: 0, width: 1920, height: 1080, scale: 1, primary: true },
+  { id: "\\\\.\\DISPLAY2", name: "DISPLAY2", x: 1920, y: 0, width: 2560, height: 1440, scale: 1, primary: false },
 ];
 
 /** Three displays: a very wide primary one, one above it and a low touch screen under it. */
 export const THREE_DISPLAYS: Display[] = [
-  { id: "\\\\.\\DISPLAY1", name: "DISPLAY1", x: 0, y: 0, width: 5120, height: 1440, primary: true },
-  { id: "\\\\.\\DISPLAY6", name: "DISPLAY6", x: 0, y: -1080, width: 1920, height: 1080, primary: false },
-  { id: "\\\\.\\DISPLAY2", name: "DISPLAY2", x: 1528, y: 1440, width: 1920, height: 480, primary: false },
+  { id: "\\\\.\\DISPLAY1", name: "DISPLAY1", x: 0, y: 0, width: 5120, height: 1440, scale: 1, primary: true },
+  { id: "\\\\.\\DISPLAY6", name: "DISPLAY6", x: 0, y: -1080, width: 1920, height: 1080, scale: 1, primary: false },
+  { id: "\\\\.\\DISPLAY2", name: "DISPLAY2", x: 1528, y: 1440, width: 1920, height: 480, scale: 1, primary: false },
 ];
 
 /** `count` pairs of colours that fall short of their contrast, each of its own button: `key_1`, `key_2`… */
