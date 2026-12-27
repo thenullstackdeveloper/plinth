@@ -1,0 +1,229 @@
+# Your templates
+
+A template decides what every button of the panel does and how it looks. It is a plain text file you
+can pick, copy, change and share. This page is about choosing one, bringing one from a Stream Deck and
+making your own.
+
+- [The templates that come with Plinth](#the-templates-that-come-with-plinth)
+- [Your own templates](#your-own-templates)
+- [Importing a Stream Deck profile](#importing-a-stream-deck-profile)
+- [With an AI assistant](#with-an-ai-assistant)
+- [Your first template](#your-first-template)
+- [Where to go next](#where-to-go-next)
+
+To put one on the panel, pick it in the tray's **Templates** menu or in
+[Plinth settings](using-plinth.md#template). Plinth opens with the template you chose last, or with the
+built-in `desktop/` the first time.
+
+## The templates that come with Plinth
+
+They are listed under **Built-in**. Plinth keeps them in the `templates` folder next to the program and
+every new version replaces them, so to change one, [copy it into your folder](#your-own-templates).
+
+On a Windows in Spanish, `desktop/`, `features` and `v-rising/` show their labels in Spanish, with the
+names of their folders and pages. Their keys are the same in both languages. Yours can do it too: see
+[`languages`](templates.md#languages).
+
+### `desktop/`
+
+For everyday use, each key with an icon.
+
+Its only page, `home`, shows the time, the CPU load, which turns red above 80 %, and the memory in use,
+red above 85 % (see [`show`](templates.md#show)). It has `Volume down`, `Volume up` and a key for each of five folders. A folder stays
+open after a key until `Back`, the first button of the sidebar, leaves it.
+
+| Folder | What it has |
+|---|---|
+| `Apps` | `Browser`, `Explorer`, `Calculator`, `1Password`, `Gemini`, `Slack`, `Telegram`, `WhatsApp`, `Discord`, `Spotify` |
+| `Games` | `Steam`, `Battle.net`, `Razer` |
+| `Browser` | Microsoft Edge's shortcuts: `New tab`, `Close tab`, `Reopen tab`, `Previous tab`, `Next tab`, `Reload`, `Full screen`, `Address bar`, `History`, `Downloads` |
+| `Windows` | `Copy`, `Cut`, `Paste`, `Undo`, `Redo`, `Select all`, `Find`, `Task Manager`, `Show desktop` (Win+D), `Screenshot` (Win+Shift+S) |
+| `Media` | `Previous`, `Play/Pause`, `Next`, `Stop`, `Mute` |
+
+- **Apps and Games open programs**, each through a [launcher](templates.md#launchers). Without a
+  `launchers.json` of yours, Plinth uses its own list. A key whose program is not installed is not
+  shown, nor is a folder left without keys.
+- **Full screen** sends F11 on every tap, and reads `Exit full screen` after one until the next. It only
+  counts its own taps: if you change full screen with the keyboard, it says the opposite until you do so
+  again or the template is loaded again.
+- **The media and volume keys** act on what Windows plays, not on the game.
+- In Spanish, `Windows` is «Escritorio» and `Media` is «Multimedia».
+
+The icons are from [Lucide](https://lucide.dev), each named in the template
+(`icon: "lucide:globe"`): see [Icons Plinth brings](templates.md#icons-plinth-brings). It fits the
+900×300 window with every key size.
+
+### `features`
+
+For trying what a button can do, one page for each thing. Put Notepad in front: every key it sends goes
+there.
+
+| Page | What it has |
+|---|---|
+| `Keys` | A key, a chord, a word typed as a list, the left arrow twice, Win+E |
+| `Steps` | A word typed slowly, a key held 800 ms |
+| `Hold and repeat` | Shift held until the next tap, a `.` every half second until the next tap, Backspace while you hold the key |
+| `Gestures` | One key: `a` on a tap, `b` on a long press, `c` on a double tap |
+| `Readings` | The time with seconds, the date, the CPU load (red above 80), the memory in GB, and Caps Lock, which reads `Caps on` after a tap |
+| `Folders` | One that closes after a key, one that stays open until `Back` |
+| `Launchers` | The calculator and the file explorer |
+| `Icons` | The time, the CPU load and the memory, with an icon of Lucide and two of game-icons.net; the memory's is blue, like its text |
+
+Each new function of a button gets a page here, not in `desktop/`: see
+[The built-in templates](templates.md#the-built-in-templates).
+
+### `v-rising/`
+
+V Rising's shortcuts for when you are not fighting, on the default keys of V Rising 1.1. Every key of the
+game has an icon, from [game-icons.net](https://game-icons.net).
+
+| Page or folder | What it has |
+|---|---|
+| `Menus` | The character, map, build, spellbook, V Blood and clan windows, `Chat`, `Console`, `Close`, `Blood heal`, `Autorun`, and a key for each folder |
+| `Emotes` | `Alt+1` to `Alt+8` |
+| `Powers`, a folder | The forms (wolf, bear, rat) on top, and domination, blood heal and offer vein below |
+| `Inventory`, a folder | Take all, transfer all, sort, drop |
+| `Build tools`, a folder | Rotate, repair, dismantle, exit |
+
+- **Autorun** holds `W` until you tap it again or press `W` on the keyboard.
+- **Powers** goes back home after a power. The other two folders stay open after a key; `Back` and `Home`
+  in the sidebar leave them.
+- **Rat does nothing until you give it a key.** Powers sends the slots of the vampire powers wheel, and
+  the game gives a key only to slots 1 to 8 (`Shift+1` to `Shift+8`). The rat is slot 12: bind `Shift+=`
+  to the twelfth shapeshift in the game's controls.
+- **Chat** and **Console** do nothing while the panel is locked.
+
+It fits the 900×300 window with every key size.
+
+### `wow-default-keys`
+
+World of Warcraft with its default keys: the action bar keys `1` to `6`, the world map, character, bags,
+spellbook, quest log and talents, the action bar page switches `Shift+2` and `Shift+1`, and one button
+that opens the character window and the bags at once.
+
+### `wow-demo`
+
+The same game windows, opened through Plinth's [named World of Warcraft actions](templates.md#keys-and-action),
+and an example of folders.
+
+`Raid`, on its first page, opens a folder with the group finder and the social window, which closes after
+a key. Inside it, `Targets` has two pages that target you and your party with `F1` to `F4`, and goes back
+home after a key. `Back` and `Home` in the sidebar leave them.
+
+## Your own templates
+
+Yours live in **`%APPDATA%\plinth\templates`** and are listed under **My templates**. The tray's
+**Open templates folder** opens it, and creates it if it does not exist yet.
+
+1. Copy a template into your folder: a file ending in `.yaml`, or a whole folder with its
+   `template.yaml`. Give it a new name.
+2. Change it with any text editor.
+3. Pick **Reload templates** in the tray, so it is listed.
+4. Pick it.
+
+**Your edits are safe.** Plinth writes to that folder only when you import a Stream Deck profile there,
+and never over a folder that exists.
+
+**If it reads `(invalid)`,** pick it: the panel shows why, and keeps the template it had. Picking a
+template reads its file again. Once it is fixed, **Reload templates** checks it again in the menu. What
+each message means is in [When a template is refused](templates.md#when-a-template-is-refused).
+
+**If you used an early version of Plinth,** your folder may have copies of the two World of Warcraft
+templates. They stay there, and if you had chosen one, Plinth still opens your copy. The ones that come
+with Plinth are under **Built-in**.
+
+## Importing a Stream Deck profile
+
+![The import window: what the profile becomes, the keys left out and the ones changed, each with the reason, and the buttons Cancel and Import](images/import.png)
+
+1. Export the profile from the Stream Deck app, as a `.streamDeckProfile` file.
+2. In the tray's **Templates** menu, pick **Import Stream Deck profile…** and choose the file.
+3. Look at what Plinth shows before it writes anything: the template it makes, and every key it left out
+   or changed, with why.
+4. **Import** asks where to put it.
+
+**What comes along:** pages, folders, keyboard shortcuts, multi actions of shortcuts and waits, buttons of
+two states, key images and title colours. A big profile is split into pages of at most 4 rows of 10 keys.
+
+**Websites and programs** become [launchers](templates.md#launchers). The window lists each one with
+exactly what it opens, unticked. **Import** adds them all to your `launchers.json` and shows only the ones
+you tick.
+
+**What stays out:** plugins and any other action. `import-report.json`, next to the template, keeps them
+whole. A profile with nothing to import, such as one made only of plugins, makes no template: the window
+says what was left out and why, and **Save report…** saves its `import-report.json` wherever you pick.
+
+Every rule is in [the format guide](templates.md#importing-a-stream-deck-profile).
+
+## With an AI assistant
+
+Plinth has a guide that lets an AI assistant make a template with you, without writing any YAML yourself.
+Tell it the game and the keys you use. It asks what it needs, such as how many keys
+[your panel fits](using-plinth.md#key-size), proposes the layout, and writes the file with the steps to
+save it.
+
+Download it from the latest release, in one of two forms:
+
+- [`plinth-templates.zip`](https://github.com/thenullstackdeveloper/plinth/releases/latest/download/plinth-templates.zip),
+  to install as a skill in an assistant that supports them, such as Gemini or Claude.
+- [`plinth-templates.md`](https://github.com/thenullstackdeveloper/plinth/releases/latest/download/plinth-templates.md),
+  a single file to attach to a chat with any assistant.
+
+You can also [read it here](assistant/plinth-templates/SKILL.md).
+
+## Your first template
+
+Save this as `my-first.yaml` in [your folder](#your-own-templates), pick **Reload templates** and then
+`my-first`:
+
+```yaml
+schema_version: "1"
+metadata:
+  game: "World of Warcraft"
+  version: "1"
+  author: "you"
+pages:
+  - id: main
+    components:
+      - { id: map, position: { row: 0, col: 0 }, keys: "m", label: "Map" }
+      - { id: bar_2, position: { row: 0, col: 1 }, keys: "shift+2", label: "Bar 2" }
+      - { id: char_bags, position: { row: 1, col: 0 }, keys: ["c", "b"], label: "Char + bags" }
+  - id: more
+    components:
+      - { id: talents, position: { row: 0, col: 0 }, action: "wow.talents", label: "Talents" }
+sidebar:
+  default_side: right
+  components:
+    - { id: lock, position: { row: 0, col: 0 }, action: "app.toggle_lock", label: "Lock" }
+    - { id: mouse, position: { row: 1, col: 0 }, action: "app.toggle_mouse_guard", label: "Mouse" }
+    - { id: quit, position: { row: 2, col: 0 }, action: "app.quit", label: "Quit" }
+```
+
+- **Two pages**, `main` and `more`: swipe to go from one to the other. An `id` uses lower-case letters,
+  digits and `_`, and starts with a letter.
+- **Each button** has an `id`, its place in the grid and what it does. A `label` is optional.
+- **`keys`** is a key (`"m"`), a chord (`"shift+2"`) or a list sent in order (`["c", "b"]`). Every key
+  has its name in [`keys` and `action`](templates.md#keys-and-action).
+- **`action`** is something Plinth knows by name: here, World of Warcraft's talents, and the lock, the
+  mouse and quit in the sidebar.
+
+A button can also run [steps with waits](templates.md#steps), [hold a key](templates.md#hold),
+[repeat one](templates.md#loop), do something else on a [long press](templates.md#long_press) or a
+[double tap](templates.md#double_tap), and [show a reading](templates.md#show).
+
+**It has to fit.** A template is refused, not cut, when its pages need more keys than the panel holds: see
+[Where the panel goes](using-plinth.md#where-the-panel-goes). The sidebar holds 5 buttons in the 900×300
+window.
+
+**To bring your own pictures,** make it a folder with a `template.yaml` inside. It can hold PNG, WebP,
+JPEG, GIF and SVG images, still or moving, for the buttons, their icons and the backgrounds.
+
+## Where to go next
+
+- [The template format](templates.md): every field, its limits and the version of the format, which is
+  still in development.
+- [Theming a template](theming.md): its colours and sizes, for the whole template or for one button.
+- [`niebla`](https://github.com/thenullstackdeveloper/plinth/tree/main/crates/plinth-tauri/tests/reference/niebla),
+  a whole template for Enshrouded with a background that moves, to look at or to copy. It is an unofficial
+  fan template, not affiliated with Keen Games.
+- [The template schema](../schema/plinth.template.schema.json), for an editor that checks as you type.

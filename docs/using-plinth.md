@@ -11,7 +11,7 @@ screen.
 - [What Plinth never does](#what-plinth-never-does)
 - [When something is not right](#when-something-is-not-right)
 
-To choose what the buttons do, see [Templates](../README.md#templates).
+To choose what the buttons do, see [Your templates](your-templates.md).
 
 ## The panel
 
@@ -69,7 +69,7 @@ Plinth has an icon in the Windows notification area. Its menu has:
   templates**. Pick one to put it on the panel. The active one has a check mark, and Plinth opens
   with it next time.
 - **Import Stream Deck profile…**, inside **Templates**: see
-  [Importing a Stream Deck profile](templates.md#importing-a-stream-deck-profile).
+  [Importing a Stream Deck profile](your-templates.md#importing-a-stream-deck-profile).
 - **Reload templates**, also there, reads both folders again, so a template you have just added or
   fixed is listed without restarting Plinth.
 - **Open templates folder**, also there, opens your folder in the Explorer, and creates it if it
@@ -84,8 +84,8 @@ game for a moment. The panel itself never takes the focus.
 
 ![Plinth settings: at the top the template, on the left a map of the displays with the touch screen chosen and the panel drawn small, and on the right the rest of the settings](images/settings.png)
 
-An ordinary window for the mouse, made for your main display. Open it with **Settings…** in the
-tray. Every change applies at once and is kept for next time. If one is refused, the reason is read
+An ordinary window for the mouse, made for your main display: the template at the top, where the panel
+goes on the left, and the rest on the right. Open it with **Settings…** in the tray. Every change applies at once and is kept for next time. If one is refused, the reason is read
 at the foot of the window.
 
 ### Template
@@ -95,7 +95,7 @@ same marks, and a template you have just added is there when you come back to th
 
 - One that does not load or does not fit is refused, and the panel keeps its own.
 - A line says so when the one you chose is not on the panel, because its display is missing or it
-  no longer loads.
+  no longer loads or fits.
 
 ### Where the panel goes
 
@@ -173,7 +173,7 @@ other key, gap or sidebar sizes may fit a different number.
   template can also ask its pages to fade or to change at once.
 - **Follow Windows** does so only while Windows' **Animation effects** are on (*Settings →
   Accessibility → Visual effects*), and fades while they are off.
-- **Reduce motion** always fades, and a held key keeps its size.
+- **Reduce motion** fades instead, and a held key keeps its size.
 
 A line under it says what the choice does.
 
@@ -204,8 +204,9 @@ Plinth is meant for a small touch screen next to the main one, such as a bar dis
 With a finger:
 
 - Several fingers on several buttons press each of them, as long as each press has ended before the
-  next: a key takes a few milliseconds, and a sequence with waits can take up to 3 seconds. Several
-  fingers on the same button press it once.
+  next: a key takes a few milliseconds, and a sequence with waits can take up to 3 seconds. A press made
+  meanwhile is dropped, unless the template lets it wait (`block_other_presses`). Several fingers on the
+  same button press it once.
 - Touching and holding never opens a menu.
 - **The pointer goes back to where it was.** A touch moves the Windows pointer; before a tap's keys
   go out, Plinth puts it back where it was outside the panel. The game never sees it on the panel, so
@@ -229,23 +230,24 @@ Plinth behaves like a hardware macro keypad, never like a bot:
 3. **It never touches the game.** Plinth does not read or change the game's memory and does not write
    its files. It only sends keys, as a keyboard would.
 4. **Templates can only press keys and name launchers.** A template can describe panel actions, named
-   game actions, literal keys, the name of a launcher, sequences of these and which of Plinth's readings
-   to show. It never carries a command or a path to a program. What a launcher opens is yours, or comes with Plinth, and you can hide it.
-   Templates are checked fully offline, so opening one never makes a network request.
+   game actions, literal keys, the name of a launcher, sequences of these and which of Plinth's
+   readings to show. It never carries a command or a path to a program. What a launcher opens is yours,
+   or comes with Plinth, and you can hide it. Templates are checked fully offline, so opening one never
+   makes a network request.
 
 ## When something is not right
 
 - **A template reads `name (invalid)`.** It does not load, or it does not fit the panel. Pick it and
   the panel shows a card with the reason, while it keeps the template it had. **Close** dismisses the
-  card. How to fix it is in [When a template is refused](templates.md#when-a-template-is-refused).
+  card. How to fix it is in [Your own templates](your-templates.md#your-own-templates).
 - **The card shows as Plinth starts.** Your last template does not load, so Plinth opened its default
   one.
-- **Something covers the panel.** It stays above normal windows, also one placed over its display, but another window that stays on top
-  can open over it, such as the search box some app opens when a button sends it `Ctrl+F`. Plinth does
-  not raise itself over that window, since it would hide what the button just opened. Move or close it
-  and the panel is there again.
+- **Something covers the panel.** It stays above normal windows, also one placed over its display, but
+  another window that stays on top can open over it, such as the search box some app opens when a
+  button sends it `Ctrl+F`. Plinth does not raise itself over that window, since it would hide what the
+  button just opened. Move or close it and the panel is there again.
 - **Plinth does not start.** Only one runs at a time: opening it again does nothing, and the new one
-  closes at once. If you see no panel, look in the Task Manager for a Plinth still running in the
-  background, and end it.
+  closes at once, without a window or a second panel. If you see no panel, look in the Task Manager for
+  a Plinth still running in the background, and end it.
 - **The panel is a window on the main display.** The one you chose is not connected, or neither your
   template nor `desktop/` fits it. See [Where the panel goes](#where-the-panel-goes).

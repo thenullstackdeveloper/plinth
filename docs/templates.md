@@ -46,7 +46,7 @@ shows.
 
 In either folder, each template is either:
 
-- **a single YAML file**, `x.yaml`. It is listed as `x.yaml` and cannot reference images of its
+- **a single YAML file**, `x.yaml`. It is listed as `x` and cannot reference images of its
   own; it can name the icons Plinth brings (see [Icons Plinth brings](#icons-plinth-brings));
 - **a folder with a `template.yaml` file inside**, `x/template.yaml`. It is listed as `x/`, with
   the slash, and is the only kind that can reference images, which sit in the same folder.
@@ -62,7 +62,7 @@ A folder counts as a template only if:
 
 ```text
 %APPDATA%\plinth\templates\
-  my-keys.yaml                 listed as my-keys.yaml
+  my-keys.yaml                 listed as my-keys
   my-mage\                     listed as my-mage/
     template.yaml
     images\
@@ -248,9 +248,10 @@ A button:
   [Theming a template](theming.md#the-template-has-to-fit-the-panel)). The key size chosen never
   makes a template `(invalid)`: one that fits `Small` keys is taken with any.
 - A template is checked against the size of the panel as it is: 900×300 as a window, or the
-  chosen display in full screen, in its scaled pixels (see
-  [Where the panel goes](using-plinth.md#where-the-panel-goes)). The same template can fit a full-screen display and
-  not the window, so 900×300 is the size to aim for when a template is meant to be shared.
+  chosen display in full screen, in its scaled pixels (see **Where the panel goes** in
+  [Using Plinth](using-plinth.md#where-the-panel-goes)). The same template can fit a full-screen
+  display and not the window, so 900×300 is the size to aim for when a template is meant to be
+  shared.
 
 ### `keys` and `action`
 

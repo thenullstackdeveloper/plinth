@@ -76,6 +76,50 @@ fn every_reference_template_loads_and_fits() {
     }
 }
 
+/// The YAML code blocks of `markdown`, each without its fences.
+fn yaml_blocks(markdown: &str) -> Vec<String> {
+    let mut blocks = Vec::new();
+    // The language of the open block, and its lines so far.
+    let mut open: Option<(String, String)> = None;
+    for line in markdown.lines() {
+        match (line.trim_start().strip_prefix("```"), &mut open) {
+            (Some(language), None) => {
+                open = Some((language.trim().to_lowercase(), String::new()));
+            }
+            (Some(_), Some(_)) => {
+                let (language, text) = open.take().unwrap();
+                if language == "yaml" || language == "yml" {
+                    blocks.push(text);
+                }
+            }
+            (None, Some((_, text))) => {
+                text.push_str(line);
+                text.push('\n');
+            }
+            (None, None) => {}
+        }
+    }
+    assert!(open.is_none(), "a code block is never closed");
+    blocks
+}
+
+/// The first template `docs/your-templates.md` explains, its only YAML, works as it is: copied into
+/// a file, it loads and fits the panel.
+#[test]
+fn the_first_template_of_the_docs_loads() {
+    let page = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/your-templates.md");
+    let markdown = std::fs::read_to_string(&page)
+        .unwrap_or_else(|e| panic!("{} cannot be read: {e}", page.display()));
+    let blocks = yaml_blocks(&markdown);
+    assert_eq!(blocks.len(), 1, "not one YAML block: {blocks:#?}");
+    let template = source()
+        .load_str(&blocks[0])
+        .unwrap_or_else(|e| panic!("the first template of the docs does not load: {}", e.0));
+    template
+        .check_fit(PANEL_SIZE)
+        .unwrap_or_else(|e| panic!("the first template of the docs does not fit the panel: {e}"));
+}
+
 /// The reference template of each theme, a folder `theme-<name>/`, and `niebla/` meet every
 /// contrast pair: the theme's own colours, and whatever the template writes over them.
 #[test]

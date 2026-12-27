@@ -262,9 +262,10 @@ const wordCount = (text) =>
     .filter((word) => /[\p{L}\p{N}]/u.test(word)).length;
 
 const USING = "docs/using-plinth.md";
+const YOURS = "docs/your-templates.md";
 
 // The pages a person reads from start to end: none has a long paragraph.
-const PAGES_TO_READ = [USING];
+const PAGES_TO_READ = [USING, YOURS];
 const LONGEST_BLOCK = 120;
 
 // Checks that `path` has the title and the `## ` parts given, in order, and that the list before
@@ -306,12 +307,42 @@ const SETTINGS = [
   "Template check",
 ];
 
-// The pictures of the windows, at twice their size: the page and the part each one is in.
+const YOURS_PARTS = [
+  "The templates that come with Plinth",
+  "Your own templates",
+  "Importing a Stream Deck profile",
+  "With an AI assistant",
+  "Your first template",
+  "Where to go next",
+];
+
+// The templates in the program, by the name the tray gives each one: a folder ends in `/`, a file
+// goes without its `.yaml`.
+const builtInTemplates = () =>
+  readdirSync(join(repo, "crates/plinth-tauri/bundled-templates"), { withFileTypes: true })
+    .filter((entry) => entry.isDirectory() || entry.name.endsWith(".yaml"))
+    .map((entry) => (entry.isDirectory() ? `${entry.name}/` : entry.name.replace(/\.yaml$/, "")))
+    .sort();
+
+// The built-in templates that have a `### ` part of their own in the page, in order: the name of
+// each, with or without code marks in the heading, and its text.
+const templateParts = () =>
+  (section(prose(read(YOURS)), YOURS_PARTS[0]) ?? "")
+    .split(/^### /m)
+    .slice(1)
+    .map((piece) => {
+      const [heading, ...text] = piece.split("\n");
+      return { name: heading.trim().replace(/^`(.*)`$/, "$1"), text: text.join("\n") };
+    });
+
+// The pictures of the windows, at twice their size: the page and the part each one is in. One
+// without a height is as tall as what it lists.
 const WINDOW_PICTURES = [
   { file: "desktop.png", page: USING, heading: "The panel", width: 900, height: 300 },
   { file: "settings.png", page: USING, heading: "Plinth settings", width: 880, height: 600 },
+  { file: "import.png", page: YOURS, heading: "Importing a Stream Deck profile", width: 560 },
 ];
-const WINDOW_PICTURES_WEIGH = 400_000;
+const WINDOW_PICTURES_WEIGH = 500_000;
 
 const README_SECTIONS = [
   "What it is",
@@ -367,7 +398,16 @@ describe("docs", () => {
     expect(SETTINGS.filter((name) => !written(name)), "names the window does not have").toEqual([]);
   });
 
-  it("the pictures of the docs are the interface of today", () => {
+  it("your templates has a part for each thing", () => {
+    expectParts(YOURS, "Your templates", YOURS_PARTS);
+    const names = builtInTemplates();
+    expect(names).toContain("desktop/");
+    const parts = templateParts();
+    expect(parts.map(({ name }) => name), "a part for each built-in template").toEqual(names);
+    expect(parts.filter(({ text }) => text.trim() === "").map(({ name }) => name), "parts with nothing").toEqual([]);
+  });
+
+  it("the pictures of the windows are in their part, whole and light", () => {
     let weight = 0;
     for (const { file, page, heading, width, height } of WINDOW_PICTURES) {
       const text = section(prose(read(page)), heading);
@@ -377,7 +417,8 @@ describe("docs", () => {
       expect(picture.alt, `the text of ${file}`).toMatch(/\w+\s+\w+/);
       const path = join(repo, "docs/images", file);
       expect(existsSync(path), `docs/images/${file} does not exist`).toBe(true);
-      expect(pngSize(readFileSync(path)), `${file} as a PNG`).toEqual({ width: 2 * width, height: 2 * height });
+      const size = pngSize(readFileSync(path));
+      expect(size, `${file} as a PNG`).toEqual({ width: 2 * width, height: height ? 2 * height : expect.any(Number) });
       weight += statSync(path).size;
     }
     expect(weight).toBeLessThan(WINDOW_PICTURES_WEIGH);
@@ -430,11 +471,11 @@ describe("docs", () => {
     expect(hasAddress(opening(), NIEBLA_EXAMPLE), `no ${NIEBLA_EXAMPLE} in the readme`).toBe(true);
   });
 
-  it("the readme links the template format guide", () => {
-    const readme = prose(read("README.md"));
-    const templates = readme.split(/^## /m).find((section) => section.startsWith("Templates\n"));
-    expect(templates).toBeDefined();
-    expect(templates).toContain("](docs/templates.md)");
+  it("the readme links your templates, which links the template format guide", () => {
+    expect(prose(read("README.md"))).toContain(`](${YOURS})`);
+    const next = section(prose(read(YOURS)), "Where to go next");
+    expect(next, "no part «Where to go next»").toBeDefined();
+    expect(next).toContain("](templates.md)");
     expect(statSync(join(repo, "docs/templates.md")).isFile()).toBe(true);
   });
 
@@ -445,7 +486,7 @@ describe("docs", () => {
   });
 
   it("the docs explain built-in and user templates", () => {
-    for (const path of ["README.md", "docs/templates.md"]) {
+    for (const path of [YOURS, "docs/templates.md"]) {
       const doc = read(path);
       expect(doc, path).toContain("%APPDATA%\\plinth\\templates");
       expect(doc, path).toContain("Reload templates");
@@ -504,18 +545,16 @@ describe("docs", () => {
   });
 
   it("the docs name the desktop template as the default", () => {
-    const readme = prose(read("README.md"));
-    const templates = readme.split(/^## /m).find((section) => section.startsWith("Templates\n"));
-    expect(templates).toBeDefined();
+    const page = plain(prose(read(YOURS)));
     // The built-in templates, the default one first.
-    const builtIn = ["**`desktop/`**", "**`wow-default-keys`**", "**`wow-demo`**"].map((name) =>
-      templates.indexOf(name),
-    );
+    const names = templateParts().map(({ name }) => name);
+    const builtIn = ["desktop/", "wow-default-keys", "wow-demo"].map((name) => names.indexOf(name));
     expect(builtIn.every((index) => index >= 0), builtIn.join(", ")).toBe(true);
     expect([...builtIn].sort((a, b) => a - b)).toEqual(builtIn);
-    expect(templates).toContain("Plinth opens with the template you chose last, or with the built-in `desktop/`");
-    expect(readme).toContain("Lucide");
-    expect(readme).not.toContain("or with the built-in `wow-default-keys`");
+    expect(builtIn[0], "desktop/ is not the first").toBe(0);
+    expect(page).toContain("Plinth opens with the template you chose last, or with the built-in `desktop/`");
+    expect(page).toContain("Lucide");
+    expect(page).not.toContain("or with the built-in `wow-default-keys`");
 
     const guide = read("docs/templates.md");
     expect(guide).toContain("`desktop/` is the template Plinth opens");
@@ -523,10 +562,9 @@ describe("docs", () => {
   });
 
   it("the docs name the V Rising template", () => {
-    const templates = section(prose(read("README.md")), "Templates");
-    expect(templates).toBeDefined();
-    expect(templates).toContain("**`v-rising/`**");
-    expect(plain(templates)).toContain("default keys of V Rising 1.1");
+    const vRising = templateParts().find(({ name }) => name === "v-rising/");
+    expect(vRising, "no part «v-rising/»").toBeDefined();
+    expect(plain(vRising.text)).toContain("default keys of V Rising 1.1");
     expect(read("docs/templates.md")).toContain("`v-rising/`");
   });
 
