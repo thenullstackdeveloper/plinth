@@ -3,12 +3,14 @@
 //! While the format is in development they are rewritten whenever the format
 //! changes on purpose (see `docs/templates.md`).
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use plinth_application::GameKeybindProvider;
 use plinth_domain::{
     contrast_failures, Action, AfterPress, AppAction, Component, GridSize, ImageKind, ImageOrigin,
-    ImageRef, NavIntent, PageTransition, PressEffect, Template, ViewKey,
+    ImageRef, KeyChord, KeyMacro, NavIntent, PageTransition, PressEffect, ScanCode, Sequence, Step,
+    Template, ViewKey,
 };
 use plinth_infra::keybinds_static::StaticKeybindProvider;
 use plinth_infra::strict_yaml;
@@ -22,6 +24,13 @@ fn corpus() -> TemplateDir {
             .join("tests")
             .join("reference"),
     )
+}
+
+/// Whether the entry `name` of the corpus is drawn with a theme and pictures of its own: the
+/// reference template of a theme, `theme-<name>`, or `niebla`, one for a game.
+fn is_designed(name: &str) -> bool {
+    let name = name.trim_end_matches('/');
+    name.starts_with("theme-") || name == "niebla"
 }
 
 fn source() -> FsTemplateSource {
@@ -46,6 +55,7 @@ fn every_reference_template_loads_and_fits() {
         "theme-arte/",
         "theme-cristal/",
         "theme-cristal-motion/",
+        "niebla/",
     ] {
         assert!(
             names.iter().any(|name| name == expected),
@@ -66,8 +76,8 @@ fn every_reference_template_loads_and_fits() {
     }
 }
 
-/// The reference template of each theme, a folder `theme-<name>/`, meets every contrast pair:
-/// the theme's own colours, and whatever the template writes over them.
+/// The reference template of each theme, a folder `theme-<name>/`, and `niebla/` meet every
+/// contrast pair: the theme's own colours, and whatever the template writes over them.
 #[test]
 fn theme_reference_templates_have_no_contrast_failures() {
     let dir = corpus();
@@ -76,11 +86,15 @@ fn theme_reference_templates_have_no_contrast_failures() {
         .list()
         .unwrap()
         .into_iter()
-        .filter(|name| name.starts_with("theme-"))
+        .filter(|name| is_designed(name))
         .collect();
     assert!(
-        !themed.is_empty(),
+        themed.iter().any(|name| name.starts_with("theme-")),
         "the corpus has no theme reference template"
+    );
+    assert!(
+        themed.iter().any(|name| name == "niebla/"),
+        "the corpus has no `niebla/`"
     );
     for name in &themed {
         let package = dir
@@ -241,8 +255,167 @@ fn the_moving_cristal_is_cristal_with_another_background() {
     assert_eq!(others(&moving), others(&still), "the icons differ");
 }
 
-/// The pictures of the theme reference templates are plain drawings: no text, no script, no
-/// embedded image and no external reference. The validation of a template's images only checks
+/// `niebla/`, a template for a game.
+fn niebla() -> Template {
+    let package = corpus()
+        .read("niebla/")
+        .unwrap_or_else(|e| panic!("niebla/ cannot be read: {}", e.0));
+    source()
+        .load_package(&package)
+        .unwrap_or_else(|e| panic!("niebla/ no longer loads: {}", e.0))
+}
+
+/// The component of `template` with the id `id`.
+fn component<'a>(template: &'a Template, id: &str) -> &'a Component {
+    template
+        .components()
+        .find(|component| component.id.as_str() == id)
+        .unwrap_or_else(|| panic!("no component `{id}`"))
+}
+
+/// `niebla` is for Enshrouded, which its metadata says and its name does not: its keys, over
+/// the theme `cristal`, are in English, and its fog and its bonfire move.
+#[test]
+fn niebla_is_the_enshrouded_template() {
+    let template = niebla();
+    assert_eq!(template.metadata().game, "Enshrouded");
+    assert_eq!(template.theme_name().to_string(), "cristal");
+
+    let labels: Vec<Option<&str>> = template
+        .components()
+        .map(|component| component.visual.label.as_deref())
+        .collect();
+    assert_eq!(
+        labels,
+        [
+            "Return to base",
+            "Map",
+            "Journal",
+            "Crafting",
+            "Backpack",
+            "Character",
+            "Skills",
+            "{value}",
+            "Lock",
+            "Switch side",
+            "Quit",
+        ]
+        .map(Some)
+    );
+    let return_to_base = component(&template, "return_to_base");
+    assert_eq!(
+        return_to_base.visual.sublabel.as_deref(),
+        Some("To the last altar")
+    );
+    let hidden: Vec<&str> = template
+        .components()
+        .filter(|component| component.visual.hide_label)
+        .map(|component| component.id.as_str())
+        .collect();
+    assert_eq!(
+        hidden,
+        ["lock", "switch_side"],
+        "the keys with only an icon"
+    );
+
+    let background = template.panel_background().expect("no panel background");
+    assert!(
+        template.images()[background.0].animated,
+        "the background does not move"
+    );
+    let bonfire = return_to_base
+        .visual
+        .image
+        .expect("`return_to_base` has no image");
+    assert_ne!(bonfire, background, "the bonfire is the background");
+    assert!(
+        template.images()[bonfire.0].animated,
+        "the image of `return_to_base` does not move"
+    );
+}
+
+/// The keys of the game, by their scancodes: each key of `niebla` taps its own, and
+/// `return_to_base` opens the map, waits for it and holds the key that travels.
+#[test]
+fn niebla_sends_the_keys_of_the_game() {
+    const M: u16 = 50;
+    const J: u16 = 36;
+    const V: u16 = 47;
+    const B: u16 = 48;
+    const N: u16 = 49;
+    const H: u16 = 35;
+    const R: u16 = 19;
+    let key = |code: u16| KeyMacro::new(vec![KeyChord::single(ScanCode::new(code))]).unwrap();
+
+    let template = niebla();
+    for (id, code) in [
+        ("map", M),
+        ("journal", J),
+        ("crafting", V),
+        ("backpack", B),
+        ("character", N),
+        ("skills", H),
+    ] {
+        assert_eq!(
+            component(&template, id).action,
+            Some(Action::Keys(key(code))),
+            "`{id}`"
+        );
+    }
+    let travel = Sequence::new(vec![
+        Step::Keys {
+            keys: key(M),
+            hold: Duration::ZERO,
+        },
+        Step::Wait(Duration::from_millis(2000)),
+        Step::Keys {
+            keys: key(R),
+            hold: Duration::from_millis(900),
+        },
+    ])
+    .unwrap();
+    assert_eq!(
+        component(&template, "return_to_base").action,
+        Some(Action::Sequence(travel))
+    );
+}
+
+/// Whoever opens `niebla/template.yaml` reads in its comments that it is a fan's and not the
+/// game's.
+#[test]
+fn niebla_says_it_is_unofficial() {
+    let package = corpus()
+        .read("niebla/")
+        .unwrap_or_else(|e| panic!("niebla/ cannot be read: {}", e.0));
+    // One line of text, however the comment is wrapped.
+    let comments = package
+        .yaml
+        .lines()
+        .filter_map(|line| line.trim_start().strip_prefix('#'))
+        .flat_map(str::split_whitespace)
+        .collect::<Vec<&str>>()
+        .join(" ");
+    let notice = "Unofficial fan template, free, not affiliated with or endorsed by Keen Games. \
+                  Enshrouded is a trademark of Keen Games GmbH. All the drawings are original.";
+    assert!(comments.contains(notice), "not in {comments:?}");
+}
+
+/// Every SVG under `folder`, in its own folders too.
+fn svgs_under(folder: &Path) -> Vec<PathBuf> {
+    let mut svgs = Vec::new();
+    for entry in std::fs::read_dir(folder).unwrap() {
+        let path = entry.unwrap().path();
+        if path.is_dir() {
+            svgs.extend(svgs_under(&path));
+        } else if path.extension().is_some_and(|ext| ext == "svg") {
+            svgs.push(path);
+        }
+    }
+    svgs
+}
+
+/// The pictures of the theme reference templates and of `niebla` are plain drawings: no text, no
+/// script, no embedded image and no external reference. The validation of a template's images only checks
 /// an SVG's namespace and size, so this is where what one holds is checked.
 #[test]
 fn reference_svgs_are_plain() {
@@ -252,21 +425,25 @@ fn reference_svgs_are_plain() {
     let mut svgs = Vec::new();
     for entry in std::fs::read_dir(&root).unwrap() {
         let folder = entry.unwrap().path();
-        let themed = folder
+        let designed = folder
             .file_name()
             .and_then(|name| name.to_str())
-            .is_some_and(|name| name.starts_with("theme-"));
-        if !themed || !folder.is_dir() {
-            continue;
-        }
-        for file in std::fs::read_dir(&folder).unwrap() {
-            let path = file.unwrap().path();
-            if path.extension().is_some_and(|ext| ext == "svg") {
-                svgs.push(path);
-            }
+            .is_some_and(is_designed);
+        if designed && folder.is_dir() {
+            svgs.extend(svgs_under(&folder));
         }
     }
-    assert!(!svgs.is_empty(), "no theme reference template has an SVG");
+    let of = |folder: &str| {
+        svgs.iter()
+            .filter(|path| path.strip_prefix(&root).unwrap().starts_with(folder))
+            .count()
+    };
+    assert!(
+        of("theme-arte") > 0,
+        "no SVG of a theme reference template is read"
+    );
+    // One for each key but the clock and `return_to_base`, whose picture is a WebP.
+    assert_eq!(of("niebla/images"), 6, "the SVGs of `niebla/images/`");
     for path in &svgs {
         let svg = std::fs::read_to_string(path).unwrap();
         for forbidden in ["<text", "<script", "<image", "href=\"http"] {

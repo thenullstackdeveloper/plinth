@@ -9,7 +9,7 @@ type StoryModule = { default: { title?: string; tags?: string[] } } & Record<str
 /** Every story file of the design system, by its path from here: `./components/Panel.stories.tsx`. */
 const files = import.meta.glob<StoryModule>("./**/*.stories.tsx", { eager: true });
 
-/** The source of every module under `src` but this one, which names the fixture to look for it. */
+/** The source of every module under `src` but this one, which names the fixtures to look for them. */
 const sources = Object.entries(
   import.meta.glob<string>(["./**/*.{ts,tsx}", "!./storybook-structure.test.ts"], {
     eager: true,
@@ -77,9 +77,17 @@ test("no story of the inventory disappears", () => {
   expect(missing).toEqual([]);
 });
 
-/** The moving background weighs over a megabyte, so only the story that shows it loads it. */
-test("the moving cristal is only loaded by the story that shows it", () => {
-  const fixture = String.raw`["'\x60][^"'\x60\n]*cristal-motion\.json[^"'\x60\n]*["'\x60]`;
+/** The path of a picture of the template `niebla`, as `import()` takes it: `?inline` gives a `data:` URI. */
+const nieblaPicture = (name: string) => String.raw`\/tests\/reference\/niebla\/images\/${name}\.webp\?inline`;
+
+/** What moves weighs from one megabyte to several, so only the story that shows it loads it. */
+test.each([
+  ["cristal-motion.json", String.raw`cristal-motion\.json[^"'\x60\n]*`],
+  ["niebla.json", String.raw`\/niebla\.json[^"'\x60\n]*`],
+  ["mist.webp?inline", nieblaPicture("mist")],
+  ["bonfire.webp?inline", nieblaPicture("bonfire")],
+])("%s is only loaded by the story that shows it", (name, path) => {
+  const fixture = String.raw`["'\x60][^"'\x60\n]*${path}["'\x60]`;
   // `from "…"` and `import "…"`, and an `import()` a constant of the module runs on loading.
   const onLoading = [
     new RegExp(String.raw`\b(?:from|import)\s*(?!\x60)${fixture}`),
@@ -88,12 +96,22 @@ test("the moving cristal is only loaded by the story that shows it", () => {
   const eager = sources
     .filter(([, source]) => onLoading.some((pattern) => pattern.test(source)))
     .map(([path]) => path);
-  expect(eager, "modules that load cristal-motion.json whatever is shown").toEqual([]);
+  expect(eager, `modules that load ${name} whatever is shown`).toEqual([]);
 
   // A type, `typeof import("…")`, loads nothing.
   const onDemand = new RegExp(String.raw`(?<!typeof\s+)\bimport\(\s*${fixture}`);
   const stories = sources
     .filter(([path, source]) => path.endsWith(".stories.tsx") && onDemand.test(source))
     .map(([path]) => path);
-  expect(stories, "no story loads cristal-motion.json with import()").not.toEqual([]);
+  expect(stories, `no story loads ${name} with import()`).not.toEqual([]);
+});
+
+/** Without `?inline` a WebP comes as a URL, which the panel does not paint: it takes only `data:` images. */
+test("the pictures of niebla are only imported inline", () => {
+  const imported = /\b(?:from|import)\s*\(?\s*["'\x60]([^"'\x60\n]*\/niebla\/images\/[^"'\x60\n]*)["'\x60]/g;
+  const paths = sources.flatMap(([path, source]) =>
+    [...source.matchAll(imported)].map(([, picture]) => ({ path, picture })),
+  );
+  expect(paths, "nothing imports the pictures of niebla").not.toEqual([]);
+  expect(paths.filter(({ picture }) => !picture.endsWith(".webp?inline"))).toEqual([]);
 });

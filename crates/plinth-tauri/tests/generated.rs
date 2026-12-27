@@ -7,6 +7,9 @@
 //!   `tests/reference/theme-<name>/`, the reference template of a theme or, as `cristal-motion`,
 //!   another of one, as `{ "view": …, "images": … }`: the answers of `render_state` and
 //!   `template_images`;
+//! - `ui/src/testing/fixtures/reference/niebla.json`: the same for `tests/reference/niebla/`, whose
+//!   moving pictures weigh megabytes: `images` leaves them out and `files` says which file of the
+//!   folder each one is, as `{ "<id>": "<path>" }`, for the UI to read it from there;
 //! - `ui/src/testing/fixtures/svg-stills.json`: a few animated SVGs, each with the still one Rust
 //!   makes of it, as `{ "<name>": { "svg": …, "still": … } }`;
 //! - in `schema/plinth.template.schema.json`, the names of the themes (`theme` as text and its
@@ -23,19 +26,20 @@
 //! tokens a template may change. A name never leaves it, and a token in it stays one a template
 //! may change; a new name is added in the same change.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 use plinth_application::ports::{DisplayPrefs, KeySize, Layout, Motion};
 use plinth_application::testing::{FakeClock, FakeInputSender, InMemoryConfigStore};
 use plinth_application::theme_css::{override_vars, theme_vars};
-use plinth_application::{Prefs, ThemeVar};
+use plinth_application::{GameKeybindProvider, Prefs, ThemeVar};
 use plinth_domain::theme::Tone;
-use plinth_domain::{SidebarSide, ThemeCatalog, STYLE_TOKENS};
+use plinth_domain::{ImageKind, ImageOrigin, SidebarSide, ThemeCatalog, STYLE_TOKENS};
 use plinth_infra::design_tokens::{embedded_catalog, TOKENS_SRC};
 use plinth_infra::image_still::first_instant_svg;
 use plinth_infra::keybinds_static::StaticKeybindProvider;
-use plinth_infra::template_dir::TemplateDir;
+use plinth_infra::template_dir::{TemplateDir, TemplatePackage};
+use plinth_infra::template_fs::FsTemplateSource;
 use plinth_tauri_lib::panel::{Panel, PANEL_SIZE};
 use serde_json::{json, Map, Value};
 
@@ -52,7 +56,10 @@ const THEMES_DIR: &str = "../../ui/src/testing/fixtures/themes";
 /// The reference templates, relative to this crate: a theme's is its folder `theme-<theme>/`.
 const REFERENCE_DIR: &str = "tests/reference";
 
-/// What the reference templates of the themes draw, relative to this crate.
+/// The reference template with moving pictures too large to be copied into its fixture.
+const NIEBLA: &str = "niebla/";
+
+/// What the reference templates draw, relative to this crate.
 const REFERENCE_FIXTURES_DIR: &str = "../../ui/src/testing/fixtures/reference";
 
 /// The animated SVGs with their first instants, relative to this crate.
@@ -133,26 +140,68 @@ fn reference_fixtures() -> Vec<(String, String)> {
         .into_iter()
         .filter_map(|name| {
             let theme = name.strip_prefix("theme-")?.strip_suffix('/')?.to_string();
-            let package = dir
-                .read(&name)
-                .unwrap_or_else(|e| panic!("{name} cannot be read: {}", e.0));
-            let panel = Panel::new(
-                &package,
-                StaticKeybindProvider::wow_defaults(),
-                FakeInputSender::new(),
-                FakeClock::new(),
-                InMemoryConfigStore::new(reference_prefs()),
-                PANEL_SIZE,
-            )
-            .unwrap_or_else(|e| panic!("{name} does not open: {e}"));
+            let panel = reference_panel(&name, &reference_package(&dir, &name));
             let fixture = json!({ "view": panel.render(), "images": panel.template_images() });
-            let text = serde_json::to_string_pretty(&fixture).unwrap();
-            Some((
-                format!("{REFERENCE_FIXTURES_DIR}/{theme}.json"),
-                format!("{text}\n"),
-            ))
+            Some(reference_file(&theme, &fixture))
         })
         .collect()
+}
+
+/// `niebla/` with its fixture, as `reference_fixtures` gives those of the themes, but for its
+/// moving pictures: `files` has the path of each in the folder, and `images` only its still one.
+fn niebla_fixture() -> Vec<(String, String)> {
+    let package = reference_package(&TemplateDir::new(at(REFERENCE_DIR)), NIEBLA);
+    let panel = reference_panel(NIEBLA, &package);
+    let source = FsTemplateSource::new(StaticKeybindProvider::wow_defaults().catalog()).unwrap();
+    let template = source
+        .load_package(&package)
+        .unwrap_or_else(|e| panic!("{NIEBLA} does not load: {}", e.0));
+
+    let mut images = panel.template_images();
+    let mut files = BTreeMap::new();
+    for (index, image) in template.images().iter().enumerate() {
+        let ImageOrigin::File(path) = &image.origin else {
+            continue;
+        };
+        if image.animated && image.kind != ImageKind::Svg {
+            let id = format!("t{}i{index}", panel.render().generation);
+            images
+                .remove(&id)
+                .unwrap_or_else(|| panic!("the panel has no image {id}, {}", path.as_str()));
+            files.insert(id, path.as_str().to_string());
+        }
+    }
+    let fixture = json!({ "view": panel.render(), "images": images, "files": files });
+    vec![reference_file("niebla", &fixture)]
+}
+
+type ReferencePanel = Panel<FakeInputSender, StaticKeybindProvider, FakeClock, InMemoryConfigStore>;
+
+fn reference_package(dir: &TemplateDir, name: &str) -> TemplatePackage {
+    dir.read(name)
+        .unwrap_or_else(|e| panic!("{name} cannot be read: {}", e.0))
+}
+
+/// The panel opened on the reference template `name`, without launchers.
+fn reference_panel(name: &str, package: &TemplatePackage) -> ReferencePanel {
+    Panel::new(
+        package,
+        StaticKeybindProvider::wow_defaults(),
+        FakeInputSender::new(),
+        FakeClock::new(),
+        InMemoryConfigStore::new(reference_prefs()),
+        PANEL_SIZE,
+    )
+    .unwrap_or_else(|e| panic!("{name} does not open: {e}"))
+}
+
+/// The file `<name>.json` of the reference fixtures, with its contents.
+fn reference_file(name: &str, fixture: &Value) -> (String, String) {
+    let text = serde_json::to_string_pretty(fixture).unwrap();
+    (
+        format!("{REFERENCE_FIXTURES_DIR}/{name}.json"),
+        format!("{text}\n"),
+    )
 }
 
 // --- The first instants of animated SVGs ---
@@ -407,7 +456,12 @@ fn generated_files_are_up_to_date() {
     // The reference fixtures go last: their templates load with the schema the build embeds, so
     // with a new theme the update writes the schema first and only a second run, built with it,
     // writes what its template draws.
-    let groups: [GeneratedFiles; 3] = [catalog_files, svg_stills, reference_fixtures];
+    let groups: [GeneratedFiles; 4] = [
+        catalog_files,
+        svg_stills,
+        reference_fixtures,
+        niebla_fixture,
+    ];
     for group in groups {
         for (path, expected) in group() {
             let file = at(&path);
@@ -422,6 +476,44 @@ fn generated_files_are_up_to_date() {
         }
     }
     assert!(stale.is_empty(), "out of date: {stale:?}; {UPDATE_HINT}");
+}
+
+/// The two animated pictures of `niebla`, over five megabytes, are in the repository once: its
+/// fixture names their files instead of holding them, and keeps the still PNG of each.
+#[test]
+fn the_moving_pictures_of_niebla_are_not_copied() {
+    if updating() {
+        // `generated_files_are_up_to_date` may be writing it.
+        return;
+    }
+    let path = format!("{REFERENCE_FIXTURES_DIR}/niebla.json");
+    let text = std::fs::read_to_string(at(&path))
+        .unwrap_or_else(|e| panic!("{path} cannot be read: {e}; {UPDATE_HINT}"));
+    let fixture: Value = serde_json::from_str(&text).unwrap();
+    assert_eq!(
+        fixture["files"],
+        json!({ "t1i0": "images/mist.webp", "t1i1": "images/bonfire.webp" })
+    );
+
+    let images = fixture["images"].as_object().expect("no `images`");
+    for id in ["t1i0", "t1i1"] {
+        assert!(!images.contains_key(id), "`{id}` is copied in {path}");
+        let still = images
+            .get(&format!("{id}-still"))
+            .and_then(Value::as_str)
+            .unwrap_or_else(|| panic!("no still image of `{id}`"));
+        assert!(
+            still.starts_with("data:image/png;base64,"),
+            "the still image of `{id}` is not a PNG"
+        );
+    }
+    let copied: Vec<&String> = images
+        .iter()
+        .filter(|(_, uri)| uri.as_str().unwrap().starts_with("data:image/webp"))
+        .map(|(id, _)| id)
+        .collect();
+    assert!(copied.is_empty(), "WebPs copied in {path}: {copied:?}");
+    assert!(text.len() < 1_500_000, "{path} weighs {} bytes", text.len());
 }
 
 // --- The public names ---

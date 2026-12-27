@@ -9,6 +9,7 @@ import continuo from "../testing/fixtures/reference/continuo.json";
 import cristal from "../testing/fixtures/reference/cristal.json";
 import mosaico from "../testing/fixtures/reference/mosaico.json";
 import neon from "../testing/fixtures/reference/neon.json";
+import { playNiebla, playNieblaFullScreen, playNieblaStandsStill, playNieblaStandsStillInTheWindow } from "../testing/nieblaPlay";
 import { appComponent, component, viewWith } from "../testing/views";
 import { Panel } from "./Panel";
 
@@ -413,4 +414,65 @@ export const CristalMotionStandsStill: Story = {
   play: async ({ canvasElement }) => {
     await expect(panelPicture(canvasElement)).toMatch(/^url\("data:image\/png;base64,/);
   },
+};
+
+/** Said wherever Niebla is shown: what it is for and whose it is not. */
+const NIEBLA_NOTICE =
+  "For Enshrouded. Unofficial fan template, free, not affiliated with or endorsed by Keen Games. Enshrouded is a trademark of Keen Games GmbH. All the drawings are original.";
+
+/**
+ * The reference template `niebla` as Rust draws it, with `time` on its clock, which Rust draws
+ * with no reading. Its moving pictures come from the template's own folder, by the paths of
+ * `files`: they weigh megabytes, so nothing else loads them and no fixture copies them.
+ */
+async function showNiebla(motion: RenderView["motion"], time: string): Promise<void> {
+  const [{ default: niebla }, { default: mist }, { default: bonfire }] = await Promise.all([
+    import("../testing/fixtures/reference/niebla.json"),
+    import("../../../crates/plinth-tauri/tests/reference/niebla/images/mist.webp?inline"),
+    import("../../../crates/plinth-tauri/tests/reference/niebla/images/bonfire.webp?inline"),
+  ]);
+  const pictures: Record<string, string> = { "images/mist.webp": mist, "images/bonfire.webp": bonfire };
+  const files: Record<string, string> = niebla.files;
+  const moving = Object.entries(files).map(([id, path]) => [id, pictures[path]]);
+  const view = { ...(niebla.view as unknown as RenderView), motion };
+  const { page } = view.view;
+  const components = page.components.map((key) => (key.id === "clock" ? { ...key, label: time } : key));
+  usePanelStore.setState({
+    view: { ...view, view: { ...view.view, page: { ...page, components } } },
+    images: { ...niebla.images, ...Object.fromEntries(moving) },
+  });
+}
+
+/**
+ * A whole template for a game, Enshrouded: a mist that moves behind the panel, a bonfire that
+ * burns on one of its keys, drawings of its own and a clock.
+ */
+export const Niebla: Story = {
+  name: "Niebla",
+  parameters: { caption: NIEBLA_NOTICE },
+  beforeEach: () => showNiebla("always", "21:36"),
+  play: playNiebla,
+};
+
+/** «Niebla» in full screen on a touch screen of 1920 × 480, the size it was drawn for. */
+export const NieblaFullScreen: Story = {
+  name: "Niebla, full screen",
+  parameters: { window: "display", caption: NIEBLA_NOTICE },
+  beforeEach: () => showNiebla("always", "21:36"),
+  play: playNieblaFullScreen,
+};
+
+/** With Reduce motion the mist and the bonfire stand still, each on its first frame. */
+export const NieblaStandsStill: Story = {
+  tags: ["!dev", "!autodocs"],
+  parameters: { window: "display" },
+  beforeEach: () => showNiebla("reduced", "21:36"),
+  play: playNieblaStandsStill,
+};
+
+/** The smallest its keys get: every label still takes one line. */
+export const NieblaStandsStillInTheWindow: Story = {
+  tags: ["!dev", "!autodocs"],
+  beforeEach: () => showNiebla("reduced", "21:36"),
+  play: playNieblaStandsStillInTheWindow,
 };

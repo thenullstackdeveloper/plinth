@@ -1,0 +1,132 @@
+schema_version: "1"
+metadata:
+  game: "Enshrouded"
+  version: "1"
+  author: "thenullstackdeveloper"
+# Unofficial fan template, free, not affiliated with or endorsed by Keen Games. Enshrouded is a trademark of Keen Games GmbH. All the drawings are original.
+#
+# The keys are the game's own by default: if you changed one in the game, change it here too, in `keys`.
+panel_background:
+  image: "images/mist.webp"
+grid: { rows: 2, cols: 8 }
+effects:
+  press: lighten
+theme:
+  base: cristal
+  color.panel.background: "#06161c"
+  color.sidebar.background: "#0a2028"
+  color.button.background.rest: "#06161c9e"
+  color.button.background.pressed: "#1f6f70cc"
+  color.button.background.toggled: "#7ff0dc"
+  color.button.text.rest: "#f2fffb"
+  color.button.text.toggled: "#04181a"
+  color.button.icon.rest: "#a9f5e6"
+  color.button.icon.toggled: "#04181a"
+  color.button.secondary.text.rest: "#ffd9a0"
+  color.button.border: "#8fe0d499"
+  color.button.halo.toggled: "#7ff0dc80"
+  color.button.shadow: "#00000099"
+  color.label.shadow: "#000000e6"
+  size.button.border-width: "2px"
+  size.button.radius: "18px"
+  size.button.halo: "16px"
+  size.button.backdrop-blur: "0px"      # the mist stays sharp through the glass
+  size.page.padding: "12px"
+  size.page.gap: "14px"
+  size.sidebar.padding: "12px"
+  size.sidebar.gap: "12px"
+  size.sidebar.width: "128px"
+  font.label.size: "14px"               # grows with the key: about 27px on a 1920x480 screen
+  font.label.weight: 700
+  font.label.line-height: 1.35
+  font.sublabel.size: "12px"
+pages:
+  - id: main
+    name: "Main"
+    components:
+      # Opens the map, waits for it to load and holds R to travel to the last altar you visited.
+      # If it does not travel on your computer, change `wait_ms` or `hold_ms`: a press lasts 3000 ms
+      # at most, so when one goes up the other comes down.
+      - id: return_to_base
+        position: { row: 0, col: 0, row_span: 2, col_span: 2 }
+        label: "Return to base"
+        sublabel: "To the last altar"
+        image: "images/bonfire.webp"
+        steps:
+          - keys: "m"
+          - wait_ms: 2000
+          - keys: "r"
+            hold_ms: 900
+        style:
+          color.button.border: "#ffb45cd9"
+          color.button.halo.rest: "#ff9a3573"
+          color.button.background.pressed: "#a8481fcc"
+      - id: map
+        position: { row: 0, col: 2 }
+        keys: "m"
+        label: "Map"
+        image: "images/map.svg"
+        style:
+          color.button.border: "#4fe0e0b3"
+          color.button.halo.rest: "#4fe0e03d"
+          color.button.background.pressed: "#13696fcc"
+      - id: journal
+        position: { row: 0, col: 3 }
+        keys: "j"
+        label: "Journal"
+        image: "images/journal.svg"
+        style:
+          color.button.border: "#5fd6a8b3"
+          color.button.halo.rest: "#5fd6a83d"
+          color.button.background.pressed: "#1c6b50cc"
+      - id: crafting
+        position: { row: 0, col: 4 }
+        keys: "v"
+        label: "Crafting"
+        image: "images/crafting.svg"
+        style:
+          color.button.border: "#c4d2dcb3"
+          color.button.halo.rest: "#c4d2dc3d"
+          color.button.background.pressed: "#4a5d69cc"
+      - id: backpack
+        position: { row: 1, col: 2 }
+        keys: "b"
+        label: "Backpack"
+        image: "images/backpack.svg"
+        style:
+          color.button.border: "#b5d95cb3"
+          color.button.halo.rest: "#b5d95c3d"
+          color.button.background.pressed: "#506722cc"
+      - id: character
+        position: { row: 1, col: 3 }
+        keys: "n"
+        label: "Character"
+        image: "images/character.svg"
+        style:
+          color.button.border: "#6fb0ffb3"
+          color.button.halo.rest: "#6fb0ff3d"
+          color.button.background.pressed: "#285590cc"
+      - id: skills
+        position: { row: 1, col: 4 }
+        keys: "h"
+        label: "Skills"
+        image: "images/skills.svg"
+        style:
+          color.button.border: "#b893ffb3"
+          color.button.halo.rest: "#b893ff3d"
+          color.button.background.pressed: "#583a9acc"
+      # Only to look at: it sends no key. The rest of the page is left free for the landscape.
+      - id: clock
+        position: { row: 0, col: 7 }
+        label: "{value}"
+        icon: "lucide:hourglass"
+        show: { source: clock }
+        style:
+          color.button.background.rest: "#06161c66"
+          color.button.border: "#8fe0d499"
+sidebar:
+  default_side: right
+  components:
+    - { id: lock, position: { row: 0, col: 0 }, action: "app.toggle_lock", label: "Lock", icon: "lucide:lock", hide_label: true }
+    - { id: switch_side, position: { row: 1, col: 0 }, action: "app.switch_sidebar", label: "Switch side", icon: "lucide:arrow-left-right", hide_label: true }
+    - { id: quit, position: { row: 2, col: 0 }, action: "app.quit", label: "Quit" }

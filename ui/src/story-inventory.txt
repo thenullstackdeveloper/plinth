@@ -92,6 +92,10 @@ components/Panel.stories.tsx#Arte
 components/Panel.stories.tsx#Cristal
 components/Panel.stories.tsx#CristalMotion
 components/Panel.stories.tsx#CristalMotionStandsStill
+components/Panel.stories.tsx#Niebla
+components/Panel.stories.tsx#NieblaFullScreen
+components/Panel.stories.tsx#NieblaStandsStill
+components/Panel.stories.tsx#NieblaStandsStillInTheWindow
 components/PanelButton.stories.tsx#Rest
 components/PanelButton.stories.tsx#Presses
 components/PanelButton.stories.tsx#ToggledOn
