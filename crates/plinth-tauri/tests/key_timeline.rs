@@ -29,7 +29,6 @@ use plinth_domain::{ComponentId, Gesture, LanguageTag, SidebarSide, Source, Temp
 use plinth_infra::keybinds_static::StaticKeybindProvider;
 use plinth_infra::template_dir::{TemplateDir, TemplatePackage};
 use plinth_infra::template_fs::FsTemplateSource;
-use plinth_tauri_lib::commands::key_size_name;
 use plinth_tauri_lib::panel::{ComponentDto, NavIntentDto, Panel, PANEL_SIZE};
 use serde_json::{json, Value};
 
@@ -39,11 +38,8 @@ const FIXTURE: &str = "tests/key-timeline.json";
 /// Set it to rewrite [`FIXTURE`] with what the code sends now.
 const UPDATE_VAR: &str = "PLINTH_UPDATE_FIXTURES";
 
-/// The key size of every template that fits it.
+/// The key size saved for every template. None is refused for it.
 const KEY_SIZE: KeySize = KeySize::Medium;
-
-/// The key size of a template that does not fit [`KEY_SIZE`].
-const FALLBACK_KEY_SIZE: KeySize = KeySize::Small;
 
 /// Every template recorded, in order: its prefix in the file, its folder in this crate and its
 /// name in that folder.
@@ -63,9 +59,9 @@ fn manifest_dir() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
 }
 
-fn config(key_size: KeySize) -> InMemoryConfigStore {
+fn config() -> InMemoryConfigStore {
     InMemoryConfigStore::new(Prefs {
-        key_size,
+        key_size: KEY_SIZE,
         sidebar_side: SidebarSide::Right,
         last_template: None,
         display: DisplayPrefs::default(),
@@ -77,33 +73,18 @@ fn config(key_size: KeySize) -> InMemoryConfigStore {
 
 /// A new panel on `package`, with both its sender and its clock writing to `timeline`, and
 /// every launcher shown. A press that opens one sends nothing: its timeline is empty.
-fn panel(
-    package: &TemplatePackage,
-    key_size: KeySize,
-    timeline: &Timeline,
-) -> Result<TestPanel, String> {
+fn panel(package: &TemplatePackage, timeline: &Timeline) -> Result<TestPanel, String> {
     let mut panel = Panel::new(
         package,
         StaticKeybindProvider::wow_defaults(),
         timeline.clone(),
         timeline.clone(),
-        config(key_size),
+        config(),
         PANEL_SIZE,
     )
     .map_err(|e| e.to_string())?;
     panel.set_launchers(Arc::new(ShowAllLaunchers::new()));
     Ok(panel)
-}
-
-/// The key size the template is recorded with: [`KEY_SIZE`] if it fits, else
-/// [`FALLBACK_KEY_SIZE`].
-fn key_size_for(name: &str, package: &TemplatePackage) -> KeySize {
-    if panel(package, KEY_SIZE, &Timeline::new()).is_ok() {
-        return KEY_SIZE;
-    }
-    panel(package, FALLBACK_KEY_SIZE, &Timeline::new())
-        .unwrap_or_else(|e| panic!("{name} does not load: {e}"));
-    FALLBACK_KEY_SIZE
 }
 
 /// A timeline as the file holds it.
@@ -174,7 +155,6 @@ fn go_to(name: &str, panel: &mut TestPanel, deck: Option<&str>, page: usize) {
 fn press(
     name: &str,
     package: &TemplatePackage,
-    key_size: KeySize,
     languages: &[LanguageTag],
     deck: Option<&str>,
     page: usize,
@@ -185,7 +165,7 @@ fn press(
     let timeline = Timeline::new();
     let background = Arc::new(RecordingBackground::new());
     let mut panel =
-        panel(package, key_size, &timeline).unwrap_or_else(|e| panic!("{name} does not load: {e}"));
+        panel(package, &timeline).unwrap_or_else(|e| panic!("{name} does not load: {e}"));
     panel.set_languages(languages.to_vec());
     panel.set_background(Arc::clone(&background) as Arc<dyn Background>);
     go_to(name, &mut panel, deck, page);
@@ -234,12 +214,7 @@ fn toggles(template: &Template, id: &str) -> bool {
 /// Every button of `package` on a panel in `languages`: the root's pages in order with their
 /// components in the template's order, then each folder's pages the same way, then its sidebar
 /// once, on the root's page 0.
-fn buttons(
-    label: &str,
-    package: &TemplatePackage,
-    key_size: KeySize,
-    languages: &[LanguageTag],
-) -> Vec<Button> {
+fn buttons(label: &str, package: &TemplatePackage, languages: &[LanguageTag]) -> Vec<Button> {
     let mut buttons = Vec::new();
     let template = load(package);
     let folders: Vec<String> = template
@@ -249,7 +224,7 @@ fn buttons(
         .collect();
     let decks = std::iter::once(None).chain(folders.into_iter().map(Some));
     for deck in decks {
-        let mut probe = panel(package, key_size, &Timeline::new()).unwrap();
+        let mut probe = panel(package, &Timeline::new()).unwrap();
         probe.set_languages(languages.to_vec());
         go_to(label, &mut probe, deck.as_deref(), 0);
         let page_count = probe.render().view.location.page_count;
@@ -274,7 +249,7 @@ fn buttons(
             }
         }
     }
-    let mut probe = panel(package, key_size, &Timeline::new()).unwrap();
+    let mut probe = panel(package, &Timeline::new()).unwrap();
     probe.set_languages(languages.to_vec());
     for component in &probe.render().sidebar {
         buttons.push(Button {
@@ -299,7 +274,6 @@ fn record_template(prefix: &str, folder: &str, name: &str) -> Vec<Value> {
         .read(name)
         .unwrap_or_else(|e| panic!("{name} cannot be read: {}", e.0));
     let label = format!("{prefix}/{name}");
-    let key_size = key_size_for(&label, &package);
     let entry = |button: &Button,
                  gesture: Gesture,
                  language: Option<&LanguageTag>,
@@ -317,9 +291,6 @@ fn record_template(prefix: &str, folder: &str, name: &str) -> Vec<Value> {
         if let Some(language) = language {
             entry["language"] = json!(language.as_str());
         }
-        if key_size != KEY_SIZE {
-            entry["keySize"] = json!(key_size_name(key_size));
-        }
         if let Some(every) = every {
             entry["every_ms"] = json!(every);
         }
@@ -329,7 +300,6 @@ fn record_template(prefix: &str, folder: &str, name: &str) -> Vec<Value> {
         press(
             &label,
             &package,
-            key_size,
             languages,
             button.deck.as_deref(),
             button.page,
@@ -340,7 +310,7 @@ fn record_template(prefix: &str, folder: &str, name: &str) -> Vec<Value> {
     };
 
     let mut entries = Vec::new();
-    for button in buttons(&label, &package, key_size, &[]) {
+    for button in buttons(&label, &package, &[]) {
         for &gesture in &button.gestures {
             entries.push(entry(
                 &button,
@@ -364,7 +334,7 @@ fn record_template(prefix: &str, folder: &str, name: &str) -> Vec<Value> {
                 .map(|component| component.action.clone())
         };
         let languages = [language.clone()];
-        for button in buttons(&label, &package, key_size, &languages) {
+        for button in buttons(&label, &package, &languages) {
             if tap(&template, &button.id) == tap(&in_language, &button.id) {
                 continue;
             }

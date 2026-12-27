@@ -40,10 +40,10 @@ const KEY_SIZES: { size: KeySize; label: string }[] = [
   { size: "large", label: "Large" },
 ];
 
-/** The layouts, the default first, as the settings name them, with what `Key size` means in each. */
-const LAYOUTS: { layout: LayoutMode; label: string; keySizeHint: string }[] = [
-  { layout: "fill", label: "Fill screen", keySizeHint: "The smallest a key can get" },
-  { layout: "fixed", label: "Fixed keys", keySizeHint: "The size of every key" },
+/** The layouts, the default first, as the settings name them. */
+const LAYOUTS: { layout: LayoutMode; label: string }[] = [
+  { layout: "fill", label: "Fill screen" },
+  { layout: "fixed", label: "Fixed keys" },
 ];
 
 /** The sides of the sidebar, as the settings name them. */
@@ -226,6 +226,10 @@ function Setting(props: {
  * picked then gets the panel as a window. If the saved one is connected but
  * no template fits it, a line says so.
  *
+ * `Key size` only counts with `Fixed keys`, and there the one checked is the
+ * one the panel uses. With `Fill screen` its choices are disabled, with the
+ * saved one checked, and a line says why.
+ *
  * Everything is read again when the panel changes and when a press on it
  * changes a setting shown here. `Template check` lists the pairs of the active
  * template's colours that fall short of their contrast, or says there are
@@ -267,6 +271,7 @@ export function SettingsView({ onError }: { onError: (reason: string | null) => 
     if (event.target instanceof HTMLInputElement) onError(null);
   };
 
+  const fills = settings?.layout === "fill";
   const place = displays !== null && settings !== null ? panelPlace(settings, displays) : null;
   const sendPlace = (index: number | null, fullScreen: boolean) => {
     if (displays === null || settings === null || place === null) return;
@@ -369,7 +374,7 @@ export function SettingsView({ onError }: { onError: (reason: string | null) => 
               hints={[
                 {
                   id: "key-size-hint",
-                  text: LAYOUTS.find(({ layout }) => layout === settings.layout)?.keySizeHint,
+                  text: fills ? "Only for Fixed keys: Fill screen sizes keys itself" : "The size of every key",
                 },
                 { id: "fit-hint", text: fitLine(settings.fitRows, settings.fitCols) },
               ]}
@@ -379,7 +384,8 @@ export function SettingsView({ onError }: { onError: (reason: string | null) => 
                   key={size}
                   name="key-size"
                   label={label}
-                  checked={settings.keySize === size}
+                  disabled={fills}
+                  checked={size === (fills ? settings.keySize : settings.keyInUse)}
                   onPick={() => answer(setKeySize(size))}
                 />
               ))}

@@ -430,12 +430,14 @@ button can still change its own colours with `style`, over its tone.
 The panel window is 900×300 px. With the theme applied, every page grid and the sidebar must fit
 it; a template that does not fit is **rejected, not clipped**.
 
-The page is checked as a grid of **square keys**, all of one size: `key`, the larger of the key
-size chosen in **Plinth settings** (`Key size`: `Small` 64px by default, `Medium` 80px, `Large`
-96px) and the theme's `size.button.min`. So `size.button.min` is a floor: a theme that asks for
-bigger buttons keeps them at any key size. The same check holds for both layouts: with
-**Fill screen**, the default, the buttons stretch over the page and `key` is the smallest they
-get; with **Fixed keys**, every key is exactly `key`. The sums are:
+The page is checked as a grid of **square keys**, all of one size: `key`, the larger of 64px and
+the theme's `size.button.min`. So `size.button.min` is a floor: a theme that asks for bigger
+buttons keeps them. The same check holds for both layouts, whatever the `Key size` chosen in
+**Plinth settings**: with **Fill screen**, the default, the buttons stretch over the page and
+`key` is the smallest they get. With **Fixed keys**, the only layout where the `Key size`
+(`Small` 64px by default, `Medium` 80px, `Large` 96px) counts, every key is as large as the one
+chosen, or the largest smaller one with which the whole template passes these same sums, and
+never under `size.button.min`. The sums are:
 
 - page grid height: `rows·key + (rows−1)·size.page.gap + 2·size.page.padding ≤ 300`;
 - page grid width: `cols·key + (cols−1)·size.page.gap + 2·size.page.padding ≤ 900 − size.sidebar.width`;
@@ -451,8 +453,8 @@ farthest button ends, and never less than the page's `grid`, its own or the temp
 Solved for the count, the page holds
 `⌊(900 − size.sidebar.width − 2·size.page.padding + size.page.gap) / (key + size.page.gap)⌋`
 columns and `⌊(300 − 2·size.page.padding + size.page.gap) / (key + size.page.gap)⌋` rows of
-keys; with **Fixed keys** the panel shows all of them, the ones without a button as empty
-slots, and with **Fill screen** only the page's own rows and columns, stretched. With the default
+keys of side `key`; with **Fixed keys** the panel shows all of them, the ones without a button
+as empty slots, and with **Fill screen** only the page's own rows and columns, stretched. With the default
 tokens that is 10×4 `Small` keys (`10·64 + 9·8 + 16 = 728 ≤ 772`, and four rows
 `4·64 + 3·8 + 16 = 296 ≤ 300`), 8×3 `Medium` keys (`8·80 + 7·8 + 16 = 712`) and 7×2 `Large`
 keys (`7·96 + 6·8 + 16 = 736`; three rows need 320).
@@ -466,7 +468,7 @@ strip that raises `size.panel.padding` is refused with the sidebar height messag
 to keep the sidebar as it was.
 
 The layout also sets where a page button's icon goes and how large its text is. With
-**Fixed keys** the icon sits above the text at 45 % of `key`, and the text is
+**Fixed keys** the icon sits above the text at 45 % of the key's side, and the text is
 `font.label.size` on one line. With **Fill screen** both grow with the button: the icon up to
 160px, above the text, or beside it on a button at least 1.5 times as wide as it is tall, and
 the text from `font.label.size` up to 48px, on up to two lines. A [sublabel](#the-sublabel) goes

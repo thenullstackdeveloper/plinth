@@ -23,7 +23,7 @@ use std::pin::Pin;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 
-use plinth_application::ports::KeySize;
+use plinth_application::ports::{Clock, ConfigStore, InputSender, KeySize, Layout};
 use plinth_application::GameKeybindProvider;
 use plinth_domain::{contrast_failures, ContrastFailure, PanelSize, Template};
 use plinth_infra::data_dir::DataDir;
@@ -42,6 +42,7 @@ use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, Runtime};
 
 use crate::commands::{AppPanel, ContrastFailureDto, Outputs, PANEL_CHANGED_EVENT};
+use crate::panel::Panel;
 use crate::templates::{check_with_wow_catalog, TemplateFolders};
 use crate::tray::{rebuild_templates_menu, reload_launchers};
 use crate::window::{build_import_window, IMPORT_WINDOW_LABEL};
@@ -147,6 +148,16 @@ pub fn max_grid(size: PanelSize, key: KeySize) -> (u8, u8) {
     let rows = (1..=4).rev().find(|&rows| fits(rows, 1)).unwrap_or(1);
     let cols = (1..=10).rev().find(|&cols| fits(rows, cols)).unwrap_or(1);
     (rows, cols)
+}
+
+/// The key size a profile's pages are split for: the one the user chose with
+/// `Fixed keys`; with `Fill screen`, which sizes the keys itself, the
+/// smallest.
+pub fn import_key(layout: Layout, key: KeySize) -> KeySize {
+    match layout {
+        Layout::Fill => KeySize::Small,
+        Layout::FixedKeys => key,
+    }
 }
 
 /// A template of `rows` by `cols` keys, all covered by one button, with
@@ -262,7 +273,7 @@ pub fn prepare(
         .read(&format!("{}/", translation.folder_name))
         .map_err(|e| e.0)
         .and_then(|package| {
-            check_with_wow_catalog(&package, size, key).map_err(|e| e.to_string())?;
+            check_with_wow_catalog(&package, size).map_err(|e| e.to_string())?;
             load_with_wow_catalog(&package)
         });
     let template = match checked {
@@ -693,13 +704,25 @@ pub fn start_import<R: Runtime>(app: &AppHandle<R>) {
     });
 }
 
-/// [`prepare`] for the panel's size and key size, in the work folder of
-/// Plinth's [`DataDir`].
+/// What `panel` says a profile is imported for: its size, and the key size its layout asks for
+/// ([`import_key`]) from the one the user chose, even where the template on screen does not fit it.
+fn import_target<I, P, C, S>(panel: &Panel<I, P, C, S>) -> (PanelSize, KeySize)
+where
+    I: InputSender,
+    P: GameKeybindProvider,
+    C: Clock,
+    S: ConfigStore,
+{
+    (panel.size(), import_key(panel.layout(), panel.key_size()))
+}
+
+/// [`prepare`] for what the panel says ([`import_target`]), in the work folder of Plinth's
+/// [`DataDir`].
 fn prepare_for<R: Runtime>(app: &AppHandle<R>, profile: &Path) -> Result<ImportReady, String> {
     let (size, key) = {
         let panel = app.state::<Mutex<AppPanel>>();
         let panel = panel.lock().map_err(|e| e.to_string())?;
-        (panel.size(), panel.key_size())
+        import_target(&panel)
     };
     let data = app.state::<DataDir>();
     prepare(
@@ -842,7 +865,37 @@ pub fn cancel_and_close<R: Runtime>(app: &AppHandle<R>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::panel::PANEL_SIZE;
+    use crate::templates::columns_template;
+    use plinth_application::testing::{FakeClock, FakeInputSender, InMemoryConfigStore};
     use plinth_infra::streamdeck::{Note, NoteKind, NoteReason, ProposedLauncher};
+
+    #[test]
+    fn a_profile_is_split_for_the_smallest_keys_with_fill_screen() {
+        for key in [KeySize::Small, KeySize::Medium, KeySize::Large] {
+            assert_eq!(import_key(Layout::Fill, key), KeySize::Small, "{key:?}");
+            assert_eq!(import_key(Layout::FixedKeys, key), key);
+        }
+    }
+
+    #[test]
+    fn a_profile_is_imported_for_the_size_chosen_even_where_the_template_uses_a_smaller_one() {
+        // Nine columns: in the window, `Fixed keys` can only use `Small` ones.
+        let mut panel = Panel::new(
+            &TemplatePackage::single_file(columns_template(9)),
+            StaticKeybindProvider::wow_defaults(),
+            FakeInputSender::new(),
+            FakeClock::new(),
+            InMemoryConfigStore::default(),
+            PANEL_SIZE,
+        )
+        .unwrap();
+        panel.set_key_size(KeySize::Large);
+        assert_eq!(import_target(&panel), (PANEL_SIZE, KeySize::Small));
+        panel.set_layout(Layout::FixedKeys);
+        assert_eq!(panel.key_in_use(), KeySize::Small);
+        assert_eq!(import_target(&panel), (PANEL_SIZE, KeySize::Large));
+    }
 
     fn pending() -> PendingImport {
         PendingImport {

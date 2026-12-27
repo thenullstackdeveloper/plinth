@@ -27,8 +27,9 @@ them a file Plinth loads the first time.
 3. **The language of their keyboard** (Spanish, US English, French…): Plinth names keys by
    their place on a US keyboard, see [Keys are places, not characters](#keys-are-places-not-characters).
 4. **The line «Your panel fits up to R rows × C keys»**, in Plinth settings (Plinth's icon in
-   the notification area → `Settings…`), under **Key size**. It is counted for their screen
-   and their key size. No page may use more than R rows or C columns. If they cannot find it,
+   the notification area → `Settings…`), under **Key size**. It is counted for their screen,
+   with the smallest keys if their layout is **Fill screen** and with the keys on their panel now
+   if it is **Fixed keys**. No page may use more than R rows or C columns. If they cannot find it,
    use 2 rows × 5 keys, which fits at every key size.
 
 ## Propose the layout first
@@ -373,16 +374,18 @@ A button:
 - The page is laid out in one of two ways, chosen in **Plinth settings**:
   - **Fill screen**, the default: the page's own rows and columns stretch over the whole page
     area, and the icon and the text grow with the button; a cell with no button is left blank,
-    with no empty slot drawn. The key size is the smallest a key can get.
+    with no empty slot drawn. This layout sizes the keys itself: the key size does not count.
   - **Fixed keys**: a grid of **square keys** of one size, as many as fit the panel, centred on
     the page; a cell with no button shows as an empty slot, seen but not a button. The key size
     is the side of every key.
 
-  The key size is the `Key size` chosen in **Plinth settings** (`Small` 64px, the default,
-  `Medium` 80px or `Large` 96px), or the theme's `size.button.min` if that is larger:
-  `size.button.min` is the floor, so a template that asks for bigger buttons keeps them. A
-  template is checked the same way in both layouts.
-- How many keys fit, which is what a page can use in either layout:
+  The key size only counts with **Fixed keys**. It is the `Key size` chosen in **Plinth
+  settings** (`Small` 64px, the default, `Medium` 80px or `Large` 96px), or the largest smaller
+  one with which every page and folder of the template fits; or the theme's `size.button.min` if
+  that is larger: `size.button.min` is the floor, so a template that asks for bigger buttons
+  keeps them. A template is checked the same way in both layouts, with `Small` keys.
+- How many keys of side `key` fit; what a page can use, in either layout, is what fits with
+  `Small` keys:
   `⌊(width − size.sidebar.width − 2·size.page.padding + size.page.gap) /
   (key + size.page.gap)⌋` columns and `⌊(height − 2·size.page.padding + size.page.gap) /
   (key + size.page.gap)⌋` rows. In the 900×300 window with the default sizes that is 10×4
@@ -408,8 +411,8 @@ A button:
   farthest button. A page or a `grid` that needs
   more rows or columns than fit is **rejected, not cut**, and shows as `(invalid)` with its
   reason, the same as for buttons (the exact sums are in
-  [Theming a template](#the-template-has-to-fit-the-panel)). The template format does
-  not change with the key size: a template that fits `Medium` keys fits `Small` ones too.
+  [Theming a template](#the-template-has-to-fit-the-panel)). The key size chosen never
+  makes a template `(invalid)`: one that fits `Small` keys is taken with any.
 - A template is checked against the size of the panel as it is: 900×300 as a window, or the
   chosen display in full screen, in its scaled pixels (see **Plinth settings** in the
   README). The same template can fit a full-screen display and
@@ -2212,12 +2215,14 @@ button can still change its own colours with `style`, over its tone.
 The panel window is 900×300 px. With the theme applied, every page grid and the sidebar must fit
 it; a template that does not fit is **rejected, not clipped**.
 
-The page is checked as a grid of **square keys**, all of one size: `key`, the larger of the key
-size chosen in **Plinth settings** (`Key size`: `Small` 64px by default, `Medium` 80px, `Large`
-96px) and the theme's `size.button.min`. So `size.button.min` is a floor: a theme that asks for
-bigger buttons keeps them at any key size. The same check holds for both layouts: with
-**Fill screen**, the default, the buttons stretch over the page and `key` is the smallest they
-get; with **Fixed keys**, every key is exactly `key`. The sums are:
+The page is checked as a grid of **square keys**, all of one size: `key`, the larger of 64px and
+the theme's `size.button.min`. So `size.button.min` is a floor: a theme that asks for bigger
+buttons keeps them. The same check holds for both layouts, whatever the `Key size` chosen in
+**Plinth settings**: with **Fill screen**, the default, the buttons stretch over the page and
+`key` is the smallest they get. With **Fixed keys**, the only layout where the `Key size`
+(`Small` 64px by default, `Medium` 80px, `Large` 96px) counts, every key is as large as the one
+chosen, or the largest smaller one with which the whole template passes these same sums, and
+never under `size.button.min`. The sums are:
 
 - page grid height: `rows·key + (rows−1)·size.page.gap + 2·size.page.padding ≤ 300`;
 - page grid width: `cols·key + (cols−1)·size.page.gap + 2·size.page.padding ≤ 900 − size.sidebar.width`;
@@ -2233,8 +2238,8 @@ farthest button ends, and never less than the page's `grid`, its own or the temp
 Solved for the count, the page holds
 `⌊(900 − size.sidebar.width − 2·size.page.padding + size.page.gap) / (key + size.page.gap)⌋`
 columns and `⌊(300 − 2·size.page.padding + size.page.gap) / (key + size.page.gap)⌋` rows of
-keys; with **Fixed keys** the panel shows all of them, the ones without a button as empty
-slots, and with **Fill screen** only the page's own rows and columns, stretched. With the default
+keys of side `key`; with **Fixed keys** the panel shows all of them, the ones without a button
+as empty slots, and with **Fill screen** only the page's own rows and columns, stretched. With the default
 tokens that is 10×4 `Small` keys (`10·64 + 9·8 + 16 = 728 ≤ 772`, and four rows
 `4·64 + 3·8 + 16 = 296 ≤ 300`), 8×3 `Medium` keys (`8·80 + 7·8 + 16 = 712`) and 7×2 `Large`
 keys (`7·96 + 6·8 + 16 = 736`; three rows need 320).
@@ -2248,7 +2253,7 @@ strip that raises `size.panel.padding` is refused with the sidebar height messag
 to keep the sidebar as it was.
 
 The layout also sets where a page button's icon goes and how large its text is. With
-**Fixed keys** the icon sits above the text at 45 % of `key`, and the text is
+**Fixed keys** the icon sits above the text at 45 % of the key's side, and the text is
 `font.label.size` on one line. With **Fill screen** both grow with the button: the icon up to
 160px, above the text, or beside it on a button at least 1.5 times as wide as it is tall, and
 the text from `font.label.size` up to 48px, on up to two lines. A [sublabel](#the-sublabel) goes

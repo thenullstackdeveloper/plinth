@@ -157,8 +157,8 @@ main:has(> .panel) {
 
 /* The buttons in a grid, with the page's gap and padding from the design
    tokens. PageView sets the tracks and `data-mode`: with `fill`, the page's
-   rows and columns stretched over the page, none smaller than the key size;
-   with `fixed`, as many square keys of the key size as fit the page, centred
+   rows and columns stretched over the page, none smaller than the grid's
+   `keySize`; with `fixed`, as many square keys of that size as fit, centred
    in it. `border-box` keeps the padding inside the surface, so its box is
    still the page's box; no `transform` here, Motion's drag owns it. */
 .page-surface {
@@ -1024,7 +1024,7 @@ main:has(> .panel) {
   align-items: center;
   gap: 1px 16px;
   margin: 0;
-  padding: 9px 0;
+  padding: 8px 0;
   border: 0;
   border-bottom: 1px solid var(--settings-line);
 }

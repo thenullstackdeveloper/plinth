@@ -149,6 +149,9 @@ export type FakeFolder = {
 /** A saved choice of display: `set_display_settings`'s arguments. */
 export type SavedPlace = Pick<DisplaySettings, "monitor" | "fullScreen">;
 
+/** The saved settings the fake can start from: where the panel goes, the key size chosen and the layout. */
+export type SavedSettings = SavedPlace & Pick<DisplaySettings, "keySize" | "layout">;
+
 export type FakeOptions = {
   sidebarSide?: "left" | "right";
   /** The pages the backend sends, one list of components per page; three pages of two when absent. */
@@ -179,13 +182,16 @@ export type FakeOptions = {
   gestures?: Partial<Gestures>;
   /** What `list_displays` answers; DISPLAY1, the primary, and DISPLAY2 when absent. */
   displays?: Display[];
-  /** Where the panel goes, as saved before Plinth settings opens; the window on the primary display when absent. */
-  saved?: SavedPlace;
-  /** Why `set_display_settings` and `set_key_size` refuse every change, as Rust does when the template does not fit; they accept when absent. */
+  /**
+   * What was saved before Plinth settings opens: where the panel goes, the window on the primary
+   * display when absent; the key size, `medium` when absent, and the layout, `fill` when absent.
+   */
+  saved?: Partial<SavedSettings>;
+  /** Why `set_display_settings` refuses every change, as Rust does when the template does not fit; it accepts when absent. */
   refuse?: string;
   /**
    * The square keys of the page area, whatever the settings say. When absent, the ones that fit the
-   * panel where it is, with its key size, its layout and the template's theme, as Rust counts them:
+   * panel where it is, with the key size in use, its layout and the template's theme, as Rust counts them:
    * `DEFAULT_GRID` until something changes.
    */
   grid?: KeyGrid;
@@ -408,8 +414,8 @@ export const FOLDERS_TEMPLATE: FakeOptions = {
   opens: { open_raid: "raid", open_marks: "marks", open_bag: "bag" },
 };
 
-/** What Rust sends for `Medium` keys, 80px, in the 900×300 window, with `Fill screen`: a grid for a test to start from. */
-export const DEFAULT_GRID: KeyGrid = { cols: 8, rows: 3, keySize: 80, mode: "fill" };
+/** What Rust sends in the 900×300 window with `Fill screen`, whatever the key size chosen: the grid of `Small` keys, 64px. */
+export const DEFAULT_GRID: KeyGrid = { cols: 10, rows: 4, keySize: 64, mode: "fill" };
 
 /** Two displays, as `list_displays` names them on Windows. */
 const DEFAULT_DISPLAYS: Display[] = [
@@ -542,14 +548,16 @@ export type FakeCall = { cmd: string; args: unknown };
  * `options.panelBackgroundId`, when given, as the image behind the panel. `list_displays` answers
  * with `options.displays`, and the settings start on `options.saved`; `placed`, where the panel is,
  * is the saved display while it is among them, and otherwise the window on the primary one, as
- * Rust's `placement` does. With `options.refuse`, a display or a key size is refused with that
+ * Rust's `placement` does. With `options.refuse`, a display is refused with that
  * text and nothing changes; without it, `set_display_settings`, `set_key_size`,
  * `set_layout`, `set_motion`, `set_keep_mouse_off` and `set_sidebar_side`
  * keep what they get, fire `panel-changed`, as Rust does before it answers,
- * and answer with all the settings, `Medium` keys, `fill`
- * and `options.motion` at first, as `display_settings` does after, with the
+ * and answer with all the settings, `Medium` keys and `fill`, unless `options.saved` says
+ * others, and `options.motion` at first, as `display_settings` does after, with the
  * size of the panel, its display's when it is full screen and 900×300 as a
- * window, and the grid that fits it with the key size; every view carries the
+ * window, the key size in use (`keyInUse`): with `fill`, `small`, and with `fixed` the largest
+ * up to the chosen one with which every page and folder of the template fits, as Rust's
+ * `key_in_use`; and the grid that fits it with that size; every view carries the
  * grid of that size too, unless `options.grid` gives one, and the
  * motion, and whether the mouse is kept off the panel (`mouseGuard`), on at
  * first, which a tap on a mouse button (`appAction` `toggle_mouse_guard`) and
@@ -583,7 +591,7 @@ export type FakeSetup = Pick<FakeOptions, "sidebarSide" | "failPress" | "motion"
   /** What `default_theme` answers: Plinth's default theme. */
   defaultTheme: ThemeVars;
   displays: Display[];
-  saved: SavedPlace;
+  saved: SavedSettings;
   /** The grid of every view, when the test gives one. */
   grid?: KeyGrid;
   importSummary: ImportSummary;
@@ -601,7 +609,7 @@ export function fakeSetup(options: FakeOptions = {}): FakeSetup {
     data: templateData(options),
     defaultTheme: defaultTheme.vars,
     displays: options.displays ?? DEFAULT_DISPLAYS,
-    saved: options.saved ?? { monitor: null, fullScreen: false },
+    saved: { monitor: null, fullScreen: false, keySize: "medium", layout: "fill", ...options.saved },
     refuse: options.refuse,
     grid: options.grid,
     motion: options.motion ?? "always",
@@ -660,8 +668,6 @@ export function fakeWindow(
    */
   let displaySettings: Pick<DisplaySettings, "monitor" | "fullScreen" | "keySize" | "layout" | "motion"> = {
     ...setup.saved,
-    keySize: "medium",
-    layout: "fill",
     motion: state.motion,
   };
   /** The displays connected now. */
@@ -684,14 +690,26 @@ export function fakeWindow(
     const on = fullScreen ? displays.find((display) => display.id === monitor) : undefined;
     return on === undefined ? { width: 900, height: 300 } : { width: on.width, height: on.height };
   };
-  /** The keys of the chosen size that fit the panel with the layout tokens of `theme`, as Rust's `key_capacity_with` counts them. */
-  const capacity = (theme: ThemeVars): { rows: number; cols: number; keySize: number } => {
+  /** The keys of the size `key` that fit the panel with the layout tokens of `theme`, as Rust's `key_capacity_with` counts them. */
+  const capacity = (theme: ThemeVars, key: KeySize): { rows: number; cols: number; keySize: number } => {
     const px = (token: string) => Number.parseFloat((theme as Record<string, string>)[`--plinth-size-${token}`] ?? "0");
     const { width, height } = panelSize();
-    const keySize = Math.max(px("button-min"), KEY_PX[displaySettings.keySize]);
+    const keySize = Math.max(px("button-min"), KEY_PX[key]);
     const count = (length: number) =>
       Math.floor((Math.max(0, length - 2 * px("page-padding")) + px("page-gap")) / (keySize + px("page-gap")));
     return { rows: count(height), cols: count(width - px("sidebar-width")), keySize };
+  };
+  /** Whether the largest page of the template, those of its folders included, fits the panel with keys of the size `key`. */
+  const fitsKey = (key: KeySize): boolean => {
+    const pages = [...data.pages, ...data.folders.flatMap((folder) => folder.pages)];
+    const fit = capacity(data.theme, key);
+    return pages.every((page) => page.rows <= fit.rows && page.cols <= fit.cols);
+  };
+  /** The key size the panel uses, as Rust's `key_in_use`: it is not saved, so the chosen one comes back where it fits. */
+  const keyInUse = (): KeySize => {
+    if (displaySettings.layout === "fill") return "small";
+    const upToChosen = (["large", "medium"] as const).filter((key) => KEY_PX[key] <= KEY_PX[displaySettings.keySize]);
+    return upToChosen.find(fitsKey) ?? "small";
   };
   /** Refuses a change when the setup says so, with the text as Rust sends it. */
   const refuseIfTold = () => {
@@ -699,10 +717,11 @@ export function fakeWindow(
   };
   /** All the settings, as `display_settings` answers them. */
   const settingsNow = (): DisplaySettings => {
-    const fit = capacity(setup.defaultTheme);
+    const fit = capacity(setup.defaultTheme, keyInUse());
     const size = panelSize();
     return {
       ...displaySettings,
+      keyInUse: keyInUse(),
       keepMouseOff: state.mouseGuard,
       sidebarSide: state.sidebarSide,
       fitRows: fit.rows,
@@ -839,7 +858,7 @@ export function fakeWindow(
     pageTransitionMs: 200,
     effects: data.effects,
     gestures: data.gestures,
-    grid: setup.grid ?? { ...capacity(data.theme), mode: displaySettings.layout },
+    grid: setup.grid ?? { ...capacity(data.theme, keyInUse()), mode: displaySettings.layout },
     motion: state.motion,
     mouseGuard: state.mouseGuard,
     // Left out without one, as Rust leaves it out for a template without `panel_background`.
@@ -1121,7 +1140,6 @@ export function fakeWindow(
           return changed();
         }
         case "set_key_size": {
-          refuseIfTold();
           const keySize = (args as { keySize: KeySize }).keySize;
           displaySettings = { ...displaySettings, keySize };
           return changed();

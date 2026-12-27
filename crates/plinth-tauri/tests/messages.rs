@@ -7,7 +7,6 @@
 
 use std::path::{Path, PathBuf};
 
-use plinth_application::ports::KeySize;
 use plinth_infra::template_dir::{TemplateDir, TemplatePackage};
 use plinth_tauri_lib::panel::PANEL_SIZE;
 use plinth_tauri_lib::templates::check_with_wow_catalog;
@@ -616,7 +615,7 @@ fn corpus() -> TemplateDir {
 
 /// What the error card shows for `package`.
 fn refusal(package: &TemplatePackage) -> Result<(), String> {
-    check_with_wow_catalog(package, PANEL_SIZE, KeySize::Small).map_err(|e| e.to_string())
+    check_with_wow_catalog(package, PANEL_SIZE).map_err(|e| e.to_string())
 }
 
 /// The template every fixture starts from, with its sixth line (the page's only button)

@@ -31,7 +31,8 @@ const CONTRACT_TEMPLATE: &str = include_str!("fixtures/view-contract.yaml");
 /// Set it to rewrite [`FIXTURE`] with what the code answers now.
 const UPDATE_VAR: &str = "PLINTH_UPDATE_FIXTURES";
 
-/// The key size of every sequence: the one the fake's grid is computed for.
+/// The key size saved in every sequence. The layout is `Fill`, so the grid is the one of `Small`
+/// keys, as the fake's.
 const KEY_SIZE: KeySize = KeySize::Medium;
 
 /// One step of a sequence: a command the UI calls, or the tray changing the template.

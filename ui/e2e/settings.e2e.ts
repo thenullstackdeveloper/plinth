@@ -49,6 +49,9 @@ function choice(page: Page, name: string): Locator {
   return page.locator("label", { has: page.getByRole("radio", { name, exact: true }) });
 }
 
+/** What the settings say under `Key size` with `Fill screen`. */
+const ONLY_FOR_FIXED_KEYS = "Only for Fixed keys: Fill screen sizes keys itself";
+
 /** The templates to choose from, over the settings. */
 const picker = (page: Page): Locator => page.getByRole("combobox", { name: "Template", exact: true });
 
@@ -226,7 +229,7 @@ test("the choices of each setting are in one row", async ({ page }) => {
 });
 
 const REFUSAL =
-  "`full/` does not fit this key size: the theme does not fit the panel: page grid height needs 328px but only 300px are available";
+  "`full/` does not fit this display: the theme does not fit the panel: page grid height needs 328px but only 300px are available";
 
 test("with many contrast problems only the settings scroll, and a refusal is still in view", async ({ page }) => {
   await openSettings(page, { displays: THREE_DISPLAYS, contrast: contrastProblems(20), refuse: REFUSAL });
@@ -254,10 +257,14 @@ test("with many contrast problems only the settings scroll, and a refusal is sti
   await expect(page.getByRole("radio", { name: "DISPLAY1, 5120 × 1440, main display" })).toBeChecked();
   await expect(page.getByText("Window on DISPLAY1", { exact: true })).toBeVisible();
 
-  // So is a refused key size, with its choices at the top of the column.
-  await choice(page, "Large").click();
+  // So is a refused full screen, with its choices at the top of the column. The choice kept clears
+  // the one before.
+  await choice(page, "Window").click();
+  await expect(alert).toHaveCount(0);
+  await choice(page, "Full screen").click();
+  await expect(alert).toHaveText(REFUSAL);
   await expect(alert).toBeInViewport({ ratio: 1 });
-  await expect(page.getByRole("radio", { name: "Medium", exact: true })).toBeChecked();
+  await expect(page.getByRole("radio", { name: "Window", exact: true })).toBeChecked();
   for (const selector of others) expect(await overflowOf(page, selector), selector).toEqual(NO_OVERFLOW);
 });
 
@@ -361,6 +368,10 @@ test("the settings view changes the key size", async ({ page }) => {
   const small = page.getByRole("radio", { name: "Small", exact: true });
   const medium = page.getByRole("radio", { name: "Medium", exact: true });
   await expect(page.getByRole("group", { name: "Key size" })).toBeVisible();
+  // The key size only counts with `Fixed keys`.
+  await expect(small).toBeDisabled();
+  await choice(page, "Fixed keys").click();
+  await expect(small).toBeEnabled();
   await expect(medium).toBeChecked();
   await expect(small).not.toBeChecked();
 
@@ -377,7 +388,11 @@ test("the settings view says the grid that fits with each key size", async ({ pa
   await page.goto("/#settings");
   const keySize = page.getByRole("group", { name: "Key size" });
   await expect(page.getByRole("radio", { name: "Medium", exact: true })).toBeChecked();
+  // With `Fill screen`, the smallest keys are the ones that count.
+  await expect(keySize.getByText("Your panel fits up to 4 rows × 10 keys")).toBeVisible();
+  await choice(page, "Fixed keys").click();
   await expect(keySize.getByText("Your panel fits up to 3 rows × 8 keys")).toBeVisible();
+  await expect(page.getByText("Your panel fits up to 4 rows × 10 keys")).toHaveCount(0);
 
   await page.getByRole("radio", { name: "Large", exact: true }).click();
   await expect(keySize.getByText("Your panel fits up to 2 rows × 7 keys")).toBeVisible();
@@ -395,6 +410,7 @@ test("the settings view changes the layout", async ({ page }) => {
   await expect(page.getByRole("group", { name: "Layout" })).toBeVisible();
   await expect(fill).toBeChecked();
   await expect(fixed).not.toBeChecked();
+  await expect(page.getByText(ONLY_FOR_FIXED_KEYS, { exact: true })).toBeVisible();
 
   await fixed.click();
   await expect
@@ -403,6 +419,7 @@ test("the settings view changes the layout", async ({ page }) => {
   await expect(fixed).toBeChecked();
   await expect(fill).not.toBeChecked();
   await expect(page.getByText("The size of every key")).toBeVisible();
+  await expect(page.getByText(ONLY_FOR_FIXED_KEYS)).toHaveCount(0);
   await expect(page.getByRole("alert")).toHaveCount(0);
 });
 
@@ -914,6 +931,48 @@ test("the small panel follows the side of the sidebar, the layout and the key si
   await expect.poll(() => keyWidth(page)).toBeGreaterThan(200);
 });
 
+/** A template of one page with `count` keys in a row. */
+const inARow = (count: number): FakeOptions => ({
+  pages: [Array.from({ length: count }, (_, col) => game(`k${col}`, `K${col}`, 0, col))],
+});
+
+test("another layout or another template changes the keys that fit and those of the small panel", async ({ page }) => {
+  // Seven keys in a row fit the window with `Large` keys, and nine only with `Small` ones.
+  await openListening(page, { ...inARow(7), saved: { keySize: "large", layout: "fill" } });
+  const size = (name: string) => page.getByRole("radio", { name, exact: true });
+  const fits = (text: string) => expect(page.locator("#fit-hint")).toHaveText(`Your panel fits up to ${text}`);
+
+  // Seven keys share the 756px inside the page's padding: 6 gaps of 8px and 101px each.
+  await fits("4 rows × 10 keys");
+  await expect(size("Large")).toBeChecked();
+  await expect(size("Large")).toBeDisabled();
+  await expect.poll(() => keyWidth(page)).toBeCloseTo(708 / 7, 0);
+
+  await choice(page, "Fixed keys").click();
+  await fits("2 rows × 7 keys");
+  await expect(size("Large")).toBeChecked();
+  await expect(size("Large")).toBeEnabled();
+  await expect.poll(() => keyWidth(page)).toBeCloseTo(96, 0);
+
+  // The template changes: the largest that fits is used, and shown.
+  await emitPanelChanged(page, inARow(9));
+  await fits("4 rows × 10 keys");
+  await expect(size("Small")).toBeChecked();
+  await expect.poll(() => keyWidth(page)).toBeCloseTo(64, 0);
+
+  // The chosen one comes back with a template it fits.
+  await emitPanelChanged(page, inARow(7));
+  await fits("2 rows × 7 keys");
+  await expect(size("Large")).toBeChecked();
+  await expect.poll(() => keyWidth(page)).toBeCloseTo(96, 0);
+
+  await choice(page, "Fill screen").click();
+  await fits("4 rows × 10 keys");
+  await expect.poll(() => keyWidth(page)).toBeCloseTo(708 / 7, 0);
+  // The user never chose another size.
+  expect((await calls(page)).filter(({ cmd }) => cmd === "set_key_size")).toEqual([]);
+});
+
 test("the small panel follows its display, and whether it fills it", async ({ page }) => {
   await openListening(page, { displays: THREE_DISPLAYS });
   await expect.poll(() => shapeOf(page)).toBeCloseTo(900 / 300, 1);
@@ -1242,9 +1301,17 @@ for (const { name, options, told } of [
   test(`with a template that waits nothing overflows: ${name}`, async ({ page }) => {
     await openListening(page, { ...options, templates: { waiting: RAID_NAMED, user: [RAID] } });
     await expect(waitingLine(page)).toHaveText(told);
-    for (const selector of SCROLLERS) expect(await overflowOf(page, selector), selector).toEqual(NO_OVERFLOW);
-    expect(await cutTexts(page)).toEqual([]);
-    await expect(page.locator(".panel-miniature")).toBeInViewport({ ratio: 1 });
+    const nothingOverflows = async () => {
+      for (const selector of SCROLLERS) expect(await overflowOf(page, selector), selector).toEqual(NO_OVERFLOW);
+      expect(await cutTexts(page)).toEqual([]);
+      await expect(page.locator(".panel-miniature")).toBeInViewport({ ratio: 1 });
+    };
+    await expect(page.getByText(ONLY_FOR_FIXED_KEYS, { exact: true })).toBeVisible();
+    await nothingOverflows();
+
+    await choice(page, "Fixed keys").click();
+    await expect(page.getByText("The size of every key", { exact: true })).toBeVisible();
+    await nothingOverflows();
   });
 }
 

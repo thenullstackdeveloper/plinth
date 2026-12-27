@@ -282,8 +282,9 @@ pub fn motion_name(motion: Motion) -> &'static str {
 pub struct GridDto {
     pub cols: u32,
     pub rows: u32,
-    /// The side of a key, in logical pixels: the user's key size or the
-    /// theme's `size.button.min`, whichever is larger.
+    /// The side of a key, in logical pixels: the key size in use
+    /// ([`Panel::key_in_use`]) or the theme's `size.button.min`, whichever is
+    /// larger.
     pub key_size: u16,
     /// How the page lays its buttons out: `"fill"` or `"fixed"`.
     pub mode: &'static str,
@@ -539,8 +540,8 @@ where
     last_template: Option<String>,
     /// Where the panel goes, as the user chose it in the settings.
     display: DisplayPrefs,
-    /// The side of a page key the user chose. The template on screen always
-    /// fits it.
+    /// The side of a page key the user chose, even where the template on
+    /// screen does not fit it: see [`Panel::key_in_use`].
     key_size: KeySize,
     /// How the page lays out its buttons, as the user chose it.
     layout: Layout,
@@ -550,7 +551,7 @@ where
     /// with what keeps it off, which reads it on its own thread.
     mouse_guard: Arc<AtomicBool>,
     /// The size the panel has, in logical pixels. The template on screen
-    /// always fits it.
+    /// always fits it, with `Small` keys at least.
     size: PanelSize,
     state: RuntimeState,
     /// How many templates the panel has loaded, the first one included. It
@@ -610,7 +611,7 @@ where
             .map(|prefs| prefs.key_size)
             .unwrap_or_default();
         template
-            .check_fit_keys(size, key_size.px())
+            .check_fit_keys(size, KeySize::Small.px())
             .map_err(|e| PanelError::Template(e.to_string()))?;
         let layout = saved.as_ref().map(|prefs| prefs.layout).unwrap_or_default();
         let motion = saved.as_ref().map(|prefs| prefs.motion).unwrap_or_default();
@@ -700,7 +701,7 @@ where
             .load_package(package)
             .map_err(|e| PanelError::Template(format!("`{name}`: {e}")))?;
         template
-            .check_fit_keys(self.size, self.key_size.px())
+            .check_fit_keys(self.size, KeySize::Small.px())
             .map_err(|e| PanelError::Template(format!("`{name}`: {e}")))?;
         self.put_template(template, Some(name));
         self.last_template = Some(name.to_string());
@@ -737,7 +738,7 @@ where
             .load_package(package)
             .map_err(|e| PanelError::Template(format!("`{label}`: {e}")))?;
         template
-            .check_fit_keys(size, self.key_size.px())
+            .check_fit_keys(size, KeySize::Small.px())
             .map_err(|e| PanelError::Template(format!("`{label}`: {e}")))?;
         self.put_template(template, name);
         self.size = size;
@@ -783,10 +784,33 @@ where
         self.size
     }
 
-    /// The side of a page key, as last chosen, which every template is
-    /// checked against too.
+    /// The side of a page key, as last chosen. The panel may be using a
+    /// smaller one: see [`Panel::key_in_use`].
     pub fn key_size(&self) -> KeySize {
         self.key_size
+    }
+
+    /// Whether the template on screen, every page and folder of it, fits the
+    /// panel's size with keys of `key`. It asks the template as it was
+    /// loaded, so the answer does not change with the launchers installed.
+    pub fn fits_key(&self, key: KeySize) -> bool {
+        self.full_template
+            .check_fit_keys(self.size, key.px())
+            .is_ok()
+    }
+
+    /// The side of a page key the panel uses now, one for the whole template.
+    /// With `Fixed keys`, the largest that fits up to the one the user chose;
+    /// with `Fill screen`, which sizes the keys itself, always `Small`. It is
+    /// never saved, so the chosen one comes back where it fits.
+    pub fn key_in_use(&self) -> KeySize {
+        match self.layout {
+            Layout::Fill => KeySize::Small,
+            Layout::FixedKeys => [KeySize::Large, KeySize::Medium]
+                .into_iter()
+                .find(|&key| key.px() <= self.key_size.px() && self.fits_key(key))
+                .unwrap_or(KeySize::Small),
+        }
     }
 
     /// How the page lays out its buttons, as last chosen.
@@ -800,32 +824,28 @@ where
     }
 
     /// Takes `size` as the panel's size if the template on screen fits it
-    /// with the panel's key size. If it does not, it gives `check_fit_keys`'s
-    /// reason and the size stays as it was.
+    /// with `Small` keys. If it does not, it gives `check_fit_keys`'s reason
+    /// and the size stays as it was.
     pub fn set_size(&mut self, size: PanelSize) -> Result<(), PanelError> {
         self.full_template
-            .check_fit_keys(size, self.key_size.px())
+            .check_fit_keys(size, KeySize::Small.px())
             .map_err(|e| PanelError::Template(e.to_string()))?;
         self.size = size;
         Ok(())
     }
 
-    /// Takes `key` as the side of a page key if the template on screen fits
-    /// the panel's size with it, and saves it with the other preferences. If
-    /// it does not fit, it gives `check_fit_keys`'s reason and nothing
-    /// changes or is saved.
-    pub fn set_key_size(&mut self, key: KeySize) -> Result<(), PanelError> {
-        self.full_template
-            .check_fit_keys(self.size, key.px())
-            .map_err(|e| PanelError::Template(e.to_string()))?;
+    /// Takes `key` as the side of a page key the user chose and saves it with
+    /// the other preferences. It is never refused: where the template on
+    /// screen does not fit it, the panel uses a smaller one
+    /// ([`Panel::key_in_use`]).
+    pub fn set_key_size(&mut self, key: KeySize) {
         self.key_size = key;
         self.save_prefs();
-        Ok(())
     }
 
     /// Takes `layout` as how the page lays out its buttons and saves it with
-    /// the other preferences. It is never refused: the key size the template
-    /// on screen is checked against is the same in both layouts.
+    /// the other preferences. It is never refused: the template on screen
+    /// fits `Small` keys, which is enough for both layouts.
     pub fn set_layout(&mut self, layout: Layout) {
         self.layout = layout;
         self.save_prefs();
@@ -1275,9 +1295,10 @@ where
         }
     }
 
-    /// The square keys the page area holds at the panel's size and key size.
+    /// The square keys the page area holds at the panel's size, with the key
+    /// size in use.
     fn grid(&self) -> GridDto {
-        let key = self.key_size.px();
+        let key = self.key_in_use().px();
         let capacity = self.template.key_capacity(self.size, key);
         GridDto {
             cols: capacity.cols,
@@ -3543,36 +3564,61 @@ sidebar:
         assert_eq!(panel.size(), LARGE_DISPLAY);
     }
 
-    /// A panel whose saved key size is `Medium`, 80px.
-    fn medium_keys() -> InMemoryConfigStore {
+    /// Preferences with `key` as the saved key size, laid out as `layout`.
+    fn keys_saved(layout: Layout, key: KeySize) -> InMemoryConfigStore {
         InMemoryConfigStore::new(Prefs {
-            key_size: KeySize::Medium,
+            key_size: key,
+            layout,
             ..prefs(SidebarSide::Right, None)
         })
     }
 
+    /// A first launch whose saved key size is `Medium`, 80px.
+    fn medium_keys() -> InMemoryConfigStore {
+        keys_saved(Layout::Fill, KeySize::Medium)
+    }
+
+    /// The touch display, 1920×480 logical pixels: nine keys of 96px need
+    /// 944px and there are 1792px next to the sidebar.
+    const TOUCH_DISPLAY: PanelSize = PanelSize {
+        width: 1920,
+        height: 480,
+    };
+
     #[test]
     fn render_view_carries_the_key_grid() {
-        let panel = panel_with_config(WOW_DEFAULT_KEYS_TEMPLATE, medium_keys());
-        assert_eq!(panel.key_size(), KeySize::Medium);
-        let json = serde_json::to_value(panel.render()).unwrap();
+        let grid = |template: &str, config: InMemoryConfigStore| {
+            let panel = panel_with_config(template, config);
+            serde_json::to_value(panel.render()).unwrap()["grid"].clone()
+        };
+        let medium_fixed = || keys_saved(Layout::FixedKeys, KeySize::Medium);
         assert_eq!(
-            json["grid"],
-            serde_json::json!({ "cols": 8, "rows": 3, "keySize": 80, "mode": "fill" })
+            grid(WOW_DEFAULT_KEYS_TEMPLATE, medium_fixed()),
+            serde_json::json!({ "cols": 8, "rows": 3, "keySize": 80, "mode": "fixed" })
         );
         // `Small` keys hold more of them.
-        let small = serde_json::to_value(panel_with(WOW_DEFAULT_KEYS_TEMPLATE).render()).unwrap();
         assert_eq!(
-            small["grid"],
+            grid(
+                WOW_DEFAULT_KEYS_TEMPLATE,
+                keys_saved(Layout::FixedKeys, KeySize::Small)
+            ),
+            serde_json::json!({ "cols": 10, "rows": 4, "keySize": 64, "mode": "fixed" })
+        );
+        // With `Fill`, the grid is the one of `Small` keys whatever is saved.
+        assert_eq!(
+            grid(WOW_DEFAULT_KEYS_TEMPLATE, medium_keys()),
             serde_json::json!({ "cols": 10, "rows": 4, "keySize": 64, "mode": "fill" })
         );
         // A theme whose `size.button.min`, 96px, is larger than the key size
         // keeps its keys, with its own gap, padding and sidebar:
         // (900 − 240 − 48 + 16) / 112 columns and (300 − 48 + 16) / 112 rows.
         let themed = format!("{WOW_DEFAULT_KEYS_TEMPLATE}{MAX_THEME_BLOCK}");
-        let big = serde_json::to_value(panel_with_config(&themed, medium_keys()).render()).unwrap();
         assert_eq!(
-            big["grid"],
+            grid(&themed, medium_fixed()),
+            serde_json::json!({ "cols": 5, "rows": 2, "keySize": 96, "mode": "fixed" })
+        );
+        assert_eq!(
+            grid(&themed, medium_keys()),
             serde_json::json!({ "cols": 5, "rows": 2, "keySize": 96, "mode": "fill" })
         );
     }
@@ -3779,49 +3825,278 @@ sidebar:
     }
 
     #[test]
-    fn switching_checks_against_the_key_size() {
-        // 9·80 + 8·8 + 2·8 = 800px, wider than the 772px next to the sidebar.
+    fn switching_does_not_check_the_key_size() {
+        // Nine columns need 656px with `Small` keys and 800px with `Medium`
+        // ones, against the 772px next to the sidebar.
         let nine = columns_template(9);
-        let mut panel = panel_with_config(WOW_DEFAULT_KEYS_TEMPLATE, medium_keys())
-            .named(Some("wow-default-keys.yaml".into()));
+        for layout in [Layout::Fill, Layout::FixedKeys] {
+            let config = keys_saved(layout, KeySize::Medium);
+            let mut panel = panel_with_config(WOW_DEFAULT_KEYS_TEMPLATE, config)
+                .named(Some("wow-default-keys.yaml".into()));
 
-        let message = template_error(panel.switch_template("nine.yaml", &single(&nine)));
+            panel.switch_template("nine.yaml", &single(&nine)).unwrap();
 
-        assert!(message.contains("page grid width"), "{message}");
-        assert!(message.contains("800px"), "{message}");
-        assert_eq!(panel.template_name(), Some("wow-default-keys.yaml"));
-        // With `Small` keys, 656px, it fits.
-        let mut small = panel_with(WOW_DEFAULT_KEYS_TEMPLATE);
-        assert!(small.switch_template("nine.yaml", &single(&nine)).is_ok());
+            assert_eq!(panel.template_name(), Some("nine.yaml"), "{layout:?}");
+            assert_eq!(panel.key_in_use(), KeySize::Small, "{layout:?}");
+            let saved = panel.config().load().unwrap();
+            assert_eq!(saved.last_template.as_deref(), Some("nine.yaml"));
+            assert_eq!(saved.key_size, KeySize::Medium, "{layout:?}");
+        }
     }
 
     #[test]
-    fn the_saved_key_size_is_checked_at_start_and_on_resize() {
-        let nine = columns_template(9);
-        let opened = Panel::new(
-            &single(&nine),
-            StaticKeybindProvider::wow_defaults(),
-            FakeInputSender::new(),
-            FakeClock::new(),
-            medium_keys(),
-            PANEL_SIZE,
-        );
-        let message = template_error(opened.map(|_| ()));
-        assert!(message.contains("page grid width"), "{message}");
-
-        // Eight columns of 80px need 712px: the window has 772px next to the
-        // sidebar, a panel 800px wide only 672px.
+    fn the_saved_key_size_is_not_checked_at_start_nor_on_resize() {
+        // Eight columns of 80px need 712px and of 64px, 584px: the window has
+        // 772px next to the sidebar, a panel 800px wide only 672px.
         let narrow = PanelSize {
             width: 800,
             height: 300,
         };
-        let mut panel = panel_with_config(&columns_template(8), medium_keys());
-        let message = template_error(panel.set_size(narrow));
-        assert!(message.contains("page grid width"), "{message}");
-        assert_eq!(panel.size(), PANEL_SIZE);
-        // The key size the panel opened with is saved with the rest.
+        let config = keys_saved(Layout::FixedKeys, KeySize::Medium);
+        let mut panel = panel_with_config(&columns_template(8), config);
+        assert_eq!(panel.key_in_use(), KeySize::Medium);
+
+        panel.set_size(narrow).unwrap();
+
+        assert_eq!(panel.size(), narrow);
+        assert_eq!(panel.key_in_use(), KeySize::Small);
+        // The key size the panel opened with is saved with the rest, not the
+        // one it uses.
         panel.set_display(DisplayPrefs::default());
         assert_eq!(panel.config().load().unwrap().key_size, KeySize::Medium);
+
+        // Nor when it opens on the narrow panel.
+        let opened = Panel::new(
+            &single(&columns_template(8)),
+            StaticKeybindProvider::wow_defaults(),
+            FakeInputSender::new(),
+            FakeClock::new(),
+            keys_saved(Layout::FixedKeys, KeySize::Medium),
+            narrow,
+        )
+        .expect("it fits with `Small` keys");
+        assert_eq!(opened.key_size(), KeySize::Medium);
+        assert_eq!(opened.key_in_use(), KeySize::Small);
+    }
+
+    #[test]
+    fn with_fill_screen_the_key_size_never_counts() {
+        // Nine columns of 96px do not fit the window; of 64px, they do.
+        let nine = columns_template(9);
+        let mut panel = panel_with_config(&nine, keys_saved(Layout::Fill, KeySize::Large));
+        let small = GridDto {
+            cols: 10,
+            rows: 4,
+            key_size: 64,
+            mode: "fill",
+        };
+        assert_eq!(panel.key_size(), KeySize::Large);
+        assert_eq!(panel.key_in_use(), KeySize::Small);
+        assert_eq!(panel.render().grid, small);
+
+        // Not even with a template that has room for `Large` keys.
+        panel
+            .switch_template("three.yaml", &single(&columns_template(3)))
+            .unwrap();
+        assert!(panel.fits_key(KeySize::Large));
+        for key in [KeySize::Small, KeySize::Medium, KeySize::Large] {
+            panel.set_key_size(key);
+            assert_eq!(panel.key_size(), key);
+            assert_eq!(panel.key_in_use(), KeySize::Small, "{key:?}");
+            assert_eq!(panel.render().grid, small, "{key:?}");
+        }
+    }
+
+    #[test]
+    fn fixed_keys_are_the_largest_that_fit_up_to_the_chosen_one() {
+        // Next to the sidebar the window has 772px. Nine columns: 656px with
+        // `Small` keys, 800px with `Medium`. Eight: 712px with `Medium`,
+        // 840px with `Large`. Seven: 736px with `Large`.
+        for (cols, chosen, used, px) in [
+            (9, KeySize::Large, KeySize::Small, 64),
+            (8, KeySize::Large, KeySize::Medium, 80),
+            (7, KeySize::Large, KeySize::Large, 96),
+            (9, KeySize::Medium, KeySize::Small, 64),
+            (7, KeySize::Medium, KeySize::Medium, 80),
+            (7, KeySize::Small, KeySize::Small, 64),
+        ] {
+            let config = keys_saved(Layout::FixedKeys, chosen);
+            let panel = panel_with_config(&columns_template(cols), config);
+            let what = format!("{cols} columns with {chosen:?}");
+            assert_eq!(panel.key_size(), chosen, "{what}");
+            assert_eq!(panel.key_in_use(), used, "{what}");
+            assert_eq!(panel.render().grid.key_size, px, "{what}");
+            assert_eq!(panel.render().grid.mode, "fixed", "{what}");
+        }
+
+        // What fits does not depend on what was chosen.
+        let config = keys_saved(Layout::FixedKeys, KeySize::Small);
+        let eight = panel_with_config(&columns_template(8), config);
+        assert!(eight.fits_key(KeySize::Small));
+        assert!(eight.fits_key(KeySize::Medium));
+        assert!(!eight.fits_key(KeySize::Large));
+    }
+
+    #[test]
+    fn the_chosen_key_size_comes_back_where_it_fits() {
+        /// The side of the keys in use, once sure that `Large` is still the
+        /// one chosen, on the panel and saved.
+        fn side(panel: &TestPanel<InMemoryConfigStore>) -> u16 {
+            assert_eq!(panel.key_size(), KeySize::Large);
+            assert_eq!(panel.config().load().unwrap().key_size, KeySize::Large);
+            panel.render().grid.key_size
+        }
+        let nine = columns_template(9);
+        let config = keys_saved(Layout::FixedKeys, KeySize::Large);
+        let mut panel = panel_with_config(&nine, config);
+        assert_eq!(side(&panel), 64);
+
+        // Another display, and back.
+        panel.set_size(TOUCH_DISPLAY).unwrap();
+        panel.set_display(display2_full_screen());
+        assert_eq!(side(&panel), 96);
+        panel.set_size(PANEL_SIZE).unwrap();
+        panel.set_display(DisplayPrefs::default());
+        assert_eq!(side(&panel), 64);
+
+        // Another template, and back.
+        panel
+            .switch_template("seven.yaml", &single(&columns_template(7)))
+            .unwrap();
+        assert_eq!(side(&panel), 96);
+        panel.switch_template("nine.yaml", &single(&nine)).unwrap();
+        assert_eq!(side(&panel), 64);
+
+        // The displays change on their own, and back.
+        panel
+            .show_for_display(TOUCH_DISPLAY, Some("nine.yaml"), &single(&nine))
+            .unwrap();
+        assert_eq!(side(&panel), 96);
+        panel
+            .show_for_display(
+                PANEL_SIZE,
+                Some("eight.yaml"),
+                &single(&columns_template(8)),
+            )
+            .unwrap();
+        assert_eq!(side(&panel), 80);
+
+        // And opened again with what was saved.
+        let saved = panel.config().load().unwrap();
+        let open = |cols| {
+            let config = InMemoryConfigStore::new(saved.clone());
+            panel_with_config(&columns_template(cols), config)
+        };
+        assert_eq!(side(&open(9)), 64);
+        assert_eq!(side(&open(7)), 96);
+    }
+
+    /// A page of seven columns whose first button opens a folder of nine: its
+    /// first button does `first`, and the others `rest`.
+    fn wide_folder_template(first: &str, rest: &str) -> String {
+        let button = |indent: &str, id: String, col: u16, what: &str| {
+            format!(
+                "{indent}- {{ id: {id}, position: {{ row: 0, col: {col} }}, {what}, label: \"B\" }}\n"
+            )
+        };
+        let page: String = (0..7)
+            .map(|col| {
+                let what = if col == 0 {
+                    "action: \"app.open_folder:wide\""
+                } else {
+                    "keys: \"m\""
+                };
+                button("      ", format!("b{col}"), col, what)
+            })
+            .collect();
+        let folder: String = (0..9)
+            .map(|col| {
+                let what = if col == 0 { first } else { rest };
+                button("          ", format!("f{col}"), col, what)
+            })
+            .collect();
+        format!(
+            "schema_version: \"1\"\nmetadata: {{ game: WoW, version: \"1\", author: dev }}\npages:\n  - id: main\n    components:\n{page}folders:\n  - id: wide\n    pages:\n      - id: first\n        components:\n{folder}sidebar: {{ default_side: right, components: [{{ id: home, position: {{ row: 0, col: 0 }}, action: \"app.home\", label: \"Home\" }}] }}\n"
+        )
+    }
+
+    #[test]
+    fn the_key_size_is_one_for_the_whole_template() {
+        // The page alone would fit `Large` keys; the folder only `Small` ones.
+        let config = || keys_saved(Layout::FixedKeys, KeySize::Large);
+        let keys = wide_folder_template("action: \"app.back\"", "keys: \"m\"");
+        let mut panel = panel_with_config(&keys, config());
+        assert_eq!(panel.render().view.page.components.len(), 7);
+        assert_eq!(panel.key_in_use(), KeySize::Small);
+        let on_the_page = panel.render().grid;
+        assert_eq!(on_the_page.key_size, 64);
+
+        press_here(&mut panel, "b0").unwrap();
+        assert_eq!(panel.render().view.page.components.len(), 9);
+        assert_eq!(panel.render().grid, on_the_page);
+
+        press_here(&mut panel, "f0").unwrap();
+        assert_eq!(panel.render().view.page.components.len(), 7);
+        assert_eq!(panel.render().grid, on_the_page);
+
+        // What is not drawn counts too: the folder only opens launchers that
+        // are not there, so it is left out with the key that opens it.
+        // Installing one does not change the size of the keys.
+        let notes = "action: \"app.launch:notes\"";
+        let mut panel = panel_with_config(&wide_folder_template(notes, notes), config());
+        assert_eq!(panel.render().view.page.components.len(), 6);
+        assert_eq!(panel.key_in_use(), KeySize::Small);
+        assert!(panel.set_launchers(launchers_of(&[("notes", true)])));
+        assert_eq!(panel.render().view.page.components.len(), 7);
+        assert_eq!(panel.key_in_use(), KeySize::Small);
+    }
+
+    #[test]
+    fn a_template_that_does_not_fit_the_smallest_key_is_still_refused() {
+        // Eleven columns of 64px need 11·64 + 10·8 + 2·8 = 800px, more than
+        // the 772px next to the sidebar.
+        let eleven = single(&columns_template(11));
+        for layout in [Layout::Fill, Layout::FixedKeys] {
+            for key in [KeySize::Small, KeySize::Large] {
+                let what = format!("{layout:?} with {key:?}");
+                let refused = |result: Result<(), PanelError>| {
+                    let message = template_error(result);
+                    assert!(message.contains("page grid width"), "{what}: {message}");
+                    assert!(message.contains("800px"), "{what}: {message}");
+                };
+                let opened = Panel::new(
+                    &eleven,
+                    StaticKeybindProvider::wow_defaults(),
+                    FakeInputSender::new(),
+                    FakeClock::new(),
+                    keys_saved(layout, key),
+                    PANEL_SIZE,
+                );
+                refused(opened.map(|_| ()));
+
+                let mut panel =
+                    panel_with_config(WOW_DEFAULT_KEYS_TEMPLATE, keys_saved(layout, key))
+                        .named(Some("wow-default-keys.yaml".into()));
+                refused(panel.switch_template("eleven.yaml", &eleven));
+                refused(panel.show_for_display(PANEL_SIZE, Some("eleven.yaml"), &eleven));
+                assert_eq!(panel.template_name(), Some("wow-default-keys.yaml"));
+                assert_eq!(panel.render().view.page.cols, 3);
+                assert_eq!(panel.config().load().unwrap().last_template, None);
+
+                // Nor does one on screen follow to a display where it does not fit.
+                let mut wide = Panel::new(
+                    &eleven,
+                    StaticKeybindProvider::wow_defaults(),
+                    FakeInputSender::new(),
+                    FakeClock::new(),
+                    keys_saved(layout, key),
+                    TOUCH_DISPLAY,
+                )
+                .expect("it fits the touch display");
+                refused(wide.set_size(PANEL_SIZE));
+                assert_eq!(wide.size(), TOUCH_DISPLAY);
+            }
+        }
     }
 
     /// A template of one page with `rows` buttons in a column and an empty
@@ -3840,25 +4115,28 @@ sidebar:
     }
 
     #[test]
-    fn a_key_size_the_template_does_not_fit_is_refused() {
+    fn a_key_size_the_template_does_not_fit_is_saved_and_not_used() {
         // Three rows of 96px need 3·96 + 2·8 + 2·8 = 320px, taller than the
         // 300px of the window; of 80px, 272px.
-        let mut panel = panel_with_config(&rows_template(3), medium_keys());
+        let config = keys_saved(Layout::FixedKeys, KeySize::Medium);
+        let mut panel = panel_with_config(&rows_template(3), config);
 
-        let message = template_error(panel.set_key_size(KeySize::Large));
+        panel.set_key_size(KeySize::Large);
 
-        assert!(message.contains("page grid height"), "{message}");
-        assert!(message.contains("320px"), "{message}");
-        assert_eq!(panel.key_size(), KeySize::Medium);
+        assert!(!panel.fits_key(KeySize::Large));
+        assert_eq!(panel.key_size(), KeySize::Large);
+        assert_eq!(panel.key_in_use(), KeySize::Medium);
         assert_eq!(panel.render().grid.key_size, 80);
-        assert_eq!(panel.config().load().unwrap().key_size, KeySize::Medium);
+        assert_eq!(panel.config().load().unwrap().key_size, KeySize::Large);
     }
 
     #[test]
     fn a_key_size_the_template_fits_is_saved_and_redraws_the_keys() {
-        let mut panel = panel_with_config(&rows_template(3), medium_keys());
+        let config = keys_saved(Layout::FixedKeys, KeySize::Medium);
+        let mut panel = panel_with_config(&rows_template(3), config);
+        assert_eq!(panel.render().grid.key_size, 80);
 
-        panel.set_key_size(KeySize::Small).unwrap();
+        panel.set_key_size(KeySize::Small);
 
         assert_eq!(panel.key_size(), KeySize::Small);
         assert_eq!(
@@ -3867,7 +4145,7 @@ sidebar:
                 cols: 10,
                 rows: 4,
                 key_size: 64,
-                mode: "fill"
+                mode: "fixed"
             }
         );
         assert_eq!(panel.config().load().unwrap().key_size, KeySize::Small);

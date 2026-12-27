@@ -208,16 +208,18 @@ A button:
 - The page is laid out in one of two ways, chosen in **Plinth settings**:
   - **Fill screen**, the default: the page's own rows and columns stretch over the whole page
     area, and the icon and the text grow with the button; a cell with no button is left blank,
-    with no empty slot drawn. The key size is the smallest a key can get.
+    with no empty slot drawn. This layout sizes the keys itself: the key size does not count.
   - **Fixed keys**: a grid of **square keys** of one size, as many as fit the panel, centred on
     the page; a cell with no button shows as an empty slot, seen but not a button. The key size
     is the side of every key.
 
-  The key size is the `Key size` chosen in **Plinth settings** (`Small` 64px, the default,
-  `Medium` 80px or `Large` 96px), or the theme's `size.button.min` if that is larger:
-  `size.button.min` is the floor, so a template that asks for bigger buttons keeps them. A
-  template is checked the same way in both layouts.
-- How many keys fit, which is what a page can use in either layout:
+  The key size only counts with **Fixed keys**. It is the `Key size` chosen in **Plinth
+  settings** (`Small` 64px, the default, `Medium` 80px or `Large` 96px), or the largest smaller
+  one with which every page and folder of the template fits; or the theme's `size.button.min` if
+  that is larger: `size.button.min` is the floor, so a template that asks for bigger buttons
+  keeps them. A template is checked the same way in both layouts, with `Small` keys.
+- How many keys of side `key` fit; what a page can use, in either layout, is what fits with
+  `Small` keys:
   `⌊(width − size.sidebar.width − 2·size.page.padding + size.page.gap) /
   (key + size.page.gap)⌋` columns and `⌊(height − 2·size.page.padding + size.page.gap) /
   (key + size.page.gap)⌋` rows. In the 900×300 window with the default sizes that is 10×4
@@ -243,8 +245,8 @@ A button:
   farthest button. A page or a `grid` that needs
   more rows or columns than fit is **rejected, not cut**, and shows as `(invalid)` with its
   reason, the same as for buttons (the exact sums are in
-  [Theming a template](theming.md#the-template-has-to-fit-the-panel)). The template format does
-  not change with the key size: a template that fits `Medium` keys fits `Small` ones too.
+  [Theming a template](theming.md#the-template-has-to-fit-the-panel)). The key size chosen never
+  makes a template `(invalid)`: one that fits `Small` keys is taken with any.
 - A template is checked against the size of the panel as it is: 900×300 as a window, or the
   chosen display in full screen, in its scaled pixels (see **Plinth settings** in the
   [README](../README.md#using-the-panel)). The same template can fit a full-screen display and
@@ -1618,8 +1620,9 @@ each note names its page before any split (`page_1`, `folder_1_p1`), since there
   what it does: an app in another language may use other keys (Spanish Notepad selects all with
   Ctrl+E, not Ctrl+A), and the import window says so. A key's title is its `label`, on one line; a
   shortcut without a title shows its keys (`ctrl+c`), and any other key the name of its action.
-  The grid is the one of the profile's device, cut to what the panel takes with your key size;
-  the sidebar has `Back`, `Home`, `Lock`, `Mouse` and `Quit`.
+  The grid is the one of the profile's device, cut to what the panel takes: with your key size in
+  **Fixed keys**, and with `Small` keys in **Fill screen**; the sidebar has `Back`, `Home`,
+  `Lock`, `Mouse` and `Quit`.
 - **Folders**: each page a key opens as a folder (**Create Folder**) is a
   [folder](#folders) `folder_1`, `folder_2`…, which stays open after a key
   (`after_press: stay`), and its key opens it (`app.open_folder:folder_1`). They are numbered

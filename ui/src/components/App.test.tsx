@@ -269,7 +269,7 @@ const templates: TemplateList = {
   user: [{ key: "raid.yaml", label: "raid" }],
 };
 
-/** The settings window opens on one display, and every change of the key size or the template is refused with `refusal`. */
+/** The settings window opens on one display, and every change of the display or the template is refused with `refusal`. */
 function settingsBackend(refusal = "unexpected") {
   invokeMock.mockImplementation((command: string) => {
     if (command === "render_state") return Promise.resolve(viewWith([[worldMap]]));
@@ -284,19 +284,20 @@ function settingsBackend(refusal = "unexpected") {
         monitor: null,
         fullScreen: false,
         keySize: "medium",
+        keyInUse: "small",
         layout: "fill",
         motion: "always",
         keepMouseOff: true,
         sidebarSide: "right",
-        fitRows: 3,
-        fitCols: 8,
+        fitRows: 4,
+        fitCols: 10,
         panelWidth: 900,
         panelHeight: 300,
         placed: { monitor: "\\\\.\\DISPLAY1", fullScreen: false },
       });
     }
     if (command === "list_templates") return Promise.resolve(templates);
-    if (command === "set_key_size" || command === "set_template") return Promise.reject(refusal);
+    if (command === "set_display_settings" || command === "set_template") return Promise.reject(refusal);
     return Promise.reject(new Error(`unexpected command ${command}`));
   });
   window.location.hash = "#settings";
@@ -326,17 +327,17 @@ test("renders the settings view on #settings, with the panel only as a picture",
 });
 
 test("the settings window shows a refusal at its foot, until another choice", async () => {
-  settingsBackend("`tall` does not fit this key size");
+  settingsBackend("`tall` does not fit this display");
   render(<App />);
-  await userEvent.click(await screen.findByRole("radio", { name: "Large" }));
+  await userEvent.click(await screen.findByRole("radio", { name: "Full screen" }));
 
   const alert = await screen.findByRole("alert");
-  expect(alert.textContent).toBe("`tall` does not fit this key size");
+  expect(alert.textContent).toBe("`tall` does not fit this display");
   // Outside of what scrolls.
   expect(alert.closest(".settings-window__body")).toBeNull();
   expect(alert.closest("main.settings-window")).not.toBeNull();
 
-  await userEvent.click(screen.getByRole("radio", { name: "Medium" }));
+  await userEvent.click(screen.getByRole("radio", { name: "Window" }));
   expect(screen.queryByRole("alert")).toBeNull();
 });
 
@@ -386,7 +387,7 @@ test("the settings window shows a refused template at its foot, and another choi
   await waitFor(() => expect(shownIn(picker)).toBe("desktop/"));
 
   // Any choice of the window clears it.
-  await userEvent.click(screen.getByRole("radio", { name: "Medium" }));
+  await userEvent.click(screen.getByRole("radio", { name: "Window" }));
   expect(screen.queryByRole("alert")).toBeNull();
 });
 

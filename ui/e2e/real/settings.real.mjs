@@ -1,4 +1,4 @@
-import { cpSync, writeFileSync } from "node:fs";
+import { cpSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -268,4 +268,78 @@ test("a full-screen panel fills its display again when the resolution changes", 
     await setResolution(before.width, before.height);
   }
   await expectPanelAt(plinth, { x: 0, y: 0, ...before });
+});
+
+/** A template of one page with nine keys in a row: in the window they only fit with `Small` keys. */
+const NINE = `schema_version: "1"
+metadata: { game: "Test", version: "1", author: "test" }
+pages:
+  - id: main
+    components:
+${Array.from({ length: 9 }, (_, col) => `      - { id: k${col}, position: { row: 0, col: ${col} }, keys: "m", label: "K${col}" }`).join("\n")}
+sidebar: { default_side: right, components: [] }
+`;
+
+/** The sides of the keys of the page, in CSS pixels, each size once. */
+const keySides = (page) =>
+  page
+    .locator(".page .plinth-button")
+    .evaluateAll((keys) => [
+      ...new Set(
+        keys.map((key) => key.getBoundingClientRect()).map(({ width, height }) => `${Math.round(width)} × ${Math.round(height)}`),
+      ),
+    ]);
+
+/** How much the content of each part of the settings window is larger than its box: nothing when none scrolls. */
+const scrolling = (settings) =>
+  settings.evaluate(() =>
+    ["html", "main.settings-window", ".settings-window__body", ".settings-window__map", ".settings-window__options"]
+      .map((selector) => [selector, document.querySelector(selector)])
+      .filter(([, part]) => part.scrollHeight > part.clientHeight || part.scrollWidth > part.clientWidth)
+      .map(([selector]) => selector),
+  );
+
+test("a template too wide for the keys chosen opens, and gets them where they fit", async () => {
+  const plinth = await startPlinth({
+    template: TEMPLATE,
+    settings: true,
+    files: { "templates/nine.yaml": NINE },
+    prefs: { key_size: "large", last_template: "nine.yaml" },
+  });
+  try {
+    const { page, settingsPage: settings, dir } = plinth;
+    const before = await resolution();
+    await expectPanelAt(plinth, await panelWindow(plinth));
+    await expect(page.locator(".page .plinth-button")).toHaveCount(9);
+    await expect(page.getByRole("alert")).toHaveCount(0);
+    await expect.poll(() => shownTemplate(settings), DONE).toBe("nine");
+    // With `Fill screen` the chosen size is shown, and cannot be changed.
+    await expect(radio(settings, "Fill screen")).toBeChecked();
+    await expect(radio(settings, "Large")).toBeChecked();
+    await expect(radio(settings, "Large")).toBeDisabled();
+    expect(await scrolling(settings)).toEqual([]);
+    await shot(settings, "settings-key-size-fill");
+
+    await pick(settings, "Fixed keys");
+    await expect.poll(() => keySides(page), DONE).toEqual(["64 × 64"]);
+    await expect(radio(settings, "Small")).toBeChecked();
+    await expect(settings.getByRole("alert")).toHaveCount(0);
+    expect(await scrolling(settings)).toEqual([]);
+    await shot(settings, "settings-key-size-fixed");
+
+    try {
+      await setResolution(OTHER.width, OTHER.height);
+      await expect(mainDisplay(settings, OTHER)).toHaveCount(1, DONE);
+      await pick(settings, "Full screen");
+      await expectPanelAt(plinth, { x: 0, y: 0, ...OTHER });
+      await expect.poll(() => keySides(page), DONE).toEqual(["96 × 96"]);
+      await expect(radio(settings, "Large")).toBeChecked();
+      // What was chosen is what is saved, all along.
+      expect(JSON.parse(readFileSync(join(dir, "prefs.json"), "utf8")).key_size).toBe("large");
+    } finally {
+      await setResolution(before.width, before.height);
+    }
+  } finally {
+    await plinth.stop();
+  }
 });

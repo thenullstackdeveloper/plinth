@@ -20,10 +20,10 @@
               "longPressMs": 400
             },
             "grid": {
-              "cols": 8,
-              "keySize": 80,
+              "cols": 10,
+              "keySize": 64,
               "mode": "fill",
-              "rows": 3
+              "rows": 4
             },
             "locked": false,
             "motion": "always",
@@ -258,10 +258,10 @@
               "longPressMs": 400
             },
             "grid": {
-              "cols": 8,
-              "keySize": 80,
+              "cols": 10,
+              "keySize": 64,
               "mode": "fill",
-              "rows": 3
+              "rows": 4
             },
             "locked": false,
             "motion": "always",
@@ -490,10 +490,10 @@
               "longPressMs": 400
             },
             "grid": {
-              "cols": 8,
-              "keySize": 80,
+              "cols": 10,
+              "keySize": 64,
               "mode": "fill",
-              "rows": 3
+              "rows": 4
             },
             "locked": false,
             "motion": "always",
@@ -733,10 +733,10 @@
               "longPressMs": 400
             },
             "grid": {
-              "cols": 8,
-              "keySize": 80,
+              "cols": 10,
+              "keySize": 64,
               "mode": "fill",
-              "rows": 3
+              "rows": 4
             },
             "locked": false,
             "motion": "always",
@@ -976,10 +976,10 @@
               "longPressMs": 400
             },
             "grid": {
-              "cols": 8,
-              "keySize": 80,
+              "cols": 10,
+              "keySize": 64,
               "mode": "fill",
-              "rows": 3
+              "rows": 4
             },
             "locked": false,
             "motion": "always",
@@ -1208,10 +1208,10 @@
               "longPressMs": 400
             },
             "grid": {
-              "cols": 8,
-              "keySize": 80,
+              "cols": 10,
+              "keySize": 64,
               "mode": "fill",
-              "rows": 3
+              "rows": 4
             },
             "locked": false,
             "motion": "always",
@@ -1450,10 +1450,10 @@
               "longPressMs": 400
             },
             "grid": {
-              "cols": 8,
-              "keySize": 80,
+              "cols": 10,
+              "keySize": 64,
               "mode": "fill",
-              "rows": 3
+              "rows": 4
             },
             "locked": false,
             "motion": "always",
@@ -1698,10 +1698,10 @@
               "longPressMs": 400
             },
             "grid": {
-              "cols": 8,
-              "keySize": 80,
+              "cols": 10,
+              "keySize": 64,
               "mode": "fill",
-              "rows": 3
+              "rows": 4
             },
             "locked": false,
             "motion": "always",
@@ -1936,10 +1936,10 @@
               "longPressMs": 400
             },
             "grid": {
-              "cols": 8,
-              "keySize": 80,
+              "cols": 10,
+              "keySize": 64,
               "mode": "fill",
-              "rows": 3
+              "rows": 4
             },
             "locked": true,
             "motion": "always",
@@ -2177,10 +2177,10 @@
               "longPressMs": 400
             },
             "grid": {
-              "cols": 8,
-              "keySize": 80,
+              "cols": 10,
+              "keySize": 64,
               "mode": "fill",
-              "rows": 3
+              "rows": 4
             },
             "locked": true,
             "motion": "always",
@@ -2419,10 +2419,10 @@
               "longPressMs": 400
             },
             "grid": {
-              "cols": 8,
-              "keySize": 80,
+              "cols": 10,
+              "keySize": 64,
               "mode": "fill",
-              "rows": 3
+              "rows": 4
             },
             "locked": true,
             "motion": "always",
@@ -2660,10 +2660,10 @@
               "longPressMs": 400
             },
             "grid": {
-              "cols": 8,
-              "keySize": 80,
+              "cols": 10,
+              "keySize": 64,
               "mode": "fill",
-              "rows": 3
+              "rows": 4
             },
             "locked": false,
             "motion": "always",
@@ -2901,10 +2901,10 @@
               "longPressMs": 400
             },
             "grid": {
-              "cols": 8,
-              "keySize": 80,
+              "cols": 10,
+              "keySize": 64,
               "mode": "fill",
-              "rows": 3
+              "rows": 4
             },
             "locked": false,
             "motion": "always",
@@ -3139,10 +3139,10 @@
               "longPressMs": 400
             },
             "grid": {
-              "cols": 8,
-              "keySize": 80,
+              "cols": 10,
+              "keySize": 64,
               "mode": "fill",
-              "rows": 3
+              "rows": 4
             },
             "locked": false,
             "motion": "always",
@@ -3377,10 +3377,10 @@
               "longPressMs": 400
             },
             "grid": {
-              "cols": 8,
-              "keySize": 80,
+              "cols": 10,
+              "keySize": 64,
               "mode": "fill",
-              "rows": 3
+              "rows": 4
             },
             "locked": false,
             "motion": "always",
@@ -3618,10 +3618,10 @@
               "longPressMs": 400
             },
             "grid": {
-              "cols": 8,
-              "keySize": 80,
+              "cols": 10,
+              "keySize": 64,
               "mode": "fill",
-              "rows": 3
+              "rows": 4
             },
             "locked": false,
             "motion": "always",
@@ -3865,10 +3865,10 @@
               "longPressMs": 400
             },
             "grid": {
-              "cols": 8,
-              "keySize": 80,
+              "cols": 10,
+              "keySize": 64,
               "mode": "fill",
-              "rows": 3
+              "rows": 4
             },
             "locked": false,
             "motion": "always",
@@ -4103,10 +4103,10 @@
               "longPressMs": 400
             },
             "grid": {
-              "cols": 8,
-              "keySize": 80,
+              "cols": 10,
+              "keySize": 64,
               "mode": "fill",
-              "rows": 3
+              "rows": 4
             },
             "locked": false,
             "motion": "always",
@@ -4350,10 +4350,10 @@
               "longPressMs": 400
             },
             "grid": {
-              "cols": 8,
-              "keySize": 80,
+              "cols": 10,
+              "keySize": 64,
               "mode": "fill",
-              "rows": 3
+              "rows": 4
             },
             "locked": false,
             "motion": "always",
@@ -4588,10 +4588,10 @@
               "longPressMs": 400
             },
             "grid": {
-              "cols": 8,
-              "keySize": 80,
+              "cols": 10,
+              "keySize": 64,
               "mode": "fill",
-              "rows": 3
+              "rows": 4
             },
             "locked": false,
             "motion": "always",
@@ -4820,10 +4820,10 @@
               "longPressMs": 400
             },
             "grid": {
-              "cols": 8,
-              "keySize": 80,
+              "cols": 10,
+              "keySize": 64,
               "mode": "fill",
-              "rows": 3
+              "rows": 4
             },
             "locked": true,
             "motion": "always",
@@ -5054,10 +5054,10 @@
               "longPressMs": 400
             },
             "grid": {
-              "cols": 8,
-              "keySize": 80,
+              "cols": 10,
+              "keySize": 64,
               "mode": "fill",
-              "rows": 3
+              "rows": 4
             },
             "locked": false,
             "motion": "always",
@@ -5298,10 +5298,10 @@
               "longPressMs": 400
             },
             "grid": {
-              "cols": 8,
-              "keySize": 80,
+              "cols": 10,
+              "keySize": 64,
               "mode": "fill",
-              "rows": 3
+              "rows": 4
             },
             "locked": false,
             "motion": "always",
@@ -5554,10 +5554,10 @@
               "longPressMs": 400
             },
             "grid": {
-              "cols": 8,
-              "keySize": 80,
+              "cols": 10,
+              "keySize": 64,
               "mode": "fill",
-              "rows": 3
+              "rows": 4
             },
             "locked": false,
             "motion": "always",
@@ -5813,10 +5813,10 @@
               "longPressMs": 400
             },
             "grid": {
-              "cols": 8,
-              "keySize": 80,
+              "cols": 10,
+              "keySize": 64,
               "mode": "fill",
-              "rows": 3
+              "rows": 4
             },
             "locked": false,
             "motion": "always",
@@ -6062,10 +6062,10 @@
               "longPressMs": 400
             },
             "grid": {
-              "cols": 8,
-              "keySize": 80,
+              "cols": 10,
+              "keySize": 64,
               "mode": "fill",
-              "rows": 3
+              "rows": 4
             },
             "locked": false,
             "motion": "always",
@@ -6322,10 +6322,10 @@
               "longPressMs": 400
             },
             "grid": {
-              "cols": 8,
-              "keySize": 80,
+              "cols": 10,
+              "keySize": 64,
               "mode": "fill",
-              "rows": 3
+              "rows": 4
             },
             "locked": false,
             "motion": "always",
@@ -6582,10 +6582,10 @@
               "longPressMs": 400
             },
             "grid": {
-              "cols": 8,
-              "keySize": 80,
+              "cols": 10,
+              "keySize": 64,
               "mode": "fill",
-              "rows": 3
+              "rows": 4
             },
             "locked": false,
             "motion": "always",
@@ -6831,10 +6831,10 @@
               "longPressMs": 400
             },
             "grid": {
-              "cols": 8,
-              "keySize": 80,
+              "cols": 10,
+              "keySize": 64,
               "mode": "fill",
-              "rows": 3
+              "rows": 4
             },
             "locked": true,
             "motion": "always",
@@ -7080,10 +7080,10 @@
               "longPressMs": 400
             },
             "grid": {
-              "cols": 8,
-              "keySize": 80,
+              "cols": 10,
+              "keySize": 64,
               "mode": "fill",
-              "rows": 3
+              "rows": 4
             },
             "locked": true,
             "motion": "always",
@@ -7335,10 +7335,10 @@
               "longPressMs": 400
             },
             "grid": {
-              "cols": 8,
-              "keySize": 80,
+              "cols": 10,
+              "keySize": 64,
               "mode": "fill",
-              "rows": 3
+              "rows": 4
             },
             "locked": false,
             "motion": "always",
@@ -7573,10 +7573,10 @@
               "longPressMs": 400
             },
             "grid": {
-              "cols": 8,
-              "keySize": 80,
+              "cols": 10,
+              "keySize": 64,
               "mode": "fill",
-              "rows": 3
+              "rows": 4
             },
             "locked": false,
             "motion": "always",
@@ -7814,10 +7814,10 @@
               "longPressMs": 400
             },
             "grid": {
-              "cols": 8,
-              "keySize": 80,
+              "cols": 10,
+              "keySize": 64,
               "mode": "fill",
-              "rows": 3
+              "rows": 4
             },
             "locked": false,
             "motion": "always",
@@ -8046,10 +8046,10 @@
               "longPressMs": 400
             },
             "grid": {
-              "cols": 8,
-              "keySize": 80,
+              "cols": 10,
+              "keySize": 64,
               "mode": "fill",
-              "rows": 3
+              "rows": 4
             },
             "locked": false,
             "motion": "always",
@@ -8277,10 +8277,10 @@
               "longPressMs": 400
             },
             "grid": {
-              "cols": 8,
-              "keySize": 80,
+              "cols": 10,
+              "keySize": 64,
               "mode": "fill",
-              "rows": 3
+              "rows": 4
             },
             "locked": false,
             "motion": "always",
@@ -8508,10 +8508,10 @@
               "longPressMs": 400
             },
             "grid": {
-              "cols": 8,
-              "keySize": 80,
+              "cols": 10,
+              "keySize": 64,
               "mode": "fill",
-              "rows": 3
+              "rows": 4
             },
             "locked": false,
             "motion": "always",
@@ -8739,10 +8739,10 @@
               "longPressMs": 400
             },
             "grid": {
-              "cols": 8,
-              "keySize": 80,
+              "cols": 10,
+              "keySize": 64,
               "mode": "fill",
-              "rows": 3
+              "rows": 4
             },
             "locked": false,
             "motion": "always",
@@ -8976,10 +8976,10 @@
               "longPressMs": 400
             },
             "grid": {
-              "cols": 8,
-              "keySize": 80,
+              "cols": 10,
+              "keySize": 64,
               "mode": "fill",
-              "rows": 3
+              "rows": 4
             },
             "locked": false,
             "motion": "always",
@@ -9223,10 +9223,10 @@
               "longPressMs": 400
             },
             "grid": {
-              "cols": 8,
-              "keySize": 80,
+              "cols": 10,
+              "keySize": 64,
               "mode": "fill",
-              "rows": 3
+              "rows": 4
             },
             "locked": false,
             "motion": "always",
@@ -9477,10 +9477,10 @@
               "longPressMs": 400
             },
             "grid": {
-              "cols": 8,
-              "keySize": 80,
+              "cols": 10,
+              "keySize": 64,
               "mode": "fill",
-              "rows": 3
+              "rows": 4
             },
             "locked": false,
             "motion": "always",
@@ -9717,10 +9717,10 @@
               "longPressMs": 400
             },
             "grid": {
-              "cols": 8,
-              "keySize": 80,
+              "cols": 10,
+              "keySize": 64,
               "mode": "fill",
-              "rows": 3
+              "rows": 4
             },
             "locked": false,
             "motion": "always",
@@ -9958,10 +9958,10 @@
               "longPressMs": 400
             },
             "grid": {
-              "cols": 8,
-              "keySize": 80,
+              "cols": 10,
+              "keySize": 64,
               "mode": "fill",
-              "rows": 3
+              "rows": 4
             },
             "locked": false,
             "motion": "always",
@@ -10199,10 +10199,10 @@
               "longPressMs": 400
             },
             "grid": {
-              "cols": 8,
-              "keySize": 80,
+              "cols": 10,
+              "keySize": 64,
               "mode": "fill",
-              "rows": 3
+              "rows": 4
             },
             "locked": false,
             "motion": "always",
@@ -10454,10 +10454,10 @@
               "longPressMs": 400
             },
             "grid": {
-              "cols": 8,
-              "keySize": 80,
+              "cols": 10,
+              "keySize": 64,
               "mode": "fill",
-              "rows": 3
+              "rows": 4
             },
             "locked": false,
             "motion": "always",
@@ -10694,10 +10694,10 @@
               "longPressMs": 400
             },
             "grid": {
-              "cols": 8,
-              "keySize": 80,
+              "cols": 10,
+              "keySize": 64,
               "mode": "fill",
-              "rows": 3
+              "rows": 4
             },
             "locked": false,
             "motion": "always",
@@ -10951,10 +10951,10 @@
               "longPressMs": 400
             },
             "grid": {
-              "cols": 8,
-              "keySize": 80,
+              "cols": 10,
+              "keySize": 64,
               "mode": "fill",
-              "rows": 3
+              "rows": 4
             },
             "locked": false,
             "motion": "always",
@@ -11198,10 +11198,10 @@
               "longPressMs": 400
             },
             "grid": {
-              "cols": 8,
-              "keySize": 80,
+              "cols": 10,
+              "keySize": 64,
               "mode": "fill",
-              "rows": 3
+              "rows": 4
             },
             "locked": false,
             "motion": "always",
@@ -11452,10 +11452,10 @@
               "longPressMs": 400
             },
             "grid": {
-              "cols": 8,
-              "keySize": 80,
+              "cols": 10,
+              "keySize": 64,
               "mode": "fill",
-              "rows": 3
+              "rows": 4
             },
             "locked": false,
             "motion": "always",
@@ -11702,10 +11702,10 @@
               "longPressMs": 400
             },
             "grid": {
-              "cols": 8,
-              "keySize": 80,
+              "cols": 10,
+              "keySize": 64,
               "mode": "fill",
-              "rows": 3
+              "rows": 4
             },
             "locked": false,
             "motion": "always",
@@ -11956,10 +11956,10 @@
               "longPressMs": 400
             },
             "grid": {
-              "cols": 8,
-              "keySize": 80,
+              "cols": 10,
+              "keySize": 64,
               "mode": "fill",
-              "rows": 3
+              "rows": 4
             },
             "locked": false,
             "motion": "always",
@@ -12196,10 +12196,10 @@
               "longPressMs": 400
             },
             "grid": {
-              "cols": 8,
-              "keySize": 80,
+              "cols": 10,
+              "keySize": 64,
               "mode": "fill",
-              "rows": 3
+              "rows": 4
             },
             "locked": false,
             "motion": "always",
@@ -12446,10 +12446,10 @@
               "longPressMs": 400
             },
             "grid": {
-              "cols": 8,
-              "keySize": 80,
+              "cols": 10,
+              "keySize": 64,
               "mode": "fill",
-              "rows": 3
+              "rows": 4
             },
             "locked": false,
             "motion": "always",
@@ -12700,10 +12700,10 @@
               "longPressMs": 400
             },
             "grid": {
-              "cols": 8,
-              "keySize": 80,
+              "cols": 10,
+              "keySize": 64,
               "mode": "fill",
-              "rows": 3
+              "rows": 4
             },
             "locked": false,
             "motion": "always",
@@ -12940,10 +12940,10 @@
               "longPressMs": 400
             },
             "grid": {
-              "cols": 8,
-              "keySize": 80,
+              "cols": 10,
+              "keySize": 64,
               "mode": "fill",
-              "rows": 3
+              "rows": 4
             },
             "locked": false,
             "motion": "always",
@@ -13186,10 +13186,10 @@
               "longPressMs": 400
             },
             "grid": {
-              "cols": 8,
-              "keySize": 80,
+              "cols": 10,
+              "keySize": 64,
               "mode": "fill",
-              "rows": 3
+              "rows": 4
             },
             "locked": false,
             "motion": "always",
@@ -13433,10 +13433,10 @@
               "longPressMs": 400
             },
             "grid": {
-              "cols": 8,
-              "keySize": 80,
+              "cols": 10,
+              "keySize": 64,
               "mode": "fill",
-              "rows": 3
+              "rows": 4
             },
             "locked": false,
             "motion": "always",
@@ -13687,10 +13687,10 @@
               "longPressMs": 400
             },
             "grid": {
-              "cols": 8,
-              "keySize": 80,
+              "cols": 10,
+              "keySize": 64,
               "mode": "fill",
-              "rows": 3
+              "rows": 4
             },
             "locked": true,
             "motion": "always",
@@ -13941,10 +13941,10 @@
               "longPressMs": 400
             },
             "grid": {
-              "cols": 8,
-              "keySize": 80,
+              "cols": 10,
+              "keySize": 64,
               "mode": "fill",
-              "rows": 3
+              "rows": 4
             },
             "locked": true,
             "motion": "always",
@@ -14201,10 +14201,10 @@
               "longPressMs": 400
             },
             "grid": {
-              "cols": 8,
-              "keySize": 80,
+              "cols": 10,
+              "keySize": 64,
               "mode": "fill",
-              "rows": 3
+              "rows": 4
             },
             "locked": false,
             "motion": "always",
@@ -14448,10 +14448,10 @@
               "longPressMs": 400
             },
             "grid": {
-              "cols": 8,
-              "keySize": 80,
+              "cols": 10,
+              "keySize": 64,
               "mode": "fill",
-              "rows": 3
+              "rows": 4
             },
             "locked": false,
             "motion": "always",
@@ -14702,10 +14702,10 @@
               "longPressMs": 400
             },
             "grid": {
-              "cols": 8,
-              "keySize": 80,
+              "cols": 10,
+              "keySize": 64,
               "mode": "fill",
-              "rows": 3
+              "rows": 4
             },
             "locked": false,
             "motion": "always",
@@ -14942,10 +14942,10 @@
               "longPressMs": 400
             },
             "grid": {
-              "cols": 8,
-              "keySize": 80,
+              "cols": 10,
+              "keySize": 64,
               "mode": "fill",
-              "rows": 3
+              "rows": 4
             },
             "locked": true,
             "motion": "always",
@@ -15182,10 +15182,10 @@
               "longPressMs": 400
             },
             "grid": {
-              "cols": 8,
-              "keySize": 80,
+              "cols": 10,
+              "keySize": 64,
               "mode": "fill",
-              "rows": 3
+              "rows": 4
             },
             "locked": true,
             "motion": "always",
@@ -15422,10 +15422,10 @@
               "longPressMs": 400
             },
             "grid": {
-              "cols": 8,
-              "keySize": 80,
+              "cols": 10,
+              "keySize": 64,
               "mode": "fill",
-              "rows": 3
+              "rows": 4
             },
             "locked": false,
             "motion": "always",
@@ -15668,10 +15668,10 @@
               "longPressMs": 400
             },
             "grid": {
-              "cols": 8,
-              "keySize": 80,
+              "cols": 10,
+              "keySize": 64,
               "mode": "fill",
-              "rows": 3
+              "rows": 4
             },
             "locked": false,
             "motion": "always",
@@ -15924,10 +15924,10 @@
               "longPressMs": 400
             },
             "grid": {
-              "cols": 8,
-              "keySize": 80,
+              "cols": 10,
+              "keySize": 64,
               "mode": "fill",
-              "rows": 3
+              "rows": 4
             },
             "locked": true,
             "motion": "always",
@@ -16183,10 +16183,10 @@
               "longPressMs": 400
             },
             "grid": {
-              "cols": 8,
-              "keySize": 80,
+              "cols": 10,
+              "keySize": 64,
               "mode": "fill",
-              "rows": 3
+              "rows": 4
             },
             "locked": true,
             "motion": "always",
@@ -16442,10 +16442,10 @@
               "longPressMs": 400
             },
             "grid": {
-              "cols": 8,
-              "keySize": 80,
+              "cols": 10,
+              "keySize": 64,
               "mode": "fill",
-              "rows": 3
+              "rows": 4
             },
             "locked": true,
             "motion": "always",
@@ -16700,10 +16700,10 @@
               "longPressMs": 400
             },
             "grid": {
-              "cols": 8,
-              "keySize": 80,
+              "cols": 10,
+              "keySize": 64,
               "mode": "fill",
-              "rows": 3
+              "rows": 4
             },
             "locked": true,
             "motion": "always",
@@ -16958,10 +16958,10 @@
               "longPressMs": 400
             },
             "grid": {
-              "cols": 8,
-              "keySize": 80,
+              "cols": 10,
+              "keySize": 64,
               "mode": "fill",
-              "rows": 3
+              "rows": 4
             },
             "locked": true,
             "motion": "always",
@@ -17219,10 +17219,10 @@
               "longPressMs": 400
             },
             "grid": {
-              "cols": 8,
-              "keySize": 80,
+              "cols": 10,
+              "keySize": 64,
               "mode": "fill",
-              "rows": 3
+              "rows": 4
             },
             "locked": true,
             "motion": "always",
@@ -17479,10 +17479,10 @@
               "longPressMs": 400
             },
             "grid": {
-              "cols": 8,
-              "keySize": 80,
+              "cols": 10,
+              "keySize": 64,
               "mode": "fill",
-              "rows": 3
+              "rows": 4
             },
             "locked": false,
             "motion": "always",
@@ -17739,10 +17739,10 @@
               "longPressMs": 400
             },
             "grid": {
-              "cols": 8,
-              "keySize": 80,
+              "cols": 10,
+              "keySize": 64,
               "mode": "fill",
-              "rows": 3
+              "rows": 4
             },
             "locked": false,
             "motion": "always",
@@ -18005,10 +18005,10 @@
               "longPressMs": 400
             },
             "grid": {
-              "cols": 8,
-              "keySize": 80,
+              "cols": 10,
+              "keySize": 64,
               "mode": "fill",
-              "rows": 3
+              "rows": 4
             },
             "locked": false,
             "motion": "always",
@@ -18252,10 +18252,10 @@
               "longPressMs": 400
             },
             "grid": {
-              "cols": 8,
-              "keySize": 80,
+              "cols": 10,
+              "keySize": 64,
               "mode": "fill",
-              "rows": 3
+              "rows": 4
             },
             "locked": false,
             "motion": "always",
@@ -18505,10 +18505,10 @@
               "longPressMs": 400
             },
             "grid": {
-              "cols": 8,
-              "keySize": 80,
+              "cols": 10,
+              "keySize": 64,
               "mode": "fill",
-              "rows": 3
+              "rows": 4
             },
             "locked": false,
             "motion": "always",
@@ -18755,10 +18755,10 @@
               "longPressMs": 400
             },
             "grid": {
-              "cols": 8,
-              "keySize": 80,
+              "cols": 10,
+              "keySize": 64,
               "mode": "fill",
-              "rows": 3
+              "rows": 4
             },
             "locked": false,
             "motion": "always",
@@ -19008,10 +19008,10 @@
               "longPressMs": 400
             },
             "grid": {
-              "cols": 8,
-              "keySize": 80,
+              "cols": 10,
+              "keySize": 64,
               "mode": "fill",
-              "rows": 3
+              "rows": 4
             },
             "locked": false,
             "motion": "always",
@@ -19240,10 +19240,10 @@
               "longPressMs": 400
             },
             "grid": {
-              "cols": 8,
-              "keySize": 80,
+              "cols": 10,
+              "keySize": 64,
               "mode": "fill",
-              "rows": 3
+              "rows": 4
             },
             "locked": false,
             "motion": "always",
@@ -19494,10 +19494,10 @@
               "longPressMs": 400
             },
             "grid": {
-              "cols": 8,
-              "keySize": 80,
+              "cols": 10,
+              "keySize": 64,
               "mode": "fill",
-              "rows": 3
+              "rows": 4
             },
             "locked": true,
             "motion": "always",
@@ -19744,10 +19744,10 @@
               "longPressMs": 400
             },
             "grid": {
-              "cols": 8,
-              "keySize": 80,
+              "cols": 10,
+              "keySize": 64,
               "mode": "fill",
-              "rows": 3
+              "rows": 4
             },
             "locked": true,
             "motion": "always",
@@ -19997,10 +19997,10 @@
               "longPressMs": 400
             },
             "grid": {
-              "cols": 8,
-              "keySize": 80,
+              "cols": 10,
+              "keySize": 64,
               "mode": "fill",
-              "rows": 3
+              "rows": 4
             },
             "locked": false,
             "motion": "always",
@@ -20250,10 +20250,10 @@
               "longPressMs": 400
             },
             "grid": {
-              "cols": 8,
-              "keySize": 80,
+              "cols": 10,
+              "keySize": 64,
               "mode": "fill",
-              "rows": 3
+              "rows": 4
             },
             "locked": false,
             "motion": "always",

@@ -37,7 +37,10 @@ const MAIN = "DISPLAY1, 1920 × 1080, main display";
 const SECOND = "DISPLAY2, 2560 × 1440";
 
 /** What is saved before the user chooses: the window on the main display. */
-const byDefault: Omit<DisplaySettings, "panelWidth" | "panelHeight" | "placed"> = {
+const byDefault: Omit<
+  DisplaySettings,
+  "keyInUse" | "fitRows" | "fitCols" | "panelWidth" | "panelHeight" | "placed"
+> = {
   monitor: null,
   fullScreen: false,
   keySize: "medium",
@@ -45,9 +48,20 @@ const byDefault: Omit<DisplaySettings, "panelWidth" | "panelHeight" | "placed"> 
   motion: "always",
   keepMouseOff: true,
   sidebarSide: "right",
-  fitRows: 3,
-  fitCols: 8,
 };
+
+/** The rows, and the keys in a row, that fit the window with keys of each size. */
+const FITS: Record<KeySize, Pick<DisplaySettings, "fitRows" | "fitCols">> = {
+  small: { fitRows: 4, fitCols: 10 },
+  medium: { fitRows: 3, fitCols: 8 },
+  large: { fitRows: 2, fitCols: 7 },
+};
+
+/** The key size the panel uses, with a template that fits every one, and what fits with it. */
+function inUse({ layout, keySize }: Pick<DisplaySettings, "layout" | "keySize">) {
+  const keyInUse: KeySize = layout === "fill" ? "small" : keySize;
+  return { keyInUse, ...FITS[keyInUse] };
+}
 
 /** The arguments of the last `cmd` the view sent. */
 function lastCall(cmd: string): unknown {
@@ -84,7 +98,8 @@ function fromThePanel(patch: Partial<DisplaySettings>) {
  * `list_templates` the built-in `desktop/`, on the panel, and
  * `default_theme` the default theme. The panel is where the choice puts it,
  * or the window on the main display when that one is missing, unless `saved`
- * says where it is, and as large as its display in full screen;
+ * says where it is, and as large as its display in full screen; its keys are
+ * the ones `inUse` says;
  * `render_state` answers `panelNow`, with no images.
  */
 function backend(displays: Display[], saved: Partial<DisplaySettings> = {}, failSet?: string) {
@@ -98,7 +113,7 @@ function backend(displays: Display[], saved: Partial<DisplaySettings> = {}, fail
   };
   const choice = { ...byDefault, ...saved };
   const placed = saved.placed ?? placedFor(choice);
-  settings = { ...choice, ...sizeAt(placed), placed };
+  settings = { ...inUse(choice), ...choice, ...sizeAt(placed), placed };
   mocked(invoke).mockImplementation(async (cmd: string, args?: unknown) => {
     if (cmd === "default_theme") return defaultTheme.vars;
     if (cmd === "list_displays") return displays;
@@ -119,11 +134,13 @@ function backend(displays: Display[], saved: Partial<DisplaySettings> = {}, fail
     if (cmd === "set_key_size") {
       if (failSet !== undefined) throw failSet;
       settings = { ...settings, keySize: (args as { keySize: KeySize }).keySize };
+      settings = { ...settings, ...inUse(settings) };
       return settings;
     }
     if (cmd === "set_layout") {
       if (failSet !== undefined) throw failSet;
       settings = { ...settings, layout: (args as { layout: LayoutMode }).layout };
+      settings = { ...settings, ...inUse(settings) };
       return settings;
     }
     if (cmd === "template_checks") return checks;
@@ -408,6 +425,9 @@ export const ChoosingAKeySizeCallsSet: Story = {
   tags: ["!dev", "!autodocs"],
   play: async ({ canvas, userEvent }) => {
     await expect(await canvas.findByRole("group", { name: "Key size" })).toBeVisible();
+    // The key size only counts with `Fixed keys`.
+    await userEvent.click(canvas.getByRole("radio", { name: "Fixed keys" }));
+    await waitFor(() => expect(canvas.getByRole("radio", { name: "Large" })).toBeEnabled());
     await expect(canvas.getByRole("radio", { name: "Small" })).not.toBeChecked();
     await expect(canvas.getByRole("radio", { name: "Medium" })).toBeChecked();
     await expect(canvas.getByRole("radio", { name: "Large" })).not.toBeChecked();
@@ -415,28 +435,67 @@ export const ChoosingAKeySizeCallsSet: Story = {
     await userEvent.click(canvas.getByRole("radio", { name: "Large" }));
     await waitFor(() => expect(lastCall("set_key_size")).toEqual({ keySize: "large" }));
     await waitFor(() => expect(canvas.getByRole("radio", { name: "Large" })).toBeChecked());
+    await expect(canvas.getByRole("radio", { name: "Medium" })).not.toBeChecked();
     // The display stays as it was.
     await expect(canvas.getByRole("radio", { name: MAIN })).toBeChecked();
   },
 };
 
-export const ARefusedKeySizeShowsWhy: Story = {
+/** What the settings say under `Key size` with `Fill screen`. */
+const ONLY_FOR_FIXED_KEYS = "Only for Fixed keys: Fill screen sizes keys itself";
+
+export const WithFillScreenTheKeySizeDoesNotCount: Story = {
+  name: "Greyed key size",
+  play: async ({ canvas, userEvent }) => {
+    const group = await canvas.findByRole("group", { name: "Key size" });
+    const size = (name: string) => within(group).getByRole("radio", { name });
+    // Greyed out, with the chosen one checked, and the line that says why.
+    for (const name of ["Small", "Medium", "Large"]) await expect(size(name)).toBeDisabled();
+    await expect(size("Medium")).toBeChecked();
+    await expect(size("Small")).not.toBeChecked();
+    await expect(size("Large")).not.toBeChecked();
+    await expect(within(group).getByText(ONLY_FOR_FIXED_KEYS)).toBeVisible();
+    await expect(group).toHaveAccessibleDescription(
+      `${ONLY_FOR_FIXED_KEYS} Your panel fits up to 4 rows × 10 keys`,
+    );
+
+    // A press on one sends nothing.
+    await userEvent.click(size("Large").closest("label")!);
+    await userEvent.click(size("Small").closest("label")!);
+    await expect(invoke).not.toHaveBeenCalledWith("set_key_size", expect.anything());
+    await expect(size("Medium")).toBeChecked();
+
+    // With `Fixed keys` they can be picked, and the choice is still the same.
+    await userEvent.click(canvas.getByRole("radio", { name: "Fixed keys" }));
+    await waitFor(() => expect(size("Medium")).toBeEnabled());
+    await expect(size("Small")).toBeEnabled();
+    await expect(size("Large")).toBeEnabled();
+    await expect(size("Medium")).toBeChecked();
+    await expect(within(group).queryByText(ONLY_FOR_FIXED_KEYS)).toBeNull();
+    await expect(group).toHaveAccessibleDescription("The size of every key Your panel fits up to 3 rows × 8 keys");
+    await expect(invoke).not.toHaveBeenCalledWith("set_key_size", expect.anything());
+
+    // And back: this is the state `axe` looks at.
+    await userEvent.click(canvas.getByRole("radio", { name: "Fill screen" }));
+    await waitFor(() => expect(size("Medium")).toBeDisabled());
+    await expect(size("Medium")).toBeChecked();
+  },
+};
+
+export const ARefusedDisplayShowsWhy: Story = {
   tags: ["!dev", "!autodocs"],
   beforeEach: () => {
-    backend(
-      twoDisplays,
-      {},
-      "`tall` does not fit this key size: page grid height needs 328px",
-    );
+    backend(twoDisplays, {}, "`tall` does not fit this display: page grid height needs 328px");
   },
   play: async ({ canvas, userEvent }) => {
-    await userEvent.click(await canvas.findByRole("radio", { name: "Large" }));
+    await userEvent.click(await canvas.findByRole("radio", { name: "Full screen" }));
     await expect(await canvas.findByRole("alert")).toHaveTextContent(
-      "`tall` does not fit this key size: page grid height needs 328px",
+      "`tall` does not fit this display: page grid height needs 328px",
     );
-    // The saved key size is still the one shown.
-    await expect(canvas.getByRole("radio", { name: "Medium" })).toBeChecked();
-    await expect(canvas.getByRole("radio", { name: "Large" })).not.toBeChecked();
+    // What is saved is still what is shown.
+    await expect(canvas.getByRole("radio", { name: "Window" })).toBeChecked();
+    await expect(canvas.getByRole("radio", { name: "Full screen" })).not.toBeChecked();
+    await expect(canvas.getByText("Window on DISPLAY1")).toBeVisible();
   },
 };
 
@@ -447,14 +506,14 @@ export const ChoosingALayoutCallsSet: Story = {
     await expect(canvas.getByRole("radio", { name: "Fill screen" })).toBeChecked();
     await expect(canvas.getByRole("radio", { name: "Fixed keys" })).not.toBeChecked();
     // What the key size means in the layout on screen.
-    await expect(canvas.getByText("The smallest a key can get")).toBeVisible();
+    await expect(canvas.getByText(ONLY_FOR_FIXED_KEYS)).toBeVisible();
 
     await userEvent.click(canvas.getByRole("radio", { name: "Fixed keys" }));
     await waitFor(() => expect(lastCall("set_layout")).toEqual({ layout: "fixed" }));
     await waitFor(() => expect(canvas.getByRole("radio", { name: "Fixed keys" })).toBeChecked());
     await expect(canvas.getByRole("radio", { name: "Fill screen" })).not.toBeChecked();
     await expect(canvas.getByText("The size of every key")).toBeVisible();
-    await expect(canvas.queryByText("The smallest a key can get")).toBeNull();
+    await expect(canvas.queryByText(ONLY_FOR_FIXED_KEYS)).toBeNull();
     // The key size stays as it was.
     await expect(canvas.getByRole("radio", { name: "Medium" })).toBeChecked();
   },
@@ -507,15 +566,15 @@ export const AnimationsReduceMotion: Story = {
 export const ALongRefusalIsReadWithoutScrolling: Story = {
   tags: ["!dev", "!autodocs"],
   beforeEach: () => {
-    // The refusal as Windows showed it.
+    // As long as the ones Windows shows.
     backend(
       twoDisplays,
-      { keySize: "small", fitRows: 4, fitCols: 10 },
-      "`full/` does not fit this key size: the theme does not fit the panel: page grid height needs 328px but only 300px are available",
+      {},
+      "`full/` does not fit this display: the theme does not fit the panel: page grid height needs 328px but only 300px are available",
     );
   },
   play: async ({ canvas, canvasElement, userEvent }) => {
-    await userEvent.click(await canvas.findByRole("radio", { name: "Large" }));
+    await userEvent.click(await canvas.findByRole("radio", { name: SECOND }));
     const alert = await canvas.findByRole("alert");
     await expect(alert).toHaveTextContent("only 300px are available");
     // The whole message is at the foot of the window, right across it, under both columns.
@@ -529,29 +588,27 @@ export const ALongRefusalIsReadWithoutScrolling: Story = {
       await expect(message.left).toBeLessThan(column.left + column.width / 2);
       await expect(message.right).toBeGreaterThan(column.left + column.width / 2);
     }
-    // The choices are still there to pick another size.
-    await expect(canvas.getByRole("radio", { name: "Small" })).toBeChecked();
+    // The choices are still there to pick another display.
+    await expect(canvas.getByRole("radio", { name: MAIN })).toBeChecked();
   },
 };
 
 export const PickingTheCheckedChoiceDismissesTheRefusal: Story = {
   tags: ["!dev", "!autodocs"],
   beforeEach: () => {
-    backend(
-      twoDisplays,
-      { keySize: "small", fitRows: 4, fitCols: 10 },
-      "`full/` does not fit this key size: page grid height needs 328px",
-    );
+    backend(twoDisplays, {}, "`full/` does not fit this display: page grid height needs 328px");
   },
   play: async ({ canvas, userEvent }) => {
-    await userEvent.click(await canvas.findByRole("radio", { name: "Large" }));
+    await userEvent.click(await canvas.findByRole("radio", { name: SECOND }));
     await expect(await canvas.findByRole("alert")).toBeVisible();
-    // Keeping the saved size is an answer to the refusal: the message goes,
+    const sent = () => mocked(invoke).mock.calls.filter(([cmd]) => cmd === "set_display_settings");
+    await expect(sent()).toHaveLength(1);
+    // Keeping the saved display is an answer to the refusal: the message goes,
     // and nothing is sent, since nothing changes.
-    await userEvent.click(canvas.getByRole("radio", { name: "Small" }));
+    await userEvent.click(canvas.getByRole("radio", { name: MAIN }));
     await waitFor(() => expect(canvas.queryByRole("alert")).toBeNull());
-    await expect(invoke).not.toHaveBeenCalledWith("set_key_size", { keySize: "small" });
-    await expect(canvas.getByRole("radio", { name: "Small" })).toBeChecked();
+    await expect(sent()).toHaveLength(1);
+    await expect(canvas.getByRole("radio", { name: MAIN })).toBeChecked();
   },
 };
 

@@ -49,7 +49,7 @@ function stretchedTracks(n: number, min: number): string {
 
 /**
  * The page's grid. With `fill`, the page's own rows and columns stretch over
- * the whole page area, each at least the key size. With `fixed`, as many
+ * the whole page area, each at least the grid's `keySize`. With `fixed`, as many
  * square keys as fit (the page's rows and columns at least), centred, with
  * the key's side for the icon in it.
  */

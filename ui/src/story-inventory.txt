@@ -127,7 +127,8 @@ components/SettingsView.stories.tsx#TheMouseIsKeptOffByDefault
 components/SettingsView.stories.tsx#TheMouseButtonOfThePanelUnchecksTheBox
 components/SettingsView.stories.tsx#ChoosingASidebarSideCallsSet
 components/SettingsView.stories.tsx#ChoosingAKeySizeCallsSet
-components/SettingsView.stories.tsx#ARefusedKeySizeShowsWhy
+components/SettingsView.stories.tsx#WithFillScreenTheKeySizeDoesNotCount
+components/SettingsView.stories.tsx#ARefusedDisplayShowsWhy
 components/SettingsView.stories.tsx#ChoosingALayoutCallsSet
 components/SettingsView.stories.tsx#AnimationsAlwaysAnimateByDefault
 components/SettingsView.stories.tsx#AnimationsFollowWindows

@@ -2,9 +2,11 @@ import { describe, expect, test } from "vitest";
 
 import {
   app,
+  DEFAULT_GRID,
   fakeSetup,
   fakeWindow,
   FOLDERS_TEMPLATE,
+  game,
   HOLD_TEMPLATE,
   LOCK_RULES_TEMPLATE,
   type FakeOptions,
@@ -64,6 +66,54 @@ describe("the e2e fake backend", () => {
       }
     },
   );
+
+  /** `count` keys in a row. */
+  const inARow = (count: number) => Array.from({ length: count }, (_, col) => game(`k${col}`, `K${col}`, 0, col));
+  const LARGE = { keySize: "large", layout: "fixed" } as const;
+
+  // The same counts as the tests of `key_in_use` in crates/plinth-tauri/src/panel.rs.
+  test.each<[string, FakeOptions, string, number]>([
+    ["nine columns with Large", { pages: [inARow(9)], saved: LARGE }, "small", 64],
+    ["eight columns with Large", { pages: [inARow(8)], saved: LARGE }, "medium", 80],
+    ["seven columns with Large", { pages: [inARow(7)], saved: LARGE }, "large", 96],
+    ["seven columns with Medium", { pages: [inARow(7)], saved: { ...LARGE, keySize: "medium" } }, "medium", 80],
+    ["seven columns with Fill screen", { pages: [inARow(7)], saved: { ...LARGE, layout: "fill" } }, "small", 64],
+    [
+      "nine columns with Large on 1920×480",
+      {
+        pages: [inARow(9)],
+        displays: [{ id: "TOUCH", name: "TOUCH", x: 0, y: 0, width: 1920, height: 480, scale: 1, primary: true }],
+        saved: { ...LARGE, monitor: "TOUCH", fullScreen: true },
+      },
+      "large",
+      96,
+    ],
+    [
+      "a folder of nine columns with Large",
+      {
+        pages: [inARow(7)],
+        folders: [{ id: "wide", afterPress: "stay", pages: [inARow(9)], pageIds: ["p0"] }],
+        saved: LARGE,
+      },
+      "small",
+      64,
+    ],
+  ])("the fake uses the key size Rust would: %s", async (_, options, keyInUse, px) => {
+    const w: Record<string, unknown> = {};
+    fakeWindow(fakeSetup(options), w);
+    const { invoke } = (w as unknown as FakeWindow).__TAURI_INTERNALS__;
+    const keySize = options.saved?.keySize;
+    expect(await invoke("display_settings", {})).toMatchObject({ keySize, keyInUse });
+    expect(await invoke("render_state", {})).toMatchObject({ grid: { keySize: px, mode: options.saved?.layout } });
+  });
+
+  test("the default grid is the one of the fake until something changes", async () => {
+    const w: Record<string, unknown> = {};
+    fakeWindow(fakeSetup(), w);
+    expect(await (w as unknown as FakeWindow).__TAURI_INTERNALS__.invoke("render_state", {})).toMatchObject({
+      grid: DEFAULT_GRID,
+    });
+  });
 
   test("the fixture is not empty and every template has its fake", () => {
     expect(sequences.length).toBeGreaterThanOrEqual(10);

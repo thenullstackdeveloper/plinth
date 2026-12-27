@@ -6,7 +6,6 @@ import sliceTheme from "../src/testing/fixtures/slice-theme.json" with { type: "
 import {
   app,
   calls,
-  DEFAULT_GRID,
   game,
   HOLD_TEMPLATE,
   installFakeBackend,
@@ -597,8 +596,8 @@ test("a template theme colours the page buttons", async ({ page }) => {
   expect(await backgroundOf(worldMap)).toBe("rgb(30, 30, 46)");
 });
 
-/** The default keys, 8×3 of 80px, laid out as `Fixed keys`. */
-const FIXED_GRID = { ...DEFAULT_GRID, mode: "fixed" } as const;
+/** `Medium` keys in the 900×300 window, 8×3 of 80px, laid out as `Fixed keys`. */
+const FIXED_GRID = { cols: 8, rows: 3, keySize: 80, mode: "fixed" } as const;
 
 test("in fill mode the buttons cover the page area", async ({ page }) => {
   // The default backend: two buttons side by side on each page, with `Fill screen`.
@@ -624,7 +623,7 @@ test("in fill mode the buttons cover the page area", async ({ page }) => {
 
 test("buttons sit in the cell their row and col give", async ({ page }) => {
   // `a` and `b` in the first row, `c` in the second row and third column,
-  // on the 8×3 keys of 80px the backend sends by default, as fixed keys.
+  // on 8×3 fixed keys of 80px.
   await installFakeBackend(page, {
     pages: [[game("a", "A", 0, 0), game("b", "B", 0, 1), game("c", "C", 1, 2)]],
     grid: FIXED_GRID,

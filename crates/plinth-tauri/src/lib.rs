@@ -239,10 +239,6 @@ pub fn run() {
             let config = FsConfigStore::in_dir(&data);
             let saved = config.load().ok();
             let last = saved.as_ref().and_then(|prefs| prefs.last_template.clone());
-            let key_size = saved
-                .as_ref()
-                .map(|prefs| prefs.key_size)
-                .unwrap_or_default();
             let saved_display = saved.map(|prefs| prefs.display).unwrap_or_default();
             // Without the displays the panel is the window on the primary
             // one, where it is built.
@@ -256,7 +252,6 @@ pub fn run() {
                 monitors.as_deref().unwrap_or_default(),
                 &folders,
                 last.as_deref(),
-                key_size,
             );
             // The panel window's handle, filled once the window is built;
             // the keeper remembers nothing until then. Typed as the trait
@@ -299,12 +294,7 @@ pub fn run() {
                 );
             }
             panel.set_startup_errors(startup.refused.into_iter().chain(loaded.error).collect());
-            let menu = tray::templates_menu_for(
-                &folders,
-                panel.template_name(),
-                panel.size(),
-                panel.key_size(),
-            );
+            let menu = tray::templates_menu_for(&folders, panel.template_name(), panel.size());
             // Starts with the saved switch; it reads nothing of the panel
             // until the window exists.
             let mouse_guard = displays::platform_mouse_guard(

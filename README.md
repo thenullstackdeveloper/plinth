@@ -111,21 +111,22 @@ tested.
 - **Layout.** Also in **Plinth settings**: **Fill screen**, the default, stretches the buttons
   of the page until they cover the whole panel, and their icon and text grow with them;
   **Fixed keys** draws every button as a square key of one size, centred, with the empty keys
-  showing. A line under **Key size** says what the key size means in the layout chosen. A
-  change applies at once and is kept for next time. It is never refused: both layouts check a
-  template against the same key size.
+  showing. A change applies at once and is kept for next time. It is never refused.
 - **Key size.** Also in **Plinth settings**: **Small** (64 pixels, the default), **Medium** (80)
-  or **Large** (96). With **Fill screen**, the default layout, the buttons stretch to fill the
-  page and the key size is the smallest a key can get; with **Fixed keys** it is the side of
-  every key. Bigger keys are easier to hit with a finger, smaller ones let more of them fit. A
-  change applies at once and is kept for next time. A template whose theme asks for bigger keys
-  keeps them. A key size with which the template on screen no longer fits is refused, with the
-  reason, and the keys stay as they were. Another line under **Key size** says how many rows, and
-  keys in a row, fit your panel with the key size chosen, such as «Your panel fits up to 3 rows × 8
-  keys», counted with the default theme: a guide to how big a page can be. A template with a theme
-  of its own, with other key, gap or sidebar sizes, may fit a different grid. The importer still
-  splits a big Stream Deck profile into pages of at most 4 rows of 10 keys, whatever the line says.
-  The guide for making a template with an assistant asks for it.
+  or **Large** (96). It is only for **Fixed keys**, where it is the side of every key: **Fill
+  screen**, the default layout, sizes the keys itself, down to 64 pixels, so there none of the
+  three can be picked and yours is kept. Bigger keys are easier to hit with a finger, smaller
+  ones let more of them fit. A change applies at once and is kept for next time. A template
+  whose theme asks for bigger keys keeps them. If your size does not fit with the template on
+  screen, the keys take the largest of the smaller ones that does, the same for every page and
+  folder of the template, and yours comes back where it fits: with another template or on
+  another display. Another line under **Key size** says how many rows, and keys in a row, fit
+  your panel, such as «Your panel fits up to 3 rows × 8 keys», with keys of 64 pixels in **Fill
+  screen** and of the size they have now in **Fixed keys**. It is counted with the default
+  theme: a guide to how big a page can be. A template with a theme of its own, with other key,
+  gap or sidebar sizes, may fit a different grid. The importer still splits a big Stream Deck
+  profile into pages of at most 4 rows of 10 keys, whatever the line says. The guide for making
+  a template with an assistant asks for it.
 - **Animations.** Also in **Plinth settings**: **Always animate**, the default, slides the page
   across and zooms into a folder and out of it, and shrinks a key a little while it is held when
   the template asks for it, even when Windows asks for less motion; **Follow Windows** does so
@@ -140,9 +141,10 @@ tested.
   Plinth's own colours, whatever the template's theme.
 - **The panel's size.** A template has to fit the panel as it is: 900×300 as a window, or the
   size of the display in full screen, counted in the display's scaled pixels (2560×1440 at 150 %
-  is 1706×960). The `Templates` menu checks each template against that size and the key size, so
-  one that only fits a larger panel is listed as `name (invalid)`. A display on which the template
-  on screen does not fit is refused, with the reason, and the panel stays where it was.
+  is 1706×960). The `Templates` menu checks each template against that size with keys of 64
+  pixels, whatever your **Key size**, so only one that needs a larger panel even then is listed
+  as `name (invalid)`. A display on which the template on screen does not fit is refused, with
+  the reason, and the panel stays where it was.
 
 With the game in *Windowed (Fullscreen)* the taskbar is hidden, so picking a template from the
 tray means leaving the game for a moment. The panel itself never takes focus.
@@ -336,11 +338,11 @@ sidebar:
   `app.quit`)
   or a named World of Warcraft action (`wow.world_map`, `wow.character`, `wow.bags`,
   `wow.spellbook`, `wow.quest_log`, `wow.talents`), sent with the game's default keys.
-- **It has to fit.** A page is checked as a grid of square keys of one size: as many fit as the
-  display and the `Key size` allow, and a full-screen panel holds more than the 900×300 window.
-  With **Fill screen** the page's buttons then stretch to fill the page; with **Fixed keys**
-  they stay square keys of that size. The sidebar holds up to 5 buttons. A template that does
-  not fit the panel is rejected, not cut.
+- **It has to fit.** A page is checked as a grid of square keys of 64 pixels, or more if its
+  theme asks for it, whatever the `Key size`; a full-screen panel holds more than the 900×300
+  window. With **Fill screen** the page's buttons then stretch to fill the page; with **Fixed
+  keys** they are square keys of your `Key size`, or of the largest smaller one that fits. The
+  sidebar holds up to 5 buttons. A template that does not fit the panel is rejected, not cut.
 - **Colours and sizes** can be changed with an optional `theme` block: see
   [Theming a template](docs/theming.md).
 

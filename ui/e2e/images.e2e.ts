@@ -4,7 +4,6 @@ import svgStills from "../src/testing/fixtures/svg-stills.json" with { type: "js
 import {
   app,
   calls,
-  DEFAULT_GRID,
   emitPanelChanged,
   emitReadings,
   type FakeOptions,
@@ -214,7 +213,7 @@ test("icon_with_label_icon_alone_and_hidden_label", async ({ page }) => {
     ],
     images: { t1i0: icon },
     // On fixed keys: the icon at 45 % of the key's side.
-    grid: { ...DEFAULT_GRID, mode: "fixed" },
+    grid: { cols: 8, rows: 3, keySize: 80, mode: "fixed" },
   });
   await page.goto("/");
   const centre = (b: { x: number; y: number; width: number; height: number }) => ({

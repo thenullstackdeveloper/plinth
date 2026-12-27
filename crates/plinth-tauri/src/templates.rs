@@ -88,27 +88,24 @@ impl std::fmt::Display for Refused {
 }
 
 /// Why `package` does not load as a template against the WoW catalog, images
-/// included, or does not fit a panel of `size` with keys of `key`: the
-/// loader's message or `check_fit_keys`'s, as the error card shows it.
-pub fn check_with_wow_catalog(
-    package: &TemplatePackage,
-    size: PanelSize,
-    key: KeySize,
-) -> Result<(), Refused> {
+/// included, or does not fit a panel of `size` with `Small` keys, the only
+/// ones it has to fit: the loader's message or `check_fit_keys`'s, as the
+/// error card shows it.
+pub fn check_with_wow_catalog(package: &TemplatePackage, size: PanelSize) -> Result<(), Refused> {
     let source = FsTemplateSource::new(StaticKeybindProvider::wow_defaults().catalog())
         .map_err(|e| Refused::Load(e.0))?;
     let template = source
         .load_package(package)
         .map_err(|e| Refused::Load(e.0))?;
     template
-        .check_fit_keys(size, key.px())
+        .check_fit_keys(size, KeySize::Small.px())
         .map_err(|e| Refused::Fit(e.to_string()))
 }
 
 /// Whether `package` loads as a template against the WoW catalog, images
-/// included, and fits a panel of `size` with keys of `key`.
-pub fn loads_with_wow_catalog(package: &TemplatePackage, size: PanelSize, key: KeySize) -> bool {
-    check_with_wow_catalog(package, size, key).is_ok()
+/// included, and fits a panel of `size` with `Small` keys.
+pub fn loads_with_wow_catalog(package: &TemplatePackage, size: PanelSize) -> bool {
+    check_with_wow_catalog(package, size).is_ok()
 }
 
 /// Tries the last chosen template, then the default built-in one; the
@@ -165,7 +162,7 @@ fn pick_and_tell(
 }
 
 /// Where the panel opens, its size and its template, for the saved
-/// `display` among `monitors`, with keys of `key`. The saved choice is kept when one of the
+/// `display` among `monitors`. The saved choice is kept when one of the
 /// templates [`pick_startup_template`] tries fits the panel it gives. If none
 /// does, not even the default built-in one, the panel opens as the window on
 /// the primary display (`DisplayPrefs::default()`, 900×300), so it always
@@ -180,7 +177,6 @@ pub fn startup_display(
     monitors: &[MonitorInfo],
     folders: &TemplateFolders,
     last: Option<&str>,
-    key: KeySize,
 ) -> (DisplayPrefs, PanelSize, StartupTemplate) {
     let size = panel_size(display, monitors);
     // In the window the panel measures the same on any display.
@@ -192,7 +188,7 @@ pub fn startup_display(
         pick_and_tell(
             folders,
             last,
-            |package| check_with_wow_catalog(package, size, key),
+            |package| check_with_wow_catalog(package, size),
             tell,
         )
     };
@@ -224,9 +220,8 @@ pub fn follow_displays(
     monitors: &[MonitorInfo],
     folders: &TemplateFolders,
     last: Option<&str>,
-    key: KeySize,
 ) -> Follow {
-    let (display, size, mut template) = startup_display(saved, monitors, folders, last, key);
+    let (display, size, mut template) = startup_display(saved, monitors, folders, last);
     template.refused = None;
     Follow {
         size,
@@ -263,7 +258,9 @@ pub(crate) fn columns_template(cols: u16) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::panel::{WOW_DEFAULT_KEYS_TEMPLATE, WOW_DEMO_TEMPLATE, WOW_PHASE1_TEMPLATE};
+    use crate::panel::{Panel, WOW_DEFAULT_KEYS_TEMPLATE, WOW_DEMO_TEMPLATE, WOW_PHASE1_TEMPLATE};
+    use plinth_application::ports::{ConfigStore, KeySize, Layout, Prefs};
+    use plinth_application::testing::{FakeClock, FakeInputSender, InMemoryConfigStore};
     use plinth_domain::{
         Action, AfterPress, AppAction, ComponentId, ComponentPosition, DisplayName, FolderId,
         GridSize, IconSet, ImageOrigin, LanguageEntry, LanguageTag, NavIntent, Template,
@@ -354,7 +351,7 @@ mod tests {
     fn last_template_wins_when_it_loads() {
         let (root, folders) = folders("last-wins", &[]);
         let picked = pick_startup_template(&folders, Some("builtin:wow-demo.yaml"), |package| {
-            check_with_wow_catalog(package, PANEL_SIZE, KeySize::Small)
+            check_with_wow_catalog(package, PANEL_SIZE)
         });
         assert_eq!(picked.name.as_deref(), Some("builtin:wow-demo.yaml"));
         assert_eq!(picked.package.yaml, WOW_DEMO_TEMPLATE);
@@ -366,7 +363,7 @@ mod tests {
         // A copy left in the user's folder by an earlier Plinth, edited since.
         let (root, folders) = folders("old-last", &[("wow-default-keys.yaml", WOW_DEMO_TEMPLATE)]);
         let picked = pick_startup_template(&folders, Some("wow-default-keys.yaml"), |package| {
-            check_with_wow_catalog(package, PANEL_SIZE, KeySize::Small)
+            check_with_wow_catalog(package, PANEL_SIZE)
         });
         assert_eq!(picked.name.as_deref(), Some("wow-default-keys.yaml"));
         assert_eq!(picked.package.yaml, WOW_DEMO_TEMPLATE);
@@ -377,7 +374,7 @@ mod tests {
     fn falls_back_to_default_when_last_is_missing() {
         let (root, folders) = folders("last-missing", &[]);
         let picked = pick_startup_template(&folders, Some("gone.yaml"), |package| {
-            check_with_wow_catalog(package, PANEL_SIZE, KeySize::Small)
+            check_with_wow_catalog(package, PANEL_SIZE)
         });
         assert_eq!(picked.name.as_deref(), Some(DEFAULT_TEMPLATE_KEY));
         assert_eq!(picked.name.as_deref(), Some("builtin:desktop/"));
@@ -392,7 +389,7 @@ mod tests {
     fn falls_back_to_default_when_last_is_invalid() {
         let (root, folders) = folders("last-invalid", &[("broken.yaml", "pages: nope\n")]);
         let picked = pick_startup_template(&folders, Some("broken.yaml"), |package| {
-            check_with_wow_catalog(package, PANEL_SIZE, KeySize::Small)
+            check_with_wow_catalog(package, PANEL_SIZE)
         });
         assert_eq!(picked.name.as_deref(), Some("builtin:desktop/"));
         let _ = std::fs::remove_dir_all(root);
@@ -402,7 +399,7 @@ mod tests {
     fn falls_back_to_default_without_a_last_template() {
         let (root, folders) = folders("no-last", &[]);
         let picked = pick_startup_template(&folders, None, |package| {
-            check_with_wow_catalog(package, PANEL_SIZE, KeySize::Small)
+            check_with_wow_catalog(package, PANEL_SIZE)
         });
         assert_eq!(picked.name.as_deref(), Some("builtin:desktop/"));
         let _ = std::fs::remove_dir_all(root);
@@ -417,7 +414,7 @@ mod tests {
             user: TemplateDir::new(root.join("user")),
         };
         let picked = pick_startup_template(&folders, Some("builtin:wow-demo.yaml"), |package| {
-            check_with_wow_catalog(package, PANEL_SIZE, KeySize::Small)
+            check_with_wow_catalog(package, PANEL_SIZE)
         });
         assert_eq!(picked.name, None);
         assert_eq!(
@@ -473,14 +470,13 @@ mod tests {
         for name in &names {
             let package = dir.read(name).unwrap();
             assert!(
-                loads_with_wow_catalog(&package, PANEL_SIZE, KeySize::Small),
+                loads_with_wow_catalog(&package, PANEL_SIZE),
                 "`{name}` must load"
             );
         }
         assert!(!loads_with_wow_catalog(
             &TemplatePackage::single_file("pages: nope\n"),
-            PANEL_SIZE,
-            KeySize::Small
+            PANEL_SIZE
         ));
     }
 
@@ -577,19 +573,15 @@ mod tests {
 
     #[test]
     fn check_with_wow_catalog_gives_the_validation_message() {
-        let refused = check_with_wow_catalog(
-            &TemplatePackage::single_file(shared_cell()),
-            PANEL_SIZE,
-            KeySize::Small,
-        )
-        .expect_err("two buttons share a cell");
+        let refused =
+            check_with_wow_catalog(&TemplatePackage::single_file(shared_cell()), PANEL_SIZE)
+                .expect_err("two buttons share a cell");
         assert_eq!(refused, Refused::Load(SHARED_CELL_REASON.to_string()));
         assert_eq!(refused.to_string(), SHARED_CELL_REASON);
         assert_eq!(
             check_with_wow_catalog(
                 &TemplatePackage::single_file(WOW_DEFAULT_KEYS_TEMPLATE),
-                PANEL_SIZE,
-                KeySize::Small
+                PANEL_SIZE
             ),
             Ok(())
         );
@@ -607,12 +599,8 @@ mod tests {
             .expect_err("the wide template does not fit")
             .to_string();
         assert!(fit_error.contains("does not fit the panel"), "{fit_error}");
-        let refused = check_with_wow_catalog(
-            &TemplatePackage::single_file(wide),
-            PANEL_SIZE,
-            KeySize::Small,
-        )
-        .expect_err("the wide template does not fit");
+        let refused = check_with_wow_catalog(&TemplatePackage::single_file(wide), PANEL_SIZE)
+            .expect_err("the wide template does not fit");
         assert_eq!(refused.to_string(), fit_error);
         assert_eq!(refused, Refused::Fit(fit_error));
     }
@@ -620,16 +608,12 @@ mod tests {
     #[test]
     fn a_template_too_wide_for_the_panel_is_invalid() {
         let ten = TemplatePackage::single_file(ten_columns_template());
-        assert_eq!(
-            check_with_wow_catalog(&ten, PANEL_SIZE, KeySize::Small),
-            Ok(())
-        );
+        assert_eq!(check_with_wow_catalog(&ten, PANEL_SIZE), Ok(()));
         let small = PanelSize {
             width: 853,
             height: 480,
         };
-        let message = check_with_wow_catalog(&ten, small, KeySize::Small)
-            .expect_err("it does not fit 853×480");
+        let message = check_with_wow_catalog(&ten, small).expect_err("it does not fit 853×480");
         assert!(message.to_string().contains("page grid width"), "{message}");
     }
 
@@ -682,7 +666,6 @@ mod tests {
             &monitors,
             &folders,
             Some("ten.yaml"),
-            KeySize::Small,
         );
 
         assert_eq!(display, DisplayPrefs::default());
@@ -704,7 +687,6 @@ mod tests {
             &monitors,
             &folders,
             Some("builtin:wow-demo.yaml"),
-            KeySize::Small,
         );
 
         assert_eq!(display, full_screen_on(r"\\.\DISPLAY2"));
@@ -730,52 +712,86 @@ mod tests {
         );
         assert!(!loads_with_wow_catalog(
             &TemplatePackage::single_file(wide.as_str()),
-            PANEL_SIZE,
-            KeySize::Small
+            PANEL_SIZE
         ));
 
         let (root, folders) = folders("does-not-fit", &[("wide.yaml", &wide)]);
         let picked = pick_startup_template(&folders, Some("wide.yaml"), |package| {
-            check_with_wow_catalog(package, PANEL_SIZE, KeySize::Small)
+            check_with_wow_catalog(package, PANEL_SIZE)
         });
         assert_eq!(picked.name.as_deref(), Some("builtin:desktop/"));
         let _ = std::fs::remove_dir_all(root);
     }
 
     #[test]
-    fn the_checks_use_the_key_size() {
+    fn the_checks_use_the_smallest_key_size() {
         // Nine columns: 656px with `Small` keys, 800px with `Medium` ones,
-        // against the 772px next to the sidebar.
+        // against the 772px next to the sidebar. Eleven: 800px with `Small`.
         let nine = columns_template(9);
+        let eleven = columns_template(11);
         let package = TemplatePackage::single_file(nine.as_str());
-        assert_eq!(
-            check_with_wow_catalog(&package, PANEL_SIZE, KeySize::Small),
-            Ok(())
-        );
-        let message = check_with_wow_catalog(&package, PANEL_SIZE, KeySize::Medium)
-            .expect_err("nine columns of 80px do not fit");
+        assert_eq!(check_with_wow_catalog(&package, PANEL_SIZE), Ok(()));
+        assert!(loads_with_wow_catalog(&package, PANEL_SIZE));
+        let package = TemplatePackage::single_file(eleven.as_str());
+        let message = check_with_wow_catalog(&package, PANEL_SIZE)
+            .expect_err("eleven columns of 64px do not fit");
         assert!(message.to_string().contains("page grid width"), "{message}");
-        assert!(!loads_with_wow_catalog(
-            &package,
-            PANEL_SIZE,
-            KeySize::Medium
-        ));
+        assert!(message.to_string().contains("800px"), "{message}");
+        assert!(!loads_with_wow_catalog(&package, PANEL_SIZE));
+    }
 
-        // At startup, the last template is passed over for the default one
-        // when it does not fit the saved key size.
-        let (root, folders) = folders("startup-key-size", &[("nine.yaml", &nine)]);
-        let open = |key| {
-            let (_, _, startup) = startup_display(
-                &DisplayPrefs::default(),
-                &[],
-                &folders,
-                Some("nine.yaml"),
-                key,
+    /// A panel that opens with what is saved: `Large` keys and the last
+    /// template, which was not opened before for the size of its keys.
+    #[test]
+    fn a_last_template_opens_whatever_the_saved_key_size() {
+        let (root, folders) = folders(
+            "startup-key-size",
+            &[
+                ("nine.yaml", &columns_template(9)),
+                ("eleven.yaml", &columns_template(11)),
+            ],
+        );
+        for layout in [Layout::Fill, Layout::FixedKeys] {
+            let open = |last: &str| {
+                let (display, size, startup) =
+                    startup_display(&DisplayPrefs::default(), &[], &folders, Some(last));
+                assert_eq!((display, size), (DisplayPrefs::default(), PANEL_SIZE));
+                let saved = Prefs {
+                    key_size: KeySize::Large,
+                    layout,
+                    last_template: Some(last.to_string()),
+                    ..InMemoryConfigStore::default().load().unwrap()
+                };
+                let panel = Panel::new(
+                    &startup.package,
+                    StaticKeybindProvider::wow_defaults(),
+                    FakeInputSender::new(),
+                    FakeClock::new(),
+                    InMemoryConfigStore::new(saved),
+                    size,
+                )
+                .unwrap_or_else(|e| panic!("{last} with {layout:?}: {e}"))
+                .named(startup.name.clone());
+                assert_eq!(panel.key_size(), KeySize::Large);
+                (startup, panel)
+            };
+
+            let (nine, panel) = open("nine.yaml");
+            assert_eq!(nine.name.as_deref(), Some("nine.yaml"), "{layout:?}");
+            assert_eq!(nine.refused, None, "{layout:?}");
+            assert_eq!(panel.render().view.page.cols, 9);
+            assert_eq!(panel.render().grid.key_size, 64);
+
+            let (eleven, _) = open("eleven.yaml");
+            assert_eq!(eleven.name.as_deref(), Some(DEFAULT_TEMPLATE_KEY));
+            let refused = eleven.refused.expect("the one that does not fit is told");
+            assert_eq!(refused.name, "eleven");
+            assert!(
+                refused.message.contains("page grid width"),
+                "{}",
+                refused.message
             );
-            startup.name
-        };
-        assert_eq!(open(KeySize::Small).as_deref(), Some("nine.yaml"));
-        assert_eq!(open(KeySize::Medium).as_deref(), Some(DEFAULT_TEMPLATE_KEY));
+        }
         let _ = std::fs::remove_dir_all(root);
     }
 
@@ -812,8 +828,8 @@ mod tests {
     }
 
     /// Why the template `yaml` does not fit a panel of `size`.
-    fn does_not_fit(yaml: &str, size: PanelSize, key: KeySize) -> String {
-        match check_with_wow_catalog(&TemplatePackage::single_file(yaml), size, key) {
+    fn does_not_fit(yaml: &str, size: PanelSize) -> String {
+        match check_with_wow_catalog(&TemplatePackage::single_file(yaml), size) {
             Err(Refused::Fit(reason)) => reason,
             other => panic!("it must load and not fit: {other:?}"),
         }
@@ -827,13 +843,8 @@ mod tests {
         std::fs::create_dir_all(&decks).unwrap();
         std::fs::write(decks.join("template.yaml"), shared_cell()).unwrap();
         let start = |last| {
-            let (_, _, startup) = startup_display(
-                &DisplayPrefs::default(),
-                &[],
-                &folders,
-                Some(last),
-                KeySize::Small,
-            );
+            let (_, _, startup) =
+                startup_display(&DisplayPrefs::default(), &[], &folders, Some(last));
             assert_eq!(startup.name.as_deref(), Some(DEFAULT_TEMPLATE_KEY));
             startup.refused
         };
@@ -855,13 +866,8 @@ mod tests {
     fn a_missing_last_template_is_told() {
         let (root, folders) = folders("told-missing", &[]);
         let start = || {
-            let (_, _, startup) = startup_display(
-                &DisplayPrefs::default(),
-                &[],
-                &folders,
-                Some("gone.yaml"),
-                KeySize::Small,
-            );
+            let (_, _, startup) =
+                startup_display(&DisplayPrefs::default(), &[], &folders, Some("gone.yaml"));
             startup
         };
         let reason = folders.user.read("gone.yaml").unwrap_err().0;
@@ -889,13 +895,7 @@ mod tests {
         )
         .unwrap();
         let start = |last| {
-            let (_, _, startup) = startup_display(
-                &DisplayPrefs::default(),
-                &[],
-                &folders,
-                last,
-                KeySize::Small,
-            );
+            let (_, _, startup) = startup_display(&DisplayPrefs::default(), &[], &folders, last);
             assert_eq!(startup.name, None);
             startup.refused
         };
@@ -914,10 +914,10 @@ mod tests {
         let monitors = [monitor("A", 0, 1920, 1080, 1.0, true)];
         let saved = DisplayPrefs::default();
         let last = Some("broken.yaml");
-        let (_, _, start) = startup_display(&saved, &monitors, &folders, last, KeySize::Small);
+        let (_, _, start) = startup_display(&saved, &monitors, &folders, last);
         assert!(start.refused.is_some(), "the start tells it");
 
-        let follow = follow_displays(&saved, &monitors, &folders, last, KeySize::Small);
+        let follow = follow_displays(&saved, &monitors, &folders, last);
 
         assert_eq!(follow.template.refused, None);
         let _ = std::fs::remove_dir_all(root);
@@ -933,8 +933,7 @@ mod tests {
         );
         let primary = [monitor(r"\\.\DISPLAY1", 0, 1920, 1080, 1.0, true)];
         let start = |display: &DisplayPrefs, monitors: &[MonitorInfo], last| {
-            let (_, _, startup) =
-                startup_display(display, monitors, &folders, Some(last), KeySize::Small);
+            let (_, _, startup) = startup_display(display, monitors, &folders, Some(last));
             assert_eq!(startup.name.as_deref(), Some(DEFAULT_TEMPLATE_KEY));
             startup.refused
         };
@@ -956,7 +955,7 @@ mod tests {
         };
         assert_eq!(
             start(&here, &primary, "big.yaml"),
-            card("big", &does_not_fit(&big, PANEL_SIZE, KeySize::Small))
+            card("big", &does_not_fit(&big, PANEL_SIZE))
         );
         // Nor one on the window of a display that is away: the window is the
         // same on any, so it would not fit there either.
@@ -966,7 +965,7 @@ mod tests {
         };
         assert_eq!(
             start(&window_away, &primary, "big.yaml"),
-            card("big", &does_not_fit(&big, PANEL_SIZE, KeySize::Small))
+            card("big", &does_not_fit(&big, PANEL_SIZE))
         );
         let _ = std::fs::remove_dir_all(root);
     }
@@ -975,18 +974,18 @@ mod tests {
     fn a_template_too_large_for_its_display_is_told() {
         let ten = ten_columns_template();
         let wide = wide_template();
-        let nine = columns_template(9);
+        let eleven = columns_template(11);
         let (root, folders) = folders(
             "told-too-large",
             &[
                 ("ten.yaml", &ten),
                 ("wide.yaml", &wide),
-                ("nine.yaml", &nine),
+                ("eleven.yaml", &eleven),
             ],
         );
-        let start = |display: &DisplayPrefs, last, key| {
+        let start = |display: &DisplayPrefs, last| {
             let (opened, _, startup) =
-                startup_display(display, &with_a_small_display(), &folders, Some(last), key);
+                startup_display(display, &with_a_small_display(), &folders, Some(last));
             assert_eq!(&opened, display);
             assert_eq!(startup.name.as_deref(), Some(DEFAULT_TEMPLATE_KEY));
             startup.refused
@@ -994,19 +993,19 @@ mod tests {
 
         // Its display is connected, and it is the one it does not fit.
         assert_eq!(
-            start(&full_screen_on(r"\\.\DISPLAY2"), "ten.yaml", KeySize::Small),
-            card("ten", &does_not_fit(&ten, SMALL_DISPLAY, KeySize::Small))
+            start(&full_screen_on(r"\\.\DISPLAY2"), "ten.yaml"),
+            card("ten", &does_not_fit(&ten, SMALL_DISPLAY))
         );
         // No display saved: it is the window it does not fit, whatever is connected.
         let window = DisplayPrefs::default();
         assert_eq!(
-            start(&window, "wide.yaml", KeySize::Small),
-            card("wide", &does_not_fit(&wide, PANEL_SIZE, KeySize::Small))
+            start(&window, "wide.yaml"),
+            card("wide", &does_not_fit(&wide, PANEL_SIZE))
         );
-        // Nor with the keys the user chose.
+        // Eleven columns do not fit it even with the smallest keys.
         assert_eq!(
-            start(&window, "nine.yaml", KeySize::Medium),
-            card("nine", &does_not_fit(&nine, PANEL_SIZE, KeySize::Medium))
+            start(&window, "eleven.yaml"),
+            card("eleven", &does_not_fit(&eleven, PANEL_SIZE))
         );
         let _ = std::fs::remove_dir_all(root);
     }
@@ -1029,7 +1028,6 @@ mod tests {
                 &with_a_small_display(),
                 &folders,
                 Some(last),
-                KeySize::Small,
             );
             assert_eq!(opened, DisplayPrefs::default());
             assert_eq!(size, PANEL_SIZE);
@@ -1043,11 +1041,8 @@ mod tests {
         // One that fits neither is told for the window, which is what opens,
         // not for the display.
         let neither = start("wide.yaml");
-        let for_the_window = does_not_fit(&wide, PANEL_SIZE, KeySize::Small);
-        assert_ne!(
-            for_the_window,
-            does_not_fit(&wide, SMALL_DISPLAY, KeySize::Small)
-        );
+        let for_the_window = does_not_fit(&wide, PANEL_SIZE);
+        assert_ne!(for_the_window, does_not_fit(&wide, SMALL_DISPLAY));
         assert_eq!(neither.name.as_deref(), Some(DEFAULT_TEMPLATE_KEY));
         assert_eq!(neither.refused, card("wide", &for_the_window));
         let _ = std::fs::remove_dir_all(root);
@@ -1058,7 +1053,7 @@ mod tests {
         assert_eq!(DEFAULT_TEMPLATE_KEY, "builtin:desktop/");
         let (root, folders) = folders("default-desktop", &[]);
         let picked = pick_startup_template(&folders, None, |package| {
-            check_with_wow_catalog(package, PANEL_SIZE, KeySize::Medium)
+            check_with_wow_catalog(package, PANEL_SIZE)
         });
         assert_eq!(picked.name.as_deref(), Some("builtin:desktop/"));
         let desktop = root.join("builtin").join("desktop");
@@ -2745,13 +2740,7 @@ sidebar:
         let (root, folders) = folders("follow-missing", &[]);
         let monitors = [monitor(DISPLAY1, 0, 1920, 1080, 1.0, true)];
 
-        let follow = follow_displays(
-            &full_screen_on(DISPLAY2),
-            &monitors,
-            &folders,
-            None,
-            KeySize::Small,
-        );
+        let follow = follow_displays(&full_screen_on(DISPLAY2), &monitors, &folders, None);
 
         assert_eq!(follow.size, PANEL_SIZE);
         assert_eq!(
@@ -2779,13 +2768,7 @@ sidebar:
             monitor(DISPLAY2, 1920, 2560, 1440, 1.0, false),
         ];
 
-        let follow = follow_displays(
-            &full_screen_on(DISPLAY2),
-            &monitors,
-            &folders,
-            None,
-            KeySize::Small,
-        );
+        let follow = follow_displays(&full_screen_on(DISPLAY2), &monitors, &folders, None);
 
         assert_eq!(
             follow.placement,
@@ -2821,7 +2804,6 @@ sidebar:
                 monitors,
                 &folders,
                 Some("big.yaml"),
-                KeySize::Small,
             )
         };
 
@@ -2858,7 +2840,6 @@ sidebar:
             &monitors,
             &folders,
             Some("ten.yaml"),
-            KeySize::Small,
         );
 
         // The display `startup_display` gives back, not the saved one.

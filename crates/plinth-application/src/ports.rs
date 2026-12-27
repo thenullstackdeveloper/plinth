@@ -193,12 +193,14 @@ pub struct DisplayPrefs {
     pub full_screen: bool,
 }
 
-/// The side of a page key the user chose. A template's
+/// The side of a page key the user chose. It only counts with
+/// [`Layout::FixedKeys`], and only where the template fits with it: elsewhere
+/// the panel uses the largest smaller one that does. A template's
 /// `size.button.min` larger than it still wins (`Template::key_px`).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum KeySize {
-    /// 64px, the default `size.button.min`: a template fits as it did
-    /// before the key size existed.
+    /// 64px, the default `size.button.min`: every template is checked
+    /// against it, whatever the user chose.
     #[default]
     Small,
     Medium,
@@ -216,15 +218,15 @@ impl KeySize {
     }
 }
 
-/// How a page lays out its buttons. Both take the template's grid; the key
-/// size is checked the same way in both (`Template::check_fit_keys`).
+/// How a page lays out its buttons. Both take the template's grid, and a
+/// template that fits [`KeySize::Small`] keys is taken in both.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum Layout {
-    /// The page's grid stretches over the whole page area, every key at
-    /// least the key size, and the icon and label grow with the button.
+    /// The page's grid stretches over the whole page area, whatever the key
+    /// size, and the icon and label grow with the button.
     #[default]
     Fill,
-    /// Square keys of exactly the key size, as many as fit, centred, the
+    /// Square keys of one size, as many as fit, centred, the
     /// cells without a button shown as empty slots.
     FixedKeys,
 }

@@ -69,6 +69,7 @@ function backend(fitRows: number, fitCols: number, patch: Partial<DisplaySetting
     monitor: null,
     fullScreen: false,
     keySize: "medium",
+    keyInUse: "small",
     layout: "fill",
     motion: "always",
     keepMouseOff: true,
@@ -157,6 +158,44 @@ test("the key size says the grid that fits the panel", async () => {
   expect(screen.getByRole("group", { name: "Key size" }).getAttribute("aria-describedby")).toBe(
     "key-size-hint fit-hint",
   );
+});
+
+/** The three choices of `Key size`: name, whether it is checked and whether it can be picked. */
+async function keySizes(): Promise<[string, boolean, boolean][]> {
+  const group = await screen.findByRole("group", { name: "Key size" });
+  return ["Small", "Medium", "Large"].map((name) => {
+    const input = within(group).getByRole<HTMLInputElement>("radio", { name });
+    return [name, input.checked, !input.disabled];
+  });
+}
+
+test("with Fill screen the key size is the chosen one, greyed out, and says why", async () => {
+  backend(4, 10, { keySize: "large", keyInUse: "small", layout: "fill" });
+  show();
+  expect(await keySizes()).toEqual([
+    ["Small", false, false],
+    ["Medium", false, false],
+    ["Large", true, false],
+  ]);
+  expect(screen.getByText("Only for Fixed keys: Fill screen sizes keys itself").id).toBe("key-size-hint");
+  expect(screen.queryByText("The size of every key")).toBeNull();
+  expect(screen.getByText("Your panel fits up to 4 rows × 10 keys")).toBeTruthy();
+
+  await userEvent.click(radio("Small"));
+  await userEvent.click(radio("Large"));
+  expect(invokeMock).not.toHaveBeenCalledWith("set_key_size", expect.anything());
+});
+
+test("with Fixed keys the key size checked is the one in use", async () => {
+  backend(4, 10, { keySize: "large", keyInUse: "small", layout: "fixed" });
+  show();
+  expect(await keySizes()).toEqual([
+    ["Small", true, true],
+    ["Medium", false, true],
+    ["Large", false, true],
+  ]);
+  expect(screen.getByText("The size of every key").id).toBe("key-size-hint");
+  expect(screen.queryByText(/Only for Fixed keys/)).toBeNull();
 });
 
 test("one row and one key are named in the singular", async () => {
@@ -514,7 +553,7 @@ test("a refusal is told with its reason, and any pick takes it back", async () =
   expect(screen.getByText("Window on DISPLAY1")).toBeTruthy();
 
   // The choice already checked is an answer too, though it sends nothing.
-  await userEvent.click(radio("Medium"));
+  await userEvent.click(radio("Fill screen"));
   expect(onError).toHaveBeenLastCalledWith(null);
-  expect(invokeMock).not.toHaveBeenCalledWith("set_key_size", expect.anything());
+  expect(invokeMock).not.toHaveBeenCalledWith("set_layout", expect.anything());
 });

@@ -436,12 +436,12 @@ boundary and **only sends intent, never keys**.
   the settings: the only calls the UI can make. `list_templates` gives the groups and the marks of
   the tray's menu (`tray::template_entries`), and `set_template` does what a pick there does, but
   answers why it was refused instead of telling the panel, and never waits for the main thread
-  while it holds the panel. `set_display_settings` refuses a display the template on screen does not fit, and
-  `set_key_size` a key size it does not fit with; `set_layout`, `set_motion`,
-  `set_keep_mouse_off` and `set_sidebar_side` are never refused (`set_sidebar_side` only answers
-  an error for a side other than `left` or `right`). They all answer with the settings as saved and
-  with where the panel really is (`placed`, from `displays::PanelPlace`): the window on the main
-  display while the saved one is missing or no template fits it. They carry the panel's size too, for the
+  while it holds the panel. `set_display_settings` refuses a display the template on screen does
+  not fit; the others are never refused for the template (a name the UI never sends is an
+  error). They all answer with the settings as saved, with the key size in use next to the one
+  chosen (`key_in_use`), and with where the panel really is (`placed`, from
+  `displays::PanelPlace`): the window on the main display while the saved one is missing or no
+  template fits it. They carry the panel's size too, for the
   small panel of the window: the same `PanelScreen` the panel draws, scaled down and `inert`, which
   asks for `render_state` and `template_images` and never moves. The settings window reads them again on
   `panel-changed` and on `settings-changed`, which the `press` command sends when a press
@@ -508,7 +508,12 @@ boundary and **only sends intent, never keys**.
   view of the navigation is gone: the one on screen, the page of each folder open under it, or
   the page of the root under them, so the state never points at a page that is not there. The
   fit checks always go on
-  `full_template`, so a template that fits keeps fitting whatever launchers show.
+  `full_template`, so a template that fits keeps fitting whatever launchers show. They ask for
+  `Small` keys, whatever the user chose: the key size refuses no template and no display.
+  `Panel::key_in_use` is the one the panel draws with: `Small` with `Fill screen`, which sizes
+  the keys itself, and with `Fixed keys` the largest up to the chosen one (`Panel::key_size`)
+  that `full_template` fits. It is worked out each time and never saved, so the chosen one comes
+  back where it fits.
 - `templates` + `tray` — read the built-in templates installed next to the executable and the
   user's in `%APPDATA%\plinth\templates` (written only by an import the user accepts, and only
   when they pick it), pick the startup template (the last one, or the default one and why the last
@@ -526,8 +531,10 @@ boundary and **only sends intent, never keys**.
   are `RfdPicker`'s (`rfd`), behind the `ProfilePicker` trait: made on the main thread and
   waited for on a blocking task. The `import` window (`#import`) shows the summary
   (`import_summary`) and answers with `import_accept`, `import_save_report` (a profile with
-  nothing to import) or `import_cancel`; closing it cancels. Templates are checked against the panel's size; at start, a saved
-  display on which no template fits gives way to the window on the primary display.
+  nothing to import) or `import_cancel`; closing it cancels. The pages are split for the key
+  size chosen with `Fixed keys` and for `Small` keys with `Fill screen` (`import_key`).
+  Templates are checked against the panel's size; at start, a saved display on which no template
+  fits gives way to the window on the primary display.
 - `test_mode` — only with the Cargo feature `test-mode`, which the installer never asks for: the
   one place that reads `PLINTH_TEST_DIR`, the folder of the test (`DataDir::test`). Without a
   valid one the program says why and ends with code 2, before anything of the user's is read. With

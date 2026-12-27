@@ -316,7 +316,6 @@ fn follow_now<R: Runtime>(app: &AppHandle<R>) {
             &monitors,
             &app.state::<TemplateFolders>(),
             panel.last_template(),
-            panel.key_size(),
         );
         if let Err(e) = panel.show_for_display(
             follow.size,

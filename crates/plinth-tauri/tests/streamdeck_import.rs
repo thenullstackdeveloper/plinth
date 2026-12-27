@@ -9,7 +9,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
-use plinth_application::ports::KeySize;
+use plinth_application::ports::{KeySize, Layout};
 use plinth_application::GameKeybindProvider;
 use plinth_domain::template::{ImportApp, ImportedFrom};
 use plinth_domain::theme::PanelSize;
@@ -28,7 +28,7 @@ use plinth_infra::streamdeck::{
 use plinth_infra::template_dir::{TemplateDir, TemplatePackage};
 use plinth_infra::template_fs::FsTemplateSource;
 use plinth_tauri_lib::import::{
-    cancel_import, finish_import, import_summary_of, max_grid, prepare, prepare_import,
+    cancel_import, finish_import, import_key, import_summary_of, max_grid, prepare, prepare_import,
     save_report_with, ImportReady, PendingImport, ProfilePicker, REPORT_FILE,
 };
 use plinth_tauri_lib::panel::PANEL_SIZE;
@@ -159,8 +159,21 @@ fn full_page(rows: u8, cols: u8) -> PageBuilder {
     page
 }
 
+/// Why `package` does not load as the panel loads it, or does not fit it with
+/// keys of `key`, which the panel's own check, made with the smallest ones,
+/// does not say.
+fn fits_keys(package: &TemplatePackage, key: KeySize) -> Result<(), String> {
+    check_with_wow_catalog(package, PANEL_SIZE).map_err(|e| e.to_string())?;
+    FsTemplateSource::new(StaticKeybindProvider::wow_defaults().catalog())
+        .unwrap()
+        .load_package(package)
+        .unwrap()
+        .check_fit_keys(PANEL_SIZE, key.px())
+        .map_err(|e| e.to_string())
+}
+
 /// `profile` translated for the panel with `key` and checked as the panel
-/// checks a template; once it passes, the ids of its pages, those of
+/// checks a template, and with keys of `key`; once it passes, the ids of its pages, those of
 /// `pages` and then those of each folder.
 fn checked(profile: &ProfileBuilder, key: KeySize) -> Result<Vec<String>, String> {
     let (max_rows, max_cols) = max_grid(PANEL_SIZE, key);
@@ -172,7 +185,7 @@ fn checked(profile: &ProfileBuilder, key: KeySize) -> Result<Vec<String>, String
     let translation = translate(&read_profile(&profile.build()).unwrap(), &options).unwrap();
     let pages = translation.pages as usize;
     let package = TemplatePackage::single_file(translation.yaml);
-    check_with_wow_catalog(&package, PANEL_SIZE, key).map_err(|e| e.to_string())?;
+    fits_keys(&package, key)?;
     let template = FsTemplateSource::new(StaticKeybindProvider::wow_defaults().catalog())
         .unwrap()
         .load_package(&package)
@@ -187,11 +200,10 @@ fn checked(profile: &ProfileBuilder, key: KeySize) -> Result<Vec<String>, String
     Ok(ids)
 }
 
-#[test]
-fn a_profile_of_four_by_eight_with_a_folder_loads_split_with_every_key_size() {
-    // A Stream Deck XL: its first page full, a key on the second that
-    // opens a full folder, whose only way back is its first key.
-    let profile = ProfileBuilder::v3()
+/// A Stream Deck XL: its first page full, a key on the second that opens a
+/// full folder, whose only way back is its first key.
+fn four_by_eight() -> ProfileBuilder {
+    ProfileBuilder::v3()
         .model("20GAT9902")
         .page(full_page(4, 8))
         .page(
@@ -199,7 +211,36 @@ fn a_profile_of_four_by_eight_with_a_folder_loads_split_with_every_key_size() {
                 .key(0, 0, titled(open_folder(&folder_uuid(1)), "Tools"))
                 .key(7, 3, go_to_page(1)),
         )
-        .folder(full_page(4, 8).key(0, 0, back_to_parent()));
+        .folder(full_page(4, 8).key(0, 0, back_to_parent()))
+}
+
+#[test]
+fn a_profile_is_split_for_the_keys_the_layout_uses() {
+    // `Large` keys saved: they only count with `Fixed keys`.
+    let folders = Folders::new("layouts");
+    let path = folders.profile("XL.streamDeckProfile", &four_by_eight().build());
+    for (layout, key, pages) in [
+        (Layout::Fill, KeySize::Small, 3),
+        (Layout::FixedKeys, KeySize::Large, 10),
+    ] {
+        let pending = prepare_import(
+            &path,
+            PANEL_SIZE,
+            import_key(layout, KeySize::Large),
+            Vec::new(),
+            &folders.staging(),
+        )
+        .unwrap();
+        assert_eq!(pending.translation.pages, pages, "{layout:?}");
+        let package = TemplatePackage::single_file(pending.translation.yaml.as_str());
+        assert_eq!(fits_keys(&package, key), Ok(()), "{layout:?}");
+        cancel_import(pending);
+    }
+}
+
+#[test]
+fn a_profile_of_four_by_eight_with_a_folder_loads_split_with_every_key_size() {
+    let profile = four_by_eight();
     let s = |ids: &[&str]| ids.iter().map(|id| id.to_string()).collect::<Vec<_>>();
     let two_parts = s(&[
         "page_1a",
@@ -350,11 +391,7 @@ fn a_profile_of_three_by_five_loads_with_small_and_medium_keys() {
         };
         let translation = translate(&profile, &options).unwrap();
         let package = TemplatePackage::single_file(translation.yaml);
-        assert_eq!(
-            check_with_wow_catalog(&package, PANEL_SIZE, key),
-            Ok(()),
-            "{key:?}"
-        );
+        assert_eq!(fits_keys(&package, key), Ok(()), "{key:?}");
     }
 }
 
@@ -378,11 +415,7 @@ fn a_v2_profile_of_five_by_three_loads_with_small_and_medium_keys() {
             translation.yaml
         );
         let package = TemplatePackage::single_file(translation.yaml);
-        assert_eq!(
-            check_with_wow_catalog(&package, PANEL_SIZE, key),
-            Ok(()),
-            "{key:?}"
-        );
+        assert_eq!(fits_keys(&package, key), Ok(()), "{key:?}");
         let template = FsTemplateSource::new(StaticKeybindProvider::wow_defaults().catalog())
             .unwrap()
             .load_package(&package)
@@ -441,10 +474,7 @@ fn importing_writes_a_template_that_loads_and_its_report() {
     let package = TemplateDir::new(folders.my_templates())
         .read("MESH/")
         .unwrap();
-    assert_eq!(
-        check_with_wow_catalog(&package, PANEL_SIZE, KeySize::Medium),
-        Ok(())
-    );
+    assert_eq!(fits_keys(&package, KeySize::Medium), Ok(()));
     let template = FsTemplateSource::new(StaticKeybindProvider::wow_defaults().catalog())
         .unwrap()
         .load_package(&package)
@@ -867,10 +897,7 @@ fn importing_writes_the_images_and_what_is_written_loads() {
     let package = TemplateDir::new(folders.my_templates())
         .read("Pictures/")
         .unwrap();
-    assert_eq!(
-        check_with_wow_catalog(&package, PANEL_SIZE, KeySize::Small),
-        Ok(())
-    );
+    assert_eq!(check_with_wow_catalog(&package, PANEL_SIZE), Ok(()));
     let template = FsTemplateSource::new(StaticKeybindProvider::wow_defaults().catalog())
         .unwrap()
         .load_package(&package)
@@ -1304,10 +1331,7 @@ fn the_demo_profile_imports_with_everything_and_loads() {
     let package = TemplateDir::new(folders.my_templates())
         .read("Plinth Demo/")
         .unwrap();
-    assert_eq!(
-        check_with_wow_catalog(&package, PANEL_SIZE, KeySize::Small),
-        Ok(())
-    );
+    assert_eq!(check_with_wow_catalog(&package, PANEL_SIZE), Ok(()));
     let template = FsTemplateSource::new(StaticKeybindProvider::wow_defaults().catalog())
         .unwrap()
         .load_package(&package)
@@ -1341,7 +1365,11 @@ fn the_demo_profile_imports_with_everything_and_loads() {
             key,
             default_launchers(),
             &folders.staging(),
-        );
-        assert!(other.is_ok(), "{key:?}: {other:?}");
+        )
+        .unwrap_or_else(|e| panic!("{key:?}: {e}"));
+        let package = TemplateDir::new(folders.staging())
+            .read(&format!("{}/", other.translation.folder_name))
+            .unwrap();
+        assert_eq!(fits_keys(&package, key), Ok(()), "{key:?}");
     }
 }

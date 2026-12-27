@@ -108,7 +108,7 @@ export function viewWith(
     effects: { pageTransition: "slide", press: "lighten", longPress: "fill", hold: "glow", loop: "pulse" },
     // The default gesture times, in every template.
     gestures: { longPressMs: 400, doubleTapMs: 300 },
-    // `Medium` keys, 80px, in the 900×300 window, filling the page area.
+    // What 80px keys, a theme's own, give in the 900×300 window, filling the page area.
     grid: { cols: 8, rows: 3, keySize: 80, mode: "fill" },
     // What Rust sends before the user chooses: the panel always animates.
     motion: "always",

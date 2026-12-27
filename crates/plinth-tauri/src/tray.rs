@@ -10,7 +10,6 @@ use std::path::Path;
 use std::process::Command;
 use std::sync::Mutex;
 
-use plinth_application::ports::KeySize;
 use plinth_application::{Clock, ConfigStore, GameKeybindProvider, InputSender};
 use plinth_domain::PanelSize;
 use plinth_infra::data_dir::DataDir;
@@ -152,15 +151,14 @@ pub fn templates_menu_model(
 }
 
 /// The `Templates` submenu for what is in `folders` now, each template
-/// checked against a panel of `size` with keys of `key`, with the one whose
-/// key is `active` checked.
+/// checked against a panel of `size`, with the one whose key is `active`
+/// checked.
 pub fn templates_menu_for(
     folders: &TemplateFolders,
     active: Option<&str>,
     size: PanelSize,
-    key: KeySize,
 ) -> Vec<MenuLine> {
-    let loads = |package: &TemplatePackage| loads_with_wow_catalog(package, size, key);
+    let loads = |package: &TemplatePackage| loads_with_wow_catalog(package, size);
     templates_menu_model(
         template_entries(&folders.builtin, BUILTIN_PREFIX, loads, active),
         template_entries(&folders.user, "", loads, active),
@@ -415,18 +413,13 @@ where
 }
 
 /// Reads both templates folders again and puts a new `Templates` menu on
-/// the tray icon, each template checked against `panel`'s size and key size,
-/// and its template checked. The caller holds the panel's lock, so the menu is put
-/// on the main thread without waiting for it: the main thread may itself be
+/// the tray icon, each template checked against `panel`'s size, and its
+/// template checked. The caller holds the panel's lock, so the menu is put on
+/// the main thread without waiting for it: the main thread may itself be
 /// waiting for that lock (a pick in the tray).
 pub(crate) fn rebuild_templates_menu<R: Runtime>(app: &AppHandle<R>, panel: &AppPanel) {
     let folders = app.state::<TemplateFolders>();
-    let lines = templates_menu_for(
-        &folders,
-        panel.template_name(),
-        panel.size(),
-        panel.key_size(),
-    );
+    let lines = templates_menu_for(&folders, panel.template_name(), panel.size());
     let handle = app.clone();
     if let Err(e) = app.run_on_main_thread(move || put_templates_menu(&handle, &lines)) {
         eprintln!("plinth: could not rebuild the templates menu: {e}");
@@ -477,9 +470,9 @@ fn open_templates_folder<R: Runtime>(app: &AppHandle<R>) {
 }
 
 /// Switches `panel` to the template `key` from `folders` if it reads, loads
-/// against the WoW catalog and fits the panel's size and key size. Otherwise it gives the reason
-/// for the error card, named by the template's menu label, and the panel
-/// keeps its template.
+/// against the WoW catalog and fits the panel's size. Otherwise it gives the
+/// reason for the error card, named by the template's menu label, and the
+/// panel keeps its template.
 pub(crate) fn switch_or_explain<I, P, C, S>(
     folders: &TemplateFolders,
     panel: &mut Panel<I, P, C, S>,
@@ -496,8 +489,7 @@ where
         message,
     };
     let package = folders.read(key).map_err(|e| explain(e.0))?;
-    check_with_wow_catalog(&package, panel.size(), panel.key_size())
-        .map_err(|e| explain(e.to_string()))?;
+    check_with_wow_catalog(&package, panel.size()).map_err(|e| explain(e.to_string()))?;
     panel
         .switch_template(key, &package)
         .map_err(|e| explain(e.to_string()))
@@ -549,6 +541,7 @@ mod tests {
     use super::*;
     use crate::panel::{PANEL_SIZE, WOW_DEFAULT_KEYS_TEMPLATE, WOW_DEMO_TEMPLATE};
     use crate::templates::{columns_template, ten_columns_template};
+    use plinth_application::ports::{KeySize, Layout};
     use plinth_application::testing::{FakeClock, FakeInputSender, InMemoryConfigStore};
     use plinth_application::Prefs;
     use plinth_domain::SidebarSide;
@@ -827,13 +820,9 @@ sidebar:
         let (root, folders) = folders("too-wide", &[], &[("ten.yaml", &ten)]);
         let mut panel = demo_panel();
         panel.set_size(SMALL_DISPLAY).unwrap();
-        let reason = check_with_wow_catalog(
-            &TemplatePackage::single_file(ten),
-            SMALL_DISPLAY,
-            KeySize::Small,
-        )
-        .unwrap_err()
-        .to_string();
+        let reason = check_with_wow_catalog(&TemplatePackage::single_file(ten), SMALL_DISPLAY)
+            .unwrap_err()
+            .to_string();
         assert_eq!(
             switch_or_explain(&folders, &mut panel, "ten.yaml"),
             Err(TemplateErrorPayload {
@@ -850,7 +839,7 @@ sidebar:
         let ten = ten_columns_template();
         let (root, folders) = folders("menu-size", &[], &[("ten.yaml", &ten)]);
         let label = |size| {
-            templates_menu_for(&folders, None, size, KeySize::Small)
+            templates_menu_for(&folders, None, size)
                 .into_iter()
                 .find_map(|line| match line {
                     MenuLine::Template(entry) if entry.id == "template:ten.yaml" => {
@@ -865,58 +854,66 @@ sidebar:
     }
 
     #[test]
-    fn the_menu_and_a_pick_check_each_template_against_the_key_size() {
-        // Nine columns fit `Small` keys in the window, not `Medium` ones.
+    fn the_menu_and_a_pick_check_each_template_against_the_smallest_key_size() {
+        // In the window, nine columns fit `Small` keys and not `Large` ones;
+        // eleven fit none.
         let nine = columns_template(9);
-        let (root, folders) = folders("menu-key-size", &[], &[("nine.yaml", &nine)]);
-        let label = |key| {
-            templates_menu_for(&folders, None, PANEL_SIZE, key)
-                .into_iter()
-                .find_map(|line| match line {
-                    MenuLine::Template(entry) if entry.id == "template:nine.yaml" => {
-                        Some(entry.label)
-                    }
-                    _ => None,
-                })
-        };
-        assert_eq!(label(KeySize::Small).as_deref(), Some("nine"));
-        assert_eq!(label(KeySize::Medium).as_deref(), Some("nine (invalid)"));
-
-        // A panel with `Medium` keys explains the pick with the catalog
-        // check's reason, as the error card shows it.
-        let mut panel = Panel::new(
-            &TemplatePackage::single_file(WOW_DEMO_TEMPLATE),
-            StaticKeybindProvider::wow_defaults(),
-            FakeInputSender::new(),
-            FakeClock::new(),
-            InMemoryConfigStore::new(Prefs {
-                sidebar_side: SidebarSide::Right,
-                last_template: None,
-                display: Default::default(),
-                key_size: KeySize::Medium,
-                layout: Default::default(),
-                motion: Default::default(),
-                keep_mouse_off: true,
-            }),
-            PANEL_SIZE,
-        )
-        .expect("the demo loads")
-        .named(Some("wow-demo.yaml".into()));
-        let reason = check_with_wow_catalog(
-            &TemplatePackage::single_file(nine.as_str()),
-            PANEL_SIZE,
-            KeySize::Medium,
-        )
-        .unwrap_err()
-        .to_string();
-        assert_eq!(
-            switch_or_explain(&folders, &mut panel, "nine.yaml"),
-            Err(TemplateErrorPayload {
-                name: "nine".into(),
-                message: reason,
-            })
+        let eleven = columns_template(11);
+        let (root, folders) = folders(
+            "menu-key-size",
+            &[],
+            &[("eleven.yaml", &eleven), ("nine.yaml", &nine)],
         );
-        assert_eq!(panel.template_name(), Some("wow-demo.yaml"));
+        let labels: Vec<String> = templates_menu_for(&folders, None, PANEL_SIZE)
+            .into_iter()
+            .filter_map(|line| match line {
+                MenuLine::Template(entry) => Some(entry.label),
+                _ => None,
+            })
+            .collect();
+        assert!(labels.contains(&"nine".to_string()), "{labels:?}");
+        assert!(
+            labels.contains(&"eleven (invalid)".to_string()),
+            "{labels:?}"
+        );
+
+        // A panel with `Large` keys saved takes the first, and explains the
+        // second with the catalog check's reason, as the error card shows it.
+        let reason =
+            check_with_wow_catalog(&TemplatePackage::single_file(eleven.as_str()), PANEL_SIZE)
+                .unwrap_err()
+                .to_string();
+        assert!(reason.contains("page grid width"), "{reason}");
+        for layout in [Layout::Fill, Layout::FixedKeys] {
+            let mut panel = Panel::new(
+                &TemplatePackage::single_file(WOW_DEMO_TEMPLATE),
+                StaticKeybindProvider::wow_defaults(),
+                FakeInputSender::new(),
+                FakeClock::new(),
+                InMemoryConfigStore::new(Prefs {
+                    sidebar_side: SidebarSide::Right,
+                    last_template: None,
+                    display: Default::default(),
+                    key_size: KeySize::Large,
+                    layout,
+                    motion: Default::default(),
+                    keep_mouse_off: true,
+                }),
+                PANEL_SIZE,
+            )
+            .expect("the demo loads")
+            .named(Some("wow-demo.yaml".into()));
+            assert_eq!(switch_or_explain(&folders, &mut panel, "nine.yaml"), Ok(()));
+            assert_eq!(panel.template_name(), Some("nine.yaml"), "{layout:?}");
+            assert_eq!(
+                switch_or_explain(&folders, &mut panel, "eleven.yaml"),
+                Err(TemplateErrorPayload {
+                    name: "eleven".into(),
+                    message: reason.clone(),
+                })
+            );
+            assert_eq!(panel.template_name(), Some("nine.yaml"), "{layout:?}");
+        }
         let _ = std::fs::remove_dir_all(root);
     }
 
@@ -1048,12 +1045,7 @@ sidebar:
         ];
         expected.extend(tail.clone());
         assert_eq!(
-            templates_menu_for(
-                &folders,
-                Some("builtin:wow-demo.yaml"),
-                PANEL_SIZE,
-                KeySize::Small
-            ),
+            templates_menu_for(&folders, Some("builtin:wow-demo.yaml"), PANEL_SIZE),
             expected
         );
 
@@ -1075,9 +1067,7 @@ sidebar:
     #[test]
     fn reloading_sees_a_template_added_to_the_folder() {
         let (root, dir) = folder("reload", &[("a.yaml", WOW_DEFAULT_KEYS_TEMPLATE)]);
-        let loads = |package: &TemplatePackage| {
-            check_with_wow_catalog(package, PANEL_SIZE, KeySize::Small).is_ok()
-        };
+        let loads = |package: &TemplatePackage| check_with_wow_catalog(package, PANEL_SIZE).is_ok();
         let summary = |entries: Vec<TemplateMenuEntry>| -> Vec<(String, String, bool)> {
             entries
                 .into_iter()

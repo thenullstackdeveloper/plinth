@@ -111,7 +111,7 @@ fn theme_fixtures(catalog: &ThemeCatalog) -> Vec<(String, String)> {
 
 // --- What the reference templates of the themes draw ---
 
-/// The default preferences with `Medium` keys, the size the UI's fake grid is computed for.
+/// The default preferences with `Medium` keys saved, which `Fill`, the default layout, does not use.
 fn reference_prefs() -> Prefs {
     Prefs {
         key_size: KeySize::Medium,

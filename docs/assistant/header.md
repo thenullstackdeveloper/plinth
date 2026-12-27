@@ -27,8 +27,9 @@ them a file Plinth loads the first time.
 3. **The language of their keyboard** (Spanish, US English, French…): Plinth names keys by
    their place on a US keyboard, see [Keys are places, not characters](#keys-are-places-not-characters).
 4. **The line «Your panel fits up to R rows × C keys»**, in Plinth settings (Plinth's icon in
-   the notification area → `Settings…`), under **Key size**. It is counted for their screen
-   and their key size. No page may use more than R rows or C columns. If they cannot find it,
+   the notification area → `Settings…`), under **Key size**. It is counted for their screen,
+   with the smallest keys if their layout is **Fill screen** and with the keys on their panel now
+   if it is **Fixed keys**. No page may use more than R rows or C columns. If they cannot find it,
    use 2 rows × 5 keys, which fits at every key size.
 
 ## Propose the layout first

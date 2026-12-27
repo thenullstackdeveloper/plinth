@@ -438,16 +438,20 @@ pub struct PlacedDto {
 }
 
 /// The display settings as the UI reads them: where the panel goes, the
-/// side of its keys, how the page lays them out, how the panel moves,
-/// whether the mouse is kept off it, the side of its sidebar, the grid that
-/// fits the panel with those keys, the panel's size, and where it really is.
+/// side of its keys the user chose and the one in use, how the page lays them
+/// out, how the panel moves, whether the mouse is kept off it, the side of
+/// its sidebar, the grid that fits the panel with the keys in use, the
+/// panel's size, and where it really is.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DisplaySettingsDto {
     pub monitor: Option<String>,
     pub full_screen: bool,
-    /// `"small"`, `"medium"` or `"large"`, as [`key_size_name`] names it.
+    /// The side the user chose: `"small"`, `"medium"` or `"large"`, as
+    /// [`key_size_name`] names it.
     pub key_size: &'static str,
+    /// The side the panel uses now ([`Panel::key_in_use`]), named the same.
+    pub key_in_use: &'static str,
     /// `"fill"` or `"fixed"`, as [`layout_name`] names it.
     pub layout: &'static str,
     /// `"always"`, `"system"` or `"reduced"`, as [`motion_name`] names it.
@@ -457,8 +461,8 @@ pub struct DisplaySettingsDto {
     pub keep_mouse_off: bool,
     /// `"left"` or `"right"`, as [`sidebar_side_name`] names it.
     pub sidebar_side: &'static str,
-    /// The rows, and the keys in a row, that fit the panel with its key size
-    /// now and the default theme, as [`key_capacity_with`] counts them.
+    /// The rows, and the keys in a row, that fit the panel with the key size
+    /// in use and the default theme, as [`key_capacity_with`] counts them.
     pub fit_rows: u16,
     pub fit_cols: u16,
     /// The panel's size, in logical pixels.
@@ -477,15 +481,17 @@ impl DisplaySettingsDto {
         S: ConfigStore,
     {
         let display = panel.display();
+        let key_in_use = panel.key_in_use();
         let fit = plinth_infra::design_tokens::embedded_catalog()
             .map_or(GridSize { rows: 1, cols: 1 }, |catalog| {
-                key_capacity_with(&catalog.defaults(), panel.size(), panel.key_size().px())
+                key_capacity_with(&catalog.defaults(), panel.size(), key_in_use.px())
             });
         let narrow = |n: u32| u16::try_from(n).unwrap_or(u16::MAX);
         Self {
             monitor: display.monitor.clone(),
             full_screen: display.full_screen,
             key_size: key_size_name(panel.key_size()),
+            key_in_use: key_size_name(key_in_use),
             layout: layout_name(panel.layout()),
             motion: motion_name(panel.motion()),
             keep_mouse_off: panel.keep_mouse_off(),
@@ -645,13 +651,12 @@ pub async fn display_settings(
     Ok(DisplaySettingsDto::of(&panel, placed))
 }
 
-/// Why a display or a key size was refused: the template on screen, named
-/// by its label in the tray menu (`template`'s key, or `None` for the
-/// embedded default), does not fit the panel with it, for `error`'s reason.
-/// `what` is what was refused: `"display"` or `"key size"`.
-pub fn does_not_fit_message(template: Option<&str>, error: &PanelError, what: &str) -> String {
+/// Why a display was refused: the template on screen, named by its label in
+/// the tray menu (`template`'s key, or `None` for the embedded default), does
+/// not fit the panel there, for `error`'s reason.
+pub fn does_not_fit_message(template: Option<&str>, error: &PanelError) -> String {
     let name = template.map_or("desktop", template_label);
-    format!("`{name}` does not fit this {what}: {}", error.reason())
+    format!("`{name}` does not fit this display: {}", error.reason())
 }
 
 /// Saves the user's choice of display and moves the panel window there at
@@ -681,7 +686,7 @@ pub async fn set_display_settings(
     let (target, saved) = {
         let mut panel = panel.lock().map_err(|e| e.to_string())?;
         if let Err(e) = panel.set_size(panel_size(&choice, &monitors)) {
-            return Err(does_not_fit_message(panel.template_name(), &e, "display"));
+            return Err(does_not_fit_message(panel.template_name(), &e));
         }
         panel.set_display(choice);
         rebuild_templates_menu(&app, &panel);
@@ -697,10 +702,9 @@ pub async fn set_display_settings(
 }
 
 /// Takes the key size the user chose, `"small"`, `"medium"` or `"large"`,
-/// if the template on screen fits the panel with it: it is saved, the
-/// templates menu is checked against it and the UI redraws. Answers with the
-/// settings as saved. If the template does not fit, it answers why, and
-/// nothing changes or is saved.
+/// saves it and redraws the panel. It is never refused for the template on
+/// screen: where that does not fit it, the panel uses a smaller one. Answers
+/// with the settings as saved.
 #[tauri::command]
 pub async fn set_key_size(
     key_size: String,
@@ -711,10 +715,7 @@ pub async fn set_key_size(
     let placed = placed_now(&app);
     let saved = {
         let mut panel = panel.lock().map_err(|e| e.to_string())?;
-        if let Err(e) = panel.set_key_size(key) {
-            return Err(does_not_fit_message(panel.template_name(), &e, "key size"));
-        }
-        rebuild_templates_menu(&app, &panel);
+        panel.set_key_size(key);
         DisplaySettingsDto::of(&panel, placed)
     };
     if let Err(e) = app.emit(PANEL_CHANGED_EVENT, ()) {
@@ -724,9 +725,8 @@ pub async fn set_key_size(
 }
 
 /// Takes the layout the user chose, `"fill"` or `"fixed"`, saves it and
-/// redraws the panel. It is never refused for the template on screen: both
-/// layouts check it against the same key size. Answers with the settings as
-/// saved.
+/// redraws the panel. It is never refused: the template on screen fits both
+/// layouts. Answers with the settings as saved.
 #[tauri::command]
 pub async fn set_layout(
     layout: String,
@@ -886,22 +886,20 @@ pub struct TemplateListDto {
     pub user: Vec<TemplateChoiceDto>,
 }
 
-/// The templates in `folders` now, checked against a panel of `size` with
-/// keys of `key_size`, with `active` on the panel and `last` the one the user
-/// chose. The entries are the tray's ([`template_entries`]), so both say the
-/// same of each template.
+/// The templates in `folders` now, checked against a panel of `size`, with
+/// `active` on the panel and `last` the one the user chose. The entries are
+/// the tray's ([`template_entries`]), so both say the same of each template.
 pub fn template_list_of(
     folders: &TemplateFolders,
     active: Option<&str>,
     last: Option<&str>,
     size: PanelSize,
-    key_size: KeySize,
 ) -> TemplateListDto {
     let group = |dir, prefix| {
         template_entries(
             dir,
             prefix,
-            |package| loads_with_wow_catalog(package, size, key_size),
+            |package| loads_with_wow_catalog(package, size),
             active,
         )
         .into_iter()
@@ -932,13 +930,12 @@ pub async fn list_templates(
     panel: State<'_, Mutex<AppPanel>>,
     folders: State<'_, TemplateFolders>,
 ) -> Result<TemplateListDto, String> {
-    let (active, last, size, key_size) = {
+    let (active, last, size) = {
         let panel = panel.lock().map_err(|e| e.to_string())?;
         (
             panel.template_name().map(str::to_string),
             panel.last_template().map(str::to_string),
             panel.size(),
-            panel.key_size(),
         )
     };
     Ok(template_list_of(
@@ -946,7 +943,6 @@ pub async fn list_templates(
         active.as_deref(),
         last.as_deref(),
         size,
-        key_size,
     ))
 }
 
@@ -1066,7 +1062,7 @@ pub async fn import_cancel(app: AppHandle) -> Result<(), String> {
 mod tests {
     use super::*;
     use crate::panel::{PANEL_SIZE, WOW_DEFAULT_KEYS_TEMPLATE, WOW_DEMO_TEMPLATE};
-    use crate::templates::{ten_columns_template, TemplateFolders};
+    use crate::templates::{columns_template, ten_columns_template, TemplateFolders};
     use crate::tray::{template_name_from_menu_id, templates_menu_for, MenuLine};
     use plinth_application::ports::Prefs;
     use plinth_application::testing::{
@@ -1593,16 +1589,12 @@ sidebar:
             "the theme does not fit the panel: page grid width needs 736px but only 725px are available".into(),
         );
         assert_eq!(
-            does_not_fit_message(Some("builtin:wow-demo.yaml"), &error, "display"),
+            does_not_fit_message(Some("builtin:wow-demo.yaml"), &error),
             "`wow-demo` does not fit this display: the theme does not fit the panel: page grid width needs 736px but only 725px are available"
         );
         assert_eq!(
-            does_not_fit_message(None, &error, "display"),
+            does_not_fit_message(None, &error),
             "`desktop` does not fit this display: the theme does not fit the panel: page grid width needs 736px but only 725px are available"
-        );
-        assert_eq!(
-            does_not_fit_message(Some("builtin:wow-demo.yaml"), &error, "key size"),
-            "`wow-demo` does not fit this key size: the theme does not fit the panel: page grid width needs 736px but only 725px are available"
         );
     }
 
@@ -1612,6 +1604,7 @@ sidebar:
             monitor: Some(r"\\.\DISPLAY2".into()),
             full_screen: true,
             key_size: "large",
+            key_in_use: "medium",
             layout: "fixed",
             motion: "reduced",
             keep_mouse_off: false,
@@ -1627,7 +1620,7 @@ sidebar:
         };
         assert_eq!(
             serde_json::to_string(&settings).unwrap(),
-            r#"{"monitor":"\\\\.\\DISPLAY2","fullScreen":true,"keySize":"large","layout":"fixed","motion":"reduced","keepMouseOff":false,"sidebarSide":"left","fitRows":2,"fitCols":7,"panelWidth":1920,"panelHeight":480,"placed":{"monitor":"\\\\.\\DISPLAY1","fullScreen":false}}"#
+            r#"{"monitor":"\\\\.\\DISPLAY2","fullScreen":true,"keySize":"large","keyInUse":"medium","layout":"fixed","motion":"reduced","keepMouseOff":false,"sidebarSide":"left","fitRows":2,"fitCols":7,"panelWidth":1920,"panelHeight":480,"placed":{"monitor":"\\\\.\\DISPLAY1","fullScreen":false}}"#
         );
     }
 
@@ -1635,10 +1628,12 @@ sidebar:
     fn display_settings_say_the_grid_that_fits() {
         let (panel, _) = repeat_panel();
         let mut panel = panel.into_inner().unwrap();
-        panel.set_key_size(KeySize::Medium).unwrap();
+        // With `Fixed keys`, the grid is the one of the keys in use.
+        panel.set_layout(Layout::FixedKeys);
+        panel.set_key_size(KeySize::Medium);
         let settings = DisplaySettingsDto::of(&panel, nowhere());
         assert_eq!((settings.fit_rows, settings.fit_cols), (3, 8));
-        panel.set_key_size(KeySize::Large).unwrap();
+        panel.set_key_size(KeySize::Large);
         let settings = DisplaySettingsDto::of(&panel, nowhere());
         assert_eq!((settings.fit_rows, settings.fit_cols), (2, 7));
         // The touch screen of 1920×480 fits more than the importer's 4 × 10.
@@ -1647,7 +1642,7 @@ sidebar:
             height: 480,
         };
         panel.set_size(wide).unwrap();
-        panel.set_key_size(KeySize::Small).unwrap();
+        panel.set_key_size(KeySize::Small);
         let settings = DisplaySettingsDto::of(&panel, nowhere());
         assert_eq!((settings.fit_rows, settings.fit_cols), (6, 24));
         // What fits is what the domain counts with the default theme.
@@ -1657,7 +1652,7 @@ sidebar:
         for size in [PANEL_SIZE, wide] {
             panel.set_size(size).unwrap();
             for key in [KeySize::Small, KeySize::Medium, KeySize::Large] {
-                panel.set_key_size(key).unwrap();
+                panel.set_key_size(key);
                 let settings = DisplaySettingsDto::of(&panel, nowhere());
                 let fit = key_capacity_with(&defaults, size, key.px());
                 assert_eq!(
@@ -1669,6 +1664,60 @@ sidebar:
                 );
             }
         }
+
+        // With `Fill screen`, the one of `Small` keys, whatever is chosen.
+        panel.set_size(PANEL_SIZE).unwrap();
+        panel.set_layout(Layout::Fill);
+        for key in [KeySize::Small, KeySize::Medium, KeySize::Large] {
+            panel.set_key_size(key);
+            let settings = DisplaySettingsDto::of(&panel, nowhere());
+            assert_eq!((settings.fit_rows, settings.fit_cols), (4, 10), "{key:?}");
+        }
+    }
+
+    #[test]
+    fn display_settings_carry_the_key_size_chosen_and_the_one_in_use() {
+        // Nine columns fit the window with `Small` keys only, and 1920×480
+        // with `Large` ones.
+        let mut panel = picked_panel(PANEL_SIZE);
+        panel
+            .switch_template(
+                "nine.yaml",
+                &TemplatePackage::single_file(columns_template(9)),
+            )
+            .expect("nine columns fit the smallest keys");
+        panel.set_key_size(KeySize::Large);
+        let told = |panel: &PickPanel| {
+            let settings = DisplaySettingsDto::of(panel, nowhere());
+            (
+                settings.key_size,
+                settings.key_in_use,
+                (settings.fit_rows, settings.fit_cols),
+            )
+        };
+        assert_eq!(told(&panel), ("large", "small", (4, 10)));
+
+        panel.set_layout(Layout::FixedKeys);
+        assert_eq!(told(&panel), ("large", "small", (4, 10)));
+
+        // The grid is counted with the keys in use, so it follows the template.
+        panel
+            .switch_template(
+                "eight.yaml",
+                &TemplatePackage::single_file(columns_template(8)),
+            )
+            .unwrap();
+        assert_eq!(told(&panel), ("large", "medium", (3, 8)));
+        panel
+            .switch_template(
+                "seven.yaml",
+                &TemplatePackage::single_file(columns_template(7)),
+            )
+            .unwrap();
+        assert_eq!(told(&panel), ("large", "large", (2, 7)));
+
+        panel.set_layout(Layout::Fill);
+        assert_eq!(told(&panel), ("large", "small", (4, 10)));
     }
 
     #[test]
@@ -1715,9 +1764,9 @@ sidebar:
         .expect("the template loads");
         assert_eq!(
             serde_json::to_string(&DisplaySettingsDto::of(&panel, nowhere())).unwrap(),
-            r#"{"monitor":null,"fullScreen":false,"keySize":"small","layout":"fill","motion":"always","keepMouseOff":true,"sidebarSide":"right","fitRows":4,"fitCols":10,"panelWidth":900,"panelHeight":300,"placed":{"monitor":null,"fullScreen":false}}"#
+            r#"{"monitor":null,"fullScreen":false,"keySize":"small","keyInUse":"small","layout":"fill","motion":"always","keepMouseOff":true,"sidebarSide":"right","fitRows":4,"fitCols":10,"panelWidth":900,"panelHeight":300,"placed":{"monitor":null,"fullScreen":false}}"#
         );
-        panel.set_key_size(KeySize::Medium).unwrap();
+        panel.set_key_size(KeySize::Medium);
         assert_eq!(DisplaySettingsDto::of(&panel, nowhere()).key_size, "medium");
     }
 
@@ -1734,7 +1783,7 @@ sidebar:
         .expect("the template loads");
         assert_eq!(
             serde_json::to_string(&DisplaySettingsDto::of(&panel, nowhere())).unwrap(),
-            r#"{"monitor":null,"fullScreen":false,"keySize":"small","layout":"fill","motion":"always","keepMouseOff":true,"sidebarSide":"right","fitRows":4,"fitCols":10,"panelWidth":900,"panelHeight":300,"placed":{"monitor":null,"fullScreen":false}}"#
+            r#"{"monitor":null,"fullScreen":false,"keySize":"small","keyInUse":"small","layout":"fill","motion":"always","keepMouseOff":true,"sidebarSide":"right","fitRows":4,"fitCols":10,"panelWidth":900,"panelHeight":300,"placed":{"monitor":null,"fullScreen":false}}"#
         );
         panel.set_layout(Layout::FixedKeys);
         assert_eq!(DisplaySettingsDto::of(&panel, nowhere()).layout, "fixed");
@@ -1762,7 +1811,7 @@ sidebar:
         .expect("the template loads");
         assert_eq!(
             serde_json::to_string(&DisplaySettingsDto::of(&panel, nowhere())).unwrap(),
-            r#"{"monitor":null,"fullScreen":false,"keySize":"small","layout":"fill","motion":"always","keepMouseOff":true,"sidebarSide":"right","fitRows":4,"fitCols":10,"panelWidth":900,"panelHeight":300,"placed":{"monitor":null,"fullScreen":false}}"#
+            r#"{"monitor":null,"fullScreen":false,"keySize":"small","keyInUse":"small","layout":"fill","motion":"always","keepMouseOff":true,"sidebarSide":"right","fitRows":4,"fitCols":10,"panelWidth":900,"panelHeight":300,"placed":{"monitor":null,"fullScreen":false}}"#
         );
         panel.set_motion(Motion::Reduced);
         assert_eq!(DisplaySettingsDto::of(&panel, nowhere()).motion, "reduced");
@@ -2080,9 +2129,7 @@ sidebar: { default_side: right, components: [] }
             size,
         )
         .expect("the demo loads");
-        panel
-            .set_key_size(KeySize::Small)
-            .expect("the demo fits small keys");
+        panel.set_key_size(KeySize::Small);
         panel
             .switch_template(
                 "mine.yaml",
@@ -2099,7 +2146,6 @@ sidebar: { default_side: right, components: [] }
             panel.template_name(),
             panel.last_template(),
             panel.size(),
-            panel.key_size(),
         )
     }
 
@@ -2147,21 +2193,17 @@ sidebar: { default_side: right, components: [] }
         }
 
         let active = Some("features.yaml");
-        for (size, key_size) in [
-            (PANEL_SIZE, KeySize::Small),
-            (PANEL_SIZE, KeySize::Large),
-            (SMALL_DISPLAY, KeySize::Small),
-        ] {
-            let list = template_list_of(&folders, active, active, size, key_size);
+        for size in [PANEL_SIZE, SMALL_DISPLAY] {
+            let list = template_list_of(&folders, active, active, size);
             assert_eq!(
                 vec![list.builtin, list.user],
-                groups(templates_menu_for(&folders, active, size, key_size)),
-                "{size:?} {key_size:?}"
+                groups(templates_menu_for(&folders, active, size)),
+                "{size:?}"
             );
         }
 
         // What does not load is marked, and what does not fit the panel too.
-        let list = template_list_of(&folders, active, active, PANEL_SIZE, KeySize::Small);
+        let list = template_list_of(&folders, active, active, PANEL_SIZE);
         assert_eq!(
             list,
             TemplateListDto {
@@ -2178,13 +2220,13 @@ sidebar: { default_side: right, components: [] }
                 ],
             }
         );
-        let small = template_list_of(&folders, active, active, SMALL_DISPLAY, KeySize::Small);
+        let small = template_list_of(&folders, active, active, SMALL_DISPLAY);
         assert_eq!(small.user[2], choice("ten.yaml", "ten (invalid)"));
 
         // The folder is read again every time.
         std::fs::write(root.join("user/another.yaml"), WOW_DEMO_TEMPLATE).unwrap();
         std::fs::remove_file(root.join("user/ten.yaml")).unwrap();
-        let again = template_list_of(&folders, active, active, PANEL_SIZE, KeySize::Small);
+        let again = template_list_of(&folders, active, active, PANEL_SIZE);
         assert_eq!(
             again.user,
             vec![
@@ -2208,7 +2250,7 @@ sidebar: { default_side: right, components: [] }
             // The `(none)` of the tray is not a template to choose.
             user: Vec::new(),
         };
-        let list = || template_list_of(&folders, None, None, PANEL_SIZE, KeySize::Small);
+        let list = || template_list_of(&folders, None, None, PANEL_SIZE);
         assert_eq!(list(), expected);
         // Nor is a folder that is not there yet an error.
         std::fs::remove_dir_all(root.join("user")).unwrap();
@@ -2391,13 +2433,7 @@ sidebar: { default_side: right, components: [] }
         // It waits too with the embedded template on the panel, and once it
         // has left its folder.
         std::fs::remove_file(root.join("user/ten.yaml")).unwrap();
-        let embedded = template_list_of(
-            &folders,
-            None,
-            Some("ten.yaml"),
-            SMALL_DISPLAY,
-            KeySize::Small,
-        );
+        let embedded = template_list_of(&folders, None, Some("ten.yaml"), SMALL_DISPLAY);
         assert_eq!(embedded.active, None);
         assert_eq!(embedded.waiting, Some(choice("ten.yaml", "ten")));
 
