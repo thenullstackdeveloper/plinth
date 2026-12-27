@@ -66,7 +66,12 @@ function contents(dir) {
 /** This process's environment without what drives a test build, and with `variables`. */
 function environment(variables = {}) {
   const env = { ...process.env, ...variables };
-  for (const name of ["PLINTH_TEST_DIR", "PLINTH_TEST_RECORD", "WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS"]) {
+  for (const name of [
+    "PLINTH_TEST_DIR",
+    "PLINTH_TEST_RECORD",
+    "PLINTH_TEST_SETTINGS",
+    "WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS",
+  ]) {
     delete env[name];
   }
   return env;

@@ -1,0 +1,117 @@
+import { fileURLToPath } from "node:url";
+
+import { expect, test as base } from "@playwright/test";
+
+import { shot, startPlinth } from "./plinth.mjs";
+import { resolution, setResolution, windowSize } from "./windows.mjs";
+
+const TEMPLATE = fileURLToPath(new URL("./panel", import.meta.url));
+
+/** The limit of what Windows has to do: move a window, or change the resolution and say so. */
+const DONE = { timeout: 15_000 };
+
+/** A resolution that is not the one the display has. */
+const OTHER = { width: 1280, height: 720 };
+
+/** The real panel, as a window on the main display, with Plinth settings open. It is closed even if the test fails. */
+const test = base.extend({
+  // Playwright reads the first parameter: it has to be a pattern.
+  plinth: async ({}, use) => {
+    const plinth = await startPlinth({ template: TEMPLATE, settings: true });
+    try {
+      await use(plinth);
+    } finally {
+      await plinth.stop();
+    }
+  },
+});
+
+test.describe.configure({ timeout: 120_000 });
+
+/** A resolution as the map writes it. */
+const written = ({ width, height }) => `${width} × ${height}`;
+
+const radio = (settings, name) => settings.getByRole("radio", { name, exact: true });
+
+/** The main display in the map, with the resolution `size`. */
+const mainDisplay = (settings, size) =>
+  settings.locator(".display-map__display", {
+    has: settings.getByRole("radio", { name: new RegExp(`, ${written(size)}, main display$`) }),
+  });
+
+/** The line that says where the panel is. */
+const where = (settings) => settings.locator(".settings-window__where");
+
+/** Picks the choice `name`, by what is drawn of it: its label. */
+const pick = (settings, name) => settings.locator("label", { has: radio(settings, name) }).click();
+
+/** Until the window of the panel is exactly at `place`, in physical pixels. */
+const expectPanelAt = (plinth, place) =>
+  expect.poll(async () => windowSize(await plinth.hwnd()), { ...DONE, message: "where the panel is" }).toEqual(place);
+
+/** The panel as a window on the main display: 900 × 300, at 100,100 from its corner, in the scale of the display. */
+async function panelWindow({ page }) {
+  const scale = await page.evaluate(() => devicePixelRatio);
+  const physical = (logical) => Math.round(logical * scale);
+  return { x: physical(100), y: physical(100), width: physical(900), height: physical(300) };
+}
+
+test("the settings open whole, with the display there is", async ({ plinth: { settingsPage: settings } }) => {
+  await expect
+    .poll(() => settings.evaluate(() => ({ width: innerWidth, height: innerHeight })), DONE)
+    .toEqual({ width: 880, height: 600 });
+
+  const size = await resolution();
+  const main = mainDisplay(settings, size);
+  await expect(main).toHaveCount(1);
+  await expect(main.getByText(written(size), { exact: true })).toBeVisible();
+  await expect(main.getByRole("radio")).toBeChecked();
+  await expect(radio(settings, "Window")).toBeChecked();
+  await shot(settings, "settings");
+});
+
+test("full screen and window move the panel, and the settings say so", async ({ plinth }) => {
+  const { settingsPage: settings } = plinth;
+  const size = await resolution();
+  const asWindow = await panelWindow(plinth);
+  const name = (await mainDisplay(settings, size).getByRole("radio").getAttribute("aria-label")).split(",")[0];
+  await expect(where(settings)).toHaveText(`Window on ${name}`);
+  await expectPanelAt(plinth, asWindow);
+
+  await pick(settings, "Full screen");
+  await expectPanelAt(plinth, { x: 0, y: 0, ...size });
+  await expect(where(settings)).toHaveText(`Full screen on ${name}`);
+  await expect(radio(settings, "Full screen")).toBeChecked();
+  await shot(settings, "settings-full-screen");
+
+  await pick(settings, "Window");
+  await expectPanelAt(plinth, asWindow);
+  await expect(where(settings)).toHaveText(`Window on ${name}`);
+  await expect(radio(settings, "Window")).toBeChecked();
+});
+
+test("another resolution is drawn in the map without touching anything", async ({
+  plinth: { settingsPage: settings },
+}) => {
+  const before = await resolution();
+  expect(before, "the display starts with another resolution").not.toEqual(OTHER);
+  await expect(mainDisplay(settings, before)).toHaveCount(1);
+
+  try {
+    await setResolution(OTHER.width, OTHER.height);
+    expect(await resolution()).toEqual(OTHER);
+
+    const main = mainDisplay(settings, OTHER);
+    await expect(main).toHaveCount(1, DONE);
+    await expect(main.getByText(written(OTHER), { exact: true })).toBeVisible();
+    await expect(main.getByRole("radio")).toBeChecked();
+    await expect(mainDisplay(settings, before)).toHaveCount(0);
+    await shot(settings, "settings-other-resolution");
+  } finally {
+    await setResolution(before.width, before.height);
+  }
+
+  // And back.
+  await expect(mainDisplay(settings, before)).toHaveCount(1, DONE);
+  await expect(mainDisplay(settings, OTHER)).toHaveCount(0);
+});

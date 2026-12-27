@@ -45,6 +45,15 @@ export const touch = (x, y, ms) => windows("finger", x, y, x, ms);
 /** A finger that goes from `x1` to `x2` in `ms`. */
 export const swipe = (x1, y, x2, ms) => windows("finger", x1, y, x2, ms);
 
+/** The size of the main display, in pixels. */
+export const resolution = async () => JSON.parse(await windows("resolution"));
+
+/** Changes the size of the main display to one it has. Windows forgets it when the session ends. */
+export const setResolution = (width, height) => windows("set-resolution", width, height);
+
+/** Where the window `hwnd` is and what it takes, frame included. */
+export const windowSize = async (hwnd) => JSON.parse(await windows("window-size", hwnd));
+
 /** Switches the displays off, as Windows does after a while. Anything pressed switches them on. */
 export const screensOff = () => windows("screens-off");
 

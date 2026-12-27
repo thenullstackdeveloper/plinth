@@ -17,6 +17,9 @@ use crate::commands::Outputs;
 pub const DIR_VARIABLE: &str = "PLINTH_TEST_DIR";
 /// The file that takes the keys and the launchers instead of the system.
 pub const RECORD_VARIABLE: &str = "PLINTH_TEST_RECORD";
+/// With `1`, Plinth settings opens as Plinth starts: a test cannot reach the
+/// tray's menu.
+pub const SETTINGS_VARIABLE: &str = "PLINTH_TEST_SETTINGS";
 
 /// The data folder and the outputs for the values of the two variables, or
 /// why a test build does not start with them.
@@ -49,6 +52,11 @@ pub fn setup_or_exit() -> (DataDir, Outputs) {
             std::process::exit(2);
         }
     }
+}
+
+/// Whether `value`, the one of [`SETTINGS_VARIABLE`], asks for the settings.
+pub fn wants_settings(value: Option<OsString>) -> bool {
+    value.is_some_and(|value| value == "1")
 }
 
 /// Closes Plinth, as Quit does, when its standard input ends: whoever
@@ -117,6 +125,13 @@ mod tests {
         fn drop(&mut self) {
             let _ = std::fs::remove_dir_all(&self.0);
         }
+    }
+
+    #[test]
+    fn the_settings_open_only_when_asked() {
+        assert!(wants_settings(Some("1".into())));
+        assert!(!wants_settings(Some("0".into())));
+        assert!(!wants_settings(None));
     }
 
     /// The data folder `setup` gives, or its reason.

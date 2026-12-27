@@ -28,6 +28,20 @@ public static class Desk {
     public Pointer Pointer; public uint Flags, Mask; public Rect Area, AreaRaw; public uint Orientation, Pressure;
   }
 
+  // DEVMODEW as a display uses it.
+  [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)] struct Mode {
+    [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string Device;
+    public ushort Spec, Driver, Size, Extra; public uint Fields;
+    public int X, Y; public uint Orientation, FixedOutput;
+    public short Color, Duplex, YResolution, TrueType, Collate;
+    [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string Form;
+    public ushort LogPixels; public uint Bits, Width, Height, Flags, Frequency;
+    public uint IcmMethod, IcmIntent, Media, Dither, Reserved1, Reserved2, PanningWidth, PanningHeight;
+  }
+
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern bool EnumDisplaySettingsW(string device, int mode, ref Mode found);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int ChangeDisplaySettingsW(ref Mode mode, uint flags);
+  [DllImport("user32.dll", SetLastError = true)] static extern bool GetWindowRect(IntPtr window, out Rect area);
   [DllImport("user32.dll")] static extern bool SetProcessDpiAwarenessContext(IntPtr context);
   [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
   [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr window);
@@ -52,6 +66,35 @@ public static class Desk {
 
   // Per monitor, version 2: points are physical pixels at any scale.
   public static void UsePixels() { SetProcessDpiAwarenessContext(new IntPtr(-4)); }
+
+  static bool ModeOf(int which, out Mode mode) {
+    mode = new Mode { Size = (ushort)Marshal.SizeOf(typeof(Mode)) };
+    return EnumDisplaySettingsW(null, which, ref mode);
+  }
+
+  public static string Resolution() {
+    Mode now;
+    if (!ModeOf(-1, out now)) throw new Exception("the main display has no mode"); // ENUM_CURRENT_SETTINGS
+    return "{\"width\":" + now.Width + ",\"height\":" + now.Height + "}";
+  }
+
+  // Only to a mode the display says it has, and for this session: nothing is written down.
+  public static void SetResolution(int width, int height) {
+    Mode mode;
+    for (int i = 0; ModeOf(i, out mode); i++) {
+      if (mode.Width != width || mode.Height != height) continue;
+      int answer = ChangeDisplaySettingsW(ref mode, 0);
+      if (answer != 0) throw new Exception("the display did not change: " + answer);
+      return;
+    }
+    throw new Exception("the display has no mode of " + width + "x" + height);
+  }
+
+  public static string WindowSize(long window) {
+    Rect area;
+    Check(GetWindowRect(new IntPtr(window), out area));
+    return "{\"x\":" + area.Left + ",\"y\":" + area.Top + ",\"width\":" + (area.Right - area.Left) + ",\"height\":" + (area.Bottom - area.Top) + "}";
+  }
 
   public static string Cursor() { Point at; Check(GetCursorPos(out at)); return at.X + "," + at.Y; }
 
@@ -204,6 +247,9 @@ switch ($What) {
   'finger' { [Desk]::Finger($A, $B, $C, $D) }
   'finger-screens-off' { [Desk]::FingerScreensOff($A, $B, $C, $D) }
   'finger-tell-session' { [Desk]::FingerTellSession($A, $B, $C, $D, $E, $F) }
+  'resolution' { [Desk]::Resolution() }
+  'set-resolution' { [Desk]::SetResolution($A, $B) }
+  'window-size' { [Desk]::WindowSize($A) }
   'screens-off' { [Desk]::ScreensOff() }
   'screens-on' { [Desk]::ScreensOn() }
   'panel' { "$([Desk]::Panel($A))" }

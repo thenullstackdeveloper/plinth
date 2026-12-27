@@ -280,6 +280,8 @@ const picks: [string, Partial<DisplaySettings>, string, unknown][] = [
     "Window",
     { monitor: null, fullScreen: false },
   ],
+  // Kept, it stops being the window of that display: it follows the main one.
+  ["the window it already has on the main display", { monitor: DISPLAY1 }, "Window", { monitor: null, fullScreen: false }],
 ];
 
 test.each(picks)("picking %s saves it", async (_, patch, choice, sent) => {
@@ -291,6 +293,17 @@ test.each(picks)("picking %s saves it", async (_, patch, choice, sent) => {
 
   expect(lastPlace()).toEqual(sent);
   await waitFor(() => expect(radio(choice).checked).toBe(true));
+});
+
+test("full screen on the main display, picked again, sends nothing", async () => {
+  backend(3, 8, { monitor: DISPLAY1, fullScreen: true }, threeDisplays);
+  show();
+  await screen.findByText("Full screen on DISPLAY1");
+
+  await userEvent.click(radio("Full screen"));
+
+  expect(lastPlace()).toBeUndefined();
+  expect(radio("Full screen").checked).toBe(true);
 });
 
 test("the line under the map says where the panel is after each change", async () => {

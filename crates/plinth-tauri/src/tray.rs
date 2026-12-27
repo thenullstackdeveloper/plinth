@@ -311,7 +311,7 @@ pub fn build_tray<R: Runtime, M: Manager<R>>(
 /// a window inside an event handler of the main thread can deadlock (the
 /// known issue of `WebviewWindowBuilder::new`), and the build waits for the
 /// main thread, so the handler returns first.
-fn open_settings_window<R: Runtime>(app: &AppHandle<R>) {
+pub(crate) fn open_settings_window<R: Runtime>(app: &AppHandle<R>) {
     let app = app.clone();
     std::thread::spawn(move || {
         if let Err(e) = build_settings_window(&app) {

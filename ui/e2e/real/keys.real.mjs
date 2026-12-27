@@ -129,7 +129,12 @@ function holds(path, text) {
 /** This process's environment with only the `PLINTH_…` test variables of `variables`, and no debugging port asked for. */
 function environment(variables = {}) {
   const env = { ...process.env, ...variables };
-  for (const name of ["PLINTH_TEST_DIR", "PLINTH_TEST_RECORD", "WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS"]) {
+  for (const name of [
+    "PLINTH_TEST_DIR",
+    "PLINTH_TEST_RECORD",
+    "PLINTH_TEST_SETTINGS",
+    "WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS",
+  ]) {
     if (!(name in variables)) delete env[name];
   }
   return env;
@@ -158,7 +163,7 @@ async function treeWithWebView(pid) {
 }
 
 test("the published program has no test mode", async () => {
-  for (const text of ["PLINTH_TEST_DIR", "PLINTH_TEST_RECORD", "Plinth (test)"]) {
+  for (const text of ["PLINTH_TEST_DIR", "PLINTH_TEST_RECORD", "PLINTH_TEST_SETTINGS", "Plinth (test)"]) {
     expect(holds(EXE, text), `the test build holds ${text}`).toBe(true);
     expect(holds(NORMAL_EXE, text), `the published program holds ${text}`).toBe(false);
   }

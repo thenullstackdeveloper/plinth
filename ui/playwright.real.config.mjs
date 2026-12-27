@@ -9,6 +9,21 @@ if (!process.env.GITHUB_ACTIONS && process.env.PLINTH_TAKES_OVER_THIS_PC !== "1"
   );
 }
 
+/** What takes longest: the panel nobody sees. The lock of the session goes with it. */
+const SEEN = "seen.real.mjs";
+
+/**
+ * GitHub runs the tests in two halves, each on a computer of its own, and `PLINTH_HALF` says which:
+ * `seen`, or `rest`, which is every other file. Without it, all of them.
+ */
+const half = process.env.PLINTH_HALF;
+if (half && !["seen", "rest"].includes(half)) throw new Error(`PLINTH_HALF: there is no half «${half}».`);
+const real = {
+  name: "real",
+  testMatch: half === "seen" ? SEEN : "*.real.mjs",
+  testIgnore: half === "rest" ? SEEN : [],
+};
+
 /**
  * Tests of the real Plinth on Windows: the test build of `plinth-tauri`, driven through the
  * debugging port of its WebView2. There is one mouse and one window in front, so one at a time;
@@ -25,7 +40,7 @@ export default defineConfig({
   timeout: 60_000,
   reporter: "list",
   projects: [
-    { name: "real", testMatch: "*.real.mjs" },
-    { name: "last", testMatch: "*.last.mjs", dependencies: ["real"] },
+    real,
+    ...(half === "rest" ? [] : [{ name: "last", testMatch: "*.last.mjs", dependencies: ["real"] }]),
   ],
 });

@@ -311,8 +311,13 @@ export function SettingsView({ onError }: { onError: (reason: string | null) => 
                   disabled={fullScreen && (place.chosen === null || displays[place.chosen].id === null)}
                   checked={place.fullScreen === fullScreen}
                   onPick={() => sendPlace(place.chosen, fullScreen)}
-                  // A window on a missing display: kept, it is given up for the main one.
-                  onKeep={place.missing === null ? undefined : () => sendPlace(null, false)}
+                  // Kept, the window stops depending on a display: on a missing one it is given up for
+                  // the main one, and on the main one it follows whichever that is.
+                  onKeep={
+                    !fullScreen && settings.monitor !== null && (place.missing !== null || place.chosen === place.main)
+                      ? () => sendPlace(null, false)
+                      : undefined
+                  }
                 />
               ))}
             </Setting>

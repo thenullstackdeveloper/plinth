@@ -4,6 +4,7 @@ import defaultTheme from "../src/testing/fixtures/themes/default.json" with { ty
 import {
   calls,
   contrastProblems,
+  emitDisplaysChanged,
   emitPanelChanged,
   emitSettingsChanged,
   type FakeCall,
@@ -436,6 +437,119 @@ test("settings follows the mouse button of the panel without a reload", async ({
 
   await expect(box).not.toBeChecked();
   expect(await page.evaluate(() => performance.getEntriesByType("navigation").length)).toBe(loads);
+});
+
+/** Opens Plinth settings as `openSettings` does, already listening to what Rust announces. */
+async function openListening(page: Page, options: FakeOptions): Promise<void> {
+  await openSettings(page, options);
+  await expect
+    .poll(async () =>
+      (await calls(page)).some(
+        ({ cmd, args }) =>
+          cmd === "plugin:event|listen" && (args as { event: string }).event === "settings-changed",
+      ),
+    )
+    .toBe(true);
+}
+
+/** The names of the displays drawn in the map, in the order of the list. */
+const drawnDisplays = (page: Page) => page.locator(".display-map__display .display-map__name");
+
+const [WIDE, ABOVE, TOUCH] = THREE_DISPLAYS;
+const TOUCH_NAME = "DISPLAY2, 1920 × 480";
+
+test("a display connected or removed with the settings open is drawn or goes away", async ({ page }) => {
+  await openListening(page, { displays: [WIDE, TOUCH] });
+  await expect(drawnDisplays(page)).toHaveText(["DISPLAY1 · main", "DISPLAY2"]);
+
+  await emitDisplaysChanged(page, THREE_DISPLAYS);
+  await expect(drawnDisplays(page)).toHaveText(["DISPLAY1 · main", "DISPLAY6", "DISPLAY2"]);
+  // Where it is: over the main display.
+  const box = async (name: string) => (await choice(page, name).boundingBox())!;
+  const above = await box("DISPLAY6, 1920 × 1080");
+  const wide = await box("DISPLAY1, 5120 × 1440, main display");
+  expect(above.y + above.height).toBeLessThanOrEqual(wide.y);
+  expect(await cutTexts(page)).toEqual([]);
+
+  await emitDisplaysChanged(page, [WIDE, ABOVE]);
+  await expect(drawnDisplays(page)).toHaveText(["DISPLAY1 · main", "DISPLAY6"]);
+  // It was not the chosen one: nothing is missed.
+  await expect(page.getByText(/not connected/)).toHaveCount(0);
+  await expect(page.getByText("Window on DISPLAY1", { exact: true })).toBeVisible();
+  expect(await lastSet(page)).toBeUndefined();
+});
+
+test("a display that changes its resolution is drawn with the new one", async ({ page }) => {
+  await openListening(page, {});
+  const second = choice(page, SECOND);
+  const before = (await second.boundingBox())!;
+  expect(before.width).toBeGreaterThan(before.height);
+
+  // Turned on its side.
+  await emitDisplaysChanged(page, [
+    { ...WIDE, width: 1920, height: 1080 },
+    { id: "\\\\.\\DISPLAY2", name: "DISPLAY2", x: 1920, y: 0, width: 1440, height: 2560, primary: false },
+  ]);
+
+  const turned = choice(page, "DISPLAY2, 1440 × 2560");
+  await expect(turned.getByText("1440 × 2560", { exact: true })).toBeVisible();
+  await expect(second).toHaveCount(0);
+  const after = (await turned.boundingBox())!;
+  expect(after.height).toBeGreaterThan(after.width);
+});
+
+test("the chosen display is missed while it is away, and comes back as it was", async ({ page }) => {
+  await openListening(page, { displays: THREE_DISPLAYS, saved: { monitor: TOUCH.id, fullScreen: true } });
+  const missing = page.getByRole("radio", { name: "DISPLAY2 · not connected" });
+  const meanwhile = page.getByText("The panel is a window on the main display until it is back.");
+  await expect(page.getByRole("radio", { name: TOUCH_NAME })).toBeChecked();
+  await expect(page.getByText("Full screen on DISPLAY2", { exact: true })).toBeVisible();
+  await expect(missing).toHaveCount(0);
+
+  await emitDisplaysChanged(page, [WIDE, ABOVE]);
+  await expect(missing).toBeChecked();
+  await expect(meanwhile).toBeVisible();
+  // It is told under the map, and not drawn in it.
+  await expect(drawnDisplays(page)).toHaveText(["DISPLAY1 · main", "DISPLAY6"]);
+  const map = (await page.locator(".display-map").boundingBox())!;
+  expect((await meanwhile.boundingBox())!.y).toBeGreaterThanOrEqual(map.y + map.height);
+  await expect(page.getByText("Window on DISPLAY1", { exact: true })).toBeVisible();
+  expect(await cutTexts(page)).toEqual([]);
+
+  await emitDisplaysChanged(page, THREE_DISPLAYS);
+  await expect(page.getByRole("radio", { name: TOUCH_NAME })).toBeChecked();
+  await expect(page.getByRole("radio", { name: "Full screen", exact: true })).toBeChecked();
+  await expect(page.getByText("Full screen on DISPLAY2", { exact: true })).toBeVisible();
+  await expect(meanwhile).toHaveCount(0);
+  // The choice was kept all along: the window saved nothing.
+  expect(await lastSet(page)).toBeUndefined();
+});
+
+test("another display picked while the chosen one is away gets the panel as a window", async ({ page }) => {
+  await openListening(page, { displays: THREE_DISPLAYS, saved: { monitor: TOUCH.id, fullScreen: true } });
+  await emitDisplaysChanged(page, [WIDE, ABOVE]);
+  await expect(page.getByRole("radio", { name: "DISPLAY2 · not connected" })).toBeChecked();
+
+  await choice(page, "DISPLAY6, 1920 × 1080").click();
+
+  await expect.poll(() => lastSet(page)).toEqual({ monitor: ABOVE.id, fullScreen: false });
+  await expect(page.getByText("Window on DISPLAY6", { exact: true })).toBeVisible();
+  await expect(page.getByRole("radio", { name: "Window", exact: true })).toBeChecked();
+  await expect(page.getByText(/not connected/)).toHaveCount(0);
+});
+
+test("a chosen display that no template fits any more is told", async ({ page }) => {
+  await openListening(page, { displays: THREE_DISPLAYS, saved: { monitor: TOUCH.id, fullScreen: true } });
+  await expect(page.getByText("Full screen on DISPLAY2", { exact: true })).toBeVisible();
+
+  const low = { ...TOUCH, width: 640, height: 160 };
+  await emitDisplaysChanged(page, [WIDE, ABOVE, low], { monitor: WIDE.id, fullScreen: false });
+
+  await expect(
+    page.getByText("No template fits DISPLAY2. The panel is a window on the main display."),
+  ).toBeVisible();
+  await expect(page.getByText("Window on DISPLAY1", { exact: true })).toBeVisible();
+  await expect(page.getByRole("radio", { name: "DISPLAY2, 640 × 160" })).toBeChecked();
 });
 
 test("settings uses the default theme whatever the template", async ({ page }) => {

@@ -437,7 +437,8 @@ boundary and **only sends intent, never keys**.
   with where the panel really is (`placed`, from `displays::PanelPlace`): the window on the main
   display while the saved one is missing or no template fits it. The settings window reads them again on
   `panel-changed` and on `settings-changed`, which the `press` command sends when a press
-  changed the mouse guard or the side; listening is all its capability
+  changed the mouse guard or the side, and `displays::on_displays_changed` whenever the displays
+  change, whatever the panel did then, so the map follows them; listening is all its capability
   (`capabilities/settings.json`) allows it. A `press` or a `navigate` that fails answers
   only the reason, in words for the user (`chrome could not be opened: …`, `Windows did not
   accept the key: …`), and the UI adds what did not work, on the error strip over the page. What
@@ -524,7 +525,8 @@ boundary and **only sends intent, never keys**.
   `PLINTH_TEST_RECORD`, a file, the keys and the launchers are written down there (`record`, in
   `plinth-infra`) and neither sent nor opened: `commands::Outputs` decides it in one place, for
   the panel, its loops and `launchers.json` read again, and the keyboard is not read back, since
-  a key only written down is never down. It closes, as Quit does, when its standard input ends: whoever starts it holds the pipe, so it
+  a key only written down is never down. With `PLINTH_TEST_SETTINGS=1`, `Plinth settings` opens as
+  it starts. It closes, as Quit does, when its standard input ends: whoever starts it holds the pipe, so it
   never outlives a test cut short. Its tray icon says `Plinth (test)`.
 - Packaged as an NSIS installer (`pnpm --dir ui release`), with `LICENSE`,
   `THIRD-PARTY-NOTICES.md` and the built-in templates (`templates`) next to the executable.
@@ -626,9 +628,10 @@ second game = a new implementation of the port, without touching the core.
   Windows with a data folder of its own and driven through the debugging port of its WebView2,
   which the tests open and Plinth never does. A real click and an injected finger
   (`windows.ps1`) press its keys, and a Notepad in front receives them. The job `real-panel` of
-  the `Windows` workflow runs them on every push; anywhere else they refuse to start without
+  the `Windows` workflow runs them on every push, in two halves at once
+  (`ui/playwright.real.config.mjs`); anywhere else they refuse to start without
   `PLINTH_TAKES_OVER_THIS_PC=1`. `lock.last.mjs` locks the session for real, which nothing there can
-  undo, so it runs once all the others have passed.
+  undo, so it runs once all the others of its half have passed.
 - **What a template costs** (`pnpm --dir ui measure`, `ui/scripts/measure.mjs`): the one thing GitHub
   cannot say, since it has no graphics card. It opens a test build with a record on the user's
   display, next to their own Plinth, and `measure.ps1` looks at it from outside: the processor

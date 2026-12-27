@@ -10,7 +10,9 @@ use std::sync::{Arc, Mutex};
 use plinth_application::{CursorKeeper, DisplayWatcher, WindowPlacement};
 use tauri::{AppHandle, Emitter, Manager, Runtime, WebviewWindow};
 
-use crate::commands::{system_monitors, AppPanel, PlacedDto, PANEL_CHANGED_EVENT};
+use crate::commands::{
+    system_monitors, AppPanel, PlacedDto, PANEL_CHANGED_EVENT, SETTINGS_CHANGED_EVENT,
+};
 use crate::templates::{follow_displays, TemplateFolders};
 use crate::tray::rebuild_templates_menu;
 use crate::window::{apply_placement, MonitorInfo, Placement};
@@ -261,8 +263,23 @@ fn one_at_a_time<T>(gate: &Mutex<()>, work: impl FnOnce() -> T) -> T {
 /// as `commands::set_display_settings` does: both wait for the main thread,
 /// which may itself be waiting for that lock. Changes are followed one at a
 /// time ([`FOLLOWING`]): two in a row cannot end in the older one's place.
+///
+/// The settings window is told after that, whatever the panel did: it draws
+/// the displays.
 pub(crate) fn on_displays_changed<R: Runtime>(app: &AppHandle<R>) {
-    one_at_a_time(&FOLLOWING, || follow_now(app));
+    let tell = || {
+        if let Err(e) = app.emit(SETTINGS_CHANGED_EVENT, ()) {
+            eprintln!("plinth: could not tell the settings the displays changed: {e}");
+        }
+    };
+    one_at_a_time(&FOLLOWING, || follow_then_tell(|| follow_now(app), tell));
+}
+
+/// `follow`, then `tell`: the displays changed even when the panel could not
+/// follow them.
+fn follow_then_tell(follow: impl FnOnce(), tell: impl FnOnce()) {
+    follow();
+    tell();
 }
 
 /// [`on_displays_changed`]'s work, with its turn already taken.
@@ -488,6 +505,33 @@ mod tests {
             thread.join().unwrap();
         }
         assert_eq!(most.load(Ordering::SeqCst), 1);
+    }
+
+    #[test]
+    fn the_settings_are_told_even_if_the_panel_could_not_follow() {
+        // What each step saw done before it, in the order they ran.
+        let steps = std::cell::RefCell::new(Vec::new());
+        for could_follow in [true, false] {
+            steps.borrow_mut().clear();
+            follow_then_tell(
+                || {
+                    steps.borrow_mut().push("read the displays");
+                    // As `follow_now` does: it gives up without a word.
+                    if !could_follow {
+                        return;
+                    }
+                    steps.borrow_mut().push("moved the panel");
+                },
+                || steps.borrow_mut().push("told the settings"),
+            );
+            // Told last, and once: the settings read where the panel is by then.
+            let expected: &[&str] = if could_follow {
+                &["read the displays", "moved the panel", "told the settings"]
+            } else {
+                &["read the displays", "told the settings"]
+            };
+            assert_eq!(*steps.borrow(), expected, "could follow: {could_follow}");
+        }
     }
 
     #[test]

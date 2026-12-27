@@ -507,7 +507,8 @@ export type FakeCall = { cmd: string; args: unknown };
  * first, which a tap on a mouse button (`appAction` `toggle_mouse_guard`) and
  * `set_keep_mouse_off` change, as the side is the view's and the settings'.
  * `emitSettingsChanged` changes either and fires `settings-changed`, as a
- * press on the panel does. Every listener is kept
+ * press on the panel does, and `emitDisplaysChanged` changes the displays and
+ * fires it too. Every listener is kept
  * with its event, so `emitPanelChanged` can change the template and fire
  * `panel-changed`, and `emitTemplateError` fire `template-error`, as the
  * tray does, and `emitReadings` give buttons new labels and fire
@@ -609,11 +610,16 @@ export function fakeWindow(
     motion: state.motion,
     ...FIT_GRIDS.medium,
   };
+  /** The displays connected now. */
+  let displays = setup.displays;
+  /** Where the last change of the displays left the panel, when it said so, until another display is chosen. */
+  let placedByChange: DisplaySettings["placed"] | undefined;
   /** Where the panel is for the saved choice: on its display, or the window on the primary one. */
   const placedNow = (): DisplaySettings["placed"] => {
+    if (placedByChange !== undefined) return placedByChange;
     const { monitor, fullScreen } = displaySettings;
-    if (monitor !== null && setup.displays.some((display) => display.id === monitor)) return { monitor, fullScreen };
-    const main = setup.displays.find((display) => display.primary) ?? setup.displays[0];
+    if (monitor !== null && displays.some((display) => display.id === monitor)) return { monitor, fullScreen };
+    const main = displays.find((display) => display.primary) ?? displays[0];
     return { monitor: main?.id ?? null, fullScreen: false };
   };
   /** Refuses a change when the setup says so, with the text as Rust sends it. */
@@ -983,13 +989,14 @@ export function fakeWindow(
           }
           return null;
         case "list_displays":
-          return setup.displays;
+          return displays;
         case "display_settings":
           return settingsNow();
         case "set_display_settings": {
           refuseIfTold();
           const { monitor, fullScreen } = args as Pick<DisplaySettings, "monitor" | "fullScreen">;
           displaySettings = { ...displaySettings, monitor, fullScreen };
+          placedByChange = undefined;
           return settingsNow();
         }
         case "set_key_size": {
@@ -1074,6 +1081,12 @@ export function fakeWindow(
     if (patch.sidebarSide !== undefined) state.sidebarSide = patch.sidebarSide;
     emit("settings-changed", null);
   };
+  /** Other displays, with the panel at `placed` when given: announced as Rust does, whether the panel moved or not. */
+  w.__plinthDisplaysChanged = (next: Display[], placed?: DisplaySettings["placed"]) => {
+    displays = next;
+    placedByChange = placed;
+    emit("settings-changed", null);
+  };
   /** A template picked in the tray that did not load: the backend keeps its own. */
   w.__plinthTemplateError = (error: unknown) => emit("template-error", error);
 }
@@ -1106,6 +1119,28 @@ export async function emitSettingsChanged(
         }
       ).__plinthSettingsChanged(p),
     patch,
+  );
+}
+
+/**
+ * Leaves the fake backend with `displays` and fires `settings-changed`, as Rust does when one is
+ * connected, removed or changes its resolution. `placed` is where the panel is then; when absent,
+ * where the saved choice puts it. The saved choice stays as it is. `panel-changed` is not fired:
+ * Rust does not when the panel could not follow.
+ */
+export async function emitDisplaysChanged(
+  page: Page,
+  displays: Display[],
+  placed?: DisplaySettings["placed"],
+): Promise<void> {
+  await page.evaluate(
+    ([next, at]) =>
+      (
+        window as unknown as {
+          __plinthDisplaysChanged: (d: Display[], p?: DisplaySettings["placed"]) => void;
+        }
+      ).__plinthDisplaysChanged(next, at),
+    [displays, placed] as const,
   );
 }
 

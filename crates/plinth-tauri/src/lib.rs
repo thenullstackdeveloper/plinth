@@ -340,7 +340,12 @@ pub fn run() {
                 visibility::on_change(&handle, why, on);
             });
             #[cfg(feature = "test-mode")]
-            test_mode::quit_with_stdin(app.handle().clone())?;
+            {
+                test_mode::quit_with_stdin(app.handle().clone())?;
+                if test_mode::wants_settings(std::env::var_os(test_mode::SETTINGS_VARIABLE)) {
+                    tray::open_settings_window(app.handle());
+                }
+            }
             Ok(())
         })
         // The panel is only ever moved by Plinth: if the system moves it,

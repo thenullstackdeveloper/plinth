@@ -54,9 +54,17 @@ let folders = 0;
 /**
  * Starts Plinth with the template in the folder `template`, and waits for its panel. `files` are
  * texts written last in its data folder, by their path there. With `record`, it writes its keys and
- * launchers down instead, and `recorded()` gives them.
+ * launchers down instead, and `recorded()` gives them. With `settings`, its settings window opens too:
+ * `settingsPage`, with its map drawn.
  */
-export async function startPlinth({ template, prefs = {}, launchers, files = {}, record = false }) {
+export async function startPlinth({
+  template,
+  prefs = {},
+  launchers,
+  files = {},
+  record = false,
+  settings = false,
+}) {
   if (await portIsOpen()) throw new Error(`Something listens on port ${PORT} already.`);
   folders += 1;
   const dir = join(DATA_ROOT, `data-${process.pid}-${folders}`);
@@ -81,6 +89,7 @@ export async function startPlinth({ template, prefs = {}, launchers, files = {},
       ...process.env,
       PLINTH_TEST_DIR: dir,
       ...(record && { PLINTH_TEST_RECORD: recordPath }),
+      ...(settings && { PLINTH_TEST_SETTINGS: "1" }),
       WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${PORT}`,
     },
     stdio: ["pipe", "ignore", "pipe"],
@@ -120,21 +129,28 @@ export async function startPlinth({ template, prefs = {}, launchers, files = {},
       30_000,
       () => `Plinth did not open its debugging port: ${why}\n${said}`,
     );
-    const page = await until(
-      () =>
-        browser
-          .contexts()
-          .flatMap((context) => context.pages())
-          .find((candidate) => candidate.url().includes("tauri")),
-      15_000,
-      "Plinth has no panel.",
-    );
+    const pageOf = (isIt, why) =>
+      until(
+        () =>
+          browser
+            .contexts()
+            .flatMap((context) => context.pages())
+            .find((candidate) => candidate.url().includes("tauri") && isIt(candidate.url())),
+        15_000,
+        why,
+      );
+    const page = await pageOf((url) => !url.includes("#"), "Plinth has no panel.");
     await page.waitForSelector(".panel[data-side]", { timeout: 20_000 });
     if (!existsSync(join(dir, "webview"))) {
       throw new Error(`${EXE} is not a test build: it keeps its data somewhere else.`);
     }
+    const settingsPage = settings
+      ? await pageOf((url) => url.endsWith("#settings"), () => `Plinth has no settings window.\n${said}`)
+      : undefined;
+    await settingsPage?.waitForSelector("main.settings-window .display-map", { timeout: 20_000 });
     return {
       page,
+      settingsPage,
       dir,
       child,
       hwnd: () => panelWindow(child.pid),
