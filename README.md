@@ -82,17 +82,22 @@ tested.
 - **One Plinth at a time.** Launching Plinth while it is already open does nothing: the new one
   closes at once, without a window or a second panel. If Plinth does not start, look in the Task
   Manager for a Plinth still running in the background, and end it.
-- **Plinth settings.** A window for the mouse, made for your main display. On the left,
-  **Where the panel goes** draws your displays as Windows arranges them, each with the name and
-  the resolution Windows gives it (`DISPLAY2` when it has no name) and the main one marked. Click one to put the panel there, and choose in **Show as**
-  whether it fills that display (**Full screen**, the way a touch screen is used) or is the
-  900×300 window on it (**Window**), which is how Plinth starts the first time, on the main
-  display; if you change which display is the main one, that window goes with it. Under the
-  map, a line says where the panel is now and your panel is drawn small, as it looks there with
-  the settings chosen; it is only to look at. A change applies at once and Plinth opens there next time.
-  If that display is not connected, or none of your templates fits it, the panel is a window on
-  the main display, a line under the map says so, and your choice is kept. Why a change was
-  refused is read at the foot of the window.
+- **Plinth settings.** A window for the mouse, made for your main display. At the top,
+  **Template** shows the one on the panel and changes it, with the same templates as the tray's
+  menu and the same marks; one that does not load or fit is refused, and the panel keeps its
+  own. If the one you chose is not on the panel, because its display is missing or it no longer
+  loads, a line says so. A template you have just added is listed when you come back to the
+  window. On the left, **Where the panel goes** draws your displays as Windows arranges them,
+  each with the name and the resolution Windows gives it (`DISPLAY2` when it has no name) and
+  the main one marked. Click one to put the panel there, and choose in **Show as** whether it
+  fills that display (**Full screen**, the way a touch screen is used) or is the 900×300 window
+  on it (**Window**), which is how Plinth starts the first time, on the main display; if you
+  change which display is the main one, that window goes with it. Under the map, a line says
+  where the panel is now and your panel is drawn small, as it looks there with the settings
+  chosen; it is only to look at. A change applies at once and Plinth opens there next time. If
+  that display is not connected, or none of your templates fits it, the panel is a window on the
+  main display, a line under the map says so, and your choice is kept. Why a change was refused
+  is read at the foot of the window.
 - **Keep the mouse off the panel.** Also in **Plinth settings**, and on by default: while
   the panel is full screen on a display that is not the main one, the mouse stops at the panel's
   edge and slides along it instead of going in, and a finger still presses the buttons. As a

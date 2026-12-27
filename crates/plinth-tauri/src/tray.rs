@@ -24,7 +24,8 @@ use tauri::tray::{TrayIcon, TrayIconBuilder};
 use tauri::{AppHandle, Emitter, Manager, Runtime};
 
 use crate::commands::{
-    AppPanel, Outputs, TemplateErrorPayload, PANEL_CHANGED_EVENT, TEMPLATE_ERROR_EVENT,
+    AppPanel, Outputs, TemplateErrorPayload, PANEL_CHANGED_EVENT, SETTINGS_CHANGED_EVENT,
+    TEMPLATE_ERROR_EVENT,
 };
 use crate::import::start_import;
 use crate::panel::Panel;
@@ -288,23 +289,25 @@ pub fn build_tray<R: Runtime, M: Manager<R>>(
         builder = builder.icon(icon);
     }
     builder
-        .on_menu_event(move |app, event| {
-            let id = event.id().as_ref();
-            if id == TRAY_QUIT_ID {
-                app.exit(0);
-            } else if id == TRAY_IMPORT_ID {
-                start_import(app);
-            } else if id == TRAY_RELOAD_ID {
-                reload_templates(app);
-            } else if id == TRAY_OPEN_FOLDER_ID {
-                open_templates_folder(app);
-            } else if id == TRAY_SETTINGS_ID {
-                open_settings_window(app);
-            } else if let Some(key) = template_name_from_menu_id(id) {
-                choose_template(app, key);
-            }
-        })
+        .on_menu_event(move |app, event| on_picked(app, event.id().as_ref()))
         .build(manager)
+}
+
+/// Does what the item `id` of the tray's menu says.
+pub(crate) fn on_picked<R: Runtime>(app: &AppHandle<R>, id: &str) {
+    if id == TRAY_QUIT_ID {
+        app.exit(0);
+    } else if id == TRAY_IMPORT_ID {
+        start_import(app);
+    } else if id == TRAY_RELOAD_ID {
+        reload_templates(app);
+    } else if id == TRAY_OPEN_FOLDER_ID {
+        open_templates_folder(app);
+    } else if id == TRAY_SETTINGS_ID {
+        open_settings_window(app);
+    } else if let Some(key) = template_name_from_menu_id(id) {
+        choose_template(app, key);
+    }
 }
 
 /// Opens the settings window, on a thread of its own: on Windows, building
@@ -323,7 +326,7 @@ pub(crate) fn open_settings_window<R: Runtime>(app: &AppHandle<R>) {
 /// Reads both templates folders again and puts a new menu on the tray icon,
 /// with the panel's template still checked, and reads `launchers.json` again.
 /// The panel keeps its template; if what it shows changed with the
-/// launchers, the UI is told.
+/// launchers, the UI is told, and Plinth settings lists the templates again.
 fn reload_templates<R: Runtime>(app: &AppHandle<R>) {
     let (changed, error) = match app.state::<Mutex<AppPanel>>().lock() {
         Ok(mut panel) => {
@@ -346,6 +349,10 @@ fn reload_templates<R: Runtime>(app: &AppHandle<R>) {
         if let Err(e) = app.emit(TEMPLATE_ERROR_EVENT, &error) {
             eprintln!("plinth: could not tell the UI why launchers.json was not read: {e}");
         }
+    }
+    // Plinth settings lists the templates too.
+    if let Err(e) = app.emit(SETTINGS_CHANGED_EVENT, ()) {
+        eprintln!("plinth: could not tell the settings the templates were read again: {e}");
     }
 }
 
@@ -473,7 +480,7 @@ fn open_templates_folder<R: Runtime>(app: &AppHandle<R>) {
 /// against the WoW catalog and fits the panel's size and key size. Otherwise it gives the reason
 /// for the error card, named by the template's menu label, and the panel
 /// keeps its template.
-fn switch_or_explain<I, P, C, S>(
+pub(crate) fn switch_or_explain<I, P, C, S>(
     folders: &TemplateFolders,
     panel: &mut Panel<I, P, C, S>,
     key: &str,

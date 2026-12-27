@@ -166,5 +166,14 @@ components/SidebarIndicator.stories.tsx#ALongPathKeepsTheCurrentFolder
 components/TemplateErrorCard.stories.tsx#Default
 components/TemplateErrorCard.stories.tsx#CloseCallsOnClose
 components/TemplateErrorCard.stories.tsx#AFingerLiftCloses
+components/TemplatePicker.stories.tsx#WithOwnTemplates
+components/TemplatePicker.stories.tsx#WithoutOwnTemplates
+components/TemplatePicker.stories.tsx#OneThatDoesNotLoad
+components/TemplatePicker.stories.tsx#TheActiveOneIsGone
+components/TemplatePicker.stories.tsx#TheEmbeddedOne
+components/TemplatePicker.stories.tsx#WaitingForItsDisplay
+components/TemplatePicker.stories.tsx#WaitingThoughItsDisplayIsThere
+components/TemplatePicker.stories.tsx#ARefusedTemplateSaysWhy
+components/TemplatePicker.stories.tsx#ChoosingATemplateCallsSet
 components/ThemeGallery.stories.tsx#Gallery
 docs/TokenReference.stories.tsx#TokenTable

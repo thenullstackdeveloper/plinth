@@ -261,12 +261,13 @@ export function onPanelChanged(handler: () => void): Promise<() => void> {
 }
 
 /**
- * Sent by Rust when a press on the panel changed a setting Plinth settings shows: whether the mouse
- * is kept off the panel, or the side of the sidebar.
+ * Sent by Rust when something Plinth settings shows changed outside it: a press on the panel changed
+ * whether the mouse is kept off it or the side of the sidebar, the displays changed, or the templates
+ * were read again.
  */
 export const SETTINGS_CHANGED_EVENT = "settings-changed";
 
-/** Calls `handler` every time a press changes a setting; resolves to the function that stops listening. */
+/** Calls `handler` every time that happens; resolves to the function that stops listening. */
 export function onSettingsChanged(handler: () => void): Promise<() => void> {
   return listen(SETTINGS_CHANGED_EVENT, () => handler());
 }
@@ -383,6 +384,30 @@ export function setKeepMouseOff(on: boolean): Promise<DisplaySettings> {
 /** Saves the side of the sidebar and redraws the panel at once; resolves to the settings as saved, or rejects with the reason in text. */
 export function setSidebarSide(side: SidebarSide): Promise<DisplaySettings> {
   return invoke<DisplaySettings>("set_sidebar_side", { side });
+}
+
+/** A template the settings can choose: its key, and its name in the tray's menu, marked there when it does not load or fit. */
+export type TemplateChoice = { key: string; label: string };
+
+/**
+ * The templates, in the two groups of the tray's menu. `active` is the one on the panel, null for
+ * the one compiled into Plinth; `waiting`, the one the user chose when it is not on the panel.
+ */
+export type TemplateList = {
+  active: TemplateChoice | null;
+  waiting: TemplateChoice | null;
+  builtin: TemplateChoice[];
+  user: TemplateChoice[];
+};
+
+/** The templates in both folders now. */
+export function listTemplates(): Promise<TemplateList> {
+  return invoke<TemplateList>("list_templates");
+}
+
+/** Puts the template `key` on the panel, or rejects with the reason in text and the panel keeps its own. */
+export function setTemplate(key: string): Promise<void> {
+  return invoke<void>("set_template", { key });
 }
 
 /**

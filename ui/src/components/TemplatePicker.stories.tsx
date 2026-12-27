@@ -1,0 +1,257 @@
+import type { Meta, StoryObj } from "@storybook/react-vite";
+import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
+import { expect, mocked, waitFor, within } from "storybook/test";
+
+import type { Display, DisplaySettings, TemplateChoice, TemplateList } from "../adapters/panelApi";
+import { usePanelStore } from "../store/panelStore";
+import defaultTheme from "../testing/fixtures/themes/default.json";
+import { component, viewWith } from "../testing/views";
+import { SettingsApp } from "./App";
+
+const DISPLAY1 = "\\\\.\\DISPLAY1";
+
+const display: Display = {
+  id: DISPLAY1,
+  name: "DISPLAY1",
+  x: 0,
+  y: 0,
+  width: 1920,
+  height: 1080,
+  scale: 1,
+  primary: true,
+};
+
+const desktop: TemplateChoice = { key: "builtin:desktop/", label: "desktop/" };
+const features: TemplateChoice = { key: "builtin:features.yaml", label: "features" };
+const raid: TemplateChoice = { key: "raid.yaml", label: "raid" };
+/** One of the user with the name of one of Plinth's. */
+const ownDesktop: TemplateChoice = { key: "desktop/", label: "desktop/" };
+const broken: TemplateChoice = { key: "broken.yaml", label: "broken (invalid)" };
+
+/** The templates the backend holds now: `set_template` changes the one on the panel. */
+let templates: TemplateList;
+
+/**
+ * The backend as the Tauri commands answer: `list_templates` with Plinth's own
+ * templates, `desktop/` on the panel, and what `list` changes of it;
+ * `set_template` puts the one chosen on the panel, or throws `refusal` when it
+ * is given. The chosen display is `monitor`, or the window on the main one.
+ */
+function backend(list: Partial<TemplateList> = {}, monitor: string | null = null, refusal?: string) {
+  templates = { active: desktop, waiting: null, builtin: [desktop, features], user: [], ...list };
+  const settings: DisplaySettings = {
+    monitor,
+    fullScreen: monitor !== null,
+    keySize: "medium",
+    layout: "fill",
+    motion: "always",
+    keepMouseOff: true,
+    sidebarSide: "right",
+    fitRows: 3,
+    fitCols: 8,
+    panelWidth: 900,
+    panelHeight: 300,
+    placed: { monitor: DISPLAY1, fullScreen: false },
+  };
+  mocked(invoke).mockImplementation(async (cmd: string, args?: unknown) => {
+    if (cmd === "default_theme") return defaultTheme.vars;
+    if (cmd === "list_displays") return [display];
+    if (cmd === "display_settings") return settings;
+    if (cmd === "render_state") return viewWith([[component("world_map", "World map")]]);
+    if (cmd === "template_images") return {};
+    if (cmd === "template_checks") return [];
+    if (cmd === "list_templates") return templates;
+    if (cmd === "set_template") {
+      if (refusal !== undefined) throw refusal;
+      const { key } = args as { key: string };
+      const active = [...templates.builtin, ...templates.user].find((template) => template.key === key) ?? null;
+      templates = { ...templates, active, waiting: null };
+      return null;
+    }
+    throw new Error(`unexpected command ${cmd}`);
+  });
+}
+
+const findPicker = async (canvas: Pick<ReturnType<typeof within>, "findByRole">) =>
+  (await canvas.findByRole("combobox", { name: "Template" })) as HTMLSelectElement;
+
+/** The text of the option the picker shows. */
+const shown = (picker: HTMLSelectElement) => picker.selectedOptions[0]?.text;
+
+/** The templates of the group `name`, as they are listed. */
+const listed = (picker: HTMLSelectElement, name: string) =>
+  within(within(picker).getByRole("group", { name })).getAllByRole<HTMLOptionElement>("option");
+
+const texts = (options: HTMLOptionElement[]) => options.map((option) => option.text);
+
+/** The keys the window asked for, in order. */
+const asked = () =>
+  mocked(invoke)
+    .mock.calls.filter(([cmd]) => cmd === "set_template")
+    .map(([, args]) => args);
+
+const waitingLine = (canvasElement: HTMLElement) => canvasElement.querySelector(".settings-window__waiting");
+
+const meta = {
+  title: "Views/TemplatePicker",
+  // The whole window, as it opens: TemplatePicker is its head, and a template
+  // that is refused is told at its foot.
+  component: SettingsApp,
+  parameters: { window: "settings" },
+  beforeEach: () => {
+    usePanelStore.setState(usePanelStore.getInitialState(), true);
+    mocked(invoke).mockReset();
+    mocked(listen).mockReset();
+    mocked(listen).mockResolvedValue(() => {});
+    backend();
+  },
+} satisfies Meta<typeof SettingsApp>;
+
+export default meta;
+type Story = StoryObj<typeof meta>;
+
+export const WithOwnTemplates: Story = {
+  name: "With my templates",
+  beforeEach: () => {
+    backend({ active: raid, user: [ownDesktop, raid] });
+  },
+  play: async ({ canvas, canvasElement }) => {
+    const picker = await findPicker(canvas);
+    await expect(picker).toBeVisible();
+    await expect(shown(picker)).toBe("raid");
+    await expect(texts(listed(picker, "Built-in"))).toEqual(["desktop/", "features"]);
+    await expect(texts(listed(picker, "My templates"))).toEqual(["desktop/", "raid"]);
+    for (const option of within(picker).getAllByRole("option")) await expect(option).toBeEnabled();
+    await expect(waitingLine(canvasElement)).toBeNull();
+    // Shown, not chosen.
+    await expect(asked()).toEqual([]);
+  },
+};
+
+export const WithoutOwnTemplates: Story = {
+  name: "Without my templates",
+  play: async ({ canvas }) => {
+    const picker = await findPicker(canvas);
+    await expect(shown(picker)).toBe("desktop/");
+    const own = listed(picker, "My templates");
+    await expect(texts(own)).toEqual(["(none)"]);
+    await expect(own[0]).toBeDisabled();
+  },
+};
+
+export const OneThatDoesNotLoad: Story = {
+  name: "Invalid template",
+  beforeEach: () => {
+    backend({ user: [broken, raid] });
+  },
+  play: async ({ canvas }) => {
+    const picker = await findPicker(canvas);
+    const own = listed(picker, "My templates");
+    await expect(texts(own)).toEqual(["broken (invalid)", "raid"]);
+    // It can be chosen, to read why.
+    await expect(own[0]).toBeEnabled();
+    await expect(shown(picker)).toBe("desktop/");
+  },
+};
+
+export const TheActiveOneIsGone: Story = {
+  name: "No longer there",
+  beforeEach: () => {
+    backend({ active: { key: "old.yaml", label: "old" }, user: [raid] });
+  },
+  play: async ({ canvas }) => {
+    const picker = await findPicker(canvas);
+    await expect(shown(picker)).toBe("old");
+    const [first, ...rest] = within(picker).getAllByRole<HTMLOptionElement>("option");
+    await expect(first).toBe(picker.selectedOptions[0]);
+    await expect(first).toBeDisabled();
+    await expect(first.value).toBe("");
+    await expect(texts(rest)).toEqual(["desktop/", "features", "raid"]);
+  },
+};
+
+export const TheEmbeddedOne: Story = {
+  name: "Embedded template",
+  beforeEach: () => {
+    backend({ active: null, builtin: [], user: [raid] });
+  },
+  play: async ({ canvas, userEvent }) => {
+    const picker = await findPicker(canvas);
+    await expect(shown(picker)).toBe("desktop");
+    await expect(picker.selectedOptions[0]).toBeDisabled();
+    await expect(picker.options[0]).toBe(picker.selectedOptions[0]);
+    // Another one can take its place, and then it is not listed.
+    await userEvent.selectOptions(picker, "raid");
+    await waitFor(() => expect(shown(picker)).toBe("raid"));
+    await expect(within(picker).queryByRole("option", { name: "desktop" })).toBeNull();
+  },
+};
+
+export const WaitingForItsDisplay: Story = {
+  name: "Its display missing",
+  beforeEach: () => {
+    backend({ waiting: raid, user: [raid] }, "\\\\.\\DISPLAY6");
+  },
+  play: async ({ canvas, canvasElement }) => {
+    const picker = await findPicker(canvas);
+    await expect(shown(picker)).toBe("desktop/");
+    const line = await canvas.findByText("`raid` comes back with its display.");
+    await expect(line).toBeVisible();
+    // Beside the picker, in the head of the window.
+    await expect(line.closest(".settings-window__waiting")).not.toBeNull();
+    await expect(line.closest(".settings-window__head")).toBe(picker.closest(".settings-window__head"));
+    await expect(canvasElement.querySelectorAll(".settings-window__waiting")).toHaveLength(1);
+  },
+};
+
+export const WaitingThoughItsDisplayIsThere: Story = {
+  name: "Does not fit",
+  beforeEach: () => {
+    backend({ waiting: raid, user: [{ ...raid, label: "raid (invalid)" }] }, DISPLAY1);
+  },
+  play: async ({ canvas }) => {
+    await expect(shown(await findPicker(canvas))).toBe("desktop/");
+    await expect(await canvas.findByText("`raid` is not on the panel: it does not load or fit.")).toBeVisible();
+    await expect(canvas.queryByText(/comes back with its display/)).toBeNull();
+  },
+};
+
+export const ARefusedTemplateSaysWhy: Story = {
+  name: "Refused template",
+  beforeEach: () => {
+    backend({ user: [broken] }, null, "`broken` did not load: components `a` and `b` share a cell on page main");
+  },
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    const picker = await findPicker(canvas);
+    await userEvent.selectOptions(picker, "broken (invalid)");
+    const alert = await canvas.findByRole("alert");
+    await expect(alert).toHaveTextContent("`broken` did not load: components `a` and `b` share a cell on page main");
+    // At the foot, under everything.
+    const body = canvasElement.querySelector(".settings-window__body")!.getBoundingClientRect();
+    await expect(alert.getBoundingClientRect().top).toBeGreaterThanOrEqual(body.bottom - 0.5);
+    await expect(asked()).toEqual([{ key: "broken.yaml" }]);
+    await waitFor(() => expect(shown(picker)).toBe("desktop/"));
+    await expect(picker).toBeEnabled();
+  },
+};
+
+export const ChoosingATemplateCallsSet: Story = {
+  tags: ["!dev", "!autodocs"],
+  beforeEach: () => {
+    backend({ user: [ownDesktop, raid] });
+  },
+  play: async ({ canvas, userEvent }) => {
+    const picker = await findPicker(canvas);
+    // Two have the same name: the key says which.
+    await userEvent.selectOptions(picker, listed(picker, "My templates")[0]);
+    await waitFor(() => expect(asked()).toEqual([{ key: "desktop/" }]));
+    await waitFor(() => expect(picker.selectedOptions[0]).toBe(listed(picker, "My templates")[0]));
+    await waitFor(() => expect(picker).not.toHaveAttribute("aria-busy", "true"));
+
+    await userEvent.selectOptions(picker, listed(picker, "Built-in")[1]);
+    await waitFor(() => expect(asked()).toEqual([{ key: "desktop/" }, { key: "builtin:features.yaml" }]));
+    await waitFor(() => expect(shown(picker)).toBe("features"));
+    await expect(canvas.queryByRole("alert")).toBeNull();
+  },
+};

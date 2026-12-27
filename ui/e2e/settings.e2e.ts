@@ -5,15 +5,22 @@ import defaultTheme from "../src/testing/fixtures/themes/default.json" with { ty
 import {
   app,
   calls,
+  changeTemplates,
   contrastProblems,
+  DEFAULT_TEMPLATES,
   emitDisplaysChanged,
   emitPanelChanged,
   emitReadings,
   emitSettingsChanged,
+  emitTemplatePicked,
   type FakeCall,
   type FakeOptions,
+  type FakeTemplate,
   game,
+  heldAnswers,
+  holdAnswers,
   installFakeBackend,
+  letAnswerGo,
   readout,
   THREE_DISPLAYS,
 } from "./fakeBackend";
@@ -42,13 +49,21 @@ function choice(page: Page, name: string): Locator {
   return page.locator("label", { has: page.getByRole("radio", { name, exact: true }) });
 }
 
+/** The templates to choose from, over the settings. */
+const picker = (page: Page): Locator => page.getByRole("combobox", { name: "Template", exact: true });
+
+/** What the picker shows: the text of its chosen option. */
+const shownTemplate = (page: Page): Promise<string | undefined> =>
+  picker(page).evaluate((select: HTMLSelectElement) => select.selectedOptions[0]?.text);
+
 /**
  * Opens Plinth settings on the backend of `options` and waits until it is
- * painted: every setting there, on the default theme, with its fonts.
+ * painted: the templates and every setting there, on the default theme, with its fonts.
  */
 async function openSettings(page: Page, options: FakeOptions = {}): Promise<void> {
   await installFakeBackend(page, options);
   await page.goto("/#settings");
+  await expect(picker(page)).toBeVisible();
   for (const name of ["Where the panel goes", "Show as", "Sidebar side", "Layout", "Key size", "Animations"]) {
     await expect(page.getByRole("group", { name })).toBeVisible();
   }
@@ -114,10 +129,11 @@ const miniature = (page: Page): Locator => page.locator(".settings-window__map .
 
 const NO_OVERFLOW = { down: 0, across: 0 };
 
-/** What could scroll in the window: the page, the window, what holds the two columns and each of them. */
+/** What could scroll in the window: the page, the window, its head, what holds the two columns and each of them. */
 const SCROLLERS = [
   "html",
   "main.settings-window",
+  ".settings-window__head",
   ".settings-window__body",
   ".settings-window__map",
   ".settings-window__options",
@@ -266,7 +282,8 @@ test("in a small window the columns become one, and everything is reached", asyn
 
   await wheelTo(page, ".settings-window__body", page.getByText("No contrast problems"));
   // Every choice can be brought into the window whole.
-  const labels = page.locator("main.settings-window label");
+  await expect(picker(page)).toBeInViewport({ ratio: 1 });
+  const labels = page.locator(".settings-window__body label");
   const count = await labels.count();
   // Three displays, twelve choices and the mouse.
   expect(count).toBe(16);
@@ -325,6 +342,9 @@ test("every setting is reached and changed with the keyboard", async ({ page }) 
     { stop: group("Key size"), key: "ArrowRight", cmd: "set_key_size", args: { keySize: "large" } },
     { stop: group("Animations"), key: "ArrowRight", cmd: "set_motion", args: { motion: "system" } },
   ];
+  // The template is over the settings, so it comes first.
+  await page.keyboard.press("Tab");
+  await expect(picker(page)).toBeFocused();
   // One stop of the Tab key for each setting, in the order they are read.
   for (const { stop, key, cmd, args } of steps) {
     await page.keyboard.press("Tab");
@@ -452,7 +472,7 @@ test("settings follows the mouse button of the panel without a reload", async ({
 
 /**
  * Opens Plinth settings as `openSettings` does, with the panel drawn, and already listening to what
- * Rust announces: the settings and the small panel, each on its own.
+ * Rust announces: the templates, the settings and the small panel, each on its own.
  */
 async function openListening(page: Page, options: FakeOptions): Promise<void> {
   await openSettings(page, options);
@@ -464,7 +484,15 @@ async function openListening(page: Page, options: FakeOptions): Promise<void> {
         .map(({ args }) => (args as { event: string }).event)
         .sort(),
     )
-    .toEqual(["panel-changed", "panel-changed", "panel-readings", "settings-changed", "settings-changed"]);
+    .toEqual([
+      "panel-changed",
+      "panel-changed",
+      "panel-changed",
+      "panel-readings",
+      "settings-changed",
+      "settings-changed",
+      "settings-changed",
+    ]);
 }
 
 /** How many times wider than high the small panel is. */
@@ -1025,4 +1053,297 @@ test("with the column of the map full nothing overflows: no template fits", asyn
   for (const selector of SCROLLERS) expect(await overflowOf(page, selector), selector).toEqual(NO_OVERFLOW);
   expect(await cutTexts(page)).toEqual([]);
   await expect(page.locator(".panel-miniature")).toBeInViewport({ ratio: 1 });
+});
+
+// --- The template, over the settings ---
+
+/** The labels of the page of the small panel. */
+const smallLabels = (page: Page): Locator => miniature(page).locator(".page .plinth-button__label");
+
+/** A template of the user that shows one button, called `button`. */
+const mine = (name: string, button: string): FakeTemplate => ({
+  key: `${name}.yaml`,
+  label: name,
+  shows: { pages: [[game("only", button, 0, 0)]] },
+});
+
+const [RAID, WORK] = [mine("raid", "Ready check"), mine("work", "Mute")];
+
+/** `RAID` as the one on the panel, or the one that waits, is told. */
+const RAID_NAMED = { key: "raid.yaml", label: "raid" };
+
+const BROKEN: FakeTemplate = {
+  key: "broken.yaml",
+  label: "broken (invalid)",
+  refuse: "components `a` and `b` share a cell on page main",
+};
+const BROKEN_REFUSAL = "`broken` did not load: components `a` and `b` share a cell on page main";
+
+/** The names of the templates of the group `name`, as they are listed. */
+const listed = (page: Page, name: string): Promise<string[]> =>
+  picker(page)
+    .locator(`optgroup[label="${name}"] option`)
+    .evaluateAll((options) => options.map((option) => (option as HTMLOptionElement).text));
+
+/** The keys of the templates the window asked for, in order. */
+const picked = async (page: Page): Promise<unknown[]> =>
+  (await calls(page)).filter(({ cmd }) => cmd === "set_template").map(({ args }) => args);
+
+/** The window comes to the front again. */
+const comeBack = (page: Page) => page.evaluate(() => void window.dispatchEvent(new Event("focus")));
+
+test("the templates are over the settings, in the two groups of the tray", async ({ page }) => {
+  await openSettings(page, { templates: { user: [BROKEN, RAID] } });
+  await expect.poll(() => shownTemplate(page)).toBe("desktop/");
+  expect(await listed(page, "Built-in")).toEqual(["desktop/", "features"]);
+  expect(await listed(page, "My templates")).toEqual(["broken (invalid)", "raid"]);
+  await expect(picker(page).locator("optgroup")).toHaveCount(2);
+  // Its list, which the system draws, is dark as the window.
+  await expect(picker(page)).toHaveCSS("color-scheme", "dark");
+
+  const head = (await page.locator(".settings-window__head").boundingBox())!;
+  const select = (await picker(page).boundingBox())!;
+  const body = (await page.locator(".settings-window__body").boundingBox())!;
+  expect(select.y).toBeGreaterThanOrEqual(head.y);
+  expect(select.y + select.height).toBeLessThanOrEqual(head.y + head.height);
+  expect(head.y + head.height).toBeLessThanOrEqual(body.y + 0.5);
+  await expect(page.locator(".settings-window__waiting")).toHaveCount(0);
+});
+
+test("another template chosen is the one of the small panel at once", async ({ page }) => {
+  await openListening(page, { templates: { user: [RAID, WORK] } });
+  await expect(smallLabels(page)).toHaveText(["World map", "Character"]);
+
+  await picker(page).selectOption({ label: "raid" });
+  await expect(smallLabels(page)).toHaveText(["Ready check"]);
+  await expect.poll(() => shownTemplate(page)).toBe("raid");
+  expect(await picked(page)).toEqual([{ key: "raid.yaml" }]);
+
+  await picker(page).selectOption({ label: "work" });
+  await expect(smallLabels(page)).toHaveText(["Mute"]);
+  await expect.poll(() => shownTemplate(page)).toBe("work");
+  expect(await picked(page)).toEqual([{ key: "raid.yaml" }, { key: "work.yaml" }]);
+  await expect(page.getByRole("alert")).toHaveCount(0);
+});
+
+test("a template picked in the tray is the one shown", async ({ page }) => {
+  await openListening(page, { templates: { user: [RAID] } });
+  await expect.poll(() => shownTemplate(page)).toBe("desktop/");
+
+  await emitTemplatePicked(page, "raid.yaml");
+  await expect.poll(() => shownTemplate(page)).toBe("raid");
+  await emitTemplatePicked(page, "builtin:features.yaml");
+  await expect.poll(() => shownTemplate(page)).toBe("features");
+  // It only follows: it chooses nothing.
+  expect(await picked(page)).toEqual([]);
+});
+
+test("a template that does not load says why at the foot, and nothing changes", async ({ page }) => {
+  await openListening(page, { templates: { user: [BROKEN, RAID] } });
+  await picker(page).selectOption({ label: "broken (invalid)" });
+
+  const alert = page.getByRole("alert");
+  await expect(alert).toHaveText(BROKEN_REFUSAL);
+  await expect(alert).toBeInViewport({ ratio: 1 });
+  const body = (await page.locator(".settings-window__body").boundingBox())!;
+  expect((await alert.boundingBox())!.y).toBeGreaterThanOrEqual(body.y + body.height - 0.5);
+  expect(await picked(page)).toEqual([{ key: "broken.yaml" }]);
+  await expect.poll(() => shownTemplate(page)).toBe("desktop/");
+  await expect(smallLabels(page)).toHaveText(["World map", "Character"]);
+
+  // The next one is asked for with the reason gone, before it is known how it goes.
+  await holdAnswers(page, "set_template");
+  await picker(page).selectOption({ label: "raid" });
+  await expect(alert).toHaveCount(0);
+  await letAnswerGo(page, "set_template", 0);
+  await expect.poll(() => shownTemplate(page)).toBe("raid");
+  await expect(alert).toHaveCount(0);
+});
+
+test("a new template is listed when the window comes back to the front", async ({ page }) => {
+  await openListening(page, {});
+  expect(await listed(page, "My templates")).toEqual(["(none)"]);
+  await expect(picker(page).locator("option", { hasText: "(none)" })).toBeDisabled();
+
+  await changeTemplates(page, { user: [RAID] });
+  await comeBack(page);
+  await expect.poll(() => listed(page, "My templates")).toEqual(["raid"]);
+  await expect.poll(() => shownTemplate(page)).toBe("desktop/");
+});
+
+test("a new template is listed when they are reloaded in the tray", async ({ page }) => {
+  await openListening(page, { templates: { user: [WORK] } });
+  await changeTemplates(page, { user: [RAID, WORK] });
+  // `Reload templates` tells the settings, whatever it read.
+  await emitSettingsChanged(page, {});
+  await expect.poll(() => listed(page, "My templates")).toEqual(["raid", "work"]);
+});
+
+test("the template on the panel is shown though it left its folder", async ({ page }) => {
+  await openListening(page, { templates: { active: RAID_NAMED, user: [RAID, WORK] } });
+  await expect.poll(() => shownTemplate(page)).toBe("raid");
+
+  await changeTemplates(page, { user: [WORK] });
+  await comeBack(page);
+  await expect.poll(() => listed(page, "My templates")).toEqual(["work"]);
+  expect(await shownTemplate(page)).toBe("raid");
+  await expect(picker(page).locator("option").first()).toHaveText("raid");
+  await expect(picker(page).locator("option").first()).toBeDisabled();
+
+  // With another one on the panel, it is listed no more.
+  await picker(page).selectOption({ label: "work" });
+  await expect.poll(() => shownTemplate(page)).toBe("work");
+  await expect(picker(page).locator("option", { hasText: "raid" })).toHaveCount(0);
+});
+
+const waitingLine = (page: Page): Locator => page.locator(".settings-window__waiting");
+
+test("the chosen template that is not on the panel is told, with what it waits for", async ({ page }) => {
+  const options: FakeOptions = {
+    displays: THREE_DISPLAYS,
+    saved: { monitor: TOUCH.id, fullScreen: true },
+    templates: { active: RAID_NAMED, user: [RAID, WORK] },
+  };
+  await openListening(page, options);
+  await expect(waitingLine(page)).toHaveCount(0);
+
+  // Its display goes away, and the panel shows one that fits the window.
+  await changeTemplates(page, { active: DEFAULT_TEMPLATES.active, waiting: RAID_NAMED });
+  await emitDisplaysChanged(page, [WIDE, ABOVE]);
+  await expect(waitingLine(page)).toHaveText("`raid` comes back with its display.");
+  await expect(waitingLine(page)).toBeInViewport({ ratio: 1 });
+  // Under the picker.
+  const [over, under] = [(await picker(page).boundingBox())!, (await waitingLine(page).boundingBox())!];
+  expect(under.y).toBeGreaterThanOrEqual(over.y + over.height);
+  await expect.poll(() => shownTemplate(page)).toBe("desktop/");
+
+  // The display is back, but too low for it now.
+  await emitDisplaysChanged(page, [WIDE, ABOVE, { ...TOUCH, height: 160 }]);
+  await expect(waitingLine(page)).toHaveText("`raid` is not on the panel: it does not load or fit.");
+
+  // Another one chosen takes its place.
+  await picker(page).selectOption({ label: "work" });
+  await expect.poll(() => shownTemplate(page)).toBe("work");
+  await expect(waitingLine(page)).toHaveCount(0);
+});
+
+for (const { name, options, told } of [
+  {
+    name: "its display is missing",
+    options: { displays: THREE_DISPLAYS, saved: { monitor: "\\\\.\\DISPLAY9", fullScreen: true } },
+    told: "`raid` comes back with its display.",
+  },
+  {
+    name: "it does not fit",
+    options: { displays: [ON_ITS_SIDE], saved: { monitor: ON_ITS_SIDE.id, fullScreen: true } },
+    told: "`raid` is not on the panel: it does not load or fit.",
+  },
+] satisfies { name: string; options: FakeOptions; told: string }[]) {
+  test(`with a template that waits nothing overflows: ${name}`, async ({ page }) => {
+    await openListening(page, { ...options, templates: { waiting: RAID_NAMED, user: [RAID] } });
+    await expect(waitingLine(page)).toHaveText(told);
+    for (const selector of SCROLLERS) expect(await overflowOf(page, selector), selector).toEqual(NO_OVERFLOW);
+    expect(await cutTexts(page)).toEqual([]);
+    await expect(page.locator(".panel-miniature")).toBeInViewport({ ratio: 1 });
+  });
+}
+
+test("a template with a name of 80 letters stays inside the head", async ({ page }) => {
+  const [shown, waiting] = ["RAIDS", "CALLS"].map((start) => start + " MAMMOTH WARBAND WOW MAIN".repeat(3));
+  expect([shown.length, waiting.length]).toEqual([80, 80]);
+  await openListening(page, {
+    displays: THREE_DISPLAYS,
+    templates: {
+      active: { key: `${shown}.yaml`, label: shown },
+      waiting: { key: `${waiting}.yaml`, label: waiting },
+      user: [mine(shown, "Ready check"), mine(waiting, "Mute")],
+    },
+  });
+  expect(await shownTemplate(page)).toBe(shown);
+  await expect(waitingLine(page)).toContainText(waiting);
+
+  const head = (await page.locator(".settings-window__head").boundingBox())!;
+  expect(head.x + head.width).toBeLessThanOrEqual(880);
+  const [select, line] = [(await picker(page).boundingBox())!, (await waitingLine(page).boundingBox())!];
+  for (const [what, box] of [["the picker", select], ["the line", line]] as const) {
+    expect(box.x, what).toBeGreaterThanOrEqual(head.x);
+    expect(box.x + box.width, what).toBeLessThanOrEqual(head.x + head.width);
+    expect(box.y, what).toBeGreaterThanOrEqual(head.y);
+    expect(box.y + box.height, what).toBeLessThanOrEqual(head.y + head.height);
+    expect(box.width, what).toBeGreaterThan(80);
+  }
+  // Neither lies over the other.
+  const apart = select.x + select.width <= line.x || select.y + select.height <= line.y;
+  expect(apart, `${JSON.stringify(select)} and ${JSON.stringify(line)}`).toBe(true);
+  for (const selector of SCROLLERS) expect(await overflowOf(page, selector), selector).toEqual(NO_OVERFLOW);
+});
+
+test("a template is chosen with the keyboard, and the focus stays on the picker", async ({ page }) => {
+  await openListening(page, { templates: { user: [BROKEN, RAID, WORK] } });
+  await page.keyboard.press("Tab");
+  await expect(picker(page)).toBeFocused();
+  await holdAnswers(page, "set_template");
+
+  // A letter picks the option that starts with it, on every system.
+  await page.keyboard.press("r");
+  await expect.poll(() => heldAnswers(page, "set_template")).toBe(1);
+  // While it is answered, the picker is busy and keeps the focus: it is not disabled.
+  await expect(picker(page)).toHaveAttribute("aria-busy", "true");
+  await expect(picker(page)).toBeEnabled();
+  await expect(picker(page)).toBeFocused();
+  await letAnswerGo(page, "set_template", 0);
+  await expect.poll(() => shownTemplate(page)).toBe("raid");
+  await expect(picker(page)).not.toHaveAttribute("aria-busy", "true");
+  await expect(picker(page)).toBeFocused();
+  await expect(smallLabels(page)).toHaveText(["Ready check"]);
+
+  // Nor does a refusal take it. The browser takes letters typed within a second as one word.
+  await page.waitForTimeout(1_100);
+  await page.keyboard.press("b");
+  await expect.poll(() => heldAnswers(page, "set_template")).toBe(2);
+  await letAnswerGo(page, "set_template", 1);
+  await expect(page.getByRole("alert")).toHaveText(BROKEN_REFUSAL);
+  await expect.poll(() => shownTemplate(page)).toBe("raid");
+  await expect(picker(page)).toBeFocused();
+  expect(await picked(page)).toEqual([{ key: "raid.yaml" }, { key: "broken.yaml" }]);
+});
+
+test("while a choice is answered no other one is taken", async ({ page }) => {
+  await openListening(page, { templates: { user: [RAID, WORK] } });
+  await holdAnswers(page, "set_template");
+  await picker(page).selectOption({ label: "raid" });
+  await expect(picker(page)).toHaveAttribute("aria-busy", "true");
+  await picker(page).selectOption({ label: "work" });
+  await page.waitForTimeout(200);
+  expect(await picked(page)).toEqual([{ key: "raid.yaml" }]);
+
+  await letAnswerGo(page, "set_template", 0);
+  await expect(picker(page)).not.toHaveAttribute("aria-busy", "true");
+  await expect.poll(() => shownTemplate(page)).toBe("raid");
+  await expect(smallLabels(page)).toHaveText(["Ready check"]);
+
+  // Then it takes another.
+  await picker(page).selectOption({ label: "work" });
+  await expect.poll(() => heldAnswers(page, "set_template")).toBe(2);
+  await letAnswerGo(page, "set_template", 1);
+  await expect.poll(() => shownTemplate(page)).toBe("work");
+});
+
+test("of two lists that cross, the last one asked for is shown", async ({ page }) => {
+  await openListening(page, { templates: { user: [RAID, WORK] } });
+  await holdAnswers(page, "list_templates");
+  await emitTemplatePicked(page, "raid.yaml");
+  await expect.poll(() => heldAnswers(page, "list_templates")).toBeGreaterThan(0);
+  const older = await heldAnswers(page, "list_templates");
+  await emitTemplatePicked(page, "work.yaml");
+  await expect.poll(() => heldAnswers(page, "list_templates")).toBeGreaterThan(older);
+  const all = await heldAnswers(page, "list_templates");
+  expect(await shownTemplate(page)).toBe("desktop/");
+
+  for (let index = older; index < all; index += 1) await letAnswerGo(page, "list_templates", index);
+  await expect.poll(() => shownTemplate(page)).toBe("work");
+  // The older answers come late.
+  for (let index = 0; index < older; index += 1) await letAnswerGo(page, "list_templates", index);
+  await page.waitForTimeout(200);
+  expect(await shownTemplate(page)).toBe("work");
 });

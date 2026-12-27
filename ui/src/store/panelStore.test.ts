@@ -528,6 +528,28 @@ test.each(["loadStill", "refreshStill"] as const)("of two %s that cross, the las
   expect(usePanelStore.getState().view).toEqual(still(last));
 });
 
+test("a loadStill that fails does not take away the one before it, which comes later", async () => {
+  const first = viewWith([[component("first")]]);
+  const held: { resolve: (view: RenderView) => void; reject: (reason: string) => void }[] = [];
+  invokeMock.mockImplementation((command) =>
+    command === "template_images"
+      ? Promise.resolve({ t1i0: PNG })
+      : new Promise((resolve, reject) => held.push({ resolve, reject })),
+  );
+  const one = usePanelStore.getState().loadStill();
+  await asked(held, 1);
+  const two = usePanelStore.getState().loadStill();
+  await asked(held, 2);
+
+  held[1].reject("poisoned lock");
+  await two;
+  held[0].resolve(first);
+  await one;
+
+  expect(usePanelStore.getState().view).toEqual(still(first));
+  expect(usePanelStore.getState().images).toEqual({ t1i0: PNG });
+});
+
 test("a new reading that overtakes a new template keeps the view of the one and the images of the other", async () => {
   const template = { ...viewWith([[component("clock", "13:05")]]), generation: 2 };
   const reading = { ...viewWith([[component("clock", "13:06")]]), generation: 2 };

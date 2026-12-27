@@ -432,8 +432,11 @@ boundary and **only sends intent, never keys**.
   tell it then, and shows one card after another; what the tray tries later is told with
   `template-error`) for the panel, and
   `list_displays`, `display_settings`, `set_display_settings`, `set_key_size`, `set_layout`,
-  `set_motion`, `set_keep_mouse_off` and `set_sidebar_side` for the settings: the only calls the
-  UI can make. `set_display_settings` refuses a display the template on screen does not fit, and
+  `set_motion`, `set_keep_mouse_off`, `set_sidebar_side`, `list_templates` and `set_template` for
+  the settings: the only calls the UI can make. `list_templates` gives the groups and the marks of
+  the tray's menu (`tray::template_entries`), and `set_template` does what a pick there does, but
+  answers why it was refused instead of telling the panel, and never waits for the main thread
+  while it holds the panel. `set_display_settings` refuses a display the template on screen does not fit, and
   `set_key_size` a key size it does not fit with; `set_layout`, `set_motion`,
   `set_keep_mouse_off` and `set_sidebar_side` are never refused (`set_sidebar_side` only answers
   an error for a side other than `left` or `right`). They all answer with the settings as saved and
@@ -443,7 +446,8 @@ boundary and **only sends intent, never keys**.
   asks for `render_state` and `template_images` and never moves. The settings window reads them again on
   `panel-changed` and on `settings-changed`, which the `press` command sends when a press
   changed the mouse guard or the side, and `displays::on_displays_changed` whenever the displays
-  change, whatever the panel did then, so the map follows them; listening is all its capability
+  change, whatever the panel did then, so the map follows them, and the tray when it reads the
+  templates again; listening is all its capability
   (`capabilities/settings.json`) allows it. A `press` or a `navigate` that fails answers
   only the reason, in words for the user (`chrome could not be opened: …`, `Windows did not
   accept the key: …`), and the UI adds what did not work, on the error strip over the page. What
@@ -531,7 +535,8 @@ boundary and **only sends intent, never keys**.
   `plinth-infra`) and neither sent nor opened: `commands::Outputs` decides it in one place, for
   the panel, its loops and `launchers.json` read again, and the keyboard is not read back, since
   a key only written down is never down. With `PLINTH_TEST_SETTINGS=1`, `Plinth settings` opens as
-  it starts. It closes, as Quit does, when its standard input ends: whoever starts it holds the pipe, so it
+  it starts, and a line of its standard input picks an item of the tray's menu (`pick <id>`) or asks
+  which templates it lists (`menu`), since no test can reach the tray. It closes, as Quit does, when its standard input ends: whoever starts it holds the pipe, so it
   never outlives a test cut short. Its tray icon says `Plinth (test)`.
 - Packaged as an NSIS installer (`pnpm --dir ui release`), with `LICENSE`,
   `THIRD-PARTY-NOTICES.md` and the built-in templates (`templates`) next to the executable.

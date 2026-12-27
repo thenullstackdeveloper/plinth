@@ -16,6 +16,7 @@ import { ImportView } from "./ImportView";
 import { Panel } from "./Panel";
 import { SettingsView } from "./SettingsView";
 import { TemplateErrorCard } from "./TemplateErrorCard";
+import { TemplatePicker } from "./TemplatePicker";
 
 /**
  * The settings window loads the same page on `#settings`, and the import
@@ -52,7 +53,8 @@ function useDefaultTheme(): ThemeVars {
 }
 
 /**
- * The settings window, on the default theme: the settings, and at its foot,
+ * The settings window, on the default theme: at its head the template, which
+ * everything below is about; the settings; and at its foot,
  * always in view, why the last change was refused, until another choice is
  * picked.
  */
@@ -61,6 +63,7 @@ export function SettingsApp() {
   const [error, setError] = useState<string | null>(null);
   return (
     <main className="settings-window" style={themeStyle(theme)}>
+      <TemplatePicker onError={setError} />
       <SettingsView onError={setError} />
       {error !== null && (
         <p className="settings-window__foot" role="alert">

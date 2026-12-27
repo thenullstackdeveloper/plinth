@@ -80,7 +80,8 @@ function fromThePanel(patch: Partial<DisplaySettings>) {
  * The backend as the Tauri commands answer: `set_display_settings`,
  * `set_key_size`, `set_layout`, `set_motion`, `set_keep_mouse_off` and
  * `set_sidebar_side` save what they get and answer with all the settings, or
- * throw `failSet` when it is given; `template_checks` answers `checks`, and
+ * throw `failSet` when it is given; `template_checks` answers `checks`,
+ * `list_templates` the built-in `desktop/`, on the panel, and
  * `default_theme` the default theme. The panel is where the choice puts it,
  * or the window on the main display when that one is missing, unless `saved`
  * says where it is, and as large as its display in full screen;
@@ -104,6 +105,10 @@ function backend(displays: Display[], saved: Partial<DisplaySettings> = {}, fail
     if (cmd === "display_settings") return settings;
     if (cmd === "render_state") return panelNow();
     if (cmd === "template_images") return {};
+    if (cmd === "list_templates") {
+      const desktop = { key: "builtin:desktop/", label: "desktop/" };
+      return { active: desktop, waiting: null, builtin: [desktop], user: [] };
+    }
     if (cmd === "set_display_settings") {
       if (failSet !== undefined) throw failSet;
       const { monitor, fullScreen } = args as Pick<DisplaySettings, "monitor" | "fullScreen">;
@@ -179,7 +184,8 @@ export const TwoDisplays: Story = {
     await expect(canvas.getByRole("radio", { name: "Full screen" })).toBeEnabled();
     await expect(canvas.getByText("Window on DISPLAY1")).toBeVisible();
     // The map at the left, and the settings at its right, in this order.
-    const groups = canvas.getAllByRole("group").filter((group) => group !== map);
+    // The groups of the templates, over both, are not settings.
+    const groups = canvas.getAllByRole("group").filter((group) => group !== map && group.closest("select") === null);
     await expect(groups.map((group) => group.querySelector("legend")?.textContent)).toEqual([
       "Show as",
       "Sidebar side",

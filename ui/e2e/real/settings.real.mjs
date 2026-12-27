@@ -1,3 +1,5 @@
+import { cpSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { expect, test as base } from "@playwright/test";
@@ -157,4 +159,113 @@ test("another resolution is drawn in the map without touching anything", async (
   // And back.
   await expect(mainDisplay(settings, before)).toHaveCount(1, DONE);
   await expect(mainDisplay(settings, OTHER)).toHaveCount(0);
+});
+
+/** The templates to choose from, over the settings. */
+const picker = (settings) => settings.getByRole("combobox", { name: "Template", exact: true });
+
+/** What the picker shows: the text of its chosen option. */
+const shownTemplate = (settings) => picker(settings).evaluate((select) => select.selectedOptions[0]?.text);
+
+/** The names of the templates of the group `name`, as they are listed. */
+const listed = (settings, name) =>
+  picker(settings)
+    .locator(`optgroup[label="${name}"] option`)
+    .evaluateAll((options) => options.map((option) => option.text));
+
+/**
+ * A button of the first page of each template, by its label. Plinth's own is in the language of Windows, and has no
+ * `Games` on a computer with no games: this one is always there.
+ */
+const BUTTON = { panel: /^Chord$/, desktop: /^(Browser|Navegador)$/ };
+
+/** Until the panel and the small one of the settings show the template `name`, and the picker says `label`. */
+async function expectTemplate({ page, settingsPage: settings }, name, label) {
+  const other = name === "panel" ? "desktop" : "panel";
+  for (const [where, panel] of [
+    ["the panel", page.locator(".panel")],
+    ["the small one", settings.locator(".panel-miniature .panel")],
+  ]) {
+    await expect(panel.getByText(BUTTON[name]), where).toBeVisible(DONE);
+    await expect(panel.getByText(BUTTON[other]), where).toHaveCount(0);
+  }
+  await expect.poll(() => shownTemplate(settings), DONE).toBe(label);
+}
+
+test("another template goes to the panel, and is still there when Plinth starts again", async ({ plinth }) => {
+  const { settingsPage: settings } = plinth;
+  await expectTemplate(plinth, "panel", "panel/");
+  expect(await listed(settings, "My templates")).toEqual(["panel/"]);
+  expect(await listed(settings, "Built-in")).toContain("desktop/");
+
+  await picker(settings).selectOption({ label: "desktop/" });
+  await expectTemplate(plinth, "desktop", "desktop/");
+  await expect(settings.getByRole("alert")).toHaveCount(0);
+  await shot(settings, "settings-template");
+
+  const again = await plinth.restart();
+  await expectTemplate(again, "desktop", "desktop/");
+
+  // And the user's own comes back when it is chosen.
+  await picker(again.settingsPage).selectOption({ label: "panel/" });
+  await expectTemplate(again, "panel", "panel/");
+});
+
+test("a template that does not load is told in the settings, and the panel keeps its own", async ({ plinth }) => {
+  const { page, settingsPage: settings, dir } = plinth;
+  await expectTemplate(plinth, "panel", "panel/");
+  // Copied with the settings open: it is listed once the window comes back to the front.
+  writeFileSync(join(dir, "templates", "broken.yaml"), "pages: [");
+  await settings.evaluate(() => void window.dispatchEvent(new Event("focus")));
+  await expect.poll(() => listed(settings, "My templates"), DONE).toEqual(["broken (invalid)", "panel/"]);
+
+  await picker(settings).selectOption({ label: "broken (invalid)" });
+  await expect(settings.getByRole("alert")).toHaveText(/^`broken` did not load: ./, DONE);
+  await expectTemplate(plinth, "panel", "panel/");
+  // The panel is not covered with it.
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  await shot(settings, "settings-template-refused");
+});
+
+/** The template checked in the tray's menu. */
+const checkedInTray = async (plinth) =>
+  (await plinth.trayTemplates()).filter(({ checked }) => checked).map(({ name }) => name);
+
+test("the tray and the settings say the same of the templates", async ({ plinth }) => {
+  const { settingsPage: settings, dir } = plinth;
+  await expectTemplate(plinth, "panel", "panel/");
+  expect(await checkedInTray(plinth)).toEqual(["panel/"]);
+
+  // Picked in the settings, it is the one checked in the tray.
+  await picker(settings).selectOption({ label: "desktop/" });
+  await expectTemplate(plinth, "desktop", "desktop/");
+  await expect.poll(() => checkedInTray(plinth), DONE).toEqual(["desktop/"]);
+
+  // And picked in the tray, the one of the settings.
+  plinth.pickInTray("template:panel/");
+  await expectTemplate(plinth, "panel", "panel/");
+  expect(await checkedInTray(plinth)).toEqual(["panel/"]);
+
+  // A new one is listed once the tray reads them again, without coming back to the window.
+  cpSync(TEMPLATE, join(dir, "templates", "second"), { recursive: true });
+  plinth.pickInTray("reload-templates");
+  await expect.poll(() => listed(settings, "My templates"), DONE).toEqual(["panel/", "second/"]);
+  expect((await plinth.trayTemplates()).map(({ name }) => name)).toContain("second/");
+});
+
+test("a full-screen panel fills its display again when the resolution changes", async ({ plinth }) => {
+  const { settingsPage: settings } = plinth;
+  const before = await resolution();
+  await pick(settings, "Full screen");
+  await expectPanelAt(plinth, { x: 0, y: 0, ...before });
+
+  try {
+    await setResolution(OTHER.width, OTHER.height);
+    await expectPanelAt(plinth, { x: 0, y: 0, ...OTHER });
+    await expect(mainDisplay(settings, OTHER)).toHaveCount(1, DONE);
+    await expect(where(settings)).toContainText("Full screen on ");
+  } finally {
+    await setResolution(before.width, before.height);
+  }
+  await expectPanelAt(plinth, { x: 0, y: 0, ...before });
 });

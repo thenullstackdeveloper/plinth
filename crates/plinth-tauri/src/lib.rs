@@ -341,7 +341,7 @@ pub fn run() {
             });
             #[cfg(feature = "test-mode")]
             {
-                test_mode::quit_with_stdin(app.handle().clone())?;
+                test_mode::follow_stdin(app.handle().clone())?;
                 if test_mode::wants_settings(std::env::var_os(test_mode::SETTINGS_VARIABLE)) {
                     tray::open_settings_window(app.handle());
                 }
@@ -388,6 +388,8 @@ pub fn run() {
             commands::set_motion,
             commands::set_keep_mouse_off,
             commands::set_sidebar_side,
+            commands::list_templates,
+            commands::set_template,
             commands::template_checks,
             commands::default_theme,
             commands::import_summary,

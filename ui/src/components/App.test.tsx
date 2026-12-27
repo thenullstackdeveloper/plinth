@@ -4,7 +4,7 @@ import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
-import type { RenderView, TemplateError } from "../adapters/panelApi";
+import type { RenderView, TemplateError, TemplateList } from "../adapters/panelApi";
 import { usePanelStore } from "../store/panelStore";
 import { component, viewWith } from "../testing/views";
 import { App } from "./App";
@@ -258,7 +258,18 @@ test("stops listening when unmounted before listen resolves", async () => {
   expect(unlisten).toHaveBeenCalledTimes(3);
 });
 
-/** The settings window opens on one display, and every change of the key size is refused with `refusal`. */
+/** What `list_templates` answers: Plinth's two, `desktop/` on the panel, and one of the user. */
+const templates: TemplateList = {
+  active: { key: "builtin:desktop/", label: "desktop/" },
+  waiting: null,
+  builtin: [
+    { key: "builtin:desktop/", label: "desktop/" },
+    { key: "builtin:features.yaml", label: "features" },
+  ],
+  user: [{ key: "raid.yaml", label: "raid" }],
+};
+
+/** The settings window opens on one display, and every change of the key size or the template is refused with `refusal`. */
 function settingsBackend(refusal = "unexpected") {
   invokeMock.mockImplementation((command: string) => {
     if (command === "render_state") return Promise.resolve(viewWith([[worldMap]]));
@@ -284,7 +295,8 @@ function settingsBackend(refusal = "unexpected") {
         placed: { monitor: "\\\\.\\DISPLAY1", fullScreen: false },
       });
     }
-    if (command === "set_key_size") return Promise.reject(refusal);
+    if (command === "list_templates") return Promise.resolve(templates);
+    if (command === "set_key_size" || command === "set_template") return Promise.reject(refusal);
     return Promise.reject(new Error(`unexpected command ${command}`));
   });
   window.location.hash = "#settings";
@@ -301,11 +313,13 @@ test("renders the settings view on #settings, with the panel only as a picture",
   expect(screen.queryByRole("alert")).toBeNull();
   // It listens only to what makes it read the settings, or the picture, again: its window may
   // listen, and nothing else (`capabilities/settings.json`).
-  await waitFor(() => expect(listenMock).toHaveBeenCalledTimes(5));
+  await waitFor(() => expect(listenMock).toHaveBeenCalledTimes(7));
   expect(listenMock.mock.calls.map(([event]) => event).sort()).toEqual([
     "panel-changed",
     "panel-changed",
+    "panel-changed",
     "panel-readings",
+    "settings-changed",
     "settings-changed",
     "settings-changed",
   ]);
@@ -334,4 +348,145 @@ test("the settings window says when the settings could not be read", async () =>
   );
   render(<App />);
   expect((await screen.findByRole("alert")).textContent).toBe("poisoned lock");
+});
+
+/** The settings window, with `answers` for some commands and the ones of `settingsBackend` for the rest. */
+function settingsWith(answers: Record<string, () => Promise<unknown>>) {
+  settingsBackend();
+  const answer = invokeMock.getMockImplementation()!;
+  invokeMock.mockImplementation((command, args, options) => answers[command]?.() ?? answer(command, args, options));
+}
+
+const templatePicker = () => screen.findByRole<HTMLSelectElement>("combobox", { name: "Template" });
+
+/** What the picker shows: the text of its chosen option. */
+const shownIn = (picker: HTMLSelectElement) => picker.selectedOptions[0]?.text;
+
+test("the settings window has the templates over the settings", async () => {
+  settingsBackend();
+  const { container } = render(<App />);
+  const picker = await templatePicker();
+  expect(shownIn(picker)).toBe("desktop/");
+  const head = picker.closest("main.settings-window > header.settings-window__head");
+  expect(head).not.toBeNull();
+  const body = container.querySelector(".settings-window__body")!;
+  expect(head!.compareDocumentPosition(body) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+});
+
+test("the settings window shows a refused template at its foot, and another choice clears it", async () => {
+  settingsBackend("`raid` did not load: page grid width");
+  render(<App />);
+  const picker = await templatePicker();
+  await userEvent.selectOptions(picker, "raid");
+
+  expect(invokeMock).toHaveBeenCalledWith("set_template", { key: "raid.yaml" });
+  const alert = await screen.findByRole("alert");
+  expect(alert.textContent).toBe("`raid` did not load: page grid width");
+  expect(alert.closest(".settings-window__head, .settings-window__body")).toBeNull();
+  await waitFor(() => expect(shownIn(picker)).toBe("desktop/"));
+
+  // Any choice of the window clears it.
+  await userEvent.click(screen.getByRole("radio", { name: "Medium" }));
+  expect(screen.queryByRole("alert")).toBeNull();
+});
+
+test("the template picked is shown while it is answered, and the one there was if it is refused", async () => {
+  settingsBackend();
+  const answer = invokeMock.getMockImplementation()!;
+  let refuse: (reason: string) => void = () => {};
+  invokeMock.mockImplementation((command, args, options) =>
+    command === "set_template" ? new Promise((_, reject) => (refuse = reject)) : answer(command, args, options),
+  );
+  render(<App />);
+  const picker = await templatePicker();
+  await userEvent.selectOptions(picker, "raid");
+  expect(shownIn(picker)).toBe("raid");
+  expect(picker.getAttribute("aria-busy")).toBe("true");
+
+  await act(async () => refuse("`raid` did not load"));
+  expect(shownIn(picker)).toBe("desktop/");
+  expect(picker.getAttribute("aria-busy")).toBe("false");
+});
+
+test("the template picked stays shown when another read overtakes the one it asked for", async () => {
+  settingsBackend();
+  const answer = invokeMock.getMockImplementation()!;
+  const lists: ((list: unknown) => void)[] = [];
+  let hold = false;
+  invokeMock.mockImplementation((command, args, options) => {
+    if (command === "set_template") return Promise.resolve();
+    if (command === "list_templates" && hold) return new Promise((resolve) => lists.push(resolve));
+    return answer(command, args, options);
+  });
+  render(<App />);
+  const picker = await templatePicker();
+  hold = true;
+  await userEvent.selectOptions(picker, "raid");
+  await waitFor(() => expect(lists).toHaveLength(1));
+  await act(async () => void window.dispatchEvent(new Event("focus")));
+  expect(lists).toHaveLength(2);
+
+  await act(async () => lists[0](templates));
+  expect(shownIn(picker)).toBe("raid");
+  await act(async () => lists[1]({ ...templates, active: { key: "raid.yaml", label: "raid" } }));
+  expect(shownIn(picker)).toBe("raid");
+  expect(picker.getAttribute("aria-busy")).toBe("false");
+});
+
+test("another template clears why the last one was refused", async () => {
+  settingsBackend();
+  const answer = invokeMock.getMockImplementation()!;
+  let refuse = true;
+  invokeMock.mockImplementation((command, args, options) => {
+    if (command !== "set_template") return answer(command, args, options);
+    return refuse ? Promise.reject("`raid` did not load") : Promise.resolve();
+  });
+  render(<App />);
+  const picker = await templatePicker();
+  await userEvent.selectOptions(picker, "raid");
+  await screen.findByRole("alert");
+
+  refuse = false;
+  await waitFor(() => expect(picker.getAttribute("aria-busy")).toBe("false"));
+  await userEvent.selectOptions(picker, "raid");
+  await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+});
+
+test("the settings window says when the templates could not be listed, and keeps its settings", async () => {
+  settingsWith({ list_templates: () => Promise.reject("poisoned lock") });
+  render(<App />);
+  expect((await screen.findByRole("alert")).textContent).toBe("poisoned lock");
+  expect(await screen.findByRole("group", { name: "Where the panel goes" })).toBeTruthy();
+  // With no list there is nothing to choose from.
+  expect(screen.queryByRole("combobox")).toBeNull();
+});
+
+test("a template that waits is not said to wait for a display when the displays are not known", async () => {
+  settingsWith({
+    list_templates: () => Promise.resolve({ ...templates, waiting: { key: "raid.yaml", label: "raid" } }),
+    list_displays: () => Promise.reject("no displays"),
+  });
+  const { container } = render(<App />);
+  expect(shownIn(await templatePicker())).toBe("desktop/");
+  await waitFor(() =>
+    expect(container.querySelector(".settings-window__waiting")?.textContent).toBe(
+      "`raid` is not on the panel: it does not load or fit.",
+    ),
+  );
+});
+
+test("the settings window stops listening, to its focus too, on unmount", async () => {
+  settingsBackend();
+  const { unmount } = render(<App />);
+  await templatePicker();
+  await waitFor(() => expect(listenMock).toHaveBeenCalledTimes(7));
+  const lists = () => invokeMock.mock.calls.filter(([command]) => command === "list_templates").length;
+  const before = lists();
+  await act(async () => void window.dispatchEvent(new Event("focus")));
+  expect(lists()).toBe(before + 1);
+
+  unmount();
+  expect(unlisten).toHaveBeenCalledTimes(7);
+  await act(async () => void window.dispatchEvent(new Event("focus")));
+  expect(lists()).toBe(before + 1);
 });

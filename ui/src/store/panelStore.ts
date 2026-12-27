@@ -114,9 +114,20 @@ function still(view: RenderView): RenderView {
   return { ...view, motion: "reduced", transition: "none" };
 }
 
-/** How many times the still panel was loaded, and its view asked for: only the last answer of each is shown. */
-let stillLoads = 0;
-let stillViews = 0;
+/**
+ * The turns of what is asked for the still panel, its images and its view: `asked` counts them, and
+ * `shown` is the last one shown. An answer older than that is not shown; one still on its way never
+ * holds back those before it, since it may fail.
+ */
+const stillImages = { asked: 0, shown: 0 };
+const stillView = { asked: 0, shown: 0 };
+
+/** Whether the answer of `turn` is newer than what is shown; if so, it is what is shown from now on. */
+function isNewer(turns: { shown: number }, turn: number): boolean {
+  if (turn < turns.shown) return false;
+  turns.shown = turn;
+  return true;
+}
 
 /** The down press of each button that repeats, while Rust has not answered it: what its release waits for. */
 const downs = new Map<string, Promise<void>>();
@@ -153,22 +164,22 @@ export const usePanelStore = create<PanelState>()((set, get) => ({
   // The images and the view each have their turn: a reading that comes in the middle brings a
   // newer view, and the images are still the ones it needs.
   loadStill: async () => {
-    const load = ++stillLoads;
+    const load = ++stillImages.asked;
     try {
       const images = onlySafe(await panelApi.fetchTemplateImages());
-      const turn = ++stillViews;
+      const turn = ++stillView.asked;
       const view = still(await panelApi.renderState());
-      if (load === stillLoads) set(turn === stillViews ? { view, images } : { images });
+      if (isNewer(stillImages, load)) set(isNewer(stillView, turn) ? { view, images } : { images });
     } catch {
       // What was shown stays.
     }
   },
 
   refreshStill: async () => {
-    const turn = ++stillViews;
+    const turn = ++stillView.asked;
     try {
       const view = still(await panelApi.renderState());
-      if (turn === stillViews) set({ view });
+      if (isNewer(stillView, turn)) set({ view });
     } catch {
       // What was shown stays.
     }

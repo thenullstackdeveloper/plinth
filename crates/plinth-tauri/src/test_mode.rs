@@ -9,9 +9,10 @@ use std::path::Path;
 
 use plinth_infra::data_dir::DataDir;
 use plinth_infra::record::Record;
-use tauri::{AppHandle, Runtime};
+use tauri::{AppHandle, Manager, Runtime};
 
 use crate::commands::Outputs;
+use crate::tray::{self, TrayTemplateItems};
 
 /// The folder of a test: an absolute path that exists.
 pub const DIR_VARIABLE: &str = "PLINTH_TEST_DIR";
@@ -59,15 +60,62 @@ pub fn wants_settings(value: Option<OsString>) -> bool {
     value.is_some_and(|value| value == "1")
 }
 
-/// Closes Plinth, as Quit does, when its standard input ends: whoever
-/// started it holds the other side of the pipe, and the system closes that
-/// side however that process ends.
-pub fn quit_with_stdin<R: Runtime>(app: AppHandle<R>) -> std::io::Result<()> {
+/// What a test asks of the tray, which it cannot reach: one line each.
+#[derive(Debug, PartialEq, Eq)]
+pub enum Ask {
+    /// `pick <id>`: pick that item of its menu.
+    Pick(String),
+    /// `menu`: say the templates in its menu, with `tray: ` before them.
+    Menu,
+}
+
+/// What `line` asks for, or none if it says nothing known.
+pub fn parse_ask(line: &str) -> Option<Ask> {
+    match line.trim_end().split_once(' ') {
+        Some(("pick", id)) => Some(Ask::Pick(id.to_string())),
+        None if line.trim_end() == "menu" => Some(Ask::Menu),
+        _ => None,
+    }
+}
+
+/// Does what a test asks of the tray, on the main thread, where the menu's
+/// own events come.
+fn do_ask<R: Runtime>(app: &AppHandle<R>, ask: Ask) {
+    let handle = app.clone();
+    let done = app.run_on_main_thread(move || match ask {
+        Ask::Pick(id) => tray::on_picked(&handle, &id),
+        Ask::Menu => {
+            let state = handle.state::<TrayTemplateItems<R>>();
+            let Ok(items) = state.0.lock() else { return };
+            let said: Vec<(String, bool)> = items
+                .iter()
+                .map(|item| {
+                    let text = item.text().unwrap_or_default();
+                    (text, item.is_checked().unwrap_or(false))
+                })
+                .collect();
+            eprintln!("tray: {}", serde_json::json!(said));
+        }
+    });
+    if let Err(e) = done {
+        eprintln!("plinth: could not reach the tray: {e}");
+    }
+}
+
+/// Does what each line of its standard input asks ([`Ask`]), and closes
+/// Plinth, as Quit does, when it ends: whoever started it holds the other
+/// side of the pipe, and the system closes that side however that process
+/// ends.
+pub fn follow_stdin<R: Runtime>(app: AppHandle<R>) -> std::io::Result<()> {
     std::thread::Builder::new()
         .name("plinth-test-stdin".into())
         .spawn(move || {
             // An input that cannot be read is one nobody holds.
-            let _ = std::io::copy(&mut std::io::stdin().lock(), &mut std::io::sink());
+            for line in std::io::stdin().lines().map_while(Result::ok) {
+                if let Some(ask) = parse_ask(&line) {
+                    do_ask(&app, ask);
+                }
+            }
             app.exit(0);
         })?;
     Ok(())
@@ -125,6 +173,21 @@ mod tests {
         fn drop(&mut self) {
             let _ = std::fs::remove_dir_all(&self.0);
         }
+    }
+
+    #[test]
+    fn a_line_asks_for_an_item_or_for_the_menu() {
+        let pick = |id: &str| Some(Ask::Pick(id.into()));
+        assert_eq!(parse_ask("pick reload\r"), pick("reload"));
+        // A template's id can have spaces.
+        assert_eq!(
+            parse_ask("pick template:my panel.yaml"),
+            pick("template:my panel.yaml")
+        );
+        assert_eq!(parse_ask("menu"), Some(Ask::Menu));
+        assert_eq!(parse_ask(""), None);
+        assert_eq!(parse_ask("pick"), None);
+        assert_eq!(parse_ask("menu now"), None);
     }
 
     #[test]

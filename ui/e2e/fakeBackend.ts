@@ -17,8 +17,10 @@ import type {
   NavTransition,
   PageDto,
   SidebarSide,
+  TemplateChoice,
   TemplateError,
   TemplateImages,
+  TemplateList,
   ThemeVars,
 } from "../src/adapters/panelApi";
 import defaultTheme from "../src/testing/fixtures/themes/default.json" with { type: "json" };
@@ -233,6 +235,34 @@ export type FakeOptions = {
   importDone?: ImportDone;
   /** What `startup_errors` answers the first time, in order; `[]` when absent, and always after. */
   startupErrors?: TemplateError[];
+  /** The templates of `list_templates`; each part absent is the one of `DEFAULT_TEMPLATES`. */
+  templates?: Partial<FakeTemplates>;
+};
+
+/**
+ * A template of a folder, as the list gives it, `(invalid)` included. `refuse` is why it does not
+ * load: `set_template` refuses it with that. Otherwise `shows` is what the panel gets with it; when
+ * absent, the panel keeps its buttons.
+ */
+export type FakeTemplate = TemplateChoice & { refuse?: string; shows?: FakeOptions };
+
+/** The templates of the two folders, the one on the panel, null for the embedded one, and the one that waits. */
+export type FakeTemplates = {
+  active: TemplateChoice | null;
+  waiting: TemplateChoice | null;
+  builtin: FakeTemplate[];
+  user: FakeTemplate[];
+};
+
+/** Plinth's own, with `desktop/` on the panel, and none of the user's. */
+export const DEFAULT_TEMPLATES: FakeTemplates = {
+  active: { key: "builtin:desktop/", label: "desktop/" },
+  waiting: null,
+  builtin: [
+    { key: "builtin:desktop/", label: "desktop/" },
+    { key: "builtin:features.yaml", label: "features" },
+  ],
+  user: [],
 };
 
 /**
@@ -468,6 +498,17 @@ function templateData(options: FakeOptions): TemplateData {
   };
 }
 
+/** A template of the list as the page gets it: what it shows, with the defaults filled in. */
+type TemplateEntry = TemplateChoice & { refuse?: string; data?: TemplateData };
+
+/** `templates` as the page gets them. */
+function templateEntries(templates: FakeTemplate[]): TemplateEntry[] {
+  return templates.map(({ shows, ...template }) => ({
+    ...template,
+    ...(shows !== undefined && { data: templateData(shows) }),
+  }));
+}
+
 /** What the fake recorded, read back with `calls(page)`. */
 export type FakeCall = { cmd: string; args: unknown };
 
@@ -525,6 +566,12 @@ export type FakeCall = { cmd: string; args: unknown };
  * `default_theme` with the default theme, whatever the template's. The import window's `import_summary` answers with
  * `options.importSummary`, `import_accept` and `import_save_report` with
  * `options.importDone`, and `import_cancel` with nothing.
+ * `list_templates` answers with `options.templates`. `set_template` puts one of them on the panel,
+ * with none waiting, and fires `panel-changed` before it answers, as Rust does; one that is not
+ * in the list, or that does not load (`refuse`), is refused with Rust's words, and nothing changes
+ * or is fired. `emitTemplatePicked` picks one as the tray does, `changeTemplates` changes what is in
+ * the folders and says nothing, and `holdAnswers` keeps the answers of a command until
+ * `letAnswerGo`.
  */
 export async function installFakeBackend(page: Page, options: FakeOptions = {}): Promise<void> {
   await page.addInitScript(fakeWindow, fakeSetup(options));
@@ -542,10 +589,12 @@ export type FakeSetup = Pick<FakeOptions, "sidebarSide" | "failPress" | "motion"
   importSummary: ImportSummary;
   importDone: ImportDone;
   startupErrors: TemplateError[];
+  templates: Pick<FakeTemplates, "active" | "waiting"> & { builtin: TemplateEntry[]; user: TemplateEntry[] };
 };
 
 /** The setup of a fake backend for `options`. */
 export function fakeSetup(options: FakeOptions = {}): FakeSetup {
+  const templates = { ...DEFAULT_TEMPLATES, ...options.templates };
   return {
     sidebarSide: options.sidebarSide,
     failPress: options.failPress,
@@ -559,6 +608,11 @@ export function fakeSetup(options: FakeOptions = {}): FakeSetup {
     importSummary: options.importSummary ?? DEFAULT_IMPORT_SUMMARY,
     importDone: options.importDone ?? DEFAULT_IMPORT_DONE,
     startupErrors: [...(options.startupErrors ?? [])],
+    templates: {
+      ...templates,
+      builtin: templateEntries(templates.builtin),
+      user: templateEntries(templates.user),
+    },
   };
 }
 
@@ -612,6 +666,8 @@ export function fakeWindow(
   };
   /** The displays connected now. */
   let displays = setup.displays;
+  /** The templates in the folders now, the one on the panel and the one that waits. */
+  let templates = setup.templates;
   /** Where the last change of the displays left the panel, when it said so, until another display is chosen. */
   let placedByChange: DisplaySettings["placed"] | undefined;
   /** Where the panel is for the saved choice: on its display, or the window on the primary one. */
@@ -874,6 +930,42 @@ export function fakeWindow(
     return "none";
   };
 
+  /** A new template on the panel, a new generation on page 0 of the root and unlocked, as Rust's `put_template`. */
+  const putTemplate = (next: TemplateData) => {
+    data = next;
+    state.generation += 1;
+    state.page = 0;
+    state.stack = [];
+    state.locked = false;
+    // The template before let its held keys go.
+    state.held.clear();
+    state.looping.clear();
+    state.repeating.clear();
+    // Nothing of the new template has been read.
+    state.values.clear();
+  };
+
+  /** Puts the template `key` of the list on the panel, as the user's choice, or throws why not, as Rust says it. */
+  const pickTemplate = (key: string) => {
+    const label = key.replace(/^builtin:/, "").replace(/\.yaml$/, "");
+    const picked = [...templates.builtin, ...templates.user].find((template) => template.key === key);
+    if (picked === undefined) throw `\`${label}\` is no longer in its folder`;
+    if (picked.refuse !== undefined) throw `\`${label}\` did not load: ${picked.refuse}`;
+    templates = { ...templates, active: { key, label }, waiting: null };
+    putTemplate(picked.data ?? data);
+    emit("panel-changed", null);
+  };
+
+  /** The answers kept, each to be let go, by the command they are of: only of those a test holds. */
+  const held = new Map<string, (() => void)[]>();
+  /** Waits, when the answers of `cmd` are held, until this one is let go. */
+  const whileHeld = (cmd: string) =>
+    new Promise<void>((letGo) => {
+      const waiting = held.get(cmd);
+      if (waiting === undefined) letGo();
+      else waiting.push(letGo);
+    });
+
   const internals = {
     transformCallback(callback: (payload: unknown) => void) {
       const id = nextId++;
@@ -1051,6 +1143,23 @@ export function fakeWindow(
           return data.contrast;
         case "default_theme":
           return setup.defaultTheme;
+        case "list_templates": {
+          const choices = (entries: TemplateEntry[]) => entries.map(({ key, label }) => ({ key, label }));
+          const list: TemplateList = {
+            active: templates.active,
+            waiting: templates.waiting,
+            builtin: choices(templates.builtin),
+            user: choices(templates.user),
+          };
+          // Held, it still says what there was when it was asked for.
+          await whileHeld(cmd);
+          return list;
+        }
+        case "set_template":
+          // Held, nothing has changed yet: Rust reads and checks the template first.
+          await whileHeld(cmd);
+          pickTemplate(args.key as string);
+          return null;
         case "import_summary":
           return setup.importSummary;
         case "import_accept":
@@ -1086,19 +1195,21 @@ export function fakeWindow(
   w.__plinthViewKey = () => key();
   /** A new template on the backend, a new generation on page 0 of the root and unlocked, announced like the tray does. */
   w.__plinthChangeTemplate = (next: TemplateData) => {
-    data = next;
-    state.generation += 1;
-    state.page = 0;
-    state.stack = [];
-    state.locked = false;
-    // The template before let its held keys go.
-    state.held.clear();
-    state.looping.clear();
-    state.repeating.clear();
-    // Nothing of the new template has been read.
-    state.values.clear();
+    putTemplate(next);
     emit("panel-changed", null);
   };
+  /** The template `key` of the list picked in the tray. */
+  w.__plinthPickTemplate = pickTemplate;
+  /** Other templates in the folders: nobody is told. */
+  w.__plinthChangeTemplates = (next: Partial<FakeSetup["templates"]>) => {
+    templates = { ...templates, ...next };
+  };
+  /** Keeps the answers of `cmd` from now on. */
+  w.__plinthHoldAnswers = (cmd: string) => held.set(cmd, held.get(cmd) ?? []);
+  /** How many answers of `cmd` were kept, those let go included. */
+  w.__plinthHeldAnswers = (cmd: string) => held.get(cmd)?.length ?? 0;
+  /** Lets the answer `index` of `cmd` go. */
+  w.__plinthLetAnswerGo = (cmd: string, index: number) => held.get(cmd)?.[index]?.();
   /** New readings: each button of `labels` shows its label, announced as Rust's reading thread does. */
   w.__plinthReadings = (labels: Record<string, string>) => {
     for (const [id, label] of Object.entries(labels)) state.values.set(id, label);
@@ -1129,6 +1240,57 @@ export async function emitPanelChanged(page: Page, next: FakeOptions = {}): Prom
   await page.evaluate(
     (data) => (window as unknown as { __plinthChangeTemplate: (d: TemplateData) => void }).__plinthChangeTemplate(data),
     templateData(next),
+  );
+}
+
+/** Picks the template `key` of the list, as the tray does: on the panel, with `panel-changed` fired. */
+export async function emitTemplatePicked(page: Page, key: string): Promise<void> {
+  await page.evaluate(
+    (picked) => (window as unknown as { __plinthPickTemplate: (k: string) => void }).__plinthPickTemplate(picked),
+    key,
+  );
+}
+
+/** Changes what `list_templates` answers from now on, and fires nothing: a file copied to the folder tells nobody. */
+export async function changeTemplates(page: Page, next: Partial<FakeTemplates>): Promise<void> {
+  const { builtin, user, ...rest } = next;
+  await page.evaluate(
+    (templates) =>
+      (
+        window as unknown as { __plinthChangeTemplates: (t: Partial<FakeSetup["templates"]>) => void }
+      ).__plinthChangeTemplates(templates),
+    {
+      ...rest,
+      ...(builtin !== undefined && { builtin: templateEntries(builtin) }),
+      ...(user !== undefined && { user: templateEntries(user) }),
+    },
+  );
+}
+
+/** Keeps every answer of `cmd` from now on, `list_templates` or `set_template`, until `letAnswerGo`. */
+export async function holdAnswers(page: Page, cmd: "list_templates" | "set_template"): Promise<void> {
+  await page.evaluate(
+    (held) => void (window as unknown as { __plinthHoldAnswers: (c: string) => void }).__plinthHoldAnswers(held),
+    cmd,
+  );
+}
+
+/** How many answers of `cmd` have been kept, those let go included. */
+export function heldAnswers(page: Page, cmd: string): Promise<number> {
+  return page.evaluate(
+    (held) => (window as unknown as { __plinthHeldAnswers: (c: string) => number }).__plinthHeldAnswers(held),
+    cmd,
+  );
+}
+
+/** Lets the answer `index` of `cmd` go, counting from 0 those kept, in the order they were asked for. */
+export async function letAnswerGo(page: Page, cmd: string, index: number): Promise<void> {
+  await page.evaluate(
+    ([held, at]) =>
+      (
+        window as unknown as { __plinthLetAnswerGo: (c: string, i: number) => void }
+      ).__plinthLetAnswerGo(held, at),
+    [cmd, index] as const,
   );
 }
 

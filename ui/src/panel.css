@@ -920,6 +920,55 @@ main:has(> .panel) {
   line-height: 17px;
 }
 
+/* The template, over everything that is about it, and under it the one that waits. */
+.settings-window__head {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 8px var(--settings-side);
+  border-bottom: 1px solid var(--settings-line);
+}
+
+.settings-window__template {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 12px;
+  max-width: 100%;
+}
+
+.settings-window__select {
+  box-sizing: border-box;
+  width: 300px;
+  min-width: 0;
+  height: 32px;
+  padding: 0 10px;
+  overflow: hidden;
+  border: 1px solid var(--plinth-color-border-default);
+  border-radius: 6px;
+  background-color: var(--plinth-color-button-background-rest);
+  color: inherit;
+  color-scheme: dark;
+  font: inherit;
+  font-weight: 600;
+  text-overflow: ellipsis;
+}
+
+.settings-window__select:focus-visible {
+  outline: 2px solid var(--plinth-color-text-default);
+  outline-offset: 2px;
+}
+
+.settings-window__waiting {
+  margin: 0;
+  color: var(--plinth-color-surface-accent);
+  font-size: var(--settings-hint);
+  line-height: 16px;
+  overflow-wrap: anywhere;
+}
+
 .settings-window__body {
   display: flex;
   flex: 1;

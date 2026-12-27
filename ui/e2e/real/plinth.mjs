@@ -55,7 +55,9 @@ let folders = 0;
  * Starts Plinth with the template in the folder `template`, and waits for its panel. `files` are
  * texts written last in its data folder, by their path there. With `record`, it writes its keys and
  * launchers down instead, and `recorded()` gives them. With `settings`, its settings window opens too:
- * `settingsPage`, with its map drawn.
+ * `settingsPage`, with its map drawn. `restart()` closes it and opens it again on the same data, and
+ * gives what this gives. `pickInTray(id)` picks an item of the tray's menu, and `trayTemplates()` says
+ * its templates and which one is checked. `stop()`, of any of them, ends the last one and deletes the data.
  */
 export async function startPlinth({
   template,
@@ -83,6 +85,28 @@ export async function startPlinth({
   if (launchers) writeFileSync(join(dir, "launchers.json"), JSON.stringify(launchers));
   for (const [path, text] of Object.entries(files)) writeFileSync(join(dir, path), text);
 
+  let current;
+  let stopped;
+  const forget = () => rmSync(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
+  const stop = () => (stopped ??= current.close().finally(forget));
+  const start = async () => {
+    current = await open({ dir, record, settings });
+    return { ...current, stop, restart };
+  };
+  const restart = async () => {
+    await current.close();
+    return start();
+  };
+  try {
+    return await start();
+  } catch (error) {
+    forget();
+    throw error;
+  }
+}
+
+/** Opens Plinth on the data folder `dir`, and waits for its panel. `close()` ends it and leaves the folder. */
+async function open({ dir, record, settings }) {
   const recordPath = join(dir, "record.txt");
   const child = spawn(EXE, [], {
     env: {
@@ -104,17 +128,16 @@ export async function startPlinth({
   exited.catch(() => {});
 
   let browser;
-  let stopped;
+  let closed;
   const end = async () => {
     await browser?.close().catch(() => {});
     child.stdin.end();
     const inTime = await Promise.race([exited.then(() => true, () => true), sleep(5_000)]);
     if (!inTime && isRunning(child.pid)) await kill(child.pid);
     await until(async () => !(await portIsOpen()), 10_000, `Port ${PORT} is still open.`);
-    rmSync(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
     if (!inTime) throw new Error("Plinth did not close when its input ended.");
   };
-  const stop = () => (stopped ??= end());
+  const close = () => (closed ??= end());
 
   try {
     let why = "";
@@ -153,15 +176,26 @@ export async function startPlinth({
       settingsPage,
       dir,
       child,
+      pickInTray: (id) => void child.stdin.write(`pick ${id}\n`),
+      trayTemplates: async () => {
+        const before = said.length;
+        child.stdin.write("menu\n");
+        const line = await until(
+          () => said.slice(before).match(/^tray: (.*)\n/m)?.[1],
+          10_000,
+          () => `The tray does not answer.\n${said}`,
+        );
+        return JSON.parse(line).map(([name, checked]) => ({ name, checked }));
+      },
       hwnd: () => panelWindow(child.pid),
       stderr: () => said,
       recorded: () => readFileSync(recordPath, "utf8"),
       exited,
-      stop,
+      close,
     };
   } catch (error) {
     if (isRunning(child.pid)) await kill(child.pid);
-    await stop().catch(() => {});
+    await close().catch(() => {});
     throw error;
   }
 }
