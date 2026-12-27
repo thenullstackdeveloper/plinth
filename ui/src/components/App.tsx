@@ -9,29 +9,13 @@ import {
   type ThemeVars,
 } from "../adapters/panelApi";
 import { usePanelStore } from "../store/panelStore";
+import { subscription } from "../subscription";
 import { themeStyle } from "../theme";
 import { ErrorStrip, type ErrorStripProps } from "./ErrorStrip";
 import { ImportView } from "./ImportView";
 import { Panel } from "./Panel";
 import { SettingsView } from "./SettingsView";
 import { TemplateErrorCard } from "./TemplateErrorCard";
-
-/**
- * Keeps a subscription until the effect is cleaned up. `listen` resolves
- * later, so a cleanup before that unsubscribes as soon as it does.
- */
-function subscription(subscribe: Promise<() => void>): () => void {
-  let cancelled = false;
-  let unlisten: (() => void) | null = null;
-  void subscribe.then((stop) => {
-    if (cancelled) stop();
-    else unlisten = stop;
-  });
-  return () => {
-    cancelled = true;
-    unlisten?.();
-  };
-}
 
 /**
  * The settings window loads the same page on `#settings`, and the import

@@ -1,6 +1,6 @@
-import { type CSSProperties, useEffect } from "react";
+import { type CSSProperties, type ReactNode, useEffect } from "react";
 
-import { touchEnded } from "../adapters/panelApi";
+import { type RenderView, touchEnded } from "../adapters/panelApi";
 import { usePanelStore } from "../store/panelStore";
 import { themeStyle } from "../theme";
 import { createTouchEnd } from "../touchEnd";
@@ -48,30 +48,20 @@ function useQuitPromptClosesOnLeave(generation: number | undefined, viewKey: str
 }
 
 /**
- * The panel layout: the sidebar on its side, and the page of the view on
- * screen, under the template's theme and effects. `data-press` picks the
- * press feedback of every button, the sidebar's too, in panel.css, and
- * `data-long-press` how a long press shows it is coming, over
- * `--rt-long-press-ms`. `data-plinth-theme` names the theme for tests
- * only: no rule of panel.css depends on it. The template's panel
- * background, when its image is in the store and passes `safeImageSrc`, is
- * painted on the panel itself, outside the page that slides, with
- * `data-panel-background` so the sidebar lets it show through; without one,
- * neither, and the sidebar keeps its colour. Over the page, never the
- * sidebar, the error strip while there is an error. Over it all, while a Quit
- * waits for its answer, the quit dialog.
+ * The panel layout: the sidebar on its side, and the page of `view`, under
+ * the template's theme and effects. `data-press` picks the press feedback of
+ * every button, the sidebar's too, in panel.css, and `data-long-press` how a
+ * long press shows it is coming, over `--rt-long-press-ms`.
+ * `data-plinth-theme` names the theme for tests only: no rule of panel.css
+ * depends on it. The template's panel background, when its image is in the
+ * store and passes `safeImageSrc`, is painted on the panel itself, outside the
+ * page that slides, with `data-panel-background` so the sidebar lets it show
+ * through; without one, neither, and the sidebar keeps its colour. `overPage`
+ * goes over the page, never the sidebar, and `overAll` over both. It only
+ * draws: the settings window shows it small, where nothing can be pressed.
  */
-export function Panel() {
-  const view = usePanelStore((s) => s.view);
-  const error = usePanelStore((s) => s.error);
-  const dismissError = usePanelStore((s) => s.dismissError);
-  const quitPrompt = usePanelStore((s) => s.quitPrompt);
-  const confirmQuit = usePanelStore((s) => s.confirmQuit);
-  const cancelQuit = usePanelStore((s) => s.cancelQuit);
+export function PanelScreen({ view, overPage, overAll }: { view: RenderView; overPage?: ReactNode; overAll?: ReactNode }) {
   const images = useKeyImages();
-  useTouchEnd();
-  useQuitPromptClosesOnLeave(view?.generation, view?.view.key);
-  if (!view) return null;
 
   const backgroundId = view.panelBackgroundId;
   const background = backgroundOf(
@@ -120,10 +110,34 @@ export function Panel() {
         motion={view.motion}
         mouseGuard={view.mouseGuard}
       >
-        {error !== null && <ErrorStrip error={error} onDismiss={dismissError} />}
+        {overPage}
       </PageView>
       {view.sidebarSide === "right" && sidebar}
-      {quitPrompt !== null && <QuitDialog onConfirm={() => void confirmQuit()} onCancel={cancelQuit} />}
+      {overAll}
     </div>
+  );
+}
+
+/**
+ * The panel of its window: the view on screen, with the error strip over the
+ * page while there is an error and, over it all, the quit dialog while a Quit
+ * waits for its answer.
+ */
+export function Panel() {
+  const view = usePanelStore((s) => s.view);
+  const error = usePanelStore((s) => s.error);
+  const dismissError = usePanelStore((s) => s.dismissError);
+  const quitPrompt = usePanelStore((s) => s.quitPrompt);
+  const confirmQuit = usePanelStore((s) => s.confirmQuit);
+  const cancelQuit = usePanelStore((s) => s.cancelQuit);
+  useTouchEnd();
+  useQuitPromptClosesOnLeave(view?.generation, view?.view.key);
+  if (!view) return null;
+  return (
+    <PanelScreen
+      view={view}
+      overPage={error !== null && <ErrorStrip error={error} onDismiss={dismissError} />}
+      overAll={quitPrompt !== null && <QuitDialog onConfirm={() => void confirmQuit()} onCancel={cancelQuit} />}
+    />
   );
 }

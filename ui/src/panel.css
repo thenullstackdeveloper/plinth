@@ -1169,6 +1169,26 @@ main:has(> .panel) {
   margin: 0;
 }
 
+/* The panel in small, over a frame of its own size. What the window says of
+   its text is not the panel's: the panel starts from the page's, as in its
+   window. */
+.panel-miniature {
+  position: relative;
+  flex: none;
+  overflow: hidden;
+  outline: 1px solid var(--plinth-color-border-default);
+  border-radius: 5px;
+  pointer-events: none;
+}
+
+.panel-miniature__panel {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  font: initial;
+  transform-origin: 0 0;
+}
+
 /* Why a change was refused: across the window, whatever is scrolled. */
 .settings-window__foot {
   flex: none;

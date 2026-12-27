@@ -22,12 +22,16 @@ import {
 } from "../adapters/panelApi";
 import { mainDisplay } from "../displayMap";
 import { DisplayMap } from "./DisplayMap";
+import { PanelMiniature } from "./PanelMiniature";
 
 /** Whether the panel covers its display or is a window on it, as the settings name them. */
 const SHOWN_AS: { fullScreen: boolean; label: string }[] = [
   { fullScreen: true, label: "Full screen" },
   { fullScreen: false, label: "Window" },
 ];
+
+/** The room the small panel has, under the map. */
+const MINIATURE = { width: 380, height: 132 };
 
 /** The key sizes, smallest first, as the settings name them. */
 const KEY_SIZES: { size: KeySize; label: string }[] = [
@@ -208,7 +212,8 @@ function Setting(props: {
 
 /**
  * The settings of the panel: on the left where it goes, a map of the
- * displays and a line that says where it is now; on the right the rest. Every
+ * displays, a line that says where it is now and the panel itself, small; on
+ * the right the rest. Every
  * change is sent at once, and what Rust answers is what is shown; a change it
  * refuses goes to `onError`, and the saved choice stays. Any choice picked
  * clears it, the checked one included, which sends nothing.
@@ -273,7 +278,7 @@ export function SettingsView({ onError }: { onError: (reason: string | null) => 
   return (
     <div className="settings-window__body" onClick={dismiss}>
       <div className="settings-window__map">
-        {displays !== null && place !== null && (
+        {displays !== null && settings !== null && place !== null && (
           <>
             <DisplayMap
               displays={displays}
@@ -296,6 +301,7 @@ export function SettingsView({ onError }: { onError: (reason: string | null) => 
               </p>
             )}
             <p className="settings-window__where">{place.where}</p>
+            <PanelMiniature width={settings.panelWidth} height={settings.panelHeight} box={MINIATURE} />
           </>
         )}
       </div>

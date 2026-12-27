@@ -87,8 +87,9 @@ tested.
   resolution and the main one marked. Click one to put the panel there, and choose in **Show as**
   whether it fills that display (**Full screen**, the way a touch screen is used) or is the
   900×300 window on it (**Window**), which is how Plinth starts the first time, on the main
-  display; if you change which display is the main one, that window goes with it. A line under
-  the map says where the panel is now. A change applies at once and Plinth opens there next time.
+  display; if you change which display is the main one, that window goes with it. Under the
+  map, a line says where the panel is now and your panel is drawn small, as it looks there with
+  the settings chosen; it is only to look at. A change applies at once and Plinth opens there next time.
   If that display is not connected, or none of your templates fits it, the panel is a window on
   the main display, a line under the map says so, and your choice is kept. Why a change was
   refused is read at the foot of the window.

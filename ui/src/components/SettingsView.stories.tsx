@@ -12,7 +12,9 @@ import type {
   MotionMode,
   SidebarSide,
 } from "../adapters/panelApi";
+import { usePanelStore } from "../store/panelStore";
 import defaultTheme from "../testing/fixtures/themes/default.json";
+import { appComponent, component, inRow, viewWith } from "../testing/views";
 import { SettingsApp } from "./App";
 
 const DISPLAY1 = "\\\\.\\DISPLAY1";
@@ -35,7 +37,7 @@ const MAIN = "DISPLAY1, 1920 × 1080, main display";
 const SECOND = "DISPLAY2, 2560 × 1440";
 
 /** What is saved before the user chooses: the window on the main display. */
-const byDefault: Omit<DisplaySettings, "placed"> = {
+const byDefault: Omit<DisplaySettings, "panelWidth" | "panelHeight" | "placed"> = {
   monitor: null,
   fullScreen: false,
   keySize: "medium",
@@ -58,13 +60,20 @@ let settings: DisplaySettings;
 /** What `template_checks` answers: the pairs of the active template's colours that fall short. */
 let checks: ContrastFailure[] = [];
 
-/** The handler of each event the view listens to, by event name. */
-let handlers: Record<string, () => void> = {};
+/** The handlers of each event the view listens to, by event name. */
+let handlers: Record<string, (() => void)[]> = {};
+
+/** The panel, as `render_state` answers it: two keys and the sidebar on the side of the settings. */
+const panelNow = () =>
+  viewWith([inRow([component("world_map", "World map"), component("bags", "Bags")])], {
+    sidebar: [appComponent("lock", "Lock", "toggle_lock"), appComponent("quit", "Quit", "quit", 1)],
+    sidebarSide: settings.sidebarSide,
+  });
 
 /** A press on the panel changes `patch` of the settings and tells the view so, as Rust does. */
 function fromThePanel(patch: Partial<DisplaySettings>) {
   settings = { ...settings, ...patch };
-  handlers["settings-changed"]?.();
+  for (const handler of handlers["settings-changed"] ?? []) handler();
 }
 
 /**
@@ -74,23 +83,32 @@ function fromThePanel(patch: Partial<DisplaySettings>) {
  * throw `failSet` when it is given; `template_checks` answers `checks`, and
  * `default_theme` the default theme. The panel is where the choice puts it,
  * or the window on the main display when that one is missing, unless `saved`
- * says where it is.
+ * says where it is, and as large as its display in full screen;
+ * `render_state` answers `panelNow`, with no images.
  */
 function backend(displays: Display[], saved: Partial<DisplaySettings> = {}, failSet?: string) {
   const placedFor = ({ monitor, fullScreen }: Pick<DisplaySettings, "monitor" | "fullScreen">) =>
     monitor !== null && displays.some((display) => display.id === monitor)
       ? { monitor, fullScreen }
       : { monitor: displays.find((display) => display.primary)?.id ?? null, fullScreen: false };
+  const sizeAt = ({ monitor, fullScreen }: DisplaySettings["placed"]) => {
+    const on = fullScreen ? displays.find((display) => display.id === monitor) : undefined;
+    return { panelWidth: on?.width ?? 900, panelHeight: on?.height ?? 300 };
+  };
   const choice = { ...byDefault, ...saved };
-  settings = { ...choice, placed: saved.placed ?? placedFor(choice) };
+  const placed = saved.placed ?? placedFor(choice);
+  settings = { ...choice, ...sizeAt(placed), placed };
   mocked(invoke).mockImplementation(async (cmd: string, args?: unknown) => {
     if (cmd === "default_theme") return defaultTheme.vars;
     if (cmd === "list_displays") return displays;
     if (cmd === "display_settings") return settings;
+    if (cmd === "render_state") return panelNow();
+    if (cmd === "template_images") return {};
     if (cmd === "set_display_settings") {
       if (failSet !== undefined) throw failSet;
       const { monitor, fullScreen } = args as Pick<DisplaySettings, "monitor" | "fullScreen">;
-      settings = { ...settings, monitor, fullScreen, placed: placedFor({ monitor, fullScreen }) };
+      const at = placedFor({ monitor, fullScreen });
+      settings = { ...settings, monitor, fullScreen, ...sizeAt(at), placed: at };
       return settings;
     }
     if (cmd === "set_key_size") {
@@ -130,12 +148,13 @@ const meta = {
   component: SettingsApp,
   parameters: { window: "settings" },
   beforeEach: () => {
+    usePanelStore.setState(usePanelStore.getInitialState(), true);
     mocked(invoke).mockReset();
     checks = [];
     handlers = {};
     mocked(listen).mockReset();
     mocked(listen).mockImplementation(async (event, handler) => {
-      handlers[event] = () => handler({ event, id: 1, payload: null });
+      (handlers[event] ??= []).push(() => handler({ event, id: 1, payload: null }));
       return () => {};
     });
     backend(twoDisplays);
@@ -151,7 +170,7 @@ export const TwoDisplays: Story = {
     const map = await canvas.findByRole("group", { name: "Where the panel goes" });
     await expect(map).toBeVisible();
     // In the settings window, 880 × 600, not in the panel's frame.
-    await expect(canvasElement.querySelector(".panel")).toBeNull();
+    await expect(map.closest(".panel")).toBeNull();
     const frame = canvasElement.querySelector("main.settings-window")!.getBoundingClientRect();
     await expect([frame.width, frame.height]).toEqual([880, 600]);
     await expect(canvas.getByRole("radio", { name: MAIN })).toBeChecked();
@@ -171,6 +190,15 @@ export const TwoDisplays: Story = {
     for (const group of groups) {
       await expect(group.getBoundingClientRect().left).toBeGreaterThan(map.getBoundingClientRect().right);
     }
+    // The panel, small, under the line that says where it is, inside its column.
+    await waitFor(() => expect(canvasElement.querySelector(".panel-miniature .panel")).not.toBeNull());
+    const small = canvasElement.querySelector(".panel-miniature")!.getBoundingClientRect();
+    const column = canvasElement.querySelector(".settings-window__map")!.getBoundingClientRect();
+    await expect(small.top).toBeGreaterThanOrEqual(canvas.getByText("Window on DISPLAY1").getBoundingClientRect().bottom);
+    await expect(small.bottom).toBeLessThanOrEqual(column.bottom);
+    await expect(small.left).toBeGreaterThanOrEqual(column.left);
+    await expect(small.right).toBeLessThanOrEqual(column.right);
+    await expect(Math.abs(small.width / small.height - 3)).toBeLessThan(0.05);
     // The window keeps its size: it is not asked for another.
     await expect(invoke).not.toHaveBeenCalledWith("fit_settings_window", expect.anything());
   },
@@ -193,10 +221,14 @@ export const ThreeDisplays: Story = {
   beforeEach: () => {
     backend(threeDisplays, { monitor: DISPLAY2, fullScreen: true });
   },
-  play: async ({ canvas }) => {
+  play: async ({ canvas, canvasElement }) => {
     await expect(await canvas.findByRole("radio", { name: "DISPLAY2, 1920 × 480" })).toBeChecked();
     await expect(canvas.getByRole("radio", { name: "Full screen" })).toBeChecked();
     await expect(canvas.getByText("Full screen on DISPLAY2")).toBeVisible();
+    // The panel is as wide and low as the touch screen it fills.
+    await waitFor(() => expect(canvasElement.querySelector(".panel-miniature .panel")).not.toBeNull());
+    const small = canvasElement.querySelector(".panel-miniature")!.getBoundingClientRect();
+    await expect(Math.abs(small.width / small.height - 4)).toBeLessThan(0.05);
   },
 };
 

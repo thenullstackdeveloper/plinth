@@ -222,12 +222,14 @@ const STATE_KEYS = [
   "error",
   "images",
   "load",
+  "loadStill",
   "navigate",
   "press",
   "pressButton",
   "queueTemplateErrors",
   "quitPrompt",
   "refresh",
+  "refreshStill",
   "releasePress",
   "showTemplateError",
   "templateErrors",
@@ -430,4 +432,117 @@ test("a change of page that works clears the error, and so does dismissError", a
   usePanelStore.getState().dismissError();
   expect(usePanelStore.getState().error).toBeNull();
   expect(usePanelStore.getState().view).toBe(view);
+});
+
+/** What `loadStill` and `refreshStill` keep of `view`: the same, standing still. */
+const still = (view: RenderView): RenderView => ({ ...view, motion: "reduced", transition: "none" });
+
+const PNG = "data:image/png;base64,AA==";
+const GIF = "data:image/gif;base64,AA==";
+
+test("loadStill keeps the view standing still, with the images that may be painted", async () => {
+  const view = viewWith([[component("a")], [component("b")]], { at: 1, transition: "next", motion: "always" });
+  const images = { t1i0: GIF, "t1i0-still": PNG, t1i1: "https://example.com/a.png", t1i2: "javascript:alert(1)" };
+  invokeMock.mockImplementation((command) => Promise.resolve(command === "template_images" ? images : view));
+
+  await usePanelStore.getState().loadStill();
+
+  expect(invokeMock.mock.calls.map(([command]) => command).sort()).toEqual(["render_state", "template_images"]);
+  expect(usePanelStore.getState().view).toEqual(still(view));
+  expect(usePanelStore.getState().images).toEqual({ t1i0: GIF, "t1i0-still": PNG });
+  expect(usePanelStore.getState().error).toBeNull();
+});
+
+test.each(["render_state", "template_images"])("loadStill changes nothing when %s fails", async (failing) => {
+  const before = { view: viewWith([[component("a")]]), images: { t1i0: PNG }, error: null };
+  usePanelStore.setState(before);
+  const next = { ...viewWith([[component("b")]]), generation: 2 };
+  invokeMock.mockImplementation((command) => {
+    if (command === failing) return Promise.reject("poisoned lock");
+    return Promise.resolve(command === "template_images" ? { t2i0: GIF } : next);
+  });
+
+  await usePanelStore.getState().loadStill();
+
+  expect(invokeMock).toHaveBeenCalledWith(failing);
+  const { view, images, error } = usePanelStore.getState();
+  expect(view).toBe(before.view);
+  expect(images).toBe(before.images);
+  expect(error).toBeNull();
+});
+
+test("refreshStill keeps the view of any page or template standing still, without the images", async () => {
+  const images = { t1i0: PNG };
+  usePanelStore.setState({ view: still(viewWith([[component("clock", "13:05")], [component("b")]])), images });
+
+  // Where `refresh` would drop it: another page of another template.
+  const other = {
+    ...viewWith([[component("clock", "13:06")], [component("b")]], { at: 1, transition: "next", motion: "system" }),
+    generation: 2,
+  };
+  invokeMock.mockResolvedValue(other);
+  await usePanelStore.getState().refreshStill();
+
+  expect(invokeMock.mock.calls).toStrictEqual([["render_state"]]);
+  expect(usePanelStore.getState().view).toEqual(still(other));
+  expect(usePanelStore.getState().images).toBe(images);
+});
+
+test("a failed refreshStill changes nothing", async () => {
+  const view = still(viewWith([[component("a")]]));
+  usePanelStore.setState({ view });
+  invokeMock.mockRejectedValue("poisoned lock");
+
+  await usePanelStore.getState().refreshStill();
+
+  expect(invokeMock).toHaveBeenCalledWith("render_state");
+  expect(usePanelStore.getState().view).toBe(view);
+  expect(usePanelStore.getState().error).toBeNull();
+});
+
+/** The backend answers the images at once and holds every view: calling the `i`-th of the list answers the `i`-th asked for. */
+function heldViews(images: () => Record<string, string>) {
+  const held: ((view: RenderView) => void)[] = [];
+  invokeMock.mockImplementation((command) =>
+    command === "template_images" ? Promise.resolve(images()) : new Promise((resolve) => held.push(resolve)),
+  );
+  return held;
+}
+
+/** Until the backend was asked for `count` views. */
+const asked = (held: unknown[], count: number) => vi.waitFor(() => expect(held).toHaveLength(count));
+
+test.each(["loadStill", "refreshStill"] as const)("of two %s that cross, the last one asked for stays", async (ask) => {
+  const [first, last] = [viewWith([[component("first")]]), viewWith([[component("last")]])];
+  const held = heldViews(() => ({}));
+  const one = usePanelStore.getState()[ask]();
+  await asked(held, 1);
+  const two = usePanelStore.getState()[ask]();
+  await asked(held, 2);
+
+  held[1](last);
+  await two;
+  expect(usePanelStore.getState().view).toEqual(still(last));
+  held[0](first);
+  await one;
+  expect(usePanelStore.getState().view).toEqual(still(last));
+});
+
+test("a new reading that overtakes a new template keeps the view of the one and the images of the other", async () => {
+  const template = { ...viewWith([[component("clock", "13:05")]]), generation: 2 };
+  const reading = { ...viewWith([[component("clock", "13:06")]]), generation: 2 };
+  usePanelStore.setState({ view: still(viewWith([[component("a")]])), images: { t1i0: PNG } });
+  const held = heldViews(() => ({ t2i0: GIF }));
+  const loading = usePanelStore.getState().loadStill();
+  await asked(held, 1);
+  const refreshing = usePanelStore.getState().refreshStill();
+  await asked(held, 2);
+
+  held[1](reading);
+  await refreshing;
+  held[0](template);
+  await loading;
+
+  expect(usePanelStore.getState().view).toEqual(still(reading));
+  expect(usePanelStore.getState().images).toEqual({ t2i0: GIF });
 });

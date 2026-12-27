@@ -42,6 +42,14 @@ type PanelState = {
    */
   refresh(): Promise<void>;
   /**
+   * The panel to be looked at and not used, as Plinth settings shows it small: its images and its
+   * view, which does not move whatever the user or the template say. If either fails, everything
+   * stays as it was, and it is no error.
+   */
+  loadStill(): Promise<void>;
+  /** The view of `loadStill` again, on whatever page it is now, without the images. */
+  refreshStill(): Promise<void>;
+  /**
    * A press on `componentId`, made on the view of key `viewKey`: whoever
    * presses says which view it saw, whether a finger made it (`touch`), and
    * which `gesture` made it, none for a tap.
@@ -82,19 +90,33 @@ type PanelState = {
  * them, the panel still loads, without images.
  */
 async function fetchSafeImages(): Promise<TemplateImages> {
-  const images: TemplateImages = {};
   try {
-    const sent: unknown = await panelApi.fetchTemplateImages();
-    if (typeof sent !== "object" || sent === null) return images;
-    for (const [id, uri] of Object.entries(sent)) {
-      const safe = safeImageSrc(uri);
-      if (safe !== null) images[id] = safe;
-    }
+    return onlySafe(await panelApi.fetchTemplateImages());
   } catch {
     // No images: the buttons show their labels.
+    return {};
+  }
+}
+
+/** Those of the images `sent` that pass `safeImageSrc`. */
+function onlySafe(sent: unknown): TemplateImages {
+  const images: TemplateImages = {};
+  if (typeof sent !== "object" || sent === null) return images;
+  for (const [id, uri] of Object.entries(sent)) {
+    const safe = safeImageSrc(uri);
+    if (safe !== null) images[id] = safe;
   }
   return images;
 }
+
+/** `view` with nothing that moves: neither its pictures nor the change that brought it. */
+function still(view: RenderView): RenderView {
+  return { ...view, motion: "reduced", transition: "none" };
+}
+
+/** How many times the still panel was loaded, and its view asked for: only the last answer of each is shown. */
+let stillLoads = 0;
+let stillViews = 0;
 
 /** The down press of each button that repeats, while Rust has not answered it: what its release waits for. */
 const downs = new Map<string, Promise<void>>();
@@ -125,6 +147,30 @@ export const usePanelStore = create<PanelState>()((set, get) => ({
       set({ view });
     } catch (reason) {
       set({ error: { title: LOAD_TITLE, reason: String(reason) } });
+    }
+  },
+
+  // The images and the view each have their turn: a reading that comes in the middle brings a
+  // newer view, and the images are still the ones it needs.
+  loadStill: async () => {
+    const load = ++stillLoads;
+    try {
+      const images = onlySafe(await panelApi.fetchTemplateImages());
+      const turn = ++stillViews;
+      const view = still(await panelApi.renderState());
+      if (load === stillLoads) set(turn === stillViews ? { view, images } : { images });
+    } catch {
+      // What was shown stays.
+    }
+  },
+
+  refreshStill: async () => {
+    const turn = ++stillViews;
+    try {
+      const view = still(await panelApi.renderState());
+      if (turn === stillViews) set({ view });
+    } catch {
+      // What was shown stays.
     }
   },
 

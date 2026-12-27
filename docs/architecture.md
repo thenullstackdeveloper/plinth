@@ -435,7 +435,9 @@ boundary and **only sends intent, never keys**.
   `set_keep_mouse_off` and `set_sidebar_side` are never refused (`set_sidebar_side` only answers
   an error for a side other than `left` or `right`). They all answer with the settings as saved and
   with where the panel really is (`placed`, from `displays::PanelPlace`): the window on the main
-  display while the saved one is missing or no template fits it. The settings window reads them again on
+  display while the saved one is missing or no template fits it. They carry the panel's size too, for the
+  small panel of the window: the same `PanelScreen` the panel draws, scaled down and `inert`, which
+  asks for `render_state` and `template_images` and never moves. The settings window reads them again on
   `panel-changed` and on `settings-changed`, which the `press` command sends when a press
   changed the mouse guard or the side, and `displays::on_displays_changed` whenever the displays
   change, whatever the panel did then, so the map follows them; listening is all its capability

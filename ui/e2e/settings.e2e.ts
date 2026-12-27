@@ -1,15 +1,20 @@
-import { expect, type Locator, type Page, test } from "@playwright/test";
+import { type BrowserContext, expect, type Locator, type Page, test } from "@playwright/test";
 
+import svgStills from "../src/testing/fixtures/svg-stills.json" with { type: "json" };
 import defaultTheme from "../src/testing/fixtures/themes/default.json" with { type: "json" };
 import {
+  app,
   calls,
   contrastProblems,
   emitDisplaysChanged,
   emitPanelChanged,
+  emitReadings,
   emitSettingsChanged,
   type FakeCall,
   type FakeOptions,
+  game,
   installFakeBackend,
+  readout,
   THREE_DISPLAYS,
 } from "./fakeBackend";
 
@@ -66,7 +71,8 @@ function overflowOf(page: Page, selector: string): Promise<{ down: number; acros
 /**
  * The texts of the window that are not whole: out of the window, or cut by
  * an element around them that hides or scrolls what does not fit. A text for
- * screen readers alone, in a box of a pixel, is not on screen to be cut.
+ * screen readers alone, in a box of a pixel, is not on screen to be cut, and
+ * those of the small panel are not there to be read.
  */
 function cutTexts(page: Page): Promise<string[]> {
   return page.locator("main.settings-window").evaluate((main) => {
@@ -84,7 +90,7 @@ function cutTexts(page: Page): Promise<string[]> {
         const { width, height } = element.getBoundingClientRect();
         return width <= 1 && height <= 1;
       });
-      if (readOnly) continue;
+      if (readOnly || around.some((element) => element.matches(".panel-miniature"))) continue;
       const windowBox = new DOMRect(0, 0, window.innerWidth, window.innerHeight);
       const limits = around
         .filter((element) => getComputedStyle(element).overflow !== "visible")
@@ -102,6 +108,9 @@ function cutTexts(page: Page): Promise<string[]> {
     return cut;
   });
 }
+
+/** The panel drawn small under the map. */
+const miniature = (page: Page): Locator => page.locator(".settings-window__map .panel-miniature .panel");
 
 const NO_OVERFLOW = { down: 0, across: 0 };
 
@@ -123,7 +132,8 @@ test("the settings view draws the displays and saves a choice", async ({ page })
   await expect(main).toBeChecked();
   await expect(asWindow).toBeChecked();
   await expect(page.getByText("Window on DISPLAY1", { exact: true })).toBeVisible();
-  // The panel is not drawn in the settings window.
+  // The panel is only a picture in the settings window: none of its keys is a button there.
+  await expect(miniature(page)).toBeVisible();
   await expect(page.getByRole("button")).toHaveCount(0);
 
   await choice(page, SECOND).click();
@@ -284,6 +294,7 @@ test("in a low window both columns are reached", async ({ page }) => {
   await page.setViewportSize({ width: 880, height: 360 });
   await openSettings(page, { displays: THREE_DISPLAYS });
   await wheelTo(page, ".settings-window__map", page.getByText("Window on DISPLAY1", { exact: true }));
+  await expect(page.locator(".panel-miniature")).toBeInViewport({ ratio: 1 });
   await wheelTo(page, ".settings-window__options", page.getByText("No contrast problems"));
 });
 
@@ -439,18 +450,28 @@ test("settings follows the mouse button of the panel without a reload", async ({
   expect(await page.evaluate(() => performance.getEntriesByType("navigation").length)).toBe(loads);
 });
 
-/** Opens Plinth settings as `openSettings` does, already listening to what Rust announces. */
+/**
+ * Opens Plinth settings as `openSettings` does, with the panel drawn, and already listening to what
+ * Rust announces: the settings and the small panel, each on its own.
+ */
 async function openListening(page: Page, options: FakeOptions): Promise<void> {
   await openSettings(page, options);
+  await expect(miniature(page)).toBeVisible();
   await expect
     .poll(async () =>
-      (await calls(page)).some(
-        ({ cmd, args }) =>
-          cmd === "plugin:event|listen" && (args as { event: string }).event === "settings-changed",
-      ),
+      (await calls(page))
+        .filter(({ cmd }) => cmd === "plugin:event|listen")
+        .map(({ args }) => (args as { event: string }).event)
+        .sort(),
     )
-    .toBe(true);
+    .toEqual(["panel-changed", "panel-changed", "panel-readings", "settings-changed", "settings-changed"]);
 }
+
+/** How many times wider than high the small panel is. */
+const shapeOf = async (page: Page): Promise<number> => {
+  const { width, height } = (await page.locator(".panel-miniature").boundingBox())!;
+  return width / height;
+};
 
 /** The names of the displays drawn in the map, in the order of the list. */
 const drawnDisplays = (page: Page) => page.locator(".display-map__display .display-map__name");
@@ -509,6 +530,7 @@ test("the chosen display is missed while it is away, and comes back as it was", 
   await emitDisplaysChanged(page, [WIDE, ABOVE]);
   await expect(missing).toBeChecked();
   await expect(meanwhile).toBeVisible();
+  await expect.poll(() => shapeOf(page)).toBeCloseTo(900 / 300, 1);
   // It is told under the map, and not drawn in it.
   await expect(drawnDisplays(page)).toHaveText(["DISPLAY1 · main", "DISPLAY6"]);
   const map = (await page.locator(".display-map").boundingBox())!;
@@ -521,6 +543,7 @@ test("the chosen display is missed while it is away, and comes back as it was", 
   await expect(page.getByRole("radio", { name: "Full screen", exact: true })).toBeChecked();
   await expect(page.getByText("Full screen on DISPLAY2", { exact: true })).toBeVisible();
   await expect(meanwhile).toHaveCount(0);
+  await expect.poll(() => shapeOf(page)).toBeCloseTo(1920 / 480, 1);
   // The choice was kept all along: the window saved nothing.
   expect(await lastSet(page)).toBeUndefined();
 });
@@ -550,6 +573,8 @@ test("a chosen display that no template fits any more is told", async ({ page })
   ).toBeVisible();
   await expect(page.getByText("Window on DISPLAY1", { exact: true })).toBeVisible();
   await expect(page.getByRole("radio", { name: "DISPLAY2, 640 × 160" })).toBeChecked();
+  // The panel is drawn as it is, the window, and not as it was asked.
+  await expect.poll(() => shapeOf(page)).toBeCloseTo(900 / 300, 1);
 });
 
 test("settings uses the default theme whatever the template", async ({ page }) => {
@@ -614,4 +639,304 @@ test("settings lists the template's contrast problems", async ({ page }) => {
   await emitPanelChanged(page);
   await expect(check.getByText("No contrast problems")).toBeVisible();
   await expect(check.getByRole("listitem")).toHaveCount(0);
+});
+
+// --- The panel drawn small under the map ---
+
+type Box = { left: number; top: number; width: number; height: number };
+
+/** What is measured of a panel: itself, its sidebar, its page and every button, in this order. */
+const PARTS = [".sidebar", ".page", ".plinth-button"];
+
+/** The boxes of `panel` and of its parts, from its corner, once the page on it has come in, as large as if it were `width` wide. */
+async function partsOf(panel: Locator, width: number): Promise<Box[]> {
+  await expect(panel.locator(".page-slide")).toHaveCSS("opacity", "1");
+  return panel.evaluate(
+    (element, { parts, width }) => {
+      const from = element.getBoundingClientRect();
+      const times = width / from.width;
+      return [element, ...parts.flatMap((part) => [...element.querySelectorAll(part)])].map((each) => {
+        const box = each.getBoundingClientRect();
+        return {
+          left: (box.left - from.left) * times,
+          top: (box.top - from.top) * times,
+          width: box.width * times,
+          height: box.height * times,
+        };
+      });
+    },
+    { parts: PARTS, width },
+  );
+}
+
+/** The panel in its own window, of `size`, on the backend of `options`. */
+async function openPanel(context: BrowserContext, size: { width: number; height: number }, options: FakeOptions) {
+  const page = await context.newPage();
+  await page.setViewportSize(size);
+  await installFakeBackend(page, options);
+  await page.goto("/");
+  await expect(page.locator(".panel")).toBeVisible();
+  return page;
+}
+
+for (const { size, options } of [
+  { size: { width: 900, height: 300 }, options: { displays: THREE_DISPLAYS } },
+  {
+    size: { width: 1920, height: 480 },
+    options: { displays: THREE_DISPLAYS, saved: { monitor: TOUCH.id, fullScreen: true } },
+  },
+]) {
+  test(`the small panel is the one of ${size.width} × ${size.height}, to scale`, async ({ page, context }) => {
+    const real = await partsOf((await openPanel(context, size, options)).locator(".panel"), size.width);
+    // The panel, its sidebar, its page, the two keys and the three buttons.
+    expect(real).toHaveLength(8);
+    expect(real[0]).toEqual({ left: 0, top: 0, ...size });
+
+    await openListening(page, options);
+    const small = await partsOf(miniature(page), size.width);
+    expect(small).toHaveLength(real.length);
+    for (const [index, box] of small.entries()) {
+      for (const side of ["left", "top", "width", "height"] as const) {
+        expect(Math.abs(box[side] - real[index][side]), `${side} of the part ${index}`).toBeLessThan(1);
+      }
+    }
+
+    // It is small, and all of it is in the column, under the line that says where it is.
+    const picture = (await page.locator(".panel-miniature").boundingBox())!;
+    const column = (await page.locator(".settings-window__map").boundingBox())!;
+    const line = (await page.locator(".settings-window__where").boundingBox())!;
+    const drawn = (await miniature(page).boundingBox())!;
+    expect(Math.abs(drawn.width - picture.width)).toBeLessThan(1);
+    expect(Math.abs(drawn.height - picture.height)).toBeLessThan(1);
+    expect(picture.width).toBeLessThan(size.width / 2);
+    expect(picture.width).toBeGreaterThan(column.width / 2);
+    expect(picture.y).toBeGreaterThanOrEqual(line.y + line.height);
+    expect(picture.x).toBeGreaterThanOrEqual(column.x);
+    expect(picture.x + picture.width).toBeLessThanOrEqual(column.x + column.width);
+    expect(picture.y + picture.height).toBeLessThanOrEqual(column.y + column.height);
+  });
+}
+
+test("the letters of the window do not reach the small panel", async ({ page, context }) => {
+  const options = { displays: THREE_DISPLAYS };
+  const letters = (panel: Locator) =>
+    panel.evaluate((element) =>
+      [element, ...element.querySelectorAll("*")].map((each) => {
+        const { font, lineHeight, color } = getComputedStyle(each);
+        return `${each.className} · ${font} · ${lineHeight} · ${color}`;
+      }),
+    );
+  const real = await letters((await openPanel(context, { width: 900, height: 300 }, options)).locator(".panel"));
+  await openListening(page, options);
+  expect(await letters(miniature(page))).toEqual(real);
+});
+
+test("nothing of the small panel can be pressed", async ({ page, context }) => {
+  /** Presses and drags with the mouse over `panel`, and tries each of its buttons with the keyboard. */
+  const tryAll = async (on: Page, panel: Locator) => {
+    const buttons = panel.locator("button");
+    await expect(buttons).toHaveCount(5);
+    const places = await buttons.evaluateAll((all) =>
+      all.map((button) => {
+        const { left, top, width, height } = button.getBoundingClientRect();
+        return { x: left + width / 2, y: top + height / 2 };
+      }),
+    );
+    for (const { x, y } of places) await on.mouse.click(x, y);
+    for (const index of places.keys()) {
+      await buttons.nth(index).evaluate((button: HTMLElement) => button.focus());
+      await on.keyboard.press("Enter");
+      await on.keyboard.press("Space");
+    }
+    const { x, y, width, height } = (await panel.boundingBox())!;
+    await on.mouse.move(x + width * 0.6, y + height * 0.9);
+    await on.mouse.down();
+    await on.mouse.move(x + width * 0.1, y + height * 0.9, { steps: 10 });
+    await on.mouse.up();
+    await on.waitForTimeout(300);
+  };
+
+  // The same on the panel itself does send: a press with the mouse and with the keyboard.
+  const real = await openPanel(context, { width: 900, height: 300 }, {});
+  const sent = async (on: Page) => (await calls(on)).filter(({ cmd }) => cmd === "press").length;
+  await real.getByRole("button", { name: "World map" }).click();
+  await expect.poll(() => sent(real)).toBe(1);
+  await real.getByRole("button", { name: "Character" }).focus();
+  await real.keyboard.press("Enter");
+  await expect.poll(() => sent(real)).toBe(2);
+
+  await openListening(page, {});
+  const before = await calls(page);
+  await tryAll(page, miniature(page));
+  expect((await calls(page)).slice(before.length)).toEqual([]);
+  await expect(page.getByRole("alertdialog")).toHaveCount(0);
+  await expect(miniature(page).locator(":focus")).toHaveCount(0);
+});
+
+/** The width the first key of the small panel has at its real size, of a panel `width` wide. */
+const keyWidth = async (page: Page, width = 900): Promise<number> => (await partsOf(miniature(page), width))[3].width;
+
+test("the small panel follows the side of the sidebar, the layout and the key size", async ({ page }) => {
+  await openListening(page, {});
+  const sides = async () => {
+    const [, sidebar, area] = await partsOf(miniature(page), 900);
+    return sidebar.left < area.left ? "left" : "right";
+  };
+  expect(await sides()).toBe("right");
+  await choice(page, "Left").click();
+  await expect.poll(sides).toBe("left");
+  await choice(page, "Right").click();
+  await expect.poll(sides).toBe("right");
+
+  // Two keys share the page, until they have the size of the setting.
+  expect(await keyWidth(page)).toBeGreaterThan(200);
+  await choice(page, "Fixed keys").click();
+  await expect.poll(() => keyWidth(page)).toBeCloseTo(80, 0);
+  await choice(page, "Large").click();
+  await expect.poll(() => keyWidth(page)).toBeCloseTo(96, 0);
+  await choice(page, "Small").click();
+  await expect.poll(() => keyWidth(page)).toBeCloseTo(64, 0);
+  await choice(page, "Fill screen").click();
+  await expect.poll(() => keyWidth(page)).toBeGreaterThan(200);
+});
+
+test("the small panel follows its display, and whether it fills it", async ({ page }) => {
+  await openListening(page, { displays: THREE_DISPLAYS });
+  await expect.poll(() => shapeOf(page)).toBeCloseTo(900 / 300, 1);
+  await choice(page, "Full screen").click();
+  await expect.poll(() => shapeOf(page)).toBeCloseTo(5120 / 1440, 1);
+  await choice(page, TOUCH_NAME).click();
+  await expect.poll(() => shapeOf(page)).toBeCloseTo(1920 / 480, 1);
+  // Drawn at its new size inside too, not only in a box of another shape: the sidebar keeps its width.
+  await expect.poll(async () => (await partsOf(miniature(page), 1920))[1].width).toBeCloseTo(128, 0);
+  await choice(page, "DISPLAY6, 1920 × 1080").click();
+  await expect.poll(() => shapeOf(page)).toBeCloseTo(1920 / 1080, 1);
+  await choice(page, "Window").click();
+  await expect.poll(() => shapeOf(page)).toBeCloseTo(900 / 300, 1);
+  await expect.poll(async () => (await partsOf(miniature(page), 900))[1].width).toBeCloseTo(128, 0);
+
+  // The display it fills changes its resolution.
+  await choice(page, TOUCH_NAME).click();
+  await choice(page, "Full screen").click();
+  await expect.poll(() => shapeOf(page)).toBeCloseTo(1920 / 480, 1);
+  await emitDisplaysChanged(page, [WIDE, ABOVE, { ...TOUCH, width: 1280, height: 720 }]);
+  await expect.poll(() => shapeOf(page)).toBeCloseTo(1280 / 720, 1);
+});
+
+test("the small panel follows the template and what its keys read", async ({ page }) => {
+  await openListening(page, {});
+  const labels = miniature(page).locator(".page .plinth-button__label");
+  await expect(labels).toHaveText(["World map", "Character"]);
+
+  const template = {
+    pages: [[game("mail", "Mail", 0, 0), readout("time", "13:05", 0, 1)]],
+    sidebar: [app("lock", "Lock", "toggle_lock", 0)],
+    theme: { ...defaultTheme.vars, "--plinth-color-panel-background": "#ff00ff" },
+  };
+  await emitPanelChanged(page, template);
+  await expect(labels).toHaveText(["Mail", "13:05"]);
+  await expect(miniature(page).locator(".sidebar button")).toHaveCount(1);
+  await expect(miniature(page)).toHaveCSS("background-color", "rgb(255, 0, 255)");
+
+  await emitReadings(page, { time: "13:06" });
+  await expect(labels).toHaveText(["Mail", "13:06"]);
+});
+
+test("the theme of the template stays inside the small panel", async ({ page }) => {
+  // Every colour of the template is one the window has nowhere.
+  const magenta = "#ff00ff";
+  const theme = Object.fromEntries(
+    Object.entries(defaultTheme.vars).map(([name, value]) => [name, name.includes("-color-") ? magenta : value]),
+  );
+  await openListening(page, { theme });
+  await expect(miniature(page)).toHaveCSS("background-color", "rgb(255, 0, 255)");
+
+  /** What is painted magenta: the small panel's parts, and the window's own. */
+  const magentas = await page.locator("main.settings-window").evaluate((main) => {
+    const painted = [main, ...main.querySelectorAll("*")].filter((element) => {
+      const { color, backgroundColor, borderTopColor } = getComputedStyle(element);
+      return [color, backgroundColor, borderTopColor].includes("rgb(255, 0, 255)");
+    });
+    const inside = painted.filter((element) => element.closest(".panel") !== null).length;
+    return { inside, outside: painted.length - inside };
+  });
+  expect(magentas.inside).toBeGreaterThan(5);
+  expect(magentas.outside).toBe(0);
+});
+
+/** Whether two captures of `element`, 700 ms apart, are the same. */
+async function standsStill(page: Page, element: Locator): Promise<boolean> {
+  const first = await element.screenshot();
+  await page.waitForTimeout(700);
+  return first.equals(await element.screenshot());
+}
+
+test("the small panel stands still though its background and its key move", async ({ page, context }) => {
+  const uri = (markup: string) => `data:image/svg+xml;base64,${btoa(markup)}`;
+  const [moving, still] = [uri(svgStills.smil.svg), uri(svgStills.smil.still)];
+  const options: FakeOptions = {
+    pages: [[{ ...game("bags", "Bags", 0, 0), imageId: "t1i1" }]],
+    panelBackgroundId: "t1i0",
+    images: { t1i0: moving, "t1i0-still": still, t1i1: moving, "t1i1-still": still },
+    motion: "always",
+  };
+  /** Its background, and its key, each captured apart. */
+  const partsWithImage = (panel: Locator) => [panel, panel.locator(".page .plinth-button")];
+
+  // Both move on the panel itself.
+  const real = await openPanel(context, { width: 900, height: 300 }, options);
+  await expect(real.locator(".page-slide")).toHaveCSS("opacity", "1");
+  for (const part of partsWithImage(real.locator(".panel"))) expect(await standsStill(real, part)).toBe(false);
+
+  await openListening(page, options);
+  const panel = miniature(page);
+  const image = panel.locator(".page .plinth-button img");
+  await expect(panel).toHaveCSS("background-image", `url("${still}")`);
+  await expect(image).toHaveAttribute("src", still);
+  await expect(panel.locator(".page-slide")).toHaveCSS("opacity", "1");
+  await page.waitForTimeout(300);
+  for (const part of partsWithImage(panel)) {
+    expect(await standsStill(page, part), "two captures 700 ms apart are equal").toBe(true);
+  }
+
+  // At this size the movement would be seen too.
+  await panel.evaluate((element: HTMLElement, moves) => {
+    element.style.backgroundImage = `url("${moves}")`;
+  }, moving);
+  await expect.poll(() => standsStill(page, panel)).toBe(false);
+});
+
+/** A display standing on its side, the main one: the panel that fills it is as high as it can be. */
+const ON_ITS_SIDE = { ...WIDE, width: 1440, height: 2560 };
+
+for (const { name, options, told } of [
+  {
+    name: "a display is missing",
+    options: { displays: THREE_DISPLAYS, saved: { monitor: "\\\\.\\DISPLAY9", fullScreen: true } },
+    told: "The panel is a window on the main display until it is back.",
+  },
+  {
+    name: "the panel fills a display on its side",
+    options: { displays: [ON_ITS_SIDE], saved: { monitor: ON_ITS_SIDE.id, fullScreen: true } },
+    told: "Full screen on DISPLAY1",
+  },
+] satisfies { name: string; options: FakeOptions; told: string }[]) {
+  test(`with the column of the map full nothing overflows: ${name}`, async ({ page }) => {
+    await openListening(page, options);
+    await expect(page.getByText(told, { exact: true })).toBeVisible();
+    for (const selector of SCROLLERS) expect(await overflowOf(page, selector), selector).toEqual(NO_OVERFLOW);
+    expect(await cutTexts(page)).toEqual([]);
+    await expect(page.locator(".panel-miniature")).toBeInViewport({ ratio: 1 });
+  });
+}
+
+test("with the column of the map full nothing overflows: no template fits", async ({ page }) => {
+  await openListening(page, { displays: THREE_DISPLAYS, saved: { monitor: TOUCH.id, fullScreen: true } });
+  // The displays as high as the map gets, with two lines more and the panel as a window.
+  await emitDisplaysChanged(page, THREE_DISPLAYS, { monitor: WIDE.id, fullScreen: false });
+  await expect(page.getByText(/^No template fits DISPLAY2/)).toBeVisible();
+  await expect.poll(() => shapeOf(page)).toBeCloseTo(900 / 300, 1);
+  for (const selector of SCROLLERS) expect(await overflowOf(page, selector), selector).toEqual(NO_OVERFLOW);
+  expect(await cutTexts(page)).toEqual([]);
+  await expect(page.locator(".panel-miniature")).toBeInViewport({ ratio: 1 });
 });

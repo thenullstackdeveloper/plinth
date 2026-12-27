@@ -90,6 +90,37 @@ test("full screen and window move the panel, and the settings say so", async ({ 
   await expect(radio(settings, "Window")).toBeChecked();
 });
 
+/** On which side of its page the sidebar of the panel `panel` is drawn, or nothing before it is. */
+const sidebarSide = (panel) =>
+  panel.evaluateAll(([drawn]) => {
+    const [sidebar, area] = [".sidebar", ".page"].map((part) => drawn?.querySelector(part)?.getBoundingClientRect());
+    if (sidebar === undefined || area === undefined) return null;
+    return sidebar.left < area.left ? "left" : "right";
+  });
+
+test("the side of the sidebar changes on the panel and on the small one of the settings", async ({
+  plinth: { page, settingsPage: settings },
+}) => {
+  const panels = { "the panel": page.locator(".panel"), "the small one": settings.locator(".panel-miniature .panel") };
+  const expectBoth = async (side) => {
+    for (const [name, panel] of Object.entries(panels)) {
+      await expect.poll(() => sidebarSide(panel), { ...DONE, message: name }).toBe(side);
+    }
+  };
+  await expectBoth("right");
+  await expect(radio(settings, "Right")).toBeChecked();
+  // The small one is of the same template.
+  await expect(panels["the small one"].getByText("Chord", { exact: true })).toBeVisible();
+
+  await pick(settings, "Left");
+  await expectBoth("left");
+  await expect(radio(settings, "Left")).toBeChecked();
+  await shot(settings, "settings-sidebar-left");
+
+  await pick(settings, "Right");
+  await expectBoth("right");
+});
+
 test("another resolution is drawn in the map without touching anything", async ({
   plinth: { settingsPage: settings },
 }) => {

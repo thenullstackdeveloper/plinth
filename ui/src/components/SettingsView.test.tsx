@@ -5,6 +5,8 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, test, vi } from "vitest";
 
 import type { Display, DisplaySettings } from "../adapters/panelApi";
+import { usePanelStore } from "../store/panelStore";
+import { component, viewWith } from "../testing/views";
 import { SettingsView } from "./SettingsView";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
@@ -15,12 +17,12 @@ const listenMock = vi.mocked(listen);
 
 /** The `unlisten` every subscription resolves to. */
 let unlisten = vi.fn();
-/** The handler of each event the view listens to, by event name. */
-let handlers: Record<string, (event: { event: string; id: number; payload: unknown }) => void> = {};
+/** The handlers of each event the view listens to, by event name. */
+let handlers: Record<string, ((event: { event: string; id: number; payload: unknown }) => void)[]> = {};
 
-/** Fires `event` at its handler, as Rust does. */
+/** Fires `event` at every handler it has, as Rust does. */
 function emit(event: string) {
-  handlers[event]?.({ event, id: 1, payload: null });
+  for (const handler of handlers[event] ?? []) handler({ event, id: 1, payload: null });
 }
 
 /** The settings the backend holds now: the commands change them, and a test can too. */
@@ -48,11 +50,18 @@ function placedNow(): DisplaySettings["placed"] {
   return { monitor: (displays.find(({ primary }) => primary) ?? displays[0])?.id ?? null, fullScreen: false };
 }
 
+/** The size of the panel at `placed`: its display's in full screen, and otherwise the window's, as Rust sizes it. */
+function sizeAt({ monitor, fullScreen }: DisplaySettings["placed"]) {
+  const on = fullScreen ? displays.find(({ id }) => id === monitor) : undefined;
+  return { panelWidth: on?.width ?? 900, panelHeight: on?.height ?? 300 };
+}
+
 /**
  * The backend answers the settings with `fitRows` by `fitCols` and the
  * displays given, none unless told; the panel is where the saved choice puts
  * it, unless `patch` says `placed`. `set_display_settings`, `set_keep_mouse_off`
  * and `set_sidebar_side` save what they get and answer with all the settings.
+ * The panel has one key, `World map`, and no images.
  */
 function backend(fitRows: number, fitCols: number, patch: Partial<DisplaySettings> = {}, connected: Display[] = []) {
   displays = connected;
@@ -66,16 +75,22 @@ function backend(fitRows: number, fitCols: number, patch: Partial<DisplaySetting
     sidebarSide: "right",
     fitRows,
     fitCols,
+    panelWidth: 900,
+    panelHeight: 300,
     placed: { monitor: null, fullScreen: false },
     ...patch,
   };
   if (patch.placed === undefined) saved = { ...saved, placed: placedNow() };
+  saved = { ...saved, ...sizeAt(saved.placed) };
   invokeMock.mockImplementation((command: string, args?: unknown) => {
     if (command === "list_displays") return Promise.resolve(displays);
     if (command === "display_settings") return Promise.resolve(saved);
+    if (command === "render_state") return Promise.resolve(viewWith([[component("world_map", "World map")]]));
+    if (command === "template_images") return Promise.resolve({});
     if (command === "set_display_settings") {
       saved = { ...saved, ...(args as Pick<DisplaySettings, "monitor" | "fullScreen">) };
       saved = { ...saved, placed: placedNow() };
+      saved = { ...saved, ...sizeAt(saved.placed) };
       return Promise.resolve(saved);
     }
     if (command === "set_keep_mouse_off") {
@@ -128,9 +143,10 @@ beforeEach(() => {
   unlisten = vi.fn();
   handlers = {};
   listenMock.mockImplementation((event, handler) => {
-    handlers[event] = handler as (typeof handlers)[string];
+    (handlers[event] ??= []).push(handler as (typeof handlers)[string][number]);
     return Promise.resolve(unlisten);
   });
+  usePanelStore.setState(usePanelStore.getInitialState(), true);
 });
 
 test("the key size says the grid that fits the panel", async () => {
@@ -210,13 +226,17 @@ test("a change of the panel reads the settings again", async () => {
   expect(right).toHaveProperty("checked", false);
 });
 
+/** What the window listens to: the settings and the miniature of the panel, each on its own. */
+const LISTENED = ["panel-changed", "panel-changed", "panel-readings", "settings-changed", "settings-changed"];
+
 test("stops listening on unmount", async () => {
   backend(3, 8);
   const { unmount } = show();
   await screen.findByRole("checkbox", { name: "Keep the mouse off the panel" });
-  await waitFor(() => expect(Object.keys(handlers).sort()).toEqual(["panel-changed", "settings-changed"]));
+  await waitFor(() => expect(listenMock.mock.calls.map(([event]) => event).sort()).toEqual(LISTENED));
+  await act(async () => {});
   unmount();
-  expect(unlisten).toHaveBeenCalledTimes(2);
+  expect(unlisten).toHaveBeenCalledTimes(5);
 });
 
 test("stops listening when unmounted before listen resolves", async () => {
@@ -226,10 +246,12 @@ test("stops listening when unmounted before listen resolves", async () => {
     () => new Promise((resolve) => resolvers.push(resolve as (fn: () => void) => void)),
   );
   const { unmount } = show();
+  // The miniature comes with the settings.
+  await waitFor(() => expect(resolvers).toHaveLength(5));
   unmount();
-  expect(resolvers).toHaveLength(2);
+  expect(unlisten).not.toHaveBeenCalled();
   await act(async () => resolvers.forEach((resolve) => resolve(unlisten)));
-  expect(unlisten).toHaveBeenCalledTimes(2);
+  expect(unlisten).toHaveBeenCalledTimes(5);
 });
 
 // Where the panel goes. What is saved: the display checked in the map, how it is shown, and the
@@ -435,6 +457,36 @@ test("a main display without a name takes the window and not the full screen", a
   expect(lastPlace()).toEqual({ monitor: null, fullScreen: false });
   await waitFor(() => expect(unnamed.checked).toBe(true));
   expect(radio("Full screen").disabled).toBe(true);
+});
+
+/** The panel drawn small under the map, or null. */
+const miniature = (container: HTMLElement) =>
+  container.querySelector<HTMLElement>(".settings-window__map .panel-miniature .panel");
+
+test("the panel is drawn small under the line that says where it is", async () => {
+  backend(3, 8, {}, threeDisplays);
+  const { container } = show();
+  await waitFor(() => expect(miniature(container)?.textContent).toContain("World map"));
+  const line = screen.getByText("Window on DISPLAY1");
+  expect(line.compareDocumentPosition(miniature(container)!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+});
+
+test("a panel that cannot be drawn leaves the settings as they are, and says nothing", async () => {
+  backend(3, 8, {}, threeDisplays);
+  const answer = invokeMock.getMockImplementation()!;
+  invokeMock.mockImplementation((command, args, options) =>
+    command === "render_state" ? Promise.reject("poisoned lock") : answer(command, args, options),
+  );
+  const { container, onError } = show();
+  await screen.findByRole("group", { name: "Where the panel goes" });
+  await waitFor(() => expect(invokeMock).toHaveBeenCalledWith("render_state"));
+  await act(async () => {});
+
+  expect(container.querySelector(".panel")).toBeNull();
+  expect(onError).not.toHaveBeenCalledWith("poisoned lock");
+  expect(screen.queryByText(/poisoned lock/)).toBeNull();
+  await userEvent.click(radio(TOUCH));
+  expect(await screen.findByText("Window on DISPLAY2")).toBeTruthy();
 });
 
 test("a refusal is told with its reason, and any pick takes it back", async () => {

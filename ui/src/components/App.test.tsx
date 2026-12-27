@@ -17,12 +17,12 @@ const listenMock = vi.mocked(listen);
 
 /** The `unlisten` every subscription resolves to. */
 let unlisten = vi.fn();
-/** The handler of each event the app listens to, by event name. */
-let handlers: Record<string, (event: { event: string; id: number; payload: unknown }) => void> = {};
+/** The handlers of each event the app listens to, by event name. */
+let handlers: Record<string, ((event: { event: string; id: number; payload: unknown }) => void)[]> = {};
 
-/** Fires `event` with `payload` at its handler, as Rust does. */
+/** Fires `event` with `payload` at every handler it has, as Rust does. */
 function emit(event: string, payload: unknown = null) {
-  handlers[event]?.({ event, id: 1, payload });
+  for (const handler of handlers[event] ?? []) handler({ event, id: 1, payload });
 }
 
 const worldMap = component("world_map", "World map");
@@ -42,7 +42,7 @@ beforeEach(() => {
   unlisten = vi.fn();
   handlers = {};
   listenMock.mockImplementation((event, handler) => {
-    handlers[event] = handler as (typeof handlers)[string];
+    (handlers[event] ??= []).push(handler as (typeof handlers)[string][number]);
     return Promise.resolve(unlisten);
   });
   usePanelStore.setState(usePanelStore.getInitialState(), true);
@@ -262,6 +262,7 @@ test("stops listening when unmounted before listen resolves", async () => {
 function settingsBackend(refusal = "unexpected") {
   invokeMock.mockImplementation((command: string) => {
     if (command === "render_state") return Promise.resolve(viewWith([[worldMap]]));
+    if (command === "template_images") return Promise.resolve({});
     if (command === "list_displays") {
       return Promise.resolve([
         { id: "\\\\.\\DISPLAY1", name: "DISPLAY1", x: 0, y: 0, width: 1920, height: 1080, primary: true },
@@ -278,6 +279,8 @@ function settingsBackend(refusal = "unexpected") {
         sidebarSide: "right",
         fitRows: 3,
         fitCols: 8,
+        panelWidth: 900,
+        panelHeight: 300,
         placed: { monitor: "\\\\.\\DISPLAY1", fullScreen: false },
       });
     }
@@ -287,16 +290,25 @@ function settingsBackend(refusal = "unexpected") {
   window.location.hash = "#settings";
 }
 
-test("renders the settings view on #settings and not the panel", async () => {
+test("renders the settings view on #settings, with the panel only as a picture", async () => {
   settingsBackend();
-  render(<App />);
+  const { container } = render(<App />);
   expect(await screen.findByRole("group", { name: "Where the panel goes" })).toBeTruthy();
+  await waitFor(() => expect(container.querySelector(".panel-miniature .panel")?.textContent).toContain("World map"));
+  expect(container.querySelectorAll(".panel")).toHaveLength(1);
+  // None of its keys is a button of the window.
   expect(screen.queryAllByRole("button")).toHaveLength(0);
   expect(screen.queryByRole("alert")).toBeNull();
-  // It listens only to what makes it read the settings again: its window may
+  // It listens only to what makes it read the settings, or the picture, again: its window may
   // listen, and nothing else (`capabilities/settings.json`).
-  await waitFor(() => expect(listenMock).toHaveBeenCalledTimes(2));
-  expect(listenMock.mock.calls.map(([event]) => event).sort()).toEqual(["panel-changed", "settings-changed"]);
+  await waitFor(() => expect(listenMock).toHaveBeenCalledTimes(5));
+  expect(listenMock.mock.calls.map(([event]) => event).sort()).toEqual([
+    "panel-changed",
+    "panel-changed",
+    "panel-readings",
+    "settings-changed",
+    "settings-changed",
+  ]);
 });
 
 test("the settings window shows a refusal at its foot, until another choice", async () => {

@@ -105,6 +105,12 @@ components/PanelButton.stories.tsx#Quit
 components/PanelButton.stories.tsx#WithAnIcon
 components/PanelButton.stories.tsx#LabelHidden
 components/PanelButton.stories.tsx#Readout
+components/PanelMiniature.stories.tsx#AsAWindow
+components/PanelMiniature.stories.tsx#AllOfATouchScreen
+components/PanelMiniature.stories.tsx#OnADisplayOnItsSide
+components/PanelMiniature.stories.tsx#NeverLargerThanThePanel
+components/PanelMiniature.stories.tsx#WithATemplate
+components/PanelMiniature.stories.tsx#OutOfReach
 components/QuitDialog.stories.tsx#Default
 components/QuitDialog.stories.tsx#MaxTheme
 components/QuitDialog.stories.tsx#LowWindow

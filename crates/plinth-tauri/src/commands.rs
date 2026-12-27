@@ -429,7 +429,7 @@ pub struct PlacedDto {
 /// The display settings as the UI reads them: where the panel goes, the
 /// side of its keys, how the page lays them out, how the panel moves,
 /// whether the mouse is kept off it, the side of its sidebar, the grid that
-/// fits the panel with those keys, and where the panel really is.
+/// fits the panel with those keys, the panel's size, and where it really is.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DisplaySettingsDto {
@@ -450,6 +450,9 @@ pub struct DisplaySettingsDto {
     /// now and the default theme, as [`key_capacity_with`] counts them.
     pub fit_rows: u16,
     pub fit_cols: u16,
+    /// The panel's size, in logical pixels.
+    pub panel_width: u16,
+    pub panel_height: u16,
     pub placed: PlacedDto,
 }
 
@@ -478,6 +481,8 @@ impl DisplaySettingsDto {
             sidebar_side: sidebar_side_name(panel.sidebar_side()),
             fit_rows: narrow(fit.rows),
             fit_cols: narrow(fit.cols),
+            panel_width: panel.size().width,
+            panel_height: panel.size().height,
             placed,
         }
     }
@@ -1360,6 +1365,8 @@ sidebar:
             sidebar_side: "left",
             fit_rows: 2,
             fit_cols: 7,
+            panel_width: 1920,
+            panel_height: 480,
             placed: PlacedDto {
                 monitor: Some(r"\\.\DISPLAY1".into()),
                 full_screen: false,
@@ -1367,7 +1374,7 @@ sidebar:
         };
         assert_eq!(
             serde_json::to_string(&settings).unwrap(),
-            r#"{"monitor":"\\\\.\\DISPLAY2","fullScreen":true,"keySize":"large","layout":"fixed","motion":"reduced","keepMouseOff":false,"sidebarSide":"left","fitRows":2,"fitCols":7,"placed":{"monitor":"\\\\.\\DISPLAY1","fullScreen":false}}"#
+            r#"{"monitor":"\\\\.\\DISPLAY2","fullScreen":true,"keySize":"large","layout":"fixed","motion":"reduced","keepMouseOff":false,"sidebarSide":"left","fitRows":2,"fitCols":7,"panelWidth":1920,"panelHeight":480,"placed":{"monitor":"\\\\.\\DISPLAY1","fullScreen":false}}"#
         );
     }
 
@@ -1412,6 +1419,37 @@ sidebar:
     }
 
     #[test]
+    fn display_settings_carry_the_size_of_the_panel() {
+        let (panel, _) = repeat_panel();
+        let mut panel = panel.into_inner().unwrap();
+        let settings = DisplaySettingsDto::of(&panel, nowhere());
+        assert_eq!((settings.panel_width, settings.panel_height), (900, 300));
+
+        // All of a display, in logical pixels: what the page of the panel
+        // measures, whatever the scale of the display.
+        let monitors = [
+            monitor(Some(r"\\.\DISPLAY1"), 5120, 1440, true),
+            MonitorInfo {
+                scale: 1.5,
+                ..monitor(Some(r"\\.\DISPLAY2"), 2880, 720, false)
+            },
+        ];
+        let mut choice = DisplayPrefs {
+            monitor: Some(r"\\.\DISPLAY2".into()),
+            full_screen: true,
+        };
+        panel.set_size(panel_size(&choice, &monitors)).unwrap();
+        let settings = DisplaySettingsDto::of(&panel, nowhere());
+        assert_eq!((settings.panel_width, settings.panel_height), (1920, 480));
+
+        // A window on it is the one of always.
+        choice.full_screen = false;
+        panel.set_size(panel_size(&choice, &monitors)).unwrap();
+        let settings = DisplaySettingsDto::of(&panel, nowhere());
+        assert_eq!((settings.panel_width, settings.panel_height), (900, 300));
+    }
+
+    #[test]
     fn display_settings_carry_the_key_size() {
         let mut panel = Panel::new(
             &TemplatePackage::single_file(WOW_DEFAULT_KEYS_TEMPLATE),
@@ -1424,7 +1462,7 @@ sidebar:
         .expect("the template loads");
         assert_eq!(
             serde_json::to_string(&DisplaySettingsDto::of(&panel, nowhere())).unwrap(),
-            r#"{"monitor":null,"fullScreen":false,"keySize":"small","layout":"fill","motion":"always","keepMouseOff":true,"sidebarSide":"right","fitRows":4,"fitCols":10,"placed":{"monitor":null,"fullScreen":false}}"#
+            r#"{"monitor":null,"fullScreen":false,"keySize":"small","layout":"fill","motion":"always","keepMouseOff":true,"sidebarSide":"right","fitRows":4,"fitCols":10,"panelWidth":900,"panelHeight":300,"placed":{"monitor":null,"fullScreen":false}}"#
         );
         panel.set_key_size(KeySize::Medium).unwrap();
         assert_eq!(DisplaySettingsDto::of(&panel, nowhere()).key_size, "medium");
@@ -1443,7 +1481,7 @@ sidebar:
         .expect("the template loads");
         assert_eq!(
             serde_json::to_string(&DisplaySettingsDto::of(&panel, nowhere())).unwrap(),
-            r#"{"monitor":null,"fullScreen":false,"keySize":"small","layout":"fill","motion":"always","keepMouseOff":true,"sidebarSide":"right","fitRows":4,"fitCols":10,"placed":{"monitor":null,"fullScreen":false}}"#
+            r#"{"monitor":null,"fullScreen":false,"keySize":"small","layout":"fill","motion":"always","keepMouseOff":true,"sidebarSide":"right","fitRows":4,"fitCols":10,"panelWidth":900,"panelHeight":300,"placed":{"monitor":null,"fullScreen":false}}"#
         );
         panel.set_layout(Layout::FixedKeys);
         assert_eq!(DisplaySettingsDto::of(&panel, nowhere()).layout, "fixed");
@@ -1471,7 +1509,7 @@ sidebar:
         .expect("the template loads");
         assert_eq!(
             serde_json::to_string(&DisplaySettingsDto::of(&panel, nowhere())).unwrap(),
-            r#"{"monitor":null,"fullScreen":false,"keySize":"small","layout":"fill","motion":"always","keepMouseOff":true,"sidebarSide":"right","fitRows":4,"fitCols":10,"placed":{"monitor":null,"fullScreen":false}}"#
+            r#"{"monitor":null,"fullScreen":false,"keySize":"small","layout":"fill","motion":"always","keepMouseOff":true,"sidebarSide":"right","fitRows":4,"fitCols":10,"panelWidth":900,"panelHeight":300,"placed":{"monitor":null,"fullScreen":false}}"#
         );
         panel.set_motion(Motion::Reduced);
         assert_eq!(DisplaySettingsDto::of(&panel, nowhere()).motion, "reduced");
