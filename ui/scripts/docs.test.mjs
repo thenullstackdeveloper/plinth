@@ -1,6 +1,6 @@
 // @vitest-environment node
-import { existsSync, readFileSync, statSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
+import { dirname, join, posix, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { storyNameFromExport, toId } from "storybook/internal/csf";
@@ -9,8 +9,8 @@ import { describe, expect, it } from "vitest";
 const repo = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const read = (path) => readFileSync(join(repo, path), "utf8");
 
-// Fenced code blocks hold shell comments and examples, not headings or links.
-const prose = (markdown) => markdown.replace(/^```[^\n]*\n[\s\S]*?^```[^\n]*$/gm, "");
+// Fenced code blocks, those of a list item too, hold shell comments and examples, not headings or links.
+const prose = (markdown) => markdown.replace(/^[ \t]*```[^\n]*\n[\s\S]*?^[ \t]*```[^\n]*$/gm, "");
 
 // Markdown as one line of plain text: no bold markers, every run of whitespace one space, so a
 // sentence matches wherever the file wraps it.
@@ -170,6 +170,149 @@ const jpegSize = (bytes) => {
   return undefined;
 };
 
+// The width and height of the PNG `bytes`, from its header, or undefined if it is not one.
+const pngSize = (bytes) =>
+  bytes.length >= 24 && bytes.toString("latin1", 0, 8) === "\x89PNG\r\n\x1a\n" && bytes.toString("latin1", 12, 16) === "IHDR"
+    ? { width: bytes.readUInt32BE(16), height: bytes.readUInt32BE(20) }
+    : undefined;
+
+// The pictures of `markdown`, in Markdown or as an `<img>`: the file and the text of each.
+const picturesOf = (markdown) => {
+  const attribute = (tag, name) => tag.match(new RegExp(`\\s${name}="([^"]*)"`))?.[1] ?? "";
+  return [
+    ...[...markdown.matchAll(/!\[([^\]]*)\]\(([^)\s]+)[^)]*\)/g)].map(([, alt, file]) => ({ file, alt })),
+    ...[...markdown.matchAll(/<img\s[^>]*>/g)].map(([tag]) => ({ file: attribute(tag, "src"), alt: attribute(tag, "alt") })),
+  ];
+};
+
+// The headings of `markdown`, of every level, in order.
+const headingsOf = (markdown) =>
+  [...prose(markdown).matchAll(/^(#{1,6}) +(.+?) *$/gm)].map(([, marks, text]) => ({ level: marks.length, text }));
+
+// The anchor GitHub gives the heading `text`: its words in lower case, without punctuation, joined by hyphens.
+const anchorOf = (text) =>
+  text
+    .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
+    .toLowerCase()
+    .replace(/[^\p{L}\p{M}\p{N}\p{Pc} -]/gu, "")
+    .replace(/ /g, "-");
+
+// The anchors of the headings of `markdown`: a repeated one takes a number, `-1` the second time.
+const anchorsOf = (markdown) => {
+  const times = new Map();
+  return new Set(
+    headingsOf(markdown).map(({ text }) => {
+      const anchor = anchorOf(text);
+      const before = times.get(anchor) ?? 0;
+      times.set(anchor, before + 1);
+      return before === 0 ? anchor : `${anchor}-${before}`;
+    }),
+  );
+};
+
+// Where the links and the pictures of `markdown` inside the repository lead, as written.
+const relativeLinks = (markdown) =>
+  [/\]\(\s*<?([^)\s>]+)/g, /\s(?:href|src)="([^"]+)"/g, /^ *\[[^\]]+\]:\s+(\S+)/gm]
+    .flatMap((link) => [...prose(markdown).matchAll(link)].map((match) => match[1]))
+    .filter((target) => !/^(?:[a-z][a-z\d+.-]*:|\/\/)/i.test(target));
+
+// Whether `path`, from the root of the repository, is a file or a folder of it, written with the
+// same capitals: GitHub tells them apart, and not every disk does.
+const inRepo = (path) => {
+  if (!existsSync(join(repo, path))) return false;
+  const real = relative(realpathSync.native(repo), realpathSync.native(join(repo, path)));
+  return real.split(sep).join("/") === path.replace(/^\.?\/?$|\/$/, "");
+};
+
+// Whether the relative link `target` of `page` leads to a file or a folder and, with a `#`, to a
+// heading of that page.
+const leadsSomewhere = (page, target) => {
+  const [path, anchor] = target.split("#").map(decodeURIComponent);
+  const file = path === "" ? page : posix.join(posix.dirname(page), path);
+  if (!inRepo(file)) return false;
+  return anchor === undefined || (file.endsWith(".md") && anchorsOf(read(file)).has(anchor));
+};
+
+// What is read in one go in `markdown`: each paragraph, and each item of a list without those under
+// it. Headings, tables and code blocks are none.
+const blocksOf = (markdown) => {
+  const item = /^(?:[-*+]|\d+[.)])\s+/;
+  const blocks = [];
+  let open = false;
+  for (const line of prose(markdown).split("\n")) {
+    const text = line.replace(/^[\s>]+/, "").trimEnd();
+    if (text === "" || /^(?:#{1,6} |\|)/.test(text)) {
+      open = false;
+      continue;
+    }
+    if (!open || item.test(text)) blocks.push([]);
+    open = true;
+    blocks.at(-1).push(text.replace(item, ""));
+  }
+  return blocks.map((lines) => lines.join(" "));
+};
+
+// How many words `text` has, without the addresses of its links or its HTML tags. A sign alone,
+// such as `×`, is no word.
+const wordCount = (text) =>
+  text
+    .replace(/\]\([^)]*\)/g, "]")
+    .replace(/<\/?[a-z][^>]*>/gi, " ")
+    .split(/\s+/)
+    .filter((word) => /[\p{L}\p{N}]/u.test(word)).length;
+
+const USING = "docs/using-plinth.md";
+
+// The pages a person reads from start to end: none has a long paragraph.
+const PAGES_TO_READ = [USING];
+const LONGEST_BLOCK = 120;
+
+// Checks that `path` has the title and the `## ` parts given, in order, and that the list before
+// the first part links each of them, in the same order and by its name.
+const expectParts = (path, title, parts) => {
+  const markdown = read(path);
+  const headings = headingsOf(markdown);
+  const named = (level) => headings.filter((heading) => heading.level === level).map(({ text }) => text);
+  expect(named(1), `the title of ${path}`).toEqual([title]);
+  expect(named(2), `the parts of ${path}`).toEqual(parts);
+  const anchors = parts.map((part) => `#${anchorOf(part)}`);
+  const items = prose(markdown).split(/^## /m)[0].match(/^ *(?:[-*+]|\d+[.)]) .*$/gm) ?? [];
+  const index = items
+    .flatMap((line) => [...line.matchAll(/\[([^\]]+)\]\((#[^)\s]+)\)/g)])
+    .map(([, name, anchor]) => ({ name: plain(name), anchor }))
+    .filter(({ anchor }) => anchors.includes(anchor));
+  expect(index, `the index of ${path}`).toEqual(parts.map((name, at) => ({ name, anchor: anchors[at] })));
+};
+
+const USING_PARTS = [
+  "The panel",
+  "The tray icon",
+  "Plinth settings",
+  "Using a touch screen",
+  "What Plinth never does",
+  "When something is not right",
+];
+
+// The settings, by the name the window gives each one.
+const SETTINGS = [
+  "Template",
+  "Where the panel goes",
+  "Show as",
+  "Sidebar side",
+  "Keep the mouse off the panel",
+  "Layout",
+  "Key size",
+  "Animations",
+  "Template check",
+];
+
+// The pictures of the windows, at twice their size: the page and the part each one is in.
+const WINDOW_PICTURES = [
+  { file: "desktop.png", page: USING, heading: "The panel", width: 900, height: 300 },
+  { file: "settings.png", page: USING, heading: "Plinth settings", width: 880, height: 600 },
+];
+const WINDOW_PICTURES_WEIGH = 400_000;
+
 const README_SECTIONS = [
   "What it is",
   "Install (Windows)",
@@ -191,16 +334,53 @@ describe("docs", () => {
     expect(headings).toEqual(README_SECTIONS);
   });
 
-  it("every relative link in the readme points to a file that exists", () => {
-    const targets = [...prose(read("README.md")).matchAll(/\]\(([^)\s]+)\)/g)]
-      .map((match) => match[1])
-      .filter((target) => !target.startsWith("http") && !target.startsWith("#"));
-    expect(targets.length).toBeGreaterThanOrEqual(6);
-    const missing = targets.filter((target) => {
-      const path = join(repo, decodeURIComponent(target.split("#")[0]));
-      return !existsSync(path) || !statSync(path).isFile();
-    });
-    expect(missing).toEqual([]);
+  // `docs/assistant/header.md` is apart: its anchors are those of the guide it opens, which
+  // `assistant_guide.rs` checks.
+  it("every relative link of the docs leads somewhere", () => {
+    const guides = readdirSync(join(repo, "docs")).filter((name) => name.endsWith(".md"));
+    const links = ["README.md", ...guides.map((name) => `docs/${name}`)].flatMap((page) =>
+      relativeLinks(read(page)).map((target) => ({ page, target })),
+    );
+    expect(links.filter(({ page }) => page === "README.md").length).toBeGreaterThanOrEqual(6);
+    expect(links.filter(({ target }) => target.includes("#")).length).toBeGreaterThan(50);
+    const broken = links.filter(({ page, target }) => !leadsSomewhere(page, target));
+    expect(broken.map(({ page, target }) => `${page}: ${target}`)).toEqual([]);
+  });
+
+  it("no paragraph of the pages a person reads is long", () => {
+    for (const page of PAGES_TO_READ) {
+      const blocks = blocksOf(read(page)).map((text) => ({ words: wordCount(text), start: text.slice(0, 60) }));
+      expect(blocks.length, page).toBeGreaterThan(10);
+      expect(blocks.filter(({ words }) => words > LONGEST_BLOCK), page).toEqual([]);
+    }
+  });
+
+  it("using plinth has a part for each thing", () => {
+    expectParts(USING, "Using Plinth", USING_PARTS);
+    const settings = section(prose(read(USING)), "Plinth settings");
+    expect(headingsOf(settings).filter(({ level }) => level === 3).map(({ text }) => text)).toEqual(SETTINGS);
+    // As the window writes them.
+    const views = ["SettingsView", "TemplatePicker", "DisplayMap"]
+      .map((name) => read(`ui/src/components/${name}.tsx`))
+      .join("\n");
+    const written = (name) => [`title="${name}"`, `heading="${name}"`, `>${name}</`].some((text) => views.includes(text));
+    expect(SETTINGS.filter((name) => !written(name)), "names the window does not have").toEqual([]);
+  });
+
+  it("the pictures of the docs are the interface of today", () => {
+    let weight = 0;
+    for (const { file, page, heading, width, height } of WINDOW_PICTURES) {
+      const text = section(prose(read(page)), heading);
+      expect(text, `${page} has no part «${heading}»`).toBeDefined();
+      const picture = picturesOf(text).find((each) => each.file === `images/${file}`);
+      expect(picture, `no images/${file} in «${heading}»`).toBeDefined();
+      expect(picture.alt, `the text of ${file}`).toMatch(/\w+\s+\w+/);
+      const path = join(repo, "docs/images", file);
+      expect(existsSync(path), `docs/images/${file} does not exist`).toBe(true);
+      expect(pngSize(readFileSync(path)), `${file} as a PNG`).toEqual({ width: 2 * width, height: 2 * height });
+      weight += statSync(path).size;
+    }
+    expect(weight).toBeLessThan(WINDOW_PICTURES_WEIGH);
   });
 
   it("the readme shows a picture of a panel", () => {
@@ -275,9 +455,9 @@ describe("docs", () => {
   });
 
   it("the docs explain the display settings", () => {
-    const readme = read("README.md");
-    expect(readme).toContain("Plinth settings");
-    expect(readme).toContain("Full screen");
+    const using = read(USING);
+    expect(using).toContain("Plinth settings");
+    expect(using).toContain("Full screen");
     expect(read("docs/templates.md")).toContain("checked against the size of the panel");
   });
 
@@ -286,7 +466,7 @@ describe("docs", () => {
     expect(templates).toContain("square keys");
     expect(templates).toContain("size.button.min");
     // Both layouts, and the key size, which only counts with one of them.
-    for (const doc of ["docs/templates.md", "docs/theming.md", "README.md"]) {
+    for (const doc of ["docs/templates.md", "docs/theming.md", USING]) {
       expect(read(doc), doc).toContain("Fill screen");
       expect(read(doc), doc).toContain("Fixed keys");
     }
@@ -296,33 +476,31 @@ describe("docs", () => {
     expect(templates).toContain("the icon above the text");
     expect(templates).toContain("the icon beside the text");
     expect(read("docs/theming.md")).toContain("square keys");
-    expect(read("README.md")).not.toContain("10 columns");
-    expect(read("README.md")).not.toContain("(80, the default)");
-  });
-
-  it("the readme explains the key size", () => {
-    const using = prose(read("README.md"))
-      .split(/^## /m)
-      .find((section) => section.startsWith("Using the panel\n"));
-    expect(using).toBeDefined();
-    // In bold, as the settings name them; a bullet's own name ends with a period.
-    for (const name of ["Key size", "Small", "Medium", "Large"]) {
-      expect(using, name).toMatch(new RegExp(`\\*\\*${name}\\.?\\*\\*`));
+    for (const doc of ["README.md", USING]) {
+      expect(read(doc), doc).not.toContain("10 columns");
+      expect(read(doc), doc).not.toContain("(80, the default)");
     }
   });
 
-  it("the readme explains both layouts", () => {
-    const using = prose(read("README.md"))
-      .split(/^## /m)
-      .find((section) => section.startsWith("Using the panel\n"));
-    expect(using).toBeDefined();
-    // A bullet of its own, with the choices in bold as the settings name them.
-    expect(using).toContain("**Layout.**");
-    for (const name of ["Fill screen", "Fixed keys", "Key size"]) {
-      expect(using, name).toContain(`**${name}**`);
+  it("using plinth explains the key size", () => {
+    // A part of its own, with the choices in bold as the settings name them.
+    const keySize = part(read(USING), "Key size");
+    expect(keySize, "no part «Key size»").toBeDefined();
+    for (const name of ["Small", "Medium", "Large"]) {
+      expect(keySize, name).toMatch(new RegExp(`\\*\\*${name}\\.?\\*\\*`));
     }
+  });
+
+  it("using plinth explains both layouts", () => {
+    // A part of its own, with the choices in bold as the settings name them.
+    const layout = part(read(USING), "Layout");
+    expect(layout, "no part «Layout»").toBeDefined();
+    for (const name of ["Fill screen", "Fixed keys"]) {
+      expect(layout, name).toContain(`**${name}**`);
+    }
+    expect(part(read(USING), "Key size"), "no part «Key size»").toBeDefined();
     // The desktop shortcuts are those of Windows in English.
-    expect(using).toContain("Windows in English");
+    expect(plain(prose(read(USING)))).toContain("Windows in English");
   });
 
   it("the docs name the desktop template as the default", () => {
@@ -446,7 +624,7 @@ describe("docs", () => {
 
   it("the docs say Quit asks first", () => {
     expect(plain(read("docs/templates.md"))).toContain("Quit Plinth?");
-    expect(plain(read("README.md"))).toContain("Quit asks first");
+    expect(plain(read(USING))).toContain("Quit asks first");
   });
 
   // The guide carries the same part, written from the format guide.

@@ -10,6 +10,8 @@
 //! - `ui/src/testing/fixtures/reference/niebla.json`: the same for `tests/reference/niebla/`, whose
 //!   moving pictures weigh megabytes: `images` leaves them out and `files` says which file of the
 //!   folder each one is, as `{ "<id>": "<path>" }`, for the UI to read it from there;
+//! - `ui/src/testing/fixtures/bundled/desktop.json`: the same for `bundled-templates/desktop/`, the
+//!   template Plinth opens with, with every launcher shown;
 //! - `ui/src/testing/fixtures/svg-stills.json`: a few animated SVGs, each with the still one Rust
 //!   makes of it, as `{ "<name>": { "svg": …, "still": … } }`;
 //! - in `schema/plinth.template.schema.json`, the names of the themes (`theme` as text and its
@@ -28,9 +30,12 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use plinth_application::ports::{DisplayPrefs, KeySize, Layout, Motion};
-use plinth_application::testing::{FakeClock, FakeInputSender, InMemoryConfigStore};
+use plinth_application::testing::{
+    FakeClock, FakeInputSender, InMemoryConfigStore, ShowAllLaunchers,
+};
 use plinth_application::theme_css::{override_vars, theme_vars};
 use plinth_application::{GameKeybindProvider, Prefs, ThemeVar};
 use plinth_domain::theme::Tone;
@@ -61,6 +66,9 @@ const NIEBLA: &str = "niebla/";
 
 /// What the reference templates draw, relative to this crate.
 const REFERENCE_FIXTURES_DIR: &str = "../../ui/src/testing/fixtures/reference";
+
+/// What the built-in `desktop/` draws, relative to this crate.
+const DESKTOP_FIXTURE: &str = "../../ui/src/testing/fixtures/bundled/desktop.json";
 
 /// The animated SVGs with their first instants, relative to this crate.
 const SVG_STILLS: &str = "../../ui/src/testing/fixtures/svg-stills.json";
@@ -193,6 +201,16 @@ fn reference_panel(name: &str, package: &TemplatePackage) -> ReferencePanel {
         PANEL_SIZE,
     )
     .unwrap_or_else(|e| panic!("{name} does not open: {e}"))
+}
+
+/// The built-in `desktop/` with its fixture, in the window and with every launcher shown.
+fn desktop_fixture() -> Vec<(String, String)> {
+    let package = reference_package(&TemplateDir::new(at("bundled-templates")), "desktop/");
+    let mut panel = reference_panel("desktop/", &package);
+    panel.set_launchers(Arc::new(ShowAllLaunchers::new()));
+    let fixture = json!({ "view": panel.render(), "images": panel.template_images() });
+    let text = serde_json::to_string_pretty(&fixture).unwrap();
+    vec![(DESKTOP_FIXTURE.to_string(), format!("{text}\n"))]
 }
 
 /// The file `<name>.json` of the reference fixtures, with its contents.
@@ -456,11 +474,12 @@ fn generated_files_are_up_to_date() {
     // The reference fixtures go last: their templates load with the schema the build embeds, so
     // with a new theme the update writes the schema first and only a second run, built with it,
     // writes what its template draws.
-    let groups: [GeneratedFiles; 4] = [
+    let groups: [GeneratedFiles; 5] = [
         catalog_files,
         svg_stills,
         reference_fixtures,
         niebla_fixture,
+        desktop_fixture,
     ];
     for group in groups {
         for (path, expected) in group() {

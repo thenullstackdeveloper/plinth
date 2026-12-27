@@ -79,6 +79,7 @@ components/PageView.stories.tsx#LoopReduced
 components/PageView.stories.tsx#FillWithScalingContent
 components/PageView.stories.tsx#WideButtonPutsTheIconBeside
 components/Panel.stories.tsx#Default
+components/Panel.stories.tsx#Desktop
 components/Panel.stories.tsx#SidebarLeft
 components/Panel.stories.tsx#SidebarRight
 components/Panel.stories.tsx#Locked
@@ -121,6 +122,7 @@ components/QuitDialog.stories.tsx#LowWindow
 components/SettingsView.stories.tsx#TwoDisplays
 components/SettingsView.stories.tsx#OneDisplay
 components/SettingsView.stories.tsx#ThreeDisplays
+components/SettingsView.stories.tsx#WithATouchScreen
 components/SettingsView.stories.tsx#ChoosingADisplayCallsSet
 components/SettingsView.stories.tsx#AnUnnamedDisplayIsDisabled
 components/SettingsView.stories.tsx#ShowsTheError

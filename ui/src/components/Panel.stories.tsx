@@ -9,6 +9,8 @@ import continuo from "../testing/fixtures/reference/continuo.json";
 import cristal from "../testing/fixtures/reference/cristal.json";
 import mosaico from "../testing/fixtures/reference/mosaico.json";
 import neon from "../testing/fixtures/reference/neon.json";
+import { desktopPanel } from "../testing/desktop";
+import { playDesktop } from "../testing/docsPlay";
 import { playNiebla, playNieblaFullScreen, playNieblaStandsStill, playNieblaStandsStillInTheWindow } from "../testing/nieblaPlay";
 import { appComponent, component, viewWith } from "../testing/views";
 import { Panel } from "./Panel";
@@ -68,6 +70,15 @@ export const Default: Story = {
   play: async ({ canvas }) => {
     await expect(canvas.queryAllByRole("button").length).toBeGreaterThan(0);
   },
+};
+
+/** The built-in `desktop/`, the template Plinth opens with the first time, on its page `home`. */
+export const Desktop: Story = {
+  name: "Desktop",
+  beforeEach: () => {
+    usePanelStore.setState(desktopPanel());
+  },
+  play: playDesktop,
 };
 
 export const SidebarLeft: Story = {

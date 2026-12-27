@@ -414,8 +414,8 @@ A button:
   [Theming a template](#the-template-has-to-fit-the-panel)). The key size chosen never
   makes a template `(invalid)`: one that fits `Small` keys is taken with any.
 - A template is checked against the size of the panel as it is: 900×300 as a window, or the
-  chosen display in full screen, in its scaled pixels (see **Plinth settings** in the
-  README). The same template can fit a full-screen display and
+  chosen display in full screen, in its scaled pixels (see
+  Where the panel goes). The same template can fit a full-screen display and
   not the window, so 900×300 is the size to aim for when a template is meant to be shared.
 
 ### `keys` and `action`

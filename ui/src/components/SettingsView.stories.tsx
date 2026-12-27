@@ -10,9 +10,12 @@ import type {
   KeySize,
   LayoutMode,
   MotionMode,
+  RenderView,
   SidebarSide,
 } from "../adapters/panelApi";
 import { usePanelStore } from "../store/panelStore";
+import { desktopPanel } from "../testing/desktop";
+import { playWithATouchScreen } from "../testing/docsPlay";
 import defaultTheme from "../testing/fixtures/themes/default.json";
 import { appComponent, component, inRow, viewWith } from "../testing/views";
 import { SettingsApp } from "./App";
@@ -109,9 +112,14 @@ function fromThePanel(patch: Partial<DisplaySettings>) {
  * or the window on the main display when that one is missing, unless `saved`
  * says where it is, and as large as its display in full screen; its keys are
  * the ones `inUse` says, and every size fits unless `saved` says which;
- * `render_state` answers `panelNow`, with no images.
+ * `render_state` answers `panelNow`, with no images, unless `panel` is given.
  */
-function backend(displays: Display[], saved: Partial<DisplaySettings> = {}, failSet?: string) {
+function backend(
+  displays: Display[],
+  saved: Partial<DisplaySettings> = {},
+  failSet?: string,
+  panel?: { view: RenderView; images: Record<string, string> },
+) {
   const placedFor = ({ monitor, fullScreen }: Pick<DisplaySettings, "monitor" | "fullScreen">) =>
     monitor !== null && displays.some((display) => display.id === monitor)
       ? { monitor, fullScreen }
@@ -128,8 +136,8 @@ function backend(displays: Display[], saved: Partial<DisplaySettings> = {}, fail
     if (cmd === "default_theme") return defaultTheme.vars;
     if (cmd === "list_displays") return displays;
     if (cmd === "display_settings") return settings;
-    if (cmd === "render_state") return panelNow();
-    if (cmd === "template_images") return {};
+    if (cmd === "render_state") return panel?.view ?? panelNow();
+    if (cmd === "template_images") return panel?.images ?? {};
     if (cmd === "list_templates") {
       const desktop = { key: "builtin:desktop/", label: "desktop/" };
       return { active: desktop, waiting: null, builtin: [desktop], user: [] };
@@ -263,6 +271,20 @@ export const ThreeDisplays: Story = {
     const small = canvasElement.querySelector(".panel-miniature")!.getBoundingClientRect();
     await expect(Math.abs(small.width / small.height - 4)).toBeLessThan(0.05);
   },
+};
+
+/** Plinth on a touch screen under the main monitor, as most use it: the picture of `docs/using-plinth.md`. */
+export const WithATouchScreen: Story = {
+  tags: ["!dev", "!autodocs"],
+  beforeEach: () => {
+    const main = { id: DISPLAY1, name: "Main monitor", x: 0, y: 0, width: 2560, height: 1440, scale: 1, primary: true };
+    const second = { ...main, id: "\\\\.\\DISPLAY6", name: "Second monitor", x: 2560, y: 360, width: 1920, height: 1080, primary: false };
+    const touch = { ...second, id: DISPLAY2, name: "Touch screen", x: 320, y: 1440, height: 480 };
+    // Keys of 64 pixels, 6 rows of 24 on 1920 × 480, as Rust counts them.
+    const saved = { monitor: DISPLAY2, fullScreen: true, keySize: "small" as const, fitRows: 6, fitCols: 24 };
+    backend([main, second, touch], saved, undefined, desktopPanel());
+  },
+  play: playWithATouchScreen,
 };
 
 export const ChoosingADisplayCallsSet: Story = {

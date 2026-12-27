@@ -1,0 +1,251 @@
+# Using Plinth
+
+Plinth puts a strip of big buttons on a small screen. Tap one and its keys go to the game, which
+never loses the keyboard. This page explains the panel, its settings and how to set up a touch
+screen.
+
+- [The panel](#the-panel)
+- [The tray icon](#the-tray-icon)
+- [Plinth settings](#plinth-settings)
+- [Using a touch screen](#using-a-touch-screen)
+- [What Plinth never does](#what-plinth-never-does)
+- [When something is not right](#when-something-is-not-right)
+
+To choose what the buttons do, see [Templates](../README.md#templates).
+
+## The panel
+
+![Plinth's panel with its desktop template: the time, the CPU load, the memory in use, the volume keys and a key for each of five folders, and on the right the sidebar with Back, Lock, Mouse and Quit](images/desktop.png)
+
+The first time, the panel opens as a 900×300 window near the top-left corner of your main display.
+Choose where it goes in [Plinth settings](#plinth-settings).
+
+**Run the game in a borderless mode.** In World of Warcraft it is *System → Graphics → Display
+Mode → Windowed (Fullscreen)*. It is how Plinth is tested.
+
+### Buttons
+
+- A tap sends the button's keys to the window that has the keyboard, which is the game. They go once,
+  when you lift the finger or the mouse button.
+- Lifting outside the button sends nothing, and neither does a swipe.
+- A template can give a button more than a tap: something else on a long press or a double tap, a key
+  that stays down until you touch it again, or keys that repeat. Without that, holding a button does
+  the same as a tap. Nothing fires on its own: it all starts with your gesture and stops when you stop
+  it. See [The template format](templates.md#pages-and-buttons).
+- The shortcuts of the built-in `desktop/` template are those of Windows in English. An app with
+  translated shortcuts, such as Notepad in Spanish, may use others.
+
+### Pages and folders
+
+- Swipe left or right to change page, with a finger or by dragging with the mouse. A swipe can
+  start anywhere on the page, even on a button, without pressing it.
+- At the first and the last page the panel springs back. Inside a folder, swiping back from its first
+  page closes it.
+- A button can open a folder, with pages of its own. `Back` in the sidebar leaves it, and some
+  folders close by themselves after a key.
+
+### The sidebar
+
+It stays on screen whatever the page. Each template chooses its buttons; Plinth's own have these:
+
+- **Lock** stops what would change the page or close the panel: swipes, folders, `Back`, `Home`,
+  launchers and `Quit`. The other keys keep working. While it is on, the button reads **Unlock**.
+  A template can change this button by button: lock a key, or leave a page button working.
+- **Mouse** keeps the mouse off the panel or lets it in. It looks pressed while the mouse is kept
+  off. It is the same choice as [Keep the mouse off the panel](#keep-the-mouse-off-the-panel):
+  each shows what the other did.
+- **Quit** asks first, then closes Plinth. While the panel is locked it does nothing, unless the
+  template allows it.
+
+A template with several pages or with folders also has **a strip at the top** that shows where you
+are. It draws one dot per page, with the current one highlighted, or a counter like `3/12` when
+there are too many. Inside a folder it shows the way to it. Touching the strip does nothing.
+
+## The tray icon
+
+Plinth has an icon in the Windows notification area. Its menu has:
+
+- **Templates**, with the ones that come with Plinth under **Built-in** and yours under **My
+  templates**. Pick one to put it on the panel. The active one has a check mark, and Plinth opens
+  with it next time.
+- **Import Stream Deck profile…**, inside **Templates**: see
+  [Importing a Stream Deck profile](templates.md#importing-a-stream-deck-profile).
+- **Reload templates**, also there, reads both folders again, so a template you have just added or
+  fixed is listed without restarting Plinth.
+- **Open templates folder**, also there, opens your folder in the Explorer, and creates it if it
+  does not exist yet.
+- **Settings…** opens Plinth settings.
+- **Quit** closes Plinth, even while the panel is locked.
+
+With the game in *Windowed (Fullscreen)* the taskbar is hidden, so using the tray means leaving the
+game for a moment. The panel itself never takes the focus.
+
+## Plinth settings
+
+![Plinth settings: at the top the template, on the left a map of the displays with the touch screen chosen and the panel drawn small, and on the right the rest of the settings](images/settings.png)
+
+An ordinary window for the mouse, made for your main display. Open it with **Settings…** in the
+tray. Every change applies at once and is kept for next time. If one is refused, the reason is read
+at the foot of the window.
+
+### Template
+
+The one on the panel, and the way to change it. It lists the same templates as the tray, with the
+same marks, and a template you have just added is there when you come back to the window.
+
+- One that does not load or does not fit is refused, and the panel keeps its own.
+- A line says so when the one you chose is not on the panel, because its display is missing or it
+  no longer loads.
+
+### Where the panel goes
+
+A map of your displays as Windows arranges them, each with its name and its resolution, and the main
+one marked. A display Windows has no name for reads `DISPLAY2`. **Click one to put the panel there.**
+
+Under the map, a line says where the panel is now, and your panel is drawn small, as it looks there
+with the settings chosen. It is only to look at.
+
+If the display you chose is not connected, the panel is a window on the main display. It is also when
+neither your template nor `desktop/`, which Plinth tries next, fits it. A line under the map says so
+and your choice is kept.
+
+**The size of the panel** is 900×300 as a window. In full screen it is the size of the display in
+scaled pixels: 2560×1440 at 150 % is 1706×960. A display on which the template on the panel does not
+fit is refused, with the reason, and the panel stays where it was.
+
+The tray and this window check every template against that size with keys of 64 pixels, whatever your
+[Key size](#key-size). So only one that needs a larger panel even then is listed as `name (invalid)`.
+
+### Show as
+
+- **Full screen** fills the display you chose. It is the way to use a touch screen.
+- **Window** is the 900×300 window on it, which is how Plinth starts the first time, on the main
+  display. If you make another display the main one, that window goes with it.
+
+### Sidebar side
+
+**Left** or **Right**, for either hand. The first time Plinth starts, the template's `default_side`
+decides. After that the side saved last does, even with another template.
+
+Plinth's own templates leave the side to this setting. One of yours can also have a button that
+moves the sidebar (`app.switch_sidebar`), and it changes this same choice.
+
+### Keep the mouse off the panel
+
+On by default. While the panel is full screen on a display that is not the main one, the mouse stops
+at its edge and slides along it instead of going in. A finger still presses the buttons.
+
+As a window, or full screen on the main display, the mouse goes in as usual. Turn it off to let the
+mouse in everywhere, or touch **Mouse** in the sidebar of Plinth's templates.
+
+### Layout
+
+- **Fill screen**, the default, stretches the buttons until they cover the whole panel. Their icon
+  and text grow with them.
+- **Fixed keys** draws every button as a square key of one size, centred, with the empty keys
+  showing.
+
+Changing it is never refused.
+
+### Key size
+
+**Small** (64 pixels, the default), **Medium** (80) or **Large** (96). Bigger keys are easier to hit
+with a finger; smaller ones let more of them fit.
+
+- **It only counts with Fixed keys**, where it is the side of every key. **Fill screen** sizes the
+  keys itself, down to 64 pixels, so there none of the three can be picked and your choice is kept.
+- **If your size does not fit** the template on the panel, its keys take the largest smaller one that
+  does, the same on every page and in every folder. Yours comes back where it fits: with another
+  template or on another display.
+- **The sizes that do not fit cannot be picked.** The one marked is the one your keys have, and a
+  line says which are too big. Pick the marked one to keep it for good.
+- **A template whose theme asks for bigger keys keeps them.**
+
+Another line says how many keys fit, such as «Your panel fits up to 3 rows × 8 keys». It counts keys
+of 64 pixels with **Fill screen**, and of the size they have now with **Fixed keys**. Use it as a
+guide to how big a page can be: it is counted with the default theme, and a template whose theme has
+other key, gap or sidebar sizes may fit a different number.
+
+### Animations
+
+- **Always animate**, the default, slides the pages and zooms into a folder and out of it, even when
+  Windows asks for less motion. A key shrinks a little while it is held, if the template asks for it. A
+  template can also ask its pages to fade or to change at once.
+- **Follow Windows** does so only while Windows' **Animation effects** are on (*Settings →
+  Accessibility → Visual effects*), and fades while they are off.
+- **Reduce motion** always fades, and a held key keeps its size.
+
+A line under it says what the choice does.
+
+### Template check
+
+The pairs of colours of the template on the panel that are too close to read well, such as `dim ·
+color.button.text.rest on color.button.background.rest · 1.1:1 (needs 4.5:1)`, or **No contrast
+problems**. It only warns: the template stays as it is.
+
+Plinth settings and the import window always use Plinth's own colours, whatever the template's theme.
+
+## Using a touch screen
+
+Plinth is meant for a small touch screen next to the main one, such as a bar display.
+
+1. **Plug its USB cable into the PC,** not into a phone charger. The touch travels over that cable:
+   on a charger the screen lights up but does not respond.
+2. **Tell Windows which display the touch belongs to.** At first it belongs to the main one, so a
+   touch moves the pointer there. Close Plinth, which would cover the screen Windows asks you to
+   touch. Open **Tablet PC Settings** from the Start menu, then **Setup… → Touch input**, and touch
+   the screen it names. Running `MultiDigiMon -touch` does the same.
+3. **Open Plinth on that display:** click it in [Plinth settings](#where-the-panel-goes) and choose
+   **Full screen** in **Show as**.
+4. **Turn off Windows' three- and four-finger gestures** in *Settings → Bluetooth & devices → Touch*.
+   With them on, three fingers on the panel minimise every window, the game included, and the touch
+   never reaches Plinth.
+
+With a finger:
+
+- Several fingers on several buttons press each of them, as long as each press has ended before the
+  next: a key takes a few milliseconds, and a sequence with waits can take up to 3 seconds. Several
+  fingers on the same button press it once.
+- Touching and holding never opens a menu.
+- **The pointer goes back to where it was.** A touch moves the Windows pointer; before a tap's keys
+  go out, Plinth puts it back where it was outside the panel. The game never sees it on the panel, so
+  a `[@cursor]` macro aims where your mouse was.
+- The mouse stays off the panel, so it does not wander onto it on its way down: see
+  [Keep the mouse off the panel](#keep-the-mouse-off-the-panel).
+- Pages slide and folders zoom even with Windows' **Animation effects** off. To follow that setting, or
+  to fade instead, see [Animations](#animations).
+
+## What Plinth never does
+
+Plinth behaves like a hardware macro keypad, never like a bot:
+
+1. **No key without a gesture.** Every keystroke starts with a person's gesture on the panel: a tap, a
+   long press, a double tap, a finger held down. A gesture can fire a sequence, hold a key or repeat
+   it, and what is held or repeated stops when the user stops it. Nothing is triggered by what happens
+   in the game.
+2. **It never acts on what it reads.** The panel shows data Plinth reads itself (the time, the CPU
+   load, the memory in use) and may one day show data a game officially exposes. A reading only
+   changes what a key displays and which keys its next tap sends; it never fires an action.
+3. **It never touches the game.** Plinth does not read or change the game's memory and does not write
+   its files. It only sends keys, as a keyboard would.
+4. **Templates can only press keys and name launchers.** A template can describe panel actions, named
+   game actions, literal keys, the name of a launcher, sequences of these and which of Plinth's readings
+   to show. It never carries a command or a path to a program. What a launcher opens is yours, or comes with Plinth, and you can hide it.
+   Templates are checked fully offline, so opening one never makes a network request.
+
+## When something is not right
+
+- **A template reads `name (invalid)`.** It does not load, or it does not fit the panel. Pick it and
+  the panel shows a card with the reason, while it keeps the template it had. **Close** dismisses the
+  card. How to fix it is in [When a template is refused](templates.md#when-a-template-is-refused).
+- **The card shows as Plinth starts.** Your last template does not load, so Plinth opened its default
+  one.
+- **Something covers the panel.** It stays above normal windows, also one placed over its display, but another window that stays on top
+  can open over it, such as the search box some app opens when a button sends it `Ctrl+F`. Plinth does
+  not raise itself over that window, since it would hide what the button just opened. Move or close it
+  and the panel is there again.
+- **Plinth does not start.** Only one runs at a time: opening it again does nothing, and the new one
+  closes at once. If you see no panel, look in the Task Manager for a Plinth still running in the
+  background, and end it.
+- **The panel is a window on the main display.** The one you chose is not connected, or neither your
+  template nor `desktop/` fits it. See [Where the panel goes](#where-the-panel-goes).
