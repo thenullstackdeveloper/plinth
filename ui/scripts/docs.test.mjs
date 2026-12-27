@@ -263,9 +263,10 @@ const wordCount = (text) =>
 
 const USING = "docs/using-plinth.md";
 const YOURS = "docs/your-templates.md";
+const DEVELOPMENT = "docs/development.md";
 
 // The pages a person reads from start to end: none has a long paragraph.
-const PAGES_TO_READ = [USING, YOURS];
+const PAGES_TO_READ = [USING, YOURS, DEVELOPMENT];
 const LONGEST_BLOCK = 120;
 
 // Checks that `path` has the title and the `## ` parts given, in order, and that the list before
@@ -334,6 +335,85 @@ const templateParts = () =>
       const [heading, ...text] = piece.split("\n");
       return { name: heading.trim().replace(/^`(.*)`$/, "$1"), text: text.join("\n") };
     });
+
+const DEVELOPMENT_PARTS = [
+  "What you need",
+  "Run it",
+  "Test it",
+  "What GitHub checks",
+  "The real panel on Windows",
+  "Measure a template",
+  "The Storybook",
+  "Release it",
+  "Commits",
+  "More",
+];
+
+// The code of `markdown`, one line each: those of its code blocks, without their comments, and what
+// the text has in code.
+const codeOf = (markdown) => [
+  ...[...markdown.matchAll(/^[ \t]*```[^\n]*\n([\s\S]*?)^[ \t]*```[^\n]*$/gm)]
+    .flatMap(([, block]) => block.split("\n"))
+    .map((line) => line.replace(/(^|\s)#\s.*$/, "").trim())
+    .filter((line) => line !== ""),
+  ...[...prose(markdown).matchAll(/`([^`]+)`/g)].map(([, code]) => code.replace(/\s+/g, " ")),
+];
+
+// The files and folders of the repository that the line `code` names, from its root: a `./` or a
+// `../`, that of a command that runs in `ui/`, goes away. A path with a part to fill in, such as
+// `<author>`, counts up to the folder before it. What a build makes, in `target/`, is none.
+const repoPaths = (code) =>
+  [...code.matchAll(/(?<![\w./\\-])(?:\.{1,2}\/)*((?:\.githooks|(?:\.github|assets|crates|docs|schema|scripts|ui)\/)[\w@./-]*)([<{*$]?)/g)]
+    .map(([, path, open]) => (open ? path.replace(/[^/]*$/, "") : path.replace(/\.$/, "")));
+
+// The `#[ignore]`d tests of plinth-infra: the name cargo gives each one and the file in `tests/`
+// it is in, or undefined for those of the library.
+const ignoredTests = () => {
+  const crate = "crates/plinth-infra";
+  const files = (folder) =>
+    readdirSync(join(repo, crate, folder), { recursive: true })
+      .map((file) => file.split(sep).join("/"))
+      .filter((file) => file.endsWith(".rs"))
+      .map((file) => ({ file, code: read(`${crate}/${folder}/${file}`) }));
+  const ignored = (code) =>
+    [...code.matchAll(/^[ \t]*#\[ignore\b[^\n]*\]\s*(?:#\[[^\n]*\]\s*)*(?:async )?fn (\w+)/gm)].map((match) => match[1]);
+  return [
+    ...files("src").flatMap(({ file, code }) => {
+      const module = file.replace(/(?:\/mod)?\.rs$/, "").replaceAll("/", "::");
+      return ignored(code).map((name) => ({ name: `${module}::tests::${name}`, target: undefined }));
+    }),
+    ...files("tests").flatMap(({ file, code }) =>
+      ignored(code).map((name) => ({ name, target: file.replace(/\.rs$/, "") })),
+    ),
+  ];
+};
+
+// Which of `tests`, all of them ignored, the line `command`, a `cargo test … -- --ignored`, runs: by
+// its `--lib` and its `--test`, and by the names it gives, before the `--` or after it.
+const testsRunBy = (command, tests) => {
+  const targets = [];
+  const names = [];
+  const skipped = [];
+  let lib = false;
+  let exact = false;
+  const words = command.replace(/^.*?\bcargo test\b/, "").trim().split(/\s+/).map((word) => word.replace(/["']/g, ""));
+  for (let at = 0; at < words.length; at += 1) {
+    const [flag, joined] = words[at].split("=");
+    const value = () => joined ?? words[(at += 1)];
+    if (flag === "--lib") lib = true;
+    else if (flag === "--exact") exact = true;
+    else if (flag === "--test") targets.push(value());
+    else if (flag === "--skip") skipped.push(value());
+    else if (["-p", "--package", "--features", "--test-threads"].includes(flag)) value();
+    else if (!flag.startsWith("-")) names.push(flag);
+  }
+  const matches = (name, filter) => (exact ? name === filter : name.includes(filter));
+  return tests
+    .filter(({ target }) => (!lib && targets.length === 0) || (target === undefined ? lib : targets.includes(target)))
+    .map(({ name }) => name)
+    .filter((name) => names.length === 0 || names.some((filter) => matches(name, filter)))
+    .filter((name) => !skipped.some((filter) => matches(name, filter)));
+};
 
 // The pictures of the windows, at twice their size: the page and the part each one is in. One
 // without a height is as tall as what it lists.
@@ -405,6 +485,43 @@ describe("docs", () => {
     const parts = templateParts();
     expect(parts.map(({ name }) => name), "a part for each built-in template").toEqual(names);
     expect(parts.filter(({ text }) => text.trim() === "").map(({ name }) => name), "parts with nothing").toEqual([]);
+  });
+
+  it("development has a part for each thing", () => {
+    expectParts(DEVELOPMENT, "Development", DEVELOPMENT_PARTS);
+    expect(prose(read("README.md"))).toContain(`](${DEVELOPMENT})`);
+  });
+
+  it("the commands of development name what the repository has", () => {
+    const code = codeOf(read(DEVELOPMENT));
+    const { scripts } = JSON.parse(read("ui/package.json"));
+    // Commands of pnpm itself, not scripts.
+    const own = ["install", "exec"];
+    const named = code.flatMap((line) => [...line.matchAll(/\bpnpm --dir ui (?:run )?([\w:-]+)/g)].map((match) => match[1]));
+    const used = new Set(named.filter((name) => !own.includes(name)));
+    expect(used.size, [...used].join(", ")).toBeGreaterThanOrEqual(8);
+    expect([...used].filter((name) => !Object.hasOwn(scripts, name)), "no such script in ui/package.json").toEqual([]);
+
+    const paths = new Set(code.flatMap(repoPaths));
+    for (const path of ["scripts/fitness.sh", "scripts/third-party-notices.sh", ".githooks"]) {
+      expect([...paths], "the paths the page names").toContain(path);
+    }
+    expect([...paths].filter((path) => !inRepo(path)), "not in the repository").toEqual([]);
+  });
+
+  it("the uinput command of development runs only the uinput test", () => {
+    const uinput = "input_uinput::tests::emits_key_a_to_real_uinput";
+    const tests = ignoredTests();
+    // Without the others, any command would do.
+    expect(tests.map(({ name }) => name)).toContain(uinput);
+    expect(tests.length).toBeGreaterThan(1);
+    const commands = codeOf(read(DEVELOPMENT)).filter((line) => /\bcargo test\b.*\s--(?:include-)?ignored\b/.test(line));
+    expect(commands.length, "no command for the uinput test").toBeGreaterThan(0);
+    for (const command of commands) {
+      expect(command).toMatch(/\s(?:-p|--package)[ =]plinth-infra\b/);
+      expect(command).toMatch(/\s-- (?:.*\s)?--ignored\b/);
+      expect(testsRunBy(command, tests), command).toEqual([uinput]);
+    }
   });
 
   it("the pictures of the windows are in their part, whole and light", () => {
@@ -701,20 +818,21 @@ describe("docs", () => {
 
   describe("the checks on GitHub", () => {
     const development = () => {
-      const text = section(prose(read("README.md")), "Development");
-      expect(text).toBeDefined();
+      // Its part alone: the others name Windows too, the system and not the workflow.
+      const text = section(prose(read(DEVELOPMENT)), "What GitHub checks");
+      expect(text, `${DEVELOPMENT} has no part «What GitHub checks»`).toBeDefined();
       return text;
     };
-    // By the names the files give them, so the readme cannot keep an old one.
+    // By the names the files give them, so the page cannot keep an old one.
     const said = (file) => {
       const names = ["ci.yml", "windows.yml"].map((each) => workflow(each).get("name"));
       const name = workflow(file).get("name");
       const text = saidOf(development(), names).get(name);
-      expect(text, `Development does not name the workflow «${name}»`).toBeDefined();
+      expect(text, `«What GitHub checks» does not name the workflow «${name}»`).toBeDefined();
       return text;
     };
 
-    it("the readme says what the CI workflow checks, and where", () => {
+    it("the page says what the CI workflow checks, and where", () => {
       const text = said("ci.yml");
       expect(text).toMatch(/\b(?:portable|crates)\b/i);
       expect(
@@ -726,14 +844,14 @@ describe("docs", () => {
       ).toBe(true);
     });
 
-    it("the readme says what the Windows workflow checks", () => {
+    it("the page says what the Windows workflow checks", () => {
       const text = said("windows.yml");
       expect(text).toMatch(/\bClippy\b/i);
       expect(text).toMatch(/\b(?:all|every|whole|full)\b[^.;]*\btests?\b/i);
       expect(text).toMatch(/\b(?:architectur|fitness)/i);
     });
 
-    it("the readme says the workflows run on every push, to any branch", () => {
+    it("the page says the workflows run on every push, to any branch", () => {
       const sentences = plain(development()).split(/(?<=[.!?])\s+/);
       expect(
         sentences.some(
@@ -745,7 +863,7 @@ describe("docs", () => {
       ).toBe(true);
     });
 
-    it("the workflows run what the readme says", () => {
+    it("the workflows run what the page says", () => {
       const runs = (file, runner, commands) =>
         jobsOf(file).some(
           ({ job }) =>
@@ -773,7 +891,7 @@ describe("docs", () => {
       }
     });
 
-    it("the Windows workflow opens the real panel, and the readme says so", () => {
+    it("the Windows workflow opens the real panel, and the page says so", () => {
       const panel = jobsOf("windows.yml").find(({ id }) => id === "real-panel")?.job;
       expect(panel, "windows.yml has no job «real-panel»").toBeDefined();
       expect(panel.get("runs-on")).toMatch(/^windows-/);

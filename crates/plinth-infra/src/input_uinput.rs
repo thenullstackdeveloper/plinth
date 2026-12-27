@@ -70,7 +70,7 @@ mod tests {
 
     /// Real integration test: creates a `VirtualDevice` and emits `KEY_A`.
     /// Requires `/dev/uinput` to be accessible → `#[ignore]` so it doesn't run in
-    /// CI. Run on the dev machine with: `cargo test -p plinth-infra -- --ignored`
+    /// CI. Run on the dev machine with: `cargo test -p plinth-infra uinput -- --ignored`
     /// and verify with `wev` / `evtest` / `libinput debug-events`.
     #[test]
     #[ignore = "requires /dev/uinput (dev machine, not CI)"]

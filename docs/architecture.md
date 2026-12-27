@@ -656,7 +656,7 @@ second game = a new implementation of the port, without touching the core.
   time of Plinth and of the WebView2 processes of its folder, the graphics card from Windows'
   counters, and two pictures of the window. With `--hidden` it minimizes the panel first and takes none.
 
-Commands: see `README.md` and `docs/input-linux.md`.
+Commands: see [Development](development.md) and [Input on Linux](input-linux.md).
 
 ## Quick map
 
