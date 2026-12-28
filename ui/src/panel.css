@@ -1087,6 +1087,20 @@ main:has(> .panel) {
   overflow-wrap: anywhere;
 }
 
+/* The one being added, until it has a template. */
+.settings-window__application[data-pending] {
+  padding: 10px 12px;
+  border-bottom-color: transparent;
+  border-radius: 6px;
+  background-color: var(--plinth-color-button-background-rest);
+  box-shadow: inset 3px 0 0 var(--plinth-color-surface-accent);
+}
+
+.settings-window__pending {
+  flex-basis: 100%;
+  font-weight: 600;
+}
+
 .settings-window__problem {
   flex-basis: 100%;
   color: var(--plinth-color-surface-accent);

@@ -565,6 +565,9 @@ where
     /// to find it so when it comes back. Forgotten when Plinth ends, when the
     /// panel takes another size, and when the display it is on goes.
     left: BTreeMap<String, RuntimeState>,
+    /// Whether the template on screen is to start over the next time it comes
+    /// by itself, so how it is left now does not count.
+    starts_over: bool,
     /// The system's name for the display the panel is on, as last read.
     monitor: Option<String>,
     /// Whether the UI has asked for the view of the template on screen. Until
@@ -681,6 +684,7 @@ where
             for_app: false,
             held_back: false,
             left: BTreeMap::new(),
+            starts_over: false,
             monitor: None,
             seen: true,
             display,
@@ -844,10 +848,11 @@ where
         if name == self.template_name() {
             return Ok(());
         }
-        let leaving = (self.template_name.clone(), self.state.at_rest());
+        let leaving = self.template_name.clone().filter(|_| !self.starts_over);
+        let leaving = leaving.map(|key| (key, self.state.at_rest()));
         let back = name.and_then(|name| self.left.get(name).cloned());
         self.show_for_display(self.size, name, package)?;
-        if let (Some(key), state) = leaving {
+        if let Some((key, state)) = leaving {
             self.left.insert(key, state);
         }
         if let Some(back) = back {
@@ -860,9 +865,13 @@ where
         Ok(())
     }
 
-    /// Forgets how the template `name` was left: it starts over.
+    /// Forgets how the template `name` was left: it starts over. If it is the
+    /// one on screen it stays as it is, and starts over once it is back.
     pub fn forget_left(&mut self, name: &str) {
         self.left.remove(name);
+        if self.template_name() == Some(name) {
+            self.starts_over = true;
+        }
     }
 
     /// Whether the UI has asked for the view of the template on screen. If
@@ -893,6 +902,7 @@ where
         self.release_all();
         self.for_app = false;
         self.held_back = false;
+        self.starts_over = false;
         self.seen = false;
         self.schedule.clear();
         self.generation += 1;

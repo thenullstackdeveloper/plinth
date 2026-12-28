@@ -11,6 +11,7 @@ components/ApplicationsView.stories.tsx#AddingWithNothingOpen
 components/ApplicationsView.stories.tsx#WaitingForItsTemplate
 components/ApplicationsView.stories.tsx#AnInvalidFile
 components/ApplicationsView.stories.tsx#ALongName
+components/ApplicationsView.stories.tsx#ALongNameWithoutTemplate
 components/ApplicationsView.stories.tsx#ARefusedChangeSaysWhy
 components/ApplicationsView.stories.tsx#ChoosingATemplateCallsSet
 components/ApplicationsView.stories.tsx#RemovingOneCallsRemove

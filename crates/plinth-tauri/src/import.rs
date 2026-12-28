@@ -89,19 +89,35 @@ impl<R: Runtime> RfdPicker<R> {
 }
 
 /// Asks for the file of a program, over Plinth settings, which is always on
-/// top, and waits for it: `None` if the user picks none. Never on the main
-/// thread, where the dialog is opened.
-pub(crate) fn pick_program<R: Runtime>(app: &AppHandle<R>) -> Option<PathBuf> {
+/// top: `None` if the user picks none.
+pub(crate) async fn pick_program<R: Runtime>(
+    app: &AppHandle<R>,
+) -> Result<Option<PathBuf>, String> {
     let settings = app.get_webview_window(SETTINGS_WINDOW_LABEL);
-    RfdPicker::new(app.clone()).wait_for(move || {
-        let mut dialog = rfd::AsyncFileDialog::new()
-            .set_title("Choose a program")
-            .add_filter("Program", &["exe"]);
-        if let Some(settings) = &settings {
-            dialog = dialog.set_parent(settings);
-        }
-        Box::pin(dialog.pick_file())
+    let picker = RfdPicker::new(app.clone());
+    picked_apart(move || {
+        picker.wait_for(move || {
+            let mut dialog = rfd::AsyncFileDialog::new()
+                .set_title("Choose a program")
+                .add_filter("Program", &["exe"]);
+            if let Some(settings) = &settings {
+                dialog = dialog.set_parent(settings);
+            }
+            Box::pin(dialog.pick_file())
+        })
     })
+    .await
+}
+
+/// Does `pick`, which waits for the user, where waiting is allowed: a command
+/// that waited by itself would break before its dialog opens. A `pick` that
+/// breaks is told.
+pub(crate) async fn picked_apart(
+    pick: impl FnOnce() -> Option<PathBuf> + Send + 'static,
+) -> Result<Option<PathBuf>, String> {
+    tauri::async_runtime::spawn_blocking(pick)
+        .await
+        .map_err(|e| format!("the dialog could not be opened: {e}"))
 }
 
 /// A dialog as `rfd` gives it: a future of the file or folder picked.
@@ -885,6 +901,34 @@ mod tests {
     use crate::templates::columns_template;
     use plinth_application::testing::{FakeClock, FakeInputSender, InMemoryConfigStore};
     use plinth_infra::streamdeck::{Note, NoteKind, NoteReason, ProposedLauncher};
+
+    /// What [`picked_apart`] answers inside a command: a task of the runtime,
+    /// as Tauri runs the `async` ones.
+    fn picked_in_a_command(
+        pick: impl FnOnce() -> Option<PathBuf> + Send + 'static,
+    ) -> Result<Option<PathBuf>, String> {
+        let command = tauri::async_runtime::spawn(picked_apart(pick));
+        tauri::async_runtime::block_on(command).expect("the command answers")
+    }
+
+    #[test]
+    fn a_dialog_is_waited_for_inside_a_command() {
+        // As `RfdPicker::wait_for` waits for its dialog.
+        let file = PathBuf::from("game.exe");
+        for picked in [Some(file), None] {
+            let answer = picked.clone();
+            assert_eq!(
+                picked_in_a_command(|| tauri::async_runtime::block_on(async { answer })),
+                Ok(picked)
+            );
+        }
+    }
+
+    #[test]
+    fn a_dialog_that_breaks_is_told() {
+        let why = picked_in_a_command(|| panic!("the dialog broke")).unwrap_err();
+        assert!(!why.is_empty());
+    }
 
     #[test]
     fn a_profile_is_split_for_the_smallest_keys_with_fill_screen() {

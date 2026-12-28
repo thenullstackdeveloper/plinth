@@ -1880,6 +1880,52 @@ const scrolling = (page: Page): Promise<{ what: string; down: number; across: nu
       .filter(({ down, across }) => down > 0 || across > 0);
   });
 
+/** What the row of an application without a template says. */
+const CHOOSE = "Choose a template to add it";
+
+const backButton = (page: Page): Locator => applications(page).getByRole("button", { name: "Back", exact: true });
+
+/** The background of `row`, and whether it has a stripe of the accent at its left, however it is drawn. */
+const lookOf = (row: Locator): Promise<{ background: string; stripe: boolean }> =>
+  row.evaluate((element, accent) => {
+    const own = getComputedStyle(element);
+    const drawn = [own, getComputedStyle(element, "::before"), getComputedStyle(element, "::after")];
+    const border = drawn.some((style) => parseFloat(style.borderLeftWidth) > 0 && style.borderLeftColor === accent);
+    const filled = drawn.slice(1).some((style) => style.content !== "none" && style.backgroundColor === accent);
+    return { background: own.backgroundColor, stripe: border || filled || own.boxShadow.includes(accent) };
+  }, "rgb(224, 176, 92)");
+
+/** The last row is that of `name`, which has no template yet: it stands out, and is chosen one or left with Back. */
+async function expectWaiting(page: Page, name: string): Promise<void> {
+  const row = rows(page).last();
+  const select = row.getByRole("combobox", { name: `Template for ${name}`, exact: true });
+  await expect(select).toBeFocused();
+  await expect(select).toHaveValue("");
+  await expect(row).toHaveAttribute("data-pending");
+  await expect(row.getByText(CHOOSE, { exact: true })).toBeVisible();
+  await expect(select).toHaveAccessibleDescription(CHOOSE);
+  await expect(row.getByRole("button")).toHaveText(["Back"]);
+  await expect(backButton(page)).toHaveCount(1);
+  await expect(addButton(page)).toHaveCount(0);
+  await expect(adding(page)).toHaveCount(0);
+  const look = await lookOf(row);
+  expect(look.stripe, "a stripe of the accent").toBe(true);
+  expect(look.background, "a background of its own").not.toBe("rgba(0, 0, 0, 0)");
+}
+
+/** The last row is that of `name`, just given its template: one more, with the focus still there. */
+async function expectAdded(page: Page, name: string): Promise<void> {
+  const row = rows(page).last();
+  await expect(templateFor(page, name)).toBeFocused();
+  await expect(templateFor(page, name)).toHaveAccessibleDescription("");
+  await expect(row).not.toHaveAttribute("data-pending");
+  await expect(row.getByText(CHOOSE)).toHaveCount(0);
+  await expect(row.getByRole("button", { name: `Remove ${name}`, exact: true })).toBeVisible();
+  await expect(backButton(page)).toHaveCount(0);
+  await expect(addButton(page)).toBeVisible();
+  expect(await lookOf(row)).toEqual({ background: "rgba(0, 0, 0, 0)", stripe: false });
+}
+
 /** Brings each control of the applications into the window, and fails if one cannot be whole in it. */
 async function expectEveryControlReached(page: Page, count: number): Promise<void> {
   const controls = applications(page).locator("button, select");
@@ -2078,6 +2124,7 @@ test("an open program is added at the end, and nothing is saved until it has a t
     { cmd: "set_application", args: { program: "enshrouded.exe", name: "Enshrouded", template: "raid.yaml" } },
   ]);
   await expect(select.locator("option", { hasText: "Choose a template…" })).toHaveCount(0);
+  await expectAdded(page, "Enshrouded");
 
   // It is offered no more.
   await addButton(page).click();
@@ -2085,17 +2132,131 @@ test("an open program is added at the end, and nothing is saved until it has a t
   await expect(openOne(page, ENSHROUDED)).toHaveCount(0);
 });
 
-test("an application without a template yet is removed with nothing sent", async ({ page }) => {
+test("Back from an application without a template goes to the programs that are open, with nothing sent", async ({
+  page,
+}) => {
+  await openApplicationsView(page, { applications: { open: [ENSHROUDED, PAINT] } });
+  await addButton(page).click();
+  await openOne(page, PAINT).click();
+  await expectWaiting(page, "Paint");
+
+  // Read again: another one is open by now, and it is the first.
+  await changeApplications(page, { open: [NOTEPAD, ENSHROUDED, PAINT] });
+  await backButton(page).click();
+  await expect(rows(page)).toHaveCount(0);
+  await expect(openOne(page, NOTEPAD)).toBeFocused();
+  await expect(openOne(page, PAINT)).toBeVisible();
+  await expect(adding(page).getByRole("button")).toHaveCount(5);
+
+  await adding(page).getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(adding(page)).toHaveCount(0);
+  await expect(addButton(page)).toBeFocused();
+  await expect(applications(page).getByText(EMPTY, { exact: true })).toBeVisible();
+  expect(await asked(page)).toEqual([]);
+});
+
+test("Back from an application keeps those in the list, and another one can be picked", async ({ page }) => {
+  await openApplicationsView(page, {
+    applications: { saved: [saved(NOTEPAD, "work.yaml")], open: [ENSHROUDED, NOTEPAD, PAINT] },
+  });
+  await addButton(page).click();
+  await openOne(page, PAINT).click();
+  await expectWaiting(page, "Paint");
+  await backButton(page).click();
+  await expect(openOne(page, ENSHROUDED)).toBeFocused();
+  await expectApplications(page, { Notepad: "work" });
+
+  await openOne(page, ENSHROUDED).click();
+  await expectWaiting(page, "Enshrouded");
+  await expectApplications(page, { Notepad: "work", Enshrouded: "Choose a template…" });
+  await templateFor(page, "Enshrouded").selectOption({ label: "raid" });
+  await expectApplications(page, { Notepad: "work", Enshrouded: "raid" });
+  await expectAdded(page, "Enshrouded");
+  expect(await asked(page)).toEqual([
+    { cmd: "set_application", args: { program: "enshrouded.exe", name: "Enshrouded", template: "raid.yaml" } },
+  ]);
+});
+
+test("an application picked by its file waits for its template too, and Back goes to the list", async ({ page }) => {
+  await openApplicationsView(page, { applications: { open: [PAINT], file: { ...ENSHROUDED, title: "" } } });
+  await addButton(page).click();
+  await chooseFile(page).click();
+  await expectWaiting(page, "Enshrouded");
+  await backButton(page).click();
+  await expect(openOne(page, PAINT)).toBeFocused();
+  await expect(rows(page)).toHaveCount(0);
+  expect(await asked(page)).toEqual([]);
+
+  await chooseFile(page).click();
+  await expectWaiting(page, "Enshrouded");
+  await templateFor(page, "Enshrouded").selectOption({ label: "work" });
+  await expectApplications(page, { Enshrouded: "work" });
+  await expectAdded(page, "Enshrouded");
+});
+
+test("an application without a template goes back and is picked again with the keyboard", async ({ page }) => {
+  await openApplicationsView(page, { applications: { open: [ENSHROUDED] } });
+  await addButton(page).focus();
+  await page.keyboard.press("Enter");
+  await expect(openOne(page, ENSHROUDED)).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(templateFor(page, "Enshrouded")).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(backButton(page)).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(openOne(page, ENSHROUDED)).toBeFocused();
+  await expect(rows(page)).toHaveCount(0);
+
+  await page.keyboard.press("Enter");
+  await expect(templateFor(page, "Enshrouded")).toBeFocused();
+  await page.keyboard.press("r");
+  await expectApplications(page, { Enshrouded: "raid" });
+  await expectAdded(page, "Enshrouded");
+  // After it comes what removes it, and then what adds another.
+  await page.keyboard.press("Tab");
+  await expect(removeButton(page, "Enshrouded")).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(addButton(page)).toBeFocused();
+});
+
+test("an application added elsewhere while it waited here is one of the others", async ({ page }) => {
   await openApplicationsView(page, { applications: { open: [ENSHROUDED] } });
   await addButton(page).click();
   await openOne(page, ENSHROUDED).click();
-  await expect(rows(page)).toHaveCount(1);
-  await removeButton(page, "Enshrouded").click();
-  await expect(applications(page).getByText(EMPTY, { exact: true })).toBeVisible();
-  await expect(rows(page)).toHaveCount(0);
-  await expect(addButton(page)).toBeFocused();
+  await expectWaiting(page, "Enshrouded");
+  await changeApplications(page, { saved: [saved(ENSHROUDED, "work.yaml")] });
+  await comeBack(page);
+  await expectApplications(page, { Enshrouded: "work" });
+  await expectAdded(page, "Enshrouded");
   expect(await asked(page)).toEqual([]);
 });
+
+for (const size of [
+  { width: 1040, height: 600 },
+  { width: 600, height: 400 },
+]) {
+  test(`an application without a template fits in a window of ${size.width} × ${size.height}`, async ({ page }) => {
+    await page.setViewportSize(size);
+    const calculator = { program: "calc.exe", name: "Calculator", title: "Calculator" };
+    await openApplicationsView(page, { applications: { saved: THREE, open: [calculator] } });
+    await addButton(page).click();
+    await openOne(page, calculator).click();
+    await expectWaiting(page, "Calculator");
+    await expect(templateFor(page, "Calculator")).toBeInViewport({ ratio: 1 });
+    const scrolls = await scrolling(page);
+    expect(scrolls.filter(({ across }) => across > 0)).toEqual([]);
+    expect(scrolls.map(({ what }) => what).filter((what) => ["HTML", "settings-window"].includes(what))).toEqual([]);
+    if (size.height === 600) {
+      expect(scrolls).toEqual([]);
+      expect(await cutTexts(page)).toEqual([]);
+    }
+    // Four templates, what removes three of them, and Back.
+    await expectEveryControlReached(page, 8);
+    const line = rows(page).last().getByText(CHOOSE, { exact: true });
+    await line.scrollIntoViewIfNeeded();
+    await expect(line).toBeInViewport({ ratio: 1 });
+  });
+}
 
 test("Cancel closes what was open to add one, with nothing added", async ({ page }) => {
   await openApplicationsView(page, { applications: { open: [ENSHROUDED] } });
@@ -2181,6 +2342,7 @@ test("a refused change of the applications is told at the foot, and everything s
   await expect.poll(() => timesAsked(page, "set_application")).toBe(2);
   await expectRefusal(page, NOT_SAVED);
   await expectApplications(page, { ...asBefore, Calculator: "Choose a template…" });
+  await expectWaiting(page, "Calculator");
 
   // One that is taken clears the reason.
   await changeApplications(page, { refuse: undefined });

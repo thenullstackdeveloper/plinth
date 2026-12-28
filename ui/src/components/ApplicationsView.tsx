@@ -27,15 +27,19 @@ interface RowProps {
   templates: TemplateList;
   onTemplate: (key: string) => void;
   onRemove: () => void;
+  /** Back to the programs that are open, while it has no template. */
+  onBack: () => void;
 }
 
 /** An application and the template it has, which is chosen here. */
 function Row(props: RowProps) {
   const { name, program, template, problem, templates } = props;
   const why = useId();
+  const pending = template === null;
+  const note = pending ? "Choose a template to add it" : problem;
   const listed = template !== null && [...templates.builtin, ...templates.user].some(({ key }) => key === template.key);
   return (
-    <li className="settings-window__application">
+    <li className="settings-window__application" data-pending={pending || undefined}>
       <div className="settings-window__application-name">
         <span className="settings-window__label">{name}</span>
         <span className="settings-window__hints">{program}</span>
@@ -43,7 +47,7 @@ function Row(props: RowProps) {
       <select
         className="settings-window__select"
         aria-label={`Template for ${name}`}
-        aria-describedby={problem === null ? undefined : why}
+        aria-describedby={note === null ? undefined : why}
         value={listed ? template.key : ""}
         onChange={(event) => props.onTemplate(event.target.value)}
       >
@@ -55,18 +59,24 @@ function Row(props: RowProps) {
         )}
         <TemplateGroups builtin={templates.builtin} user={templates.user} />
       </select>
-      <button
-        type="button"
-        className="settings-window__button"
-        data-remove
-        aria-label={`Remove ${name}`}
-        onClick={props.onRemove}
-      >
-        Remove
-      </button>
-      {problem !== null && (
-        <p id={why} className="settings-window__problem">
-          {problem}
+      {pending ? (
+        <button type="button" className="settings-window__button" onClick={props.onBack}>
+          Back
+        </button>
+      ) : (
+        <button
+          type="button"
+          className="settings-window__button"
+          data-remove
+          aria-label={`Remove ${name}`}
+          onClick={props.onRemove}
+        >
+          Remove
+        </button>
+      )}
+      {note !== null && (
+        <p id={why} className={pending ? "settings-window__pending" : "settings-window__problem"}>
+          {note}
         </p>
       )}
     </li>
@@ -270,17 +280,14 @@ export function ApplicationsView({ onError }: { onError: (reason: string | null)
                 {...{ name, program, template, problem }}
                 templates={shown.templates}
                 onTemplate={(key) => void choose({ name, program }, key)}
-                onRemove={() => {
-                  if (template !== null) return void remove(program, row);
-                  setPicked(null);
-                  setFocusNext({ row });
-                }}
+                onRemove={() => void remove(program, row)}
+                onBack={startAdding}
               />
             ),
           )}
         </ul>
       )}
-      {adding ? (
+      {adding && (
         <AddApplication
           open={open}
           onPick={pick}
@@ -291,7 +298,9 @@ export function ApplicationsView({ onError }: { onError: (reason: string | null)
             setFocusNext("add");
           }}
         />
-      ) : (
+      )}
+      {/* While the one picked waits for its template, the way back is in its row. */}
+      {!adding && pending === null && (
         <div className="settings-window__buttons">
           <button
             ref={addButton}

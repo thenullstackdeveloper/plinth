@@ -189,6 +189,34 @@ pub fn set_association(
     Ok(())
 }
 
+/// Gives `program`, called `name`, the template `template`, and keeps it: it
+/// starts on its first page, as one picked by hand. If it cannot be kept,
+/// nothing changes. What is on the panel is not touched.
+pub fn give_template<I, P, C, S>(
+    folders: &TemplateFolders,
+    store: &dyn ApplicationsStore,
+    follow: &Mutex<AppFollow>,
+    panel: &Mutex<Panel<I, P, C, S>>,
+    program: &str,
+    name: &str,
+    template: &str,
+) -> Result<(), String>
+where
+    I: InputSender,
+    P: GameKeybindProvider,
+    C: Clock,
+    S: ConfigStore,
+{
+    change_associations(store, follow, |all| {
+        set_association(folders, all, program, name, template)
+    })?;
+    panel
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .forget_left(template);
+    Ok(())
+}
+
 /// Takes `program` out of `all`, if it is there.
 pub fn remove_association(all: &mut Vec<Association>, program: &str) -> Result<(), String> {
     let app = AppName::new(program);
@@ -257,7 +285,7 @@ pub async fn open_applications(app: AppHandle) -> Result<Vec<OpenApplicationDto>
 /// Asks for the file of a program. `None` if the user picks none.
 #[tauri::command]
 pub async fn choose_application_file(app: AppHandle) -> Result<Option<OpenApplicationDto>, String> {
-    let Some(path) = pick_program(&app) else {
+    let Some(path) = pick_program(&app).await? else {
         return Ok(None);
     };
     let all = associations_of(app.state::<Arc<dyn ApplicationsStore>>().as_ref());
@@ -265,17 +293,16 @@ pub async fn choose_application_file(app: AppHandle) -> Result<Option<OpenApplic
     chosen_file(&path, label, &all).map(Some)
 }
 
-/// [`change_associations`], and the panel up to date with them, in one turn;
-/// it answers with those there are then.
+/// Does `change` to the associations, and the panel up to date with them, in
+/// one turn; it answers with those there are then.
 fn change_and_settle<R: Runtime>(
     app: &AppHandle<R>,
-    change: impl FnOnce(&mut Vec<Association>) -> Result<(), String>,
+    change: impl FnOnce(&dyn ApplicationsStore, &Mutex<AppFollow>) -> Result<(), String>,
 ) -> Result<ApplicationsDto, String> {
     in_turn(|| {
-        change_associations(
+        change(
             app.state::<Arc<dyn ApplicationsStore>>().as_ref(),
             &app.state::<Mutex<AppFollow>>(),
-            change,
         )?;
         settle_now(app);
         Ok(applications_now(app))
@@ -291,8 +318,9 @@ pub async fn set_application(
     template: String,
     app: AppHandle,
 ) -> Result<ApplicationsDto, String> {
-    change_and_settle(&app, |all| {
-        set_association(&app.state(), all, &program, &name, &template)
+    change_and_settle(&app, |store, follow| {
+        let (folders, panel) = (app.state(), app.state::<Mutex<AppPanel>>());
+        give_template(&folders, store, follow, &panel, &program, &name, &template)
     })
 }
 
@@ -302,7 +330,9 @@ pub async fn remove_application(
     program: String,
     app: AppHandle,
 ) -> Result<ApplicationsDto, String> {
-    change_and_settle(&app, |all| remove_association(all, &program))
+    change_and_settle(&app, |store, follow| {
+        change_associations(store, follow, |all| remove_association(all, &program))
+    })
 }
 
 /// One look at what is in front: whether the application in use changed.
@@ -2644,5 +2674,162 @@ sidebar:
         desk.panel.set_size(LARGE_SIZE).unwrap();
         assert!(desk.go_to(app("game.exe")));
         assert_eq!(page(&desk), 0);
+    }
+
+    // --- A template given in the settings ---
+
+    impl Desk {
+        /// Gives `program` the template `template` with [`give_template`],
+        /// and nothing else: the panel is not put up to date.
+        fn give(
+            &mut self,
+            store: &dyn ApplicationsStore,
+            program: &str,
+            template: &str,
+        ) -> Result<(), String> {
+            // It takes the panel behind its lock: another one is here meanwhile.
+            let (spare, _) = Self::panel(&self.folders, "mine.yaml", "mine.yaml", PANEL_SIZE);
+            let panel = Mutex::new(std::mem::replace(&mut self.panel, spare));
+            let given = give_template(
+                &self.folders,
+                store,
+                &self.follow,
+                &panel,
+                program,
+                "A name",
+                template,
+            );
+            self.panel = panel.into_inner().unwrap();
+            given
+        }
+    }
+
+    #[test]
+    fn a_template_just_given_starts_on_its_first_page() {
+        let mut desk = Desk::new("given-first", &[("game.exe", "mist.yaml")]);
+        let store = InMemoryApplications::new(vec![association("game.exe", "mist.yaml")]);
+        assert!(desk.go_to(app("game.exe")));
+        desk.next_page();
+        assert!(desk.go_to(Front::Desktop));
+
+        // To another application.
+        assert_eq!(desk.give(&store, "chat.exe", "mist.yaml"), Ok(()));
+        let expected = [
+            association("game.exe", "mist.yaml"),
+            labelled("chat.exe", "A name", "mist.yaml"),
+        ];
+        assert_eq!(store.load().unwrap(), expected);
+        assert_eq!(desk.follow.lock().unwrap().associations(), expected);
+        assert!(desk.go_to(app("chat.exe")));
+        assert_eq!((desk.shown(), desk.page()), (Some("mist.yaml"), 0));
+
+        // And to the one that has it already.
+        desk.next_page();
+        assert!(desk.go_to(Front::Desktop));
+        assert_eq!(desk.give(&store, "chat.exe", "mist.yaml"), Ok(()));
+        assert!(desk.go_to(app("chat.exe")));
+        assert_eq!((desk.shown(), desk.page()), (Some("mist.yaml"), 0));
+        desk.assert_chosen_kept();
+    }
+
+    #[test]
+    fn a_template_given_while_it_is_on_the_panel_starts_over_once_it_is_back() {
+        let mut desk = Desk::new("given-on-panel", &[("game.exe", "mist.yaml")]);
+        let store = InMemoryApplications::new(vec![association("game.exe", "mist.yaml")]);
+        assert!(desk.go_to(app("game.exe")));
+        desk.next_page();
+        assert_eq!(desk.give(&store, "chat.exe", "mist.yaml"), Ok(()));
+        // It stays as it is while it is there.
+        assert_eq!((desk.shown(), desk.page()), (Some("mist.yaml"), 1));
+        assert!(desk.go_to(Front::Desktop));
+        assert!(desk.go_to(app("chat.exe")));
+        assert_eq!((desk.shown(), desk.page()), (Some("mist.yaml"), 0));
+
+        // Only that once: then it comes back as it is left.
+        desk.next_page();
+        assert!(desk.go_to(Front::Desktop));
+        assert!(desk.go_to(app("chat.exe")));
+        assert_eq!(desk.page(), 1);
+    }
+
+    #[test]
+    fn a_template_given_to_the_app_in_use_waits_to_be_put() {
+        let mut desk = Desk::new(
+            "given-in-use",
+            &[("game.exe", "mist.yaml"), ("chat.exe", "chat.yaml")],
+        );
+        let store = InMemoryApplications::new(vec![
+            association("game.exe", "mist.yaml"),
+            association("chat.exe", "chat.yaml"),
+        ]);
+        assert!(desk.go_to(app("chat.exe")));
+        desk.next_page();
+        assert!(desk.go_to(app("game.exe")));
+        desk.keep_running();
+        desk.next_page();
+        let sent = desk.sent();
+
+        // Given, the panel is as it was, with what it holds.
+        assert_eq!(desk.give(&store, "game.exe", "chat.yaml"), Ok(()));
+        assert_eq!((desk.shown(), desk.page()), (Some("mist.yaml"), 1));
+        assert_eq!(desk.sent(), sent);
+
+        // Put up to date, it comes on its first page.
+        assert!(desk.settle());
+        assert_eq!((desk.shown(), desk.page()), (Some("chat.yaml"), 0));
+        desk.assert_chosen_kept();
+    }
+
+    #[test]
+    fn another_template_given_forgets_nothing_else() {
+        let mut desk = Desk::new(
+            "given-others",
+            &[("game.exe", "mist.yaml"), ("chat.exe", "chat.yaml")],
+        );
+        let store = InMemoryApplications::new(vec![
+            association("game.exe", "mist.yaml"),
+            association("chat.exe", "chat.yaml"),
+        ]);
+        desk.next_page();
+        for program in ["game.exe", "chat.exe"] {
+            assert!(desk.go_to(app(program)));
+            desk.next_page();
+        }
+
+        assert_eq!(desk.give(&store, "app.exe", "mist.yaml"), Ok(()));
+        // The one on the panel, the one the user chose, and one that waits.
+        assert_eq!((desk.shown(), desk.page()), (Some("chat.yaml"), 1));
+        assert!(desk.go_to(Front::Desktop));
+        assert_eq!((desk.shown(), desk.page()), (Some("mine.yaml"), 1));
+        assert!(desk.go_to(app("chat.exe")));
+        assert_eq!((desk.shown(), desk.page()), (Some("chat.yaml"), 1));
+        assert!(desk.go_to(app("app.exe")));
+        assert_eq!((desk.shown(), desk.page()), (Some("mist.yaml"), 0));
+    }
+
+    #[test]
+    fn a_template_that_is_not_saved_forgets_nothing() {
+        let before = vec![association("game.exe", "mist.yaml")];
+        let mut desk = Desk::new("given-refused", &[("game.exe", "mist.yaml")]);
+        assert!(desk.go_to(app("game.exe")));
+        desk.next_page();
+        assert!(desk.go_to(Front::Desktop));
+
+        // The file cannot be written.
+        let refused = desk
+            .give(&ReadOnly(before.clone()), "chat.exe", "mist.yaml")
+            .unwrap_err();
+        assert!(refused.ends_with("the disk is full"), "{refused}");
+        // The program cannot have one.
+        let store = InMemoryApplications::new(before.clone());
+        assert_eq!(
+            desk.give(&store, "explorer.exe", "mist.yaml"),
+            Err("Windows Explorer cannot have a template".to_string())
+        );
+        assert_eq!(store.saves(), 0);
+        assert_eq!(desk.follow.lock().unwrap().associations(), before);
+
+        assert!(desk.go_to(app("game.exe")));
+        assert_eq!((desk.shown(), desk.page()), (Some("mist.yaml"), 1));
     }
 }

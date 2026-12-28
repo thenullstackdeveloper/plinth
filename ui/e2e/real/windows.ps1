@@ -1,5 +1,5 @@
 # The hands and eyes of the tests of the real panel (windows.mjs): one action for each call.
-param([Parameter(Mandatory)][string]$What, [long]$A = 0, [long]$B = 0, [long]$C = 0, [long]$D = 0, [long]$E = 0, [long]$F = 0)
+param([Parameter(Mandatory)][string]$What, [long]$A = 0, [long]$B = 0, [long]$C = 0, [long]$D = 0, [long]$E = 0, [long]$F = 0, [string]$Text = '')
 $ErrorActionPreference = 'Stop'
 
 Add-Type @'
@@ -62,6 +62,8 @@ public static class Desk {
   [DllImport("user32.dll")] static extern bool IsIconic(IntPtr window);
   [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr window, int how);
 
+  [DllImport("user32.dll")] static extern IntPtr GetWindow(IntPtr window, uint which);
+  [DllImport("user32.dll")] static extern IntPtr GetDlgItem(IntPtr dialog, int id);
   [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassNameW(IntPtr window, StringBuilder kind, int size);
   [DllImport("user32.dll")] static extern short GetAsyncKeyState(int key);
   [DllImport("user32.dll", SetLastError = true)] static extern bool PostMessageW(IntPtr window, uint message, IntPtr size, IntPtr value);
@@ -112,6 +114,10 @@ public static class Desk {
   public static string Text(long window) {
     IntPtr edit = FindWindowEx(new IntPtr(window), IntPtr.Zero, "Edit", null);
     if (edit == IntPtr.Zero) throw new Exception("this Notepad has no Edit control");
+    return TextOf(edit);
+  }
+
+  static string TextOf(IntPtr edit) {
     var text = new StringBuilder(4096);
     SendMessage(edit, 0x000D, new IntPtr(text.Capacity), text); // WM_GETTEXT
     return text.ToString();
@@ -306,6 +312,74 @@ public static class Desk {
     if (!Wait(() => !IsWindow(handle), 5000)) throw new Exception("the window " + window + " did not close");
   }
 
+  // The dialogs `process` shows, the one on top first.
+  static System.Collections.Generic.List<IntPtr> Dialogs(long process) {
+    var found = new System.Collections.Generic.List<IntPtr>();
+    IntPtr window = IntPtr.Zero;
+    while ((window = FindWindowEx(IntPtr.Zero, window, "#32770", null)) != IntPtr.Zero) {
+      uint owner;
+      GetWindowThreadProcessId(window, out owner);
+      if (owner == process && IsWindowVisible(window)) found.Add(window);
+    }
+    return found;
+  }
+
+  // Where a file dialog takes a path, found by number, the same in every language: cmb13, a list with
+  // its box inside, or edt1, a box alone. Zero if this is not a file dialog, or not yet.
+  static IntPtr PathBox(IntPtr dialog) {
+    IntPtr list = GetDlgItem(dialog, 0x047C);
+    if (list == IntPtr.Zero) return GetDlgItem(dialog, 0x0480);
+    IntPtr inner = FindWindowEx(list, IntPtr.Zero, "ComboBox", null);
+    return FindWindowEx(inner == IntPtr.Zero ? list : inner, IntPtr.Zero, "Edit", null);
+  }
+
+  public static string FileDialog(long process) {
+    IntPtr dialog = IntPtr.Zero;
+    WaitForFront("process " + process + " opened no file dialog", () => {
+      dialog = Dialogs(process).Find(one => PathBox(one) != IntPtr.Zero);
+      return dialog != IntPtr.Zero;
+    }, 15000);
+    IntPtr owner = GetWindow(dialog, 4); // GW_OWNER
+    return "{\"hwnd\":\"" + dialog.ToInt64() + "\",\"owner\":\"" + owner.ToInt64() + "\"}";
+  }
+
+  // As its button that accepts does, whatever it says. One that is still getting ready may not hear
+  // the first, so it is told again.
+  public static void PickFile(long window, string path) {
+    IntPtr dialog = new IntPtr(window);
+    IntPtr box = PathBox(dialog);
+    if (box == IntPtr.Zero) throw new Exception("the window " + window + " is not a file dialog");
+    string written = "";
+    for (int i = 0; i < 10; i++) {
+      SendMessage(box, 0x000C, IntPtr.Zero, new StringBuilder(path)); // WM_SETTEXT
+      written = TextOf(box);
+      if (written == path) PostMessageW(dialog, 0x0111, new IntPtr(1), GetDlgItem(dialog, 1)); // WM_COMMAND, IDOK
+      if (Wait(() => !IsWindow(dialog), 1000)) return;
+    }
+    throw new Exception("the file dialog did not take " + path + "; its box says " + written);
+  }
+
+  // One may be over another, and that one goes first.
+  public static void CloseDialogs(long process) {
+    bool closed = Wait(() => {
+      var open = Dialogs(process);
+      if (open.Count == 0) return true;
+      PostMessageW(open[0], 0x0010, IntPtr.Zero, IntPtr.Zero); // WM_CLOSE
+      Wait(() => !IsWindow(open[0]), 1000);
+      return false;
+    }, 10000);
+    if (!closed) throw new Exception("a dialog of process " + process + " did not close");
+  }
+
+  // Windows gives them from the top down.
+  public static bool Above(long window, long other) {
+    IntPtr next = new IntPtr(window);
+    while ((next = GetWindow(next, 2)) != IntPtr.Zero) { // GW_HWNDNEXT
+      if (next.ToInt64() == other) return true;
+    }
+    return false;
+  }
+
   public static void LockSession() { Check(LockWorkStation()); }
 
   // The first window of `process` with this class, or the visible one with this title. A minimized one is visible.
@@ -390,6 +464,10 @@ switch ($What) {
   'key-down' { "$([Desk]::KeyDown($A))" }
   'open-folder' { "$([Desk]::OpenFolder())" }
   'close-window' { [Desk]::CloseWindow($A) }
+  'file-dialog' { [Desk]::FileDialog($A) }
+  'pick-file' { [Desk]::PickFile($A, $Text) }
+  'close-dialogs' { [Desk]::CloseDialogs($A) }
+  'is-above' { "$([Desk]::Above($A, $B))" }
   'watch-front' { [Desk]::WatchFront($A) }
   'foreground' { "$([Desk]::Foreground())" }
   'text' { [Desk]::Text($A) }

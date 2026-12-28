@@ -191,9 +191,9 @@ Plinth settings and the import window always use Plinth's own colours, whatever 
 Give a game or an application a template of its own, and the panel shows it while you use that
 application. When you leave it, or close it, the template you chose comes back.
 
-- **Add application…** lists the programs you have open. Pick one, then its template. **Choose a file…**
-  looks for a program that is not open. If the game is started from a launcher, add the game, not the
-  launcher: open it first and pick it from the list.
+- **Add application…** lists the programs you have open. Pick one, then its template; **Back** returns
+  to the list. **Choose a file…** looks for a program that is not open. If the game is started from a
+  launcher, add the game, not the launcher: open it first and pick it from the list.
 - Change the template of an application in its row, or take the application out with **Remove**. If you
   are using it, the panel changes at once.
 - An application has one template, and a template can go with several. It is known by the name of its
@@ -217,8 +217,8 @@ until you close that application, also if you leave it and come back; the next t
 has its own again. The template you chose for everything else does not change.
 
 A template that comes back on its own is as you left it, on the same page and with the same folder
-open, until you close Plinth or the display the panel is on is disconnected. One you pick by hand
-starts on its first page.
+open, until you close Plinth or the display the panel is on is disconnected. One you pick by hand,
+or have just given to an application, starts on its first page.
 
 The list is kept on this computer, in `applications.json`, next to your settings; a template never
 says which program it is for.

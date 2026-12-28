@@ -72,6 +72,9 @@ const templateFor = (view: View, name: string) =>
 /** The text of the option a `select` shows. */
 const shown = (select: HTMLSelectElement) => select.selectedOptions[0]?.text;
 
+/** What the row of one without a template says. */
+const CHOOSE = "Choose a template to add it";
+
 /** The applications in the list, by what names their templates. */
 const listed = (view: View) =>
   within(view.getByRole("list", { name: "Applications with a template" })).getAllByRole("listitem");
@@ -202,6 +205,16 @@ export const WaitingForItsTemplate: Story = {
     await expect(select).toHaveValue("");
     await expect(select.selectedOptions[0]).toBeDisabled();
     await expect(view.queryByRole("group", { name: "Add an application" })).toBeNull();
+    const [saved, waiting] = listed(view);
+    await expect(waiting).toHaveAttribute("data-pending");
+    await expect(saved).not.toHaveAttribute("data-pending");
+    await expect(within(waiting).getByText(CHOOSE)).toBeVisible();
+    await expect(select).toHaveAccessibleDescription(CHOOSE);
+    // The only ways out are its template and going back.
+    await expect(within(waiting).getByRole("button", { name: "Back" })).toBeVisible();
+    await expect(within(waiting).getAllByRole("button")).toHaveLength(1);
+    await expect(within(saved).getByRole("button", { name: "Remove Notepad" })).toBeVisible();
+    await expect(view.queryByRole("button", { name: "Add application…" })).toBeNull();
     await expect(asked()).toEqual([]);
   },
 };
@@ -236,6 +249,27 @@ export const ALongName: Story = {
       await expect(box.left).toBeGreaterThanOrEqual(around.left);
       await expect(box.right).toBeLessThanOrEqual(around.right);
     }
+  },
+};
+
+export const ALongNameWithoutTemplate: Story = {
+  name: "Long name waiting",
+  beforeEach: () => backend({ saved: [THREE[1]], open: [{ ...ENSHROUDED, name: LONG, title: LONG }] }),
+  play: async ({ canvas, userEvent }) => {
+    const view = await openView(canvas, userEvent);
+    const adding = await openAdding(view, userEvent);
+    await userEvent.click(await adding.findByRole("button", { name: /^GAMES MAMMOTH/ }));
+    const select = await templateFor(view, LONG);
+    const row = within(listed(view)[1]);
+    const region = await canvas.findByRole("region", { name: "Applications" });
+    const around = region.getBoundingClientRect();
+    for (const element of [select, row.getByRole("button", { name: "Back" }), row.getByText(LONG), row.getByText(CHOOSE)]) {
+      const box = element.getBoundingClientRect();
+      await expect(box.left).toBeGreaterThanOrEqual(around.left);
+      await expect(box.right).toBeLessThanOrEqual(around.right);
+      await expect(element.scrollWidth).toBeLessThanOrEqual(Math.ceil(box.width));
+    }
+    await expect(region.scrollWidth).toBe(region.clientWidth);
   },
 };
 

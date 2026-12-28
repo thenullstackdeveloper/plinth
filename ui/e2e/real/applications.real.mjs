@@ -11,9 +11,12 @@ import {
   between,
   click,
   clickTaskbar,
+  closeDialogs,
   closeStart,
   closeWindow,
+  fileDialog,
   glance,
+  isAbove,
   isKeyDown,
   kill,
   notepadText,
@@ -21,6 +24,7 @@ import {
   openFolder,
   openNotepad,
   openStart,
+  pickFile,
   settingsWindow,
   showDesktop,
   swipe,
@@ -108,6 +112,8 @@ const test = base.extend({
   desk: async ({}, use) => {
     const plinths = [];
     const programs = [];
+    /** The processes that may have a dialog open. */
+    const asking = new Set();
     const front = await watchFront();
 
     const watched = async (plinth) => {
@@ -149,10 +155,18 @@ const test = base.extend({
           programs.push(close);
           return { hwnd, close };
         },
+        /** The file dialog of `plinth` that `open` brings. */
+        fileDialog: async ({ child }, open) => {
+          asking.add(child.pid);
+          await open();
+          return fileDialog(child.pid);
+        },
       });
     } finally {
       const failures = [];
-      for (const close of [...plinths.reverse(), ...programs.reverse(), front.stop]) {
+      // The dialogs before Plinth, which does not end with one open.
+      const dialogs = [...asking].map((pid) => () => closeDialogs(pid));
+      for (const close of [...dialogs, ...plinths.reverse(), ...programs.reverse(), front.stop]) {
         await close().catch((error) => failures.push(error));
       }
       if (failures.length > 0) throw failures[0];
@@ -624,6 +638,69 @@ test("an application added in the settings brings its template, and removed it d
   await toFront(charmap.hwnd);
   await expectStill(plinth, "mine", removed);
   expect(prefsOf(plinth), "what the user chose").toBe(prefs);
+});
+
+test("the file of a program is chosen in a dialog over the settings, and its application waits for a template", async ({
+  desk,
+}) => {
+  const { front } = desk;
+  const plinth = await desk.plinth({}, { settings: true });
+  const { settingsPage: settings, child, dir } = plinth;
+  const saved = () => JSON.parse(readFileSync(join(dir, "applications.json"), "utf8")).applications;
+  const window = await settingsWindow(child.pid);
+  await settings
+    .getByRole("navigation", { name: "Sections", exact: true })
+    .getByRole("button", { name: "Applications", exact: true })
+    .click();
+  const view = settings.getByRole("region", { name: "Applications", exact: true });
+  const rows = view.getByRole("list", { name: "Applications with a template", exact: true }).getByRole("listitem");
+  const adding = view.getByRole("group", { name: "Add an application", exact: true });
+  const chooseFile = adding.getByRole("button", { name: "Choose a file…", exact: true });
+  await view.getByRole("button", { name: "Add application…", exact: true }).click();
+  await expect(chooseFile).toBeVisible(CHANGED);
+
+  /** Asks for the dialog with the settings in front, as whoever presses the button has them. */
+  const openDialog = async () => {
+    await toFront(window);
+    await expectInFront(front, window);
+    const dialog = await desk.fileDialog(plinth, () => chooseFile.click());
+    await expectInFront(front, dialog.hwnd);
+    return dialog;
+  };
+
+  await test.step("it is Plinth's, in front of its settings", async () => {
+    const dialog = await openDialog();
+    expect(front.now()).toMatchObject({ pid: child.pid, kind: "#32770" });
+    expect(dialog.owner, "the window it belongs to").toBe(window);
+    // The settings are always on top: under them nobody would see it.
+    expect(await isAbove(dialog.hwnd, window), "it is over the settings").toBe(true);
+    await closeWindow(dialog.hwnd);
+  });
+
+  await test.step("closed without a file, the list is still there", async () => {
+    await pause(STILL_MS);
+    await expect(chooseFile).toBeVisible();
+    await expect(rows).toHaveCount(0);
+    await expect(settings.getByRole("alert")).toHaveCount(0);
+  });
+
+  await test.step("with a file, its application is there without a template", async () => {
+    const dialog = await openDialog();
+    await pickFile(dialog.hwnd, join(process.env.SystemRoot ?? "C:\\Windows", "System32", "charmap.exe"));
+    await expect(rows).toHaveCount(1, CHANGED);
+    await expect(rows.getByText("charmap.exe", { exact: true })).toBeVisible();
+    await expect(rows.getByRole("combobox")).toHaveValue("");
+    await expect(rows.getByRole("button")).toHaveText(["Back"]);
+    await expect(adding).toHaveCount(0);
+    await expect(settings.getByRole("alert")).toHaveCount(0);
+    expect(saved(), "saved before it has a template").toEqual([]);
+    await shot(settings, "applications-file");
+  });
+
+  await rows.getByRole("combobox").selectOption({ label: "notes/" });
+  await expect.poll(saved, CHANGED).toEqual([
+    { program: "charmap.exe", name: expect.stringMatching(/./), template: "notes/" },
+  ]);
 });
 
 /** How a key of the record reads, by its scan code: `f`, what `Loop` sends, and `w`, what `Hold` holds. */

@@ -49,6 +49,21 @@ export const openFolder = () => windows("open-folder");
 /** Asks the window `hwnd` to close, and waits until it has. */
 export const closeWindow = (hwnd) => windows("close-window", hwnd);
 
+/**
+ * Waits for the dialog to choose a file that the process `pid` opens, and gives its window, `hwnd`, and
+ * the one it belongs to, `owner`.
+ */
+export const fileDialog = async (pid) => JSON.parse(await windows("file-dialog", pid));
+
+/** Writes `path` in the box of the file dialog `hwnd`, accepts it, and waits until it has closed. */
+export const pickFile = (hwnd, path) => windows("pick-file", hwnd, "-Text", path);
+
+/** Closes every dialog the process `pid` has open, if any. */
+export const closeDialogs = (pid) => windows("close-dialogs", pid);
+
+/** Whether the window `hwnd` is over `other`, whatever each covers. */
+export const isAbove = async (hwnd, other) => (await windows("is-above", hwnd, other)) === "True";
+
 /** Brings the window `hwnd` to the front, minimized or not, and waits until it is there. */
 export const toFront = (hwnd) => windows("to-front", hwnd);
 
