@@ -366,7 +366,7 @@ where
         }),
     };
     let changes = template.name.as_deref() != panel.template_name();
-    if let Err(e) = panel.show_for_display(size, template.name.as_deref(), &template.package) {
+    if let Err(e) = panel.show_for_app(template.name.as_deref(), &template.package) {
         eprintln!("plinth: could not follow the application in front: {e}");
         return false;
     }
@@ -441,6 +441,29 @@ where
     check_with_wow_catalog(&package, panel.size()).map_err(|e| explain(e.to_string()))?;
     follow.ask(key, &on_panel);
     Ok(Picked::Asked)
+}
+
+/// Answers the question `id`. With `change`, the template it asked for starts
+/// over, as any picked by hand, once it is put on the panel. Whether it was
+/// the one being asked.
+pub fn answer_on<I, P, C, S>(
+    follow: &mut AppFollow,
+    panel: &mut Panel<I, P, C, S>,
+    id: u64,
+    change: bool,
+) -> bool
+where
+    I: InputSender,
+    P: GameKeybindProvider,
+    C: Clock,
+    S: ConfigStore,
+{
+    let asked = follow.question().map(|question| question.asked.clone());
+    let answered = follow.answer(id, change);
+    if let Some(asked) = asked.filter(|_| answered && change) {
+        panel.forget_left(&asked);
+    }
+    answered
 }
 
 /// What the panel asks, with its templates as people call them.
@@ -530,7 +553,13 @@ pub async fn template_question(app: AppHandle) -> Result<Option<QuestionDto>, St
 #[tauri::command]
 pub async fn answer_template_question(id: u64, change: bool, app: AppHandle) -> Result<(), String> {
     in_turn(|| {
-        if follow_of(&app).answer(id, change) {
+        let answered = {
+            let mut follow = follow_of(&app);
+            let state = app.state::<Mutex<AppPanel>>();
+            let mut panel = state.lock().unwrap_or_else(PoisonError::into_inner);
+            answer_on(&mut follow, &mut panel, id, change)
+        };
+        if answered {
             settle_now(&app);
         }
     });
@@ -2382,6 +2411,179 @@ sidebar:
         );
     }
 
+    // --- A template that comes back as it was left ---
+
+    impl Desk {
+        /// Goes to the second page of the template on the panel.
+        fn next_page(&mut self) {
+            self.panel.navigate(&NavIntentDto::NextPage).unwrap();
+            assert_eq!(self.page(), 1);
+        }
+
+        fn page(&self) -> usize {
+            self.panel.render().view.location.page_index
+        }
+
+        /// Answers the question that waits with [`answer_on`], and puts the
+        /// panel up to date: whether it changed.
+        fn answer_and_forget(&mut self, change: bool) -> bool {
+            let id = self.question().expect("a question waits").id;
+            assert!(self.answer_question(id, change));
+            self.settle()
+        }
+
+        fn answer_question(&mut self, id: u64, change: bool) -> bool {
+            let mut follow = self.follow.lock().unwrap();
+            answer_on(&mut follow, &mut self.panel, id, change)
+        }
+    }
+
+    #[test]
+    fn each_template_comes_back_on_the_page_it_was_left_on() {
+        let mut desk = Desk::new("comes-back", &[("game.exe", "mist.yaml")]);
+        desk.next_page();
+        assert!(desk.go_to(app("game.exe")));
+        assert_eq!((desk.shown(), desk.page()), (Some("mist.yaml"), 0));
+        desk.next_page();
+
+        // The one the user chose too, which comes back by itself.
+        assert!(desk.go_to(Front::Desktop));
+        assert_eq!((desk.shown(), desk.page()), (Some("mine.yaml"), 1));
+        desk.panel.navigate(&NavIntentDto::PrevPage).unwrap();
+        assert!(desk.go_to(app("game.exe")));
+        assert_eq!((desk.shown(), desk.page()), (Some("mist.yaml"), 1));
+        assert!(desk.go_to(app("browser.exe")));
+        assert_eq!((desk.shown(), desk.page()), (Some("mine.yaml"), 0));
+        desk.assert_chosen_kept();
+    }
+
+    #[test]
+    fn a_template_picked_by_hand_starts_on_its_first_page() {
+        let mut desk = Desk::new("picked-first", &[("game.exe", "mist.yaml")]);
+        assert!(desk.go_to(app("game.exe")));
+        desk.next_page();
+        assert!(desk.go_to(Front::Desktop));
+        assert_eq!(desk.pick("mist.yaml"), Ok(Picked::Put));
+        assert_eq!((desk.shown(), desk.page()), (Some("mist.yaml"), 0));
+    }
+
+    #[test]
+    fn a_change_starts_the_confirmed_one_over() {
+        let desk = |test: &str| {
+            let mut desk = Desk::new(
+                test,
+                &[("game.exe", "mist.yaml"), ("chat.exe", "chat.yaml")],
+            );
+            assert!(desk.go_to(app("chat.exe")));
+            desk.next_page();
+            assert!(desk.go_to(app("game.exe")));
+            desk.next_page();
+            assert_eq!(desk.pick("chat.yaml"), Ok(Picked::Asked));
+            desk
+        };
+
+        let mut changed = desk("change-over");
+        assert!(changed.answer_and_forget(true));
+        assert_eq!(changed.question(), None);
+        assert_eq!((changed.shown(), changed.page()), (Some("chat.yaml"), 0));
+        // Only that one: the other is where it was, once it is back.
+        changed.next_page();
+        changed.follow = Mutex::new(AppFollow::new(vec![association("game.exe", "mist.yaml")]));
+        assert!(changed.go_to(app("game.exe")));
+        assert_eq!((changed.shown(), changed.page()), (Some("mist.yaml"), 1));
+
+        // Kept, or an answer to another question, it forgets nothing.
+        let mut kept = desk("change-kept");
+        let id = kept.question().unwrap().id;
+        assert!(!kept.answer_question(id + 1, true));
+        assert_eq!(kept.question().map(|question| question.id), Some(id));
+        assert!(!kept.answer_and_forget(false));
+        assert_eq!(kept.question(), None);
+        assert!(!kept.answer_question(id, true));
+        assert_eq!((kept.shown(), kept.page()), (Some("mist.yaml"), 1));
+        assert!(kept.go_to(app("chat.exe")));
+        assert_eq!((kept.shown(), kept.page()), (Some("chat.yaml"), 1));
+        kept.assert_chosen_kept();
+    }
+
+    #[test]
+    fn a_display_that_goes_takes_the_place_with_it() {
+        let mut desk = Desk::new("display-place", &[("game.exe", "big.yaml")]);
+        desk.write(
+            "big.yaml",
+            &KEEPS_RUNNING.replace("row: 0, col: 1", "row: 0, col: 19"),
+        );
+        desk.panel.set_display(DisplayPrefs {
+            monitor: Some(LARGE.into()),
+            full_screen: true,
+        });
+        follow_panel(&mut desk, true);
+        assert!(desk.go_to(app("game.exe")));
+        desk.next_page();
+        // Left and back, so it was kept once.
+        assert!(desk.go_to(Front::Desktop));
+        assert!(desk.go_to(app("game.exe")));
+        assert_eq!((desk.shown(), desk.page()), (Some("big.yaml"), 1));
+
+        // Without its display it does not fit, and the user's comes.
+        follow_panel(&mut desk, false);
+        assert_eq!(desk.shown(), Some("mine.yaml"));
+        assert!(!desk.go_to(Front::Desktop));
+        follow_panel(&mut desk, true);
+        assert!(desk.go_to(app("game.exe")));
+        assert_eq!((desk.shown(), desk.page()), (Some("big.yaml"), 0));
+    }
+
+    #[test]
+    fn a_window_whose_display_goes_forgets_how_every_template_was_left() {
+        // The panel is a window: as large on any display.
+        let left_on = |test: &str, monitor: &str| {
+            let mut desk = Desk::new(test, &[("game.exe", "mist.yaml")]);
+            desk.panel.set_display(DisplayPrefs {
+                monitor: Some(monitor.into()),
+                full_screen: false,
+            });
+            follow_panel(&mut desk, true);
+            assert!(desk.go_to(app("game.exe")));
+            desk.next_page();
+            assert!(desk.go_to(Front::Desktop));
+            // The displays changed, and its own is still there.
+            follow_panel(&mut desk, true);
+            assert!(desk.go_to(app("game.exe")));
+            assert_eq!((desk.shown(), desk.page()), (Some("mist.yaml"), 1));
+            assert!(desk.go_to(Front::Desktop));
+            desk
+        };
+
+        let mut desk = left_on("window-gone", LARGE);
+        follow_panel(&mut desk, false);
+        assert_eq!(desk.panel.size(), PANEL_SIZE);
+        assert!(desk.go_to(app("game.exe")));
+        assert_eq!((desk.shown(), desk.page()), (Some("mist.yaml"), 0));
+        // Nor does its place come back with the display.
+        assert!(desk.go_to(Front::Desktop));
+        follow_panel(&mut desk, true);
+        assert!(desk.go_to(app("game.exe")));
+        assert_eq!(desk.page(), 0);
+
+        // Another one that goes is not the panel's.
+        let mut desk = left_on("window-stays", r"\\.\DISPLAY1");
+        follow_panel(&mut desk, false);
+        assert!(desk.go_to(app("game.exe")));
+        assert_eq!(desk.page(), 1);
+
+        // Nor is the one it was on before the user picked another.
+        let mut desk = left_on("window-moved", LARGE);
+        desk.panel.set_display(DisplayPrefs {
+            monitor: Some(r"\\.\DISPLAY1".into()),
+            full_screen: false,
+        });
+        desk.panel.follow_monitor(&displays(true));
+        follow_panel(&mut desk, false);
+        assert!(desk.go_to(app("game.exe")));
+        assert_eq!(desk.page(), 1);
+    }
+
     #[test]
     fn a_pick_that_is_put_takes_an_older_question_away() {
         let mut desk = Desk::new("older-question", &[("game.exe", "mist.yaml")]);
@@ -2420,5 +2622,27 @@ sidebar:
         assert!(desk.go_to(Front::Desktop));
         assert!(desk.go_to(app("game.exe")));
         assert_eq!(desk.shown(), Some("work.yaml"));
+    }
+
+    #[test]
+    fn another_display_forgets_how_every_template_was_left() {
+        // The game's waits, on its second page, while the user's is on
+        // screen and stays there: the display takes that place with it too.
+        let mut desk = Desk::new("forgets", &[("game.exe", "mist.yaml")]);
+        assert!(desk.go_to(app("game.exe")));
+        desk.panel.navigate(&NavIntentDto::NextPage).unwrap();
+        let page = |desk: &Desk| desk.panel.render().view.location.page_index;
+        assert_eq!(page(&desk), 1);
+        assert!(desk.go_to(Front::Desktop));
+
+        // One of the same size is the same place.
+        desk.panel.set_size(PANEL_SIZE).unwrap();
+        assert!(desk.go_to(app("game.exe")));
+        assert_eq!(page(&desk), 1);
+        assert!(desk.go_to(Front::Desktop));
+
+        desk.panel.set_size(LARGE_SIZE).unwrap();
+        assert!(desk.go_to(app("game.exe")));
+        assert_eq!(page(&desk), 0);
     }
 }

@@ -35,6 +35,7 @@ use serde::{Deserialize, Serialize};
 use crate::commands::TemplateErrorPayload;
 use crate::data_uri;
 use crate::readings::Schedule;
+use crate::window::{monitor_of, MonitorInfo};
 
 /// The phase 1 template: one page with the WoW world map button.
 pub const WOW_PHASE1_TEMPLATE: &str = include_str!("../templates/wow-phase1.yaml");
@@ -256,6 +257,19 @@ pub struct Answer {
     pub settings_changed: bool,
     /// Whether the press locked the panel or unlocked it.
     pub lock_changed: bool,
+}
+
+impl Answer {
+    /// The answer of a press that did nothing but show `view`.
+    pub fn unchanged(view: RenderView) -> Self {
+        Self {
+            view,
+            quit: false,
+            launch: None,
+            settings_changed: false,
+            lock_changed: false,
+        }
+    }
 }
 
 /// How the UI names a layout, in `GridDto.mode` and in the settings.
@@ -547,6 +561,15 @@ where
     /// Whether the displays asked for another template while the panel was
     /// locked.
     held_back: bool,
+    /// How each template was when an application took its place, by its key,
+    /// to find it so when it comes back. Forgotten when Plinth ends, when the
+    /// panel takes another size, and when the display it is on goes.
+    left: BTreeMap<String, RuntimeState>,
+    /// The system's name for the display the panel is on, as last read.
+    monitor: Option<String>,
+    /// Whether the UI has asked for the view of the template on screen. Until
+    /// then a press was made on the one before.
+    seen: bool,
     /// Where the panel goes, as the user chose it in the settings.
     display: DisplayPrefs,
     /// The side of a page key the user chose, even where the template on
@@ -657,6 +680,9 @@ where
             last_template,
             for_app: false,
             held_back: false,
+            left: BTreeMap::new(),
+            monitor: None,
+            seen: true,
             display,
             key_size,
             layout,
@@ -715,6 +741,7 @@ where
             .check_fit_keys(self.size, KeySize::Small.px())
             .map_err(|e| PanelError::Template(format!("`{name}`: {e}")))?;
         self.put_template(template, Some(name));
+        self.left.remove(name);
         self.last_template = Some(name.to_string());
         self.save_prefs();
         Ok(())
@@ -777,9 +804,85 @@ where
         template
             .check_fit_keys(size, KeySize::Small.px())
             .map_err(|e| PanelError::Template(format!("`{label}`: {e}")))?;
+        for key in [self.template_name.clone(), name.map(str::to_string)] {
+            key.and_then(|key| self.left.remove(&key));
+        }
         self.put_template(template, name);
-        self.size = size;
+        self.take_size(size);
         Ok(())
+    }
+
+    /// Notes the display the panel is on, with `monitors` connected now. If
+    /// the one it was on is gone, nothing is as it was left, whatever the
+    /// size: a window has the same one on every display.
+    pub fn follow_monitor(&mut self, monitors: &[MonitorInfo]) {
+        let is_on = |on: &String| monitors.iter().any(|m| m.id.as_ref() == Some(on));
+        if self.monitor.as_ref().is_some_and(|on| !is_on(on)) {
+            self.left.clear();
+        }
+        self.monitor = monitor_of(&self.display, monitors).and_then(|m| m.id.clone());
+    }
+
+    /// Takes `size`. With another one nothing is as it was left.
+    fn take_size(&mut self, size: PanelSize) {
+        if size != self.size {
+            self.left.clear();
+        }
+        self.size = size;
+    }
+
+    /// [`Panel::show_for_display`] on the size there is, for the application
+    /// in use or for leaving it: the template that goes is remembered as it
+    /// is, and the one that comes is as it was left, on the page and with the
+    /// folders that were open. Nothing that ran starts again. One with a view
+    /// that is no longer there starts over.
+    pub fn show_for_app(
+        &mut self,
+        name: Option<&str>,
+        package: &TemplatePackage,
+    ) -> Result<(), PanelError> {
+        if name == self.template_name() {
+            return Ok(());
+        }
+        let leaving = (self.template_name.clone(), self.state.at_rest());
+        let back = name.and_then(|name| self.left.get(name).cloned());
+        self.show_for_display(self.size, name, package)?;
+        if let (Some(key), state) = leaving {
+            self.left.insert(key, state);
+        }
+        if let Some(back) = back {
+            let back = back.on_side(self.state.sidebar_side());
+            let fresh = std::mem::replace(&mut self.state, back);
+            if self.leads_to_a_gone_view() {
+                self.state = fresh;
+            }
+        }
+        Ok(())
+    }
+
+    /// Forgets how the template `name` was left: it starts over.
+    pub fn forget_left(&mut self, name: &str) {
+        self.left.remove(name);
+    }
+
+    /// Whether the UI has asked for the view of the template on screen. If
+    /// not, whoever presses sees the one before.
+    pub fn is_seen(&self) -> bool {
+        self.seen
+    }
+
+    /// The UI has the view of the template on screen.
+    pub fn mark_seen(&mut self) {
+        self.seen = true;
+    }
+
+    /// The UI asks for the view while it shows the template of generation
+    /// `shown`, or to show whatever there is. In the first case it leaves
+    /// the view of another template aside, so that one is not seen yet.
+    pub fn view_asked(&mut self, shown: Option<u64>) {
+        if shown.is_none_or(|shown| shown == self.generation) {
+            self.mark_seen();
+        }
     }
 
     /// Puts `template`, named `name`, on screen: page 0, unlocked, on the
@@ -790,6 +893,7 @@ where
         self.release_all();
         self.for_app = false;
         self.held_back = false;
+        self.seen = false;
         self.schedule.clear();
         self.generation += 1;
         self.images = encode_images(&template, self.generation);
@@ -875,7 +979,7 @@ where
         self.full_template
             .check_fit_keys(size, KeySize::Small.px())
             .map_err(|e| PanelError::Template(e.to_string()))?;
-        self.size = size;
+        self.take_size(size);
         Ok(())
     }
 
@@ -1254,13 +1358,7 @@ where
                 settings_changed: settings(self) != before,
                 lock_changed: self.is_locked() != was_locked,
             }),
-            Err(PanelError::Blocked(_)) => Ok(Answer {
-                view: self.render(),
-                quit: false,
-                launch: None,
-                settings_changed: false,
-                lock_changed: false,
-            }),
+            Err(PanelError::Blocked(_)) => Ok(Answer::unchanged(self.render())),
             Err(e) => Err(e),
         }
     }
@@ -5517,5 +5615,436 @@ sidebar:
         assert!(changes(&mut panel, "lock"));
         assert!(changes(&mut panel, "lock"));
         assert!(!changes(&mut panel, "switch_side"));
+    }
+
+    // --- A template that comes back by itself ---
+
+    /// Three pages; the sidebar opens the folder `tools`, of two pages, whose
+    /// second has the button `mute`, which switches.
+    const LEFT_TEMPLATE: &str = r#"schema_version: "1.0"
+metadata: { game: "World of Warcraft", version: "1.0", author: "plinth" }
+pages:
+  - id: first
+    components:
+      - { id: map, position: { row: 0, col: 0 }, keys: "m", label: "Map" }
+  - id: second
+    components:
+      - { id: bags, position: { row: 0, col: 0 }, keys: "b", label: "Bags" }
+  - id: third
+    components:
+      - { id: jump, position: { row: 0, col: 0 }, keys: "j", label: "Jump" }
+folders:
+  - id: tools
+    after_press: stay
+    pages:
+      - id: one
+        components:
+          - { id: hammer, position: { row: 0, col: 0 }, keys: "h", label: "Hammer" }
+          - { id: one_back, position: { row: 0, col: 1 }, action: "app.back", label: "Back" }
+      - id: two
+        components:
+          - { id: mute, position: { row: 0, col: 0 }, keys: "n", label: "Mute", show: { source: self.toggle, states: [{ value: on, label: "Unmute" }] } }
+          - { id: two_back, position: { row: 0, col: 1 }, action: "app.back", label: "Back" }
+sidebar:
+  default_side: right
+  components:
+    - { id: lock, position: { row: 0, col: 0 }, action: "app.toggle_lock", label: "Lock" }
+    - { id: tools, position: { row: 1, col: 0 }, action: "app.open_folder:tools", label: "Tools" }
+"#;
+
+    /// [`LEFT_TEMPLATE`] on screen as `left.yaml`, just opened.
+    fn left_panel() -> TestPanel<InMemoryConfigStore> {
+        panel_with(LEFT_TEMPLATE).named(Some("left.yaml".into()))
+    }
+
+    /// The template `yaml` comes up as `name` by itself.
+    fn bring<S: ConfigStore>(panel: &mut TestPanel<S>, name: &str, yaml: &str) {
+        panel.show_for_app(Some(name), &single(yaml)).unwrap();
+        assert_eq!(panel.template_name(), Some(name));
+    }
+
+    /// The application is left, and the panel shows another template.
+    fn leave<S: ConfigStore>(panel: &mut TestPanel<S>) {
+        bring(panel, "other.yaml", WOW_PHASE1_TEMPLATE);
+        assert_eq!(panel.render().view.location.page_index, 0);
+    }
+
+    fn view_key<S: ConfigStore>(panel: &TestPanel<S>) -> String {
+        panel.render().view.key
+    }
+
+    #[test]
+    fn a_template_comes_back_as_it_was_left() {
+        let mut panel = left_panel();
+        go_to(&mut panel, 2);
+        press_here(&mut panel, "tools").unwrap();
+        go_to(&mut panel, 1);
+        press_here(&mut panel, "mute").unwrap();
+        assert_eq!(view_key(&panel), "tools/two");
+        assert_eq!(button_of(&panel, "mute")["label"], "Unmute");
+        let generation = panel.render().generation;
+
+        leave(&mut panel);
+        bring(&mut panel, "left.yaml", LEFT_TEMPLATE);
+
+        assert_eq!(view_key(&panel), "tools/two");
+        assert_eq!(button_of(&panel, "mute")["label"], "Unmute");
+        // It is new for the UI all the same, which asks for its images again.
+        assert_eq!(panel.render().generation, generation + 2);
+        // Under the folder, the page it was opened over.
+        back(&mut panel);
+        assert_eq!(dots(&panel), ("root/third".into(), 2, 3));
+
+        // The next time it is how it was left then, not the first time.
+        go_to_page(&mut panel, "second");
+        leave(&mut panel);
+        bring(&mut panel, "left.yaml", LEFT_TEMPLATE);
+        assert_eq!(dots(&panel), ("root/second".into(), 1, 3));
+
+        // It was no choice of the user's, and took no other size.
+        assert_eq!(panel.last_template(), None);
+        assert_eq!(panel.config().saves(), 0);
+        assert_eq!(panel.size(), PANEL_SIZE);
+    }
+
+    fn go_to_page<S: ConfigStore>(panel: &mut TestPanel<S>, page: &str) {
+        let intent = NavIntentDto::GoToPage { page: page.into() };
+        panel.navigate(&intent).unwrap();
+    }
+
+    #[test]
+    fn each_template_keeps_its_own_place() {
+        let mut panel = left_panel();
+        go_to(&mut panel, 2);
+        bring(&mut panel, "keys.yaml", WOW_DEFAULT_KEYS_TEMPLATE);
+        assert_eq!(panel.render().view.location.page_index, 0);
+        go_to(&mut panel, 1);
+        leave(&mut panel);
+
+        bring(&mut panel, "left.yaml", LEFT_TEMPLATE);
+        assert_eq!(panel.render().view.location.page_index, 2);
+        bring(&mut panel, "keys.yaml", WOW_DEFAULT_KEYS_TEMPLATE);
+        assert_eq!(panel.render().view.location.page_index, 1);
+        // The same template under another name is another one.
+        bring(&mut panel, "copy.yaml", LEFT_TEMPLATE);
+        assert_eq!(panel.render().view.location.page_index, 0);
+    }
+
+    #[test]
+    fn the_embedded_template_is_not_kept() {
+        let mut panel = panel_with(LEFT_TEMPLATE);
+        go_to(&mut panel, 2);
+        leave(&mut panel);
+
+        panel.show_for_app(None, &single(LEFT_TEMPLATE)).unwrap();
+
+        assert_eq!(panel.template_name(), None);
+        assert_eq!(view_key(&panel), "root/first");
+    }
+
+    #[test]
+    fn what_ran_does_not_start_again() {
+        // `run` holds shift+W and `farm` loops F every second.
+        let yaml = HOLD_TEMPLATE.replace(
+            r#"{ id: map, position: { row: 0, col: 1 }, keys: "m", label: "Map" }"#,
+            r#"{ id: farm, position: { row: 0, col: 1 }, loop: { keys: "f", every_ms: 1000 }, label: "Farm" }"#,
+        );
+        let background = Arc::new(RecordingBackground::new());
+        let mut panel = panel_with(&yaml).named(Some("left.yaml".into()));
+        panel.set_background(Arc::clone(&background) as Arc<dyn Background>);
+        press_here(&mut panel, "run").unwrap();
+        press_here(&mut panel, "farm").unwrap();
+        let down = [KeyEvent::down(SHIFT), KeyEvent::down(W)];
+        let up = [KeyEvent::up(W), KeyEvent::up(SHIFT)];
+        assert_eq!(panel.input().recorded(), down);
+        assert_eq!(background.started().len(), 1);
+
+        // Leaving lets go of all of it, and coming back sends nothing.
+        leave(&mut panel);
+        assert_eq!(panel.input().recorded(), [down, up].concat());
+        assert_eq!(background.stopped(), vec![ComponentId::new("farm")]);
+        bring(&mut panel, "left.yaml", &yaml);
+        assert_eq!(panel.input().recorded(), [down, up].concat());
+        assert_eq!(background.started().len(), 1);
+        assert!(!panel.watches_held_keys());
+        for id in ["run", "farm"] {
+            assert_eq!(button_of(&panel, id).get("active"), None, "{id}");
+        }
+
+        // A tap holds it again: it was not taken for held.
+        press_here(&mut panel, "run").unwrap();
+        assert_eq!(panel.input().recorded(), [down, up, down].concat());
+    }
+
+    #[test]
+    fn a_template_comes_back_unlocked() {
+        let mut panel = left_panel();
+        go_to(&mut panel, 1);
+        press_here(&mut panel, "lock").unwrap();
+        leave(&mut panel);
+        bring(&mut panel, "left.yaml", LEFT_TEMPLATE);
+        assert!(!panel.is_locked());
+        assert_eq!(view_key(&panel), "root/second");
+    }
+
+    #[test]
+    fn what_was_read_is_read_again() {
+        let readings = Arc::new(plinth_application::testing::FakeReadings::new());
+        readings.set_cpu_load(Ok(Some(90)));
+        let mut panel = on_system(&readings).named(Some("left.yaml".into()));
+        let unread = button_of(&panel, "cpu")["label"].clone();
+        let start = Instant::now();
+        assert!(panel.read_due(start));
+        assert_eq!(button_of(&panel, "cpu")["label"], "CPU 90%");
+
+        leave(&mut panel);
+        bring(&mut panel, "left.yaml", SYSTEM_TEMPLATE);
+        assert_eq!(button_of(&panel, "cpu")["label"], unread);
+        // At once, not when it was due.
+        readings.set_cpu_load(Ok(Some(10)));
+        assert!(panel.read_due(start));
+        assert_eq!(button_of(&panel, "cpu")["label"], "CPU 10%");
+    }
+
+    /// [`LEFT_TEMPLATE`] without its page `id`, whose one button is `button`.
+    fn without_page(id: &str, button: &str) -> String {
+        let start = LEFT_TEMPLATE.find(&format!("  - id: {id}\n")).unwrap();
+        let line = LEFT_TEMPLATE.find(&format!("{{ id: {button},")).unwrap();
+        let end = line + LEFT_TEMPLATE[line..].find('\n').unwrap() + 1;
+        [&LEFT_TEMPLATE[..start], &LEFT_TEMPLATE[end..]].concat()
+    }
+
+    #[test]
+    fn a_gone_page_starts_over() {
+        // The template was edited meanwhile, and the page is not there.
+        let mut panel = left_panel();
+        go_to(&mut panel, 2);
+        leave(&mut panel);
+        bring(&mut panel, "left.yaml", &without_page("third", "jump"));
+        assert_eq!(dots(&panel), ("root/first".into(), 0, 2));
+
+        // Another one gone takes nothing from it.
+        let mut panel = left_panel();
+        go_to(&mut panel, 2);
+        leave(&mut panel);
+        bring(&mut panel, "left.yaml", &without_page("second", "bags"));
+        assert_eq!(dots(&panel), ("root/third".into(), 1, 2));
+
+        // The folder is still there, but not the page it was opened over: all
+        // of it starts over, the buttons that switch too.
+        let mut panel = left_panel();
+        go_to(&mut panel, 2);
+        press_here(&mut panel, "tools").unwrap();
+        go_to(&mut panel, 1);
+        press_here(&mut panel, "mute").unwrap();
+        leave(&mut panel);
+        bring(&mut panel, "left.yaml", &without_page("third", "jump"));
+        assert_eq!(dots(&panel), ("root/first".into(), 0, 2));
+        press_here(&mut panel, "tools").unwrap();
+        go_to(&mut panel, 1);
+        assert_eq!(button_of(&panel, "mute")["label"], "Mute");
+    }
+
+    #[test]
+    fn a_page_gone_with_its_launchers_starts_over() {
+        let mut panel = panel_with(GONE_PAGE_TEMPLATE).named(Some("left.yaml".into()));
+        panel.set_launchers(launchers_of(&[("notes", true)]));
+        go_to(&mut panel, 1);
+        assert_eq!(dots(&panel), ("root/apps".into(), 1, 3));
+        leave(&mut panel);
+        panel.set_launchers(launchers_of(&[]));
+        bring(&mut panel, "left.yaml", GONE_PAGE_TEMPLATE);
+        assert_eq!(dots(&panel), ("root/main".into(), 0, 2));
+    }
+
+    #[test]
+    fn a_pick_starts_over() {
+        let mut panel = left_panel();
+        go_to(&mut panel, 2);
+        leave(&mut panel);
+        panel
+            .switch_template("left.yaml", &single(LEFT_TEMPLATE))
+            .unwrap();
+        assert_eq!(view_key(&panel), "root/first");
+
+        // One left by a pick is not kept, nor is where it was before that.
+        go_to(&mut panel, 2);
+        leave(&mut panel);
+        bring(&mut panel, "left.yaml", LEFT_TEMPLATE);
+        assert_eq!(view_key(&panel), "root/third");
+        go_to_page(&mut panel, "second");
+        panel
+            .switch_template("other.yaml", &single(WOW_PHASE1_TEMPLATE))
+            .unwrap();
+        bring(&mut panel, "left.yaml", LEFT_TEMPLATE);
+        assert_eq!(view_key(&panel), "root/first");
+    }
+
+    #[test]
+    fn a_place_forgotten_does_not_come_back_later() {
+        // Kept once, then put by hand or by the displays, and taken away by
+        // hand, which keeps nothing.
+        for by_hand in [true, false] {
+            let mut panel = left_panel();
+            go_to(&mut panel, 2);
+            leave(&mut panel);
+            let package = single(LEFT_TEMPLATE);
+            if by_hand {
+                panel.switch_template("left.yaml", &package).unwrap();
+            } else {
+                panel
+                    .show_for_display(PANEL_SIZE, Some("left.yaml"), &package)
+                    .unwrap();
+            }
+            panel
+                .switch_template("other.yaml", &single(WOW_PHASE1_TEMPLATE))
+                .unwrap();
+            bring(&mut panel, "left.yaml", LEFT_TEMPLATE);
+            assert_eq!(view_key(&panel), "root/first", "by hand: {by_hand}");
+        }
+    }
+
+    #[test]
+    fn a_confirmed_change_starts_over() {
+        let mut panel = left_panel();
+        go_to(&mut panel, 2);
+        bring(&mut panel, "keys.yaml", WOW_DEFAULT_KEYS_TEMPLATE);
+        go_to(&mut panel, 1);
+        leave(&mut panel);
+
+        // Confirmed, and one that was never on screen is no trouble.
+        panel.forget_left("left.yaml");
+        panel.forget_left("never.yaml");
+
+        bring(&mut panel, "left.yaml", LEFT_TEMPLATE);
+        assert_eq!(view_key(&panel), "root/first");
+        // Only that one is forgotten.
+        bring(&mut panel, "keys.yaml", WOW_DEFAULT_KEYS_TEMPLATE);
+        assert_eq!(panel.render().view.location.page_index, 1);
+    }
+
+    #[test]
+    fn the_side_is_the_one_of_now() {
+        let mut panel = left_panel();
+        go_to(&mut panel, 2);
+        assert_eq!(panel.render().sidebar_side, "right");
+        leave(&mut panel);
+        panel.set_sidebar_side(SidebarSide::Left);
+
+        bring(&mut panel, "left.yaml", LEFT_TEMPLATE);
+        assert_eq!(panel.render().sidebar_side, "left");
+        assert_eq!(view_key(&panel), "root/third");
+
+        // And back again.
+        panel.set_sidebar_side(SidebarSide::Right);
+        leave(&mut panel);
+        assert_eq!(panel.render().sidebar_side, "right");
+    }
+
+    #[test]
+    fn show_for_app_with_the_same_template_changes_nothing() {
+        let mut panel = panel_with(HOLD_TEMPLATE).named(Some("hold.yaml".into()));
+        press_here(&mut panel, "run").unwrap();
+        press_here(&mut panel, "lock").unwrap();
+        press_here(&mut panel, "run").unwrap();
+        let before = json(panel.render());
+        let sent = panel.input().recorded();
+
+        bring(&mut panel, "hold.yaml", HOLD_TEMPLATE);
+
+        assert_eq!(json(panel.render()), before);
+        assert_eq!(panel.input().recorded(), sent);
+        assert!(panel.is_locked() && panel.watches_held_keys());
+    }
+
+    #[test]
+    fn show_for_app_refuses_what_does_not_load_or_fit() {
+        let mut panel = left_panel();
+        go_to(&mut panel, 2);
+        bring(&mut panel, "keys.yaml", WOW_DEFAULT_KEYS_TEMPLATE);
+        go_to(&mut panel, 1);
+        let before = json(panel.render());
+
+        for yaml in ["pages: nope".to_string(), columns_template(20)] {
+            let result = panel.show_for_app(Some("left.yaml"), &single(&yaml));
+            assert!(matches!(result, Err(PanelError::Template(_))));
+            assert_eq!(panel.template_name(), Some("keys.yaml"));
+            assert_eq!(json(panel.render()), before);
+        }
+
+        // Mended, it comes back as it was left.
+        bring(&mut panel, "left.yaml", LEFT_TEMPLATE);
+        assert_eq!(view_key(&panel), "root/third");
+    }
+
+    #[test]
+    fn a_change_of_display_starts_over() {
+        // What the displays bring starts over, though it was left elsewhere…
+        let mut panel = left_panel();
+        go_to(&mut panel, 2);
+        leave(&mut panel);
+        panel
+            .show_for_display(PANEL_SIZE, Some("left.yaml"), &single(LEFT_TEMPLATE))
+            .unwrap();
+        assert_eq!(view_key(&panel), "root/first");
+
+        // …and so does what they take away, when it comes back by itself.
+        go_to(&mut panel, 2);
+        leave(&mut panel);
+        bring(&mut panel, "left.yaml", LEFT_TEMPLATE);
+        assert_eq!(view_key(&panel), "root/third");
+        panel
+            .show_for_display(PANEL_SIZE, Some("other.yaml"), &single(WOW_PHASE1_TEMPLATE))
+            .unwrap();
+        bring(&mut panel, "left.yaml", LEFT_TEMPLATE);
+        assert_eq!(view_key(&panel), "root/first");
+    }
+
+    #[test]
+    fn a_new_template_is_not_seen_until_the_panel_has_its_view() {
+        type Put = fn(&mut TestPanel<InMemoryConfigStore>, &str, &str) -> Result<(), PanelError>;
+        let ways: [(&str, Put); 3] = [
+            ("switch", |panel, name, yaml| {
+                panel.switch_template(name, &single(yaml))
+            }),
+            ("app", |panel, name, yaml| {
+                panel.show_for_app(Some(name), &single(yaml))
+            }),
+            ("display", |panel, name, yaml| {
+                panel.show_for_display(PANEL_SIZE, Some(name), &single(yaml))
+            }),
+        ];
+        for (way, put) in ways {
+            let mut panel = left_panel();
+            assert!(panel.is_seen(), "{way}");
+            // Nothing new came up.
+            assert!(put(&mut panel, "broken.yaml", "pages: nope").is_err());
+            assert!(panel.is_seen(), "{way}");
+
+            put(&mut panel, "hold.yaml", HOLD_TEMPLATE).unwrap();
+            assert!(!panel.is_seen(), "{way}");
+            // To draw it is not to ask for it.
+            panel.render();
+            assert!(!panel.is_seen(), "{way}");
+            panel.mark_seen();
+            assert!(panel.is_seen(), "{way}");
+
+            // Asked for by who still shows the one before, it is left aside.
+            put(&mut panel, "mist.yaml", HOLD_TEMPLATE).unwrap();
+            let now = panel.render().generation;
+            panel.view_asked(Some(now - 1));
+            assert!(!panel.is_seen(), "{way}");
+            panel.view_asked(Some(now));
+            assert!(panel.is_seen(), "{way}");
+            put(&mut panel, "hold.yaml", HOLD_TEMPLATE).unwrap();
+            assert!(!panel.is_seen(), "{way}");
+            panel.view_asked(None);
+            assert!(panel.is_seen(), "{way}");
+
+            // The one that is there is not new, except for a pick, which
+            // starts it over.
+            put(&mut panel, "hold.yaml", HOLD_TEMPLATE).unwrap();
+            assert_eq!(panel.is_seen(), way != "switch", "{way}");
+        }
     }
 }

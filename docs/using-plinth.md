@@ -216,6 +216,10 @@ one, and **Keep**, or a touch outside the question, leaves the one there is. Wha
 until you close that application, also if you leave it and come back; the next time you open it, it
 has its own again. The template you chose for everything else does not change.
 
+A template that comes back on its own is as you left it, on the same page and with the same folder
+open, until you close Plinth or the display the panel is on is disconnected. One you pick by hand
+starts on its first page.
+
 The list is kept on this computer, in `applications.json`, next to your settings; a template never
 says which program it is for.
 

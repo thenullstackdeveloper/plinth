@@ -23,6 +23,7 @@ import {
   openStart,
   settingsWindow,
   showDesktop,
+  swipe,
   toFront,
   touch,
   watchFront,
@@ -403,6 +404,38 @@ test("leaving lets go of what is held and stops the loop, and coming back does n
   await expect.poll(() => active(page)).toEqual([]);
 });
 
+test("a template comes back on the page it was left on", async ({ desk }) => {
+  const { front } = desk;
+  const plinth = await desk.plinth({ "notepad.exe": "notes/" });
+  const { page } = plinth;
+  const charmap = await desk.charmap();
+  const notepad = await desk.notepad();
+  await expectShown(plinth, "notes");
+  const settledOn = async (where) => {
+    await expect(page.getByRole("img", { name: where, exact: true })).toBeVisible();
+    await expect(page.locator(".page-slide")).toHaveCount(1);
+  };
+  await settledOn("Page 1 of 2");
+  const right = await centerOf(page, "Loop");
+  const left = await centerOf(page, "Notes");
+  await swipe(right.x, right.y, left.x, 250);
+  await settledOn("Page 2 of 2");
+
+  await toFront(charmap.hwnd);
+  await expectShown(plinth, "mine");
+  await toFront(notepad.hwnd);
+  await expectShown(plinth, "notes");
+  await expectInFront(front, notepad.hwnd);
+
+  await settledOn("Page 2 of 2");
+  await expect(button(page, "Loop")).toHaveCount(0);
+  await shot(page, "applications-same-page");
+
+  // Its buttons are the ones that work there, from the first press.
+  await press(page, "Notes");
+  await expect.poll(() => notepadText(notepad.hwnd), TYPED).toBe("o");
+});
+
 test("between two applications with the same template nothing stops", async ({ desk }) => {
   const plinth = await desk.plinth({ "notepad.exe": "notes/", "charmap.exe": "notes/" });
   const { page } = plinth;
@@ -728,6 +761,38 @@ test("the last template picked is the one asked about, and leaving the applicati
   await expectShown(plinth, "notes");
   await expectStill(plinth, "notes", Date.now());
   expect(panel.seen(from).map(({ template }) => template)).toEqual(["notes", "mine", "notes"]);
+  expect(chosen(plinth)).toBe("mine/");
+});
+
+test("another display chosen while the panel asks takes the question away with the template that does not fit there", async ({
+  desk,
+}) => {
+  // Eight rows fit the whole display, and not the window of the panel.
+  const tall = readFileSync(join(NOTES, "template.yaml"), "utf8").replace("rows: 2", "rows: 8");
+  const plinth = await desk.plinth(
+    { "notepad.exe": "tall.yaml" },
+    { settings: true, files: { "templates/tall.yaml": tall } },
+  );
+  const { page, settingsPage: settings } = plinth;
+  const notepad = await desk.notepad();
+  await expectInFront(desk.front, notepad.hwnd);
+  await expectStill(plinth, "mine", Date.now());
+  // Without coming to the front, so Notepad is still the one in use.
+  const place = (name) => settings.getByRole("radio", { name, exact: true }).evaluate((radio) => radio.click());
+  await place("Full screen");
+  await expectShown(plinth, "notes");
+
+  plinth.pickInTray("template:glyphs/");
+  await expect(question(page, "glyphs/")).toBeVisible(CHANGED);
+  await place("Window");
+  await expectShown(plinth, "mine");
+  await expect(page.getByRole("alertdialog")).toHaveCount(0, CHANGED);
+  await expect(settingsLine(settings)).toHaveCount(0, CHANGED);
+
+  // There again, it is the one of the application, and nothing is asked.
+  await place("Full screen");
+  await expectShown(plinth, "notes");
+  await expectStill(plinth, "notes", Date.now());
   expect(chosen(plinth)).toBe("mine/");
 });
 

@@ -195,8 +195,12 @@ export type MotionMode = "system" | "always" | "reduced";
 /** The side of the panel the sidebar is on. */
 export type SidebarSide = "left" | "right";
 
-export function renderState(): Promise<RenderView> {
-  return invoke<RenderView>("render_state");
+/**
+ * The view of the panel now. `shown` is the generation of the one on screen when only a newer view of
+ * that same template is wanted: Rust then knows that another template has not been seen yet.
+ */
+export function renderState(shown?: number): Promise<RenderView> {
+  return shown === undefined ? invoke<RenderView>("render_state") : invoke<RenderView>("render_state", { shown });
 }
 
 /** The images of the template on screen, once per template: the view only carries their ids. */

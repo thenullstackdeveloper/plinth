@@ -382,7 +382,8 @@ test("refresh keeps the view on screen with its new values, without the images",
 
   await usePanelStore.getState().refresh();
 
-  expect(invokeMock.mock.calls).toStrictEqual([["render_state"]]);
+  // It says which template it shows: the view of another one is left aside.
+  expect(invokeMock.mock.calls).toStrictEqual([["render_state", { shown: before.generation }]]);
   expect(usePanelStore.getState().view).toEqual(after);
   // The images and an error a press left stay.
   expect(usePanelStore.getState().images).toEqual({ t1i0: "data:image/png;base64,AA==" });

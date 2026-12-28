@@ -271,6 +271,7 @@ pub fn run() {
                 size,
             )?
             .named(startup.name);
+            panel.follow_monitor(monitors.as_deref().unwrap_or_default());
             panel.set_cursor_keeper(Arc::clone(&keeper));
             panel.set_key_state(outputs.key_state());
             panel.set_readings(platform_readings());

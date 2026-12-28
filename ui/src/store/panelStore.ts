@@ -160,7 +160,7 @@ export const usePanelStore = create<PanelState>()((set, get) => ({
   // Only the view: an error a press left stays on screen until the next press or load.
   refresh: async () => {
     try {
-      const view = await panelApi.renderState();
+      const view = await panelApi.renderState(get().view?.generation);
       const shown = get().view;
       if (shown === null || view.view.key !== shown.view.key || view.generation !== shown.generation) return;
       set({ view });

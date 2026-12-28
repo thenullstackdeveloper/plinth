@@ -350,6 +350,7 @@ where
         panel.set_for_app(wanted.is_some() && follow.template.name.as_deref() == wanted);
     }
     panel.set_held_back(follow.template.name != free.template.name);
+    panel.follow_monitor(monitors);
     apps.drop_question_without(panel.template_name());
     Ok(follow.placement)
 }

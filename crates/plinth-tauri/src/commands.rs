@@ -172,8 +172,16 @@ pub struct TemplateErrorPayload {
 pub type AppPanel = Panel<Sender, StaticKeybindProvider, SystemClock, FsConfigStore>;
 
 #[tauri::command]
-pub fn render_state(panel: State<'_, Mutex<AppPanel>>) -> Result<RenderView, String> {
-    let panel = panel.lock().map_err(|e| e.to_string())?;
+pub fn render_state(
+    shown: Option<u64>,
+    panel: State<'_, Mutex<AppPanel>>,
+    window: tauri::WebviewWindow,
+) -> Result<RenderView, String> {
+    let mut panel = panel.lock().map_err(|e| e.to_string())?;
+    // Plinth settings asks for it too, to draw it small.
+    if window.label() == "main" {
+        panel.view_asked(shown);
+    }
     Ok(panel.render())
 }
 
@@ -218,8 +226,10 @@ pub enum ButtonInput<'a> {
 
 /// What [`press`] and [`release_press`] do, apart from Tauri. A press asks
 /// `gate` first: while a press on a button that blocks the others runs, it
-/// is dropped, sends nothing and answers `None` at once. A press whose
-/// answer names a launcher opens it with [`Panel::launchers`] once the
+/// is dropped, sends nothing and answers `None` at once. Then, until the UI has
+/// asked for the view of a template that has just come up, a press was made
+/// on the one before: it sends nothing and answers with the view there is. A
+/// press whose answer names a launcher opens it with [`Panel::launchers`] once the
 /// panel is let go, so the panel keeps answering while the application
 /// starts; a launcher that does not open is the press's error. A release
 /// never asks the gate: it waits for the panel's lock, which such a press
@@ -249,6 +259,11 @@ where
                 panel,
                 |p| p.blocks_other_presses(component_id),
                 |p| {
+                    if !p.is_seen() {
+                        // Made on the template that was there before.
+                        p.mark_seen();
+                        return Ok((Answer::unchanged(p.render()), p.launchers()));
+                    }
                     p.answer_press(component_id, view_key, touch, gesture)
                         .map(|answer| (answer, p.launchers()))
                 },
@@ -265,13 +280,7 @@ where
         }
         ButtonInput::Release { component_id } => {
             let mut panel = panel.lock().map_err(|e| e.to_string())?;
-            Ok(Some(Answer {
-                view: panel.answer_release(component_id),
-                quit: false,
-                launch: None,
-                settings_changed: false,
-                lock_changed: false,
-            }))
+            Ok(Some(Answer::unchanged(panel.answer_release(component_id))))
         }
     }
 }
@@ -719,6 +728,7 @@ pub async fn set_display_settings(
                 panel_size(&choice, &monitors),
             )?;
             panel.set_display(choice);
+            panel.follow_monitor(&monitors);
             rebuild_templates_menu(&app, &panel);
             let target = placement(panel.display(), &monitors);
             let saved = DisplaySettingsDto::of(&panel, placed(Some(&target), &monitors));
@@ -1172,7 +1182,7 @@ mod tests {
     use plinth_application::{
         AppName, Association, Background, Front, FrontApp, Launchers, Run, STEADY,
     };
-    use plinth_domain::{ComponentId, DomainError, LauncherName, PageId, PanelSize};
+    use plinth_domain::{ComponentId, DomainError, LauncherName, PageId, PanelSize, ScanCode};
     use plinth_infra::template_dir::{TemplateDir, TemplatePackage};
     use std::collections::BTreeMap;
     use std::path::PathBuf;
@@ -2838,5 +2848,97 @@ sidebar: { default_side: right, components: [] }
             expected(false, Some(choice("builtin:keys/", "keys/")))
         );
         let _ = std::fs::remove_dir_all(root);
+    }
+
+    /// `REPEAT_TEMPLATE` on the panel in place of another one that looks the
+    /// same, with the UI still showing that one. `quit` is in its sidebar.
+    fn unseen_panel() -> (RepeatPanel, Arc<RecordingBackground>) {
+        let (panel, background) = repeat_panel();
+        let yaml = format!(
+            "{REPEAT_TEMPLATE}    - {{ id: quit, position: {{ row: 1, col: 0 }}, action: \"app.quit\", label: \"Quit\" }}\n"
+        );
+        panel
+            .lock()
+            .unwrap()
+            .switch_template("new.yaml", &TemplatePackage::single_file(yaml))
+            .unwrap();
+        (panel, background)
+    }
+
+    fn press_on<'a>(component_id: &'a str, view_key: &'a str, gesture: Gesture) -> ButtonInput<'a> {
+        ButtonInput::Press {
+            component_id,
+            view_key,
+            touch: false,
+            gesture,
+        }
+    }
+
+    #[test]
+    fn a_press_on_a_template_not_yet_seen_does_nothing() {
+        // Buttons both have, one only the old one had, and a view only the
+        // old one had.
+        for (id, seen, gesture) in [
+            ("plain", "root/main", Gesture::Tap),
+            ("zoom", "root/main", Gesture::Down),
+            ("lock", "root/main", Gesture::Tap),
+            ("quit", "root/main", Gesture::Tap),
+            ("gone", "root/main", Gesture::Tap),
+            ("plain", "root/gone", Gesture::Tap),
+        ] {
+            let (panel, background) = unseen_panel();
+            let before = serde_json::to_value(panel.lock().unwrap().render()).unwrap();
+
+            let answer = answer_button(&panel, &PressGate::new(), press_on(id, seen, gesture))
+                .unwrap_or_else(|why| panic!("{id} on {seen}: {why}"))
+                .expect("the gate is open");
+
+            // The view of the new one, as it was.
+            assert_eq!(serde_json::to_value(&answer.view).unwrap(), before, "{id}");
+            assert_eq!(answer.view.transition, "none", "{id}");
+            assert!(!answer.quit && !answer.lock_changed, "{id}");
+            assert!(!answer.settings_changed, "{id}");
+            assert_eq!(answer.launch, None, "{id}");
+            let panel = panel.lock().unwrap();
+            assert_eq!(panel.input().recorded(), vec![], "{id}");
+            assert_eq!(background.started().len(), 0, "{id}");
+            assert!(!panel.is_locked(), "{id}");
+            // Its view went with the answer.
+            assert!(panel.is_seen(), "{id}");
+        }
+    }
+
+    #[test]
+    fn the_press_after_the_new_view_counts() {
+        const M: ScanCode = ScanCode(50);
+        let sent = |panel: &RepeatPanel| panel.lock().unwrap().input().recorded();
+        let tap_of_m = vec![KeyEvent::down(M), KeyEvent::up(M)];
+
+        // The view came with the answer to the first press…
+        let (panel, _) = unseen_panel();
+        tap(&panel, "plain").unwrap();
+        assert_eq!(sent(&panel), vec![]);
+        tap(&panel, "plain").unwrap();
+        assert_eq!(sent(&panel), tap_of_m);
+
+        // …or the panel asked for it before any.
+        let (panel, _) = unseen_panel();
+        panel.lock().unwrap().mark_seen();
+        tap(&panel, "plain").unwrap();
+        assert_eq!(sent(&panel), tap_of_m);
+    }
+
+    #[test]
+    fn a_release_does_not_look_at_whether_the_template_was_seen() {
+        let (panel, _) = unseen_panel();
+        let release = ButtonInput::Release {
+            component_id: "zoom",
+        };
+        let answer = answer_button(&panel, &PressGate::new(), release).unwrap();
+        assert!(answer.is_some());
+        assert!(!panel.lock().unwrap().is_seen());
+        // So the press after it is still one on the old one.
+        tap(&panel, "plain").unwrap();
+        assert_eq!(panel.lock().unwrap().input().recorded(), vec![]);
     }
 }

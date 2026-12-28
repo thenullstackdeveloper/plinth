@@ -436,7 +436,12 @@ boundary and **only sends intent, never keys**.
   goes through `pick_on`: with the application's own on the panel it is not put there but asked
   about (`AppFollow::ask`), and the panel hears of the question, and of its end, with
   `template-question`. An answer to an older one does nothing. What the user changes to is kept for
-  that run of the program, never saved. The commands of the settings' **Applications** are here
+  that run of the program, never saved. `Panel::show_for_app` keeps how each template was left
+  (`RuntimeState::at_rest`: its place and its two-state buttons, nothing that ran) and gives it back.
+  It forgets all of it when the display the panel is on goes (`Panel::follow_monitor`) or its size
+  changes. Until the panel asks for the view of the template that came up, a press was made on the
+  one before and sends nothing (`Panel::is_seen`); a reading asks only for the template it shows, so
+  it does not count. The commands of the settings' **Applications** are here
   too: each reads the file again, changes it, writes it and only then settles the panel, and a
   file that is not valid is told and never written over.
 - `visibility` — while nobody can see the panel, its webview is hidden (`Webview::hide`, not the

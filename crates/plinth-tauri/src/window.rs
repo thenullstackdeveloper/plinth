@@ -155,25 +155,36 @@ pub fn placement(choice: &DisplayPrefs, monitors: &[MonitorInfo]) -> Placement {
             monitor: monitor.id.clone(),
             ..window_on(monitor)
         },
-        None => {
-            let base = monitors
-                .iter()
-                .find(|m| m.primary)
-                .or_else(|| monitors.first());
-            match base {
-                Some(monitor) => window_on(monitor),
-                None => window_on(&MonitorInfo {
-                    id: None,
-                    x: 0,
-                    y: 0,
-                    width: 0,
-                    height: 0,
-                    scale: 1.0,
-                    primary: true,
-                }),
-            }
-        }
+        None => match main_monitor(monitors) {
+            Some(monitor) => window_on(monitor),
+            None => window_on(&MonitorInfo {
+                id: None,
+                x: 0,
+                y: 0,
+                width: 0,
+                height: 0,
+                scale: 1.0,
+                primary: true,
+            }),
+        },
     }
+}
+
+/// The display the panel is on for `choice` among `monitors`, as
+/// [`placement`] says.
+pub fn monitor_of<'a>(
+    choice: &DisplayPrefs,
+    monitors: &'a [MonitorInfo],
+) -> Option<&'a MonitorInfo> {
+    chosen_monitor(choice, monitors).or_else(|| main_monitor(monitors))
+}
+
+/// The primary display, or the first one, when none is the primary.
+fn main_monitor(monitors: &[MonitorInfo]) -> Option<&MonitorInfo> {
+    monitors
+        .iter()
+        .find(|m| m.primary)
+        .or_else(|| monitors.first())
 }
 
 /// The panel window of [`panel_window_spec`] on `monitor`, in its scale:

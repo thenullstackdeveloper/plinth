@@ -98,6 +98,31 @@ impl RuntimeState {
         }
     }
 
+    /// The same place, side and states of the buttons that have two, with
+    /// nothing running, unlocked and nothing read of the system: how a
+    /// template that leaves the panel is remembered.
+    pub fn at_rest(&self) -> Self {
+        let is_state = |reading: &Reading| matches!(reading, Reading::Toggle(_));
+        Self {
+            nav: self.nav.clone(),
+            locked: false,
+            sidebar_side: self.sidebar_side,
+            active: BTreeMap::new(),
+            readings: self
+                .readings
+                .iter()
+                .filter(|(_, reading)| is_state(reading))
+                .map(|(id, reading)| (id.clone(), reading.clone()))
+                .collect(),
+        }
+    }
+
+    /// The same, with the sidebar on `side`.
+    pub fn on_side(mut self, side: SidebarSide) -> Self {
+        self.sidebar_side = side;
+        self
+    }
+
     /// The last reading of the source `id` shows, if it was read.
     pub fn reading(&self, id: &ComponentId) -> Option<&Reading> {
         self.readings.get(id)
@@ -232,6 +257,9 @@ impl RuntimeState {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::key::ScanCode;
+    use crate::nav::NavIntent;
+    use crate::view::{DeckId, FolderId};
 
     #[test]
     fn a_toggle_switches_from_off_to_on_and_back() {
@@ -248,5 +276,79 @@ mod tests {
         assert_eq!(state.reading(&id), Some(&Reading::Toggle(true)));
         // Only its own.
         assert_eq!(state.reading(&other), None);
+    }
+
+    /// The pages `p0` and `p1`, and the folder `f` with two of its own.
+    struct Decks {
+        root: [PageId; 2],
+        folder: [PageId; 2],
+    }
+
+    impl DeckIndex for Decks {
+        fn page_count(&self, deck: &DeckId) -> usize {
+            match deck {
+                DeckId::Root => self.root.len(),
+                DeckId::Folder(_) => self.folder.len(),
+            }
+        }
+
+        fn page_at(&self, deck: &DeckId, position: usize) -> Option<&PageId> {
+            match deck {
+                DeckId::Root => self.root.get(position),
+                DeckId::Folder(_) => self.folder.get(position),
+            }
+        }
+    }
+
+    #[test]
+    fn at_rest_keeps_the_place_and_forgets_what_runs() {
+        let page = |id: &str| PageId::declared(id).unwrap();
+        let decks = Decks {
+            root: [page("p0"), page("p1")],
+            folder: [page("f0"), page("f1")],
+        };
+        let mut state = RuntimeState::new(SidebarSide::Left, page("p0"));
+        for intent in [
+            NavIntent::NextPage,
+            NavIntent::OpenFolder(FolderId::new("f").unwrap()),
+            NavIntent::NextPage,
+        ] {
+            let action = AppAction::Navigate(intent);
+            state.apply(&action, &decks, LockRule::Blocks).unwrap();
+        }
+        let id = ComponentId::new;
+        for (button, reading) in [
+            ("on", Reading::Toggle(true)),
+            ("off", Reading::Toggle(false)),
+            ("cpu", Reading::Percent(90)),
+            ("memory", Reading::Gigabytes { tenths: 123 }),
+            ("broken", Reading::Unavailable),
+        ] {
+            state.set_reading(id(button), reading);
+        }
+        let chord = KeyChord::single(ScanCode(17));
+        state.set_active(id("run"), Activity::Holding { chord, missed: 1 });
+        state.set_active(id("farm"), Activity::Looping);
+        state.set_active(id("zoom"), Activity::Repeating);
+        state.toggle_lock();
+
+        let mut rest = state.at_rest();
+
+        assert!(!rest.is_locked());
+        assert_eq!(rest.active(), &BTreeMap::new());
+        assert_eq!(
+            rest.readings(),
+            &BTreeMap::from([
+                (id("on"), Reading::Toggle(true)),
+                (id("off"), Reading::Toggle(false)),
+            ])
+        );
+        assert_eq!(rest.sidebar_side(), SidebarSide::Left);
+        // The page of the folder on screen, and the one under it.
+        assert_eq!(rest.nav(), state.nav());
+        assert_eq!(rest.nav().current().to_wire(), "f/f1");
+        let back = AppAction::Navigate(NavIntent::Back);
+        rest.apply(&back, &decks, LockRule::Blocks).unwrap();
+        assert_eq!(rest.nav().current().to_wire(), "root/p1");
     }
 }
