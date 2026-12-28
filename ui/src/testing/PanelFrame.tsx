@@ -38,7 +38,7 @@ export function PanelFrame({
 export type StoryWindow = "panel" | "display" | "app" | "settings" | "import";
 
 /** The size `App` has for its `<main>` in each window it draws whole: `panel_window_spec` and `settings_window_spec` in crates/plinth-tauri/src/window.rs. */
-const WINDOW_SIZES = { app: { width: 900, height: 300 }, settings: { width: 880, height: 600 } };
+const WINDOW_SIZES = { app: { width: 900, height: 300 }, settings: { width: 1040, height: 600 } };
 
 /** The touch screen of `display`. */
 const DISPLAY_SIZE = { width: 1920, height: 480 };

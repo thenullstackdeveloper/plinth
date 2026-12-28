@@ -10,7 +10,7 @@ use plinth_application::{AppName, Front, FrontApp, FrontAppReader, Run};
 
 /// The program of the shell: the taskbar, the switcher of Alt+Tab, the
 /// desktop and the folders are all its windows.
-const EXPLORER: &str = "explorer.exe";
+pub const EXPLORER: &str = "explorer.exe";
 
 /// The windows of the shell that are a place to be, not a way through.
 const DESKTOP_CLASSES: [&str; 2] = ["Progman", "WorkerW"];
@@ -67,6 +67,8 @@ impl FrontAppReader for NoFrontApp {
 
 #[cfg(target_os = "windows")]
 pub use win::WindowsFrontApp;
+#[cfg(target_os = "windows")]
+pub(crate) use win::{name_window, pid_of};
 
 #[cfg(target_os = "windows")]
 mod win {
@@ -117,9 +119,9 @@ mod win {
                     return front.clone();
                 }
             }
-            let (front, settled) = name_window(hwnd, pid);
+            let (front, program) = name_window(hwnd, pid);
             // A frame gets its application a moment later: it is asked again.
-            self.last = settled.then(|| (key.0, key.1, front.clone()));
+            self.last = program.is_some().then(|| (key.0, key.1, front.clone()));
             front
         }
 
@@ -134,9 +136,10 @@ mod win {
         }
     }
 
-    /// What the window `hwnd` of the process `pid` is, and whether that is
-    /// all there is to know of it.
-    pub(crate) fn name_window(hwnd: HWND, pid: u32) -> (Front, bool) {
+    /// What the window `hwnd` of the process `pid` is, and the path of its
+    /// program, or its file name. Without either there is more to know of it
+    /// than could be read now.
+    pub(crate) fn name_window(hwnd: HWND, pid: u32) -> (Front, Option<String>) {
         let mut pid = pid;
         let mut exe = program_of(pid);
         if exe.as_deref().is_some_and(is_store_frame) {
@@ -145,14 +148,13 @@ mod win {
                     pid = inner;
                     exe = program_of(inner);
                 }
-                None => return (Front::Passing, false),
+                None => return (Front::Passing, None),
             }
         }
         let started = open(pid).map_or(0, |process| process.started());
         let own = pid == std::process::id();
         let run = Run { pid, started };
-        let settled = exe.is_some();
-        (classify(own, exe.as_deref(), &class_of(hwnd), run), settled)
+        (classify(own, exe.as_deref(), &class_of(hwnd), run), exe)
     }
 
     fn is_store_frame(exe: &str) -> bool {

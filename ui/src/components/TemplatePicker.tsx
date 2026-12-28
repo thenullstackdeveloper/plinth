@@ -39,6 +39,16 @@ function Group(props: { label: string; templates: TemplateChoice[]; none?: React
   );
 }
 
+/** The templates of both folders, to choose one in a `select`. */
+export function TemplateGroups({ builtin, user }: Pick<TemplateList, "builtin" | "user">) {
+  return (
+    <>
+      <Group label="Built-in" templates={builtin} />
+      <Group label="My templates" templates={user} none={<option disabled>(none)</option>} />
+    </>
+  );
+}
+
 /**
  * The template on the panel, and those that can take its place, in the
  * groups and with the names of the tray's menu. Picking one puts it on the
@@ -121,8 +131,7 @@ export function TemplatePicker({ onError }: { onError: (reason: string | null) =
               {active?.label ?? EMBEDDED}
             </option>
           )}
-          <Group label="Built-in" templates={builtin} />
-          <Group label="My templates" templates={user} none={<option disabled>(none)</option>} />
+          <TemplateGroups builtin={builtin} user={user} />
         </select>
       </label>
       {waiting !== null && app === null && (

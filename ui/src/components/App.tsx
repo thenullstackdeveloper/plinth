@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 
 import {
   defaultTheme,
+  listApplications,
   onPanelChanged,
   onReadingsChanged,
   onTemplateError,
@@ -11,9 +12,11 @@ import {
 import { usePanelStore } from "../store/panelStore";
 import { subscription } from "../subscription";
 import { themeStyle } from "../theme";
+import { ApplicationsView } from "./ApplicationsView";
 import { ErrorStrip, type ErrorStripProps } from "./ErrorStrip";
 import { ImportView } from "./ImportView";
 import { Panel } from "./Panel";
+import { type SettingsSection, SettingsMenu } from "./SettingsMenu";
 import { SettingsView } from "./SettingsView";
 import { TemplateErrorCard } from "./TemplateErrorCard";
 import { TemplatePicker } from "./TemplatePicker";
@@ -54,17 +57,33 @@ function useDefaultTheme(): ThemeVars {
 
 /**
  * The settings window, on the default theme: at its head the template, which
- * everything below is about; the settings; and at its foot,
+ * the panel shows; on the left the menu of its sections, where the system says
+ * which application is in front; the section chosen; and at its foot,
  * always in view, why the last change was refused, until another choice is
  * picked.
  */
 export function SettingsApp() {
   const theme = useDefaultTheme();
   const [error, setError] = useState<string | null>(null);
+  const [section, setSection] = useState<SettingsSection>("panel");
+  const [hasApplications, setHasApplications] = useState(false);
+  // Without an answer there is only one section, and no menu.
+  useEffect(() => {
+    listApplications().then(({ supported }) => setHasApplications(supported), () => {});
+  }, []);
+  const pick = (next: SettingsSection) => {
+    setError(null);
+    setSection(next);
+  };
   return (
     <main className="settings-window" style={themeStyle(theme)}>
       <TemplatePicker onError={setError} />
-      <SettingsView onError={setError} />
+      <div className="settings-window__sections">
+        {hasApplications && <SettingsMenu section={section} onPick={pick} />}
+        <div className="settings-window__section">
+          {section === "panel" ? <SettingsView onError={setError} /> : <ApplicationsView onError={setError} />}
+        </div>
+      </div>
       {error !== null && (
         <p className="settings-window__foot" role="alert">
           {error}

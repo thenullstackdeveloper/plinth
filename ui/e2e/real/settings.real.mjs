@@ -58,10 +58,23 @@ async function panelWindow({ page }) {
   return { x: physical(100), y: physical(100), width: physical(900), height: physical(300) };
 }
 
-test("the settings open whole, with the display there is", async ({ plinth: { settingsPage: settings } }) => {
-  await expect
-    .poll(() => settings.evaluate(() => ({ width: innerWidth, height: innerHeight })), DONE)
-    .toEqual({ width: 880, height: 600 });
+test("the settings open whole where they fit, and as large as the display where they do not", async ({ plinth }) => {
+  const inner = (settings) => settings.evaluate(() => ({ width: innerWidth, height: innerHeight }));
+  const before = await resolution();
+  try {
+    await setResolution(OTHER.width, OTHER.height);
+    const { settingsPage } = await plinth.restart();
+    await expect.poll(() => inner(settingsPage), DONE).toEqual({ width: 1040, height: 600 });
+    await shot(settingsPage, "settings-whole");
+  } finally {
+    await setResolution(before.width, before.height);
+  }
+
+  const { settingsPage: settings } = await plinth.restart();
+  await expect.poll(async () => (await inner(settings)).height, DONE).toBe(600);
+  const { width } = await inner(settings);
+  expect(width).toBeLessThanOrEqual(Math.min(1040, before.width));
+  expect(width).toBeGreaterThan(Math.min(1040, before.width) - 40);
 
   const size = await resolution();
   const main = mainDisplay(settings, size);
@@ -69,6 +82,11 @@ test("the settings open whole, with the display there is", async ({ plinth: { se
   await expect(main.getByText(written(size), { exact: true })).toBeVisible();
   await expect(main.getByRole("radio")).toBeChecked();
   await expect(radio(settings, "Window")).toBeChecked();
+  // On the panel, with the menu that goes to the applications.
+  const menu = settings.getByRole("navigation", { name: "Sections", exact: true });
+  await expect(menu.getByRole("button")).toHaveText(["Panel", "Applications"]);
+  await expect(menu.getByRole("button", { name: "Panel", exact: true })).toHaveAttribute("aria-current", "page");
+  expect(await scrolling(settings)).toEqual([]);
   await shot(settings, "settings");
 });
 

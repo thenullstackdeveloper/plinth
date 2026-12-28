@@ -1,23 +1,32 @@
 //! The panel follows the application in front: its template comes up while
 //! it is in use, and the one the user chose comes back when it is not. What
-//! is saved never changes for this.
+//! the user chose never changes for this. And the applications with a template
+//! of their own, as Plinth settings lists and changes them.
 
+use std::path::Path;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use plinth_application::{
-    AppFollow, ApplicationsStore, Clock, ConfigStore, Front, FrontAppReader, GameKeybindProvider,
-    InputSender,
+    AppFollow, AppName, ApplicationsStore, Association, Clock, ConfigError, ConfigStore, Front,
+    FrontAppReader, GameKeybindProvider, InputSender, OpenApp, OpenApps,
 };
+use plinth_domain::PanelSize;
+use plinth_infra::front_app::EXPLORER;
+use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, Runtime};
 
-use crate::commands::{AppPanel, PANEL_CHANGED_EVENT, SETTINGS_CHANGED_EVENT};
+use crate::commands::{
+    gone_message, is_listed, AppPanel, TemplateChoiceDto, PANEL_CHANGED_EVENT,
+    SETTINGS_CHANGED_EVENT,
+};
 use crate::displays::{in_turn, on_displays_changed};
+use crate::import::pick_program;
 use crate::panel::Panel;
 use crate::templates::{
     app_template, check_with_wow_catalog, pick_startup_template, TemplateFolders,
 };
-use crate::tray::check_active_template;
+use crate::tray::{check_active_template, template_label};
 
 /// How often what is in front is looked at.
 const LOOK_EVERY: Duration = Duration::from_millis(100);
@@ -36,11 +45,264 @@ fn platform_front_app() -> impl FrontAppReader {
 
 /// The associations `store` has. A file that is not valid counts as none,
 /// and the log says why.
-pub fn associations_of(store: &dyn ApplicationsStore) -> Vec<plinth_application::Association> {
+pub fn associations_of(store: &dyn ApplicationsStore) -> Vec<Association> {
     store.load().unwrap_or_else(|e| {
         eprintln!("plinth: {}; no application has a template", e.0);
         Vec::new()
     })
+}
+
+/// What lists the applications that are open on the running platform.
+#[cfg(target_os = "windows")]
+fn platform_open_apps() -> impl OpenApps {
+    plinth_infra::open_apps::WindowsOpenApps
+}
+
+#[cfg(not(target_os = "windows"))]
+fn platform_open_apps() -> impl OpenApps {
+    plinth_infra::open_apps::NoOpenApps
+}
+
+/// An application with a template of its own, as Plinth settings lists it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct ApplicationDto {
+    pub program: String,
+    pub name: String,
+    pub template: TemplateChoiceDto,
+    /// Why the panel does not show its template, if it cannot.
+    pub problem: Option<String>,
+}
+
+/// What Plinth settings shows of the applications: whether this system has
+/// one in front to follow, those with a template and, if their file could
+/// not be read, why.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct ApplicationsDto {
+    pub supported: bool,
+    pub applications: Vec<ApplicationDto>,
+    pub error: Option<String>,
+}
+
+/// An application the user can give a template.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct OpenApplicationDto {
+    pub program: String,
+    pub name: String,
+    /// What is written on its window; nothing for one chosen by its file.
+    pub title: String,
+}
+
+/// The associations `all` as Plinth settings lists them, in their order,
+/// each template checked against a panel of `size`.
+pub fn applications_of(
+    folders: &TemplateFolders,
+    all: Result<Vec<Association>, ConfigError>,
+    size: PanelSize,
+    supported: bool,
+) -> ApplicationsDto {
+    let (all, error) = match all {
+        Ok(all) => (all, None),
+        Err(ConfigError(why)) => (Vec::new(), Some(why)),
+    };
+    let applications = all
+        .into_iter()
+        .map(|a| ApplicationDto {
+            program: a.app.as_str().to_string(),
+            name: a.label,
+            problem: problem_of(folders, &a.template, size),
+            template: TemplateChoiceDto {
+                label: template_label(&a.template).to_string(),
+                key: a.template,
+            },
+        })
+        .collect();
+    ApplicationsDto {
+        supported,
+        applications,
+        error,
+    }
+}
+
+/// Why the panel, of `size`, cannot show the template `key`, if it cannot.
+fn problem_of(folders: &TemplateFolders, key: &str, size: PanelSize) -> Option<String> {
+    if !is_listed(folders, key) {
+        return Some(gone_message(key));
+    }
+    let package = match folders.read(key) {
+        Ok(package) => package,
+        Err(e) => return Some(e.0),
+    };
+    check_with_wow_catalog(&package, size)
+        .err()
+        .map(|why| why.to_string())
+}
+
+/// Reads the associations of `store` again, does `change` to them, keeps
+/// them and only then gives them to `follow`. If any of it cannot be, it says
+/// why, and everything stays as it was.
+pub fn change_associations(
+    store: &dyn ApplicationsStore,
+    follow: &Mutex<AppFollow>,
+    change: impl FnOnce(&mut Vec<Association>) -> Result<(), String>,
+) -> Result<(), String> {
+    let mut all = store.load().map_err(|e| e.0)?;
+    change(&mut all)?;
+    store.save(&all).map_err(|e| e.0)?;
+    follow
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .set_associations(all);
+    Ok(())
+}
+
+/// The program `file`, if it can have a template. The Explorer cannot: it is
+/// also the desktop and the taskbar.
+fn program_of(file: &str) -> Result<AppName, String> {
+    let app = AppName::new(file).ok_or_else(|| format!("`{file}` is not a program"))?;
+    if app.as_str() == EXPLORER {
+        return Err("Windows Explorer cannot have a template".into());
+    }
+    Ok(app)
+}
+
+/// Gives `program`, called `name`, the template `template` in `all`: in its
+/// place and with its name if it is there, or after the others.
+pub fn set_association(
+    folders: &TemplateFolders,
+    all: &mut Vec<Association>,
+    program: &str,
+    name: &str,
+    template: &str,
+) -> Result<(), String> {
+    let app = program_of(program)?;
+    if !is_listed(folders, template) {
+        return Err(gone_message(template));
+    }
+    match all.iter_mut().find(|a| a.app == app) {
+        Some(there) => there.template = template.to_string(),
+        None => all.push(Association {
+            app,
+            label: name.to_string(),
+            template: template.to_string(),
+        }),
+    }
+    Ok(())
+}
+
+/// Takes `program` out of `all`, if it is there.
+pub fn remove_association(all: &mut Vec<Association>, program: &str) -> Result<(), String> {
+    let app = AppName::new(program);
+    all.retain(|a| Some(&a.app) != app.as_ref());
+    Ok(())
+}
+
+/// Those `open` that have no template yet in `all`.
+pub fn open_ones(open: Vec<OpenApp>, all: &[Association]) -> Vec<OpenApplicationDto> {
+    open.into_iter()
+        .filter(|o| o.app.as_str() != EXPLORER && all.iter().all(|a| a.app != o.app))
+        .map(|o| OpenApplicationDto {
+            program: o.app.as_str().to_string(),
+            name: o.label,
+            title: o.title,
+        })
+        .collect()
+}
+
+/// The program the user chose by its file, `path`, called `label`, if it can
+/// go in `all`.
+pub fn chosen_file(
+    path: &Path,
+    label: String,
+    all: &[Association],
+) -> Result<OpenApplicationDto, String> {
+    let app = program_of(&path.to_string_lossy())?;
+    if let Some(there) = all.iter().find(|a| a.app == app) {
+        return Err(format!("`{}` is already in the list", there.label));
+    }
+    Ok(OpenApplicationDto {
+        program: app.as_str().to_string(),
+        name: label,
+        title: String::new(),
+    })
+}
+
+/// The applications as they are kept now. The panel is only asked its size.
+fn applications_now<R: Runtime>(app: &AppHandle<R>) -> ApplicationsDto {
+    let size = app
+        .state::<Mutex<AppPanel>>()
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .size();
+    applications_of(
+        &app.state::<TemplateFolders>(),
+        app.state::<Arc<dyn ApplicationsStore>>().load(),
+        size,
+        cfg!(target_os = "windows"),
+    )
+}
+
+/// The applications with a template of their own.
+#[tauri::command]
+pub async fn list_applications(app: AppHandle) -> Result<ApplicationsDto, String> {
+    Ok(applications_now(&app))
+}
+
+/// The applications that are open and have none.
+#[tauri::command]
+pub async fn open_applications(app: AppHandle) -> Result<Vec<OpenApplicationDto>, String> {
+    let all = associations_of(app.state::<Arc<dyn ApplicationsStore>>().as_ref());
+    Ok(open_ones(platform_open_apps().open(), &all))
+}
+
+/// Asks for the file of a program. `None` if the user picks none.
+#[tauri::command]
+pub async fn choose_application_file(app: AppHandle) -> Result<Option<OpenApplicationDto>, String> {
+    let Some(path) = pick_program(&app) else {
+        return Ok(None);
+    };
+    let all = associations_of(app.state::<Arc<dyn ApplicationsStore>>().as_ref());
+    let label = platform_open_apps().label_of(&path);
+    chosen_file(&path, label, &all).map(Some)
+}
+
+/// [`change_associations`], and the panel up to date with them, in one turn;
+/// it answers with those there are then.
+fn change_and_settle<R: Runtime>(
+    app: &AppHandle<R>,
+    change: impl FnOnce(&mut Vec<Association>) -> Result<(), String>,
+) -> Result<ApplicationsDto, String> {
+    in_turn(|| {
+        change_associations(
+            app.state::<Arc<dyn ApplicationsStore>>().as_ref(),
+            &app.state::<Mutex<AppFollow>>(),
+            change,
+        )?;
+        settle_now(app);
+        Ok(applications_now(app))
+    })
+}
+
+/// Gives an application its template, in place of the one it had, and
+/// answers with all of them. If it is the one in use, the panel follows.
+#[tauri::command]
+pub async fn set_application(
+    program: String,
+    name: String,
+    template: String,
+    app: AppHandle,
+) -> Result<ApplicationsDto, String> {
+    change_and_settle(&app, |all| {
+        set_association(&app.state(), all, &program, &name, &template)
+    })
+}
+
+/// Takes the template of an application away, and answers with those left.
+#[tauri::command]
+pub async fn remove_application(
+    program: String,
+    app: AppHandle,
+) -> Result<ApplicationsDto, String> {
+    change_and_settle(&app, |all| remove_association(all, &program))
 }
 
 /// One look at what is in front: whether the application in use changed.
@@ -88,7 +350,9 @@ where
         eprintln!("plinth: could not follow the application in front: {e}");
         return false;
     }
-    panel.set_for_app(for_app);
+    // The user's could not come back now: it is still waited for.
+    let waits = panel.last_template().is_some() && panel.last_template() != panel.template_name();
+    panel.set_for_app(for_app || waits);
     changes
 }
 
@@ -114,7 +378,12 @@ pub(crate) fn app_on_panel(follow: &AppFollow, on_panel: Option<&str>) -> Option
 /// displays, and tells the tray, the panel and Plinth settings. Never on the
 /// main thread, which must not wait for its turn.
 pub(crate) fn settle<R: Runtime>(app: &AppHandle<R>) {
-    in_turn(|| {
+    in_turn(|| settle_now(app));
+}
+
+/// [`settle`]'s work, with its turn already taken.
+fn settle_now<R: Runtime>(app: &AppHandle<R>) {
+    {
         let wanted = wanted_now(app);
         let changed = {
             let state = app.state::<Mutex<AppPanel>>();
@@ -135,7 +404,7 @@ pub(crate) fn settle<R: Runtime>(app: &AppHandle<R>) {
                 eprintln!("plinth: could not tell the application in use changed: {e}");
             }
         }
-    });
+    }
 }
 
 /// [`settle`] on a thread of its own, for who cannot wait.
@@ -168,12 +437,15 @@ pub(crate) fn catch_up_apart<R: Runtime>(app: &AppHandle<R>) {
 pub(crate) fn reload_apart<R: Runtime>(app: &AppHandle<R>) {
     let app = app.clone();
     std::thread::spawn(move || {
-        let associations = associations_of(app.state::<Arc<dyn ApplicationsStore>>().as_ref());
-        app.state::<Mutex<AppFollow>>()
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .set_associations(associations);
-        settle(&app);
+        // All of it in one turn, so the last read is the one that stays.
+        in_turn(|| {
+            let associations = associations_of(app.state::<Arc<dyn ApplicationsStore>>().as_ref());
+            app.state::<Mutex<AppFollow>>()
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .set_associations(associations);
+            settle_now(&app);
+        });
     });
 }
 
@@ -207,17 +479,16 @@ mod tests {
     use crate::window::MonitorInfo;
     use plinth_application::ports::{DisplayPrefs, KeySize, Layout, Motion};
     use plinth_application::testing::{
-        FakeClock, FakeFrontApp, FakeInputSender, InMemoryConfigStore, RecordingBackground,
+        FakeClock, FakeFrontApp, FakeInputSender, InMemoryApplications, InMemoryConfigStore,
+        RecordingBackground,
     };
-    use plinth_application::{
-        AppName, Association, Background, Front, FrontApp, KeyEvent, Prefs, Run,
-    };
-    use plinth_domain::{ComponentId, Gesture, PanelSize, ScanCode, SidebarSide};
+    use plinth_application::{AppName, Background, FrontApp, KeyEvent, Prefs, Run};
+    use plinth_domain::{ComponentId, Gesture, ScanCode, SidebarSide};
+    use plinth_infra::applications_fs::{FsApplicationsStore, APPLICATIONS_FILE};
+    use plinth_infra::data_dir::DataDir;
     use plinth_infra::keybinds_static::StaticKeybindProvider;
     use plinth_infra::template_dir::TemplateDir;
     use std::path::PathBuf;
-    use std::sync::Arc;
-    use std::time::Duration;
 
     /// `run` holds shift+W and `farm` loops F every second; the lock is in
     /// the sidebar. A second page tells whether the panel started over.
@@ -922,6 +1193,24 @@ sidebar:
             "{refused}"
         );
         desk.tap("lock");
+        assert_eq!(resize(&mut desk, small), Err(refused));
+        assert_eq!(desk.panel.size(), PANEL_SIZE);
+
+        // Locked, what is on screen has to fit too, and it stays.
+        desk.write(
+            "wide.yaml",
+            &KEEPS_RUNNING.replace("row: 0, col: 1", "row: 0, col: 9"),
+        );
+        let (panel, _) = Desk::panel(&desk.folders, "wide.yaml", "mine.yaml", PANEL_SIZE);
+        desk.panel = panel;
+        desk.panel.set_for_app(true);
+        desk.tap("lock");
+        assert!(resize(&mut desk, small).is_err());
+        assert_eq!(desk.shown(), Some("wide.yaml"));
+        let (panel, _) = Desk::panel(&desk.folders, "mist.yaml", "mine.yaml", PANEL_SIZE);
+        desk.panel = panel;
+        desk.panel.set_for_app(true);
+        desk.tap("lock");
         assert_eq!(resize(&mut desk, small), Ok(()));
         assert_eq!(desk.shown(), Some("mist.yaml"));
         assert!(desk.panel.is_locked());
@@ -971,5 +1260,546 @@ sidebar:
         let package = desk.folders.read("chat.yaml").unwrap();
         desk.panel.switch_template("chat.yaml", &package).unwrap();
         assert!(!desk.panel.is_for_app());
+    }
+
+    // --- The list of Plinth settings ---
+
+    /// The association of `program`, called `label`.
+    fn labelled(program: &str, label: &str, template: &str) -> Association {
+        Association {
+            label: label.into(),
+            ..association(program, template)
+        }
+    }
+
+    /// The row of an application whose template comes up.
+    fn row(program: &str, name: &str, key: &str, label: &str) -> ApplicationDto {
+        ApplicationDto {
+            program: program.into(),
+            name: name.into(),
+            template: TemplateChoiceDto {
+                key: key.into(),
+                label: label.into(),
+            },
+            problem: None,
+        }
+    }
+
+    /// An `ApplicationsStore` with `all` that cannot be written.
+    struct ReadOnly(Vec<Association>);
+
+    impl ApplicationsStore for ReadOnly {
+        fn load(&self) -> Result<Vec<Association>, ConfigError> {
+            Ok(self.0.clone())
+        }
+
+        fn save(&self, _all: &[Association]) -> Result<(), ConfigError> {
+            Err(ConfigError("the disk is full".into()))
+        }
+    }
+
+    #[test]
+    fn an_application_has_one_template() {
+        let desk = Desk::new("one-template", &[]);
+        let mut all = vec![
+            labelled("game.exe", "The game", "mist.yaml"),
+            labelled("chat.exe", "The chat", "chat.yaml"),
+        ];
+
+        // One that is there changes its template, and keeps its name and place.
+        for (program, template) in [
+            ("game.exe", "chat.yaml"),
+            ("Game.EXE", "mine.yaml"),
+            (r"C:\Games\New folder\Game.exe", "builtin:desktop/"),
+        ] {
+            assert_eq!(
+                set_association(&desk.folders, &mut all, program, "Another name", template),
+                Ok(()),
+                "{program}"
+            );
+            assert_eq!(
+                all,
+                [
+                    labelled("game.exe", "The game", template),
+                    labelled("chat.exe", "The chat", "chat.yaml"),
+                ],
+                "{program}"
+            );
+        }
+
+        // A new one goes last.
+        assert_eq!(
+            set_association(&desk.folders, &mut all, "App.exe", "An app", "mist.yaml"),
+            Ok(())
+        );
+        assert_eq!(
+            all,
+            [
+                labelled("game.exe", "The game", "builtin:desktop/"),
+                labelled("chat.exe", "The chat", "chat.yaml"),
+                labelled("app.exe", "An app", "mist.yaml"),
+            ]
+        );
+
+        // A file that is there already is told, by the name it has there.
+        for path in [
+            r"C:\Games\Game.exe",
+            r"D:\Somewhere else\GAME.EXE",
+            "game.exe",
+        ] {
+            assert_eq!(
+                chosen_file(Path::new(path), "As its file says".into(), &all),
+                Err("`The game` is already in the list".to_string()),
+                "{path}"
+            );
+        }
+        assert_eq!(
+            chosen_file(
+                Path::new(r"C:\Games\Enshrouded\Enshrouded.exe"),
+                "Enshrouded".into(),
+                &all
+            ),
+            Ok(OpenApplicationDto {
+                program: "enshrouded.exe".into(),
+                name: "Enshrouded".into(),
+                title: String::new(),
+            })
+        );
+    }
+
+    #[test]
+    fn a_template_serves_several() {
+        let desk = Desk::new("several", &[]);
+        let mut all = Vec::new();
+        for (program, name) in [("game.exe", "The game"), ("chat.exe", "The chat")] {
+            assert_eq!(
+                set_association(&desk.folders, &mut all, program, name, "mist.yaml"),
+                Ok(())
+            );
+        }
+        assert_eq!(
+            applications_of(&desk.folders, Ok(all), PANEL_SIZE, true).applications,
+            [
+                row("game.exe", "The game", "mist.yaml", "mist"),
+                row("chat.exe", "The chat", "mist.yaml", "mist"),
+            ]
+        );
+    }
+
+    #[test]
+    fn what_cannot_have_a_template_is_refused() {
+        let desk = Desk::new("refused", &[]);
+        desk.write("broken.yaml", "pages: nope\n");
+        let before = vec![labelled("game.exe", "The game", "mist.yaml")];
+        let mut all = before.clone();
+        let mut set = |program: &str, template: &str| {
+            let answer = set_association(&desk.folders, &mut all, program, "A name", template);
+            (answer, all.clone())
+        };
+
+        for program in ["explorer.exe", r"C:\Windows\Explorer.EXE"] {
+            assert_eq!(
+                set(program, "mist.yaml"),
+                (
+                    Err("Windows Explorer cannot have a template".to_string()),
+                    before.clone()
+                ),
+                "{program}"
+            );
+            assert_eq!(
+                chosen_file(Path::new(program), "Windows Explorer".into(), &before),
+                Err("Windows Explorer cannot have a template".to_string()),
+                "{program}"
+            );
+        }
+        for program in ["", r"C:\Games\"] {
+            assert_eq!(
+                set(program, "mist.yaml"),
+                (Err(format!("`{program}` is not a program")), before.clone())
+            );
+        }
+        // Neither a new one nor one that is there takes a template that is not.
+        for (key, label) in [
+            ("gone.yaml", "gone"),
+            ("builtin:gone/", "gone/"),
+            ("builtin:mist.yaml", "mist"),
+            ("../builtin/desktop/", "../builtin/desktop/"),
+        ] {
+            for program in ["game.exe", "chat.exe"] {
+                assert_eq!(
+                    set(program, key),
+                    (
+                        Err(format!("`{label}` is no longer in its folder")),
+                        before.clone()
+                    ),
+                    "{program}, {key}"
+                );
+            }
+        }
+
+        // One that does not load is there: its problem is told in the list.
+        assert_eq!(
+            set("game.exe", "broken.yaml"),
+            (
+                Ok(()),
+                vec![labelled("game.exe", "The game", "broken.yaml")]
+            )
+        );
+    }
+
+    #[test]
+    fn removing_takes_only_that_one() {
+        let mut all = vec![
+            labelled("game.exe", "The game", "mist.yaml"),
+            labelled("chat.exe", "The chat", "mist.yaml"),
+        ];
+        assert_eq!(remove_association(&mut all, "other.exe"), Ok(()));
+        assert_eq!(all.len(), 2);
+        assert_eq!(remove_association(&mut all, "Game.exe"), Ok(()));
+        assert_eq!(all, [labelled("chat.exe", "The chat", "mist.yaml")]);
+        assert_eq!(remove_association(&mut all, "game.exe"), Ok(()));
+        assert_eq!(all.len(), 1);
+    }
+
+    #[test]
+    fn a_refused_save_changes_nothing() {
+        let desk = Desk::new("refused-save", &[("game.exe", "mist.yaml")]);
+        let before = vec![association("game.exe", "mist.yaml")];
+        let followed = || desk.follow.lock().unwrap().associations().to_vec();
+
+        let refused = change_associations(&ReadOnly(before.clone()), &desk.follow, |all| {
+            set_association(&desk.folders, all, "game.exe", "The game", "chat.yaml")
+        })
+        .unwrap_err();
+        assert!(refused.ends_with("the disk is full"), "{refused}");
+        assert_eq!(followed(), before);
+
+        // Nor does a change that is refused, whatever it did first.
+        let store = InMemoryApplications::new(before.clone());
+        assert_eq!(
+            change_associations(&store, &desk.follow, |all| {
+                all.clear();
+                Err("not that one".to_string())
+            }),
+            Err("not that one".to_string())
+        );
+        assert_eq!(store.saves(), 0);
+        assert_eq!(store.load().unwrap(), before);
+        assert_eq!(followed(), before);
+    }
+
+    #[test]
+    fn a_change_is_made_on_what_is_kept_now() {
+        // The file was mended by hand with Plinth open: it has another game.
+        let desk = Desk::new("kept-now", &[("game.exe", "mist.yaml")]);
+        let store = InMemoryApplications::new(vec![
+            labelled("other.exe", "The other", "mine.yaml"),
+            labelled("game.exe", "The game", "mist.yaml"),
+        ]);
+
+        assert_eq!(
+            change_associations(&store, &desk.follow, |all| {
+                set_association(&desk.folders, all, "chat.exe", "The chat", "chat.yaml")
+            }),
+            Ok(())
+        );
+        let expected = [
+            labelled("other.exe", "The other", "mine.yaml"),
+            labelled("game.exe", "The game", "mist.yaml"),
+            labelled("chat.exe", "The chat", "chat.yaml"),
+        ];
+        assert_eq!(store.saves(), 1);
+        assert_eq!(store.load().unwrap(), expected);
+        assert_eq!(desk.follow.lock().unwrap().associations(), expected);
+    }
+
+    #[test]
+    fn the_reason_of_each_problem_is_told() {
+        let desk = Desk::new("problems", &[]);
+        let shared_cell = KEEPS_RUNNING.replace(
+            "position: { row: 0, col: 1 }",
+            "position: { row: 0, col: 0 }",
+        );
+        desk.write("broken.yaml", &shared_cell);
+        desk.write("eleven.yaml", &columns_template(11));
+        std::fs::create_dir(desk.root.join("user/empty")).unwrap();
+        std::fs::write(desk.root.join("user/binary.yaml"), [0xff, 0xfe, 0x00]).unwrap();
+        let all = vec![
+            labelled("z.exe", "Fits", "mist.yaml"),
+            labelled("broken.exe", "Broken", "broken.yaml"),
+            labelled("wide.exe", "Wide", "eleven.yaml"),
+            labelled("gone.exe", "Gone", "gone.yaml"),
+            labelled("empty.exe", "Empty", "empty/"),
+            labelled("old.exe", "Old", "builtin:old/"),
+            labelled("a.exe", "Built in", "builtin:desktop/"),
+            labelled("binary.exe", "Binary", "binary.yaml"),
+        ];
+
+        let told = applications_of(&desk.folders, Ok(all.clone()), PANEL_SIZE, true);
+        assert!(told.supported);
+        assert_eq!(told.error, None);
+        let problem_of = |told: &ApplicationsDto, program: &str| {
+            let row = told.applications.iter().find(|a| a.program == program);
+            row.expect("it is in the list").problem.clone()
+        };
+
+        // In the order they are kept, as the tray calls each template.
+        let listed: Vec<_> = told
+            .applications
+            .iter()
+            .map(|a| ApplicationDto {
+                problem: None,
+                ..a.clone()
+            })
+            .collect();
+        assert_eq!(
+            listed,
+            [
+                row("z.exe", "Fits", "mist.yaml", "mist"),
+                row("broken.exe", "Broken", "broken.yaml", "broken"),
+                row("wide.exe", "Wide", "eleven.yaml", "eleven"),
+                row("gone.exe", "Gone", "gone.yaml", "gone"),
+                row("empty.exe", "Empty", "empty/", "empty/"),
+                row("old.exe", "Old", "builtin:old/", "old/"),
+                row("a.exe", "Built in", "builtin:desktop/", "desktop/"),
+                row("binary.exe", "Binary", "binary.yaml", "binary"),
+            ]
+        );
+
+        for (program, problem) in [
+            ("z.exe", None),
+            ("a.exe", None),
+            (
+                "broken.exe",
+                Some("components `run` and `farm` share a cell on page main"),
+            ),
+            ("gone.exe", Some("`gone` is no longer in its folder")),
+            ("empty.exe", Some("`empty/` is no longer in its folder")),
+            ("old.exe", Some("`old/` is no longer in its folder")),
+        ] {
+            assert_eq!(problem_of(&told, program).as_deref(), problem, "{program}");
+        }
+        // The words of the error card, as they are.
+        let eleven = desk.folders.read("eleven.yaml").unwrap();
+        let does_not_fit = check_with_wow_catalog(&eleven, PANEL_SIZE)
+            .expect_err("eleven columns do not fit")
+            .to_string();
+        assert!(does_not_fit.contains("page grid width"), "{does_not_fit}");
+        assert_eq!(problem_of(&told, "wide.exe"), Some(does_not_fit));
+        // One that is there and cannot be read is not gone.
+        let unread = problem_of(&told, "binary.exe").expect("it cannot be read");
+        assert!(!unread.contains("no longer in its folder"), "{unread}");
+
+        // On a larger panel the wide one fits.
+        let told = applications_of(&desk.folders, Ok(all), LARGE_SIZE, true);
+        assert_eq!(problem_of(&told, "wide.exe"), None);
+    }
+
+    #[test]
+    fn a_system_that_is_not_followed_is_told() {
+        let desk = Desk::new("not-followed", &[]);
+        assert_eq!(
+            applications_of(&desk.folders, Ok(Vec::new()), PANEL_SIZE, false),
+            ApplicationsDto {
+                supported: false,
+                applications: Vec::new(),
+                error: None,
+            }
+        );
+    }
+
+    #[test]
+    fn the_open_ones_leave_out_those_in_the_list() {
+        let open = |program: &str, label: &str, title: &str| OpenApp {
+            app: AppName::new(program).unwrap(),
+            label: label.into(),
+            title: title.into(),
+        };
+        let all = [
+            labelled("game.exe", "Browser", "mist.yaml"),
+            labelled("closed.exe", "Closed", "mist.yaml"),
+        ];
+        let running = vec![
+            open("browser.exe", "Browser", "A page"),
+            open("Game.exe", "The game", "Level 3"),
+            open("notes.exe", "Notes", "Untitled"),
+        ];
+        let dto = |program: &str, name: &str, title: &str| OpenApplicationDto {
+            program: program.into(),
+            name: name.into(),
+            title: title.into(),
+        };
+
+        // The program tells them apart, not what they are called.
+        assert_eq!(
+            open_ones(running.clone(), &all),
+            [
+                dto("browser.exe", "Browser", "A page"),
+                dto("notes.exe", "Notes", "Untitled"),
+            ]
+        );
+        assert_eq!(open_ones(running, &[]).len(), 3);
+        assert_eq!(open_ones(Vec::new(), &all), []);
+    }
+
+    #[test]
+    fn a_change_for_the_app_in_use_shows_at_once() {
+        let mut desk = Desk::new("at-once", &[]);
+        let store = InMemoryApplications::new(Vec::new());
+        assert!(!desk.go_to(app("game.exe")));
+        desk.keep_running();
+        let give = |desk: &Desk, program: &str, template: &str| {
+            change_associations(&store, &desk.follow, |all| {
+                set_association(&desk.folders, all, program, "A name", template)
+            })
+        };
+
+        // One for another application changes nothing here.
+        assert_eq!(give(&desk, "chat.exe", "chat.yaml"), Ok(()));
+        assert!(!desk.settle());
+        assert_eq!(desk.sent(), held());
+
+        // Added, with the game in front all along: what was running stops.
+        assert_eq!(give(&desk, "game.exe", "mist.yaml"), Ok(()));
+        assert!(desk.settle());
+        assert_eq!(desk.shown(), Some("mist.yaml"));
+        assert_eq!(desk.sent()[2..], [KeyEvent::up(W), KeyEvent::up(SHIFT)]);
+        assert_eq!(desk.background.stopped(), farm());
+
+        // Changed.
+        assert_eq!(give(&desk, "game.exe", "chat.yaml"), Ok(()));
+        assert!(desk.settle());
+        assert_eq!(desk.shown(), Some("chat.yaml"));
+
+        // Removed, the user's comes back.
+        assert_eq!(
+            change_associations(&store, &desk.follow, |all| remove_association(
+                all, "game.exe"
+            )),
+            Ok(())
+        );
+        assert!(desk.settle());
+        assert_eq!(desk.shown(), Some("mine.yaml"));
+        desk.assert_chosen_kept();
+    }
+
+    #[test]
+    fn an_invalid_file_is_told_and_not_written() {
+        let desk = Desk::new("invalid-file", &[("game.exe", "mist.yaml")]);
+        let data = desk.root.join("data");
+        std::fs::create_dir(&data).unwrap();
+        let store = FsApplicationsStore::in_dir(&DataDir::test(&data).unwrap());
+        let file = data.join(APPLICATIONS_FILE);
+        const INVALID: &str = "{ \"applications\": [ ";
+        std::fs::write(&file, INVALID).unwrap();
+        let why = store.load().unwrap_err().0;
+        assert!(why.starts_with("applications.json is not valid: "), "{why}");
+
+        let told = applications_of(&desk.folders, store.load(), PANEL_SIZE, true);
+        assert!(told.supported);
+        assert_eq!(told.applications, []);
+        let error = told.error.expect("the file is not valid");
+        assert!(error.ends_with(&why), "{error}");
+
+        let mut changed = false;
+        let refused = change_associations(&store, &desk.follow, |_| {
+            changed = true;
+            Ok(())
+        })
+        .unwrap_err();
+        assert!(refused.ends_with(&why), "{refused}");
+        assert!(!changed, "there was nothing to change");
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), INVALID);
+        assert_eq!(
+            desk.follow.lock().unwrap().associations(),
+            [association("game.exe", "mist.yaml")]
+        );
+
+        // Mended by hand with Plinth open, it is taken.
+        std::fs::write(&file, "{ \"applications\": [] }").unwrap();
+        assert_eq!(
+            change_associations(&store, &desk.follow, |all| {
+                set_association(&desk.folders, all, "chat.exe", "The chat", "chat.yaml")
+            }),
+            Ok(())
+        );
+        assert_eq!(
+            store.load().unwrap(),
+            [labelled("chat.exe", "The chat", "chat.yaml")]
+        );
+    }
+
+    #[test]
+    fn the_window_gets_the_fields_it_reads() {
+        let told = ApplicationsDto {
+            supported: true,
+            applications: vec![row("game.exe", "The game", "mist/", "mist/")],
+            error: None,
+        };
+        assert_eq!(
+            serde_json::to_value(told).unwrap(),
+            serde_json::json!({
+                "supported": true,
+                "applications": [{
+                    "program": "game.exe",
+                    "name": "The game",
+                    "template": { "key": "mist/", "label": "mist/" },
+                    "problem": null,
+                }],
+                "error": null,
+            })
+        );
+        let open = OpenApplicationDto {
+            program: "game.exe".into(),
+            name: "The game".into(),
+            title: "Level 3".into(),
+        };
+        assert_eq!(
+            serde_json::to_value(open).unwrap(),
+            serde_json::json!({ "program": "game.exe", "name": "The game", "title": "Level 3" })
+        );
+    }
+
+    #[test]
+    fn a_locked_panel_without_room_takes_the_template_of_the_application() {
+        let mut desk = Desk::new("locked-no-room", &[("chat.exe", "chat.yaml")]);
+        desk.write(
+            "big.yaml",
+            &KEEPS_RUNNING.replace("row: 0, col: 1", "row: 0, col: 19"),
+        );
+        (desk.panel, desk.background) =
+            Desk::panel(&desk.folders, "big.yaml", "mine.yaml", LARGE_SIZE);
+        desk.panel.set_display(DisplayPrefs {
+            monitor: Some(LARGE.into()),
+            full_screen: true,
+        });
+        desk.panel.set_for_app(true);
+        desk.tap("lock");
+        assert!(desk.see(app("chat.exe")));
+        assert!(!desk.settle());
+
+        // Its display is gone, and with it the lock: the panel shows what is
+        // in front now, with nothing left to catch up with.
+        follow_panel(&mut desk, false);
+        assert_eq!(desk.shown(), Some("chat.yaml"));
+        assert!(!desk.panel.is_locked() && !desk.panel.is_held_back());
+        assert!(desk.panel.is_for_app());
+    }
+
+    #[test]
+    fn a_chosen_template_that_could_not_come_back_is_waited_for() {
+        let mut desk = Desk::new("waited", &[("game.exe", "mist.yaml")]);
+        assert!(desk.go_to(app("game.exe")));
+        desk.write("mine.yaml", "pages: nope");
+        assert!(desk.go_to(Front::Desktop));
+        assert_eq!(desk.shown(), Some("builtin:desktop/"));
+
+        // Mended, a reload brings it.
+        assert!(!desk.settle());
+        desk.write("mine.yaml", KEEPS_RUNNING);
+        assert!(desk.settle());
+        assert_eq!(desk.shown(), Some("mine.yaml"));
+        assert!(!desk.panel.is_for_app());
+        desk.assert_chosen_kept();
     }
 }

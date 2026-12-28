@@ -363,6 +363,7 @@ const SETTINGS = [
   "Key size",
   "Animations",
   "Template check",
+  "Applications",
 ];
 
 const YOURS_PARTS = [
@@ -476,7 +477,7 @@ const testsRunBy = (command, tests) => {
 // without a height is as tall as what it lists.
 const WINDOW_PICTURES = [
   { file: "desktop.png", page: USING, heading: "The panel", width: 900, height: 300 },
-  { file: "settings.png", page: USING, heading: "Plinth settings", width: 880, height: 600 },
+  { file: "settings.png", page: USING, heading: "Plinth settings", width: 1040, height: 600 },
   { file: "import.png", page: YOURS, heading: "Importing a Stream Deck profile", width: 560 },
 ];
 const WINDOW_PICTURES_WEIGH = 500_000;
@@ -626,10 +627,10 @@ describe("docs", () => {
     const settings = section(prose(read(USING)), "Plinth settings");
     expect(headingsOf(settings).filter(({ level }) => level === 3).map(({ text }) => text)).toEqual(SETTINGS);
     // As the window writes them.
-    const views = ["SettingsView", "TemplatePicker", "DisplayMap"]
+    const views = ["SettingsView", "TemplatePicker", "DisplayMap", "SettingsMenu"]
       .map((name) => read(`ui/src/components/${name}.tsx`))
       .join("\n");
-    const written = (name) => [`title="${name}"`, `heading="${name}"`, `>${name}</`].some((text) => views.includes(text));
+    const written = (name) => [`title="${name}"`, `heading="${name}"`, `>${name}</`, `label: "${name}"`].some((text) => views.includes(text));
     expect(SETTINGS.filter((name) => !written(name)), "names the window does not have").toEqual([]);
   });
 

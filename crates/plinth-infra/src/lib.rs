@@ -30,6 +30,7 @@ pub mod language;
 pub mod launch_windows;
 pub mod launchers;
 pub mod mouse_guard;
+pub mod open_apps;
 pub mod readings;
 pub mod record;
 #[cfg(test)]

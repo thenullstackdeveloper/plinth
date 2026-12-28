@@ -12,16 +12,20 @@ if (!process.env.GITHUB_ACTIONS && process.env.PLINTH_TAKES_OVER_THIS_PC !== "1"
 /** What takes longest: the panel nobody sees. The lock of the session goes with it. */
 const SEEN = "seen.real.mjs";
 
+/** The panel that follows the application in front, which waits for it to settle at every step. */
+const APPLICATIONS = "applications.real.mjs";
+
 /**
- * GitHub runs the tests in two halves, each on a computer of its own, and `PLINTH_HALF` says which:
- * `seen`, or `rest`, which is every other file. Without it, all of them.
+ * GitHub runs the tests in three parts, each on a computer of its own, and `PLINTH_PART` says which:
+ * `seen`, `applications`, or `rest`, which is every other file. Without it, all of them.
  */
-const half = process.env.PLINTH_HALF;
-if (half && !["seen", "rest"].includes(half)) throw new Error(`PLINTH_HALF: there is no half «${half}».`);
+const part = process.env.PLINTH_PART;
+const files = { seen: SEEN, applications: APPLICATIONS, rest: "*.real.mjs" };
+if (part && !(part in files)) throw new Error(`PLINTH_PART: there is no part «${part}».`);
 const real = {
   name: "real",
-  testMatch: half === "seen" ? SEEN : "*.real.mjs",
-  testIgnore: half === "rest" ? SEEN : [],
+  testMatch: part ? files[part] : files.rest,
+  testIgnore: part === "rest" ? [SEEN, APPLICATIONS] : [],
 };
 
 /**
@@ -41,6 +45,6 @@ export default defineConfig({
   reporter: "list",
   projects: [
     real,
-    ...(half === "rest" ? [] : [{ name: "last", testMatch: "*.last.mjs", dependencies: ["real"] }]),
+    ...(part && part !== "seen" ? [] : [{ name: "last", testMatch: "*.last.mjs", dependencies: ["real"] }]),
   ],
 });

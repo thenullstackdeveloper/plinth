@@ -1,6 +1,8 @@
 import type { Page } from "@playwright/test";
 
 import type {
+  Application,
+  Applications,
   ComponentDto,
   ContrastFailure,
   Display,
@@ -15,6 +17,7 @@ import type {
   MotionMode,
   NavIntent,
   NavTransition,
+  OpenApplication,
   PageDto,
   SidebarSide,
   TemplateChoice,
@@ -243,7 +246,21 @@ export type FakeOptions = {
   startupErrors?: TemplateError[];
   /** The templates of `list_templates`; each part absent is the one of `DEFAULT_TEMPLATES`. */
   templates?: Partial<FakeTemplates>;
+  /** The applications with a template, and the programs that are open; each part absent is the one of `DEFAULT_APPLICATIONS`. */
+  applications?: Partial<FakeApplications>;
+  /** The commands whose answers are kept from the start, as `holdAnswers` does later. None when absent. */
+  hold?: HeldCommand[];
 };
+
+/** A command whose answers a test can keep until it lets each go. */
+export type HeldCommand =
+  | "list_templates"
+  | "set_template"
+  | "list_applications"
+  | "open_applications"
+  | "choose_application_file"
+  | "set_application"
+  | "remove_application";
 
 /**
  * A template of a folder, as the list gives it, `(invalid)` included. `refuse` is why it does not
@@ -259,6 +276,33 @@ export type FakeTemplates = {
   waiting: TemplateChoice | null;
   builtin: FakeTemplate[];
   user: FakeTemplate[];
+};
+
+/** An application of the list as it is saved: its template by its key alone. */
+export type FakeApplication = Pick<Application, "program" | "name"> & { template: string };
+
+/** The applications with a template, and what Windows has open. */
+export type FakeApplications = Pick<Applications, "supported" | "error"> & {
+  /** Those with a template, in the order they were added. */
+  saved: FakeApplication[];
+  /** Every program that is open, those of `saved` too: `open_applications` leaves them out. */
+  open: OpenApplication[];
+  /** The program picked with `choose_application_file`, or null when the dialog is closed without one. */
+  file: OpenApplication | null;
+  /** The program in use, whose template rules on the panel; null for none. */
+  inUse: string | null;
+  /** Why the list cannot be saved: every change is refused with it. */
+  refuse?: string;
+};
+
+/** Windows, with no application in the list and nothing open. */
+export const DEFAULT_APPLICATIONS: FakeApplications = {
+  supported: true,
+  error: null,
+  saved: [],
+  open: [],
+  file: null,
+  inUse: null,
 };
 
 /** Plinth's own, with `desktop/` on the panel, and none of the user's. */
@@ -583,6 +627,13 @@ export type FakeCall = { cmd: string; args: unknown };
  * or is fired. `emitTemplatePicked` picks one as the tray does, `changeTemplates` changes what is in
  * the folders and says nothing, and `holdAnswers` keeps the answers of a command until
  * `letAnswerGo`.
+ * `list_applications` answers with `options.applications`, each with why its template does not
+ * reach the panel, and `open_applications` with the programs that are open and not in that list.
+ * `set_application` and `remove_application` change the list, put on the panel the template that
+ * rules then for the program in use, with `panel-changed` fired only if it is another, fire
+ * `settings-changed` and answer with the list, as Rust does; a refused one changes and fires
+ * nothing. `choose_application_file` answers with `file`, or refuses one already in the list.
+ * `changeApplications` changes any of it and says nothing.
  */
 export async function installFakeBackend(page: Page, options: FakeOptions = {}): Promise<void> {
   await page.addInitScript(fakeWindow, fakeSetup(options));
@@ -601,6 +652,8 @@ export type FakeSetup = Pick<FakeOptions, "sidebarSide" | "failPress" | "motion"
   importDone: ImportDone;
   startupErrors: TemplateError[];
   templates: Pick<FakeTemplates, "active" | "app" | "waiting"> & { builtin: TemplateEntry[]; user: TemplateEntry[] };
+  applications: FakeApplications;
+  hold: HeldCommand[];
 };
 
 /** The setup of a fake backend for `options`. */
@@ -624,6 +677,8 @@ export function fakeSetup(options: FakeOptions = {}): FakeSetup {
       builtin: templateEntries(templates.builtin),
       user: templateEntries(templates.user),
     },
+    applications: { ...DEFAULT_APPLICATIONS, ...options.applications },
+    hold: options.hold ?? [],
   };
 }
 
@@ -677,6 +732,8 @@ export function fakeWindow(
   let displays = setup.displays;
   /** The templates in the folders now, the one on the panel and the one that waits. */
   let templates = setup.templates;
+  /** The applications with a template now, and what is open. */
+  let applications = setup.applications;
   /** Where the last change of the displays left the panel, when it said so, until another display is chosen. */
   let placedByChange: DisplaySettings["placed"] | undefined;
   /** Where the panel is for the saved choice: on its display, or the window on the primary one. */
@@ -971,10 +1028,15 @@ export function fakeWindow(
     state.values.clear();
   };
 
+  /** The name of the template `key`, whether it is in its folder or not, as Rust's `template_label`. */
+  const labelOf = (key: string) => key.replace(/^builtin:/, "").replace(/\.yaml$/, "");
+  /** The template `key` of the folders, if it is there. */
+  const entryOf = (key: string) => [...templates.builtin, ...templates.user].find((template) => template.key === key);
+
   /** Puts the template `key` of the list on the panel, as the user's choice, or throws why not, as Rust says it. */
   const pickTemplate = (key: string) => {
-    const label = key.replace(/^builtin:/, "").replace(/\.yaml$/, "");
-    const picked = [...templates.builtin, ...templates.user].find((template) => template.key === key);
+    const label = labelOf(key);
+    const picked = entryOf(key);
     if (picked === undefined) throw `\`${label}\` is no longer in its folder`;
     if (picked.refuse !== undefined) throw `\`${label}\` did not load: ${picked.refuse}`;
     templates = { ...templates, active: { key, label }, app: null, waiting: null };
@@ -982,8 +1044,52 @@ export function fakeWindow(
     emit("panel-changed", null);
   };
 
+  /** The applications with a template, as `list_applications` answers them: none when their file cannot be read. */
+  const applicationsNow = (): Applications => ({
+    supported: applications.supported,
+    error: applications.error,
+    applications: (applications.error === null ? applications.saved : []).map(({ program, name, template }) => {
+      const entry = entryOf(template);
+      const label = labelOf(template);
+      const problem = entry === undefined ? `\`${label}\` is no longer in its folder` : (entry.refuse ?? null);
+      return { program, name, template: { key: template, label }, problem };
+    }),
+  });
+
+  /**
+   * Leaves on the panel the template of the program in use, if it has one that loads, and otherwise
+   * the user's own, which waits meanwhile, as Rust's `settle`: the same one stays as it is.
+   */
+  const settle = () => {
+    const own = templates.waiting ?? templates.active;
+    const inUse = applications.saved.find(({ program }) => program === applications.inUse);
+    const entry = inUse && entryOf(inUse.template);
+    const rules = inUse !== undefined && entry !== undefined && entry.refuse === undefined;
+    const active = rules ? { key: inUse.template, label: labelOf(inUse.template) } : own;
+    const changes = active?.key !== templates.active?.key;
+    templates = {
+      ...templates,
+      active,
+      app: rules ? inUse.name : null,
+      waiting: active?.key === own?.key ? null : own,
+    };
+    if (!changes) return;
+    putTemplate((active && entryOf(active.key)?.data) ?? setup.data);
+    emit("panel-changed", null);
+  };
+
+  /** Saves the list of applications as `change` leaves it and answers with it, or throws why not with nothing changed. */
+  const saveApplications = (change: (saved: FakeApplication[]) => FakeApplication[]): Applications => {
+    const why = applications.error ?? applications.refuse;
+    if (why !== undefined) throw why;
+    applications = { ...applications, saved: change(applications.saved) };
+    settle();
+    emit("settings-changed", null);
+    return applicationsNow();
+  };
+
   /** The answers kept, each to be let go, by the command they are of: only of those a test holds. */
-  const held = new Map<string, (() => void)[]>();
+  const held = new Map<string, (() => void)[]>(setup.hold.map((cmd) => [cmd, []]));
   /** Waits, when the answers of `cmd` are held, until this one is let go. */
   const whileHeld = (cmd: string) =>
     new Promise<void>((letGo) => {
@@ -1186,6 +1292,40 @@ export function fakeWindow(
           await whileHeld(cmd);
           pickTemplate(args.key as string);
           return null;
+        case "list_applications": {
+          const list = applicationsNow();
+          // Held, it still says what there was when it was asked for.
+          await whileHeld(cmd);
+          return list;
+        }
+        case "open_applications": {
+          const { open, saved } = applications;
+          const others = open.filter(({ program }) => !saved.some((one) => one.program === program));
+          await whileHeld(cmd);
+          return others;
+        }
+        case "choose_application_file": {
+          await whileHeld(cmd);
+          const { file, saved } = applications;
+          const known = saved.find(({ program }) => program === file?.program);
+          if (known !== undefined) throw `\`${known.name}\` is already in the list`;
+          return file;
+        }
+        case "set_application": {
+          // Held, nothing has changed yet, as with `set_template`.
+          await whileHeld(cmd);
+          const { program, name, template } = args as FakeApplication;
+          if (entryOf(template) === undefined) throw `\`${labelOf(template)}\` is no longer in its folder`;
+          // One already there keeps its name and its place.
+          return saveApplications((saved) =>
+            saved.some((one) => one.program === program)
+              ? saved.map((one) => (one.program === program ? { ...one, template } : one))
+              : [...saved, { program, name, template }],
+          );
+        }
+        case "remove_application":
+          await whileHeld(cmd);
+          return saveApplications((saved) => saved.filter(({ program }) => program !== args.program));
         case "import_summary":
           return setup.importSummary;
         case "import_accept":
@@ -1229,6 +1369,10 @@ export function fakeWindow(
   /** Other templates in the folders: nobody is told. */
   w.__plinthChangeTemplates = (next: Partial<FakeSetup["templates"]>) => {
     templates = { ...templates, ...next };
+  };
+  /** Other applications in the list, or open: nobody is told. */
+  w.__plinthChangeApplications = (next: Partial<FakeApplications>) => {
+    applications = { ...applications, ...next };
   };
   /** Keeps the answers of `cmd` from now on. */
   w.__plinthHoldAnswers = (cmd: string) => held.set(cmd, held.get(cmd) ?? []);
@@ -1293,8 +1437,19 @@ export async function changeTemplates(page: Page, next: Partial<FakeTemplates>):
   );
 }
 
-/** Keeps every answer of `cmd` from now on, `list_templates` or `set_template`, until `letAnswerGo`. */
-export async function holdAnswers(page: Page, cmd: "list_templates" | "set_template"): Promise<void> {
+/** Changes the applications with a template, or what is open, from now on, and fires nothing: a program opened tells nobody. */
+export async function changeApplications(page: Page, next: Partial<FakeApplications>): Promise<void> {
+  await page.evaluate(
+    (applications) =>
+      (
+        window as unknown as { __plinthChangeApplications: (a: Partial<FakeApplications>) => void }
+      ).__plinthChangeApplications(applications),
+    next,
+  );
+}
+
+/** Keeps every answer of `cmd` from now on, until `letAnswerGo`. */
+export async function holdAnswers(page: Page, cmd: HeldCommand): Promise<void> {
   await page.evaluate(
     (held) => void (window as unknown as { __plinthHoldAnswers: (c: string) => void }).__plinthHoldAnswers(held),
     cmd,

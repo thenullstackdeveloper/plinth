@@ -61,6 +61,16 @@ pub struct Association {
     pub template: String,
 }
 
+/// An application that is open, for the user to pick.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OpenApp {
+    pub app: AppName,
+    /// What the program says it is called, for people.
+    pub label: String,
+    /// What is written on its window.
+    pub title: String,
+}
+
 /// The associations, and the application in use.
 #[derive(Debug)]
 pub struct AppFollow {

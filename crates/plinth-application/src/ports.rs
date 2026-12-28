@@ -3,6 +3,7 @@
 //! direction is inverted: infra → application, never the other way around.
 
 use std::collections::BTreeMap;
+use std::path::Path;
 use std::time::Duration;
 
 use plinth_domain::{
@@ -10,7 +11,7 @@ use plinth_domain::{
     ScanCode, Template,
 };
 
-use crate::app_templates::{Association, Front, Run};
+use crate::app_templates::{Association, Front, OpenApp, Run};
 use crate::plan::Plan;
 
 /// Value of a key event at the input level: pressed or released.
@@ -272,6 +273,14 @@ pub trait ApplicationsStore: Send + Sync {
     fn save(&self, all: &[Association]) -> Result<(), ConfigError>;
 }
 
+/// Which applications are open, for the user to pick one.
+pub trait OpenApps: Send + Sync {
+    /// One for each program, in the order to show them.
+    fn open(&self) -> Vec<OpenApp>;
+    /// How the program at `path` is called, for people.
+    fn label_of(&self, path: &Path) -> String;
+}
+
 /// Reads which application the user has in front.
 pub trait FrontAppReader: Send {
     fn front(&mut self) -> Front;
@@ -506,5 +515,21 @@ mod tests {
         store.save(&[]).unwrap();
         assert_eq!(store.load().unwrap(), []);
         assert_eq!(fake.saves(), 1);
+    }
+
+    #[test]
+    fn open_apps_is_object_safe() {
+        use crate::app_templates::AppName;
+        use crate::testing::FakeOpenApps;
+        use std::sync::Arc;
+
+        let game = OpenApp {
+            app: AppName::new("game.exe").unwrap(),
+            label: "The game".into(),
+            title: "The game - Level 3".into(),
+        };
+        let apps: Arc<dyn OpenApps> = Arc::new(FakeOpenApps(vec![game.clone()]));
+
+        assert_eq!(apps.open(), [game]);
     }
 }

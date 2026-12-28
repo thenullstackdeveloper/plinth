@@ -45,7 +45,7 @@ use crate::commands::{AppPanel, ContrastFailureDto, Outputs, PANEL_CHANGED_EVENT
 use crate::panel::Panel;
 use crate::templates::{check_with_wow_catalog, TemplateFolders};
 use crate::tray::{rebuild_templates_menu, reload_launchers};
-use crate::window::{build_import_window, IMPORT_WINDOW_LABEL};
+use crate::window::{build_import_window, IMPORT_WINDOW_LABEL, SETTINGS_WINDOW_LABEL};
 
 /// The report written next to an imported template.
 pub const REPORT_FILE: &str = "import-report.json";
@@ -86,6 +86,22 @@ impl<R: Runtime> RfdPicker<R> {
         let dialog = receiver.recv().ok()?;
         tauri::async_runtime::block_on(dialog).map(|file| file.path().to_path_buf())
     }
+}
+
+/// Asks for the file of a program, over Plinth settings, which is always on
+/// top, and waits for it: `None` if the user picks none. Never on the main
+/// thread, where the dialog is opened.
+pub(crate) fn pick_program<R: Runtime>(app: &AppHandle<R>) -> Option<PathBuf> {
+    let settings = app.get_webview_window(SETTINGS_WINDOW_LABEL);
+    RfdPicker::new(app.clone()).wait_for(move || {
+        let mut dialog = rfd::AsyncFileDialog::new()
+            .set_title("Choose a program")
+            .add_filter("Program", &["exe"]);
+        if let Some(settings) = &settings {
+            dialog = dialog.set_parent(settings);
+        }
+        Box::pin(dialog.pick_file())
+    })
 }
 
 /// A dialog as `rfd` gives it: a future of the file or folder picked.

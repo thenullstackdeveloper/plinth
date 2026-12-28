@@ -270,7 +270,9 @@ core.
     something the user only goes through), and whether a run of a program is still open. On
     Windows, `front_app` reads the window in front and the file name of its program;
     elsewhere everything passes. `ApplicationsStore` keeps the template of each application;
-    `applications_fs` does it in `applications.json`. What is made of both is in
+    `applications_fs` does it in `applications.json`. `OpenApps` lists those with a window the
+    user can go to, for Plinth settings, and says how a program is called (`open_apps`: its
+    `FileDescription`). What is made of both is in
     `app_templates`: `AppFollow` says which application is in use, once it has been in front for
     `STEADY` (500 ms), and which template it wants.
   - `CursorKeeper` — puts the mouse pointer back where it was before a finger touched the panel.
@@ -422,7 +424,7 @@ boundary and **only sends intent, never keys**.
   (`WS_EX_NOACTIVATE` on Windows); where it goes on the chosen display, as the 900×300 window or
   the whole display, in physical pixels (`placement`); the size the panel has there in logical
   pixels, which every template is checked against (`panel_size`); and the `Plinth settings`
-  window, the same UI on `#settings`, which opens at 880×600, cut to the work area of its display
+  window, the same UI on `#settings`, which opens at 1040×600, cut to the work area of its display
   when that is smaller (`settings_size`).
 - `applications` — the panel follows the application in use. A thread, `plinth-front-app`, looks at
   what is in front every 100 ms; Windows tells nobody that a program closed behind the taskbar, so
@@ -430,7 +432,9 @@ boundary and **only sends intent, never keys**.
   template on the panel with `Panel::show_for_display`, which saves nothing, or the user's when
   none is wanted; `Panel::is_for_app` says which of the two it is. It takes its turn with the
   changes of the displays (`displays::in_turn`), never on the main thread, and a locked panel keeps
-  its template until a press unlocks it.
+  its template until a press unlocks it. The commands of the settings' **Applications** are here
+  too: each reads the file again, changes it, writes it and only then settles the panel, and a
+  file that is not valid is told and never written over.
 - `visibility` — while nobody can see the panel, its webview is hidden (`Webview::hide`, not the
   window), which stops everything that moves in it; the keys, the loops and the events to the page
   go on. `Visibility` keeps the reasons and `settle` applies the last word, one at a time and on a
@@ -660,10 +664,10 @@ second game = a new implementation of the port, without touching the core.
   Windows with a data folder of its own and driven through the debugging port of its WebView2,
   which the tests open and Plinth never does. A real click and an injected finger
   (`windows.ps1`) press its keys, and a Notepad in front receives them. The job `real-panel` of
-  the `Windows` workflow runs them on every push, in two halves at once
+  the `Windows` workflow runs them on every push, in three parts at once
   (`ui/playwright.real.config.mjs`); anywhere else they refuse to start without
   `PLINTH_TAKES_OVER_THIS_PC=1`. `lock.last.mjs` locks the session for real, which nothing there can
-  undo, so it runs once all the others of its half have passed.
+  undo, so it runs once all the others of its part have passed.
 - **What a template costs** (`pnpm --dir ui measure`, `ui/scripts/measure.mjs`): the one thing GitHub
   cannot say, since it has no graphics card. It opens a test build with a record on the user's
   display, next to their own Plinth, and `measure.ps1` looks at it from outside: the processor

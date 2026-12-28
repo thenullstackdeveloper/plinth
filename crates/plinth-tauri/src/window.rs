@@ -268,9 +268,9 @@ pub fn settings_size(work_area: (f64, f64), frame: (f64, f64)) -> (f64, f64) {
 pub fn settings_window_spec() -> SettingsWindowSpec {
     SettingsWindowSpec {
         title: "Plinth settings",
-        // Wide enough for the displays and the settings side by side, with
-        // everything in view.
-        width: 880.0,
+        // Wide enough for the menu, the displays and the settings side by
+        // side, with everything in view.
+        width: 1040.0,
         height: 600.0,
         decorations: true,
         // The panel is always on top; this window opens after it and takes
@@ -439,14 +439,14 @@ mod tests {
     fn settings_window_stays_above_the_panel() {
         // The panel is always on top: the settings window has to be too, and
         // centred, or it opens under the panel where it cannot be reached.
-        // Every setting is in view at 880×600; the user can still resize it.
+        // Every setting is in view at 1040×600; the user can still resize it.
         let spec = settings_window_spec();
         assert!(spec.always_on_top);
         assert!(spec.centered);
         assert!(spec.decorations);
         assert!(spec.resizable);
         assert_eq!(spec.title, "Plinth settings");
-        assert_eq!((spec.width, spec.height), (880.0, 600.0));
+        assert_eq!((spec.width, spec.height), (1040.0, 600.0));
     }
 
     #[test]
@@ -454,11 +454,11 @@ mod tests {
         // The frame around the page: the borders, and the title bar.
         let frame = (16.0, 39.0);
         // With room to spare, the size of the spec.
-        assert_eq!(settings_size((2560.0, 1400.0), frame), (880.0, 600.0));
+        assert_eq!(settings_size((2560.0, 1400.0), frame), (1040.0, 600.0));
         // Exactly the room it needs is enough.
-        assert_eq!(settings_size((896.0, 639.0), frame), (880.0, 600.0));
+        assert_eq!(settings_size((1056.0, 639.0), frame), (1040.0, 600.0));
         // A lower display takes height only, and the title bar stays in it.
-        assert_eq!(settings_size((1280.0, 560.0), frame), (880.0, 521.0));
+        assert_eq!(settings_size((1280.0, 560.0), frame), (1040.0, 521.0));
         // A narrower one takes width only.
         assert_eq!(settings_size((800.0, 1400.0), frame), (784.0, 600.0));
         // Lower and narrower.

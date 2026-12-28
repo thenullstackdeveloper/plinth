@@ -1,11 +1,12 @@
 import { type BrowserContext, expect, type Locator, type Page, test } from "@playwright/test";
 
 import svgStills from "../src/testing/fixtures/svg-stills.json" with { type: "json" };
-import type { KeySize } from "../src/adapters/panelApi";
+import type { KeySize, OpenApplication } from "../src/adapters/panelApi";
 import defaultTheme from "../src/testing/fixtures/themes/default.json" with { type: "json" };
 import {
   app,
   calls,
+  changeApplications,
   changeTemplates,
   contrastProblems,
   DEFAULT_TEMPLATES,
@@ -14,6 +15,8 @@ import {
   emitReadings,
   emitSettingsChanged,
   emitTemplatePicked,
+  type FakeApplication,
+  type FakeApplications,
   type FakeCall,
   type FakeOptions,
   type FakeTemplate,
@@ -27,7 +30,7 @@ import {
 } from "./fakeBackend";
 
 // The page of the settings window as it opens: `settings_window_spec` in crates/plinth-tauri/src/window.rs.
-test.use({ viewport: { width: 880, height: 600 } });
+test.use({ viewport: { width: 1040, height: 600 } });
 
 test.beforeEach(async ({ page }) => {
   await installFakeBackend(page);
@@ -60,9 +63,17 @@ const picker = (page: Page): Locator => page.getByRole("combobox", { name: "Temp
 const shownTemplate = (page: Page): Promise<string | undefined> =>
   picker(page).evaluate((select: HTMLSelectElement) => select.selectedOptions[0]?.text);
 
+/** The menu of the window, with its two sections. */
+const menu = (page: Page): Locator => page.getByRole("navigation", { name: "Sections", exact: true });
+
+/** The entry `name` of the menu. */
+const section = (page: Page, name: "Panel" | "Applications"): Locator =>
+  menu(page).getByRole("button", { name, exact: true });
+
 /**
  * Opens Plinth settings on the backend of `options` and waits until it is
- * painted: the templates and every setting there, on the default theme, with its fonts.
+ * painted: the templates, the menu unless Plinth has no applications, and every setting there, on the
+ * default theme, with its fonts.
  */
 async function openSettings(page: Page, options: FakeOptions = {}): Promise<void> {
   await installFakeBackend(page, options);
@@ -72,6 +83,8 @@ async function openSettings(page: Page, options: FakeOptions = {}): Promise<void
     await expect(page.getByRole("group", { name })).toBeVisible();
   }
   await expect(page.getByRole("region", { name: "Template check" })).toBeVisible();
+  // It comes with its own answer, and moves what is beside it.
+  if (options.applications?.supported !== false) await expect(menu(page)).toBeVisible();
   await expect(page.locator("main.settings-window")).toHaveCSS("background-color", "rgb(17, 18, 26)");
   await page.evaluate(async () => {
     await document.fonts.ready;
@@ -152,9 +165,10 @@ test("the settings view draws the displays and saves a choice", async ({ page })
   await expect(main).toBeChecked();
   await expect(asWindow).toBeChecked();
   await expect(page.getByText("Window on DISPLAY1", { exact: true })).toBeVisible();
-  // The panel is only a picture in the settings window: none of its keys is a button there.
+  // The panel is only a picture in the settings window: none of its keys is a button there, only
+  // the two entries of the menu.
   await expect(miniature(page)).toBeVisible();
-  await expect(page.getByRole("button")).toHaveCount(0);
+  await expect(page.getByRole("button")).toHaveText(["Panel", "Applications"]);
 
   await choice(page, SECOND).click();
   await expect.poll(() => lastSet(page)).toEqual({ monitor: "\\\\.\\DISPLAY2", fullScreen: false });
@@ -204,6 +218,21 @@ for (const { name, options, displays } of DESKS) {
     await expect(page.getByText("No contrast problems")).toBeInViewport({ ratio: 1 });
   });
 }
+
+test("on a display of 1024 pixels of width the menu gives way, and every setting is still in view", async ({ page }) => {
+  // What is left of 1024 without the frame of the window.
+  await page.setViewportSize({ width: 1008, height: 600 });
+  await openSettings(page, { displays: THREE_DISPLAYS });
+  for (const selector of SCROLLERS) expect(await overflowOf(page, selector), selector).toEqual(NO_OVERFLOW);
+  expect(await cutTexts(page)).toEqual([]);
+  const menu = page.getByRole("navigation", { name: "Sections", exact: true });
+  const { width } = (await menu.boundingBox())!;
+  expect(width).toBeLessThan(160);
+  for (const name of ["Panel", "Applications"]) {
+    const entry = menu.getByRole("button", { name, exact: true });
+    expect(await entry.evaluate((button) => button.scrollWidth - button.clientWidth), name).toBe(0);
+  }
+});
 
 test("the choices of each setting are in one row", async ({ page }) => {
   await openSettings(page);
@@ -314,9 +343,45 @@ test("the columns become one under 760 pixels of width", async ({ page }) => {
   await expect.poll(isBeside).toBe(false);
 });
 
+/** The box of `selector`, whole. */
+const boxOf = async (page: Page, selector: string) => (await page.locator(selector).boundingBox())!;
+
+test("the menu is at the left, and the columns are as wide as without it", async ({ page }) => {
+  await openSettings(page);
+  const entries = (await menu(page).boundingBox())!;
+  expect([entries.x, entries.width]).toEqual([0, 160]);
+  // The window less the menu is the 880 pixels the columns had: 428, and the rest.
+  const [map, options] = [await boxOf(page, ".settings-window__map"), await boxOf(page, ".settings-window__options")];
+  expect([map.x, map.width]).toEqual([160, 428]);
+  expect([options.x, options.width]).toEqual([588, 452]);
+});
+
+test("under 920 pixels of width the menu is a row under the templates", async ({ page }) => {
+  await openSettings(page);
+  /** Whether the menu is beside the map, or over it, and the two columns side by side. */
+  const layout = async () => {
+    const entries = (await menu(page).boundingBox())!;
+    const [map, options] = [await boxOf(page, ".settings-window__map"), await boxOf(page, ".settings-window__options")];
+    return {
+      menu: map.x >= entries.x + entries.width ? "beside" : map.y >= entries.y + entries.height ? "over" : "mixed",
+      columns: options.x >= map.x + map.width ? 2 : 1,
+    };
+  };
+  await page.setViewportSize({ width: 920, height: 600 });
+  await expect.poll(layout).toEqual({ menu: "beside", columns: 2 });
+  await page.setViewportSize({ width: 919, height: 600 });
+  await expect.poll(layout).toEqual({ menu: "over", columns: 2 });
+
+  const template = (await picker(page).boundingBox())!;
+  const [first, second] = [(await section(page, "Panel").boundingBox())!, (await section(page, "Applications").boundingBox())!];
+  expect(first.y).toBeGreaterThanOrEqual(template.y + template.height);
+  expect(second.y).toBeCloseTo(first.y, 0);
+  expect(second.x).toBeGreaterThanOrEqual(first.x + first.width);
+});
+
 test("in a low window both columns are reached", async ({ page }) => {
   // A display lower than the settings: the window is cut to its work area.
-  await page.setViewportSize({ width: 880, height: 360 });
+  await page.setViewportSize({ width: 1040, height: 360 });
   await openSettings(page, { displays: THREE_DISPLAYS });
   await wheelTo(page, ".settings-window__map", page.getByText("Window on DISPLAY1", { exact: true }));
   await expect(page.locator(".panel-miniature")).toBeInViewport({ ratio: 1 });
@@ -353,6 +418,11 @@ test("every setting is reached and changed with the keyboard", async ({ page }) 
   // The template is over the settings, so it comes first.
   await page.keyboard.press("Tab");
   await expect(picker(page)).toBeFocused();
+  // Then the menu, which says whose settings they are.
+  for (const name of ["Panel", "Applications"] as const) {
+    await page.keyboard.press("Tab");
+    await expect(section(page, name)).toBeFocused();
+  }
   // One stop of the Tab key for each setting, in the order they are read.
   for (const { stop, key, cmd, args } of steps) {
     await page.keyboard.press("Tab");
@@ -490,27 +560,21 @@ test("settings follows the mouse button of the panel without a reload", async ({
 
 /**
  * Opens Plinth settings as `openSettings` does, with the panel drawn, and already listening to what
- * Rust announces: the templates, the settings and the small panel, each on its own.
+ * Rust announces: the templates, the settings and the small panel, each on its own, and whatever
+ * else of the window follows the same.
  */
 async function openListening(page: Page, options: FakeOptions): Promise<void> {
   await openSettings(page, options);
   await expect(miniature(page)).toBeVisible();
   await expect
-    .poll(async () =>
-      (await calls(page))
+    .poll(async () => {
+      const heard = (await calls(page))
         .filter(({ cmd }) => cmd === "plugin:event|listen")
-        .map(({ args }) => (args as { event: string }).event)
-        .sort(),
-    )
-    .toEqual([
-      "panel-changed",
-      "panel-changed",
-      "panel-changed",
-      "panel-readings",
-      "settings-changed",
-      "settings-changed",
-      "settings-changed",
-    ]);
+        .map(({ args }) => (args as { event: string }).event);
+      const missing = Object.entries({ "panel-changed": 3, "panel-readings": 1, "settings-changed": 3 });
+      return missing.filter(([event, times]) => heard.filter((one) => one === event).length < times);
+    })
+    .toEqual([]);
 }
 
 /** How many times wider than high the small panel is. */
@@ -1489,7 +1553,7 @@ test("a template with a name of 80 letters stays inside the head", async ({ page
   await expect(waitingLine(page)).toContainText(waiting);
 
   const head = (await page.locator(".settings-window__head").boundingBox())!;
-  expect(head.x + head.width).toBeLessThanOrEqual(880);
+  expect(head.x + head.width).toBeLessThanOrEqual(1040);
   const [select, line] = [(await picker(page).boundingBox())!, (await waitingLine(page).boundingBox())!];
   for (const [what, box] of [["the picker", select], ["the line", line]] as const) {
     expect(box.x, what).toBeGreaterThanOrEqual(head.x);
@@ -1572,4 +1636,637 @@ test("of two lists that cross, the last one asked for is shown", async ({ page }
   for (let index = 0; index < older; index += 1) await letAnswerGo(page, "list_templates", index);
   await page.waitForTimeout(200);
   expect(await shownTemplate(page)).toBe("work");
+});
+
+// --- The menu, and the applications with a template of their own ---
+
+/** The view of the applications. */
+const applications = (page: Page): Locator => page.getByRole("region", { name: "Applications", exact: true });
+
+/** The applications with a template, one each. */
+const rows = (page: Page): Locator =>
+  applications(page).getByRole("list", { name: "Applications with a template", exact: true }).getByRole("listitem");
+
+const templateFor = (page: Page, name: string): Locator =>
+  applications(page).getByRole("combobox", { name: `Template for ${name}`, exact: true });
+
+const removeButton = (page: Page, name: string): Locator =>
+  applications(page).getByRole("button", { name: `Remove ${name}`, exact: true });
+
+const addButton = (page: Page): Locator =>
+  applications(page).getByRole("button", { name: "Add application…", exact: true });
+
+/** What `Add application…` opens. */
+const adding = (page: Page): Locator => applications(page).getByRole("group", { name: "Add an application", exact: true });
+
+/** The button of a program that is open. */
+const openOne = (page: Page, { name, title, program }: OpenApplication): Locator =>
+  adding(page).getByRole("button", { name: `${name}, ${title}, ${program}`, exact: true });
+
+const chooseFile = (page: Page): Locator => adding(page).getByRole("button", { name: "Choose a file…", exact: true });
+
+const EMPTY = "Pick a template for a game or an application, and it comes up when you are using it.";
+
+/** What a `select` shows: the text of its chosen option. */
+const shownIn = (select: Locator): Promise<string | undefined> =>
+  select.evaluate((element: HTMLSelectElement) => element.selectedOptions[0]?.text);
+
+/** Every change of the applications the window asked for, in order. */
+const asked = async (page: Page): Promise<FakeCall[]> =>
+  (await calls(page)).filter(({ cmd }) => cmd === "set_application" || cmd === "remove_application");
+
+/** How many times the window asked for `cmd`. */
+const timesAsked = async (page: Page, cmd: string): Promise<number> =>
+  (await calls(page)).filter((call) => call.cmd === cmd).length;
+
+const ENSHROUDED: OpenApplication = { program: "enshrouded.exe", name: "Enshrouded", title: "Enshrouded - Flameborn" };
+const NOTEPAD: OpenApplication = { program: "notepad.exe", name: "Notepad", title: "notes.txt - Notepad" };
+const PAINT: OpenApplication = { program: "mspaint.exe", name: "Paint", title: "Untitled - Paint" };
+
+/** `application` in the list, with the template `template`. */
+const saved = ({ program, name }: OpenApplication, template: string): FakeApplication => ({ program, name, template });
+
+const THREE = [saved(ENSHROUDED, "raid.yaml"), saved(NOTEPAD, "work.yaml"), saved(PAINT, "builtin:features.yaml")];
+
+/** Opens Plinth settings on the applications, with the templates of the user `RAID` and `WORK` unless `options` says others. */
+async function openApplicationsView(page: Page, options: FakeOptions = {}): Promise<void> {
+  await openSettings(page, { templates: { user: [RAID, WORK] }, ...options });
+  await section(page, "Applications").click();
+  await expect(applications(page)).toBeVisible();
+}
+
+/** Until the list has the applications `names`, in this order, each with its template. */
+async function expectApplications(page: Page, expected: Record<string, string>): Promise<void> {
+  const names = Object.keys(expected);
+  await expect(rows(page)).toHaveCount(names.length);
+  for (const [index, name] of names.entries()) {
+    const select = rows(page).nth(index).getByRole("combobox", { name: `Template for ${name}`, exact: true });
+    await expect.poll(() => shownIn(select), name).toBe(expected[name]);
+  }
+}
+
+/** What scrolls in the window, by its class: the page, the window and whatever in it can, when its content does not fit. */
+const scrolling = (page: Page): Promise<{ what: string; down: number; across: number }[]> =>
+  page.evaluate(() => {
+    const whole = [document.documentElement, document.querySelector("main.settings-window")!];
+    const inside = [...whole[1].querySelectorAll(":not(select, select *)")].filter((element) => {
+      const { overflowX, overflowY } = getComputedStyle(element);
+      return [overflowX, overflowY].some((overflow) => overflow === "auto" || overflow === "scroll");
+    });
+    return [...whole, ...inside]
+      .map((element) => ({
+        what: element.className || element.tagName,
+        down: element.scrollHeight - element.clientHeight,
+        across: element.scrollWidth - element.clientWidth,
+      }))
+      .filter(({ down, across }) => down > 0 || across > 0);
+  });
+
+/** Brings each control of the applications into the window, and fails if one cannot be whole in it. */
+async function expectEveryControlReached(page: Page, count: number): Promise<void> {
+  const controls = applications(page).locator("button, select");
+  await expect(controls).toHaveCount(count);
+  for (let index = 0; index < count; index += 1) {
+    await controls.nth(index).scrollIntoViewIfNeeded();
+    await expect(controls.nth(index)).toBeInViewport({ ratio: 1 });
+  }
+}
+
+test("the window opens on the panel, and the menu goes to the applications and back", async ({ page }) => {
+  await openSettings(page);
+  await expect(menu(page).getByRole("button")).toHaveText(["Panel", "Applications"]);
+  const where = page.getByRole("group", { name: "Where the panel goes" });
+  const expectSection = async (current: "Panel" | "Applications", other: "Panel" | "Applications") => {
+    await expect(section(page, current)).toHaveAttribute("aria-current", "page");
+    await expect(section(page, other)).not.toHaveAttribute("aria-current", "page");
+    await expect(where).toHaveCount(current === "Panel" ? 1 : 0);
+    await expect(applications(page)).toHaveCount(current === "Applications" ? 1 : 0);
+    // The template is over both.
+    await expect(picker(page)).toBeVisible();
+  };
+  await expectSection("Panel", "Applications");
+
+  await section(page, "Applications").click();
+  await expectSection("Applications", "Panel");
+  await section(page, "Panel").click();
+  await expectSection("Panel", "Applications");
+  await expect(miniature(page)).toBeVisible();
+
+  // It opens on the panel every time, whatever was shown last.
+  await section(page, "Applications").click();
+  await expectSection("Applications", "Panel");
+  await page.reload();
+  await expect(menu(page)).toBeVisible();
+  await expectSection("Panel", "Applications");
+});
+
+test("there is no menu until Plinth says it follows the applications", async ({ page }) => {
+  await installFakeBackend(page, { hold: ["list_applications"] });
+  await page.goto("/#settings");
+  await expect(miniature(page)).toBeVisible();
+  await expect.poll(() => heldAnswers(page, "list_applications")).toBeGreaterThan(0);
+  await expect(menu(page)).toHaveCount(0);
+
+  const count = await heldAnswers(page, "list_applications");
+  for (let index = 0; index < count; index += 1) await letAnswerGo(page, "list_applications", index);
+  await expect(menu(page)).toBeVisible();
+  await expect(section(page, "Panel")).toHaveAttribute("aria-current", "page");
+});
+
+test("where the applications are not followed there is no menu, and the settings have the window", async ({ page }) => {
+  await openListening(page, { applications: { supported: false } });
+  await expect.poll(() => timesAsked(page, "list_applications")).toBeGreaterThan(0);
+  // Read again, it says the same.
+  await emitSettingsChanged(page, {});
+  await comeBack(page);
+  await page.waitForTimeout(200);
+  await expect(menu(page)).toHaveCount(0);
+  await expect(page.getByRole("button")).toHaveCount(0);
+  expect((await boxOf(page, ".settings-window__map")).x).toBe(0);
+  const options = await boxOf(page, ".settings-window__options");
+  expect(options.x + options.width).toBe(1040);
+});
+
+test("with no application a line says what they are for", async ({ page }) => {
+  await openApplicationsView(page);
+  await expect(applications(page).getByText(EMPTY, { exact: true })).toBeVisible();
+  await expect(applications(page).getByRole("list")).toHaveCount(0);
+  await expect(addButton(page)).toBeEnabled();
+  expect(await scrolling(page)).toEqual([]);
+  expect(await cutTexts(page)).toEqual([]);
+});
+
+test("each application is there with its name, its program and its template", async ({ page }) => {
+  await openApplicationsView(page, { applications: { saved: THREE } });
+  await expectApplications(page, { Enshrouded: "raid", Notepad: "work", Paint: "features" });
+  for (const [index, { name, program }] of THREE.entries()) {
+    const row = rows(page).nth(index);
+    await expect(row.getByText(name, { exact: true })).toBeVisible();
+    await expect(row.getByText(program, { exact: true })).toBeVisible();
+    await expect(row.getByRole("button", { name: `Remove ${name}`, exact: true })).toBeVisible();
+    await expect(templateFor(page, name)).toHaveAccessibleDescription("");
+  }
+  await expect(applications(page).getByText(EMPTY)).toHaveCount(0);
+  // The same templates as over the settings, in the same groups.
+  const groups = (select: Locator) =>
+    select.locator("optgroup").evaluateAll((all) =>
+      all.map((group) => [(group as HTMLOptGroupElement).label, ...[...group.children].map((one) => one.textContent)]),
+    );
+  expect(await groups(templateFor(page, "Notepad"))).toEqual([
+    ["Built-in", "desktop/", "features"],
+    ["My templates", "raid", "work"],
+  ]);
+  await expect(templateFor(page, "Notepad")).toHaveCSS("color-scheme", "dark");
+  expect(await scrolling(page)).toEqual([]);
+  expect(await cutTexts(page)).toEqual([]);
+  // Shown, not changed.
+  expect(await asked(page)).toEqual([]);
+});
+
+test("another template for an application is saved at once, and the panel keeps its own", async ({ page }) => {
+  await openApplicationsView(page, { applications: { saved: THREE } });
+  await templateFor(page, "Notepad").selectOption({ label: "raid" });
+  // The template of another one too: one serves several.
+  await expectApplications(page, { Enshrouded: "raid", Notepad: "raid", Paint: "features" });
+  expect(await asked(page)).toEqual([
+    { cmd: "set_application", args: { program: "notepad.exe", name: "Notepad", template: "raid.yaml" } },
+  ]);
+  // It is not the one in use.
+  expect(await shownTemplate(page)).toBe("desktop/");
+  await expect(page.getByRole("alert")).toHaveCount(0);
+});
+
+test("the panel changes at once with the application in use, and nothing is asked", async ({ page }) => {
+  await openApplicationsView(page, { applications: { open: [ENSHROUDED], inUse: "enshrouded.exe" } });
+  await addButton(page).click();
+  await openOne(page, ENSHROUDED).click();
+  await templateFor(page, "Enshrouded").selectOption({ label: "raid" });
+  await expect.poll(() => shownTemplate(page)).toBe("raid");
+  await expect(page.getByRole("alertdialog")).toHaveCount(0);
+  await section(page, "Panel").click();
+  await expect(smallLabels(page)).toHaveText(["Ready check"]);
+
+  await section(page, "Applications").click();
+  await templateFor(page, "Enshrouded").selectOption({ label: "work" });
+  await expect.poll(() => shownTemplate(page)).toBe("work");
+
+  // Without it, the one the user chose is back.
+  await removeButton(page, "Enshrouded").click();
+  await expect.poll(() => shownTemplate(page)).toBe("desktop/");
+  await section(page, "Panel").click();
+  await expect(smallLabels(page)).toHaveText(["World map", "Character"]);
+  expect(await picked(page)).toEqual([]);
+});
+
+test("an open program is added at the end, and nothing is saved until it has a template", async ({ page }) => {
+  await openApplicationsView(page, {
+    applications: { saved: [saved(NOTEPAD, "work.yaml")], open: [ENSHROUDED, NOTEPAD, PAINT] },
+  });
+  await addButton(page).click();
+  // Without the one in the list.
+  await expect(openOne(page, ENSHROUDED)).toBeFocused();
+  await expect(openOne(page, PAINT)).toBeVisible();
+  await expect(openOne(page, NOTEPAD)).toHaveCount(0);
+  await expect(adding(page).getByRole("button")).toHaveCount(4);
+  await expect(chooseFile(page)).toBeVisible();
+  await expect(
+    adding(page).getByText("Started from a launcher? Open the game first and pick it here, not the launcher.", {
+      exact: true,
+    }),
+  ).toBeVisible();
+  await expect(adding(page).getByText("No other application is open.")).toHaveCount(0);
+  expect(await scrolling(page)).toEqual([]);
+  expect(await cutTexts(page)).toEqual([]);
+
+  await openOne(page, ENSHROUDED).click();
+  await expect(adding(page)).toHaveCount(0);
+  await expectApplications(page, { Notepad: "work", Enshrouded: "Choose a template…" });
+  const select = templateFor(page, "Enshrouded");
+  await expect(select).toBeFocused();
+  await expect(select).toHaveValue("");
+  await expect(select.locator("option", { hasText: "Choose a template…" })).toBeDisabled();
+  await expect(rows(page).last().getByText("enshrouded.exe", { exact: true })).toBeVisible();
+
+  // It waits for its template, whatever is read meanwhile.
+  const before = await timesAsked(page, "list_applications");
+  await comeBack(page);
+  await expect.poll(() => timesAsked(page, "list_applications")).toBeGreaterThan(before);
+  await page.waitForTimeout(200);
+  await expectApplications(page, { Notepad: "work", Enshrouded: "Choose a template…" });
+  expect(await asked(page)).toEqual([]);
+
+  await select.selectOption({ label: "raid" });
+  await expectApplications(page, { Notepad: "work", Enshrouded: "raid" });
+  expect(await asked(page)).toEqual([
+    { cmd: "set_application", args: { program: "enshrouded.exe", name: "Enshrouded", template: "raid.yaml" } },
+  ]);
+  await expect(select.locator("option", { hasText: "Choose a template…" })).toHaveCount(0);
+
+  // It is offered no more.
+  await addButton(page).click();
+  await expect(openOne(page, PAINT)).toBeFocused();
+  await expect(openOne(page, ENSHROUDED)).toHaveCount(0);
+});
+
+test("an application without a template yet is removed with nothing sent", async ({ page }) => {
+  await openApplicationsView(page, { applications: { open: [ENSHROUDED] } });
+  await addButton(page).click();
+  await openOne(page, ENSHROUDED).click();
+  await expect(rows(page)).toHaveCount(1);
+  await removeButton(page, "Enshrouded").click();
+  await expect(applications(page).getByText(EMPTY, { exact: true })).toBeVisible();
+  await expect(rows(page)).toHaveCount(0);
+  await expect(addButton(page)).toBeFocused();
+  expect(await asked(page)).toEqual([]);
+});
+
+test("Cancel closes what was open to add one, with nothing added", async ({ page }) => {
+  await openApplicationsView(page, { applications: { open: [ENSHROUDED] } });
+  await addButton(page).click();
+  await expect(openOne(page, ENSHROUDED)).toBeFocused();
+  await adding(page).getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(adding(page)).toHaveCount(0);
+  await expect(addButton(page)).toBeFocused();
+  await expect(rows(page)).toHaveCount(0);
+  expect(await asked(page)).toEqual([]);
+});
+
+test("a program that is not open is picked by its file", async ({ page }) => {
+  await openApplicationsView(page);
+  await addButton(page).click();
+  await expect(adding(page).getByText("No other application is open.", { exact: true })).toBeVisible();
+  await expect(chooseFile(page)).toBeFocused();
+
+  // The dialog closed without a file: nothing happens.
+  await chooseFile(page).click();
+  await expect.poll(() => timesAsked(page, "choose_application_file")).toBe(1);
+  await page.waitForTimeout(200);
+  await expect(adding(page)).toBeVisible();
+  await expect(rows(page)).toHaveCount(0);
+  await expect(page.getByRole("alert")).toHaveCount(0);
+
+  await changeApplications(page, { file: { ...ENSHROUDED, title: "" } });
+  await chooseFile(page).click();
+  await expect(adding(page)).toHaveCount(0);
+  await expectApplications(page, { Enshrouded: "Choose a template…" });
+  await expect(templateFor(page, "Enshrouded")).toBeFocused();
+  expect(await asked(page)).toEqual([]);
+  await templateFor(page, "Enshrouded").selectOption({ label: "work" });
+  await expectApplications(page, { Enshrouded: "work" });
+  expect(await asked(page)).toEqual([
+    { cmd: "set_application", args: { program: "enshrouded.exe", name: "Enshrouded", template: "work.yaml" } },
+  ]);
+});
+
+/** Until the foot of the window says `why`, under everything. */
+async function expectRefusal(page: Page, why: string): Promise<void> {
+  const alert = page.getByRole("alert");
+  await expect(alert).toHaveText(why);
+  await expect(alert).toBeInViewport({ ratio: 1 });
+  const [foot, view] = [(await alert.boundingBox())!, (await applications(page).boundingBox())!];
+  expect(foot.y).toBeGreaterThanOrEqual(view.y + view.height - 0.5);
+  expect(foot.y + foot.height).toBeCloseTo(600, 0);
+}
+
+test("a file that is in the list already is told at the foot, and not repeated", async ({ page }) => {
+  await openApplicationsView(page, {
+    applications: { saved: [saved(ENSHROUDED, "raid.yaml")], file: { ...ENSHROUDED, name: "Enshrouded Client", title: "" } },
+  });
+  await addButton(page).click();
+  await chooseFile(page).click();
+  await expectRefusal(page, "`Enshrouded` is already in the list");
+  await expectApplications(page, { Enshrouded: "raid" });
+  await expect(adding(page)).toBeVisible();
+  expect(await asked(page)).toEqual([]);
+});
+
+const NOT_SAVED = "applications.json could not be written: access is denied";
+
+test("a refused change of the applications is told at the foot, and everything stays", async ({ page }) => {
+  await openApplicationsView(page, {
+    applications: { saved: THREE, open: [{ program: "calc.exe", name: "Calculator", title: "Calculator" }], refuse: NOT_SAVED },
+  });
+  const alert = page.getByRole("alert");
+  const asBefore = { Enshrouded: "raid", Notepad: "work", Paint: "features" };
+  await templateFor(page, "Notepad").selectOption({ label: "raid" });
+  await expectRefusal(page, NOT_SAVED);
+  await expectApplications(page, asBefore);
+
+  await removeButton(page, "Enshrouded").click();
+  await expect.poll(() => timesAsked(page, "remove_application")).toBe(1);
+  await expectRefusal(page, NOT_SAVED);
+  await expectApplications(page, asBefore);
+
+  // One being added still waits for its template.
+  await addButton(page).click();
+  await adding(page).getByRole("button", { name: "Calculator, Calculator, calc.exe", exact: true }).click();
+  await templateFor(page, "Calculator").selectOption({ label: "work" });
+  await expect.poll(() => timesAsked(page, "set_application")).toBe(2);
+  await expectRefusal(page, NOT_SAVED);
+  await expectApplications(page, { ...asBefore, Calculator: "Choose a template…" });
+
+  // One that is taken clears the reason.
+  await changeApplications(page, { refuse: undefined });
+  await templateFor(page, "Calculator").selectOption({ label: "work" });
+  await expectApplications(page, { ...asBefore, Calculator: "work" });
+  await expect(alert).toHaveCount(0);
+});
+
+test("removing one leaves the focus on the one that takes its place", async ({ page }) => {
+  await openApplicationsView(page, { applications: { saved: THREE } });
+  await removeButton(page, "Notepad").click();
+  await expectApplications(page, { Enshrouded: "raid", Paint: "features" });
+  await expect(removeButton(page, "Paint")).toBeFocused();
+  // After the last one there is none: the one before it.
+  await page.keyboard.press("Enter");
+  await expectApplications(page, { Enshrouded: "raid" });
+  await expect(removeButton(page, "Enshrouded")).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(applications(page).getByText(EMPTY, { exact: true })).toBeVisible();
+  await expect(addButton(page)).toBeFocused();
+  expect(await asked(page)).toEqual(
+    ["notepad.exe", "mspaint.exe", "enshrouded.exe"].map((program) => ({ cmd: "remove_application", args: { program } })),
+  );
+});
+
+test("an application is added, changed and removed with the keyboard", async ({ page }) => {
+  await openSettings(page, { templates: { user: [RAID, WORK] }, applications: { open: [ENSHROUDED] } });
+  const stops = [picker(page), section(page, "Panel"), section(page, "Applications")];
+  for (const stop of stops) {
+    await page.keyboard.press("Tab");
+    await expect(stop).toBeFocused();
+  }
+  await page.keyboard.press("Enter");
+  await expect(applications(page)).toBeVisible();
+  // The menu keeps the focus: what follows it is the section.
+  await expect(section(page, "Applications")).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(addButton(page)).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(openOne(page, ENSHROUDED)).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(templateFor(page, "Enshrouded")).toBeFocused();
+
+  // A letter picks the option that starts with it, on every system.
+  await page.keyboard.press("r");
+  await expectApplications(page, { Enshrouded: "raid" });
+  await expect(templateFor(page, "Enshrouded")).toBeFocused();
+  // The browser takes letters typed within a second as one word.
+  await page.waitForTimeout(1_100);
+  await page.keyboard.press("w");
+  await expectApplications(page, { Enshrouded: "work" });
+  await expect(templateFor(page, "Enshrouded")).toBeFocused();
+
+  await page.keyboard.press("Tab");
+  await expect(removeButton(page, "Enshrouded")).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(rows(page)).toHaveCount(0);
+  await expect(addButton(page)).toBeFocused();
+  const change = { program: "enshrouded.exe", name: "Enshrouded" };
+  expect(await asked(page)).toEqual([
+    { cmd: "set_application", args: { ...change, template: "raid.yaml" } },
+    { cmd: "set_application", args: { ...change, template: "work.yaml" } },
+    { cmd: "remove_application", args: { program: "enshrouded.exe" } },
+  ]);
+});
+
+test("why the template of an application is not on the panel is read under it", async ({ page }) => {
+  await openApplicationsView(page, {
+    templates: { user: [BROKEN, RAID] },
+    applications: { saved: [saved(ENSHROUDED, "broken.yaml"), saved(NOTEPAD, "old.yaml"), saved(PAINT, "raid.yaml")] },
+  });
+  await expectApplications(page, { Enshrouded: "broken (invalid)", Notepad: "old", Paint: "raid" });
+  for (const [index, name, why] of [
+    [0, "Enshrouded", BROKEN.refuse!],
+    [1, "Notepad", "`old` is no longer in its folder"],
+  ] as const) {
+    await expect(templateFor(page, name)).toHaveAccessibleDescription(why);
+    const row = rows(page).nth(index);
+    const [reason, called] = [row.getByText(why, { exact: true }), row.getByText(name, { exact: true })];
+    await expect(reason).toBeInViewport({ ratio: 1 });
+    const [under, over] = [(await reason.boundingBox())!, (await called.boundingBox())!];
+    expect(under.y).toBeGreaterThanOrEqual(over.y + over.height);
+  }
+  await expect(templateFor(page, "Paint")).toHaveAccessibleDescription("");
+  // The one that left its folder is shown, and cannot be chosen again.
+  const gone = templateFor(page, "Notepad").locator("option", { hasText: "old" });
+  await expect(gone).toHaveCount(1);
+  await expect(gone).toBeDisabled();
+  // It is no refusal of a change.
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  expect(await scrolling(page)).toEqual([]);
+  expect(await cutTexts(page)).toEqual([]);
+
+  // Another one takes its place, and its reason goes.
+  await templateFor(page, "Notepad").selectOption({ label: "raid" });
+  await expectApplications(page, { Enshrouded: "broken (invalid)", Notepad: "raid", Paint: "raid" });
+  await expect(templateFor(page, "Notepad")).toHaveAccessibleDescription("");
+  await expect(gone).toHaveCount(0);
+});
+
+test("a file of applications that is not valid is told, and none is added until it is mended", async ({ page }) => {
+  const why = "applications.json: expected `,` or `]` at line 3 column 5";
+  await openApplicationsView(page, { applications: { error: why, saved: THREE } });
+  await expect(applications(page).getByText(why, { exact: true })).toBeInViewport({ ratio: 1 });
+  await expect(addButton(page)).toBeDisabled();
+  await expect(rows(page)).toHaveCount(0);
+
+  await changeApplications(page, { error: null });
+  await comeBack(page);
+  await expectApplications(page, { Enshrouded: "raid", Notepad: "work", Paint: "features" });
+  await expect(applications(page).getByText(why)).toHaveCount(0);
+  await expect(addButton(page)).toBeEnabled();
+});
+
+for (const [when, tell] of [
+  ["the panel changes", (page: Page) => emitPanelChanged(page)],
+  ["the settings change", (page: Page) => emitSettingsChanged(page, {})],
+  ["the window comes back to the front", comeBack],
+] as const) {
+  test(`the applications, and those that are open, are read again when ${when}`, async ({ page }) => {
+    await openApplicationsView(page, { applications: { saved: [saved(NOTEPAD, "work.yaml")], open: [NOTEPAD, PAINT] } });
+    await addButton(page).click();
+    await expect(openOne(page, PAINT)).toBeVisible();
+    await expect(openOne(page, ENSHROUDED)).toHaveCount(0);
+
+    await changeApplications(page, {
+      saved: [saved(NOTEPAD, "raid.yaml"), saved(PAINT, "work.yaml")],
+      open: [ENSHROUDED, NOTEPAD, PAINT],
+    });
+    await tell(page);
+    await expectApplications(page, { Notepad: "raid", Paint: "work" });
+    await expect(openOne(page, ENSHROUDED)).toBeVisible();
+    await expect(openOne(page, PAINT)).toHaveCount(0);
+  });
+}
+
+test("a new template can be given to an application when the window comes back to the front", async ({ page }) => {
+  await openApplicationsView(page, {
+    templates: { user: [WORK] },
+    applications: { saved: [saved(NOTEPAD, "work.yaml")] },
+  });
+  await expect(templateFor(page, "Notepad").locator("option", { hasText: "raid" })).toHaveCount(0);
+  await changeTemplates(page, { user: [RAID, WORK] });
+  await comeBack(page);
+  await expect(templateFor(page, "Notepad").locator("option", { hasText: "raid" })).toHaveCount(1);
+});
+
+const CROSSED: {
+  cmd: "list_applications" | "open_applications";
+  what: string;
+  first: Partial<FakeApplications>;
+  second: Partial<FakeApplications>;
+  expectSecond: (page: Page) => Promise<void>;
+}[] = [
+  {
+    cmd: "list_applications",
+    what: "lists of applications",
+    first: { saved: [saved(NOTEPAD, "raid.yaml")] },
+    second: { saved: [saved(NOTEPAD, "builtin:features.yaml")] },
+    expectSecond: (page) => expectApplications(page, { Notepad: "features" }),
+  },
+  {
+    cmd: "open_applications",
+    what: "lists of open programs",
+    first: { open: [PAINT] },
+    second: { open: [ENSHROUDED] },
+    expectSecond: async (page) => {
+      await expect(openOne(page, ENSHROUDED)).toBeVisible();
+      await expect(openOne(page, PAINT)).toHaveCount(0);
+    },
+  },
+];
+
+for (const { cmd, what, first, second, expectSecond } of CROSSED) {
+  test(`of two ${what} that cross, the last one asked for is shown`, async ({ page }) => {
+    await openApplicationsView(page, { applications: { saved: [saved(NOTEPAD, "work.yaml")] } });
+    await addButton(page).click();
+    await expect(chooseFile(page)).toBeFocused();
+    await holdAnswers(page, cmd);
+
+    await changeApplications(page, first);
+    await comeBack(page);
+    await expect.poll(() => heldAnswers(page, cmd)).toBeGreaterThan(0);
+    const older = await heldAnswers(page, cmd);
+    await changeApplications(page, second);
+    await comeBack(page);
+    await expect.poll(() => heldAnswers(page, cmd)).toBeGreaterThan(older);
+    const all = await heldAnswers(page, cmd);
+
+    for (let index = older; index < all; index += 1) await letAnswerGo(page, cmd, index);
+    await expectSecond(page);
+    // The older answers come late.
+    for (let index = 0; index < older; index += 1) await letAnswerGo(page, cmd, index);
+    await page.waitForTimeout(200);
+    await expectSecond(page);
+  });
+}
+
+/** `count` applications in the list, `Game 1`, `Game 2`… */
+const games = (count: number): FakeApplication[] =>
+  Array.from({ length: count }, (_, index) => ({
+    program: `game${index + 1}.exe`,
+    name: `Game ${index + 1}`,
+    template: "raid.yaml",
+  }));
+
+test("twelve applications scroll, and neither the menu nor the templates move", async ({ page }) => {
+  await openApplicationsView(page, { applications: { saved: games(12) } });
+  await expect(rows(page)).toHaveCount(12);
+  await expect(removeButton(page, "Game 12")).not.toBeInViewport({ ratio: 1 });
+  // One thing scrolls, only downwards, and it is not the window.
+  const [scroller, ...others] = await scrolling(page);
+  expect(others).toEqual([]);
+  expect(scroller.across).toBe(0);
+  expect(["HTML", "settings-window"]).not.toContain(scroller.what);
+
+  const [entries, template] = [await menu(page).boundingBox(), await picker(page).boundingBox()];
+  const first = (await rows(page).first().boundingBox())!;
+  await rows(page).first().hover();
+  await page.mouse.wheel(0, 5000);
+  await expect(removeButton(page, "Game 12")).toBeInViewport({ ratio: 1 });
+  await expect(addButton(page)).toBeInViewport({ ratio: 1 });
+  expect((await rows(page).first().boundingBox())!.y).toBeLessThan(first.y);
+  expect(await menu(page).boundingBox()).toEqual(entries);
+  expect(await picker(page).boundingBox()).toEqual(template);
+  await expect(section(page, "Panel")).toBeInViewport({ ratio: 1 });
+  await expect(picker(page)).toBeInViewport({ ratio: 1 });
+});
+
+test("in a small window everything of the applications is reached", async ({ page }) => {
+  await page.setViewportSize({ width: 600, height: 400 });
+  await openApplicationsView(page, { applications: { saved: THREE, open: [{ ...PAINT, program: "paint2.exe" }] } });
+  for (const name of ["Panel", "Applications"] as const) await expect(section(page, name)).toBeInViewport({ ratio: 1 });
+  // The three templates and their buttons, and the one that adds.
+  await expectEveryControlReached(page, 7);
+  await addButton(page).click();
+  await expect(adding(page)).toBeVisible();
+  await expect(openOne(page, { ...PAINT, program: "paint2.exe" })).toBeFocused();
+  await chooseFile(page).scrollIntoViewIfNeeded();
+  await expect(chooseFile(page)).toBeInViewport({ ratio: 1 });
+  const cancel = adding(page).getByRole("button", { name: "Cancel", exact: true });
+  await cancel.scrollIntoViewIfNeeded();
+  await expect(cancel).toBeInViewport({ ratio: 1 });
+  await expect(picker(page)).toBeInViewport({ ratio: 1 });
+  const scrolls = await scrolling(page);
+  expect(scrolls.filter(({ across }) => across > 0)).toEqual([]);
+  expect(scrolls.map(({ what }) => what).filter((what) => ["HTML", "settings-window"].includes(what))).toEqual([]);
+});
+
+test("an application with a name of 80 letters stays inside the window", async ({ page }) => {
+  const name = "GAMES" + " MAMMOTH WARBAND WOW MAIN".repeat(3);
+  expect(name).toHaveLength(80);
+  const program = `${"mammoth-warband-".repeat(5)}.exe`;
+  await openApplicationsView(page, { applications: { saved: [{ program, name, template: "raid.yaml" }, ...THREE] } });
+  await expect(rows(page)).toHaveCount(4);
+  const view = (await applications(page).boundingBox())!;
+  const [select, remove] = [(await templateFor(page, name).boundingBox())!, (await removeButton(page, name).boundingBox())!];
+  for (const [what, box] of [["its template", select], ["its button", remove]] as const) {
+    expect(box.x, what).toBeGreaterThanOrEqual(view.x);
+    expect(box.x + box.width, what).toBeLessThanOrEqual(view.x + view.width);
+  }
+  expect(select.width).toBeGreaterThan(80);
+  const apart = select.x + select.width <= remove.x || select.y + select.height <= remove.y;
+  expect(apart, `${JSON.stringify(select)} and ${JSON.stringify(remove)}`).toBe(true);
+  expect(await scrolling(page)).toEqual([]);
 });

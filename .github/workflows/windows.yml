@@ -68,7 +68,7 @@ jobs:
 
   real-panel:
     # Opens the real Plinth, a test build with data of its own, and drives it: a mouse and a
-    # finger press its keys and a Notepad in front receives them. In two halves at once: one
+    # finger press its keys and a Notepad in front receives them. In three parts at once: one
     # after the other they take too long (`ui/playwright.real.config.mjs` says what is in each).
     if: github.event_name == 'push' || github.event.pull_request.head.repo.fork
     runs-on: windows-latest
@@ -76,7 +76,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        half: [seen, rest]
+        part: [seen, applications, rest]
     steps:
       - uses: actions/checkout@v5
 
@@ -123,7 +123,7 @@ jobs:
         run: cargo build -p plinth-tauri --features custom-protocol,test-mode
 
       - name: Clippy and tests of what only a test build has
-        if: matrix.half == 'rest'
+        if: matrix.part == 'rest'
         run: |
           cargo clippy -p plinth-tauri --all-targets --features custom-protocol,test-mode,plinth-application/testing -- -D warnings
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
@@ -140,7 +140,7 @@ jobs:
 
       - name: Drive the real panel
         env:
-          PLINTH_HALF: ${{ matrix.half }}
+          PLINTH_PART: ${{ matrix.part }}
         run: pnpm --dir ui e2e:real
 
       # To look at, not to compare: a picture of each template and of each check.
@@ -148,6 +148,6 @@ jobs:
         if: ${{ !cancelled() && hashFiles('target/real-panel/shots/*.png') != '' }}
         uses: actions/upload-artifact@v4
         with:
-          name: real-panel-${{ matrix.half }}
+          name: real-panel-${{ matrix.part }}
           path: target/real-panel/shots
           retention-days: 7

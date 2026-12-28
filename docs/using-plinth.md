@@ -82,10 +82,10 @@ game for a moment. The panel itself never takes the focus.
 
 ## Plinth settings
 
-![Plinth settings: at the top the template, on the left a map of the displays with the touch screen chosen and the panel drawn small, and on the right the rest of the settings](images/settings.png)
+![Plinth settings: at the top the template, on the left the menu with Panel and Applications, then a map of the displays with the touch screen chosen and the panel drawn small, and on the right the rest of the settings](images/settings.png)
 
-An ordinary window for the mouse, made for your main display: the template at the top, where the panel
-goes on the left, and the rest on the right. Open it with **Settings…** in the tray. Every change applies at once and is kept for next time. If one is refused, the reason is read
+An ordinary window for the mouse, made for your main display: the template at the top and, on the left,
+a menu with **Panel**, where the panel goes and how it looks, and **[Applications](#applications)**. Open it with **Settings…** in the tray. Every change applies at once and is kept for next time. If one is refused, the reason is read
 at the foot of the window.
 
 ### Template
@@ -184,6 +184,32 @@ color.button.text.rest on color.button.background.rest · 1.1:1 (needs 4.5:1)`, 
 problems**. It only warns: the template stays as it is.
 
 Plinth settings and the import window always use Plinth's own colours, whatever the template's theme.
+
+### Applications
+
+Give a game or an application a template of its own, and the panel shows it while you use that
+application. When you leave it, or close it, the template you chose comes back.
+
+- **Add application…** lists the programs you have open. Pick one, then its template. **Choose a file…**
+  looks for a program that is not open. If the game is started from a launcher, add the game, not the
+  launcher: open it first and pick it from the list.
+- Change the template of an application in its row, or take the application out with **Remove**. If you
+  are using it, the panel changes at once.
+- An application has one template, and a template can go with several. It is known by the name of its
+  program, so an update does not lose it.
+- If the template cannot be shown, because it does not load or fit or is gone, the reason is under the
+  application, and the panel keeps the one you chose.
+
+What counts is the window that has the keyboard: with the game in sight on one display, a click on a
+chat on another is leaving the game. The taskbar, the tray, the Start menu, `Alt+Tab`, the Game Bar,
+the touch keyboard, locking the computer and Plinth's own windows do not count; the desktop and a
+folder do. Something in front for less than half a second changes nothing.
+
+When the template changes, held keys are let go and loops stop. **While the panel is locked, its
+template does not change**; unlock it and it takes the one that goes with what you are using.
+
+The list is kept on this computer, in `applications.json`, next to your settings; a template never
+says which program it is for.
 
 ## Using a touch screen
 

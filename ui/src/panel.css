@@ -969,10 +969,183 @@ main:has(> .panel) {
   overflow-wrap: anywhere;
 }
 
+/* The menu of the sections, and the one chosen beside it. On a display where the
+   window is not whole it is the menu that gives way first, down to its longest
+   name: the settings need their 880px to be all in view. */
+.settings-window__sections {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+
+.settings-window__menu {
+  box-sizing: border-box;
+  display: flex;
+  flex: 0 9999 160px;
+  flex-direction: column;
+  gap: 4px;
+  min-width: max-content;
+  padding: 16px 8px;
+  border-right: 1px solid var(--settings-line);
+}
+
+.settings-window__menu-item {
+  box-sizing: border-box;
+  height: var(--settings-option-height);
+  padding: 0 12px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.settings-window__menu-item[aria-current] {
+  background-color: var(--plinth-color-surface-accent);
+  color: var(--plinth-color-text-on-accent);
+  font-weight: 600;
+}
+
+.settings-window__section {
+  container-type: inline-size;
+  display: flex;
+  flex: 1 1 880px;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+/* Too narrow for the menu at one side: it goes over the section. */
+@media (max-width: 919px) {
+  .settings-window__sections {
+    flex-direction: column;
+  }
+
+  .settings-window__menu {
+    flex: none;
+    flex-direction: row;
+    padding: 8px var(--settings-side);
+    border-right: 0;
+    border-bottom: 1px solid var(--settings-line);
+  }
+
+  .settings-window__section {
+    flex: 1;
+  }
+}
+
 .settings-window__body {
   display: flex;
   flex: 1;
   min-height: 0;
+}
+
+/* The applications with a template, one under the other. */
+.settings-window__applications {
+  box-sizing: border-box;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 16px;
+  min-height: 0;
+  padding: 16px var(--settings-side);
+  overflow: auto;
+}
+
+.settings-window__applications p {
+  margin: 0;
+}
+
+.settings-window__list {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.settings-window__application {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--settings-line);
+}
+
+.settings-window__application-name {
+  display: flex;
+  flex: 1 1 180px;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.settings-window__problem {
+  flex-basis: 100%;
+  color: var(--plinth-color-surface-accent);
+  font-size: var(--settings-hint);
+  line-height: 16px;
+  overflow-wrap: anywhere;
+}
+
+.settings-window__buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.settings-window__button,
+.settings-window__open-item {
+  box-sizing: border-box;
+  border: 1px solid var(--plinth-color-border-default);
+  border-radius: 6px;
+  background-color: var(--plinth-color-button-background-rest);
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.settings-window__button {
+  height: 32px;
+  padding: 0 14px;
+}
+
+.settings-window__button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.settings-window__add {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.settings-window__open {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.settings-window__open-item {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 12px;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+.settings-window__menu-item:focus-visible,
+.settings-window__button:focus-visible,
+.settings-window__open-item:focus-visible {
+  outline: 2px solid var(--plinth-color-text-default);
+  outline-offset: 2px;
 }
 
 .settings-window__map {
@@ -996,7 +1169,7 @@ main:has(> .panel) {
 }
 
 /* Not wide enough for both: one under the other, and they scroll together. */
-@media (max-width: 759px) {
+@container (max-width: 759px) {
   .settings-window__body {
     display: block;
     overflow: auto;

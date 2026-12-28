@@ -65,6 +65,7 @@ function backend(list: Partial<TemplateList> = {}, monitor: string | null = null
     if (cmd === "template_images") return {};
     if (cmd === "template_checks") return [];
     if (cmd === "list_templates") return templates;
+    if (cmd === "list_applications") return { supported: false, applications: [], error: null };
     if (cmd === "set_template") {
       if (refusal !== undefined) throw refusal;
       const { key } = args as { key: string };

@@ -735,8 +735,9 @@ pub async fn set_display_settings(
 }
 
 /// Gives `panel` the `size` of the display the user picked, or says why it
-/// cannot be. What is on screen decides, unless an application put it there
-/// and the panel is not locked.
+/// cannot be. What is on screen has to fit; and if an application put it
+/// there, the user's own has to, and what is on screen only if the panel is
+/// locked, so it cannot change.
 pub fn resize_panel<I, P, C, S>(
     folders: &TemplateFolders,
     wanted: Option<&str>,
@@ -749,12 +750,19 @@ where
     C: Clock,
     S: ConfigStore,
 {
-    if !panel.is_for_app() || panel.is_locked() {
-        return panel
+    let keep = |panel: &mut Panel<I, P, C, S>| {
+        panel
             .set_size(size)
-            .map_err(|e| does_not_fit_message(panel.template_name(), &e));
+            .map_err(|e| does_not_fit_message(panel.template_name(), &e))
+    };
+    if !panel.is_for_app() {
+        return keep(panel);
     }
+    // Refused if the user's own does not fit there, locked or not.
     let template = choose_for_display(folders, wanted, panel.last_template(), size)?;
+    if panel.is_locked() {
+        return keep(panel);
+    }
     let name = template.name.as_deref();
     panel
         .show_for_display(size, name, &template.package)
@@ -1020,6 +1028,23 @@ pub async fn list_templates(
     ))
 }
 
+/// Whether the template `key` is one of those listed in `folders`.
+pub(crate) fn is_listed(folders: &TemplateFolders, key: &str) -> bool {
+    parse_template_key(key).is_some_and(|(source, name)| {
+        let dir = match source {
+            TemplateSource::Builtin => &folders.builtin,
+            TemplateSource::User => &folders.user,
+        };
+        dir.list()
+            .is_ok_and(|names| names.iter().any(|n| n == name))
+    })
+}
+
+/// What is said of the template `key` when it is not.
+pub(crate) fn gone_message(key: &str) -> String {
+    format!("`{}` is no longer in its folder", template_label(key))
+}
+
 /// Puts the template `key` of `folders` on `panel`, if it is one of those
 /// listed there. Otherwise it says why, in the words of the panel's error
 /// card, and the panel keeps its template.
@@ -1034,19 +1059,8 @@ where
     C: Clock,
     S: ConfigStore,
 {
-    let listed = parse_template_key(key).is_some_and(|(source, name)| {
-        let dir = match source {
-            TemplateSource::Builtin => &folders.builtin,
-            TemplateSource::User => &folders.user,
-        };
-        dir.list()
-            .is_ok_and(|names| names.iter().any(|n| n == name))
-    });
-    if !listed {
-        return Err(format!(
-            "`{}` is no longer in its folder",
-            template_label(key)
-        ));
+    if !is_listed(folders, key) {
+        return Err(gone_message(key));
     }
     switch_or_explain(folders, panel, key)
         .map_err(|e| format!("`{}` did not load: {}", e.name, e.message))

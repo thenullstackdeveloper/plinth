@@ -333,11 +333,12 @@ where
         )
     };
     let free = decide(wanted);
-    let follow = if locked && free.template.name.as_deref() != panel.template_name() {
-        decide(panel.template_name())
-    } else {
-        free.clone()
-    };
+    // The one on screen stays if it fits; if not, the panel is as if it were
+    // not locked.
+    let kept = (locked && free.template.name.as_deref() != panel.template_name())
+        .then(|| decide(panel.template_name()))
+        .filter(|kept| kept.template.name.as_deref() == panel.template_name());
+    let follow = kept.unwrap_or_else(|| free.clone());
     panel.show_for_display(
         follow.size,
         follow.template.name.as_deref(),

@@ -3,6 +3,7 @@
 
 use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
+use std::path::Path;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -12,11 +13,11 @@ use plinth_domain::{
     ScanCode, SidebarSide, Template,
 };
 
-use crate::app_templates::{Association, Front, Run};
+use crate::app_templates::{Association, Front, OpenApp, Run};
 use crate::ports::{
     ApplicationsStore, Background, Clock, ConfigError, ConfigStore, CursorKeeper, DisplayNames,
     DisplayPrefs, DisplayWatcher, FrontAppReader, GameKeybindProvider, InputError, InputSender,
-    KeyEvent, KeySize, KeyStateReader, LaunchError, Launchers, Layout, LoopJob, Motion,
+    KeyEvent, KeySize, KeyStateReader, LaunchError, Launchers, Layout, LoopJob, Motion, OpenApps,
     PlacementError, Prefs, ProviderError, ReadError, ResolveError, ScreenNotice, ScreenWatcher,
     SystemReadings, TemplateError, TemplateSource, WatchError, WindowPlacement,
 };
@@ -506,6 +507,20 @@ impl FrontAppReader for FakeFrontApp {
 
     fn is_running(&self, _run: &Run) -> bool {
         self.running
+    }
+}
+
+/// `OpenApps` with those the test says. A program is called by its path.
+#[derive(Default)]
+pub struct FakeOpenApps(pub Vec<OpenApp>);
+
+impl OpenApps for FakeOpenApps {
+    fn open(&self) -> Vec<OpenApp> {
+        self.0.clone()
+    }
+
+    fn label_of(&self, path: &Path) -> String {
+        path.display().to_string()
     }
 }
 

@@ -119,6 +119,7 @@ function backend(
   saved: Partial<DisplaySettings> = {},
   failSet?: string,
   panel?: { view: RenderView; images: Record<string, string> },
+  followsApplications = false,
 ) {
   const placedFor = ({ monitor, fullScreen }: Pick<DisplaySettings, "monitor" | "fullScreen">) =>
     monitor !== null && displays.some((display) => display.id === monitor)
@@ -142,6 +143,7 @@ function backend(
       const desktop = { key: "builtin:desktop/", label: "desktop/" };
       return { active: desktop, waiting: null, builtin: [desktop], user: [] };
     }
+    if (cmd === "list_applications") return { supported: followsApplications, applications: [], error: null };
     if (cmd === "set_display_settings") {
       if (failSet !== undefined) throw failSet;
       const { monitor, fullScreen } = args as Pick<DisplaySettings, "monitor" | "fullScreen">;
@@ -209,10 +211,10 @@ export const TwoDisplays: Story = {
   play: async ({ canvas, canvasElement }) => {
     const map = await canvas.findByRole("group", { name: "Where the panel goes" });
     await expect(map).toBeVisible();
-    // In the settings window, 880 × 600, not in the panel's frame.
+    // In the settings window, 1040 × 600, not in the panel's frame.
     await expect(map.closest(".panel")).toBeNull();
     const frame = canvasElement.querySelector("main.settings-window")!.getBoundingClientRect();
-    await expect([frame.width, frame.height]).toEqual([880, 600]);
+    await expect([frame.width, frame.height]).toEqual([1040, 600]);
     await expect(canvas.getByRole("radio", { name: MAIN })).toBeChecked();
     await expect(canvas.getByRole("radio", { name: SECOND })).not.toBeChecked();
     await expect(canvas.getByRole("radio", { name: "Window" })).toBeChecked();
@@ -282,9 +284,13 @@ export const WithATouchScreen: Story = {
     const touch = { ...second, id: DISPLAY2, name: "Touch screen", x: 320, y: 1440, height: 480 };
     // Keys of 64 pixels, 6 rows of 24 on 1920 × 480, as Rust counts them.
     const saved = { monitor: DISPLAY2, fullScreen: true, keySize: "small" as const, fitRows: 6, fitCols: 24 };
-    backend([main, second, touch], saved, undefined, desktopPanel());
+    backend([main, second, touch], saved, undefined, desktopPanel(), true);
   },
-  play: playWithATouchScreen,
+  play: async (context) => {
+    // As it is on Windows, with its menu.
+    await expect(await context.canvas.findByRole("navigation", { name: "Sections" })).toBeVisible();
+    await playWithATouchScreen(context);
+  },
 };
 
 export const ChoosingADisplayCallsSet: Story = {

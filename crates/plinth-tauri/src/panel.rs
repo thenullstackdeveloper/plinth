@@ -541,7 +541,8 @@ where
     /// changes on a switch, so a fallback at startup never overwrites it.
     last_template: Option<String>,
     /// Whether the template on screen is there for the application in use,
-    /// and not because the user chose it.
+    /// and not because the user chose it; or, once that one is left, because
+    /// the user's could not come back.
     for_app: bool,
     /// Whether the displays asked for another template while the panel was
     /// locked.

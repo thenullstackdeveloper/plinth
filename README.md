@@ -34,6 +34,7 @@ Deck, but made for playing.
   template decides what the lock stops: the swipe, and each button.
 - **Templates.** A plain text file decides what each button does: a key, a chord such as `Shift+1`, a
   sequence, a key that stays down or repeats, a program to open, or a reading to show. Write one, or share it.
+- **A template for each game.** Give an application its own, and the panel shows it while you use it.
 - **Any display.** It fills a whole screen or is a small window. Unplug its screen and it moves to the main one;
   connect it again and it goes back.
 

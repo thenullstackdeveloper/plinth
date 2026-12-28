@@ -498,3 +498,69 @@ test("the largest template is on the panel in time", async ({ desk }) => {
   expect(panel.seen(from).map(({ template }) => template)).toEqual(["glyphs", "niebla", "glyphs", "niebla"]);
   expectPlinthNeverInFront(front, from);
 });
+
+test("an application added in the settings brings its template, and removed it does not", async ({ desk }) => {
+  const { front } = desk;
+  const plinth = await desk.plinth({}, { settings: true });
+  const { settingsPage: settings, dir } = plinth;
+  const charmap = await desk.charmap();
+  // In front of it, one with no template: what is added is not in use yet.
+  const notepad = await desk.notepad();
+  await expectInFront(front, notepad.hwnd);
+  await expectShown(plinth, "mine");
+  const prefs = prefsOf(plinth);
+  const saved = () => JSON.parse(readFileSync(join(dir, "applications.json"), "utf8")).applications;
+
+  await settings
+    .getByRole("navigation", { name: "Sections", exact: true })
+    .getByRole("button", { name: "Applications", exact: true })
+    .click();
+  const view = settings.getByRole("region", { name: "Applications", exact: true });
+  const rows = view.getByRole("list", { name: "Applications with a template", exact: true }).getByRole("listitem");
+  const add = view.getByRole("button", { name: "Add application…", exact: true });
+  await expect(rows).toHaveCount(0);
+  const from = Date.now();
+
+  await test.step("the programs that are open are offered, and not Windows' own nor Plinth", async () => {
+    await add.click();
+    const open = view.getByRole("group", { name: "Add an application", exact: true }).getByRole("button");
+    await expect(open.filter({ hasText: "charmap.exe" })).toHaveCount(1, CHANGED);
+    await expect(open.filter({ hasText: "notepad.exe" })).toHaveCount(1);
+    await expect(open.filter({ hasText: "explorer.exe" })).toHaveCount(0);
+    await expect(open.filter({ hasText: basename(EXE).toLowerCase() })).toHaveCount(0);
+    await shot(settings, "applications-adding");
+    await open.filter({ hasText: "charmap.exe" }).click();
+  });
+
+  await test.step("with its template it is saved, and the panel waits for it to be in use", async () => {
+    await expect(rows).toHaveCount(1);
+    await expect(rows.getByText("charmap.exe", { exact: true })).toBeVisible();
+    expect(saved(), "saved before it has a template").toEqual([]);
+    await rows.getByRole("combobox").selectOption({ label: "notes/" });
+    await expect.poll(saved, CHANGED).toEqual([
+      { program: "charmap.exe", name: expect.stringMatching(/./), template: "notes/" },
+    ]);
+    await expect(settings.getByRole("alert")).toHaveCount(0);
+    await shot(settings, "applications-added");
+    await expectStill(plinth, "mine", from);
+  });
+
+  await toFront(charmap.hwnd);
+  await expectShown(plinth, "notes");
+  await expectInFront(front, charmap.hwnd);
+  await expect(rows.getByRole("combobox")).toHaveAccessibleDescription("");
+
+  // It is the one in use: without it the user's own is back at once.
+  await rows.getByRole("button", { name: /^Remove ./ }).click();
+  await expectShown(plinth, "mine");
+  await expect(rows).toHaveCount(0);
+  await expect(add).toBeVisible();
+  expect(saved()).toEqual([]);
+
+  // And coming back to it changes nothing.
+  await toFront(notepad.hwnd);
+  const removed = Date.now();
+  await toFront(charmap.hwnd);
+  await expectStill(plinth, "mine", removed);
+  expect(prefsOf(plinth), "what the user chose").toBe(prefs);
+});

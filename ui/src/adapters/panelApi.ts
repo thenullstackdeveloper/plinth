@@ -421,6 +421,43 @@ export function setTemplate(key: string): Promise<void> {
   return invoke<void>("set_template", { key });
 }
 
+/** An application with a template of its own; `problem` is why the panel cannot show it, if it cannot. */
+export type Application = { program: string; name: string; template: TemplateChoice; problem: string | null };
+
+/**
+ * The applications with a template, in their order. `supported` says whether this system tells which
+ * application is in front; `error`, why their file could not be read.
+ */
+export type Applications = { supported: boolean; applications: Application[]; error: string | null };
+
+/** An application that can have a template; `title` is what its window says, empty for one chosen by its file. */
+export type OpenApplication = { program: string; name: string; title: string };
+
+/** The applications with a template of their own. */
+export function listApplications(): Promise<Applications> {
+  return invoke<Applications>("list_applications");
+}
+
+/** The applications open now that have none. */
+export function openApplications(): Promise<OpenApplication[]> {
+  return invoke<OpenApplication[]>("open_applications");
+}
+
+/** Asks the user for the file of a program: `null` if they pick none, and rejects with why it cannot be added. */
+export function chooseApplicationFile(): Promise<OpenApplication | null> {
+  return invoke<OpenApplication | null>("choose_application_file");
+}
+
+/** Gives `program` its template and answers with all of them, or rejects with why and nothing changes. */
+export function setApplication(program: string, name: string, template: string): Promise<Applications> {
+  return invoke<Applications>("set_application", { program, name, template });
+}
+
+/** Takes the template of `program` away and answers with those left. */
+export function removeApplication(program: string): Promise<Applications> {
+  return invoke<Applications>("remove_application", { program });
+}
+
 /**
  * A pair of a template's colours that falls short of its contrast: the button, by its id, or null
  * for the theme; its tone; the two tokens, the text or border and what is behind it; the ratio

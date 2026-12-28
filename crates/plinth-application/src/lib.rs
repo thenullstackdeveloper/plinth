@@ -17,7 +17,7 @@ pub mod testing;
 #[cfg(all(test, feature = "testing"))]
 mod press_golden;
 
-pub use app_templates::{AppFollow, AppName, Association, Front, FrontApp, Run, STEADY};
+pub use app_templates::{AppFollow, AppName, Association, Front, FrontApp, OpenApp, Run, STEADY};
 pub use dto::{
     ActionKind, ActiveView, ComponentView, Crumb, CurrentView, GestureView, PageView, RenderState,
     ThemeVar,
@@ -27,9 +27,9 @@ pub use ports::{
     ApplicationsStore, Background, Clock, ConfigError, ConfigStore, CursorKeeper, DisplayNames,
     DisplayWatcher, FrontAppReader, GameKeybindProvider, InputError, InputSender, InstanceError,
     InstanceLock, KeyEvent, KeyValue, LaunchError, Launchers, LoopJob, NoBackground,
-    NoCursorKeeper, NoLaunchers, NoReadings, PlacementError, Prefs, ProviderError, ReadError,
-    ResolveError, ScreenNotice, ScreenWatcher, SingleInstance, SystemReadings, TemplateError,
-    TemplateSource, WatchError, WindowPlacement,
+    NoCursorKeeper, NoLaunchers, NoReadings, OpenApps, PlacementError, Prefs, ProviderError,
+    ReadError, ResolveError, ScreenNotice, ScreenWatcher, SingleInstance, SystemReadings,
+    TemplateError, TemplateSource, WatchError, WindowPlacement,
 };
 pub use usecases::{
     load_template, navigate, press, query_render_state, read_sources, refresh_keybinds,
