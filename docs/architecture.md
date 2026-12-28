@@ -266,6 +266,13 @@ core.
     `screen_watch` keeps a hidden window that Windows tells when the displays go off, on or dim,
     and when the session is locked, unlocked or connected to (one of the two is enough to go on);
     elsewhere a no-op never calls. What is done about it is in `plinth-tauri`'s `visibility`.
+  - `FrontAppReader` — which application is in front (`Front`: an application, the desktop, or
+    something the user only goes through), and whether a run of a program is still open. On
+    Windows, `front_app` reads the window in front and the file name of its program;
+    elsewhere everything passes. `ApplicationsStore` keeps the template of each application;
+    `applications_fs` does it in `applications.json`. What is made of both is in
+    `app_templates`: `AppFollow` says which application is in use, once it has been in front for
+    `STEADY` (500 ms), and which template it wants.
   - `CursorKeeper` — puts the mouse pointer back where it was before a finger touched the panel.
     A touch on the screen moves the pointer to the point touched, and a game that aims with it
     (a WoW `[@cursor]` macro) would read the panel's position. It is restored twice, and only
@@ -417,6 +424,13 @@ boundary and **only sends intent, never keys**.
   pixels, which every template is checked against (`panel_size`); and the `Plinth settings`
   window, the same UI on `#settings`, which opens at 880×600, cut to the work area of its display
   when that is smaller (`settings_size`).
+- `applications` — the panel follows the application in use. A thread, `plinth-front-app`, looks at
+  what is in front every 100 ms; Windows tells nobody that a program closed behind the taskbar, so
+  it is asked instead of waited for. When the application in use changes, `settle_panel` puts its
+  template on the panel with `Panel::show_for_display`, which saves nothing, or the user's when
+  none is wanted; `Panel::is_for_app` says which of the two it is. It takes its turn with the
+  changes of the displays (`displays::in_turn`), never on the main thread, and a locked panel keeps
+  its template until a press unlocks it.
 - `visibility` — while nobody can see the panel, its webview is hidden (`Webview::hide`, not the
   window), which stops everything that moves in it; the keys, the loops and the events to the page
   go on. `Visibility` keeps the reasons and `settle` applies the last word, one at a time and on a

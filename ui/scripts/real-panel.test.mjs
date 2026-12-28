@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
 
-import { descendants } from "../e2e/real/windows.mjs";
+import { between, descendants } from "../e2e/real/windows.mjs";
 
 // The tests of the real panel only run on Windows; this is what can be checked without it.
 describe("the processes under one", () => {
@@ -30,5 +30,24 @@ describe("the processes under one", () => {
 
   it("have one that started in the same instant", () => {
     expect(descendants([plinth, { ...browser, started: plinth.started }], 10)).toHaveLength(2);
+  });
+});
+
+describe("what there was between two moments", () => {
+  const entries = [
+    { at: 100, name: "a" },
+    { at: 200, name: "b" },
+    { at: 300, name: "c" },
+  ];
+  const names = (from, to) => between(entries, from, to).map(({ name }) => name);
+
+  it("has what came before and was still there", () => {
+    expect(names(150, 250)).toEqual(["a", "b"]);
+    expect(names(400, 500)).toEqual(["c"]);
+  });
+
+  it("has neither what had gone nor what came later", () => {
+    expect(names(200, 299)).toEqual(["b"]);
+    expect(names(0, 50)).toEqual([]);
   });
 });

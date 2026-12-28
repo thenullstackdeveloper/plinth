@@ -62,6 +62,10 @@ public static class Desk {
   [DllImport("user32.dll")] static extern bool IsIconic(IntPtr window);
   [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr window, int how);
 
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassNameW(IntPtr window, StringBuilder kind, int size);
+  [DllImport("user32.dll")] static extern short GetAsyncKeyState(int key);
+  [DllImport("user32.dll", SetLastError = true)] static extern bool PostMessageW(IntPtr window, uint message, IntPtr size, IntPtr value);
+
   static void Check(bool done) { if (!done) throw new Win32Exception(Marshal.GetLastWin32Error()); }
 
   // Per monitor, version 2: points are physical pixels at any scale.
@@ -157,15 +161,149 @@ public static class Desk {
 
   public static void ScreensOff() { Displays(2); }
 
-  // Only something pressed wakes them for sure: the key 0xE8, which is nobody's. KEYBDINPUT lies
-  // over MOUSEINPUT with its key in X and its flags in Y.
+  // KEYBDINPUT lies over MOUSEINPUT with its key in X and its flags in Y.
+  static void Key(int key, bool up) {
+    var input = new[] { new Input { Type = 1, Mouse = new Mouse { X = key, Y = up ? 0x0002 : 0 } } }; // KEYEVENTF_KEYUP
+    Check(SendInput(1, input, Marshal.SizeOf(typeof(Input))) == 1);
+  }
+
+  static void Tap(int key) { Key(key, false); Key(key, true); }
+
+  // Only something pressed wakes them for sure: the key 0xE8, which is nobody's.
   public static void ScreensOn() {
     Displays(-1);
-    var key = new[] {
-      new Input { Type = 1, Mouse = new Mouse { X = 0xE8 } },
-      new Input { Type = 1, Mouse = new Mouse { X = 0xE8, Y = 0x0002 } }, // KEYEVENTF_KEYUP
-    };
-    Check(SendInput(2, key, Marshal.SizeOf(typeof(Input))) == 2);
+    Tap(0xE8);
+  }
+
+  static bool Wait(Func<bool> done, int ms) {
+    var clock = System.Diagnostics.Stopwatch.StartNew();
+    while (!done()) {
+      if (clock.ElapsedMilliseconds > ms) return false;
+      Thread.Sleep(10);
+    }
+    return true;
+  }
+
+  // As Date.now() of JavaScript.
+  static long Now() { return (DateTime.UtcNow - new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc)).Ticks / 10000; }
+
+  static string Kind(long window) {
+    var kind = new StringBuilder(256);
+    GetClassNameW(new IntPtr(window), kind, kind.Capacity);
+    return kind.ToString();
+  }
+
+  static void WaitForFront(string what, Func<bool> done, int ms) {
+    if (!Wait(done, ms)) throw new Exception(what + "; in front there is a window " + Kind(Foreground()));
+  }
+
+  // Windows only lets whoever pressed something last choose the window in front: the key is nobody's.
+  public static void ToFront(long window) {
+    IntPtr handle = new IntPtr(window);
+    if (!IsWindow(handle)) throw new Exception("there is no window " + window);
+    if (IsIconic(handle)) ShowWindow(handle, 9); // SW_RESTORE
+    WaitForFront("the window " + window + " did not come to the front", () => {
+      if (Foreground() == window) return true;
+      Tap(0xE8);
+      SetForegroundWindow(handle);
+      return Wait(() => Foreground() == window, 100);
+    }, 10000);
+  }
+
+  public static void Glance(long other, long back, int ms) {
+    ToFront(other);
+    Thread.Sleep(ms);
+    ToFront(back);
+  }
+
+  // At three quarters of its width: after the icons of the programs, and before those of the tray.
+  public static void ClickTaskbar() {
+    IntPtr bar = FindWindowEx(IntPtr.Zero, IntPtr.Zero, "Shell_TrayWnd", null);
+    if (bar == IntPtr.Zero) throw new Exception("there is no taskbar");
+    Rect area;
+    Check(GetWindowRect(bar, out area));
+    Click(area.Left + (area.Right - area.Left) * 3 / 4, (area.Top + area.Bottom) / 2);
+    WaitForFront("the taskbar did not come to the front", () => Foreground() == bar.ToInt64(), 5000);
+  }
+
+  public static void ShowDesktop() {
+    Key(0x5B, false); // VK_LWIN
+    try { Tap(0x44); } finally { Key(0x5B, true); }
+    WaitForFront("the desktop did not come to the front", () => {
+      string kind = Kind(Foreground());
+      return kind == "Progman" || kind == "WorkerW";
+    }, 10000);
+  }
+
+  static bool StartIsOpen() { return Kind(Foreground()) == "Windows.UI.Core.CoreWindow"; }
+
+  public static void OpenStart() {
+    Tap(0x5B); // VK_LWIN
+    WaitForFront("the Start menu did not open", StartIsOpen, 10000);
+  }
+
+  public static void CloseStart() {
+    Tap(0x1B); // VK_ESCAPE
+    WaitForFront("the Start menu did not close", () => !StartIsOpen(), 5000);
+  }
+
+  public static string AltTab(int ms) {
+    long down = Now(), up;
+    Key(0x12, false); // VK_MENU
+    try {
+      Tap(0x09); // VK_TAB
+      Thread.Sleep(ms);
+      up = Now();
+    } finally { Key(0x12, true); }
+    return "{\"from\":" + down + ",\"to\":" + up + "}";
+  }
+
+  public static bool KeyDown(int key) { return (GetAsyncKeyState(key) & 0x8000) != 0; }
+
+  // One line for each window that comes to the front, for `seconds` at most.
+  public static void WatchFront(int seconds) {
+    var clock = System.Diagnostics.Stopwatch.StartNew();
+    long last = -1;
+    while (clock.Elapsed.TotalSeconds < seconds) {
+      long window = Foreground();
+      if (window != last) {
+        last = window;
+        long at = Now();
+        uint process;
+        GetWindowThreadProcessId(new IntPtr(window), out process);
+        string program = "";
+        // One that has just ended has no name.
+        try { if (process != 0) program = System.Diagnostics.Process.GetProcessById((int)process).ProcessName.ToLowerInvariant() + ".exe"; } catch (Exception) { }
+        Console.WriteLine("{\"at\":" + at + ",\"hwnd\":\"" + window + "\",\"pid\":" + process + ",\"program\":\"" + program + "\",\"kind\":\"" + Kind(window).Replace("\\", "\\\\").Replace("\"", "\\\"") + "\"}");
+      }
+      Thread.Sleep(10);
+    }
+  }
+
+  static System.Collections.Generic.List<long> Folders() {
+    var found = new System.Collections.Generic.List<long>();
+    IntPtr window = IntPtr.Zero;
+    while ((window = FindWindowEx(IntPtr.Zero, window, "CabinetWClass", null)) != IntPtr.Zero) {
+      if (IsWindowVisible(window)) found.Add(window.ToInt64());
+    }
+    return found;
+  }
+
+  // The window that was not there before: those of whoever uses this computer are left alone.
+  public static long OpenFolder() {
+    var before = Folders();
+    System.Diagnostics.Process.Start("explorer.exe", Environment.GetFolderPath(Environment.SpecialFolder.Windows));
+    long opened = 0;
+    if (!Wait(() => (opened = Folders().Find(one => !before.Contains(one))) != 0, 15000)) throw new Exception("no folder opened");
+    try { ToFront(opened); } catch (Exception) { CloseWindow(opened); throw; }
+    return opened;
+  }
+
+  public static void CloseWindow(long window) {
+    IntPtr handle = new IntPtr(window);
+    if (!IsWindow(handle)) return;
+    Check(PostMessageW(handle, 0x0010, IntPtr.Zero, IntPtr.Zero)); // WM_CLOSE
+    if (!Wait(() => !IsWindow(handle), 5000)) throw new Exception("the window " + window + " did not close");
   }
 
   public static void LockSession() { Check(LockWorkStation()); }
@@ -182,6 +320,8 @@ public static class Desk {
   }
 
   public static long Panel(long process) { return WindowOf(process, null, "Plinth").ToInt64(); }
+
+  public static long Settings(long process) { return WindowOf(process, null, "Plinth settings").ToInt64(); }
 
   public static bool Minimized(long window) {
     if (!IsWindow(new IntPtr(window))) throw new Exception("there is no window " + window);
@@ -240,6 +380,17 @@ switch ($What) {
     }
     throw "the window of process $A did not come to the front"
   }
+  'to-front' { [Desk]::ToFront($A) }
+  'glance' { [Desk]::Glance($A, $B, $C) }
+  'click-taskbar' { [Desk]::ClickTaskbar() }
+  'show-desktop' { [Desk]::ShowDesktop() }
+  'open-start' { [Desk]::OpenStart() }
+  'close-start' { [Desk]::CloseStart() }
+  'alt-tab' { [Desk]::AltTab($A) }
+  'key-down' { "$([Desk]::KeyDown($A))" }
+  'open-folder' { "$([Desk]::OpenFolder())" }
+  'close-window' { [Desk]::CloseWindow($A) }
+  'watch-front' { [Desk]::WatchFront($A) }
   'foreground' { "$([Desk]::Foreground())" }
   'text' { [Desk]::Text($A) }
   'cursor' { [Desk]::Cursor() }
@@ -259,6 +410,7 @@ switch ($What) {
   'screens-off' { [Desk]::ScreensOff() }
   'screens-on' { [Desk]::ScreensOn() }
   'panel' { "$([Desk]::Panel($A))" }
+  'settings-window' { "$([Desk]::Settings($A))" }
   'minimize' { [Desk]::Minimize($A, $true) }
   'restore' { [Desk]::Minimize($A, $false) }
   'minimized' { "$([Desk]::Minimized($A))" }

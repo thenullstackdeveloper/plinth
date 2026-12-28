@@ -39,7 +39,7 @@ let templates: TemplateList;
  * is given. The chosen display is `monitor`, or the window on the main one.
  */
 function backend(list: Partial<TemplateList> = {}, monitor: string | null = null, refusal?: string) {
-  templates = { active: desktop, waiting: null, builtin: [desktop, features], user: [], ...list };
+  templates = { active: desktop, app: null, waiting: null, builtin: [desktop, features], user: [], ...list };
   const settings: DisplaySettings = {
     monitor,
     fullScreen: monitor !== null,
@@ -217,6 +217,18 @@ export const WaitingThoughItsDisplayIsThere: Story = {
     await expect(shown(await findPicker(canvas))).toBe("desktop/");
     await expect(await canvas.findByText("`raid` is not on the panel: it does not load or fit.")).toBeVisible();
     await expect(canvas.queryByText(/comes back with its display/)).toBeNull();
+  },
+};
+
+/** The user's own waits because an application has another there: it is not that it does not load. */
+export const AnApplicationHasItsOwn: Story = {
+  name: "For an application",
+  beforeEach: () => {
+    backend({ active: raid, app: "Enshrouded", waiting: desktop, user: [raid] });
+  },
+  play: async ({ canvas, canvasElement }) => {
+    await expect(shown(await findPicker(canvas))).toBe("raid");
+    await expect(waitingLine(canvasElement)).toBeNull();
   },
 };
 

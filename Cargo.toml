@@ -46,3 +46,17 @@ debug = "line-tables-only"
 # Dependencies carry no debug information in debug builds.
 [profile.dev.package."*"]
 debug = false
+
+# But those that read and write pictures are optimised: a large template's take
+# seconds without it, and the tests of the real panel would measure that.
+[profile.dev.package.fdeflate]
+opt-level = 3
+
+[profile.dev.package.image]
+opt-level = 3
+
+[profile.dev.package.image-webp]
+opt-level = 3
+
+[profile.dev.package.png]
+opt-level = 3

@@ -10,6 +10,7 @@ use plinth_domain::{
     ScanCode, Template,
 };
 
+use crate::app_templates::{Association, Front, Run};
 use crate::plan::Plan;
 
 /// Value of a key event at the input level: pressed or released.
@@ -263,6 +264,21 @@ pub trait ConfigStore {
     fn save(&self, prefs: &Prefs) -> Result<(), ConfigError>;
 }
 
+/// Where the template of each application is kept.
+pub trait ApplicationsStore: Send + Sync {
+    /// Those there are now; none when nothing was ever kept.
+    fn load(&self) -> Result<Vec<Association>, ConfigError>;
+    /// Keeps `all` in place of what there was.
+    fn save(&self, all: &[Association]) -> Result<(), ConfigError>;
+}
+
+/// Reads which application the user has in front.
+pub trait FrontAppReader: Send {
+    fn front(&mut self) -> Front;
+    /// Whether the program of `run` is still open.
+    fn is_running(&self, run: &Run) -> bool;
+}
+
 /// Shows the panel window at its most recent position and size, restored
 /// if the system minimized it, without activating it: the panel never
 /// takes the focus.
@@ -455,5 +471,40 @@ mod tests {
             notices.try_iter().collect::<Vec<_>>(),
             [ScreenNotice::DisplaysOff(true), ScreenNotice::Connected]
         );
+    }
+
+    #[test]
+    fn front_app_reader_is_object_safe() {
+        use crate::testing::FakeFrontApp;
+
+        let mut fake = FakeFrontApp {
+            front: Front::Desktop,
+            running: true,
+        };
+        let reader: &mut dyn FrontAppReader = &mut fake;
+        let run = Run { pid: 7, started: 1 };
+
+        assert_eq!(reader.front(), Front::Desktop);
+        assert!(reader.is_running(&run));
+    }
+
+    #[test]
+    fn applications_store_is_object_safe() {
+        use crate::app_templates::AppName;
+        use crate::testing::InMemoryApplications;
+        use std::sync::Arc;
+
+        let game = Association {
+            app: AppName::new("game.exe").unwrap(),
+            label: "The game".into(),
+            template: "mist/".into(),
+        };
+        let fake = Arc::new(InMemoryApplications::new(vec![game.clone()]));
+        let store: Arc<dyn ApplicationsStore> = Arc::clone(&fake) as _;
+
+        assert_eq!(store.load().unwrap(), [game]);
+        store.save(&[]).unwrap();
+        assert_eq!(store.load().unwrap(), []);
+        assert_eq!(fake.saves(), 1);
     }
 }

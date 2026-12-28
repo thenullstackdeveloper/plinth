@@ -44,7 +44,8 @@ function Group(props: { label: string; templates: TemplateChoice[]; none?: React
  * groups and with the names of the tray's menu. Picking one puts it on the
  * panel at once; one that does not load or fit is refused with its reason,
  * to `onError`, and the panel keeps its own. While the one the user chose is
- * not on the panel, a line says which it is and why.
+ * not on the panel, a line says which it is and why, unless an application
+ * in use has its own there.
  *
  * The list is read again when the panel changes, by the tray or by itself,
  * and when the window gets the focus back: the folders may have changed
@@ -102,7 +103,7 @@ export function TemplatePicker({ onError }: { onError: (reason: string | null) =
   };
 
   if (list === null) return null;
-  const { active, waiting, builtin, user } = list;
+  const { active, app, waiting, builtin, user } = list;
   const listed = active !== null && [...builtin, ...user].some(({ key }) => key === active.key);
   return (
     <header className="settings-window__head">
@@ -124,7 +125,7 @@ export function TemplatePicker({ onError }: { onError: (reason: string | null) =
           <Group label="My templates" templates={user} none={<option disabled>(none)</option>} />
         </select>
       </label>
-      {waiting !== null && (
+      {waiting !== null && app === null && (
         <p className="settings-window__waiting">
           `{waiting.label}` {missing ? "comes back with its display." : "is not on the panel: it does not load or fit."}
         </p>

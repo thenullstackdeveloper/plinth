@@ -22,6 +22,7 @@ use tauri::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem, Submenu};
 use tauri::tray::{TrayIcon, TrayIconBuilder};
 use tauri::{AppHandle, Emitter, Manager, Runtime};
 
+use crate::applications::reload_apart;
 use crate::commands::{
     AppPanel, Outputs, TemplateErrorPayload, PANEL_CHANGED_EVENT, SETTINGS_CHANGED_EVENT,
     TEMPLATE_ERROR_EVENT,
@@ -352,6 +353,8 @@ fn reload_templates<R: Runtime>(app: &AppHandle<R>) {
     if let Err(e) = app.emit(SETTINGS_CHANGED_EVENT, ()) {
         eprintln!("plinth: could not tell the settings the templates were read again: {e}");
     }
+    // The template of the application in use may have been mended.
+    reload_apart(app);
 }
 
 /// The launchers of the `launchers.json` at `path`, and why it was not read
@@ -410,6 +413,29 @@ where
         panel.set_launchers(outputs.launchers(loaded.launchers)),
         loaded.error,
     )
+}
+
+/// Checks, in the menu there is, the template on the panel, `active`. It is
+/// done on the main thread without waiting for it, so the caller may hold the
+/// panel's lock.
+pub(crate) fn check_active_template<R: Runtime>(app: &AppHandle<R>, active: Option<&str>) {
+    let active = active.map(|key| format!("{TEMPLATE_ID_PREFIX}{key}"));
+    let handle = app.clone();
+    let done = app.run_on_main_thread(move || {
+        let state = handle.state::<TrayTemplateItems<R>>();
+        let Ok(items) = state.0.lock() else {
+            eprintln!("plinth: the templates menu state is poisoned");
+            return;
+        };
+        for item in items.iter() {
+            if let Err(e) = item.set_checked(active.as_deref() == Some(item.id().as_ref())) {
+                eprintln!("plinth: could not update the templates menu: {e}");
+            }
+        }
+    });
+    if let Err(e) = done {
+        eprintln!("plinth: could not update the templates menu: {e}");
+    }
 }
 
 /// Reads both templates folders again and puts a new `Templates` menu on

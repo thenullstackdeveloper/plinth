@@ -42,7 +42,7 @@ Differentiators versus the competition (GameGlass, Touch Portal, Macro Deck…):
 | **Stack** | **Rust + Tauri**. Frontend in **React + TypeScript** with **Framer Motion** for animations. Systems core in **Rust**. |
 | **Template format** | **YAML** as the authoring format, **with a JSON Schema as the contract/source of truth**. |
 | **Template bindings** | A button binds to a **semantic game action** (resolved from the game's real keybinds) **or to a literal key or macro** (a finite key sequence). A binding is a finite, bounded plan of steps: keys, game actions, panel actions and waits. Templates never run commands or programs. |
-| **Game detection (MVP)** | **Manual selection**. Auto-detection is deferred. |
+| **Game detection (MVP)** | **Manual selection**. Since 2026-12-28 an application can have a template of its own, which comes up while it is in front. |
 | **Security** | A human gesture on the panel fires one finite, bounded plan; nothing fires without one. Data the game or the system exposes may be read and shown, never acted on. Never touch the game's memory, never write its files. See [Non-negotiable rules](#non-negotiable-rules). |
 | **"Store" v0** | A GitHub repository with Pull Requests. Zero backend. |
 
@@ -94,7 +94,9 @@ The line is the same for every game: Plinth behaves like a hardware macro device
 1. **No key without a human gesture.** Every keystroke starts with a human gesture on the panel
    (tap, long press, double tap, a finger held down). A gesture may fire a sequence, hold keys or
    repeat them; what is held or repeated stops when the user stops it (lifting the finger,
-   another gesture, or closing Plinth). Nothing is fired or stopped by game state.
+   another gesture, or closing Plinth) and when the template changes, on its own too, as the user
+   goes from one application to another (2026-12-28). Nothing is ever fired by game state, or by
+   which application is in front.
 2. **Read and show, never act on readings.** The panel may show data the game exposes,
    including what an addon the user installed writes through the game's own addon API (logs,
    saved variables), and data of the system Plinth reads itself (the time, the CPU load, the
@@ -277,18 +279,17 @@ What each phase proves:
   - **Still to settle:** where the freeze goes among the phases. It comes after phase 4 and
     before the store opens; it is settled when it is planned. Until then the format is in
     development: see [Format status](templates.md#format-status).
-- **Pick the template when an application starts → PLANNED FOR LATER (2026-12-02), as smart
-  profiles.**
-  - **The idea.** When a known application or game starts, the panel switches to the template
-    meant for it on its own, the way a Stream Deck profile follows the active application.
-  - **It replaces the parked game auto-detection** (by process or window → load the matching
-    template).
-  - **To settle before planning it:**
-    - how a template says which application it belongs to;
-    - what Plinth watches: processes starting, or the window in the foreground;
-    - what happens when that application closes, and when two matching ones run at once;
-    - that the watching stays inside the non-negotiable rules: reading which program runs is
-      allowed, reading its memory never is.
+- **The template of an application → DECIDED (2026-12-28): it follows the window in front.**
+  - **The idea.** The user gives an application a template, and the panel shows it while that
+    application is in front, the way a Stream Deck profile follows the active application. On
+    leaving, the template the user chose comes back; what is saved never changes for this.
+  - **It replaces the parked game auto-detection.**
+  - **How it was settled:**
+    - the user says which application a template goes with, on their computer
+      (`applications.json`); a template never names a program;
+    - Plinth reads which window is in front and the file name of its program, never its memory;
+    - the taskbar, the tray, the Start menu, Alt+Tab and Plinth's own windows are not leaving;
+    - a locked panel keeps its template.
 - **Launch programs from a key → DECIDED (2026-12-09): a template names a launcher; being built.**
   - **The idea.** A key opens an application or a link (Discord, Steam, the browser…), as a
     Stream Deck does.

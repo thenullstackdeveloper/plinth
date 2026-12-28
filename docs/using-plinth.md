@@ -222,8 +222,8 @@ Plinth behaves like a hardware macro keypad, never like a bot:
 
 1. **No key without a gesture.** Every keystroke starts with a person's gesture on the panel: a tap, a
    long press, a double tap, a finger held down. A gesture can fire a sequence, hold a key or repeat
-   it, and what is held or repeated stops when the user stops it. Nothing is triggered by what happens
-   in the game.
+   it, and what is held or repeated stops when the user stops it, and when the template changes, also
+   on its own as you go to another application. Nothing is triggered by what happens in the game.
 2. **It never acts on what it reads.** The panel shows data Plinth reads itself (the time, the CPU
    load, the memory in use) and may one day show data a game officially exposes. A reading only
    changes what a key displays and which keys its next tap sends; it never fires an action.

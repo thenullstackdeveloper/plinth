@@ -4,6 +4,7 @@
 //! specific game enters here: the CI fitness test verifies this by checking
 //! those crates aren't imported.
 
+pub mod app_templates;
 pub mod dto;
 pub mod plan;
 pub mod ports;
@@ -16,17 +17,19 @@ pub mod testing;
 #[cfg(all(test, feature = "testing"))]
 mod press_golden;
 
+pub use app_templates::{AppFollow, AppName, Association, Front, FrontApp, Run, STEADY};
 pub use dto::{
     ActionKind, ActiveView, ComponentView, Crumb, CurrentView, GestureView, PageView, RenderState,
     ThemeVar,
 };
 pub use plan::{compile, run_plan, Op, Plan, TimedOp};
 pub use ports::{
-    Background, Clock, ConfigError, ConfigStore, CursorKeeper, DisplayNames, DisplayWatcher,
-    GameKeybindProvider, InputError, InputSender, InstanceError, InstanceLock, KeyEvent, KeyValue,
-    LaunchError, Launchers, LoopJob, NoBackground, NoCursorKeeper, NoLaunchers, NoReadings,
-    PlacementError, Prefs, ProviderError, ReadError, ResolveError, ScreenNotice, ScreenWatcher,
-    SingleInstance, SystemReadings, TemplateError, TemplateSource, WatchError, WindowPlacement,
+    ApplicationsStore, Background, Clock, ConfigError, ConfigStore, CursorKeeper, DisplayNames,
+    DisplayWatcher, FrontAppReader, GameKeybindProvider, InputError, InputSender, InstanceError,
+    InstanceLock, KeyEvent, KeyValue, LaunchError, Launchers, LoopJob, NoBackground,
+    NoCursorKeeper, NoLaunchers, NoReadings, PlacementError, Prefs, ProviderError, ReadError,
+    ResolveError, ScreenNotice, ScreenWatcher, SingleInstance, SystemReadings, TemplateError,
+    TemplateSource, WatchError, WindowPlacement,
 };
 pub use usecases::{
     load_template, navigate, press, query_render_state, read_sources, refresh_keybinds,

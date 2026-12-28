@@ -1,0 +1,15 @@
+# The template of Notepad in `applications.real.mjs`: what it holds and repeats can be read there.
+schema_version: "1.0"
+metadata: { game: "Notepad", version: "applications", author: "plinth" }
+grid: { rows: 2, cols: 5 }
+pages:
+  - id: main
+    components:
+      - { id: notes, position: { row: 0, col: 0 }, keys: "n", label: "Notes" }
+      - { id: hold, position: { row: 0, col: 1 }, hold: "w", label: "Hold" }
+      - { id: loop, position: { row: 0, col: 2 }, loop: { keys: "f", every_ms: 200 }, label: "Loop" }
+sidebar:
+  default_side: right
+  components:
+    - { id: lock, position: { row: 0, col: 0 }, action: "app.toggle_lock", label: "Lock" }
+    - { id: quit, position: { row: 1, col: 0 }, action: "app.quit", label: "Quit" }

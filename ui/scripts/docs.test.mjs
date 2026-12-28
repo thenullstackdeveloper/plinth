@@ -854,7 +854,7 @@ describe("docs", () => {
       "Tablet-style multi-page navigation (swipe), plus folders that open on top and close with back/home.",
       "A binding is a finite, bounded plan of steps: keys, game actions, panel actions and waits. Templates never run commands or programs.",
       "A human gesture on the panel fires one finite, bounded plan; nothing fires without one.",
-      "No key without a human gesture. Every keystroke starts with a human gesture on the panel (tap, long press, double tap, a finger held down). A gesture may fire a sequence, hold keys or repeat them; what is held or repeated stops when the user stops it (lifting the finger, another gesture, or closing Plinth). Nothing is fired or stopped by game state.",
+      "No key without a human gesture. Every keystroke starts with a human gesture on the panel (tap, long press, double tap, a finger held down). A gesture may fire a sequence, hold keys or repeat them; what is held or repeated stops when the user stops it (lifting the finger, another gesture, or closing Plinth) and when the template changes, on its own too, as the user goes from one application to another (2026-12-28). Nothing is ever fired by game state, or by which application is in front.",
       "The panel may show data the game exposes, including what an addon the user installed writes through the game's own addon API (logs, saved variables), and data of the system Plinth reads itself (the time, the CPU load, the memory in use). A reading may choose what a key shows, including which action the next human gesture fires; it never fires one.",
       "Never touch the game's memory or write its files.",
       "An interface the game publishes for other programs to read (a telemetry stream, a documented shared memory such as Assetto Corsa's, a local API) is a reading, not touching its memory.",
@@ -879,7 +879,7 @@ describe("docs", () => {
     }
   });
 
-  it("the roadmap plans auto-detection as smart profiles and settles the launcher rule", () => {
+  it("the roadmap settles the template of an application and the launcher rule", () => {
     const roadmap = read("docs/roadmap.md");
     const parked = section(roadmap, "Parked / future");
     const open = section(roadmap, "Open decisions");
@@ -887,7 +887,7 @@ describe("docs", () => {
     expect(open).toBeDefined();
     expect(plain(parked)).not.toContain("auto-detection");
     for (const text of [
-      "Pick the template when an application starts → PLANNED FOR LATER (2026-12-02), as smart profiles.",
+      "The template of an application → DECIDED (2026-12-28): it follows the window in front.",
       "It replaces the parked game auto-detection",
       "Launch programs from a key → DECIDED (2026-12-09): a template names a launcher; being built.",
       "For the editor: a screen to show, hide, order, add and remove launchers; and a key showing the program's own icon, taken from the executable itself",
@@ -898,6 +898,7 @@ describe("docs", () => {
       "→ OPEN (raised 2026-11-29)",
       "→ OPEN (raised 2026-11-30)",
       "whether to build it is still open",
+      "PLANNED FOR LATER (2026-12-02), as smart profiles",
     ]) {
       expect(plain(open), text).not.toContain(text);
     }

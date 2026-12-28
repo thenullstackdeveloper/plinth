@@ -190,6 +190,7 @@ components/TemplatePicker.stories.tsx#TheActiveOneIsGone
 components/TemplatePicker.stories.tsx#TheEmbeddedOne
 components/TemplatePicker.stories.tsx#WaitingForItsDisplay
 components/TemplatePicker.stories.tsx#WaitingThoughItsDisplayIsThere
+components/TemplatePicker.stories.tsx#AnApplicationHasItsOwn
 components/TemplatePicker.stories.tsx#ARefusedTemplateSaysWhy
 components/TemplatePicker.stories.tsx#ChoosingATemplateCallsSet
 components/ThemeGallery.stories.tsx#Gallery

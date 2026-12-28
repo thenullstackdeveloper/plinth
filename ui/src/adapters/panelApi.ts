@@ -400,10 +400,12 @@ export type TemplateChoice = { key: string; label: string };
 
 /**
  * The templates, in the two groups of the tray's menu. `active` is the one on the panel, null for
- * the one compiled into Plinth; `waiting`, the one the user chose when it is not on the panel.
+ * the one compiled into Plinth; `app`, the application in use when that one is its own; `waiting`,
+ * the one the user chose when it is not on the panel.
  */
 export type TemplateList = {
   active: TemplateChoice | null;
+  app: string | null;
   waiting: TemplateChoice | null;
   builtin: TemplateChoice[];
   user: TemplateChoice[];

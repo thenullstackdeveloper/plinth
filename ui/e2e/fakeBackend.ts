@@ -252,9 +252,10 @@ export type FakeOptions = {
  */
 export type FakeTemplate = TemplateChoice & { refuse?: string; shows?: FakeOptions };
 
-/** The templates of the two folders, the one on the panel, null for the embedded one, and the one that waits. */
+/** The templates of the two folders, the one on the panel, null for the embedded one, the application in use if that one is its own, and the one that waits. */
 export type FakeTemplates = {
   active: TemplateChoice | null;
+  app?: string | null;
   waiting: TemplateChoice | null;
   builtin: FakeTemplate[];
   user: FakeTemplate[];
@@ -599,7 +600,7 @@ export type FakeSetup = Pick<FakeOptions, "sidebarSide" | "failPress" | "motion"
   importSummary: ImportSummary;
   importDone: ImportDone;
   startupErrors: TemplateError[];
-  templates: Pick<FakeTemplates, "active" | "waiting"> & { builtin: TemplateEntry[]; user: TemplateEntry[] };
+  templates: Pick<FakeTemplates, "active" | "app" | "waiting"> & { builtin: TemplateEntry[]; user: TemplateEntry[] };
 };
 
 /** The setup of a fake backend for `options`. */
@@ -976,7 +977,7 @@ export function fakeWindow(
     const picked = [...templates.builtin, ...templates.user].find((template) => template.key === key);
     if (picked === undefined) throw `\`${label}\` is no longer in its folder`;
     if (picked.refuse !== undefined) throw `\`${label}\` did not load: ${picked.refuse}`;
-    templates = { ...templates, active: { key, label }, waiting: null };
+    templates = { ...templates, active: { key, label }, app: null, waiting: null };
     putTemplate(picked.data ?? data);
     emit("panel-changed", null);
   };
@@ -1171,6 +1172,7 @@ export function fakeWindow(
           const choices = (entries: TemplateEntry[]) => entries.map(({ key, label }) => ({ key, label }));
           const list: TemplateList = {
             active: templates.active,
+            app: templates.app ?? null,
             waiting: templates.waiting,
             builtin: choices(templates.builtin),
             user: choices(templates.user),

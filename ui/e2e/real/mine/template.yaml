@@ -1,0 +1,13 @@
+# The template the user has chosen in `applications.real.mjs`: the one with no application in front.
+schema_version: "1.0"
+metadata: { game: "Desktop", version: "applications", author: "plinth" }
+grid: { rows: 2, cols: 5 }
+pages:
+  - id: main
+    components:
+      - { id: mine, position: { row: 0, col: 0 }, keys: "m", label: "Mine" }
+sidebar:
+  default_side: right
+  components:
+    - { id: lock, position: { row: 0, col: 0 }, action: "app.toggle_lock", label: "Lock" }
+    - { id: quit, position: { row: 1, col: 0 }, action: "app.quit", label: "Quit" }

@@ -12,12 +12,13 @@ use plinth_domain::{
     ScanCode, SidebarSide, Template,
 };
 
+use crate::app_templates::{Association, Front, Run};
 use crate::ports::{
-    Background, Clock, ConfigError, ConfigStore, CursorKeeper, DisplayNames, DisplayPrefs,
-    DisplayWatcher, GameKeybindProvider, InputError, InputSender, KeyEvent, KeySize,
-    KeyStateReader, LaunchError, Launchers, Layout, LoopJob, Motion, PlacementError, Prefs,
-    ProviderError, ReadError, ResolveError, ScreenNotice, ScreenWatcher, SystemReadings,
-    TemplateError, TemplateSource, WatchError, WindowPlacement,
+    ApplicationsStore, Background, Clock, ConfigError, ConfigStore, CursorKeeper, DisplayNames,
+    DisplayPrefs, DisplayWatcher, FrontAppReader, GameKeybindProvider, InputError, InputSender,
+    KeyEvent, KeySize, KeyStateReader, LaunchError, Launchers, Layout, LoopJob, Motion,
+    PlacementError, Prefs, ProviderError, ReadError, ResolveError, ScreenNotice, ScreenWatcher,
+    SystemReadings, TemplateError, TemplateSource, WatchError, WindowPlacement,
 };
 
 /// `SystemReadings` that answer what the test sets, and count how many
@@ -488,6 +489,55 @@ impl ConfigStore for InMemoryConfigStore {
     fn save(&self, prefs: &Prefs) -> Result<(), ConfigError> {
         *self.prefs.borrow_mut() = prefs.clone();
         self.saves.set(self.saves.get() + 1);
+        Ok(())
+    }
+}
+
+/// A `FrontAppReader` that says what the test puts in it.
+pub struct FakeFrontApp {
+    pub front: Front,
+    pub running: bool,
+}
+
+impl FrontAppReader for FakeFrontApp {
+    fn front(&mut self) -> Front {
+        self.front.clone()
+    }
+
+    fn is_running(&self, _run: &Run) -> bool {
+        self.running
+    }
+}
+
+/// An in-memory `ApplicationsStore` that counts its saves.
+#[derive(Default)]
+pub struct InMemoryApplications {
+    all: Mutex<Vec<Association>>,
+    saves: AtomicUsize,
+}
+
+impl InMemoryApplications {
+    pub fn new(all: Vec<Association>) -> Self {
+        Self {
+            all: Mutex::new(all),
+            saves: AtomicUsize::new(0),
+        }
+    }
+
+    /// How many times `save` was called.
+    pub fn saves(&self) -> usize {
+        self.saves.load(Ordering::SeqCst)
+    }
+}
+
+impl ApplicationsStore for InMemoryApplications {
+    fn load(&self) -> Result<Vec<Association>, ConfigError> {
+        Ok(self.all.lock().unwrap().clone())
+    }
+
+    fn save(&self, all: &[Association]) -> Result<(), ConfigError> {
+        *self.all.lock().unwrap() = all.to_vec();
+        self.saves.fetch_add(1, Ordering::SeqCst);
         Ok(())
     }
 }

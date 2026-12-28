@@ -261,6 +261,7 @@ test("stops listening when unmounted before listen resolves", async () => {
 /** What `list_templates` answers: Plinth's two, `desktop/` on the panel, and one of the user. */
 const templates: TemplateList = {
   active: { key: "builtin:desktop/", label: "desktop/" },
+  app: null,
   waiting: null,
   builtin: [
     { key: "builtin:desktop/", label: "desktop/" },

@@ -230,6 +230,70 @@ pub fn follow_displays(
     }
 }
 
+/// The template `wanted` by the application in use, if it reads, loads and
+/// fits a panel of `size`.
+pub fn app_template(
+    folders: &TemplateFolders,
+    wanted: Option<&str>,
+    size: PanelSize,
+) -> Option<StartupTemplate> {
+    let key = wanted?;
+    let package = folders.read(key).ok()?;
+    loads_with_wow_catalog(&package, size).then(|| StartupTemplate {
+        name: Some(key.to_string()),
+        package,
+        refused: None,
+    })
+}
+
+/// [`follow_displays`], with the template `wanted` by the application in use
+/// in place of the user's when it fits the size the panel gets. Only one is
+/// ever put on the panel, so one that is already there stays as it is.
+pub fn follow_with_app(
+    saved: &DisplayPrefs,
+    monitors: &[MonitorInfo],
+    folders: &TemplateFolders,
+    last: Option<&str>,
+    wanted: Option<&str>,
+) -> Follow {
+    let mut follow = follow_displays(saved, monitors, folders, last);
+    if let Some(template) = app_template(folders, wanted, follow.size) {
+        follow.template = template;
+    }
+    follow
+}
+
+/// What the panel shows on a display the user picks while an application has
+/// its template on it, for the `size` the panel gets there. The display is
+/// judged by the user's own template, `last`, which is the one that stays:
+/// if it does not fit, `Err` says why. The `wanted` one comes up if it fits,
+/// and the user's if not.
+pub fn choose_for_display(
+    folders: &TemplateFolders,
+    wanted: Option<&str>,
+    last: Option<&str>,
+    size: PanelSize,
+) -> Result<StartupTemplate, String> {
+    let refuse = |label: &str, why: &Refused| format!("`{label}` does not fit this display: {why}");
+    if let Some((key, package)) = last.and_then(|key| Some((key, folders.read(key).ok()?))) {
+        if let Err(why @ Refused::Fit(_)) = check_with_wow_catalog(&package, size) {
+            return Err(refuse(template_label(key), &why));
+        }
+    }
+    if let Some(template) = app_template(folders, wanted, size) {
+        return Ok(template);
+    }
+    let check = |package: &TemplatePackage| check_with_wow_catalog(package, size);
+    let startup = pick_startup_template(folders, last, check);
+    match startup.name {
+        Some(_) => Ok(startup),
+        None => match check(&startup.package) {
+            Ok(()) => Ok(startup),
+            Err(why) => Err(refuse("desktop", &why)),
+        },
+    }
+}
+
 /// A template of one page with ten buttons in a row, for the tests: 10·64 +
 /// 9·8 + 2·8 = 728px. It fits the 772px the 900×300 window has next to the
 /// sidebar with `Small` keys, not the 725px of a display of 853×480 logical
@@ -2851,6 +2915,278 @@ sidebar:
             follow.placement,
             placement(&full_screen_on(DISPLAY2), &monitors)
         );
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    // --- The template of the application in front ---
+
+    #[test]
+    fn the_app_template_needs_to_load_and_fit() {
+        let ten = ten_columns_template();
+        let (root, folders) = folders(
+            "app-template",
+            &[("ten.yaml", &ten), ("broken.yaml", "pages: nope\n")],
+        );
+
+        assert_eq!(
+            app_template(&folders, Some("ten.yaml"), PANEL_SIZE),
+            Some(StartupTemplate {
+                name: Some("ten.yaml".into()),
+                package: folders.read("ten.yaml").unwrap(),
+                refused: None,
+            })
+        );
+        let builtin = app_template(&folders, Some("builtin:desktop/"), PANEL_SIZE);
+        assert_eq!(
+            builtin.and_then(|template| template.name).as_deref(),
+            Some("builtin:desktop/")
+        );
+        // Ten columns do not fit the smaller display.
+        assert_eq!(
+            app_template(&folders, Some("ten.yaml"), SMALL_DISPLAY),
+            None
+        );
+        for key in ["broken.yaml", "gone.yaml", "gone/", "builtin:gone.yaml", ""] {
+            assert_eq!(app_template(&folders, Some(key), PANEL_SIZE), None, "{key}");
+        }
+        assert_eq!(app_template(&folders, None, PANEL_SIZE), None);
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    /// The primary display, and DISPLAY2, of 2560×1440.
+    fn with_a_large_display() -> [MonitorInfo; 2] {
+        [
+            monitor(DISPLAY1, 0, 1920, 1080, 1.0, true),
+            monitor(DISPLAY2, 1920, 2560, 1440, 1.0, false),
+        ]
+    }
+
+    #[test]
+    fn without_an_app_the_displays_are_followed_as_before() {
+        let big = columns_template(20);
+        let (root, folders) = folders("app-none", &[("big.yaml", &big)]);
+        let monitors = with_a_large_display();
+        for monitors in [&monitors[..], &monitors[..1]] {
+            for last in [Some("big.yaml"), Some("builtin:wow-demo.yaml"), None] {
+                let before = follow_displays(&full_screen_on(DISPLAY2), monitors, &folders, last);
+                // Nor with one whose template is not there.
+                for wanted in [None, Some("gone.yaml")] {
+                    assert_eq!(
+                        follow_with_app(
+                            &full_screen_on(DISPLAY2),
+                            monitors,
+                            &folders,
+                            last,
+                            wanted
+                        ),
+                        before,
+                        "{last:?}, {wanted:?}"
+                    );
+                }
+            }
+        }
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn a_display_gone_keeps_the_app_template_if_it_fits() {
+        let (ten, big) = (ten_columns_template(), columns_template(20));
+        let (root, folders) = folders("app-gone", &[("ten.yaml", &ten), ("big.yaml", &big)]);
+        let monitors = with_a_large_display();
+        let follow = |monitors: &[MonitorInfo], wanted: &str| {
+            let follow = follow_with_app(
+                &full_screen_on(DISPLAY2),
+                monitors,
+                &folders,
+                Some("builtin:wow-demo.yaml"),
+                Some(wanted),
+            );
+            assert_eq!(follow.template.refused, None);
+            follow
+        };
+        let window = placement(&DisplayPrefs::default(), &monitors[..1]);
+        let large = PanelSize {
+            width: 2560,
+            height: 1440,
+        };
+
+        // Ten columns fit the window: they stay without the display.
+        let there = follow(&monitors, "ten.yaml");
+        assert_eq!(there.template.name.as_deref(), Some("ten.yaml"));
+        assert_eq!(there.size, large);
+        let gone = follow(&monitors[..1], "ten.yaml");
+        assert_eq!(gone.template.name.as_deref(), Some("ten.yaml"));
+        assert_eq!(gone.template.package.yaml, ten);
+        assert_eq!((gone.size, &gone.placement), (PANEL_SIZE, &window));
+
+        // Twenty do not: the user's comes, and they come back with it.
+        let gone = follow(&monitors[..1], "big.yaml");
+        assert_eq!(gone.template.name.as_deref(), Some("builtin:wow-demo.yaml"));
+        assert_eq!((gone.size, &gone.placement), (PANEL_SIZE, &window));
+        let back = follow(&monitors, "big.yaml");
+        assert_eq!(back.template.name.as_deref(), Some("big.yaml"));
+        assert_eq!(back.size, large);
+        assert_eq!(back.placement.monitor.as_deref(), Some(DISPLAY2));
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn the_app_does_not_decide_where_the_panel_goes() {
+        // No template of the user's fits DISPLAY2, where the application's
+        // three columns would: the panel is the window all the same.
+        let (ten, three) = (ten_columns_template(), columns_template(3));
+        let root = temp_root("app-size");
+        let (builtin, user) = (root.join("builtin"), root.join("user"));
+        std::fs::create_dir_all(&builtin).unwrap();
+        std::fs::create_dir_all(&user).unwrap();
+        std::fs::write(user.join("ten.yaml"), &ten).unwrap();
+        std::fs::write(user.join("three.yaml"), &three).unwrap();
+        std::fs::write(user.join("also-ten.yaml"), &ten).unwrap();
+        let folders = TemplateFolders {
+            builtin: TemplateDir::new(builtin),
+            user: TemplateDir::new(user),
+        };
+        let monitors = with_a_small_display();
+
+        // Nor is the application's tried on DISPLAY2, which ten columns do
+        // not fit either.
+        for wanted in ["three.yaml", "also-ten.yaml"] {
+            let follow = follow_with_app(
+                &full_screen_on(DISPLAY2),
+                &monitors,
+                &folders,
+                Some("ten.yaml"),
+                Some(wanted),
+            );
+
+            assert_eq!(follow.template.name.as_deref(), Some(wanted));
+            assert_eq!(follow.size, PANEL_SIZE, "{wanted}");
+            assert_eq!(
+                follow.placement,
+                placement(&DisplayPrefs::default(), &monitors),
+                "{wanted}"
+            );
+        }
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn another_display_changes_nothing() {
+        let (root, folders) = folders("app-another", &[("keys.yaml", WOW_DEFAULT_KEYS_TEMPLATE)]);
+        let [primary, second] = with_a_large_display();
+        let third = monitor(r"\\.\DISPLAY3", -1280, 1280, 1024, 1.0, false);
+        let follow = |monitors: &[MonitorInfo]| {
+            follow_with_app(
+                &full_screen_on(DISPLAY2),
+                monitors,
+                &folders,
+                Some("builtin:wow-demo.yaml"),
+                Some("keys.yaml"),
+            )
+        };
+        let before = follow(&[primary.clone(), second.clone()]);
+        assert_eq!(before.template.name.as_deref(), Some("keys.yaml"));
+        let mut panel = Panel::new(
+            &before.template.package,
+            StaticKeybindProvider::wow_defaults(),
+            FakeInputSender::new(),
+            FakeClock::new(),
+            InMemoryConfigStore::default(),
+            before.size,
+        )
+        .unwrap()
+        .named(before.template.name.clone());
+        panel
+            .navigate(&crate::panel::NavIntentDto::NextPage)
+            .unwrap();
+        let shown = serde_json::to_value(panel.render()).unwrap();
+        assert_eq!(panel.render().view.location.page_index, 1);
+
+        // Connected, and removed again.
+        for monitors in [
+            vec![primary.clone(), second.clone(), third],
+            vec![primary, second],
+        ] {
+            let after = follow(&monitors);
+            assert_eq!(after, before);
+            panel
+                .show_for_display(
+                    after.size,
+                    after.template.name.as_deref(),
+                    &after.template.package,
+                )
+                .unwrap();
+            assert_eq!(serde_json::to_value(panel.render()).unwrap(), shown);
+        }
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn a_display_is_accepted_if_the_chosen_one_fits() {
+        let (ten, three) = (ten_columns_template(), columns_template(3));
+        let (root, folders) = folders(
+            "app-choose",
+            &[
+                ("ten.yaml", &ten),
+                ("three.yaml", &three),
+                ("two.yaml", &columns_template(2)),
+                ("broken.yaml", "pages: nope\n"),
+            ],
+        );
+        let choose = |wanted: Option<&str>, last: Option<&str>, size: PanelSize| {
+            choose_for_display(&folders, wanted, last, size)
+                .map(|template| template.name.expect("a template of the folders"))
+        };
+
+        // The user's fits: the application's comes with it if it fits too.
+        assert_eq!(
+            choose(Some("two.yaml"), Some("three.yaml"), SMALL_DISPLAY),
+            Ok("two.yaml".into())
+        );
+        for wanted in [
+            None,
+            Some("ten.yaml"),
+            Some("broken.yaml"),
+            Some("gone.yaml"),
+        ] {
+            assert_eq!(
+                choose(wanted, Some("three.yaml"), SMALL_DISPLAY),
+                Ok("three.yaml".into()),
+                "{wanted:?}"
+            );
+        }
+
+        // It does not: the display is refused for it, whatever the
+        // application's does.
+        let why = format!(
+            "`ten` does not fit this display: {}",
+            does_not_fit(&ten, SMALL_DISPLAY)
+        );
+        for wanted in [None, Some("two.yaml"), Some("ten.yaml")] {
+            assert_eq!(
+                choose(wanted, Some("ten.yaml"), SMALL_DISPLAY),
+                Err(why.clone()),
+                "{wanted:?}"
+            );
+        }
+        assert_eq!(
+            choose(None, Some("ten.yaml"), PANEL_SIZE),
+            Ok("ten.yaml".into())
+        );
+
+        // One that does not load refuses no display.
+        for last in [Some("broken.yaml"), Some("gone.yaml"), None] {
+            assert_eq!(
+                choose(Some("two.yaml"), last, SMALL_DISPLAY),
+                Ok("two.yaml".into()),
+                "{last:?}"
+            );
+            assert_eq!(
+                choose(None, last, PANEL_SIZE),
+                Ok(DEFAULT_TEMPLATE_KEY.into()),
+                "{last:?}"
+            );
+        }
         let _ = std::fs::remove_dir_all(root);
     }
 }

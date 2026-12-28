@@ -8,9 +8,11 @@ use std::time::Duration;
 
 use plinth_application::ports::DisplayPrefs;
 use plinth_application::{
-    Clock, ConfigStore, CursorKeeper, GameKeybindProvider, InputSender, SystemReadings,
+    AppFollow, ApplicationsStore, Clock, ConfigStore, CursorKeeper, GameKeybindProvider,
+    InputSender, SystemReadings,
 };
 use plinth_domain::{ComponentId, LanguageTag};
+use plinth_infra::applications_fs::FsApplicationsStore;
 use plinth_infra::clock::SystemClock;
 use plinth_infra::config_fs::FsConfigStore;
 use plinth_infra::data_dir::DataDir;
@@ -18,6 +20,7 @@ use plinth_infra::keybinds_static::StaticKeybindProvider;
 use plinth_infra::template_dir::TemplateDir;
 use tauri::{Emitter, Manager, Runtime};
 
+pub mod applications;
 pub mod background;
 pub mod commands;
 pub mod data_uri;
@@ -301,6 +304,12 @@ pub fn run() {
                 Arc::clone(&panel_window),
                 panel.mouse_guard_switch(),
             );
+            let applications: Arc<dyn ApplicationsStore> =
+                Arc::new(FsApplicationsStore::in_dir(&data));
+            app.manage(Mutex::new(AppFollow::new(applications::associations_of(
+                applications.as_ref(),
+            ))));
+            app.manage(applications);
             app.manage(data);
             app.manage(Mutex::new(panel));
             app.manage(mouse_guard);
@@ -324,6 +333,8 @@ pub fn run() {
             tray::build_tray(app, menu)?;
             // Placed and with its tray, the panel follows the displays.
             displays::watch_displays(app.handle());
+            // And the application in front.
+            applications::start_following(app.handle())?;
             // And it is not drawn while nobody can see it.
             let handle = app.handle().clone();
             visibility::watch_screens(&visibility::ScreenWatcherImpl::new(), move |why, on| {

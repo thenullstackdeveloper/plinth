@@ -52,15 +52,16 @@ const portIsOpen = () =>
 let folders = 0;
 
 /**
- * Starts Plinth with the template in the folder `template`, and waits for its panel. `files` are
- * texts written last in its data folder, by their path there. With `record`, it writes its keys and
+ * Starts Plinth with the template in the folder `template`, and waits for its panel. `templates` are
+ * the folders of others it has too. `files` are texts written last in its data folder, by their path there. With `record`, it writes its keys and
  * launchers down instead, and `recorded()` gives them. With `settings`, its settings window opens too:
- * `settingsPage`, with its map drawn. `restart()` closes it and opens it again on the same data, and
- * gives what this gives. `pickInTray(id)` picks an item of the tray's menu, and `trayTemplates()` says
+ * `settingsPage`, with its map drawn. `restart(meanwhile)` closes it, waits for
+ * `meanwhile()` if there is one, opens it again on the same data, and gives what this gives. `pickInTray(id)` picks an item of the tray's menu, and `trayTemplates()` says
  * its templates and which one is checked. `stop()`, of any of them, ends the last one and deletes the data.
  */
 export async function startPlinth({
   template,
+  templates = [],
   prefs = {},
   launchers,
   files = {},
@@ -71,7 +72,9 @@ export async function startPlinth({
   folders += 1;
   const dir = join(DATA_ROOT, `data-${process.pid}-${folders}`);
   const name = basename(template);
-  cpSync(template, join(dir, "templates", name), { recursive: true });
+  for (const folder of [template, ...templates]) {
+    cpSync(folder, join(dir, "templates", basename(folder)), { recursive: true });
+  }
   const saved = {
     sidebar_side: "right",
     last_template: `${name}/`,
@@ -93,8 +96,9 @@ export async function startPlinth({
     current = await open({ dir, record, settings });
     return { ...current, stop, restart };
   };
-  const restart = async () => {
+  const restart = async (meanwhile) => {
     await current.close();
+    await meanwhile?.();
     return start();
   };
   try {

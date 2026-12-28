@@ -254,6 +254,8 @@ pub struct Answer {
     /// Whether the press changed the mouse guard or the sidebar's side, so
     /// Plinth settings reads them again.
     pub settings_changed: bool,
+    /// Whether the press locked the panel or unlocked it.
+    pub lock_changed: bool,
 }
 
 /// How the UI names a layout, in `GridDto.mode` and in the settings.
@@ -538,6 +540,12 @@ where
     /// The template the user last chose, as saved in the prefs. It only
     /// changes on a switch, so a fallback at startup never overwrites it.
     last_template: Option<String>,
+    /// Whether the template on screen is there for the application in use,
+    /// and not because the user chose it.
+    for_app: bool,
+    /// Whether the displays asked for another template while the panel was
+    /// locked.
+    held_back: bool,
     /// Where the panel goes, as the user chose it in the settings.
     display: DisplayPrefs,
     /// The side of a page key the user chose, even where the template on
@@ -646,6 +654,8 @@ where
             startup_errors: Vec::new(),
             template_name: None,
             last_template,
+            for_app: false,
+            held_back: false,
             display,
             key_size,
             layout,
@@ -715,6 +725,32 @@ where
         self.last_template.as_deref()
     }
 
+    /// Whether the template on screen is there for the application in use.
+    pub fn is_for_app(&self) -> bool {
+        self.for_app
+    }
+
+    /// Says whether the template on screen is there for the application in
+    /// use; every other one that comes up is not.
+    pub fn set_for_app(&mut self, for_app: bool) {
+        self.for_app = for_app;
+    }
+
+    /// Whether the displays asked for another template while the panel was
+    /// locked, so they have to be followed again once it is not.
+    pub fn is_held_back(&self) -> bool {
+        self.held_back
+    }
+
+    pub fn set_held_back(&mut self, held_back: bool) {
+        self.held_back = held_back;
+    }
+
+    /// Whether the panel is locked: its template does not change then.
+    pub fn is_locked(&self) -> bool {
+        self.state.is_locked()
+    }
+
     /// Takes `size` and the template `name` for the displays connected now,
     /// without saving anything. With the template on screen, it only checks
     /// that it fits `size` and keeps the page and the lock. With another
@@ -751,6 +787,8 @@ where
     /// is stopped first: its buttons are gone.
     fn put_template(&mut self, template: Template, name: Option<&str>) {
         self.release_all();
+        self.for_app = false;
+        self.held_back = false;
         self.schedule.clear();
         self.generation += 1;
         self.images = encode_images(&template, self.generation);
@@ -1206,18 +1244,21 @@ where
     ) -> Result<Answer, PanelError> {
         let settings = |panel: &Self| (panel.state.sidebar_side(), panel.keep_mouse_off());
         let before = settings(self);
+        let was_locked = self.is_locked();
         match self.press(component_id, seen, touch, gesture) {
             Ok(outcome) => Ok(Answer {
                 view: self.render_with(outcome.transition),
                 quit: outcome.quit,
                 launch: outcome.launch,
                 settings_changed: settings(self) != before,
+                lock_changed: self.is_locked() != was_locked,
             }),
             Err(PanelError::Blocked(_)) => Ok(Answer {
                 view: self.render(),
                 quit: false,
                 launch: None,
                 settings_changed: false,
+                lock_changed: false,
             }),
             Err(e) => Err(e),
         }
@@ -5447,5 +5488,33 @@ sidebar:
         readings.set_cpu_load(Ok(Some(90)));
         assert!(panel.read_due(start + Duration::from_millis(4000)));
         assert_eq!(button_of(&panel, "cpu")["label"], "Hot 90%");
+    }
+
+    #[test]
+    fn the_panel_says_whether_it_is_locked() {
+        let mut panel = panel_with(WOW_DEFAULT_KEYS_TEMPLATE);
+        assert!(!panel.is_locked());
+        press_here(&mut panel, "lock").unwrap();
+        assert!(panel.is_locked());
+        press_here(&mut panel, "lock").unwrap();
+        assert!(!panel.is_locked());
+
+        // A new template starts unlocked.
+        press_here(&mut panel, "lock").unwrap();
+        panel
+            .switch_template("wow-demo.yaml", &single(WOW_DEMO_TEMPLATE))
+            .unwrap();
+        assert!(!panel.is_locked());
+    }
+
+    #[test]
+    fn a_press_says_whether_it_changed_the_lock() {
+        let mut panel = panel_with(&with_switch_side(WOW_DEMO_TEMPLATE));
+        let changes = |panel: &mut TestPanel<InMemoryConfigStore>, id: &str| {
+            answer_here(panel, id).unwrap().lock_changed
+        };
+        assert!(changes(&mut panel, "lock"));
+        assert!(changes(&mut panel, "lock"));
+        assert!(!changes(&mut panel, "switch_side"));
     }
 }
