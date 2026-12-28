@@ -8,7 +8,7 @@
 
 use std::path::Path;
 use std::process::Command;
-use std::sync::Mutex;
+use std::sync::{Mutex, PoisonError};
 
 use plinth_application::{Clock, ConfigStore, GameKeybindProvider, InputSender};
 use plinth_domain::PanelSize;
@@ -22,7 +22,7 @@ use tauri::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem, Submenu};
 use tauri::tray::{TrayIcon, TrayIconBuilder};
 use tauri::{AppHandle, Emitter, Manager, Runtime};
 
-use crate::applications::reload_apart;
+use crate::applications::{pick_in_turn, pick_on, reload_apart};
 use crate::commands::{
     AppPanel, Outputs, TemplateErrorPayload, PANEL_CHANGED_EVENT, SETTINGS_CHANGED_EVENT,
     TEMPLATE_ERROR_EVENT,
@@ -114,13 +114,18 @@ pub enum MenuLine {
     },
 }
 
+/// What the menu says over the templates of a locked panel.
+const LOCKED_LINE: &str = "Panel locked: unlock it to change template";
+
 /// The `Templates` submenu: the `Built-in` group, a separator, the `My
 /// templates` group (a disabled `(none)` when the user has none), a
 /// separator, then `Import Stream Deck profile…`, `Reload templates` and
-/// `Open templates folder`.
+/// `Open templates folder`. With the panel `locked` its template does not
+/// change: a first line says so, and the templates are greyed.
 pub fn templates_menu_model(
     builtin: Vec<TemplateMenuEntry>,
     user: Vec<TemplateMenuEntry>,
+    locked: bool,
 ) -> Vec<MenuLine> {
     let mut lines = vec![MenuLine::Header("Built-in".into())];
     lines.extend(builtin.into_iter().map(MenuLine::Template));
@@ -148,6 +153,37 @@ pub fn templates_menu_model(
         id: TRAY_OPEN_FOLDER_ID.into(),
         label: "Open templates folder".into(),
     });
+    if locked {
+        lock_lines(&mut lines);
+    }
+    lines
+}
+
+/// Greys the templates of `lines`, which stay checked as they are, and says
+/// why over them.
+fn lock_lines(lines: &mut Vec<MenuLine>) {
+    for line in lines.iter_mut() {
+        if let MenuLine::Template(entry) = line {
+            entry.enabled = false;
+        }
+    }
+    let why = [MenuLine::Header(LOCKED_LINE.into()), MenuLine::Separator];
+    lines.splice(0..0, why);
+}
+
+/// The menu `lines` of a panel that was not locked, with the template whose
+/// key is `active` checked, and `locked` or not.
+pub fn menu_again(lines: &[MenuLine], active: Option<&str>, locked: bool) -> Vec<MenuLine> {
+    let mut lines = lines.to_vec();
+    for line in &mut lines {
+        if let MenuLine::Template(entry) = line {
+            let key = template_name_from_menu_id(&entry.id);
+            entry.checked = key.is_some() && key == active;
+        }
+    }
+    if locked {
+        lock_lines(&mut lines);
+    }
     lines
 }
 
@@ -158,11 +194,13 @@ pub fn templates_menu_for(
     folders: &TemplateFolders,
     active: Option<&str>,
     size: PanelSize,
+    locked: bool,
 ) -> Vec<MenuLine> {
     let loads = |package: &TemplatePackage| loads_with_wow_catalog(package, size);
     templates_menu_model(
         template_entries(&folders.builtin, BUILTIN_PREFIX, loads, active),
         template_entries(&folders.user, "", loads, active),
+        locked,
     )
 }
 
@@ -280,6 +318,7 @@ pub fn build_tray<R: Runtime, M: Manager<R>>(
 ) -> tauri::Result<TrayIcon<R>> {
     let (menu, items) = build_menu(manager, &lines)?;
     manager.manage(TrayTemplateItems(Mutex::new(items)));
+    manager.manage(TrayLines(Mutex::new(lines.clone())));
 
     let mut builder = TrayIconBuilder::with_id(TRAY_ID)
         .tooltip(TOOLTIP)
@@ -445,7 +484,39 @@ pub(crate) fn check_active_template<R: Runtime>(app: &AppHandle<R>, active: Opti
 /// waiting for that lock (a pick in the tray).
 pub(crate) fn rebuild_templates_menu<R: Runtime>(app: &AppHandle<R>, panel: &AppPanel) {
     let folders = app.state::<TemplateFolders>();
-    let lines = templates_menu_for(&folders, panel.template_name(), panel.size());
+    let (active, size) = (panel.template_name(), panel.size());
+    let lines = templates_menu_for(&folders, active, size, false);
+    let shown = menu_again(&lines, active, panel.is_locked());
+    keep_lines(app, lines);
+    put_menu_apart(app, shown);
+}
+
+/// The lines of the menu as they were last read, for a panel that is not
+/// locked.
+pub struct TrayLines(pub Mutex<Vec<MenuLine>>);
+
+fn keep_lines<R: Runtime>(app: &AppHandle<R>, lines: Vec<MenuLine>) {
+    let state = app.state::<TrayLines>();
+    *state.0.lock().unwrap_or_else(PoisonError::into_inner) = lines;
+}
+
+/// Puts the menu there is again, for a panel that has been locked or
+/// unlocked. No template has changed, so none is read.
+pub(crate) fn put_menu_again<R: Runtime>(app: &AppHandle<R>) {
+    let state = app.state::<Mutex<AppPanel>>();
+    let panel = state.lock().unwrap_or_else(PoisonError::into_inner);
+    let shown = {
+        let lines = app.state::<TrayLines>();
+        let lines = lines.0.lock().unwrap_or_else(PoisonError::into_inner);
+        menu_again(&lines, panel.template_name(), panel.is_locked())
+    };
+    // With the panel's lock, so two of these are put in their order.
+    put_menu_apart(app, shown);
+}
+
+/// Puts a menu with `lines` on the tray icon, on the main thread, without
+/// waiting for it.
+fn put_menu_apart<R: Runtime>(app: &AppHandle<R>, lines: Vec<MenuLine>) {
     let handle = app.clone();
     if let Err(e) = app.run_on_main_thread(move || put_templates_menu(&handle, &lines)) {
         eprintln!("plinth: could not rebuild the templates menu: {e}");
@@ -521,23 +592,16 @@ where
         .map_err(|e| explain(e.to_string()))
 }
 
-/// Switches the panel to the template `key` and tells the UI to redraw, or, if it does not load, to show why. Then it re-checks
-/// every item against the active template (a click flips a check item on its
-/// own, whatever happened).
+/// Picks the template `key` for the panel, as [`pick_on`] does, and tells the
+/// panel why if it does not load. On a thread of its own: the main one, where
+/// the click comes, must not wait for its turn.
 fn choose_template<R: Runtime>(app: &AppHandle<R>, key: &str) {
-    let folders = app.state::<TemplateFolders>();
-    let panel_state = app.state::<Mutex<AppPanel>>();
-    let Ok(mut panel) = panel_state.lock() else {
-        eprintln!("plinth: the panel state is poisoned");
-        return;
-    };
-    match switch_or_explain(&folders, &mut panel, key) {
-        Ok(()) => {
-            if let Err(e) = app.emit(PANEL_CHANGED_EVENT, ()) {
-                eprintln!("plinth: could not tell the UI the panel changed: {e}");
-            }
-        }
-        Err(payload) => {
+    let (app, key) = (app.clone(), key.to_string());
+    std::thread::spawn(move || {
+        let picked = pick_in_turn(&app, |folders, follow, panel| {
+            pick_on(folders, follow, panel, &key)
+        });
+        if let Err(payload) = picked {
             if let Err(e) = app.emit(TEMPLATE_ERROR_EVENT, &payload) {
                 eprintln!(
                     "plinth: could not tell the UI why `{key}` did not load ({}): {e}",
@@ -545,21 +609,7 @@ fn choose_template<R: Runtime>(app: &AppHandle<R>, key: &str) {
                 );
             }
         }
-    }
-    let active = panel
-        .template_name()
-        .map(|n| format!("{TEMPLATE_ID_PREFIX}{n}"));
-    let items_state = app.state::<TrayTemplateItems<R>>();
-    let Ok(items) = items_state.0.lock() else {
-        eprintln!("plinth: the templates menu state is poisoned");
-        return;
-    };
-    for item in items.iter() {
-        let checked = active.as_deref() == Some(item.id().as_ref());
-        if let Err(e) = item.set_checked(checked) {
-            eprintln!("plinth: could not update the templates menu: {e}");
-        }
-    }
+    });
 }
 
 #[cfg(test)]
@@ -865,7 +915,7 @@ sidebar:
         let ten = ten_columns_template();
         let (root, folders) = folders("menu-size", &[], &[("ten.yaml", &ten)]);
         let label = |size| {
-            templates_menu_for(&folders, None, size)
+            templates_menu_for(&folders, None, size, false)
                 .into_iter()
                 .find_map(|line| match line {
                     MenuLine::Template(entry) if entry.id == "template:ten.yaml" => {
@@ -890,7 +940,7 @@ sidebar:
             &[],
             &[("eleven.yaml", &eleven), ("nine.yaml", &nine)],
         );
-        let labels: Vec<String> = templates_menu_for(&folders, None, PANEL_SIZE)
+        let labels: Vec<String> = templates_menu_for(&folders, None, PANEL_SIZE, false)
             .into_iter()
             .filter_map(|line| match line {
                 MenuLine::Template(entry) => Some(entry.label),
@@ -997,7 +1047,7 @@ sidebar:
 
     #[test]
     fn the_menu_ends_with_import_reload_and_open_folder() {
-        let model = templates_menu_model(vec![entry("a.yaml")], vec![entry("b.yaml")]);
+        let model = templates_menu_model(vec![entry("a.yaml")], vec![entry("b.yaml")], false);
         assert_eq!(
             model[model.len() - 4..],
             [
@@ -1071,7 +1121,7 @@ sidebar:
         ];
         expected.extend(tail.clone());
         assert_eq!(
-            templates_menu_for(&folders, Some("builtin:wow-demo.yaml"), PANEL_SIZE),
+            templates_menu_for(&folders, Some("builtin:wow-demo.yaml"), PANEL_SIZE, false),
             expected
         );
 
@@ -1084,7 +1134,7 @@ sidebar:
         ];
         without_mine.extend(tail);
         assert_eq!(
-            templates_menu_model(vec![entry("builtin:wow-demo.yaml")], Vec::new()),
+            templates_menu_model(vec![entry("builtin:wow-demo.yaml")], Vec::new(), false),
             without_mine
         );
         let _ = std::fs::remove_dir_all(root);
@@ -1218,5 +1268,107 @@ sidebar:
         );
         assert_eq!(read_users(), before);
         std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn a_locked_panel_greys_its_templates_and_says_why() {
+        let (root, folders) = folders(
+            "locked",
+            &[
+                ("wow-default-keys.yaml", WOW_DEFAULT_KEYS_TEMPLATE),
+                ("wow-demo.yaml", WOW_DEMO_TEMPLATE),
+            ],
+            &[
+                ("broken.yaml", SHARED_CELL),
+                ("wow-demo.yaml", WOW_DEMO_TEMPLATE),
+            ],
+        );
+        let why = [
+            MenuLine::Header("Panel locked: unlock it to change template".into()),
+            MenuLine::Separator,
+        ];
+        // The rest can still be used.
+        let tail = [
+            MenuLine::Separator,
+            MenuLine::Action {
+                id: "import-profile".into(),
+                label: "Import Stream Deck profile…".into(),
+            },
+            MenuLine::Action {
+                id: "reload-templates".into(),
+                label: "Reload templates".into(),
+            },
+            MenuLine::Action {
+                id: "open-templates-folder".into(),
+                label: "Open templates folder".into(),
+            },
+        ];
+        // The menu with its templates enabled or not.
+        let menu = |enabled| {
+            [
+                MenuLine::Header("Built-in".into()),
+                template_line(
+                    "template:builtin:wow-default-keys.yaml",
+                    "wow-default-keys",
+                    enabled,
+                    false,
+                ),
+                template_line("template:builtin:wow-demo.yaml", "wow-demo", enabled, true),
+                MenuLine::Separator,
+                MenuLine::Header("My templates".into()),
+                template_line("template:broken.yaml", "broken (invalid)", enabled, false),
+                template_line("template:wow-demo.yaml", "wow-demo", enabled, false),
+            ]
+        };
+        let active = Some("builtin:wow-demo.yaml");
+        assert_eq!(
+            templates_menu_for(&folders, active, PANEL_SIZE, true),
+            [&why[..], &menu(false), &tail].concat()
+        );
+        assert_eq!(
+            templates_menu_for(&folders, active, PANEL_SIZE, false),
+            [&menu(true)[..], &tail].concat()
+        );
+
+        // Without any of the user's, the same line says so.
+        let without_mine = [
+            MenuLine::Header("Built-in".into()),
+            template_line("template:builtin:a.yaml", "a", false, false),
+            MenuLine::Separator,
+            MenuLine::Header("My templates".into()),
+            template_line("none", "(none)", false, false),
+        ];
+        assert_eq!(
+            templates_menu_model(vec![entry("builtin:a.yaml")], Vec::new(), true),
+            [&why[..], &without_mine, &tail].concat()
+        );
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn the_menu_there_is_locks_and_unlocks_without_reading_anything() {
+        let (root, folders) = folders(
+            "again",
+            &[("wow-demo.yaml", WOW_DEMO_TEMPLATE)],
+            &[("keys.yaml", WOW_DEFAULT_KEYS_TEMPLATE)],
+        );
+        let menu = |active, locked| templates_menu_for(&folders, Some(active), PANEL_SIZE, locked);
+        let lines = menu("keys.yaml", false);
+        let expected = [
+            menu("keys.yaml", true),
+            menu("keys.yaml", false),
+            menu("builtin:wow-demo.yaml", true),
+        ];
+        // The folders may be gone: what was read is enough.
+        std::fs::remove_dir_all(root).unwrap();
+
+        assert_eq!(
+            [
+                menu_again(&lines, Some("keys.yaml"), true),
+                menu_again(&lines, Some("keys.yaml"), false),
+                menu_again(&lines, Some("builtin:wow-demo.yaml"), true),
+            ],
+            expected
+        );
     }
 }

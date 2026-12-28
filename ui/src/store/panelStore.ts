@@ -9,6 +9,7 @@ import type {
   RenderView,
   TemplateError,
   TemplateImages,
+  TemplateQuestion,
   ViewKey,
 } from "../adapters/panelApi";
 import { safeImageSrc } from "../image";
@@ -34,6 +35,8 @@ type PanelState = {
   templateErrors: TemplateError[];
   /** The Quit the panel is asking about, `null` while it asks nothing. */
   quitPrompt: QuitPrompt | null;
+  /** Whether to change the template, as Rust asks it, `null` while it asks nothing. */
+  question: TemplateQuestion | null;
   load(): Promise<void>;
   /**
    * Asks for the view again, without the images: a value on screen changed. The view that comes
@@ -70,6 +73,10 @@ type PanelState = {
   confirmQuit(): Promise<void>;
   /** Closes the prompt and sends nothing. */
   cancelQuit(): void;
+  /** Shows what Rust asks, in place of the quit prompt, or takes it away with `null`. */
+  showQuestion(question: TemplateQuestion | null): void;
+  /** Takes the question away and answers it. What comes of it comes as the panel's own change. */
+  answerQuestion(change: boolean): Promise<void>;
   /** A change of view, such as a swipe's next page. */
   navigate(intent: NavIntent): Promise<void>;
   /** Puts what did not load at the start behind any card already shown. */
@@ -138,6 +145,7 @@ export const usePanelStore = create<PanelState>()((set, get) => ({
   error: null,
   templateErrors: [],
   quitPrompt: null,
+  question: null,
 
   // The images first, so the view never names an image the table does not have yet.
   load: async () => {
@@ -222,6 +230,21 @@ export const usePanelStore = create<PanelState>()((set, get) => ({
   },
 
   cancelQuit: () => set({ quitPrompt: null }),
+
+  showQuestion(question) {
+    set(question === null ? { question } : { question, quitPrompt: null });
+  },
+
+  async answerQuestion(change) {
+    const { question } = get();
+    if (question === null) return;
+    set({ question: null });
+    try {
+      await panelApi.answerTemplateQuestion(question.id, change);
+    } catch {
+      // The template stays, which is what the panel shows.
+    }
+  },
 
   // A release waits for the down press of the same button that may still be on its way, so
   // Rust never sees it first and leaves the repeat running.

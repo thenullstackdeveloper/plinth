@@ -10,7 +10,10 @@ import {
   changeTemplates,
   contrastProblems,
   DEFAULT_TEMPLATES,
+  emitAnswered,
   emitDisplaysChanged,
+  emitInUse,
+  emitLocked,
   emitPanelChanged,
   emitReadings,
   emitSettingsChanged,
@@ -571,10 +574,13 @@ async function openListening(page: Page, options: FakeOptions): Promise<void> {
       const heard = (await calls(page))
         .filter(({ cmd }) => cmd === "plugin:event|listen")
         .map(({ args }) => (args as { event: string }).event);
-      const missing = Object.entries({ "panel-changed": 3, "panel-readings": 1, "settings-changed": 3 });
-      return missing.filter(([event, times]) => heard.filter((one) => one === event).length < times);
+      return heard.sort();
     })
-    .toEqual([]);
+    .toEqual([
+      ...Array(3).fill("panel-changed"),
+      "panel-readings",
+      ...Array(3).fill("settings-changed"),
+    ]);
 }
 
 /** How many times wider than high the small panel is. */
@@ -1538,6 +1544,135 @@ for (const { line, options, keySize } of [
   });
 }
 
+/** Enshrouded in use, with `raid` on the panel; the user's own is `desktop/`. */
+const IN_ENSHROUDED: FakeOptions = {
+  ...RAID.shows,
+  templates: { active: RAID_NAMED, app: "Enshrouded", waiting: DEFAULT_TEMPLATES.active, user: [BROKEN, RAID, WORK] },
+  applications: {
+    saved: [{ program: "enshrouded.exe", name: "Enshrouded", template: "raid.yaml" }],
+    inUse: "enshrouded.exe",
+  },
+};
+
+const IN_USE = "Enshrouded is in use. `desktop/` comes back when you leave it.";
+const LOCKED = "Panel locked: unlock it to change template";
+
+test("the application in use is told, with the template that comes back", async ({ page }) => {
+  await openListening(page, IN_ENSHROUDED);
+  await expect(waitingLine(page)).toHaveText(IN_USE);
+  await expect(waitingLine(page)).toBeInViewport({ ratio: 1 });
+  expect(await shownTemplate(page)).toBe("raid");
+  for (const selector of SCROLLERS) expect(await overflowOf(page, selector), selector).toEqual(NO_OVERFLOW);
+  expect(await cutTexts(page)).toEqual([]);
+
+  await emitInUse(page, null);
+  await expect(waitingLine(page)).toHaveCount(0);
+  await expect.poll(() => shownTemplate(page)).toBe("desktop/");
+
+  // Without an application, one picked is the user's own at once.
+  await picker(page).selectOption({ label: "work" });
+  await expect.poll(() => shownTemplate(page)).toBe("work");
+  await expect(waitingLine(page)).toHaveCount(0);
+  await emitInUse(page, "enshrouded.exe");
+  await expect(waitingLine(page)).toHaveText("Enshrouded is in use. `work` comes back when you leave it.");
+});
+
+test("a template chosen with an application in use waits for the answer on the panel", async ({ page }) => {
+  await openListening(page, IN_ENSHROUDED);
+  await picker(page).selectOption({ label: "work" });
+  await expect(waitingLine(page)).toHaveText("Answer on the panel: change to `work`?");
+  await expect(waitingLine(page)).toHaveCount(1);
+  await expect(waitingLine(page)).toBeInViewport({ ratio: 1 });
+  // The picker goes back to the one on the panel, and can be used.
+  await expect.poll(() => shownTemplate(page)).toBe("raid");
+  await expect(picker(page)).toBeEnabled();
+  await expect(smallLabels(page)).toHaveText(["Ready check"]);
+  // It is answered on the panel, not here.
+  await expect(page.getByRole("alertdialog")).toHaveCount(0);
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  for (const selector of SCROLLERS) expect(await overflowOf(page, selector), selector).toEqual(NO_OVERFLOW);
+
+  // The last one chosen is the one asked about.
+  await picker(page).selectOption({ label: "features" });
+  await expect(waitingLine(page)).toHaveText("Answer on the panel: change to `features`?");
+
+  await emitAnswered(page, false);
+  await expect(waitingLine(page)).toHaveText(IN_USE);
+  expect(await shownTemplate(page)).toBe("raid");
+
+  await picker(page).selectOption({ label: "work" });
+  await expect(waitingLine(page)).toHaveText("Answer on the panel: change to `work`?");
+  await emitAnswered(page, true);
+  await expect.poll(() => shownTemplate(page)).toBe("work");
+  await expect(smallLabels(page)).toHaveText(["Mute"]);
+  await expect(waitingLine(page)).toHaveText(IN_USE);
+  expect(await picked(page)).toEqual([{ key: "work.yaml" }, { key: "builtin:features.yaml" }, { key: "work.yaml" }]);
+});
+
+test("one picked in the tray is told to wait too, and leaving the application takes it away", async ({ page }) => {
+  await openListening(page, IN_ENSHROUDED);
+  await emitTemplatePicked(page, "work.yaml");
+  await expect(waitingLine(page)).toHaveText("Answer on the panel: change to `work`?");
+  await emitInUse(page, null);
+  await expect(waitingLine(page)).toHaveCount(0);
+  await expect.poll(() => shownTemplate(page)).toBe("desktop/");
+});
+
+test("with an application in use, one that does not load is refused and nothing is asked", async ({ page }) => {
+  await openListening(page, IN_ENSHROUDED);
+  await picker(page).selectOption({ label: "broken (invalid)" });
+  await expect(page.getByRole("alert")).toHaveText(BROKEN_REFUSAL);
+  await expect.poll(() => shownTemplate(page)).toBe("raid");
+  await expect(waitingLine(page)).toHaveText(IN_USE);
+});
+
+for (const { name, options, own } of [
+  { name: "with no application", options: { templates: { user: [RAID] } }, own: "desktop/" },
+  { name: "with an application in use", options: IN_ENSHROUDED, own: "raid" },
+] satisfies { name: string; options: FakeOptions; own: string }[]) {
+  test(`with the panel locked the templates are greyed and it says why, until it is unlocked: ${name}`, async ({ page }) => {
+    await openListening(page, options);
+    await expect(picker(page)).toBeEnabled();
+    const before = await waitingLine(page).allTextContents();
+
+    await emitLocked(page, true);
+    await expect(picker(page)).toBeDisabled();
+    await expect(waitingLine(page)).toHaveText(LOCKED);
+    await expect(waitingLine(page)).toHaveCount(1);
+    await expect(waitingLine(page)).toBeInViewport({ ratio: 1 });
+    expect(await shownTemplate(page)).toBe(own);
+    for (const selector of SCROLLERS) expect(await overflowOf(page, selector), selector).toEqual(NO_OVERFLOW);
+    expect(await cutTexts(page)).toEqual([]);
+
+    await emitLocked(page, false);
+    await expect(picker(page)).toBeEnabled();
+    await expect.poll(() => waitingLine(page).allTextContents()).toEqual(before);
+    expect(await shownTemplate(page)).toBe(own);
+    expect(await picked(page)).toEqual([]);
+  });
+}
+
+test("a panel locked before the window opens has its templates greyed from the start", async ({ page }) => {
+  await openListening(page, { locked: true });
+  await expect(picker(page)).toBeDisabled();
+  await expect(waitingLine(page)).toHaveText(LOCKED);
+});
+
+test("one chosen as the lock goes on is refused at the foot", async ({ page }) => {
+  await openListening(page, { templates: { user: [RAID] } });
+  await holdAnswers(page, "set_template");
+  await picker(page).selectOption({ label: "raid" });
+  await expect.poll(() => heldAnswers(page, "set_template")).toBe(1);
+  await emitLocked(page, true);
+  await letAnswerGo(page, "set_template", 0);
+
+  await expect(page.getByRole("alert")).toHaveText("The panel is locked: unlock it to change its template");
+  await expect.poll(() => shownTemplate(page)).toBe("desktop/");
+  await expect(picker(page)).toBeDisabled();
+  await expect(waitingLine(page)).toHaveText(LOCKED);
+  await expect(smallLabels(page)).toHaveText(["World map", "Character"]);
+});
+
 test("a template with a name of 80 letters stays inside the head", async ({ page }) => {
   const [shown, waiting] = ["RAIDS", "CALLS"].map((start) => start + " MAMMOTH WARBAND WOW MAIN".repeat(3));
   expect([shown.length, waiting.length]).toEqual([80, 80]);
@@ -1567,6 +1702,29 @@ test("a template with a name of 80 letters stays inside the head", async ({ page
   expect(apart, `${JSON.stringify(select)} and ${JSON.stringify(line)}`).toBe(true);
   for (const selector of SCROLLERS) expect(await overflowOf(page, selector), selector).toEqual(NO_OVERFLOW);
 });
+
+for (const { name, asked } of [
+  { name: "the application in use", asked: false },
+  { name: "the question", asked: true },
+]) {
+  test(`with names of 80 letters the line of ${name} stays inside the head`, async ({ page }) => {
+    const [program, shown, own] = ["GAMES", "RAIDS", "CALLS"].map((start) => start + " MAMMOTH WARBAND WOW MAIN".repeat(3));
+    await openListening(page, {
+      templates: {
+        active: { key: `${shown}.yaml`, label: shown },
+        app: program,
+        waiting: { key: `${own}.yaml`, label: own },
+        user: [mine(shown, "Ready check"), mine(own, "Mute")],
+      },
+    });
+    if (asked) await emitTemplatePicked(page, `${own}.yaml`);
+    await expect(waitingLine(page)).toHaveText(
+      asked ? `Answer on the panel: change to \`${own}\`?` : `${program} is in use. \`${own}\` comes back when you leave it.`,
+    );
+    await expect(waitingLine(page)).toBeInViewport({ ratio: 1 });
+    for (const selector of SCROLLERS) expect(await overflowOf(page, selector), selector).toEqual(NO_OVERFLOW);
+  });
+}
 
 test("a template is chosen with the keyboard, and the focus stays on the picker", async ({ page }) => {
   await openListening(page, { templates: { user: [BROKEN, RAID, WORK] } });
@@ -1856,6 +2014,25 @@ test("the panel changes at once with the application in use, and nothing is aske
   await section(page, "Panel").click();
   await expect(smallLabels(page)).toHaveText(["World map", "Character"]);
   expect(await picked(page)).toEqual([]);
+});
+
+test("with the panel locked the applications can still be changed, and the panel gets it unlocked", async ({ page }) => {
+  await openApplicationsView(page, IN_ENSHROUDED);
+  await emitLocked(page, true);
+  await expect(picker(page)).toBeDisabled();
+  await expect(templateFor(page, "Enshrouded")).toBeEnabled();
+  await expect(addButton(page)).toBeEnabled();
+
+  await templateFor(page, "Enshrouded").selectOption({ label: "work" });
+  await expectApplications(page, { Enshrouded: "work" });
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  expect(await shownTemplate(page)).toBe("raid");
+  await expect(waitingLine(page)).toHaveText(LOCKED);
+
+  await emitLocked(page, false);
+  await expect.poll(() => shownTemplate(page)).toBe("work");
+  await expect(picker(page)).toBeEnabled();
+  await expect(waitingLine(page)).toHaveText(IN_USE);
 });
 
 test("an open program is added at the end, and nothing is saved until it has a template", async ({ page }) => {

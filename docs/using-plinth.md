@@ -66,8 +66,8 @@ there are too many. Inside a folder it shows the way to it. Touching the strip d
 Plinth has an icon in the Windows notification area. Its menu has:
 
 - **Templates**, with the ones that come with Plinth under **Built-in** and yours under **My
-  templates**. Pick one to put it on the panel. The active one has a check mark, and Plinth opens
-  with it next time.
+  templates**. Pick one to put it on the panel, and Plinth opens with it next time. The one on
+  the panel has a check mark. While the panel is locked they are greyed: unlock it first.
 - **Import Stream Deck profile…**, inside **Templates**: see
   [Importing a Stream Deck profile](your-templates.md#importing-a-stream-deck-profile).
 - **Reload templates**, also there, reads both folders again, so a template you have just added or
@@ -94,8 +94,9 @@ The one on the panel, and the way to change it. It lists the same templates as t
 same marks, and a template you have just added is there when you come back to the window.
 
 - One that does not load or does not fit is refused, and the panel keeps its own.
-- A line says so when the one you chose is not on the panel, because its display is missing or it
-  no longer loads or fits.
+- A line says so when the one you chose is not on the panel, because an application has its own
+  there, its display is missing or it no longer loads or fits. It also says when the panel is waiting
+  for an answer, or is locked and its template cannot change.
 
 ### Where the panel goes
 
@@ -206,7 +207,14 @@ the touch keyboard, locking the computer and Plinth's own windows do not count; 
 folder do. Something in front for less than half a second changes nothing.
 
 When the template changes, held keys are let go and loops stop. **While the panel is locked, its
-template does not change**; unlock it and it takes the one that goes with what you are using.
+template does not change**, on its own or by hand; unlock it and it takes the one that goes with what
+you are using.
+
+**To use another template for a while**, pick it as always, in the tray or at the top of the window.
+The panel asks before it changes anything, so nothing you have going stops: **Change** puts the new
+one, and **Keep**, or a touch outside the question, leaves the one there is. What you change to stays
+until you close that application, also if you leave it and come back; the next time you open it, it
+has its own again. The template you chose for everything else does not change.
 
 The list is kept on this computer, in `applications.json`, next to your settings; a template never
 says which program it is for.

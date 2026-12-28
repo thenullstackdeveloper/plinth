@@ -57,7 +57,7 @@ let folders = 0;
  * launchers down instead, and `recorded()` gives them. With `settings`, its settings window opens too:
  * `settingsPage`, with its map drawn. `restart(meanwhile)` closes it, waits for
  * `meanwhile()` if there is one, opens it again on the same data, and gives what this gives. `pickInTray(id)` picks an item of the tray's menu, and `trayTemplates()` says
- * its templates and which one is checked. `stop()`, of any of them, ends the last one and deletes the data.
+ * its templates, which one is checked and whether each can be picked, `enabled`. `stop()`, of any of them, ends the last one and deletes the data.
  */
 export async function startPlinth({
   template,
@@ -189,7 +189,7 @@ async function open({ dir, record, settings }) {
           10_000,
           () => `The tray does not answer.\n${said}`,
         );
-        return JSON.parse(line).map(([name, checked]) => ({ name, checked }));
+        return JSON.parse(line).map(([name, checked, enabled]) => ({ name, checked, enabled }));
       },
       hwnd: () => panelWindow(child.pid),
       stderr: () => said,

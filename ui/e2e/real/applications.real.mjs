@@ -24,6 +24,7 @@ import {
   settingsWindow,
   showDesktop,
   toFront,
+  touch,
   watchFront,
 } from "./windows.mjs";
 
@@ -193,6 +194,33 @@ const expectPlinthNeverInFront = (front, from) =>
     front.seen(from).filter(({ program }) => [basename(EXE).toLowerCase(), "msedgewebview2.exe"].includes(program)),
     "windows of Plinth in front",
   ).toEqual([]);
+
+/** The question of the panel about changing to the template `asked`. */
+const question = (page, asked) => page.getByRole("alertdialog", { name: `Change to \`${asked}\`?`, exact: true });
+
+/** A finger on the button `name` of the panel, once nothing moves on it. */
+async function touchButton(page, name) {
+  await page.waitForFunction(() =>
+    document
+      .getAnimations()
+      .every((each) => each.playState !== "running" || each.effect?.getComputedTiming().iterations === Infinity),
+  );
+  const { x, y } = await centerOf(page, name);
+  await touch(x, y, 60);
+}
+
+/** What the tray's menu has checked, and what it lets pick. */
+const checkedInTray = async (plinth) =>
+  (await plinth.trayTemplates()).filter(({ checked }) => checked).map(({ name }) => name);
+const enabledInTray = async (plinth) => [...new Set((await plinth.trayTemplates()).map(({ enabled }) => enabled))];
+
+/** Until the tray's menu has `name` checked and nothing else. */
+const expectChecked = (plinth, name) => expect.poll(() => checkedInTray(plinth), CHANGED).toEqual([name]);
+
+/** The line under the picker of the settings, and the picker. */
+const settingsLine = (settings) => settings.locator(".settings-window__waiting");
+const picker = (settings) => settings.getByRole("combobox", { name: "Template", exact: true });
+const shownInSettings = (settings) => picker(settings).evaluate((select) => select.selectedOptions[0]?.text);
 
 const prefsOf = ({ dir }) => readFileSync(join(dir, "prefs.json"), "utf8");
 const chosen = (plinth) => JSON.parse(prefsOf(plinth)).last_template;
@@ -562,5 +590,243 @@ test("an application added in the settings brings its template, and removed it d
   const removed = Date.now();
   await toFront(charmap.hwnd);
   await expectStill(plinth, "mine", removed);
+  expect(prefsOf(plinth), "what the user chose").toBe(prefs);
+});
+
+/** How a key of the record reads, by its scan code: `f`, what `Loop` sends, and `w`, what `Hold` holds. */
+const [LOOP_DOWN, LOOP_UP, HOLD_DOWN, HOLD_UP] = ["key 33 down", "key 33 up", "key 17 down", "key 17 up"];
+
+test("a template picked with an application in use is asked on the panel, and stays until it closes", async ({ desk }) => {
+  const { front } = desk;
+  // Written down: the keys are counted whatever is in front.
+  const plinth = await desk.plinth({ "notepad.exe": "notes/" }, { record: true });
+  const { page, panel, dir } = plinth;
+  const times = (line) => plinth.recorded().split("\n").filter((one) => one === line).length;
+  const associations = () => readFileSync(join(dir, "applications.json"), "utf8");
+  const [prefs, saved] = [prefsOf(plinth), associations()];
+  const notepad = await desk.notepad();
+  await expectShown(plinth, "notes");
+  await expectChecked(plinth, "notes/");
+  const from = Date.now();
+
+  /** The loop starts `more` rounds from now on. */
+  const expectLoopGoesOn = async (more = 3) => {
+    const before = times(LOOP_DOWN);
+    await expect.poll(() => times(LOOP_DOWN), TYPED).toBeGreaterThanOrEqual(before + more);
+  };
+  await press(page, "Hold");
+  await press(page, "Loop");
+  await expectLoopGoesOn();
+
+  await test.step("it asks, and nothing changes meanwhile", async () => {
+    plinth.pickInTray("template:glyphs/");
+    await expect(question(page, "glyphs/")).toBeVisible(CHANGED);
+    await expect(question(page, "glyphs/")).toHaveAccessibleDescription("notepad.exe uses `notes/`.");
+    await expectLoopGoesOn();
+    await pause(STILL_MS);
+    expect(panel.seen(from).map(({ template }) => template)).toEqual(["notes"]);
+    expect((await active(page)).sort()).toEqual(["Hold", "Loop"]);
+    expect([times(HOLD_DOWN), times(HOLD_UP)], "the key held, down and up").toEqual([1, 0]);
+    await expect(question(page, "glyphs/")).toBeVisible();
+    expect(await checkedInTray(plinth)).toEqual(["notes/"]);
+    await shot(page, "applications-question");
+  });
+
+  await test.step("Keep, with a finger, leaves everything as it was", async () => {
+    await touchButton(page, "Keep `notes/`");
+    await expect(question(page, "glyphs/")).toHaveCount(0);
+    await expectLoopGoesOn();
+    await expectStill(plinth, "notes", from);
+    expect((await active(page)).sort()).toEqual(["Hold", "Loop"]);
+    expect([times(HOLD_DOWN), times(HOLD_UP)], "the key held, down and up").toEqual([1, 0]);
+    expect(await checkedInTray(plinth)).toEqual(["notes/"]);
+    console.log(`In front after Keep: ${JSON.stringify(front.now())}`);
+  });
+
+  await test.step("Change, with a finger, brings the one picked and lets go of everything", async () => {
+    plinth.pickInTray("template:glyphs/");
+    await expect(question(page, "glyphs/")).toBeVisible(CHANGED);
+    await touchButton(page, "Change");
+    await expectShown(plinth, "glyphs");
+    await expect(question(page, "glyphs/")).toHaveCount(0);
+    await expectChecked(plinth, "glyphs/");
+    expect(await active(page)).toEqual([]);
+    await expect.poll(() => times(HOLD_UP), TYPED).toBe(1);
+    const [rounds, ups] = [times(LOOP_DOWN), times(LOOP_UP)];
+    expect(ups, "every key of the loop is up").toBe(rounds);
+    await expectStill(plinth, "glyphs", Date.now());
+    expect(times(LOOP_DOWN), "the loop has stopped").toBe(rounds);
+    console.log(`In front after Change: ${JSON.stringify(front.now())}`);
+  });
+  // The dialog takes the focus from nobody.
+  await expectInFront(front, notepad.hwnd);
+
+  const charmap = await desk.charmap();
+  await expectShown(plinth, "mine");
+  await expectChecked(plinth, "mine/");
+  await toFront(notepad.hwnd);
+  await expectShown(plinth, "glyphs");
+  await expectChecked(plinth, "glyphs/");
+  // Neither the user's own nor the application's has changed.
+  expect(prefsOf(plinth), "what the user chose").toBe(prefs);
+  expect(associations(), "the template of each application").toBe(saved);
+
+  await toFront(charmap.hwnd);
+  await expectShown(plinth, "mine");
+  await notepad.close();
+  const again = await desk.notepad();
+  await expectInFront(front, again.hwnd);
+  await expectShown(plinth, "notes");
+  await expectStill(plinth, "notes", Date.now());
+  expectPlinthNeverInFront(front, from);
+});
+
+test("the last template picked is the one asked about, and leaving the application takes the question away", async ({
+  desk,
+}) => {
+  const plinth = await desk.plinth(
+    { "notepad.exe": "notes/" },
+    { settings: true, files: { "templates/broken.yaml": "pages: [" } },
+  );
+  const { page, panel, settingsPage: settings } = plinth;
+  const charmap = await desk.charmap();
+  const notepad = await desk.notepad();
+  await expectShown(plinth, "notes");
+  await expect(settingsLine(settings)).toHaveText("notepad.exe is in use. `mine/` comes back when you leave it.", CHANGED);
+  const from = Date.now();
+
+  plinth.pickInTray("template:glyphs/");
+  await expect(question(page, "glyphs/")).toBeVisible(CHANGED);
+  await expect(settingsLine(settings)).toHaveText("Answer on the panel: change to `glyphs/`?", CHANGED);
+  // Chosen in the settings, without coming to the front.
+  await picker(settings).selectOption({ label: "mine/" });
+  await expect(question(page, "mine/")).toBeVisible(CHANGED);
+  await expect(page.getByRole("alertdialog")).toHaveCount(1);
+  await expect(settingsLine(settings)).toHaveText("Answer on the panel: change to `mine/`?", CHANGED);
+  await expect.poll(() => shownInSettings(settings), CHANGED).toBe("notes/");
+  await shot(settings, "applications-question-settings");
+
+  // The one there is, picked again, is as Keep.
+  plinth.pickInTray("template:notes/");
+  await expect(page.getByRole("alertdialog")).toHaveCount(0, CHANGED);
+  await expect(settingsLine(settings)).toHaveText("notepad.exe is in use. `mine/` comes back when you leave it.", CHANGED);
+
+  // One that does not load is refused, not asked about.
+  await picker(settings).selectOption({ label: "broken (invalid)" });
+  await expect(settings.getByRole("alert")).toHaveText(/^`broken` did not load: ./, CHANGED);
+  await expectStill(plinth, "notes", from);
+
+  plinth.pickInTray("template:glyphs/");
+  await expect(question(page, "glyphs/")).toBeVisible(CHANGED);
+  await toFront(charmap.hwnd);
+  await expectShown(plinth, "mine");
+  await expect(page.getByRole("alertdialog")).toHaveCount(0);
+  await expect(settingsLine(settings)).toHaveCount(0, CHANGED);
+
+  // Back to it, the question does not come back, and nothing was changed to.
+  await toFront(notepad.hwnd);
+  await expectShown(plinth, "notes");
+  await expectStill(plinth, "notes", Date.now());
+  expect(panel.seen(from).map(({ template }) => template)).toEqual(["notes", "mine", "notes"]);
+  expect(chosen(plinth)).toBe("mine/");
+});
+
+test("with an application that has no template, or one that does not load, a pick is the user's own", async ({ desk }) => {
+  const plinth = await desk.plinth({ "notepad.exe": "broken.yaml" }, { files: { "templates/broken.yaml": "pages: [" } });
+  await desk.charmap();
+  await expectShown(plinth, "mine");
+
+  for (const [name, open] of [
+    ["glyphs", undefined],
+    ["notes", desk.notepad],
+  ]) {
+    if (open) {
+      await open();
+      // Long enough in front to count.
+      await expectStill(plinth, "glyphs", Date.now());
+    }
+    plinth.pickInTray(`template:${name}/`);
+    await expectShown(plinth, name);
+    await expect.poll(() => chosen(plinth), CHANGED).toBe(`${name}/`);
+    await expectChecked(plinth, `${name}/`);
+    await expectStill(plinth, name, Date.now());
+  }
+});
+
+test("a locked panel greys its templates in the tray and in the settings, and no pick changes it", async ({ desk }) => {
+  const plinth = await desk.plinth({ "notepad.exe": "notes/" }, { settings: true });
+  const { page, settingsPage: settings, dir } = plinth;
+  const LOCKED = "Panel locked: unlock it to change template";
+  const charmap = await desk.charmap();
+  const notepad = await desk.notepad();
+  await expectShown(plinth, "notes");
+  await expectChecked(plinth, "notes/");
+  const names = (await plinth.trayTemplates()).map(({ name }) => name);
+  expect(names).toEqual(expect.arrayContaining(["glyphs/", "mine/", "notes/"]));
+  expect(await enabledInTray(plinth)).toEqual([true]);
+  await expect(picker(settings)).toBeEnabled();
+  const prefs = prefsOf(plinth);
+  // The settings are always on top, and on a small display they cover the whole panel: the mouse of
+  // Windows would press them instead.
+  const pressCovered = async (name) => {
+    await expect(page.locator(".page-slide")).toHaveCount(1);
+    await button(page, name).click();
+  };
+
+  /** Locked, `template` stays whatever is picked, and nothing is said on the panel. */
+  const expectLocked = async (template) => {
+    await expect.poll(() => enabledInTray(plinth), CHANGED).toEqual([false]);
+    expect(await checkedInTray(plinth), "the mark stays where it was").toEqual([`${template}/`]);
+    expect((await plinth.trayTemplates()).map(({ name }) => name)).toEqual(names);
+    await expect(picker(settings)).toBeDisabled(CHANGED);
+    await expect(settingsLine(settings)).toHaveText(LOCKED, CHANGED);
+    expect(await shownInSettings(settings)).toBe(`${template}/`);
+    const from = Date.now();
+    plinth.pickInTray("template:glyphs/");
+    await expectStill(plinth, template, from);
+    expect(await checkedInTray(plinth)).toEqual([`${template}/`]);
+    await expect(settings.getByRole("alert")).toHaveCount(0);
+    await expect(button(page, "Unlock")).toBeVisible();
+  };
+  const expectUnlocked = async (template) => {
+    await expectShown(plinth, template);
+    await expect.poll(() => enabledInTray(plinth), CHANGED).toEqual([true]);
+    await expectChecked(plinth, `${template}/`);
+    await expect(picker(settings)).toBeEnabled(CHANGED);
+  };
+
+  await test.step("with an application in use", async () => {
+    await pressCovered("Lock");
+    await expectLocked("notes");
+    await shot(settings, "applications-locked-settings");
+  });
+
+  await test.step("its template can be changed, and it comes when the panel is unlocked", async () => {
+    await settings
+      .getByRole("navigation", { name: "Sections", exact: true })
+      .getByRole("button", { name: "Applications", exact: true })
+      .click();
+    const from = Date.now();
+    await settings.getByRole("combobox", { name: "Template for notepad.exe", exact: true }).selectOption({ label: "glyphs/" });
+    await expect
+      .poll(() => JSON.parse(readFileSync(join(dir, "applications.json"), "utf8")).applications, CHANGED)
+      .toEqual([{ program: "notepad.exe", name: "notepad.exe", template: "glyphs/" }]);
+    await expectStill(plinth, "notes", from);
+    await pressCovered("Unlock");
+    await expectUnlocked("glyphs");
+  });
+
+  await test.step("without one too", async () => {
+    await toFront(charmap.hwnd);
+    await expectShown(plinth, "mine");
+    await pressCovered("Lock");
+    await expectLocked("mine");
+    // The one there was comes to the front, and waits for the lock.
+    const from = Date.now();
+    await toFront(notepad.hwnd);
+    await expectStill(plinth, "mine", from);
+    await pressCovered("Unlock");
+    await expectUnlocked("glyphs");
+  });
   expect(prefsOf(plinth), "what the user chose").toBe(prefs);
 });

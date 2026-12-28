@@ -6,7 +6,9 @@ import {
   onPanelChanged,
   onReadingsChanged,
   onTemplateError,
+  onTemplateQuestion,
   startupErrors,
+  templateQuestion,
   type ThemeVars,
 } from "../adapters/panelApi";
 import { usePanelStore } from "../store/panelStore";
@@ -124,6 +126,7 @@ function PanelApp() {
   const queueTemplateErrors = usePanelStore((s) => s.queueTemplateErrors);
   const showTemplateError = usePanelStore((s) => s.showTemplateError);
   const dismissTemplateError = usePanelStore((s) => s.dismissTemplateError);
+  const showQuestion = usePanelStore((s) => s.showQuestion);
 
   useEffect(() => {
     void load();
@@ -140,6 +143,25 @@ function PanelApp() {
   // Show why a template picked in the tray did not load. The panel keeps its
   // template, so nothing is asked again.
   useEffect(() => subscription(onTemplateError(showTemplateError)), [showTemplateError]);
+
+  // Ask what Rust has to ask, also one from before the panel was listening:
+  // that one gives way to whatever has come since.
+  useEffect(() => {
+    let told = false;
+    const stop = subscription(
+      onTemplateQuestion((question) => {
+        told = true;
+        showQuestion(question);
+      }),
+    );
+    templateQuestion().then(
+      (question) => {
+        if (!told) showQuestion(question);
+      },
+      () => {},
+    );
+    return stop;
+  }, [showQuestion]);
 
   // Show what did not load when Plinth started, the last template or
   // `launchers.json`: nothing could tell the panel then. Without an answer,

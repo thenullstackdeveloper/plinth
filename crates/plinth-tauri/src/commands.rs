@@ -27,7 +27,9 @@ use plinth_infra::record::{Record, RecordedLaunchers};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, Runtime, State};
 
-use crate::applications::{app_on_panel, catch_up_apart, settle_apart, wanted_now};
+use crate::applications::{
+    app_on_panel, catch_up_apart, pick_in_turn, pick_on, settle_apart, wanted_now, Picked,
+};
 use crate::displays::{in_turn, place_panel_at, placed, platform_display_names, PanelPlace};
 use crate::import::{
     accept_import, cancel_and_close, import_summary_of, save_import_report, ImportDoneDto,
@@ -42,8 +44,7 @@ use crate::templates::{
     TemplateSource, BUILTIN_PREFIX,
 };
 use crate::tray::{
-    rebuild_templates_menu, switch_or_explain, template_entries, template_label,
-    template_name_from_menu_id,
+    rebuild_templates_menu, template_entries, template_label, template_name_from_menu_id,
 };
 use crate::window::{monitor_infos, panel_size, placement, MonitorInfo};
 
@@ -951,6 +952,11 @@ pub struct TemplateListDto {
     pub active: Option<TemplateChoiceDto>,
     /// The application in use, when the template on the panel is its own.
     pub app: Option<String>,
+    /// Whether the panel is locked, so its template does not change.
+    pub locked: bool,
+    /// The one the panel is asking about, picked while an application has its
+    /// own.
+    pub question: Option<TemplateChoiceDto>,
     /// The one the user chose, when it is not the one on the panel: an
     /// application has its own there, its display is missing, or it does not
     /// load or fit.
@@ -969,6 +975,8 @@ pub fn template_list_of(
     last: Option<&str>,
     size: PanelSize,
     app: Option<&str>,
+    locked: bool,
+    question: Option<&str>,
 ) -> TemplateListDto {
     let group = |dir, prefix| {
         template_entries(
@@ -993,6 +1001,8 @@ pub fn template_list_of(
     TemplateListDto {
         active: active.map(choice),
         app: app.map(str::to_string),
+        locked,
+        question: question.map(choice),
         waiting: last.filter(|last| active != Some(*last)).map(choice),
         builtin: group(&folders.builtin, BUILTIN_PREFIX),
         user: group(&folders.user, ""),
@@ -1007,24 +1017,28 @@ pub async fn list_templates(
     folders: State<'_, TemplateFolders>,
     follow: State<'_, Mutex<AppFollow>>,
 ) -> Result<TemplateListDto, String> {
-    let (active, last, size) = {
+    let (active, last, size, locked) = {
         let panel = panel.lock().map_err(|e| e.to_string())?;
         (
             panel.template_name().map(str::to_string),
             panel.last_template().map(str::to_string),
             panel.size(),
+            panel.is_locked(),
         )
     };
-    let app = app_on_panel(
-        &*follow.lock().map_err(|e| e.to_string())?,
-        active.as_deref(),
-    );
+    let (app, question) = {
+        let follow = follow.lock().map_err(|e| e.to_string())?;
+        let question = follow.question().map(|question| question.asked.clone());
+        (app_on_panel(&follow, active.as_deref()), question)
+    };
     Ok(template_list_of(
         &folders,
         active.as_deref(),
         last.as_deref(),
         size,
         app.as_deref(),
+        locked,
+        question.as_deref(),
     ))
 }
 
@@ -1045,14 +1059,19 @@ pub(crate) fn gone_message(key: &str) -> String {
     format!("`{}` is no longer in its folder", template_label(key))
 }
 
-/// Puts the template `key` of `folders` on `panel`, if it is one of those
-/// listed there. Otherwise it says why, in the words of the panel's error
-/// card, and the panel keeps its template.
+/// Why a template picked in Plinth settings is refused while the panel is
+/// locked.
+const LOCKED: &str = "The panel is locked: unlock it to change its template";
+
+/// Picks the template `key` of `folders` for `panel`, as [`pick_on`] does, if
+/// it is one of those listed there. If it cannot be, it says why, in the
+/// words of the panel's error card, and the panel keeps its template.
 pub fn pick_template<I, P, C, S>(
     folders: &TemplateFolders,
+    follow: &mut AppFollow,
     panel: &mut Panel<I, P, C, S>,
     key: &str,
-) -> Result<(), String>
+) -> Result<Picked, String>
 where
     I: InputSender,
     P: GameKeybindProvider,
@@ -1062,8 +1081,11 @@ where
     if !is_listed(folders, key) {
         return Err(gone_message(key));
     }
-    switch_or_explain(folders, panel, key)
-        .map_err(|e| format!("`{}` did not load: {}", e.name, e.message))
+    match pick_on(folders, follow, panel, key) {
+        Ok(Picked::Locked) => Err(LOCKED.into()),
+        Ok(picked) => Ok(picked),
+        Err(e) => Err(format!("`{}` did not load: {}", e.name, e.message)),
+    }
 }
 
 /// Puts the template `key` on the panel, as a pick in the tray does, and
@@ -1073,21 +1095,11 @@ where
 /// Nothing here waits for the main thread, which may itself be waiting for
 /// the panel's lock.
 #[tauri::command]
-pub async fn set_template(
-    key: String,
-    panel: State<'_, Mutex<AppPanel>>,
-    folders: State<'_, TemplateFolders>,
-    app: AppHandle,
-) -> Result<(), String> {
-    {
-        let mut panel = panel.lock().map_err(|e| e.to_string())?;
-        pick_template(&folders, &mut panel, &key)?;
-        rebuild_templates_menu(&app, &panel);
-    }
-    if let Err(e) = app.emit(PANEL_CHANGED_EVENT, ()) {
-        eprintln!("plinth: could not tell the UI the panel changed: {e}");
-    }
-    Ok(())
+pub async fn set_template(key: String, app: AppHandle) -> Result<(), String> {
+    pick_in_turn(&app, |folders, follow, panel| {
+        pick_template(folders, follow, panel, &key)
+    })
+    .map(|_| ())
 }
 
 /// The variables of Plinth's `default` theme, as `render_state` writes a
@@ -1157,11 +1169,14 @@ mod tests {
         FailingInputSender, FakeClock, FakeCursorKeeper, FakeInputSender, InMemoryConfigStore,
         RecordingBackground,
     };
-    use plinth_application::{Background, Launchers};
+    use plinth_application::{
+        AppName, Association, Background, Front, FrontApp, Launchers, Run, STEADY,
+    };
     use plinth_domain::{ComponentId, DomainError, LauncherName, PageId, PanelSize};
     use plinth_infra::template_dir::{TemplateDir, TemplatePackage};
     use std::collections::BTreeMap;
     use std::path::PathBuf;
+    use std::time::Instant;
 
     #[test]
     fn touch_ended_restores_the_cursor() {
@@ -2300,6 +2315,29 @@ sidebar: { default_side: right, components: [] }
         panel
     }
 
+    /// With no application that has a template.
+    fn no_app() -> AppFollow {
+        AppFollow::new(Vec::new())
+    }
+
+    /// `game.exe` in use, with the template `template`.
+    fn in_game(template: &str) -> AppFollow {
+        let name = AppName::new("game.exe").unwrap();
+        let mut follow = AppFollow::new(vec![Association {
+            app: name.clone(),
+            label: "The game".into(),
+            template: template.into(),
+        }]);
+        let front = Front::App(FrontApp {
+            name,
+            run: Run { pid: 7, started: 1 },
+        });
+        let start = Instant::now();
+        assert!(!follow.see(front.clone(), true, start));
+        assert!(follow.see(front, true, start + STEADY));
+        follow
+    }
+
     /// The list for what `panel` shows now, as the window gets it.
     fn list_for(folders: &TemplateFolders, panel: &PickPanel) -> TemplateListDto {
         template_list_of(
@@ -2307,6 +2345,8 @@ sidebar: { default_side: right, components: [] }
             panel.template_name(),
             panel.last_template(),
             panel.size(),
+            None,
+            false,
             None,
         )
     }
@@ -2356,16 +2396,16 @@ sidebar: { default_side: right, components: [] }
 
         let active = Some("features.yaml");
         for size in [PANEL_SIZE, SMALL_DISPLAY] {
-            let list = template_list_of(&folders, active, active, size, None);
+            let list = template_list_of(&folders, active, active, size, None, false, None);
             assert_eq!(
                 vec![list.builtin, list.user],
-                groups(templates_menu_for(&folders, active, size)),
+                groups(templates_menu_for(&folders, active, size, false)),
                 "{size:?}"
             );
         }
 
         // What does not load is marked, and what does not fit the panel too.
-        let list = template_list_of(&folders, active, active, PANEL_SIZE, None);
+        let list = template_list_of(&folders, active, active, PANEL_SIZE, None, false, None);
         assert_eq!(
             list,
             TemplateListDto {
@@ -2381,15 +2421,17 @@ sidebar: { default_side: right, components: [] }
                     choice("features.yaml", "features"),
                     choice("ten.yaml", "ten"),
                 ],
+                locked: false,
+                question: None,
             }
         );
-        let small = template_list_of(&folders, active, active, SMALL_DISPLAY, None);
+        let small = template_list_of(&folders, active, active, SMALL_DISPLAY, None, false, None);
         assert_eq!(small.user[2], choice("ten.yaml", "ten (invalid)"));
 
         // The folder is read again every time.
         std::fs::write(root.join("user/another.yaml"), WOW_DEMO_TEMPLATE).unwrap();
         std::fs::remove_file(root.join("user/ten.yaml")).unwrap();
-        let again = template_list_of(&folders, active, active, PANEL_SIZE, None);
+        let again = template_list_of(&folders, active, active, PANEL_SIZE, None, false, None);
         assert_eq!(
             again.user,
             vec![
@@ -2413,8 +2455,10 @@ sidebar: { default_side: right, components: [] }
             builtin: vec![choice("builtin:a.yaml", "a")],
             // The `(none)` of the tray is not a template to choose.
             user: Vec::new(),
+            locked: false,
+            question: None,
         };
-        let list = || template_list_of(&folders, None, None, PANEL_SIZE, None);
+        let list = || template_list_of(&folders, None, None, PANEL_SIZE, None, false, None);
         assert_eq!(list(), expected);
         // Nor is a folder that is not there yet an error.
         std::fs::remove_dir_all(root.join("user")).unwrap();
@@ -2430,6 +2474,8 @@ sidebar: { default_side: right, components: [] }
             waiting: Some(choice("mine/", "mine/")),
             builtin: vec![choice("builtin:features.yaml", "features")],
             user: Vec::new(),
+            locked: true,
+            question: Some(choice("raid.yaml", "raid")),
         };
         assert_eq!(
             serde_json::to_value(&list).unwrap(),
@@ -2439,6 +2485,8 @@ sidebar: { default_side: right, components: [] }
                 "waiting": { "key": "mine/", "label": "mine/" },
                 "builtin": [{ "key": "builtin:features.yaml", "label": "features" }],
                 "user": [],
+                "locked": true,
+                "question": { "key": "raid.yaml", "label": "raid" },
             })
         );
     }
@@ -2461,7 +2509,10 @@ sidebar: { default_side: right, components: [] }
         let before = ids(&panel);
 
         for (key, label) in [("keys.yaml", "keys"), ("builtin:keys/", "keys/")] {
-            assert_eq!(pick_template(&folders, &mut panel, key), Ok(()));
+            assert_eq!(
+                pick_template(&folders, &mut no_app(), &mut panel, key),
+                Ok(Picked::Put)
+            );
             assert_eq!(panel.template_name(), Some(key));
             assert_ne!(ids(&panel), before, "the panel shows its buttons");
             assert_eq!(saved_last(&panel).as_deref(), Some(key));
@@ -2487,14 +2538,14 @@ sidebar: { default_side: right, components: [] }
         let mut panel = picked_panel(SMALL_DISPLAY);
         let shown = panel.render().generation;
         assert_eq!(
-            pick_template(&folders, &mut panel, "broken.yaml"),
+            pick_template(&folders, &mut no_app(), &mut panel, "broken.yaml"),
             Err(
                 "`broken` did not load: components `a` and `b` share a cell on page main"
                     .to_string()
             )
         );
         // One that loads, but does not fit the panel.
-        let too_wide = pick_template(&folders, &mut panel, "ten.yaml").unwrap_err();
+        let too_wide = pick_template(&folders, &mut no_app(), &mut panel, "ten.yaml").unwrap_err();
         assert!(
             too_wide.starts_with("`ten` did not load: ") && too_wide.contains("page grid width"),
             "{too_wide}"
@@ -2531,7 +2582,7 @@ sidebar: { default_side: right, components: [] }
         let mut panel = picked_panel(PANEL_SIZE);
 
         assert_eq!(
-            pick_template(&folders, &mut panel, "gone.yaml"),
+            pick_template(&folders, &mut no_app(), &mut panel, "gone.yaml"),
             Err("`gone` is no longer in its folder".to_string())
         );
         for key in [
@@ -2552,7 +2603,7 @@ sidebar: { default_side: right, components: [] }
             "..",
             "",
         ] {
-            let refused = pick_template(&folders, &mut panel, key);
+            let refused = pick_template(&folders, &mut no_app(), &mut panel, key);
             assert!(
                 matches!(&refused, Err(why) if why.ends_with("is no longer in its folder")),
                 "{key}: {refused:?}"
@@ -2564,7 +2615,7 @@ sidebar: { default_side: right, components: [] }
         // One taken away while the window showed it.
         std::fs::remove_file(root.join("user/keys.yaml")).unwrap();
         assert_eq!(
-            pick_template(&folders, &mut panel, "keys.yaml"),
+            pick_template(&folders, &mut no_app(), &mut panel, "keys.yaml"),
             Err("`keys` is no longer in its folder".to_string())
         );
         let _ = std::fs::remove_dir_all(root);
@@ -2579,7 +2630,10 @@ sidebar: { default_side: right, components: [] }
             &[("mine.yaml", WOW_DEMO_TEMPLATE), ("ten.yaml", &ten)],
         );
         let mut panel = picked_panel(PANEL_SIZE);
-        assert_eq!(pick_template(&folders, &mut panel, "ten.yaml"), Ok(()));
+        assert_eq!(
+            pick_template(&folders, &mut no_app(), &mut panel, "ten.yaml"),
+            Ok(Picked::Put)
+        );
         assert_eq!(list_for(&folders, &panel).waiting, None);
 
         // Its display goes away: the panel shows one that fits, and the
@@ -2599,12 +2653,23 @@ sidebar: { default_side: right, components: [] }
         // It waits too with the embedded template on the panel, and once it
         // has left its folder.
         std::fs::remove_file(root.join("user/ten.yaml")).unwrap();
-        let embedded = template_list_of(&folders, None, Some("ten.yaml"), SMALL_DISPLAY, None);
+        let embedded = template_list_of(
+            &folders,
+            None,
+            Some("ten.yaml"),
+            SMALL_DISPLAY,
+            None,
+            false,
+            None,
+        );
         assert_eq!(embedded.active, None);
         assert_eq!(embedded.waiting, Some(choice("ten.yaml", "ten")));
 
         // Another one chosen takes its place, and nothing waits.
-        assert_eq!(pick_template(&folders, &mut panel, "mine.yaml"), Ok(()));
+        assert_eq!(
+            pick_template(&folders, &mut no_app(), &mut panel, "mine.yaml"),
+            Ok(Picked::Put)
+        );
         let list = list_for(&folders, &panel);
         assert_eq!(list.active, Some(choice("mine.yaml", "mine")));
         assert_eq!(list.waiting, None);
@@ -2622,7 +2687,15 @@ sidebar: { default_side: right, components: [] }
             ],
         );
         let list = |active, app| {
-            template_list_of(&folders, Some(active), Some("mine.yaml"), PANEL_SIZE, app)
+            template_list_of(
+                &folders,
+                Some(active),
+                Some("mine.yaml"),
+                PANEL_SIZE,
+                app,
+                false,
+                None,
+            )
         };
 
         let with = list("mist.yaml", Some("Enshrouded"));
@@ -2635,6 +2708,135 @@ sidebar: { default_side: right, components: [] }
             Some("Enshrouded")
         );
         assert_eq!(list("mine.yaml", None).app, None);
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn a_pick_from_the_window_asks_in_an_app() {
+        let (root, folders) = template_folders(
+            "window-asks",
+            &[],
+            &[
+                ("broken.yaml", SHARED_CELL),
+                ("keys.yaml", WOW_DEFAULT_KEYS_TEMPLATE),
+                ("mine.yaml", WOW_DEMO_TEMPLATE),
+            ],
+        );
+        let mut panel = picked_panel(PANEL_SIZE);
+        let mut follow = in_game("mine.yaml");
+        let shown = panel.render().generation;
+
+        // Refused as without an application, and nothing is asked.
+        for (key, why) in [
+            ("gone.yaml", "`gone` is no longer in its folder"),
+            (
+                "broken.yaml",
+                "`broken` did not load: components `a` and `b` share a cell on page main",
+            ),
+        ] {
+            assert_eq!(
+                pick_template(&folders, &mut follow, &mut panel, key),
+                Err(why.to_string())
+            );
+            assert_eq!(follow.question(), None, "{key}");
+        }
+
+        assert_eq!(
+            pick_template(&folders, &mut follow, &mut panel, "keys.yaml"),
+            Ok(Picked::Asked)
+        );
+        assert_eq!(
+            follow.question().map(|q| q.asked.as_str()),
+            Some("keys.yaml")
+        );
+        assert_eq!(
+            pick_template(&folders, &mut follow, &mut panel, "mine.yaml"),
+            Ok(Picked::Same)
+        );
+        assert_eq!(follow.question(), None);
+        assert_eq!(panel.template_name(), Some("mine.yaml"));
+        assert_eq!(panel.render().generation, shown);
+        assert_eq!(saved_last(&panel).as_deref(), Some("mine.yaml"));
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn a_locked_panel_refuses_a_pick_from_the_window() {
+        let (root, folders) = template_folders(
+            "window-locked",
+            &[],
+            &[
+                ("keys.yaml", WOW_DEFAULT_KEYS_TEMPLATE),
+                ("mine.yaml", WOW_DEMO_TEMPLATE),
+            ],
+        );
+        for (mut follow, unlocked) in [
+            (no_app(), Picked::Put),
+            (in_game("mine.yaml"), Picked::Asked),
+        ] {
+            let mut panel = picked_panel(PANEL_SIZE);
+            let lock = |panel: &mut PickPanel| {
+                let seen = panel.render().view.key;
+                panel.press("lock", &seen, false, Gesture::Tap).unwrap();
+            };
+            lock(&mut panel);
+            assert!(panel.is_locked());
+            let shown = panel.render().generation;
+
+            assert_eq!(
+                pick_template(&folders, &mut follow, &mut panel, "keys.yaml"),
+                Err("The panel is locked: unlock it to change its template".to_string())
+            );
+            assert_eq!(panel.template_name(), Some("mine.yaml"));
+            assert_eq!(panel.render().generation, shown);
+            assert!(panel.is_locked());
+            assert_eq!(panel.last_template(), Some("mine.yaml"));
+            assert_eq!(saved_last(&panel).as_deref(), Some("mine.yaml"));
+            assert_eq!(follow.question(), None);
+
+            lock(&mut panel);
+            assert_eq!(
+                pick_template(&folders, &mut follow, &mut panel, "keys.yaml"),
+                Ok(unlocked)
+            );
+        }
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn the_list_says_what_the_panel_asks_and_whether_it_is_locked() {
+        let (root, folders) = template_folders(
+            "asks",
+            &[("keys/template.yaml", WOW_DEFAULT_KEYS_TEMPLATE)],
+            &[("mine.yaml", WOW_DEMO_TEMPLATE)],
+        );
+        let list = |locked, question| {
+            let mine = Some("mine.yaml");
+            template_list_of(
+                &folders,
+                mine,
+                mine,
+                PANEL_SIZE,
+                Some("Enshrouded"),
+                locked,
+                question,
+            )
+        };
+        let expected = |locked, question| TemplateListDto {
+            active: Some(choice("mine.yaml", "mine")),
+            app: Some("Enshrouded".into()),
+            waiting: None,
+            builtin: vec![choice("builtin:keys/", "keys/")],
+            user: vec![choice("mine.yaml", "mine")],
+            locked,
+            question,
+        };
+        assert_eq!(list(false, None), expected(false, None));
+        assert_eq!(list(true, None), expected(true, None));
+        assert_eq!(
+            list(false, Some("builtin:keys/")),
+            expected(false, Some(choice("builtin:keys/", "keys/")))
+        );
         let _ = std::fs::remove_dir_all(root);
     }
 }

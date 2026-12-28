@@ -121,6 +121,10 @@ components/PanelButton.stories.tsx#Quit
 components/PanelButton.stories.tsx#WithAnIcon
 components/PanelButton.stories.tsx#LabelHidden
 components/PanelButton.stories.tsx#Readout
+components/PanelDialog.stories.tsx#Default
+components/PanelDialog.stories.tsx#MaxTheme
+components/PanelDialog.stories.tsx#LowWindow
+components/PanelDialog.stories.tsx#OnlyATouchOutsideAnswers
 components/PanelMiniature.stories.tsx#AsAWindow
 components/PanelMiniature.stories.tsx#AllOfATouchScreen
 components/PanelMiniature.stories.tsx#OnADisplayOnItsSide
@@ -195,6 +199,14 @@ components/SidebarIndicator.stories.tsx#ARootPageWithANameSaysIt
 components/SidebarIndicator.stories.tsx#InAFolderShowsItsPath
 components/SidebarIndicator.stories.tsx#AOnePageFolderHasNoCounter
 components/SidebarIndicator.stories.tsx#ALongPathKeepsTheCurrentFolder
+components/SwitchDialog.stories.tsx#Default
+components/SwitchDialog.stories.tsx#AfterAChange
+components/SwitchDialog.stories.tsx#MaxTheme
+components/SwitchDialog.stories.tsx#LongNames
+components/SwitchDialog.stories.tsx#LongNamesWithTheMaxTheme
+components/SwitchDialog.stories.tsx#EachButtonAnswers
+components/SwitchDialog.stories.tsx#OutsideKeeps
+components/SwitchDialog.stories.tsx#ALiftFromBeforeAnswersNothing
 components/TemplateErrorCard.stories.tsx#Default
 components/TemplateErrorCard.stories.tsx#CloseCallsOnClose
 components/TemplateErrorCard.stories.tsx#AFingerLiftCloses
@@ -206,6 +218,10 @@ components/TemplatePicker.stories.tsx#TheEmbeddedOne
 components/TemplatePicker.stories.tsx#WaitingForItsDisplay
 components/TemplatePicker.stories.tsx#WaitingThoughItsDisplayIsThere
 components/TemplatePicker.stories.tsx#AnApplicationHasItsOwn
+components/TemplatePicker.stories.tsx#AnApplicationWithTheChosenOne
+components/TemplatePicker.stories.tsx#AskedOnThePanel
+components/TemplatePicker.stories.tsx#LockedPanel
+components/TemplatePicker.stories.tsx#UnlockingLetsItChange
 components/TemplatePicker.stories.tsx#ARefusedTemplateSaysWhy
 components/TemplatePicker.stories.tsx#ChoosingATemplateCallsSet
 components/ThemeGallery.stories.tsx#Gallery

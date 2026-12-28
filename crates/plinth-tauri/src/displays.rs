@@ -8,12 +8,12 @@ use std::sync::atomic::{AtomicBool, AtomicIsize};
 use std::sync::{Arc, Mutex};
 
 use plinth_application::{
-    Clock, ConfigStore, CursorKeeper, DisplayNames, DisplayWatcher, GameKeybindProvider,
+    AppFollow, Clock, ConfigStore, CursorKeeper, DisplayNames, DisplayWatcher, GameKeybindProvider,
     InputSender, WindowPlacement,
 };
 use tauri::{AppHandle, Emitter, Manager, Runtime, WebviewWindow};
 
-use crate::applications::wanted_now;
+use crate::applications::{follow_of, tell_question};
 use crate::commands::{
     system_monitors, AppPanel, PlacedDto, PANEL_CHANGED_EVENT, SETTINGS_CHANGED_EVENT,
 };
@@ -306,13 +306,14 @@ fn follow_then_tell(follow: impl FnOnce(), tell: impl FnOnce()) {
 }
 
 /// Gives `panel` the size and the template for the displays connected now,
-/// `monitors`, with the template `wanted` by the application in use, and says
-/// where its window goes. A locked panel keeps its template while it fits; if
+/// `monitors`, with the template the application in use wants, as `apps` says,
+/// and says where its window goes. A question about a template that leaves
+/// goes with it. A locked panel keeps its template while it fits; if
 /// another one would have come up, it is noted, to follow the displays again
 /// once it is unlocked.
 pub fn follow_panel<I, P, C, S>(
     folders: &TemplateFolders,
-    wanted: Option<&str>,
+    apps: &mut AppFollow,
     panel: &mut Panel<I, P, C, S>,
     monitors: &[MonitorInfo],
 ) -> Result<Placement, PanelError>
@@ -322,6 +323,7 @@ where
     C: Clock,
     S: ConfigStore,
 {
+    let wanted = apps.wanted();
     let locked = panel.is_locked();
     let decide = |wanted: Option<&str>| {
         follow_with_app(
@@ -348,6 +350,7 @@ where
         panel.set_for_app(wanted.is_some() && follow.template.name.as_deref() == wanted);
     }
     panel.set_held_back(follow.template.name != free.template.name);
+    apps.drop_question_without(panel.template_name());
     Ok(follow.placement)
 }
 
@@ -360,8 +363,8 @@ fn follow_now<R: Runtime>(app: &AppHandle<R>) {
             return;
         }
     };
-    let wanted = wanted_now(app);
     let target = {
+        let mut apps = follow_of(app);
         let state = app.state::<Mutex<AppPanel>>();
         let mut panel = match state.lock() {
             Ok(panel) => panel,
@@ -371,7 +374,7 @@ fn follow_now<R: Runtime>(app: &AppHandle<R>) {
             }
         };
         let folders = app.state::<TemplateFolders>();
-        let placement = match follow_panel(&folders, wanted.as_deref(), &mut panel, &monitors) {
+        let placement = match follow_panel(&folders, &mut apps, &mut panel, &monitors) {
             Ok(placement) => placement,
             Err(e) => {
                 eprintln!("plinth: could not follow the displays: {e}");
@@ -381,6 +384,7 @@ fn follow_now<R: Runtime>(app: &AppHandle<R>) {
         rebuild_templates_menu(app, &panel);
         placement
     };
+    tell_question(app);
     let Some(window) = app.get_webview_window("main") else {
         eprintln!("plinth: the panel window is gone");
         return;

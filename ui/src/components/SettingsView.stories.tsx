@@ -141,7 +141,7 @@ function backend(
     if (cmd === "template_images") return panel?.images ?? {};
     if (cmd === "list_templates") {
       const desktop = { key: "builtin:desktop/", label: "desktop/" };
-      return { active: desktop, waiting: null, builtin: [desktop], user: [] };
+      return { active: desktop, app: null, waiting: null, locked: false, question: null, builtin: [desktop], user: [] };
     }
     if (cmd === "list_applications") return { supported: followsApplications, applications: [], error: null };
     if (cmd === "set_display_settings") {

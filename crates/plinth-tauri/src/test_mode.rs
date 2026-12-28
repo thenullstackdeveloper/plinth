@@ -65,7 +65,8 @@ pub fn wants_settings(value: Option<OsString>) -> bool {
 pub enum Ask {
     /// `pick <id>`: pick that item of its menu.
     Pick(String),
-    /// `menu`: say the templates in its menu, with `tray: ` before them.
+    /// `menu`: say the templates in its menu, with `tray: ` before them: the
+    /// name of each, whether it is checked and whether it can be picked.
     Menu,
 }
 
@@ -87,11 +88,12 @@ fn do_ask<R: Runtime>(app: &AppHandle<R>, ask: Ask) {
         Ask::Menu => {
             let state = handle.state::<TrayTemplateItems<R>>();
             let Ok(items) = state.0.lock() else { return };
-            let said: Vec<(String, bool)> = items
+            let said: Vec<(String, bool, bool)> = items
                 .iter()
                 .map(|item| {
                     let text = item.text().unwrap_or_default();
-                    (text, item.is_checked().unwrap_or(false))
+                    let checked = item.is_checked().unwrap_or(false);
+                    (text, checked, item.is_enabled().unwrap_or(true))
                 })
                 .collect();
             eprintln!("tray: {}", serde_json::json!(said));

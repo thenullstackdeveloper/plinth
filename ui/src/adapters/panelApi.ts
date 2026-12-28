@@ -401,12 +401,15 @@ export type TemplateChoice = { key: string; label: string };
 /**
  * The templates, in the two groups of the tray's menu. `active` is the one on the panel, null for
  * the one compiled into Plinth; `app`, the application in use when that one is its own; `waiting`,
- * the one the user chose when it is not on the panel.
+ * the one the user chose when it is not on the panel; `locked`, whether the panel is, so its
+ * template does not change; `question`, the one the panel is asking about.
  */
 export type TemplateList = {
   active: TemplateChoice | null;
   app: string | null;
   waiting: TemplateChoice | null;
+  locked: boolean;
+  question: TemplateChoice | null;
   builtin: TemplateChoice[];
   user: TemplateChoice[];
 };
@@ -419,6 +422,30 @@ export function listTemplates(): Promise<TemplateList> {
 /** Puts the template `key` on the panel, or rejects with the reason in text and the panel keeps its own. */
 export function setTemplate(key: string): Promise<void> {
   return invoke<void>("set_template", { key });
+}
+
+/** Fired by Rust when the panel has something to ask, or nothing any more; same name in `applications.rs`. */
+export const TEMPLATE_QUESTION_EVENT = "template-question";
+
+/**
+ * Whether to put the template `asked` on the panel in place of `onPanel`, while the application
+ * `app` is in use, which has `uses`. The templates are as people call them.
+ */
+export type TemplateQuestion = { id: number; app: string; uses: string; onPanel: string; asked: string };
+
+/** Calls `handler` with every question, and with null when there is none any more. Resolves to the function that stops it. */
+export function onTemplateQuestion(handler: (question: TemplateQuestion | null) => void): Promise<() => void> {
+  return listen<TemplateQuestion | null>(TEMPLATE_QUESTION_EVENT, (event) => handler(event.payload));
+}
+
+/** What the panel has to ask now. */
+export function templateQuestion(): Promise<TemplateQuestion | null> {
+  return invoke<TemplateQuestion | null>("template_question");
+}
+
+/** Answers the question `id`. One that is not being asked any more does nothing. */
+export function answerTemplateQuestion(id: number, change: boolean): Promise<void> {
+  return invoke<void>("answer_template_question", { id, change });
 }
 
 /** An application with a template of its own; `problem` is why the panel cannot show it, if it cannot. */

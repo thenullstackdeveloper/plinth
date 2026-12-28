@@ -432,7 +432,11 @@ boundary and **only sends intent, never keys**.
   template on the panel with `Panel::show_for_display`, which saves nothing, or the user's when
   none is wanted; `Panel::is_for_app` says which of the two it is. It takes its turn with the
   changes of the displays (`displays::in_turn`), never on the main thread, and a locked panel keeps
-  its template until a press unlocks it. The commands of the settings' **Applications** are here
+  its template until a press unlocks it. A template picked by hand, in the tray or in the settings,
+  goes through `pick_on`: with the application's own on the panel it is not put there but asked
+  about (`AppFollow::ask`), and the panel hears of the question, and of its end, with
+  `template-question`. An answer to an older one does nothing. What the user changes to is kept for
+  that run of the program, never saved. The commands of the settings' **Applications** are here
   too: each reads the file again, changes it, writes it and only then settles the panel, and a
   file that is not valid is told and never written over.
 - `visibility` — while nobody can see the panel, its webview is hidden (`Webview::hide`, not the

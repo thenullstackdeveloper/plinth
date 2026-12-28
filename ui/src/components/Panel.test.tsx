@@ -3,7 +3,7 @@ import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, test, vi } from "vitest";
 
-import type { RenderView } from "../adapters/panelApi";
+import type { RenderView, TemplateQuestion } from "../adapters/panelApi";
 import { usePanelStore } from "../store/panelStore";
 import sliceTheme from "../testing/fixtures/slice-theme.json";
 import { appComponent, component, viewWith } from "../testing/views";
@@ -247,4 +247,64 @@ test("a quit the lock refuses goes straight to Rust", async () => {
 
   expect(invokeMock).toHaveBeenCalledWith("press", { componentId: "quit", viewKey: "root/p0" });
   expect(screen.queryByRole("alertdialog")).toBeNull();
+});
+
+const raidAsked: TemplateQuestion = { id: 3, app: "Enshrouded", uses: "niebla/", onPanel: "niebla/", asked: "raid" };
+
+/** The question on screen, by its name. */
+const question = () => screen.getByRole("alertdialog", { name: "Change to `raid`?" });
+
+/** The answers sent to Rust so far. */
+const answers = () => invokeMock.mock.calls.filter(([cmd]) => cmd === "answer_template_question");
+
+/** The panel of `view` with the question on it. */
+function asking(view: RenderView) {
+  const shown = showing(view);
+  act(() => usePanelStore.getState().showQuestion(raidAsked));
+  return shown;
+}
+
+test.each([
+  ["Keep `niebla/`", false],
+  ["Change", true],
+] as const)("%s closes the question and sends its answer", async (name, change) => {
+  asking(viewWith([[component("world_map")]], { sidebar }));
+
+  await userEvent.click(within(question()).getByRole("button", { name }));
+
+  expect(answers()).toEqual([["answer_template_question", { id: 3, change }]]);
+  expect(screen.queryByRole("alertdialog")).toBeNull();
+  expect(presses()).toEqual([]);
+});
+
+test("a tap outside the question keeps the template", () => {
+  asking(viewWith([[component("world_map")]], { sidebar }));
+  const layer = question().parentElement!;
+
+  // A lift alone, of a pointer that was down before the question came, answers nothing.
+  fireEvent.pointerUp(layer, { pointerId: 1, button: 0, pointerType: "mouse" });
+  expect(question()).toBeTruthy();
+  expect(answers()).toEqual([]);
+
+  fireEvent.pointerDown(layer, { pointerId: 1, button: 0, pointerType: "mouse" });
+  fireEvent.pointerUp(layer, { pointerId: 1, button: 0, pointerType: "mouse" });
+  expect(answers()).toEqual([["answer_template_question", { id: 3, change: false }]]);
+  expect(screen.queryByRole("alertdialog")).toBeNull();
+  expect(presses()).toEqual([]);
+});
+
+test("the question stays though another page or view comes on screen: Rust takes it away", () => {
+  const pages = [[component("world_map")], [component("bags")]];
+  const view = viewWith(pages, { sidebar });
+  asking(view);
+
+  act(() => usePanelStore.setState({ view: { ...view, motion: "reduced" } }));
+  expect(question()).toBeTruthy();
+  act(() => usePanelStore.setState({ view: viewWith(pages, { sidebar, at: 1 }) }));
+  expect(question()).toBeTruthy();
+  expect(answers()).toEqual([]);
+
+  act(() => usePanelStore.getState().showQuestion(null));
+  expect(screen.queryByRole("alertdialog")).toBeNull();
+  expect(answers()).toEqual([]);
 });

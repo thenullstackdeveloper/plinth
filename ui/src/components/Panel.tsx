@@ -8,6 +8,7 @@ import { ErrorStrip } from "./ErrorStrip";
 import { backgroundOf, PageView, useKeyImages } from "./PageView";
 import { QuitDialog } from "./QuitDialog";
 import { Sidebar } from "./Sidebar";
+import { SwitchDialog } from "./SwitchDialog";
 
 /**
  * Asks Rust to put the mouse pointer back a moment after the last finger
@@ -120,8 +121,8 @@ export function PanelScreen({ view, overPage, overAll }: { view: RenderView; ove
 
 /**
  * The panel of its window: the view on screen, with the error strip over the
- * page while there is an error and, over it all, the quit dialog while a Quit
- * waits for its answer.
+ * page while there is an error and, over it all, what the panel asks: whether
+ * to change its template, or to quit.
  */
 export function Panel() {
   const view = usePanelStore((s) => s.view);
@@ -130,6 +131,8 @@ export function Panel() {
   const quitPrompt = usePanelStore((s) => s.quitPrompt);
   const confirmQuit = usePanelStore((s) => s.confirmQuit);
   const cancelQuit = usePanelStore((s) => s.cancelQuit);
+  const question = usePanelStore((s) => s.question);
+  const answerQuestion = usePanelStore((s) => s.answerQuestion);
   useTouchEnd();
   useQuitPromptClosesOnLeave(view?.generation, view?.view.key);
   if (!view) return null;
@@ -137,7 +140,14 @@ export function Panel() {
     <PanelScreen
       view={view}
       overPage={error !== null && <ErrorStrip error={error} onDismiss={dismissError} />}
-      overAll={quitPrompt !== null && <QuitDialog onConfirm={() => void confirmQuit()} onCancel={cancelQuit} />}
+      overAll={
+        <>
+          {question !== null && (
+            <SwitchDialog key={question.id} question={question} onAnswer={(change) => void answerQuestion(change)} />
+          )}
+          {quitPrompt !== null && <QuitDialog onConfirm={() => void confirmQuit()} onCancel={cancelQuit} />}
+        </>
+      }
     />
   );
 }

@@ -803,7 +803,7 @@ main:has(> .panel) {
   font-weight: var(--plinth-font-label-weight);
 }
 
-/* The quit dialog's layer, over the whole panel and the template error card.
+/* The layer of what the panel asks, to quit or to change its template, over the whole panel and the template error card.
    Its fixed 60% black dims what is under it and takes every touch, so
    nothing else presses or swipes while it is open. It fades in over
    `motion.page-transition.duration` whatever the Animations setting: a fade is what
@@ -871,11 +871,13 @@ main:has(> .panel) {
 }
 
 /* As large as a button of the sidebar, so a finger finds them as easily:
-   its width, and its height, which QuitDialog reads from the sidebar on
-   screen (`size.button.min` without one). */
+   its width at least, wider for a longer text, and its height, which
+   PanelDialog reads from the sidebar on screen (`size.button.min` without
+   one). A text longer than the window ends in dots. */
 .quit-dialog__buttons > .plinth-button {
-  flex: none;
-  width: calc(var(--plinth-size-sidebar-width) - 2 * var(--plinth-size-sidebar-padding));
+  flex: 0 1 auto;
+  width: max-content;
+  min-width: calc(var(--plinth-size-sidebar-width) - 2 * var(--plinth-size-sidebar-padding));
   height: var(--quit-dialog-button-height, var(--plinth-size-button-min));
   min-height: var(--plinth-size-touch-target-min);
   padding: 0 var(--plinth-size-page-padding);

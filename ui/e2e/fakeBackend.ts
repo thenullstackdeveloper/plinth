@@ -24,6 +24,7 @@ import type {
   TemplateError,
   TemplateImages,
   TemplateList,
+  TemplateQuestion,
   ThemeVars,
 } from "../src/adapters/panelApi";
 import defaultTheme from "../src/testing/fixtures/themes/default.json" with { type: "json" };
@@ -248,6 +249,10 @@ export type FakeOptions = {
   templates?: Partial<FakeTemplates>;
   /** The applications with a template, and the programs that are open; each part absent is the one of `DEFAULT_APPLICATIONS`. */
   applications?: Partial<FakeApplications>;
+  /** Whether the panel starts locked; it does not when absent. */
+  locked?: boolean;
+  /** The key of a template already picked when the page loads, whose question waits for its answer; none when absent. */
+  asked?: string;
   /** The commands whose answers are kept from the start, as `holdAnswers` does later. None when absent. */
   hold?: HeldCommand[];
 };
@@ -291,6 +296,8 @@ export type FakeApplications = Pick<Applications, "supported" | "error"> & {
   file: OpenApplication | null;
   /** The program in use, whose template rules on the panel; null for none. */
   inUse: string | null;
+  /** Program → the key of the template the user changed to while it was in use; none when absent. No program closes here. */
+  kept?: Record<string, string>;
   /** Why the list cannot be saved: every change is refused with it. */
   refuse?: string;
 };
@@ -624,7 +631,16 @@ export type FakeCall = { cmd: string; args: unknown };
  * `list_templates` answers with `options.templates`. `set_template` puts one of them on the panel,
  * with none waiting, and fires `panel-changed` before it answers, as Rust does; one that is not
  * in the list, or that does not load (`refuse`), is refused with Rust's words, and nothing changes
- * or is fired. `emitTemplatePicked` picks one as the tray does, `changeTemplates` changes what is in
+ * or is fired. While the application in use has its own on the panel, a pick of another one that
+ * loads changes nothing: it leaves a question, of a new `id`, in place of the one there was, and
+ * fires `template-question` with it and `settings-changed`; a pick of the one on the panel only
+ * takes the question away. `template_question` answers with the one that waits, `options.asked` at
+ * first, and `answer_template_question` takes it away, with the template asked put on the panel if
+ * it says so, and that program brings it from then on; an old `id` does nothing. Another application that rules,
+ * or another template for this one, takes it away too. Whatever takes it away fires both events,
+ * with null. With the lock on, which `options.locked` turns on from the start, `set_template` is
+ * refused with Rust's words, a pick in the tray does nothing, and the template that rules waits
+ * until the lock goes off; the lock fires `settings-changed`. `emitTemplatePicked` picks one as the tray does, `changeTemplates` changes what is in
  * the folders and says nothing, and `holdAnswers` keeps the answers of a command until
  * `letAnswerGo`.
  * `list_applications` answers with `options.applications`, each with why its template does not
@@ -633,14 +649,15 @@ export type FakeCall = { cmd: string; args: unknown };
  * rules then for the program in use, with `panel-changed` fired only if it is another, fire
  * `settings-changed` and answer with the list, as Rust does; a refused one changes and fires
  * nothing. `choose_application_file` answers with `file`, or refuses one already in the list.
- * `changeApplications` changes any of it and says nothing.
+ * `changeApplications` changes any of it and says nothing, `emitInUse` brings another program to the
+ * front, `emitLocked` turns the lock and `emitAnswered` answers the question as the panel's own window does.
  */
 export async function installFakeBackend(page: Page, options: FakeOptions = {}): Promise<void> {
   await page.addInitScript(fakeWindow, fakeSetup(options));
 }
 
 /** What the fake backend starts from: `options` with the defaults filled in, as the page gets them. */
-export type FakeSetup = Pick<FakeOptions, "sidebarSide" | "failPress" | "motion" | "refuse"> & {
+export type FakeSetup = Pick<FakeOptions, "sidebarSide" | "failPress" | "motion" | "refuse" | "locked" | "asked"> & {
   data: TemplateData;
   /** What `default_theme` answers: Plinth's default theme. */
   defaultTheme: ThemeVars;
@@ -667,6 +684,8 @@ export function fakeSetup(options: FakeOptions = {}): FakeSetup {
     displays: options.displays ?? DEFAULT_DISPLAYS,
     saved: { monitor: null, fullScreen: false, keySize: "medium", layout: "fill", ...options.saved },
     refuse: options.refuse,
+    locked: options.locked,
+    asked: options.asked,
     grid: options.grid,
     motion: options.motion ?? "always",
     importSummary: options.importSummary ?? DEFAULT_IMPORT_SUMMARY,
@@ -701,7 +720,7 @@ export function fakeWindow(
     generation: 1,
     page: 0,
     stack: [] as { folder: string; page: number }[],
-    locked: false,
+    locked: setup.locked ?? false,
     sidebarSide: setup.sidebarSide ?? "right",
     motion: setup.motion ?? "always",
     /** Whether the mouse is kept off the panel, as Rust's `keep_mouse_off`: on before the user chooses. */
@@ -1033,12 +1052,70 @@ export function fakeWindow(
   /** The template `key` of the folders, if it is there. */
   const entryOf = (key: string) => [...templates.builtin, ...templates.user].find((template) => template.key === key);
 
-  /** Puts the template `key` of the list on the panel, as the user's choice, or throws why not, as Rust says it. */
+  /** The question that waits for its answer, with the key of the template it asks for. */
+  let question: (TemplateQuestion & { key: string }) | null = null;
+  let questions = 0;
+  /** The question as the panel gets it. */
+  const questionNow = (): TemplateQuestion | null => {
+    if (question === null) return null;
+    const { id, app, uses, onPanel, asked } = question;
+    return { id, app, uses, onPanel, asked };
+  };
+  /** Tells both windows of the question, or that there is none. */
+  const tellQuestion = () => {
+    emit("template-question", questionNow());
+    emit("settings-changed", null);
+  };
+  /** Leaves the question of whether to change to the template `key`, in place of any other. */
+  const ask = (key: string) => {
+    const uses = applications.saved.find(({ program }) => program === applications.inUse)?.template;
+    questions += 1;
+    question = {
+      id: questions,
+      app: templates.app ?? "",
+      uses: uses === undefined ? (templates.active?.label ?? "") : labelOf(uses),
+      onPanel: templates.active?.label ?? "",
+      asked: labelOf(key),
+      key,
+    };
+  };
+  /** Takes the question away, if there is one, and says so. */
+  const dropQuestion = () => {
+    if (question === null) return;
+    question = null;
+    tellQuestion();
+  };
+
+  /** Answers the question `id`: with `change`, what it asks for stays until the program in use closes. */
+  const answerQuestion = (id: number, change: boolean) => {
+    if (question === null || question.id !== id) return;
+    const { key } = question;
+    question = null;
+    if (change) {
+      applications = { ...applications, kept: { ...applications.kept, [applications.inUse ?? ""]: key } };
+      const own = templates.waiting ?? templates.active;
+      templates = { ...templates, active: { key, label: labelOf(key) }, waiting: own?.key === key ? null : own };
+      putTemplate(entryOf(key)?.data ?? data);
+      emit("panel-changed", null);
+    }
+    tellQuestion();
+  };
+
+  /**
+   * Puts the template `key` of the list on the panel, as the user's choice, asks whether to while
+   * an application has its own there, or throws why not, as Rust says it.
+   */
   const pickTemplate = (key: string) => {
+    if (state.locked) throw "The panel is locked: unlock it to change its template";
     const label = labelOf(key);
     const picked = entryOf(key);
     if (picked === undefined) throw `\`${label}\` is no longer in its folder`;
     if (picked.refuse !== undefined) throw `\`${label}\` did not load: ${picked.refuse}`;
+    if ((templates.app ?? null) !== null) {
+      if (key === templates.active?.key) return dropQuestion();
+      ask(key);
+      return tellQuestion();
+    }
     templates = { ...templates, active: { key, label }, app: null, waiting: null };
     putTemplate(picked.data ?? data);
     emit("panel-changed", null);
@@ -1056,16 +1133,22 @@ export function fakeWindow(
     }),
   });
 
+  /** Whether the lock keeps another template on the panel than the one that rules. */
+  let behind = false;
   /**
    * Leaves on the panel the template of the program in use, if it has one that loads, and otherwise
-   * the user's own, which waits meanwhile, as Rust's `settle`: the same one stays as it is.
+   * the user's own, which waits meanwhile, as Rust's `settle`: the same one stays as it is. With
+   * the lock on it waits for the lock to go off.
    */
   const settle = () => {
+    behind = state.locked;
+    if (behind) return;
     const own = templates.waiting ?? templates.active;
     const inUse = applications.saved.find(({ program }) => program === applications.inUse);
-    const entry = inUse && entryOf(inUse.template);
+    const wanted = inUse && (applications.kept?.[inUse.program] ?? inUse.template);
+    const entry = wanted === undefined ? undefined : entryOf(wanted);
     const rules = inUse !== undefined && entry !== undefined && entry.refuse === undefined;
-    const active = rules ? { key: inUse.template, label: labelOf(inUse.template) } : own;
+    const active = rules ? { key: entry.key, label: labelOf(entry.key) } : own;
     const changes = active?.key !== templates.active?.key;
     templates = {
       ...templates,
@@ -1082,11 +1165,26 @@ export function fakeWindow(
   const saveApplications = (change: (saved: FakeApplication[]) => FakeApplication[]): Applications => {
     const why = applications.error ?? applications.refuse;
     if (why !== undefined) throw why;
+    const ofInUse = () => applications.saved.find(({ program }) => program === applications.inUse)?.template;
+    const before = ofInUse();
     applications = { ...applications, saved: change(applications.saved) };
+    if (ofInUse() !== before) {
+      const { [applications.inUse ?? ""]: _, ...kept } = applications.kept ?? {};
+      applications = { ...applications, kept };
+      dropQuestion();
+    }
     settle();
     emit("settings-changed", null);
     return applicationsNow();
   };
+
+  /** What the lock going on or off brings: off, the template that rules now; and the settings are told. */
+  const lockTurned = () => {
+    if (!state.locked && behind) settle();
+    emit("settings-changed", null);
+  };
+
+  if (setup.asked !== undefined) ask(setup.asked);
 
   /** The answers kept, each to be let go, by the command they are of: only of those a test holds. */
   const held = new Map<string, (() => void)[]>(setup.hold.map((cmd) => [cmd, []]));
@@ -1202,6 +1300,7 @@ export function fakeWindow(
                 state.looping.clear();
                 state.repeating.clear();
               }
+              lockTurned();
               break;
             case "switch_sidebar":
               state.sidebarSide = state.sidebarSide === "left" ? "right" : "left";
@@ -1280,6 +1379,8 @@ export function fakeWindow(
             active: templates.active,
             app: templates.app ?? null,
             waiting: templates.waiting,
+            locked: state.locked,
+            question: question && { key: question.key, label: question.asked },
             builtin: choices(templates.builtin),
             user: choices(templates.user),
           };
@@ -1291,6 +1392,11 @@ export function fakeWindow(
           // Held, nothing has changed yet: Rust reads and checks the template first.
           await whileHeld(cmd);
           pickTemplate(args.key as string);
+          return null;
+        case "template_question":
+          return questionNow();
+        case "answer_template_question":
+          answerQuestion(args.id as number, args.change as boolean);
           return null;
         case "list_applications": {
           const list = applicationsNow();
@@ -1364,8 +1470,28 @@ export function fakeWindow(
     putTemplate(next);
     emit("panel-changed", null);
   };
-  /** The template `key` of the list picked in the tray. */
-  w.__plinthPickTemplate = pickTemplate;
+  /** The template `key` of the list picked in the tray, which says nothing with the lock on. */
+  w.__plinthPickTemplate = (key: string) => {
+    if (!state.locked) pickTemplate(key);
+  };
+  /** The program in front, once it counts: another one that rules takes the question away. */
+  w.__plinthInUse = (program: string | null) => {
+    const another = program !== applications.inUse;
+    applications = { ...applications, inUse: program };
+    settle();
+    if (another) question = null;
+    tellQuestion();
+  };
+  /** The lock as a press on the panel turns it. */
+  w.__plinthLocked = (locked: boolean) => {
+    state.locked = locked;
+    lockTurned();
+    emit("panel-changed", null);
+  };
+  /** The question that waits, answered on the panel. */
+  w.__plinthAnswered = (change: boolean) => {
+    if (question !== null) answerQuestion(question.id, change);
+  };
   /** Other templates in the folders: nobody is told. */
   w.__plinthChangeTemplates = (next: Partial<FakeSetup["templates"]>) => {
     templates = { ...templates, ...next };
@@ -1413,11 +1539,38 @@ export async function emitPanelChanged(page: Page, next: FakeOptions = {}): Prom
   );
 }
 
-/** Picks the template `key` of the list, as the tray does: on the panel, with `panel-changed` fired. */
+/**
+ * Picks the template `key` of the list, as the tray does: on the panel, with `panel-changed` fired,
+ * or asked about there while an application has its own.
+ */
 export async function emitTemplatePicked(page: Page, key: string): Promise<void> {
   await page.evaluate(
     (picked) => (window as unknown as { __plinthPickTemplate: (k: string) => void }).__plinthPickTemplate(picked),
     key,
+  );
+}
+
+/**
+ * Brings `program` to the front, or none that counts with null, for long enough: its template goes on
+ * the panel, or the user's own, any question goes, and both windows are told.
+ */
+export async function emitInUse(page: Page, program: string | null): Promise<void> {
+  await page.evaluate(
+    (next) => (window as unknown as { __plinthInUse: (p: string | null) => void }).__plinthInUse(next),
+    program,
+  );
+}
+
+/** Turns the lock of the panel on or off, as a press on it does, seen from another window. */
+export async function emitLocked(page: Page, locked: boolean): Promise<void> {
+  await page.evaluate((on) => (window as unknown as { __plinthLocked: (l: boolean) => void }).__plinthLocked(on), locked);
+}
+
+/** Answers the question that waits as a finger on the panel does, seen from another window. */
+export async function emitAnswered(page: Page, change: boolean): Promise<void> {
+  await page.evaluate(
+    (yes) => (window as unknown as { __plinthAnswered: (c: boolean) => void }).__plinthAnswered(yes),
+    change,
   );
 }
 

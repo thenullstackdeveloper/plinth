@@ -25,6 +25,21 @@ async function displayIsMissing(): Promise<boolean> {
   }
 }
 
+/**
+ * What is said under the template: that it cannot be changed, that the panel is asking, which
+ * application has its own there, or why the one the user chose is not there. One at a time, what
+ * matters most to who is about to choose.
+ */
+function lineUnder({ app, waiting, locked, question }: TemplateList, missing: boolean): string | null {
+  if (locked) return "Panel locked: unlock it to change template";
+  if (question !== null) return `Answer on the panel: change to \`${question.label}\`?`;
+  if (app !== null) {
+    return `${app} is in use.${waiting === null ? "" : ` \`${waiting.label}\` comes back when you leave it.`}`;
+  }
+  if (waiting === null) return null;
+  return `\`${waiting.label}\` ${missing ? "comes back with its display." : "is not on the panel: it does not load or fit."}`;
+}
+
 /** The templates of a folder under its name, as the tray's menu groups them. */
 function Group(props: { label: string; templates: TemplateChoice[]; none?: ReactNode }) {
   return (
@@ -53,9 +68,9 @@ export function TemplateGroups({ builtin, user }: Pick<TemplateList, "builtin" |
  * The template on the panel, and those that can take its place, in the
  * groups and with the names of the tray's menu. Picking one puts it on the
  * panel at once; one that does not load or fit is refused with its reason,
- * to `onError`, and the panel keeps its own. While the one the user chose is
- * not on the panel, a line says which it is and why, unless an application
- * in use has its own there.
+ * to `onError`, and the panel keeps its own. While an application has its own
+ * there, the panel asks first; while it is locked, none can be picked. A line
+ * says so (`lineUnder`).
  *
  * The list is read again when the panel changes, by the tray or by itself,
  * and when the window gets the focus back: the folders may have changed
@@ -113,7 +128,8 @@ export function TemplatePicker({ onError }: { onError: (reason: string | null) =
   };
 
   if (list === null) return null;
-  const { active, app, waiting, builtin, user } = list;
+  const { active, builtin, user } = list;
+  const line = lineUnder(list, missing);
   const listed = active !== null && [...builtin, ...user].some(({ key }) => key === active.key);
   return (
     <header className="settings-window__head">
@@ -123,6 +139,7 @@ export function TemplatePicker({ onError }: { onError: (reason: string | null) =
           className="settings-window__select"
           value={picked ?? (listed ? active.key : "")}
           aria-busy={picked !== null}
+          disabled={list.locked}
           onChange={(event) => void pick(event.target.value)}
         >
           {/* A select whose value is not in it would show another one as chosen. */}
@@ -134,11 +151,7 @@ export function TemplatePicker({ onError }: { onError: (reason: string | null) =
           <TemplateGroups builtin={builtin} user={user} />
         </select>
       </label>
-      {waiting !== null && app === null && (
-        <p className="settings-window__waiting">
-          `{waiting.label}` {missing ? "comes back with its display." : "is not on the panel: it does not load or fit."}
-        </p>
-      )}
+      {line !== null && <p className="settings-window__waiting">{line}</p>}
     </header>
   );
 }

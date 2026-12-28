@@ -4,9 +4,9 @@ import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
-import type { RenderView, TemplateError, TemplateList } from "../adapters/panelApi";
+import type { RenderView, TemplateError, TemplateList, TemplateQuestion } from "../adapters/panelApi";
 import { usePanelStore } from "../store/panelStore";
-import { component, viewWith } from "../testing/views";
+import { appComponent, component, viewWith } from "../testing/views";
 import { App } from "./App";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
@@ -235,13 +235,74 @@ test("what did not load on start waits behind a template picked before Rust answ
   expectCard(broken);
 });
 
-// Three subscriptions: `panel-changed`, `panel-readings` and `template-error`.
+const raidAsked: TemplateQuestion = { id: 3, app: "Enshrouded", uses: "niebla/", onPanel: "niebla/", asked: "raid" };
+
+/** The panel on `view`, with `waiting` as the question there is when it loads. */
+function backendAsking(waiting: TemplateQuestion | null, view: RenderView) {
+  backend(view);
+  const answer = invokeMock.getMockImplementation()!;
+  invokeMock.mockImplementation((command, args, options) => {
+    if (command === "template_question") return Promise.resolve(waiting);
+    if (command === "answer_template_question") return Promise.resolve(null);
+    return answer(command, args, options);
+  });
+}
+
+/** The answers sent to Rust so far. */
+const answers = () => invokeMock.mock.calls.filter(([command]) => command === "answer_template_question");
+
+test("a question that was waiting when the panel loads is asked, and its answer sent once", async () => {
+  backendAsking(raidAsked, viewWith([[worldMap]]));
+  render(<App />);
+  expect(await screen.findByRole("alertdialog", { name: "Change to `raid`?" })).toBeTruthy();
+  expect(answers()).toEqual([]);
+
+  await userEvent.click(screen.getByRole("button", { name: "Change" }));
+  expect(answers()).toEqual([["answer_template_question", { id: 3, change: true }]]);
+  expect(screen.queryByRole("alertdialog")).toBeNull();
+});
+
+test("what was asked before the panel was listening gives way to what has come since", async () => {
+  backendAsking(null, viewWith([[worldMap]]));
+  const answered = invokeMock.getMockImplementation()!;
+  let late: (question: typeof raidAsked) => void = () => {};
+  invokeMock.mockImplementation((command, ...args) =>
+    command === "template_question" ? new Promise((resolve) => (late = resolve)) : answered(command, ...args),
+  );
+  render(<App />);
+  await screen.findByRole("button", { name: "World map" });
+  await act(async () => emit("template-question", null));
+  await act(async () => late(raidAsked));
+  expect(screen.queryByRole("alertdialog")).toBeNull();
+});
+
+test("a question that comes later is asked over the panel, in place of Quit, until null", async () => {
+  backendAsking(null, viewWith([[worldMap]], { sidebar: [appComponent("quit", "Quit", "quit")] }));
+  render(<App />);
+  await userEvent.click(await screen.findByRole("button", { name: "Quit" }));
+  expect(screen.getByRole("alertdialog", { name: "Quit Plinth?" })).toBeTruthy();
+
+  await act(async () => emit("template-question", raidAsked));
+  // One at a time.
+  expect(screen.getAllByRole("alertdialog")).toEqual([screen.getByRole("alertdialog", { name: "Change to `raid`?" })]);
+
+  // The panel is asked for again while the question waits: it stays.
+  await act(async () => emit("panel-changed"));
+  expect(screen.getByRole("alertdialog", { name: "Change to `raid`?" })).toBeTruthy();
+
+  await act(async () => emit("template-question", null));
+  expect(screen.queryByRole("alertdialog")).toBeNull();
+  expect(answers()).toEqual([]);
+  expect(invokeMock.mock.calls.filter(([command]) => command === "press")).toEqual([]);
+});
+
+// Four subscriptions: `panel-changed`, `panel-readings`, `template-error` and `template-question`.
 test("stops listening on unmount", async () => {
   backend(viewWith([[worldMap]]));
   const { unmount } = render(<App />);
   await screen.findByRole("button", { name: "World map" });
   unmount();
-  expect(unlisten).toHaveBeenCalledTimes(3);
+  expect(unlisten).toHaveBeenCalledTimes(4);
 });
 
 test("stops listening when unmounted before listen resolves", async () => {
@@ -253,9 +314,9 @@ test("stops listening when unmounted before listen resolves", async () => {
   const { unmount } = render(<App />);
   unmount();
   expect(unlisten).not.toHaveBeenCalled();
-  expect(resolvers).toHaveLength(3);
+  expect(resolvers).toHaveLength(4);
   await act(async () => resolvers.forEach((resolve) => resolve(unlisten)));
-  expect(unlisten).toHaveBeenCalledTimes(3);
+  expect(unlisten).toHaveBeenCalledTimes(4);
 });
 
 /** What `list_templates` answers: Plinth's two, `desktop/` on the panel, and one of the user. */
@@ -263,6 +324,8 @@ const templates: TemplateList = {
   active: { key: "builtin:desktop/", label: "desktop/" },
   app: null,
   waiting: null,
+  locked: false,
+  question: null,
   builtin: [
     { key: "builtin:desktop/", label: "desktop/" },
     { key: "builtin:features.yaml", label: "features" },
@@ -320,7 +383,7 @@ test("renders the settings view on #settings, with the panel only as a picture",
   expect(screen.queryByRole("alert")).toBeNull();
   // It listens only to what makes it read the settings, or the picture, again: its window may
   // listen, and nothing else (`capabilities/settings.json`).
-  await waitFor(() => expect(listenMock.mock.calls.length).toBeGreaterThanOrEqual(7));
+  await waitFor(() => expect(listenMock).toHaveBeenCalledTimes(7));
   expect([...new Set(listenMock.mock.calls.map(([event]) => event))].sort()).toEqual([
     "panel-changed",
     "panel-readings",
@@ -482,7 +545,7 @@ test("the settings window stops listening, to its focus too, on unmount", async 
   settingsBackend();
   const { unmount } = render(<App />);
   await templatePicker();
-  await waitFor(() => expect(listenMock.mock.calls.length).toBeGreaterThanOrEqual(7));
+  await waitFor(() => expect(listenMock).toHaveBeenCalledTimes(7));
   const lists = () => invokeMock.mock.calls.filter(([command]) => command === "list_templates").length;
   const before = lists();
   await act(async () => void window.dispatchEvent(new Event("focus")));

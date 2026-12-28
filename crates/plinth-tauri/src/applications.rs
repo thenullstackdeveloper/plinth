@@ -4,12 +4,12 @@
 //! of their own, as Plinth settings lists and changes them.
 
 use std::path::Path;
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 use plinth_application::{
     AppFollow, AppName, ApplicationsStore, Association, Clock, ConfigError, ConfigStore, Front,
-    FrontAppReader, GameKeybindProvider, InputSender, OpenApp, OpenApps,
+    FrontAppReader, GameKeybindProvider, InputSender, OpenApp, OpenApps, Question,
 };
 use plinth_domain::PanelSize;
 use plinth_infra::front_app::EXPLORER;
@@ -17,8 +17,8 @@ use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, Runtime};
 
 use crate::commands::{
-    gone_message, is_listed, AppPanel, TemplateChoiceDto, PANEL_CHANGED_EVENT,
-    SETTINGS_CHANGED_EVENT,
+    gone_message, is_listed, AppPanel, TemplateChoiceDto, TemplateErrorPayload,
+    PANEL_CHANGED_EVENT, SETTINGS_CHANGED_EVENT,
 };
 use crate::displays::{in_turn, on_displays_changed};
 use crate::import::pick_program;
@@ -26,7 +26,7 @@ use crate::panel::Panel;
 use crate::templates::{
     app_template, check_with_wow_catalog, pick_startup_template, TemplateFolders,
 };
-use crate::tray::{check_active_template, template_label};
+use crate::tray::{check_active_template, put_menu_again, switch_or_explain, template_label};
 
 /// How often what is in front is looked at.
 const LOOK_EVERY: Duration = Duration::from_millis(100);
@@ -316,12 +316,32 @@ pub fn look_once(reader: &mut dyn FrontAppReader, follow: &Mutex<AppFollow>, now
     follow.see(front, running, now)
 }
 
+/// Puts `panel` up to date with `follow`, as [`put_wanted`] says, and takes
+/// back a question about a template that is no longer there. Returns whether
+/// the template on screen changed.
+pub fn settle_panel<I, P, C, S>(
+    folders: &TemplateFolders,
+    follow: &mut AppFollow,
+    panel: &mut Panel<I, P, C, S>,
+) -> bool
+where
+    I: InputSender,
+    P: GameKeybindProvider,
+    C: Clock,
+    S: ConfigStore,
+{
+    let changed = put_wanted(folders, follow.wanted(), panel);
+    // Even if it did not change now: a display may have changed it before.
+    follow.drop_question_without(panel.template_name());
+    changed
+}
+
 /// Puts on `panel` the template the application in use wants, or, once none
 /// is wanted, the one the user chose. One that does not load or fit leaves
 /// the user's. A locked panel keeps what it has. Returns whether the template
 /// on screen changed; nothing is saved, and nothing is read from the disk
 /// while no application has to do with the panel.
-pub fn settle_panel<I, P, C, S>(
+fn put_wanted<I, P, C, S>(
     folders: &TemplateFolders,
     wanted: Option<&str>,
     panel: &mut Panel<I, P, C, S>,
@@ -358,11 +378,7 @@ where
 
 /// The key of the template the application in use wants.
 pub(crate) fn wanted_now<R: Runtime>(app: &AppHandle<R>) -> Option<String> {
-    app.state::<Mutex<AppFollow>>()
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
-        .wanted()
-        .map(str::to_string)
+    follow_of(app).wanted().map(str::to_string)
 }
 
 /// The name of the application whose template is the one on the panel,
@@ -370,8 +386,155 @@ pub(crate) fn wanted_now<R: Runtime>(app: &AppHandle<R>) -> Option<String> {
 pub(crate) fn app_on_panel(follow: &AppFollow, on_panel: Option<&str>) -> Option<String> {
     follow
         .owner()
-        .filter(|owner| on_panel == Some(owner.template.as_str()))
+        .filter(|_| on_panel == follow.wanted())
         .map(|owner| owner.label.clone())
+}
+
+/// What became of a template the user picked by hand.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Picked {
+    /// It is on the panel, and it is the one the user chose.
+    Put,
+    /// The panel asks first: the application in use has its own.
+    Asked,
+    /// It was on the panel already.
+    Same,
+    /// The panel is locked, and nothing changes its template.
+    Locked,
+}
+
+/// Puts the template `key` on `panel`, picked by the user, unless the
+/// application in use has its own there: then it is asked before anything
+/// changes, so what is held or looping goes on. One that does not load or
+/// fit is refused without asking.
+pub fn pick_on<I, P, C, S>(
+    folders: &TemplateFolders,
+    follow: &mut AppFollow,
+    panel: &mut Panel<I, P, C, S>,
+    key: &str,
+) -> Result<Picked, TemplateErrorPayload>
+where
+    I: InputSender,
+    P: GameKeybindProvider,
+    C: Clock,
+    S: ConfigStore,
+{
+    if panel.is_locked() {
+        return Ok(Picked::Locked);
+    }
+    let on_panel = panel.template_name().map(str::to_string);
+    let Some(on_panel) = on_panel.filter(|name| follow.wanted() == Some(name)) else {
+        switch_or_explain(folders, panel, key)?;
+        // Whatever was asked was about another one.
+        follow.drop_question();
+        return Ok(Picked::Put);
+    };
+    if key == on_panel {
+        follow.drop_question();
+        return Ok(Picked::Same);
+    }
+    let explain = |message: String| TemplateErrorPayload {
+        name: template_label(key).to_string(),
+        message,
+    };
+    let package = folders.read(key).map_err(|e| explain(e.0))?;
+    check_with_wow_catalog(&package, panel.size()).map_err(|e| explain(e.to_string()))?;
+    follow.ask(key, &on_panel);
+    Ok(Picked::Asked)
+}
+
+/// What the panel asks, with its templates as people call them.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct QuestionDto {
+    pub id: u64,
+    pub app: String,
+    pub uses: String,
+    pub on_panel: String,
+    pub asked: String,
+}
+
+impl QuestionDto {
+    pub fn of(question: &Question) -> Self {
+        let label = |key: &str| template_label(key).to_string();
+        Self {
+            id: question.id,
+            app: question.app.clone(),
+            uses: label(&question.uses),
+            on_panel: label(&question.on_panel),
+            asked: label(&question.asked),
+        }
+    }
+}
+
+/// Event telling the panel what to ask, or, with nothing, that there is
+/// nothing to ask any more. Same name in `ui/src/adapters/panelApi.ts`.
+pub const TEMPLATE_QUESTION_EVENT: &str = "template-question";
+
+/// The associations of `app` and the application in use.
+pub(crate) fn follow_of<R: Runtime>(app: &AppHandle<R>) -> MutexGuard<'_, AppFollow> {
+    app.state::<Mutex<AppFollow>>()
+        .inner()
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+}
+
+/// Tells the panel what is being asked now, if anything.
+pub(crate) fn tell_question<R: Runtime>(app: &AppHandle<R>) {
+    let question = follow_of(app).question().map(QuestionDto::of);
+    if let Err(e) = app.emit(TEMPLATE_QUESTION_EVENT, question) {
+        eprintln!("plinth: could not tell the panel what to ask: {e}");
+    }
+}
+
+/// Does `pick` with the associations and the panel, in turn with whatever
+/// else changes its template, and tells the panel, the tray and Plinth
+/// settings what came of it. Never on the main thread.
+pub(crate) fn pick_in_turn<R: Runtime, E>(
+    app: &AppHandle<R>,
+    pick: impl FnOnce(&TemplateFolders, &mut AppFollow, &mut AppPanel) -> Result<Picked, E>,
+) -> Result<Picked, E> {
+    in_turn(|| {
+        let picked = {
+            let mut follow = follow_of(app);
+            let state = app.state::<Mutex<AppPanel>>();
+            let mut panel = state.lock().unwrap_or_else(PoisonError::into_inner);
+            let picked = pick(&app.state::<TemplateFolders>(), &mut follow, &mut panel);
+            // The click on the menu moved the mark by itself.
+            check_active_template(app, panel.template_name());
+            picked
+        };
+        if matches!(picked, Ok(Picked::Put)) {
+            emit(app, PANEL_CHANGED_EVENT);
+        }
+        tell_question(app);
+        emit(app, SETTINGS_CHANGED_EVENT);
+        picked
+    })
+}
+
+fn emit<R: Runtime>(app: &AppHandle<R>, event: &str) {
+    if let Err(e) = app.emit(event, ()) {
+        eprintln!("plinth: could not tell `{event}`: {e}");
+    }
+}
+
+/// What the panel asks now, for one that has just been loaded.
+#[tauri::command]
+pub async fn template_question(app: AppHandle) -> Result<Option<QuestionDto>, String> {
+    Ok(follow_of(&app).question().map(QuestionDto::of))
+}
+
+/// The user's answer to the question `id`: with `change`, the template it
+/// asked for is put on the panel, for as long as the application is open.
+#[tauri::command]
+pub async fn answer_template_question(id: u64, change: bool, app: AppHandle) -> Result<(), String> {
+    in_turn(|| {
+        if follow_of(&app).answer(id, change) {
+            settle_now(&app);
+        }
+    });
+    Ok(())
 }
 
 /// [`settle_panel`] on the panel of `app`, in turn with the changes of the
@@ -384,26 +547,22 @@ pub(crate) fn settle<R: Runtime>(app: &AppHandle<R>) {
 /// [`settle`]'s work, with its turn already taken.
 fn settle_now<R: Runtime>(app: &AppHandle<R>) {
     {
-        let wanted = wanted_now(app);
         let changed = {
+            let mut follow = follow_of(app);
             let state = app.state::<Mutex<AppPanel>>();
             let mut panel = state.lock().unwrap_or_else(PoisonError::into_inner);
             let folders = app.state::<TemplateFolders>();
-            let changed = settle_panel(&folders, wanted.as_deref(), &mut panel);
+            let changed = settle_panel(&folders, &mut follow, &mut panel);
             if changed {
                 check_active_template(app, panel.template_name());
             }
             changed
         };
-        let events = [
-            (PANEL_CHANGED_EVENT, changed),
-            (SETTINGS_CHANGED_EVENT, true),
-        ];
-        for (event, _) in events.into_iter().filter(|(_, told)| *told) {
-            if let Err(e) = app.emit(event, ()) {
-                eprintln!("plinth: could not tell the application in use changed: {e}");
-            }
+        if changed {
+            emit(app, PANEL_CHANGED_EVENT);
         }
+        tell_question(app);
+        emit(app, SETTINGS_CHANGED_EVENT);
     }
 }
 
@@ -419,6 +578,8 @@ pub(crate) fn settle_apart<R: Runtime>(app: &AppHandle<R>) {
 pub(crate) fn catch_up_apart<R: Runtime>(app: &AppHandle<R>) {
     let app = app.clone();
     std::thread::spawn(move || {
+        // Its templates are greyed while it is locked.
+        put_menu_again(&app);
         let held_back = {
             let state = app.state::<Mutex<AppPanel>>();
             let panel = state.lock().unwrap_or_else(PoisonError::into_inner);
@@ -474,7 +635,7 @@ pub(crate) fn start_following<R: Runtime>(app: &AppHandle<R>) -> std::io::Result
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::panel::PANEL_SIZE;
+    use crate::panel::{NavIntentDto, PANEL_SIZE};
     use crate::templates::{columns_template, follow_with_app};
     use crate::window::MonitorInfo;
     use plinth_application::ports::{DisplayPrefs, KeySize, Layout, Motion};
@@ -642,8 +803,8 @@ sidebar:
 
         /// Puts the panel up to date, as after a change of what rules.
         fn settle(&mut self) -> bool {
-            let wanted = self.follow.lock().unwrap().wanted().map(str::to_string);
-            settle_panel(&self.folders, wanted.as_deref(), &mut self.panel)
+            let mut follow = self.follow.lock().unwrap();
+            settle_panel(&self.folders, &mut follow, &mut self.panel)
         }
 
         /// `front` comes to the front and rules: whether the panel changed.
@@ -661,6 +822,25 @@ sidebar:
         fn keep_running(&mut self) {
             self.tap("run");
             self.tap("farm");
+        }
+
+        /// Picks the template `key`, as in the tray.
+        fn pick(&mut self, key: &str) -> Result<Picked, TemplateErrorPayload> {
+            let mut follow = self.follow.lock().unwrap();
+            pick_on(&self.folders, &mut follow, &mut self.panel, key)
+        }
+
+        /// The question that waits on the panel.
+        fn question(&self) -> Option<Question> {
+            self.follow.lock().unwrap().question().cloned()
+        }
+
+        /// Answers the question that waits, and puts the panel up to date:
+        /// whether it changed.
+        fn answer(&mut self, change: bool) -> bool {
+            let id = self.question().expect("a question waits").id;
+            assert!(self.follow.lock().unwrap().answer(id, change));
+            self.settle()
         }
 
         fn shown(&self) -> Option<&str> {
@@ -1086,10 +1266,9 @@ sidebar:
     };
 
     fn follow_panel(desk: &mut Desk, large: bool) {
-        let wanted = desk.follow.lock().unwrap().wanted().map(str::to_string);
         crate::displays::follow_panel(
             &desk.folders,
-            wanted.as_deref(),
+            &mut desk.follow.lock().unwrap(),
             &mut desk.panel,
             &displays(large),
         )
@@ -1153,6 +1332,63 @@ sidebar:
         assert!(desk.go_to(Front::Desktop));
         assert_eq!(desk.shown(), Some("mine.yaml"));
         assert_eq!(desk.panel.last_template(), Some("mine.yaml"));
+    }
+
+    #[test]
+    fn a_question_goes_when_its_template_leaves_with_a_picked_display() {
+        let resize = |desk: &mut Desk, size| {
+            let wanted = desk.follow.lock().unwrap().wanted().map(str::to_string);
+            crate::commands::resize_panel(&desk.folders, wanted.as_deref(), &mut desk.panel, size)
+                .unwrap();
+            desk.settle();
+        };
+        let mut desk = Desk::new("asked-picked", &[("game.exe", "ten.yaml")]);
+        desk.write("ten.yaml", &crate::templates::ten_columns_template());
+        assert!(desk.go_to(app("game.exe")));
+        assert_eq!(desk.pick("chat.yaml"), Ok(Picked::Asked));
+        let asked = desk.question();
+        assert!(asked.is_some());
+
+        // There is room for the same one: it is still asked.
+        resize(&mut desk, LARGE_SIZE);
+        assert_eq!(desk.shown(), Some("ten.yaml"));
+        assert_eq!(desk.question(), asked);
+
+        let small = PanelSize {
+            width: 600,
+            height: 400,
+        };
+        resize(&mut desk, small);
+        assert_eq!(desk.shown(), Some("mine.yaml"));
+        assert_eq!(desk.question(), None);
+
+        // Nothing was answered: the application's is still the one it had.
+        resize(&mut desk, PANEL_SIZE);
+        assert_eq!(desk.shown(), Some("ten.yaml"));
+        assert_eq!(desk.question(), None);
+        desk.assert_chosen_kept();
+    }
+
+    #[test]
+    fn a_question_goes_when_its_template_leaves_with_its_display() {
+        let mut desk = Desk::new("asked-display", &[("game.exe", "big.yaml")]);
+        desk.write("big.yaml", &columns_template(20));
+        desk.panel.set_display(DisplayPrefs {
+            monitor: Some(LARGE.into()),
+            full_screen: true,
+        });
+        follow_panel(&mut desk, true);
+        assert!(desk.go_to(app("game.exe")));
+        assert_eq!(desk.shown(), Some("big.yaml"));
+        assert_eq!(desk.pick("chat.yaml"), Ok(Picked::Asked));
+
+        // Another change of the displays, with the same template.
+        follow_panel(&mut desk, true);
+        assert!(desk.question().is_some());
+
+        follow_panel(&mut desk, false);
+        assert_eq!(desk.shown(), Some("mine.yaml"));
+        assert_eq!(desk.question(), None);
     }
 
     #[test]
@@ -1250,6 +1486,15 @@ sidebar:
         );
         assert_eq!(app_on_panel(&follow, Some("mine.yaml")), None);
         assert_eq!(app_on_panel(&follow, None), None);
+
+        // With another one kept for this run, that is the one it has there.
+        let question = follow.ask("chat.yaml", "mist.yaml").unwrap();
+        assert!(follow.answer(question.id, true));
+        assert_eq!(
+            app_on_panel(&follow, Some("chat.yaml")).as_deref(),
+            Some("game.exe")
+        );
+        assert_eq!(app_on_panel(&follow, Some("mist.yaml")), None);
     }
 
     #[test]
@@ -1801,5 +2046,379 @@ sidebar:
         assert_eq!(desk.shown(), Some("mine.yaml"));
         assert!(!desk.panel.is_for_app());
         desk.assert_chosen_kept();
+    }
+
+    // --- A template picked by hand ---
+
+    /// The question of `game.exe`, which uses `mist.yaml` and has it on the
+    /// panel, about `asked`.
+    fn about(question: &Question, asked: &str) -> Question {
+        Question {
+            id: question.id,
+            app: "game.exe".into(),
+            uses: "mist.yaml".into(),
+            on_panel: "mist.yaml".into(),
+            asked: asked.into(),
+        }
+    }
+
+    /// In the game, with its template on its second page, keys held and a
+    /// loop going.
+    fn playing(test: &str) -> Desk {
+        let mut desk = Desk::new(test, &[("game.exe", "mist.yaml")]);
+        assert!(desk.go_to(app("game.exe")));
+        desk.keep_running();
+        desk.panel.navigate(&NavIntentDto::NextPage).unwrap();
+        desk.assert_playing();
+        desk
+    }
+
+    impl Desk {
+        /// Everything is still as [`playing`] left it.
+        fn assert_playing(&self) {
+            assert_eq!(self.shown(), Some("mist.yaml"));
+            assert_eq!(self.panel.render().view.location.page_index, 1);
+            assert_eq!(self.sent(), held());
+            assert!(self.panel.watches_held_keys());
+            assert_eq!(self.background.started().len(), 1);
+            assert_eq!(self.background.stopped(), vec![]);
+            assert!(self.panel.is_for_app());
+            self.assert_chosen_kept();
+        }
+    }
+
+    #[test]
+    fn a_pick_in_an_app_asks_and_changes_nothing() {
+        let mut desk = playing("asks");
+        let generation = desk.panel.render().generation;
+        assert_eq!(desk.pick("chat.yaml"), Ok(Picked::Asked));
+        let first = desk.question().expect("it asks");
+        assert_eq!(first, about(&first, "chat.yaml"));
+        desk.assert_playing();
+        assert_eq!(desk.panel.render().generation, generation);
+
+        // Another one, the user's own: the last is the one asked.
+        assert_eq!(desk.pick("mine.yaml"), Ok(Picked::Asked));
+        let last = desk.question().expect("it asks");
+        assert_eq!(last, about(&last, "mine.yaml"));
+        assert_ne!(last.id, first.id);
+
+        // Nor does the panel change while it waits, whatever settles it.
+        assert!(!desk.settle());
+        desk.assert_playing();
+        assert_eq!(desk.panel.render().generation, generation);
+        assert_eq!(desk.question(), Some(last));
+    }
+
+    #[test]
+    fn a_pick_asks_too_with_the_chosen_one_as_the_app_s() {
+        let mut desk = Desk::new("asks-same", &[("game.exe", "mine.yaml")]);
+        assert!(!desk.go_to(app("game.exe")));
+        assert_eq!(desk.pick("chat.yaml"), Ok(Picked::Asked));
+        let question = desk.question().expect("it asks");
+        assert_eq!(question.uses, "mine.yaml");
+        assert_eq!(question.on_panel, "mine.yaml");
+        assert_eq!(desk.shown(), Some("mine.yaml"));
+
+        // Changed and left, the one the user chose is the same as ever.
+        assert!(desk.answer(true));
+        assert_eq!(desk.shown(), Some("chat.yaml"));
+        assert!(desk.go_to(Front::Desktop));
+        assert_eq!(desk.shown(), Some("mine.yaml"));
+        desk.assert_chosen_kept();
+    }
+
+    #[test]
+    fn keeping_leaves_all_as_it_was() {
+        let mut desk = playing("keeping");
+        let generation = desk.panel.render().generation;
+        // With no question, the one the application has there is no news.
+        assert_eq!(desk.pick("mist.yaml"), Ok(Picked::Same));
+        assert_eq!(desk.question(), None);
+
+        assert_eq!(desk.pick("chat.yaml"), Ok(Picked::Asked));
+        assert!(!desk.answer(false));
+        assert_eq!(desk.question(), None);
+        desk.assert_playing();
+
+        // Picking the one that is there is another way to keep it.
+        assert_eq!(desk.pick("chat.yaml"), Ok(Picked::Asked));
+        assert_eq!(desk.pick("mist.yaml"), Ok(Picked::Same));
+        assert_eq!(desk.question(), None);
+        assert!(!desk.settle());
+        desk.assert_playing();
+        assert_eq!(desk.panel.render().generation, generation);
+        assert_eq!(desk.follow.lock().unwrap().wanted(), Some("mist.yaml"));
+    }
+
+    #[test]
+    fn changing_does_not_save_the_choice() {
+        let mut desk = playing("changing");
+        assert_eq!(desk.pick("chat.yaml"), Ok(Picked::Asked));
+        assert!(desk.answer(true));
+        assert_eq!(desk.question(), None);
+        assert_eq!(desk.shown(), Some("chat.yaml"));
+        assert!(desk.panel.is_for_app());
+        // What was running goes with the template it was on: only releases.
+        assert_eq!(desk.sent()[2..], [KeyEvent::up(W), KeyEvent::up(SHIFT)]);
+        assert_eq!(desk.background.stopped(), farm());
+        desk.assert_chosen_kept();
+
+        // It is the one the application has there now.
+        assert_eq!(desk.pick("chat.yaml"), Ok(Picked::Same));
+        assert_eq!(desk.pick("mist.yaml"), Ok(Picked::Asked));
+        let question = desk.question().expect("it asks");
+        assert_eq!(question.uses, "mist.yaml");
+        assert_eq!(question.on_panel, "chat.yaml");
+        assert_eq!(question.asked, "mist.yaml");
+        assert!(!desk.answer(false));
+
+        // Out, the user's; back in the same run, the one kept.
+        assert!(desk.go_to(app("browser.exe")));
+        assert_eq!(desk.shown(), Some("mine.yaml"));
+        assert!(desk.go_to(app("game.exe")));
+        assert_eq!(desk.shown(), Some("chat.yaml"));
+
+        // Opened again, its own.
+        let again = Front::App(FrontApp {
+            name: AppName::new("game.exe").unwrap(),
+            run: Run {
+                pid: 99,
+                started: 8,
+            },
+        });
+        assert!(desk.go_to(again));
+        assert_eq!(desk.shown(), Some("mist.yaml"));
+        assert_eq!(
+            desk.follow.lock().unwrap().associations(),
+            [association("game.exe", "mist.yaml")]
+        );
+        desk.assert_chosen_kept();
+    }
+
+    #[test]
+    fn a_pick_that_does_not_load_is_refused_without_asking() {
+        let mut desk = playing("pick-refused");
+        let eleven = columns_template(11);
+        desk.write("eleven.yaml", &eleven);
+        desk.write(
+            "broken.yaml",
+            &KEEPS_RUNNING.replace("row: 0, col: 1", "row: 0, col: 0"),
+        );
+        let does_not_fit =
+            check_with_wow_catalog(&desk.folders.read("eleven.yaml").unwrap(), PANEL_SIZE)
+                .unwrap_err()
+                .to_string();
+        assert!(does_not_fit.contains("page grid width"), "{does_not_fit}");
+        let gone = desk.folders.read("gone.yaml").unwrap_err().0;
+        let refusals = [
+            (
+                "broken",
+                "components `run` and `farm` share a cell on page main".to_string(),
+            ),
+            ("eleven", does_not_fit),
+            ("gone", gone),
+        ];
+        for (name, message) in &refusals {
+            assert_eq!(
+                desk.pick(&format!("{name}.yaml")),
+                Err(TemplateErrorPayload {
+                    name: name.to_string(),
+                    message: message.clone(),
+                })
+            );
+            assert_eq!(desk.question(), None, "{name}");
+            desk.assert_playing();
+        }
+
+        // One that waits for its answer is still the one asked.
+        assert_eq!(desk.pick("chat.yaml"), Ok(Picked::Asked));
+        let waiting = desk.question();
+        assert!(desk.pick("broken.yaml").is_err());
+        assert_eq!(desk.question(), waiting);
+
+        // Without an application, the same words.
+        assert!(desk.go_to(Front::Desktop));
+        for (name, message) in &refusals {
+            let refused = desk.pick(&format!("{name}.yaml")).unwrap_err();
+            assert_eq!((&refused.name[..], &refused.message), (*name, message));
+            assert_eq!(desk.shown(), Some("mine.yaml"), "{name}");
+        }
+        desk.assert_chosen_kept();
+    }
+
+    #[test]
+    fn without_an_app_a_pick_is_as_before() {
+        // Nothing in use, an application without a template, and one whose
+        // template could not be put.
+        for (test, front) in [
+            ("pick-desktop", None),
+            ("pick-browser", Some(app("browser.exe"))),
+            ("pick-wide", Some(app("wide.exe"))),
+        ] {
+            let mut desk = Desk::new(
+                test,
+                &[("game.exe", "mist.yaml"), ("wide.exe", "eleven.yaml")],
+            );
+            desk.write("eleven.yaml", &columns_template(11));
+            if let Some(front) = front {
+                assert!(!desk.go_to(front), "{test}");
+            }
+            desk.keep_running();
+            for (saves, key) in [(1, "chat.yaml"), (2, "mist.yaml")] {
+                assert_eq!(desk.pick(key), Ok(Picked::Put), "{test}");
+                assert_eq!(desk.question(), None, "{test}");
+                assert_eq!(desk.shown(), Some(key), "{test}");
+                assert_eq!(desk.panel.last_template(), Some(key), "{test}");
+                assert_eq!(desk.panel.config().saves(), saves, "{test}");
+                let saved = desk.panel.config().load().unwrap();
+                assert_eq!(saved.last_template.as_deref(), Some(key), "{test}");
+                assert!(!desk.panel.is_for_app(), "{test}");
+                assert_eq!(desk.background.stopped(), farm(), "{test}");
+            }
+            // The user's from now on: nothing takes it back.
+            assert!(!desk.settle(), "{test}");
+            assert_eq!(desk.shown(), Some("mist.yaml"), "{test}");
+
+            // The one that is there starts over, as it always did.
+            let generation = desk.panel.render().generation;
+            assert_eq!(desk.pick("mist.yaml"), Ok(Picked::Put), "{test}");
+            assert_ne!(desk.panel.render().generation, generation, "{test}");
+        }
+    }
+
+    #[test]
+    fn a_locked_panel_refuses_every_pick() {
+        for (test, front, shown, unlocked) in [
+            (
+                "pick-locked-app",
+                app("game.exe"),
+                "mist.yaml",
+                Picked::Asked,
+            ),
+            (
+                "pick-locked-none",
+                app("browser.exe"),
+                "mine.yaml",
+                Picked::Put,
+            ),
+        ] {
+            let mut desk = Desk::new(test, &[("game.exe", "mist.yaml")]);
+            desk.write("broken.yaml", "pages: nope\n");
+            desk.go_to(front);
+            desk.tap("lock");
+            desk.keep_running();
+            let generation = desk.panel.render().generation;
+
+            // One that loads, those that do not, and the one that is there:
+            // none is even read.
+            for key in ["chat.yaml", "broken.yaml", "gone.yaml", shown] {
+                assert_eq!(desk.pick(key), Ok(Picked::Locked), "{test}, {key}");
+                assert_eq!(desk.question(), None, "{test}, {key}");
+                assert_eq!(desk.shown(), Some(shown), "{test}, {key}");
+                assert!(desk.panel.is_locked(), "{test}, {key}");
+            }
+            assert_eq!(desk.panel.render().generation, generation, "{test}");
+            assert_eq!(desk.sent(), held(), "{test}");
+            assert_eq!(desk.background.stopped(), vec![], "{test}");
+            desk.assert_chosen_kept();
+
+            desk.tap("lock");
+            assert_eq!(desk.pick("chat.yaml"), Ok(unlocked), "{test}");
+            assert_eq!(desk.question().is_some(), unlocked == Picked::Asked);
+        }
+    }
+
+    #[test]
+    fn a_question_answered_on_a_locked_panel_waits_for_the_lock() {
+        let mut desk = Desk::new("answer-locked", &[("game.exe", "mist.yaml")]);
+        assert!(desk.go_to(app("game.exe")));
+        assert_eq!(desk.pick("chat.yaml"), Ok(Picked::Asked));
+        let asked = desk.question();
+        desk.tap("lock");
+        // Locked, another pick does not take the place of the one asked.
+        assert_eq!(desk.pick("mine.yaml"), Ok(Picked::Locked));
+        assert_eq!(desk.pick("mist.yaml"), Ok(Picked::Locked));
+        assert_eq!(desk.question(), asked);
+
+        assert!(!desk.answer(true));
+        assert_eq!(desk.shown(), Some("mist.yaml"));
+        assert!(desk.panel.is_locked());
+        desk.tap("lock");
+        assert!(desk.settle());
+        assert_eq!(desk.shown(), Some("chat.yaml"));
+        desk.assert_chosen_kept();
+    }
+
+    #[test]
+    fn the_panel_gets_the_question_with_labels() {
+        let question = Question {
+            id: 3,
+            app: "The game".into(),
+            uses: "mist/".into(),
+            on_panel: "builtin:desktop/".into(),
+            asked: "raid.yaml".into(),
+        };
+        let dto = QuestionDto::of(&question);
+        assert_eq!(
+            dto,
+            QuestionDto {
+                id: 3,
+                app: "The game".into(),
+                uses: "mist/".into(),
+                on_panel: "desktop/".into(),
+                asked: "raid".into(),
+            }
+        );
+        assert_eq!(
+            serde_json::to_value(dto).unwrap(),
+            serde_json::json!({
+                "id": 3,
+                "app": "The game",
+                "uses": "mist/",
+                "onPanel": "desktop/",
+                "asked": "raid",
+            })
+        );
+    }
+
+    #[test]
+    fn a_pick_that_is_put_takes_an_older_question_away() {
+        let mut desk = Desk::new("older-question", &[("game.exe", "mist.yaml")]);
+        assert!(desk.go_to(app("game.exe")));
+        assert_eq!(desk.pick("chat.yaml"), Ok(Picked::Asked));
+        // Its display is gone meanwhile, and the user's is there.
+        let package = desk.folders.read("mine.yaml").unwrap();
+        desk.panel
+            .show_for_display(PANEL_SIZE, Some("mine.yaml"), &package)
+            .unwrap();
+
+        assert_eq!(desk.pick("chat.yaml"), Ok(Picked::Put));
+        assert_eq!(desk.follow.lock().unwrap().question(), None);
+    }
+
+    #[test]
+    fn another_template_given_in_the_settings_takes_the_place_of_the_kept_one() {
+        let mut desk = Desk::new("settings-win", &[("game.exe", "mist.yaml")]);
+        let store = InMemoryApplications::new(vec![association("game.exe", "mist.yaml")]);
+        desk.write("work.yaml", KEEPS_RUNNING);
+        assert!(desk.go_to(app("game.exe")));
+        assert_eq!(desk.pick("chat.yaml"), Ok(Picked::Asked));
+        assert!(desk.answer(true));
+        assert_eq!(desk.shown(), Some("chat.yaml"));
+
+        // Without asking: it was asked for in the settings.
+        change_associations(&store, &desk.follow, |all| {
+            set_association(&desk.folders, all, "game.exe", "The game", "work.yaml")
+        })
+        .unwrap();
+        assert!(desk.settle());
+        assert_eq!(desk.shown(), Some("work.yaml"));
+        assert_eq!(desk.question(), None);
+
+        // The kept one does not come back either.
+        assert!(desk.go_to(Front::Desktop));
+        assert!(desk.go_to(app("game.exe")));
+        assert_eq!(desk.shown(), Some("work.yaml"));
     }
 }

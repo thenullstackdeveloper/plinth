@@ -17,7 +17,9 @@ pub mod testing;
 #[cfg(all(test, feature = "testing"))]
 mod press_golden;
 
-pub use app_templates::{AppFollow, AppName, Association, Front, FrontApp, OpenApp, Run, STEADY};
+pub use app_templates::{
+    AppFollow, AppName, Association, Front, FrontApp, OpenApp, Question, Run, STEADY,
+};
 pub use dto::{
     ActionKind, ActiveView, ComponentView, Crumb, CurrentView, GestureView, PageView, RenderState,
     ThemeVar,

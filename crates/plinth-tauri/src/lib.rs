@@ -297,7 +297,8 @@ pub fn run() {
                 );
             }
             panel.set_startup_errors(startup.refused.into_iter().chain(loaded.error).collect());
-            let menu = tray::templates_menu_for(&folders, panel.template_name(), panel.size());
+            let menu =
+                tray::templates_menu_for(&folders, panel.template_name(), panel.size(), false);
             // Starts with the saved switch; it reads nothing of the panel
             // until the window exists.
             let mouse_guard = displays::platform_mouse_guard(
@@ -397,6 +398,8 @@ pub fn run() {
             applications::choose_application_file,
             applications::set_application,
             applications::remove_application,
+            applications::template_question,
+            applications::answer_template_question,
             commands::default_theme,
             commands::import_summary,
             commands::import_accept,

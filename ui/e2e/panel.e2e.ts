@@ -6,6 +6,11 @@ import sliceTheme from "../src/testing/fixtures/slice-theme.json" with { type: "
 import {
   app,
   calls,
+  emitInUse,
+  emitPanelChanged,
+  emitTemplatePicked,
+  type FakeOptions,
+  type FakeTemplate,
   game,
   HOLD_TEMPLATE,
   installFakeBackend,
@@ -914,4 +919,188 @@ test("the open dialog covers the panel", async ({ page }) => {
   await expect(dialog).toHaveCount(0);
   await page.waitForTimeout(300);
   expect((await calls(page)).filter((c) => c.cmd === "press")).toEqual([]);
+});
+
+// --- The question about changing template ---
+
+/** A template of the user that shows one button, called `button`. */
+const mine = (name: string, button: string): FakeTemplate => ({
+  key: `${name}.yaml`,
+  label: name,
+  shows: { pages: [[game("only", button, 0, 0)]] },
+});
+
+/** Enshrouded in use with `niebla/`, `LOOP_TEMPLATE`, on the panel; the user's own is `desktop/`. */
+const IN_ENSHROUDED: FakeOptions = {
+  ...LOOP_TEMPLATE,
+  templates: {
+    active: { key: "niebla/", label: "niebla/" },
+    app: "Enshrouded",
+    waiting: { key: "builtin:desktop/", label: "desktop/" },
+    user: [{ key: "niebla/", label: "niebla/", shows: LOOP_TEMPLATE }, mine("raid", "Ready check"), mine("work", "Mute")],
+  },
+  applications: {
+    saved: [{ program: "enshrouded.exe", name: "Enshrouded", template: "niebla/" }],
+    inUse: "enshrouded.exe",
+  },
+};
+
+/** The question of whether to change to the template `asked`. */
+const question = (page: Page, asked: string) =>
+  page.getByRole("alertdialog", { name: `Change to \`${asked}\`?`, exact: true });
+
+/** What the panel sent of its own: its presses, its moves and its answers. */
+const sent = async (page: Page) =>
+  (await calls(page)).filter(({ cmd }) => ["press", "release_press", "navigate", "answer_template_question"].includes(cmd));
+
+const answered = (id: number, change: boolean) => ({ cmd: "answer_template_question", args: { id, change } });
+const FARM = { cmd: "press", args: { componentId: "farm", viewKey: "root/world" } };
+
+/** Until the panel hears of the questions: one asked before would be lost. */
+async function openPanel(page: Page, options: FakeOptions): Promise<void> {
+  await installFakeBackend(page, options);
+  await page.goto("/");
+  await expect(page.getByRole("button", { name: "World map" })).toBeVisible();
+  await expect
+    .poll(async () => (await calls(page)).filter(({ cmd }) => cmd === "plugin:event|listen").map(({ args }) => (args as { event: string }).event))
+    .toContain("template-question");
+}
+
+test("a template picked with an application in use is asked about, and a loop goes on until Change", async ({ page }) => {
+  await openPanel(page, IN_ENSHROUDED);
+  const farm = page.getByRole("button", { name: "Farm" });
+  await farm.click();
+  await expect(farm).toHaveAttribute("data-active", "loop");
+
+  await emitTemplatePicked(page, "raid.yaml");
+  const dialog = question(page, "raid");
+  await expect(dialog).toBeVisible();
+  await expect(dialog).toHaveAccessibleDescription("Enshrouded uses `niebla/`.");
+  await expect(dialog.getByRole("button")).toHaveText(["Keep `niebla/`", "Change"]);
+  // Nothing has changed under it.
+  await expect(farm).toHaveAttribute("data-active", "loop");
+  expect(await viewKey(page)).toBe("root/world");
+  expect(await sent(page)).toEqual([FARM]);
+  // It takes no focus.
+  expect(await dialog.evaluate((element) => element.contains(document.activeElement))).toBe(false);
+
+  await dialog.getByRole("button", { name: "Change", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Ready check" })).toBeVisible();
+  await expect(farm).toHaveCount(0);
+  await expect(dialog).toHaveCount(0);
+  expect(await sent(page)).toEqual([FARM, answered(1, true)]);
+});
+
+for (const { how, keep } of [
+  {
+    how: "Keep",
+    keep: (page: Page) => question(page, "raid").getByRole("button", { name: "Keep `niebla/`", exact: true }).click(),
+  },
+  {
+    how: "a click outside it",
+    keep: async (page: Page) => {
+      const { x, y } = await box(page.getByRole("button", { name: "World map" }));
+      await page.mouse.click(x + 5, y + 5);
+    },
+  },
+]) {
+  test(`${how} leaves the template, its page and its loop as they were`, async ({ page }) => {
+    await openPanel(page, IN_ENSHROUDED);
+    const farm = page.getByRole("button", { name: "Farm" });
+    await farm.click();
+    await emitTemplatePicked(page, "raid.yaml");
+    await expect(question(page, "raid")).toBeVisible();
+
+    await keep(page);
+    await expect(question(page, "raid")).toHaveCount(0);
+    await expect.poll(() => sent(page)).toEqual([FARM, answered(1, false)]);
+    await expect(farm).toHaveAttribute("data-active", "loop");
+    // The click after it presses nothing either.
+    await page.waitForTimeout(300);
+    expect(await sent(page)).toEqual([FARM, answered(1, false)]);
+
+    // The panel is used again, and asked about the next one.
+    await page.getByRole("button", { name: "World map" }).click();
+    await expect.poll(async () => (await sent(page)).length).toBe(3);
+    await emitTemplatePicked(page, "raid.yaml");
+    await expect(question(page, "raid")).toBeVisible();
+  });
+}
+
+test("of two templates picked, the last one is asked about", async ({ page }) => {
+  await openPanel(page, IN_ENSHROUDED);
+  await emitTemplatePicked(page, "raid.yaml");
+  await expect(question(page, "raid")).toBeVisible();
+  await emitTemplatePicked(page, "work.yaml");
+  await expect(question(page, "work")).toBeVisible();
+  await expect(page.getByRole("alertdialog")).toHaveCount(1);
+
+  await question(page, "work").getByRole("button", { name: "Change", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Mute" })).toBeVisible();
+  expect(await sent(page)).toEqual([answered(2, true)]);
+
+  // Changed, it is the one that Keep names, and the application's is still told.
+  await emitTemplatePicked(page, "raid.yaml");
+  await expect(question(page, "raid")).toHaveAccessibleDescription("Enshrouded uses `niebla/`.");
+  await expect(question(page, "raid").getByRole("button")).toHaveText(["Keep `work`", "Change"]);
+
+  // The one on the panel picked again changes nothing: it is as Keep.
+  await emitTemplatePicked(page, "work.yaml");
+  await expect(page.getByRole("alertdialog")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Mute" })).toBeVisible();
+  expect(await sent(page)).toEqual([answered(2, true)]);
+});
+
+test("leaving the application takes the question away with nothing sent", async ({ page }) => {
+  await openPanel(page, IN_ENSHROUDED);
+  await emitTemplatePicked(page, "raid.yaml");
+  await expect(question(page, "raid")).toBeVisible();
+
+  await emitInUse(page, null);
+  await expect(page.getByRole("alertdialog")).toHaveCount(0);
+  expect(await sent(page)).toEqual([]);
+});
+
+test("a question that waits when the panel loads is asked, and stays when it is drawn again", async ({ page }) => {
+  await openPanel(page, { ...IN_ENSHROUDED, asked: "raid.yaml" });
+  await expect(question(page, "raid")).toBeVisible();
+
+  // Drawn again with another template: only Rust says when the question goes.
+  await emitPanelChanged(page, { pages: [[game("other", "Other", 0, 0)]] });
+  await expect(page.locator(".page .plinth-button")).toHaveText(["Other"]);
+  await expect(question(page, "raid")).toBeVisible();
+  await question(page, "raid").getByRole("button", { name: "Keep `niebla/`", exact: true }).click();
+  await expect.poll(() => sent(page)).toEqual([answered(1, false)]);
+  await expect(page.getByRole("alertdialog")).toHaveCount(0);
+});
+
+test("a question takes the place of the quit dialog, which quits nothing", async ({ page }) => {
+  await openPanel(page, IN_ENSHROUDED);
+  await sidebarQuit(page).click();
+  await expect(page.getByRole("alertdialog", { name: "Quit Plinth?" })).toBeVisible();
+
+  await emitTemplatePicked(page, "raid.yaml");
+  await expect(question(page, "raid")).toBeVisible();
+  await expect(page.getByRole("alertdialog")).toHaveCount(1);
+
+  await question(page, "raid").getByRole("button", { name: "Keep `niebla/`", exact: true }).click();
+  // The other one does not come back.
+  await expect(page.getByRole("alertdialog")).toHaveCount(0);
+  await page.waitForTimeout(300);
+  await expect(page.getByRole("alertdialog")).toHaveCount(0);
+  expect(await sent(page)).toEqual([answered(1, false)]);
+});
+
+test("the mouse button that was down before the question does not answer it", async ({ page }) => {
+  await openPanel(page, IN_ENSHROUDED);
+  const at = await box(page.getByRole("button", { name: "World map" }));
+  await page.mouse.move(at.x + 5, at.y + 5);
+  await page.mouse.down();
+  await emitTemplatePicked(page, "raid.yaml");
+  await expect(question(page, "raid")).toBeVisible();
+  await page.mouse.up();
+
+  await page.waitForTimeout(300);
+  await expect(question(page, "raid")).toBeVisible();
+  expect((await sent(page)).filter(({ cmd }) => cmd === "answer_template_question")).toEqual([]);
 });

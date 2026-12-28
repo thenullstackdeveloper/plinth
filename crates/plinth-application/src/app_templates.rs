@@ -2,6 +2,7 @@
 //! front of the user, and the template that goes with it. Nothing here asks
 //! the system or touches the panel.
 
+use std::collections::BTreeMap;
 use std::time::{Duration, Instant};
 
 /// How long something has to stay in front before the panel follows it: a
@@ -71,11 +72,34 @@ pub struct OpenApp {
     pub title: String,
 }
 
-/// The associations, and the application in use.
+/// Whether to put another template on the panel in an application that has
+/// its own: the user picked it by hand, and the panel asks before anything
+/// changes. The three templates are keys.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Question {
+    pub id: u64,
+    /// The application in use, as people call it.
+    pub app: String,
+    /// The template it has.
+    pub uses: String,
+    /// The one on the panel, which stays unless the user says otherwise.
+    pub on_panel: String,
+    /// The one the user picked.
+    pub asked: String,
+}
+
+/// The associations, the application in use, and what the user picked by
+/// hand in it.
 #[derive(Debug)]
 pub struct AppFollow {
     associations: Vec<Association>,
     current: Option<FrontApp>,
+    /// The template the user kept in each application, by its process, for as
+    /// long as that run of it lasts.
+    kept: BTreeMap<u32, (FrontApp, String)>,
+    question: Option<Question>,
+    /// How many questions there have been: the last one's id.
+    asked: u64,
     /// What would take the place of `current`, and since when it is there.
     candidate: Option<(Option<FrontApp>, Instant)>,
 }
@@ -86,6 +110,9 @@ impl AppFollow {
         Self {
             associations,
             current: None,
+            kept: BTreeMap::new(),
+            question: None,
+            asked: 0,
             candidate: None,
         }
     }
@@ -94,7 +121,21 @@ impl AppFollow {
         &self.associations
     }
 
+    /// Takes `associations` in place of those there were. An application
+    /// whose template is another one now, or none, forgets what was kept by
+    /// hand in it, and what was being asked.
     pub fn set_associations(&mut self, associations: Vec<Association>) {
+        let template = |all: &[Association], app: &AppName| {
+            let found = all.iter().find(|a| a.app == *app);
+            found.map(|a| a.template.clone())
+        };
+        let same = |app: &FrontApp| {
+            template(&self.associations, &app.name) == template(&associations, &app.name)
+        };
+        self.kept.retain(|_, (app, _)| same(app));
+        if !self.current.as_ref().is_some_and(same) {
+            self.question = None;
+        }
         self.associations = associations;
     }
 
@@ -128,6 +169,7 @@ impl AppFollow {
             return false;
         }
         self.candidate = None;
+        self.question = None;
         self.current = seen;
         true
     }
@@ -138,9 +180,64 @@ impl AppFollow {
         self.associations.iter().find(|a| a.app == current.name)
     }
 
-    /// The key of the template the application in use asks for.
+    /// The key of the template for the application in use: the one kept by
+    /// hand in this run of it, or its own. None if it has none of its own.
     pub fn wanted(&self) -> Option<&str> {
-        self.owner().map(|a| a.template.as_str())
+        let owner = self.owner()?;
+        let current = self.current.as_ref()?;
+        let kept = self.kept.get(&current.run.pid);
+        Some(match kept {
+            Some((app, template)) if app == current => template,
+            _ => &owner.template,
+        })
+    }
+
+    /// Asks whether to put `asked` in place of `on_panel`, the template on
+    /// the panel, in the application in use. It takes the place of the
+    /// question there was. None if that application has no template.
+    pub fn ask(&mut self, asked: &str, on_panel: &str) -> Option<Question> {
+        let owner = self.owner()?;
+        let question = Question {
+            id: self.asked + 1,
+            app: owner.label.clone(),
+            uses: owner.template.clone(),
+            on_panel: on_panel.to_string(),
+            asked: asked.to_string(),
+        };
+        self.asked = question.id;
+        self.question = Some(question.clone());
+        Some(question)
+    }
+
+    /// What is being asked.
+    pub fn question(&self) -> Option<&Question> {
+        self.question.as_ref()
+    }
+
+    /// Takes the question away, with nothing changed. Whether there was one.
+    pub fn drop_question(&mut self) -> bool {
+        self.question.take().is_some()
+    }
+
+    /// Takes the question away if the template on the panel, `on_panel` now,
+    /// is not the one it was asked about. Whether it did.
+    pub fn drop_question_without(&mut self, on_panel: Option<&str>) -> bool {
+        self.question
+            .take_if(|question| Some(question.on_panel.as_str()) != on_panel)
+            .is_some()
+    }
+
+    /// Answers the question `id`: with `change`, what it asked for is what
+    /// this run of the application wants from now on. An answer to another
+    /// question does nothing. Whether it was the one being asked.
+    pub fn answer(&mut self, id: u64, change: bool) -> bool {
+        let Some(question) = self.question.take_if(|question| question.id == id) else {
+            return false;
+        };
+        if let Some(current) = self.current.clone().filter(|_| change) {
+            self.kept.insert(current.run.pid, (current, question.asked));
+        }
+        true
     }
 }
 
@@ -211,6 +308,18 @@ mod tests {
         fn look(&mut self, ms: u64, front: Front, last_is_running: bool) -> bool {
             let now = self.start + Duration::from_millis(ms);
             self.follow.see(front, last_is_running, now)
+        }
+
+        /// `front` comes at `ms` and rules half a second later.
+        fn rules(&mut self, ms: u64, front: Front) {
+            assert!(!self.at(ms, front.clone()), "{front:?}");
+            assert!(self.at(ms + 500, front.clone()), "{front:?}");
+        }
+
+        /// Asks for `asked` over `on_panel`, and keeps it for this run.
+        fn change_to(&mut self, asked: &str, on_panel: &str) {
+            let question = self.follow.ask(asked, on_panel).expect("it asks");
+            assert!(self.follow.answer(question.id, true), "{asked}");
         }
 
         /// The game, in the run 7, ruling since 500 ms.
@@ -465,5 +574,298 @@ mod tests {
         for file in ["", r"C:\Games\", "C:/Games/", r"\", "/"] {
             assert_eq!(AppName::new(file), None, "{file:?}");
         }
+    }
+
+    // --- A template picked by hand while an application has its own ---
+
+    #[test]
+    fn the_question_names_the_one_on_the_panel() {
+        let mut looks = Looks::in_game();
+        assert_eq!(looks.follow.question(), None);
+        let first = looks.follow.ask("raid.yaml", "mist/").expect("it asks");
+        assert_eq!(
+            first,
+            Question {
+                id: first.id,
+                app: "The game".into(),
+                uses: "mist/".into(),
+                on_panel: "mist/".into(),
+                asked: "raid.yaml".into(),
+            }
+        );
+        assert_eq!(looks.follow.question(), Some(&first));
+        // Asking changes nothing by itself.
+        assert_eq!(looks.follow.wanted(), Some("mist/"));
+
+        // Once changed, the one on the panel is not the application's.
+        assert!(looks.follow.answer(first.id, true));
+        let second = looks.follow.ask("mist/", "raid.yaml").expect("it asks");
+        assert_eq!(
+            second,
+            Question {
+                id: second.id,
+                app: "The game".into(),
+                uses: "mist/".into(),
+                on_panel: "raid.yaml".into(),
+                asked: "mist/".into(),
+            }
+        );
+        assert_ne!(second.id, first.id);
+        assert_eq!(looks.follow.wanted(), Some("raid.yaml"));
+        assert!(looks.follow.answer(second.id, true));
+        assert_eq!(looks.follow.wanted(), Some("mist/"));
+    }
+
+    #[test]
+    fn without_an_association_there_is_no_question() {
+        // Nothing rules, an application without one, and the desktop.
+        let mut looks = Looks::new();
+        assert_eq!(looks.follow.ask("raid.yaml", "mine.yaml"), None);
+        looks.rules(1000, app("browser.exe", 9));
+        assert_eq!(looks.follow.ask("raid.yaml", "mine.yaml"), None);
+        looks.rules(2000, Front::Desktop);
+        assert_eq!(looks.follow.ask("raid.yaml", "mine.yaml"), None);
+        assert_eq!(looks.follow.question(), None);
+        assert!(!looks.follow.drop_question());
+    }
+
+    #[test]
+    fn a_kept_choice_lasts_until_the_program_closes() {
+        let mut looks = Looks::in_game();
+        looks.change_to("raid.yaml", "mist/");
+        assert_eq!(looks.follow.question(), None);
+        assert_eq!(looks.follow.wanted(), Some("raid.yaml"));
+        // The association is the one it was.
+        let own = association("game.exe", "The game", "mist/");
+        assert_eq!(looks.follow.owner(), Some(&own));
+        assert_eq!(looks.follow.associations(), follow().associations());
+
+        // Out and back, more than once: the same run keeps it.
+        for (ms, front, wanted) in [
+            (1000, app("browser.exe", 9), None),
+            (2000, app("game.exe", 7), Some("raid.yaml")),
+            (3000, Front::Desktop, None),
+            (4000, app("game.exe", 7), Some("raid.yaml")),
+            (5000, app("chat.exe", 8), Some("builtin:desktop/")),
+            (6000, app("game.exe", 7), Some("raid.yaml")),
+        ] {
+            looks.rules(ms, front.clone());
+            assert_eq!(looks.follow.wanted(), wanted, "{ms}: {front:?}");
+        }
+
+        // Closed and opened again, it has its own.
+        looks.rules(7000, app("game.exe", 10));
+        assert_eq!(looks.follow.wanted(), Some("mist/"));
+
+        // So does a run that got the `pid` of the one that kept it.
+        let again = Front::App(FrontApp {
+            name: name("game.exe"),
+            run: Run {
+                pid: 7,
+                started: 9999,
+            },
+        });
+        looks.rules(8000, again);
+        assert_eq!(looks.follow.wanted(), Some("mist/"));
+    }
+
+    #[test]
+    fn each_app_keeps_its_own_choice() {
+        let mut looks = Looks::in_game();
+        looks.change_to("raid.yaml", "mist/");
+        looks.rules(1000, app("chat.exe", 8));
+        looks.change_to("wide.yaml", "builtin:desktop/");
+        assert_eq!(looks.follow.wanted(), Some("wide.yaml"));
+        looks.rules(2000, app("game.exe", 7));
+        assert_eq!(looks.follow.wanted(), Some("raid.yaml"));
+
+        // A second change in one of them takes the place of its first.
+        looks.change_to("fog/", "raid.yaml");
+        assert_eq!(looks.follow.wanted(), Some("fog/"));
+        looks.rules(3000, app("chat.exe", 8));
+        assert_eq!(looks.follow.wanted(), Some("wide.yaml"));
+        looks.rules(4000, app("game.exe", 7));
+        assert_eq!(looks.follow.wanted(), Some("fog/"));
+    }
+
+    #[test]
+    fn an_old_answer_does_nothing() {
+        let mut looks = Looks::in_game();
+        let old = looks.follow.ask("raid.yaml", "mist/").unwrap();
+        let new = looks.follow.ask("fog/", "mist/").unwrap();
+        for change in [true, false] {
+            assert!(!looks.follow.answer(old.id, change), "{change}");
+            assert_eq!(looks.follow.question(), Some(&new), "{change}");
+            assert_eq!(looks.follow.wanted(), Some("mist/"), "{change}");
+        }
+
+        // Kept, the question is over: a second answer comes too late.
+        assert!(looks.follow.answer(new.id, false));
+        assert_eq!(looks.follow.question(), None);
+        assert_eq!(looks.follow.wanted(), Some("mist/"));
+        assert!(!looks.follow.answer(new.id, true));
+        assert_eq!(looks.follow.wanted(), Some("mist/"));
+
+        // Nor does it answer one asked after there was none.
+        let last = looks.follow.ask("raid.yaml", "mist/").unwrap();
+        assert!(!looks.follow.answer(new.id, true));
+        assert_eq!(looks.follow.question(), Some(&last));
+        assert_eq!(looks.follow.wanted(), Some("mist/"));
+    }
+
+    #[test]
+    fn a_question_goes_with_the_template_it_was_asked_about() {
+        let mut looks = Looks::in_game();
+        assert!(!looks.follow.drop_question_without(None));
+        let question = looks.follow.ask("raid.yaml", "mist/").unwrap();
+        assert!(!looks.follow.drop_question_without(Some("mist/")));
+        assert_eq!(looks.follow.question(), Some(&question));
+        assert!(looks.follow.drop_question_without(Some("mine.yaml")));
+        assert_eq!(looks.follow.question(), None);
+
+        // Nor does it stay when the panel has none with a name.
+        looks.follow.ask("raid.yaml", "mist/").unwrap();
+        assert!(looks.follow.drop_question_without(None));
+        assert_eq!(looks.follow.question(), None);
+    }
+
+    #[test]
+    fn a_dropped_question_is_not_answered() {
+        let mut looks = Looks::in_game();
+        assert!(!looks.follow.drop_question());
+        let question = looks.follow.ask("raid.yaml", "mist/").unwrap();
+        assert!(looks.follow.drop_question());
+        assert_eq!(looks.follow.question(), None);
+        assert!(!looks.follow.drop_question());
+        assert!(!looks.follow.answer(question.id, true));
+        assert_eq!(looks.follow.wanted(), Some("mist/"));
+    }
+
+    #[test]
+    fn leaving_drops_the_question() {
+        // Another with its own, one without, the desktop, and another run of
+        // the same one.
+        for front in [
+            app("chat.exe", 8),
+            app("browser.exe", 9),
+            Front::Desktop,
+            app("game.exe", 10),
+        ] {
+            let mut looks = Looks::in_game();
+            let question = looks.follow.ask("raid.yaml", "mist/").unwrap();
+            // The tray that asked, and a glance, leave it there.
+            assert!(!looks.at(1000, Front::Passing), "{front:?}");
+            assert!(!looks.at(2000, Front::Passing), "{front:?}");
+            assert!(!looks.at(3000, front.clone()), "{front:?}");
+            assert!(!looks.at(3499, front.clone()), "{front:?}");
+            assert_eq!(looks.follow.question(), Some(&question), "{front:?}");
+
+            assert!(looks.at(3500, front.clone()), "{front:?}");
+            assert_eq!(looks.follow.question(), None, "{front:?}");
+            // Its answer comes late, and back in the game nothing is kept.
+            assert!(!looks.follow.answer(question.id, true), "{front:?}");
+            looks.rules(4000, app("game.exe", 7));
+            assert_eq!(looks.follow.question(), None, "{front:?}");
+            assert_eq!(looks.follow.wanted(), Some("mist/"), "{front:?}");
+        }
+
+        // Closed behind the taskbar, too.
+        let mut looks = Looks::in_game();
+        looks.follow.ask("raid.yaml", "mist/").unwrap();
+        assert!(!looks.at_closed(1000, Front::Passing));
+        assert!(looks.at_closed(1500, Front::Passing));
+        assert_eq!(looks.follow.question(), None);
+    }
+
+    #[test]
+    fn the_last_pick_is_the_one_asked() {
+        let mut looks = Looks::in_game();
+        let first = looks.follow.ask("raid.yaml", "mist/").unwrap();
+        let last = looks.follow.ask("fog/", "mist/").unwrap();
+        assert_ne!(last.id, first.id);
+        assert_eq!(last.asked, "fog/");
+        assert_eq!(looks.follow.question(), Some(&last));
+        assert!(looks.follow.answer(last.id, true));
+        assert_eq!(looks.follow.question(), None);
+        assert_eq!(looks.follow.wanted(), Some("fog/"));
+    }
+
+    #[test]
+    fn a_new_association_forgets_the_kept_choice() {
+        let game = |template| association("game.exe", "The game", template);
+        let chat = |template| association("chat.exe", "The chat", template);
+        // Both have one kept, and the game rules.
+        let kept = || {
+            let mut looks = Looks::in_game();
+            looks.rules(1000, app("chat.exe", 8));
+            looks.change_to("wide.yaml", "builtin:desktop/");
+            looks.rules(2000, app("game.exe", 7));
+            looks.change_to("raid.yaml", "mist/");
+            looks
+        };
+
+        // Another template for the game: only what the game kept is gone.
+        let mut looks = kept();
+        looks
+            .follow
+            .set_associations(vec![game("fog/"), chat("builtin:desktop/")]);
+        assert_eq!(looks.follow.wanted(), Some("fog/"));
+        looks.rules(3000, app("chat.exe", 8));
+        assert_eq!(looks.follow.wanted(), Some("wide.yaml"));
+
+        // Taken away, and given again as it was: it starts from its own.
+        let mut looks = kept();
+        looks
+            .follow
+            .set_associations(vec![chat("builtin:desktop/")]);
+        assert_eq!(looks.follow.wanted(), None);
+        looks
+            .follow
+            .set_associations(vec![game("mist/"), chat("builtin:desktop/")]);
+        assert_eq!(looks.follow.wanted(), Some("mist/"));
+
+        // Read again as they are, or with a change for the other one and one
+        // more in the list, the game keeps it.
+        let mut looks = kept();
+        looks
+            .follow
+            .set_associations(follow().associations().to_vec());
+        assert_eq!(looks.follow.wanted(), Some("raid.yaml"));
+        looks.follow.set_associations(vec![
+            association("other.exe", "The other", "fog/"),
+            chat("fog/"),
+            game("mist/"),
+        ]);
+        assert_eq!(looks.follow.wanted(), Some("raid.yaml"));
+        looks.rules(3000, app("chat.exe", 8));
+        assert_eq!(looks.follow.wanted(), Some("fog/"));
+    }
+
+    #[test]
+    fn a_new_association_drops_the_question_of_its_app() {
+        let chat = association("chat.exe", "The chat", "builtin:desktop/");
+        let fog = association("game.exe", "The game", "fog/");
+        for associations in [vec![fog, chat.clone()], vec![chat]] {
+            let mut looks = Looks::in_game();
+            let question = looks.follow.ask("raid.yaml", "mist/").unwrap();
+            let wanted = associations
+                .iter()
+                .find(|a| a.app == name("game.exe"))
+                .map(|a| a.template.clone());
+            looks.follow.set_associations(associations);
+            assert_eq!(looks.follow.question(), None, "{wanted:?}");
+            assert!(!looks.follow.answer(question.id, true), "{wanted:?}");
+            assert_eq!(looks.follow.wanted(), wanted.as_deref());
+        }
+
+        // One for another application leaves it waiting.
+        let mut looks = Looks::in_game();
+        let question = looks.follow.ask("raid.yaml", "mist/").unwrap();
+        looks
+            .follow
+            .set_associations(vec![association("game.exe", "The game", "mist/")]);
+        assert_eq!(looks.follow.question(), Some(&question));
+        assert!(looks.follow.answer(question.id, true));
+        assert_eq!(looks.follow.wanted(), Some("raid.yaml"));
     }
 }

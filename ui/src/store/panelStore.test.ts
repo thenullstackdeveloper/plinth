@@ -1,7 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { beforeEach, expect, test, vi } from "vitest";
 
-import type { NavIntent, RenderView, TemplateError } from "../adapters/panelApi";
+import type { NavIntent, RenderView, TemplateError, TemplateQuestion } from "../adapters/panelApi";
 import contract from "../testing/fixtures/view-contract.json";
 import { appComponent, component, hidingLabel, viewWith } from "../testing/views";
 import { usePanelStore } from "./panelStore";
@@ -210,11 +210,81 @@ test("cancelQuit sends nothing", () => {
   expect(invokeMock).not.toHaveBeenCalled();
 });
 
+const raidAsked: TemplateQuestion = { id: 3, app: "Enshrouded", uses: "niebla/", onPanel: "niebla/", asked: "raid" };
+const workAsked: TemplateQuestion = { ...raidAsked, id: 4, asked: "work" };
+
+test("a question takes the place of the one before, and null takes it away with nothing sent", () => {
+  const view = viewWith([[component("a")]]);
+  usePanelStore.setState({ view });
+  const { showQuestion } = usePanelStore.getState();
+
+  showQuestion(raidAsked);
+  expect(usePanelStore.getState().question).toEqual(raidAsked);
+  showQuestion(workAsked);
+  expect(usePanelStore.getState().question).toEqual(workAsked);
+  showQuestion(null);
+  expect(usePanelStore.getState().question).toBeNull();
+
+  expect(usePanelStore.getState().view).toBe(view);
+  expect(invokeMock).not.toHaveBeenCalled();
+});
+
+test("a question closes the quit dialog, which sends nothing, and null leaves it open", () => {
+  const quitPrompt = { componentId: "quit", viewKey: "root/p0", touch: true };
+  usePanelStore.setState({ view: viewWith([[component("a")]]), quitPrompt });
+
+  // Nothing to ask, as when another application comes to the front.
+  usePanelStore.getState().showQuestion(null);
+  expect(usePanelStore.getState().quitPrompt).toEqual(quitPrompt);
+
+  usePanelStore.getState().showQuestion(raidAsked);
+  expect(usePanelStore.getState().quitPrompt).toBeNull();
+  expect(usePanelStore.getState().question).toEqual(raidAsked);
+  expect(invokeMock).not.toHaveBeenCalled();
+});
+
+test.each([true, false])("answering %s closes the question before it is sent, with its id", async (change) => {
+  usePanelStore.setState({ view: viewWith([[component("a")]]) });
+  usePanelStore.getState().showQuestion(raidAsked);
+  let answer!: () => void;
+  invokeMock.mockReturnValue(new Promise<void>((resolve) => (answer = resolve)));
+
+  const answering = usePanelStore.getState().answerQuestion(change);
+  expect(invokeMock.mock.calls).toEqual([["answer_template_question", { id: 3, change }]]);
+  expect(usePanelStore.getState().question).toBeNull();
+
+  // Another one that comes meanwhile is not the one answered.
+  usePanelStore.getState().showQuestion(workAsked);
+  answer();
+  await answering;
+  expect(usePanelStore.getState().question).toEqual(workAsked);
+});
+
+test("answering without a question sends nothing", async () => {
+  await usePanelStore.getState().answerQuestion(true);
+  expect(invokeMock).not.toHaveBeenCalled();
+});
+
+test("an answer that is refused leaves no error, and the question stays closed", async () => {
+  const view = viewWith([[component("a")]]);
+  usePanelStore.setState({ view });
+  usePanelStore.getState().showQuestion(raidAsked);
+  invokeMock.mockRejectedValue("poisoned lock");
+
+  await usePanelStore.getState().answerQuestion(true);
+
+  expect(invokeMock).toHaveBeenCalledTimes(1);
+  expect(usePanelStore.getState().error).toBeNull();
+  expect(usePanelStore.getState().question).toBeNull();
+  expect(usePanelStore.getState().view).toBe(view);
+});
+
 type CallStep = { call: string; args: Record<string, unknown>; answer: RenderView };
 type Sequence = { name: string; steps: (CallStep | { event: string })[] };
 
 /** What the store holds: the view, its images and errors, and what it does. Nothing it would deduce. */
 const STATE_KEYS = [
+  "answerQuestion",
   "cancelQuit",
   "confirmQuit",
   "dismissError",
@@ -226,11 +296,13 @@ const STATE_KEYS = [
   "navigate",
   "press",
   "pressButton",
+  "question",
   "queueTemplateErrors",
   "quitPrompt",
   "refresh",
   "refreshStill",
   "releasePress",
+  "showQuestion",
   "showTemplateError",
   "templateErrors",
   "view",

@@ -39,7 +39,16 @@ let templates: TemplateList;
  * is given. The chosen display is `monitor`, or the window on the main one.
  */
 function backend(list: Partial<TemplateList> = {}, monitor: string | null = null, refusal?: string) {
-  templates = { active: desktop, app: null, waiting: null, builtin: [desktop, features], user: [], ...list };
+  templates = {
+    active: desktop,
+    app: null,
+    waiting: null,
+    locked: false,
+    question: null,
+    builtin: [desktop, features],
+    user: [],
+    ...list,
+  };
   const settings: DisplaySettings = {
     monitor,
     fullScreen: monitor !== null,
@@ -96,6 +105,22 @@ const asked = () =>
     .map(([, args]) => args);
 
 const waitingLine = (canvasElement: HTMLElement) => canvasElement.querySelector(".settings-window__waiting");
+
+/** The only line under the picker says exactly `text`, and is seen. */
+async function expectLine(canvasElement: HTMLElement, text: string) {
+  await waitFor(() => expect(waitingLine(canvasElement)?.textContent).toBe(text));
+  await expect(canvasElement.querySelectorAll(".settings-window__waiting")).toHaveLength(1);
+  await expect(waitingLine(canvasElement)).toBeVisible();
+  await expect(waitingLine(canvasElement)!.closest(".settings-window__head")).not.toBeNull();
+}
+
+/** What Rust says of the templates from now on, told to the window as a press on the panel does. */
+function fromThePanel(patch: Partial<TemplateList>) {
+  templates = { ...templates, ...patch };
+  for (const [event, handler] of mocked(listen).mock.calls) {
+    if (event === "settings-changed") handler({ event, id: 1, payload: null });
+  }
+}
 
 const meta = {
   title: "Views/TemplatePicker",
@@ -221,15 +246,87 @@ export const WaitingThoughItsDisplayIsThere: Story = {
   },
 };
 
-/** The user's own waits because an application has another there: it is not that it does not load. */
+/** The user's own waits because an application has another there, and it says when it is back. */
 export const AnApplicationHasItsOwn: Story = {
   name: "For an application",
   beforeEach: () => {
     backend({ active: raid, app: "Enshrouded", waiting: desktop, user: [raid] });
   },
   play: async ({ canvas, canvasElement }) => {
+    const picker = await findPicker(canvas);
+    await expect(shown(picker)).toBe("raid");
+    await expect(picker).toBeEnabled();
+    await expectLine(canvasElement, "Enshrouded is in use. `desktop/` comes back when you leave it.");
+  },
+};
+
+export const AnApplicationWithTheChosenOne: Story = {
+  name: "Same as mine",
+  beforeEach: () => {
+    backend({ active: raid, app: "Enshrouded", user: [raid] });
+  },
+  play: async ({ canvas, canvasElement }) => {
     await expect(shown(await findPicker(canvas))).toBe("raid");
+    // Nothing comes back when it is left: it is there already.
+    await expectLine(canvasElement, "Enshrouded is in use.");
+  },
+};
+
+export const AskedOnThePanel: Story = {
+  name: "An open question",
+  beforeEach: () => {
+    backend({ active: features, app: "Enshrouded", waiting: desktop, question: raid, user: [raid] });
+  },
+  play: async ({ canvas, canvasElement }) => {
+    const picker = await findPicker(canvas);
+    // The one on the panel, not the one asked for.
+    await expect(shown(picker)).toBe("features");
+    await expect(picker).toBeEnabled();
+    await expectLine(canvasElement, "Answer on the panel: change to `raid`?");
+
+    // Answered there, it says again what rules.
+    fromThePanel({ question: null });
+    await expectLine(canvasElement, "Enshrouded is in use. `desktop/` comes back when you leave it.");
+    await expect(asked()).toEqual([]);
+  },
+};
+
+export const LockedPanel: Story = {
+  name: "Locked panel",
+  beforeEach: () => {
+    // Whatever else there is to say, only the lock is told.
+    backend({ active: raid, app: "Enshrouded", waiting: desktop, question: features, locked: true, user: [raid] });
+  },
+  play: async ({ canvas, canvasElement }) => {
+    const picker = await findPicker(canvas);
+    await expect(picker).toBeDisabled();
+    await expect(shown(picker)).toBe("raid");
+    await expectLine(canvasElement, "Panel locked: unlock it to change template");
+  },
+};
+
+export const UnlockingLetsItChange: Story = {
+  tags: ["!dev", "!autodocs"],
+  beforeEach: () => {
+    backend({ locked: true, user: [raid] });
+  },
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    const picker = await findPicker(canvas);
+    // Without an application too.
+    await expect(picker).toBeDisabled();
+    await expectLine(canvasElement, "Panel locked: unlock it to change template");
+
+    fromThePanel({ locked: false });
+    await waitFor(() => expect(picker).toBeEnabled());
     await expect(waitingLine(canvasElement)).toBeNull();
+    await userEvent.selectOptions(picker, "raid");
+    await waitFor(() => expect(asked()).toEqual([{ key: "raid.yaml" }]));
+    await waitFor(() => expect(shown(picker)).toBe("raid"));
+
+    fromThePanel({ locked: true });
+    await waitFor(() => expect(picker).toBeDisabled());
+    await expect(shown(picker)).toBe("raid");
+    await expectLine(canvasElement, "Panel locked: unlock it to change template");
   },
 };
 
