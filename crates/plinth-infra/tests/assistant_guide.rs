@@ -582,7 +582,7 @@ fn the_frontmatter_names_the_skill() {
 fn every_header_example_loads_and_fits() {
     let examples = yaml_blocks(&read(HEADER));
     assert!(!examples.is_empty(), "{HEADER} has no ```yaml example");
-    let source = FsTemplateSource::new(StaticKeybindProvider::wow_defaults().catalog()).unwrap();
+    let source = FsTemplateSource::new(StaticKeybindProvider::none().catalog()).unwrap();
     let panel = PanelSize {
         width: 900,
         height: 300,
@@ -603,7 +603,7 @@ fn every_header_example_loads_and_fits() {
 #[test]
 fn the_trial_template_loads_and_fits() {
     let yaml = read(TRIAL);
-    let source = FsTemplateSource::new(StaticKeybindProvider::wow_defaults().catalog()).unwrap();
+    let source = FsTemplateSource::new(StaticKeybindProvider::none().catalog()).unwrap();
     let template = source
         .load_package(&TemplatePackage::single_file(yaml.clone()))
         .unwrap_or_else(|e| panic!("{TRIAL} does not load: {}", e.0));

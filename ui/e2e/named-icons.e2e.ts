@@ -109,22 +109,22 @@ test("a named icon is drawn in the colour of its button's text", async ({ page }
 
 test("the button of the contract draws its named icon", async ({ page }) => {
   await recordViolations(page);
-  // The demo of the contract: `Talents`, on its third page, names `lucide:swords`, its image `t1i0`.
+  // The demo of the contract: `Media`, on its third page, names `lucide:swords`, its image `t1i0`.
   await installFakeBackend(page, { images: { t1i0: NAMED_ICON } });
   await page.goto("/");
-  await expect(page.getByRole("button", { name: "World map" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Volume up" })).toBeVisible();
   await swipe(page, await blankPoint(page), -400);
-  await expect(page.getByRole("button", { name: "Bags" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Browser" })).toBeVisible();
   // Once the first page has gone, the next swipe.
-  await expect(page.getByRole("button", { name: "World map" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Volume up" })).toHaveCount(0);
   await swipe(page, await blankPoint(page), -400);
-  const talents = page.getByRole("button", { name: "Talents" });
-  await expect(talents).toBeVisible();
-  const mask = await maskOf(talents);
+  const media = page.getByRole("button", { name: "Media" });
+  await expect(media).toBeVisible();
+  const mask = await maskOf(media);
   expect(mask.image).toBe(`url("${NAMED_ICON}")`);
   expect(mask.colour).toBe(mask.text);
   // The button beside it has no icon.
-  await expect(page.getByRole("button", { name: "Quest log" }).locator(".plinth-button__icon")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Games" }).locator(".plinth-button__icon")).toHaveCount(0);
 
   expect(await violations(page)).toEqual([]);
 });

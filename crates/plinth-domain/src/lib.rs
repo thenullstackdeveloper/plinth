@@ -1251,7 +1251,7 @@ mod tests {
 
     #[test]
     fn an_empty_sidebar_fits() {
-        // As in `wow-phase1.yaml`: no sidebar buttons and one page, so no
+        // As in `one-button.yaml`: no sidebar buttons and one page, so no
         // strip either, only the padding, 2·8 = 16px.
         assert_eq!(laid_out(row_of(1), vec![], &[]).check_fit(PANEL), Ok(()));
     }

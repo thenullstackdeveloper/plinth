@@ -961,9 +961,9 @@ test("nothing of the small panel can be pressed", async ({ page, context }) => {
   // The same on the panel itself does send: a press with the mouse and with the keyboard.
   const real = await openPanel(context, { width: 900, height: 300 }, {});
   const sent = async (on: Page) => (await calls(on)).filter(({ cmd }) => cmd === "press").length;
-  await real.getByRole("button", { name: "World map" }).click();
+  await real.getByRole("button", { name: "Volume up" }).click();
   await expect.poll(() => sent(real)).toBe(1);
-  await real.getByRole("button", { name: "Character" }).focus();
+  await real.getByRole("button", { name: "Volume down" }).focus();
   await real.keyboard.press("Enter");
   await expect.poll(() => sent(real)).toBe(2);
 
@@ -1199,7 +1199,7 @@ test("the small panel follows its display, and whether it fills it", async ({ pa
 test("the small panel follows the template and what its keys read", async ({ page }) => {
   await openListening(page, {});
   const labels = miniature(page).locator(".page .plinth-button__label");
-  await expect(labels).toHaveText(["World map", "Character"]);
+  await expect(labels).toHaveText(["Volume up", "Volume down"]);
 
   const template = {
     pages: [[game("mail", "Mail", 0, 0), readout("time", "13:05", 0, 1)]],
@@ -1248,7 +1248,7 @@ test("the small panel stands still though its background and its key move", asyn
   const uri = (markup: string) => `data:image/svg+xml;base64,${btoa(markup)}`;
   const [moving, still] = [uri(svgStills.smil.svg), uri(svgStills.smil.still)];
   const options: FakeOptions = {
-    pages: [[{ ...game("bags", "Bags", 0, 0), imageId: "t1i1" }]],
+    pages: [[{ ...game("browser", "Browser", 0, 0), imageId: "t1i1" }]],
     panelBackgroundId: "t1i0",
     images: { t1i0: moving, "t1i0-still": still, t1i1: moving, "t1i1-still": still },
     motion: "always",
@@ -1371,7 +1371,7 @@ test("the templates are over the settings, in the two groups of the tray", async
 
 test("another template chosen is the one of the small panel at once", async ({ page }) => {
   await openListening(page, { templates: { user: [RAID, WORK] } });
-  await expect(smallLabels(page)).toHaveText(["World map", "Character"]);
+  await expect(smallLabels(page)).toHaveText(["Volume up", "Volume down"]);
 
   await picker(page).selectOption({ label: "raid" });
   await expect(smallLabels(page)).toHaveText(["Ready check"]);
@@ -1408,7 +1408,7 @@ test("a template that does not load says why at the foot, and nothing changes", 
   expect((await alert.boundingBox())!.y).toBeGreaterThanOrEqual(body.y + body.height - 0.5);
   expect(await picked(page)).toEqual([{ key: "broken.yaml" }]);
   await expect.poll(() => shownTemplate(page)).toBe("desktop/");
-  await expect(smallLabels(page)).toHaveText(["World map", "Character"]);
+  await expect(smallLabels(page)).toHaveText(["Volume up", "Volume down"]);
 
   // The next one is asked for with the reason gone, before it is known how it goes.
   await holdAnswers(page, "set_template");
@@ -1670,7 +1670,7 @@ test("one chosen as the lock goes on is refused at the foot", async ({ page }) =
   await expect.poll(() => shownTemplate(page)).toBe("desktop/");
   await expect(picker(page)).toBeDisabled();
   await expect(waitingLine(page)).toHaveText(LOCKED);
-  await expect(smallLabels(page)).toHaveText(["World map", "Character"]);
+  await expect(smallLabels(page)).toHaveText(["Volume up", "Volume down"]);
 });
 
 test("a template with a name of 80 letters stays inside the head", async ({ page }) => {
@@ -2058,7 +2058,7 @@ test("the panel changes at once with the application in use, and nothing is aske
   await removeButton(page, "Enshrouded").click();
   await expect.poll(() => shownTemplate(page)).toBe("desktop/");
   await section(page, "Panel").click();
-  await expect(smallLabels(page)).toHaveText(["World map", "Character"]);
+  await expect(smallLabels(page)).toHaveText(["Volume up", "Volume down"]);
   expect(await picked(page)).toEqual([]);
 });
 

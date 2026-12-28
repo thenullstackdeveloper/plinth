@@ -40,8 +40,8 @@ use crate::panel::{
 };
 use crate::press_gate::PressGate;
 use crate::templates::{
-    choose_for_display, loads_with_wow_catalog, parse_template_key, TemplateFolders,
-    TemplateSource, BUILTIN_PREFIX,
+    choose_for_display, parse_template_key, template_loads, TemplateFolders, TemplateSource,
+    BUILTIN_PREFIX,
 };
 use crate::tray::{
     rebuild_templates_menu, template_entries, template_label, template_name_from_menu_id,
@@ -989,20 +989,15 @@ pub fn template_list_of(
     question: Option<&str>,
 ) -> TemplateListDto {
     let group = |dir, prefix| {
-        template_entries(
-            dir,
-            prefix,
-            |package| loads_with_wow_catalog(package, size),
-            active,
-        )
-        .into_iter()
-        .filter_map(|entry| {
-            Some(TemplateChoiceDto {
-                key: template_name_from_menu_id(&entry.id)?.to_string(),
-                label: entry.label,
+        template_entries(dir, prefix, |package| template_loads(package, size), active)
+            .into_iter()
+            .filter_map(|entry| {
+                Some(TemplateChoiceDto {
+                    key: template_name_from_menu_id(&entry.id)?.to_string(),
+                    label: entry.label,
+                })
             })
-        })
-        .collect()
+            .collect()
     };
     let choice = |key: &str| TemplateChoiceDto {
         key: key.to_string(),
@@ -1171,7 +1166,7 @@ pub async fn import_cancel(app: AppHandle) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::panel::{PANEL_SIZE, WOW_DEFAULT_KEYS_TEMPLATE, WOW_DEMO_TEMPLATE};
+    use crate::panel::{FOLDERS_TEMPLATE, KEYS_TEMPLATE, PANEL_SIZE};
     use crate::templates::{columns_template, ten_columns_template, TemplateFolders};
     use crate::tray::{template_name_from_menu_id, templates_menu_for, MenuLine};
     use plinth_application::ports::Prefs;
@@ -1216,7 +1211,7 @@ sidebar:
     fn repeat_panel() -> (RepeatPanel, Arc<RecordingBackground>) {
         let mut panel = Panel::new(
             &TemplatePackage::single_file(REPEAT_TEMPLATE),
-            StaticKeybindProvider::wow_defaults(),
+            StaticKeybindProvider::demo(),
             FakeInputSender::new(),
             FakeClock::new(),
             InMemoryConfigStore::default(),
@@ -1356,7 +1351,7 @@ sidebar:
     fn launch_panel(launchers: &Arc<WatchingLaunchers>) -> Arc<RepeatPanel> {
         let panel = Panel::new(
             &TemplatePackage::single_file(LAUNCH_TEMPLATE),
-            StaticKeybindProvider::wow_defaults(),
+            StaticKeybindProvider::demo(),
             FakeInputSender::new(),
             FakeClock::new(),
             InMemoryConfigStore::default(),
@@ -1433,7 +1428,7 @@ sidebar:
         Mutex::new(
             Panel::new(
                 &TemplatePackage::single_file(template),
-                StaticKeybindProvider::wow_defaults(),
+                StaticKeybindProvider::demo(),
                 FailingInputSender::failing_at(1),
                 FakeClock::new(),
                 InMemoryConfigStore::default(),
@@ -1702,8 +1697,8 @@ sidebar:
             "the theme does not fit the panel: page grid width needs 736px but only 725px are available".into(),
         );
         assert_eq!(
-            does_not_fit_message(Some("builtin:wow-demo.yaml"), &error),
-            "`wow-demo` does not fit this display: the theme does not fit the panel: page grid width needs 736px but only 725px are available"
+            does_not_fit_message(Some("builtin:folders.yaml"), &error),
+            "`folders` does not fit this display: the theme does not fit the panel: page grid width needs 736px but only 725px are available"
         );
         assert_eq!(
             does_not_fit_message(None, &error),
@@ -1940,8 +1935,8 @@ sidebar:
     #[test]
     fn display_settings_carry_the_key_size() {
         let mut panel = Panel::new(
-            &TemplatePackage::single_file(WOW_DEFAULT_KEYS_TEMPLATE),
-            StaticKeybindProvider::wow_defaults(),
+            &TemplatePackage::single_file(KEYS_TEMPLATE),
+            StaticKeybindProvider::demo(),
             FakeInputSender::new(),
             FakeClock::new(),
             InMemoryConfigStore::default(),
@@ -1959,8 +1954,8 @@ sidebar:
     #[test]
     fn display_settings_carry_the_layout() {
         let mut panel = Panel::new(
-            &TemplatePackage::single_file(WOW_DEFAULT_KEYS_TEMPLATE),
-            StaticKeybindProvider::wow_defaults(),
+            &TemplatePackage::single_file(KEYS_TEMPLATE),
+            StaticKeybindProvider::demo(),
             FakeInputSender::new(),
             FakeClock::new(),
             InMemoryConfigStore::default(),
@@ -1987,8 +1982,8 @@ sidebar:
     #[test]
     fn display_settings_carry_the_motion() {
         let mut panel = Panel::new(
-            &TemplatePackage::single_file(WOW_DEFAULT_KEYS_TEMPLATE),
-            StaticKeybindProvider::wow_defaults(),
+            &TemplatePackage::single_file(KEYS_TEMPLATE),
+            StaticKeybindProvider::demo(),
             FakeInputSender::new(),
             FakeClock::new(),
             InMemoryConfigStore::default(),
@@ -2010,8 +2005,8 @@ sidebar:
             ..InMemoryConfigStore::default().load().unwrap()
         };
         let panel = Panel::new(
-            &TemplatePackage::single_file(WOW_DEFAULT_KEYS_TEMPLATE),
-            StaticKeybindProvider::wow_defaults(),
+            &TemplatePackage::single_file(KEYS_TEMPLATE),
+            StaticKeybindProvider::demo(),
             FakeInputSender::new(),
             FakeClock::new(),
             InMemoryConfigStore::new(saved),
@@ -2111,7 +2106,7 @@ sidebar:
     fn template_checks_lists_the_active_template_failures() {
         let mut panel = Panel::new(
             &TemplatePackage::single_file(DIM_TEMPLATE),
-            StaticKeybindProvider::wow_defaults(),
+            StaticKeybindProvider::demo(),
             FakeInputSender::new(),
             FakeClock::new(),
             InMemoryConfigStore::default(),
@@ -2223,10 +2218,7 @@ sidebar:
 
         // Another template on screen is the one checked.
         panel
-            .switch_template(
-                "plain",
-                &TemplatePackage::single_file(WOW_DEFAULT_KEYS_TEMPLATE),
-            )
+            .switch_template("plain", &TemplatePackage::single_file(KEYS_TEMPLATE))
             .expect("the default keys load");
         assert_eq!(template_checks_of(&panel), Vec::new());
     }
@@ -2307,8 +2299,8 @@ sidebar: { default_side: right, components: [] }
     /// which is the last template chosen too.
     fn picked_panel(size: PanelSize) -> PickPanel {
         let mut panel = Panel::new(
-            &TemplatePackage::single_file(WOW_DEMO_TEMPLATE),
-            StaticKeybindProvider::wow_defaults(),
+            &TemplatePackage::single_file(FOLDERS_TEMPLATE),
+            StaticKeybindProvider::demo(),
             FakeInputSender::new(),
             FakeClock::new(),
             InMemoryConfigStore::default(),
@@ -2317,10 +2309,7 @@ sidebar: { default_side: right, components: [] }
         .expect("the demo loads");
         panel.set_key_size(KeySize::Small);
         panel
-            .switch_template(
-                "mine.yaml",
-                &TemplatePackage::single_file(WOW_DEMO_TEMPLATE),
-            )
+            .switch_template("mine.yaml", &TemplatePackage::single_file(FOLDERS_TEMPLATE))
             .expect("the demo loads");
         panel
     }
@@ -2379,12 +2368,12 @@ sidebar: { default_side: right, components: [] }
         let (root, folders) = template_folders(
             "tray",
             &[
-                ("desktop/template.yaml", WOW_DEFAULT_KEYS_TEMPLATE),
-                ("features.yaml", WOW_DEMO_TEMPLATE),
+                ("desktop/template.yaml", KEYS_TEMPLATE),
+                ("features.yaml", FOLDERS_TEMPLATE),
             ],
             &[
                 ("broken.yaml", SHARED_CELL),
-                ("features.yaml", WOW_DEMO_TEMPLATE),
+                ("features.yaml", FOLDERS_TEMPLATE),
                 ("ten.yaml", &ten),
             ],
         );
@@ -2439,7 +2428,7 @@ sidebar: { default_side: right, components: [] }
         assert_eq!(small.user[2], choice("ten.yaml", "ten (invalid)"));
 
         // The folder is read again every time.
-        std::fs::write(root.join("user/another.yaml"), WOW_DEMO_TEMPLATE).unwrap();
+        std::fs::write(root.join("user/another.yaml"), FOLDERS_TEMPLATE).unwrap();
         std::fs::remove_file(root.join("user/ten.yaml")).unwrap();
         let again = template_list_of(&folders, active, active, PANEL_SIZE, None, false, None);
         assert_eq!(
@@ -2456,7 +2445,7 @@ sidebar: { default_side: right, components: [] }
     #[test]
     fn the_user_may_have_no_templates_of_their_own() {
         let (root, folders) =
-            template_folders("none-of-their-own", &[("a.yaml", WOW_DEMO_TEMPLATE)], &[]);
+            template_folders("none-of-their-own", &[("a.yaml", FOLDERS_TEMPLATE)], &[]);
         let expected = TemplateListDto {
             app: None,
             // The panel shows the embedded template.
@@ -2505,10 +2494,10 @@ sidebar: { default_side: right, components: [] }
     fn a_template_is_chosen_from_the_window() {
         let (root, folders) = template_folders(
             "chosen",
-            &[("keys/template.yaml", WOW_DEFAULT_KEYS_TEMPLATE)],
+            &[("keys/template.yaml", KEYS_TEMPLATE)],
             &[
-                ("keys.yaml", WOW_DEFAULT_KEYS_TEMPLATE),
-                ("mine.yaml", WOW_DEMO_TEMPLATE),
+                ("keys.yaml", KEYS_TEMPLATE),
+                ("mine.yaml", FOLDERS_TEMPLATE),
             ],
         );
         let mut panel = picked_panel(PANEL_SIZE);
@@ -2541,7 +2530,7 @@ sidebar: { default_side: right, components: [] }
             &[],
             &[
                 ("broken.yaml", SHARED_CELL),
-                ("mine.yaml", WOW_DEMO_TEMPLATE),
+                ("mine.yaml", FOLDERS_TEMPLATE),
                 ("ten.yaml", &ten),
             ],
         );
@@ -2574,20 +2563,16 @@ sidebar: { default_side: right, components: [] }
     fn a_key_that_is_not_listed_is_refused() {
         let (root, folders) = template_folders(
             "not-listed",
-            &[("features.yaml", WOW_DEFAULT_KEYS_TEMPLATE)],
+            &[("features.yaml", KEYS_TEMPLATE)],
             &[
-                ("keys.yaml", WOW_DEFAULT_KEYS_TEMPLATE),
-                ("mine.yaml", WOW_DEMO_TEMPLATE),
+                ("keys.yaml", KEYS_TEMPLATE),
+                ("mine.yaml", FOLDERS_TEMPLATE),
             ],
         );
         // Templates that load, out of both folders.
-        std::fs::write(root.join("outside.yaml"), WOW_DEFAULT_KEYS_TEMPLATE).unwrap();
+        std::fs::write(root.join("outside.yaml"), KEYS_TEMPLATE).unwrap();
         std::fs::create_dir(root.join("outside")).unwrap();
-        std::fs::write(
-            root.join("outside/template.yaml"),
-            WOW_DEFAULT_KEYS_TEMPLATE,
-        )
-        .unwrap();
+        std::fs::write(root.join("outside/template.yaml"), KEYS_TEMPLATE).unwrap();
         let absolute = root.join("outside.yaml").display().to_string();
         let mut panel = picked_panel(PANEL_SIZE);
 
@@ -2636,8 +2621,8 @@ sidebar: { default_side: right, components: [] }
         let ten = ten_columns_template();
         let (root, folders) = template_folders(
             "waits",
-            &[("keys/template.yaml", WOW_DEFAULT_KEYS_TEMPLATE)],
-            &[("mine.yaml", WOW_DEMO_TEMPLATE), ("ten.yaml", &ten)],
+            &[("keys/template.yaml", KEYS_TEMPLATE)],
+            &[("mine.yaml", FOLDERS_TEMPLATE), ("ten.yaml", &ten)],
         );
         let mut panel = picked_panel(PANEL_SIZE);
         assert_eq!(
@@ -2692,8 +2677,8 @@ sidebar: { default_side: right, components: [] }
             "app",
             &[],
             &[
-                ("mine.yaml", WOW_DEMO_TEMPLATE),
-                ("mist.yaml", WOW_DEMO_TEMPLATE),
+                ("mine.yaml", FOLDERS_TEMPLATE),
+                ("mist.yaml", FOLDERS_TEMPLATE),
             ],
         );
         let list = |active, app| {
@@ -2728,8 +2713,8 @@ sidebar: { default_side: right, components: [] }
             &[],
             &[
                 ("broken.yaml", SHARED_CELL),
-                ("keys.yaml", WOW_DEFAULT_KEYS_TEMPLATE),
-                ("mine.yaml", WOW_DEMO_TEMPLATE),
+                ("keys.yaml", KEYS_TEMPLATE),
+                ("mine.yaml", FOLDERS_TEMPLATE),
             ],
         );
         let mut panel = picked_panel(PANEL_SIZE);
@@ -2776,8 +2761,8 @@ sidebar: { default_side: right, components: [] }
             "window-locked",
             &[],
             &[
-                ("keys.yaml", WOW_DEFAULT_KEYS_TEMPLATE),
-                ("mine.yaml", WOW_DEMO_TEMPLATE),
+                ("keys.yaml", KEYS_TEMPLATE),
+                ("mine.yaml", FOLDERS_TEMPLATE),
             ],
         );
         for (mut follow, unlocked) in [
@@ -2817,8 +2802,8 @@ sidebar: { default_side: right, components: [] }
     fn the_list_says_what_the_panel_asks_and_whether_it_is_locked() {
         let (root, folders) = template_folders(
             "asks",
-            &[("keys/template.yaml", WOW_DEFAULT_KEYS_TEMPLATE)],
-            &[("mine.yaml", WOW_DEMO_TEMPLATE)],
+            &[("keys/template.yaml", KEYS_TEMPLATE)],
+            &[("mine.yaml", FOLDERS_TEMPLATE)],
         );
         let list = |locked, question| {
             let mine = Some("mine.yaml");

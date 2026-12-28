@@ -57,7 +57,7 @@ Two workflows run on every push, to any branch:
   and the interface tests, Vitest and Playwright, on Windows.
 - [`Windows`](../.github/workflows/windows.yml): Clippy, all the Rust tests and the architecture boundaries,
   on Windows. It also opens the real panel and presses its keys with a mouse and a finger, with a Notepad in
-  front of it.
+  front of it, and it runs the installer and the uninstaller.
 
 The pictures of the real panel stay a week with each run, as `real-panel-seen` and `real-panel-rest`, for
 anyone with a GitHub account.

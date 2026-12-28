@@ -160,7 +160,7 @@ fn reference_fixtures() -> Vec<(String, String)> {
 fn niebla_fixture() -> Vec<(String, String)> {
     let package = reference_package(&TemplateDir::new(at(REFERENCE_DIR)), NIEBLA);
     let panel = reference_panel(NIEBLA, &package);
-    let source = FsTemplateSource::new(StaticKeybindProvider::wow_defaults().catalog()).unwrap();
+    let source = FsTemplateSource::new(StaticKeybindProvider::demo().catalog()).unwrap();
     let template = source
         .load_package(&package)
         .unwrap_or_else(|e| panic!("{NIEBLA} does not load: {}", e.0));
@@ -194,7 +194,7 @@ fn reference_package(dir: &TemplateDir, name: &str) -> TemplatePackage {
 fn reference_panel(name: &str, package: &TemplatePackage) -> ReferencePanel {
     Panel::new(
         package,
-        StaticKeybindProvider::wow_defaults(),
+        StaticKeybindProvider::demo(),
         FakeInputSender::new(),
         FakeClock::new(),
         InMemoryConfigStore::new(reference_prefs()),

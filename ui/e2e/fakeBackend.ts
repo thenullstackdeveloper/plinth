@@ -96,16 +96,16 @@ export const DANGER_STYLE: ThemeVars = {
 /**
  * Three pages of two buttons side by side, the last with a clock after them: a copy, by hand,
  * of the pages of `crates/plinth-tauri/tests/fixtures/view-contract.yaml`, the template of the
- * contract. The clock is not read there, so it shows an en dash. `Talents` names an icon of
- * Plinth, `lucide:swords`, the template's only image: `t1i0`, drawn as a mask. `Character` has
+ * contract. The clock is not read there, so it shows an en dash. `Media` names an icon of
+ * Plinth, `lucide:swords`, the template's only image: `t1i0`, drawn as a mask. `Volume down` has
  * `tone: danger`, so it carries the tone's style.
  */
 const DEFAULT_PAGES: ComponentDto[][] = [
-  [game("world_map", "World map", 0, 0), { ...game("character", "Character", 0, 1), style: DANGER_STYLE }],
-  [game("bags", "Bags", 0, 0), game("spellbook", "Spellbook", 0, 1)],
+  [game("volume_up", "Volume up", 0, 0), { ...game("volume_down", "Volume down", 0, 1), style: DANGER_STYLE }],
+  [game("browser", "Browser", 0, 0), game("apps", "Apps", 0, 1)],
   [
-    game("quest_log", "Quest log", 0, 0),
-    { ...game("talents", "Talents", 0, 1), iconId: "t1i0", iconMask: true },
+    game("games", "Games", 0, 0),
+    { ...game("media", "Media", 0, 1), iconId: "t1i0", iconMask: true },
     readout("clock", "\u2013", 0, 2),
   ],
 ];
@@ -424,17 +424,17 @@ export const REPEAT_TEMPLATE: FakeOptions = {
 
 /**
  * The template `folders` of the contract, copied by hand from `folders_template` in
- * `crates/plinth-tauri/tests/view_contract.rs`: the default pages with a `Raid`
- * button on `world`, and the folders `raid` (`close`), which opens `marks`
- * (`home`, two pages) and `bag` (`stay`). Only `raid` and its page have a name.
+ * `crates/plinth-tauri/tests/view_contract.rs`: the default pages with a `Tools`
+ * button on `world`, and the folders `tools` (`close`), which opens `marks`
+ * (`home`, two pages) and `bag` (`stay`). Only `tools` and its page have a name.
  */
 export const FOLDERS_TEMPLATE: FakeOptions = {
-  pages: [[...DEFAULT_PAGES[0], app("open_raid", "Raid", "open_folder", 0, 2)], DEFAULT_PAGES[1], DEFAULT_PAGES[2]],
+  pages: [[...DEFAULT_PAGES[0], app("open_tools", "Tools", "open_folder", 0, 2)], DEFAULT_PAGES[1], DEFAULT_PAGES[2]],
   pageIds: DEFAULT_PAGE_IDS,
   folders: [
     {
-      id: "raid",
-      name: "Raid",
+      id: "tools",
+      name: "Tools",
       afterPress: "close",
       pages: [
         [
@@ -463,7 +463,7 @@ export const FOLDERS_TEMPLATE: FakeOptions = {
       pageIds: ["p0"],
     },
   ],
-  opens: { open_raid: "raid", open_marks: "marks", open_bag: "bag" },
+  opens: { open_tools: "tools", open_marks: "marks", open_bag: "bag" },
 };
 
 /** What Rust sends in the 900×300 window with `Fill screen`, whatever the key size chosen: the grid of `Small` keys, 64px. */
@@ -1692,7 +1692,7 @@ export async function emitReadings(page: Page, labels: Record<string, string>): 
   );
 }
 
-/** The key of the view on screen, as the backend holds it (`root/world`, `raid/p0`). */
+/** The key of the view on screen, as the backend holds it (`root/world`, `tools/p0`). */
 export function viewKey(page: Page): Promise<string> {
   return page.evaluate(() => (window as unknown as { __plinthViewKey: () => string }).__plinthViewKey());
 }

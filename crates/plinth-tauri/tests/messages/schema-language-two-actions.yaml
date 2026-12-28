@@ -8,7 +8,7 @@ pages:
         keys: "m"
         label: "Map"
         languages:
-          es: { keys: "n", action: "wow.world_map" }
+          es: { keys: "n", action: "demo.open_map" }
 sidebar:
   default_side: right
   components:

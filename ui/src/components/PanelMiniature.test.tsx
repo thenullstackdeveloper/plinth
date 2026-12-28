@@ -35,8 +35,8 @@ function backend(view: RenderView | Error, images: TemplateImages = {}) {
 }
 
 const sidebar = [appComponent("lock", "Lock", "toggle_lock"), appComponent("quit", "Quit", "quit", 1)];
-const worldMap = viewWith([[component("world_map", "World map")]], { sidebar });
-const bags = viewWith([[component("bags", "Bags")]], { sidebar });
+const volumeUp = viewWith([[component("volume_up", "Volume up")]], { sidebar });
+const browser = viewWith([[component("browser", "Browser")]], { sidebar });
 
 /** The miniature of the panel as a window, once it has asked and listens. */
 async function show() {
@@ -68,10 +68,10 @@ beforeEach(() => {
 });
 
 test("draws the template on its own theme, out of reach", async () => {
-  backend({ ...worldMap, themeName: "neon", theme: neon.vars, sidebarSide: "left" });
+  backend({ ...volumeUp, themeName: "neon", theme: neon.vars, sidebarSide: "left" });
   const { container } = await show();
 
-  expect(labels(container).sort()).toEqual(["Lock", "Quit", "World map"]);
+  expect(labels(container).sort()).toEqual(["Lock", "Quit", "Volume up"]);
   const drawn = panel(container)!;
   expect(drawn.getAttribute("data-plinth-theme")).toBe("neon");
   expect(drawn.getAttribute("data-side")).toBe("left");
@@ -105,62 +105,62 @@ test("without an answer there is no panel, and it comes with the next one", asyn
   expect(container.querySelector(".panel")).toBeNull();
   expect(container.textContent).toBe("");
 
-  backend(worldMap);
+  backend(volumeUp);
   await act(async () => emit("panel-changed"));
-  expect(labels(container)).toContain("World map");
+  expect(labels(container)).toContain("Volume up");
 });
 
 test("a later answer that fails keeps the panel there was, with no error on it", async () => {
-  backend(worldMap);
+  backend(volumeUp);
   const { container } = await show();
-  expect(labels(container)).toContain("World map");
+  expect(labels(container)).toContain("Volume up");
 
   backend(new Error("poisoned lock"));
   for (const [index, event] of ["panel-changed", "settings-changed", "panel-readings"].entries()) {
     await act(async () => emit(event));
     // It was asked, and refused.
     expect(sent("render_state"), event).toBe(index + 2);
-    expect(labels(container), event).toContain("World map");
+    expect(labels(container), event).toContain("Volume up");
     expect(container.querySelector("[role=alert]"), event).toBeNull();
     expect(container.textContent, event).not.toContain("poisoned lock");
   }
 });
 
 test.each(["panel-changed", "settings-changed"])("%s draws the panel again, with its images", async (event) => {
-  backend(worldMap);
+  backend(volumeUp);
   const { container } = await show();
   const image = "data:image/png;base64,AAAA";
-  const next = viewWith([[withImage(component("bags", "Bags"), "t2i0")]], { sidebar, sidebarSide: "left" });
+  const next = viewWith([[withImage(component("browser", "Browser"), "t2i0")]], { sidebar, sidebarSide: "left" });
   backend({ ...next, generation: 2 }, { t2i0: image });
 
   await act(async () => emit(event));
 
-  expect(labels(container)).toContain("Bags");
-  expect(labels(container)).not.toContain("World map");
+  expect(labels(container)).toContain("Browser");
+  expect(labels(container)).not.toContain("Volume up");
   expect(panel(container)?.getAttribute("data-side")).toBe("left");
   expect(container.querySelector(".plinth-button img")?.getAttribute("src")).toBe(image);
 });
 
 test("a new reading is drawn without asking for the images, on whatever page the panel is", async () => {
-  backend(viewWith([[component("clock", "13:05")], [component("bags", "Bags")]]));
+  backend(viewWith([[component("clock", "13:05")], [component("browser", "Browser")]]));
   const { container } = await show();
   expect(labels(container)).toContain("13:05");
   const images = sent("template_images");
 
-  backend(viewWith([[component("clock", "13:06")], [component("bags", "Bags")]]));
+  backend(viewWith([[component("clock", "13:06")], [component("browser", "Browser")]]));
   await act(async () => emit("panel-readings"));
   expect(labels(container)).toContain("13:06");
 
   // The panel went to its second page meanwhile, which nobody announces.
-  backend(viewWith([[component("clock", "13:06")], [component("bags", "Bags")]], { at: 1, transition: "next" }));
+  backend(viewWith([[component("clock", "13:06")], [component("browser", "Browser")]], { at: 1, transition: "next" }));
   await act(async () => emit("panel-readings"));
   // At once: the page before does not stay to leave.
-  expect(labels(container)).toEqual(["Bags"]);
+  expect(labels(container)).toEqual(["Browser"]);
   expect(sent("template_images")).toBe(images);
 });
 
 test("it only asks: a finger on the window sends nothing", async () => {
-  backend(worldMap);
+  backend(volumeUp);
   await show();
   vi.useFakeTimers();
   try {
@@ -180,7 +180,7 @@ test("it only asks: a finger on the window sends nothing", async () => {
 });
 
 test("stops listening on unmount", async () => {
-  backend(bags);
+  backend(browser);
   const { unmount } = await show();
   expect(Object.keys(handlers).sort()).toEqual(["panel-changed", "panel-readings", "settings-changed"]);
   expect(unlisten).not.toHaveBeenCalled();
@@ -189,7 +189,7 @@ test("stops listening on unmount", async () => {
 });
 
 test("stops listening when unmounted before listen resolves", async () => {
-  backend(bags);
+  backend(browser);
   const resolvers: ((fn: () => void) => void)[] = [];
   listenMock.mockImplementation(
     () => new Promise((resolve) => resolvers.push(resolve as (fn: () => void) => void)),

@@ -1,6 +1,6 @@
 schema_version: "1.0"
 metadata:
-  game: "World of Warcraft"
+  game: "Demo"
   version: "reference-full"
   author: "thenullstackdeveloper"
   imported_from: { app: streamdeck, format: "3.0", profile: "reference-full" }
@@ -40,7 +40,7 @@ pages:
         position: { row: 0, col: 2 }
         keys: "2"
         long_press: { keys: ["shift+2", "4"] }
-        double_tap: { action: "wow.spellbook" }
+        double_tap: { action: "demo.open_bags" }
         label: "Frost nova"
         icon: "images/frost.jpg"
         hide_label: true
@@ -95,11 +95,11 @@ pages:
             - when: { below: 10 }
               image: "images/stone.png"
               tone: muted
-              action: "wow.spellbook"
+              action: "demo.open_bags"
             - when: { above: 50 }
               steps:
                 - keys: "ctrl+a"
-                - action: "wow.world_map"
+                - action: "demo.open_map"
       - id: find
         position: { row: 2, col: 3 }
         keys: "ctrl+f"
@@ -110,21 +110,21 @@ pages:
     background:
       image: "images/glow.webp"
     components:
-      - id: world_map
+      - id: volume_up
         position: { row: 0, col: 0 }
-        action: "wow.world_map"
-        long_press: { action: "wow.character" }
-        label: "World map"
-      - id: bags
+        action: "demo.open_map"
+        long_press: { action: "demo.open_map" }
+        label: "Volume up"
+      - id: browser
         position: { row: 0, col: 1 }
         keys: "b"
-        label: "Bags"
+        label: "Browser"
         long_press:
           steps:
             - keys: "b"
               hold_ms: 300
             - wait_ms: 100
-            - action: "wow.spellbook"
+            - action: "demo.open_bags"
       - { id: back, position: { row: 1, col: 0 }, action: "app.go_to_page:spells", label: "Back" }
       - { id: open_tools, position: { row: 1, col: 1 }, action: "app.open_folder:tools", label: "Tools" }
       - id: combo
@@ -136,7 +136,7 @@ pages:
             hold_ms: 800
           - wait_ms: 200
           - keys: ["c", "b"]
-          - action: "wow.world_map"
+          - action: "demo.open_map"
           - action: "app.go_to_page:spells"
       - id: farm
         position: { row: 0, col: 2 }
@@ -151,7 +151,7 @@ pages:
             steps:
               - keys: "1"
               - wait_ms: 250
-              - action: "wow.spellbook"
+              - action: "demo.open_bags"
         label: "Rotation"
       - id: zoom
         position: { row: 2, col: 1 }
@@ -197,7 +197,7 @@ folders:
             label: "Hammer"
             long_press: { action: "app.launch:notes" }
             languages:
-              es: { action: "wow.character", label: "Martillo" }
+              es: { action: "demo.open_map", label: "Martillo" }
           - id: clock
             position: { row: 0, col: 2 }
             label: "{value}"
@@ -218,7 +218,7 @@ folders:
                 steps:
                   - keys: "j"
                     hold_ms: 100
-                  - action: "wow.world_map"
+                  - action: "demo.open_map"
           - id: light
             position: { row: 0, col: 2 }
             keys: "l"

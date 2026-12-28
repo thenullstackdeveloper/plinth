@@ -34,7 +34,7 @@ fn is_designed(name: &str) -> bool {
 }
 
 fn source() -> FsTemplateSource {
-    FsTemplateSource::new(StaticKeybindProvider::wow_defaults().catalog()).unwrap()
+    FsTemplateSource::new(StaticKeybindProvider::demo().catalog()).unwrap()
 }
 
 #[test]

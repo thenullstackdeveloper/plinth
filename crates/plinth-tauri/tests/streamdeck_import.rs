@@ -32,7 +32,7 @@ use plinth_tauri_lib::import::{
     save_report_with, ImportReady, PendingImport, ProfilePicker, REPORT_FILE,
 };
 use plinth_tauri_lib::panel::PANEL_SIZE;
-use plinth_tauri_lib::templates::check_with_wow_catalog;
+use plinth_tauri_lib::templates::check_template;
 use serde_json::{json, Value};
 
 /// A fresh folder for `test` under the system's temp folder, with
@@ -163,8 +163,8 @@ fn full_page(rows: u8, cols: u8) -> PageBuilder {
 /// keys of `key`, which the panel's own check, made with the smallest ones,
 /// does not say.
 fn fits_keys(package: &TemplatePackage, key: KeySize) -> Result<(), String> {
-    check_with_wow_catalog(package, PANEL_SIZE).map_err(|e| e.to_string())?;
-    FsTemplateSource::new(StaticKeybindProvider::wow_defaults().catalog())
+    check_template(package, PANEL_SIZE).map_err(|e| e.to_string())?;
+    FsTemplateSource::new(StaticKeybindProvider::demo().catalog())
         .unwrap()
         .load_package(package)
         .unwrap()
@@ -186,7 +186,7 @@ fn checked(profile: &ProfileBuilder, key: KeySize) -> Result<Vec<String>, String
     let pages = translation.pages as usize;
     let package = TemplatePackage::single_file(translation.yaml);
     fits_keys(&package, key)?;
-    let template = FsTemplateSource::new(StaticKeybindProvider::wow_defaults().catalog())
+    let template = FsTemplateSource::new(StaticKeybindProvider::demo().catalog())
         .unwrap()
         .load_package(&package)
         .unwrap();
@@ -416,7 +416,7 @@ fn a_v2_profile_of_five_by_three_loads_with_small_and_medium_keys() {
         );
         let package = TemplatePackage::single_file(translation.yaml);
         assert_eq!(fits_keys(&package, key), Ok(()), "{key:?}");
-        let template = FsTemplateSource::new(StaticKeybindProvider::wow_defaults().catalog())
+        let template = FsTemplateSource::new(StaticKeybindProvider::demo().catalog())
             .unwrap()
             .load_package(&package)
             .unwrap();
@@ -475,7 +475,7 @@ fn importing_writes_a_template_that_loads_and_its_report() {
         .read("MESH/")
         .unwrap();
     assert_eq!(fits_keys(&package, KeySize::Medium), Ok(()));
-    let template = FsTemplateSource::new(StaticKeybindProvider::wow_defaults().catalog())
+    let template = FsTemplateSource::new(StaticKeybindProvider::demo().catalog())
         .unwrap()
         .load_package(&package)
         .unwrap();
@@ -897,8 +897,8 @@ fn importing_writes_the_images_and_what_is_written_loads() {
     let package = TemplateDir::new(folders.my_templates())
         .read("Pictures/")
         .unwrap();
-    assert_eq!(check_with_wow_catalog(&package, PANEL_SIZE), Ok(()));
-    let template = FsTemplateSource::new(StaticKeybindProvider::wow_defaults().catalog())
+    assert_eq!(check_template(&package, PANEL_SIZE), Ok(()));
+    let template = FsTemplateSource::new(StaticKeybindProvider::demo().catalog())
         .unwrap()
         .load_package(&package)
         .unwrap();
@@ -1006,7 +1006,7 @@ fn a_deck_of_many_keys_and_few_images_keeps_them_all() {
     assert_eq!(names(&pending.staging.join("images")).len(), 8);
 
     let package = TemplateDir::new(folders.staging()).read("Few/").unwrap();
-    let template = FsTemplateSource::new(StaticKeybindProvider::wow_defaults().catalog())
+    let template = FsTemplateSource::new(StaticKeybindProvider::demo().catalog())
         .unwrap()
         .load_package(&package)
         .unwrap();
@@ -1331,8 +1331,8 @@ fn the_demo_profile_imports_with_everything_and_loads() {
     let package = TemplateDir::new(folders.my_templates())
         .read("Plinth Demo/")
         .unwrap();
-    assert_eq!(check_with_wow_catalog(&package, PANEL_SIZE), Ok(()));
-    let template = FsTemplateSource::new(StaticKeybindProvider::wow_defaults().catalog())
+    assert_eq!(check_template(&package, PANEL_SIZE), Ok(()));
+    let template = FsTemplateSource::new(StaticKeybindProvider::demo().catalog())
         .unwrap()
         .load_package(&package)
         .unwrap();

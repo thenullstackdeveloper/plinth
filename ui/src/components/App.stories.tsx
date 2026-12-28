@@ -10,7 +10,7 @@ import defaultTheme from "../testing/fixtures/themes/default.json";
 import { component, viewWith } from "../testing/views";
 import { App } from "./App";
 
-const worldMap = component("world_map", "World map");
+const volumeUp = component("volume_up", "Volume up");
 
 /**
  * Rust's answers as the panel starts: the view, and `[]` for
@@ -19,7 +19,7 @@ const worldMap = component("world_map", "World map");
  */
 async function answerAsRust(command: string): Promise<unknown> {
   if (command === "startup_errors") return [];
-  return command === "render_state" ? viewWith([[worldMap]]) : null;
+  return command === "render_state" ? viewWith([[volumeUp]]) : null;
 }
 
 const meta = {
@@ -40,7 +40,7 @@ type Story = StoryObj<typeof meta>;
 export const LoadsTheView: Story = {
   name: "Loaded",
   play: async ({ canvas, canvasElement }) => {
-    await expect(await canvas.findByRole("button", { name: "World map" })).toBeVisible();
+    await expect(await canvas.findByRole("button", { name: "Volume up" })).toBeVisible();
     await expect(invoke).toHaveBeenCalledWith("render_state");
     // The app's own panel fills the window, as in the app.
     const panel = canvasElement.querySelector("main > .panel")?.getBoundingClientRect();
@@ -56,7 +56,7 @@ export const LaunchersErrorOverThePanel: Story = {
   tags: ["!dev", "!autodocs"],
   beforeEach: () => {
     mocked(invoke).mockImplementation(async (cmd: string) => {
-      if (cmd === "render_state") return viewWith([[worldMap]]);
+      if (cmd === "render_state") return viewWith([[volumeUp]]);
       if (cmd === "startup_errors") return [{ name: "launchers.json", message: "line 3: expected a list" }];
       return null;
     });
@@ -94,10 +94,10 @@ async function failsIn(
   theme: Record<string, string>,
   { canvas, userEvent }: Pick<Parameters<NonNullable<Story["play"]>>[0], "canvas" | "userEvent">,
 ) {
-  await userEvent.click(await canvas.findByRole("button", { name: "World map" }));
+  await userEvent.click(await canvas.findByRole("button", { name: "Volume up" }));
   const alert = await canvas.findByRole("alert");
   await expect([...alert.children].map((line) => line.textContent)).toEqual([
-    '"World map" did not work',
+    '"Volume up" did not work',
     "Windows did not accept the key: SendInput delivered 0 of 2 events",
   ]);
   const style = getComputedStyle(alert);
@@ -109,14 +109,14 @@ async function failsIn(
 
 export const ShowsTheError: Story = {
   name: "Error",
-  beforeEach: () => refusing(viewWith([[worldMap]])),
+  beforeEach: () => refusing(viewWith([[volumeUp]])),
   play: async (context) => failsIn(defaultTheme.vars, context),
 };
 
 /** The strip follows the theme of the template on screen. */
 export const ShowsTheErrorInAnotherTheme: Story = {
   tags: ["!dev", "!autodocs"],
-  beforeEach: () => refusing(viewWith([[worldMap]], { themeName: "cristal", theme: cristal.vars })),
+  beforeEach: () => refusing(viewWith([[volumeUp]], { themeName: "cristal", theme: cristal.vars })),
   play: async (context) => {
     await expect(cristal.vars["--plinth-color-sidebar-background"]).not.toBe(
       defaultTheme.vars["--plinth-color-sidebar-background"],
@@ -149,7 +149,7 @@ export const ShowsAFailedLoad: Story = {
 export const ReloadsOnPanelChanged: Story = {
   tags: ["!dev", "!autodocs"],
   play: async ({ canvas }) => {
-    await canvas.findByRole("button", { name: "World map" });
+    await canvas.findByRole("button", { name: "Volume up" });
     await waitFor(() => expect(listen).toHaveBeenCalledWith("panel-changed", expect.any(Function)));
     // Found by its event, not by its position: the app listens to more than one.
     const call = mocked(listen).mock.calls.find(([event]) => event === "panel-changed");

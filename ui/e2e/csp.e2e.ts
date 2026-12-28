@@ -39,8 +39,8 @@ test("the panel runs under the csp without violations", async ({ page }) => {
   await recordViolations(page);
   await installFakeBackend(page, {
     pages: [
-      [{ ...game("fireball", "Fireball", 0, 0), imageId: "t1i0" }, game("character", "Character", 0, 1)],
-      [game("bags", "Bags", 0, 0), game("spellbook", "Spellbook", 0, 1)],
+      [{ ...game("fireball", "Fireball", 0, 0), imageId: "t1i0" }, game("volume_down", "Volume down", 0, 1)],
+      [game("browser", "Browser", 0, 0), game("apps", "Apps", 0, 1)],
     ],
     images: { t1i0: `data:image/png;base64,${PNG_1X1}` },
   });
@@ -53,7 +53,7 @@ test("the panel runs under the csp without violations", async ({ page }) => {
 
   // A page change: Motion's `popLayout` writes a <style> while the old page leaves.
   await swipe(page, await blankPoint(page), -400);
-  await expect(page.getByRole("button", { name: "Bags" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Browser" })).toBeVisible();
 
   await page.getByRole("button", { name: "Lock" }).click();
   await expect(page.getByRole("button", { name: "Unlock" })).toBeVisible();
@@ -71,7 +71,7 @@ test("a remote image is blocked by the csp", async ({ page }) => {
   await recordViolations(page);
   await installFakeBackend(page);
   await page.goto("/");
-  await expect(page.getByRole("button", { name: "World map" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Volume up" })).toBeVisible();
 
   const naturalWidth = await page.evaluate(
     () =>

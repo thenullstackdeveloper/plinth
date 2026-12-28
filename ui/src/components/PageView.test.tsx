@@ -172,12 +172,12 @@ function presses() {
   return invokeMock.mock.calls.filter(([cmd]) => cmd === "press");
 }
 
-/** `World map` and `Character` side by side, as the first page of the panel. */
+/** `Volume up` and `Volume down` side by side, as the first page of the panel. */
 function twoButtons() {
-  showing(inRow([component("world_map", "World map"), component("character", "Character")]), 1, 2);
+  showing(inRow([component("volume_up", "Volume up"), component("volume_down", "Volume down")]), 1, 2);
   return {
-    worldMap: screen.getByRole("button", { name: "World map" }),
-    character: screen.getByRole("button", { name: "Character" }),
+    volumeUp: screen.getByRole("button", { name: "Volume up" }),
+    volume_down: screen.getByRole("button", { name: "Volume down" }),
   };
 }
 
@@ -198,65 +198,65 @@ function placed(button: HTMLElement): HTMLElement {
 }
 
 test("two fingers on two buttons press both", () => {
-  const { worldMap, character } = twoButtons();
-  placed(worldMap);
-  placed(character);
+  const { volumeUp, volume_down } = twoButtons();
+  placed(volumeUp);
+  placed(volume_down);
   const finger = (pointerId: number) => ({ pointerId, pointerType: "touch", clientX: 50, clientY: 50 });
-  fireEvent.pointerDown(worldMap, finger(1));
-  fireEvent.pointerDown(character, finger(2));
-  fireEvent.pointerUp(worldMap, finger(1));
-  fireEvent.pointerUp(character, finger(2));
+  fireEvent.pointerDown(volumeUp, finger(1));
+  fireEvent.pointerDown(volume_down, finger(2));
+  fireEvent.pointerUp(volumeUp, finger(1));
+  fireEvent.pointerUp(volume_down, finger(2));
   expect(presses()).toStrictEqual([
-    ["press", { componentId: "world_map", viewKey: "root/p0", touch: true }],
-    ["press", { componentId: "character", viewKey: "root/p0", touch: true }],
+    ["press", { componentId: "volume_up", viewKey: "root/p0", touch: true }],
+    ["press", { componentId: "volume_down", viewKey: "root/p0", touch: true }],
   ]);
 });
 
 test("a swipe that starts on a button does not press it", () => {
-  const { worldMap } = twoButtons();
-  fireEvent.pointerDown(worldMap, { pointerId: 1, pointerType: "mouse" });
+  const { volumeUp } = twoButtons();
+  fireEvent.pointerDown(volumeUp, { pointerId: 1, pointerType: "mouse" });
   // The page surface is being dragged when the pointer goes up.
   guards[0].dragStarted();
-  fireEvent.pointerUp(worldMap, { pointerId: 1, pointerType: "mouse" });
+  fireEvent.pointerUp(volumeUp, { pointerId: 1, pointerType: "mouse" });
   expect(presses()).toEqual([]);
 });
 
 test("a key press presses with the keyboard", () => {
-  const { worldMap } = twoButtons();
+  const { volumeUp } = twoButtons();
   // Enter and Space click a button with no pointer: `detail` 0.
-  fireEvent.click(worldMap, { detail: 0 });
-  expect(presses()).toStrictEqual([["press", { componentId: "world_map", viewKey: "root/p0" }]]);
+  fireEvent.click(volumeUp, { detail: 0 });
+  expect(presses()).toStrictEqual([["press", { componentId: "volume_up", viewKey: "root/p0" }]]);
 });
 
 test("a touch press says it was a touch", () => {
-  const { worldMap } = twoButtons();
-  placed(worldMap);
-  fireEvent.pointerDown(worldMap, { pointerId: 1, pointerType: "touch", clientX: 20, clientY: 80 });
+  const { volumeUp } = twoButtons();
+  placed(volumeUp);
+  fireEvent.pointerDown(volumeUp, { pointerId: 1, pointerType: "touch", clientX: 20, clientY: 80 });
   // On the edge of the button: still inside.
-  fireEvent.pointerUp(worldMap, { pointerId: 1, pointerType: "touch", clientX: 90, clientY: 90 });
-  expect(presses()).toStrictEqual([["press", { componentId: "world_map", viewKey: "root/p0", touch: true }]]);
+  fireEvent.pointerUp(volumeUp, { pointerId: 1, pointerType: "touch", clientX: 90, clientY: 90 });
+  expect(presses()).toStrictEqual([["press", { componentId: "volume_up", viewKey: "root/p0", touch: true }]]);
 });
 
 test("a touch released outside the button does not press", () => {
-  const { worldMap } = twoButtons();
-  placed(worldMap);
-  fireEvent.pointerDown(worldMap, { pointerId: 1, pointerType: "touch", clientX: 50, clientY: 50 });
+  const { volumeUp } = twoButtons();
+  placed(volumeUp);
+  fireEvent.pointerDown(volumeUp, { pointerId: 1, pointerType: "touch", clientX: 50, clientY: 50 });
   // A finger lifts on the button it went down on, wherever it is by then.
-  fireEvent.pointerUp(worldMap, { pointerId: 1, pointerType: "touch", clientX: 91, clientY: 50 });
+  fireEvent.pointerUp(volumeUp, { pointerId: 1, pointerType: "touch", clientX: 91, clientY: 50 });
   expect(presses()).toEqual([]);
 });
 
 test("a mouse click presses once", async () => {
-  const { worldMap } = twoButtons();
-  await userEvent.click(worldMap);
+  const { volumeUp } = twoButtons();
+  await userEvent.click(volumeUp);
   expect(invokeMock).toHaveBeenCalledTimes(1);
-  expect(presses()).toStrictEqual([["press", { componentId: "world_map", viewKey: "root/p0" }]]);
+  expect(presses()).toStrictEqual([["press", { componentId: "volume_up", viewKey: "root/p0" }]]);
 });
 
 test("a right button does not press", () => {
-  const { worldMap } = twoButtons();
-  fireEvent.pointerDown(worldMap, { pointerId: 1, pointerType: "mouse", button: 2 });
-  fireEvent.pointerUp(worldMap, { pointerId: 1, pointerType: "mouse", button: 2 });
+  const { volumeUp } = twoButtons();
+  fireEvent.pointerDown(volumeUp, { pointerId: 1, pointerType: "mouse", button: 2 });
+  fireEvent.pointerUp(volumeUp, { pointerId: 1, pointerType: "mouse", button: 2 });
   expect(presses()).toEqual([]);
 });
 
@@ -266,7 +266,7 @@ function readout(id: string, label: string, at = { row: 0, col: 0 }): ComponentD
 }
 
 test("a button with no tap is an image of its label, not a button", () => {
-  showing(inRow([readout("clock", "13:05"), component("world_map", "World map")]), 1, 2);
+  showing(inRow([readout("clock", "13:05"), component("volume_up", "Volume up")]), 1, 2);
 
   const clock = screen.getByRole("img", { name: "13:05" });
   expect(clock.tagName).not.toBe("BUTTON");
@@ -276,7 +276,7 @@ test("a button with no tap is an image of its label, not a button", () => {
   expect(clock.textContent).toBe("13:05");
   expect(clock.style.gridColumn).toBe("1 / span 1");
   // Its neighbour is still a button.
-  expect(screen.getByRole("button", { name: "World map" })).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Volume up" })).toBeTruthy();
 });
 
 test("a button with no tap never presses", () => {

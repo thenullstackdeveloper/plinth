@@ -264,7 +264,7 @@ pub fn run() {
                 displays::platform_cursor_keeper(Arc::clone(&panel_window));
             let mut panel: commands::AppPanel = Panel::new(
                 &startup.package,
-                StaticKeybindProvider::wow_defaults(),
+                StaticKeybindProvider::none(),
                 outputs.sender(),
                 SystemClock::new(),
                 config,
@@ -449,7 +449,7 @@ sidebar:
         let keys = Arc::new(FakeKeyState::new());
         let mut panel = Panel::new(
             &TemplatePackage::single_file(HOLD_TEMPLATE),
-            StaticKeybindProvider::wow_defaults(),
+            StaticKeybindProvider::demo(),
             FakeInputSender::new(),
             FakeClock::new(),
             InMemoryConfigStore::default(),
@@ -498,7 +498,7 @@ sidebar:
     fn the_exit_releases_what_is_held() {
         let panel = Panel::new(
             &TemplatePackage::single_file(HOLD_TEMPLATE),
-            StaticKeybindProvider::wow_defaults(),
+            StaticKeybindProvider::demo(),
             FakeInputSender::new(),
             FakeClock::new(),
             InMemoryConfigStore::default(),
@@ -542,7 +542,7 @@ sidebar:
     ) -> Mutex<Panel<FakeInputSender, StaticKeybindProvider, FakeClock, InMemoryConfigStore>> {
         let mut panel = Panel::new(
             &TemplatePackage::single_file(LOOP_TEMPLATE),
-            StaticKeybindProvider::wow_defaults(),
+            StaticKeybindProvider::demo(),
             FakeInputSender::new(),
             FakeClock::new(),
             InMemoryConfigStore::default(),

@@ -373,7 +373,7 @@ sidebar:
         let (table, opened) = notes();
         let mut panel = Panel::new(
             &TemplatePackage::single_file(TEMPLATE),
-            StaticKeybindProvider::wow_defaults(),
+            StaticKeybindProvider::demo(),
             sender,
             FakeClock::new(),
             InMemoryConfigStore::default(),

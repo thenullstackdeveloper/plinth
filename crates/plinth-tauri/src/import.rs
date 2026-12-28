@@ -43,7 +43,7 @@ use tauri::{AppHandle, Emitter, Manager, Runtime};
 
 use crate::commands::{AppPanel, ContrastFailureDto, Outputs, PANEL_CHANGED_EVENT};
 use crate::panel::Panel;
-use crate::templates::{check_with_wow_catalog, TemplateFolders};
+use crate::templates::{check_template, TemplateFolders};
 use crate::tray::{rebuild_templates_menu, reload_launchers};
 use crate::window::{build_import_window, IMPORT_WINDOW_LABEL, SETTINGS_WINDOW_LABEL};
 
@@ -167,9 +167,9 @@ impl<R: Runtime> ProfilePicker for RfdPicker<R> {
 /// all and the sidebar of an imported one loads with on a panel of `size`
 /// with keys of `key`: rows, then columns.
 ///
-/// One template source, with the WoW catalog, loads every grid it tries.
+/// One template source loads every grid it tries.
 pub fn max_grid(size: PanelSize, key: KeySize) -> (u8, u8) {
-    let Ok(source) = FsTemplateSource::new(StaticKeybindProvider::wow_defaults().catalog()) else {
+    let Ok(source) = FsTemplateSource::new(StaticKeybindProvider::none().catalog()) else {
         return (1, 1);
     };
     let fits = |rows: u8, cols: u8| {
@@ -305,8 +305,8 @@ pub fn prepare(
         .read(&format!("{}/", translation.folder_name))
         .map_err(|e| e.0)
         .and_then(|package| {
-            check_with_wow_catalog(&package, size).map_err(|e| e.to_string())?;
-            load_with_wow_catalog(&package)
+            check_template(&package, size).map_err(|e| e.to_string())?;
+            load_template(&package)
         });
     let template = match checked {
         Ok(template) => template,
@@ -325,10 +325,10 @@ pub fn prepare(
     }))
 }
 
-/// The template of `package`, loaded with the WoW catalog as the panel
+/// The template of `package`, loaded as the panel
 /// loads it.
-fn load_with_wow_catalog(package: &TemplatePackage) -> Result<Template, String> {
-    FsTemplateSource::new(StaticKeybindProvider::wow_defaults().catalog())
+fn load_template(package: &TemplatePackage) -> Result<Template, String> {
+    FsTemplateSource::new(StaticKeybindProvider::none().catalog())
         .map_err(|e| e.0)?
         .load_package(package)
         .map_err(|e| e.0)
@@ -943,7 +943,7 @@ mod tests {
         // Nine columns: in the window, `Fixed keys` can only use `Small` ones.
         let mut panel = Panel::new(
             &TemplatePackage::single_file(columns_template(9)),
-            StaticKeybindProvider::wow_defaults(),
+            StaticKeybindProvider::demo(),
             FakeInputSender::new(),
             FakeClock::new(),
             InMemoryConfigStore::default(),

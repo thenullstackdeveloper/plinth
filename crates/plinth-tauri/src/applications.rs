@@ -23,9 +23,7 @@ use crate::commands::{
 use crate::displays::{in_turn, on_displays_changed};
 use crate::import::pick_program;
 use crate::panel::Panel;
-use crate::templates::{
-    app_template, check_with_wow_catalog, pick_startup_template, TemplateFolders,
-};
+use crate::templates::{app_template, check_template, pick_startup_template, TemplateFolders};
 use crate::tray::{check_active_template, put_menu_again, switch_or_explain, template_label};
 
 /// How often what is in front is looked at.
@@ -132,7 +130,7 @@ fn problem_of(folders: &TemplateFolders, key: &str, size: PanelSize) -> Option<S
         Ok(package) => package,
         Err(e) => return Some(e.0),
     };
-    check_with_wow_catalog(&package, size)
+    check_template(&package, size)
         .err()
         .map(|why| why.to_string())
 }
@@ -392,7 +390,7 @@ where
         Some(template) => template,
         None if !panel.is_for_app() => return false,
         None => pick_startup_template(folders, panel.last_template(), |package| {
-            check_with_wow_catalog(package, size)
+            check_template(package, size)
         }),
     };
     let changes = template.name.as_deref() != panel.template_name();
@@ -468,7 +466,7 @@ where
         message,
     };
     let package = folders.read(key).map_err(|e| explain(e.0))?;
-    check_with_wow_catalog(&package, panel.size()).map_err(|e| explain(e.to_string()))?;
+    check_template(&package, panel.size()).map_err(|e| explain(e.to_string()))?;
     follow.ask(key, &on_panel);
     Ok(Picked::Asked)
 }
@@ -823,7 +821,7 @@ sidebar:
         ) -> (TestPanel, Arc<RecordingBackground>) {
             let mut panel = Panel::new(
                 &folders.read(shown).unwrap(),
-                StaticKeybindProvider::wow_defaults(),
+                StaticKeybindProvider::demo(),
                 FakeInputSender::new(),
                 FakeClock::new(),
                 InMemoryConfigStore::new(Prefs {
@@ -1885,7 +1883,7 @@ sidebar:
         }
         // The words of the error card, as they are.
         let eleven = desk.folders.read("eleven.yaml").unwrap();
-        let does_not_fit = check_with_wow_catalog(&eleven, PANEL_SIZE)
+        let does_not_fit = check_template(&eleven, PANEL_SIZE)
             .expect_err("eleven columns do not fit")
             .to_string();
         assert!(does_not_fit.contains("page grid width"), "{does_not_fit}");
@@ -2264,10 +2262,9 @@ sidebar:
             "broken.yaml",
             &KEEPS_RUNNING.replace("row: 0, col: 1", "row: 0, col: 0"),
         );
-        let does_not_fit =
-            check_with_wow_catalog(&desk.folders.read("eleven.yaml").unwrap(), PANEL_SIZE)
-                .unwrap_err()
-                .to_string();
+        let does_not_fit = check_template(&desk.folders.read("eleven.yaml").unwrap(), PANEL_SIZE)
+            .unwrap_err()
+            .to_string();
         assert!(does_not_fit.contains("page grid width"), "{does_not_fit}");
         let gone = desk.folders.read("gone.yaml").unwrap_err().0;
         let refusals = [

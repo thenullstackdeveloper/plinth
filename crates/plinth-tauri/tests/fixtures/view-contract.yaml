@@ -1,22 +1,22 @@
 # The template of the contract with the UI (view_contract.rs); ui/e2e/fakeBackend.ts copies it by hand.
 schema_version: "1"
 metadata:
-  game: "World of Warcraft"
+  game: "Desktop"
   version: "phase-2-demo"
   author: "thenullstackdeveloper"
 pages:
   - id: world
     components:
-      - { id: world_map, position: { row: 0, col: 0 }, action: "wow.world_map", label: "World map" }
-      - { id: character, position: { row: 0, col: 1 }, action: "wow.character", label: "Character", tone: danger }
+      - { id: volume_up, position: { row: 0, col: 0 }, action: "demo.open_map", label: "Volume up" }
+      - { id: volume_down, position: { row: 0, col: 1 }, action: "demo.open_map", label: "Volume down", tone: danger }
   - id: gear
     components:
-      - { id: bags, position: { row: 0, col: 0 }, action: "wow.bags", label: "Bags" }
-      - { id: spellbook, position: { row: 0, col: 1 }, action: "wow.spellbook", label: "Spellbook" }
+      - { id: browser, position: { row: 0, col: 0 }, action: "demo.open_bags", label: "Browser" }
+      - { id: apps, position: { row: 0, col: 1 }, action: "demo.open_bags", label: "Apps" }
   - id: progress
     components:
-      - { id: quest_log, position: { row: 0, col: 0 }, action: "wow.quest_log", label: "Quest log" }
-      - { id: talents, position: { row: 0, col: 1 }, action: "wow.talents", label: "Talents", icon: "lucide:swords" }
+      - { id: games, position: { row: 0, col: 0 }, action: "demo.open_map", label: "Games" }
+      - { id: media, position: { row: 0, col: 1 }, action: "demo.open_bags", label: "Media", icon: "lucide:swords" }
       - { id: clock, position: { row: 0, col: 2 }, label: "{value}", show: { source: clock } }
 sidebar:
   default_side: right

@@ -2945,9 +2945,9 @@
       "timeline": []
     },
     {
-      "component": "world_map",
+      "component": "volume_up",
       "page": "root/world",
-      "template": "bundled/wow-demo.yaml",
+      "template": "fixtures/folders.yaml",
       "timeline": [
         {
           "emit": [
@@ -2964,9 +2964,9 @@
       ]
     },
     {
-      "component": "character",
+      "component": "volume_down",
       "page": "root/world",
-      "template": "bundled/wow-demo.yaml",
+      "template": "fixtures/folders.yaml",
       "timeline": [
         {
           "emit": [
@@ -2983,15 +2983,15 @@
       ]
     },
     {
-      "component": "open_raid",
+      "component": "open_tools",
       "page": "root/world",
-      "template": "bundled/wow-demo.yaml",
+      "template": "fixtures/folders.yaml",
       "timeline": []
     },
     {
-      "component": "bags",
+      "component": "browser",
       "page": "root/gear",
-      "template": "bundled/wow-demo.yaml",
+      "template": "fixtures/folders.yaml",
       "timeline": [
         {
           "emit": [
@@ -3008,9 +3008,9 @@
       ]
     },
     {
-      "component": "spellbook",
+      "component": "apps",
       "page": "root/gear",
-      "template": "bundled/wow-demo.yaml",
+      "template": "fixtures/folders.yaml",
       "timeline": [
         {
           "emit": [
@@ -3027,9 +3027,9 @@
       ]
     },
     {
-      "component": "quest_log",
+      "component": "games",
       "page": "root/progress",
-      "template": "bundled/wow-demo.yaml",
+      "template": "fixtures/folders.yaml",
       "timeline": [
         {
           "emit": [
@@ -3046,9 +3046,9 @@
       ]
     },
     {
-      "component": "talents",
+      "component": "media",
       "page": "root/progress",
-      "template": "bundled/wow-demo.yaml",
+      "template": "fixtures/folders.yaml",
       "timeline": [
         {
           "emit": [
@@ -3066,8 +3066,8 @@
     },
     {
       "component": "group_finder",
-      "page": "raid/group",
-      "template": "bundled/wow-demo.yaml",
+      "page": "tools/group",
+      "template": "fixtures/folders.yaml",
       "timeline": [
         {
           "emit": [
@@ -3085,8 +3085,8 @@
     },
     {
       "component": "social",
-      "page": "raid/group",
-      "template": "bundled/wow-demo.yaml",
+      "page": "tools/group",
+      "template": "fixtures/folders.yaml",
       "timeline": [
         {
           "emit": [
@@ -3104,14 +3104,14 @@
     },
     {
       "component": "open_marks",
-      "page": "raid/group",
-      "template": "bundled/wow-demo.yaml",
+      "page": "tools/group",
+      "template": "fixtures/folders.yaml",
       "timeline": []
     },
     {
       "component": "target_self",
       "page": "marks/party",
-      "template": "bundled/wow-demo.yaml",
+      "template": "fixtures/folders.yaml",
       "timeline": [
         {
           "emit": [
@@ -3130,7 +3130,7 @@
     {
       "component": "target_party_1",
       "page": "marks/party",
-      "template": "bundled/wow-demo.yaml",
+      "template": "fixtures/folders.yaml",
       "timeline": [
         {
           "emit": [
@@ -3149,7 +3149,7 @@
     {
       "component": "target_party_2",
       "page": "marks/more",
-      "template": "bundled/wow-demo.yaml",
+      "template": "fixtures/folders.yaml",
       "timeline": [
         {
           "emit": [
@@ -3168,7 +3168,7 @@
     {
       "component": "target_party_3",
       "page": "marks/more",
-      "template": "bundled/wow-demo.yaml",
+      "template": "fixtures/folders.yaml",
       "timeline": [
         {
           "emit": [
@@ -3187,37 +3187,37 @@
     {
       "component": "lock",
       "page": "sidebar",
-      "template": "bundled/wow-demo.yaml",
+      "template": "fixtures/folders.yaml",
       "timeline": []
     },
     {
       "component": "mouse",
       "page": "sidebar",
-      "template": "bundled/wow-demo.yaml",
+      "template": "fixtures/folders.yaml",
       "timeline": []
     },
     {
       "component": "back",
       "page": "sidebar",
-      "template": "bundled/wow-demo.yaml",
+      "template": "fixtures/folders.yaml",
       "timeline": []
     },
     {
       "component": "home",
       "page": "sidebar",
-      "template": "bundled/wow-demo.yaml",
+      "template": "fixtures/folders.yaml",
       "timeline": []
     },
     {
       "component": "quit",
       "page": "sidebar",
-      "template": "bundled/wow-demo.yaml",
+      "template": "fixtures/folders.yaml",
       "timeline": []
     },
     {
       "component": "action_1",
       "page": "root/action_bar",
-      "template": "bundled/wow-default-keys.yaml",
+      "template": "fixtures/keys.yaml",
       "timeline": [
         {
           "emit": [
@@ -3236,7 +3236,7 @@
     {
       "component": "action_2",
       "page": "root/action_bar",
-      "template": "bundled/wow-default-keys.yaml",
+      "template": "fixtures/keys.yaml",
       "timeline": [
         {
           "emit": [
@@ -3255,7 +3255,7 @@
     {
       "component": "action_3",
       "page": "root/action_bar",
-      "template": "bundled/wow-default-keys.yaml",
+      "template": "fixtures/keys.yaml",
       "timeline": [
         {
           "emit": [
@@ -3274,7 +3274,7 @@
     {
       "component": "action_4",
       "page": "root/action_bar",
-      "template": "bundled/wow-default-keys.yaml",
+      "template": "fixtures/keys.yaml",
       "timeline": [
         {
           "emit": [
@@ -3293,7 +3293,7 @@
     {
       "component": "action_5",
       "page": "root/action_bar",
-      "template": "bundled/wow-default-keys.yaml",
+      "template": "fixtures/keys.yaml",
       "timeline": [
         {
           "emit": [
@@ -3312,7 +3312,7 @@
     {
       "component": "action_6",
       "page": "root/action_bar",
-      "template": "bundled/wow-default-keys.yaml",
+      "template": "fixtures/keys.yaml",
       "timeline": [
         {
           "emit": [
@@ -3329,9 +3329,9 @@
       ]
     },
     {
-      "component": "world_map",
+      "component": "volume_up",
       "page": "root/windows",
-      "template": "bundled/wow-default-keys.yaml",
+      "template": "fixtures/keys.yaml",
       "timeline": [
         {
           "emit": [
@@ -3348,9 +3348,9 @@
       ]
     },
     {
-      "component": "character",
+      "component": "volume_down",
       "page": "root/windows",
-      "template": "bundled/wow-default-keys.yaml",
+      "template": "fixtures/keys.yaml",
       "timeline": [
         {
           "emit": [
@@ -3367,9 +3367,9 @@
       ]
     },
     {
-      "component": "bags",
+      "component": "browser",
       "page": "root/windows",
-      "template": "bundled/wow-default-keys.yaml",
+      "template": "fixtures/keys.yaml",
       "timeline": [
         {
           "emit": [
@@ -3386,9 +3386,9 @@
       ]
     },
     {
-      "component": "spellbook",
+      "component": "apps",
       "page": "root/windows",
-      "template": "bundled/wow-default-keys.yaml",
+      "template": "fixtures/keys.yaml",
       "timeline": [
         {
           "emit": [
@@ -3405,9 +3405,9 @@
       ]
     },
     {
-      "component": "quest_log",
+      "component": "games",
       "page": "root/windows",
-      "template": "bundled/wow-default-keys.yaml",
+      "template": "fixtures/keys.yaml",
       "timeline": [
         {
           "emit": [
@@ -3424,9 +3424,9 @@
       ]
     },
     {
-      "component": "talents",
+      "component": "media",
       "page": "root/windows",
-      "template": "bundled/wow-default-keys.yaml",
+      "template": "fixtures/keys.yaml",
       "timeline": [
         {
           "emit": [
@@ -3445,7 +3445,7 @@
     {
       "component": "bar_page_2",
       "page": "root/shortcuts",
-      "template": "bundled/wow-default-keys.yaml",
+      "template": "fixtures/keys.yaml",
       "timeline": [
         {
           "emit": [
@@ -3493,7 +3493,7 @@
     {
       "component": "bar_page_1",
       "page": "root/shortcuts",
-      "template": "bundled/wow-default-keys.yaml",
+      "template": "fixtures/keys.yaml",
       "timeline": [
         {
           "emit": [
@@ -3539,9 +3539,9 @@
       ]
     },
     {
-      "component": "char_and_bags",
+      "component": "two_keys",
       "page": "root/shortcuts",
-      "template": "bundled/wow-default-keys.yaml",
+      "template": "fixtures/keys.yaml",
       "timeline": [
         {
           "emit": [
@@ -3575,19 +3575,19 @@
     {
       "component": "lock",
       "page": "sidebar",
-      "template": "bundled/wow-default-keys.yaml",
+      "template": "fixtures/keys.yaml",
       "timeline": []
     },
     {
       "component": "mouse",
       "page": "sidebar",
-      "template": "bundled/wow-default-keys.yaml",
+      "template": "fixtures/keys.yaml",
       "timeline": []
     },
     {
       "component": "quit",
       "page": "sidebar",
-      "template": "bundled/wow-default-keys.yaml",
+      "template": "fixtures/keys.yaml",
       "timeline": []
     },
     {
@@ -3701,11 +3701,11 @@
         {
           "emit": [
             [
-              25,
+              48,
               "down"
             ],
             [
-              25,
+              48,
               "up"
             ]
           ]
@@ -3939,7 +3939,7 @@
       ]
     },
     {
-      "component": "world_map",
+      "component": "volume_up",
       "page": "root/travel",
       "template": "reference/full/",
       "timeline": [
@@ -3958,7 +3958,7 @@
       ]
     },
     {
-      "component": "world_map",
+      "component": "volume_up",
       "gesture": "long_press",
       "page": "root/travel",
       "template": "reference/full/",
@@ -3966,11 +3966,11 @@
         {
           "emit": [
             [
-              46,
+              50,
               "down"
             ],
             [
-              46,
+              50,
               "up"
             ]
           ]
@@ -3978,7 +3978,7 @@
       ]
     },
     {
-      "component": "bags",
+      "component": "browser",
       "page": "root/travel",
       "template": "reference/full/",
       "timeline": [
@@ -3997,7 +3997,7 @@
       ]
     },
     {
-      "component": "bags",
+      "component": "browser",
       "gesture": "long_press",
       "page": "root/travel",
       "template": "reference/full/",
@@ -4027,11 +4027,11 @@
         {
           "emit": [
             [
-              25,
+              48,
               "down"
             ],
             [
-              25,
+              48,
               "up"
             ]
           ]
@@ -4207,11 +4207,11 @@
         {
           "emit": [
             [
-              25,
+              48,
               "down"
             ],
             [
-              25,
+              48,
               "up"
             ]
           ]
@@ -4738,11 +4738,11 @@
         {
           "emit": [
             [
-              46,
+              50,
               "down"
             ],
             [
-              46,
+              50,
               "up"
             ]
           ]

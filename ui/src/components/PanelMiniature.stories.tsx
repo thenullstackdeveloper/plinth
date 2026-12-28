@@ -14,7 +14,7 @@ const sidebar = [
   appComponent("switch_side", "Switch side", "switch_sidebar", 1),
   appComponent("quit", "Quit", "quit", 2),
 ];
-const view = viewWith([inRow([component("world_map", "World map"), component("bags", "Bags")])], { sidebar });
+const view = viewWith([inRow([component("volume_up", "Volume up"), component("browser", "Browser")])], { sidebar });
 
 /** What Rust answers: the view and its images, and nothing else, as the miniature asks for nothing else. */
 function answering(answer: RenderView, images: TemplateImages = {}) {

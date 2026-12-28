@@ -68,7 +68,7 @@ function inUse(chosen: KeySize, fit: KeySize[]): KeySize {
  * displays given, none unless told; the panel is where the saved choice puts
  * it, unless `patch` says `placed`. `set_display_settings`, `set_key_size`,
  * `set_keep_mouse_off` and `set_sidebar_side` save what they get and answer with all the settings.
- * The panel has one key, `World map`, and no images.
+ * The panel has one key, `Volume up`, and no images.
  */
 function backend(fitRows: number, fitCols: number, patch: Partial<DisplaySettings> = {}, connected: Display[] = []) {
   displays = connected;
@@ -95,7 +95,7 @@ function backend(fitRows: number, fitCols: number, patch: Partial<DisplaySetting
   invokeMock.mockImplementation((command: string, args?: unknown) => {
     if (command === "list_displays") return Promise.resolve(displays);
     if (command === "display_settings") return Promise.resolve(saved);
-    if (command === "render_state") return Promise.resolve(viewWith([[component("world_map", "World map")]]));
+    if (command === "render_state") return Promise.resolve(viewWith([[component("volume_up", "Volume up")]]));
     if (command === "template_images") return Promise.resolve({});
     if (command === "set_display_settings") {
       saved = { ...saved, ...(args as Pick<DisplaySettings, "monitor" | "fullScreen">) };
@@ -719,7 +719,7 @@ const miniature = (container: HTMLElement) =>
 test("the panel is drawn small under the line that says where it is", async () => {
   backend(3, 8, {}, threeDisplays);
   const { container } = show();
-  await waitFor(() => expect(miniature(container)?.textContent).toContain("World map"));
+  await waitFor(() => expect(miniature(container)?.textContent).toContain("Volume up"));
   const line = screen.getByText("Window on DISPLAY1");
   expect(line.compareDocumentPosition(miniature(container)!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 });

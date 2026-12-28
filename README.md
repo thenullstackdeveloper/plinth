@@ -58,7 +58,7 @@ To remove it, uninstall **Plinth** in *Settings → Apps*. Your templates and pr
 1. **Open Plinth** from the Start menu. The panel appears as a small window, with a template for everyday use.
 2. **Put it on your screen.** Click Plinth's icon next to the clock, open **Settings…**, click your screen on
    the map of [**Plinth settings**](docs/using-plinth.md#plinth-settings) and choose **Full screen**.
-3. **Pick a template** in **Template**, at the top of that window. Some are for World of Warcraft and V Rising.
+3. **Pick a template** in **Template**, at the top of that window. One is for V Rising; the rest work with any program.
 4. **Tap a button** with the game in front, in a borderless window mode.
 
 Is your touch screen new? [Set it up in Windows first](docs/using-plinth.md#using-a-touch-screen).

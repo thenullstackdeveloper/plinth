@@ -29,9 +29,7 @@ use crate::commands::{
 };
 use crate::import::start_import;
 use crate::panel::Panel;
-use crate::templates::{
-    check_with_wow_catalog, loads_with_wow_catalog, TemplateFolders, BUILTIN_PREFIX,
-};
+use crate::templates::{check_template, template_loads, TemplateFolders, BUILTIN_PREFIX};
 use crate::window::build_settings_window;
 
 /// Id of the tray icon, to find it again when the menu is rebuilt.
@@ -196,7 +194,7 @@ pub fn templates_menu_for(
     size: PanelSize,
     locked: bool,
 ) -> Vec<MenuLine> {
-    let loads = |package: &TemplatePackage| loads_with_wow_catalog(package, size);
+    let loads = |package: &TemplatePackage| template_loads(package, size);
     templates_menu_model(
         template_entries(&folders.builtin, BUILTIN_PREFIX, loads, active),
         template_entries(&folders.user, "", loads, active),
@@ -567,7 +565,7 @@ fn open_templates_folder<R: Runtime>(app: &AppHandle<R>) {
 }
 
 /// Switches `panel` to the template `key` from `folders` if it reads, loads
-/// against the WoW catalog and fits the panel's size. Otherwise it gives the
+/// and fits the panel's size. Otherwise it gives the
 /// reason for the error card, named by the template's menu label, and the
 /// panel keeps its template.
 pub(crate) fn switch_or_explain<I, P, C, S>(
@@ -586,7 +584,7 @@ where
         message,
     };
     let package = folders.read(key).map_err(|e| explain(e.0))?;
-    check_with_wow_catalog(&package, panel.size()).map_err(|e| explain(e.to_string()))?;
+    check_template(&package, panel.size()).map_err(|e| explain(e.to_string()))?;
     panel
         .switch_template(key, &package)
         .map_err(|e| explain(e.to_string()))
@@ -615,7 +613,7 @@ fn choose_template<R: Runtime>(app: &AppHandle<R>, key: &str) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::panel::{PANEL_SIZE, WOW_DEFAULT_KEYS_TEMPLATE, WOW_DEMO_TEMPLATE};
+    use crate::panel::{FOLDERS_TEMPLATE, KEYS_TEMPLATE, PANEL_SIZE};
     use crate::templates::{columns_template, ten_columns_template};
     use plinth_application::ports::{KeySize, Layout};
     use plinth_application::testing::{FakeClock, FakeInputSender, InMemoryConfigStore};
@@ -626,11 +624,11 @@ mod tests {
 
     type TestPanel = Panel<FakeInputSender, StaticKeybindProvider, FakeClock, InMemoryConfigStore>;
 
-    /// A panel showing `wow-demo.yaml`.
+    /// A panel showing `folders.yaml`.
     fn demo_panel() -> TestPanel {
         Panel::new(
-            &TemplatePackage::single_file(WOW_DEMO_TEMPLATE),
-            StaticKeybindProvider::wow_defaults(),
+            &TemplatePackage::single_file(FOLDERS_TEMPLATE),
+            StaticKeybindProvider::demo(),
             FakeInputSender::new(),
             FakeClock::new(),
             // `Small` keys, 64px: the size `size.button.min` gives by default.
@@ -646,7 +644,7 @@ mod tests {
             PANEL_SIZE,
         )
         .expect("the demo loads")
-        .named(Some("wow-demo.yaml".into()))
+        .named(Some("folders.yaml".into()))
     }
 
     /// A panel whose page has a button of the launcher `notes`.
@@ -665,7 +663,7 @@ sidebar:
 "#;
         Panel::new(
             &TemplatePackage::single_file(NOTES),
-            StaticKeybindProvider::wow_defaults(),
+            StaticKeybindProvider::demo(),
             FakeInputSender::new(),
             FakeClock::new(),
             InMemoryConfigStore::default(),
@@ -855,7 +853,7 @@ sidebar:
                 message: "components `a` and `b` share a cell on page main".into(),
             })
         );
-        assert_eq!(panel.template_name(), Some("wow-demo.yaml"));
+        assert_eq!(panel.template_name(), Some("folders.yaml"));
         let _ = std::fs::remove_dir_all(root);
     }
 
@@ -871,13 +869,13 @@ sidebar:
                 message: read_error,
             })
         );
-        assert_eq!(panel.template_name(), Some("wow-demo.yaml"));
+        assert_eq!(panel.template_name(), Some("folders.yaml"));
         let _ = std::fs::remove_dir_all(root);
     }
 
     #[test]
     fn choosing_a_template_that_loads_switches_to_it() {
-        let (root, folders) = folders("loads", &[], &[("keys.yaml", WOW_DEFAULT_KEYS_TEMPLATE)]);
+        let (root, folders) = folders("loads", &[], &[("keys.yaml", KEYS_TEMPLATE)]);
         let mut panel = demo_panel();
         assert_eq!(switch_or_explain(&folders, &mut panel, "keys.yaml"), Ok(()));
         assert_eq!(panel.template_name(), Some("keys.yaml"));
@@ -896,7 +894,7 @@ sidebar:
         let (root, folders) = folders("too-wide", &[], &[("ten.yaml", &ten)]);
         let mut panel = demo_panel();
         panel.set_size(SMALL_DISPLAY).unwrap();
-        let reason = check_with_wow_catalog(&TemplatePackage::single_file(ten), SMALL_DISPLAY)
+        let reason = check_template(&TemplatePackage::single_file(ten), SMALL_DISPLAY)
             .unwrap_err()
             .to_string();
         assert_eq!(
@@ -906,7 +904,7 @@ sidebar:
                 message: reason,
             })
         );
-        assert_eq!(panel.template_name(), Some("wow-demo.yaml"));
+        assert_eq!(panel.template_name(), Some("folders.yaml"));
         let _ = std::fs::remove_dir_all(root);
     }
 
@@ -955,15 +953,14 @@ sidebar:
 
         // A panel with `Large` keys saved takes the first, and explains the
         // second with the catalog check's reason, as the error card shows it.
-        let reason =
-            check_with_wow_catalog(&TemplatePackage::single_file(eleven.as_str()), PANEL_SIZE)
-                .unwrap_err()
-                .to_string();
+        let reason = check_template(&TemplatePackage::single_file(eleven.as_str()), PANEL_SIZE)
+            .unwrap_err()
+            .to_string();
         assert!(reason.contains("page grid width"), "{reason}");
         for layout in [Layout::Fill, Layout::FixedKeys] {
             let mut panel = Panel::new(
-                &TemplatePackage::single_file(WOW_DEMO_TEMPLATE),
-                StaticKeybindProvider::wow_defaults(),
+                &TemplatePackage::single_file(FOLDERS_TEMPLATE),
+                StaticKeybindProvider::demo(),
                 FakeInputSender::new(),
                 FakeClock::new(),
                 InMemoryConfigStore::new(Prefs {
@@ -978,7 +975,7 @@ sidebar:
                 PANEL_SIZE,
             )
             .expect("the demo loads")
-            .named(Some("wow-demo.yaml".into()));
+            .named(Some("folders.yaml".into()));
             assert_eq!(switch_or_explain(&folders, &mut panel, "nine.yaml"), Ok(()));
             assert_eq!(panel.template_name(), Some("nine.yaml"), "{layout:?}");
             assert_eq!(
@@ -1000,20 +997,20 @@ sidebar:
     #[test]
     fn entries_mark_the_active_template() {
         let entries = template_menu_entries(
-            &names(&["wow-default-keys.yaml", "wow-demo.yaml"]),
+            &names(&["first-keys.yaml", "folders.yaml"]),
             |_| true,
-            Some("wow-demo.yaml"),
+            Some("folders.yaml"),
         );
         let checked: Vec<bool> = entries.iter().map(|e| e.checked).collect();
         assert_eq!(checked, vec![false, true]);
-        assert_eq!(entries[1].id, "template:wow-demo.yaml");
+        assert_eq!(entries[1].id, "template:folders.yaml");
         assert!(entries.iter().all(|e| e.enabled));
     }
 
     #[test]
     fn invalid_entries_are_enabled_and_marked() {
         let entries = template_menu_entries(
-            &names(&["broken.yaml", "wow-demo.yaml"]),
+            &names(&["broken.yaml", "folders.yaml"]),
             |name| name != "broken.yaml",
             None,
         );
@@ -1026,14 +1023,14 @@ sidebar:
                 checked: false,
             }
         );
-        assert_eq!(entries[1].label, "wow-demo");
+        assert_eq!(entries[1].label, "folders");
         assert!(entries[1].enabled);
     }
 
     #[test]
     fn entries_label_drops_the_extension() {
-        let entries = template_menu_entries(&names(&["wow-default-keys.yaml"]), |_| true, None);
-        assert_eq!(entries[0].label, "wow-default-keys");
+        let entries = template_menu_entries(&names(&["first-keys.yaml"]), |_| true, None);
+        assert_eq!(entries[0].label, "first-keys");
     }
 
     fn entry(name: &str) -> TemplateMenuEntry {
@@ -1082,12 +1079,12 @@ sidebar:
         let (root, folders) = folders(
             "groups",
             &[
-                ("wow-default-keys.yaml", WOW_DEFAULT_KEYS_TEMPLATE),
-                ("wow-demo.yaml", WOW_DEMO_TEMPLATE),
+                ("first-keys.yaml", KEYS_TEMPLATE),
+                ("folders.yaml", FOLDERS_TEMPLATE),
             ],
             &[
                 ("broken.yaml", SHARED_CELL),
-                ("wow-demo.yaml", WOW_DEMO_TEMPLATE),
+                ("folders.yaml", FOLDERS_TEMPLATE),
             ],
         );
         let tail = [
@@ -1108,33 +1105,33 @@ sidebar:
         let mut expected = vec![
             MenuLine::Header("Built-in".into()),
             template_line(
-                "template:builtin:wow-default-keys.yaml",
-                "wow-default-keys",
+                "template:builtin:first-keys.yaml",
+                "first-keys",
                 true,
                 false,
             ),
-            template_line("template:builtin:wow-demo.yaml", "wow-demo", true, true),
+            template_line("template:builtin:folders.yaml", "folders", true, true),
             MenuLine::Separator,
             MenuLine::Header("My templates".into()),
             template_line("template:broken.yaml", "broken (invalid)", true, false),
-            template_line("template:wow-demo.yaml", "wow-demo", true, false),
+            template_line("template:folders.yaml", "folders", true, false),
         ];
         expected.extend(tail.clone());
         assert_eq!(
-            templates_menu_for(&folders, Some("builtin:wow-demo.yaml"), PANEL_SIZE, false),
+            templates_menu_for(&folders, Some("builtin:folders.yaml"), PANEL_SIZE, false),
             expected
         );
 
         let mut without_mine = vec![
             MenuLine::Header("Built-in".into()),
-            MenuLine::Template(entry("builtin:wow-demo.yaml")),
+            MenuLine::Template(entry("builtin:folders.yaml")),
             MenuLine::Separator,
             MenuLine::Header("My templates".into()),
             template_line("none", "(none)", false, false),
         ];
         without_mine.extend(tail);
         assert_eq!(
-            templates_menu_model(vec![entry("builtin:wow-demo.yaml")], Vec::new(), false),
+            templates_menu_model(vec![entry("builtin:folders.yaml")], Vec::new(), false),
             without_mine
         );
         let _ = std::fs::remove_dir_all(root);
@@ -1142,8 +1139,8 @@ sidebar:
 
     #[test]
     fn reloading_sees_a_template_added_to_the_folder() {
-        let (root, dir) = folder("reload", &[("a.yaml", WOW_DEFAULT_KEYS_TEMPLATE)]);
-        let loads = |package: &TemplatePackage| check_with_wow_catalog(package, PANEL_SIZE).is_ok();
+        let (root, dir) = folder("reload", &[("a.yaml", KEYS_TEMPLATE)]);
+        let loads = |package: &TemplatePackage| check_template(package, PANEL_SIZE).is_ok();
         let summary = |entries: Vec<TemplateMenuEntry>| -> Vec<(String, String, bool)> {
             entries
                 .into_iter()
@@ -1154,7 +1151,7 @@ sidebar:
             summary(template_entries(&dir, "", loads, Some("a.yaml"))),
             vec![("template:a.yaml".into(), "a".into(), true)]
         );
-        std::fs::write(root.join("b.yaml"), WOW_DEMO_TEMPLATE).unwrap();
+        std::fs::write(root.join("b.yaml"), FOLDERS_TEMPLATE).unwrap();
         assert_eq!(
             summary(template_entries(&dir, "", loads, Some("a.yaml"))),
             vec![
@@ -1214,8 +1211,8 @@ sidebar:
     #[test]
     fn menu_id_roundtrips_to_the_template_name() {
         assert_eq!(
-            template_name_from_menu_id("template:wow-demo.yaml"),
-            Some("wow-demo.yaml")
+            template_name_from_menu_id("template:folders.yaml"),
+            Some("folders.yaml")
         );
         assert_eq!(template_name_from_menu_id(TRAY_QUIT_ID), None);
         assert_eq!(template_name_from_menu_id("templates"), None);
@@ -1275,12 +1272,12 @@ sidebar:
         let (root, folders) = folders(
             "locked",
             &[
-                ("wow-default-keys.yaml", WOW_DEFAULT_KEYS_TEMPLATE),
-                ("wow-demo.yaml", WOW_DEMO_TEMPLATE),
+                ("first-keys.yaml", KEYS_TEMPLATE),
+                ("folders.yaml", FOLDERS_TEMPLATE),
             ],
             &[
                 ("broken.yaml", SHARED_CELL),
-                ("wow-demo.yaml", WOW_DEMO_TEMPLATE),
+                ("folders.yaml", FOLDERS_TEMPLATE),
             ],
         );
         let why = [
@@ -1308,19 +1305,19 @@ sidebar:
             [
                 MenuLine::Header("Built-in".into()),
                 template_line(
-                    "template:builtin:wow-default-keys.yaml",
-                    "wow-default-keys",
+                    "template:builtin:first-keys.yaml",
+                    "first-keys",
                     enabled,
                     false,
                 ),
-                template_line("template:builtin:wow-demo.yaml", "wow-demo", enabled, true),
+                template_line("template:builtin:folders.yaml", "folders", enabled, true),
                 MenuLine::Separator,
                 MenuLine::Header("My templates".into()),
                 template_line("template:broken.yaml", "broken (invalid)", enabled, false),
-                template_line("template:wow-demo.yaml", "wow-demo", enabled, false),
+                template_line("template:folders.yaml", "folders", enabled, false),
             ]
         };
-        let active = Some("builtin:wow-demo.yaml");
+        let active = Some("builtin:folders.yaml");
         assert_eq!(
             templates_menu_for(&folders, active, PANEL_SIZE, true),
             [&why[..], &menu(false), &tail].concat()
@@ -1349,15 +1346,15 @@ sidebar:
     fn the_menu_there_is_locks_and_unlocks_without_reading_anything() {
         let (root, folders) = folders(
             "again",
-            &[("wow-demo.yaml", WOW_DEMO_TEMPLATE)],
-            &[("keys.yaml", WOW_DEFAULT_KEYS_TEMPLATE)],
+            &[("folders.yaml", FOLDERS_TEMPLATE)],
+            &[("keys.yaml", KEYS_TEMPLATE)],
         );
         let menu = |active, locked| templates_menu_for(&folders, Some(active), PANEL_SIZE, locked);
         let lines = menu("keys.yaml", false);
         let expected = [
             menu("keys.yaml", true),
             menu("keys.yaml", false),
-            menu("builtin:wow-demo.yaml", true),
+            menu("builtin:folders.yaml", true),
         ];
         // The folders may be gone: what was read is enough.
         std::fs::remove_dir_all(root).unwrap();
@@ -1366,7 +1363,7 @@ sidebar:
             [
                 menu_again(&lines, Some("keys.yaml"), true),
                 menu_again(&lines, Some("keys.yaml"), false),
-                menu_again(&lines, Some("builtin:wow-demo.yaml"), true),
+                menu_again(&lines, Some("builtin:folders.yaml"), true),
             ],
             expected
         );

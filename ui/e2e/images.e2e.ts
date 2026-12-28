@@ -50,9 +50,9 @@ test("a button image fills the button and keeps its name", async ({ page }) => {
     pages: [
       [
         { ...game("fireball", "Fireball", 0, 0), imageId: "t1i0" },
-        game("character", "Character", 0, 1),
+        game("volume_down", "Volume down", 0, 1),
         // An SVG is painted too, as an image like the others.
-        { ...game("bags", "Bags", 0, 2), imageId: "t1i1" },
+        { ...game("browser", "Browser", 0, 2), imageId: "t1i1" },
       ],
     ],
     images: { t1i0: png, t1i1: SQUARE_SVG },
@@ -76,8 +76,8 @@ test("a button image fills the button and keeps its name", async ({ page }) => {
   expect(drawn.height).toBeCloseTo(face.height - 2 * border, 1);
 
   // The button without an image has none; the one whose image is an SVG has its own.
-  await expect(page.getByRole("button", { name: "Character" }).locator("img")).toHaveCount(0);
-  const svg = page.getByRole("button", { name: "Bags" }).locator("img");
+  await expect(page.getByRole("button", { name: "Volume down" }).locator("img")).toHaveCount(0);
+  const svg = page.getByRole("button", { name: "Browser" }).locator("img");
   await expect(svg).toHaveAttribute("src", SQUARE_SVG);
   await expect.poll(() => svg.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(10);
 });
@@ -203,7 +203,7 @@ test("icon_with_label_icon_alone_and_hidden_label", async ({ page }) => {
       [
         { ...game("fireball", "Fireball", 0, 0), iconId: "t1i0" },
         { ...game("frostbolt", "Frostbolt", 0, 1), iconId: "t1i0", hideLabel: true },
-        { ...game("bags", "Bags", 0, 2), hideLabel: true },
+        { ...game("browser", "Browser", 0, 2), hideLabel: true },
       ],
     ],
     sidebar: [
@@ -252,10 +252,10 @@ test("icon_with_label_icon_alone_and_hidden_label", async ({ page }) => {
   expect(await clip(frostbolt.getByText("Frostbolt"))).toBe("rect(0px, 0px, 0px, 0px)");
 
   // A hidden label without an icon: nothing is seen, and the name stays.
-  const bags = page.getByRole("button", { name: "Bags" });
-  await expect(bags).toBeVisible();
-  await expect(bags.locator("img")).toHaveCount(0);
-  expect(await clip(bags.getByText("Bags"))).toBe("rect(0px, 0px, 0px, 0px)");
+  const browser = page.getByRole("button", { name: "Browser" });
+  await expect(browser).toBeVisible();
+  await expect(browser.locator("img")).toHaveCount(0);
+  expect(await clip(browser.getByText("Browser"))).toBe("rect(0px, 0px, 0px, 0px)");
 
   // The lock in the sidebar, as an icon alone: its hidden name still follows the lock.
   const lock = page.getByRole("button", { name: "Lock" });
@@ -302,7 +302,7 @@ test("icon and label grow with the button", async ({ page }) => {
 test("each page shows its effective background", async ({ page }) => {
   const [root, own] = [await drawnPng(page, 4), await drawnPng(page, 6)];
   await installFakeBackend(page, {
-    pages: [[game("world_map", "World map", 0, 0)], [game("bags", "Bags", 0, 0)], [game("quest_log", "Quest log", 0, 0)]],
+    pages: [[game("volume_up", "Volume up", 0, 0)], [game("browser", "Browser", 0, 0)], [game("games", "Games", 0, 0)]],
     // As Rust resolves them: page 1 takes the template's default, page 2 its
     // own, and page 3, with neither, none.
     backgrounds: ["t1i0", "t1i1"],
@@ -312,7 +312,7 @@ test("each page shows its effective background", async ({ page }) => {
   const slide = page.locator(".page-slide");
   const background = () => slide.evaluate((el) => getComputedStyle(el).backgroundImage);
 
-  await expect(page.getByRole("button", { name: "World map" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Volume up" })).toBeVisible();
   expect(await background()).toBe(`url("${root}")`);
   expect(await slide.evaluate((el) => getComputedStyle(el).backgroundSize)).toBe("cover");
   // It covers the page, not the sidebar, which keeps its opaque colour.
@@ -326,13 +326,13 @@ test("each page shows its effective background", async ({ page }) => {
   expect(sidebar.colour).toMatch(/^rgb\(/);
 
   await swipe(page, await blankPoint(page), -400);
-  await expect(page.getByRole("button", { name: "Bags" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Browser" })).toBeVisible();
   // Once the leaving page is gone, the one on screen shows its own.
   await expect(slide).toHaveCount(1);
   expect(await background()).toBe(`url("${own}")`);
 
   await swipe(page, await blankPoint(page), -400);
-  await expect(page.getByRole("button", { name: "Quest log" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Games" })).toBeVisible();
   await expect(slide).toHaveCount(1);
   expect(await background()).toBe("none");
 });
@@ -368,27 +368,27 @@ const PLACES: {
 }[] = [
   {
     place: "panel background",
-    template: (id) => ({ pages: [[game("bags", "Bags", 0, 0)]], panelBackgroundId: id }),
+    template: (id) => ({ pages: [[game("browser", "Browser", 0, 0)]], panelBackgroundId: id }),
     painter: (page) => page.locator(".panel"),
     shown: (page) => page.locator(".panel"),
   },
   {
     place: "page background",
-    template: (id) => ({ pages: [[game("bags", "Bags", 0, 0)]], backgrounds: [id] }),
+    template: (id) => ({ pages: [[game("browser", "Browser", 0, 0)]], backgrounds: [id] }),
     painter: (page) => page.locator(".page-slide"),
     shown: (page) => page.locator(".page-slide"),
   },
   {
     place: "key image",
-    template: (id) => ({ pages: [[{ ...game("bags", "Bags", 0, 0), imageId: id }]] }),
-    painter: (page) => page.getByRole("button", { name: "Bags" }).locator("img"),
-    shown: (page) => page.getByRole("button", { name: "Bags" }),
+    template: (id) => ({ pages: [[{ ...game("browser", "Browser", 0, 0), imageId: id }]] }),
+    painter: (page) => page.getByRole("button", { name: "Browser" }).locator("img"),
+    shown: (page) => page.getByRole("button", { name: "Browser" }),
   },
   {
     place: "icon",
-    template: (id) => ({ pages: [[{ ...game("bags", "Bags", 0, 0), iconId: id }]] }),
-    painter: (page) => page.getByRole("button", { name: "Bags" }).locator("img"),
-    shown: (page) => page.getByRole("button", { name: "Bags" }),
+    template: (id) => ({ pages: [[{ ...game("browser", "Browser", 0, 0), iconId: id }]] }),
+    painter: (page) => page.getByRole("button", { name: "Browser" }).locator("img"),
+    shown: (page) => page.getByRole("button", { name: "Browser" }),
   },
 ];
 
@@ -445,7 +445,7 @@ for (const name of ["smil", "css", "negative-begin"] as const) {
 
 test("an svg that starts unseen stays unseen with reduce motion", async ({ page }) => {
   await installFakeBackend(page, {
-    pages: [[game("bags", "Bags", 0, 0)]],
+    pages: [[game("browser", "Browser", 0, 0)]],
     panelBackgroundId: "t1i0",
     images: svgImages("fade-in"),
     motion: "reduced",
@@ -466,12 +466,12 @@ test("an svg that starts unseen stays unseen with reduce motion", async ({ page 
 /** A key three times as wide as the others with image `images.t1i0`, captured on `on` with reduced motion. */
 async function wideKey(on: Page, images: Record<string, string>): Promise<string> {
   await installFakeBackend(on, {
-    pages: [[{ ...spanning(game("bags", "Bags", 0, 0), 1, 3), imageId: "t1i0" }, game("map", "Map", 1, 0)]],
+    pages: [[{ ...spanning(game("browser", "Browser", 0, 0), 1, 3), imageId: "t1i0" }, game("map", "Map", 1, 0)]],
     images,
     motion: "reduced",
   });
   await on.goto("/");
-  const key = on.getByRole("button", { name: "Bags" });
+  const key = on.getByRole("button", { name: "Browser" });
   await expect.poll(() => key.locator("img").evaluate((img: HTMLImageElement) => img.complete)).toBe(true);
   // Wide enough that a picture that kept its ratio would not fill it as a stretched one does.
   const face = await box(key);
@@ -544,7 +544,7 @@ test("a still svg does not go on to the animation that follows its first", async
 async function workInTwoSeconds(context: BrowserContext, motion: "always" | "reduced"): Promise<number> {
   const page = await context.newPage();
   await installFakeBackend(page, {
-    pages: [[game("bags", "Bags", 0, 0)]],
+    pages: [[game("browser", "Browser", 0, 0)]],
     panelBackgroundId: "t1i0",
     images: svgImages("busy"),
     motion,
@@ -592,12 +592,12 @@ for (const name of ["smil", "css"] as const) {
 
   test(`motion back on, the svg plays again: ${name}`, async ({ page }) => {
     await installFakeBackend(page, {
-      pages: [[{ ...game("bags", "Bags", 0, 0), imageId: "t1i0" }]],
+      pages: [[{ ...game("browser", "Browser", 0, 0), imageId: "t1i0" }]],
       images: svgImages(name),
       motion: "reduced",
     });
     await page.goto("/");
-    const key = page.getByRole("button", { name: "Bags" });
+    const key = page.getByRole("button", { name: "Browser" });
     await expect(key.locator("img")).toHaveAttribute("src", urisOf(name).still);
     expect(await standsStill(page, key), "still before the change").toBe(true);
 
@@ -643,7 +643,7 @@ test("a reload never shows it moving", async ({ page }) => {
   const everywhere = (name: AnimatedSvg, id: string): FakeOptions => ({
     pages: [
       [
-        { ...game("bags", "Bags", 0, 0), imageId: id },
+        { ...game("browser", "Browser", 0, 0), imageId: id },
         { ...game("map", "Map", 0, 1), iconId: id },
       ],
     ],
@@ -655,7 +655,7 @@ test("a reload never shows it moving", async ({ page }) => {
   const allPaint = async (uri: string) => {
     await expect(page.locator(".page-slide")).toHaveCount(1);
     for (const place of [
-      page.getByRole("button", { name: "Bags" }).locator("img"),
+      page.getByRole("button", { name: "Browser" }).locator("img"),
       page.getByRole("button", { name: "Map" }).locator("img"),
       page.locator(".page-slide"),
       page.locator(".panel"),

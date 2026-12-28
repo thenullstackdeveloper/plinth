@@ -1,6 +1,6 @@
 //! What every button of the bundled templates and of the reference templates sends, recorded:
 //! its keys, its batches and its waits, in the order they happen. Each press is made on a panel of
-//! its own, with the WoW default keybinds, and compared with `tests/key-timeline.json`. The pages
+//! its own, with the demo keybinds, and compared with `tests/key-timeline.json`. The pages
 //! of the folders are recorded too, each folder opened straight from the root. A button with a
 //! long press has another entry after its tap's, with `"gesture": "long_press"`, and one with a
 //! double tap another after those, with `"gesture": "double_tap"`. A button that repeats has
@@ -47,8 +47,8 @@ const TEMPLATES: [(&str, &str, &str); 7] = [
     ("bundled", "bundled-templates", "desktop/"),
     ("bundled", "bundled-templates", "features.yaml"),
     ("bundled", "bundled-templates", "v-rising/"),
-    ("bundled", "bundled-templates", "wow-demo.yaml"),
-    ("bundled", "bundled-templates", "wow-default-keys.yaml"),
+    ("fixtures", "tests/fixtures/templates", "folders.yaml"),
+    ("fixtures", "tests/fixtures/templates", "keys.yaml"),
     ("reference", "tests/reference", "full/"),
     ("reference", "tests/reference", "minimal.yaml"),
 ];
@@ -76,7 +76,7 @@ fn config() -> InMemoryConfigStore {
 fn panel(package: &TemplatePackage, timeline: &Timeline) -> Result<TestPanel, String> {
     let mut panel = Panel::new(
         package,
-        StaticKeybindProvider::wow_defaults(),
+        StaticKeybindProvider::demo(),
         timeline.clone(),
         timeline.clone(),
         config(),
@@ -187,7 +187,7 @@ fn press(
 
 /// The template of `package`, as the panel loads it.
 fn load(package: &TemplatePackage) -> Template {
-    let source = FsTemplateSource::new(StaticKeybindProvider::wow_defaults().catalog()).unwrap();
+    let source = FsTemplateSource::new(StaticKeybindProvider::demo().catalog()).unwrap();
     source.load_package(package).unwrap()
 }
 

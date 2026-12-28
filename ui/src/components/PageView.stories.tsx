@@ -19,8 +19,8 @@ import {
 import { PageView } from "./PageView";
 import { Panel } from "./Panel";
 
-const worldMap = component("world_map", "World map");
-const bags = component("bags", "Bags");
+const volumeUp = component("volume_up", "Volume up");
+const browser = component("browser", "Browser");
 
 /** A page of `components` on a grid of `rows` × `cols`, with no background. */
 function pageOf(components: ComponentDto[], rows = 1, cols = 1): PageDto {
@@ -38,7 +38,7 @@ const meta = {
   title: "Views/PageView",
   component: PageView,
   args: {
-    page: pageOf([worldMap]),
+    page: pageOf([volumeUp]),
     viewKey: "root/p0",
     generation: 1,
     change: "none",
@@ -52,8 +52,8 @@ const meta = {
   },
   beforeEach: () => {
     // A press needs the view it was made on.
-    usePanelStore.setState({ ...usePanelStore.getInitialState(), view: viewWith([[worldMap]]) }, true);
-    mocked(invoke).mockResolvedValue(viewWith([[worldMap]]));
+    usePanelStore.setState({ ...usePanelStore.getInitialState(), view: viewWith([[volumeUp]]) }, true);
+    mocked(invoke).mockResolvedValue(viewWith([[volumeUp]]));
   },
 } satisfies Meta<typeof PageView>;
 
@@ -64,11 +64,11 @@ export const PressSendsTheComponent: Story = {
   tags: ["!dev", "!autodocs"],
   // The store already holds another view: the page presses with the key it was drawn for.
   beforeEach: () => {
-    usePanelStore.setState({ view: viewWith([[worldMap], [bags]], { at: 1 }) });
+    usePanelStore.setState({ view: viewWith([[volumeUp], [browser]], { at: 1 }) });
   },
   play: async ({ canvas, userEvent }) => {
-    await userEvent.click(canvas.getByRole("button", { name: "World map" }));
-    await expect(invoke).toHaveBeenCalledWith("press", { componentId: "world_map", viewKey: "root/p0" });
+    await userEvent.click(canvas.getByRole("button", { name: "Volume up" }));
+    await expect(invoke).toHaveBeenCalledWith("press", { componentId: "volume_up", viewKey: "root/p0" });
   },
 };
 
@@ -77,17 +77,17 @@ const pageMouse = { ...component("mouse", "Mouse", { row: 0, col: 1 }), actionKi
 
 export const MouseKeptOff: Story = {
   tags: ["!dev", "!autodocs"],
-  args: { page: pageOf([worldMap, pageMouse], 1, 2), mouseGuard: true },
+  args: { page: pageOf([volumeUp, pageMouse], 1, 2), mouseGuard: true },
   play: async ({ canvas }) => {
     await expect(canvas.getByRole("button", { name: "Mouse" })).toHaveAttribute("aria-pressed", "true");
     // Only a toggle says whether it is pressed.
-    await expect(canvas.getByRole("button", { name: "World map" })).not.toHaveAttribute("aria-pressed");
+    await expect(canvas.getByRole("button", { name: "Volume up" })).not.toHaveAttribute("aria-pressed");
   },
 };
 
 export const MouseLetIn: Story = {
   tags: ["!dev", "!autodocs"],
-  args: { page: pageOf([worldMap, pageMouse], 1, 2), mouseGuard: false },
+  args: { page: pageOf([volumeUp, pageMouse], 1, 2), mouseGuard: false },
   play: async ({ canvas }) => {
     await expect(canvas.getByRole("button", { name: "Mouse" })).toHaveAttribute("aria-pressed", "false");
   },
@@ -95,9 +95,9 @@ export const MouseLetIn: Story = {
 
 export const LabelFallsBackToId: Story = {
   tags: ["!dev", "!autodocs"],
-  args: { page: pageOf([component("world_map", null)]) },
+  args: { page: pageOf([component("volume_up", null)]) },
   play: async ({ canvas }) => {
-    await expect(canvas.getByRole("button", { name: "world_map" })).toBeVisible();
+    await expect(canvas.getByRole("button", { name: "volume_up" })).toBeVisible();
   },
 };
 
@@ -120,7 +120,7 @@ export const Unlocked: Story = {
 
 export const FixedKeysWithSlots: Story = {
   tags: ["!dev", "!autodocs"],
-  args: { page: pageOf(inRow([worldMap, bags]), 1, 2) },
+  args: { page: pageOf(inRow([volumeUp, browser]), 1, 2) },
   play: async ({ canvas, canvasElement }) => {
     // Two buttons, each a square key of 80px, side by side.
     const buttons = canvas.getAllByRole("button");
@@ -180,7 +180,7 @@ function buttonOf(canvasElement: HTMLElement, name: string): HTMLElement {
 export const TypographyFromTokens: Story = {
   tags: ["!dev", "!autodocs"],
   play: async ({ canvasElement }) => {
-    const style = getComputedStyle(buttonOf(canvasElement, "World map"));
+    const style = getComputedStyle(buttonOf(canvasElement, "Volume up"));
     // `font.label.size` 16px and `font.label.weight` 600 in themes/default.json.
     await expect(style.fontSize).toBe("16px");
     await expect(style.fontWeight).toBe("600");
@@ -193,7 +193,7 @@ export const TypographyFromTokens: Story = {
 export const ShapeAndColoursFromTokens: Story = {
   tags: ["!dev", "!autodocs"],
   play: async ({ canvasElement }) => {
-    const style = getComputedStyle(buttonOf(canvasElement, "World map"));
+    const style = getComputedStyle(buttonOf(canvasElement, "Volume up"));
     // `color.button.background.rest` #262a3b and `color.button.text.rest` #e6e8f0.
     await expect(style.backgroundColor).toBe("rgb(38, 42, 59)");
     await expect(style.color).toBe("rgb(230, 232, 240)");
@@ -241,7 +241,7 @@ export const LongLabelEllipsis: Story = {
   },
 };
 
-/** Two pages, World map then Bags; "Change view" shows Bags with `change` and `nextGeneration`. */
+/** Two pages, Volume up then Browser; "Change view" shows Browser with `change` and `nextGeneration`. */
 function Changing(props: ComponentProps<typeof PageView> & { change: NavTransition; nextGeneration?: number }) {
   const { change, nextGeneration, ...rest } = props;
   const [changed, setChanged] = useState(false);
@@ -253,13 +253,13 @@ function Changing(props: ComponentProps<typeof PageView> & { change: NavTransiti
       {changed ? (
         <PageView
           {...rest}
-          page={pageOf([bags])}
+          page={pageOf([browser])}
           viewKey="root/p1"
           change={change}
           generation={nextGeneration ?? props.generation}
         />
       ) : (
-        <PageView {...rest} page={pageOf([worldMap])} viewKey="root/p0" change="none" />
+        <PageView {...rest} page={pageOf([volumeUp])} viewKey="root/p0" change="none" />
       )}
     </>
   );
@@ -328,7 +328,7 @@ export const NoPageTransition: Story = {
     await expect(slides[0]).not.toBe(before);
     await expect(canvasElement.getAnimations({ subtree: true })).toEqual([]);
     await expect(getComputedStyle(partOf(canvasElement, ".page-slide")).opacity).toBe("1");
-    await expect(canvas.getByRole("button", { name: "Bags" })).toBeVisible();
+    await expect(canvas.getByRole("button", { name: "Browser" })).toBeVisible();
   },
 };
 
@@ -356,8 +356,8 @@ async function settled(canvasElement: HTMLElement): Promise<void> {
 }
 
 /**
- * The change `change` of Rust, with the slide of the template: Bags comes in
- * from `from` and World map leaves to the opposite side.
+ * The change `change` of Rust, with the slide of the template: Browser comes in
+ * from `from` and Volume up leaves to the opposite side.
  */
 function comesFrom(change: NavTransition, from: "right" | "left"): Story {
   const side = from === "right" ? 1 : -1;
@@ -367,8 +367,8 @@ function comesFrom(change: NavTransition, from: "right" | "left"): Story {
     play: async ({ canvas, canvasElement, userEvent }) => {
       await userEvent.click(canvas.getByRole("button", { name: "Change view" }));
       await waitFor(() => expect(canvasElement.querySelectorAll(".page-slide")).toHaveLength(2));
-      const entering = slideWith(canvasElement, "Bags");
-      const leaving = slideWith(canvasElement, "World map");
+      const entering = slideWith(canvasElement, "Browser");
+      const leaving = slideWith(canvasElement, "Volume up");
       await waitFor(() => expect(transformsOf(entering).length).toBeGreaterThan(0));
       await waitFor(() => expect(transformsOf(leaving).length).toBeGreaterThan(0));
       await expect(transformsOf(entering)[0]).toBe(`translateX(${side * 100}%) scale(1)`);
@@ -391,7 +391,7 @@ const ZOOMED = "translateX(0%) scale(0.92)";
 
 /**
  * The change `change` of Rust, with the slide of the template, as a zoom:
- * the page that zooms, Bags coming in for `in`, World map leaving for `out`,
+ * the page that zooms, Browser coming in for `in`, Volume up leaving for `out`,
  * goes between its full size and 0.92 on top of the other one.
  */
 function zooms(change: NavTransition, way: "in" | "out"): Story {
@@ -401,8 +401,8 @@ function zooms(change: NavTransition, way: "in" | "out"): Story {
     play: async ({ canvas, canvasElement, userEvent }) => {
       await userEvent.click(canvas.getByRole("button", { name: "Change view" }));
       await waitFor(() => expect(canvasElement.querySelectorAll(".page-slide")).toHaveLength(2));
-      const entering = slideWith(canvasElement, "Bags");
-      const leaving = slideWith(canvasElement, "World map");
+      const entering = slideWith(canvasElement, "Browser");
+      const leaving = slideWith(canvasElement, "Volume up");
       const [zooming, under] = way === "in" ? [entering, leaving] : [leaving, entering];
       await waitFor(() => expect(transformsOf(zooming).length).toBeGreaterThan(0));
       // Read from its keyframes, not from its box half way through.
@@ -448,7 +448,7 @@ export const PushIsInstantWithNone: Story = {
     const watching = watch(canvasElement, 400);
     await userEvent.click(canvas.getByRole("button", { name: "Change view" }));
     await expect(await watching).toEqual({ mostSlides: 1, animated: false });
-    await expect(canvas.getByRole("button", { name: "Bags" })).toBeVisible();
+    await expect(canvas.getByRole("button", { name: "Browser" })).toBeVisible();
     await expect(getComputedStyle(partOf(canvasElement, ".page-slide")).opacity).toBe("1");
   },
 };
@@ -486,7 +486,7 @@ export const NoneChangesInPlace: Story = {
     const slides = [...canvasElement.querySelectorAll(".page-slide")];
     await expect(slides).toHaveLength(1);
     await expect(slides[0]).not.toBe(before);
-    await expect(canvas.getByRole("button", { name: "Bags" })).toBeVisible();
+    await expect(canvas.getByRole("button", { name: "Browser" })).toBeVisible();
   },
 };
 
@@ -499,8 +499,8 @@ export const ANewTemplateNeverMoves: Story = {
     const watching = watch(canvasElement, 400);
     await userEvent.click(canvas.getByRole("button", { name: "Change view" }));
     await expect(await watching).toEqual({ mostSlides: 1, animated: false });
-    await expect(canvas.getByRole("button", { name: "Bags" })).toBeVisible();
-    await expect(canvas.queryByRole("button", { name: "World map" })).toBeNull();
+    await expect(canvas.getByRole("button", { name: "Browser" })).toBeVisible();
+    await expect(canvas.queryByRole("button", { name: "Volume up" })).toBeNull();
   },
 };
 
@@ -512,9 +512,9 @@ export const TheLeavingPageIsInert: Story = {
   play: async ({ canvas, canvasElement, userEvent }) => {
     await userEvent.click(canvas.getByRole("button", { name: "Change view" }));
     await waitFor(() => expect(canvasElement.querySelectorAll(".page-slide")).toHaveLength(2));
-    const leaving = slideWith(canvasElement, "World map");
+    const leaving = slideWith(canvasElement, "Volume up");
     await expect(leaving).toHaveAttribute("inert");
-    await expect(slideWith(canvasElement, "Bags")).not.toHaveAttribute("inert");
+    await expect(slideWith(canvasElement, "Browser")).not.toHaveAttribute("inert");
     // A tap on its button: what the browser finds at the button's centre gets
     // the click. (`click()` on the button itself would still reach it: `inert`
     // keeps the pointer out, not a script.)
@@ -542,13 +542,13 @@ function drawnPng(): string {
 
 export const ButtonImage: Story = {
   name: "Button image",
-  args: { page: pageOf([withImage(worldMap, "t1i0")]) },
+  args: { page: pageOf([withImage(volumeUp, "t1i0")]) },
   beforeEach: () => {
     usePanelStore.setState({ images: { t1i0: drawnPng() } });
   },
   play: async ({ canvas, canvasElement }) => {
     // The image does not take the button's name: it keeps its label.
-    const button = canvas.getByRole("button", { name: "World map" });
+    const button = canvas.getByRole("button", { name: "Volume up" });
     const image = button.querySelector<HTMLImageElement>("img");
     if (!image) throw new Error("no img in the button");
     await expect(image.alt).toBe("");
@@ -579,12 +579,12 @@ const centreX = (r: DOMRect) => r.left + r.width / 2;
 
 export const IconAndLabel: Story = {
   name: "Icon and label",
-  args: { page: pageOf([withIcon(worldMap, "t1i0")]) },
+  args: { page: pageOf([withIcon(volumeUp, "t1i0")]) },
   beforeEach: () => {
     usePanelStore.setState({ images: { t1i0: drawnPng() } });
   },
   play: async ({ canvas }) => {
-    const button = canvas.getByRole("button", { name: "World map" });
+    const button = canvas.getByRole("button", { name: "Volume up" });
     const icon = partOf<HTMLImageElement>(button, "img.plinth-button__icon");
     await expect(icon.alt).toBe("");
     await waitFor(() => expect(icon.naturalWidth).toBe(4));
@@ -677,15 +677,15 @@ export const Sublabel: Story = {
 
 export const IconOnly: Story = {
   tags: ["!dev", "!autodocs"],
-  args: { page: pageOf([hidingLabel(withIcon(worldMap, "t1i0"))]) },
+  args: { page: pageOf([hidingLabel(withIcon(volumeUp, "t1i0"))]) },
   beforeEach: () => {
     usePanelStore.setState({ images: { t1i0: drawnPng() } });
   },
   play: async ({ canvas }) => {
     // The label is no longer seen, but it is still the button's name.
-    const button = canvas.getByRole("button", { name: "World map" });
+    const button = canvas.getByRole("button", { name: "Volume up" });
     const hidden = partOf(button, ".plinth-visually-hidden");
-    await expect(hidden.textContent).toBe("World map");
+    await expect(hidden.textContent).toBe("Volume up");
     await expect(getComputedStyle(hidden).clip).toBe("rect(0px, 0px, 0px, 0px)");
     await expect(button.querySelector(".plinth-button__label")).toBeNull();
     // The icon alone, in the middle of the button.
@@ -715,7 +715,7 @@ export const NamedIconTakesTheTextColour: Story = {
     page: pageOf(
       inRow([
         {
-          ...withIcon(worldMap, "t1i0"),
+          ...withIcon(volumeUp, "t1i0"),
           iconMask: true,
           style: {
             "--plinth-color-button-text-rest": "#ff0000",
@@ -723,8 +723,8 @@ export const NamedIconTakesTheTextColour: Story = {
             "--plinth-color-button-background-rest": "#000000",
           },
         },
-        withIcon(bags, "t1i1"),
-        { ...withIcon({ ...bags, id: "clock", label: "Clock", actionKind: "none", enabled: false }, "t1i0"), iconMask: true },
+        withIcon(browser, "t1i1"),
+        { ...withIcon({ ...browser, id: "clock", label: "Clock", actionKind: "none", enabled: false }, "t1i0"), iconMask: true },
       ]),
       1,
       3,
@@ -734,7 +734,7 @@ export const NamedIconTakesTheTextColour: Story = {
     usePanelStore.setState({ images: { t1i0: NAMED_ICON, t1i1: drawnPng() } });
   },
   play: async ({ canvas }) => {
-    const button = canvas.getByRole("button", { name: "World map" });
+    const button = canvas.getByRole("button", { name: "Volume up" });
     // A mask of the icon's URI, painted in the button's text colour: red.
     const mask = partOf(button, ".plinth-button__icon > .plinth-button__icon--mask");
     await expect(mask.tagName).toBe("SPAN");
@@ -745,7 +745,7 @@ export const NamedIconTakesTheTextColour: Story = {
     await expect(getComputedStyle(button).color).toBe("rgb(255, 0, 0)");
     await expect(painted.backgroundColor).toBe("rgb(255, 0, 0)");
     // An icon from a file is still an image, in a box of the same size.
-    const file = partOf<HTMLImageElement>(canvas.getByRole("button", { name: "Bags" }), "img.plinth-button__icon");
+    const file = partOf<HTMLImageElement>(canvas.getByRole("button", { name: "Browser" }), "img.plinth-button__icon");
     await waitFor(() => expect(file.naturalWidth).toBe(4));
     const [maskBox, fileBox] = [mask, file].map((el) => el.getBoundingClientRect());
     await expect(maskBox.width).toBeCloseTo(36, 0);
@@ -762,12 +762,12 @@ export const NamedIconTakesTheTextColour: Story = {
 
 export const ImageWithLabel: Story = {
   tags: ["!dev", "!autodocs"],
-  args: { page: pageOf([withImage(worldMap, "t1i0")]) },
+  args: { page: pageOf([withImage(volumeUp, "t1i0")]) },
   beforeEach: () => {
     usePanelStore.setState({ images: { t1i0: drawnPng() } });
   },
   play: async ({ canvas }) => {
-    const button = canvas.getByRole("button", { name: "World map" });
+    const button = canvas.getByRole("button", { name: "Volume up" });
     const image = partOf<HTMLImageElement>(button, "img.plinth-button__image");
     await waitFor(() => expect(image.naturalWidth).toBe(4));
     // The label reads on a strip at the bottom of the face, over the image.
@@ -791,8 +791,8 @@ export const IconOverImage: Story = {
   args: {
     page: pageOf(
       inRow([
-        { ...withIcon(withImage(worldMap, "t1i0"), "t1i1"), iconMask: true },
-        { ...withIcon(withImage({ ...bags, id: "clock", label: "Clock", actionKind: "none" }, "t1i0"), "t1i1"), iconMask: true },
+        { ...withIcon(withImage(volumeUp, "t1i0"), "t1i1"), iconMask: true },
+        { ...withIcon(withImage({ ...browser, id: "clock", label: "Clock", actionKind: "none" }, "t1i0"), "t1i1"), iconMask: true },
       ]),
       1,
       2,
@@ -802,7 +802,7 @@ export const IconOverImage: Story = {
     usePanelStore.setState({ images: { t1i0: drawnPng(), t1i1: NAMED_ICON } });
   },
   play: async ({ canvas }) => {
-    const button = canvas.getByRole("button", { name: "World map" });
+    const button = canvas.getByRole("button", { name: "Volume up" });
     await expect(button.querySelector(".plinth-button__image")).not.toBeNull();
     await expect(button.querySelector(".plinth-button__icon")).not.toBeNull();
     await expect(button).toHaveClass("plinth-button--image", "plinth-button--icon");
@@ -834,7 +834,7 @@ export const IconOverImage: Story = {
 export const PageBackground: Story = {
   name: "Page background",
   // The background Rust resolved for the page: its own, or the template's default.
-  args: { page: { ...pageOf(inRow([worldMap, bags]), 1, 2), backgroundId: "t1i0" } },
+  args: { page: { ...pageOf(inRow([volumeUp, browser]), 1, 2), backgroundId: "t1i0" } },
   beforeEach: () => {
     usePanelStore.setState({ images: { t1i0: drawnPng() } });
   },
@@ -849,8 +849,8 @@ export const PageBackground: Story = {
     const [area, cover] = [partOf(canvasElement, ".page"), slide].map((el) => el.getBoundingClientRect());
     await expect(cover.width).toBeCloseTo(area.width, 1);
     await expect(cover.height).toBeCloseTo(area.height, 1);
-    await expect(canvas.getByRole("button", { name: "World map" })).toBeVisible();
-    await expect(canvas.getByRole("button", { name: "Bags" })).toBeVisible();
+    await expect(canvas.getByRole("button", { name: "Volume up" })).toBeVisible();
+    await expect(canvas.getByRole("button", { name: "Browser" })).toBeVisible();
     // A URI that `safeImageSrc` refuses never becomes a background, even if
     // it reached the table, nor does an id the table does not have.
     usePanelStore.setState({ images: { t1i0: "data:image/bmp;base64,Qk0=" } });
@@ -874,21 +874,21 @@ export const AnAnimatedImageStandsStillWithReducedMotion: Story = {
   // The same animated image on a button, as the icon of a key with no tap, and behind the page.
   args: {
     page: {
-      ...pageOf(inRow([withImage(worldMap, "t1i0"), withIcon({ ...bags, actionKind: "none" }, "t1i0")]), 1, 2),
+      ...pageOf(inRow([withImage(volumeUp, "t1i0"), withIcon({ ...browser, actionKind: "none" }, "t1i0")]), 1, 2),
       backgroundId: "t1i0",
     },
     motion: "reduced",
   },
   beforeEach: () => {
     usePanelStore.setState({
-      view: viewWith([[worldMap]], { motion: "reduced" }),
+      view: viewWith([[volumeUp]], { motion: "reduced" }),
       images: { t1i0: ANIMATED_GIF, "t1i0-still": drawnPng() },
     });
   },
   play: async ({ canvas, canvasElement }) => {
     const still = usePanelStore.getState().images["t1i0-still"];
-    const image = partOf<HTMLImageElement>(canvas.getByRole("button", { name: "World map" }), "img.plinth-button__image");
-    const icon = partOf<HTMLImageElement>(canvas.getByRole("img", { name: "Bags" }), "img.plinth-button__icon");
+    const image = partOf<HTMLImageElement>(canvas.getByRole("button", { name: "Volume up" }), "img.plinth-button__image");
+    const icon = partOf<HTMLImageElement>(canvas.getByRole("img", { name: "Browser" }), "img.plinth-button__icon");
     // With `Reduce motion`, each shows the first frame.
     await expect(image.getAttribute("src")).toBe(still);
     await expect(icon.getAttribute("src")).toBe(still);
@@ -904,7 +904,7 @@ export const AnAnimatedImageStandsStillWithReducedMotion: Story = {
 
 export const AnAnimatedBackgroundMovesWithMotion: Story = {
   tags: ["!dev", "!autodocs"],
-  args: { page: { ...pageOf([worldMap]), backgroundId: "t1i0" }, motion: "always" },
+  args: { page: { ...pageOf([volumeUp]), backgroundId: "t1i0" }, motion: "always" },
   beforeEach: () => {
     usePanelStore.setState({ images: { t1i0: ANIMATED_GIF, "t1i0-still": drawnPng() } });
   },
@@ -930,15 +930,15 @@ export const StyledButton: Story = {
     page: pageOf(
       [
         // A name outside `--plinth-` never reaches the button, as in the theme.
-        { ...worldMap, style: { ...OWN_STYLE, ...UNTYPED_NAME } },
-        component("bags", "Bags", { row: 0, col: 1 }),
+        { ...volumeUp, style: { ...OWN_STYLE, ...UNTYPED_NAME } },
+        component("browser", "Browser", { row: 0, col: 1 }),
       ],
       1,
       2,
     ),
   },
   play: async ({ canvas }) => {
-    const styled = getComputedStyle(canvas.getByRole("button", { name: "World map" }));
+    const styled = getComputedStyle(canvas.getByRole("button", { name: "Volume up" }));
     await expect(styled.getPropertyValue("--evil")).toBe("");
     await expect(styled.backgroundColor).toBe("rgb(122, 31, 43)");
     await expect(styled.color).toBe("rgb(255, 255, 255)");
@@ -948,7 +948,7 @@ export const StyledButton: Story = {
     await expect(styled.borderTopWidth).toBe("1px");
     await expect(styled.borderTopLeftRadius).toBe("10px");
     // Its neighbour keeps the theme's colours (themes/default.json).
-    const plain = getComputedStyle(canvas.getByRole("button", { name: "Bags" }));
+    const plain = getComputedStyle(canvas.getByRole("button", { name: "Browser" }));
     await expect(plain.backgroundColor).toBe("rgb(38, 42, 59)");
     await expect(plain.color).toBe("rgb(230, 232, 240)");
     await expect(plain.borderTopColor).toBe("rgb(98, 106, 144)");
@@ -958,12 +958,12 @@ export const StyledButton: Story = {
 export const AnUnavailableKeyIsDimmedAndStillPresses: Story = {
   tags: ["!dev", "!autodocs"],
   args: {
-    page: pageOf(inRow([worldMap, { ...component("bags", "Bags"), enabled: false }]), 1, 2),
+    page: pageOf(inRow([volumeUp, { ...component("browser", "Browser"), enabled: false }]), 1, 2),
   },
   play: async ({ canvas, canvasElement, userEvent }) => {
     await settled(canvasElement);
-    const available = canvas.getByRole("button", { name: "World map" });
-    const unavailable = canvas.getByRole("button", { name: "Bags" });
+    const available = canvas.getByRole("button", { name: "Volume up" });
+    const unavailable = canvas.getByRole("button", { name: "Browser" });
     // The key a press would not move is dimmed, and says so…
     await expect(unavailable).toHaveAttribute("aria-disabled", "true");
     await expect(getComputedStyle(unavailable).opacity).toBe("0.45");
@@ -973,7 +973,7 @@ export const AnUnavailableKeyIsDimmedAndStillPresses: Story = {
     // …and it still presses: Rust, not the UI, decides what a press does.
     await expect(unavailable).not.toHaveAttribute("disabled");
     await userEvent.click(unavailable);
-    await expect(invoke).toHaveBeenCalledWith("press", { componentId: "bags", viewKey: "root/p0" });
+    await expect(invoke).toHaveBeenCalledWith("press", { componentId: "browser", viewKey: "root/p0" });
   },
 };
 
@@ -981,7 +981,7 @@ export const AKeyWithNoTapIsAnImageOfItsValue: Story = {
   tags: ["!dev", "!autodocs"],
   args: {
     page: pageOf(
-      inRow([{ ...component("clock", "13:05"), actionKind: "none", enabled: false }, component("bags", "Bags")]),
+      inRow([{ ...component("clock", "13:05"), actionKind: "none", enabled: false }, component("browser", "Browser")]),
       1,
       2,
     ),
@@ -997,7 +997,7 @@ export const AKeyWithNoTapIsAnImageOfItsValue: Story = {
     await expect(clock).not.toHaveAttribute("aria-disabled");
     await expect(getComputedStyle(clock).opacity).toBe("1");
     await expect(getComputedStyle(clock).pointerEvents).toBe("none");
-    await expect(canvas.getByRole("button", { name: "Bags" })).toBeVisible();
+    await expect(canvas.getByRole("button", { name: "Browser" })).toBeVisible();
   },
 };
 
@@ -1373,8 +1373,8 @@ export const FillWithScalingContent: Story = {
   args: {
     page: pageOf(
       [
-        withIcon(worldMap, "t1i0"),
-        component("bags", "Bags", { row: 0, col: 1 }),
+        withIcon(volumeUp, "t1i0"),
+        component("browser", "Browser", { row: 0, col: 1 }),
         component("map", "Map", { row: 1, col: 0 }),
         component("quest", "Quest", { row: 1, col: 1 }),
       ],
@@ -1388,7 +1388,7 @@ export const FillWithScalingContent: Story = {
   },
   render: framed(300, 480),
   play: async ({ canvas }) => {
-    const button = canvas.getByRole("button", { name: "World map" });
+    const button = canvas.getByRole("button", { name: "Volume up" });
     const icon = partOf<HTMLImageElement>(button, "img.plinth-button__icon");
     await waitFor(() => expect(icon.naturalWidth).toBe(4));
     const label = partOf(button, ".plinth-button__label");
@@ -1437,14 +1437,14 @@ export const WideButtonPutsTheIconBeside: Story = {
   tags: ["!dev", "!autodocs"],
   // A button of 1 row by 3 columns, much wider than tall.
   args: {
-    page: pageOf([spanning(withIcon(worldMap, "t1i0"), 1, 3)], 1, 3),
+    page: pageOf([spanning(withIcon(volumeUp, "t1i0"), 1, 3)], 1, 3),
     grid: FILL_GRID,
   },
   beforeEach: () => {
     usePanelStore.setState({ images: { t1i0: drawnPng() } });
   },
   play: async ({ canvas }) => {
-    const button = canvas.getByRole("button", { name: "World map" });
+    const button = canvas.getByRole("button", { name: "Volume up" });
     const icon = partOf<HTMLImageElement>(button, "img.plinth-button__icon");
     await waitFor(() => expect(icon.naturalWidth).toBe(4));
     const label = partOf(button, ".plinth-button__label");

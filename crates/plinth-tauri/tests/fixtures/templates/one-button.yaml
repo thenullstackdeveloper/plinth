@@ -1,15 +1,15 @@
 schema_version: "1"
 metadata:
-  game: "World of Warcraft"
-  version: "phase-1"
+  game: "Desktop"
+  version: "one-button"
   author: "thenullstackdeveloper"
 pages:
   - id: main
     components:
-      - id: world_map
+      - id: volume_up
         position: { row: 0, col: 0 }
-        action: "wow.world_map"
-        label: "World map"
+        keys: "m"
+        label: "Volume up"
 sidebar:
   default_side: right
   components: []

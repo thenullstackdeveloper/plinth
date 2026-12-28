@@ -91,7 +91,7 @@ let handlers: Record<string, (() => void)[]> = {};
 
 /** The panel, as `render_state` answers it: two keys and the sidebar on the side of the settings. */
 const panelNow = () =>
-  viewWith([inRow([component("world_map", "World map"), component("bags", "Bags")])], {
+  viewWith([inRow([component("volume_up", "Volume up"), component("browser", "Browser")])], {
     sidebar: [appComponent("lock", "Lock", "toggle_lock"), appComponent("quit", "Quit", "quit", 1)],
     sidebarSide: settings.sidebarSide,
   });

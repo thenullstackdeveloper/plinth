@@ -4,7 +4,7 @@ import { calls, emitReadings, game, installFakeBackend, readout } from "./fakeBa
 
 test.beforeEach(async ({ page }) => {
   await installFakeBackend(page, {
-    pages: [[readout("clock", "13:05", 0, 0), game("world_map", "World map", 0, 1)], [game("bags", "Bags", 0, 0)]],
+    pages: [[readout("clock", "13:05", 0, 0), game("volume_up", "Volume up", 0, 1)], [game("browser", "Browser", 0, 0)]],
   });
 });
 
@@ -22,7 +22,7 @@ test("a clock shows its new time when its reading changes, without the images ag
   await expect(page.getByRole("img", { name: "13:05" })).toHaveCount(0);
   expect(await asked("template_images")).toBe(images);
   // Its neighbour is a button as before, and nothing was pressed.
-  await expect(page.getByRole("button", { name: "World map" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Volume up" })).toBeVisible();
   expect(await asked("press")).toBe(0);
 });
 

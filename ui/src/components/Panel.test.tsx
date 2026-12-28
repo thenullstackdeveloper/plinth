@@ -30,33 +30,33 @@ beforeEach(() => {
 });
 
 test("the sidebar goes before the page on the left", () => {
-  showing(viewWith([[component("world_map")]], { sidebar, sidebarSide: "left" }));
+  showing(viewWith([[component("volume_up")]], { sidebar, sidebarSide: "left" }));
   const aside = screen.getByRole("complementary", { name: "Sidebar" });
   const page = screen.getByRole("region", { name: "Page" });
   expect(aside.compareDocumentPosition(page) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 });
 
 test("the sidebar goes after the page on the right", () => {
-  showing(viewWith([[component("world_map")]], { sidebar, sidebarSide: "right" }));
+  showing(viewWith([[component("volume_up")]], { sidebar, sidebarSide: "right" }));
   const aside = screen.getByRole("complementary", { name: "Sidebar" });
   const page = screen.getByRole("region", { name: "Page" });
   expect(page.compareDocumentPosition(aside) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 });
 
 test("the lock button shows Unlock and the panel is marked while locked", () => {
-  const { container } = showing(viewWith([[component("world_map")]], { sidebar, locked: true }));
+  const { container } = showing(viewWith([[component("volume_up")]], { sidebar, locked: true }));
   const lock = screen.getByRole("button", { name: "Unlock" });
   expect(lock.getAttribute("aria-pressed")).toBe("true");
   expect(container.querySelector('[data-locked="true"]')).not.toBeNull();
 });
 
 test("the lock button shows Lock while unlocked", () => {
-  showing(viewWith([[component("world_map")]], { sidebar, locked: false }));
+  showing(viewWith([[component("volume_up")]], { sidebar, locked: false }));
   expect(screen.getByRole("button", { name: "Lock" }).getAttribute("aria-pressed")).toBe("false");
 });
 
 test("Switch side presses its component", async () => {
-  showing(viewWith([[component("world_map")]], { sidebar }));
+  showing(viewWith([[component("volume_up")]], { sidebar }));
   await userEvent.click(screen.getByRole("button", { name: "Switch side" }));
   expect(invokeMock).toHaveBeenCalledWith("press", { componentId: "switch_side", viewKey: "root/p0" });
 });
@@ -81,7 +81,7 @@ test("the panel background stands still with motion reduced", () => {
   const still = "data:image/png;base64,iVBORw0KGgo=";
   usePanelStore.setState({ images: { t1i0: gif, "t1i0-still": still } });
   const { container } = showing(
-    viewWith([[component("world_map")]], { sidebar, motion: "reduced", panelBackgroundId: "t1i0" }),
+    viewWith([[component("volume_up")]], { sidebar, motion: "reduced", panelBackgroundId: "t1i0" }),
   );
   const panel = container.querySelector<HTMLElement>(".panel");
   expect(panel?.style.backgroundImage).toBe(`url("${still}")`);
@@ -92,7 +92,7 @@ test("the panel has no background without an image that passes", () => {
   const panelOf = (images: Record<string, string>) => {
     usePanelStore.setState({ images });
     const { container, unmount } = showing(
-      viewWith([[component("world_map")]], { sidebar, panelBackgroundId: "t1i0" }),
+      viewWith([[component("volume_up")]], { sidebar, panelBackgroundId: "t1i0" }),
     );
     const panel = container.querySelector<HTMLElement>(".panel");
     const drawn = { image: panel?.style.backgroundImage, marked: panel?.hasAttribute("data-panel-background") };
@@ -105,25 +105,25 @@ test("the panel has no background without an image that passes", () => {
 });
 
 test("the template theme is set on the panel", () => {
-  const { container } = showing(viewWith([[component("world_map")]], { sidebar, theme: sliceTheme }));
+  const { container } = showing(viewWith([[component("volume_up")]], { sidebar, theme: sliceTheme }));
   const panel = container.querySelector<HTMLElement>(".panel");
   expect(panel?.style.getPropertyValue("--plinth-color-button-background-rest")).toBe("#1e1e2e");
 });
 
 test("the panel says its theme", () => {
-  const { container, unmount } = showing(viewWith([[component("world_map")]], { sidebar }));
+  const { container, unmount } = showing(viewWith([[component("volume_up")]], { sidebar }));
   expect(container.querySelector(".panel")?.getAttribute("data-plinth-theme")).toBe("default");
   unmount();
 
   // The name Rust sends, whichever it is.
-  const named = showing(viewWith([[component("world_map")]], { sidebar, themeName: "neon" }));
+  const named = showing(viewWith([[component("volume_up")]], { sidebar, themeName: "neon" }));
   expect(named.container.querySelector(".panel")?.getAttribute("data-plinth-theme")).toBe("neon");
 });
 
 test("a lifted finger asks Rust to restore the cursor", () => {
   vi.useFakeTimers();
   try {
-    const { container } = showing(viewWith([[component("world_map")]], { sidebar }));
+    const { container } = showing(viewWith([[component("volume_up")]], { sidebar }));
     const panel = container.querySelector<HTMLElement>(".panel")!;
     const restores = () => invokeMock.mock.calls.filter(([cmd]) => cmd === "touch_ended").length;
 
@@ -154,7 +154,7 @@ const sidebarQuit = () =>
   within(screen.getByRole("complementary", { name: "Sidebar" })).getByRole("button", { name: "Quit" });
 
 test.each([
-  ["in the sidebar", viewWith([[component("world_map")]], { sidebar: [...sidebar, quit] }), "Sidebar", "complementary"],
+  ["in the sidebar", viewWith([[component("volume_up")]], { sidebar: [...sidebar, quit] }), "Sidebar", "complementary"],
   ["on a page", viewWith([[appComponent("quit", "Quit", "quit")]], { sidebar }), "Page", "region"],
 ] as const)("quit asks before it presses, %s", async (_, view, name, role) => {
   showing(view);
@@ -166,7 +166,7 @@ test.each([
 });
 
 test("confirming in the dialog sends the press", async () => {
-  showing(viewWith([[component("world_map")]], { sidebar: [...sidebar, quit] }));
+  showing(viewWith([[component("volume_up")]], { sidebar: [...sidebar, quit] }));
   await userEvent.click(sidebarQuit());
 
   await userEvent.click(within(dialog()).getByRole("button", { name: "Quit" }));
@@ -176,7 +176,7 @@ test("confirming in the dialog sends the press", async () => {
 });
 
 test("Cancel and a tap outside close it", async () => {
-  showing(viewWith([[component("world_map")]], { sidebar: [...sidebar, quit] }));
+  showing(viewWith([[component("volume_up")]], { sidebar: [...sidebar, quit] }));
   await userEvent.click(sidebarQuit());
 
   await userEvent.click(within(dialog()).getByRole("button", { name: "Cancel" }));
@@ -193,7 +193,7 @@ test("Cancel and a tap outside close it", async () => {
 });
 
 test("a pointer that goes down in the box and lifts on the layer keeps it open", async () => {
-  showing(viewWith([[component("world_map")]], { sidebar: [...sidebar, quit] }));
+  showing(viewWith([[component("volume_up")]], { sidebar: [...sidebar, quit] }));
   await userEvent.click(sidebarQuit());
   // A mouse pressed on the box's text and dragged off it: only a pointer
   // that went down on the layer itself cancels.
@@ -205,7 +205,7 @@ test("a pointer that goes down in the box and lifts on the layer keeps it open",
 });
 
 test("another template or page closes it", async () => {
-  const view = viewWith([[component("world_map")], [component("bags")]], { sidebar: [...sidebar, quit] });
+  const view = viewWith([[component("volume_up")], [component("browser")]], { sidebar: [...sidebar, quit] });
   showing(view);
   await userEvent.click(sidebarQuit());
   expect(dialog()).toBeTruthy();
@@ -220,7 +220,7 @@ test("another template or page closes it", async () => {
   // Another page of the same template.
   act(() =>
     usePanelStore.setState({
-      view: { ...viewWith([[component("world_map")], [component("bags")]], { sidebar: [...sidebar, quit], at: 1 }), generation: 2 },
+      view: { ...viewWith([[component("volume_up")], [component("browser")]], { sidebar: [...sidebar, quit], at: 1 }), generation: 2 },
     }),
   );
   expect(screen.queryByRole("alertdialog")).toBeNull();
@@ -229,7 +229,7 @@ test("another template or page closes it", async () => {
 });
 
 test("a refreshed view keeps it open", async () => {
-  const view = viewWith([[component("world_map")]], { sidebar: [...sidebar, quit] });
+  const view = viewWith([[component("volume_up")]], { sidebar: [...sidebar, quit] });
   showing(view);
   await userEvent.click(sidebarQuit());
 
@@ -241,7 +241,7 @@ test("a refreshed view keeps it open", async () => {
 });
 
 test("a quit the lock refuses goes straight to Rust", async () => {
-  showing(viewWith([[component("world_map")]], { sidebar: [...sidebar, { ...quit, enabled: false }], locked: true }));
+  showing(viewWith([[component("volume_up")]], { sidebar: [...sidebar, { ...quit, enabled: false }], locked: true }));
 
   await userEvent.click(sidebarQuit());
 
@@ -249,10 +249,10 @@ test("a quit the lock refuses goes straight to Rust", async () => {
   expect(screen.queryByRole("alertdialog")).toBeNull();
 });
 
-const raidAsked: TemplateQuestion = { id: 3, app: "Enshrouded", uses: "niebla/", onPanel: "niebla/", asked: "raid" };
+const raidAsked: TemplateQuestion = { id: 3, app: "Enshrouded", uses: "niebla/", onPanel: "niebla/", asked: "tools" };
 
 /** The question on screen, by its name. */
-const question = () => screen.getByRole("alertdialog", { name: "Change to `raid`?" });
+const question = () => screen.getByRole("alertdialog", { name: "Change to `tools`?" });
 
 /** The answers sent to Rust so far. */
 const answers = () => invokeMock.mock.calls.filter(([cmd]) => cmd === "answer_template_question");
@@ -268,7 +268,7 @@ test.each([
   ["Keep `niebla/`", false],
   ["Change", true],
 ] as const)("%s closes the question and sends its answer", async (name, change) => {
-  asking(viewWith([[component("world_map")]], { sidebar }));
+  asking(viewWith([[component("volume_up")]], { sidebar }));
 
   await userEvent.click(within(question()).getByRole("button", { name }));
 
@@ -278,7 +278,7 @@ test.each([
 });
 
 test("a tap outside the question keeps the template", () => {
-  asking(viewWith([[component("world_map")]], { sidebar }));
+  asking(viewWith([[component("volume_up")]], { sidebar }));
   const layer = question().parentElement!;
 
   // A lift alone, of a pointer that was down before the question came, answers nothing.
@@ -294,7 +294,7 @@ test("a tap outside the question keeps the template", () => {
 });
 
 test("the question stays though another page or view comes on screen: Rust takes it away", () => {
-  const pages = [[component("world_map")], [component("bags")]];
+  const pages = [[component("volume_up")], [component("browser")]];
   const view = viewWith(pages, { sidebar });
   asking(view);
 

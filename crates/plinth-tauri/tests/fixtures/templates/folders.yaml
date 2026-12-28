@@ -1,28 +1,28 @@
 schema_version: "1"
 metadata:
-  game: "World of Warcraft"
-  version: "phase-2-demo"
+  game: "Desktop"
+  version: "folders"
   author: "thenullstackdeveloper"
 pages:
   - id: world
     name: "World"
     components:
-      - { id: world_map, position: { row: 0, col: 0 }, action: "wow.world_map", label: "World map" }
-      - { id: character, position: { row: 0, col: 1 }, action: "wow.character", label: "Character" }
-      - { id: open_raid, position: { row: 0, col: 2 }, action: "app.open_folder:raid", label: "Raid" }
+      - { id: volume_up, position: { row: 0, col: 0 }, keys: "m", label: "Volume up" }
+      - { id: volume_down, position: { row: 0, col: 1 }, keys: "c", label: "Volume down" }
+      - { id: open_tools, position: { row: 0, col: 2 }, action: "app.open_folder:tools", label: "Tools" }
   - id: gear
     name: "Gear"
     components:
-      - { id: bags, position: { row: 0, col: 0 }, action: "wow.bags", label: "Bags" }
-      - { id: spellbook, position: { row: 0, col: 1 }, action: "wow.spellbook", label: "Spellbook" }
+      - { id: browser, position: { row: 0, col: 0 }, keys: "b", label: "Browser" }
+      - { id: apps, position: { row: 0, col: 1 }, keys: "p", label: "Apps" }
   - id: progress
     name: "Progress"
     components:
-      - { id: quest_log, position: { row: 0, col: 0 }, action: "wow.quest_log", label: "Quest log" }
-      - { id: talents, position: { row: 0, col: 1 }, action: "wow.talents", label: "Talents" }
+      - { id: games, position: { row: 0, col: 0 }, keys: "l", label: "Games" }
+      - { id: media, position: { row: 0, col: 1 }, keys: "n", label: "Media" }
 folders:
-  - id: raid
-    name: "Raid"
+  - id: tools
+    name: "Tools"
     after_press: close
     pages:
       - id: group

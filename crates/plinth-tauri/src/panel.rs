@@ -37,15 +37,17 @@ use crate::data_uri;
 use crate::readings::Schedule;
 use crate::window::{monitor_of, MonitorInfo};
 
-/// The phase 1 template: one page with the WoW world map button.
-pub const WOW_PHASE1_TEMPLATE: &str = include_str!("../templates/wow-phase1.yaml");
+/// A template of one page with one button.
+#[cfg(test)]
+pub const ONE_BUTTON_TEMPLATE: &str = include_str!("../tests/fixtures/templates/one-button.yaml");
 
-/// The phase 2 demo: three pages of semantic WoW actions.
-pub const WOW_DEMO_TEMPLATE: &str = include_str!("../bundled-templates/wow-demo.yaml");
+/// A template of three pages, with folders and every button of the sidebar.
+#[cfg(test)]
+pub const FOLDERS_TEMPLATE: &str = include_str!("../tests/fixtures/templates/folders.yaml");
 
-/// One of the built-in templates: WoW's default keys as literal keys.
-pub const WOW_DEFAULT_KEYS_TEMPLATE: &str =
-    include_str!("../bundled-templates/wow-default-keys.yaml");
+/// A template of three pages of plain keys, with no folders.
+#[cfg(test)]
+pub const KEYS_TEMPLATE: &str = include_str!("../tests/fixtures/templates/keys.yaml");
 
 /// The template the panel opens with when no template of the folders reads
 /// and loads: the built-in `desktop/` without its icons, since a template of
@@ -63,7 +65,7 @@ pub const PANEL_SIZE: PanelSize = PanelSize {
 
 /// A change of view the UI asks for: the swipes' next and previous page,
 /// or any other move through the pages and folders. Mirrors `NavIntent`; a
-/// page or folder id in transport form (`main`, `raid`).
+/// page or folder id in transport form (`main`, `tools`).
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum NavIntentDto {
@@ -1619,7 +1621,7 @@ mod tests {
     }
 
     fn panel() -> TestPanel<InMemoryConfigStore> {
-        panel_with(WOW_PHASE1_TEMPLATE)
+        panel_with(ONE_BUTTON_TEMPLATE)
     }
 
     fn panel_with(template: &str) -> TestPanel<InMemoryConfigStore> {
@@ -1633,7 +1635,7 @@ mod tests {
     fn panel_of<S: ConfigStore>(package: &TemplatePackage, config: S) -> TestPanel<S> {
         Panel::new(
             package,
-            StaticKeybindProvider::wow_defaults(),
+            StaticKeybindProvider::demo(),
             FakeInputSender::new(),
             FakeClock::new(),
             config,
@@ -1693,7 +1695,7 @@ mod tests {
     #[test]
     fn panel_press_world_map_emits_m() {
         let mut panel = panel();
-        press_here(&mut panel, "world_map").unwrap();
+        press_here(&mut panel, "volume_up").unwrap();
         assert_eq!(
             panel.input().recorded(),
             vec![KeyEvent::down(ScanCode(50)), KeyEvent::up(ScanCode(50))]
@@ -1711,15 +1713,15 @@ mod tests {
     }
 
     #[test]
-    fn render_lists_the_world_map_button() {
+    fn render_lists_the_only_button() {
         let view = panel().render();
         assert_eq!(view.view.location.page_index, 0);
         assert_eq!(view.view.location.page_count, 1);
         let components = &view.view.page.components;
         assert_eq!(components.len(), 1);
-        assert_eq!(components[0].id, "world_map");
-        assert_eq!(components[0].label.as_deref(), Some("World map"));
-        assert_eq!(components[0].action_kind, "game");
+        assert_eq!(components[0].id, "volume_up");
+        assert_eq!(components[0].label.as_deref(), Some("Volume up"));
+        assert_eq!(components[0].action_kind, "keys");
     }
 
     #[test]
@@ -1734,7 +1736,7 @@ mod tests {
 
     #[test]
     fn demo_template_has_three_pages() {
-        let mut panel = panel_with(WOW_DEMO_TEMPLATE);
+        let mut panel = panel_with(FOLDERS_TEMPLATE);
         let view = panel.render();
         assert_eq!(view.view.location.page_count, 3);
         let ids: Vec<&str> = view
@@ -1744,7 +1746,7 @@ mod tests {
             .iter()
             .map(|c| c.id.as_str())
             .collect();
-        assert_eq!(ids, vec!["world_map", "character", "open_raid"]);
+        assert_eq!(ids, vec!["volume_up", "volume_down", "open_tools"]);
         // The last of the three is two swipes away, and there is no fourth.
         go_to(&mut panel, 2);
         assert_eq!(panel.render().view.location.page_index, 2);
@@ -1756,14 +1758,14 @@ mod tests {
 
     #[test]
     fn navigate_next_moves_to_page_1() {
-        let mut panel = panel_with(WOW_DEMO_TEMPLATE);
+        let mut panel = panel_with(FOLDERS_TEMPLATE);
         panel.navigate(&NavIntentDto::NextPage).unwrap();
         assert_eq!(panel.render().view.location.page_index, 1);
     }
 
     #[test]
     fn navigate_past_the_last_page_is_blocked() {
-        let mut panel = panel_with(WOW_DEMO_TEMPLATE);
+        let mut panel = panel_with(FOLDERS_TEMPLATE);
         panel.navigate(&NavIntentDto::NextPage).unwrap();
         panel.navigate(&NavIntentDto::NextPage).unwrap();
         assert!(matches!(
@@ -1775,7 +1777,7 @@ mod tests {
 
     #[test]
     fn render_includes_the_sidebar() {
-        let view = panel_with(WOW_DEMO_TEMPLATE).render();
+        let view = panel_with(FOLDERS_TEMPLATE).render();
         let ids: Vec<&str> = view.sidebar.iter().map(|c| c.id.as_str()).collect();
         assert!(ids.contains(&"lock"));
         assert!(ids.contains(&"mouse"));
@@ -1788,7 +1790,7 @@ mod tests {
 
     #[test]
     fn switch_side_moves_the_sidebar_and_saves_it() {
-        let mut panel = panel_with(&with_switch_side(WOW_DEMO_TEMPLATE));
+        let mut panel = panel_with(&with_switch_side(FOLDERS_TEMPLATE));
         press_here(&mut panel, "switch_side").unwrap();
         assert_eq!(panel.render().sidebar_side, "left");
         assert_eq!(
@@ -1808,26 +1810,26 @@ mod tests {
             motion: Motion::default(),
             keep_mouse_off: true,
         });
-        let panel = panel_with_config(WOW_DEMO_TEMPLATE, config);
+        let panel = panel_with_config(FOLDERS_TEMPLATE, config);
         assert_eq!(panel.render().sidebar_side, "left");
     }
 
     #[test]
     fn missing_prefs_fall_back_to_the_template() {
-        let panel = panel_with_config(WOW_DEMO_TEMPLATE, FailingConfigStore);
+        let panel = panel_with_config(FOLDERS_TEMPLATE, FailingConfigStore);
         assert_eq!(panel.render().sidebar_side, "right");
     }
 
     #[test]
     fn failed_save_keeps_the_panel_working() {
-        let mut panel = panel_with_config(&with_switch_side(WOW_DEMO_TEMPLATE), FailingConfigStore);
+        let mut panel = panel_with_config(&with_switch_side(FOLDERS_TEMPLATE), FailingConfigStore);
         assert!(press_here(&mut panel, "switch_side").is_ok());
         assert_eq!(panel.render().sidebar_side, "left");
     }
 
     #[test]
     fn navigate_is_blocked_when_locked() {
-        let mut panel = panel_with(WOW_DEMO_TEMPLATE);
+        let mut panel = panel_with(FOLDERS_TEMPLATE);
         press_here(&mut panel, "lock").unwrap();
         assert!(matches!(
             panel.navigate(&NavIntentDto::NextPage),
@@ -1838,7 +1840,7 @@ mod tests {
 
     /// The demo template with `swipe_disabled_when_locked: false` at its root.
     fn swipe_through_the_lock() -> String {
-        format!("swipe_disabled_when_locked: false\n{WOW_DEMO_TEMPLATE}")
+        format!("swipe_disabled_when_locked: false\n{FOLDERS_TEMPLATE}")
     }
 
     #[test]
@@ -1856,7 +1858,7 @@ mod tests {
 
     #[test]
     fn the_lock_stops_the_swipe_by_default() {
-        let mut panel = panel_with(WOW_DEMO_TEMPLATE);
+        let mut panel = panel_with(FOLDERS_TEMPLATE);
         assert_eq!(json(panel.render())["canSwipe"], true);
         press_here(&mut panel, "lock").unwrap();
 
@@ -1918,17 +1920,17 @@ mod tests {
     #[test]
     fn an_unbound_action_stays_an_action_error() {
         let error = map_app_error(AppError::Domain(DomainError::ActionNotBound(
-            ActionId::new("wow.x"),
+            ActionId::new("demo.x"),
         )));
         assert!(
-            matches!(&error, PanelError::Action(m) if m == "action `wow.x` has no key bound to it"),
+            matches!(&error, PanelError::Action(m) if m == "action `demo.x` has no key bound to it"),
             "{error:?}"
         );
     }
 
     #[test]
     fn swiping_back_on_the_first_page_is_an_edge() {
-        let mut panel = panel_with(WOW_DEMO_TEMPLATE);
+        let mut panel = panel_with(FOLDERS_TEMPLATE);
         assert!(matches!(
             panel.navigate(&NavIntentDto::PrevPage),
             Err(PanelError::Blocked(Refusal::Edge))
@@ -2182,7 +2184,7 @@ sidebar:
         assert_eq!(labels(&panel), vec!["Seleccionar todo", "Correr"]);
 
         // A template without languages is the same in any.
-        let mut plain = panel_with(WOW_PHASE1_TEMPLATE);
+        let mut plain = panel_with(ONE_BUTTON_TEMPLATE);
         assert!(!plain.set_languages(languages(&["es-ES"])));
     }
 
@@ -2195,10 +2197,10 @@ pages:
     name: "Main"
     languages: { es: { name: "Principal" } }
     components:
-      - { id: open_raid, position: { row: 0, col: 0 }, action: "app.open_folder:raid", label: "Raid" }
+      - { id: open_tools, position: { row: 0, col: 0 }, action: "app.open_folder:tools", label: "Tools" }
 folders:
-  - id: raid
-    name: "Raid"
+  - id: tools
+    name: "Tools"
     languages: { es: { name: "Banda" } }
     pages:
       - id: boss
@@ -2217,9 +2219,9 @@ sidebar:
             let location = &json(panel.render())["view"]["location"];
             (location["pageName"].clone(), location["trail"].clone())
         };
-        for (system, main, raid, boss) in [
+        for (system, main, tools, boss) in [
             ("es-ES", "Principal", "Banda", serde_json::json!("Jefe")),
-            ("en-US", "Main", "Raid", serde_json::Value::Null),
+            ("en-US", "Main", "Tools", serde_json::Value::Null),
         ] {
             let mut panel = panel_with(NAMES_TEMPLATE);
             panel.set_languages(languages(&[system]));
@@ -2228,10 +2230,10 @@ sidebar:
                 (serde_json::json!(main), serde_json::json!([])),
                 "{system}"
             );
-            let raid_open = location_after(&mut panel, &["raid"]);
+            let raid_open = location_after(&mut panel, &["tools"]);
             assert_eq!(
                 (raid_open["pageName"].clone(), raid_open["trail"].clone()),
-                (boss, serde_json::json!([{ "id": "raid", "name": raid }])),
+                (boss, serde_json::json!([{ "id": "tools", "name": tools }])),
                 "{system}"
             );
         }
@@ -2468,7 +2470,7 @@ sidebar:
         // Six do not fit, even with the launcher hidden.
         let six = Panel::new(
             &single(&sidebar_with_a_launcher(5)),
-            StaticKeybindProvider::wow_defaults(),
+            StaticKeybindProvider::demo(),
             FakeInputSender::new(),
             FakeClock::new(),
             small_keys(),
@@ -2479,7 +2481,7 @@ sidebar:
 
     #[test]
     fn quit_press_reports_quit() {
-        let mut panel = panel_with(WOW_DEMO_TEMPLATE);
+        let mut panel = panel_with(FOLDERS_TEMPLATE);
         assert_eq!(
             press_here(&mut panel, "quit").unwrap(),
             Outcome {
@@ -2493,7 +2495,7 @@ sidebar:
 
     #[test]
     fn quit_press_is_blocked_when_locked() {
-        let mut panel = panel_with(WOW_DEMO_TEMPLATE);
+        let mut panel = panel_with(FOLDERS_TEMPLATE);
         press_here(&mut panel, "lock").unwrap();
         assert!(matches!(
             press_here(&mut panel, "quit"),
@@ -2505,7 +2507,7 @@ sidebar:
 
     #[test]
     fn a_refused_call_answers_with_the_unchanged_view() {
-        let mut panel = panel_with(WOW_DEMO_TEMPLATE);
+        let mut panel = panel_with(FOLDERS_TEMPLATE);
         assert!(!answer_here(&mut panel, "lock").unwrap().quit);
 
         let view = panel.answer_navigate(&NavIntentDto::NextPage).unwrap();
@@ -2535,7 +2537,7 @@ sidebar:
 
     #[test]
     fn the_view_names_its_key_place_and_page() {
-        let json = json(panel_with(WOW_DEMO_TEMPLATE).render());
+        let json = json(panel_with(FOLDERS_TEMPLATE).render());
         assert_eq!(json["generation"], 1);
         assert_eq!(json["view"]["key"], "root/world");
         assert_eq!(
@@ -2550,13 +2552,13 @@ sidebar:
             .iter()
             .map(|c| c["id"].as_str().unwrap())
             .collect();
-        assert_eq!(ids, ["world_map", "character", "open_raid"]);
+        assert_eq!(ids, ["volume_up", "volume_down", "open_tools"]);
         assert_eq!(json["transition"], "none");
     }
 
     #[test]
     fn a_navigation_answers_with_its_transition() {
-        let mut panel = panel_with(WOW_DEMO_TEMPLATE);
+        let mut panel = panel_with(FOLDERS_TEMPLATE);
         let mut go = |intent: NavIntentDto| moved(panel.answer_navigate(&intent).unwrap());
         assert_eq!(go(NavIntentDto::NextPage), wire("next", "root/gear"));
         assert_eq!(go(NavIntentDto::PrevPage), wire("prev", "root/world"));
@@ -2569,17 +2571,17 @@ sidebar:
         assert_eq!(moved(view), wire("none", "root/world"));
     }
 
-    /// `main` opens `raid`, two pages, whose first page opens `marks`, one
+    /// `main` opens `tools`, two pages, whose first page opens `marks`, one
     /// page. Every folder page has a way back.
-    const FOLDERS_TEMPLATE: &str = r#"
+    const NESTED_FOLDERS_TEMPLATE: &str = r#"
 schema_version: "1.0"
 metadata: { game: "World of Warcraft", version: "1.0", author: "plinth" }
 pages:
   - id: main
     components:
-      - { id: open_raid, position: { row: 0, col: 0 }, action: "app.open_folder:raid", label: "Raid" }
+      - { id: open_tools, position: { row: 0, col: 0 }, action: "app.open_folder:tools", label: "Tools" }
 folders:
-  - id: raid
+  - id: tools
     pages:
       - id: p0
         components:
@@ -2601,36 +2603,39 @@ sidebar:
 
     #[test]
     fn a_folder_opens_moves_and_closes() {
-        let mut panel = panel_with(FOLDERS_TEMPLATE);
+        let mut panel = panel_with(NESTED_FOLDERS_TEMPLATE);
         let mut go = |intent: NavIntentDto| moved(panel.answer_navigate(&intent).unwrap());
         let open = |folder: &str| NavIntentDto::OpenFolder {
             folder: folder.into(),
         };
 
-        assert_eq!(go(open("raid")), wire("push", "raid/p0"));
-        assert_eq!(go(NavIntentDto::NextPage), wire("next", "raid/p1"));
+        assert_eq!(go(open("tools")), wire("push", "tools/p0"));
+        assert_eq!(go(NavIntentDto::NextPage), wire("next", "tools/p1"));
         assert_eq!(go(open("marks")), wire("push", "marks/p0"));
-        assert_eq!(go(NavIntentDto::Back), wire("pop", "raid/p1"));
-        assert_eq!(go(NavIntentDto::PrevPage), wire("prev", "raid/p0"));
+        assert_eq!(go(NavIntentDto::Back), wire("pop", "tools/p1"));
+        assert_eq!(go(NavIntentDto::PrevPage), wire("prev", "tools/p0"));
         // A swipe back on a folder's first page closes it.
         assert_eq!(go(NavIntentDto::PrevPage), wire("pop", "root/main"));
-        go(open("raid"));
+        go(open("tools"));
         assert_eq!(go(NavIntentDto::Home), wire("pop", "root/main"));
     }
 
     #[test]
     fn a_key_in_a_folder_answers_with_the_closed_view() {
         let marks_back = "          - { id: marks_back, position: { row: 0, col: 0 }, action: \"app.back\", label: \"Back\" }\n";
-        let yaml = FOLDERS_TEMPLATE.replace(
+        let yaml = NESTED_FOLDERS_TEMPLATE.replace(
             marks_back,
             &format!(
                 "{marks_back}{}",
-                "          - { id: world_map, position: { row: 0, col: 1 }, action: \"wow.world_map\", label: \"Map\" }\n",
+                "          - { id: volume_up, position: { row: 0, col: 1 }, action: \"demo.open_map\", label: \"Map\" }\n",
             ),
         );
-        assert_ne!(yaml, FOLDERS_TEMPLATE, "the back button of `marks` moved");
+        assert_ne!(
+            yaml, NESTED_FOLDERS_TEMPLATE,
+            "the back button of `marks` moved"
+        );
         let mut panel = panel_with(&yaml);
-        for folder in ["raid", "marks"] {
+        for folder in ["tools", "marks"] {
             let intent = NavIntentDto::OpenFolder {
                 folder: folder.into(),
             };
@@ -2638,7 +2643,7 @@ sidebar:
         }
 
         let answer = panel
-            .answer_press("world_map", "marks/p0", false, Gesture::Tap)
+            .answer_press("volume_up", "marks/p0", false, Gesture::Tap)
             .unwrap();
 
         assert_eq!(
@@ -2648,14 +2653,14 @@ sidebar:
         assert!(!answer.quit);
         let mut closed = json(panel.render());
         closed["transition"] = "pop".into();
-        assert_eq!(closed["view"]["key"], "raid/p0");
+        assert_eq!(closed["view"]["key"], "tools/p0");
         assert_eq!(
             closed["view"]["location"],
             serde_json::json!({
-                "deck": "raid",
+                "deck": "tools",
                 "pageIndex": 0,
                 "pageCount": 2,
-                "trail": [{ "id": "raid", "name": "raid" }],
+                "trail": [{ "id": "tools", "name": "tools" }],
                 "pageName": null
             })
         );
@@ -2678,14 +2683,14 @@ sidebar:
 
     #[test]
     fn a_nested_folder_names_its_trail() {
-        let mut panel = panel_with(WOW_DEMO_TEMPLATE);
+        let mut panel = panel_with(FOLDERS_TEMPLATE);
         assert_eq!(
-            location_after(&mut panel, &["raid", "marks"]),
+            location_after(&mut panel, &["tools", "marks"]),
             serde_json::json!({
                 "deck": "marks",
                 "pageIndex": 0,
                 "pageCount": 2,
-                "trail": [{ "id": "raid", "name": "Raid" }, { "id": "marks", "name": "Marks" }],
+                "trail": [{ "id": "tools", "name": "Tools" }, { "id": "marks", "name": "Marks" }],
                 "pageName": "Party"
             })
         );
@@ -2693,25 +2698,25 @@ sidebar:
 
     #[test]
     fn a_folder_without_name_shows_its_id() {
-        let mut panel = panel_with(FOLDERS_TEMPLATE);
+        let mut panel = panel_with(NESTED_FOLDERS_TEMPLATE);
         assert_eq!(
-            location_after(&mut panel, &["raid", "marks"])["trail"],
-            serde_json::json!([{ "id": "raid", "name": "raid" }, { "id": "marks", "name": "marks" }])
+            location_after(&mut panel, &["tools", "marks"])["trail"],
+            serde_json::json!([{ "id": "tools", "name": "tools" }, { "id": "marks", "name": "marks" }])
         );
     }
 
-    /// The Mouse button of the WoW templates, in row 1 of their sidebar, and the Home button of
+    /// The Mouse button of the templates these tests use, in row 1 of their sidebar, and the Home button of
     /// the demo's, which the page buttons replace.
-    const WOW_MOUSE: &str = "    - { id: mouse, position: { row: 1, col: 0 }, action: \"app.toggle_mouse_guard\", label: \"Mouse\", icon: \"lucide:mouse-pointer-ban\" }\n";
+    const FOLDERS_MOUSE: &str = "    - { id: mouse, position: { row: 1, col: 0 }, action: \"app.toggle_mouse_guard\", label: \"Mouse\", icon: \"lucide:mouse-pointer-ban\" }\n";
     const DEMO_HOME: &str =
         "    - { id: home, position: { row: 3, col: 0 }, action: \"app.home\", label: \"Home\" }\n";
 
     /// A Switch side button, which the side tests put where the Mouse button is.
     const SWITCH_SIDE: &str = "    - { id: switch_side, position: { row: 1, col: 0 }, action: \"app.switch_sidebar\", label: \"Switch side\" }\n";
 
-    /// `yaml`, one of the WoW templates, with a Switch side button where its Mouse button is.
+    /// `yaml`, one of the templates these tests use, with a Switch side button where its Mouse button is.
     fn with_switch_side(yaml: &str) -> String {
-        let with_side = yaml.replace(WOW_MOUSE, SWITCH_SIDE);
+        let with_side = yaml.replace(FOLDERS_MOUSE, SWITCH_SIDE);
         assert_ne!(with_side, yaml, "the mouse button moved");
         with_side
     }
@@ -2720,11 +2725,11 @@ sidebar:
     /// and Home are: its sidebar holds five buttons at most (`sidebar height`), and Back stays,
     /// the way out of its folders.
     fn page_buttons_template() -> String {
-        let yaml = WOW_DEMO_TEMPLATE.replace(
-            WOW_MOUSE,
+        let yaml = FOLDERS_TEMPLATE.replace(
+            FOLDERS_MOUSE,
             "    - { id: prev_page, position: { row: 1, col: 0 }, action: \"app.prev_page\", label: \"Prev\" }\n",
         );
-        assert_ne!(yaml, WOW_DEMO_TEMPLATE, "the demo's mouse button moved");
+        assert_ne!(yaml, FOLDERS_TEMPLATE, "the demo's mouse button moved");
         let with_next = yaml.replace(
             DEMO_HOME,
             "    - { id: next_page, position: { row: 3, col: 0 }, action: \"app.next_page\", label: \"Next\" }\n",
@@ -2748,11 +2753,11 @@ sidebar:
 
     #[test]
     fn a_button_tells_whether_it_blocks_other_presses() {
-        let yaml = WOW_DEMO_TEMPLATE.replace(
-            WOW_MOUSE,
+        let yaml = FOLDERS_TEMPLATE.replace(
+            FOLDERS_MOUSE,
             "    - { id: a, position: { row: 1, col: 0 }, keys: \"1\", label: \"A\" }\n",
         );
-        assert_ne!(yaml, WOW_DEMO_TEMPLATE, "the demo's mouse button moved");
+        assert_ne!(yaml, FOLDERS_TEMPLATE, "the demo's mouse button moved");
         let both = yaml.replace(
             DEMO_HOME,
             "    - { id: b, position: { row: 3, col: 0 }, keys: \"2\", label: \"B\", block_other_presses: false }\n",
@@ -2782,14 +2787,14 @@ sidebar:
 
     #[test]
     fn the_view_says_which_keys_are_available() {
-        let mut panel = panel_with(WOW_DEMO_TEMPLATE);
-        for id in ["world_map", "character", "lock", "mouse", "quit"] {
+        let mut panel = panel_with(FOLDERS_TEMPLATE);
+        for id in ["volume_up", "volume_down", "lock", "mouse", "quit"] {
             assert!(enabled(&panel, id), "{id} at the start");
         }
 
         press_here(&mut panel, "lock").unwrap();
         assert!(!enabled(&panel, "quit"), "quit with the lock on");
-        for id in ["lock", "mouse", "world_map"] {
+        for id in ["lock", "mouse", "volume_up"] {
             assert!(enabled(&panel, id), "{id} with the lock on");
         }
 
@@ -2805,11 +2810,11 @@ sidebar:
 
     #[test]
     fn a_press_is_checked_against_the_view_it_was_seen_on() {
-        let mut panel = panel_with(WOW_DEMO_TEMPLATE);
+        let mut panel = panel_with(FOLDERS_TEMPLATE);
         panel.navigate(&NavIntentDto::NextPage).unwrap();
 
-        // `world_map` was on the view the press was seen on, not on this one.
-        let result = panel.press("world_map", "root/world", false, Gesture::Tap);
+        // `volume_up` was on the view the press was seen on, not on this one.
+        let result = panel.press("volume_up", "root/world", false, Gesture::Tap);
         assert!(
             matches!(result, Err(PanelError::Blocked(Refusal::StaleView))),
             "{result:?}"
@@ -2817,7 +2822,7 @@ sidebar:
         assert!(panel.input().recorded().is_empty());
 
         // Seen on the view on screen, which does not have it.
-        let result = panel.press("world_map", "root/gear", false, Gesture::Tap);
+        let result = panel.press("volume_up", "root/gear", false, Gesture::Tap);
         assert!(
             matches!(result, Err(PanelError::Blocked(Refusal::NotVisible))),
             "{result:?}"
@@ -2833,11 +2838,11 @@ sidebar:
         assert_eq!(json(panel.render())["locked"], false);
 
         panel
-            .press("bags", "root/gear", false, Gesture::Tap)
+            .press("browser", "root/gear", false, Gesture::Tap)
             .unwrap();
         assert!(!panel.input().recorded().is_empty());
 
-        let result = panel.press("bags", "nonsense", false, Gesture::Tap);
+        let result = panel.press("browser", "nonsense", false, Gesture::Tap);
         assert!(matches!(result, Err(PanelError::Action(_))), "{result:?}");
     }
 
@@ -2849,7 +2854,7 @@ sidebar:
     ) -> Panel<Timeline, StaticKeybindProvider, Timeline, InMemoryConfigStore> {
         let mut panel = Panel::new(
             &single(template),
-            StaticKeybindProvider::wow_defaults(),
+            StaticKeybindProvider::demo(),
             timeline.clone(),
             timeline.clone(),
             small_keys(),
@@ -2860,7 +2865,7 @@ sidebar:
         panel
     }
 
-    /// What the demo's World map sends: a tap of M.
+    /// What the demo's Volume up sends: a tap of M.
     fn world_map_keys() -> Entry {
         Entry::Emit(vec![
             KeyEvent::down(ScanCode(50)),
@@ -2871,9 +2876,9 @@ sidebar:
     #[test]
     fn a_touch_press_restores_the_cursor_before_the_keys() {
         let timeline = Timeline::new();
-        let mut panel = timeline_panel(WOW_DEMO_TEMPLATE, &timeline);
+        let mut panel = timeline_panel(FOLDERS_TEMPLATE, &timeline);
         panel
-            .answer_press("world_map", "root/world", true, Gesture::Tap)
+            .answer_press("volume_up", "root/world", true, Gesture::Tap)
             .unwrap();
         assert_eq!(
             timeline.entries(),
@@ -2884,9 +2889,9 @@ sidebar:
     #[test]
     fn a_mouse_press_never_restores_the_cursor() {
         let timeline = Timeline::new();
-        let mut panel = timeline_panel(WOW_DEMO_TEMPLATE, &timeline);
+        let mut panel = timeline_panel(FOLDERS_TEMPLATE, &timeline);
         panel
-            .answer_press("world_map", "root/world", false, Gesture::Tap)
+            .answer_press("volume_up", "root/world", false, Gesture::Tap)
             .unwrap();
         assert_eq!(timeline.entries(), vec![world_map_keys()]);
     }
@@ -2895,11 +2900,11 @@ sidebar:
     fn a_refused_touch_press_still_restores() {
         // The demo with a button to the page `gear` in the sidebar, where
         // its Home is.
-        let yaml = WOW_DEMO_TEMPLATE.replace(
+        let yaml = FOLDERS_TEMPLATE.replace(
             DEMO_HOME,
             "    - { id: go_gear, position: { row: 3, col: 0 }, action: \"app.go_to_page:gear\", label: \"Gear\" }\n",
         );
-        assert_ne!(yaml, WOW_DEMO_TEMPLATE, "the demo's home button moved");
+        assert_ne!(yaml, FOLDERS_TEMPLATE, "the demo's home button moved");
         let timeline = Timeline::new();
         let mut panel = timeline_panel(&yaml, &timeline);
         panel
@@ -2922,7 +2927,7 @@ sidebar:
             NavIntent::NextPage,
             NavIntent::PrevPage,
             NavIntent::GoToPage(PageId::declared("p2").unwrap()),
-            NavIntent::OpenFolder(FolderId::new("raid").unwrap()),
+            NavIntent::OpenFolder(FolderId::new("tools").unwrap()),
             NavIntent::Back,
             NavIntent::Home,
         ];
@@ -2933,7 +2938,7 @@ sidebar:
                 NavIntent::PrevPage => serde_json::json!({ "kind": "prevPage" }),
                 NavIntent::GoToPage(_) => serde_json::json!({ "kind": "goToPage", "page": "p2" }),
                 NavIntent::OpenFolder(_) => {
-                    serde_json::json!({ "kind": "openFolder", "folder": "raid" })
+                    serde_json::json!({ "kind": "openFolder", "folder": "tools" })
                 }
                 NavIntent::Back => serde_json::json!({ "kind": "back" }),
                 NavIntent::Home => serde_json::json!({ "kind": "home" }),
@@ -2987,12 +2992,11 @@ sidebar:
 
     #[test]
     fn a_new_template_is_a_new_generation() {
-        let mut panel =
-            panel_with(WOW_DEFAULT_KEYS_TEMPLATE).named(Some("wow-default-keys.yaml".into()));
+        let mut panel = panel_with(KEYS_TEMPLATE).named(Some("first-keys.yaml".into()));
         panel.navigate(&NavIntentDto::NextPage).unwrap();
 
         panel
-            .switch_template("wow-demo.yaml", &single(WOW_DEMO_TEMPLATE))
+            .switch_template("folders.yaml", &single(FOLDERS_TEMPLATE))
             .unwrap();
         let switched = json(panel.render());
         assert_eq!(switched["generation"], 2);
@@ -3001,24 +3005,20 @@ sidebar:
 
         // The same template for a display is not a new one.
         panel
-            .show_for_display(
-                PANEL_SIZE,
-                Some("wow-demo.yaml"),
-                &single(WOW_DEMO_TEMPLATE),
-            )
+            .show_for_display(PANEL_SIZE, Some("folders.yaml"), &single(FOLDERS_TEMPLATE))
             .unwrap();
         assert_eq!(json(panel.render())["generation"], 2);
     }
 
     #[test]
     fn quit_answers_quit() {
-        let mut panel = panel_with(WOW_DEMO_TEMPLATE);
+        let mut panel = panel_with(FOLDERS_TEMPLATE);
         assert!(answer_here(&mut panel, "quit").unwrap().quit);
     }
 
     #[test]
     fn an_action_error_is_no_answer() {
-        let mut panel = panel_with(WOW_DEMO_TEMPLATE);
+        let mut panel = panel_with(FOLDERS_TEMPLATE);
         assert!(matches!(
             answer_here(&mut panel, "nope"),
             Err(PanelError::Action(_))
@@ -3028,7 +3028,7 @@ sidebar:
 
     #[test]
     fn default_keys_template_has_three_pages() {
-        let mut panel = panel_with(WOW_DEFAULT_KEYS_TEMPLATE);
+        let mut panel = panel_with(KEYS_TEMPLATE);
         assert_eq!(panel.render().view.location.page_count, 3);
         let mut sizes = vec![panel.render().view.page.components.len()];
         for _ in 1..3 {
@@ -3036,16 +3036,16 @@ sidebar:
             sizes.push(panel.render().view.page.components.len());
         }
         assert_eq!(sizes, vec![6, 6, 3]);
-        assert_eq!(shown(&panel)["components"][2]["id"], "char_and_bags");
+        assert_eq!(shown(&panel)["components"][2]["id"], "two_keys");
     }
 
     #[test]
-    fn pressing_char_and_bags_emits_c_then_b() {
-        // `char_and_bags` is on page 2: go there first. Navigating sends nothing.
-        let mut panel = panel_with(WOW_DEFAULT_KEYS_TEMPLATE);
+    fn pressing_two_keys_emits_c_then_b() {
+        // `two_keys` is on page 2: go there first. Navigating sends nothing.
+        let mut panel = panel_with(KEYS_TEMPLATE);
         panel.navigate(&NavIntentDto::NextPage).unwrap();
         panel.navigate(&NavIntentDto::NextPage).unwrap();
-        press_here(&mut panel, "char_and_bags").unwrap();
+        press_here(&mut panel, "two_keys").unwrap();
         assert_eq!(
             panel.input().recorded(),
             vec![
@@ -3064,14 +3064,14 @@ sidebar:
     #[test]
     fn a_press_on_another_page_is_blocked_and_sends_nothing() {
         // A tap on the page leaving the screen during the page transition.
-        let mut panel = panel_with(WOW_DEFAULT_KEYS_TEMPLATE);
-        let result = press_here(&mut panel, "char_and_bags");
+        let mut panel = panel_with(KEYS_TEMPLATE);
+        let result = press_here(&mut panel, "two_keys");
         assert!(
             matches!(result, Err(PanelError::Blocked(Refusal::NotVisible))),
             "{result:?}"
         );
 
-        let answer = answer_here(&mut panel, "char_and_bags").unwrap();
+        let answer = answer_here(&mut panel, "two_keys").unwrap();
         assert!(!answer.quit);
         assert_eq!(answer.view.view.location.page_index, 0);
         assert!(panel.input().recorded().is_empty());
@@ -3081,7 +3081,7 @@ sidebar:
     #[test]
     fn pressing_bar_page_2_sends_shift_2() {
         // `bar_page_2` is on page 2: go there first. Navigating sends nothing.
-        let mut panel = panel_with(WOW_DEFAULT_KEYS_TEMPLATE);
+        let mut panel = panel_with(KEYS_TEMPLATE);
         panel.navigate(&NavIntentDto::NextPage).unwrap();
         panel.navigate(&NavIntentDto::NextPage).unwrap();
         press_here(&mut panel, "bar_page_2").unwrap();
@@ -3098,7 +3098,7 @@ sidebar:
 
     #[test]
     fn render_carries_grid_positions() {
-        let mut panel = panel_with(WOW_DEFAULT_KEYS_TEMPLATE);
+        let mut panel = panel_with(KEYS_TEMPLATE);
         let view = panel.render();
         let page = |view: RenderView| (view.view.page.rows, view.view.page.cols);
         let mut sizes = vec![page(panel.render())];
@@ -3160,7 +3160,7 @@ sidebar:
 
     #[test]
     fn keys_component_renders_as_keys() {
-        let view = panel_with(WOW_DEFAULT_KEYS_TEMPLATE).render();
+        let view = panel_with(KEYS_TEMPLATE).render();
         let first = &view.view.page.components[0];
         assert_eq!(first.id, "action_1");
         assert_eq!(first.action_kind, "keys");
@@ -3202,45 +3202,44 @@ sidebar:
 
     #[test]
     fn switch_template_resets_page_and_lock_and_keeps_the_side() {
-        let mut panel = panel_with(&with_switch_side(WOW_DEFAULT_KEYS_TEMPLATE));
+        let mut panel = panel_with(&with_switch_side(KEYS_TEMPLATE));
         press_here(&mut panel, "switch_side").unwrap();
         panel.navigate(&NavIntentDto::NextPage).unwrap();
         press_here(&mut panel, "lock").unwrap();
 
         panel
-            .switch_template("wow-demo.yaml", &single(WOW_DEMO_TEMPLATE))
+            .switch_template("folders.yaml", &single(FOLDERS_TEMPLATE))
             .unwrap();
 
         let view = panel.render();
         assert_eq!(view.view.location.page_index, 0);
         assert!(!view.locked);
         assert_eq!(view.sidebar_side, "left");
-        assert_eq!(view.view.page.components[0].action_kind, "game");
-        assert_eq!(panel.template_name(), Some("wow-demo.yaml"));
+        assert_eq!(view.view.page.components[0].action_kind, "keys");
+        assert_eq!(panel.template_name(), Some("folders.yaml"));
     }
 
     #[test]
     fn switch_template_saves_last_template() {
-        let mut panel = panel_with(WOW_DEFAULT_KEYS_TEMPLATE);
+        let mut panel = panel_with(KEYS_TEMPLATE);
         panel
-            .switch_template("wow-demo.yaml", &single(WOW_DEMO_TEMPLATE))
+            .switch_template("folders.yaml", &single(FOLDERS_TEMPLATE))
             .unwrap();
         assert_eq!(
             panel.config().load().unwrap(),
-            prefs(SidebarSide::Right, Some("wow-demo.yaml"))
+            prefs(SidebarSide::Right, Some("folders.yaml"))
         );
     }
 
     #[test]
     fn switch_to_an_invalid_template_keeps_the_current_one() {
-        let mut panel =
-            panel_with(WOW_DEFAULT_KEYS_TEMPLATE).named(Some("wow-default-keys.yaml".into()));
+        let mut panel = panel_with(KEYS_TEMPLATE).named(Some("first-keys.yaml".into()));
         panel.navigate(&NavIntentDto::NextPage).unwrap();
 
         let result = panel.switch_template("broken.yaml", &single("pages: nope"));
 
         assert!(matches!(result, Err(PanelError::Template(_))));
-        assert_eq!(panel.template_name(), Some("wow-default-keys.yaml"));
+        assert_eq!(panel.template_name(), Some("first-keys.yaml"));
         assert_eq!(panel.render().view.location.page_index, 1);
         assert_eq!(panel.config().load().unwrap().last_template, None);
     }
@@ -3248,8 +3247,8 @@ sidebar:
     #[test]
     fn switching_side_keeps_the_chosen_template() {
         let config = InMemoryConfigStore::new(prefs(SidebarSide::Right, Some("mine.yaml")));
-        let mut panel = panel_with_config(&with_switch_side(WOW_DEFAULT_KEYS_TEMPLATE), config)
-            .named(Some("wow-default-keys.yaml".into()));
+        let mut panel = panel_with_config(&with_switch_side(KEYS_TEMPLATE), config)
+            .named(Some("first-keys.yaml".into()));
         press_here(&mut panel, "switch_side").unwrap();
         assert_eq!(
             panel.config().load().unwrap(),
@@ -3267,7 +3266,7 @@ sidebar:
     #[test]
     fn set_display_is_saved_with_the_other_prefs() {
         let config = InMemoryConfigStore::new(prefs(SidebarSide::Left, Some("mine.yaml")));
-        let mut panel = panel_with_config(WOW_DEFAULT_KEYS_TEMPLATE, config);
+        let mut panel = panel_with_config(KEYS_TEMPLATE, config);
 
         panel.set_display(display2_full_screen());
 
@@ -3292,7 +3291,7 @@ sidebar:
             display: display2_full_screen(),
             ..prefs(SidebarSide::Right, None)
         });
-        let panel = panel_with_config(WOW_DEFAULT_KEYS_TEMPLATE, config);
+        let panel = panel_with_config(KEYS_TEMPLATE, config);
         assert_eq!(panel.display(), &display2_full_screen());
     }
 
@@ -3302,7 +3301,7 @@ sidebar:
             motion: Motion::Reduced,
             ..prefs(SidebarSide::Right, None)
         });
-        let mut panel = panel_with_config(WOW_DEFAULT_KEYS_TEMPLATE, config);
+        let mut panel = panel_with_config(KEYS_TEMPLATE, config);
         assert_eq!(panel.motion(), Motion::Reduced);
         assert_eq!(panel.render().motion, "reduced");
 
@@ -3313,7 +3312,7 @@ sidebar:
 
     #[test]
     fn switching_side_keeps_the_display_prefs() {
-        let mut panel = panel_with(&with_switch_side(WOW_DEFAULT_KEYS_TEMPLATE));
+        let mut panel = panel_with(&with_switch_side(KEYS_TEMPLATE));
         panel.set_display(display2_full_screen());
 
         press_here(&mut panel, "switch_side").unwrap();
@@ -3325,11 +3324,11 @@ sidebar:
 
     #[test]
     fn a_failed_save_does_not_undo_the_switch() {
-        let mut panel = panel_with_config(WOW_DEFAULT_KEYS_TEMPLATE, FailingConfigStore);
+        let mut panel = panel_with_config(KEYS_TEMPLATE, FailingConfigStore);
         assert!(panel
-            .switch_template("wow-demo.yaml", &single(WOW_DEMO_TEMPLATE))
+            .switch_template("folders.yaml", &single(FOLDERS_TEMPLATE))
             .is_ok());
-        assert_eq!(panel.template_name(), Some("wow-demo.yaml"));
+        assert_eq!(panel.template_name(), Some("folders.yaml"));
     }
     #[test]
     fn render_view_carries_the_effects() {
@@ -3339,7 +3338,7 @@ sidebar:
         // Every template shows a long press coming with the fill, a held
         // key with the glow and a loop with the pulse.
         assert_eq!(
-            effects(&panel_with(WOW_PHASE1_TEMPLATE)),
+            effects(&panel_with(ONE_BUTTON_TEMPLATE)),
             serde_json::json!({ "pageTransition": "slide", "press": "lighten", "longPress": "fill", "hold": "glow", "loop": "pulse" })
         );
         for (block, json) in [
@@ -3372,17 +3371,17 @@ sidebar:
                 serde_json::json!({ "pageTransition": "slide", "press": "lighten", "longPress": "fill", "hold": "none", "loop": "none" }),
             ),
         ] {
-            let yaml = format!("{WOW_PHASE1_TEMPLATE}effects: {{ {block} }}\n");
+            let yaml = format!("{ONE_BUTTON_TEMPLATE}effects: {{ {block} }}\n");
             assert_eq!(effects(&panel_with(&yaml)), json, "{block}");
         }
     }
 
-    /// The phase 1 template with `bags`, a key of B whose long press goes
+    /// The phase 1 template with `browser`, a key of B whose long press goes
     /// to the next page, a second page and a lock.
     fn with_a_long_press() -> TestPanel<InMemoryConfigStore> {
-        panel_with(&WOW_PHASE1_TEMPLATE.replace(
+        panel_with(&ONE_BUTTON_TEMPLATE.replace(
             "    components:\n",
-            "    components:\n      - { id: bags, position: { row: 0, col: 1 }, keys: \"b\", label: \"Bags\", long_press: { action: \"app.next_page\" } }\n",
+            "    components:\n      - { id: browser, position: { row: 0, col: 1 }, keys: \"b\", label: \"Browser\", long_press: { action: \"app.next_page\" } }\n",
         ).replace(
             "sidebar:",
             "  - id: more\n    components:\n      - { id: back, position: { row: 0, col: 0 }, action: \"app.prev_page\", label: \"Back\" }\nsidebar:",
@@ -3400,7 +3399,7 @@ sidebar:
             json["gestures"],
             serde_json::json!({ "longPressMs": 400, "doubleTapMs": 300 })
         );
-        // `bags` first, as the template lists it. Only a button with a long
+        // `browser` first, as the template lists it. Only a button with a long
         // press says so.
         let page = &json["view"]["page"]["components"];
         assert_eq!(page[0]["longPress"], serde_json::json!({ "enabled": true }));
@@ -3417,9 +3416,9 @@ sidebar:
 
     #[test]
     fn render_view_carries_the_double_tap() {
-        let mut panel = panel_with(&WOW_PHASE1_TEMPLATE.replace(
+        let mut panel = panel_with(&ONE_BUTTON_TEMPLATE.replace(
             "    components:\n",
-            "    components:\n      - { id: bags, position: { row: 0, col: 1 }, keys: \"b\", label: \"Bags\", double_tap: { action: \"app.next_page\" } }\n",
+            "    components:\n      - { id: browser, position: { row: 0, col: 1 }, keys: \"b\", label: \"Browser\", double_tap: { action: \"app.next_page\" } }\n",
         ).replace(
             "sidebar:",
             "  - id: more\n    components:\n      - { id: back, position: { row: 0, col: 0 }, action: \"app.prev_page\", label: \"Back\" }\nsidebar:",
@@ -3445,7 +3444,7 @@ sidebar:
         press_here(&mut panel, "lock").unwrap();
         let seen = panel.render().view.key;
         let answer = panel
-            .answer_press("bags", &seen, false, Gesture::DoubleTap)
+            .answer_press("browser", &seen, false, Gesture::DoubleTap)
             .unwrap();
         assert_eq!(answer.view.transition, "next");
         assert!(panel.input().recorded().is_empty());
@@ -3454,7 +3453,7 @@ sidebar:
     #[test]
     fn render_view_carries_the_template_gesture_times() {
         let yaml = format!(
-            "{WOW_PHASE1_TEMPLATE}gestures: {{ long_press_ms: 800, double_tap_ms: 200 }}\n"
+            "{ONE_BUTTON_TEMPLATE}gestures: {{ long_press_ms: 800, double_tap_ms: 200 }}\n"
         );
         let json = serde_json::to_value(panel_with(&yaml).render()).unwrap();
         assert_eq!(
@@ -3468,7 +3467,7 @@ sidebar:
         let mut panel = with_a_long_press();
         let seen = panel.render().view.key;
         let answer = panel
-            .answer_press("bags", &seen, false, Gesture::LongPress)
+            .answer_press("browser", &seen, false, Gesture::LongPress)
             .unwrap();
         assert_eq!(answer.view.transition, "next");
         assert!(panel.input().recorded().is_empty());
@@ -3532,10 +3531,7 @@ sidebar:
 
     #[test]
     fn render_view_carries_the_default_theme_as_the_ui_fixture() {
-        assert_eq!(
-            theme_json(&panel_with(WOW_DEFAULT_KEYS_TEMPLATE)),
-            default_theme_vars()
-        );
+        assert_eq!(theme_json(&panel_with(KEYS_TEMPLATE)), default_theme_vars());
     }
 
     #[test]
@@ -3564,7 +3560,7 @@ sidebar:
     #[test]
     fn themed_template_renders_the_ui_slice_fixture() {
         let themed =
-            format!("{WOW_PHASE1_TEMPLATE}theme:\n  color.button.background.rest: \"#1e1e2e\"\n");
+            format!("{ONE_BUTTON_TEMPLATE}theme:\n  color.button.background.rest: \"#1e1e2e\"\n");
         assert_ui_fixture(
             "slice-theme.json",
             SLICE_THEME_FIXTURE,
@@ -3577,9 +3573,9 @@ sidebar:
         let json = |panel: &TestPanel<InMemoryConfigStore>| {
             serde_json::to_value(panel.render()).unwrap()["pageTransitionMs"].clone()
         };
-        assert_eq!(json(&panel_with(WOW_PHASE1_TEMPLATE)), 200);
+        assert_eq!(json(&panel_with(ONE_BUTTON_TEMPLATE)), 200);
         let themed =
-            format!("{WOW_PHASE1_TEMPLATE}theme:\n  motion.page-transition.duration: \"150ms\"\n");
+            format!("{ONE_BUTTON_TEMPLATE}theme:\n  motion.page-transition.duration: \"150ms\"\n");
         assert_eq!(json(&panel_with(&themed)), 150);
     }
 
@@ -3619,14 +3615,14 @@ sidebar:
                 )
             })
             .collect();
-        format!("{WOW_DEFAULT_KEYS_TEMPLATE}{extra}")
+        format!("{KEYS_TEMPLATE}{extra}")
     }
 
     #[test]
     fn panel_new_rejects_a_template_that_does_not_fit() {
         let result = Panel::new(
             &single(&too_tall_template()),
-            StaticKeybindProvider::wow_defaults(),
+            StaticKeybindProvider::demo(),
             FakeInputSender::new(),
             FakeClock::new(),
             small_keys(),
@@ -3644,8 +3640,7 @@ sidebar:
 
     #[test]
     fn switch_to_a_template_that_does_not_fit_keeps_the_current_one() {
-        let mut panel =
-            panel_with(WOW_DEFAULT_KEYS_TEMPLATE).named(Some("wow-default-keys.yaml".into()));
+        let mut panel = panel_with(KEYS_TEMPLATE).named(Some("first-keys.yaml".into()));
         panel.navigate(&NavIntentDto::NextPage).unwrap();
 
         let result = panel.switch_template("tall.yaml", &single(&too_tall_template()));
@@ -3657,7 +3652,7 @@ sidebar:
             ),
             other => panic!("expected a template error, got {other:?}"),
         }
-        assert_eq!(panel.template_name(), Some("wow-default-keys.yaml"));
+        assert_eq!(panel.template_name(), Some("first-keys.yaml"));
         assert_eq!(panel.render().view.location.page_index, 1);
         assert_eq!(panel.render().sidebar.len(), 3);
         assert_eq!(panel.config().load().unwrap().last_template, None);
@@ -3684,7 +3679,7 @@ sidebar:
     fn panel_new_checks_the_template_against_its_size() {
         let result = Panel::new(
             &single(&ten_columns_template()),
-            StaticKeybindProvider::wow_defaults(),
+            StaticKeybindProvider::demo(),
             FakeInputSender::new(),
             FakeClock::new(),
             small_keys(),
@@ -3696,15 +3691,14 @@ sidebar:
 
     #[test]
     fn switching_checks_against_the_current_size() {
-        let mut panel =
-            panel_with(WOW_DEFAULT_KEYS_TEMPLATE).named(Some("wow-default-keys.yaml".into()));
+        let mut panel = panel_with(KEYS_TEMPLATE).named(Some("first-keys.yaml".into()));
         panel.set_size(SMALL_DISPLAY).unwrap();
 
         let message =
             template_error(panel.switch_template("ten.yaml", &single(&ten_columns_template())));
 
         assert!(message.contains("page grid width"), "{message}");
-        assert_eq!(panel.template_name(), Some("wow-default-keys.yaml"));
+        assert_eq!(panel.template_name(), Some("first-keys.yaml"));
         assert_eq!(panel.render().view.page.cols, 3);
     }
 
@@ -3749,26 +3743,23 @@ sidebar:
         };
         let medium_fixed = || keys_saved(Layout::FixedKeys, KeySize::Medium);
         assert_eq!(
-            grid(WOW_DEFAULT_KEYS_TEMPLATE, medium_fixed()),
+            grid(KEYS_TEMPLATE, medium_fixed()),
             serde_json::json!({ "cols": 8, "rows": 3, "keySize": 80, "mode": "fixed" })
         );
         // `Small` keys hold more of them.
         assert_eq!(
-            grid(
-                WOW_DEFAULT_KEYS_TEMPLATE,
-                keys_saved(Layout::FixedKeys, KeySize::Small)
-            ),
+            grid(KEYS_TEMPLATE, keys_saved(Layout::FixedKeys, KeySize::Small)),
             serde_json::json!({ "cols": 10, "rows": 4, "keySize": 64, "mode": "fixed" })
         );
         // With `Fill`, the grid is the one of `Small` keys whatever is saved.
         assert_eq!(
-            grid(WOW_DEFAULT_KEYS_TEMPLATE, medium_keys()),
+            grid(KEYS_TEMPLATE, medium_keys()),
             serde_json::json!({ "cols": 10, "rows": 4, "keySize": 64, "mode": "fill" })
         );
         // A theme whose `size.button.min`, 96px, is larger than the key size
         // keeps its keys, with its own gap, padding and sidebar:
         // (900 − 240 − 48 + 16) / 112 columns and (300 − 48 + 16) / 112 rows.
-        let themed = format!("{WOW_DEFAULT_KEYS_TEMPLATE}{MAX_THEME_BLOCK}");
+        let themed = format!("{KEYS_TEMPLATE}{MAX_THEME_BLOCK}");
         assert_eq!(
             grid(&themed, medium_fixed()),
             serde_json::json!({ "cols": 5, "rows": 2, "keySize": 96, "mode": "fixed" })
@@ -3782,12 +3773,12 @@ sidebar:
     #[test]
     fn render_view_carries_the_layout_mode() {
         // `Fill`, the default, stretches the page's grid over the page area.
-        let fill = panel_with(WOW_DEFAULT_KEYS_TEMPLATE);
+        let fill = panel_with(KEYS_TEMPLATE);
         assert_eq!(fill.layout(), Layout::Fill);
         assert_eq!(fill.render().grid.mode, "fill");
         // `FixedKeys`, saved, lays it out on square keys.
         let fixed = panel_with_config(
-            WOW_DEFAULT_KEYS_TEMPLATE,
+            KEYS_TEMPLATE,
             InMemoryConfigStore::new(Prefs {
                 layout: Layout::FixedKeys,
                 ..prefs(SidebarSide::Right, None)
@@ -3809,7 +3800,7 @@ sidebar:
             full_screen: true,
         };
         let mut panel = panel_with_config(
-            WOW_DEFAULT_KEYS_TEMPLATE,
+            KEYS_TEMPLATE,
             InMemoryConfigStore::new(Prefs {
                 display: display.clone(),
                 ..medium_keys().load().unwrap()
@@ -3837,10 +3828,7 @@ sidebar:
             layout: Layout::FixedKeys,
             ..medium_keys().load().unwrap()
         };
-        let mut panel = panel_with_config(
-            WOW_DEFAULT_KEYS_TEMPLATE,
-            InMemoryConfigStore::new(before.clone()),
-        );
+        let mut panel = panel_with_config(KEYS_TEMPLATE, InMemoryConfigStore::new(before.clone()));
 
         panel.set_motion(Motion::Reduced);
 
@@ -3866,10 +3854,7 @@ sidebar:
             motion: Motion::Reduced,
             ..medium_keys().load().unwrap()
         };
-        let mut panel = panel_with_config(
-            WOW_DEFAULT_KEYS_TEMPLATE,
-            InMemoryConfigStore::new(before.clone()),
-        );
+        let mut panel = panel_with_config(KEYS_TEMPLATE, InMemoryConfigStore::new(before.clone()));
         let switch = panel.mouse_guard_switch();
         assert!(switch.load(Ordering::Relaxed));
 
@@ -3894,7 +3879,7 @@ sidebar:
 
     #[test]
     fn the_first_launch_keeps_the_mouse_off() {
-        let panel = panel_with_config(WOW_DEMO_TEMPLATE, FailingConfigStore);
+        let panel = panel_with_config(FOLDERS_TEMPLATE, FailingConfigStore);
         assert!(panel.keep_mouse_off());
         assert!(panel.mouse_guard_switch().load(Ordering::Relaxed));
     }
@@ -3905,14 +3890,14 @@ sidebar:
             keep_mouse_off: false,
             ..prefs(SidebarSide::Right, None)
         });
-        let panel = panel_with_config(WOW_DEFAULT_KEYS_TEMPLATE, config);
+        let panel = panel_with_config(KEYS_TEMPLATE, config);
         assert!(!panel.keep_mouse_off());
         assert!(!panel.mouse_guard_switch().load(Ordering::Relaxed));
     }
 
     #[test]
     fn the_view_carries_the_motion() {
-        let mut panel = panel_with(WOW_DEFAULT_KEYS_TEMPLATE);
+        let mut panel = panel_with(KEYS_TEMPLATE);
         assert_eq!(panel.render().motion, "always");
         assert_eq!(
             serde_json::to_value(panel.render()).unwrap()["motion"],
@@ -3928,7 +3913,7 @@ sidebar:
 
     #[test]
     fn the_mouse_button_flips_the_setting_and_saves_it() {
-        let mut panel = panel_with(WOW_DEMO_TEMPLATE);
+        let mut panel = panel_with(FOLDERS_TEMPLATE);
         let switch = panel.mouse_guard_switch();
         assert!(panel.keep_mouse_off());
 
@@ -3949,7 +3934,7 @@ sidebar:
 
         // A press that changes neither setting, or that the lock refuses, says nothing changed.
         assert!(
-            !answer_here(&mut panel, "world_map")
+            !answer_here(&mut panel, "volume_up")
                 .unwrap()
                 .settings_changed
         );
@@ -3959,7 +3944,7 @@ sidebar:
 
     #[test]
     fn the_view_says_whether_the_mouse_is_kept_off() {
-        let mut panel = panel_with(WOW_DEMO_TEMPLATE);
+        let mut panel = panel_with(FOLDERS_TEMPLATE);
         assert!(panel.render().mouse_guard);
         assert_eq!(json(panel.render())["mouseGuard"], true);
 
@@ -3973,7 +3958,7 @@ sidebar:
 
     #[test]
     fn switching_the_sidebar_says_the_settings_changed() {
-        let mut panel = panel_with(&with_switch_side(WOW_DEMO_TEMPLATE));
+        let mut panel = panel_with(&with_switch_side(FOLDERS_TEMPLATE));
         let answer = answer_here(&mut panel, "switch_side").unwrap();
         assert!(answer.settings_changed);
         assert_eq!(answer.view.sidebar_side, "left");
@@ -3987,8 +3972,8 @@ sidebar:
         let nine = columns_template(9);
         for layout in [Layout::Fill, Layout::FixedKeys] {
             let config = keys_saved(layout, KeySize::Medium);
-            let mut panel = panel_with_config(WOW_DEFAULT_KEYS_TEMPLATE, config)
-                .named(Some("wow-default-keys.yaml".into()));
+            let mut panel =
+                panel_with_config(KEYS_TEMPLATE, config).named(Some("first-keys.yaml".into()));
 
             panel.switch_template("nine.yaml", &single(&nine)).unwrap();
 
@@ -4024,7 +4009,7 @@ sidebar:
         // Nor when it opens on the narrow panel.
         let opened = Panel::new(
             &single(&columns_template(8)),
-            StaticKeybindProvider::wow_defaults(),
+            StaticKeybindProvider::demo(),
             FakeInputSender::new(),
             FakeClock::new(),
             keys_saved(Layout::FixedKeys, KeySize::Medium),
@@ -4222,7 +4207,7 @@ sidebar:
                 };
                 let opened = Panel::new(
                     &eleven,
-                    StaticKeybindProvider::wow_defaults(),
+                    StaticKeybindProvider::demo(),
                     FakeInputSender::new(),
                     FakeClock::new(),
                     keys_saved(layout, key),
@@ -4230,19 +4215,18 @@ sidebar:
                 );
                 refused(opened.map(|_| ()));
 
-                let mut panel =
-                    panel_with_config(WOW_DEFAULT_KEYS_TEMPLATE, keys_saved(layout, key))
-                        .named(Some("wow-default-keys.yaml".into()));
+                let mut panel = panel_with_config(KEYS_TEMPLATE, keys_saved(layout, key))
+                    .named(Some("first-keys.yaml".into()));
                 refused(panel.switch_template("eleven.yaml", &eleven));
                 refused(panel.show_for_display(PANEL_SIZE, Some("eleven.yaml"), &eleven));
-                assert_eq!(panel.template_name(), Some("wow-default-keys.yaml"));
+                assert_eq!(panel.template_name(), Some("first-keys.yaml"));
                 assert_eq!(panel.render().view.page.cols, 3);
                 assert_eq!(panel.config().load().unwrap().last_template, None);
 
                 // Nor does one on screen follow to a display where it does not fit.
                 let mut wide = Panel::new(
                     &eleven,
-                    StaticKeybindProvider::wow_defaults(),
+                    StaticKeybindProvider::demo(),
                     FakeInputSender::new(),
                     FakeClock::new(),
                     keys_saved(layout, key),
@@ -4309,7 +4293,7 @@ sidebar:
 
     #[test]
     fn max_theme_renders_the_ui_fixture() {
-        let themed = format!("{WOW_DEFAULT_KEYS_TEMPLATE}{MAX_THEME_BLOCK}");
+        let themed = format!("{KEYS_TEMPLATE}{MAX_THEME_BLOCK}");
         assert_ui_fixture(
             "max-theme.json",
             MAX_THEME_FIXTURE,
@@ -4473,7 +4457,7 @@ sidebar:
         );
         // A template without images has none.
         panel
-            .switch_template("wow-phase1.yaml", &single(WOW_PHASE1_TEMPLATE))
+            .switch_template("one-button.yaml", &single(ONE_BUTTON_TEMPLATE))
             .unwrap();
         assert!(panel.template_images().is_empty());
         let _ = std::fs::remove_dir_all(folder);
@@ -4675,7 +4659,7 @@ sidebar:
             assert!(!json.to_string().contains("data:"), "{json}");
         }
         // A page with no background has no `backgroundId` at all.
-        let plain = shown(&panel_with(WOW_DEMO_TEMPLATE));
+        let plain = shown(&panel_with(FOLDERS_TEMPLATE));
         assert!(plain.get("backgroundId").is_none(), "{plain}");
         let _ = std::fs::remove_dir_all(folder);
     }
@@ -4702,7 +4686,7 @@ sidebar:
             assert!(!json.to_string().contains("data:"), "{json}");
         }
         // A template with none has no `panelBackgroundId` at all.
-        let plain = serde_json::to_value(panel_with(WOW_DEMO_TEMPLATE).render()).unwrap();
+        let plain = serde_json::to_value(panel_with(FOLDERS_TEMPLATE).render()).unwrap();
         assert!(plain.get("panelBackgroundId").is_none(), "{plain}");
         let _ = std::fs::remove_dir_all(folder);
     }
@@ -4751,7 +4735,7 @@ sidebar:
     #[test]
     fn show_for_display_keeps_the_saved_template() {
         let store = InMemoryConfigStore::new(prefs(SidebarSide::Right, Some("a")));
-        let mut panel = panel_with_config(WOW_PHASE1_TEMPLATE, store);
+        let mut panel = panel_with_config(ONE_BUTTON_TEMPLATE, store);
 
         panel
             .show_for_display(
@@ -4773,7 +4757,7 @@ sidebar:
 
     #[test]
     fn show_for_display_with_the_same_template_keeps_the_page() {
-        let mut panel = panel_with(WOW_DEFAULT_KEYS_TEMPLATE).named(Some("a".into()));
+        let mut panel = panel_with(KEYS_TEMPLATE).named(Some("a".into()));
         panel.navigate(&NavIntentDto::NextPage).unwrap();
         assert_eq!(panel.render().view.location.page_index, 1);
         let larger = PanelSize {
@@ -4782,7 +4766,7 @@ sidebar:
         };
 
         panel
-            .show_for_display(larger, Some("a"), &single(WOW_DEFAULT_KEYS_TEMPLATE))
+            .show_for_display(larger, Some("a"), &single(KEYS_TEMPLATE))
             .unwrap();
 
         assert_eq!(panel.render().view.location.page_index, 1);
@@ -4794,7 +4778,7 @@ sidebar:
     fn show_for_display_with_another_template_takes_the_size() {
         // Twenty columns need 1456px: they fit a display of 2560×1440, not
         // the 900×300 the panel has now.
-        let mut panel = panel_with(WOW_PHASE1_TEMPLATE).named(Some("a".into()));
+        let mut panel = panel_with(ONE_BUTTON_TEMPLATE).named(Some("a".into()));
         let display = PanelSize {
             width: 2560,
             height: 1440,
@@ -4811,7 +4795,7 @@ sidebar:
 
     #[test]
     fn show_for_display_refuses_a_template_that_does_not_fit() {
-        let mut panel = panel_with(WOW_DEFAULT_KEYS_TEMPLATE).named(Some("a".into()));
+        let mut panel = panel_with(KEYS_TEMPLATE).named(Some("a".into()));
         panel.navigate(&NavIntentDto::NextPage).unwrap();
         let before = serde_json::to_value(panel.render()).unwrap();
         let big = single(&columns_template(20));
@@ -4863,7 +4847,7 @@ sidebar:
 
         // Another template: the key and its modifier go up before it shows.
         panel
-            .switch_template("wow-demo.yaml", &single(WOW_DEMO_TEMPLATE))
+            .switch_template("folders.yaml", &single(FOLDERS_TEMPLATE))
             .unwrap();
         assert_eq!(
             panel.input().recorded(),
@@ -4887,7 +4871,7 @@ sidebar:
         assert_eq!(panel.input().recorded().len(), 6);
         // Another one for that display lets it go.
         panel
-            .show_for_display(PANEL_SIZE, None, &single(WOW_DEMO_TEMPLATE))
+            .show_for_display(PANEL_SIZE, None, &single(FOLDERS_TEMPLATE))
             .unwrap();
         assert_eq!(
             panel.input().recorded()[6..],
@@ -5058,7 +5042,7 @@ sidebar:
         // A new template stops what loops.
         answer_here(&mut panel, "farm").unwrap();
         panel
-            .switch_template("wow-demo.yaml", &single(WOW_DEMO_TEMPLATE))
+            .switch_template("folders.yaml", &single(FOLDERS_TEMPLATE))
             .unwrap();
         assert_eq!(background.stopped().len(), 3);
 
@@ -5601,7 +5585,7 @@ sidebar:
 
     #[test]
     fn the_panel_says_whether_it_is_locked() {
-        let mut panel = panel_with(WOW_DEFAULT_KEYS_TEMPLATE);
+        let mut panel = panel_with(KEYS_TEMPLATE);
         assert!(!panel.is_locked());
         press_here(&mut panel, "lock").unwrap();
         assert!(panel.is_locked());
@@ -5611,14 +5595,14 @@ sidebar:
         // A new template starts unlocked.
         press_here(&mut panel, "lock").unwrap();
         panel
-            .switch_template("wow-demo.yaml", &single(WOW_DEMO_TEMPLATE))
+            .switch_template("folders.yaml", &single(FOLDERS_TEMPLATE))
             .unwrap();
         assert!(!panel.is_locked());
     }
 
     #[test]
     fn a_press_says_whether_it_changed_the_lock() {
-        let mut panel = panel_with(&with_switch_side(WOW_DEMO_TEMPLATE));
+        let mut panel = panel_with(&with_switch_side(FOLDERS_TEMPLATE));
         let changes = |panel: &mut TestPanel<InMemoryConfigStore>, id: &str| {
             answer_here(panel, id).unwrap().lock_changed
         };
@@ -5639,7 +5623,7 @@ pages:
       - { id: map, position: { row: 0, col: 0 }, keys: "m", label: "Map" }
   - id: second
     components:
-      - { id: bags, position: { row: 0, col: 0 }, keys: "b", label: "Bags" }
+      - { id: browser, position: { row: 0, col: 0 }, keys: "b", label: "Browser" }
   - id: third
     components:
       - { id: jump, position: { row: 0, col: 0 }, keys: "j", label: "Jump" }
@@ -5675,7 +5659,7 @@ sidebar:
 
     /// The application is left, and the panel shows another template.
     fn leave<S: ConfigStore>(panel: &mut TestPanel<S>) {
-        bring(panel, "other.yaml", WOW_PHASE1_TEMPLATE);
+        bring(panel, "other.yaml", ONE_BUTTON_TEMPLATE);
         assert_eq!(panel.render().view.location.page_index, 0);
     }
 
@@ -5726,14 +5710,14 @@ sidebar:
     fn each_template_keeps_its_own_place() {
         let mut panel = left_panel();
         go_to(&mut panel, 2);
-        bring(&mut panel, "keys.yaml", WOW_DEFAULT_KEYS_TEMPLATE);
+        bring(&mut panel, "keys.yaml", KEYS_TEMPLATE);
         assert_eq!(panel.render().view.location.page_index, 0);
         go_to(&mut panel, 1);
         leave(&mut panel);
 
         bring(&mut panel, "left.yaml", LEFT_TEMPLATE);
         assert_eq!(panel.render().view.location.page_index, 2);
-        bring(&mut panel, "keys.yaml", WOW_DEFAULT_KEYS_TEMPLATE);
+        bring(&mut panel, "keys.yaml", KEYS_TEMPLATE);
         assert_eq!(panel.render().view.location.page_index, 1);
         // The same template under another name is another one.
         bring(&mut panel, "copy.yaml", LEFT_TEMPLATE);
@@ -5837,7 +5821,7 @@ sidebar:
         let mut panel = left_panel();
         go_to(&mut panel, 2);
         leave(&mut panel);
-        bring(&mut panel, "left.yaml", &without_page("second", "bags"));
+        bring(&mut panel, "left.yaml", &without_page("second", "browser"));
         assert_eq!(dots(&panel), ("root/third".into(), 1, 2));
 
         // The folder is still there, but not the page it was opened over: all
@@ -5884,7 +5868,7 @@ sidebar:
         assert_eq!(view_key(&panel), "root/third");
         go_to_page(&mut panel, "second");
         panel
-            .switch_template("other.yaml", &single(WOW_PHASE1_TEMPLATE))
+            .switch_template("other.yaml", &single(ONE_BUTTON_TEMPLATE))
             .unwrap();
         bring(&mut panel, "left.yaml", LEFT_TEMPLATE);
         assert_eq!(view_key(&panel), "root/first");
@@ -5907,7 +5891,7 @@ sidebar:
                     .unwrap();
             }
             panel
-                .switch_template("other.yaml", &single(WOW_PHASE1_TEMPLATE))
+                .switch_template("other.yaml", &single(ONE_BUTTON_TEMPLATE))
                 .unwrap();
             bring(&mut panel, "left.yaml", LEFT_TEMPLATE);
             assert_eq!(view_key(&panel), "root/first", "by hand: {by_hand}");
@@ -5918,7 +5902,7 @@ sidebar:
     fn a_confirmed_change_starts_over() {
         let mut panel = left_panel();
         go_to(&mut panel, 2);
-        bring(&mut panel, "keys.yaml", WOW_DEFAULT_KEYS_TEMPLATE);
+        bring(&mut panel, "keys.yaml", KEYS_TEMPLATE);
         go_to(&mut panel, 1);
         leave(&mut panel);
 
@@ -5929,7 +5913,7 @@ sidebar:
         bring(&mut panel, "left.yaml", LEFT_TEMPLATE);
         assert_eq!(view_key(&panel), "root/first");
         // Only that one is forgotten.
-        bring(&mut panel, "keys.yaml", WOW_DEFAULT_KEYS_TEMPLATE);
+        bring(&mut panel, "keys.yaml", KEYS_TEMPLATE);
         assert_eq!(panel.render().view.location.page_index, 1);
     }
 
@@ -5971,7 +5955,7 @@ sidebar:
     fn show_for_app_refuses_what_does_not_load_or_fit() {
         let mut panel = left_panel();
         go_to(&mut panel, 2);
-        bring(&mut panel, "keys.yaml", WOW_DEFAULT_KEYS_TEMPLATE);
+        bring(&mut panel, "keys.yaml", KEYS_TEMPLATE);
         go_to(&mut panel, 1);
         let before = json(panel.render());
 
@@ -6004,7 +5988,7 @@ sidebar:
         bring(&mut panel, "left.yaml", LEFT_TEMPLATE);
         assert_eq!(view_key(&panel), "root/third");
         panel
-            .show_for_display(PANEL_SIZE, Some("other.yaml"), &single(WOW_PHASE1_TEMPLATE))
+            .show_for_display(PANEL_SIZE, Some("other.yaml"), &single(ONE_BUTTON_TEMPLATE))
             .unwrap();
         bring(&mut panel, "left.yaml", LEFT_TEMPLATE);
         assert_eq!(view_key(&panel), "root/first");

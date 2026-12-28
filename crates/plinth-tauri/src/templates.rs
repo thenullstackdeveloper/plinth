@@ -9,7 +9,7 @@ use plinth_infra::keybinds_static::StaticKeybindProvider;
 use plinth_infra::template_dir::{TemplateDir, TemplatePackage};
 use plinth_infra::template_fs::FsTemplateSource;
 
-use crate::commands::TemplateErrorPayload;
+use crate::commands::{gone_message, is_listed, TemplateErrorPayload};
 use crate::panel::{DESKTOP_FALLBACK_TEMPLATE, PANEL_SIZE};
 use crate::tray::template_label;
 use crate::window::{chosen_monitor, panel_size, placement, MonitorInfo, Placement};
@@ -87,12 +87,12 @@ impl std::fmt::Display for Refused {
     }
 }
 
-/// Why `package` does not load as a template against the WoW catalog, images
+/// Why `package` does not load as a template, images
 /// included, or does not fit a panel of `size` with `Small` keys, the only
 /// ones it has to fit: the loader's message or `check_fit_keys`'s, as the
 /// error card shows it.
-pub fn check_with_wow_catalog(package: &TemplatePackage, size: PanelSize) -> Result<(), Refused> {
-    let source = FsTemplateSource::new(StaticKeybindProvider::wow_defaults().catalog())
+pub fn check_template(package: &TemplatePackage, size: PanelSize) -> Result<(), Refused> {
+    let source = FsTemplateSource::new(StaticKeybindProvider::none().catalog())
         .map_err(|e| Refused::Load(e.0))?;
     let template = source
         .load_package(package)
@@ -102,10 +102,10 @@ pub fn check_with_wow_catalog(package: &TemplatePackage, size: PanelSize) -> Res
         .map_err(|e| Refused::Fit(e.to_string()))
 }
 
-/// Whether `package` loads as a template against the WoW catalog, images
+/// Whether `package` loads as a template, images
 /// included, and fits a panel of `size` with `Small` keys.
-pub fn loads_with_wow_catalog(package: &TemplatePackage, size: PanelSize) -> bool {
-    check_with_wow_catalog(package, size).is_ok()
+pub fn template_loads(package: &TemplatePackage, size: PanelSize) -> bool {
+    check_template(package, size).is_ok()
 }
 
 /// Tries the last chosen template, then the default built-in one; the
@@ -129,7 +129,12 @@ fn pick_and_tell(
     tell: impl Fn(&Refused) -> bool,
 ) -> StartupTemplate {
     let open = |key: &str| {
-        let package = folders.read(key).map_err(|e| Refused::Load(e.0))?;
+        let package = folders
+            .read(key)
+            .map_err(|e| match is_listed(folders, key) {
+                true => Refused::Load(e.0),
+                false => Refused::Load(gone_message(key)),
+            })?;
         check(&package)?;
         Ok(package)
     };
@@ -184,14 +189,7 @@ pub fn startup_display(
         && display.monitor.is_some()
         && chosen_monitor(display, monitors).is_none();
     let tell = |why: &Refused| !(waits && matches!(why, Refused::Fit(_)));
-    let pick = |size| {
-        pick_and_tell(
-            folders,
-            last,
-            |package| check_with_wow_catalog(package, size),
-            tell,
-        )
-    };
+    let pick = |size| pick_and_tell(folders, last, |package| check_template(package, size), tell);
     let startup = pick(size);
     // A template of the folders fits; the embedded one is only the last resort.
     if startup.name.is_some() {
@@ -239,7 +237,7 @@ pub fn app_template(
 ) -> Option<StartupTemplate> {
     let key = wanted?;
     let package = folders.read(key).ok()?;
-    loads_with_wow_catalog(&package, size).then(|| StartupTemplate {
+    template_loads(&package, size).then(|| StartupTemplate {
         name: Some(key.to_string()),
         package,
         refused: None,
@@ -276,14 +274,14 @@ pub fn choose_for_display(
 ) -> Result<StartupTemplate, String> {
     let refuse = |label: &str, why: &Refused| format!("`{label}` does not fit this display: {why}");
     if let Some((key, package)) = last.and_then(|key| Some((key, folders.read(key).ok()?))) {
-        if let Err(why @ Refused::Fit(_)) = check_with_wow_catalog(&package, size) {
+        if let Err(why @ Refused::Fit(_)) = check_template(&package, size) {
             return Err(refuse(template_label(key), &why));
         }
     }
     if let Some(template) = app_template(folders, wanted, size) {
         return Ok(template);
     }
-    let check = |package: &TemplatePackage| check_with_wow_catalog(package, size);
+    let check = |package: &TemplatePackage| check_template(package, size);
     let startup = pick_startup_template(folders, last, check);
     match startup.name {
         Some(_) => Ok(startup),
@@ -322,12 +320,13 @@ pub(crate) fn columns_template(cols: u16) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::panel::{Panel, WOW_DEFAULT_KEYS_TEMPLATE, WOW_DEMO_TEMPLATE, WOW_PHASE1_TEMPLATE};
+    use crate::panel::{Panel, FOLDERS_TEMPLATE, KEYS_TEMPLATE, ONE_BUTTON_TEMPLATE};
     use plinth_application::ports::{ConfigStore, KeySize, Layout, Prefs};
     use plinth_application::testing::{FakeClock, FakeInputSender, InMemoryConfigStore};
     use plinth_domain::{
         Action, AfterPress, AppAction, ComponentId, ComponentPosition, DisplayName, FolderId,
-        GridSize, IconSet, ImageOrigin, LanguageEntry, LanguageTag, NavIntent, Template,
+        GridSize, IconSet, ImageOrigin, LanguageEntry, LanguageTag, NavIntent, SidebarSide,
+        Template,
     };
     use plinth_infra::template_dir::TemplateAssets;
     use std::collections::BTreeMap;
@@ -372,7 +371,7 @@ mod tests {
     }
 
     /// Two folders of their own: `builtin/`, with the built-in templates
-    /// (`desktop/` and the two WoW ones), and `user/`, with `user_files`
+    /// (`desktop/`, `first-keys.yaml` and `folders.yaml`), and `user/`, with `user_files`
     /// (`(name, yaml)`).
     fn folders(test: &str, user_files: &[(&str, &str)]) -> (PathBuf, TemplateFolders) {
         let root = temp_root(test);
@@ -380,12 +379,8 @@ mod tests {
         let user = root.join("user");
         std::fs::create_dir_all(&builtin).unwrap();
         std::fs::create_dir_all(&user).unwrap();
-        std::fs::write(
-            builtin.join("wow-default-keys.yaml"),
-            WOW_DEFAULT_KEYS_TEMPLATE,
-        )
-        .unwrap();
-        std::fs::write(builtin.join("wow-demo.yaml"), WOW_DEMO_TEMPLATE).unwrap();
+        std::fs::write(builtin.join("first-keys.yaml"), KEYS_TEMPLATE).unwrap();
+        std::fs::write(builtin.join("folders.yaml"), FOLDERS_TEMPLATE).unwrap();
         copy_dir(&shipped_desktop(), &builtin.join("desktop"));
         for (name, yaml) in user_files {
             std::fs::write(user.join(name), yaml).unwrap();
@@ -400,8 +395,8 @@ mod tests {
     #[test]
     fn template_keys_tell_builtin_from_user() {
         assert_eq!(
-            parse_template_key("builtin:wow-demo.yaml"),
-            Some((TemplateSource::Builtin, "wow-demo.yaml"))
+            parse_template_key("builtin:folders.yaml"),
+            Some((TemplateSource::Builtin, "folders.yaml"))
         );
         assert_eq!(
             parse_template_key("x.yaml"),
@@ -414,23 +409,23 @@ mod tests {
     #[test]
     fn last_template_wins_when_it_loads() {
         let (root, folders) = folders("last-wins", &[]);
-        let picked = pick_startup_template(&folders, Some("builtin:wow-demo.yaml"), |package| {
-            check_with_wow_catalog(package, PANEL_SIZE)
+        let picked = pick_startup_template(&folders, Some("builtin:folders.yaml"), |package| {
+            check_template(package, PANEL_SIZE)
         });
-        assert_eq!(picked.name.as_deref(), Some("builtin:wow-demo.yaml"));
-        assert_eq!(picked.package.yaml, WOW_DEMO_TEMPLATE);
+        assert_eq!(picked.name.as_deref(), Some("builtin:folders.yaml"));
+        assert_eq!(picked.package.yaml, FOLDERS_TEMPLATE);
         let _ = std::fs::remove_dir_all(root);
     }
 
     #[test]
     fn an_old_last_template_opens_the_user_copy() {
         // A copy left in the user's folder by an earlier Plinth, edited since.
-        let (root, folders) = folders("old-last", &[("wow-default-keys.yaml", WOW_DEMO_TEMPLATE)]);
-        let picked = pick_startup_template(&folders, Some("wow-default-keys.yaml"), |package| {
-            check_with_wow_catalog(package, PANEL_SIZE)
+        let (root, folders) = folders("old-last", &[("first-keys.yaml", FOLDERS_TEMPLATE)]);
+        let picked = pick_startup_template(&folders, Some("first-keys.yaml"), |package| {
+            check_template(package, PANEL_SIZE)
         });
-        assert_eq!(picked.name.as_deref(), Some("wow-default-keys.yaml"));
-        assert_eq!(picked.package.yaml, WOW_DEMO_TEMPLATE);
+        assert_eq!(picked.name.as_deref(), Some("first-keys.yaml"));
+        assert_eq!(picked.package.yaml, FOLDERS_TEMPLATE);
         let _ = std::fs::remove_dir_all(root);
     }
 
@@ -438,7 +433,7 @@ mod tests {
     fn falls_back_to_default_when_last_is_missing() {
         let (root, folders) = folders("last-missing", &[]);
         let picked = pick_startup_template(&folders, Some("gone.yaml"), |package| {
-            check_with_wow_catalog(package, PANEL_SIZE)
+            check_template(package, PANEL_SIZE)
         });
         assert_eq!(picked.name.as_deref(), Some(DEFAULT_TEMPLATE_KEY));
         assert_eq!(picked.name.as_deref(), Some("builtin:desktop/"));
@@ -453,7 +448,7 @@ mod tests {
     fn falls_back_to_default_when_last_is_invalid() {
         let (root, folders) = folders("last-invalid", &[("broken.yaml", "pages: nope\n")]);
         let picked = pick_startup_template(&folders, Some("broken.yaml"), |package| {
-            check_with_wow_catalog(package, PANEL_SIZE)
+            check_template(package, PANEL_SIZE)
         });
         assert_eq!(picked.name.as_deref(), Some("builtin:desktop/"));
         let _ = std::fs::remove_dir_all(root);
@@ -463,7 +458,7 @@ mod tests {
     fn falls_back_to_default_without_a_last_template() {
         let (root, folders) = folders("no-last", &[]);
         let picked = pick_startup_template(&folders, None, |package| {
-            check_with_wow_catalog(package, PANEL_SIZE)
+            check_template(package, PANEL_SIZE)
         });
         assert_eq!(picked.name.as_deref(), Some("builtin:desktop/"));
         let _ = std::fs::remove_dir_all(root);
@@ -477,8 +472,8 @@ mod tests {
             builtin: TemplateDir::new(root.join("builtin")),
             user: TemplateDir::new(root.join("user")),
         };
-        let picked = pick_startup_template(&folders, Some("builtin:wow-demo.yaml"), |package| {
-            check_with_wow_catalog(package, PANEL_SIZE)
+        let picked = pick_startup_template(&folders, Some("builtin:folders.yaml"), |package| {
+            check_template(package, PANEL_SIZE)
         });
         assert_eq!(picked.name, None);
         assert_eq!(
@@ -493,32 +488,17 @@ mod tests {
         let dir = shipped_dir();
         assert_eq!(
             dir.list().unwrap(),
-            vec![
-                "desktop/",
-                "features.yaml",
-                "v-rising/",
-                "wow-default-keys.yaml",
-                "wow-demo.yaml"
-            ]
-        );
-        assert_eq!(
-            dir.read("wow-default-keys.yaml").unwrap().yaml.as_bytes(),
-            WOW_DEFAULT_KEYS_TEMPLATE.as_bytes()
-        );
-        assert_eq!(
-            dir.read("wow-demo.yaml").unwrap().yaml.as_bytes(),
-            WOW_DEMO_TEMPLATE.as_bytes()
+            vec!["desktop/", "features.yaml", "v-rising/"]
         );
     }
 
     #[test]
     fn bundled_templates_still_load() {
-        let source =
-            FsTemplateSource::new(StaticKeybindProvider::wow_defaults().catalog()).unwrap();
+        let source = FsTemplateSource::new(StaticKeybindProvider::demo().catalog()).unwrap();
         for (name, yaml) in [
-            ("wow-default-keys.yaml", WOW_DEFAULT_KEYS_TEMPLATE),
-            ("wow-demo.yaml", WOW_DEMO_TEMPLATE),
-            ("wow-phase1.yaml", WOW_PHASE1_TEMPLATE),
+            ("first-keys.yaml", KEYS_TEMPLATE),
+            ("folders.yaml", FOLDERS_TEMPLATE),
+            ("one-button.yaml", ONE_BUTTON_TEMPLATE),
         ] {
             if let Err(error) = source.load_str(yaml) {
                 panic!("`{name}` must load with the strict reader: {}", error.0);
@@ -533,12 +513,9 @@ mod tests {
         assert!(!names.is_empty(), "bundled-templates/ has no templates");
         for name in &names {
             let package = dir.read(name).unwrap();
-            assert!(
-                loads_with_wow_catalog(&package, PANEL_SIZE),
-                "`{name}` must load"
-            );
+            assert!(template_loads(&package, PANEL_SIZE), "`{name}` must load");
         }
-        assert!(!loads_with_wow_catalog(
+        assert!(!template_loads(
             &TemplatePackage::single_file("pages: nope\n"),
             PANEL_SIZE
         ));
@@ -546,12 +523,11 @@ mod tests {
 
     #[test]
     fn bundled_templates_fit_the_panel() {
-        let source =
-            FsTemplateSource::new(StaticKeybindProvider::wow_defaults().catalog()).unwrap();
+        let source = FsTemplateSource::new(StaticKeybindProvider::demo().catalog()).unwrap();
         for (name, yaml) in [
-            ("wow-default-keys.yaml", WOW_DEFAULT_KEYS_TEMPLATE),
-            ("wow-demo.yaml", WOW_DEMO_TEMPLATE),
-            ("wow-phase1.yaml", WOW_PHASE1_TEMPLATE),
+            ("first-keys.yaml", KEYS_TEMPLATE),
+            ("folders.yaml", FOLDERS_TEMPLATE),
+            ("one-button.yaml", ONE_BUTTON_TEMPLATE),
         ] {
             let template = source.load_str(yaml).unwrap();
             if let Err(error) = template.check_fit(PANEL_SIZE) {
@@ -561,11 +537,10 @@ mod tests {
     }
 
     #[test]
-    fn wow_demo_brings_its_folders() {
-        let source =
-            FsTemplateSource::new(StaticKeybindProvider::wow_defaults().catalog()).unwrap();
-        let template = source.load_str(WOW_DEMO_TEMPLATE).unwrap();
-        // `raid` closes after a key and opens `marks`, which goes home after one.
+    fn folders_template_brings_its_folders() {
+        let source = FsTemplateSource::new(StaticKeybindProvider::demo().catalog()).unwrap();
+        let template = source.load_str(FOLDERS_TEMPLATE).unwrap();
+        // `tools` closes after a key and opens `marks`, which goes home after one.
         let folders: Vec<(&str, AfterPress, Vec<&str>)> = template
             .folders()
             .iter()
@@ -581,7 +556,7 @@ mod tests {
         assert_eq!(
             folders,
             [
-                ("raid", AfterPress::Close, vec!["group"]),
+                ("tools", AfterPress::Close, vec!["group"]),
                 ("marks", AfterPress::Home, vec!["party", "more"]),
             ]
         );
@@ -596,16 +571,15 @@ mod tests {
     }
 
     #[test]
-    fn wow_demo_names_its_pages_and_folders() {
-        let source =
-            FsTemplateSource::new(StaticKeybindProvider::wow_defaults().catalog()).unwrap();
-        let template = source.load_str(WOW_DEMO_TEMPLATE).unwrap();
+    fn folders_template_names_its_pages_and_folders() {
+        let source = FsTemplateSource::new(StaticKeybindProvider::demo().catalog()).unwrap();
+        let template = source.load_str(FOLDERS_TEMPLATE).unwrap();
         let folder = |id: &str| template.folder(&FolderId::new(id).unwrap()).unwrap();
         fn name(name: Option<&DisplayName>) -> Option<&str> {
             name.map(DisplayName::as_str)
         }
 
-        assert_eq!(name(folder("raid").name()), Some("Raid"));
+        assert_eq!(name(folder("tools").name()), Some("Tools"));
         assert_eq!(name(folder("marks").name()), Some("Marks"));
         assert_eq!(name(template.pages()[0].name()), Some("World"));
         assert_eq!(name(folder("marks").pages()[0].name()), Some("Party"));
@@ -636,26 +610,21 @@ mod tests {
     }
 
     #[test]
-    fn check_with_wow_catalog_gives_the_validation_message() {
-        let refused =
-            check_with_wow_catalog(&TemplatePackage::single_file(shared_cell()), PANEL_SIZE)
-                .expect_err("two buttons share a cell");
+    fn check_template_gives_the_validation_message() {
+        let refused = check_template(&TemplatePackage::single_file(shared_cell()), PANEL_SIZE)
+            .expect_err("two buttons share a cell");
         assert_eq!(refused, Refused::Load(SHARED_CELL_REASON.to_string()));
         assert_eq!(refused.to_string(), SHARED_CELL_REASON);
         assert_eq!(
-            check_with_wow_catalog(
-                &TemplatePackage::single_file(WOW_DEFAULT_KEYS_TEMPLATE),
-                PANEL_SIZE
-            ),
+            check_template(&TemplatePackage::single_file(KEYS_TEMPLATE), PANEL_SIZE),
             Ok(())
         );
     }
 
     #[test]
-    fn check_with_wow_catalog_reports_a_template_that_does_not_fit() {
+    fn check_template_reports_a_template_that_does_not_fit() {
         let wide = wide_template();
-        let source =
-            FsTemplateSource::new(StaticKeybindProvider::wow_defaults().catalog()).unwrap();
+        let source = FsTemplateSource::new(StaticKeybindProvider::demo().catalog()).unwrap();
         let fit_error = source
             .load_str(&wide)
             .expect("the wide template loads")
@@ -663,7 +632,7 @@ mod tests {
             .expect_err("the wide template does not fit")
             .to_string();
         assert!(fit_error.contains("does not fit the panel"), "{fit_error}");
-        let refused = check_with_wow_catalog(&TemplatePackage::single_file(wide), PANEL_SIZE)
+        let refused = check_template(&TemplatePackage::single_file(wide), PANEL_SIZE)
             .expect_err("the wide template does not fit");
         assert_eq!(refused.to_string(), fit_error);
         assert_eq!(refused, Refused::Fit(fit_error));
@@ -672,12 +641,12 @@ mod tests {
     #[test]
     fn a_template_too_wide_for_the_panel_is_invalid() {
         let ten = TemplatePackage::single_file(ten_columns_template());
-        assert_eq!(check_with_wow_catalog(&ten, PANEL_SIZE), Ok(()));
+        assert_eq!(check_template(&ten, PANEL_SIZE), Ok(()));
         let small = PanelSize {
             width: 853,
             height: 480,
         };
-        let message = check_with_wow_catalog(&ten, small).expect_err("it does not fit 853×480");
+        let message = check_template(&ten, small).expect_err("it does not fit 853×480");
         assert!(message.to_string().contains("page grid width"), "{message}");
     }
 
@@ -716,7 +685,7 @@ mod tests {
         let (builtin, user) = (root.join("builtin"), root.join("user"));
         std::fs::create_dir_all(&builtin).unwrap();
         std::fs::create_dir_all(&user).unwrap();
-        std::fs::write(builtin.join("wow-default-keys.yaml"), &ten).unwrap();
+        std::fs::write(builtin.join("first-keys.yaml"), &ten).unwrap();
         std::fs::write(user.join("ten.yaml"), &ten).unwrap();
         let folders = TemplateFolders {
             builtin: TemplateDir::new(builtin),
@@ -750,7 +719,7 @@ mod tests {
             &full_screen_on(r"\\.\DISPLAY2"),
             &monitors,
             &folders,
-            Some("builtin:wow-demo.yaml"),
+            Some("builtin:folders.yaml"),
         );
 
         assert_eq!(display, full_screen_on(r"\\.\DISPLAY2"));
@@ -761,27 +730,26 @@ mod tests {
                 height: 960
             }
         );
-        assert_eq!(startup.name.as_deref(), Some("builtin:wow-demo.yaml"));
+        assert_eq!(startup.name.as_deref(), Some("builtin:folders.yaml"));
         let _ = std::fs::remove_dir_all(root);
     }
 
     #[test]
     fn a_template_that_does_not_fit_is_not_picked_at_startup() {
         let wide = wide_template();
-        let source =
-            FsTemplateSource::new(StaticKeybindProvider::wow_defaults().catalog()).unwrap();
+        let source = FsTemplateSource::new(StaticKeybindProvider::demo().catalog()).unwrap();
         assert!(
             source.load_str(&wide).is_ok(),
             "the wide template must load"
         );
-        assert!(!loads_with_wow_catalog(
+        assert!(!template_loads(
             &TemplatePackage::single_file(wide.as_str()),
             PANEL_SIZE
         ));
 
         let (root, folders) = folders("does-not-fit", &[("wide.yaml", &wide)]);
         let picked = pick_startup_template(&folders, Some("wide.yaml"), |package| {
-            check_with_wow_catalog(package, PANEL_SIZE)
+            check_template(package, PANEL_SIZE)
         });
         assert_eq!(picked.name.as_deref(), Some("builtin:desktop/"));
         let _ = std::fs::remove_dir_all(root);
@@ -794,14 +762,14 @@ mod tests {
         let nine = columns_template(9);
         let eleven = columns_template(11);
         let package = TemplatePackage::single_file(nine.as_str());
-        assert_eq!(check_with_wow_catalog(&package, PANEL_SIZE), Ok(()));
-        assert!(loads_with_wow_catalog(&package, PANEL_SIZE));
+        assert_eq!(check_template(&package, PANEL_SIZE), Ok(()));
+        assert!(template_loads(&package, PANEL_SIZE));
         let package = TemplatePackage::single_file(eleven.as_str());
-        let message = check_with_wow_catalog(&package, PANEL_SIZE)
-            .expect_err("eleven columns of 64px do not fit");
+        let message =
+            check_template(&package, PANEL_SIZE).expect_err("eleven columns of 64px do not fit");
         assert!(message.to_string().contains("page grid width"), "{message}");
         assert!(message.to_string().contains("800px"), "{message}");
-        assert!(!loads_with_wow_catalog(&package, PANEL_SIZE));
+        assert!(!template_loads(&package, PANEL_SIZE));
     }
 
     /// A panel that opens with what is saved: `Large` keys and the last
@@ -828,7 +796,7 @@ mod tests {
                 };
                 let panel = Panel::new(
                     &startup.package,
-                    StaticKeybindProvider::wow_defaults(),
+                    StaticKeybindProvider::demo(),
                     FakeInputSender::new(),
                     FakeClock::new(),
                     InMemoryConfigStore::new(saved),
@@ -893,7 +861,7 @@ mod tests {
 
     /// Why the template `yaml` does not fit a panel of `size`.
     fn does_not_fit(yaml: &str, size: PanelSize) -> String {
-        match check_with_wow_catalog(&TemplatePackage::single_file(yaml), size) {
+        match check_template(&TemplatePackage::single_file(yaml), size) {
             Err(Refused::Fit(reason)) => reason,
             other => panic!("it must load and not fit: {other:?}"),
         }
@@ -934,18 +902,95 @@ mod tests {
                 startup_display(&DisplayPrefs::default(), &[], &folders, Some("gone.yaml"));
             startup
         };
-        let reason = folders.user.read("gone.yaml").unwrap_err().0;
+        // Not the path and the system's own words: that it is not there.
+        let reason = "`gone` is no longer in its folder";
 
         let without = start();
         assert_eq!(without.name.as_deref(), Some(DEFAULT_TEMPLATE_KEY));
-        assert_eq!(without.refused, card("gone", &reason));
+        assert_eq!(without.refused, card("gone", reason));
 
         // Back in its folder, it opens and there is nothing to tell.
-        std::fs::write(root.join("user").join("gone.yaml"), WOW_DEMO_TEMPLATE).unwrap();
+        std::fs::write(root.join("user").join("gone.yaml"), FOLDERS_TEMPLATE).unwrap();
         let back = start();
         assert_eq!(back.name.as_deref(), Some("gone.yaml"));
         assert_eq!(back.refused, None);
         let _ = std::fs::remove_dir_all(root);
+    }
+
+    /// One that is there and cannot be read says why, not that it is gone.
+    #[test]
+    fn a_last_template_that_cannot_be_read_is_not_said_to_be_gone() {
+        let (root, folders) = folders("told-unreadable", &[]);
+        std::fs::write(root.join("user").join("bytes.yaml"), [0xff, 0xfe]).unwrap();
+        let reason = folders.user.read("bytes.yaml").unwrap_err().0;
+        assert!(!reason.contains("no longer"), "{reason}");
+        let (_, _, startup) =
+            startup_display(&DisplayPrefs::default(), &[], &folders, Some("bytes.yaml"));
+        assert_eq!(startup.refused, card("bytes", &reason));
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    /// The templates an earlier Plinth installed: whoever had one of them on
+    /// gets the default one and is told so at every start, and what they chose
+    /// stays saved until they choose another.
+    #[test]
+    fn a_built_in_that_is_gone_opens_the_default_one() {
+        let root = temp_root("gone-built-in");
+        let folders = TemplateFolders {
+            builtin: shipped_dir(),
+            user: TemplateDir::new(root.join("user")),
+        };
+        for (key, name, reason) in [
+            (
+                "builtin:wow-demo.yaml",
+                "wow-demo",
+                "`wow-demo` is no longer in its folder",
+            ),
+            (
+                "builtin:wow-default-keys.yaml",
+                "wow-default-keys",
+                "`wow-default-keys` is no longer in its folder",
+            ),
+        ] {
+            let mut saved = Prefs {
+                last_template: Some(key.to_string()),
+                ..InMemoryConfigStore::default().load().unwrap()
+            };
+            for (start, side) in [(1, SidebarSide::Left), (2, SidebarSide::Right)] {
+                let (_, size, startup) = startup_display(
+                    &saved.display,
+                    &[],
+                    &folders,
+                    saved.last_template.as_deref(),
+                );
+                assert_eq!(
+                    startup.name.as_deref(),
+                    Some("builtin:desktop/"),
+                    "{key}, start {start}"
+                );
+                assert_eq!(startup.refused, card(name, reason), "{key}, start {start}");
+
+                let mut panel = Panel::new(
+                    &startup.package,
+                    StaticKeybindProvider::new(Vec::new()),
+                    FakeInputSender::new(),
+                    FakeClock::new(),
+                    InMemoryConfigStore::new(saved.clone()),
+                    size,
+                )
+                .unwrap_or_else(|e| panic!("{key}, start {start}: {e}"))
+                .named(startup.name);
+                // Any other preference writes them all again, the choice too.
+                panel.set_sidebar_side(side);
+                saved = panel.config().load().unwrap();
+                assert_eq!(saved.sidebar_side, side, "{key}, start {start}");
+                assert_eq!(
+                    saved.last_template.as_deref(),
+                    Some(key),
+                    "{key}, start {start}"
+                );
+            }
+        }
     }
 
     #[test]
@@ -966,8 +1011,8 @@ mod tests {
 
         assert_eq!(start(None), None);
         // With a last one, it is that one that is told, not the default.
-        let reason = folders.user.read("gone.yaml").unwrap_err().0;
-        assert_eq!(start(Some("gone.yaml")), card("gone", &reason));
+        let reason = "`gone` is no longer in its folder";
+        assert_eq!(start(Some("gone.yaml")), card("gone", reason));
         let _ = std::fs::remove_dir_all(root);
     }
 
@@ -1117,7 +1162,7 @@ mod tests {
         assert_eq!(DEFAULT_TEMPLATE_KEY, "builtin:desktop/");
         let (root, folders) = folders("default-desktop", &[]);
         let picked = pick_startup_template(&folders, None, |package| {
-            check_with_wow_catalog(package, PANEL_SIZE)
+            check_template(package, PANEL_SIZE)
         });
         assert_eq!(picked.name.as_deref(), Some("builtin:desktop/"));
         let desktop = root.join("builtin").join("desktop");
@@ -1133,8 +1178,7 @@ mod tests {
 
     fn load_desktop() -> Template {
         let package = shipped_dir().read("desktop/").unwrap();
-        let source =
-            FsTemplateSource::new(StaticKeybindProvider::wow_defaults().catalog()).unwrap();
+        let source = FsTemplateSource::new(StaticKeybindProvider::demo().catalog()).unwrap();
         match source.load_package(&package) {
             Ok(template) => template,
             Err(error) => panic!("`desktop/` must load with its icons: {}", error.0),
@@ -1195,8 +1239,7 @@ mod tests {
 
     #[test]
     fn the_desktop_folders_are_two_rows_of_five() {
-        let source =
-            FsTemplateSource::new(StaticKeybindProvider::wow_defaults().catalog()).unwrap();
+        let source = FsTemplateSource::new(StaticKeybindProvider::demo().catalog()).unwrap();
         let fallback = source.load_str(DESKTOP_FALLBACK_TEMPLATE).unwrap();
         for (name, template) in [("desktop/", load_desktop()), ("fallback", fallback)] {
             // `games` has three buttons in one row and `media` five: both
@@ -1209,8 +1252,7 @@ mod tests {
 
     #[test]
     fn the_home_shows_the_cpu_and_the_memory() {
-        let source =
-            FsTemplateSource::new(StaticKeybindProvider::wow_defaults().catalog()).unwrap();
+        let source = FsTemplateSource::new(StaticKeybindProvider::demo().catalog()).unwrap();
         let fallback = source.load_str(DESKTOP_FALLBACK_TEMPLATE).unwrap();
         for (name, template) in [("desktop/", load_desktop()), ("fallback", fallback)] {
             let (labels, calls) = home_page_read(&template);
@@ -1391,8 +1433,7 @@ sidebar:
     - {{ id: lock, position: {{ row: 0, col: 0 }}, action: "app.toggle_lock", label: "Lock" }}
 "#
         );
-        let source =
-            FsTemplateSource::new(StaticKeybindProvider::wow_defaults().catalog()).unwrap();
+        let source = FsTemplateSource::new(StaticKeybindProvider::demo().catalog()).unwrap();
         let template = match source.load_str(&yaml) {
             Ok(template) => template,
             Err(error) => panic!("`{what}` must load: {}", error.0),
@@ -1871,8 +1912,7 @@ sidebar:
             Ok(package) => package,
             Err(error) => panic!("`v-rising/` must be a bundled template: {}", error.0),
         };
-        let source =
-            FsTemplateSource::new(StaticKeybindProvider::wow_defaults().catalog()).unwrap();
+        let source = FsTemplateSource::new(StaticKeybindProvider::demo().catalog()).unwrap();
         let template = match source.load_package(&package) {
             Ok(template) => template,
             Err(error) => panic!("`v-rising/` must load: {}", error.0),
@@ -1908,8 +1948,7 @@ sidebar:
     #[test]
     fn the_v_rising_powers_keep_the_forms_above_the_rest() {
         let package = shipped_dir().read("v-rising/").unwrap();
-        let source =
-            FsTemplateSource::new(StaticKeybindProvider::wow_defaults().catalog()).unwrap();
+        let source = FsTemplateSource::new(StaticKeybindProvider::demo().catalog()).unwrap();
         let template = source.load_package(&package).unwrap();
         let folder = template
             .folders()
@@ -1939,8 +1978,7 @@ sidebar:
     #[test]
     fn the_v_rising_autorun_holds_w() {
         let package = shipped_dir().read("v-rising/").unwrap();
-        let source =
-            FsTemplateSource::new(StaticKeybindProvider::wow_defaults().catalog()).unwrap();
+        let source = FsTemplateSource::new(StaticKeybindProvider::demo().catalog()).unwrap();
         let template = source.load_package(&package).unwrap();
         let autorun = template.pages()[0]
             .components()
@@ -2074,8 +2112,7 @@ sidebar:
     - {{ id: test_lock, position: {{ row: 0, col: 0 }}, action: "app.toggle_lock", label: "Lock" }}
 "#
         );
-        let source =
-            FsTemplateSource::new(StaticKeybindProvider::wow_defaults().catalog()).unwrap();
+        let source = FsTemplateSource::new(StaticKeybindProvider::demo().catalog()).unwrap();
         match source.load_str(&yaml) {
             Ok(template) => template.pages()[0].components()[0].clone(),
             Err(error) => panic!("`{what}` must load: {}", error.0),
@@ -2517,8 +2554,7 @@ sidebar:
     /// The bundled template `name` with its icons.
     fn load_bundled(name: &str) -> Template {
         let package = shipped_dir().read(name).unwrap();
-        let source =
-            FsTemplateSource::new(StaticKeybindProvider::wow_defaults().catalog()).unwrap();
+        let source = FsTemplateSource::new(StaticKeybindProvider::demo().catalog()).unwrap();
         match source.load_package(&package) {
             Ok(template) => template,
             Err(error) => panic!("`{name}` must load: {}", error.0),
@@ -2667,8 +2703,7 @@ sidebar:
     /// a barred pointer except in the fallback, which has no icons.
     #[test]
     fn the_plinth_templates_have_the_mouse_button_in_their_sidebar() {
-        let source =
-            FsTemplateSource::new(StaticKeybindProvider::wow_defaults().catalog()).unwrap();
+        let source = FsTemplateSource::new(StaticKeybindProvider::demo().catalog()).unwrap();
         let fallback = match source.load_str(DESKTOP_FALLBACK_TEMPLATE) {
             Ok(template) => template,
             Err(error) => panic!("the fallback must load: {}", error.0),
@@ -2680,18 +2715,6 @@ sidebar:
                 "v-rising/",
                 load_bundled("v-rising/"),
                 Some("Ratón"),
-                Some(icon),
-            ),
-            (
-                "wow-default-keys.yaml",
-                load_bundled("wow-default-keys.yaml"),
-                None,
-                Some(icon),
-            ),
-            (
-                "wow-demo.yaml",
-                load_bundled("wow-demo.yaml"),
-                None,
                 Some(icon),
             ),
             ("desktop-fallback.yaml", fallback, Some("Ratón"), None),
@@ -2734,8 +2757,7 @@ sidebar:
 
     #[test]
     fn the_fallback_is_the_desktop_without_icons() {
-        let source =
-            FsTemplateSource::new(StaticKeybindProvider::wow_defaults().catalog()).unwrap();
+        let source = FsTemplateSource::new(StaticKeybindProvider::demo().catalog()).unwrap();
         let fallback = match source.load_str(DESKTOP_FALLBACK_TEMPLATE) {
             Ok(template) => template,
             Err(error) => panic!("the fallback must load as a single file: {}", error.0),
@@ -2888,7 +2910,7 @@ sidebar:
         let (builtin, user) = (root.join("builtin"), root.join("user"));
         std::fs::create_dir_all(&builtin).unwrap();
         std::fs::create_dir_all(&user).unwrap();
-        std::fs::write(builtin.join("wow-default-keys.yaml"), &ten).unwrap();
+        std::fs::write(builtin.join("first-keys.yaml"), &ten).unwrap();
         std::fs::write(user.join("ten.yaml"), &ten).unwrap();
         let folders = TemplateFolders {
             builtin: TemplateDir::new(builtin),
@@ -2967,7 +2989,7 @@ sidebar:
         let (root, folders) = folders("app-none", &[("big.yaml", &big)]);
         let monitors = with_a_large_display();
         for monitors in [&monitors[..], &monitors[..1]] {
-            for last in [Some("big.yaml"), Some("builtin:wow-demo.yaml"), None] {
+            for last in [Some("big.yaml"), Some("builtin:folders.yaml"), None] {
                 let before = follow_displays(&full_screen_on(DISPLAY2), monitors, &folders, last);
                 // Nor with one whose template is not there.
                 for wanted in [None, Some("gone.yaml")] {
@@ -2998,7 +3020,7 @@ sidebar:
                 &full_screen_on(DISPLAY2),
                 monitors,
                 &folders,
-                Some("builtin:wow-demo.yaml"),
+                Some("builtin:folders.yaml"),
                 Some(wanted),
             );
             assert_eq!(follow.template.refused, None);
@@ -3021,7 +3043,7 @@ sidebar:
 
         // Twenty do not: the user's comes, and they come back with it.
         let gone = follow(&monitors[..1], "big.yaml");
-        assert_eq!(gone.template.name.as_deref(), Some("builtin:wow-demo.yaml"));
+        assert_eq!(gone.template.name.as_deref(), Some("builtin:folders.yaml"));
         assert_eq!((gone.size, &gone.placement), (PANEL_SIZE, &window));
         let back = follow(&monitors, "big.yaml");
         assert_eq!(back.template.name.as_deref(), Some("big.yaml"));
@@ -3072,7 +3094,7 @@ sidebar:
 
     #[test]
     fn another_display_changes_nothing() {
-        let (root, folders) = folders("app-another", &[("keys.yaml", WOW_DEFAULT_KEYS_TEMPLATE)]);
+        let (root, folders) = folders("app-another", &[("keys.yaml", KEYS_TEMPLATE)]);
         let [primary, second] = with_a_large_display();
         let third = monitor(r"\\.\DISPLAY3", -1280, 1280, 1024, 1.0, false);
         let follow = |monitors: &[MonitorInfo]| {
@@ -3080,7 +3102,7 @@ sidebar:
                 &full_screen_on(DISPLAY2),
                 monitors,
                 &folders,
-                Some("builtin:wow-demo.yaml"),
+                Some("builtin:folders.yaml"),
                 Some("keys.yaml"),
             )
         };
@@ -3088,7 +3110,7 @@ sidebar:
         assert_eq!(before.template.name.as_deref(), Some("keys.yaml"));
         let mut panel = Panel::new(
             &before.template.package,
-            StaticKeybindProvider::wow_defaults(),
+            StaticKeybindProvider::demo(),
             FakeInputSender::new(),
             FakeClock::new(),
             InMemoryConfigStore::default(),

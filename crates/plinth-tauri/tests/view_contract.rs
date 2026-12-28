@@ -72,17 +72,17 @@ fn page_buttons_template() -> String {
 }
 
 /// The last button of the demo's first page; `folders` adds its folder button after it.
-const DEMO_CHARACTER: &str = "      - { id: character, position: { row: 0, col: 1 }, action: \"wow.character\", label: \"Character\", tone: danger }\n";
+const DEMO_CHARACTER: &str = "      - { id: volume_down, position: { row: 0, col: 1 }, action: \"demo.open_map\", label: \"Volume down\", tone: danger }\n";
 
 /// The demo's sidebar starts here; `folders` declares its folders before it.
 const DEMO_SIDEBAR: &str = "sidebar:\n";
 
-/// Three folders over the demo: `raid` (`close`), opened from the page `world`, opens `marks`
-/// (`home`, two pages) and `bag` (`stay`). Each folder page has its own way back. Only `raid`
+/// Three folders over the demo: `tools` (`close`), opened from the page `world`, opens `marks`
+/// (`home`, two pages) and `bag` (`stay`). Each folder page has its own way back. Only `tools`
 /// and its page have a `name`: the trail shows the other folders by their ids.
 const FOLDERS: &str = r#"folders:
-  - id: raid
-    name: "Raid"
+  - id: tools
+    name: "Tools"
     after_press: close
     pages:
       - id: p0
@@ -112,18 +112,18 @@ const FOLDERS: &str = r#"folders:
           - { id: bag_back, position: { row: 0, col: 1 }, action: "app.back", label: "Back" }
 "#;
 
-/// The demo with folders: a `Raid` button on the page `world` and the three [`FOLDERS`].
+/// The demo with folders: a `Tools` button on the page `world` and the three [`FOLDERS`].
 fn folders_template() -> String {
     let with_button = CONTRACT_TEMPLATE.replace(
         DEMO_CHARACTER,
         &format!(
             "{DEMO_CHARACTER}{}",
-            "      - { id: open_raid, position: { row: 0, col: 2 }, action: \"app.open_folder:raid\", label: \"Raid\" }\n",
+            "      - { id: open_tools, position: { row: 0, col: 2 }, action: \"app.open_folder:tools\", label: \"Tools\" }\n",
         ),
     );
     assert_ne!(
         with_button, CONTRACT_TEMPLATE,
-        "the demo's character button moved"
+        "the demo's volume_down button moved"
     );
     let yaml = with_button.replace(DEMO_SIDEBAR, &format!("{FOLDERS}{DEMO_SIDEBAR}"));
     assert_ne!(yaml, with_button, "the demo's sidebar moved");
@@ -134,7 +134,7 @@ fn folders_template() -> String {
 const DEMO_SWITCH_SIDE: &str = "    - { id: switch_side, position: { row: 1, col: 0 }, action: \"app.switch_sidebar\", label: \"Switch side\" }\n";
 
 /// The last button of the demo's page `gear`; `lock-rules` adds its Prev button after it.
-const DEMO_SPELLBOOK: &str = "      - { id: spellbook, position: { row: 0, col: 1 }, action: \"wow.spellbook\", label: \"Spellbook\" }\n";
+const DEMO_SPELLBOOK: &str = "      - { id: apps, position: { row: 0, col: 1 }, action: \"demo.open_bags\", label: \"Apps\" }\n";
 
 /// The demo with lock rules of its own: the swipe goes through the lock, Switch side stops with
 /// it, and the sidebar gains a key the lock stops (`Quiet`, row 3) and a Next button it does not
@@ -149,10 +149,7 @@ fn lock_rules_template() -> String {
             "      - { id: prev, position: { row: 0, col: 2 }, action: \"app.prev_page\", label: \"Prev\" }\n",
         ),
     );
-    assert_ne!(
-        with_prev, CONTRACT_TEMPLATE,
-        "the demo's spellbook button moved"
-    );
+    assert_ne!(with_prev, CONTRACT_TEMPLATE, "the demo's apps button moved");
     let with_side = with_prev.replace(
         DEMO_SWITCH_SIDE,
         &DEMO_SWITCH_SIDE.replace(" }\n", ", disabled_when_locked: true }\n"),
@@ -184,7 +181,10 @@ fn hold_template() -> String {
             "      - { id: autorun, position: { row: 0, col: 2 }, hold: \"w\", label: \"Autorun\" }\n",
         ),
     );
-    assert_ne!(yaml, CONTRACT_TEMPLATE, "the demo's character button moved");
+    assert_ne!(
+        yaml, CONTRACT_TEMPLATE,
+        "the demo's volume_down button moved"
+    );
     yaml
 }
 
@@ -240,7 +240,7 @@ fn sequences() -> Vec<Sequence> {
         Sequence {
             name: "game-press",
             template: "demo",
-            steps: vec![RenderState, Press("world_map", "root/world")],
+            steps: vec![RenderState, Press("volume_up", "root/world")],
         },
         Sequence {
             name: "template-change",
@@ -274,12 +274,12 @@ fn sequences() -> Vec<Sequence> {
             template: "demo",
             steps: vec![
                 RenderState,
-                Press("world_map", "root/world"),
+                Press("volume_up", "root/world"),
                 Navigate(json!({ "kind": "nextPage" })),
-                PressStale("world_map", "root/world"),
+                PressStale("volume_up", "root/world"),
                 PressStale("lock", "root/world"),
-                Press("world_map", "root/gear"),
-                Press("bags", "root/gear"),
+                Press("volume_up", "root/gear"),
+                Press("browser", "root/gear"),
             ],
         },
         // Folders open from a button, nest, turn their pages, close by swiping back on their
@@ -289,12 +289,12 @@ fn sequences() -> Vec<Sequence> {
             template: "folders",
             steps: vec![
                 RenderState,
-                Press("open_raid", "root/world"),
-                Press("open_marks", "raid/p0"),
+                Press("open_tools", "root/world"),
+                Press("open_marks", "tools/p0"),
                 Navigate(json!({ "kind": "nextPage" })),
                 Navigate(json!({ "kind": "prevPage" })),
                 Navigate(json!({ "kind": "prevPage" })),
-                Press("open_marks", "raid/p0"),
+                Press("open_marks", "tools/p0"),
                 Navigate(json!({ "kind": "home" })),
             ],
         },
@@ -305,13 +305,13 @@ fn sequences() -> Vec<Sequence> {
             template: "folders",
             steps: vec![
                 RenderState,
-                Press("open_raid", "root/world"),
-                Press("raid_key", "raid/p0"),
-                Press("open_raid", "root/world"),
-                Press("open_marks", "raid/p0"),
+                Press("open_tools", "root/world"),
+                Press("raid_key", "tools/p0"),
+                Press("open_tools", "root/world"),
+                Press("open_marks", "tools/p0"),
                 Press("mark_1", "marks/p0"),
-                Press("open_raid", "root/world"),
-                Press("open_bag", "raid/p0"),
+                Press("open_tools", "root/world"),
+                Press("open_bag", "tools/p0"),
                 Press("bag_key", "bag/p0"),
             ],
         },
@@ -321,9 +321,9 @@ fn sequences() -> Vec<Sequence> {
             template: "folders",
             steps: vec![
                 RenderState,
-                Press("open_raid", "root/world"),
-                Press("lock", "raid/p0"),
-                Press("raid_key", "raid/p0"),
+                Press("open_tools", "root/world"),
+                Press("lock", "tools/p0"),
+                Press("raid_key", "tools/p0"),
             ],
         },
         // With the lock on, the Home button of a folder page is dimmed and refused, and the view
@@ -333,8 +333,8 @@ fn sequences() -> Vec<Sequence> {
             template: "folders",
             steps: vec![
                 RenderState,
-                Press("open_raid", "root/world"),
-                Press("open_marks", "raid/p0"),
+                Press("open_tools", "root/world"),
+                Press("open_marks", "tools/p0"),
                 Press("lock", "marks/p0"),
                 Press("marks_home_0", "marks/p0"),
                 Press("lock", "marks/p0"),
@@ -387,7 +387,7 @@ type TestPanel = Panel<FakeInputSender, StaticKeybindProvider, FakeClock, InMemo
 fn panel(yaml: &str) -> TestPanel {
     let mut panel = Panel::new(
         &TemplatePackage::single_file(yaml),
-        StaticKeybindProvider::wow_defaults(),
+        StaticKeybindProvider::demo(),
         FakeInputSender::new(),
         FakeClock::new(),
         InMemoryConfigStore::new(Prefs {
@@ -547,13 +547,13 @@ fn the_contract_carries_the_style_of_a_button_with_a_tone() {
     let components = first["answer"]["view"]["page"]["components"]
         .as_array()
         .expect("the first answer shows a page");
-    let character = components
+    let volume_down = components
         .iter()
-        .find(|c| c["id"] == "character")
-        .expect("the demo's first page has `character`");
+        .find(|c| c["id"] == "volume_down")
+        .expect("the demo's first page has `volume_down`");
     // `tone: danger` in the default theme, as Rust resolves it.
     assert_eq!(
-        character["style"],
+        volume_down["style"],
         json!({
             "--plinth-color-button-background-rest": "#491d20",
             "--plinth-color-button-text-rest": "#f7e3e5",

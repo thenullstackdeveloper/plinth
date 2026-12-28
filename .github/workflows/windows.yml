@@ -151,3 +151,49 @@ jobs:
           name: real-panel-${{ matrix.part }}
           path: target/real-panel/shots
           retention-days: 7
+
+  installer:
+    # Builds the installer and runs it over a folder with the templates an earlier Plinth left,
+    # which it has to take away: Windows is the only place it runs.
+    if: github.event_name == 'push' || github.event.pull_request.head.repo.fork
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Install Rust toolchain
+        run: rustup toolchain install stable --profile minimal
+
+      - name: Cache cargo registry and build
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: windows-installer-${{ hashFiles('Cargo.lock') }}
+
+      # The cache of `target` can bring the installer of another run.
+      - name: Forget the installers of earlier runs
+        run: if (Test-Path target/debug/bundle) { Remove-Item target/debug/bundle -Recurse -Force }
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+
+      - name: Install pnpm (the version in ui/package.json)
+        uses: pnpm/action-setup@v6
+        with:
+          package_json_file: ui/package.json
+          cache: true
+          cache_dependency_path: ui/pnpm-lock.yaml
+
+      - name: Install dependencies
+        run: pnpm --dir ui install --frozen-lockfile
+
+      # Without optimising the program: what is tried here is the installer.
+      - name: Build the installer
+        run: pnpm --dir ui release --debug
+
+      - name: Install, look at the templates and uninstall
+        run: ./scripts/windows/check-installer.ps1 -Folder target/debug/bundle/nsis

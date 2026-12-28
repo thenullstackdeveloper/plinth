@@ -95,21 +95,6 @@ game has an icon, from [game-icons.net](https://game-icons.net).
 
 It fits the 900×300 window with every key size.
 
-### `wow-default-keys`
-
-World of Warcraft with its default keys: the action bar keys `1` to `6`, the world map, character, bags,
-spellbook, quest log and talents, the action bar page switches `Shift+2` and `Shift+1`, and one button
-that opens the character window and the bags at once.
-
-### `wow-demo`
-
-The same game windows, opened through Plinth's [named World of Warcraft actions](templates.md#keys-and-action),
-and an example of folders.
-
-`Raid`, on its first page, opens a folder with the group finder and the social window, which closes after
-a key. Inside it, `Targets` has two pages that target you and your party with `F1` to `F4`, and goes back
-home after a key. `Back` and `Home` in the sidebar leave them.
-
 ## Your own templates
 
 Yours live in **`%APPDATA%\plinth\templates`** and are listed under **My templates**. The tray's
@@ -128,9 +113,9 @@ and never over a folder that exists.
 template reads its file again. Once it is fixed, **Reload templates** checks it again in the menu. What
 each message means is in [When a template is refused](templates.md#when-a-template-is-refused).
 
-**If you used an early version of Plinth,** your folder may have copies of the two World of Warcraft
-templates. They stay there, and if you had chosen one, Plinth still opens your copy. The ones that come
-with Plinth are under **Built-in**.
+**If you used an early version of Plinth,** your folder may have copies of two World of Warcraft templates
+Plinth no longer brings. They stay there. A copy that names one of the game's actions no longer loads: put
+the key in its place, as in `keys: "m"`.
 
 ## Importing a Stream Deck profile
 
@@ -179,18 +164,18 @@ Save this as `my-first.yaml` in [your folder](#your-own-templates), pick **Reloa
 ```yaml
 schema_version: "1"
 metadata:
-  game: "World of Warcraft"
+  game: "Any program"
   version: "1"
   author: "you"
 pages:
   - id: main
     components:
-      - { id: map, position: { row: 0, col: 0 }, keys: "m", label: "Map" }
-      - { id: bar_2, position: { row: 0, col: 1 }, keys: "shift+2", label: "Bar 2" }
-      - { id: char_bags, position: { row: 1, col: 0 }, keys: ["c", "b"], label: "Char + bags" }
+      - { id: reload, position: { row: 0, col: 0 }, keys: "f5", label: "Reload" }
+      - { id: copy, position: { row: 0, col: 1 }, keys: "ctrl+c", label: "Copy" }
+      - { id: copy_all, position: { row: 1, col: 0 }, keys: ["ctrl+a", "ctrl+c"], label: "Copy all" }
   - id: more
     components:
-      - { id: talents, position: { row: 0, col: 0 }, action: "wow.talents", label: "Talents" }
+      - { id: calculator, position: { row: 0, col: 0 }, action: "app.launch:calculator", label: "Calculator" }
 sidebar:
   default_side: right
   components:
@@ -202,10 +187,10 @@ sidebar:
 - **Two pages**, `main` and `more`: swipe to go from one to the other. An `id` uses lower-case letters,
   digits and `_`, and starts with a letter.
 - **Each button** has an `id`, its place in the grid and what it does. A `label` is optional.
-- **`keys`** is a key (`"m"`), a chord (`"shift+2"`) or a list sent in order (`["c", "b"]`). Every key
+- **`keys`** is a key (`"f5"`), a chord (`"ctrl+c"`) or a list sent in order (`["ctrl+a", "ctrl+c"]`). Every key
   has its name in [`keys` and `action`](templates.md#keys-and-action).
-- **`action`** is something Plinth knows by name: here, World of Warcraft's talents, and the lock, the
-  mouse and quit in the sidebar.
+- **`action`** is something Plinth knows by name: here, opening the calculator, and the lock, the mouse and
+  quit in the sidebar.
 
 A button can also run [steps with waits](templates.md#steps), [hold a key](templates.md#hold),
 [repeat one](templates.md#loop), do something else on a [long press](templates.md#long_press) or a

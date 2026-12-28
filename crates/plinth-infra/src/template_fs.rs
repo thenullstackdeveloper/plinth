@@ -5289,7 +5289,7 @@ sidebar:
         use plinth_application::GameKeybindProvider;
 
         let schema = real_schema();
-        let src = FsTemplateSource::new(StaticKeybindProvider::wow_defaults().catalog()).unwrap();
+        let src = FsTemplateSource::new(StaticKeybindProvider::demo().catalog()).unwrap();
         let tests = Path::new(env!("CARGO_MANIFEST_DIR")).join("../plinth-tauri/tests");
 
         let mut references = Vec::new();

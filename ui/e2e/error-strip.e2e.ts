@@ -124,14 +124,14 @@ test("lifting off the key that failed keeps the error, and the next press takes 
   expect((await calls(page)).some((c) => c.cmd === "release_press")).toBe(true);
   await expect(page.getByRole("alert")).toContainText('"Zoom" did not work');
 
-  await page.getByRole("button", { name: "World map" }).tap();
+  await page.getByRole("button", { name: "Volume up" }).tap();
   await expect(page.getByRole("alert")).toHaveCount(0);
 });
 
 test("the quit dialog and the template card cover the error strip, and Quit stays at hand", async ({ page }) => {
-  await installFakeBackend(page, { failPress: { componentId: "world_map", error: REASON } });
+  await installFakeBackend(page, { failPress: { componentId: "volume_up", error: REASON } });
   await page.goto("/");
-  await page.getByRole("button", { name: "World map" }).click();
+  await page.getByRole("button", { name: "Volume up" }).click();
   const strip = page.locator(".error-strip");
   await expect(strip).toBeVisible();
   const b = await box(strip);

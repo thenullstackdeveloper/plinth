@@ -22,12 +22,12 @@ const RECORD_MS = 700;
 test("a page change lasts motion.page-transition.duration", async ({ page }) => {
   await installFakeBackend(page);
   await page.goto("/");
-  await expect(page.getByRole("button", { name: "World map" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Volume up" })).toBeVisible();
 
   const from = await blankPoint(page);
   await startFrames(page);
   await swipe(page, from, SWIPE_LEFT);
-  await expect(page.getByRole("button", { name: "Bags" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Browser" })).toBeVisible();
   await page.waitForTimeout(300);
 
   const { upAt, frames } = await readFrames(page);
@@ -40,7 +40,7 @@ test("a page change lasts motion.page-transition.duration", async ({ page }) => 
 test("while the page changes, the leaving page never covers the sidebar", async ({ page }) => {
   await installFakeBackend(page, { sidebarSide: "left" });
   await page.goto("/");
-  await expect(page.getByRole("button", { name: "World map" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Volume up" })).toBeVisible();
 
   // The sidebar's bottom-left corner, the farthest point from the page.
   const aside = await box(page.getByRole("complementary", { name: "Sidebar" }));
@@ -48,7 +48,7 @@ test("while the page changes, the leaving page never covers the sidebar", async 
   const from = await blankPoint(page);
   await startFrames(page, probe);
   await swipe(page, from, SWIPE_LEFT);
-  await expect(page.getByRole("button", { name: "Bags" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Browser" })).toBeVisible();
   await page.waitForTimeout(300);
 
   const { frames } = await readFrames(page);
@@ -81,32 +81,32 @@ const surface = (f: Frame) => f.surfaces[0];
 test("a swipe refused at the first page springs back without going further", async ({ page }) => {
   await installFakeBackend(page);
   await page.goto("/");
-  await expect(page.getByRole("button", { name: "World map" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Volume up" })).toBeVisible();
 
   const { after, late } = await refusedSwipe(page, SWIPE_RIGHT);
   // No further than where the finger let go: no momentum past the elastic reach.
   expect.soft(Math.max(...after.map(surface))).toBeLessThanOrEqual(EDGE_REACH_PX);
   // Back at rest, and staying there, by BACK_BY_MS after the pointerup.
   expect.soft(Math.max(...late.map((f) => Math.abs(surface(f))))).toBeLessThanOrEqual(0.5);
-  await expect(page.getByRole("button", { name: "World map" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Volume up" })).toBeVisible();
 });
 
 test("a swipe refused at the last page springs back without going further", async ({ page }) => {
   await installFakeBackend(page);
   await page.goto("/");
-  await expect(page.getByRole("button", { name: "World map" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Volume up" })).toBeVisible();
   await swipe(page, await blankPoint(page), SWIPE_LEFT);
-  await expect(page.getByRole("button", { name: "Bags" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Browser" })).toBeVisible();
   // Let the change of page end before the next swipe grabs the new surface.
   await page.waitForTimeout(500);
   await swipe(page, await blankPoint(page), SWIPE_LEFT);
-  await expect(page.getByRole("button", { name: "Quest log" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Games" })).toBeVisible();
   await page.waitForTimeout(500);
 
   const { after, late } = await refusedSwipe(page, SWIPE_LEFT);
   expect.soft(Math.min(...after.map(surface))).toBeGreaterThanOrEqual(-EDGE_REACH_PX);
   expect.soft(Math.max(...late.map((f) => Math.abs(surface(f))))).toBeLessThanOrEqual(0.5);
-  await expect(page.getByRole("button", { name: "Quest log" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Games" })).toBeVisible();
 });
 
 // --- The effects of the catalogue ---
@@ -119,12 +119,12 @@ test("a swipe refused at the last page springs back without going further", asyn
 async function changePage(page: Page, effects: Partial<Effects>, motion?: MotionMode) {
   await installFakeBackend(page, { effects, motion });
   await page.goto("/");
-  await expect(page.getByRole("button", { name: "World map" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Volume up" })).toBeVisible();
 
   const from = await blankPoint(page);
   await startFrames(page);
   await swipe(page, from, SWIPE_LEFT);
-  await expect(page.getByRole("button", { name: "Bags" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Browser" })).toBeVisible();
   await page.waitForTimeout(300);
   return readFrames(page);
 }
@@ -137,7 +137,7 @@ test("fade does not move the page", async ({ page }) => {
   const after = frames.filter((f) => f.t >= upAt);
 
   // The test did see the change: both pages on screen at once…
-  expect(after.some((f) => shows(f, "World map") && shows(f, "Bags"))).toBe(true);
+  expect(after.some((f) => shows(f, "Volume up") && shows(f, "Browser"))).toBe(true);
   // …neither of them ever off the page's edge…
   expect(frames.flatMap((f) => f.slides.map((s) => s.dx)).filter((dx) => Math.abs(dx) > 0.5)).toEqual([]);
   // …while the opacity changes: a page half seen on some frame.
@@ -152,7 +152,7 @@ test("with reduced motion a page change only fades", async ({ page }) => {
   const after = frames.filter((f) => f.t >= upAt);
 
   // The test did see the change: both pages on screen at once…
-  expect(after.some((f) => shows(f, "World map") && shows(f, "Bags"))).toBe(true);
+  expect(after.some((f) => shows(f, "Volume up") && shows(f, "Browser"))).toBe(true);
   // …neither of them ever off the page's edge, nor at another size…
   expect(frames.flatMap((f) => f.slides.map((s) => s.dx)).filter((dx) => Math.abs(dx) > 0.5)).toEqual([]);
   expect(frames.flatMap((f) => f.slides.map((s) => s.scale)).filter((scale) => scale !== 1)).toEqual([]);
@@ -174,7 +174,7 @@ test("reduce motion fades even when the system animates", async ({ page }) => {
   const after = frames.filter((f) => f.t >= upAt);
 
   // The test did see the change: both pages on screen at once…
-  expect(after.some((f) => shows(f, "World map") && shows(f, "Bags"))).toBe(true);
+  expect(after.some((f) => shows(f, "Volume up") && shows(f, "Browser"))).toBe(true);
   // …neither of them ever off the page's edge, nor at another size…
   expect(frames.flatMap((f) => f.slides.map((s) => s.dx)).filter((dx) => Math.abs(dx) > 0.5)).toEqual([]);
   expect(frames.flatMap((f) => f.slides.map((s) => s.scale)).filter((scale) => scale !== 1)).toEqual([]);
@@ -187,15 +187,15 @@ test("none changes page with no frame in between", async ({ page }) => {
   const after = frames.filter((f) => f.t >= upAt);
 
   // The first frame with page 2 has it alone, in place and opaque…
-  const first = after.find((f) => shows(f, "Bags"));
+  const first = after.find((f) => shows(f, "Browser"));
   expect(first, "a frame shows page 2").toBeDefined();
   expect(first?.slides).toHaveLength(1);
   expect(Math.abs(first?.slides[0].dx ?? Number.NaN)).toBeLessThanOrEqual(0.5);
   expect(first?.slides[0].opacity).toBe(1);
   // …and no frame ever shows both pages.
-  expect(frames.filter((f) => shows(f, "World map") && shows(f, "Bags"))).toEqual([]);
+  expect(frames.filter((f) => shows(f, "Volume up") && shows(f, "Browser"))).toEqual([]);
   // Page 1 was on screen until then: the recording covers the change.
-  expect(frames.some((f) => shows(f, "World map"))).toBe(true);
+  expect(frames.some((f) => shows(f, "Volume up"))).toBe(true);
 });
 
 /**
@@ -214,9 +214,9 @@ async function oneSlide(page: Page): Promise<void> {
 test("a template change never animates, even from another page", async ({ page }) => {
   await installFakeBackend(page);
   await page.goto("/");
-  await expect(page.getByRole("button", { name: "World map" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Volume up" })).toBeVisible();
   await swipe(page, await blankPoint(page), SWIPE_LEFT);
-  await expect(page.getByRole("button", { name: "Bags" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Browser" })).toBeVisible();
   await oneSlide(page);
 
   await startFrames(page);
@@ -225,13 +225,13 @@ test("a template change never animates, even from another page", async ({ page }
   await expect.poll(async () => (await recorded(page)).length).toBeGreaterThan(0);
   // The same template again: a new generation, back on page 1.
   await emitPanelChanged(page);
-  await expect(page.getByRole("button", { name: "World map" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Volume up" })).toBeVisible();
   await page.waitForTimeout(300);
 
   const frames = await recorded(page);
-  // The recording did see the change: Bags first, World map at the end.
-  expect(frames.some((f) => shows(f, "Bags"))).toBe(true);
-  expect(shows(frames[frames.length - 1], "World map")).toBe(true);
+  // The recording did see the change: Browser first, Volume up at the end.
+  expect(frames.some((f) => shows(f, "Browser"))).toBe(true);
+  expect(shows(frames[frames.length - 1], "Volume up")).toBe(true);
   // Never two pages at once, and never one off the page's edge.
   expect(frames.filter((f) => f.slides.length > 1)).toEqual([]);
   expect(frames.flatMap((f) => f.slides.map((s) => s.dx)).filter((dx) => Math.abs(dx) > 0.5)).toEqual([]);
@@ -248,21 +248,21 @@ test("a prev_page button brings the page in from the left", async ({ page }) => 
     ],
   });
   await page.goto("/");
-  await expect(page.getByRole("button", { name: "World map" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Volume up" })).toBeVisible();
   await page.getByRole("button", { name: "Next" }).click();
-  await expect(page.getByRole("button", { name: "Bags" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Browser" })).toBeVisible();
   await oneSlide(page);
 
   await startFrames(page);
   await page.getByRole("button", { name: "Prev" }).click();
-  await expect(page.getByRole("button", { name: "World map" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Volume up" })).toBeVisible();
   await page.waitForTimeout(300);
 
   const { frames } = await readFrames(page);
   const first = frames.find((f) => f.slides.length === 2);
   expect(first, "a frame shows both pages").toBeDefined();
-  const entering = first?.slides.find((s) => s.labels.includes("World map"));
-  expect(entering, "World map is one of them").toBeDefined();
+  const entering = first?.slides.find((s) => s.labels.includes("Volume up"));
+  expect(entering, "Volume up is one of them").toBeDefined();
   // The page before comes in from the left.
   expect(entering?.dx).toBeLessThan(0);
 });
@@ -298,18 +298,18 @@ const FEEDBACK_RUN_MS = 250;
 test("sink scales the pressed button", async ({ page }) => {
   await installFakeBackend(page, { effects: { press: "sink" } });
   await page.goto("/");
-  const worldMap = page.getByRole("button", { name: "World map" });
-  await expect(worldMap).toBeVisible();
-  const rest = await looksOf(worldMap);
+  const volumeUp = page.getByRole("button", { name: "Volume up" });
+  await expect(volumeUp).toBeVisible();
+  const rest = await looksOf(volumeUp);
   expect(rest.transform).toBe("none");
 
-  await holdDown(page, worldMap);
+  await holdDown(page, volumeUp);
   // Shrunk to 0.96 while held…
-  await expect.poll(async () => Math.abs((await scaleOf(worldMap)) - 0.96)).toBeLessThanOrEqual(0.01);
+  await expect.poll(async () => Math.abs((await scaleOf(volumeUp)) - 0.96)).toBeLessThanOrEqual(0.01);
   // …in its colour at rest, not `color.button.background.pressed`.
-  expect((await looksOf(worldMap)).background).toBe(rest.background);
+  expect((await looksOf(volumeUp)).background).toBe(rest.background);
   await page.mouse.up();
-  await expect.poll(() => scaleOf(worldMap)).toBe(1);
+  await expect.poll(() => scaleOf(volumeUp)).toBe(1);
 });
 
 test("with reduced motion a sink press does not shrink", async ({ page }) => {
@@ -317,15 +317,15 @@ test("with reduced motion a sink press does not shrink", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await installFakeBackend(page, { effects: { press: "sink" }, motion: "system" });
   await page.goto("/");
-  const worldMap = page.getByRole("button", { name: "World map" });
-  await expect(worldMap).toBeVisible();
-  const rest = await looksOf(worldMap);
+  const volumeUp = page.getByRole("button", { name: "Volume up" });
+  await expect(volumeUp).toBeVisible();
+  const rest = await looksOf(volumeUp);
 
-  await holdDown(page, worldMap);
+  await holdDown(page, volumeUp);
   await page.waitForTimeout(FEEDBACK_RUN_MS);
   // Held, and at its size: `sink` still keeps the colour at rest, with no scale.
-  expect(await scaleOf(worldMap)).toBe(1);
-  expect((await looksOf(worldMap)).background).toBe(rest.background);
+  expect(await scaleOf(volumeUp)).toBe(1);
+  expect((await looksOf(volumeUp)).background).toBe(rest.background);
   await page.mouse.up();
 });
 
@@ -334,11 +334,11 @@ test("always animate sinks a key even with reduced motion", async ({ page }) => 
   await page.emulateMedia({ reducedMotion: "reduce" });
   await installFakeBackend(page, { effects: { press: "sink" } });
   await page.goto("/");
-  const worldMap = page.getByRole("button", { name: "World map" });
-  await expect(worldMap).toBeVisible();
+  const volumeUp = page.getByRole("button", { name: "Volume up" });
+  await expect(volumeUp).toBeVisible();
 
-  await holdDown(page, worldMap);
-  await expect.poll(() => scaleOf(worldMap)).toBeLessThan(1);
+  await holdDown(page, volumeUp);
+  await expect.poll(() => scaleOf(volumeUp)).toBeLessThan(1);
   await page.mouse.up();
 });
 
@@ -346,27 +346,27 @@ test("reduce motion does not sink a key even when the system animates", async ({
   // No "reduce motion" from the system: the user's choice alone keeps the size.
   await installFakeBackend(page, { effects: { press: "sink" }, motion: "reduced" });
   await page.goto("/");
-  const worldMap = page.getByRole("button", { name: "World map" });
-  await expect(worldMap).toBeVisible();
-  const rest = await looksOf(worldMap);
+  const volumeUp = page.getByRole("button", { name: "Volume up" });
+  await expect(volumeUp).toBeVisible();
+  const rest = await looksOf(volumeUp);
 
-  await holdDown(page, worldMap);
+  await holdDown(page, volumeUp);
   await page.waitForTimeout(FEEDBACK_RUN_MS);
-  expect(await scaleOf(worldMap)).toBe(1);
-  expect((await looksOf(worldMap)).background).toBe(rest.background);
+  expect(await scaleOf(volumeUp)).toBe(1);
+  expect((await looksOf(volumeUp)).background).toBe(rest.background);
   await page.mouse.up();
 });
 
 test("press none gives no visual feedback", async ({ page }) => {
   await installFakeBackend(page, { effects: { press: "none" } });
   await page.goto("/");
-  const worldMap = page.getByRole("button", { name: "World map" });
-  await expect(worldMap).toBeVisible();
-  const rest = await looksOf(worldMap);
+  const volumeUp = page.getByRole("button", { name: "Volume up" });
+  await expect(volumeUp).toBeVisible();
+  const rest = await looksOf(volumeUp);
 
-  await holdDown(page, worldMap);
+  await holdDown(page, volumeUp);
   await page.waitForTimeout(FEEDBACK_RUN_MS);
-  expect(await looksOf(worldMap)).toEqual(rest);
+  expect(await looksOf(volumeUp)).toEqual(rest);
   await page.mouse.up();
 });
 

@@ -5,6 +5,10 @@ version.workspace = true
 publish.workspace = true
 license.workspace = true
 
+[features]
+# `StaticKeybindProvider::demo`, for the tests of the other crates.
+testing = []
+
 [dependencies]
 plinth-domain.workspace = true
 plinth-application.workspace = true

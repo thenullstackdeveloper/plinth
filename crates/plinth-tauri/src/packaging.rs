@@ -119,6 +119,67 @@ fn the_installer_ships_the_builtin_templates() {
             .is_dir(),
         "crates/plinth-tauri/bundled-templates exists"
     );
+    let mut shipped: Vec<String> =
+        std::fs::read_dir(Path::new(env!("CARGO_MANIFEST_DIR")).join("bundled-templates"))
+            .expect("bundled-templates can be read")
+            .map(|entry| {
+                let entry = entry.expect("its entries can be read");
+                let name = entry.file_name().to_string_lossy().into_owned();
+                if entry.path().is_dir() {
+                    format!("{name}/")
+                } else {
+                    name
+                }
+            })
+            .filter(|name| !name.starts_with('.'))
+            .collect();
+    shipped.sort();
+    assert_eq!(
+        shipped,
+        ["desktop/", "features.yaml", "v-rising/"],
+        "everything in bundled-templates is installed"
+    );
+}
+
+/// An update copies the new files over the old ones and deletes none, so the
+/// installer itself has to delete the templates an earlier Plinth brought.
+#[test]
+fn the_installer_removes_the_templates_it_no_longer_brings() {
+    let conf = tauri_conf();
+    let hooks = conf["bundle"]["windows"]["nsis"]["installerHooks"]
+        .as_str()
+        .expect("tauri.conf.json names the installer hooks");
+    assert!(hooks.ends_with("hooks.nsh"), "{hooks}");
+    let script = repo_file(&format!("crates/plinth-tauri/{hooks}"))
+        .unwrap_or_else(|| panic!("crates/plinth-tauri/{hooks} exists"));
+
+    // What the hook that runs before the files are copied does, without comments.
+    let hook: Vec<&str> = script
+        .lines()
+        .map(str::trim)
+        .skip_while(|line| !line.eq_ignore_ascii_case("!macro NSIS_HOOK_PREINSTALL"))
+        .skip(1)
+        .take_while(|line| !line.eq_ignore_ascii_case("!macroend"))
+        .filter(|line| !line.is_empty() && !line.starts_with([';', '#']))
+        .collect();
+    let mut deleted: Vec<&str> = hook
+        .iter()
+        .filter(|line| line.to_ascii_lowercase().starts_with("delete "))
+        .map(|line| line.split('"').nth(1).unwrap_or(line))
+        .collect();
+    deleted.sort_unstable();
+    assert_eq!(
+        deleted,
+        [
+            r"$INSTDIR\templates\wow-default-keys.yaml",
+            r"$INSTDIR\templates\wow-demo.yaml"
+        ],
+        "NSIS_HOOK_PREINSTALL deletes those two files and no other"
+    );
+    assert!(
+        !script.to_ascii_lowercase().contains("rmdir"),
+        "no folder is deleted: {script}"
+    );
 }
 
 #[test]

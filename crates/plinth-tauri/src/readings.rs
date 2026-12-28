@@ -195,7 +195,7 @@ sidebar: { default_side: right, components: [] }
         let readings = Arc::new(FakeReadings::at(time));
         let mut panel = Panel::new(
             &TemplatePackage::single_file(CLOCK),
-            StaticKeybindProvider::wow_defaults(),
+            StaticKeybindProvider::demo(),
             FakeInputSender::new(),
             FakeClock::new(),
             InMemoryConfigStore::default(),

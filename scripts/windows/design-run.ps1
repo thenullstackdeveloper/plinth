@@ -9,7 +9,7 @@
 # Start the panel first, then a Notepad with a new empty file (it stands in for the game and holds
 # the foreground), then this script. Do not touch the mouse while it runs.
 #
-# The coordinates are measured by hand on captures of one layout: the wow-default-keys template,
+# The coordinates are measured by hand on captures of one layout: crates/plinth-tauri/tests/fixtures/templates/keys.yaml,
 # the sidebar on the left and a 916x309 window, in physical pixels. With another template, side or
 # size they land somewhere else. A 100% display scale was deduced from that size, not measured.
 . "$PSScriptRoot\panel-driver.ps1"

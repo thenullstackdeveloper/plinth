@@ -32,7 +32,7 @@ test.beforeEach(async ({ page }) => {
 
 test("the draggable surface covers the whole page, which fills the window's height", async ({ page }) => {
   await page.goto("/");
-  await expect(page.getByRole("button", { name: "World map" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Volume up" })).toBeVisible();
 
   const area = await box(page.getByRole("region", { name: "Page" }));
   const surface = await box(page.locator(".page-surface"));
@@ -189,41 +189,41 @@ test("a running loop does not beat when the system asks for less motion", async 
 
 test("a swipe from a blank point changes page and selects no text", async ({ page }) => {
   await page.goto("/");
-  await expect(page.getByRole("button", { name: "World map" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Volume up" })).toBeVisible();
 
   await swipe(page, await blankPoint(page), SWIPE_LEFT);
 
-  await expect(page.getByRole("button", { name: "Bags" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Browser" })).toBeVisible();
   expect(await page.evaluate(() => window.getSelection()?.toString() ?? "")).toBe("");
 });
 
 test("a swipe that starts on a button changes page without pressing it", async ({ page }) => {
   await page.goto("/");
-  const worldMap = await box(page.getByRole("button", { name: "World map" }));
+  const volumeUp = await box(page.getByRole("button", { name: "Volume up" }));
 
   // A short, fast flick released over the same button: the browser would
   // click it, so only the drag guard keeps it from being pressed.
-  const y = worldMap.y + worldMap.height / 2;
-  await page.mouse.move(worldMap.x + worldMap.width - 4, y);
+  const y = volumeUp.y + volumeUp.height / 2;
+  await page.mouse.move(volumeUp.x + volumeUp.width - 4, y);
   await page.mouse.down();
-  await page.mouse.move(worldMap.x + 4, y, { steps: 3 });
+  await page.mouse.move(volumeUp.x + 4, y, { steps: 3 });
   await page.mouse.up();
 
-  await expect(page.getByRole("button", { name: "Bags" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Browser" })).toBeVisible();
   const presses = (await calls(page)).filter((c) => c.cmd === "press");
   expect(presses).toEqual([]);
 });
 
 test("a press sends the key of the view it was seen on", async ({ page }) => {
   await page.goto("/");
-  await expect(page.getByRole("button", { name: "World map" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Volume up" })).toBeVisible();
   await swipe(page, await blankPoint(page), SWIPE_LEFT);
 
-  await page.getByRole("button", { name: "Bags" }).click();
+  await page.getByRole("button", { name: "Browser" }).click();
 
   await expect
     .poll(async () => (await calls(page)).filter((c) => c.cmd === "press"))
-    .toEqual([{ cmd: "press", args: { componentId: "bags", viewKey: "root/gear" } }]);
+    .toEqual([{ cmd: "press", args: { componentId: "browser", viewKey: "root/gear" } }]);
 });
 
 test("a launch button asks to open its launcher", async ({ page }) => {
@@ -240,7 +240,7 @@ test("a launch button asks to open its launcher", async ({ page }) => {
   expect(await launched(page)).toEqual(["notes"]);
   // Opening an application leaves the panel where it was.
   expect(await viewKey(page)).toBe("root/world");
-  await expect(page.getByRole("button", { name: "World map" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Volume up" })).toBeVisible();
 
   // With the lock on, it is dimmed and opens nothing, as Rust's default for `app.launch`.
   await page.getByRole("button", { name: "Lock" }).click();
@@ -250,23 +250,23 @@ test("a launch button asks to open its launcher", async ({ page }) => {
   expect(await launched(page)).toEqual(["notes"]);
 });
 
-/** The default pages with a long press on World map. */
+/** The default pages with a long press on Volume up. */
 const WITH_A_LONG_PRESS = {
-  pages: [[{ ...game("world_map", "World map", 0, 0), longPress: { enabled: true } }, game("character", "Character", 0, 1)]],
+  pages: [[{ ...game("volume_up", "Volume up", 0, 0), longPress: { enabled: true } }, game("volume_down", "Volume down", 0, 1)]],
   pageIds: ["world"],
 };
 
 test("a held button fires its long press", async ({ page }) => {
   await installFakeBackend(page, WITH_A_LONG_PRESS);
   await page.goto("/");
-  const worldMap = await box(page.getByRole("button", { name: "World map" }));
+  const volumeUp = await box(page.getByRole("button", { name: "Volume up" }));
 
-  await page.mouse.move(worldMap.x + worldMap.width / 2, worldMap.y + worldMap.height / 2);
+  await page.mouse.move(volumeUp.x + volumeUp.width / 2, volumeUp.y + volumeUp.height / 2);
   await page.mouse.down();
   await page.waitForTimeout(600);
   // Still held: the long press already went out, as the time came.
   const held = (await calls(page)).filter((c) => c.cmd === "press");
-  expect(held).toEqual([{ cmd: "press", args: { componentId: "world_map", viewKey: "root/world", gesture: "longPress" } }]);
+  expect(held).toEqual([{ cmd: "press", args: { componentId: "volume_up", viewKey: "root/world", gesture: "longPress" } }]);
   await page.mouse.up();
 
   // Lifting after it is no tap.
@@ -279,19 +279,19 @@ test("a quick click on a long-press button is a tap", async ({ page }) => {
   await installFakeBackend(page, WITH_A_LONG_PRESS);
   await page.goto("/");
 
-  await page.getByRole("button", { name: "World map" }).click();
+  await page.getByRole("button", { name: "Volume up" }).click();
 
   await expect
     .poll(async () => (await calls(page)).filter((c) => c.cmd === "press"))
-    .toEqual([{ cmd: "press", args: { componentId: "world_map", viewKey: "root/world" } }]);
+    .toEqual([{ cmd: "press", args: { componentId: "volume_up", viewKey: "root/world" } }]);
   // No long press follows the tap.
   await page.waitForTimeout(700);
   expect((await calls(page)).filter((c) => c.cmd === "press")).toHaveLength(1);
 });
 
-/** The default pages with a double tap on World map, which waits 500 ms for a second tap. */
+/** The default pages with a double tap on Volume up, which waits 500 ms for a second tap. */
 const WITH_A_DOUBLE_TAP = {
-  pages: [[{ ...game("world_map", "World map", 0, 0), doubleTap: { enabled: true } }, game("character", "Character", 0, 1)]],
+  pages: [[{ ...game("volume_up", "Volume up", 0, 0), doubleTap: { enabled: true } }, game("volume_down", "Volume down", 0, 1)]],
   pageIds: ["world"],
   gestures: { doubleTapMs: 500 },
 };
@@ -305,11 +305,11 @@ test("a double click fires the double tap", async ({ page }) => {
   await installFakeBackend(page, WITH_A_DOUBLE_TAP);
   await page.goto("/");
 
-  await page.getByRole("button", { name: "World map" }).dblclick();
+  await page.getByRole("button", { name: "Volume up" }).dblclick();
 
   await expect
     .poll(() => pressesOf(page))
-    .toEqual([{ cmd: "press", args: { componentId: "world_map", viewKey: "root/world", gesture: "doubleTap" } }]);
+    .toEqual([{ cmd: "press", args: { componentId: "volume_up", viewKey: "root/world", gesture: "doubleTap" } }]);
   // Neither click is a tap of its own, after the window either.
   await page.waitForTimeout(700);
   expect(await pressesOf(page)).toHaveLength(1);
@@ -319,7 +319,7 @@ test("a single click on a double-tap button comes after the window", async ({ pa
   await installFakeBackend(page, WITH_A_DOUBLE_TAP);
   await page.goto("/");
 
-  await page.getByRole("button", { name: "World map" }).click();
+  await page.getByRole("button", { name: "Volume up" }).click();
   const clicked = Date.now();
   // Still waiting for a second click.
   await page.waitForTimeout(300);
@@ -327,22 +327,22 @@ test("a single click on a double-tap button comes after the window", async ({ pa
 
   await expect
     .poll(() => pressesOf(page))
-    .toEqual([{ cmd: "press", args: { componentId: "world_map", viewKey: "root/world" } }]);
+    .toEqual([{ cmd: "press", args: { componentId: "volume_up", viewKey: "root/world" } }]);
   expect(Date.now() - clicked).toBeGreaterThanOrEqual(500);
   // A button without a double tap never waits.
-  await page.getByRole("button", { name: "Character" }).click();
-  expect((await pressesOf(page)).at(-1)).toEqual({ cmd: "press", args: { componentId: "character", viewKey: "root/world" } });
+  await page.getByRole("button", { name: "Volume down" }).click();
+  expect((await pressesOf(page)).at(-1)).toEqual({ cmd: "press", args: { componentId: "volume_down", viewKey: "root/world" } });
 });
 
 test("a drag that starts in the window keeps the waiting tap", async ({ page }) => {
   await installFakeBackend(page, WITH_A_DOUBLE_TAP);
   await page.goto("/");
 
-  // A tap on World map, then, inside its 500 ms window, a short drag over
-  // Character held until the window is over: the drag sends nothing, and the
-  // tap waiting on World map still goes out.
-  await page.getByRole("button", { name: "World map" }).click();
-  const c = await box(page.getByRole("button", { name: "Character" }));
+  // A tap on Volume up, then, inside its 500 ms window, a short drag over
+  // Volume down held until the window is over: the drag sends nothing, and the
+  // tap waiting on Volume up still goes out.
+  await page.getByRole("button", { name: "Volume up" }).click();
+  const c = await box(page.getByRole("button", { name: "Volume down" }));
   await page.mouse.move(c.x + c.width / 2, c.y + c.height / 2);
   await page.mouse.down();
   await page.mouse.move(c.x + c.width / 2 + 40, c.y + c.height / 2, { steps: 5 });
@@ -351,20 +351,20 @@ test("a drag that starts in the window keeps the waiting tap", async ({ page }) 
 
   await expect
     .poll(() => pressesOf(page))
-    .toEqual([{ cmd: "press", args: { componentId: "world_map", viewKey: "root/world" } }]);
+    .toEqual([{ cmd: "press", args: { componentId: "volume_up", viewKey: "root/world" } }]);
 });
 
 test("Enter on a double-tap button is a tap at once", async ({ page }) => {
   await installFakeBackend(page, WITH_A_DOUBLE_TAP);
   await page.goto("/");
 
-  await page.getByRole("button", { name: "World map" }).focus();
+  await page.getByRole("button", { name: "Volume up" }).focus();
   await page.keyboard.press("Enter");
 
   // At once: well before the 500 ms a click would wait.
   await expect
     .poll(() => pressesOf(page), { timeout: 250 })
-    .toEqual([{ cmd: "press", args: { componentId: "world_map", viewKey: "root/world" } }]);
+    .toEqual([{ cmd: "press", args: { componentId: "volume_up", viewKey: "root/world" } }]);
   // Nothing more comes after the window.
   await page.waitForTimeout(700);
   expect(await pressesOf(page)).toHaveLength(1);
@@ -372,7 +372,7 @@ test("Enter on a double-tap button is a tap at once", async ({ page }) => {
 
 test("a right click opens no menu and is cancelled", async ({ page }) => {
   await page.goto("/");
-  const worldMap = await box(page.getByRole("button", { name: "World map" }));
+  const volumeUp = await box(page.getByRole("button", { name: "Volume up" }));
   // Listening on the window, the last stop of the event: whatever the page
   // does to it has been done by then.
   await page.evaluate(() => {
@@ -381,7 +381,7 @@ test("a right click opens no menu and is cancelled", async ({ page }) => {
     window.addEventListener("contextmenu", (e) => seen.push(e.defaultPrevented));
   });
 
-  await page.mouse.click(worldMap.x + worldMap.width / 2, worldMap.y + worldMap.height / 2, { button: "right" });
+  await page.mouse.click(volumeUp.x + volumeUp.width / 2, volumeUp.y + volumeUp.height / 2, { button: "right" });
 
   await expect
     .poll(() => page.evaluate(() => (window as unknown as { menus: boolean[] }).menus))
@@ -392,10 +392,10 @@ test("a right click opens no menu and is cancelled", async ({ page }) => {
 
 test("the leaving page cannot be pressed during a change", async ({ page }) => {
   await page.goto("/");
-  await expect(page.getByRole("button", { name: "World map" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Volume up" })).toBeVisible();
   await swipe(page, await blankPoint(page), SWIPE_LEFT);
 
-  // As soon as the new page comes in, the centre of World map on the page
+  // As soon as the new page comes in, the centre of Volume up on the page
   // leaving; and from then on, every click with how many pages were on screen.
   const target = await page.evaluate(async () => {
     while (document.querySelectorAll(".page-slide").length < 2) {
@@ -406,8 +406,8 @@ test("the leaving page cannot be pressed during a change", async ({ page }) => {
     document.addEventListener("click", () => w.clickSlides.push(document.querySelectorAll(".page-slide").length), {
       capture: true,
     });
-    const button = [...document.querySelectorAll(".page-slide button")].find((b) => b.textContent === "World map");
-    if (!button) throw new Error("no World map on the page leaving");
+    const button = [...document.querySelectorAll(".page-slide button")].find((b) => b.textContent === "Volume up");
+    if (!button) throw new Error("no Volume up on the page leaving");
     const r = button.getBoundingClientRect();
     return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
   });
@@ -433,7 +433,7 @@ test("with the lock on, a swipe does not change page", async ({ page }) => {
   expect((await box(page.locator(".page-surface"))).x).toBe(before.x);
   await page.mouse.up();
 
-  await expect(page.getByRole("button", { name: "World map" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Volume up" })).toBeVisible();
   expect((await calls(page)).filter((c) => c.cmd === "navigate")).toEqual([]);
 });
 
@@ -445,7 +445,7 @@ test("a template can let the swipe through the lock", async ({ page }) => {
 
   await swipe(page, await blankPoint(page), SWIPE_LEFT);
 
-  await expect(page.getByRole("button", { name: "Bags" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Browser" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Unlock" })).toBeVisible();
   expect((await calls(page)).filter((c) => c.cmd === "navigate")).toEqual([
     { cmd: "navigate", args: { intent: { kind: "nextPage" } } },
@@ -474,12 +474,12 @@ test("a key the template locks is dimmed while locked", async ({ page }) => {
     ]);
   // The backend's view, not only what is on screen: a page leaving in its animation is still visible.
   expect(await viewKey(page)).toBe("root/world");
-  await expect(page.getByRole("button", { name: "World map" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Volume up" })).toBeVisible();
 
   // The template lets its Next button through the lock.
   await expect(next).not.toHaveAttribute("aria-disabled");
   await next.click();
-  await expect(page.getByRole("button", { name: "Bags" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Browser" })).toBeVisible();
   expect(await viewKey(page)).toBe("root/gear");
   await expect(page.getByRole("button", { name: "Unlock" })).toBeVisible();
 });
@@ -517,7 +517,7 @@ for (const side of ["left", "right"] as const) {
   test(`the sidebar sits on the ${side} of the page, at the same height`, async ({ page }) => {
     await installFakeBackend(page, { sidebarSide: side });
     await page.goto("/");
-    await expect(page.getByRole("button", { name: "World map" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Volume up" })).toBeVisible();
 
     const aside = await box(page.getByRole("complementary", { name: "Sidebar" }));
     const area = await box(page.getByRole("region", { name: "Page" }));
@@ -531,20 +531,20 @@ for (const side of ["left", "right"] as const) {
 
 test("an error from the backend shows inside the window", async ({ page }) => {
   await installFakeBackend(page, {
-    failPress: { componentId: "world_map", error: "Windows did not accept the key: gone" },
+    failPress: { componentId: "volume_up", error: "Windows did not accept the key: gone" },
   });
   await page.goto("/");
-  await page.getByRole("button", { name: "World map" }).click();
+  await page.getByRole("button", { name: "Volume up" }).click();
 
   const alert = page.getByRole("alert");
-  await expect(alert.locator("p")).toHaveText(['"World map" did not work', "Windows did not accept the key: gone"]);
+  await expect(alert.locator("p")).toHaveText(['"Volume up" did not work', "Windows did not accept the key: gone"]);
   const b = await box(alert);
   expect(b.y + b.height).toBeLessThanOrEqual(page.viewportSize()!.height);
 });
 
 test("a drag across the sidebar selects no text", async ({ page }) => {
   await page.goto("/");
-  await expect(page.getByRole("button", { name: "World map" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Volume up" })).toBeVisible();
   const aside = await box(page.getByRole("complementary", { name: "Sidebar" }));
   const quit = await box(page.getByRole("button", { name: "Quit" }));
 
@@ -569,36 +569,36 @@ function backgroundOf(locator: Locator): Promise<string> {
 
 test("without a template theme the buttons take the default from tokens.json", async ({ page }) => {
   await page.goto("/");
-  const worldMap = page.getByRole("button", { name: "World map" });
-  await expect(worldMap).toBeVisible();
+  const volumeUp = page.getByRole("button", { name: "Volume up" });
+  await expect(volumeUp).toBeVisible();
   // #262a3b, `color.button.background.rest` in design/tokens.json.
-  expect(await backgroundOf(worldMap)).toBe("rgb(38, 42, 59)");
+  expect(await backgroundOf(volumeUp)).toBe("rgb(38, 42, 59)");
   expect(await backgroundOf(page.getByRole("button", { name: "Lock" }))).toBe("rgb(38, 42, 59)");
 });
 
 test("a button with a tone shows the tone's colours", async ({ page }) => {
   await page.goto("/");
-  // `Character` has `tone: danger` in the contract's template; its style is what Rust sends.
-  const character = page.getByRole("button", { name: "Character" });
-  await expect(character).toBeVisible();
+  // `Volume down` has `tone: danger` in the contract's template; its style is what Rust sends.
+  const volume_down = page.getByRole("button", { name: "Volume down" });
+  await expect(volume_down).toBeVisible();
   const colours = (locator: Locator) =>
     locator.evaluate((el) => {
       const style = getComputedStyle(el);
       return [style.backgroundColor, style.color, style.borderTopColor];
     });
   // #491d20, #f7e3e5 and #e23645: `color.tone.danger.*` in design/tokens.json.
-  expect(await colours(character)).toEqual(["rgb(73, 29, 32)", "rgb(247, 227, 229)", "rgb(226, 54, 69)"]);
+  expect(await colours(volume_down)).toEqual(["rgb(73, 29, 32)", "rgb(247, 227, 229)", "rgb(226, 54, 69)"]);
   // Its neighbour, without a tone, keeps the theme.
-  expect(await backgroundOf(page.getByRole("button", { name: "World map" }))).toBe("rgb(38, 42, 59)");
+  expect(await backgroundOf(page.getByRole("button", { name: "Volume up" }))).toBe("rgb(38, 42, 59)");
 });
 
 test("a template theme colours the page buttons", async ({ page }) => {
   await installFakeBackend(page, { theme: sliceTheme });
   await page.goto("/");
-  const worldMap = page.getByRole("button", { name: "World map" });
-  await expect(worldMap).toBeVisible();
+  const volumeUp = page.getByRole("button", { name: "Volume up" });
+  await expect(volumeUp).toBeVisible();
   // #1e1e2e, the override in slice-theme.json.
-  expect(await backgroundOf(worldMap)).toBe("rgb(30, 30, 46)");
+  expect(await backgroundOf(volumeUp)).toBe("rgb(30, 30, 46)");
 });
 
 /** `Medium` keys in the 900×300 window, 8×3 of 80px, laid out as `Fixed keys`. */
@@ -608,22 +608,22 @@ test("in fill mode the buttons cover the page area", async ({ page }) => {
   // The default backend: two buttons side by side on each page, with `Fill screen`.
   await page.goto("/");
   const region = page.getByRole("region", { name: "Page" });
-  await expect(region.getByRole("button", { name: "World map" })).toBeVisible();
+  await expect(region.getByRole("button", { name: "Volume up" })).toBeVisible();
   await expect(region.locator(".plinth-slot")).toHaveCount(0);
 
   const area = await box(region);
-  const [worldMap, character] = [
-    await box(region.getByRole("button", { name: "World map" })),
-    await box(region.getByRole("button", { name: "Character" })),
+  const [volumeUp, volume_down] = [
+    await box(region.getByRole("button", { name: "Volume up" })),
+    await box(region.getByRole("button", { name: "Volume down" })),
   ];
   // `size.page.padding` 8 on each side and `size.page.gap` 8 in themes/default.json.
   const padding = 8;
   const gap = 8;
-  expect(Math.abs(worldMap.width + gap + character.width - (area.width - 2 * padding))).toBeLessThanOrEqual(1);
+  expect(Math.abs(volumeUp.width + gap + volume_down.width - (area.width - 2 * padding))).toBeLessThanOrEqual(1);
   // From the padding on the left to the padding on the right, and as tall as the page.
-  expect(worldMap.x).toBeCloseTo(area.x + padding, 0);
-  expect(character.x + character.width).toBeCloseTo(area.x + area.width - padding, 0);
-  expect(worldMap.height).toBeCloseTo(area.height - 2 * padding, 0);
+  expect(volumeUp.x).toBeCloseTo(area.x + padding, 0);
+  expect(volume_down.x + volume_down.width).toBeCloseTo(area.x + area.width - padding, 0);
+  expect(volumeUp.height).toBeCloseTo(area.height - 2 * padding, 0);
 });
 
 test("buttons sit in the cell their row and col give", async ({ page }) => {
@@ -684,7 +684,7 @@ test("empty slots are not buttons", async ({ page }) => {
   await installFakeBackend(page, { grid: FIXED_GRID });
   await page.goto("/");
   const region = page.getByRole("region", { name: "Page" });
-  await expect(region.getByRole("button", { name: "World map" })).toBeVisible();
+  await expect(region.getByRole("button", { name: "Volume up" })).toBeVisible();
 
   await expect(region.locator(".plinth-slot")).toHaveCount(22);
   await expect(region.getByRole("button")).toHaveCount(2);
@@ -733,7 +733,7 @@ for (const [name, theme] of [
   test(`with the ${name} theme the sidebar is as wide as its token and the page takes the rest`, async ({ page }) => {
     await installFakeBackend(page, { theme });
     await page.goto("/");
-    await expect(page.getByRole("button", { name: "World map" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Volume up" })).toBeVisible();
 
     const aside = await box(page.getByRole("complementary", { name: "Sidebar" }));
     const area = await box(page.getByRole("region", { name: "Page" }));
@@ -744,7 +744,7 @@ for (const [name, theme] of [
 
 test("with the max theme Quit stays inside the window", async ({ page }) => {
   // The sidebar of the template the max theme fixture is drawn on
-  // (wow-default-keys), below the indicator strip, with Quit last: `check_fit`
+  // (first-keys), below the indicator strip, with Quit last: `check_fit`
   // gives 2·24 + 24 + 3·(44 + 16) = 252 ≤ 300, and four buttons, 312, do not fit.
   await installFakeBackend(page, {
     theme: maxTheme,
@@ -785,7 +785,7 @@ test("a hostile theme value never reaches the panel and fetches nothing", async 
   page.on("request", (request) => requests.push(request.url()));
 
   await page.goto("/");
-  await expect(page.getByRole("button", { name: "World map" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Volume up" })).toBeVisible();
   await page.waitForLoadState("networkidle");
 
   const panel = await page.locator(".panel").evaluate((el) => {
@@ -801,16 +801,16 @@ test("a hostile theme value never reaches the panel and fetches nothing", async 
 
 test("a button held down shows the pressed colour", async ({ page }) => {
   await page.goto("/");
-  const worldMap = page.getByRole("button", { name: "World map" });
-  await expect(worldMap).toBeVisible();
-  const b = await box(worldMap);
+  const volumeUp = page.getByRole("button", { name: "Volume up" });
+  await expect(volumeUp).toBeVisible();
+  const b = await box(volumeUp);
 
   await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
   await page.mouse.down();
   // #343a55, `color.button.background.pressed`, once the press feedback has run.
-  await expect.poll(() => backgroundOf(worldMap)).toBe("rgb(52, 58, 85)");
+  await expect.poll(() => backgroundOf(volumeUp)).toBe("rgb(52, 58, 85)");
   await page.mouse.up();
-  await expect.poll(() => backgroundOf(worldMap)).toBe("rgb(38, 42, 59)");
+  await expect.poll(() => backgroundOf(volumeUp)).toBe("rgb(38, 42, 59)");
 });
 
 test("Quit keeps its colours under a template theme", async ({ page }) => {
@@ -908,13 +908,13 @@ test("confirming Quit sends its press", async ({ page }) => {
 
 test("the open dialog covers the panel", async ({ page }) => {
   await page.goto("/");
-  const worldMap = await box(page.getByRole("button", { name: "World map" }));
+  const volumeUp = await box(page.getByRole("button", { name: "Volume up" }));
   await sidebarQuit(page).click();
   const dialog = page.getByRole("alertdialog", { name: "Quit Plinth?" });
   await expect(dialog).toBeVisible();
 
-  // A click where World map is lands on the dimmed layer, not on the button.
-  await page.mouse.click(worldMap.x + worldMap.width / 2, worldMap.y + worldMap.height / 2);
+  // A click where Volume up is lands on the dimmed layer, not on the button.
+  await page.mouse.click(volumeUp.x + volumeUp.width / 2, volumeUp.y + volumeUp.height / 2);
 
   await expect(dialog).toHaveCount(0);
   await page.waitForTimeout(300);
@@ -960,7 +960,7 @@ const FARM = { cmd: "press", args: { componentId: "farm", viewKey: "root/world" 
 async function openPanel(page: Page, options: FakeOptions): Promise<void> {
   await installFakeBackend(page, options);
   await page.goto("/");
-  await expect(page.getByRole("button", { name: "World map" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Volume up" })).toBeVisible();
   await expect
     .poll(async () => (await calls(page)).filter(({ cmd }) => cmd === "plugin:event|listen").map(({ args }) => (args as { event: string }).event))
     .toContain("template-question");
@@ -999,7 +999,7 @@ for (const { how, keep } of [
   {
     how: "a click outside it",
     keep: async (page: Page) => {
-      const { x, y } = await box(page.getByRole("button", { name: "World map" }));
+      const { x, y } = await box(page.getByRole("button", { name: "Volume up" }));
       await page.mouse.click(x + 5, y + 5);
     },
   },
@@ -1020,7 +1020,7 @@ for (const { how, keep } of [
     expect(await sent(page)).toEqual([FARM, answered(1, false)]);
 
     // The panel is used again, and asked about the next one.
-    await page.getByRole("button", { name: "World map" }).click();
+    await page.getByRole("button", { name: "Volume up" }).click();
     await expect.poll(async () => (await sent(page)).length).toBe(3);
     await emitTemplatePicked(page, "raid.yaml");
     await expect(question(page, "raid")).toBeVisible();
@@ -1093,7 +1093,7 @@ test("a question takes the place of the quit dialog, which quits nothing", async
 
 test("the mouse button that was down before the question does not answer it", async ({ page }) => {
   await openPanel(page, IN_ENSHROUDED);
-  const at = await box(page.getByRole("button", { name: "World map" }));
+  const at = await box(page.getByRole("button", { name: "Volume up" }));
   await page.mouse.move(at.x + 5, at.y + 5);
   await page.mouse.down();
   await emitTemplatePicked(page, "raid.yaml");

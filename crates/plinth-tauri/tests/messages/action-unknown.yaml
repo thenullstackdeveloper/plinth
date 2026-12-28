@@ -3,7 +3,7 @@ metadata: { game: "World of Warcraft", version: "1.0", author: "plinth" }
 pages:
   - id: main
     components:
-      - { id: map, position: { row: 0, col: 0 }, action: "wow.nope" }
+      - { id: map, position: { row: 0, col: 0 }, action: "demo.nope" }
 sidebar:
   default_side: right
   components:

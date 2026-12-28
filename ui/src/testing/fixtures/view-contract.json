@@ -211,8 +211,8 @@
                     "appAction": null,
                     "col": 0,
                     "enabled": true,
-                    "id": "world_map",
-                    "label": "World map",
+                    "id": "volume_up",
+                    "label": "Volume up",
                     "row": 0
                   },
                   {
@@ -220,8 +220,8 @@
                     "appAction": null,
                     "col": 1,
                     "enabled": true,
-                    "id": "character",
-                    "label": "Character",
+                    "id": "volume_down",
+                    "label": "Volume down",
                     "row": 0,
                     "style": {
                       "--plinth-color-button-background-pressed": "#63272c",
@@ -449,8 +449,8 @@
                     "appAction": null,
                     "col": 0,
                     "enabled": true,
-                    "id": "bags",
-                    "label": "Bags",
+                    "id": "browser",
+                    "label": "Browser",
                     "row": 0
                   },
                   {
@@ -458,8 +458,8 @@
                     "appAction": null,
                     "col": 1,
                     "enabled": true,
-                    "id": "spellbook",
-                    "label": "Spellbook",
+                    "id": "apps",
+                    "label": "Apps",
                     "row": 0
                   }
                 ],
@@ -681,8 +681,8 @@
                     "appAction": null,
                     "col": 0,
                     "enabled": true,
-                    "id": "quest_log",
-                    "label": "Quest log",
+                    "id": "games",
+                    "label": "Games",
                     "row": 0
                   },
                   {
@@ -692,8 +692,8 @@
                     "enabled": true,
                     "iconId": "t1i0",
                     "iconMask": true,
-                    "id": "talents",
-                    "label": "Talents",
+                    "id": "media",
+                    "label": "Media",
                     "row": 0
                   },
                   {
@@ -924,8 +924,8 @@
                     "appAction": null,
                     "col": 0,
                     "enabled": true,
-                    "id": "quest_log",
-                    "label": "Quest log",
+                    "id": "games",
+                    "label": "Games",
                     "row": 0
                   },
                   {
@@ -935,8 +935,8 @@
                     "enabled": true,
                     "iconId": "t1i0",
                     "iconMask": true,
-                    "id": "talents",
-                    "label": "Talents",
+                    "id": "media",
+                    "label": "Media",
                     "row": 0
                   },
                   {
@@ -1167,8 +1167,8 @@
                     "appAction": null,
                     "col": 0,
                     "enabled": true,
-                    "id": "bags",
-                    "label": "Bags",
+                    "id": "browser",
+                    "label": "Browser",
                     "row": 0
                   },
                   {
@@ -1176,8 +1176,8 @@
                     "appAction": null,
                     "col": 1,
                     "enabled": true,
-                    "id": "spellbook",
-                    "label": "Spellbook",
+                    "id": "apps",
+                    "label": "Apps",
                     "row": 0
                   }
                 ],
@@ -1399,8 +1399,8 @@
                     "appAction": null,
                     "col": 0,
                     "enabled": true,
-                    "id": "world_map",
-                    "label": "World map",
+                    "id": "volume_up",
+                    "label": "Volume up",
                     "row": 0
                   },
                   {
@@ -1408,8 +1408,8 @@
                     "appAction": null,
                     "col": 1,
                     "enabled": true,
-                    "id": "character",
-                    "label": "Character",
+                    "id": "volume_down",
+                    "label": "Volume down",
                     "row": 0,
                     "style": {
                       "--plinth-color-button-background-pressed": "#63272c",
@@ -1641,8 +1641,8 @@
                     "appAction": null,
                     "col": 0,
                     "enabled": true,
-                    "id": "world_map",
-                    "label": "World map",
+                    "id": "volume_up",
+                    "label": "Volume up",
                     "row": 0
                   },
                   {
@@ -1650,8 +1650,8 @@
                     "appAction": null,
                     "col": 1,
                     "enabled": true,
-                    "id": "character",
-                    "label": "Character",
+                    "id": "volume_down",
+                    "label": "Volume down",
                     "row": 0,
                     "style": {
                       "--plinth-color-button-background-pressed": "#63272c",
@@ -1889,8 +1889,8 @@
                     "appAction": null,
                     "col": 0,
                     "enabled": true,
-                    "id": "world_map",
-                    "label": "World map",
+                    "id": "volume_up",
+                    "label": "Volume up",
                     "row": 0
                   },
                   {
@@ -1898,8 +1898,8 @@
                     "appAction": null,
                     "col": 1,
                     "enabled": true,
-                    "id": "character",
-                    "label": "Character",
+                    "id": "volume_down",
+                    "label": "Volume down",
                     "row": 0,
                     "style": {
                       "--plinth-color-button-background-pressed": "#63272c",
@@ -2127,8 +2127,8 @@
                     "appAction": null,
                     "col": 0,
                     "enabled": true,
-                    "id": "world_map",
-                    "label": "World map",
+                    "id": "volume_up",
+                    "label": "Volume up",
                     "row": 0
                   },
                   {
@@ -2136,8 +2136,8 @@
                     "appAction": null,
                     "col": 1,
                     "enabled": true,
-                    "id": "character",
-                    "label": "Character",
+                    "id": "volume_down",
+                    "label": "Volume down",
                     "row": 0,
                     "style": {
                       "--plinth-color-button-background-pressed": "#63272c",
@@ -2368,8 +2368,8 @@
                     "appAction": null,
                     "col": 0,
                     "enabled": true,
-                    "id": "world_map",
-                    "label": "World map",
+                    "id": "volume_up",
+                    "label": "Volume up",
                     "row": 0
                   },
                   {
@@ -2377,8 +2377,8 @@
                     "appAction": null,
                     "col": 1,
                     "enabled": true,
-                    "id": "character",
-                    "label": "Character",
+                    "id": "volume_down",
+                    "label": "Volume down",
                     "row": 0,
                     "style": {
                       "--plinth-color-button-background-pressed": "#63272c",
@@ -2610,8 +2610,8 @@
                     "appAction": null,
                     "col": 0,
                     "enabled": true,
-                    "id": "world_map",
-                    "label": "World map",
+                    "id": "volume_up",
+                    "label": "Volume up",
                     "row": 0
                   },
                   {
@@ -2619,8 +2619,8 @@
                     "appAction": null,
                     "col": 1,
                     "enabled": true,
-                    "id": "character",
-                    "label": "Character",
+                    "id": "volume_down",
+                    "label": "Volume down",
                     "row": 0,
                     "style": {
                       "--plinth-color-button-background-pressed": "#63272c",
@@ -2851,8 +2851,8 @@
                     "appAction": null,
                     "col": 0,
                     "enabled": true,
-                    "id": "world_map",
-                    "label": "World map",
+                    "id": "volume_up",
+                    "label": "Volume up",
                     "row": 0
                   },
                   {
@@ -2860,8 +2860,8 @@
                     "appAction": null,
                     "col": 1,
                     "enabled": true,
-                    "id": "character",
-                    "label": "Character",
+                    "id": "volume_down",
+                    "label": "Volume down",
                     "row": 0,
                     "style": {
                       "--plinth-color-button-background-pressed": "#63272c",
@@ -3092,8 +3092,8 @@
                     "appAction": null,
                     "col": 0,
                     "enabled": true,
-                    "id": "bags",
-                    "label": "Bags",
+                    "id": "browser",
+                    "label": "Browser",
                     "row": 0
                   },
                   {
@@ -3101,8 +3101,8 @@
                     "appAction": null,
                     "col": 1,
                     "enabled": true,
-                    "id": "spellbook",
-                    "label": "Spellbook",
+                    "id": "apps",
+                    "label": "Apps",
                     "row": 0
                   }
                 ],
@@ -3330,8 +3330,8 @@
                     "appAction": null,
                     "col": 0,
                     "enabled": true,
-                    "id": "world_map",
-                    "label": "World map",
+                    "id": "volume_up",
+                    "label": "Volume up",
                     "row": 0
                   },
                   {
@@ -3339,8 +3339,8 @@
                     "appAction": null,
                     "col": 1,
                     "enabled": true,
-                    "id": "character",
-                    "label": "Character",
+                    "id": "volume_down",
+                    "label": "Volume down",
                     "row": 0,
                     "style": {
                       "--plinth-color-button-background-pressed": "#63272c",
@@ -3568,8 +3568,8 @@
                     "appAction": null,
                     "col": 0,
                     "enabled": true,
-                    "id": "world_map",
-                    "label": "World map",
+                    "id": "volume_up",
+                    "label": "Volume up",
                     "row": 0
                   },
                   {
@@ -3577,8 +3577,8 @@
                     "appAction": null,
                     "col": 1,
                     "enabled": true,
-                    "id": "character",
-                    "label": "Character",
+                    "id": "volume_down",
+                    "label": "Volume down",
                     "row": 0,
                     "style": {
                       "--plinth-color-button-background-pressed": "#63272c",
@@ -3809,8 +3809,8 @@
                     "appAction": null,
                     "col": 0,
                     "enabled": true,
-                    "id": "world_map",
-                    "label": "World map",
+                    "id": "volume_up",
+                    "label": "Volume up",
                     "row": 0
                   },
                   {
@@ -3818,8 +3818,8 @@
                     "appAction": null,
                     "col": 1,
                     "enabled": true,
-                    "id": "character",
-                    "label": "Character",
+                    "id": "volume_down",
+                    "label": "Volume down",
                     "row": 0,
                     "style": {
                       "--plinth-color-button-background-pressed": "#63272c",
@@ -4056,8 +4056,8 @@
                     "appAction": null,
                     "col": 0,
                     "enabled": true,
-                    "id": "world_map",
-                    "label": "World map",
+                    "id": "volume_up",
+                    "label": "Volume up",
                     "row": 0
                   },
                   {
@@ -4065,8 +4065,8 @@
                     "appAction": null,
                     "col": 1,
                     "enabled": true,
-                    "id": "character",
-                    "label": "Character",
+                    "id": "volume_down",
+                    "label": "Volume down",
                     "row": 0,
                     "style": {
                       "--plinth-color-button-background-pressed": "#63272c",
@@ -4294,8 +4294,8 @@
                     "appAction": null,
                     "col": 0,
                     "enabled": true,
-                    "id": "world_map",
-                    "label": "World map",
+                    "id": "volume_up",
+                    "label": "Volume up",
                     "row": 0
                   },
                   {
@@ -4303,8 +4303,8 @@
                     "appAction": null,
                     "col": 1,
                     "enabled": true,
-                    "id": "character",
-                    "label": "Character",
+                    "id": "volume_down",
+                    "label": "Volume down",
                     "row": 0,
                     "style": {
                       "--plinth-color-button-background-pressed": "#63272c",
@@ -4323,7 +4323,7 @@
             }
           },
           "args": {
-            "componentId": "world_map",
+            "componentId": "volume_up",
             "viewKey": "root/world"
           },
           "call": "press"
@@ -4541,8 +4541,8 @@
                     "appAction": null,
                     "col": 0,
                     "enabled": true,
-                    "id": "world_map",
-                    "label": "World map",
+                    "id": "volume_up",
+                    "label": "Volume up",
                     "row": 0
                   },
                   {
@@ -4550,8 +4550,8 @@
                     "appAction": null,
                     "col": 1,
                     "enabled": true,
-                    "id": "character",
-                    "label": "Character",
+                    "id": "volume_down",
+                    "label": "Volume down",
                     "row": 0,
                     "style": {
                       "--plinth-color-button-background-pressed": "#63272c",
@@ -4779,8 +4779,8 @@
                     "appAction": null,
                     "col": 0,
                     "enabled": true,
-                    "id": "bags",
-                    "label": "Bags",
+                    "id": "browser",
+                    "label": "Browser",
                     "row": 0
                   },
                   {
@@ -4788,8 +4788,8 @@
                     "appAction": null,
                     "col": 1,
                     "enabled": true,
-                    "id": "spellbook",
-                    "label": "Spellbook",
+                    "id": "apps",
+                    "label": "Apps",
                     "row": 0
                   }
                 ],
@@ -5011,8 +5011,8 @@
                     "appAction": null,
                     "col": 0,
                     "enabled": true,
-                    "id": "bags",
-                    "label": "Bags",
+                    "id": "browser",
+                    "label": "Browser",
                     "row": 0
                   },
                   {
@@ -5020,8 +5020,8 @@
                     "appAction": null,
                     "col": 1,
                     "enabled": true,
-                    "id": "spellbook",
-                    "label": "Spellbook",
+                    "id": "apps",
+                    "label": "Apps",
                     "row": 0
                   }
                 ],
@@ -5245,8 +5245,8 @@
                     "appAction": null,
                     "col": 0,
                     "enabled": true,
-                    "id": "world_map",
-                    "label": "World map",
+                    "id": "volume_up",
+                    "label": "Volume up",
                     "row": 0
                   },
                   {
@@ -5254,8 +5254,8 @@
                     "appAction": null,
                     "col": 1,
                     "enabled": true,
-                    "id": "character",
-                    "label": "Character",
+                    "id": "volume_down",
+                    "label": "Volume down",
                     "row": 0,
                     "style": {
                       "--plinth-color-button-background-pressed": "#63272c",
@@ -5507,8 +5507,8 @@
                     "appAction": null,
                     "col": 0,
                     "enabled": true,
-                    "id": "world_map",
-                    "label": "World map",
+                    "id": "volume_up",
+                    "label": "Volume up",
                     "row": 0
                   },
                   {
@@ -5516,8 +5516,8 @@
                     "appAction": null,
                     "col": 1,
                     "enabled": true,
-                    "id": "character",
-                    "label": "Character",
+                    "id": "volume_down",
+                    "label": "Volume down",
                     "row": 0,
                     "style": {
                       "--plinth-color-button-background-pressed": "#63272c",
@@ -5763,8 +5763,8 @@
                     "appAction": null,
                     "col": 0,
                     "enabled": true,
-                    "id": "world_map",
-                    "label": "World map",
+                    "id": "volume_up",
+                    "label": "Volume up",
                     "row": 0
                   },
                   {
@@ -5772,8 +5772,8 @@
                     "appAction": null,
                     "col": 1,
                     "enabled": true,
-                    "id": "character",
-                    "label": "Character",
+                    "id": "volume_down",
+                    "label": "Volume down",
                     "row": 0,
                     "style": {
                       "--plinth-color-button-background-pressed": "#63272c",
@@ -6022,8 +6022,8 @@
                     "appAction": null,
                     "col": 0,
                     "enabled": true,
-                    "id": "bags",
-                    "label": "Bags",
+                    "id": "browser",
+                    "label": "Browser",
                     "row": 0
                   },
                   {
@@ -6031,8 +6031,8 @@
                     "appAction": null,
                     "col": 1,
                     "enabled": true,
-                    "id": "spellbook",
-                    "label": "Spellbook",
+                    "id": "apps",
+                    "label": "Apps",
                     "row": 0
                   }
                 ],
@@ -6271,8 +6271,8 @@
                     "appAction": null,
                     "col": 0,
                     "enabled": true,
-                    "id": "quest_log",
-                    "label": "Quest log",
+                    "id": "games",
+                    "label": "Games",
                     "row": 0
                   },
                   {
@@ -6282,8 +6282,8 @@
                     "enabled": true,
                     "iconId": "t1i0",
                     "iconMask": true,
-                    "id": "talents",
-                    "label": "Talents",
+                    "id": "media",
+                    "label": "Media",
                     "row": 0
                   },
                   {
@@ -6531,8 +6531,8 @@
                     "appAction": null,
                     "col": 0,
                     "enabled": true,
-                    "id": "quest_log",
-                    "label": "Quest log",
+                    "id": "games",
+                    "label": "Games",
                     "row": 0
                   },
                   {
@@ -6542,8 +6542,8 @@
                     "enabled": true,
                     "iconId": "t1i0",
                     "iconMask": true,
-                    "id": "talents",
-                    "label": "Talents",
+                    "id": "media",
+                    "label": "Media",
                     "row": 0
                   },
                   {
@@ -6791,8 +6791,8 @@
                     "appAction": null,
                     "col": 0,
                     "enabled": true,
-                    "id": "bags",
-                    "label": "Bags",
+                    "id": "browser",
+                    "label": "Browser",
                     "row": 0
                   },
                   {
@@ -6800,8 +6800,8 @@
                     "appAction": null,
                     "col": 1,
                     "enabled": true,
-                    "id": "spellbook",
-                    "label": "Spellbook",
+                    "id": "apps",
+                    "label": "Apps",
                     "row": 0
                   }
                 ],
@@ -7040,8 +7040,8 @@
                     "appAction": null,
                     "col": 0,
                     "enabled": true,
-                    "id": "bags",
-                    "label": "Bags",
+                    "id": "browser",
+                    "label": "Browser",
                     "row": 0
                   },
                   {
@@ -7049,8 +7049,8 @@
                     "appAction": null,
                     "col": 1,
                     "enabled": true,
-                    "id": "spellbook",
-                    "label": "Spellbook",
+                    "id": "apps",
+                    "label": "Apps",
                     "row": 0
                   }
                 ],
@@ -7289,8 +7289,8 @@
                     "appAction": null,
                     "col": 0,
                     "enabled": true,
-                    "id": "bags",
-                    "label": "Bags",
+                    "id": "browser",
+                    "label": "Browser",
                     "row": 0
                   },
                   {
@@ -7298,8 +7298,8 @@
                     "appAction": null,
                     "col": 1,
                     "enabled": true,
-                    "id": "spellbook",
-                    "label": "Spellbook",
+                    "id": "apps",
+                    "label": "Apps",
                     "row": 0
                   }
                 ],
@@ -7526,8 +7526,8 @@
                     "appAction": null,
                     "col": 0,
                     "enabled": true,
-                    "id": "world_map",
-                    "label": "World map",
+                    "id": "volume_up",
+                    "label": "Volume up",
                     "row": 0
                   },
                   {
@@ -7535,8 +7535,8 @@
                     "appAction": null,
                     "col": 1,
                     "enabled": true,
-                    "id": "character",
-                    "label": "Character",
+                    "id": "volume_down",
+                    "label": "Volume down",
                     "row": 0,
                     "style": {
                       "--plinth-color-button-background-pressed": "#63272c",
@@ -7764,8 +7764,8 @@
                     "appAction": null,
                     "col": 0,
                     "enabled": true,
-                    "id": "world_map",
-                    "label": "World map",
+                    "id": "volume_up",
+                    "label": "Volume up",
                     "row": 0
                   },
                   {
@@ -7773,8 +7773,8 @@
                     "appAction": null,
                     "col": 1,
                     "enabled": true,
-                    "id": "character",
-                    "label": "Character",
+                    "id": "volume_down",
+                    "label": "Volume down",
                     "row": 0,
                     "style": {
                       "--plinth-color-button-background-pressed": "#63272c",
@@ -7793,7 +7793,7 @@
             }
           },
           "args": {
-            "componentId": "world_map",
+            "componentId": "volume_up",
             "viewKey": "root/world"
           },
           "call": "press"
@@ -8005,8 +8005,8 @@
                     "appAction": null,
                     "col": 0,
                     "enabled": true,
-                    "id": "bags",
-                    "label": "Bags",
+                    "id": "browser",
+                    "label": "Browser",
                     "row": 0
                   },
                   {
@@ -8014,8 +8014,8 @@
                     "appAction": null,
                     "col": 1,
                     "enabled": true,
-                    "id": "spellbook",
-                    "label": "Spellbook",
+                    "id": "apps",
+                    "label": "Apps",
                     "row": 0
                   }
                 ],
@@ -8237,8 +8237,8 @@
                     "appAction": null,
                     "col": 0,
                     "enabled": true,
-                    "id": "bags",
-                    "label": "Bags",
+                    "id": "browser",
+                    "label": "Browser",
                     "row": 0
                   },
                   {
@@ -8246,8 +8246,8 @@
                     "appAction": null,
                     "col": 1,
                     "enabled": true,
-                    "id": "spellbook",
-                    "label": "Spellbook",
+                    "id": "apps",
+                    "label": "Apps",
                     "row": 0
                   }
                 ],
@@ -8256,7 +8256,7 @@
             }
           },
           "args": {
-            "componentId": "world_map",
+            "componentId": "volume_up",
             "viewKey": "root/world"
           },
           "call": "press"
@@ -8468,8 +8468,8 @@
                     "appAction": null,
                     "col": 0,
                     "enabled": true,
-                    "id": "bags",
-                    "label": "Bags",
+                    "id": "browser",
+                    "label": "Browser",
                     "row": 0
                   },
                   {
@@ -8477,8 +8477,8 @@
                     "appAction": null,
                     "col": 1,
                     "enabled": true,
-                    "id": "spellbook",
-                    "label": "Spellbook",
+                    "id": "apps",
+                    "label": "Apps",
                     "row": 0
                   }
                 ],
@@ -8699,8 +8699,8 @@
                     "appAction": null,
                     "col": 0,
                     "enabled": true,
-                    "id": "bags",
-                    "label": "Bags",
+                    "id": "browser",
+                    "label": "Browser",
                     "row": 0
                   },
                   {
@@ -8708,8 +8708,8 @@
                     "appAction": null,
                     "col": 1,
                     "enabled": true,
-                    "id": "spellbook",
-                    "label": "Spellbook",
+                    "id": "apps",
+                    "label": "Apps",
                     "row": 0
                   }
                 ],
@@ -8718,7 +8718,7 @@
             }
           },
           "args": {
-            "componentId": "world_map",
+            "componentId": "volume_up",
             "viewKey": "root/gear"
           },
           "call": "press"
@@ -8930,8 +8930,8 @@
                     "appAction": null,
                     "col": 0,
                     "enabled": true,
-                    "id": "bags",
-                    "label": "Bags",
+                    "id": "browser",
+                    "label": "Browser",
                     "row": 0
                   },
                   {
@@ -8939,8 +8939,8 @@
                     "appAction": null,
                     "col": 1,
                     "enabled": true,
-                    "id": "spellbook",
-                    "label": "Spellbook",
+                    "id": "apps",
+                    "label": "Apps",
                     "row": 0
                   }
                 ],
@@ -8949,7 +8949,7 @@
             }
           },
           "args": {
-            "componentId": "bags",
+            "componentId": "browser",
             "viewKey": "root/gear"
           },
           "call": "press"
@@ -9167,8 +9167,8 @@
                     "appAction": null,
                     "col": 0,
                     "enabled": true,
-                    "id": "world_map",
-                    "label": "World map",
+                    "id": "volume_up",
+                    "label": "Volume up",
                     "row": 0
                   },
                   {
@@ -9176,8 +9176,8 @@
                     "appAction": null,
                     "col": 1,
                     "enabled": true,
-                    "id": "character",
-                    "label": "Character",
+                    "id": "volume_down",
+                    "label": "Volume down",
                     "row": 0,
                     "style": {
                       "--plinth-color-button-background-pressed": "#63272c",
@@ -9195,8 +9195,8 @@
                     "appAction": "open_folder",
                     "col": 2,
                     "enabled": true,
-                    "id": "open_raid",
-                    "label": "Raid",
+                    "id": "open_tools",
+                    "label": "Tools",
                     "row": 0
                   }
                 ],
@@ -9398,16 +9398,16 @@
             "themeName": "default",
             "transition": "push",
             "view": {
-              "key": "raid/p0",
+              "key": "tools/p0",
               "location": {
-                "deck": "raid",
+                "deck": "tools",
                 "pageCount": 1,
                 "pageIndex": 0,
                 "pageName": "Calls",
                 "trail": [
                   {
-                    "id": "raid",
-                    "name": "Raid"
+                    "id": "tools",
+                    "name": "Tools"
                   }
                 ]
               },
@@ -9456,7 +9456,7 @@
             }
           },
           "args": {
-            "componentId": "open_raid",
+            "componentId": "open_tools",
             "viewKey": "root/world"
           },
           "call": "press"
@@ -9660,8 +9660,8 @@
                 "pageName": null,
                 "trail": [
                   {
-                    "id": "raid",
-                    "name": "Raid"
+                    "id": "tools",
+                    "name": "Tools"
                   },
                   {
                     "id": "marks",
@@ -9697,7 +9697,7 @@
           },
           "args": {
             "componentId": "open_marks",
-            "viewKey": "raid/p0"
+            "viewKey": "tools/p0"
           },
           "call": "press"
         },
@@ -9900,8 +9900,8 @@
                 "pageName": null,
                 "trail": [
                   {
-                    "id": "raid",
-                    "name": "Raid"
+                    "id": "tools",
+                    "name": "Tools"
                   },
                   {
                     "id": "marks",
@@ -10141,8 +10141,8 @@
                 "pageName": null,
                 "trail": [
                   {
-                    "id": "raid",
-                    "name": "Raid"
+                    "id": "tools",
+                    "name": "Tools"
                   },
                   {
                     "id": "marks",
@@ -10374,16 +10374,16 @@
             "themeName": "default",
             "transition": "pop",
             "view": {
-              "key": "raid/p0",
+              "key": "tools/p0",
               "location": {
-                "deck": "raid",
+                "deck": "tools",
                 "pageCount": 1,
                 "pageIndex": 0,
                 "pageName": "Calls",
                 "trail": [
                   {
-                    "id": "raid",
-                    "name": "Raid"
+                    "id": "tools",
+                    "name": "Tools"
                   }
                 ]
               },
@@ -10637,8 +10637,8 @@
                 "pageName": null,
                 "trail": [
                   {
-                    "id": "raid",
-                    "name": "Raid"
+                    "id": "tools",
+                    "name": "Tools"
                   },
                   {
                     "id": "marks",
@@ -10674,7 +10674,7 @@
           },
           "args": {
             "componentId": "open_marks",
-            "viewKey": "raid/p0"
+            "viewKey": "tools/p0"
           },
           "call": "press"
         },
@@ -10885,8 +10885,8 @@
                     "appAction": null,
                     "col": 0,
                     "enabled": true,
-                    "id": "world_map",
-                    "label": "World map",
+                    "id": "volume_up",
+                    "label": "Volume up",
                     "row": 0
                   },
                   {
@@ -10894,8 +10894,8 @@
                     "appAction": null,
                     "col": 1,
                     "enabled": true,
-                    "id": "character",
-                    "label": "Character",
+                    "id": "volume_down",
+                    "label": "Volume down",
                     "row": 0,
                     "style": {
                       "--plinth-color-button-background-pressed": "#63272c",
@@ -10913,8 +10913,8 @@
                     "appAction": "open_folder",
                     "col": 2,
                     "enabled": true,
-                    "id": "open_raid",
-                    "label": "Raid",
+                    "id": "open_tools",
+                    "label": "Tools",
                     "row": 0
                   }
                 ],
@@ -11142,8 +11142,8 @@
                     "appAction": null,
                     "col": 0,
                     "enabled": true,
-                    "id": "world_map",
-                    "label": "World map",
+                    "id": "volume_up",
+                    "label": "Volume up",
                     "row": 0
                   },
                   {
@@ -11151,8 +11151,8 @@
                     "appAction": null,
                     "col": 1,
                     "enabled": true,
-                    "id": "character",
-                    "label": "Character",
+                    "id": "volume_down",
+                    "label": "Volume down",
                     "row": 0,
                     "style": {
                       "--plinth-color-button-background-pressed": "#63272c",
@@ -11170,8 +11170,8 @@
                     "appAction": "open_folder",
                     "col": 2,
                     "enabled": true,
-                    "id": "open_raid",
-                    "label": "Raid",
+                    "id": "open_tools",
+                    "label": "Tools",
                     "row": 0
                   }
                 ],
@@ -11373,16 +11373,16 @@
             "themeName": "default",
             "transition": "push",
             "view": {
-              "key": "raid/p0",
+              "key": "tools/p0",
               "location": {
-                "deck": "raid",
+                "deck": "tools",
                 "pageCount": 1,
                 "pageIndex": 0,
                 "pageName": "Calls",
                 "trail": [
                   {
-                    "id": "raid",
-                    "name": "Raid"
+                    "id": "tools",
+                    "name": "Tools"
                   }
                 ]
               },
@@ -11431,7 +11431,7 @@
             }
           },
           "args": {
-            "componentId": "open_raid",
+            "componentId": "open_tools",
             "viewKey": "root/world"
           },
           "call": "press"
@@ -11643,8 +11643,8 @@
                     "appAction": null,
                     "col": 0,
                     "enabled": true,
-                    "id": "world_map",
-                    "label": "World map",
+                    "id": "volume_up",
+                    "label": "Volume up",
                     "row": 0
                   },
                   {
@@ -11652,8 +11652,8 @@
                     "appAction": null,
                     "col": 1,
                     "enabled": true,
-                    "id": "character",
-                    "label": "Character",
+                    "id": "volume_down",
+                    "label": "Volume down",
                     "row": 0,
                     "style": {
                       "--plinth-color-button-background-pressed": "#63272c",
@@ -11671,8 +11671,8 @@
                     "appAction": "open_folder",
                     "col": 2,
                     "enabled": true,
-                    "id": "open_raid",
-                    "label": "Raid",
+                    "id": "open_tools",
+                    "label": "Tools",
                     "row": 0
                   }
                 ],
@@ -11682,7 +11682,7 @@
           },
           "args": {
             "componentId": "raid_key",
-            "viewKey": "raid/p0"
+            "viewKey": "tools/p0"
           },
           "call": "press"
         },
@@ -11877,16 +11877,16 @@
             "themeName": "default",
             "transition": "push",
             "view": {
-              "key": "raid/p0",
+              "key": "tools/p0",
               "location": {
-                "deck": "raid",
+                "deck": "tools",
                 "pageCount": 1,
                 "pageIndex": 0,
                 "pageName": "Calls",
                 "trail": [
                   {
-                    "id": "raid",
-                    "name": "Raid"
+                    "id": "tools",
+                    "name": "Tools"
                   }
                 ]
               },
@@ -11935,7 +11935,7 @@
             }
           },
           "args": {
-            "componentId": "open_raid",
+            "componentId": "open_tools",
             "viewKey": "root/world"
           },
           "call": "press"
@@ -12139,8 +12139,8 @@
                 "pageName": null,
                 "trail": [
                   {
-                    "id": "raid",
-                    "name": "Raid"
+                    "id": "tools",
+                    "name": "Tools"
                   },
                   {
                     "id": "marks",
@@ -12176,7 +12176,7 @@
           },
           "args": {
             "componentId": "open_marks",
-            "viewKey": "raid/p0"
+            "viewKey": "tools/p0"
           },
           "call": "press"
         },
@@ -12387,8 +12387,8 @@
                     "appAction": null,
                     "col": 0,
                     "enabled": true,
-                    "id": "world_map",
-                    "label": "World map",
+                    "id": "volume_up",
+                    "label": "Volume up",
                     "row": 0
                   },
                   {
@@ -12396,8 +12396,8 @@
                     "appAction": null,
                     "col": 1,
                     "enabled": true,
-                    "id": "character",
-                    "label": "Character",
+                    "id": "volume_down",
+                    "label": "Volume down",
                     "row": 0,
                     "style": {
                       "--plinth-color-button-background-pressed": "#63272c",
@@ -12415,8 +12415,8 @@
                     "appAction": "open_folder",
                     "col": 2,
                     "enabled": true,
-                    "id": "open_raid",
-                    "label": "Raid",
+                    "id": "open_tools",
+                    "label": "Tools",
                     "row": 0
                   }
                 ],
@@ -12621,16 +12621,16 @@
             "themeName": "default",
             "transition": "push",
             "view": {
-              "key": "raid/p0",
+              "key": "tools/p0",
               "location": {
-                "deck": "raid",
+                "deck": "tools",
                 "pageCount": 1,
                 "pageIndex": 0,
                 "pageName": "Calls",
                 "trail": [
                   {
-                    "id": "raid",
-                    "name": "Raid"
+                    "id": "tools",
+                    "name": "Tools"
                   }
                 ]
               },
@@ -12679,7 +12679,7 @@
             }
           },
           "args": {
-            "componentId": "open_raid",
+            "componentId": "open_tools",
             "viewKey": "root/world"
           },
           "call": "press"
@@ -12883,8 +12883,8 @@
                 "pageName": null,
                 "trail": [
                   {
-                    "id": "raid",
-                    "name": "Raid"
+                    "id": "tools",
+                    "name": "Tools"
                   },
                   {
                     "id": "bag",
@@ -12920,7 +12920,7 @@
           },
           "args": {
             "componentId": "open_bag",
-            "viewKey": "raid/p0"
+            "viewKey": "tools/p0"
           },
           "call": "press"
         },
@@ -13123,8 +13123,8 @@
                 "pageName": null,
                 "trail": [
                   {
-                    "id": "raid",
-                    "name": "Raid"
+                    "id": "tools",
+                    "name": "Tools"
                   },
                   {
                     "id": "bag",
@@ -13377,8 +13377,8 @@
                     "appAction": null,
                     "col": 0,
                     "enabled": true,
-                    "id": "world_map",
-                    "label": "World map",
+                    "id": "volume_up",
+                    "label": "Volume up",
                     "row": 0
                   },
                   {
@@ -13386,8 +13386,8 @@
                     "appAction": null,
                     "col": 1,
                     "enabled": true,
-                    "id": "character",
-                    "label": "Character",
+                    "id": "volume_down",
+                    "label": "Volume down",
                     "row": 0,
                     "style": {
                       "--plinth-color-button-background-pressed": "#63272c",
@@ -13405,8 +13405,8 @@
                     "appAction": "open_folder",
                     "col": 2,
                     "enabled": true,
-                    "id": "open_raid",
-                    "label": "Raid",
+                    "id": "open_tools",
+                    "label": "Tools",
                     "row": 0
                   }
                 ],
@@ -13608,16 +13608,16 @@
             "themeName": "default",
             "transition": "push",
             "view": {
-              "key": "raid/p0",
+              "key": "tools/p0",
               "location": {
-                "deck": "raid",
+                "deck": "tools",
                 "pageCount": 1,
                 "pageIndex": 0,
                 "pageName": "Calls",
                 "trail": [
                   {
-                    "id": "raid",
-                    "name": "Raid"
+                    "id": "tools",
+                    "name": "Tools"
                   }
                 ]
               },
@@ -13666,7 +13666,7 @@
             }
           },
           "args": {
-            "componentId": "open_raid",
+            "componentId": "open_tools",
             "viewKey": "root/world"
           },
           "call": "press"
@@ -13862,16 +13862,16 @@
             "themeName": "default",
             "transition": "none",
             "view": {
-              "key": "raid/p0",
+              "key": "tools/p0",
               "location": {
-                "deck": "raid",
+                "deck": "tools",
                 "pageCount": 1,
                 "pageIndex": 0,
                 "pageName": "Calls",
                 "trail": [
                   {
-                    "id": "raid",
-                    "name": "Raid"
+                    "id": "tools",
+                    "name": "Tools"
                   }
                 ]
               },
@@ -13921,7 +13921,7 @@
           },
           "args": {
             "componentId": "lock",
-            "viewKey": "raid/p0"
+            "viewKey": "tools/p0"
           },
           "call": "press"
         },
@@ -14116,16 +14116,16 @@
             "themeName": "default",
             "transition": "none",
             "view": {
-              "key": "raid/p0",
+              "key": "tools/p0",
               "location": {
-                "deck": "raid",
+                "deck": "tools",
                 "pageCount": 1,
                 "pageIndex": 0,
                 "pageName": "Calls",
                 "trail": [
                   {
-                    "id": "raid",
-                    "name": "Raid"
+                    "id": "tools",
+                    "name": "Tools"
                   }
                 ]
               },
@@ -14175,7 +14175,7 @@
           },
           "args": {
             "componentId": "raid_key",
-            "viewKey": "raid/p0"
+            "viewKey": "tools/p0"
           },
           "call": "press"
         }
@@ -14392,8 +14392,8 @@
                     "appAction": null,
                     "col": 0,
                     "enabled": true,
-                    "id": "world_map",
-                    "label": "World map",
+                    "id": "volume_up",
+                    "label": "Volume up",
                     "row": 0
                   },
                   {
@@ -14401,8 +14401,8 @@
                     "appAction": null,
                     "col": 1,
                     "enabled": true,
-                    "id": "character",
-                    "label": "Character",
+                    "id": "volume_down",
+                    "label": "Volume down",
                     "row": 0,
                     "style": {
                       "--plinth-color-button-background-pressed": "#63272c",
@@ -14420,8 +14420,8 @@
                     "appAction": "open_folder",
                     "col": 2,
                     "enabled": true,
-                    "id": "open_raid",
-                    "label": "Raid",
+                    "id": "open_tools",
+                    "label": "Tools",
                     "row": 0
                   }
                 ],
@@ -14623,16 +14623,16 @@
             "themeName": "default",
             "transition": "push",
             "view": {
-              "key": "raid/p0",
+              "key": "tools/p0",
               "location": {
-                "deck": "raid",
+                "deck": "tools",
                 "pageCount": 1,
                 "pageIndex": 0,
                 "pageName": "Calls",
                 "trail": [
                   {
-                    "id": "raid",
-                    "name": "Raid"
+                    "id": "tools",
+                    "name": "Tools"
                   }
                 ]
               },
@@ -14681,7 +14681,7 @@
             }
           },
           "args": {
-            "componentId": "open_raid",
+            "componentId": "open_tools",
             "viewKey": "root/world"
           },
           "call": "press"
@@ -14885,8 +14885,8 @@
                 "pageName": null,
                 "trail": [
                   {
-                    "id": "raid",
-                    "name": "Raid"
+                    "id": "tools",
+                    "name": "Tools"
                   },
                   {
                     "id": "marks",
@@ -14922,7 +14922,7 @@
           },
           "args": {
             "componentId": "open_marks",
-            "viewKey": "raid/p0"
+            "viewKey": "tools/p0"
           },
           "call": "press"
         },
@@ -15125,8 +15125,8 @@
                 "pageName": null,
                 "trail": [
                   {
-                    "id": "raid",
-                    "name": "Raid"
+                    "id": "tools",
+                    "name": "Tools"
                   },
                   {
                     "id": "marks",
@@ -15365,8 +15365,8 @@
                 "pageName": null,
                 "trail": [
                   {
-                    "id": "raid",
-                    "name": "Raid"
+                    "id": "tools",
+                    "name": "Tools"
                   },
                   {
                     "id": "marks",
@@ -15605,8 +15605,8 @@
                 "pageName": null,
                 "trail": [
                   {
-                    "id": "raid",
-                    "name": "Raid"
+                    "id": "tools",
+                    "name": "Tools"
                   },
                   {
                     "id": "marks",
@@ -15877,8 +15877,8 @@
                     "appAction": null,
                     "col": 0,
                     "enabled": true,
-                    "id": "world_map",
-                    "label": "World map",
+                    "id": "volume_up",
+                    "label": "Volume up",
                     "row": 0
                   },
                   {
@@ -15886,8 +15886,8 @@
                     "appAction": null,
                     "col": 1,
                     "enabled": true,
-                    "id": "character",
-                    "label": "Character",
+                    "id": "volume_down",
+                    "label": "Volume down",
                     "row": 0,
                     "style": {
                       "--plinth-color-button-background-pressed": "#63272c",
@@ -16133,8 +16133,8 @@
                     "appAction": null,
                     "col": 0,
                     "enabled": true,
-                    "id": "world_map",
-                    "label": "World map",
+                    "id": "volume_up",
+                    "label": "Volume up",
                     "row": 0
                   },
                   {
@@ -16142,8 +16142,8 @@
                     "appAction": null,
                     "col": 1,
                     "enabled": true,
-                    "id": "character",
-                    "label": "Character",
+                    "id": "volume_down",
+                    "label": "Volume down",
                     "row": 0,
                     "style": {
                       "--plinth-color-button-background-pressed": "#63272c",
@@ -16392,8 +16392,8 @@
                     "appAction": null,
                     "col": 0,
                     "enabled": true,
-                    "id": "world_map",
-                    "label": "World map",
+                    "id": "volume_up",
+                    "label": "Volume up",
                     "row": 0
                   },
                   {
@@ -16401,8 +16401,8 @@
                     "appAction": null,
                     "col": 1,
                     "enabled": true,
-                    "id": "character",
-                    "label": "Character",
+                    "id": "volume_down",
+                    "label": "Volume down",
                     "row": 0,
                     "style": {
                       "--plinth-color-button-background-pressed": "#63272c",
@@ -16651,8 +16651,8 @@
                     "appAction": null,
                     "col": 0,
                     "enabled": true,
-                    "id": "bags",
-                    "label": "Bags",
+                    "id": "browser",
+                    "label": "Browser",
                     "row": 0
                   },
                   {
@@ -16660,8 +16660,8 @@
                     "appAction": null,
                     "col": 1,
                     "enabled": true,
-                    "id": "spellbook",
-                    "label": "Spellbook",
+                    "id": "apps",
+                    "label": "Apps",
                     "row": 0
                   },
                   {
@@ -16909,8 +16909,8 @@
                     "appAction": null,
                     "col": 0,
                     "enabled": true,
-                    "id": "bags",
-                    "label": "Bags",
+                    "id": "browser",
+                    "label": "Browser",
                     "row": 0
                   },
                   {
@@ -16918,8 +16918,8 @@
                     "appAction": null,
                     "col": 1,
                     "enabled": true,
-                    "id": "spellbook",
-                    "label": "Spellbook",
+                    "id": "apps",
+                    "label": "Apps",
                     "row": 0
                   },
                   {
@@ -17167,8 +17167,8 @@
                     "appAction": null,
                     "col": 0,
                     "enabled": true,
-                    "id": "quest_log",
-                    "label": "Quest log",
+                    "id": "games",
+                    "label": "Games",
                     "row": 0
                   },
                   {
@@ -17178,8 +17178,8 @@
                     "enabled": true,
                     "iconId": "t1i0",
                     "iconMask": true,
-                    "id": "talents",
-                    "label": "Talents",
+                    "id": "media",
+                    "label": "Media",
                     "row": 0
                   },
                   {
@@ -17428,8 +17428,8 @@
                     "appAction": null,
                     "col": 0,
                     "enabled": true,
-                    "id": "quest_log",
-                    "label": "Quest log",
+                    "id": "games",
+                    "label": "Games",
                     "row": 0
                   },
                   {
@@ -17439,8 +17439,8 @@
                     "enabled": true,
                     "iconId": "t1i0",
                     "iconMask": true,
-                    "id": "talents",
-                    "label": "Talents",
+                    "id": "media",
+                    "label": "Media",
                     "row": 0
                   },
                   {
@@ -17688,8 +17688,8 @@
                     "appAction": null,
                     "col": 0,
                     "enabled": true,
-                    "id": "quest_log",
-                    "label": "Quest log",
+                    "id": "games",
+                    "label": "Games",
                     "row": 0
                   },
                   {
@@ -17699,8 +17699,8 @@
                     "enabled": true,
                     "iconId": "t1i0",
                     "iconMask": true,
-                    "id": "talents",
-                    "label": "Talents",
+                    "id": "media",
+                    "label": "Media",
                     "row": 0
                   },
                   {
@@ -17948,8 +17948,8 @@
                     "appAction": null,
                     "col": 0,
                     "enabled": true,
-                    "id": "quest_log",
-                    "label": "Quest log",
+                    "id": "games",
+                    "label": "Games",
                     "row": 0
                   },
                   {
@@ -17959,8 +17959,8 @@
                     "enabled": true,
                     "iconId": "t1i0",
                     "iconMask": true,
-                    "id": "talents",
-                    "label": "Talents",
+                    "id": "media",
+                    "label": "Media",
                     "row": 0
                   },
                   {
@@ -18196,8 +18196,8 @@
                     "appAction": null,
                     "col": 0,
                     "enabled": true,
-                    "id": "world_map",
-                    "label": "World map",
+                    "id": "volume_up",
+                    "label": "Volume up",
                     "row": 0
                   },
                   {
@@ -18205,8 +18205,8 @@
                     "appAction": null,
                     "col": 1,
                     "enabled": true,
-                    "id": "character",
-                    "label": "Character",
+                    "id": "volume_down",
+                    "label": "Volume down",
                     "row": 0,
                     "style": {
                       "--plinth-color-button-background-pressed": "#63272c",
@@ -18443,8 +18443,8 @@
                     "appAction": null,
                     "col": 0,
                     "enabled": true,
-                    "id": "world_map",
-                    "label": "World map",
+                    "id": "volume_up",
+                    "label": "Volume up",
                     "row": 0
                   },
                   {
@@ -18452,8 +18452,8 @@
                     "appAction": null,
                     "col": 1,
                     "enabled": true,
-                    "id": "character",
-                    "label": "Character",
+                    "id": "volume_down",
+                    "label": "Volume down",
                     "row": 0,
                     "style": {
                       "--plinth-color-button-background-pressed": "#63272c",
@@ -18696,8 +18696,8 @@
                     "appAction": null,
                     "col": 0,
                     "enabled": true,
-                    "id": "world_map",
-                    "label": "World map",
+                    "id": "volume_up",
+                    "label": "Volume up",
                     "row": 0
                   },
                   {
@@ -18705,8 +18705,8 @@
                     "appAction": null,
                     "col": 1,
                     "enabled": true,
-                    "id": "character",
-                    "label": "Character",
+                    "id": "volume_down",
+                    "label": "Volume down",
                     "row": 0,
                     "style": {
                       "--plinth-color-button-background-pressed": "#63272c",
@@ -18946,8 +18946,8 @@
                     "appAction": null,
                     "col": 0,
                     "enabled": true,
-                    "id": "world_map",
-                    "label": "World map",
+                    "id": "volume_up",
+                    "label": "Volume up",
                     "row": 0
                   },
                   {
@@ -18955,8 +18955,8 @@
                     "appAction": null,
                     "col": 1,
                     "enabled": true,
-                    "id": "character",
-                    "label": "Character",
+                    "id": "volume_down",
+                    "label": "Volume down",
                     "row": 0,
                     "style": {
                       "--plinth-color-button-background-pressed": "#63272c",
@@ -19199,8 +19199,8 @@
                     "appAction": null,
                     "col": 0,
                     "enabled": true,
-                    "id": "bags",
-                    "label": "Bags",
+                    "id": "browser",
+                    "label": "Browser",
                     "row": 0
                   },
                   {
@@ -19208,8 +19208,8 @@
                     "appAction": null,
                     "col": 1,
                     "enabled": true,
-                    "id": "spellbook",
-                    "label": "Spellbook",
+                    "id": "apps",
+                    "label": "Apps",
                     "row": 0
                   }
                 ],
@@ -19431,8 +19431,8 @@
                     "appAction": null,
                     "col": 0,
                     "enabled": true,
-                    "id": "world_map",
-                    "label": "World map",
+                    "id": "volume_up",
+                    "label": "Volume up",
                     "row": 0
                   },
                   {
@@ -19440,8 +19440,8 @@
                     "appAction": null,
                     "col": 1,
                     "enabled": true,
-                    "id": "character",
-                    "label": "Character",
+                    "id": "volume_down",
+                    "label": "Volume down",
                     "row": 0,
                     "style": {
                       "--plinth-color-button-background-pressed": "#63272c",
@@ -19685,8 +19685,8 @@
                     "appAction": null,
                     "col": 0,
                     "enabled": true,
-                    "id": "world_map",
-                    "label": "World map",
+                    "id": "volume_up",
+                    "label": "Volume up",
                     "row": 0
                   },
                   {
@@ -19694,8 +19694,8 @@
                     "appAction": null,
                     "col": 1,
                     "enabled": true,
-                    "id": "character",
-                    "label": "Character",
+                    "id": "volume_down",
+                    "label": "Volume down",
                     "row": 0,
                     "style": {
                       "--plinth-color-button-background-pressed": "#63272c",
@@ -19935,8 +19935,8 @@
                     "appAction": null,
                     "col": 0,
                     "enabled": true,
-                    "id": "world_map",
-                    "label": "World map",
+                    "id": "volume_up",
+                    "label": "Volume up",
                     "row": 0
                   },
                   {
@@ -19944,8 +19944,8 @@
                     "appAction": null,
                     "col": 1,
                     "enabled": true,
-                    "id": "character",
-                    "label": "Character",
+                    "id": "volume_down",
+                    "label": "Volume down",
                     "row": 0,
                     "style": {
                       "--plinth-color-button-background-pressed": "#63272c",
@@ -20188,8 +20188,8 @@
                     "appAction": null,
                     "col": 0,
                     "enabled": true,
-                    "id": "world_map",
-                    "label": "World map",
+                    "id": "volume_up",
+                    "label": "Volume up",
                     "row": 0
                   },
                   {
@@ -20197,8 +20197,8 @@
                     "appAction": null,
                     "col": 1,
                     "enabled": true,
-                    "id": "character",
-                    "label": "Character",
+                    "id": "volume_down",
+                    "label": "Volume down",
                     "row": 0,
                     "style": {
                       "--plinth-color-button-background-pressed": "#63272c",
@@ -20441,8 +20441,8 @@
                     "appAction": null,
                     "col": 0,
                     "enabled": true,
-                    "id": "world_map",
-                    "label": "World map",
+                    "id": "volume_up",
+                    "label": "Volume up",
                     "row": 0
                   },
                   {
@@ -20450,8 +20450,8 @@
                     "appAction": null,
                     "col": 1,
                     "enabled": true,
-                    "id": "character",
-                    "label": "Character",
+                    "id": "volume_down",
+                    "label": "Volume down",
                     "row": 0,
                     "style": {
                       "--plinth-color-button-background-pressed": "#63272c",

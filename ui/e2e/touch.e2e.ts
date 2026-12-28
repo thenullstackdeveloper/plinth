@@ -49,10 +49,10 @@ test.beforeEach(async ({ page }) => {
 
 test("a long touch presses once when it lifts", async ({ page }) => {
   await page.goto("/");
-  await expect(page.getByRole("button", { name: "World map" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Volume up" })).toBeVisible();
   const cdp = await touchScreen(page);
   await recordLifts(page);
-  const at = await centreOf(page, "World map");
+  const at = await centreOf(page, "Volume up");
 
   await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ ...at, id: 0 }] });
   await page.waitForTimeout(1500);
@@ -64,9 +64,9 @@ test("a long touch presses once when it lifts", async ({ page }) => {
   await expect.poll(() => lifts(page)).toEqual(["touch pointerup"]);
   await expect
     .poll(() => presses(page))
-    .toEqual([{ cmd: "press", args: { componentId: "world_map", viewKey: "root/world", touch: true } }]);
+    .toEqual([{ cmd: "press", args: { componentId: "volume_up", viewKey: "root/world", touch: true } }]);
   // The view is the one that press answered with: the same page, and no error.
-  await expect(page.getByRole("button", { name: "World map" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Volume up" })).toBeVisible();
   await expect(page.getByRole("alert")).toHaveCount(0);
   expect((await calls(page)).filter((c) => c.cmd === "navigate")).toEqual([]);
   // Nothing more arrives after the lift.
@@ -76,20 +76,20 @@ test("a long touch presses once when it lifts", async ({ page }) => {
 
 test("a finger held on a button fires its long press", async ({ page }) => {
   await installFakeBackend(page, {
-    pages: [[{ ...game("world_map", "World map", 0, 0), longPress: { enabled: true } }, game("character", "Character", 0, 1)]],
+    pages: [[{ ...game("volume_up", "Volume up", 0, 0), longPress: { enabled: true } }, game("volume_down", "Volume down", 0, 1)]],
     pageIds: ["world"],
   });
   await page.goto("/");
-  await expect(page.getByRole("button", { name: "World map" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Volume up" })).toBeVisible();
   const cdp = await touchScreen(page);
   await recordLifts(page);
-  const at = await centreOf(page, "World map");
+  const at = await centreOf(page, "Volume up");
 
   await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ ...at, id: 0 }] });
   // Held past the 400 ms: the long press goes out with the finger still down.
   await expect
     .poll(() => presses(page))
-    .toEqual([{ cmd: "press", args: { componentId: "world_map", viewKey: "root/world", touch: true, gesture: "longPress" } }]);
+    .toEqual([{ cmd: "press", args: { componentId: "volume_up", viewKey: "root/world", touch: true, gesture: "longPress" } }]);
   await page.waitForTimeout(300);
   await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
 
@@ -101,14 +101,14 @@ test("a finger held on a button fires its long press", async ({ page }) => {
 
 test("two finger taps fire the double tap", async ({ page }) => {
   await installFakeBackend(page, {
-    pages: [[{ ...game("world_map", "World map", 0, 0), doubleTap: { enabled: true } }, game("character", "Character", 0, 1)]],
+    pages: [[{ ...game("volume_up", "Volume up", 0, 0), doubleTap: { enabled: true } }, game("volume_down", "Volume down", 0, 1)]],
     pageIds: ["world"],
   });
   await page.goto("/");
-  await expect(page.getByRole("button", { name: "World map" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Volume up" })).toBeVisible();
   const cdp = await touchScreen(page);
   await recordLifts(page);
-  const at = await centreOf(page, "World map");
+  const at = await centreOf(page, "Volume up");
 
   for (let i = 0; i < 2; i++) {
     await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ ...at, id: 0 }] });
@@ -119,7 +119,7 @@ test("two finger taps fire the double tap", async ({ page }) => {
   await expect.poll(() => lifts(page)).toEqual(["touch pointerup", "touch pointerup"]);
   await expect
     .poll(() => presses(page))
-    .toEqual([{ cmd: "press", args: { componentId: "world_map", viewKey: "root/world", touch: true, gesture: "doubleTap" } }]);
+    .toEqual([{ cmd: "press", args: { componentId: "volume_up", viewKey: "root/world", touch: true, gesture: "doubleTap" } }]);
   // No tap comes after the window.
   await page.waitForTimeout(500);
   expect(await presses(page)).toHaveLength(1);
@@ -127,17 +127,17 @@ test("two finger taps fire the double tap", async ({ page }) => {
 
 test("two fingers on two buttons press both", async ({ page }) => {
   await page.goto("/");
-  await expect(page.getByRole("button", { name: "World map" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Volume up" })).toBeVisible();
   const cdp = await touchScreen(page);
   await recordLifts(page);
-  const worldMap = await centreOf(page, "World map");
-  const character = await centreOf(page, "Character");
+  const volumeUp = await centreOf(page, "Volume up");
+  const volume_down = await centreOf(page, "Volume down");
 
   await cdp.send("Input.dispatchTouchEvent", {
     type: "touchStart",
     touchPoints: [
-      { ...worldMap, id: 0 },
-      { ...character, id: 1 },
+      { ...volumeUp, id: 0 },
+      { ...volume_down, id: 1 },
     ],
   });
   await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
@@ -145,7 +145,7 @@ test("two fingers on two buttons press both", async ({ page }) => {
   await expect.poll(() => lifts(page)).toEqual(["touch pointerup", "touch pointerup"]);
   await expect
     .poll(async () => (await presses(page)).map((c) => c.args as { componentId: string }).map((a) => a.componentId).sort())
-    .toEqual(["character", "world_map"]);
+    .toEqual(["volume_down", "volume_up"]);
   for (const press of await presses(page)) {
     expect(press.args).toMatchObject({ viewKey: "root/world", touch: true });
   }
@@ -245,7 +245,7 @@ test("a finger held on a repeat button sends while held", async ({ page }) => {
   await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
   await expect.poll(sent).toEqual([down, release, touchEnded, down, release, touchEnded]);
   expect(await lifts(page)).toEqual(["touch pointerup", "touch pointercancel"]);
-  await expect(page.getByRole("button", { name: "World map" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Volume up" })).toBeVisible();
 });
 
 /** Enshrouded in use with `niebla/`, `REPEAT_TEMPLATE`, on the panel, and `raid` to pick; the user's own is `desktop/`. */
@@ -277,7 +277,7 @@ const question = (page: Page) => page.getByRole("alertdialog", { name: "Change t
 async function openPanel(page: Page): Promise<CDPSession> {
   await installFakeBackend(page, IN_ENSHROUDED);
   await page.goto("/");
-  await expect(page.getByRole("button", { name: "World map" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Volume up" })).toBeVisible();
   await expect
     .poll(async () => (await calls(page)).filter((c) => c.cmd === "plugin:event|listen").map((c) => (c.args as { event: string }).event))
     .toContain("template-question");
@@ -297,20 +297,20 @@ const answers = async (page: Page) =>
 
 test("a finger answers the question about the template, and outside it keeps the one there is", async ({ page }) => {
   const cdp = await openPanel(page);
-  const worldMap = page.getByRole("button", { name: "World map" });
-  const corner = await box(worldMap);
+  const volumeUp = page.getByRole("button", { name: "Volume up" });
+  const corner = await box(volumeUp);
 
   await pickRaid(page);
   await tap(cdp, await middleOf(question(page).getByRole("button", { name: "Keep `niebla/`", exact: true })));
   await expect(question(page)).toHaveCount(0);
   await expect.poll(() => answers(page)).toEqual([{ id: 1, change: false }]);
-  await expect(worldMap).toBeVisible();
+  await expect(volumeUp).toBeVisible();
 
   await pickRaid(page);
   await tap(cdp, { x: corner.x + 5, y: corner.y + 5 });
   await expect(question(page)).toHaveCount(0);
   await expect.poll(() => answers(page)).toEqual([{ id: 1, change: false }, { id: 2, change: false }]);
-  await expect(worldMap).toBeVisible();
+  await expect(volumeUp).toBeVisible();
 
   await pickRaid(page);
   await tap(cdp, await middleOf(question(page).getByRole("button", { name: "Change", exact: true })));
@@ -388,5 +388,5 @@ test("a question that goes away under a finger is not answered", async ({ page }
   await page.waitForTimeout(500);
   expect(await answers(page)).toEqual([]);
   expect(await presses(page)).toEqual([]);
-  await expect(page.getByRole("button", { name: "World map" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Volume up" })).toBeVisible();
 });

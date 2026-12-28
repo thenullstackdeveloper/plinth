@@ -22,19 +22,19 @@ test("dots in a narrow sidebar", () => {
 });
 
 test("the whole path when it fits", () => {
-  expect(trailText(["Raid", "Marks"], " · 1/2", () => true)).toBe("Raid › Marks · 1/2");
+  expect(trailText(["Tools", "Marks"], " · 1/2", () => true)).toBe("Tools › Marks · 1/2");
 });
 
 test("drops the outer folders first", () => {
-  // "Raid › Marks › Ground" has 21 characters and "… › Marks › Ground" 18.
+  // "Tools › Marks › Ground" has 21 characters and "… › Marks › Ground" 18.
   const fits = (text: string) => text.length <= 14;
-  expect(trailText(["Raid", "Marks", "Ground"], "", fits)).toBe("… › Ground");
+  expect(trailText(["Tools", "Marks", "Ground"], "", fits)).toBe("… › Ground");
 });
 
 test("keeps the last folder even if nothing fits", () => {
-  expect(trailText(["Raid", "Marks", "Ground"], " · 2/3", () => false)).toBe("… › Ground · 2/3");
+  expect(trailText(["Tools", "Marks", "Ground"], " · 2/3", () => false)).toBe("… › Ground · 2/3");
 });
 
 test("a single folder is never prefixed", () => {
-  expect(trailText(["Raid"], "", () => false)).toBe("Raid");
+  expect(trailText(["Tools"], "", () => false)).toBe("Tools");
 });

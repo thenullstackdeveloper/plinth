@@ -20,7 +20,7 @@ const sidebar = [
   appComponent("switch_side", "Switch side", "switch_sidebar"),
   appComponent("quit", "Quit", "quit"),
 ];
-const pages = [[component("world_map", "World map")], [component("bags", "Bags")]];
+const pages = [[component("volume_up", "Volume up")], [component("browser", "Browser")]];
 /** Two images that are not the same, for the panel's background and a page's. */
 const PANEL_BACKGROUND = "data:image/png;base64,iVBORw0KGgo=";
 const PAGE_BACKGROUND = "data:image/png;base64,ab+/";
@@ -124,8 +124,8 @@ export const ShowsTheCurrentPage: Story = {
   name: "Second page",
   beforeEach: showing({ at: 1 }),
   play: async ({ canvas }) => {
-    await expect(canvas.getByRole("button", { name: "Bags" })).toBeVisible();
-    await expect(canvas.queryByRole("button", { name: "World map" })).toBeNull();
+    await expect(canvas.getByRole("button", { name: "Browser" })).toBeVisible();
+    await expect(canvas.queryByRole("button", { name: "Volume up" })).toBeNull();
   },
 };
 
@@ -153,8 +153,8 @@ export const PressesAnswerAsRust: Story = {
   tags: ["!dev", "!autodocs"],
   beforeEach: showing({ sidebarSide: "left" }),
   play: async ({ canvas, canvasElement, userEvent }) => {
-    await userEvent.click(canvas.getByRole("button", { name: "World map" }));
-    await expect(await canvas.findByRole("button", { name: "World map" })).toBeVisible();
+    await userEvent.click(canvas.getByRole("button", { name: "Volume up" }));
+    await expect(await canvas.findByRole("button", { name: "Volume up" })).toBeVisible();
     await userEvent.click(canvas.getByRole("button", { name: "Switch side" }));
     await waitFor(() => expect(canvasElement.querySelector(".panel[data-side]")).toHaveAttribute("data-side", "right"));
     await userEvent.click(canvas.getByRole("button", { name: "Lock" }));

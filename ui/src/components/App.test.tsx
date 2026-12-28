@@ -25,7 +25,7 @@ function emit(event: string, payload: unknown = null) {
   for (const handler of handlers[event] ?? []) handler({ event, id: 1, payload });
 }
 
-const worldMap = component("world_map", "World map");
+const volumeUp = component("volume_up", "Volume up");
 
 /** The backend answers `press` with the view, as the Tauri command does. */
 function backend(view: RenderView, onPress: () => Promise<unknown> = () => Promise.resolve(view)) {
@@ -53,30 +53,30 @@ afterEach(() => {
 });
 
 test("renders the buttons of the current page", async () => {
-  backend(viewWith([[worldMap]]));
+  backend(viewWith([[volumeUp]]));
   render(<App />);
-  expect(await screen.findByRole("button", { name: "World map" })).toBeTruthy();
+  expect(await screen.findByRole("button", { name: "Volume up" })).toBeTruthy();
 });
 
 test("pressing a button calls press with its id", async () => {
-  backend(viewWith([[worldMap]]));
+  backend(viewWith([[volumeUp]]));
   render(<App />);
-  await userEvent.click(await screen.findByRole("button", { name: "World map" }));
-  expect(invokeMock).toHaveBeenCalledWith("press", { componentId: "world_map", viewKey: "root/p0" });
+  await userEvent.click(await screen.findByRole("button", { name: "Volume up" }));
+  expect(invokeMock).toHaveBeenCalledWith("press", { componentId: "volume_up", viewKey: "root/p0" });
 });
 
 test("falls back to the id when there is no label", async () => {
-  backend(viewWith([[component("world_map", null)]]));
+  backend(viewWith([[component("volume_up", null)]]));
   render(<App />);
-  expect(await screen.findByRole("button", { name: "world_map" })).toBeTruthy();
+  expect(await screen.findByRole("button", { name: "volume_up" })).toBeTruthy();
 });
 
 test("shows the error when press fails", async () => {
-  backend(viewWith([[worldMap]]), () => Promise.reject("unknown"));
+  backend(viewWith([[volumeUp]]), () => Promise.reject("unknown"));
   render(<App />);
-  await userEvent.click(await screen.findByRole("button", { name: "World map" }));
+  await userEvent.click(await screen.findByRole("button", { name: "Volume up" }));
   const alert = await screen.findByRole("alert");
-  expect([...alert.children].map((line) => line.textContent)).toEqual(['"World map" did not work', "unknown"]);
+  expect([...alert.children].map((line) => line.textContent)).toEqual(['"Volume up" did not work', "unknown"]);
   // Over the page, so the sidebar stays free.
   expect(alert.parentElement).toBe(screen.getByRole("region", { name: "Page" }));
 });
@@ -98,16 +98,16 @@ test("with no view, a failed load still shows, on the default theme", async () =
 });
 
 test("renders the buttons of the current page, not the first", async () => {
-  backend(viewWith([[worldMap], [component("bags", "Bags")]], { at: 1 }));
+  backend(viewWith([[volumeUp], [component("browser", "Browser")]], { at: 1 }));
   render(<App />);
-  expect(await screen.findByRole("button", { name: "Bags" })).toBeTruthy();
-  expect(screen.queryByRole("button", { name: "World map" })).toBeNull();
+  expect(await screen.findByRole("button", { name: "Browser" })).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Volume up" })).toBeNull();
 });
 
 test("reloads the view when the panel changes", async () => {
-  backend(viewWith([[worldMap]]));
+  backend(viewWith([[volumeUp]]));
   render(<App />);
-  await screen.findByRole("button", { name: "World map" });
+  await screen.findByRole("button", { name: "Volume up" });
   expect(listenMock).toHaveBeenCalledWith("panel-changed", expect.any(Function));
 
   backend(viewWith([[component("action_1", "Action 1")]]));
@@ -133,9 +133,9 @@ test("redraws a value that changed, without asking for the images", async () => 
 });
 
 test("shows why a template did not load, over the panel, until Close", async () => {
-  backend(viewWith([[worldMap]]));
+  backend(viewWith([[volumeUp]]));
   render(<App />);
-  await screen.findByRole("button", { name: "World map" });
+  await screen.findByRole("button", { name: "Volume up" });
   expect(listenMock).toHaveBeenCalledWith("template-error", expect.any(Function));
 
   const message = "components `a` and `b` share a cell on page 0";
@@ -145,7 +145,7 @@ test("shows why a template did not load, over the panel, until Close", async () 
   expect(alert.textContent).toContain("`broken` did not load");
   expect(alert.textContent).toContain(message);
   // The panel keeps its template, and is not asked for it again.
-  expect(screen.getByRole("button", { name: "World map" })).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Volume up" })).toBeTruthy();
   expect(invokeMock.mock.calls.filter(([command]) => command === "render_state")).toHaveLength(1);
 
   await userEvent.click(screen.getByRole("button", { name: "Close" }));
@@ -161,7 +161,7 @@ const launchers: TemplateError = {
 /** The backend starts with `errors` to tell, given by `startup_errors`. */
 function startsWith(errors: TemplateError[] | Promise<TemplateError[]>) {
   invokeMock.mockImplementation((command: string) => {
-    if (command === "render_state") return Promise.resolve(viewWith([[worldMap]]));
+    if (command === "render_state") return Promise.resolve(viewWith([[volumeUp]]));
     if (command === "startup_errors") return Promise.resolve(errors);
     return Promise.reject(new Error(`unexpected command ${command}`));
   });
@@ -185,7 +185,7 @@ test("tells on start what did not load, one card after another", async () => {
 
   await screen.findByRole("alert");
   expectCard(broken);
-  expect(screen.getByRole("button", { name: "World map" })).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Volume up" })).toBeTruthy();
 
   await close();
   expectCard(launchers);
@@ -198,7 +198,7 @@ test("tells on start what did not load, one card after another", async () => {
 test("shows no card when everything loaded on start", async () => {
   startsWith([]);
   render(<App />);
-  await screen.findByRole("button", { name: "World map" });
+  await screen.findByRole("button", { name: "Volume up" });
   await act(async () => {});
   expect(timesAsked()).toBe(1);
   expect(screen.queryByRole("alert")).toBeNull();
@@ -224,7 +224,7 @@ test("what did not load on start waits behind a template picked before Rust answ
   let answer: (errors: TemplateError[]) => void = () => {};
   startsWith(new Promise((resolve) => (answer = resolve)));
   render(<App />);
-  await screen.findByRole("button", { name: "World map" });
+  await screen.findByRole("button", { name: "Volume up" });
   const picked = { name: "picked", message: "page grid width" };
   await act(async () => emit("template-error", picked));
 
@@ -252,7 +252,7 @@ function backendAsking(waiting: TemplateQuestion | null, view: RenderView) {
 const answers = () => invokeMock.mock.calls.filter(([command]) => command === "answer_template_question");
 
 test("a question that was waiting when the panel loads is asked, and its answer sent once", async () => {
-  backendAsking(raidAsked, viewWith([[worldMap]]));
+  backendAsking(raidAsked, viewWith([[volumeUp]]));
   render(<App />);
   expect(await screen.findByRole("alertdialog", { name: "Change to `raid`?" })).toBeTruthy();
   expect(answers()).toEqual([]);
@@ -263,21 +263,21 @@ test("a question that was waiting when the panel loads is asked, and its answer 
 });
 
 test("what was asked before the panel was listening gives way to what has come since", async () => {
-  backendAsking(null, viewWith([[worldMap]]));
+  backendAsking(null, viewWith([[volumeUp]]));
   const answered = invokeMock.getMockImplementation()!;
   let late: (question: typeof raidAsked) => void = () => {};
   invokeMock.mockImplementation((command, ...args) =>
     command === "template_question" ? new Promise((resolve) => (late = resolve)) : answered(command, ...args),
   );
   render(<App />);
-  await screen.findByRole("button", { name: "World map" });
+  await screen.findByRole("button", { name: "Volume up" });
   await act(async () => emit("template-question", null));
   await act(async () => late(raidAsked));
   expect(screen.queryByRole("alertdialog")).toBeNull();
 });
 
 test("a question that comes later is asked over the panel, in place of Quit, until null", async () => {
-  backendAsking(null, viewWith([[worldMap]], { sidebar: [appComponent("quit", "Quit", "quit")] }));
+  backendAsking(null, viewWith([[volumeUp]], { sidebar: [appComponent("quit", "Quit", "quit")] }));
   render(<App />);
   await userEvent.click(await screen.findByRole("button", { name: "Quit" }));
   expect(screen.getByRole("alertdialog", { name: "Quit Plinth?" })).toBeTruthy();
@@ -298,15 +298,15 @@ test("a question that comes later is asked over the panel, in place of Quit, unt
 
 // Four subscriptions: `panel-changed`, `panel-readings`, `template-error` and `template-question`.
 test("stops listening on unmount", async () => {
-  backend(viewWith([[worldMap]]));
+  backend(viewWith([[volumeUp]]));
   const { unmount } = render(<App />);
-  await screen.findByRole("button", { name: "World map" });
+  await screen.findByRole("button", { name: "Volume up" });
   unmount();
   expect(unlisten).toHaveBeenCalledTimes(4);
 });
 
 test("stops listening when unmounted before listen resolves", async () => {
-  backend(viewWith([[worldMap]]));
+  backend(viewWith([[volumeUp]]));
   const resolvers: ((fn: () => void) => void)[] = [];
   listenMock.mockImplementation(
     () => new Promise((resolve) => resolvers.push(resolve as (fn: () => void) => void)),
@@ -336,7 +336,7 @@ const templates: TemplateList = {
 /** The settings window opens on one display, and every change of the display or the template is refused with `refusal`. */
 function settingsBackend(refusal = "unexpected") {
   invokeMock.mockImplementation((command: string) => {
-    if (command === "render_state") return Promise.resolve(viewWith([[worldMap]]));
+    if (command === "render_state") return Promise.resolve(viewWith([[volumeUp]]));
     if (command === "template_images") return Promise.resolve({});
     if (command === "list_displays") {
       return Promise.resolve([
@@ -376,7 +376,7 @@ test("renders the settings view on #settings, with the panel only as a picture",
   settingsBackend();
   const { container } = render(<App />);
   expect(await screen.findByRole("group", { name: "Where the panel goes" })).toBeTruthy();
-  await waitFor(() => expect(container.querySelector(".panel-miniature .panel")?.textContent).toContain("World map"));
+  await waitFor(() => expect(container.querySelector(".panel-miniature .panel")?.textContent).toContain("Volume up"));
   expect(container.querySelectorAll(".panel")).toHaveLength(1);
   // None of its keys is a button of the window.
   expect(screen.queryAllByRole("button")).toHaveLength(0);

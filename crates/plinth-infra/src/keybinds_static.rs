@@ -1,26 +1,16 @@
 //! `GameKeybindProvider` backed by a fixed table: each action maps to a known
 //! key binding. It lets a game be driven through `press` before its
-//! real keybind configuration is read (WoW in phase 1).
+//! real keybind configuration is read.
 
 use std::collections::HashMap;
 
 use plinth_application::{GameKeybindProvider, ProviderError, ResolveError};
-use plinth_domain::{ActionCatalog, ActionId, GameAction, KeyBinding, ScanCode};
+#[cfg(any(test, feature = "testing"))]
+use plinth_domain::ScanCode;
+use plinth_domain::{ActionCatalog, ActionId, GameAction, KeyBinding};
 
-// World of Warcraft's default keys (evdev codes).
-/// World map: `M`.
-const WOW_KEY_M: ScanCode = ScanCode(50);
-/// Character panel: `C`.
-const WOW_KEY_C: ScanCode = ScanCode(46);
-/// Bags: `B`.
-const WOW_KEY_B: ScanCode = ScanCode(48);
-/// Spellbook: `P`.
-const WOW_KEY_P: ScanCode = ScanCode(25);
-/// Quest log: `L`.
-const WOW_KEY_L: ScanCode = ScanCode(38);
-/// Talents: `N`.
-const WOW_KEY_N: ScanCode = ScanCode(49);
-
+/// An action table fixed when Plinth is built. The application starts with
+/// [`StaticKeybindProvider::none`]: no game has its actions here yet.
 pub struct StaticKeybindProvider {
     bindings: HashMap<ActionId, KeyBinding>,
 }
@@ -32,16 +22,19 @@ impl StaticKeybindProvider {
         }
     }
 
-    /// The WoW actions of the demo panel, bound to their default keys.
-    pub fn wow_defaults() -> Self {
+    /// No action of any game: a template that names one is refused.
+    pub fn none() -> Self {
+        Self::new(Vec::new())
+    }
+
+    /// Two actions of a game that does not exist, to test what Plinth does
+    /// with the actions of a real one.
+    #[cfg(any(test, feature = "testing"))]
+    pub fn demo() -> Self {
         Self::new(
             [
-                ("wow.world_map", WOW_KEY_M),
-                ("wow.character", WOW_KEY_C),
-                ("wow.bags", WOW_KEY_B),
-                ("wow.spellbook", WOW_KEY_P),
-                ("wow.quest_log", WOW_KEY_L),
-                ("wow.talents", WOW_KEY_N),
+                ("demo.open_map", ScanCode(50)),
+                ("demo.open_bags", ScanCode(48)),
             ]
             .into_iter()
             .map(|(id, key)| (ActionId::new(id), KeyBinding::single_press(key)))
@@ -76,34 +69,9 @@ mod tests {
     }
 
     #[test]
-    fn wow_defaults_resolves_world_map_to_m() {
-        let provider = StaticKeybindProvider::wow_defaults();
-        assert_eq!(
-            provider.resolve(&action("wow.world_map")).unwrap(),
-            KeyBinding::single_press(ScanCode(50))
-        );
-    }
-
-    #[test]
-    fn unknown_action_is_not_bound() {
-        let provider = StaticKeybindProvider::wow_defaults();
-        assert!(matches!(
-            provider.resolve(&action("wow.nope")),
-            Err(ResolveError::NotBound(_))
-        ));
-    }
-
-    #[test]
-    fn wow_defaults_resolve_the_six_demo_keys() {
-        let provider = StaticKeybindProvider::wow_defaults();
-        for (id, code) in [
-            ("wow.world_map", 50),
-            ("wow.character", 46),
-            ("wow.bags", 48),
-            ("wow.spellbook", 25),
-            ("wow.quest_log", 38),
-            ("wow.talents", 49),
-        ] {
+    fn each_action_resolves_to_its_own_key() {
+        let provider = StaticKeybindProvider::demo();
+        for (id, code) in [("demo.open_map", 50), ("demo.open_bags", 48)] {
             assert_eq!(
                 provider.resolve(&action(id)).unwrap(),
                 KeyBinding::single_press(ScanCode(code)),
@@ -113,9 +81,28 @@ mod tests {
     }
 
     #[test]
+    fn unknown_action_is_not_bound() {
+        let provider = StaticKeybindProvider::demo();
+        assert!(matches!(
+            provider.resolve(&action("demo.nope")),
+            Err(ResolveError::NotBound(_))
+        ));
+    }
+
+    #[test]
     fn catalog_lists_the_table() {
-        let catalog = StaticKeybindProvider::wow_defaults().catalog();
-        assert!(catalog.contains(&ActionId::new("wow.world_map")));
-        assert!(!catalog.contains(&ActionId::new("wow.nope")));
+        let catalog = StaticKeybindProvider::demo().catalog();
+        assert!(catalog.contains(&ActionId::new("demo.open_map")));
+        assert!(!catalog.contains(&ActionId::new("demo.nope")));
+    }
+
+    #[test]
+    fn the_application_starts_with_no_action_of_any_game() {
+        let provider = StaticKeybindProvider::none();
+        assert!(provider.bindings.is_empty());
+        for id in ["demo.open_map", "wow.world_map"] {
+            assert!(!provider.catalog().contains(&ActionId::new(id)), "{id}");
+            assert!(provider.resolve(&action(id)).is_err(), "{id}");
+        }
     }
 }

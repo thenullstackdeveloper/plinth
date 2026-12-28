@@ -120,11 +120,11 @@ export const ARootPageWithANameSaysIt: Story = {
 
 export const InAFolderShowsItsPath: Story = {
   name: "Folder path",
-  args: { location: folder(["Raid", "Marks"], 0, 2, "Party") },
+  args: { location: folder(["Tools", "Marks"], 0, 2, "Party") },
   play: async ({ canvas, canvasElement }) => {
-    await expect(shownText(canvasElement)).toBe("Raid › Marks · 1/2");
+    await expect(shownText(canvasElement)).toBe("Tools › Marks · 1/2");
     await expect(dotsOf(canvasElement)).toHaveLength(0);
-    await expect(canvas.getByRole("img", { name: "Folder Raid › Marks, page 1 of 2: Party" })).toBe(
+    await expect(canvas.getByRole("img", { name: "Folder Tools › Marks, page 1 of 2: Party" })).toBe(
       stripOf(canvasElement),
     );
   },
@@ -132,10 +132,10 @@ export const InAFolderShowsItsPath: Story = {
 
 export const AOnePageFolderHasNoCounter: Story = {
   tags: ["!dev", "!autodocs"],
-  args: { location: folder(["Raid"], 0, 1) },
+  args: { location: folder(["Tools"], 0, 1) },
   play: async ({ canvas, canvasElement }) => {
-    await expect(shownText(canvasElement)).toBe("Raid");
-    await expect(canvas.getByRole("img", { name: "Folder Raid" })).toBe(stripOf(canvasElement));
+    await expect(shownText(canvasElement)).toBe("Tools");
+    await expect(canvas.getByRole("img", { name: "Folder Tools" })).toBe(stripOf(canvasElement));
   },
 };
 

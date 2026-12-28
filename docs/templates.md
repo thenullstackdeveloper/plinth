@@ -34,8 +34,7 @@ next, stop and mute). `Back`, first in the sidebar, leaves a folder, and is dimm
 (`app.toggle_mouse_guard`).
 It is a good example of a template with named icons and folders. `v-rising/`,
 V Rising's out-of-combat shortcuts on the default keys of V Rising 1.1, with icons of
-game-icons.net and Lucide named the same way (`game:lorc/castle`), and the two World of
-Warcraft templates, `wow-default-keys.yaml` and `wow-demo.yaml`, stay in **Built-in**, and so
+game-icons.net and Lucide named the same way (`game:lorc/castle`), stays in **Built-in**, and so
 does `features.yaml`, a page for each thing a button can do (see
 [The built-in templates](#the-built-in-templates)). If no template of either folder loads, Plinth opens the same `desktop` buttons without their icons, a
 copy built into the program, so the panel always starts.
@@ -51,7 +50,7 @@ In either folder, each template is either:
 - **a folder with a `template.yaml` file inside**, `x/template.yaml`. It is listed as `x/`, with
   the slash, and is the only kind that can reference images, which sit in the same folder.
 
-So a file `wow.yaml` and a folder `wow` are two different templates, `wow.yaml` and `wow/`.
+So a file `game.yaml` and a folder `game` are two different templates, `game.yaml` and `game/`.
 
 A folder counts as a template only if:
 
@@ -94,8 +93,7 @@ says:
   [Icons Plinth brings](#icons-plinth-brings)). Every key it sends goes to the window in
   front, so it is tried with Notepad in front. **Each new function is shown with a page of its
   own in `features.yaml`, not in `desktop/`.**
-- **`v-rising/`**, **`wow-demo.yaml`** and **`wow-default-keys.yaml`** are for their games.
-  `v-rising/` names its icons, of game-icons.net and of Lucide (`icon: "game:lorc/castle"`):
+- **`v-rising/`** is for its game. It names its icons, of game-icons.net and of Lucide (`icon: "game:lorc/castle"`):
   the folder holds only its `template.yaml`.
 - **`full/`**, in `crates/plinth-tauri/tests/reference/`, is the reference the tests load (see
   [The reference templates](#the-reference-templates)). It is not installed.
@@ -315,10 +313,10 @@ A button:
     application or a link defined in your [`launchers.json`](#launchers), never in the template.
     A name is 1 to 32 lower-case letters, digits, `_` or `-`, starting with a letter or a digit;
     any other is an unknown action: `` unknown action: `app.launch:Notes` (not in the catalog) ``;
-  - a World of Warcraft action: `wow.world_map`, `wow.character`, `wow.bags`, `wow.spellbook`,
-    `wow.quest_log` or `wow.talents`, sent with the game's default keys.
+  - an action of a game, `<game>.<action>`, for a game whose own keys Plinth can read. It reads
+    those of none yet, so every one is refused: write the key with `keys`.
 
-  Any other action is refused: `` unknown action: `wow.nope` (not in the catalog) ``.
+  Any other action is refused: `` unknown action: `game.nope` (not in the catalog) ``.
 
 ### `steps`
 
@@ -334,7 +332,7 @@ key, send keys, wait, send a game action, move the panel, in order.
       hold_ms: 800
     - wait_ms: 200
     - keys: ["c", "b"]
-    - action: "wow.world_map"
+    - action: "app.next_page"
 ```
 
 - **Each step does one thing:** `keys` (with an optional `hold_ms`), `wait_ms` or `action`, never
@@ -355,8 +353,8 @@ key, send keys, wait, send a game action, move the panel, in order.
 - **The time between steps:** a step that sends keys (`keys` or a game action) starts 30 ms after
   the one that sends keys right before it ends; a wait takes the place of that gap, so after
   `wait_ms: 200` the next keys go out 200 ms after the last ones ended. A panel action takes no
-  time and keeps the gap. The example sends `c` at 1080 ms, `b` at 1110 ms and the world map's
-  `m` at 1140 ms.
+  time and keeps the gap. The example sends `c` at 1080 ms and `b` at 1110 ms, and then
+  goes to the next page.
 - **The limits:**
   - from 1 to 16 steps;
   - `hold_ms` and `wait_ms` from 1 to 3000;
@@ -369,7 +367,7 @@ key, send keys, wait, send a game action, move the panel, in order.
     `` the press takes 3030 ms, more than the 3000 ms a press may take ``.
 - **A key or an action it cannot read names the step,** counted from 1:
   `` `combo` step 2: unknown key name `nokey` in `nokey` ``,
-  `` `combo` step 2: unknown action: `wow.nope` (not in the catalog) ``.
+  `` `combo` step 2: unknown action: `game.nope` (not in the catalog) ``.
 - **All or nothing:** before anything is sent, every game action of the steps must have keys and
   every panel action must go through from where the panel is, applied in order (`app.next_page`
   on the last page does not). If one does not, the press sends nothing, and the button shows
@@ -448,7 +446,7 @@ A button can send something over and over until it is tapped again, such as a ke
       steps:
         - keys: "1"
         - wait_ms: 250
-        - action: "wow.spellbook"
+        - keys: "p"
 ```
 
 - **One gesture starts, the next stops:** a tap sends the loop's keys or steps at once, and again
@@ -569,7 +567,7 @@ A button can do something else when it is tapped twice: `double_tap` takes exact
 - id: frost_nova
   position: { row: 0, col: 2 }
   keys: "2"
-  double_tap: { action: "wow.spellbook" }
+  double_tap: { keys: "p" }
   label: "Frost nova"
 ```
 
@@ -1157,9 +1155,9 @@ folders:
   sidebar does not count, and nothing moves while the panel is locked or if the keys could not be
   sent.
 
-The built-in `wow-demo.yaml` puts the way back in the sidebar instead, so its folder pages keep
-every cell for keys. Its page `world` opens `raid`, which closes after a key and opens `marks`,
-two pages that go back home after a key:
+The way back can be in the sidebar instead, so the folder pages keep every cell for keys. Here the
+page `world` opens `raid`, which closes after a key and opens `marks`, two pages that go back home
+after a key:
 
 ```yaml
 pages:

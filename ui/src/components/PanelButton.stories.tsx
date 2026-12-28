@@ -232,7 +232,7 @@ export const LabelShadow: Story = {
   render: (args) => (
     <>
       <PanelButton {...args} />
-      <PanelButton {...args} component={withIcon(component("bags", "Bags"), "t1i1")} label="Bags" />
+      <PanelButton {...args} component={withIcon(component("browser", "Browser"), "t1i1")} label="Browser" />
     </>
   ),
   beforeEach: () => {
@@ -243,7 +243,7 @@ export const LabelShadow: Story = {
     const label = button.querySelector<HTMLElement>(".plinth-button__label");
     const box = button.querySelector<HTMLElement>(".plinth-button__icon");
     const glyph = button.querySelector<HTMLElement>(".plinth-button__icon > .plinth-button__icon--mask");
-    const file = canvas.getByRole("button", { name: "Bags" }).querySelector<HTMLElement>("img.plinth-button__icon");
+    const file = canvas.getByRole("button", { name: "Browser" }).querySelector<HTMLElement>("img.plinth-button__icon");
     if (label === null || box === null || glyph === null || file === null) throw new Error("a part is missing");
     // Its colour, 1px down and blurred over 3px.
     await expect(getComputedStyle(label).textShadow).toBe("rgba(0, 0, 0, 0.7) 0px 1px 3px");

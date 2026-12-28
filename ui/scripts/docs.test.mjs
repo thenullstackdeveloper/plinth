@@ -614,6 +614,31 @@ describe("docs", () => {
     expect(broken.map(({ page, target }) => `${page}: ${target}`)).toEqual([]);
   });
 
+  // The roadmap and the status page tell what happened, so they may name what is gone.
+  it("no page names a template or an action Plinth no longer brings", () => {
+    const history = ["docs/roadmap.md", "docs/status.md"];
+    const markdownIn = (folder, options) =>
+      readdirSync(join(repo, folder), options)
+        .map((name) => `${folder}/${name.split(sep).join("/")}`)
+        .filter((path) => path.endsWith(".md"));
+    const pages = ["README.md", ...markdownIn("docs"), ...markdownIn("docs/assistant", { recursive: true })].filter(
+      (path) => !history.includes(path),
+    );
+    expect(pages).toEqual(
+      expect.arrayContaining(["docs/templates.md", YOURS, USING, "docs/assistant/plinth-templates/SKILL.md"]),
+    );
+    const named = pages.flatMap((path) =>
+      read(path)
+        .split("\n")
+        .flatMap((line, index) =>
+          (line.match(/\bwow-demo\b|\bwow-default-keys\b|\bwow\.\w*/g) ?? []).map(
+            (name) => `${path}:${index + 1}: ${name}`,
+          ),
+        ),
+    );
+    expect(named).toEqual([]);
+  });
+
   it("no paragraph of the pages a person reads is long", () => {
     for (const page of PAGES_TO_READ) {
       const blocks = blocksOf(read(page)).map((text) => ({ words: wordCount(text), start: text.slice(0, 60) }));
@@ -822,17 +847,14 @@ describe("docs", () => {
     const page = plain(prose(read(YOURS)));
     // The built-in templates, the default one first.
     const names = templateParts().map(({ name }) => name);
-    const builtIn = ["desktop/", "wow-default-keys", "wow-demo"].map((name) => names.indexOf(name));
-    expect(builtIn.every((index) => index >= 0), builtIn.join(", ")).toBe(true);
-    expect([...builtIn].sort((a, b) => a - b)).toEqual(builtIn);
-    expect(builtIn[0], "desktop/ is not the first").toBe(0);
+    expect([...names].sort()).toEqual(["desktop/", "features", "v-rising/"]);
+    expect(names[0], "desktop/ is not the first").toBe("desktop/");
     expect(page).toContain("Plinth opens with the template you chose last, or with the built-in `desktop/`");
     expect(page).toContain("Lucide");
-    expect(page).not.toContain("or with the built-in `wow-default-keys`");
 
     const guide = read("docs/templates.md");
     expect(guide).toContain("`desktop/` is the template Plinth opens");
-    expect(guide).toContain("`wow-default-keys.yaml` and `wow-demo.yaml`, stay in **Built-in**");
+    expect(guide.replace(/\s+/g, " ")).toContain("stays in **Built-in**, and so does `features.yaml`");
   });
 
   it("the docs name the V Rising template", () => {
@@ -1100,7 +1122,8 @@ describe("docs", () => {
           expect(expression(job.get("if")), `if of ${id}`).toBe(
             "github.event_name=='push'||github.event.pull_request.head.repo.fork",
           );
-          expect(job.get("timeout-minutes"), `timeout-minutes of ${id}`).toBe("20");
+          expect(Number(job.get("timeout-minutes")), `timeout-minutes of ${id}`).toBeGreaterThan(0);
+          expect(Number(job.get("timeout-minutes")), `timeout-minutes of ${id}`).toBeLessThanOrEqual(20);
         }
       });
 

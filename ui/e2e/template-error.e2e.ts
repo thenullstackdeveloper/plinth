@@ -9,7 +9,7 @@ const launchers = { name: "launchers.json", message: "launchers.json is not vali
 test("an invalid template's reason shows on the panel and Close dismisses it", async ({ page }) => {
   await installFakeBackend(page);
   await page.goto("/");
-  await expect(page.getByRole("button", { name: "World map" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Volume up" })).toBeVisible();
 
   await emitTemplateError(page, broken);
 
@@ -17,18 +17,18 @@ test("an invalid template's reason shows on the panel and Close dismisses it", a
   await expect(alert).toContainText("`broken` did not load");
   await expect(alert).toContainText(message);
   // The panel keeps its template: the page's buttons are still there.
-  await expect(page.getByRole("button", { name: "World map" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Character" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Volume up" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Volume down" })).toBeVisible();
 
   await alert.getByRole("button", { name: "Close" }).click();
   await expect(page.getByRole("alert")).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "World map" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Volume up" })).toBeVisible();
 });
 
 test("a template error does not reload the panel", async ({ page }) => {
   await installFakeBackend(page);
   await page.goto("/");
-  await expect(page.getByRole("button", { name: "World map" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Volume up" })).toBeVisible();
   const reloads = async () =>
     (await calls(page)).filter((c) => c.cmd === "render_state" || c.cmd === "template_images").length;
   const before = await reloads();
@@ -54,7 +54,7 @@ test("what did not load at the start is told one card after another, and then th
   await expect(alert).toHaveCount(0);
 
   // Nothing is left over the panel: its buttons press.
-  await page.getByRole("button", { name: "World map" }).click();
+  await page.getByRole("button", { name: "Volume up" }).click();
   await expect.poll(async () => (await calls(page)).filter((c) => c.cmd === "press").length).toBe(1);
 });
 
