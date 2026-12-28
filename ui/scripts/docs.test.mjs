@@ -146,14 +146,6 @@ const hasAddress = (text, url) => text.split(url).slice(1).some((rest) => !/^[\w
 // What the readme says before its first section.
 const opening = () => prose(read("README.md")).split(/^## /m)[0];
 
-// The first picture of the readme's opening that is a link: its text, its file and what it opens.
-const linkedPicture = () => {
-  const found = opening().match(/\[!\[([^\]]*)\]\(([^)\s]+)\)\]\(([^)\s]+)\)/);
-  expect(found, "no picture with a link before the first section").not.toBeNull();
-  const [, alt, file, link] = found;
-  return { alt, file, link };
-};
-
 // The width and height of the JPEG `bytes`, from its frame header, or undefined if it is not one.
 const jpegSize = (bytes) => {
   if (bytes.length < 4 || bytes.readUInt16BE(0) !== 0xffd8) return undefined;
@@ -183,6 +175,70 @@ const picturesOf = (markdown) => {
     ...[...markdown.matchAll(/!\[([^\]]*)\]\(([^)\s]+)[^)]*\)/g)].map(([, alt, file]) => ({ file, alt })),
     ...[...markdown.matchAll(/<img\s[^>]*>/g)].map(([tag]) => ({ file: attribute(tag, "src"), alt: attribute(tag, "alt") })),
   ];
+};
+
+// The pictures of `markdown` that are a link, in order, each one and its link in Markdown or in HTML:
+// the file, the text and what it opens.
+const linkedPicturesOf = (markdown) => {
+  const image = "!\\[[^\\]]*\\]\\([^)]*\\)|<img\\s[^>]*>";
+  return [
+    ...[...markdown.matchAll(new RegExp(`(?<!!)\\[\\s*(${image})\\s*\\]\\(([^)\\s]+)[^)]*\\)`, "g"))].map((match) => ({
+      at: match.index,
+      inside: match[1],
+      link: match[2],
+    })),
+    ...[...markdown.matchAll(/<a\s(?:[^>]*\s)?href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/g)].map((match) => ({
+      at: match.index,
+      inside: match[2],
+      link: match[1],
+    })),
+  ]
+    .sort((a, b) => a.at - b.at)
+    .flatMap(({ inside, link }) => picturesOf(inside).map((picture) => ({ ...picture, link })));
+};
+
+const ICON = "crates/plinth-tauri/icons/128x128.png";
+const isAddress = (file) => /^https?:\/\//.test(file);
+
+// The picture of a panel in the readme's opening: the first one with a link that is neither the
+// icon nor a badge, which another site draws.
+const linkedPicture = () => {
+  const found = linkedPicturesOf(opening()).find(({ file }) => file !== ICON && !isAddress(file));
+  expect(found, "no picture of a panel with a link before the first section").toBeDefined();
+  return found;
+};
+
+// `markdown` as it is read: without its pictures, the addresses of its links or its HTML tags.
+const readable = (markdown) =>
+  plain(
+    markdown
+      .replace(/!\[[^\]]*\]\([^)]*\)/g, "")
+      .replace(/<\/?[a-z][^>]*>/gi, "")
+      .replace(/\[([^[\]]*)\]\([^)]*\)/g, "$1"),
+  );
+
+// The items of the lists of `markdown`, each with what is under it; those of a list inside another
+// are part of theirs.
+const itemsOf = (markdown) => {
+  const items = [];
+  let open = false;
+  let blank = false;
+  for (const line of prose(markdown).split("\n")) {
+    if (line.trim() === "") {
+      blank = true;
+      continue;
+    }
+    if (/^(?:[-*+]|\d+[.)])\s/.test(line)) {
+      items.push(line);
+      open = true;
+    } else if (open && (!blank || /^\s/.test(line))) {
+      items[items.length - 1] += `\n${line}`;
+    } else {
+      open = false;
+    }
+    blank = false;
+  }
+  return items;
 };
 
 // The headings of `markdown`, of every level, in order.
@@ -266,8 +322,9 @@ const YOURS = "docs/your-templates.md";
 const DEVELOPMENT = "docs/development.md";
 
 // The pages a person reads from start to end: none has a long paragraph.
-const PAGES_TO_READ = [USING, YOURS, DEVELOPMENT];
+const PAGES_TO_READ = ["README.md", USING, YOURS, DEVELOPMENT];
 const LONGEST_BLOCK = 120;
+const LONGEST_README = 900;
 
 // Checks that `path` has the title and the `## ` parts given, in order, and that the list before
 // the first part links each of them, in the same order and by its name.
@@ -425,15 +482,28 @@ const WINDOW_PICTURES = [
 const WINDOW_PICTURES_WEIGH = 500_000;
 
 const README_SECTIONS = [
-  "What it is",
+  "What it does",
   "Install (Windows)",
-  "Using the panel",
-  "Templates",
+  "First steps",
   "What Plinth never does",
-  "Status",
-  "Development",
-  "Contributing",
-  "License",
+  "How it is built",
+  "Documentation",
+  "Licence and contributions",
+];
+
+// The `## ` section of the readme called `heading`.
+const readmeSection = (heading) => {
+  const text = section(prose(read("README.md")), heading);
+  expect(text, `the readme has no section «${heading}»`).toBeDefined();
+  return text;
+};
+
+// The badges of the readme: what the address of each one has, and what its text says.
+const BADGES = [
+  { name: "latest release", file: /^https:\/\/img\.shields\.io\/github\/v\/release\/thenullstackdeveloper\/plinth\b/, alt: /release|version/i },
+  { name: "tests", file: /^https:\/\/github\.com\/thenullstackdeveloper\/plinth\/actions\/workflows\/[^/]+\/badge\.svg/, alt: /\bCI\b|\btests?\b/i },
+  { name: "Windows", file: /^https:\/\/img\.shields\.io\/.*windows/i, alt: /windows/i },
+  { name: "licence", file: /^https:\/\/img\.shields\.io\/.*polyform/i, alt: /licen[cs]e|polyform/i },
 ];
 
 describe("docs", () => {
@@ -443,6 +513,91 @@ describe("docs", () => {
       .filter((line) => line.startsWith("## "))
       .map((line) => line.slice(3).trim());
     expect(headings).toEqual(README_SECTIONS);
+  });
+
+  it("the readme has a header", () => {
+    // What is centred before the first section, and there: the icon, the name, a sentence, the badges.
+    const header = [...opening().matchAll(/<(p|div|h1)\s(?:[^>]*\s)?align="center"[^>]*>[\s\S]*?<\/\1>/g)]
+      .map(([block]) => block)
+      .join("\n");
+    const icon = picturesOf(header).find(({ file }) => file === ICON);
+    expect(icon, `no ${ICON} in the header`).toBeDefined();
+    expect(inRepo(ICON), `${ICON} does not exist`).toBe(true);
+    const title = header.match(/<h1\s[^>]*>\s*Plinth\s*<\/h1>/);
+    expect(title, "no centred title").not.toBeNull();
+
+    const badges = linkedPicturesOf(header).filter(({ file }) => isAddress(file));
+    expect(badges.length, "badges with a link").toBe(BADGES.length);
+    for (const { name, file, alt } of BADGES) {
+      const found = badges.filter((badge) => file.test(badge.file));
+      expect(found.length, `badges of ${name}`).toBe(1);
+      expect(found[0].alt, `the text of the badge of ${name}`).toMatch(alt);
+    }
+    const [, tests] = badges.map(({ file }) => file.match(/\/workflows\/([^/]+)\/badge\.svg/)).find(Boolean);
+    expect(inRepo(`.github/workflows/${tests}`), `no workflow ${tests}`).toBe(true);
+    expect(workflow(tests).get("name")).toBe("CI");
+
+    const firstBadge = header.indexOf(badges[0].file);
+    expect(header.indexOf(ICON), "the icon goes before the title").toBeLessThan(title.index);
+    expect(title.index, "the title goes before the badges").toBeLessThan(firstBadge);
+    // Up to the last tag or link that opens before the badge, so its own is not cut in half.
+    const between = header.slice(title.index + title[0].length, firstBadge).replace(/(?:<a\s[^>]*>\s*)?(?:<img\s[^>]*|\[?!\[[^\]]*\]\()$/, "");
+    expect(wordCount(between), "no sentence between the title and the badges").toBeGreaterThan(3);
+    const picture = opening().indexOf(linkedPicture().file);
+    expect(badges.every(({ file }) => opening().indexOf(file) < picture), "the badges go before the picture").toBe(true);
+  });
+
+  it("the readme is read in one go", () => {
+    expect(wordCount(readable(prose(read("README.md"))))).toBeLessThanOrEqual(LONGEST_README);
+  });
+
+  it("the first steps are four at most", () => {
+    const text = readmeSection("First steps");
+    const steps = itemsOf(text);
+    expect(steps.length, "no steps").toBeGreaterThan(0);
+    expect(steps.length, steps.join("\n")).toBeLessThanOrEqual(4);
+    expect(steps.filter((step) => !/^\d/.test(step)), "steps without a number").toEqual([]);
+    // As the program writes them.
+    const said = readable(steps.join("\n"));
+    for (const name of [/\bPlinth settings\b/, /\bFull screen\b/, /\bTemplates?\b/]) {
+      expect(said).toMatch(name);
+    }
+    // A new touch screen is set up apart.
+    for (const heading of ["Using a touch screen", "Plinth settings"]) {
+      expect(relativeLinks(text)).toContain(`${USING}#${anchorOf(heading)}`);
+    }
+  });
+
+  it("the readme says what plinth never does", () => {
+    const text = readmeSection("What Plinth never does");
+    expect(itemsOf(text).length, "rules").toBe(4);
+    expect(relativeLinks(text)).toContain(`${USING}#${anchorOf("What Plinth never does")}`);
+  });
+
+  it("the readme says how it is built", () => {
+    const text = readmeSection("How it is built");
+    for (const name of [/\bRust\b/, /\bTauri\b/, /\bReact\b/, /\bhexagonal\b/i, /\bStorybook\b/, /\bWindows\b/]) {
+      expect(readable(text)).toMatch(name);
+    }
+    expect(relativeLinks(text)).toContain("docs/architecture.md");
+  });
+
+  it("the readme leads to every page", () => {
+    const pages = relativeLinks(read("README.md")).map((target) => posix.normalize(target.split("#")[0]));
+    for (const guide of ["templates", "theming", "architecture", "status", "roadmap"].map((name) => `docs/${name}.md`)) {
+      expect(pages).toContain(guide);
+    }
+    for (const page of [USING, YOURS, DEVELOPMENT]) {
+      expect(pages).toContain(page);
+    }
+  });
+
+  it("the readme names no version", () => {
+    // The licence has a version of its own.
+    const text = read("README.md").replace(/noncommercial(?:[\s/_-]|%20)*1\.0\.0/gi, "");
+    expect(text).not.toContain(JSON.parse(read("ui/package.json")).version);
+    // Nor an old one, once the program has another.
+    expect(text.match(/\d+\.\d+\.\d+/g) ?? []).toEqual([]);
   });
 
   // `docs/assistant/header.md` is apart: its anchors are those of the guide it opens, which
@@ -576,7 +731,7 @@ describe("docs", () => {
       ...["docs/templates.md", "docs/assistant/plinth-templates/SKILL.md"].map((guide) => [guide, example(guide)]),
     ]) {
       const notice = paragraphs(text).find((paragraph) =>
-        [/niebla/i, /enshrouded/i, /unofficial/i, /keen games/i].every((words) => words.test(plain(paragraph))),
+        [/niebla/i, /enshrouded/i, /unofficial/i, /keen games/i].every((words) => words.test(readable(paragraph))),
       );
       expect(notice, `${path} has no paragraph with the notice`).toBeDefined();
     }
@@ -584,7 +739,7 @@ describe("docs", () => {
     const list = section(read("docs/templates.md"), "The reference templates") ?? "";
     expect(plain(list.split(/^- /m).find((item) => item.startsWith("`niebla/`")) ?? "")).toMatch(/Enshrouded.*unofficial/);
     // The sentence as it is read, without the addresses of its links.
-    expect(plain(opening().replace(/\[([^[\]]*)\]\([^)\s]+\)/g, "$1"))).toContain(NIEBLA_NOTICE);
+    expect(readable(opening())).toContain(NIEBLA_NOTICE);
     expect(hasAddress(opening(), NIEBLA_EXAMPLE), `no ${NIEBLA_EXAMPLE} in the readme`).toBe(true);
   });
 
@@ -597,9 +752,10 @@ describe("docs", () => {
   });
 
   it("the readme states the licence and that contributions are closed", () => {
-    const readme = read("README.md");
-    expect(readme).toContain("PolyForm Noncommercial 1.0.0");
-    expect(readme).toContain("not accepting code contributions");
+    // In their section: the badge names the licence too.
+    const text = readable(readmeSection("Licence and contributions"));
+    expect(text).toContain("PolyForm Noncommercial 1.0.0");
+    expect(text).toContain("not accepting code contributions");
   });
 
   it("the docs explain built-in and user templates", () => {

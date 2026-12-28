@@ -72,7 +72,7 @@ virtual HID) is on the tolerated side; tools like AntiMicroX use it under Proton
 ## Verification
 
 ```bash
-cargo test -p plinth-infra -- --ignored     # real uinput test (emits a key; needs /dev/uinput)
+cargo test -p plinth-infra uinput -- --ignored     # real uinput test (emits a key; needs /dev/uinput)
 ```
 Tools to inspect: `wev`, `evtest`, `libinput debug-events`, and `hyprctl activewindow` /
 `hyprctl clients` to check focus.

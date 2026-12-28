@@ -1,118 +1,107 @@
-# Plinth
+<p align="center">
+  <img src="crates/plinth-tauri/icons/128x128.png" width="96" alt="Plinth's icon">
+</p>
 
-A touchscreen control panel for PC games, made for a small ultrawide touchscreen sitting under
-the monitor. Tap a button and Plinth sends its keys to the game, without ever taking the
-keyboard away from it.
+<h1 align="center">Plinth</h1>
+
+<p align="center">
+  A touchscreen control panel for PC games.<br>
+  Tap a button and its keys go to the game, which never loses the keyboard.
+</p>
+
+<p align="center">
+  <a href="https://github.com/thenullstackdeveloper/plinth/releases/latest"><img src="https://img.shields.io/github/v/release/thenullstackdeveloper/plinth" alt="Latest release"></a>
+  <a href="https://github.com/thenullstackdeveloper/plinth/actions/workflows/ci.yml"><img src="https://github.com/thenullstackdeveloper/plinth/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a>
+  <a href="#install-windows"><img src="https://img.shields.io/badge/platform-Windows-0078D6" alt="Platform: Windows"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/licence-PolyForm%20Noncommercial-blue" alt="Licence: PolyForm Noncommercial"></a>
+</p>
 
 [![«Niebla», a template for Enshrouded: a big Return to base key with a bonfire, six keys with drawings of a map, a journal, an anvil, a backpack, a character and skills, a clock, and a misty landscape behind them](docs/images/niebla.jpg)](https://thenullstackdeveloper.github.io/plinth/?path=/story/views-panel--niebla)
 
 [«Niebla»](https://github.com/thenullstackdeveloper/plinth/tree/main/crates/plinth-tauri/tests/reference/niebla),
 a template for Enshrouded, on a 1920 × 480 touch screen. It is an unofficial fan template, not
-affiliated with Keen Games, and does not come with Plinth. Click the picture to see it move.
+affiliated with Keen Games, and does not come with Plinth. **Click the picture to see it move.**
 
-## What it is
+## What it does
 
-Plinth is a strip of big buttons, in the same family as a macro keypad or a Stream Deck, but
-built for gaming:
+A strip of big buttons for a small, wide touch screen under the monitor: like a macro keypad or a Stream
+Deck, but made for playing.
 
-- **Pages you swipe**, like a tablet, instead of a fixed grid with folders.
-- **A sidebar** on the left or the right, for either hand, with a **lock** so a swipe in the
-  middle of a fight never changes the page. The template decides what the lock stops: the swipe,
-  and each button.
-- **Templates** decide what every button does: a single key, a chord such as `Shift+1`, or a
-  short sequence of keys. A template is a plain text file you can write and share.
-- **It never steals focus.** The panel is a borderless window that stays on top and is never
-  activated, so the game keeps the keyboard while you tap. It can fill a whole display, such as a
-  small touch screen next to the main one.
+- **It never steals the focus.** The panel is a borderless window that stays on top without ever being
+  activated, so the game keeps the keyboard while you tap.
+- **Pages and folders.** Swipe between pages as on a tablet, and open folders for the rest.
+- **A sidebar with a lock,** on either side, so a swipe in the middle of a fight does not change the page. The
+  template decides what the lock stops: the swipe, and each button.
+- **Templates.** A plain text file decides what each button does: a key, a chord such as `Shift+1`, a
+  sequence, a key that stays down or repeats, a program to open, or a reading to show. Write one, or share it.
+- **Any display.** It fills a whole screen or is a small window. Unplug its screen and it moves to the main one;
+  connect it again and it goes back.
 
-The first game is **World of Warcraft**; Star Citizen comes next. Plinth runs on **Windows** and
-is free for non-commercial use.
+It was made with **World of Warcraft** first and tested in it, with the mouse and with a finger. Star Citizen
+comes next, and then Linux.
 
 ## Install (Windows)
 
-1. Open the repository's **Releases** page on GitHub and download the installer, the file whose
-   name ends in `-setup.exe`.
-2. Run it. The installer is not signed, so Windows SmartScreen shows *"Windows protected your
-   PC"*. Click **More info**, then **Run anyway**.
-3. Accept the licence and finish. Plinth installs for your user only, so it does not ask for
-   administrator rights. If Microsoft Edge WebView2 is missing (Windows 10 and 11 already have
-   it), the installer downloads it.
-4. Start **Plinth** from the Start menu.
+1. Download the installer, the file ending in `-setup.exe`, from
+   [the latest release](https://github.com/thenullstackdeveloper/plinth/releases/latest).
+2. Run it. It is not signed, so Windows shows *"Windows protected your PC"*: click **More info**, then
+   **Run anyway**.
+3. Accept the licence and finish. It installs for your user only, without administrator rights, and downloads
+   Microsoft Edge WebView2 if Windows 10 or 11 does not have it already.
 
-The installation folder holds `LICENSE` and `THIRD-PARTY-NOTICES.md` next to the program.
+To remove it, uninstall **Plinth** in *Settings → Apps*. Your templates and preferences stay in
+`%APPDATA%\plinth`: delete that folder too if you want them gone.
 
-**Uninstall** from *Settings → Apps*: find Plinth in the list and choose **Uninstall**. Your
-templates and preferences live in `%APPDATA%\plinth`; delete that folder too if you want them
-gone.
+## First steps
 
-## Using the panel
+1. **Open Plinth** from the Start menu. The panel appears as a small window, with a template for everyday use.
+2. **Put it on your screen.** Click Plinth's icon next to the clock, open **Settings…**, click your screen on
+   the map of [**Plinth settings**](docs/using-plinth.md#plinth-settings) and choose **Full screen**.
+3. **Pick a template** in **Template**, at the top of that window. Some are for World of Warcraft and V Rising.
+4. **Tap a button** with the game in front, in a borderless window mode.
 
-Tap a button and its keys go to the game; swipe to change page. The icon in the Windows notification
-area picks the template, opens **Plinth settings** and closes Plinth, and its **Templates** menu has
-`Open templates folder`, where yours go. How the panel, its settings and a touch screen work is in
-[Using Plinth](docs/using-plinth.md).
-
-## Templates
-
-A template, a plain text file, decides what every button does. Plinth comes with one for everyday use,
-one to try every kind of button, and others for V Rising and World of Warcraft. You can also copy one and
-change it, import a Stream Deck profile, or make one with an AI assistant:
-[Your templates](docs/your-templates.md) explains how, and [The template format](docs/templates.md) has
-every field.
+Is your touch screen new? [Set it up in Windows first](docs/using-plinth.md#using-a-touch-screen).
 
 ## What Plinth never does
 
-Plinth behaves like a hardware macro keypad, never like a bot:
+It behaves like a hardware macro keypad, never like a bot:
 
-1. **No key without a gesture.** Every keystroke starts with a person's gesture on the panel: a
-   tap, a long press, a double tap. Nothing is triggered by what happens in the game.
-2. **It never acts on what it reads.** The panel shows data Plinth reads itself (the time, the
-   CPU load, the memory in use) and may one day show data a game officially exposes, but a
-   reading only changes what a key displays and which keys its next tap sends; it never fires an
-   action.
-3. **It never touches the game.** Plinth does not read or change the game's memory and does
-   not write its files. It only sends keys, as a keyboard would.
-4. **Templates can only press keys and name launchers.** A template can describe panel actions,
-   named game actions, literal keys and the name of a launcher, nothing else: it never carries a
-   command or a path to a program. What a launcher opens is yours (or comes with Plinth), and you
-   can hide it. Templates are checked fully offline, so opening one never makes a network request.
+- **No key without a gesture** of yours on the panel. Nothing is triggered by what happens in the game.
+- **It never acts on what it reads.** The time or the CPU load can change what a key shows, not press it.
+- **It never touches the game:** not its memory, not its files. It only sends keys, as a keyboard would.
+- **Templates carry no commands** and no paths to programs, and opening one never uses the network.
 
-## Status
+[The four rules, in full](docs/using-plinth.md#what-plinth-never-does).
 
-Version 0.38.0: the minimum viable product on Windows, with the Desktop template by default
-and the World of Warcraft ones built in, the template format in development; it freezes before
-community templates open ([`docs/templates.md`](docs/templates.md)), templates you can add, reload and debug from the
-tray, the panel on the display of your choice, full screen or as a window, following that
-display when it is connected or removed, and keys that fill the screen or keep a fixed size.
-The panel,
-its pages, the sidebar, the lock and the templates have been tested on Windows against World of
-Warcraft with the mouse; touch with a finger is still to be confirmed. Next come Star Citizen
-and then Linux.
+## How it is built
 
-- [Project status](docs/status.md): what is done and what has been tested.
-- [Roadmap](docs/roadmap.md): the vision, the decisions and the phases.
+- **Rust, with a hexagonal architecture.** The domain and the use cases know nothing of Windows, Tauri or the
+  interface, and a script fails the build if they ever depend on them. See [Architecture](docs/architecture.md).
+- **Tauri 2, with React and TypeScript,** for a window Windows never activates. The interface only sends
+  intentions, never keys.
+- **A design system of its own.** Themes are design tokens, checked for contrast, and every component lives in a
+  [public Storybook](https://thenullstackdeveloper.github.io/plinth/).
+- **Tested as it is used.** Besides the tests of the core and the interface, every push opens the real panel on
+  Windows and presses its keys with a mouse and a finger. See [Development](docs/development.md).
 
-## Development
+## Documentation
 
-Plinth is a Rust workspace with a React and TypeScript interface inside Tauri. Building it, testing it and
-releasing it is in [Development](docs/development.md), and how it is put together in
-[Architecture](docs/architecture.md).
+- **To use it:** [Using Plinth](docs/using-plinth.md), the panel, its settings and touch screens.
+- **To make it yours:** [Your templates](docs/your-templates.md), then [the template format](docs/templates.md),
+  which can still change, and [its themes](docs/theming.md). Or make one
+  [with an AI assistant](docs/your-templates.md#with-an-ai-assistant).
+- **To see how it works:** [Development](docs/development.md), [Architecture](docs/architecture.md),
+  [the status](docs/status.md) and [the roadmap](docs/roadmap.md).
 
-## Contributing
+## Licence and contributions
 
-Plinth is not accepting code contributions for now: its author is shaping the project alone
-until it has a solid base. Community templates will be welcome once the template format is
-stable.
+You may use, copy and change Plinth for free for any non-commercial purpose: playing, hobby projects, study,
+research, or inside a charity, school or public institution. Nobody may sell it or use it to make money. A
+template you write is your own file, not part of Plinth's code.
 
-## License
+The licence is **PolyForm Noncommercial 1.0.0**: source-available, not "open source" in the OSI sense. The exact
+terms are in [LICENSE](LICENSE), and [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) lists the software of other
+authors, under their own licences. Both come with the installed program.
 
-Plinth is released under the **PolyForm Noncommercial 1.0.0** licence. In plain words:
-
-- You may use, copy and change Plinth for free for any non-commercial purpose: playing,
-  hobby projects, study, research, or inside a charity, school or public institution.
-- Nobody may sell Plinth or use it to make money.
-- It is source-available, not "open source" in the OSI sense.
-- A template you write is your own YAML file, not part of Plinth's code.
-
-The exact terms are in [LICENSE](LICENSE). Plinth includes software by other authors under their
-own licences, listed in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
+Plinth is not accepting code contributions for now: its author is shaping it alone until it has a solid base.
+Community templates will be welcome once the template format is stable.
