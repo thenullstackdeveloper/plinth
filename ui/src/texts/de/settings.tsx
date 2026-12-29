@@ -1,0 +1,78 @@
+import type { Texts } from "..";
+import { plural } from "../plural";
+
+export const settings: Texts["settings"] = {
+  sections: "Bereiche",
+  panel: "Panel",
+  applications: "Apps",
+  template: {
+    title: "Vorlage",
+    asking: (name) => `Antworte auf dem Panel: zu \`${name}\` wechseln?`,
+    inUse: (app) => `${app} ist aktiv.`,
+    inUseOver: (app, name) => `${app} ist aktiv. Danach kommt \`${name}\` zurück.`,
+    missing: (name) => `\`${name}\` kommt mit dem Bildschirm zurück.`,
+    refused: (name) => `\`${name}\` fehlt auf dem Panel: lädt nicht oder passt nicht.`,
+  },
+  map: {
+    title: "Wo das Panel erscheint",
+    display: (name, size) => `${name}, ${size}`,
+    mainDisplay: (name, size) => `${name}, ${size}, Hauptbildschirm`,
+    main: (name) => `${name} · primär`,
+    notConnected: (name) => `${name} · getrennt`,
+    until: "Solange er fehlt, ist das Panel ein Fenster auf dem Hauptbildschirm.",
+    unfit: (name) => `Keine Vorlage passt auf ${name}. Das Panel ist ein Fenster auf dem Hauptbildschirm.`,
+    fullScreenOn: (name) => `Vollbild auf ${name}`,
+    fullScreenOnMain: "Vollbild auf dem Hauptbildschirm",
+    windowOn: (name) => `Fenster auf ${name}`,
+    windowOnMain: "Fenster auf dem Hauptbildschirm",
+  },
+  shownAs: { title: "Anzeigen als", fullScreen: "Vollbild", window: "Fenster" },
+  sidebarSide: { title: "Seitenleiste", left: "Links", right: "Rechts" },
+  mouse: {
+    title: "Maus vom Panel fernhalten",
+    hint: "Nur bei Vollbild auf einem Bildschirm, der nicht der Hauptbildschirm ist",
+  },
+  layout: { title: "Anordnung", fill: "Ausfüllen", fixed: "Feste Größe" },
+  keySize: {
+    title: "Button-Größe",
+    small: "Klein",
+    medium: "Mittel",
+    large: "Groß",
+    onlyFixed: "Gilt nur bei „Feste Größe“",
+    byTemplate: "Diese Vorlage bestimmt die Größe",
+    any: "Die Größe aller Buttons",
+    notLarge: "„Groß“ passt hier nicht",
+    notLargeNow: "„Groß“ passt hier nicht. Es gilt, wo es passt",
+    onlySmall: "Hier passt nur „Klein“",
+    notMediumNow: "Hier passt nur „Klein“. „Mittel“ gilt, wo es passt",
+    notLargeNorMediumNow: "Hier passt nur „Klein“. „Groß“ gilt, wo es passt",
+    fits: (rows, cols) => {
+      const row = plural("de", rows, { one: "Zeile", other: "Zeilen" });
+      const key = plural("de", cols, { one: "Button", other: "Buttons" });
+      return `Platz für bis zu ${rows} ${row} × ${cols} ${key}`;
+    },
+  },
+  motion: {
+    title: "Animationen",
+    always: "Immer",
+    system: "Wie Windows",
+    reduced: "Reduziert",
+    alwaysHint: "Gleiten und Zoomen, egal, was Windows vorgibt",
+    systemHint: "Gleiten und Zoomen, außer Windows will weniger Bewegung",
+    reducedHint: "Überblenden statt Gleiten und Zoomen",
+  },
+  language: {
+    title: "Sprache · Language",
+    system: (name) => `Systemstandard (${name})`,
+  },
+  check: {
+    title: "Vorlagenprüfung",
+    none: "Keine Kontrastprobleme",
+    languages: (names) => `Sprachen: ${names.join(", ")}`,
+    missing: (name, n) => `${name}: ${plural("de", n, { one: `${n} Text fehlt`, other: `${n} Texte fehlen` })}`,
+    button: (id, text, background, ratio, needed) =>
+      `${id} · ${text} auf ${background} · ${ratio}:1 (nötig: ${needed}:1)`,
+    theme: (text, background, ratio, needed) =>
+      `Design · ${text} auf ${background} · ${ratio}:1 (nötig: ${needed}:1)`,
+  },
+};

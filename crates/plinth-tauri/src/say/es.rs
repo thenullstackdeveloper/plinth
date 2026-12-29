@@ -90,7 +90,7 @@ impl Catalogue for Spanish {
             }
             Failure::Store(error) => store(error),
             Failure::LaunchersIgnored(error) => format!(
-                "{}. No se muestra ningún programa hasta que lo arregles y elijas \
+                "{}. No se muestra ningún programa ni enlace hasta que lo arregles y elijas \
                  Recargar plantillas en la bandeja.",
                 launchers_file(error)
             ),
@@ -175,7 +175,7 @@ fn note(reason: &NoteReason) -> String {
             format!("Iba a la página {index}, que la plantilla no tiene.")
         }
         NoteReason::StepsDontFit { why } => format!(
-            "Su acción múltiple no cabe en los pasos de un botón: {}.",
+            "Su acción múltiple no se puede pasar a los pasos de un botón: {}.",
             steps_problem(why)
         ),
         NoteReason::ToggleSecondKey => {
@@ -217,7 +217,7 @@ fn steps_problem(why: &StepsProblem) -> String {
             #[allow(clippy::wildcard_enum_match_arm)] // The rest are not of `steps`.
             match code {
                 InvalidCode::SequenceTooLong { len, max } => {
-                    format!("tiene {len} pasos, y como mucho puede tener {max}")
+                    format!("tiene {len} pasos, y como máximo puede tener {max}")
                 }
                 InvalidCode::StepOutOfRange { field, ms } => format!(
                     "tiene `{field}: {ms}`; tiene que estar entre 1 y {}",
@@ -253,7 +253,7 @@ fn of_the_template(code: &InvalidCode) -> String {
 fn launch(error: &LaunchError) -> String {
     match error {
         LaunchError::NotShown(name) => {
-            format!("`{name}` no está entre los programas que se muestran")
+            format!("`{name}` no está entre los programas y enlaces que se muestran")
         }
         LaunchError::NotOpened { name, why } => format!("No se pudo abrir {name}: {why}"),
     }
@@ -294,10 +294,10 @@ fn launchers_file(error: &LaunchersFileError) -> String {
              cifras, `_` o `-`, empezando por una letra o una cifra"
         ),
         LaunchersFileError::Twice { name } => {
-            format!("{LAUNCHERS_FILE}: el programa `{name}` está dos veces")
+            format!("{LAUNCHERS_FILE}: `{name}` está dos veces")
         }
         LaunchersFileError::EmptyTarget { name } => {
-            format!("{LAUNCHERS_FILE}: el programa `{name}` tiene el destino vacío")
+            format!("{LAUNCHERS_FILE}: `{name}` tiene el destino vacío")
         }
     }
 }
@@ -421,11 +421,16 @@ fn shape(at: &str, problem: &ShapeProblem) -> String {
     };
     match problem {
         ShapeProblem::Missing { field } => format!("falta `{field}` en {}", place(at)),
-        ShapeProblem::NotAllowed { fields } => format!(
-            "en {} hay campos que no existen: {}",
-            place(at),
-            list(fields)
-        ),
+        ShapeProblem::NotAllowed { fields } if fields.len() == 1 => {
+            format!(
+                "en {} hay un campo desconocido: {}",
+                place(at),
+                list(fields)
+            )
+        }
+        ShapeProblem::NotAllowed { fields } => {
+            format!("en {} hay campos desconocidos: {}", place(at), list(fields))
+        }
         ShapeProblem::WrongType { expected } => {
             let what = if at.is_empty() {
                 "la plantilla".into()
@@ -442,7 +447,7 @@ fn shape(at: &str, problem: &ShapeProblem) -> String {
             }
         }
         ShapeProblem::NotOneOf { value, options } => format!(
-            "{value} no vale en {}; las opciones son {}",
+            "{value} no es válido en {}; las opciones son {}",
             place(at),
             options.join(", ")
         ),
@@ -579,11 +584,14 @@ fn rule(TemplateInvalid { at, code }: &TemplateInvalid) -> String {
         InvalidCode::EmptyTemplate => "la plantilla no tiene ninguna página".into(),
         InvalidCode::DuplicateComponentId(id) => format!("hay más de un botón con el id `{id}`"),
         InvalidCode::InvalidPageId { id, reason } => {
-            format!("`{id}` no vale como id de página: {}", bad_id(*reason))
+            format!("`{id}` no es válido como id de página: {}", bad_id(*reason))
         }
         InvalidCode::DuplicatePageId(id) => format!("hay más de una página con el id `{id}`"),
         InvalidCode::InvalidFolderId { id, reason } => {
-            format!("`{id}` no vale como id de carpeta: {}", bad_id(*reason))
+            format!(
+                "`{id}` no es válido como id de carpeta: {}",
+                bad_id(*reason)
+            )
         }
         InvalidCode::DuplicateFolderId(id) => format!("hay más de una carpeta con el id `{id}`"),
         InvalidCode::InvalidName { reason } => {
@@ -596,7 +604,7 @@ fn rule(TemplateInvalid { at, code }: &TemplateInvalid) -> String {
         }
         InvalidCode::EmptyKeySequence => "la secuencia de teclas está vacía".into(),
         InvalidCode::MacroTooLong { len, max } => format!(
-            "la secuencia de teclas es demasiado larga: tiene {len} pasos, y como mucho puede \
+            "la secuencia de teclas es demasiado larga: tiene {len} pasos, y como máximo puede \
              tener {max}"
         ),
         InvalidCode::InvalidChord { code } => {
@@ -799,7 +807,7 @@ fn rule(TemplateInvalid { at, code }: &TemplateInvalid) -> String {
             who(at)
         ),
         InvalidCode::SequenceTooLong { len, max } => format!(
-            "{} tiene {len} pasos, y como mucho puede tener {max}",
+            "{} tiene {len} pasos, y como máximo puede tener {max}",
             who(at)
         ),
         InvalidCode::StepOutOfRange { field, ms } => format!(

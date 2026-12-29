@@ -144,8 +144,10 @@ Write whole sentences. Never join pieces, and never compare a text to decide som
 2. Do the same with `crates/plinth-tauri/src/say/en.rs`.
 3. Add it to `UiLanguage` in Rust and to `LANGUAGES` in the interface, with the name its speakers use.
 
+How each language speaks, its words and how to correct one are in [Translating Plinth](translating.md).
+
 `PLINTH_TEST_LANGUAGE=es-ES,en-US` stands for the languages of Windows in a test build, and
-`PLINTH_TEST_LANGUAGES=all` offers every language that has texts.
+`PLINTH_TEST_LANGUAGES=all` offers the ten languages.
 
 ## Release it
 

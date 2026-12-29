@@ -876,10 +876,10 @@ const speaking = (language: UiLanguage) => (
 );
 
 test.each([
-  [3, 8, "Caben hasta 3 filas × 8 teclas"],
-  [1, 8, "Caben hasta 1 fila × 8 teclas"],
-  [3, 1, "Caben hasta 3 filas × 1 tecla"],
-  [1, 1, "Caben hasta 1 fila × 1 tecla"],
+  [3, 8, "Máximo: 3 filas × 8 teclas"],
+  [1, 8, "Máximo: 1 fila × 8 teclas"],
+  [3, 1, "Máximo: 3 filas × 1 tecla"],
+  [1, 1, "Máximo: 1 fila × 1 tecla"],
 ])("%i by %i keys are counted in Spanish", async (rows, cols, line) => {
   backend(rows, cols);
   render(speaking("es"));

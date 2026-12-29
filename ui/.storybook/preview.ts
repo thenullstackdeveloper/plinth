@@ -41,7 +41,7 @@ const preview: Preview = {
     // In the language of the toolbar, or in the story's own (`parameters.language`).
     (Story, context) =>
       createElement(TextsProvider, {
-        language: (context.parameters.language ?? context.globals.language) as UiLanguage,
+        language: (context.parameters.language ?? context.globals.language ?? "en") as UiLanguage,
         children: createElement(Story),
       }),
   ],

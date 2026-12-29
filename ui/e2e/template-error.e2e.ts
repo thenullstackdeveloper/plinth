@@ -123,7 +123,7 @@ test("in English the card says the reason once", async ({ page }) => {
 
 /** The longest reason there is in Spanish: a tone that is not one. */
 const NO_TONE =
-  '"red" no vale en `/pages/0/components/0/tone`; las opciones son "accent", "danger", "warning", "success", "info", ' +
+  '"red" no es válido en `/pages/0/components/0/tone`; las opciones son "accent", "danger", "warning", "success", "info", ' +
   '"muted", "group-1", "group-2", "group-3", "group-4", "group-5", "group-6"';
 
 for (const [kind, original] of [

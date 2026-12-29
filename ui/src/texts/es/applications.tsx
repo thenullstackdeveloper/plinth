@@ -7,7 +7,7 @@ export const applications: Texts["applications"] = {
   add: "Añadir aplicación…",
   templateFor: (name) => `Plantilla para ${name}`,
   choose: "Elige una plantilla…",
-  chooseToAdd: "Elige una plantilla para añadirla",
+  chooseToAdd: "Elige una plantilla para añadir la aplicación",
   remove: "Quitar",
   removeOne: (name) => `Quitar ${name}`,
   back: "Volver",

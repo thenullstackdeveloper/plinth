@@ -917,7 +917,7 @@ export const InSpanish: Story = {
       "Solo con el panel a pantalla completa, en una pantalla que no sea la principal",
     );
     await expect(canvas.getByRole("group", { name: "Tamaño de tecla" })).toHaveAccessibleDescription(
-      "El tamaño de todas las teclas Caben hasta 3 filas × 8 teclas",
+      "El tamaño de todas las teclas Máximo: 3 filas × 8 teclas",
     );
 
     const check = await canvas.findByRole("region", { name: "Revisión de la plantilla" });

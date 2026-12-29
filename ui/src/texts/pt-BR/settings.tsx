@@ -1,0 +1,79 @@
+import type { Texts } from "..";
+import { plural } from "../plural";
+
+export const settings: Texts["settings"] = {
+  sections: "Seções",
+  panel: "Painel",
+  applications: "Aplicativos",
+  template: {
+    title: "Modelo",
+    asking: (name) => `Responda no painel: mudar para \`${name}\`?`,
+    inUse: (app) => `${app} está em uso.`,
+    inUseOver: (app, name) => `${app} está em uso. \`${name}\` volta quando você sair dele.`,
+    missing: (name) => `\`${name}\` volta junto com o monitor.`,
+    refused: (name) => `\`${name}\` não está no painel: não carrega ou não cabe.`,
+  },
+  map: {
+    title: "Onde fica o painel",
+    display: (name, size) => `${name}, ${size}`,
+    mainDisplay: (name, size) => `${name}, ${size}, monitor principal`,
+    main: (name) => `${name} · principal`,
+    notConnected: (name) => `${name} · desconectado`,
+    until: "O painel é uma janela no monitor principal até o outro voltar.",
+    unfit: (name) => `Nenhum modelo cabe em ${name}. O painel é uma janela no monitor principal.`,
+    fullScreenOn: (name) => `Tela cheia em ${name}`,
+    fullScreenOnMain: "Tela cheia no monitor principal",
+    windowOn: (name) => `Janela em ${name}`,
+    windowOnMain: "Janela no monitor principal",
+  },
+  shownAs: { title: "Mostrar como", fullScreen: "Tela cheia", window: "Janela" },
+  sidebarSide: { title: "Lado da barra lateral", left: "Esquerda", right: "Direita" },
+  mouse: {
+    title: "Manter o mouse fora do painel",
+    hint: "Só com o painel em tela cheia, em um monitor que não seja o principal",
+  },
+  layout: { title: "Disposição", fill: "Preencher tela", fixed: "Teclas fixas" },
+  keySize: {
+    title: "Tamanho da tecla",
+    small: "Pequeno",
+    medium: "Médio",
+    large: "Grande",
+    onlyFixed: "Só vale com Teclas fixas",
+    byTemplate: "Este modelo define o tamanho",
+    any: "O tamanho de todas as teclas",
+    notLarge: "Grande não cabe aqui",
+    notLargeNow: "Grande não cabe aqui. Volta quando couber",
+    onlySmall: "Aqui só cabe Pequeno",
+    notMediumNow: "Só cabe Pequeno. Médio volta quando couber",
+    notLargeNorMediumNow: "Só cabe Pequeno. Grande volta quando couber",
+    fits: (rows, cols) => {
+      const row = plural("pt-BR", rows, { one: "linha", other: "linhas" });
+      const key = plural("pt-BR", cols, { one: "tecla", other: "teclas" });
+      return `Espaço para até ${rows} ${row} × ${cols} ${key}`;
+    },
+  },
+  motion: {
+    title: "Animações",
+    always: "Sempre",
+    system: "Seguir o Windows",
+    reduced: "Reduzir movimento",
+    alwaysHint: "Desliza e amplia mesmo se o Windows pedir menos movimento",
+    systemHint: "Desliza e amplia, salvo se o Windows pedir menos movimento",
+    reducedHint: "Esmaece em vez de deslizar ou ampliar",
+  },
+  language: {
+    title: "Idioma · Language",
+    system: (name) => `Do sistema (${name})`,
+  },
+  check: {
+    title: "Verificação do modelo",
+    none: "Sem problemas de contraste",
+    languages: (names) => `Idiomas: ${names.join(", ")}`,
+    missing: (name, n) =>
+      `${name}: ${plural("pt-BR", n, { one: `falta ${n} texto`, other: `faltam ${n} textos` })}`,
+    button: (id, text, background, ratio, needed) =>
+      `${id} · ${text} sobre ${background} · ${ratio}:1 (precisa de ${needed}:1)`,
+    theme: (text, background, ratio, needed) =>
+      `tema · ${text} sobre ${background} · ${ratio}:1 (precisa de ${needed}:1)`,
+  },
+};

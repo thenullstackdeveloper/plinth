@@ -304,11 +304,10 @@ fn svg_stills() -> Vec<(String, String)> {
 const ANY_NAME: &str = "‹name›";
 
 /// The words of the tray that the pages say too, by the key the pages have them under, in each
-/// language that has its texts.
+/// language.
 fn host_texts() -> Vec<(String, String)> {
     let languages: Map<String, Value> = UiLanguage::ALL
         .into_iter()
-        .filter(|language| language.catalogue().is_some())
         .map(|language| {
             let words = json!({
                 "builtIn": language.say(&Label::BuiltIn),

@@ -391,7 +391,7 @@ export const WaitingInSpanish: Story = {
     await userEvent.click(await view.findByRole("button", { name: /^Enshrouded, / }));
     const select = await view.findByRole<HTMLSelectElement>("combobox", { name: "Plantilla para Enshrouded" });
     await expect(shown(select)).toBe("Elige una plantilla…");
-    await expect(select).toHaveAccessibleDescription("Elige una plantilla para añadirla");
+    await expect(select).toHaveAccessibleDescription("Elige una plantilla para añadir la aplicación");
     const waiting = within(listedInSpanish(view)[1]);
     await expect(waiting.getAllByRole("button").map((button) => button.textContent)).toEqual(["Volver"]);
   },

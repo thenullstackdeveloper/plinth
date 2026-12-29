@@ -61,4 +61,10 @@ export const cases: Record<string, unknown[][]> = {
 /** The texts that are written in a language as in English, by their paths. */
 export const sameAsEnglish: Partial<Record<UiLanguage, string[]>> = {
   es: ["settings.panel", "settings.map.display"],
+  "pt-BR": ["settings.map.display"],
+  fr: ["applications.title", "panel.page", "settings.sections", "settings.applications", "settings.map.display", "settings.motion.title"],
+  de: ["settings.panel", "settings.map.display"],
+  pl: ["panel.where.folder", "panel.where.folderNamed", "settings.panel", "settings.map.display"],
+  ru: ["settings.map.display"],
+  ko: ["settings.map.display"],
 };

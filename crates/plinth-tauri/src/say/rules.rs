@@ -12,7 +12,7 @@ use plinth_domain::{
 };
 use plinth_infra::template_dir::TemplateDir;
 
-use super::{ReasonDto, UiLanguage};
+use super::{ten, ReasonDto, UiLanguage};
 use crate::panel::PANEL_SIZE;
 use crate::templates::{check_template, Refusal, TemplateRefusal};
 
@@ -276,27 +276,27 @@ fn ids_and_pages() -> Vec<Row> {
         (
             page_id("", IdProblem::Empty),
             "`` is not a valid page id: it is empty",
-            "`` no vale como id de página: está vacío",
+            "`` no es válido como id de página: está vacío",
         ),
         (
             page_id("a_very_long_id", IdProblem::TooLong),
             "`a_very_long_id` is not a valid page id: it is longer than 64 characters",
-            "`a_very_long_id` no vale como id de página: tiene más de 64 caracteres",
+            "`a_very_long_id` no es válido como id de página: tiene más de 64 caracteres",
         ),
         (
             page_id("ma-in", IdProblem::BadCharacter),
             "`ma-in` is not a valid page id: it may hold only lower-case letters, digits and _",
-            "`ma-in` no vale como id de página: solo puede tener letras minúsculas, cifras y `_`",
+            "`ma-in` no es válido como id de página: solo puede tener letras minúsculas, cifras y `_`",
         ),
         (
             page_id("root", IdProblem::Root),
             "`root` is not a valid page id: it is `root`, which names the root deck",
-            "`root` no vale como id de página: Plinth lo reserva para la raíz de la plantilla",
+            "`root` no es válido como id de página: Plinth lo reserva para la raíz de la plantilla",
         ),
         (
             folder_id("root", IdProblem::Root),
             "`root` is not a valid folder id: it is `root`, which names the root deck",
-            "`root` no vale como id de carpeta: Plinth lo reserva para la raíz de la plantilla",
+            "`root` no es válido como id de carpeta: Plinth lo reserva para la raíz de la plantilla",
         ),
         (
             on_view(
@@ -376,7 +376,7 @@ fn keys_and_gestures() -> Vec<Row> {
         (
             alone(MacroTooLong { len: 17, max: 16 }),
             "macro too long: 17 steps, max 16",
-            "la secuencia de teclas es demasiado larga: tiene 17 pasos, y como mucho puede \
+            "la secuencia de teclas es demasiado larga: tiene 17 pasos, y como máximo puede \
              tener 16",
         ),
         (
@@ -387,7 +387,7 @@ fn keys_and_gestures() -> Vec<Row> {
         (
             on_map(SequenceTooLong { len: 17, max: 16 }),
             "`map` has 17 steps, more than 16",
-            "`map` tiene 17 pasos, y como mucho puede tener 16",
+            "`map` tiene 17 pasos, y como máximo puede tener 16",
         ),
         (
             on_map(StepOutOfRange {
@@ -637,7 +637,7 @@ fn every_rule_is_said_in_each_language() {
             (UiLanguage::English, english, None),
             (UiLanguage::Spanish, spanish, Some(english)),
         ] {
-            let rule = language.catalogue().unwrap().rule(&invalid);
+            let rule = language.catalogue().rule(&invalid);
             let card = refusal.reason(language);
             let expected = ReasonDto {
                 message: message.into(),
@@ -650,6 +650,7 @@ fn every_rule_is_said_in_each_language() {
                 ));
             }
         }
+        wrong.extend(ten::problems(english, spanish, |its| its.rule(&invalid)));
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }

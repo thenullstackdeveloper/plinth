@@ -1,0 +1,73 @@
+import type { Texts } from "..";
+
+export const settings: Texts["settings"] = {
+  sections: "섹션",
+  panel: "패널",
+  applications: "앱",
+  template: {
+    title: "템플릿",
+    asking: (name) => `패널에서 답하세요: \`${name}\`(으)로 변경할까요?`,
+    inUse: (app) => `${app} 사용 중이에요.`,
+    inUseOver: (app, name) => `${app} 사용 중이에요. 벗어나면 \`${name}\` 템플릿이 돌아와요.`,
+    missing: (name) => `\`${name}\`: 모니터 연결 시 돌아와요.`,
+    refused: (name) => `\`${name}\` 표시 불가: 불러올 수 없거나 크기가 안 맞아요.`,
+  },
+  map: {
+    title: "패널 위치",
+    display: (name, size) => `${name}, ${size}`,
+    mainDisplay: (name, size) => `${name}, ${size}, 주 모니터`,
+    main: (name) => `${name} · 주 모니터`,
+    notConnected: (name) => `${name} · 연결 안 됨`,
+    until: "다시 연결될 때까지 패널이 주 모니터에 창으로 표시돼요.",
+    unfit: (name) => `${name}에 맞는 템플릿이 없어요. 패널이 주 모니터에 창으로 표시돼요.`,
+    fullScreenOn: (name) => `${name}에서 전체 화면`,
+    fullScreenOnMain: "주 모니터에서 전체 화면",
+    windowOn: (name) => `${name}에서 창 모드`,
+    windowOnMain: "주 모니터에서 창 모드",
+  },
+  shownAs: { title: "표시 방식", fullScreen: "전체 화면", window: "창 모드" },
+  sidebarSide: { title: "사이드바 위치", left: "왼쪽", right: "오른쪽" },
+  mouse: {
+    title: "마우스가 패널로 가지 않게 하기",
+    hint: "주 모니터가 아닌 모니터에서 패널이 전체 화면일 때만 적용돼요",
+  },
+  layout: { title: "레이아웃", fill: "화면 채우기", fixed: "버튼 크기 고정" },
+  keySize: {
+    title: "버튼 크기",
+    small: "작게",
+    medium: "보통",
+    large: "크게",
+    onlyFixed: "‘버튼 크기 고정’에서만 적용돼요",
+    byTemplate: "이 템플릿은 버튼 크기가 정해져 있어요",
+    any: "모든 버튼에 적용되는 크기",
+    notLarge: "‘크게’는 안 들어가요",
+    notLargeNow: "‘크게’는 안 들어가요. 공간이 되면 돌아와요",
+    onlySmall: "여기엔 ‘작게’만 들어가요",
+    notMediumNow: "여기엔 ‘작게’만 들어가요. ‘보통’은 공간이 되면 돌아와요",
+    notLargeNorMediumNow: "여기엔 ‘작게’만 들어가요. ‘크게’는 공간이 되면 돌아와요",
+    fits: (rows, cols) => `버튼이 최대 ${rows}행 × ${cols}열까지 들어가요`,
+  },
+  motion: {
+    title: "애니메이션",
+    always: "항상",
+    system: "Windows에 맞춤",
+    reduced: "동작 줄이기",
+    alwaysHint: "Windows에서 동작을 줄여도 슬라이드·확대 효과를 써요",
+    systemHint: "Windows에서 동작을 줄이지 않는 한 슬라이드·확대 효과를 써요",
+    reducedHint: "슬라이드·확대 대신 페이드 효과를 써요",
+  },
+  language: {
+    title: "언어 · Language",
+    system: (name) => `시스템 기본값(${name})`,
+  },
+  check: {
+    title: "템플릿 점검",
+    none: "대비 문제 없음",
+    languages: (names) => `언어: ${names.join(", ")}`,
+    missing: (name, n) => `${name}: 텍스트 ${n}개 누락`,
+    button: (id, text, background, ratio, needed) =>
+      `${id} · ${background} 위에 ${text} · ${ratio}:1 (${needed}:1 필요)`,
+    theme: (text, background, ratio, needed) =>
+      `테마 · ${background} 위에 ${text} · ${ratio}:1 (${needed}:1 필요)`,
+  },
+};

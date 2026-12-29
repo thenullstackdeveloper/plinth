@@ -2599,6 +2599,25 @@ sidebar:
         assert_eq!(button_of(&panel, "ram")["label"], "24.0 GB");
     }
 
+    #[test]
+    fn a_reading_is_written_in_each_language_of_plinth() {
+        let tags = UiLanguage::ALL.map(UiLanguage::tag);
+        let mut panel = panel_with(&beside_template(&tags[1..]));
+        panel.set_readings(memory_in_use() as Arc<dyn SystemReadings>);
+        assert!(panel.read_due(Instant::now()));
+        let mut said = Vec::new();
+        for tag in tags {
+            panel.set_languages(languages(&[tag]), first(&[tag]));
+            assert_eq!(language_of(&panel), tag);
+            said.push(button_of(&panel, "ram")["label"].clone());
+        }
+        let (dot, comma) = ("24.0 GB", "24,0 GB");
+        assert_eq!(
+            said,
+            [dot, comma, comma, comma, comma, comma, comma, dot, dot, dot]
+        );
+    }
+
     /// Keys that change by language, on a template whose own texts are in a
     /// language it does not say, stay as they were.
     #[test]

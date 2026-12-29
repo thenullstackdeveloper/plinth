@@ -62,7 +62,7 @@ mod tests {
     use plinth_infra::keybinds_static::StaticKeybindProvider;
     use plinth_infra::template_fs::FsTemplateSource;
 
-    use super::super::{Label, ReasonDto};
+    use super::super::{ten, Label, ReasonDto};
     use super::*;
     use crate::panel::{StartupError, PANEL_SIZE};
 
@@ -71,10 +71,7 @@ mod tests {
     }
 
     fn say(language: UiLanguage, failure: &Failure<'_>) -> String {
-        language
-            .catalogue()
-            .expect("it has its texts")
-            .failure(failure)
+        language.catalogue().failure(failure)
     }
 
     /// Checks what each of `table` is, in English and in Spanish, and tells
@@ -91,6 +88,7 @@ mod tests {
                     wrong.push(format!("{failure:?}\n  said: {said}\n  not:  {expected}"));
                 }
             }
+            wrong.extend(ten::problems(english, spanish, |its| its.failure(failure)));
         }
         assert!(wrong.is_empty(), "{}", wrong.join("\n"));
     }
@@ -106,7 +104,7 @@ mod tests {
             (
                 Failure::Launch(&hidden),
                 "no launcher `discord` is shown",
-                "`discord` no está entre los programas que se muestran",
+                "`discord` no está entre los programas y enlaces que se muestran",
             ),
             (
                 Failure::Launch(&gone),
@@ -237,7 +235,7 @@ mod tests {
                  No launcher is shown until it is mended and you pick Reload templates \
                  in the tray.",
                 "No se pudo leer launchers.json: Access is denied. (os error 5). \
-                 No se muestra ningún programa hasta que lo arregles y elijas \
+                 No se muestra ningún programa ni enlace hasta que lo arregles y elijas \
                  Recargar plantillas en la bandeja.",
             ),
             (
@@ -246,7 +244,7 @@ mod tests {
                  No launcher is shown until it is mended and you pick Reload templates \
                  in the tray.",
                 "launchers.json no es válido: expected value at line 1 column 1. \
-                 No se muestra ningún programa hasta que lo arregles y elijas \
+                 No se muestra ningún programa ni enlace hasta que lo arregles y elijas \
                  Recargar plantillas en la bandeja.",
             ),
             (
@@ -257,7 +255,7 @@ mod tests {
                  in the tray.",
                 "launchers.json: `Discord` no es un nombre válido: de 1 a 32 letras minúsculas, \
                  cifras, `_` o `-`, empezando por una letra o una cifra. \
-                 No se muestra ningún programa hasta que lo arregles y elijas \
+                 No se muestra ningún programa ni enlace hasta que lo arregles y elijas \
                  Recargar plantillas en la bandeja.",
             ),
             (
@@ -265,8 +263,8 @@ mod tests {
                 "launchers.json: the launcher `notes` is there twice. \
                  No launcher is shown until it is mended and you pick Reload templates \
                  in the tray.",
-                "launchers.json: el programa `notes` está dos veces. \
-                 No se muestra ningún programa hasta que lo arregles y elijas \
+                "launchers.json: `notes` está dos veces. \
+                 No se muestra ningún programa ni enlace hasta que lo arregles y elijas \
                  Recargar plantillas en la bandeja.",
             ),
             (
@@ -274,8 +272,8 @@ mod tests {
                 "launchers.json: the launcher `steam` has an empty target. \
                  No launcher is shown until it is mended and you pick Reload templates \
                  in the tray.",
-                "launchers.json: el programa `steam` tiene el destino vacío. \
-                 No se muestra ningún programa hasta que lo arregles y elijas \
+                "launchers.json: `steam` tiene el destino vacío. \
+                 No se muestra ningún programa ni enlace hasta que lo arregles y elijas \
                  Recargar plantillas en la bandeja.",
             ),
         ]);
@@ -284,9 +282,7 @@ mod tests {
     #[test]
     fn who_mends_the_launchers_is_sent_to_the_item_the_menu_has() {
         for language in UiLanguage::ALL {
-            let Some(catalogue) = language.catalogue() else {
-                continue;
-            };
+            let catalogue = language.catalogue();
             let item = catalogue.label(&Label::ReloadTemplates);
             for error in &launchers_errors() {
                 let said = catalogue.failure(&Failure::LaunchersIgnored(error));

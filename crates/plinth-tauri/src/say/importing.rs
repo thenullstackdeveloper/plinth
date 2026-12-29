@@ -10,7 +10,7 @@ use plinth_infra::streamdeck::{
 };
 
 use super::rules::{named, Named};
-use super::{Catalogue, UiLanguage};
+use super::{ten, Catalogue, UiLanguage};
 
 named! {
     NoteReason {
@@ -64,11 +64,12 @@ fn check<Case: std::fmt::Debug>(
             (UiLanguage::English, english),
             (UiLanguage::Spanish, spanish),
         ] {
-            let said = say(language.catalogue().expect("it has its texts"), case);
+            let said = say(language.catalogue(), case);
             if said != *expected {
                 wrong.push(format!("{case:?}\n  said: {said}\n  not:  {expected}"));
             }
         }
+        wrong.extend(ten::problems(english, spanish, |its| say(its, case)));
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
@@ -180,14 +181,14 @@ fn notes() -> Vec<(NoteReason, &'static str, &'static str)> {
             steps(StepsProblem::UnreadableAction),
             "Its multi action does not fit in a button's steps: \
              it has an action Plinth cannot read.",
-            "Su acción múltiple no cabe en los pasos de un botón: \
+            "Su acción múltiple no se puede pasar a los pasos de un botón: \
              tiene una acción que Plinth no puede leer.",
         ),
         (
             steps(StepsProblem::UnknownKey { qt: 1234, vk: 255 }),
             "Its multi action does not fit in a button's steps: \
              it has a shortcut whose key Plinth does not know (Qt key 1234, virtual key 255).",
-            "Su acción múltiple no cabe en los pasos de un botón: \
+            "Su acción múltiple no se puede pasar a los pasos de un botón: \
              tiene un atajo con una tecla que Plinth no conoce \
              (tecla de Qt 1234, tecla virtual 255).",
         ),
@@ -200,7 +201,7 @@ fn notes() -> Vec<(NoteReason, &'static str, &'static str)> {
             ))),
             "Its multi action does not fit in a button's steps: \
              it has a shortcut Plinth cannot send (unknown key name `nokey` in `ctrl+nokey`).",
-            "Su acción múltiple no cabe en los pasos de un botón: \
+            "Su acción múltiple no se puede pasar a los pasos de un botón: \
              tiene un atajo que Plinth no puede enviar \
              (en `ctrl+nokey`, `nokey` no es el nombre de ninguna tecla).",
         ),
@@ -208,7 +209,7 @@ fn notes() -> Vec<(NoteReason, &'static str, &'static str)> {
             steps(StepsProblem::UnreadableWait),
             "Its multi action does not fit in a button's steps: \
              it has a wait Plinth cannot read.",
-            "Su acción múltiple no cabe en los pasos de un botón: \
+            "Su acción múltiple no se puede pasar a los pasos de un botón: \
              tiene una espera que Plinth no puede leer.",
         ),
         (
@@ -217,13 +218,13 @@ fn notes() -> Vec<(NoteReason, &'static str, &'static str)> {
             }),
             "Its multi action does not fit in a button's steps: \
              it has an action that is not a shortcut or a wait (com.elgato.streamdeck.page.next).",
-            "Su acción múltiple no cabe en los pasos de un botón: \
+            "Su acción múltiple no se puede pasar a los pasos de un botón: \
              tiene una acción que no es un atajo ni una espera (com.elgato.streamdeck.page.next).",
         ),
         (
             steps(StepsProblem::NoKeys),
             "Its multi action does not fit in a button's steps: it sends no keys.",
-            "Su acción múltiple no cabe en los pasos de un botón: no envía ninguna tecla.",
+            "Su acción múltiple no se puede pasar a los pasos de un botón: no envía ninguna tecla.",
         ),
         (
             steps(StepsProblem::Rule(InvalidCode::SequenceTooLong {
@@ -231,8 +232,8 @@ fn notes() -> Vec<(NoteReason, &'static str, &'static str)> {
                 max: 16,
             })),
             "Its multi action does not fit in a button's steps: it has 17 steps, more than 16.",
-            "Su acción múltiple no cabe en los pasos de un botón: \
-             tiene 17 pasos, y como mucho puede tener 16.",
+            "Su acción múltiple no se puede pasar a los pasos de un botón: \
+             tiene 17 pasos, y como máximo puede tener 16.",
         ),
         (
             steps(StepsProblem::Rule(InvalidCode::StepOutOfRange {
@@ -241,7 +242,7 @@ fn notes() -> Vec<(NoteReason, &'static str, &'static str)> {
             })),
             "Its multi action does not fit in a button's steps: \
              it has `wait_ms: 11300`; it must be from 1 to 3000.",
-            "Su acción múltiple no cabe en los pasos de un botón: \
+            "Su acción múltiple no se puede pasar a los pasos de un botón: \
              tiene `wait_ms: 11300`; tiene que estar entre 1 y 3000.",
         ),
         (
@@ -251,7 +252,7 @@ fn notes() -> Vec<(NoteReason, &'static str, &'static str)> {
             })),
             "Its multi action does not fit in a button's steps: \
              it takes 3140 ms, more than the 3000 ms a press may take.",
-            "Su acción múltiple no cabe en los pasos de un botón: \
+            "Su acción múltiple no se puede pasar a los pasos de un botón: \
              tarda 3140 ms, más de los 3000 ms que puede durar una pulsación.",
         ),
         (

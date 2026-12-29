@@ -10,15 +10,26 @@
     clippy::match_wildcard_for_single_variants
 )]
 
+mod de;
 mod en;
 mod es;
 mod failures;
+mod fr;
 #[cfg(test)]
 mod importing;
+mod ja;
+mod ko;
 mod labels;
+mod pl;
+mod plural;
+mod pt_br;
 mod reading;
+mod ru;
 #[cfg(test)]
 mod rules;
+#[cfg(test)]
+mod ten;
+mod zh_hans;
 
 use std::collections::BTreeSet;
 use std::sync::{Mutex, PoisonError};
@@ -79,7 +90,7 @@ impl UiLanguage {
         Self::Korean,
     ];
 
-    /// Those a person can have now. The others wait for their texts.
+    /// Those a person can have now.
     pub const OFFERED: &'static [UiLanguage] = &[Self::English];
 
     /// How it is written in the preferences, and in the address of a page.
@@ -119,19 +130,19 @@ impl UiLanguage {
         }
     }
 
-    /// Its texts, if it has them yet.
-    pub fn catalogue(self) -> Option<&'static dyn Catalogue> {
+    /// Its texts.
+    pub fn catalogue(self) -> &'static dyn Catalogue {
         match self {
-            Self::English => Some(&en::English),
-            Self::Spanish => Some(&es::Spanish),
-            Self::BrazilianPortuguese
-            | Self::French
-            | Self::German
-            | Self::Polish
-            | Self::Russian
-            | Self::SimplifiedChinese
-            | Self::Japanese
-            | Self::Korean => None,
+            Self::English => &en::English,
+            Self::Spanish => &es::Spanish,
+            Self::BrazilianPortuguese => &pt_br::BrazilianPortuguese,
+            Self::French => &fr::French,
+            Self::German => &de::German,
+            Self::Polish => &pl::Polish,
+            Self::Russian => &ru::Russian,
+            Self::SimplifiedChinese => &zh_hans::SimplifiedChinese,
+            Self::Japanese => &ja::Japanese,
+            Self::Korean => &ko::Korean,
         }
     }
 
@@ -163,7 +174,7 @@ impl UiLanguage {
 
     /// Why something failed, in this language.
     pub fn explain(self, failure: &Failure<'_>) -> String {
-        self.catalogue().unwrap_or(&en::English).failure(failure)
+        self.catalogue().failure(failure)
     }
 
     /// Why something failed, in this language, with its original in English if
@@ -190,9 +201,7 @@ impl UiLanguage {
     }
 
     fn template_error(self, error: &TemplateError) -> String {
-        self.catalogue()
-            .unwrap_or(&en::English)
-            .template_error(error)
+        self.catalogue().template_error(error)
     }
 
     /// `error` in English, if this language says it in other words. What is
@@ -219,19 +228,18 @@ impl UiLanguage {
                 | TemplateError::Theme(_) => true,
             }
         }
-        (self != Self::English && self.catalogue().is_some() && is_said(error))
-            .then(|| error.to_string())
+        (self != Self::English && is_said(error)).then(|| error.to_string())
     }
 
     /// Why something of a Stream Deck profile was left out or changed, in this
     /// language.
     pub fn note(self, reason: &NoteReason) -> String {
-        self.catalogue().unwrap_or(&en::English).note(reason)
+        self.catalogue().note(reason)
     }
 
     /// The words of `label` in this language.
     pub fn say(self, label: &Label<'_>) -> String {
-        self.catalogue().unwrap_or(&en::English).label(label)
+        self.catalogue().label(label)
     }
 }
 
@@ -377,6 +385,7 @@ mod tests {
 
     #[test]
     fn the_menu_the_dialogs_and_the_displays_are_said_in_each_language() {
+        let mut wrong = Vec::new();
         for (label, english, spanish) in [
             (Label::Templates, "Templates", "Plantillas"),
             (Label::BuiltIn, "Built-in", "Incluidas"),
@@ -432,6 +441,8 @@ mod tests {
         ] {
             assert_eq!(UiLanguage::English.say(&label), english, "{label:?}");
             assert_eq!(UiLanguage::Spanish.say(&label), spanish, "{label:?}");
+            wrong.extend(ten::problems(english, spanish, |its| its.label(&label)));
         }
+        assert!(wrong.is_empty(), "{}", wrong.join("\n"));
     }
 }

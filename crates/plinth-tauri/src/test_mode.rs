@@ -46,10 +46,7 @@ pub fn system_languages(value: Option<&str>) -> Option<Vec<LanguageTag>> {
 /// [`LANGUAGES_VARIABLE`].
 pub fn offered(value: Option<&str>) -> Vec<UiLanguage> {
     match value {
-        Some("all") => UiLanguage::ALL
-            .into_iter()
-            .filter(|language| language.catalogue().is_some())
-            .collect(),
+        Some("all") => UiLanguage::ALL.to_vec(),
         _ => UiLanguage::OFFERED.to_vec(),
     }
 }
@@ -254,17 +251,12 @@ mod tests {
     }
 
     #[test]
-    fn every_language_with_texts_is_offered_only_when_asked_for_all() {
+    fn every_language_is_offered_only_when_asked_for_all() {
         for value in [None, Some(""), Some("es")] {
             assert_eq!(offered(value), UiLanguage::OFFERED, "{value:?}");
         }
 
-        let all = offered(Some("all"));
-        assert!(all.contains(&UiLanguage::Spanish), "{all:?}");
-        assert!(
-            all.iter().all(|language| language.catalogue().is_some()),
-            "{all:?}"
-        );
+        assert_eq!(offered(Some("all")), UiLanguage::ALL);
     }
 
     #[test]

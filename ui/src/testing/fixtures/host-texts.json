@@ -1,4 +1,14 @@
 {
+  "de": {
+    "builtIn": "Integriert",
+    "importProfile": "Stream Deck-Profil importieren…",
+    "invalid": "‹name› (ungültig)",
+    "locked": "Panel gesperrt: zum Vorlagenwechsel entsperren",
+    "myTemplates": "Meine Vorlagen",
+    "none": "(keine)",
+    "openTemplatesFolder": "Vorlagenordner öffnen",
+    "reloadTemplates": "Vorlagen neu laden"
+  },
   "en": {
     "builtIn": "Built-in",
     "importProfile": "Import Stream Deck profile…",
@@ -18,5 +28,75 @@
     "none": "(ninguna)",
     "openTemplatesFolder": "Abrir la carpeta de plantillas",
     "reloadTemplates": "Recargar plantillas"
+  },
+  "fr": {
+    "builtIn": "Intégrés",
+    "importProfile": "Importer un profil Stream Deck…",
+    "invalid": "‹name› (non valide)",
+    "locked": "Panneau verrouillé : déverrouillez-le pour changer de modèle",
+    "myTemplates": "Mes modèles",
+    "none": "(aucun)",
+    "openTemplatesFolder": "Ouvrir le dossier des modèles",
+    "reloadTemplates": "Recharger les modèles"
+  },
+  "ja": {
+    "builtIn": "標準",
+    "importProfile": "Stream Deck プロファイルをインポート…",
+    "invalid": "‹name› (エラー)",
+    "locked": "パネルはロック中: テンプレートの変更にはロック解除が必要",
+    "myTemplates": "マイテンプレート",
+    "none": "(なし)",
+    "openTemplatesFolder": "テンプレートフォルダーを開く",
+    "reloadTemplates": "テンプレートを再読込"
+  },
+  "ko": {
+    "builtIn": "기본 제공",
+    "importProfile": "Stream Deck 프로필 가져오기…",
+    "invalid": "‹name› (잘못됨)",
+    "locked": "패널 잠김: 템플릿을 바꾸려면 잠금을 해제하세요",
+    "myTemplates": "내 템플릿",
+    "none": "(없음)",
+    "openTemplatesFolder": "템플릿 폴더 열기",
+    "reloadTemplates": "템플릿 다시 불러오기"
+  },
+  "pl": {
+    "builtIn": "Wbudowane",
+    "importProfile": "Importuj profil Stream Deck…",
+    "invalid": "‹name› (błędny)",
+    "locked": "Panel zablokowany: odblokuj go, aby zmienić szablon",
+    "myTemplates": "Moje szablony",
+    "none": "(brak)",
+    "openTemplatesFolder": "Otwórz folder szablonów",
+    "reloadTemplates": "Odśwież szablony"
+  },
+  "pt-BR": {
+    "builtIn": "Incluídos",
+    "importProfile": "Importar perfil do Stream Deck…",
+    "invalid": "‹name› (inválido)",
+    "locked": "Painel bloqueado: desbloqueie para mudar de modelo",
+    "myTemplates": "Meus modelos",
+    "none": "(nenhum)",
+    "openTemplatesFolder": "Abrir a pasta de modelos",
+    "reloadTemplates": "Recarregar modelos"
+  },
+  "ru": {
+    "builtIn": "Встроенные",
+    "importProfile": "Импорт профиля Stream Deck…",
+    "invalid": "‹name› (с ошибкой)",
+    "locked": "Панель заблокирована: разблокируй её, чтобы сменить шаблон",
+    "myTemplates": "Мои шаблоны",
+    "none": "(нет)",
+    "openTemplatesFolder": "Открыть папку с шаблонами",
+    "reloadTemplates": "Перезагрузить шаблоны"
+  },
+  "zh-Hans": {
+    "builtIn": "内置",
+    "importProfile": "导入 Stream Deck 配置文件…",
+    "invalid": "‹name›（无效）",
+    "locked": "面板已锁定：解锁后才能切换模板",
+    "myTemplates": "我的模板",
+    "none": "（无）",
+    "openTemplatesFolder": "打开模板文件夹",
+    "reloadTemplates": "重新加载模板"
   }
 }

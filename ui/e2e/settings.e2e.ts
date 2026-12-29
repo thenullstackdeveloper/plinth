@@ -2929,6 +2929,28 @@ const APPLICATION_STATES: { name: string; options: FakeOptions; reach?: (page: P
 /** Every language Plinth has its texts in. */
 const SPOKEN = Object.keys(CATALOGUES) as UiLanguage[];
 
+/** How 2.08 and 4.5 are written in each one, by hand. */
+const RATIOS: Record<UiLanguage, [string, string]> = {
+  en: ["2.1", "4.5"],
+  es: ["2,1", "4,5"],
+  "pt-BR": ["2,1", "4,5"],
+  fr: ["2,1", "4,5"],
+  de: ["2,1", "4,5"],
+  pl: ["2,1", "4,5"],
+  ru: ["2,1", "4,5"],
+  "zh-Hans": ["2.1", "4.5"],
+  ja: ["2.1", "4.5"],
+  ko: ["2.1", "4.5"],
+};
+
+for (const tag of SPOKEN) {
+  test(`in ${tag} a contrast is written with its decimals`, async ({ page }) => {
+    await openSpeaking(page, tag, { contrast: contrastProblems(1) });
+    const line = contrastCheck(page).getByRole("listitem").first();
+    for (const ratio of RATIOS[tag]) await expect(line).toContainText(`${ratio}:1`);
+  });
+}
+
 for (const tag of SPOKEN) {
   for (const full of KEY_SIZE_LINES) {
     test(`in ${tag} every setting is in view with the columns full: ${full.line}`, async ({ page }) => {

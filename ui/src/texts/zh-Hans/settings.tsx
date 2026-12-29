@@ -1,0 +1,73 @@
+import type { Texts } from "..";
+
+export const settings: Texts["settings"] = {
+  sections: "设置分类",
+  panel: "面板",
+  applications: "应用",
+  template: {
+    title: "模板",
+    asking: (name) => `请在面板上回答：要切换到 \`${name}\` 吗？`,
+    inUse: (app) => `正在使用“${app}”。`,
+    inUseOver: (app, name) => `正在使用“${app}”。离开后会换回 \`${name}\`。`,
+    missing: (name) => `显示器重新连接后会换回 \`${name}\`。`,
+    refused: (name) => `\`${name}\` 不在面板上：无法加载或放不下。`,
+  },
+  map: {
+    title: "面板的位置",
+    display: (name, size) => `${name}，${size}`,
+    mainDisplay: (name, size) => `${name}，${size}，主显示器`,
+    main: (name) => `${name} · 主显示器`,
+    notConnected: (name) => `${name} · 未连接`,
+    until: "重新连接之前，面板会以窗口显示在主显示器上。",
+    unfit: (name) => `“${name}”放不下任何模板。面板会以窗口显示在主显示器上。`,
+    fullScreenOn: (name) => `在“${name}”上全屏`,
+    fullScreenOnMain: "在主显示器上全屏",
+    windowOn: (name) => `“${name}”上的窗口`,
+    windowOnMain: "主显示器上的窗口",
+  },
+  shownAs: { title: "显示方式", fullScreen: "全屏", window: "窗口" },
+  sidebarSide: { title: "侧边栏位置", left: "左侧", right: "右侧" },
+  mouse: {
+    title: "不让鼠标进入面板",
+    hint: "仅当面板在非主显示器上全屏显示时有效",
+  },
+  layout: { title: "布局", fill: "填满屏幕", fixed: "固定大小" },
+  keySize: {
+    title: "按钮大小",
+    small: "小",
+    medium: "中",
+    large: "大",
+    onlyFixed: "仅用于“固定大小”，“填满屏幕”会自动调整大小",
+    byTemplate: "此模板已指定按钮大小",
+    any: "所有按钮的大小",
+    notLarge: "这里放不下“大”",
+    notLargeNow: "这里放不下“大”，放得下时会恢复",
+    onlySmall: "这里只放得下“小”",
+    notMediumNow: "这里只放得下“小”，放得下时会恢复“中”",
+    notLargeNorMediumNow: "这里只放得下“小”，放得下时会恢复“大”",
+    fits: (rows, cols) => `面板最多可放 ${rows} 行，每行 ${cols} 个按钮`,
+  },
+  motion: {
+    title: "动画",
+    always: "始终播放",
+    system: "跟随 Windows",
+    reduced: "减少动画",
+    alwaysHint: "即使 Windows 要求减少动画，也会滑动和缩放",
+    systemHint: "滑动和缩放，除非 Windows 要求减少动画",
+    reducedHint: "用淡入淡出代替滑动和缩放",
+  },
+  language: {
+    title: "语言 · Language",
+    system: (name) => `跟随系统（${name}）`,
+  },
+  check: {
+    title: "模板检查",
+    none: "没有对比度问题",
+    languages: (names) => `语言：${names.join("、")}`,
+    missing: (name, n) => `${name}：缺少 ${n} 条文本`,
+    button: (id, text, background, ratio, needed) =>
+      `${id} · ${text} 在 ${background} 上 · ${ratio}:1（需要 ${needed}:1）`,
+    theme: (text, background, ratio, needed) =>
+      `主题 · ${text} 在 ${background} 上 · ${ratio}:1（需要 ${needed}:1）`,
+  },
+};

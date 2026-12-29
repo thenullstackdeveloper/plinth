@@ -82,7 +82,7 @@ const GOLDEN: &[(&str, &str, &str)] = &[
     (
         "folder-id-invalid.yaml",
         r##"`Raid` is not a valid folder id: it must start with a lower-case letter"##,
-        r##"`Raid` no vale como id de carpeta: tiene que empezar por una letra minúscula"##,
+        r##"`Raid` no es válido como id de carpeta: tiene que empezar por una letra minúscula"##,
     ),
     (
         "folder-unreachable.yaml",
@@ -387,7 +387,7 @@ const GOLDEN: &[(&str, &str, &str)] = &[
     (
         "page-id-invalid.yaml",
         r##"`Main` is not a valid page id: it must start with a lower-case letter"##,
-        r##"`Main` no vale como id de página: tiene que empezar por una letra minúscula"##,
+        r##"`Main` no es válido como id de página: tiene que empezar por una letra minúscula"##,
     ),
     (
         "panel-background-single-file.yaml",
@@ -452,7 +452,7 @@ const GOLDEN: &[(&str, &str, &str)] = &[
     (
         "schema-folder-after-press.yaml",
         r##"the template does not satisfy the schema at `/folders/0/after_press`: "later" is not one of "close", "home" or "stay""##,
-        r##""later" no vale en `/folders/0/after_press`; las opciones son "close", "home", "stay""##,
+        r##""later" no es válido en `/folders/0/after_press`; las opciones son "close", "home", "stay""##,
     ),
     (
         "schema-keys-and-action.yaml",
@@ -517,17 +517,17 @@ const GOLDEN: &[(&str, &str, &str)] = &[
     (
         "schema-unknown-field.yaml",
         r##"the template does not satisfy the schema at ``: Additional properties are not allowed ('glow' was unexpected)"##,
-        r##"en la raíz de la plantilla hay campos que no existen: `glow`"##,
+        r##"en la raíz de la plantilla hay un campo desconocido: `glow`"##,
     ),
     (
         "schema-unknown-theme.yaml",
         r##"the template does not satisfy the schema at `/theme`: "paper" is not one of "default", "neon", "mosaico", "continuo", "arte" or "cristal""##,
-        r##""paper" no vale en `/theme`; las opciones son "default", "neon", "mosaico", "continuo", "arte", "cristal""##,
+        r##""paper" no es válido en `/theme`; las opciones son "default", "neon", "mosaico", "continuo", "arte", "cristal""##,
     ),
     (
         "schema-unknown-tone.yaml",
         r##"the template does not satisfy the schema at `/pages/0/components/0/tone`: "red" is not one of "accent", "danger" or 10 other candidates"##,
-        r##""red" no vale en `/pages/0/components/0/tone`; las opciones son "accent", "danger", "warning", "success", "info", "muted", "group-1", "group-2", "group-3", "group-4", "group-5", "group-6""##,
+        r##""red" no es válido en `/pages/0/components/0/tone`; las opciones son "accent", "danger", "warning", "success", "info", "muted", "group-1", "group-2", "group-3", "group-4", "group-5", "group-6""##,
     ),
     (
         "show-bad-clock-format.yaml",

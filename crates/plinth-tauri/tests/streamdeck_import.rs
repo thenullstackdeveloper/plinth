@@ -1751,14 +1751,9 @@ fn with_a_folder_without_a_name() -> ProfileBuilder {
         .folder(PageBuilder::new().key(0, 0, titled(hotkey(Slot::qt(69)), "Back")))
 }
 
-/// The languages Plinth has texts in: each one that gets them needs the words
-/// of the importer too.
+/// The languages Plinth speaks: each one needs the words of the importer too.
 fn languages_with_texts() -> BTreeSet<LanguageTag> {
-    UiLanguage::ALL
-        .into_iter()
-        .filter(|language| language.catalogue().is_some())
-        .map(UiLanguage::language)
-        .collect()
+    UiLanguage::ALL.map(UiLanguage::language).into()
 }
 
 /// The template `Folders` of [`with_a_folder_without_a_name`], as it is once

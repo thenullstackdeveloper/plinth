@@ -31,6 +31,7 @@ mod tests {
     };
     use plinth_domain::{InvalidCode, TemplateInvalid};
 
+    use super::super::ten;
     use super::super::{Failure, UiLanguage};
     use super::*;
     use crate::templates::{Refusal, TemplateRefusal};
@@ -62,6 +63,9 @@ mod tests {
                     wrong.push(format!("{error:?}\n  said: {said:?}\n  not:  {expected:?}"));
                 }
             }
+            wrong.extend(ten::problems(english, spanish, |its| {
+                its.template_error(error)
+            }));
         }
         assert!(wrong.is_empty(), "{}", wrong.join("\n"));
     }
@@ -240,14 +244,14 @@ mod tests {
                 NotAllowed {
                     fields: vec!["glow".into()],
                 },
-                "en `/pages/0` hay campos que no existen: `glow`",
+                "en `/pages/0` hay un campo desconocido: `glow`",
             ),
             (
                 "",
                 NotAllowed {
                     fields: vec!["glow".into(), "shine".into()],
                 },
-                "en la raíz de la plantilla hay campos que no existen: `glow`, `shine`",
+                "en la raíz de la plantilla hay campos desconocidos: `glow`, `shine`",
             ),
             (
                 "/pages/0",
@@ -255,7 +259,7 @@ mod tests {
                     value: "\"red\"".into(),
                     options: vec!["\"accent\"".into(), "\"danger\"".into()],
                 },
-                r#""red" no vale en `/pages/0`; las opciones son "accent", "danger""#,
+                r#""red" no es válido en `/pages/0`; las opciones son "accent", "danger""#,
             ),
             (
                 "/pages/0",

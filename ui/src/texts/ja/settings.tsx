@@ -1,0 +1,73 @@
+import type { Texts } from "..";
+
+export const settings: Texts["settings"] = {
+  sections: "セクション",
+  panel: "パネル",
+  applications: "アプリ",
+  template: {
+    title: "テンプレート",
+    asking: (name) => `パネルで回答: \`${name}\` に変更しますか?`,
+    inUse: (app) => `${app} を使用中です。`,
+    inUseOver: (app, name) => `${app} を使用中です。離れると \`${name}\` に戻ります。`,
+    missing: (name) => `\`${name}\`: ディスプレイの接続待ち`,
+    refused: (name) => `\`${name}\` は表示できません: 読み込めないか、収まりません。`,
+  },
+  map: {
+    title: "パネルの表示先",
+    display: (name, size) => `${name}、${size}`,
+    mainDisplay: (name, size) => `${name}、${size}、メインディスプレイ`,
+    main: (name) => `${name} · メイン`,
+    notConnected: (name) => `${name} · 未接続`,
+    until: "再接続されるまで、パネルはメインディスプレイのウィンドウに表示されます。",
+    unfit: (name) => `${name} に収まるテンプレートがないため、パネルをメインディスプレイにウィンドウ表示します。`,
+    fullScreenOn: (name) => `${name} で全画面表示`,
+    fullScreenOnMain: "メインディスプレイで全画面表示",
+    windowOn: (name) => `${name} でウィンドウ表示`,
+    windowOnMain: "メインディスプレイでウィンドウ表示",
+  },
+  shownAs: { title: "表示方法", fullScreen: "全画面", window: "ウィンドウ" },
+  sidebarSide: { title: "サイドバーの位置", left: "左", right: "右" },
+  mouse: {
+    title: "マウスをパネルに入れない",
+    hint: "メイン以外のディスプレイで全画面表示のときのみ",
+  },
+  layout: { title: "レイアウト", fill: "画面いっぱい", fixed: "固定サイズ" },
+  keySize: {
+    title: "ボタンのサイズ",
+    small: "小",
+    medium: "中",
+    large: "大",
+    onlyFixed: "「固定サイズ」のときのみ有効",
+    byTemplate: "サイズはこのテンプレートが決めます",
+    any: "すべてのボタンのサイズ",
+    notLarge: "「大」は収まりません",
+    notLargeNow: "「大」は収まりません。収まれば「大」に戻ります",
+    onlySmall: "収まるのは「小」だけです",
+    notMediumNow: "収まるのは「小」だけ。収まれば「中」に戻ります",
+    notLargeNorMediumNow: "収まるのは「小」だけ。収まれば「大」に戻ります",
+    fits: (rows, cols) => `${rows} 行 × ${cols} ボタンまで収まります`,
+  },
+  motion: {
+    title: "アニメーション",
+    always: "常にオン",
+    system: "Windows に従う",
+    reduced: "動きを減らす",
+    alwaysHint: "Windows の設定に関係なく、スライドやズームあり",
+    systemHint: "Windows で動きを減らす設定のときは、スライドやズームなし",
+    reducedHint: "スライドやズームの代わりにフェード",
+  },
+  language: {
+    title: "言語 · Language",
+    system: (name) => `システムの既定 (${name})`,
+  },
+  check: {
+    title: "テンプレートの確認",
+    none: "コントラストの問題なし",
+    languages: (names) => `言語: ${names.join("、")}`,
+    missing: (name, n) => `${name}: 未翻訳 ${n} 件`,
+    button: (id, text, background, ratio, needed) =>
+      `${id} · ${background} の上の ${text} · ${ratio}:1 (必要: ${needed}:1)`,
+    theme: (text, background, ratio, needed) =>
+      `テーマ · ${background} の上の ${text} · ${ratio}:1 (必要: ${needed}:1)`,
+  },
+};

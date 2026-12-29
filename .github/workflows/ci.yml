@@ -67,6 +67,14 @@ jobs:
       - name: Install Chromium for Vitest browser mode and Playwright
         run: pnpm --dir ui exec playwright install chromium
 
+      # Without them another font would draw these languages, and the layout tests would measure it.
+      - name: The fonts of Chinese, Japanese and Korean are here
+        shell: pwsh
+        run: |
+          foreach ($font in 'msyh.ttc', 'YuGothM.ttc', 'malgun.ttf') {
+            if (-not (Test-Path "$env:windir\Fonts\$font")) { throw "$font is missing" }
+          }
+
       - name: Unit, component and story tests (Vitest, axe on every story)
         run: pnpm --dir ui test
 

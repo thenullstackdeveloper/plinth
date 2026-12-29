@@ -1,26 +1,30 @@
 import { createContext, type ReactNode, useContext, useMemo, useState } from "react";
 
+import { de } from "./de";
 import { en } from "./en";
 import { es } from "./es";
+import { fr } from "./fr";
+import { ja } from "./ja";
+import { ko } from "./ko";
 import { isUiLanguage, type UiLanguage } from "./languages";
+import { pl } from "./pl";
+import { ptBR } from "./pt-BR";
+import { ru } from "./ru";
+import { zhHans } from "./zh-Hans";
 
 export { plural } from "./plural";
 
 /** Every text of the interface. English says which there are: another language has the same, or it does not compile. */
 export type Texts = typeof en;
 
-/** The texts of each language that has them. */
-export const CATALOGUES: { en: Texts } & Partial<Record<UiLanguage, Texts>> = { en, es };
+/** The texts of each language: one without them does not compile. */
+export const CATALOGUES: Record<UiLanguage, Texts> = { en, es, "pt-BR": ptBR, fr, de, pl, ru, "zh-Hans": zhHans, ja, ko };
 
 const TextsContext = createContext<{ language: UiLanguage; texts: Texts }>({ language: "en", texts: en });
 
 /** Says everything inside it in `language`. */
 export function TextsProvider({ language, children }: { language: UiLanguage; children: ReactNode }) {
-  const texts = CATALOGUES[language];
-  const value = useMemo(
-    () => (texts === undefined ? { language: "en" as const, texts: en } : { language, texts }),
-    [language, texts],
-  );
+  const value = useMemo(() => ({ language, texts: CATALOGUES[language] }), [language]);
   return <TextsContext value={value}>{children}</TextsContext>;
 }
 

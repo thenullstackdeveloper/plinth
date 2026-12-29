@@ -38,8 +38,8 @@ export const settings: Texts["settings"] = {
     small: "Pequeño",
     medium: "Mediano",
     large: "Grande",
-    onlyFixed: "Solo cuenta con Teclas fijas",
-    byTemplate: "Esta plantilla pone su tamaño",
+    onlyFixed: "Solo se aplica con Teclas fijas",
+    byTemplate: "Esta plantilla define el tamaño",
     any: "El tamaño de todas las teclas",
     notLarge: "Grande no cabe aquí",
     notLargeNow: "Grande no cabe aquí. Vuelve si cabe",
@@ -49,7 +49,7 @@ export const settings: Texts["settings"] = {
     fits: (rows, cols) => {
       const row = plural("es", rows, { one: "fila", other: "filas" });
       const key = plural("es", cols, { one: "tecla", other: "teclas" });
-      return `Caben hasta ${rows} ${row} × ${cols} ${key}`;
+      return `Máximo: ${rows} ${row} × ${cols} ${key}`;
     },
   },
   motion: {

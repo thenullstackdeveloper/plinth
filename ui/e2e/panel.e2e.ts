@@ -24,6 +24,8 @@ import {
   TEN_LANGUAGES,
   viewKey,
 } from "./fakeBackend";
+import { CATALOGUES } from "../src/texts";
+import type { UiLanguage } from "../src/texts/languages";
 import { blankPoint, box, swipe } from "./gestures";
 
 const SWIPE_LEFT = -400;
@@ -1196,8 +1198,10 @@ function cutTexts(scope: Locator): Promise<string[]> {
 const REFUSED = "chrome could not be opened: The system cannot find the file specified. (0x80070002)";
 const UNREAD = "components `a` and `b` share a cell on page 0";
 
+type Said = { language: string; quit: string[]; question: string[]; strip: string; card: string[] };
+
 /** What Plinth writes on the panel, by its language. The reasons and the names are not its own. */
-const SAID = {
+const SAID: Record<string, Said> = {
   en: {
     language: "English",
     quit: ["Quit Plinth?", "The panel closes and stops sending keys.", "Cancel", "Quit"],
@@ -1213,6 +1217,19 @@ const SAID = {
     card: ["`broken` no se cargó", "Cerrar"],
   },
 };
+
+/** The rest say what their catalogue has: here it is only looked at whether it is whole. */
+for (const { tag, name } of TEN_LANGUAGES) {
+  if (tag in SAID) continue;
+  const { quit, question, failed, templateError } = CATALOGUES[tag as UiLanguage].panel;
+  SAID[tag] = {
+    language: name,
+    quit: [quit.title, quit.text, quit.cancel, quit.confirm],
+    question: [question.title("raid"), question.text("Enshrouded", "niebla/"), question.keep("niebla/"), question.change],
+    strip: failed.press("Volume up"),
+    card: [templateError.title("broken"), templateError.close],
+  };
+}
 
 /** The panel of `IN_ENSHROUDED` in the language `tag`, once it hears of what Rust tells it. */
 async function openSpeaking(page: Page, tag: string, options: FakeOptions = {}): Promise<void> {
