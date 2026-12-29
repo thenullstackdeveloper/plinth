@@ -311,7 +311,7 @@ pub fn run() {
             panel.set_key_state(outputs.key_state());
             panel.set_readings(platform_readings());
             // Every template is shown in the language it takes for these.
-            panel.set_languages(language.texts());
+            panel.set_languages(language.texts(), language.system.first().cloned());
             let ui = language.ui();
             panel.set_own_language(ui.language());
             app.manage(Mutex::new(language));

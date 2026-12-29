@@ -147,10 +147,28 @@ impl ComponentBuilder {
             LanguageEntry {
                 action,
                 label: label.map(str::to_string),
-                sublabel: None,
+                ..LanguageEntry::default()
             },
         );
         self
+    }
+
+    /// What a long press does in `language`, over what it already has there.
+    pub fn language_long_press(mut self, language: &str, action: Action) -> Self {
+        self.entry(language).long_press = Some(action);
+        self
+    }
+
+    /// What a double tap does in `language`, over what it already has there.
+    pub fn language_double_tap(mut self, language: &str, action: Action) -> Self {
+        self.entry(language).double_tap = Some(action);
+        self
+    }
+
+    /// What it has in `language`, empty if it had nothing.
+    fn entry(&mut self, language: &str) -> &mut LanguageEntry {
+        let language = LanguageTag::parse(language).expect("a fixture language needs a valid tag");
+        self.component.languages.entry(language).or_default()
     }
 
     pub fn build(self) -> Component {

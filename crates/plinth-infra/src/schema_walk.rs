@@ -12,6 +12,8 @@ const MAPS_OF_SUBSCHEMAS: [&str; 2] = ["properties", "$defs"];
 const SINGLE_SUBSCHEMAS: [&str; 4] = ["items", "additionalProperties", "not", "propertyNames"];
 /// Keywords whose value is a list of subschemas.
 const LISTS_OF_SUBSCHEMAS: [&str; 3] = ["allOf", "anyOf", "oneOf"];
+/// Keywords whose value is one subschema of the same instance.
+const BRANCHES: [&str; 3] = ["if", "then", "else"];
 
 /// A token of a JSON pointer (RFC 6901): `~` is `~0` and `/` is `~1`.
 fn escape(token: &str) -> String {
@@ -37,7 +39,7 @@ fn collect<'a>(node: &'a Value, pointer: String, found: &mut Vec<(String, &'a Va
             }
         }
     }
-    for keyword in SINGLE_SUBSCHEMAS {
+    for keyword in SINGLE_SUBSCHEMAS.into_iter().chain(BRANCHES) {
         if let Some(sub) = object.get(keyword) {
             collect(sub, format!("{pointer}/{keyword}"), found);
         }
@@ -103,6 +105,12 @@ fn visit(
                 let branch_at = format!("{at}/{keyword}/{index}");
                 visit(root, branch, &branch_at, instance, instance_at, sites);
             }
+        }
+    }
+    for keyword in BRANCHES {
+        if let Some(branch) = object.get(keyword) {
+            let branch_at = format!("{at}/{keyword}");
+            visit(root, branch, &branch_at, instance, instance_at, sites);
         }
     }
     match instance {

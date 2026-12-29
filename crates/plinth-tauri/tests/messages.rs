@@ -241,16 +241,20 @@ const GOLDEN: &[(&str, &str)] = &[
         r##"`a` in `a+b` is not a modifier (shift, ctrl, alt, win)"##,
     ),
     (
+        "keys-two-ways.yaml",
+        r##"`map` has `languages` and keys by language; write it one way"##,
+    ),
+    (
         "keys-unknown-name.yaml",
         r##"unknown key name `f25` in `f25`"##,
     ),
     (
-        "language-adds-a-tap.yaml",
-        r##"`clock` has no tap and its language `es` gives one"##,
+        "keys-without-english.yaml",
+        r##"`map` has keys by language without English; add `en`"##,
     ),
     (
-        "language-changes-a-running-action.yaml",
-        r##"`run` cannot change its `hold`, `loop` or `repeat` by language"##,
+        "language-adds-a-tap.yaml",
+        r##"`clock` has no tap and its language `es` gives one"##,
     ),
     (
         "language-quit-in-steps.yaml",
@@ -363,6 +367,10 @@ const GOLDEN: &[(&str, &str)] = &[
     (
         "schema-keys-and-action.yaml",
         r##"the template does not satisfy the schema at `/pages/0/components/0`: "##,
+    ),
+    (
+        "schema-keys-not-text.yaml",
+        r##"the template does not satisfy the schema at `/pages/0/components/0/keys/es`: "##,
     ),
     (
         "schema-language-two-actions.yaml",

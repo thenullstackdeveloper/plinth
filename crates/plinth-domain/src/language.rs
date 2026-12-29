@@ -5,8 +5,8 @@
 //! three lower-case letters, then, if it says them, its script and its
 //! region. [`choose`] picks one among those somebody declares for a person
 //! who prefers some. A
-//! [`LanguageEntry`] is what one language changes on a button: the action of
-//! its tap, its label, or both. What it does not say is the button's own.
+//! [`LanguageEntry`] is what one language changes on a button: the actions of
+//! its gestures, its texts, or both. What it does not say is the button's own.
 
 use std::collections::BTreeSet;
 use std::fmt;
@@ -176,11 +176,14 @@ fn is_tag(raw: &str) -> bool {
     }
 }
 
-/// What one language changes on a button: the action of its tap, its
-/// label, its sublabel, or any of them. `None` keeps the button's own.
+/// What one language changes on a button: the action of its tap, of its long
+/// press or of its double tap, its label, its sublabel, or any of them.
+/// `None` keeps the button's own.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct LanguageEntry {
     pub action: Option<Action>,
+    pub long_press: Option<Action>,
+    pub double_tap: Option<Action>,
     pub label: Option<String>,
     pub sublabel: Option<String>,
 }

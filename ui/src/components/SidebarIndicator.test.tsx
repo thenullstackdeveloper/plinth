@@ -35,3 +35,10 @@ test.each<[UiLanguage, string, Location]>([
   );
   expect(screen.getByRole("img").getAttribute("aria-label")).toBe(name);
 });
+
+test("the names of the folders are in the language of the template, and read as it is", () => {
+  const { container } = render(<SidebarIndicator location={at(1, 1, null, ["כלים"])} language="he" />);
+  const path = container.querySelector(".sidebar-indicator__path");
+  expect(path?.textContent).toBe("כלים");
+  expect([path?.getAttribute("lang"), path?.getAttribute("dir")]).toEqual(["he", "auto"]);
+});

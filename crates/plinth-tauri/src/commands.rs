@@ -2398,7 +2398,8 @@ sidebar:
         .expect("the template loads");
         let background = Arc::new(RecordingBackground::new());
         panel.set_background(Arc::clone(&background) as Arc<dyn Background>);
-        panel.set_languages(vec![LanguageTag::parse("en-US").unwrap()]);
+        let windows = LanguageTag::parse("en-US").unwrap();
+        panel.set_languages(vec![windows.clone()], Some(windows));
         panel.answer_navigate(&NavIntentDto::NextPage).unwrap();
         for id in ["run", "farm"] {
             let seen = panel.render().view.key;
@@ -2520,6 +2521,66 @@ sidebar:
         assert_eq!(saved(), None);
     }
 
+    /// `select_all` sends Ctrl+A, and Ctrl+E in Spanish.
+    const SELECT_ALL_TEMPLATE: &str = r#"schema_version: "1.0"
+metadata: { game: "Notepad", version: "1.0", author: "plinth" }
+pages:
+  - id: main
+    components:
+      - { id: select_all, position: { row: 0, col: 0 }, keys: { en: "ctrl+a", es: "ctrl+e" }, label: { en: "Select all", es: "Seleccionar todo" } }
+sidebar:
+  default_side: right
+  components:
+    - { id: lock, position: { row: 0, col: 0 }, action: "app.toggle_lock", label: "Lock" }
+"#;
+
+    #[test]
+    fn the_language_chosen_leaves_the_keys_of_windows() {
+        for (windows, chosen, before, after, key) in [
+            ("es-ES", "en", "Seleccionar todo", "Select all", 18),
+            ("en-US", "es", "Select all", "Seleccionar todo", 30),
+        ] {
+            let language = Mutex::new(Language {
+                system: vec![LanguageTag::parse(windows).unwrap()],
+                ..two_languages().into_inner().unwrap()
+            });
+            let mut panel = Panel::new(
+                &TemplatePackage::single_file(SELECT_ALL_TEMPLATE),
+                StaticKeybindProvider::demo(),
+                FakeInputSender::new(),
+                FakeClock::new(),
+                InMemoryConfigStore::default(),
+                PANEL_SIZE,
+            )
+            .expect("the template loads");
+            {
+                let language = language.lock().unwrap();
+                panel.set_languages(language.texts(), language.system.first().cloned());
+            }
+            let panel = Mutex::new(panel);
+            assert_eq!(labels_on(&panel), [Some(before.into())], "{windows}");
+
+            change_language(&panel, &language, Some(chosen)).unwrap();
+
+            assert_eq!(labels_on(&panel), [Some(after.into())], "{windows}");
+            let mut panel = panel.into_inner().unwrap();
+            let seen = panel.render().view.key;
+            panel
+                .press("select_all", &seen, false, Gesture::Tap)
+                .unwrap();
+            assert_eq!(
+                panel.input().recorded(),
+                vec![
+                    KeyEvent::down(ScanCode(29)),
+                    KeyEvent::down(ScanCode(key)),
+                    KeyEvent::up(ScanCode(key)),
+                    KeyEvent::up(ScanCode(29)),
+                ],
+                "Windows in {windows}, {chosen} chosen"
+            );
+        }
+    }
+
     #[test]
     fn a_language_that_cannot_be_saved_changes_nothing() {
         let (panel, background) = running_panel(ReadOnlyConfig);
@@ -2576,7 +2637,7 @@ sidebar:
             PANEL_SIZE,
         )
         .expect("the template loads");
-        panel.set_languages(language.texts());
+        panel.set_languages(language.texts(), language.system.first().cloned());
         let readings = FakeReadings::new();
         readings.set_memory(Some(plinth_domain::MemoryUse {
             total_bytes: 32 << 30,
@@ -2709,7 +2770,8 @@ sidebar:
                 )
                 .expect("the template loads");
                 // They are those of the template, whatever it is shown in.
-                panel.set_languages(language.lock().unwrap().texts());
+                let language = language.lock().unwrap();
+                panel.set_languages(language.texts(), language.system.first().cloned());
                 panel
             };
             serde_json::to_value(template_checks_of(&panel)).unwrap()

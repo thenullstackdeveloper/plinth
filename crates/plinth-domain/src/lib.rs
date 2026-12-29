@@ -28,7 +28,9 @@ pub use contrast::{
     chip_failures, contrast, contrast_failures, luminance, theme_failures, ContrastFailure,
     Requirement, CONTRAST_PAIRS,
 };
-pub use error::{DomainError, FitArea, InvalidCode, Location, Refusal, TemplateInvalid};
+pub use error::{
+    ByLanguage, DomainError, FitArea, InvalidCode, Location, Refusal, TemplateInvalid,
+};
 pub use gesture::{Gesture, GestureTimes};
 pub use image::{
     IconNameError, IconSet, ImageAsset, ImageFacts, ImageKind, ImageLimits, ImageOrigin, ImagePath,

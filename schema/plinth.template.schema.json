@@ -268,7 +268,7 @@
           "description": "What each round sends: literal keys, as a button's keys."
         },
         "steps": {
-          "$ref": "#/$defs/component/properties/steps",
+          "$ref": "#/$defs/steps",
           "description": "What each round sends: steps, as a button's steps, of keys, game actions and waits only; no panel action ('app.*'). A round cannot take more than 3000 ms."
         },
         "every_ms": {
@@ -298,15 +298,40 @@
       "type": ["string", "object"],
       "description": "A text: written alone, the same in every language, or with its languages beside it, one entry for each: { en: 'Jump', es: 'Saltar' }. A language is written 'es', 'es-ES', 'pt-BR' or 'zh-Hans'. English is required, and any will do ('en', 'en-US', 'en-GB'): it is what is shown where another language is missing.",
       "if": { "type": "object" },
-      "then": {
-        "minProperties": 1,
-        "propertyNames": { "pattern": "^[a-z]{2,3}(-[A-Z][a-z]{3})?(-([A-Z]{2}|[0-9]{3}))?$" },
-        "additionalProperties": { "type": "string" }
-      }
+      "then": { "$ref": "#/$defs/by_language", "additionalProperties": { "type": "string" } }
+    },
+    "by_language": {
+      "description": "One entry for each language. English is required, and any will do ('en', 'en-US', 'en-GB').",
+      "minProperties": 1,
+      "propertyNames": { "pattern": "^[a-z]{2,3}(-[A-Z][a-z]{3})?(-([A-Z]{2}|[0-9]{3}))?$" }
+    },
+    "keys": {
+      "description": "Literal keys: one step ('m', 'shift+1') or a list of up to 16 steps fired in order.",
+      "oneOf": [
+        { "type": "string", "minLength": 1 },
+        {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 16,
+          "items": { "type": "string", "minLength": 1 }
+        }
+      ]
+    },
+    "action": {
+      "type": "string",
+      "minLength": 1,
+      "description": "The name of an action: a game action or one of Plinth's ('app.*')."
+    },
+    "steps": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 16,
+      "description": "Steps fired in order, up to 16.",
+      "items": { "$ref": "#/$defs/step" }
     },
     "names": {
       "type": "object",
-      "description": "The name people read for the page or folder in other languages, by language: 'es', 'es-ES', 'pt-BR' 'zh-Hans' (two or three lower-case letters, then its script and its region if it has them). In a language it names, the page or folder shows that name, also when it has no name of its own. The other way to write a name in several languages, beside it, is the one to choose; not both.",
+      "description": "The name people read for the page or folder in other languages, by language: 'es', 'es-ES', 'pt-BR', 'zh-Hans' (two or three lower-case letters, then its script and its region if it has them). In a language it names, the page or folder shows that name, also when it has no name of its own. The other way to write a name in several languages, beside it, is the one to choose; not both.",
       "additionalProperties": {
         "type": "object",
         "description": "The name in one language, with the rules of a name: 1 to 24 characters, on one line. A name that breaks them ends its message with the language, as in ' (language `es`)'.",
@@ -380,40 +405,28 @@
           }
         },
         "action": {
-          "type": "string",
-          "minLength": 1,
-          "description": "Identifier resolvable by the catalog: 'app.*' for app actions (among them 'app.open_folder:<id>', 'app.back' and 'app.home', which open a folder, close the one on top and go back to the root, 'app.toggle_mouse_guard', which keeps the mouse off the full-screen panel or lets it in again, and 'app.launch:<name>', which opens the launcher of that name, defined by the user or shipped by Plinth: 1 to 32 lower-case letters, digits, '_' or '-'), or a semantic game ID. A template never carries a path or a command."
+          "description": "Identifier resolvable by the catalog: 'app.*' for app actions (among them 'app.open_folder:<id>', 'app.back' and 'app.home', which open a folder, close the one on top and go back to the root, 'app.toggle_mouse_guard', which keeps the mouse off the full-screen panel or lets it in again, and 'app.launch:<name>', which opens the launcher of that name, defined by the user or shipped by Plinth: 1 to 32 lower-case letters, digits, '_' or '-'), or a semantic game ID. A template never carries a path or a command. It may have its languages beside it, as in { en: …, es: … }: the first language of Windows chooses, whatever the one of the texts.",
+          "if": { "type": "object" },
+          "then": { "$ref": "#/$defs/by_language", "additionalProperties": { "$ref": "#/$defs/action" } },
+          "else": { "$ref": "#/$defs/action" }
         },
         "keys": {
-          "description": "Literal keys sent on a tap: one step ('m', 'shift+1') or a list of up to 16 steps fired in order. A step is 'mod+...+key' with shift, ctrl, alt or win as modifiers.",
-          "oneOf": [
-            { "type": "string", "minLength": 1 },
-            {
-              "type": "array",
-              "minItems": 1,
-              "maxItems": 16,
-              "items": { "type": "string", "minLength": 1 }
-            }
-          ]
+          "description": "Literal keys sent on a tap: one step ('m', 'shift+1') or a list of up to 16 steps fired in order. A step is 'mod+...+key' with shift, ctrl, alt or win as modifiers. It may have its languages beside it, as in { en: …, es: … }: the first language of Windows chooses, whatever the one of the texts.",
+          "if": { "type": "object" },
+          "then": { "$ref": "#/$defs/by_language", "additionalProperties": { "$ref": "#/$defs/keys" } },
+          "else": { "$ref": "#/$defs/keys" }
         },
         "steps": {
-          "type": "array",
-          "minItems": 1,
-          "maxItems": 16,
-          "description": "Steps fired in order on a tap, instead of keys or action: up to 16, each with keys (and an optional hold_ms), wait_ms or action. Two steps that send keys (keys or a game action) in a row are 30 ms apart; a wait takes the place of that gap, and a panel action takes no time. The last step cannot be a wait, and the whole press cannot take more than 3000 ms. If one step cannot go through, nothing is sent.",
-          "items": { "$ref": "#/$defs/step" }
+          "description": "Steps fired in order on a tap, instead of keys or action: up to 16, each with keys (and an optional hold_ms), wait_ms or action. Two steps that send keys (keys or a game action) in a row are 30 ms apart; a wait takes the place of that gap, and a panel action takes no time. The last step cannot be a wait, and the whole press cannot take more than 3000 ms. If one step cannot go through, nothing is sent. It may have its languages beside it, as in { en: …, es: … }: the first language of Windows chooses, whatever the one of the texts.",
+          "if": { "type": "object" },
+          "then": { "$ref": "#/$defs/by_language", "additionalProperties": { "$ref": "#/$defs/steps" } },
+          "else": { "$ref": "#/$defs/steps" }
         },
         "hold": {
-          "description": "A key a gesture presses and leaves down, instead of keys, action or steps: one key or chord ('w', 'shift+w'); a list is refused. The next gesture of the button, whichever it is, lets it go instead of firing its own action, and so do the lock, another template and closing Plinth. A button has at most one hold, counting its tap, its long_press and its double_tap. It goes through the lock as keys do, and never closes its folder.",
-          "oneOf": [
-            { "type": "string", "minLength": 1 },
-            {
-              "type": "array",
-              "minItems": 1,
-              "maxItems": 16,
-              "items": { "type": "string", "minLength": 1 }
-            }
-          ]
+          "description": "A key a gesture presses and leaves down, instead of keys, action or steps: one key or chord ('w', 'shift+w'); a list is refused. The next gesture of the button, whichever it is, lets it go instead of firing its own action, and so do the lock, another template and closing Plinth. A button has at most one hold, counting its tap, its long_press and its double_tap. It goes through the lock as keys do, and never closes its folder. It may have its languages beside it, as in { en: …, es: … }: the first language of Windows chooses, whatever the one of the texts.",
+          "if": { "type": "object" },
+          "then": { "$ref": "#/$defs/by_language", "additionalProperties": { "$ref": "#/$defs/keys" } },
+          "else": { "$ref": "#/$defs/keys" }
         },
         "loop": {
           "$ref": "#/$defs/loop",
@@ -524,15 +537,15 @@
                     "description": "The colour function while the face is shown, instead of the button's tone, under the face's style. Not in the sidebar."
                   },
                   "keys": {
-                    "$ref": "#/$defs/component/properties/keys",
+                    "$ref": "#/$defs/keys",
                     "description": "The keys the tap sends while the face is shown, instead of the button's tap. Only on a button with a tap."
                   },
                   "action": {
-                    "$ref": "#/$defs/component/properties/action",
+                    "$ref": "#/$defs/action",
                     "description": "The game action the tap fires while the face is shown, instead of the button's tap; never a panel action (app.*). Only on a button with a tap."
                   },
                   "steps": {
-                    "$ref": "#/$defs/component/properties/steps",
+                    "$ref": "#/$defs/steps",
                     "description": "The steps the tap fires while the face is shown, instead of the button's tap; no panel action (app.*) among them. Only on a button with a tap."
                   },
                   "languages": {
@@ -554,7 +567,7 @@
         },
         "languages": {
           "type": "object",
-          "description": "What the button does and says in other languages, by language: 'es', 'es-ES', 'pt-BR', 'zh-Hans' (two or three lower-case letters, then its script and its region if it has them). Each entry can give a label, a sublabel and at most one of keys, action or steps for the tap; what it does not give is the button's own. To translate a text, write its languages beside it instead, as in label: { en: 'Jump', es: 'Saltar' }; not both on one button. Plinth shows the texts of the whole template in one language. When a text of the template has its languages beside it, that is the first the template has of the language chosen in Plinth settings and those of Windows, in their order, and else English. When none has, only the first of them counts, exact ('es-ES') or its base ('es'), and else every button is its own. The long_press and the double_tap do not change by language, a tap that is a hold, loop or repeat can only change its label and its sublabel, and a button without a tap takes none from a language.",
+          "description": "What the button does and says in other languages, by language: 'es', 'es-ES', 'pt-BR', 'zh-Hans' (two or three lower-case letters, then its script and its region if it has them). Each entry can give a label, a sublabel and at most one of keys, action or steps for the tap; what it does not give is the button's own. To translate a text, write its languages beside it instead, as in label: { en: 'Jump', es: 'Saltar' }; not both on one button. Plinth shows the texts of the whole template in one language. When a text of the template has its languages beside it, that is the first the template has of the language chosen in Plinth settings and those of Windows, in their order, and else English. When none has, only the first of them counts, exact ('es-ES') or its base ('es'), and else every button is its own. Its keys, action or steps are a tap, also on a button whose own tap is a hold, a loop or a repeat, and follow the first language of Windows alone. What the long_press, the double_tap, a hold, a loop or a repeat send in each language is written beside their keys. A button without a tap takes none from a language.",
           "additionalProperties": {
             "type": "object",
             "description": "What the button does and says in one language. Plinth checks the whole template in each language it declares with the same rules, and an error there ends with the language, as in ' (language `es`)'.",
@@ -578,11 +591,11 @@
                 ]
               },
               "action": {
-                "$ref": "#/$defs/component/properties/action",
+                "$ref": "#/$defs/action",
                 "description": "The action of the tap in this language, instead of the button's own: written as the button's action."
               },
               "steps": {
-                "$ref": "#/$defs/component/properties/steps",
+                "$ref": "#/$defs/steps",
                 "description": "The steps of the tap in this language, instead of the button's own: written as the button's steps."
               }
             }

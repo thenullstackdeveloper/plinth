@@ -3,12 +3,10 @@ metadata: { game: "World of Warcraft", version: "1.0", author: "plinth" }
 pages:
   - id: main
     components:
-      - id: run
+      - id: map
         position: { row: 0, col: 0 }
-        hold: "w"
-        label: "Run"
-        languages:
-          es: { keys: "e", label: "Correr" }
+        keys: "m"
+        long_press: { keys: { es: "n" } }
 sidebar:
   default_side: right
   components:

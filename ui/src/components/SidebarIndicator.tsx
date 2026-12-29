@@ -90,6 +90,7 @@ export function SidebarIndicator({ location, language }: SidebarIndicatorProps) 
         <span
           className="sidebar-indicator__path"
           lang={language ?? undefined}
+          dir="auto"
           aria-hidden="true"
           style={{ minWidth: 0, overflow: "hidden", textOverflow: "ellipsis" }}
         >

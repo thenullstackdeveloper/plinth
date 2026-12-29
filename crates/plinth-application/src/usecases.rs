@@ -2431,7 +2431,7 @@ mod tests {
         state.set_reading(ComponentId::new("cpu"), Reading::Percent(42));
         assert_eq!(sublabel(&template, &state).as_deref(), Some("42%"));
         // In Spanish, its translation, with the value too.
-        let spanish = template.in_language(Some(&es));
+        let spanish = template.in_language(Some(&es), None);
         assert_eq!(sublabel(&spanish, &state).as_deref(), Some("42 %"));
         // A face's goes over the translation.
         state.set_reading(ComponentId::new("cpu"), Reading::Percent(90));
@@ -2521,7 +2521,10 @@ mod tests {
         );
 
         // In Spanish, the face goes over the language.
-        let spanish = template.in_language(Some(&plinth_domain::LanguageTag::parse("es").unwrap()));
+        let spanish = template.in_language(
+            None,
+            Some(&plinth_domain::LanguageTag::parse("es").unwrap()),
+        );
         assert_eq!(
             press_with(&spanish, &mut state, "cpu", Gesture::Tap).1,
             tap_of(B)

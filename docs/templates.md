@@ -687,8 +687,8 @@ button and of its [faces](#show), and the `name` of a page or a folder.
 - **One language for the whole template.** It is the first the template has of these: the one you
   picked in Plinth settings, the ones of Windows in their order, and English. A language counts in any
   of its variants, `pt-BR` for a Windows in `pt-PT`, but never in another script. A text that does not
-  have it is shown in English, so a panel never mixes two languages other than English. Plinth
-  translates nothing by itself.
+  have it is shown in English, so among the texts with languages a panel mixes the one chosen only
+  with English. Plinth translates nothing by itself.
 - **[Template check](using-plinth.md#template-check) says which languages it has**, and how many
   texts each one lacks.
 - **A text is read in its own direction**: one in Arabic or Hebrew goes from right to left inside its
@@ -701,7 +701,38 @@ button and of its [faces](#show), and the `name` of a page or a folder.
 #### Keys that change by language
 
 Some applications translate their shortcuts: Notepad in Spanish selects everything with Ctrl+E,
-not Ctrl+A, and finds with Ctrl+B. `languages` says what the tap sends in other languages:
+not Ctrl+A, and finds with Ctrl+B. The keys of any gesture can have their languages beside them too:
+
+```yaml
+- id: select_all
+  position: { row: 0, col: 0 }
+  keys: { en: "ctrl+a", es: "ctrl+e" }
+  label: { en: "Select all", es: "Seleccionar todo" }
+
+- id: bold
+  position: { row: 0, col: 1 }
+  keys: { en: "ctrl+b", es: "ctrl+n" }
+  long_press: { keys: { en: "ctrl+i", es: "ctrl+k" } }
+  label: { en: "Bold", es: "Negrita" }
+```
+
+- **Where**: in `keys`, `action`, `steps` and `hold`, and in the `keys` of a `loop` or a `repeat`, on a
+  tap, a `long_press` or a `double_tap`. Not in the faces of a button.
+- **They follow the first language of Windows**, and not the one you pick in Plinth settings: the keys
+  depend on the application that gets them. With Windows in Spanish and Plinth in English, the button
+  above reads "Select all" and sends Ctrl+E.
+- **English is required**, as in the texts, and the others are up to you:
+  `` `bold` has keys by language without English; add `en` ``.
+- **Each language is checked with the same rules.** Plinth checks the template as it is in each
+  language it has, with every rule of this page, after it checks it as it is written. What fails there
+  has its usual message followed by the language:
+  `` invalid folder reference: boss (language `es`) ``. So a folder whose only `app.back` sends
+  keys in Spanish has no way back in Spanish, and is refused.
+
+#### Templates written before
+
+The texts and the keys of a button, and the name of a page or a folder, could only be translated in
+`languages`, and they still can:
 
 ```yaml
 - id: select_all
@@ -710,35 +741,16 @@ not Ctrl+A, and finds with Ctrl+B. `languages` says what the tap sends in other 
   label: "Select all"
   languages:
     es: { keys: "ctrl+e", label: "Seleccionar todo" }
-    fr: { label: "Tout sélectionner" }
 ```
 
-- **An entry can give `label`, `sublabel` and one of `keys`, `action` or `steps`**, written as
-  the button's own. What it does not give is the button's: `fr` above keeps Ctrl+A. An entry with two of
-  `keys`, `action` and `steps`, or with anything else, is refused by the schema, which says where.
-- **Not with a text that has its languages beside it**, on the same button and its faces, page or
-  folder:
-  `` `jump` has `languages` and a text by language; write it one way ``.
-- **Only the tap changes.** `long_press` and `double_tap` are the same in every language. A tap
-  that is a `hold`, a `loop` or a `repeat` can change its label and its sublabel but not its
-  keys:
-  `` `run` cannot change its `hold`, `loop` or `repeat` by language ``.
-- **Each language is checked with the same rules.** Plinth checks the template as it is in each
-  language it declares, with every rule of this page, after it checks it as it is written. What
-  fails there has its usual message followed by the language:
-  `` invalid folder reference: boss (language `es`) ``. So a folder whose only `app.back` sends
-  keys in Spanish has no way back in Spanish, and is refused. What an entry's own `keys`,
-  `action` or `steps` break ends the same way:
-  `` `map` cannot have `app.quit` in its steps (language `es`) ``.
+An entry gives a `label`, a `sublabel` and one of `keys`, `action` or `steps`, for the tap alone; on a page
+or a folder, a `name`. What it does not give is the button's own. A button cannot be written both ways:
+`` `select_all` has `languages` and a text by language; write it one way ``.
 
-#### Templates written before
-
-The texts of a button, a page or a folder could only be translated in `languages`, and they still can:
-`languages: { es: { label: "Saltar" } }` on a button, `languages: { es: { name: "Hechizos" } }` on a
-page or a folder. Those templates load and are shown as always. When no text of a template has its
-languages beside it, nobody says which language its own are in, so only the first language counts, the
-one you picked or the first of Windows, exact (`es-ES`) or its base (`es`); if the template does not
-declare it, every text is as it is written.
+Those templates load and are shown as always. When nothing in a template has its languages beside it,
+nobody says which language its own texts are in, so only the first language counts, the one you picked
+or the first of Windows, exact (`es-ES`) or its base (`es`); if the template does not have it, every text
+is as it is written.
 
 The languages of Windows are those of its interface, in the order you put them, read when Plinth
 starts (on other systems, the `LANG` variable: `es_ES.UTF-8` is `es-ES`).

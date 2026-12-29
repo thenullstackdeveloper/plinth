@@ -8,9 +8,9 @@
 //! starts a loop or a repeat sends nothing itself: its entry holds what one round of it sends,
 //! and `"every_ms"`. A button that shows `self.toggle` has another entry right after its tap's, with
 //! `"press": 2`: a second tap on the same panel, in the state the first one switched it to. After a
-//! template's entries, for each language it declares, a button whose
-//! tap changes in that language has one more entry, with `"language"`: its tap on a panel in that
-//! language.
+//! template's entries, for each language its keys have, each gesture
+//! that changes in that language has one more entry, with `"language"`: what it sends on a panel
+//! with its texts and its keys in that language.
 //!
 //! The file is only rewritten with `PLINTH_UPDATE_FIXTURES=1`; any other run compares and never
 //! writes.
@@ -148,15 +148,15 @@ fn go_to(name: &str, panel: &mut TestPanel, deck: Option<&str>, page: usize) {
     );
 }
 
-/// `presses` presses of `component` by `gesture`, one after the other on a new panel in
-/// `languages`, on page `page` of `deck` (`None`, the root): what the last one sent and waited,
+/// `presses` presses of `component` by `gesture`, one after the other on a new panel that
+/// speaks `speaks`, on page `page` of `deck` (`None`, the root): what the last one sent and waited,
 /// and for a loop or a repeat it started, what one round of it sent and waited, and how often a
 /// round starts, in milliseconds.
 #[allow(clippy::too_many_arguments)]
 fn press(
     name: &str,
     package: &TemplatePackage,
-    languages: &[LanguageTag],
+    (texts, keys): Speaks,
     deck: Option<&str>,
     page: usize,
     component: &str,
@@ -167,7 +167,7 @@ fn press(
     let background = Arc::new(RecordingBackground::new());
     let mut panel =
         panel(package, &timeline).unwrap_or_else(|e| panic!("{name} does not load: {e}"));
-    panel.set_languages(languages.to_vec());
+    panel.set_languages(texts.to_vec(), keys.cloned());
     panel.set_background(Arc::clone(&background) as Arc<dyn Background>);
     go_to(name, &mut panel, deck, page);
     for _ in 0..presses {
@@ -192,6 +192,13 @@ fn load(package: &TemplatePackage) -> Template {
     source.load_package(package).unwrap()
 }
 
+/// What a panel speaks: the languages of its texts, the first one preferred, and the one of its
+/// keys.
+type Speaks<'a> = (&'a [LanguageTag], Option<&'a LanguageTag>);
+
+/// Neither texts nor keys in any language: the template as it is written.
+const AS_WRITTEN: Speaks<'static> = (&[], None);
+
 /// A button on screen: the folder of its deck (`None`, the root), its page's position in the
 /// deck, the key of its view (`sidebar` for the sidebar), its id, its gestures and whether it
 /// shows `self.toggle`.
@@ -212,10 +219,10 @@ fn toggles(template: &Template, id: &str) -> bool {
         .is_some_and(|show| show.source == Source::SelfToggle)
 }
 
-/// Every button of `package` on a panel in `languages`: the root's pages in order with their
+/// Every button of `package` on a panel that speaks `speaks`: the root's pages in order with their
 /// components in the template's order, then each folder's pages the same way, then its sidebar
 /// once, on the root's page 0.
-fn buttons(label: &str, package: &TemplatePackage, languages: &[LanguageTag]) -> Vec<Button> {
+fn buttons(label: &str, package: &TemplatePackage, (texts, keys): Speaks) -> Vec<Button> {
     let mut buttons = Vec::new();
     let template = load(package);
     let folders: Vec<String> = template
@@ -226,7 +233,7 @@ fn buttons(label: &str, package: &TemplatePackage, languages: &[LanguageTag]) ->
     let decks = std::iter::once(None).chain(folders.into_iter().map(Some));
     for deck in decks {
         let mut probe = panel(package, &Timeline::new()).unwrap();
-        probe.set_languages(languages.to_vec());
+        probe.set_languages(texts.to_vec(), keys.cloned());
         go_to(label, &mut probe, deck.as_deref(), 0);
         let page_count = probe.render().view.location.page_count;
         for page in 0..page_count {
@@ -251,7 +258,7 @@ fn buttons(label: &str, package: &TemplatePackage, languages: &[LanguageTag]) ->
         }
     }
     let mut probe = panel(package, &Timeline::new()).unwrap();
-    probe.set_languages(languages.to_vec());
+    probe.set_languages(texts.to_vec(), keys.cloned());
     for component in &probe.render().sidebar {
         buttons.push(Button {
             deck: None,
@@ -268,8 +275,9 @@ fn buttons(label: &str, package: &TemplatePackage, languages: &[LanguageTag]) ->
 /// Every button of one template, as [`buttons`] walks them. A button with a long press or a
 /// double tap is pressed again by each, right after its tap: the long press first; a button that
 /// repeats, by the pointer going down. A button that shows `self.toggle` is tapped twice on one
-/// panel right after its tap, and the second tap is recorded with `"press": 2`. Then, for each language the template declares, in order,
-/// the tap of every button that changes in it, on a panel in that language, with `"language"`.
+/// panel right after its tap, and the second tap is recorded with `"press": 2`. Then, for each language the keys of the template
+/// have, in order, every gesture of every button that changes in it, on a panel in that language,
+/// with `"language"`.
 fn record_template(prefix: &str, folder: &str, name: &str) -> Vec<Value> {
     let package = TemplateDir::new(manifest_dir().join(folder))
         .read(name)
@@ -297,11 +305,11 @@ fn record_template(prefix: &str, folder: &str, name: &str) -> Vec<Value> {
         }
         entry
     };
-    let pressed = |button: &Button, gesture: Gesture, languages: &[LanguageTag], presses: usize| {
+    let pressed = |button: &Button, gesture: Gesture, speaks: Speaks, presses: usize| {
         press(
             &label,
             &package,
-            languages,
+            speaks,
             button.deck.as_deref(),
             button.page,
             &button.id,
@@ -311,16 +319,21 @@ fn record_template(prefix: &str, folder: &str, name: &str) -> Vec<Value> {
     };
 
     let mut entries = Vec::new();
-    for button in buttons(&label, &package, &[]) {
+    for button in buttons(&label, &package, AS_WRITTEN) {
         for &gesture in &button.gestures {
             entries.push(entry(
                 &button,
                 gesture,
                 None,
-                pressed(&button, gesture, &[], 1),
+                pressed(&button, gesture, AS_WRITTEN, 1),
             ));
             if gesture == Gesture::Tap && button.toggles {
-                let mut second = entry(&button, gesture, None, pressed(&button, gesture, &[], 2));
+                let mut second = entry(
+                    &button,
+                    gesture,
+                    None,
+                    pressed(&button, gesture, AS_WRITTEN, 2),
+                );
                 second["press"] = json!(2);
                 entries.push(second);
             }
@@ -328,19 +341,24 @@ fn record_template(prefix: &str, folder: &str, name: &str) -> Vec<Value> {
     }
     let template = load(&package);
     for language in template.key_languages() {
-        let in_language = template.in_language(Some(&language));
-        let tap = |template: &Template, id: &str| {
+        let in_language = template.in_language(Some(&language), Some(&language));
+        let action = |template: &Template, id: &str, gesture: Gesture| {
             template
                 .find_component(&ComponentId::new(id))
-                .map(|component| component.action.clone())
+                .and_then(|component| component.action_for(gesture).cloned())
         };
-        let languages = [language.clone()];
-        for button in buttons(&label, &package, &languages) {
-            if tap(&template, &button.id) == tap(&in_language, &button.id) {
-                continue;
+        let texts = [language.clone()];
+        let speaks = (&texts[..], Some(&language));
+        for button in buttons(&label, &package, speaks) {
+            for &gesture in &button.gestures {
+                if action(&template, &button.id, gesture)
+                    == action(&in_language, &button.id, gesture)
+                {
+                    continue;
+                }
+                let timeline = pressed(&button, gesture, speaks, 1);
+                entries.push(entry(&button, gesture, Some(&language), timeline));
             }
-            let timeline = pressed(&button, Gesture::Tap, &languages, 1);
-            entries.push(entry(&button, Gesture::Tap, Some(&language), timeline));
         }
     }
     entries
@@ -429,6 +447,53 @@ fn every_bundled_key_keeps_its_timeline() {
     if let Err(message) = check_or_update(&fixture(), &record(), update) {
         panic!("{message}");
     }
+}
+
+/// With Windows in one language and another chosen in Plinth, every button sends what it sends with
+/// Windows alone.
+#[test]
+fn the_language_chosen_does_not_change_what_a_button_sends() {
+    let tag = |raw: &str| LanguageTag::parse(raw).unwrap();
+    let mut compared = 0;
+    for (prefix, folder, name) in TEMPLATES {
+        let package = TemplateDir::new(manifest_dir().join(folder))
+            .read(name)
+            .unwrap_or_else(|e| panic!("{name} cannot be read: {}", e.0));
+        // Any other sends the same whatever it is told.
+        if load(&package).key_languages().is_empty() {
+            continue;
+        }
+        let label = format!("{prefix}/{name}");
+        for (windows, chosen) in [("es-ES", "en"), ("en-US", "es")] {
+            let windows = tag(windows);
+            let alone = [windows.clone()];
+            let with_chosen = [tag(chosen), windows.clone()];
+            for button in buttons(&label, &package, (&alone, Some(&windows))) {
+                for &gesture in &button.gestures {
+                    let sent = |texts: &[LanguageTag]| {
+                        press(
+                            &label,
+                            &package,
+                            (texts, Some(&windows)),
+                            button.deck.as_deref(),
+                            button.page,
+                            &button.id,
+                            gesture,
+                            1,
+                        )
+                    };
+                    assert_eq!(
+                        sent(&with_chosen),
+                        sent(&alone),
+                        "{label}: `{}` {gesture}, Windows in {windows} and {chosen} chosen",
+                        button.id
+                    );
+                    compared += 1;
+                }
+            }
+        }
+    }
+    assert!(compared > 0, "no template has keys by language");
 }
 
 #[test]

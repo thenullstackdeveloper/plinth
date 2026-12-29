@@ -58,8 +58,8 @@ core.
 - **Languages** (`language.rs`): a `LanguageTag` is `es`, `es-ES`, `pt-BR` or `zh-Hans` (`parse`, which
   refuses any other spelling with `BadLanguage`; `from_system`, which cuts a name of the system from
   its end until it is one; `base`, `es` of `es-ES`). `Component::languages` maps each language to a
-  `LanguageEntry`, the action of its tap, its label and its sublabel, each `None` to keep the button's
-  own; `Face::languages` to a `FaceEntry`, its label and its sublabel; `Page::names` and
+  `LanguageEntry`, the actions of its tap, its long press and its double tap, its label and its sublabel, each
+  `None` to keep the button's own; `Face::languages` to a `FaceEntry`, its label and its sublabel; `Page::names` and
   `Folder::names` to a `DisplayName` (`with_names`). A text with its languages beside it
   (`label: { en: …, es: … }`) is the same model: the adapter gives the English as the button's own and
   the rest as its entries, and says so with `TemplateBuilder::english_base`.
@@ -67,15 +67,14 @@ core.
   `Template::language_for` picks one for all the texts: with an English base, with `choose`, English
   included; without it, the first preferred, exact or by its base, or none. `spoken_language` is the
   one it is read in, `None` when nothing says it, and `missing_texts` counts what each one lacks.
-  `in_languages` is the template with its texts in one language and its keys in another, through the
+  `keys_language_for` picks the one of the keys, by the same rule, from the first language of the system alone.
+  `in_language` is the template with its texts in one language and its keys in another, through the
   private `localize`, and keeps every entry; `writing_numbers_in` leaves in each `Show` the decimal mark of a
-  language (`decimal_mark`, compared with the browser's in `decimal-marks.test.ts`). `build` refuses a language that changes a tap
-  that is a `hold`, a `loop` or a `repeat` (`LanguageChangesARunningAction`), and, as its last
+  language (`decimal_mark`, compared with the browser's in `decimal-marks.test.ts`). `build`, as its last
   step, runs every check again on the template as it is in each language it declares, in their
   order (`localize` on a copy of the builder): what fails there is `InvalidCode::InLanguage`,
   in the same place, written as the inner message followed by `` (language `es`)``. A language
-  entry gives at most one of `keys`, `action` or `steps`, which the schema enforces. The long
-  press and the double tap never change by language.
+  entry of `languages` gives at most one of `keys`, `action` or `steps`, which the schema enforces.
 - **`Step` / `Sequence`** (`step.rs`): a button's `steps`. A `Step` does exactly one thing:
   `Keys` (a `KeyMacro` and a `hold`, zero for a tap; only a single chord is held), `Wait`, `Game`
   (a `GameAction`, whose keys come from the provider) or `App` (an `AppAction`). A `Sequence` is

@@ -45,10 +45,10 @@ use plinth_domain::template::LoopEffect;
 use plinth_domain::template::{ImportApp, ImportedFrom};
 use plinth_domain::theme::{ThemeName, Tone};
 use plinth_domain::{
-    Action, ActionCatalog, AfterPress, ClockFormat, Component, ComponentId, ComponentPosition,
-    DisplayName, Effects, FaceEntry, Folder, FolderId, GestureTimes, GridSize, HoldEffect,
-    IconNameError, ImageAsset, ImageFacts, ImageKind, ImageOrigin, ImagePath, ImagePolicy,
-    ImageRef, ImageUse, InvalidCode, KeyMacro, LanguageEntry, LanguageTag, Location,
+    Action, ActionCatalog, AfterPress, ByLanguage, ClockFormat, Component, ComponentId,
+    ComponentPosition, DisplayName, Effects, FaceEntry, Folder, FolderId, GestureTimes, GridSize,
+    HoldEffect, IconNameError, ImageAsset, ImageFacts, ImageKind, ImageOrigin, ImagePath,
+    ImagePolicy, ImageRef, ImageUse, InvalidCode, KeyMacro, LanguageEntry, LanguageTag, Location,
     LongPressEffect, MemoryUnit, NamedIcon, Page, PageId, PageTransition, PressEffect,
     SchemaVersion, Sequence, Show, Sidebar, SidebarSide, Source, Step, Template, TemplateBuilder,
     TemplateInvalid, TemplateMetadata, Theme, ThemeCatalog, ThemeOverrides, TokenKind, TokenValue,
@@ -226,7 +226,7 @@ impl FsTemplateSource {
                 ["pages", "folders", "sidebar"]
                     .iter()
                     .filter_map(|part| doc.get(part))
-                    .any(has_text_by_language),
+                    .any(has_a_map_by_language),
             )
             .build()
             .map_err(domain_err)
@@ -405,11 +405,11 @@ impl FsTemplateSource {
             col_span: opt_u16_field(pos, "col_span")?.unwrap_or(1),
         };
         // A button with none of the fields of a tap has none.
-        let action = TAP_FIELDS
-            .iter()
-            .any(|field| node.get(field).is_some())
-            .then(|| self.map_action(node, &id))
-            .transpose()?;
+        let (action, taps) = if TAP_FIELDS.iter().any(|field| node.get(field).is_some()) {
+            self.map_gesture(node, &id)?
+        } else {
+            (None, BTreeMap::new())
+        };
         let show = map_show(node, &id)?
             .map(|show| {
                 Ok::<_, TemplateError>(Show {
@@ -418,14 +418,12 @@ impl FsTemplateSource {
                 })
             })
             .transpose()?;
-        let long_press = node
-            .get("long_press")
-            .map(|gesture| self.map_action(gesture, &id))
-            .transpose()?;
-        let double_tap = node
-            .get("double_tap")
-            .map(|gesture| self.map_action(gesture, &id))
-            .transpose()?;
+        let gesture = |field: &str| match node.get(field) {
+            Some(gesture) => self.map_gesture(gesture, &id),
+            None => Ok((None, BTreeMap::new())),
+        };
+        let (long_press, long_presses) = gesture("long_press")?;
+        let (double_tap, double_taps) = gesture("double_tap")?;
         let image = opt_str(node, "image")
             .map(|raw| images.load(&raw, ImageUse::ButtonImage))
             .transpose()?;
@@ -437,12 +435,17 @@ impl FsTemplateSource {
         let texts = map_texts(node, &id)?;
         let mut languages = self.map_languages(node, &id)?;
         for (language, FaceEntry { label, sublabel }) in texts.languages {
-            let entry = LanguageEntry {
-                action: None,
-                label,
-                sublabel,
-            };
-            languages.insert(language, entry);
+            let entry = languages.entry(language).or_default();
+            (entry.label, entry.sublabel) = (label, sublabel);
+        }
+        for (language, action) in taps {
+            languages.entry(language).or_default().action = Some(action);
+        }
+        for (language, action) in long_presses {
+            languages.entry(language).or_default().long_press = Some(action);
+        }
+        for (language, action) in double_taps {
+            languages.entry(language).or_default().double_tap = Some(action);
         }
         let visual = VisualProps {
             label: texts.label,
@@ -509,6 +512,7 @@ impl FsTemplateSource {
                         action,
                         label: opt_str(entry, "label"),
                         sublabel: opt_str(entry, "sublabel"),
+                        ..LanguageEntry::default()
                     },
                 ))
             })
@@ -560,6 +564,41 @@ impl FsTemplateSource {
                 })
             })
             .collect()
+    }
+
+    /// What the gesture in `node` of the button `id` fires, and what it fires
+    /// in other languages when its keys have them beside them. What is wrong
+    /// in one of those ends with it, as `InLanguage` does.
+    #[allow(clippy::type_complexity)]
+    fn map_gesture(
+        &self,
+        node: &Value,
+        id: &ComponentId,
+    ) -> Result<(Option<Action>, BTreeMap<LanguageTag, Action>), TemplateError> {
+        let Some((at, entries)) = keys_by_language(node) else {
+            return Ok((Some(self.map_action(node, id)?), BTreeMap::new()));
+        };
+        // The same gesture with only the keys of one language in it.
+        let with = |keys: &Value| {
+            let mut one = node.clone();
+            if let Some(place) = one.pointer_mut(at) {
+                *place = keys.clone();
+            }
+            self.map_action(&one, id)
+        };
+        let (own, others) =
+            by_language(entries, ByLanguage::Keys).map_err(|code| button_err(id, code))?;
+        let others = others
+            .into_iter()
+            .map(|(language, keys)| match with(keys) {
+                Ok(action) => Ok((language, action)),
+                Err(TemplateError(message)) => {
+                    Err(TemplateError(format!("{message} (language `{language}`)")))
+                }
+            })
+            .collect::<Result<_, _>>();
+        // Its own first, as in every other check.
+        Ok((Some(with(own)?), others?))
     }
 
     /// What `node` fires, the button `id` itself for its tap or one of its
@@ -734,14 +773,35 @@ fn map_condition(state: &Value) -> Result<Condition, TemplateError> {
 /// page or a folder.
 const TEXT_FIELDS: [&str; 3] = ["label", "sublabel", "name"];
 
-/// Whether a text of `node`, or of anything in it, has its languages beside
-/// it.
-fn has_text_by_language(node: &Value) -> bool {
+/// Where the keys of a gesture are in it, as JSON pointers: the schema lets
+/// through one of them.
+const KEY_PLACES: [&str; 6] = [
+    "/keys",
+    "/action",
+    "/steps",
+    "/hold",
+    "/loop/keys",
+    "/repeat/keys",
+];
+
+/// The keys of the gesture in `node`, with where they are, if they have their
+/// languages beside them.
+fn keys_by_language(node: &Value) -> Option<(&'static str, &Entries)> {
+    KEY_PLACES
+        .into_iter()
+        .find_map(|place| Some((place, node.pointer(place)?.as_object()?)))
+}
+
+/// Whether a text or the keys of `node`, or of anything in it, have their
+/// languages beside them.
+fn has_a_map_by_language(node: &Value) -> bool {
     match node {
         Value::Object(fields) => {
-            says_by_language(node) || fields.values().any(has_text_by_language)
+            says_by_language(node)
+                || keys_by_language(node).is_some()
+                || fields.values().any(has_a_map_by_language)
         }
-        Value::Array(nodes) => nodes.iter().any(has_text_by_language),
+        Value::Array(nodes) => nodes.iter().any(has_a_map_by_language),
         _ => false,
     }
 }
@@ -753,18 +813,29 @@ fn says_by_language(node: &Value) -> bool {
         .any(|field| node.get(field).is_some_and(Value::is_object))
 }
 
-/// Refuses the button `id` if it says its languages both ways, it and its
-/// faces together: in a `languages` and beside a text.
+/// Refuses the button `id` if it says its languages both ways, it, its
+/// gestures and its faces together: in a `languages` and beside a text or
+/// keys.
 fn check_one_way(node: &Value, id: &ComponentId) -> Result<(), TemplateError> {
     let states = node
         .get("show")
         .and_then(|show| show.get("states"))
         .and_then(Value::as_array);
     let parts = || std::iter::once(node).chain(states.into_iter().flatten());
-    if parts().any(says_by_language) && parts().any(|part| part.get("languages").is_some()) {
-        return Err(button_err(id, InvalidCode::TwoWaysToTranslate));
+    if !parts().any(|part| part.get("languages").is_some()) {
+        return Ok(());
     }
-    Ok(())
+    let mut gestures = [Some(node), node.get("long_press"), node.get("double_tap")]
+        .into_iter()
+        .flatten();
+    let what = if parts().any(says_by_language) {
+        ByLanguage::Text
+    } else if gestures.any(|gesture| keys_by_language(gesture).is_some()) {
+        ByLanguage::Keys
+    } else {
+        return Ok(());
+    };
+    Err(button_err(id, InvalidCode::TwoWaysToTranslate { what }))
 }
 
 /// `code`, found on the button `id`.
@@ -779,27 +850,44 @@ fn button_err(id: &ComponentId, code: InvalidCode) -> TemplateError {
 type Text = (Option<String>, BTreeMap<LanguageTag, String>);
 
 /// The text `field` of `node`, written alone or with its languages beside
-/// it. Then its own is the one in English: `en`, or else the first variant
-/// by its name; and the rest are its other languages.
+/// it.
 fn map_text(node: &Value, field: &str) -> Result<Text, InvalidCode> {
     let Some(entries) = node.get(field).and_then(Value::as_object) else {
         return Ok((opt_str(node, field), BTreeMap::new()));
     };
-    let mut texts = BTreeMap::new();
-    for (raw, text) in entries {
-        // The schema asks for a text in each.
-        if let Some(text) = text.as_str() {
-            texts.insert(LanguageTag::parse(raw)?, text.to_string());
-        }
+    // The schema asks for a text in each.
+    let text = |value: &Value| value.as_str().unwrap_or_default().to_string();
+    let (own, others) = by_language(entries, ByLanguage::Text)?;
+    let others = others
+        .into_iter()
+        .map(|(language, value)| (language, text(value)))
+        .collect();
+    Ok((Some(text(own)), others))
+}
+
+/// What is written by language, as a template has it.
+type Entries = serde_json::Map<String, Value>;
+
+/// `entries`, the languages of `what`, apart: its own is the one in English,
+/// `en` or else the first variant by its name; and the rest are its other
+/// languages.
+fn by_language(
+    entries: &Entries,
+    what: ByLanguage,
+) -> Result<(&Value, BTreeMap<LanguageTag, &Value>), InvalidCode> {
+    let mut languages = BTreeMap::new();
+    for (raw, value) in entries {
+        languages.insert(LanguageTag::parse(raw)?, value);
     }
     // In their order `en` goes before its variants.
-    let english = texts
+    let english = languages
         .keys()
         .find(|language| language.is_english())
-        .cloned()
-        .ok_or(InvalidCode::MissingEnglish)?;
-    let own = texts.remove(&english);
-    Ok((own, texts))
+        .cloned();
+    let own = english
+        .and_then(|english| languages.remove(&english))
+        .ok_or(InvalidCode::MissingEnglish { what })?;
+    Ok((own, languages))
 }
 
 /// The label and the sublabel of a button or of a face, and what they say in
@@ -1345,7 +1433,9 @@ fn map_names(
     let refused = |code: InvalidCode| TemplateError(format!("{} {code}", place()));
     let apart = node.get("languages").and_then(Value::as_object);
     if apart.is_some() && says_by_language(node) {
-        return Err(refused(InvalidCode::TwoWaysToTranslate));
+        return Err(refused(InvalidCode::TwoWaysToTranslate {
+            what: ByLanguage::Text,
+        }));
     }
     let (own, mut others) = map_text(node, "name").map_err(refused)?;
     for (raw, entry) in apart.into_iter().flatten() {
@@ -3944,6 +4034,7 @@ sidebar:
                     action: Some(ctrl(18)),
                     label: Some("Seleccionar todo".into()),
                     sublabel: None,
+                    ..LanguageEntry::default()
                 },
             ),
             (
@@ -3952,6 +4043,7 @@ sidebar:
                     action: None,
                     label: Some("Tout sélectionner".into()),
                     sublabel: None,
+                    ..LanguageEntry::default()
                 },
             ),
             (
@@ -3966,6 +4058,7 @@ sidebar:
                     )),
                     label: None,
                     sublabel: None,
+                    ..LanguageEntry::default()
                 },
             ),
         ]
@@ -3987,6 +4080,7 @@ sidebar:
                     action: Some(tap(r#"action: "v_eject""#)),
                     label: None,
                     sublabel: None,
+                    ..LanguageEntry::default()
                 },
             ),
             (
@@ -3995,6 +4089,7 @@ sidebar:
                     action: Some(tap(steps)),
                     label: Some("Karte".into()),
                     sublabel: None,
+                    ..LanguageEntry::default()
                 },
             ),
         ]
@@ -4076,6 +4171,7 @@ sidebar:
                 action: None,
                 label: None,
                 sublabel: Some("Procesador".into()),
+                ..LanguageEntry::default()
             })
         );
         // A language that does not give one keeps the button's.
@@ -4172,6 +4268,7 @@ sidebar:
                 action: None,
                 label: Some("Procesador".into()),
                 sublabel: Some("Carga".into()),
+                ..LanguageEntry::default()
             })
         );
         assert_eq!(cpu.languages.len(), 2);
@@ -4188,8 +4285,8 @@ sidebar:
         assert!(!apart.english_base());
         for language in ["es", "fr", "pt-BR", "zh-Hans", "en"] {
             assert_same_parts(
-                &beside.in_language(Some(&tag(language))),
-                &apart.in_language(Some(&tag(language))),
+                &beside.in_language(Some(&tag(language)), Some(&tag(language))),
+                &apart.in_language(Some(&tag(language)), Some(&tag(language))),
             );
         }
     }
@@ -4311,7 +4408,7 @@ sidebar:
                 .map(|raw| LanguageTag::parse(raw).unwrap())
                 .collect();
             template
-                .in_language(template.language_for(&preferred).as_ref())
+                .in_language(template.language_for(&preferred).as_ref(), None)
                 .pages()[0]
                 .components()[0]
                 .visual
@@ -4434,6 +4531,324 @@ sidebar:
             mixed.text_languages(),
             [LanguageTag::parse("es").unwrap()].into()
         );
+    }
+
+    // --- Keys with their languages beside them ---
+
+    fn tag(raw: &str) -> LanguageTag {
+        LanguageTag::parse(raw).unwrap()
+    }
+
+    /// The button of `with_component` with only `body`, or why it is refused.
+    fn button_of(body: &str) -> Result<Component, String> {
+        load(&with_component(body)).map(|template| template.pages()[0].components()[0].clone())
+    }
+
+    /// What `body` fires, by a tap, a long press and a double tap.
+    fn fires(body: &str) -> [Option<Action>; 3] {
+        let button = button_of(body).unwrap_or_else(|e| panic!("{body}: {e}"));
+        [button.action, button.long_press, button.double_tap]
+    }
+
+    /// Every place a key goes by language, as a body with `{}` where its
+    /// keys go, and what is written there in English and in Spanish.
+    const PLACES: [(&str, &str, &str); 14] = [
+        ("keys: {}", "\"ctrl+a\"", "\"ctrl+e\""),
+        ("keys: {}", "[\"a\", \"b\"]", "[\"c\", \"d\"]"),
+        ("keys: {}", "\"m\"", "[\"c\", \"d\"]"),
+        ("action: {}", "\"v_eject\"", "\"app.next_page\""),
+        (
+            "steps: {}",
+            "[{ keys: \"m\", hold_ms: 50 }]",
+            "[{ keys: \"n\" }, { wait_ms: 20 }, { action: \"v_eject\" }]",
+        ),
+        ("hold: {}", "\"w\"", "\"shift+e\""),
+        ("loop: { keys: {}, every_ms: 1000 }", "\"f\"", "\"g\""),
+        ("repeat: { keys: {}, every_ms: 120 }", "\"q\"", "\"e\""),
+        (
+            "keys: \"m\"\n        long_press: { keys: {} }",
+            "\"x\"",
+            "\"y\"",
+        ),
+        (
+            "keys: \"m\"\n        long_press: { steps: {} }",
+            "[{ keys: \"x\" }]",
+            "[{ keys: \"y\" }]",
+        ),
+        (
+            "keys: \"m\"\n        long_press: { hold: {} }",
+            "\"x\"",
+            "\"y\"",
+        ),
+        (
+            "keys: \"m\"\n        long_press: { loop: { keys: {}, every_ms: 50 } }",
+            "\"x\"",
+            "\"y\"",
+        ),
+        (
+            "keys: \"m\"\n        double_tap: { keys: {} }",
+            "\"x\"",
+            "\"y\"",
+        ),
+        (
+            "keys: \"m\"\n        double_tap: { action: {} }",
+            "\"v_eject\"",
+            "\"app.next_page\"",
+        ),
+    ];
+
+    /// `place` with `keys` in it.
+    fn put(place: &str, keys: &str) -> String {
+        place.replacen("{}", keys, 1)
+    }
+
+    #[test]
+    fn every_key_can_have_its_languages_beside_it() {
+        for (place, en, es) in PLACES {
+            let body = put(place, &format!("{{ es: {es}, en: {en} }}"));
+            let template = load(&with_component(&body)).unwrap_or_else(|e| panic!("{body}: {e}"));
+            assert_eq!(template.key_languages(), [tag("es")].into(), "{body}");
+            assert!(template.text_languages().is_empty(), "{body}");
+            let fired_in = |keys: Option<&LanguageTag>| {
+                let shown = template.in_language(None, keys);
+                let button = shown.pages()[0].components()[0].clone();
+                [button.action, button.long_press, button.double_tap]
+            };
+            // As the same button written with the keys of one language.
+            assert_eq!(fired_in(None), fires(&put(place, en)), "{body}");
+            assert_eq!(fired_in(Some(&tag("es"))), fires(&put(place, es)), "{body}");
+        }
+    }
+
+    #[test]
+    fn keys_in_english_alone_are_the_keys_as_they_are() {
+        for (place, en, _) in PLACES {
+            for english in ["en", "en-GB"] {
+                let body = put(place, &format!("{{ {english}: {en} }}"));
+                let beside = button_of(&body).unwrap_or_else(|e| panic!("{body}: {e}"));
+                assert_eq!(beside, button_of(&put(place, en)).unwrap(), "{body}");
+            }
+        }
+        // `en` before its variants, wherever it is written.
+        let button = button_of("keys: { en-GB: \"b\", es: \"c\", en: \"a\" }").unwrap();
+        assert_eq!(button.action, fires("keys: \"a\"")[0]);
+        let languages: Vec<&str> = button.languages.keys().map(LanguageTag::as_str).collect();
+        assert_eq!(languages, ["en-GB", "es"]);
+    }
+
+    #[test]
+    fn a_button_is_the_same_with_its_keys_written_either_way() {
+        for (field, en, es) in [
+            ("keys", "\"ctrl+a\"", "\"ctrl+e\""),
+            ("action", "\"v_eject\"", "\"app.next_page\""),
+            (
+                "steps",
+                "[{ keys: \"m\" }]",
+                "[{ keys: \"n\", hold_ms: 50 }]",
+            ),
+        ] {
+            let beside = button_of(&format!("{field}: {{ en: {en}, es: {es} }}")).unwrap();
+            let apart = button_of(&format!(
+                "{field}: {en}\n        languages: {{ es: {{ {field}: {es} }} }}"
+            ))
+            .unwrap();
+            assert_eq!(beside, apart, "{field}");
+        }
+    }
+
+    #[test]
+    fn a_button_joins_its_texts_and_the_keys_of_each_gesture() {
+        let button = button_of(concat!(
+            "keys: { en: \"a\", es: \"b\" }\n",
+            "        label: { en: \"One\", es: \"Uno\", fr: \"Un\" }\n",
+            "        sublabel: { en: \"Two\", es: \"Dos\" }\n",
+            "        long_press: { keys: { en: \"c\", es: \"d\", de: \"e\" } }\n",
+            "        double_tap: { keys: { en: \"f\", fr: \"g\" } }",
+        ))
+        .unwrap();
+        let key = |raw: &str| fires(&format!("keys: \"{raw}\""))[0].clone();
+        assert_eq!(
+            [&button.action, &button.long_press, &button.double_tap],
+            [&key("a"), &key("c"), &key("f")]
+        );
+        let expected: BTreeMap<LanguageTag, LanguageEntry> = [
+            (
+                tag("de"),
+                LanguageEntry {
+                    long_press: key("e"),
+                    ..LanguageEntry::default()
+                },
+            ),
+            (
+                tag("es"),
+                LanguageEntry {
+                    action: key("b"),
+                    long_press: key("d"),
+                    double_tap: None,
+                    label: Some("Uno".into()),
+                    sublabel: Some("Dos".into()),
+                },
+            ),
+            (
+                tag("fr"),
+                LanguageEntry {
+                    double_tap: key("g"),
+                    label: Some("Un".into()),
+                    ..LanguageEntry::default()
+                },
+            ),
+        ]
+        .into();
+        assert_eq!(button.languages, expected);
+    }
+
+    #[test]
+    fn keys_by_language_need_english() {
+        for (place, _, es) in PLACES {
+            let body = put(place, &format!("{{ es: {es}, fr: {es} }}"));
+            let why = button_of(&body)
+                .err()
+                .unwrap_or_else(|| panic!("{body} loads"));
+            assert!(
+                why.starts_with("`btn` has ")
+                    && why.ends_with(" by language without English; add `en`"),
+                "{body}: {why}"
+            );
+        }
+        // The label having it is not enough.
+        let why = button_of("keys: { es: \"m\" }\n        label: { en: \"Map\" }").unwrap_err();
+        assert!(why.ends_with("without English; add `en`"), "{why}");
+    }
+
+    #[test]
+    fn a_button_with_languages_has_no_keys_by_language() {
+        for (place, en, es) in PLACES {
+            let body = format!(
+                "{}\n        languages: {{ fr: {{ label: \"Un\" }} }}",
+                put(place, &format!("{{ en: {en}, es: {es} }}"))
+            );
+            let why = button_of(&body)
+                .err()
+                .unwrap_or_else(|| panic!("{body} loads"));
+            assert!(
+                why.starts_with("`btn` has `languages` and ") && why.ends_with("write it one way"),
+                "{body}: {why}"
+            );
+        }
+    }
+
+    #[test]
+    fn keys_by_language_make_the_template_one_in_english_too() {
+        for (place, en, es) in PLACES {
+            let keys = |keys: &str| load(&with_component(&put(place, keys))).unwrap();
+            assert!(!keys(en).english_base(), "{place}");
+            let beside = keys(&format!("{{ en: {en}, es: {es} }}"));
+            assert!(beside.english_base(), "{place}");
+        }
+    }
+
+    #[test]
+    fn a_mistake_in_the_keys_of_a_language_names_it() {
+        for (body, why) in [
+            (
+                "keys: { en: \"m\", es: \"f25\" }",
+                "unknown key name `f25` in `f25` (language `es`)",
+            ),
+            (
+                "loop: { keys: { en: \"m\", es: \"f25\" }, every_ms: 50 }",
+                "unknown key name `f25` in `f25` (language `es`)",
+            ),
+            (
+                "keys: \"m\"\n        long_press: { keys: { en: \"m\", es: \"f25\" } }",
+                "unknown key name `f25` in `f25` (language `es`)",
+            ),
+            (
+                "action: { en: \"v_eject\", es: \"v_nope\" }",
+                "unknown action: `v_nope` (not in the catalog) (language `es`)",
+            ),
+            (
+                "steps: { en: [{ keys: \"m\" }], es: [{ keys: \"m\" }, { wait_ms: 20 }] }",
+                "`btn` ends its steps with a wait, which does nothing (language `es`)",
+            ),
+            (
+                "steps: { en: [{ keys: \"m\" }], es: [{ keys: \"q\", hold_ms: 3000 }, { keys: \"m\" }] }",
+                "`btn` takes 3030 ms, more than the 3000 ms a press may take (language `es`)",
+            ),
+            (
+                "keys: \"m\"\n        double_tap: { steps: { en: [{ keys: \"m\" }], es: [{ keys: \"q\", hold_ms: 3000 }, { keys: \"m\" }] } }",
+                "`btn` takes 3030 ms, more than the 3000 ms a press may take (language `es`)",
+            ),
+            (
+                "hold: { en: \"w\", es: [\"w\", \"e\"] }",
+                "`btn` holds a list of keys; `hold` takes a single key or chord (language `es`)",
+            ),
+            (
+                "keys: \"m\"\n        long_press: { action: { en: \"app.next_page\", es: \"app.open_folder:nada\" } }",
+                "invalid folder reference: nada (language `es`)",
+            ),
+        ] {
+            assert_eq!(button_of(body).err().as_deref(), Some(why), "{body}");
+        }
+    }
+
+    #[test]
+    fn the_schema_says_what_is_wrong_in_keys_by_language() {
+        for (body, place) in [
+            ("keys: {}", "/keys"),
+            ("keys: { en: 3 }", "/keys/en"),
+            ("keys: { en: \"m\", es: \"\" }", "/keys/es"),
+            ("keys: { en: \"m\", es: [] }", "/keys/es"),
+            ("keys: { en: \"m\", es_ES: \"n\" }", "/keys"),
+            ("keys: { en: \"m\", spanish: \"n\" }", "/keys"),
+            ("action: { en: \"v_eject\", es: 3 }", "/action/es"),
+            ("steps: { en: [{ keys: \"m\" }], es: [] }", "/steps/es"),
+            ("steps: { en: [{ keys: \"m\" }], es: \"n\" }", "/steps/es"),
+            ("hold: { en: \"w\", es: 3 }", "/hold/es"),
+            ("loop: { keys: { en: \"f\", es: 3 }, every_ms: 50 }", "/loop/keys/es"),
+            ("repeat: { keys: { en: \"f\", es: 3 }, every_ms: 50 }", "/repeat/keys/es"),
+            (
+                "keys: \"m\"\n        long_press: { keys: { en: \"f\", es: 3 } }",
+                "/long_press/keys/es",
+            ),
+            (
+                "keys: \"m\"\n        double_tap: { keys: { en: \"f\", es: 3 } }",
+                "/double_tap/keys/es",
+            ),
+            // Inside `languages`, keys are only keys.
+            (
+                "keys: \"m\"\n        languages: { es: { keys: { en: \"n\" } } }",
+                "/languages/es/keys",
+            ),
+            (
+                "keys: \"m\"\n        languages: { es: { action: { en: \"v_eject\" } } }",
+                "/languages/es/action",
+            ),
+            (
+                "keys: \"m\"\n        languages: { es: { steps: { en: [{ keys: \"n\" }] } } }",
+                "/languages/es/steps",
+            ),
+            // The keys of a state have no languages.
+            (
+                "keys: \"m\"\n        show: { source: self.toggle, states: [{ value: on, keys: { en: \"n\", es: \"o\" } }] }",
+                "/show/states/0/keys",
+            ),
+            (
+                "keys: \"m\"\n        show: { source: self.toggle, states: [{ value: on, action: { en: \"v_eject\" } }] }",
+                "/show/states/0/action",
+            ),
+            (
+                "keys: \"m\"\n        show: { source: self.toggle, states: [{ value: on, steps: { en: [{ keys: \"n\" }] } }] }",
+                "/show/states/0/steps",
+            ),
+        ] {
+            let why = button_of(body).err().unwrap_or_else(|| panic!("{body} loads"));
+            assert!(
+                why.starts_with(&format!(
+                    "the template does not satisfy the schema at `/pages/0/components/0{place}`: "
+                )),
+                "{body}: {why}"
+            );
+        }
     }
 
     #[test]

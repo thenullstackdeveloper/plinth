@@ -581,6 +581,10 @@ where
     /// none, so every button is its own, until the composition root sets
     /// them. Every template is shown in them.
     languages: Vec<LanguageTag>,
+    /// The first language of the system, the one of the keys of every
+    /// template (`Template::keys_language_for`). The one the user chooses
+    /// does not change it.
+    keys: Option<LanguageTag>,
     /// The language the template on screen is read in, if anything says it
     /// (`Template::spoken_language`).
     spoken: Option<LanguageTag>,
@@ -717,13 +721,20 @@ where
         let launchers: Arc<dyn Launchers> = Arc::new(NoLaunchers);
         let languages = Vec::new();
         let own_language = LanguageTag::english();
-        let (shown, spoken) = shown_with(&template, &languages, &own_language, launchers.as_ref());
+        let (shown, spoken) = shown_with(
+            &template,
+            &languages,
+            None,
+            &own_language,
+            launchers.as_ref(),
+        );
         // Home is the first page left on screen, not the template's.
         let state = RuntimeState::new(side, shown.home().clone());
         Ok(Self {
             template: shown,
             full_template: template,
             languages,
+            keys: None,
             spoken,
             own_language,
             language,
@@ -955,6 +966,7 @@ where
         (self.template, self.spoken) = shown_with(
             &template,
             &self.languages,
+            self.keys.as_ref(),
             &self.own_language,
             self.launchers.as_ref(),
         );
@@ -1123,13 +1135,14 @@ where
         self.refresh_shown()
     }
 
-    /// Takes `languages`, the languages of the user interface with the one
-    /// the user prefers first, and shows the template, and every template
-    /// after it, in the one it takes for them (`Template::language_for`), as
+    /// Takes `texts`, the languages for the texts with the one the user
+    /// prefers first, and shows the template, and every template after it, in
+    /// the one it takes for them (`Template::language_for`), as
     /// [`Panel::refresh_shown`] does. Returns whether what is on screen
     /// changed.
-    pub fn set_languages(&mut self, languages: Vec<LanguageTag>) -> bool {
-        self.languages = languages;
+    pub fn set_languages(&mut self, texts: Vec<LanguageTag>, keys: Option<LanguageTag>) -> bool {
+        self.languages = texts;
+        self.keys = keys;
         self.refresh_shown()
     }
 
@@ -1155,7 +1168,7 @@ where
         prefs.language.clone_from(&chosen);
         self.config.save(&prefs)?;
         self.language = chosen;
-        Ok(self.set_languages(texts))
+        Ok(self.set_languages(texts, self.keys.clone()))
     }
 
     /// Shows the template again with the panel's languages and launchers.
@@ -1167,6 +1180,7 @@ where
         let (shown, spoken) = shown_with(
             &self.full_template,
             &self.languages,
+            self.keys.as_ref(),
             &self.own_language,
             self.launchers.as_ref(),
         );
@@ -1623,21 +1637,23 @@ fn is_one(span: &u16) -> bool {
     *span == 1
 }
 
-/// `template` in the language it takes for `languages`, with only the
-/// launchers `launchers` shows, as the panel shows it; and the language it is
+/// `template` with its texts in the language it takes for `languages` and its
+/// keys in the one it takes for `keys`, with only the launchers `launchers`
+/// shows, as the panel shows it; and the language it is
 /// read in, if anything says it. Its numbers are written in that one, or else
 /// in `own`, the one Plinth speaks.
 fn shown_with(
     template: &Template,
     languages: &[LanguageTag],
+    keys: Option<&LanguageTag>,
     own: &LanguageTag,
     launchers: &dyn Launchers,
 ) -> (Template, Option<LanguageTag>) {
     let texts = template.language_for(languages);
-    let keys = template.keys_language_for(languages.first());
+    let keys = template.keys_language_for(keys);
     let spoken = template.spoken_language(languages);
     let shown = template
-        .in_languages(texts.as_ref(), keys.as_ref())
+        .in_language(texts.as_ref(), keys.as_ref())
         .writing_numbers_in(spoken.as_ref().unwrap_or(own))
         .shown(|name| launchers.shows(name));
     (shown, spoken)
@@ -2302,6 +2318,12 @@ sidebar:
             .collect()
     }
 
+    /// The first of `tags`: the one of the keys, when `tags` are those of
+    /// Windows.
+    fn first(tags: &[&str]) -> Option<LanguageTag> {
+        languages(tags).into_iter().next()
+    }
+
     /// The labels of the page on screen, as the UI reads them.
     fn labels<S: ConfigStore>(panel: &TestPanel<S>) -> Vec<String> {
         shown(panel)["components"]
@@ -2319,16 +2341,16 @@ sidebar:
         // Before the system's languages are known, every button is its own.
         assert_eq!(labels(&panel), vec!["Select all", "Run"]);
 
-        assert!(panel.set_languages(languages(&["es-ES", "en-US"])));
+        assert!(panel.set_languages(languages(&["es-ES", "en-US"]), first(&["es-ES", "en-US"])));
         assert_eq!(labels(&panel), vec!["Seleccionar todo", "Correr"]);
         // The same languages again change nothing on screen.
-        assert!(!panel.set_languages(languages(&["es-ES", "en-US"])));
+        assert!(!panel.set_languages(languages(&["es-ES", "en-US"]), first(&["es-ES", "en-US"])));
 
-        assert!(panel.set_languages(languages(&["en-US"])));
+        assert!(panel.set_languages(languages(&["en-US"]), first(&["en-US"])));
         assert_eq!(labels(&panel), vec!["Select all", "Run"]);
 
         // Another template is shown in the languages the panel keeps.
-        panel.set_languages(languages(&["es-ES"]));
+        panel.set_languages(languages(&["es-ES"]), first(&["es-ES"]));
         panel
             .switch_template("languages.yaml", &single(LANGUAGE_TEMPLATE))
             .unwrap();
@@ -2337,7 +2359,7 @@ sidebar:
 
         // A template without languages is the same in any.
         let mut plain = panel_with(ONE_BUTTON_TEMPLATE);
-        assert!(!plain.set_languages(languages(&["es-ES"])));
+        assert!(!plain.set_languages(languages(&["es-ES"]), first(&["es-ES"])));
     }
 
     /// A named page, a page without a name and a folder, each with a name
@@ -2376,7 +2398,7 @@ sidebar:
             ("en-US", "Main", "Tools", serde_json::Value::Null),
         ] {
             let mut panel = panel_with(NAMES_TEMPLATE);
-            panel.set_languages(languages(&[system]));
+            panel.set_languages(languages(&[system]), first(&[system]));
             assert_eq!(
                 location(&panel),
                 (serde_json::json!(main), serde_json::json!([])),
@@ -2402,13 +2424,13 @@ sidebar:
             ]
         };
         let mut panel = panel_with(LANGUAGE_TEMPLATE);
-        panel.set_languages(languages(&["es-ES"]));
+        panel.set_languages(languages(&["es-ES"]), first(&["es-ES"]));
         go_to(&mut panel, 1);
         press_here(&mut panel, "select_all").unwrap();
         assert_eq!(panel.input().recorded(), ctrl(18));
 
         let mut panel = panel_with(LANGUAGE_TEMPLATE);
-        panel.set_languages(languages(&["en-US"]));
+        panel.set_languages(languages(&["en-US"]), first(&["en-US"]));
         go_to(&mut panel, 1);
         press_here(&mut panel, "select_all").unwrap();
         assert_eq!(panel.input().recorded(), ctrl(30));
@@ -2425,7 +2447,7 @@ sidebar:
         let before = json(panel.render());
         let sent = panel.input().recorded();
 
-        assert!(panel.set_languages(languages(&["es-ES"])));
+        assert!(panel.set_languages(languages(&["es-ES"]), first(&["es-ES"])));
 
         let after = json(panel.render());
         assert_eq!(after["view"]["key"], "root/edit");
@@ -2497,11 +2519,11 @@ sidebar:
             (&["ja"], "en"),
             (&["ja", "es-MX"], "es"),
         ] {
-            panel.set_languages(languages(system));
+            panel.set_languages(languages(system), first(system));
             assert_eq!(language_of(&panel), expected, "{system:?}");
         }
         // Another template says its own.
-        panel.set_languages(languages(&["es-ES"]));
+        panel.set_languages(languages(&["es-ES"]), first(&["es-ES"]));
         panel
             .switch_template("other.yaml", &single(&beside_template(&["fr"])))
             .unwrap();
@@ -2511,10 +2533,10 @@ sidebar:
     #[test]
     fn a_template_that_does_not_say_its_language_has_none_in_the_view() {
         let mut panel = panel_with(LANGUAGE_TEMPLATE);
-        panel.set_languages(languages(&["en-US", "es-ES"]));
+        panel.set_languages(languages(&["en-US", "es-ES"]), first(&["en-US", "es-ES"]));
         assert_eq!(language_of(&panel), serde_json::Value::Null);
         // It says the one it declares.
-        panel.set_languages(languages(&["es-ES"]));
+        panel.set_languages(languages(&["es-ES"]), first(&["es-ES"]));
         assert_eq!(language_of(&panel), "es");
     }
 
@@ -2522,25 +2544,25 @@ sidebar:
     fn another_language_is_a_change_though_every_text_reads_the_same() {
         // The memory is not read yet, so no label changes.
         let mut panel = panel_with(&beside_template(&["es", "ja"]));
-        panel.set_languages(languages(&["en-US"]));
-        assert!(panel.set_languages(languages(&["es-ES"])));
+        panel.set_languages(languages(&["en-US"]), first(&["en-US"]));
+        assert!(panel.set_languages(languages(&["es-ES"]), first(&["es-ES"])));
         assert_eq!(language_of(&panel), "es");
-        assert!(!panel.set_languages(languages(&["es-MX"])));
-        assert!(panel.set_languages(languages(&["en-GB"])));
+        assert!(!panel.set_languages(languages(&["es-MX"]), first(&["es-MX"])));
+        assert!(panel.set_languages(languages(&["en-GB"]), first(&["en-GB"])));
         // English and Japanese write a number the same way.
-        assert!(panel.set_languages(languages(&["ja"])));
+        assert!(panel.set_languages(languages(&["ja"]), first(&["ja"])));
         assert_eq!(language_of(&panel), "ja");
     }
 
     #[test]
     fn a_reading_is_written_in_the_language_of_the_template() {
         let mut panel = panel_with(&beside_template(&["es"]));
-        panel.set_languages(languages(&["es-ES"]));
+        panel.set_languages(languages(&["es-ES"]), first(&["es-ES"]));
         panel.set_readings(memory_in_use() as Arc<dyn SystemReadings>);
         assert!(panel.read_due(Instant::now()));
         assert_eq!(button_of(&panel, "ram")["label"], "24,0 GB");
         // The reading is kept, and written again.
-        assert!(panel.set_languages(languages(&["en-US"])));
+        assert!(panel.set_languages(languages(&["en-US"]), first(&["en-US"])));
         assert_eq!(button_of(&panel, "ram")["label"], "24.0 GB");
     }
 
@@ -2553,7 +2575,7 @@ sidebar:
             .replace(", languages: { es: { label: \"Correr\" } }", "");
         assert!(!template.contains("Seleccionar") && !template.contains("Correr"));
         let mut panel = panel_with(&template);
-        panel.set_languages(languages(&["es-ES"]));
+        panel.set_languages(languages(&["es-ES"]), first(&["es-ES"]));
         go_to(&mut panel, 1);
         assert_eq!(labels(&panel), vec!["Select all", "Run"]);
         assert_eq!(language_of(&panel), serde_json::Value::Null);
@@ -2593,7 +2615,7 @@ sidebar:
         let background = Arc::new(RecordingBackground::new());
         let mut panel = panel_with_config(RUNNING_TEMPLATE, config);
         panel.set_background(Arc::clone(&background) as Arc<dyn Background>);
-        panel.set_languages(languages(&["en-US"]));
+        panel.set_languages(languages(&["en-US"]), first(&["en-US"]));
         go_to(&mut panel, 1);
         press_here(&mut panel, "run").unwrap();
         press_here(&mut panel, "farm").unwrap();
@@ -2704,6 +2726,189 @@ sidebar:
                 ..saved
             }
         );
+    }
+
+    /// Every kind of tap and gesture with its keys by language: `edit` sends
+    /// Ctrl+A, X on a long press and C on a double tap, and in Spanish
+    /// Ctrl+E, Y and D; `run` holds W, and E in Spanish; `farm` loops F every
+    /// second, and G in Spanish; `zoom` repeats Q, and R in Spanish.
+    const KEYS_BY_LANGUAGE_TEMPLATE: &str = r#"schema_version: "1.0"
+metadata: { game: "Notepad", version: "1.0", author: "plinth" }
+pages:
+  - id: main
+    components:
+      - id: edit
+        position: { row: 0, col: 0 }
+        keys: { en: "ctrl+a", es: "ctrl+e" }
+        long_press: { keys: { en: "x", es: "y" } }
+        double_tap: { keys: { en: "c", es: "d" } }
+        label: { en: "Select all", es: "Seleccionar todo" }
+      - { id: run, position: { row: 0, col: 1 }, hold: { en: "w", es: "e" }, label: { en: "Run", es: "Correr" } }
+      - { id: farm, position: { row: 0, col: 2 }, loop: { keys: { en: "f", es: "g" }, every_ms: 1000 }, label: { en: "Farm", es: "Cosechar" } }
+      - { id: zoom, position: { row: 0, col: 3 }, repeat: { keys: { en: "q", es: "r" }, every_ms: 120 }, label: { en: "Zoom", es: "Acercar" } }
+sidebar:
+  default_side: right
+  components:
+    - { id: lock, position: { row: 0, col: 0 }, action: "app.toggle_lock", label: "Lock" }
+"#;
+
+    const E: ScanCode = ScanCode(18);
+
+    /// A key pressed and let go.
+    fn tap_of(code: u16) -> Vec<KeyEvent> {
+        vec![KeyEvent::down(ScanCode(code)), KeyEvent::up(ScanCode(code))]
+    }
+
+    /// A key pressed and let go with Ctrl down.
+    fn ctrl_tap_of(code: u16) -> Vec<KeyEvent> {
+        vec![
+            KeyEvent::down(ScanCode(29)),
+            KeyEvent::down(ScanCode(code)),
+            KeyEvent::up(ScanCode(code)),
+            KeyEvent::up(ScanCode(29)),
+        ]
+    }
+
+    /// What the button `id` sends by `gesture`, and nothing sent before.
+    fn sent_by<S: ConfigStore>(
+        panel: &mut TestPanel<S>,
+        id: &str,
+        gesture: Gesture,
+    ) -> Vec<KeyEvent> {
+        let before = panel.input().recorded().len();
+        let seen = panel.render().view.key;
+        panel.press(id, &seen, false, gesture).unwrap();
+        panel.input().recorded().split_off(before)
+    }
+
+    /// The keys one round of each loop and repeat of `background` presses, in
+    /// the order they started.
+    fn rounds_of(background: &RecordingBackground) -> Vec<Vec<KeyEvent>> {
+        background
+            .started()
+            .iter()
+            .map(|(_, job)| {
+                let input = FakeInputSender::new();
+                plinth_application::plan::send_plan(&job.plan, &input, &FakeClock::new()).unwrap();
+                input.recorded()
+            })
+            .collect()
+    }
+
+    #[test]
+    fn the_keys_follow_windows_and_the_texts_the_language_chosen() {
+        let (select_all, seleccionar) = ("Select all", "Seleccionar todo");
+        for (texts, windows, label, [tap, long, double]) in [
+            (&["en", "es-ES"][..], "es-ES", select_all, [18, 21, 32]),
+            (&["es", "en-US"], "en-US", seleccionar, [30, 45, 46]),
+            (&["es-ES"], "es-ES", seleccionar, [18, 21, 32]),
+            (&["en-US"], "en-US", select_all, [30, 45, 46]),
+            // Windows in one the template lacks: its texts go on to the next,
+            // and its keys do not.
+            (&["ja", "es-ES"], "ja", seleccionar, [30, 45, 46]),
+        ] {
+            let mut panel = panel_with(KEYS_BY_LANGUAGE_TEMPLATE);
+            panel.set_languages(languages(texts), first(&[windows]));
+            assert_eq!(labels(&panel)[0], label, "{texts:?}");
+            assert_eq!(
+                sent_by(&mut panel, "edit", Gesture::Tap),
+                ctrl_tap_of(tap),
+                "{texts:?}"
+            );
+            assert_eq!(
+                sent_by(&mut panel, "edit", Gesture::LongPress),
+                tap_of(long),
+                "{texts:?}"
+            );
+            assert_eq!(
+                sent_by(&mut panel, "edit", Gesture::DoubleTap),
+                tap_of(double),
+                "{texts:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_template_as_before_takes_its_keys_from_windows_too() {
+        for (texts, windows, label, key) in [
+            (&["en", "es-ES"][..], "es-ES", "Select all", 18),
+            (&["es", "en-US"], "en-US", "Seleccionar todo", 30),
+        ] {
+            let mut panel = panel_with(LANGUAGE_TEMPLATE);
+            panel.set_languages(languages(texts), first(&[windows]));
+            go_to(&mut panel, 1);
+            assert_eq!(labels(&panel)[0], label);
+            assert_eq!(
+                sent_by(&mut panel, "select_all", Gesture::Tap),
+                ctrl_tap_of(key),
+                "{texts:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn choosing_a_language_does_not_change_what_runs_nor_its_keys() {
+        let background = Arc::new(RecordingBackground::new());
+        let mut panel = panel_with(KEYS_BY_LANGUAGE_TEMPLATE);
+        panel.set_background(Arc::clone(&background) as Arc<dyn Background>);
+        panel.set_languages(languages(&["es-ES"]), first(&["es-ES"]));
+        assert_eq!(
+            sent_by(&mut panel, "run", Gesture::Tap),
+            vec![KeyEvent::down(E)]
+        );
+        press_here(&mut panel, "farm").unwrap();
+        let seen = panel.render().view.key;
+        panel.press("zoom", &seen, false, Gesture::Down).unwrap();
+        // G for the loop and R for the repeat.
+        assert_eq!(rounds_of(&background), vec![tap_of(34), tap_of(19)]);
+
+        for (chosen, texts, label) in [
+            (Some("en"), &["en", "es-ES"][..], "Run"),
+            (None, &["es-ES"], "Correr"),
+            (Some("en"), &["en", "es-ES"], "Run"),
+        ] {
+            let chosen = chosen.map(|raw| LanguageTag::parse(raw).unwrap());
+            let changed = panel.choose_language(chosen, languages(texts));
+            assert!(matches!(changed, Ok(true)), "{changed:?}");
+            assert_eq!(labels(&panel)[1], label);
+            // Nothing was let go, sent or stopped.
+            assert_eq!(panel.input().recorded(), vec![KeyEvent::down(E)]);
+            assert_eq!(background.started().len(), 2);
+            assert_eq!(background.stopped(), vec![]);
+            assert_eq!(background.stops_of_all(), 0);
+            assert_eq!(kinds_running(&panel)[1..], ["hold", "loop", "repeat"]);
+        }
+
+        // The key it held is the one it lets go, and the next is the same.
+        assert_eq!(
+            sent_by(&mut panel, "run", Gesture::Tap),
+            vec![KeyEvent::up(E)]
+        );
+        assert_eq!(
+            sent_by(&mut panel, "run", Gesture::Tap),
+            vec![KeyEvent::down(E)]
+        );
+        // The loop too: stopped, and started again with G.
+        press_here(&mut panel, "farm").unwrap();
+        press_here(&mut panel, "farm").unwrap();
+        assert_eq!(rounds_of(&background)[2..], [tap_of(34)]);
+    }
+
+    #[test]
+    fn another_template_takes_the_keys_of_windows() {
+        let mut panel = panel_with(KEYS_TEMPLATE);
+        panel.set_languages(languages(&["es-ES"]), first(&["es-ES"]));
+        panel
+            .choose_language(
+                Some(LanguageTag::parse("en").unwrap()),
+                languages(&["en", "es-ES"]),
+            )
+            .unwrap();
+        panel
+            .switch_template("keys.yaml", &single(KEYS_BY_LANGUAGE_TEMPLATE))
+            .unwrap();
+        assert_eq!(labels(&panel)[0], "Select all");
+        assert_eq!(sent_by(&mut panel, "edit", Gesture::Tap), ctrl_tap_of(18));
     }
 
     /// Three pages: `main` with a key, `apps` with only the launchers `notes`
@@ -5894,7 +6099,7 @@ sidebar:
         assert_eq!(full_screen_label(&panel), "Full screen");
 
         // In Spanish.
-        panel.set_languages(languages(&["es-ES"]));
+        panel.set_languages(languages(&["es-ES"]), first(&["es-ES"]));
         assert_eq!(full_screen_label(&panel), "Pantalla completa");
         press_here(&mut panel, "full_screen").unwrap();
         assert_eq!(full_screen_label(&panel), "Salir de pantalla completa");
@@ -5983,7 +6188,7 @@ sidebar:
     - { id: lock, position: { row: 0, col: 0 }, action: "app.toggle_lock", label: "Lock" }
 "##,
         );
-        panel.set_languages(languages(&["es-ES"]));
+        panel.set_languages(languages(&["es-ES"]), first(&["es-ES"]));
         let readings = Arc::new(plinth_application::testing::FakeReadings::new());
         panel.set_readings(Arc::clone(&readings) as Arc<dyn SystemReadings>);
 
@@ -5997,7 +6202,7 @@ sidebar:
         assert_eq!(button_of(&panel, "cpu")["label"], "Procesador 10%");
 
         // In English, the face's own.
-        panel.set_languages(languages(&["en-US"]));
+        panel.set_languages(languages(&["en-US"]), first(&["en-US"]));
         readings.set_cpu_load(Ok(Some(90)));
         assert!(panel.read_due(start + Duration::from_millis(4000)));
         assert_eq!(button_of(&panel, "cpu")["label"], "Hot 90%");
