@@ -327,7 +327,7 @@ fn record_template(prefix: &str, folder: &str, name: &str) -> Vec<Value> {
         }
     }
     let template = load(&package);
-    for language in template.languages() {
+    for language in template.key_languages() {
         let in_language = template.in_language(Some(&language));
         let tap = |template: &Template, id: &str| {
             template

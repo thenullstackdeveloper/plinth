@@ -22,9 +22,11 @@ import {
   setMotion,
   setSidebarSide,
   templateChecks,
+  type LanguageCheck,
+  type TemplateCheck,
 } from "../adapters/panelApi";
 import { mainDisplay } from "../displayMap";
-import { type Texts, useNumbers, useTexts } from "../texts";
+import { type Texts, useLanguageNames, useNumbers, useTexts } from "../texts";
 import { DisplayMap } from "./DisplayMap";
 import { PanelMiniature } from "./PanelMiniature";
 
@@ -102,9 +104,14 @@ function ContrastLine({ failure }: { failure: ContrastFailure }) {
 /**
  * The pairs of a template's colours that fall short of their contrast under
  * `heading`, one line each; `none` when there are none, or nothing at all
- * without it. A warning: the template is used as it is.
+ * without it; and `children` after them. A warning: the template is used as it is.
  */
-export function ContrastProblems(props: { heading: string; failures: ContrastFailure[]; none?: string }) {
+export function ContrastProblems(props: {
+  heading: string;
+  failures: ContrastFailure[];
+  none?: string;
+  children?: ReactNode;
+}) {
   if (props.failures.length === 0 && props.none === undefined) return null;
   return (
     <section className="import-view__notes" aria-label={props.heading}>
@@ -120,7 +127,30 @@ export function ContrastProblems(props: { heading: string; failures: ContrastFai
           ))}
         </ul>
       )}
+      {props.children}
     </section>
+  );
+}
+
+/** The languages a template says it is in, and a line for each one that lacks a text; nothing when it says none. */
+function LanguagesOf({ languages }: { languages: LanguageCheck[] }) {
+  const { check } = useTexts().settings;
+  const nameOf = useLanguageNames();
+  const lacking = languages.filter(({ missing }) => missing > 0);
+  if (languages.length === 0) return null;
+  return (
+    <>
+      <p className="import-view__summary">{check.languages(languages.map(({ tag }) => nameOf(tag)))}</p>
+      {lacking.length > 0 && (
+        <ul className="import-view__list">
+          {lacking.map(({ tag, missing }) => (
+            <li className="import-view__note" key={tag}>
+              {check.missing(nameOf(tag), missing)}
+            </li>
+          ))}
+        </ul>
+      )}
+    </>
   );
 }
 
@@ -297,7 +327,7 @@ export function SettingsView({ onError }: { onError: (reason: string | null) => 
   const texts = useTexts().settings;
   const [displays, setDisplays] = useState<Display[] | null>(null);
   const [settings, setSettings] = useState<DisplaySettings | null>(null);
-  const [checks, setChecks] = useState<ContrastFailure[] | null>(null);
+  const [checks, setChecks] = useState<TemplateCheck | null>(null);
   /** The last read asked for: an older answer that comes later is not shown. */
   const reading = useRef(0);
   const read = useCallback(() => {
@@ -465,7 +495,9 @@ export function SettingsView({ onError }: { onError: (reason: string | null) => 
           </>
         )}
         {checks !== null && (
-          <ContrastProblems heading={texts.check.title} failures={checks} none={texts.check.none} />
+          <ContrastProblems heading={texts.check.title} failures={checks.contrast} none={texts.check.none}>
+            <LanguagesOf languages={checks.languages} />
+          </ContrastProblems>
         )}
       </div>
     </div>

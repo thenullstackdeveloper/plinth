@@ -16,6 +16,8 @@
 //!   makes of it, as `{ "<name>": { "svg": …, "still": … } }`;
 //! - `ui/src/testing/fixtures/host-texts.json`: the words of the tray that the pages say too, in
 //!   each language that has its texts, as `{ "<tag>": { "<key>": … } }`: both say the same;
+//! - `ui/src/testing/fixtures/decimal-marks.json`: what each language writes between the units and
+//!   the tenths of a reading, as `{ "<tag>": "," }`, for the UI to compare with its own;
 //! - in `schema/plinth.template.schema.json`, the names of the themes (`theme` as text and its
 //!   `base`), the names of the tones (`tone`), and a `properties` entry for each key a template
 //!   may write in `theme` and in `style`. Those entries only document the keys for an author's
@@ -41,7 +43,9 @@ use plinth_application::testing::{
 use plinth_application::theme_css::{override_vars, theme_vars};
 use plinth_application::{GameKeybindProvider, Prefs, ThemeVar};
 use plinth_domain::theme::Tone;
-use plinth_domain::{ImageKind, ImageOrigin, SidebarSide, ThemeCatalog, STYLE_TOKENS};
+use plinth_domain::{
+    decimal_mark, ImageKind, ImageOrigin, LanguageTag, SidebarSide, ThemeCatalog, STYLE_TOKENS,
+};
 use plinth_infra::design_tokens::{embedded_catalog, TOKENS_SRC};
 use plinth_infra::image_still::first_instant_svg;
 use plinth_infra::keybinds_static::StaticKeybindProvider;
@@ -75,6 +79,9 @@ const DESKTOP_FIXTURE: &str = "../../ui/src/testing/fixtures/bundled/desktop.jso
 
 /// The animated SVGs with their first instants, relative to this crate.
 const SVG_STILLS: &str = "../../ui/src/testing/fixtures/svg-stills.json";
+
+/// How each language writes a number, relative to this crate.
+const DECIMAL_MARKS: &str = "../../ui/src/testing/fixtures/decimal-marks.json";
 
 /// The words the tray and the pages share, relative to this crate.
 const HOST_TEXTS: &str = "../../ui/src/testing/fixtures/host-texts.json";
@@ -320,6 +327,33 @@ fn host_texts() -> Vec<(String, String)> {
     vec![(HOST_TEXTS.to_string(), format!("{text}\n"))]
 }
 
+// --- How each language writes a number ---
+
+/// The languages compared with the UI's: the ten of Plinth, others a template may have, and the
+/// regions that do not write as their language does, each beside some that do.
+const COMPARED: &[&str] = &[
+    "en", "en-GB", "en-US", "es", "es-419", "es-AR", "es-CL", "es-CO", "es-CU", "es-DO", "es-ES",
+    "es-GT", "es-HN", "es-MX", "es-NI", "es-PA", "es-PE", "es-PR", "es-SV", "es-US", "es-UY",
+    "es-VE", "pt", "pt-BR", "pt-PT", "fr", "fr-BE", "fr-CA", "fr-CH", "fr-FR", "de", "de-AT",
+    "de-CH", "de-DE", "de-LI", "pl", "pl-PL", "ru", "ru-RU", "zh", "zh-Hans", "zh-Hant", "zh-TW",
+    "ja", "ja-JP", "ko", "ko-KR", "it", "it-CH", "it-IT", "nl", "nl-BE", "ca", "eu", "gl", "sv",
+    "nb", "no", "da", "fi", "is", "cs", "sk", "sl", "hu", "ro", "bg", "hr", "sr", "sr-Latn", "bs",
+    "mk", "sq", "uk", "be", "tr", "el", "et", "lv", "lt", "ka", "hy", "az", "kk", "vi", "id", "he",
+    "th", "hi", "ms", "fil",
+];
+
+fn decimal_marks() -> Vec<(String, String)> {
+    let marks: Map<String, Value> = COMPARED
+        .iter()
+        .map(|tag| {
+            let language = LanguageTag::parse(tag).unwrap();
+            (tag.to_string(), json!(decimal_mark(&language)))
+        })
+        .collect();
+    let text = serde_json::to_string_pretty(&Value::Object(marks)).unwrap();
+    vec![(DECIMAL_MARKS.to_string(), format!("{text}\n"))]
+}
+
 // --- The generated parts of the schema ---
 
 /// A JSON value on one line, in the schema's style: `{ "a": 1 }` and `["x", "y"]`.
@@ -510,10 +544,11 @@ fn generated_files_are_up_to_date() {
     // The reference fixtures go last: their templates load with the schema the build embeds, so
     // with a new theme the update writes the schema first and only a second run, built with it,
     // writes what its template draws.
-    let groups: [GeneratedFiles; 6] = [
+    let groups: [GeneratedFiles; 7] = [
         catalog_files,
         svg_stills,
         host_texts,
+        decimal_marks,
         reference_fixtures,
         niebla_fixture,
         desktop_fixture,

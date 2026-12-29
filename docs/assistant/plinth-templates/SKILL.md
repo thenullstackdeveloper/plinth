@@ -328,8 +328,8 @@ pages:
   An empty name (or only spaces), a longer one or one with a line break is refused, naming the
   page: `` page `world` has an invalid name: it is empty ``; in a folder,
   `` page `party` of folder `marks` has an invalid name: it is longer than 24 characters ``.
-- `languages` is optional: the page's name in other languages, also for a page without a
-  `name` of its own: `languages: { es: { name: "Hechizos" } }`. See [`languages`](#languages).
+- The `name` can have its languages beside it: `name: { en: "Spells", es: "Hechizos" }`. See
+  [Languages](#languages).
 - `grid` is optional: the least rows and columns of the page, `grid: { rows: 2, cols: 5 }`,
   instead of the template's `grid`. See [`position`](#position).
 - The pages are shown in the order they are listed; the first is where the panel opens.
@@ -800,8 +800,7 @@ shortcut it sends, or the name of the reading it shows.
 - id: cpu
   position: { row: 0, col: 1 }
   label: "{value}%"
-  sublabel: "CPU"
-  languages: { es: { sublabel: "Procesador" } }
+  sublabel: { en: "CPU", es: "Procesador" }
   show: { source: system.cpu }
 ```
 
@@ -820,16 +819,55 @@ shortcut it sends, or the name of the reading it shows.
   no tap too.
 - **`hide_label` hides both lines.** The label stays the name and the sublabel the description.
 - **`{value}`** is written into it as into the label, on a button with [`show`](#show). A face
-  of `show` can give its own `sublabel`, and `languages` can give it in each language.
+  of `show` can give its own `sublabel`, and both can have their [languages](#languages) beside them.
 - **Only on a page button.** A sidebar button or the quit button with one is refused:
   `` `lock` is in the sidebar, which does not allow `sublabel` `` and
   ``the quit button cannot have `sublabel`, so it always looks the same``.
 
-### `languages`
+### Languages
+
+Every text of a template can have its languages beside it: the `label` and the `sublabel` of a
+button and of its [faces](#show), and the `name` of a page or a folder.
+
+```yaml
+- id: jump
+  position: { row: 0, col: 0 }
+  keys: "space"
+  label: { en: "Jump", es: "Saltar", fr: "Sauter" }
+
+- id: city
+  position: { row: 0, col: 1 }
+  keys: "h"
+  label: "Stormwind"
+```
+
+- **A text written alone is the same in every language**, like `Stormwind`: a proper name, or the
+  text of a template that is only for you.
+- **With languages, English is required** and the others are up to you, as many as you want. Any
+  English will do, `en`, `en-US` or `en-GB`: it is the one shown where another language is missing.
+  Without it the template does not load:
+  `` `jump` has a text by language without English; add `en` ``.
+- **A language is written** `es`, `es-ES`, `pt-BR` or `zh-Hans`: two or three lower-case letters,
+  then its script and its region if it has them. Any other spelling is refused by the schema, which
+  says where.
+- **One language for the whole template.** It is the first the template has of these: the one you
+  picked in Plinth settings, the ones of Windows in their order, and English. A language counts in any
+  of its variants, `pt-BR` for a Windows in `pt-PT`, but never in another script. A text that does not
+  have it is shown in English, so a panel never mixes two languages other than English. Plinth
+  translates nothing by itself.
+- **Template check says which languages it has**, and how many
+  texts each one lacks.
+- **A text is read in its own direction**: one in Arabic or Hebrew goes from right to left inside its
+  button.
+- **Numbers follow the language of the template**: 24.0 GB in English is 24,0 GB in Spanish. Dates and
+  times are as their `format` writes them.
+- **A name follows the rules of a `name`** in each language, and what it breaks ends with it:
+  `` page `spells` has an invalid name: it is empty (language `es`) ``.
+
+#### Keys that change by language
 
 Some applications translate their shortcuts: Notepad in Spanish selects everything with Ctrl+E,
-not Ctrl+A, and finds with Ctrl+B. A button can say what its tap sends and what its label says in
-other languages:
+not Ctrl+A, and finds with Ctrl+B. `languages` says what the tap sends in other languages:
 
 ```yaml
 - id: select_all
@@ -841,12 +879,16 @@ other languages:
     fr: { label: "Tout sélectionner" }
 ```
 
-- **A language is written** `es`, `es-ES` or `pt-BR`: two or three lower-case letters, and
-  optionally a dash and two upper-case letters. Any other spelling is refused:
-  `` `map` has the language `Es`; a language is written like `es` or `es-ES` ``.
 - **An entry can give `label`, `sublabel` and one of `keys`, `action` or `steps`**, written as
   the button's own. What it does not give is the button's: `fr` above keeps Ctrl+A. An entry with two of
   `keys`, `action` and `steps`, or with anything else, is refused by the schema, which says where.
+- **Not with a text that has its languages beside it**, on the same button and its faces, page or
+  folder:
+  `` `jump` has `languages` and a text by language; write it one way ``.
+- **Only the tap changes.** `long_press` and `double_tap` are the same in every language. A tap
+  that is a `hold`, a `loop` or a `repeat` can change its label and its sublabel but not its
+  keys:
+  `` `run` cannot change its `hold`, `loop` or `repeat` by language ``.
 - **Each language is checked with the same rules.** Plinth checks the template as it is in each
   language it declares, with every rule of this page, after it checks it as it is written. What
   fails there has its usual message followed by the language:
@@ -854,42 +896,18 @@ other languages:
   keys in Spanish has no way back in Spanish, and is refused. What an entry's own `keys`,
   `action` or `steps` break ends the same way:
   `` `map` cannot have `app.quit` in its steps (language `es`) ``.
-- **A page and a folder can change their name**, and only their name, with an entry that holds
-  a `name` and nothing else:
 
-  ```yaml
-  pages:
-    - id: spells
-      name: "Spells"
-      languages:
-        es: { name: "Hechizos" }
-    - id: travel
-      languages:
-        es: { name: "Viajes" }
-  ```
+#### Templates written before
 
-  In Spanish, `spells` is "Hechizos" and `travel`, which has no `name` of its own, "Viajes"; in
-  any other language, "Spells" and none. The name follows the rules of a `name`, and what it
-  breaks ends with the language:
-  `` page `spells` has an invalid name: it is empty (language `es`) ``. A language written
-  another way names the page or the folder:
-  `` page `main` has the language `Es`; a language is written like `es` or `es-ES` ``.
-- **Only the tap changes.** `long_press` and `double_tap` are the same in every language. A tap
-  that is a `hold`, a `loop` or a `repeat` can change its label and its sublabel but not its
-  keys:
-  `` `run` cannot change its `hold`, `loop` or `repeat` by language ``.
-- **The language is the one of Windows**: Plinth reads the languages of the Windows interface
-  when it starts, in the order the user put them (on other systems, the `LANG` variable:
-  `es_ES.UTF-8` is `es-ES`). A Windows language with a script or a region of digits, like
-  `sr-Latn-RS` or `es-419`, counts as its first part, `sr` or `es`. A change of language takes
-  effect the next time Plinth starts.
-- **One language for the whole template.** Only the first language of Windows counts, the one
-  Windows shows itself in: Plinth looks for it exact (`es-ES`) and then its base (`es`) among the
-  languages the template declares on any button, page or folder. If it finds it, it is the
-  language of every button, page and folder that declares it; one that does not keep its own
-  keys, label or name. If the template does not declare it, every button is its own: a Windows
-  in English with Spanish added second shows the template as it is written. So a panel never
-  shows two of its languages at once.
+The texts of a button, a page or a folder could only be translated in `languages`, and they still can:
+`languages: { es: { label: "Saltar" } }` on a button, `languages: { es: { name: "Hechizos" } }` on a
+page or a folder. Those templates load and are shown as always. When no text of a template has its
+languages beside it, nobody says which language its own are in, so only the first language counts, the
+one you picked or the first of Windows, exact (`es-ES`) or its base (`es`); if the template does not
+declare it, every text is as it is written.
+
+The languages of Windows are those of its interface, in the order you put them, read when Plinth
+starts (on other systems, the `LANG` variable: `es_ES.UTF-8` is `es-ES`).
 
 ### `show`
 
@@ -904,8 +922,7 @@ A button can show a value Plinth reads itself, written into its label where the 
 
 - id: date
   position: { row: 0, col: 1 }
-  label: "Today {value}"
-  languages: { es: { label: "Hoy {value}" } }
+  label: { en: "Today {value}", es: "Hoy {value}" }
   show: { source: clock, params: { format: "dd/MM/yyyy" }, every_ms: 60000 }
 
 - id: cpu
@@ -921,14 +938,12 @@ A button can show a value Plinth reads itself, written into its label where the 
 - id: full_screen
   position: { row: 1, col: 1 }
   keys: "f11"
-  label: "Full screen"
-  languages: { es: { label: "Pantalla completa" } }
+  label: { en: "Full screen", es: "Pantalla completa" }
   show:
     source: self.toggle
     states:
       - value: on
-        label: "Exit full screen"
-        languages: { es: { label: "Salir de pantalla completa" } }
+        label: { en: "Exit full screen", es: "Salir de pantalla completa" }
 ```
 
 - **`source`** says where the value comes from, from Plinth's closed catalogue. Any other is
@@ -985,13 +1000,11 @@ A button can show a value Plinth reads itself, written into its label where the 
     position: { row: 0, col: 2 }
     keys: "ctrl+shift+esc"
     label: "CPU {value}%"
-    languages: { es: { label: "CPU {value}%" } }
     show:
       source: system.cpu
       states:
         - when: { above: 80 }
-          label: "Busy {value}%"
-          languages: { es: { label: "Ocupada {value}%" } }
+          label: { en: "Busy {value}%", es: "Ocupada {value}%" }
           style: { color.button.background.rest: "#7a1f1f" }
         - when: { below: 10 }
           icon: "icons/moon.png"
@@ -1009,10 +1022,9 @@ A button can show a value Plinth reads itself, written into its label where the 
     token, and what the next tap sends, with
     one of `keys`, `action` or `steps`. What it does not say is the button's. The `long_press`
     and the `double_tap` do not change with the face.
-  - **Its `languages`** only take a `label`. The label shown is, first to last: the face's in
-    the language of Windows, the face's own, the button's in that language, the button's own.
-    A face's `sublabel` is not translated: the one shown is the face's own, then the button's
-    in that language, then the button's own.
+  - **Its `label` and its `sublabel` can have their languages beside them**, as the button's.
+    The text shown is, first to last: the face's in the language of the template, the face's
+    own, the button's in that language, the button's own.
     The tap goes the same way: the face's, if it gives one; else the language's; else the
     button's.
   - **A face keeps the rules of the button.** Its tap only sends keys: a game action, `keys` or
@@ -1283,8 +1295,7 @@ folders:
 | field | required | what it is |
 |---|---|---|
 | `id` | yes | the folder's name, which `app.open_folder:<id>` points to |
-| `name` | no | its name for people, which the sidebar's strip shows while it is open; without one, the strip shows its `id` |
-| `languages` | no | its name in other languages, as a page's: see [`languages`](#languages) |
+| `name` | no | its name for people, which the sidebar's strip shows while it is open, with its [languages](#languages) beside it if it has them; without one, the strip shows its `id` |
 | `after_press` | no | what the folder does after one of its keys is sent |
 | `pages` | yes | its pages, at least one, written like those of `pages`; it opens on the first |
 

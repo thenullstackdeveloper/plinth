@@ -67,6 +67,7 @@
       "mode": "fill",
       "rows": 4
     },
+    "language": "en",
     "locked": false,
     "motion": "always",
     "mouseGuard": true,

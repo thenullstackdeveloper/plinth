@@ -30,11 +30,11 @@ const GOLDEN: &[(&str, &str)] = &[
     ),
     (
         "bad-language.yaml",
-        r##"`map` has the language `Es`; a language is written like `es` or `es-ES`"##,
+        r##"`map` has the language `Es`; a language is written like `es`, `es-ES` or `zh-Hans`"##,
     ),
     (
         "bad-page-language.yaml",
-        r##"page `main` has the language `Es`; a language is written like `es` or `es-ES`"##,
+        r##"page `main` has the language `Es`; a language is written like `es`, `es-ES` or `zh-Hans`"##,
     ),
     (
         "cells-overlap.yaml",
@@ -389,6 +389,18 @@ const GOLDEN: &[(&str, &str)] = &[
         r##"the template does not satisfy the schema at `/pages/0/components/0/steps/0`: "##,
     ),
     (
+        "schema-text-bad-language.yaml",
+        r##"the template does not satisfy the schema at `/pages/0/components/0/label`: "##,
+    ),
+    (
+        "schema-text-empty.yaml",
+        r##"the template does not satisfy the schema at `/pages/0/components/0/label`: "##,
+    ),
+    (
+        "schema-text-not-text.yaml",
+        r##"the template does not satisfy the schema at `/pages/0/components/0/label/es`: "##,
+    ),
+    (
         "schema-theme-value-shape.yaml",
         r##"the template does not satisfy the schema at `/theme/color.button.background.rest`: "##,
     ),
@@ -519,6 +531,22 @@ const GOLDEN: &[(&str, &str)] = &[
     (
         "style-unknown-token.yaml",
         r##"invalid style on `map`: unknown theme token `color.button.nope`"##,
+    ),
+    (
+        "text-page-two-ways.yaml",
+        r##"page `main` has `languages` and a text by language; write it one way"##,
+    ),
+    (
+        "text-page-without-english.yaml",
+        r##"page `main` has a text by language without English; add `en`"##,
+    ),
+    (
+        "text-two-ways.yaml",
+        r##"`map` has `languages` and a text by language; write it one way"##,
+    ),
+    (
+        "text-without-english.yaml",
+        r##"`map` has a text by language without English; add `en`"##,
     ),
     (
         "theme-fixed-token.yaml",

@@ -1013,6 +1013,30 @@ test("settings lists the template's contrast problems", async ({ page }) => {
   await expect(check.getByRole("listitem")).toHaveCount(0);
 });
 
+test("settings lists the languages of the template and what each one lacks, and the panel says nothing", async ({ page, context }) => {
+  const options: FakeOptions = {
+    languages: [
+      { tag: "en", missing: 0 },
+      { tag: "es", missing: 0 },
+      { tag: "fr", missing: 3 },
+      { tag: "ja", missing: 1 },
+    ],
+  };
+  await openSettings(page, options);
+  const check = page.getByRole("region", { name: "Template check" });
+  await expect(check.getByText("Languages: English, Spanish, French, Japanese", { exact: true })).toBeVisible();
+  await expect(check.getByRole("listitem")).toHaveText(["French: 3 texts missing", "Japanese: 1 text missing"]);
+  await expect(check.getByText("No contrast problems")).toBeVisible();
+  await expect(page.getByRole("alert")).toHaveCount(0);
+
+  const panel = await context.newPage();
+  await panel.setViewportSize({ width: 900, height: 300 });
+  await installFakeBackend(panel, options);
+  await panel.goto("/");
+  await expect(panel.getByRole("button", { name: "Volume up" })).toBeVisible();
+  await expect(panel.getByText(/missing|Languages/)).toHaveCount(0);
+});
+
 // --- The panel drawn small under the map ---
 
 type Box = { left: number; top: number; width: number; height: number };

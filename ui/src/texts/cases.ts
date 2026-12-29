@@ -39,6 +39,11 @@ export const cases: Record<string, unknown[][]> = {
   ],
   "settings.language.system": [["‹name›"]],
   "settings.check.button": [["‹id›", "‹text›", "‹background›", "‹ratio›", "‹needed›"]],
+  "settings.check.languages": [[["‹name›", "‹name›"]]],
+  "settings.check.missing": [
+    ["‹name›", 1],
+    ["‹name›", 12],
+  ],
   "settings.check.theme": [["‹text›", "‹background›", "‹ratio›", "‹needed›"]],
 };
 

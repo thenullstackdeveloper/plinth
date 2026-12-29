@@ -29,6 +29,13 @@ export function useTexts(): Texts {
   return useContext(TextsContext).texts;
 }
 
+/** Names a language, `pt-BR`, in the one of now: `Brazilian Portuguese`. */
+export function useLanguageNames(): (tag: string) => string {
+  const { language } = useContext(TextsContext);
+  const names = new Intl.DisplayNames(language, { type: "language" });
+  return (tag) => names.of(tag) ?? tag;
+}
+
 /** Writes a number as the language of now does, with `decimals` of them always, or up to one without it: 4.5 or 4,5. */
 export function useNumbers(): (n: number, decimals?: number) => string {
   const { language } = useContext(TextsContext);

@@ -55,17 +55,21 @@ core.
   with its grid; `home` is the first page left. `DeckIndex`, `visible`, `views`,
   `find_component` and `folder` read the pruned lists, so the page dots, the swipe and every
   lookup follow. Pure: the panel calls it with `Launchers::shows`.
-- **Languages** (`language.rs`): a `LanguageTag` is `es`, `es-ES` or `pt-BR` (`parse`, which
-  refuses any other spelling with `BadLanguage`; `from_system`, which takes a name of the system
-  as it is or else its first part, `es` of `es-419`; `base`, `es` of `es-ES`).
-  `Component::languages` maps each language a button declares to a `LanguageEntry`, the action
-  of its tap and its label, each `None` to keep the button's own; `Page::names` and
-  `Folder::names` map a language to a `DisplayName` (`with_names`). `Template::languages` is
-  every language declared, on a button, a page or a folder; `Template::language_for` picks one
-  for the whole template from the first of the system's languages, the exact one and then its
-  base, or none; `Template::in_language` is the template with each button's tap and label, and each page's
-  and folder's name, from that language, through the private `localize`, and keeps each button's
-  `languages` and each page's and folder's names. `build` refuses a language that changes a tap
+- **Languages** (`language.rs`): a `LanguageTag` is `es`, `es-ES`, `pt-BR` or `zh-Hans` (`parse`, which
+  refuses any other spelling with `BadLanguage`; `from_system`, which cuts a name of the system from
+  its end until it is one; `base`, `es` of `es-ES`). `Component::languages` maps each language to a
+  `LanguageEntry`, the action of its tap, its label and its sublabel, each `None` to keep the button's
+  own; `Face::languages` to a `FaceEntry`, its label and its sublabel; `Page::names` and
+  `Folder::names` to a `DisplayName` (`with_names`). A text with its languages beside it
+  (`label: { en: …, es: … }`) is the same model: the adapter gives the English as the button's own and
+  the rest as its entries, and says so with `TemplateBuilder::english_base`.
+  `text_languages` and `key_languages` are the languages that change a text and a key.
+  `Template::language_for` picks one for all the texts: with an English base, with `choose`, English
+  included; without it, the first preferred, exact or by its base, or none. `spoken_language` is the
+  one it is read in, `None` when nothing says it, and `missing_texts` counts what each one lacks.
+  `in_languages` is the template with its texts in one language and its keys in another, through the
+  private `localize`, and keeps every entry; `writing_numbers_in` leaves in each `Show` the decimal mark of a
+  language (`decimal_mark`, compared with the browser's in `decimal-marks.test.ts`). `build` refuses a language that changes a tap
   that is a `hold`, a `loop` or a `repeat` (`LanguageChangesARunningAction`), and, as its last
   step, runs every check again on the template as it is in each language it declares, in their
   order (`localize` on a copy of the builder): what fails there is `InvalidCode::InLanguage`,
@@ -406,7 +410,7 @@ stays: `on_success` is applied with `LockRule::Blocks`.
   pure `languages_from_lang` (`es_ES.UTF-8` is `es-ES`; `C`, `POSIX` or nothing is none). The
   composition root reads them once, at start, turns each into a `LanguageTag` with
   `from_system` and gives them to the panel (`Panel::set_languages`), which shows every template
-  in `in_language(language_for(...))` before `shown`; `set_languages` and `set_launchers` both
+  in the languages it takes for them before `shown`; `set_languages`, `set_own_language` and `set_launchers`
   recompute what is on screen with `refresh_shown`, which keeps the lock, the side, the view and
   what the buttons keep running.
 - `streamdeck` — Stream Deck profiles, a foreign format: `read_profile` reads the ZIP of a
@@ -583,13 +587,15 @@ What a person reads on screen is in the language of Plinth.
 
 - **One rule chooses.** `choose`, in `plinth-domain`, takes the languages a person prefers and those
   somebody declares, and gives the one to use: the exact one, the same without its region or its
-  script, or another variant of the same language, never in another script. Plinth uses it for itself.
+  script, or another variant of the same language, never in another script. Plinth uses it for itself,
+  and a template with its texts by language for all of them.
 - **The core knows no language of Plinth.** Which ones it speaks (`UiLanguage`) and every translated
   text live in `plinth-tauri` and in the interface; `scripts/fitness.sh` checks it. The errors of the
   other crates are types, with their English.
 - **Two catalogues, by who draws.** `ui/src/texts/` has what the pages say, and
   `crates/plinth-tauri/src/say/` the tray, the titles and the native dialogs, one file for each language.
-  They are types, not files read at run time: a text that is missing does not compile.
+  They are types, not files read at run time: a text that is missing does not compile. The built-in
+  templates bring their own texts by language, as any other.
 - **The window is told in its address,** `index.html?lang=es#settings`, so it never paints in English
   first. When the user picks another language, `language-changed` carries it to every window.
 - **What is chosen is a preference,** kept by the panel with the others; nothing chosen follows the

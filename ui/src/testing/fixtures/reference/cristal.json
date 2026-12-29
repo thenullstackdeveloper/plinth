@@ -39,6 +39,7 @@
       "mode": "fill",
       "rows": 4
     },
+    "language": null,
     "locked": false,
     "motion": "always",
     "mouseGuard": true,

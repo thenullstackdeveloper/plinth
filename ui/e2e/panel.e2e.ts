@@ -51,6 +51,58 @@ test("the draggable surface covers the whole page, which fills the window's heig
   expect(hit).toEqual({ surface: true, button: false });
 });
 
+/** Where `part` of the text of `locator` is drawn, from the left of the window. */
+const leftOf = (locator: Locator, part: string): Promise<number> =>
+  locator.evaluate((element, part) => {
+    const text = element.firstChild as Text;
+    const from = text.data.indexOf(part);
+    const range = document.createRange();
+    range.setStart(text, from);
+    range.setEnd(text, from + part.length);
+    return range.getBoundingClientRect().left;
+  }, part);
+
+test("a text in Hebrew is read from right to left in its button, and one in English as always", async ({ page }) => {
+  await installFakeBackend(page, {
+    pages: [
+      [
+        { ...game("jump", "קפיצה 2", 0, 0), sublabel: "2 קפיצות" },
+        { ...game("run", "Run 2", 0, 1), sublabel: "2 runs" },
+      ],
+    ],
+    templateLanguage: "he",
+  });
+  await page.goto("/");
+  const texts = (name: string) => {
+    const button = page.getByRole("button", { name, exact: true });
+    return [button.locator(".plinth-button__label"), button.locator(".plinth-button__sublabel")] as const;
+  };
+
+  const [label, sublabel] = texts("קפיצה 2");
+  await expect(label).toBeVisible();
+  await expect(label).toHaveCSS("direction", "rtl");
+  await expect(sublabel).toHaveCSS("direction", "rtl");
+  // What is written first is at the right: the word of the label, and the number of the line under it.
+  expect(await leftOf(label, "קפיצה")).toBeGreaterThan(await leftOf(label, "2"));
+  expect(await leftOf(sublabel, "2")).toBeGreaterThan(await leftOf(sublabel, "קפיצות"));
+
+  const [english, under] = texts("Run 2");
+  await expect(english).toHaveCSS("direction", "ltr");
+  await expect(under).toHaveCSS("direction", "ltr");
+  expect(await leftOf(english, "Run")).toBeLessThan(await leftOf(english, "2"));
+
+  // Only the texts turn: the panel is laid out as always.
+  await expect(page.locator(".panel")).toHaveCSS("direction", "ltr");
+  const [first, second] = [await box(label), await box(english)];
+  expect(first.x).toBeLessThan(second.x);
+  // And its language is said on the page and on the sidebar, not on the window.
+  const languages = await page
+    .locator(".plinth-button__label")
+    .evaluateAll((all) => [...new Set(all.map((text) => text.closest("[lang]")?.getAttribute("lang")))]);
+  expect(languages).toEqual(["he"]);
+  await expect(page.locator("html")).toHaveAttribute("lang", "en");
+});
+
 test("a hold button stays on until it is tapped again", async ({ page }) => {
   await installFakeBackend(page, HOLD_TEMPLATE);
   await page.goto("/");

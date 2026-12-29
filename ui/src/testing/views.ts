@@ -88,6 +88,8 @@ export function viewWith(
   const all = pages.map(page);
   return {
     generation: 1,
+    // What Rust sends for a template that does not say its language, unless given.
+    language: null,
     view: {
       key: `root/p${at}`,
       location: { deck: "root", pageIndex: at, pageCount: Math.max(all.length, 1), trail, pageName },

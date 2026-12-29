@@ -4,7 +4,7 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, test, vi } from "vitest";
 
-import type { Display, DisplaySettings, KeySize } from "../adapters/panelApi";
+import type { Display, DisplaySettings, KeySize, LanguageCheck } from "../adapters/panelApi";
 import { usePanelStore } from "../store/panelStore";
 import { component, viewWith } from "../testing/views";
 import { CATALOGUES, TextsProvider } from "../texts";
@@ -802,6 +802,53 @@ test.each(Object.keys(CATALOGUES) as UiLanguage[])("a contrast is written with t
     [`2${mark}0`, "1", "3", "1"],
     [`12${mark}3`, "1", `14${mark}5`, "1"],
   ]);
+});
+
+/** `Template check` in `language`, for a template in `languages`: its texts, a line each. */
+async function languagesChecked(language: UiLanguage, region: string, languages: LanguageCheck[]) {
+  backend(3, 8);
+  const answer = invokeMock.getMockImplementation()!;
+  invokeMock.mockImplementation((command, args) =>
+    command === "template_checks" ? Promise.resolve({ contrast: [], languages }) : answer(command, args),
+  );
+  render(
+    <TextsProvider language={language}>
+      <SettingsView onError={() => {}} />
+    </TextsProvider>,
+  );
+  const check = await screen.findByRole("region", { name: region });
+  return {
+    said: [...check.querySelectorAll("p")].map((line) => line.textContent),
+    lacks: within(check)
+      .queryAllByRole("listitem")
+      .map((line) => line.textContent),
+  };
+}
+
+const IN_FIVE: LanguageCheck[] = [
+  { tag: "de", missing: 1 },
+  { tag: "en", missing: 0 },
+  { tag: "es", missing: 0 },
+  { tag: "fr", missing: 12 },
+  { tag: "pt-BR", missing: 0 },
+];
+
+test("the template check says the languages of the template, and what each one lacks", async () => {
+  expect(await languagesChecked("en", "Template check", IN_FIVE)).toEqual({
+    said: ["No contrast problems", "Languages: German, English, Spanish, French, Brazilian Portuguese"],
+    lacks: ["German: 1 text missing", "French: 12 texts missing"],
+  });
+});
+
+test("the template check says the languages in the one of Plinth", async () => {
+  expect(await languagesChecked("es", "Revisión de la plantilla", IN_FIVE)).toEqual({
+    said: ["Sin problemas de contraste", "Idiomas: alemán, inglés, español, francés, portugués de Brasil"],
+    lacks: ["alemán: falta 1 texto", "francés: faltan 12 textos"],
+  });
+});
+
+test("a template that says no language has no line for them", async () => {
+  expect(await languagesChecked("en", "Template check", [])).toEqual({ said: ["No contrast problems"], lacks: [] });
 });
 
 test("a contrast that falls short is a whole sentence in Spanish", () => {

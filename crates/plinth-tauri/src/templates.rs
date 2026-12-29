@@ -1433,10 +1433,12 @@ mod tests {
                     .visual
                     .icon
                     .map(|icon| template.images()[icon.0].origin.to_string());
+                // What it says in Spanish: a text written once says the same.
                 let spanish_label = c
                     .languages
                     .get(&spanish())
-                    .and_then(|entry| entry.label.clone());
+                    .and_then(|entry| entry.label.clone())
+                    .or_else(|| c.visual.label.clone());
                 (
                     c.id.as_str().to_string(),
                     c.position.row,
@@ -2140,6 +2142,12 @@ sidebar:
         what: &str,
         (label, spanish_label): (&str, &str),
     ) -> plinth_domain::Component {
+        // A text that is the same in both is written once.
+        let languages = if label == spanish_label {
+            String::new()
+        } else {
+            format!(", languages: {{ es: {{ label: \"{spanish_label}\" }} }}")
+        };
         let yaml = format!(
             r#"
 schema_version: "1"
@@ -2147,7 +2155,7 @@ metadata: {{ game: "Windows", version: "test", author: "plinth" }}
 pages:
   - id: main
     components:
-      - {{ id: {id}, position: {{ row: {row}, col: {col} }}, {what}, label: "{label}", languages: {{ es: {{ label: "{spanish_label}" }} }} }}
+      - {{ id: {id}, position: {{ row: {row}, col: {col} }}, {what}, label: "{label}"{languages} }}
 sidebar:
   default_side: right
   components:
@@ -2623,8 +2631,9 @@ sidebar:
     }
 
     /// Every button with a label of `desktop/`, `features.yaml` and
-    /// `v-rising/` has a Spanish label, which only changes the label: a proper
-    /// name stays as it is, and any other label reads differently.
+    /// `v-rising/` has a Spanish label, which only changes the label and reads
+    /// differently. A proper name may be written once, for every language, or
+    /// again as it is.
     #[test]
     fn every_bundled_button_speaks_spanish() {
         for name in ["desktop/", "features.yaml", "v-rising/"] {
@@ -2638,6 +2647,7 @@ sidebar:
                 labelled += 1;
                 let entry = match component.languages.get(&spanish()) {
                     Some(entry) => entry,
+                    None if SAME_IN_SPANISH.contains(&label) => continue,
                     None => panic!("`{name}` `{id}` has no Spanish entry"),
                 };
                 assert_eq!(entry.action, None, "`{name}` `{id}` changes its tap");
@@ -2659,7 +2669,7 @@ sidebar:
             }
             assert!(labelled > 0, "`{name}` has no labels");
             assert_eq!(
-                template.languages().into_iter().collect::<Vec<_>>(),
+                template.text_languages().into_iter().collect::<Vec<_>>(),
                 [spanish()],
                 "`{name}`"
             );
@@ -2667,8 +2677,9 @@ sidebar:
     }
 
     /// Every page and folder of `desktop/`, `features.yaml` and `v-rising/`
-    /// that has a name has a Spanish one that reads differently; a page
-    /// without a name has none.
+    /// that has a name has a Spanish one that reads differently, unless it is
+    /// a proper name written once for every language; a page without a name
+    /// has none.
     #[test]
     fn every_bundled_name_speaks_spanish() {
         fn check(
@@ -2685,6 +2696,7 @@ sidebar:
                 Some(name) => {
                     let spanish_name = match names.get(&spanish()) {
                         Some(spanish_name) => spanish_name,
+                        None if SAME_IN_SPANISH.contains(&name.as_str()) => return,
                         None => panic!("`{template}` {place} has no Spanish name"),
                     };
                     assert_ne!(spanish_name, name, "`{template}` {place} is not translated");

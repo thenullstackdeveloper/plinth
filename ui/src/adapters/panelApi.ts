@@ -145,6 +145,8 @@ export type NavIntent =
 export type RenderView = {
   /** How many templates the panel has loaded: a new one is a new generation, never a change of page. */
   generation: number;
+  /** The language the template is shown in, `es`; `null` when nothing says which it is. */
+  language: string | null;
   /** The view on screen. */
   view: ViewDto;
   /** How `view` came from the one before. */
@@ -531,9 +533,15 @@ export type ContrastFailure = {
   required: number;
 };
 
-/** The pairs of the active template's colours that fall short of their contrast: a warning, as the template stays on screen. */
-export function templateChecks(): Promise<ContrastFailure[]> {
-  return invoke<ContrastFailure[]>("template_checks");
+/** A language of a template, and how many of its texts do not have it. */
+export type LanguageCheck = { tag: string; missing: number };
+
+/** What there is to say of a template: the pairs of its colours that fall short of their contrast, and the languages it is in. */
+export type TemplateCheck = { contrast: ContrastFailure[]; languages: LanguageCheck[] };
+
+/** What there is to say of the active template: a warning, as the template stays on screen. */
+export function templateChecks(): Promise<TemplateCheck> {
+  return invoke<TemplateCheck>("template_checks");
 }
 
 /** The variables of Plinth's `default` theme, which the settings and import windows are drawn with whatever the template. */

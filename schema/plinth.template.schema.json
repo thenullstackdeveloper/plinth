@@ -294,9 +294,19 @@
         }
       }
     },
+    "text": {
+      "type": ["string", "object"],
+      "description": "A text: written alone, the same in every language, or with its languages beside it, one entry for each: { en: 'Jump', es: 'Saltar' }. A language is written 'es', 'es-ES', 'pt-BR' or 'zh-Hans'. English is required, and any will do ('en', 'en-US', 'en-GB'): it is what is shown where another language is missing.",
+      "if": { "type": "object" },
+      "then": {
+        "minProperties": 1,
+        "propertyNames": { "pattern": "^[a-z]{2,3}(-[A-Z][a-z]{3})?(-([A-Z]{2}|[0-9]{3}))?$" },
+        "additionalProperties": { "type": "string" }
+      }
+    },
     "names": {
       "type": "object",
-      "description": "The name people read for the page or folder in other languages, by language: 'es', 'es-ES', 'pt-BR' (two or three lower-case letters, and optionally a dash and two upper-case letters). In a language it names, the page or folder shows that name, also when it has no name of its own; a name by language counts as a language the template declares, as a button's does.",
+      "description": "The name people read for the page or folder in other languages, by language: 'es', 'es-ES', 'pt-BR' 'zh-Hans' (two or three lower-case letters, then its script and its region if it has them). In a language it names, the page or folder shows that name, also when it has no name of its own. The other way to write a name in several languages, beside it, is the one to choose; not both.",
       "additionalProperties": {
         "type": "object",
         "description": "The name in one language, with the rules of a name: 1 to 24 characters, on one line. A name that breaks them ends its message with the language, as in ' (language `es`)'.",
@@ -323,7 +333,7 @@
       "additionalProperties": false,
       "properties": {
         "id": { "type": "string", "minLength": 1 },
-        "name": { "type": "string" },
+        "name": { "$ref": "#/$defs/text" },
         "languages": { "$ref": "#/$defs/names" },
         "after_press": { "enum": ["close", "home", "stay"] },
         "pages": {
@@ -339,7 +349,7 @@
       "additionalProperties": false,
       "properties": {
         "id": { "type": "string", "minLength": 1 },
-        "name": { "type": "string" },
+        "name": { "$ref": "#/$defs/text" },
         "languages": { "$ref": "#/$defs/names" },
         "background": { "$ref": "#/$defs/background" },
         "grid": { "$ref": "#/$defs/grid" },
@@ -421,10 +431,10 @@
           "$ref": "#/$defs/gesture_action",
           "description": "What the button fires when it is tapped twice within gestures.double_tap_ms (300 when absent), instead of its tap. Only a button with a double_tap waits: a single tap on it is sent once that time has passed. Enter and Space are always a tap at once."
         },
-        "label": { "type": "string" },
+        "label": { "$ref": "#/$defs/text" },
         "sublabel": {
-          "type": "string",
-          "description": "A second line under the label, smaller and in color.button.secondary.text.rest, on one line and cut with an ellipsis: {value} is written in it as in the label, and languages may give it in each language. It is never the button's name: screen readers read it as its description. hide_label hides it too. Only on a page button: not in the sidebar and not on the quit button."
+          "$ref": "#/$defs/text",
+          "description": "A second line under the label, smaller and in color.button.secondary.text.rest, on one line and cut with an ellipsis: {value} is written in it as in the label, and it may have its languages beside it too. It is never the button's name: screen readers read it as its description. hide_label hides it too. Only on a page button: not in the sidebar and not on the quit button."
         },
         "show": {
           "type": "object",
@@ -490,12 +500,12 @@
                     }
                   },
                   "label": {
-                    "type": "string",
-                    "description": "The label while the face is shown, instead of the button's; {value} is written in it as in the button's."
+                    "$ref": "#/$defs/text",
+                    "description": "The label while the face is shown, instead of the button's; {value} is written in it, and it may have its languages beside it, as the button's."
                   },
                   "sublabel": {
-                    "type": "string",
-                    "description": "The sublabel while the face is shown, instead of the button's; {value} is written in it as in the button's. It is not translated: in every language it goes over the button's. Not in the sidebar."
+                    "$ref": "#/$defs/text",
+                    "description": "The sublabel while the face is shown, instead of the button's; {value} is written in it, and it may have its languages beside it, as the button's. In every language it goes over the button's. Not in the sidebar."
                   },
                   "icon": {
                     "$ref": "#/$defs/component/properties/icon",
@@ -527,12 +537,13 @@
                   },
                   "languages": {
                     "type": "object",
-                    "description": "The label of the face in other languages, by language, written as the button's languages: only label. In a language, the face's label in it comes first, then the face's own, then the button's in it, then the button's own.",
+                    "description": "The texts of the face in other languages, by language, written as the button's languages: only label and sublabel. In a language, the face's text in it comes first, then the face's own, then the button's in it, then the button's own. Not with a text that has its languages beside it: a button and its faces are written one way.",
                     "additionalProperties": {
                       "type": "object",
                       "additionalProperties": false,
                       "properties": {
-                        "label": { "type": "string" }
+                        "label": { "type": "string" },
+                        "sublabel": { "type": "string" }
                       }
                     }
                   }
@@ -543,7 +554,7 @@
         },
         "languages": {
           "type": "object",
-          "description": "What the button does and says in other languages, by language: 'es', 'es-ES', 'pt-BR' (two or three lower-case letters, and optionally a dash and two upper-case letters). Each entry can give a label, a sublabel and at most one of keys, action or steps for the tap; what it does not give is the button's own. Plinth shows the whole template in one language: the first of the languages of Windows, in their order, that the template declares, exact ('es-ES') and then its base ('es'); with none, every button is its own. The long_press and the double_tap do not change by language, a tap that is a hold, loop or repeat can only change its label and its sublabel, and a button without a tap takes none from a language.",
+          "description": "What the button does and says in other languages, by language: 'es', 'es-ES', 'pt-BR', 'zh-Hans' (two or three lower-case letters, then its script and its region if it has them). Each entry can give a label, a sublabel and at most one of keys, action or steps for the tap; what it does not give is the button's own. To translate a text, write its languages beside it instead, as in label: { en: 'Jump', es: 'Saltar' }; not both on one button. Plinth shows the texts of the whole template in one language. When a text of the template has its languages beside it, that is the first the template has of the language chosen in Plinth settings and those of Windows, in their order, and else English. When none has, only the first of them counts, exact ('es-ES') or its base ('es'), and else every button is its own. The long_press and the double_tap do not change by language, a tap that is a hold, loop or repeat can only change its label and its sublabel, and a button without a tap takes none from a language.",
           "additionalProperties": {
             "type": "object",
             "description": "What the button does and says in one language. Plinth checks the whole template in each language it declares with the same rules, and an error there ends with the language, as in ' (language `es`)'.",

@@ -432,6 +432,7 @@ mod tests {
             source: Source::SystemCpu,
             every_ms: None,
             faces,
+            decimal_mark: '.',
         }
     }
 

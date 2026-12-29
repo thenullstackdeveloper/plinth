@@ -20,7 +20,7 @@ use crate::error::InvalidCode;
 pub struct LanguageTag(String);
 
 impl LanguageTag {
-    /// `raw` as a language, if it is written like `es` or `es-ES`; else
+    /// `raw` as a language, if it is written like `es`, `es-ES` or `zh-Hans`; else
     /// `InvalidCode::BadLanguage`.
     pub fn parse(raw: &str) -> Result<LanguageTag, InvalidCode> {
         if is_tag(raw) {
@@ -45,6 +45,12 @@ impl LanguageTag {
         }
     }
 
+    /// English, `en`: what a template with its texts by language is written
+    /// in, and what Plinth says where it has nothing else.
+    pub fn english() -> LanguageTag {
+        Self("en".to_string())
+    }
+
     /// The tag as it is written: `es-ES`.
     pub fn as_str(&self) -> &str {
         &self.0
@@ -54,6 +60,11 @@ impl LanguageTag {
     /// `es`.
     pub fn base(&self) -> LanguageTag {
         Self(self.parts().language.to_string())
+    }
+
+    /// Whether it is English, of any region: `en`, `en-GB`.
+    pub fn is_english(&self) -> bool {
+        self.parts().language == "en"
     }
 
     fn parts(&self) -> Parts<'_> {
@@ -174,6 +185,56 @@ pub struct LanguageEntry {
     pub sublabel: Option<String>,
 }
 
+/// What one language changes on a face of a button: its label, its sublabel,
+/// or both. `None` keeps the face's own.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct FaceEntry {
+    pub label: Option<String>,
+    pub sublabel: Option<String>,
+}
+
+/// What `language` writes between the units and the tenths of a number: `.`
+/// or `,`.
+///
+/// Those of `Intl.NumberFormat`, which writes the numbers of the windows. A
+/// language nobody knows writes a point.
+pub fn decimal_mark(language: &LanguageTag) -> char {
+    let Parts {
+        language, region, ..
+    } = language.parts();
+    let comma = match language {
+        "en" => region.is_some_and(|region| ENGLISH_WITH_A_COMMA.contains(&region)),
+        "es" => !region.is_some_and(|region| SPANISH_WITH_A_POINT.contains(&region)),
+        "de" => !matches!(region, Some("CH" | "LI")),
+        "it" => region != Some("CH"),
+        _ => WITH_A_COMMA.contains(&language),
+    };
+    if comma {
+        ','
+    } else {
+        '.'
+    }
+}
+
+/// The languages that write a comma in all their regions.
+const WITH_A_COMMA: &[&str] = &[
+    "af", "ast", "az", "be", "bg", "br", "bs", "ca", "cs", "da", "dsb", "el", "et", "eu", "fi",
+    "fo", "fr", "fur", "fy", "gl", "hr", "hsb", "hu", "hy", "id", "is", "ka", "kk", "kl", "ky",
+    "lb", "lt", "lv", "mk", "nb", "nl", "nn", "no", "oc", "pl", "pt", "ro", "ru", "rw", "sah",
+    "sc", "se", "sk", "sl", "sq", "sr", "sv", "tg", "tk", "tr", "tt", "uk", "uz", "vi", "wo",
+];
+
+/// The regions of Latin America that write Spanish with a point.
+const SPANISH_WITH_A_POINT: &[&str] = &[
+    "419", "BR", "BZ", "CU", "DO", "GT", "HN", "MX", "NI", "PA", "PE", "PR", "SV", "US",
+];
+
+/// The regions of Europe, and the others, that write English with a comma.
+const ENGLISH_WITH_A_COMMA: &[&str] = &[
+    "AT", "BE", "CZ", "DE", "DK", "EE", "ES", "FI", "FR", "GE", "HU", "ID", "IT", "LT", "LV", "NL",
+    "NO", "PL", "PT", "RO", "SE", "SI", "SK", "UA", "ZA",
+];
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -245,6 +306,45 @@ mod tests {
             ("Es-ES", None),
         ] {
             assert_eq!(LanguageTag::from_system(raw), expected.map(tag), "{raw}");
+        }
+    }
+
+    #[test]
+    fn a_language_writes_its_decimals_with_a_point_or_a_comma() {
+        for (raw, mark) in [
+            // The ten of Plinth.
+            ("en", '.'),
+            ("es", ','),
+            ("pt-BR", ','),
+            ("fr", ','),
+            ("de", ','),
+            ("pl", ','),
+            ("ru", ','),
+            ("zh-Hans", '.'),
+            ("ja", '.'),
+            ("ko", '.'),
+            // Any other a template may have.
+            ("it", ','),
+            ("sr-Latn-RS", ','),
+            ("he", '.'),
+            ("th", '.'),
+            // The regions that do not write as their language.
+            ("es-MX", '.'),
+            ("es-419", '.'),
+            ("de-CH", '.'),
+            ("de-LI", '.'),
+            ("it-CH", '.'),
+            // And those that do.
+            ("es-ES", ','),
+            ("es-AR", ','),
+            ("de-AT", ','),
+            ("fr-CH", ','),
+            ("en-GB", '.'),
+            ("zh-Hant-TW", '.'),
+            // One nobody writes: the point.
+            ("xx", '.'),
+        ] {
+            assert_eq!(decimal_mark(&tag(raw)), mark, "{raw}");
         }
     }
 

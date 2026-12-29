@@ -351,10 +351,25 @@ pub enum InvalidCode {
         max: u64,
     },
 
-    /// A language a template writes that is not like `es` or `es-ES`
+    /// A language a template writes that is not like `es`, `es-ES` or `zh-Hans`
     /// (`language`, as written). The button is in `at`.
-    #[error("has the language `{language}`; a language is written like `es` or `es-ES`")]
+    #[error(
+        "has the language `{language}`; a language is written like `es`, `es-ES` or `zh-Hans`"
+    )]
     BadLanguage { language: String },
+
+    /// A text with its languages beside it and no English among them, not
+    /// even a variant (`en-GB`): it is what is shown where another language
+    /// is missing. Its button is in `at`; a page or a folder is named before
+    /// it.
+    #[error("has a text by language without English; add `en`")]
+    MissingEnglish,
+
+    /// A button, a page or a folder with a `languages` and a text with its
+    /// languages beside it: each says the languages, and nobody says which
+    /// counts.
+    #[error("has `languages` and a text by language; write it one way")]
+    TwoWaysToTranslate,
 
     /// A button whose tap is a `hold`, a `loop` or a `repeat` with a
     /// language that changes its keys or its action: what keeps running
@@ -531,6 +546,8 @@ impl std::fmt::Display for TemplateInvalid {
                 | InvalidCode::NotAllowedInGesture { .. }
                 | InvalidCode::OnlyTap { .. }
                 | InvalidCode::BadLanguage { .. }
+                | InvalidCode::MissingEnglish
+                | InvalidCode::TwoWaysToTranslate
                 | InvalidCode::LanguageChangesARunningAction
                 | InvalidCode::BadClockFormat(_)
                 | InvalidCode::ParamNotForSource { .. }

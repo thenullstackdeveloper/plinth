@@ -91,7 +91,7 @@ pages:
               style: { color.button.background.rest: "#7a1f1f" }
               keys: "ctrl+shift+esc"
               languages:
-                es: { label: "Ocupado {value}%" }
+                es: { label: "Ocupado {value}%", sublabel: "Procesador {value}%" }
             - when: { below: 10 }
               image: "images/stone.png"
               tone: muted

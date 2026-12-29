@@ -2038,6 +2038,7 @@ mod tests {
             source: Source::Clock(plinth_domain::ClockFormat::parse(format).unwrap()),
             every_ms: None,
             faces: Vec::new(),
+            decimal_mark: '.',
         }
     }
 
@@ -2191,6 +2192,7 @@ mod tests {
                 source,
                 every_ms: None,
                 faces: Vec::new(),
+                decimal_mark: '.',
             })
             .build()
     }
@@ -2457,6 +2459,7 @@ mod tests {
             source: Source::SystemCpu,
             every_ms: None,
             faces,
+            decimal_mark: '.',
         }
     }
 
@@ -2792,6 +2795,7 @@ mod tests {
             source: Source::SelfToggle,
             every_ms: None,
             faces,
+            decimal_mark: '.',
         }
     }
 

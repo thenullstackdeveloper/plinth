@@ -168,16 +168,17 @@ function ButtonIcon(props: { component: ComponentDto; uri: string }) {
  * `.plinth-button__text`, which takes the place of the label in the button's layout. The
  * sublabel is never the button's name: it is `aria-hidden`, and the button gives it as its
  * `aria-description`. With `hideLabel` neither is seen: the label is kept out of sight as the
- * button's name, and the sublabel is not drawn.
+ * button's name, and the sublabel is not drawn. Each is read in its own direction: from right to
+ * left if its first letters are.
  */
 function ButtonText(props: { component: ComponentDto; label: string }) {
-  if (props.component.hideLabel === true) return <span className="plinth-visually-hidden">{props.label}</span>;
+  if (props.component.hideLabel === true) return <span className="plinth-visually-hidden" dir="auto">{props.label}</span>;
   const { sublabel } = props.component;
   return (
     <span className="plinth-button__text">
-      <span className="plinth-button__label">{props.label}</span>
+      <span className="plinth-button__label" dir="auto">{props.label}</span>
       {sublabel !== undefined && (
-        <span className="plinth-button__sublabel" aria-hidden="true">
+        <span className="plinth-button__sublabel" dir="auto" aria-hidden="true">
           {sublabel}
         </span>
       )}
@@ -256,7 +257,13 @@ export function over(event: PointerEvent<HTMLElement>): boolean {
  */
 export function PanelButton(props: PanelButtonProps) {
   return props.component.actionKind === "none" ? (
-    <PanelReadout component={props.component} label={props.label} allowImage={props.allowImage} style={props.style} />
+    <PanelReadout
+      component={props.component}
+      label={props.label}
+      language={props.language}
+      allowImage={props.allowImage}
+      style={props.style}
+    />
   ) : (
     <PressableButton {...props} />
   );
@@ -276,6 +283,8 @@ export interface PanelButtonProps {
   component: ComponentDto;
   /** The button's name, shown unless the component hides it. */
   label: string;
+  /** The language the button says that in, if it is not the one of the window and somebody says it. */
+  language?: string | null;
   /** Whether the button may show its image; the sidebar's buttons never do, only their icon. */
   allowImage: boolean;
   /** Whether it shows pressed, as `aria-pressed`; absent for a button that never toggles. */
@@ -297,7 +306,7 @@ export interface PanelButtonProps {
  * goes through it to the page, so it shows no press feedback and a swipe that
  * starts on it still moves the page.
  */
-function PanelReadout(props: { component: ComponentDto; label: string; allowImage: boolean; style?: CSSProperties }) {
+function PanelReadout(props: Omit<PanelButtonProps, "onPress" | "pressed" | "ignore">) {
   const images = useKeyImages();
   const { component } = props;
   const image = props.allowImage ? imageOf(images, component.imageId) : null;
@@ -313,6 +322,7 @@ function PanelReadout(props: { component: ComponentDto; label: string; allowImag
     <div
       className={className}
       role="img"
+      lang={props.language ?? undefined}
       aria-label={props.label}
       aria-description={component.sublabel}
       data-readout=""
@@ -416,6 +426,7 @@ function PressableButton(props: PanelButtonProps) {
       ref={element}
       type="button"
       className={className}
+      lang={props.language ?? undefined}
       data-app-action={component.appAction ?? undefined}
       data-holding={drawLongPress && holding ? "" : undefined}
       data-fired={drawLongPress && fired ? "" : undefined}
@@ -508,6 +519,8 @@ export function PageView(props: {
   motion: MotionMode;
   /** Whether the mouse is kept off the panel, as Rust's `mouseGuard` says. */
   mouseGuard: boolean;
+  /** The language of the template's texts, as Rust's `language` says; none when nothing says it. */
+  language?: string | null;
   /** What floats over the page and stays still when it changes, such as the error strip. */
   children?: ReactNode;
 }) {
@@ -571,6 +584,7 @@ export function PageView(props: {
             key={component.id}
             component={component}
             label={component.label ?? component.id}
+            language={props.language}
             allowImage
             pressed={toggledBy(component, props.mouseGuard)}
             // Its own colours, if its `style` gives any, over the theme

@@ -69,6 +69,44 @@ test("in Spanish a screen reader hears the parts of the panel in it, and the tem
   expect(within(screen.getByRole("region", { name: "Página" })).getByRole("button", { name: "Volume up" })).toBeTruthy();
 });
 
+/** Every text of a button on the panel, with the language it is in as its page says and how it is read. */
+function textsOf(container: HTMLElement) {
+  const panel = container.querySelector<HTMLElement>(".panel")!;
+  return [...panel.querySelectorAll<HTMLElement>(".plinth-button__label, .plinth-button__sublabel")].map((text) => {
+    const said = text.closest("[lang]");
+    return [
+      text.textContent,
+      said !== null && panel.contains(said) ? said.getAttribute("lang") : null,
+      text.getAttribute("dir"),
+    ];
+  });
+}
+
+const jump = { ...component("jump", "קפיצה 2"), sublabel: "Space" };
+
+test("the texts of the template say their language, on the page and in the sidebar", () => {
+  const { container } = showing(viewWith([[jump]], { sidebar, language: "he" }));
+  expect(textsOf(container)).toEqual([
+    ["קפיצה 2", "he", "auto"],
+    ["Space", "he", "auto"],
+    ["Lock", "he", "auto"],
+    ["Switch side", "he", "auto"],
+  ]);
+  // The language of the template is not the one of Plinth, nor of its window.
+  expect(document.documentElement.getAttribute("lang")).not.toBe("he");
+});
+
+test("a template that does not say its language has none on its texts", () => {
+  const { container } = showing(viewWith([[jump]], { sidebar, language: null }));
+  expect(textsOf(container)).toEqual([
+    ["קפיצה 2", null, "auto"],
+    ["Space", null, "auto"],
+    ["Lock", null, "auto"],
+    ["Switch side", null, "auto"],
+  ]);
+  expect(container.querySelector(".panel [lang], .panel[lang]")).toBeNull();
+});
+
 test("Switch side presses its component", async () => {
   showing(viewWith([[component("volume_up")]], { sidebar }));
   await userEvent.click(screen.getByRole("button", { name: "Switch side" }));

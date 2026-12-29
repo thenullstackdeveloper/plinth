@@ -8,6 +8,8 @@ import { type Texts, useTexts } from "../texts";
 export interface SidebarIndicatorProps {
   /** Where the view on screen sits: its page and page count, the open folders and the page's name. */
   location: Location;
+  /** The language of the names in it, if the template says it. */
+  language?: string | null;
 }
 
 /** Where the view sits, for a screen reader: the open folders, the page and its name. */
@@ -40,7 +42,7 @@ function placeText({ pageIndex, pageCount, trail, pageName }: Location, where: T
  * already move. Screen readers read it as one image with its label, the
  * page's `name` included; what it draws is hidden from them.
  */
-export function SidebarIndicator({ location }: SidebarIndicatorProps) {
+export function SidebarIndicator({ location, language }: SidebarIndicatorProps) {
   const { where } = useTexts().panel;
   const strip = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState<number | null>(null);
@@ -87,6 +89,7 @@ export function SidebarIndicator({ location }: SidebarIndicatorProps) {
         {/* Not even the last folder fits: cut at the end. */}
         <span
           className="sidebar-indicator__path"
+          lang={language ?? undefined}
           aria-hidden="true"
           style={{ minWidth: 0, overflow: "hidden", textOverflow: "ellipsis" }}
         >

@@ -5,83 +5,75 @@ metadata:
   author: "thenullstackdeveloper"
 pages:
   - id: menus
-    name: "Menus"
-    languages: { es: { name: "Menús" } }
+    name: { en: "Menus", es: "Menús" }
     components:
-      - { id: character, position: { row: 0, col: 0 }, keys: "tab", label: "Character", languages: { es: { label: "Personaje" } }, icon: "game:delapouite/character" }
-      - { id: map, position: { row: 0, col: 1 }, keys: "m", label: "Map", languages: { es: { label: "Mapa" } }, icon: "game:lorc/treasure-map" }
-      - { id: build_menu, position: { row: 0, col: 2 }, keys: "b", label: "Build", languages: { es: { label: "Construir" } }, icon: "game:lorc/anvil" }
-      - { id: spellbook, position: { row: 0, col: 3 }, keys: "j", label: "Spellbook", languages: { es: { label: "Libro de hechizos" } }, icon: "game:delapouite/spell-book" }
-      - { id: v_blood, position: { row: 0, col: 4 }, keys: "k", label: "V Blood", languages: { es: { label: "V Blood" } }, icon: "game:skoll/blood" }
-      - { id: clan, position: { row: 0, col: 5 }, keys: "p", label: "Clan", languages: { es: { label: "Clan" } }, icon: "game:lorc/minions" }
-      - { id: autorun, position: { row: 0, col: 6 }, hold: "w", label: "Autorun", languages: { es: { label: "Autocorrer" } }, icon: "game:lorc/sprint" }
-      - { id: chat, position: { row: 1, col: 0 }, keys: "enter", label: "Chat", languages: { es: { label: "Chat" } }, icon: "game:delapouite/chat-bubble", disabled_when_locked: true }
-      - { id: console, position: { row: 1, col: 1 }, keys: "`", label: "Console", languages: { es: { label: "Consola" } }, icon: "game:lorc/scroll-unfurled", disabled_when_locked: true }
-      - { id: close_menu, position: { row: 1, col: 2 }, keys: "esc", label: "Close", languages: { es: { label: "Cerrar" } }, icon: "game:delapouite/exit-door" }
-      - { id: open_inventory, position: { row: 1, col: 3 }, action: "app.open_folder:inventory", label: "Inventory", languages: { es: { label: "Inventario" } }, icon: "game:delapouite/backpack" }
-      - { id: open_build, position: { row: 1, col: 4 }, action: "app.open_folder:build", label: "Build tools", languages: { es: { label: "Herr. de construcción" } }, icon: "game:lorc/anvil" }
-      - { id: open_powers, position: { row: 1, col: 5 }, action: "app.open_folder:powers", label: "Powers", languages: { es: { label: "Poderes" } }, icon: "game:delapouite/vampire-cape" }
-      - { id: blood_heal_main, position: { row: 1, col: 6 }, keys: "shift+7", label: "Blood heal", languages: { es: { label: "Curación" } }, icon: "game:lorc/heart-drop" }
+      - { id: character, position: { row: 0, col: 0 }, keys: "tab", label: { en: "Character", es: "Personaje" }, icon: "game:delapouite/character" }
+      - { id: map, position: { row: 0, col: 1 }, keys: "m", label: { en: "Map", es: "Mapa" }, icon: "game:lorc/treasure-map" }
+      - { id: build_menu, position: { row: 0, col: 2 }, keys: "b", label: { en: "Build", es: "Construir" }, icon: "game:lorc/anvil" }
+      - { id: spellbook, position: { row: 0, col: 3 }, keys: "j", label: { en: "Spellbook", es: "Libro de hechizos" }, icon: "game:delapouite/spell-book" }
+      - { id: v_blood, position: { row: 0, col: 4 }, keys: "k", label: "V Blood", icon: "game:skoll/blood" }
+      - { id: clan, position: { row: 0, col: 5 }, keys: "p", label: "Clan", icon: "game:lorc/minions" }
+      - { id: autorun, position: { row: 0, col: 6 }, hold: "w", label: { en: "Autorun", es: "Autocorrer" }, icon: "game:lorc/sprint" }
+      - { id: chat, position: { row: 1, col: 0 }, keys: "enter", label: "Chat", icon: "game:delapouite/chat-bubble", disabled_when_locked: true }
+      - { id: console, position: { row: 1, col: 1 }, keys: "`", label: { en: "Console", es: "Consola" }, icon: "game:lorc/scroll-unfurled", disabled_when_locked: true }
+      - { id: close_menu, position: { row: 1, col: 2 }, keys: "esc", label: { en: "Close", es: "Cerrar" }, icon: "game:delapouite/exit-door" }
+      - { id: open_inventory, position: { row: 1, col: 3 }, action: "app.open_folder:inventory", label: { en: "Inventory", es: "Inventario" }, icon: "game:delapouite/backpack" }
+      - { id: open_build, position: { row: 1, col: 4 }, action: "app.open_folder:build", label: { en: "Build tools", es: "Herr. de construcción" }, icon: "game:lorc/anvil" }
+      - { id: open_powers, position: { row: 1, col: 5 }, action: "app.open_folder:powers", label: { en: "Powers", es: "Poderes" }, icon: "game:delapouite/vampire-cape" }
+      - { id: blood_heal_main, position: { row: 1, col: 6 }, keys: "shift+7", label: { en: "Blood heal", es: "Curación" }, icon: "game:lorc/heart-drop" }
   - id: emotes
-    name: "Emotes"
-    languages: { es: { name: "Gestos" } }
+    name: { en: "Emotes", es: "Gestos" }
     components:
-      - { id: emote_1, position: { row: 0, col: 0 }, keys: "alt+1", label: "Emote 1", languages: { es: { label: "Gesto 1" } }, icon: "game:delapouite/vampire-dracula" }
-      - { id: emote_2, position: { row: 0, col: 1 }, keys: "alt+2", label: "Emote 2", languages: { es: { label: "Gesto 2" } }, icon: "game:delapouite/vampire-dracula" }
-      - { id: emote_3, position: { row: 0, col: 2 }, keys: "alt+3", label: "Emote 3", languages: { es: { label: "Gesto 3" } }, icon: "game:delapouite/vampire-dracula" }
-      - { id: emote_4, position: { row: 0, col: 3 }, keys: "alt+4", label: "Emote 4", languages: { es: { label: "Gesto 4" } }, icon: "game:delapouite/vampire-dracula" }
-      - { id: emote_5, position: { row: 1, col: 0 }, keys: "alt+5", label: "Emote 5", languages: { es: { label: "Gesto 5" } }, icon: "game:delapouite/vampire-dracula" }
-      - { id: emote_6, position: { row: 1, col: 1 }, keys: "alt+6", label: "Emote 6", languages: { es: { label: "Gesto 6" } }, icon: "game:delapouite/vampire-dracula" }
-      - { id: emote_7, position: { row: 1, col: 2 }, keys: "alt+7", label: "Emote 7", languages: { es: { label: "Gesto 7" } }, icon: "game:delapouite/vampire-dracula" }
-      - { id: emote_8, position: { row: 1, col: 3 }, keys: "alt+8", label: "Emote 8", languages: { es: { label: "Gesto 8" } }, icon: "game:delapouite/vampire-dracula" }
+      - { id: emote_1, position: { row: 0, col: 0 }, keys: "alt+1", label: { en: "Emote 1", es: "Gesto 1" }, icon: "game:delapouite/vampire-dracula" }
+      - { id: emote_2, position: { row: 0, col: 1 }, keys: "alt+2", label: { en: "Emote 2", es: "Gesto 2" }, icon: "game:delapouite/vampire-dracula" }
+      - { id: emote_3, position: { row: 0, col: 2 }, keys: "alt+3", label: { en: "Emote 3", es: "Gesto 3" }, icon: "game:delapouite/vampire-dracula" }
+      - { id: emote_4, position: { row: 0, col: 3 }, keys: "alt+4", label: { en: "Emote 4", es: "Gesto 4" }, icon: "game:delapouite/vampire-dracula" }
+      - { id: emote_5, position: { row: 1, col: 0 }, keys: "alt+5", label: { en: "Emote 5", es: "Gesto 5" }, icon: "game:delapouite/vampire-dracula" }
+      - { id: emote_6, position: { row: 1, col: 1 }, keys: "alt+6", label: { en: "Emote 6", es: "Gesto 6" }, icon: "game:delapouite/vampire-dracula" }
+      - { id: emote_7, position: { row: 1, col: 2 }, keys: "alt+7", label: { en: "Emote 7", es: "Gesto 7" }, icon: "game:delapouite/vampire-dracula" }
+      - { id: emote_8, position: { row: 1, col: 3 }, keys: "alt+8", label: { en: "Emote 8", es: "Gesto 8" }, icon: "game:delapouite/vampire-dracula" }
 folders:
   - id: powers
-    name: "Powers"
-    languages: { es: { name: "Poderes" } }
+    name: { en: "Powers", es: "Poderes" }
     after_press: home
     pages:
       - id: powers_wheel
-        name: "Powers"
-        languages: { es: { name: "Poderes" } }
+        name: { en: "Powers", es: "Poderes" }
         components:
-          - { id: wolf, position: { row: 0, col: 0 }, keys: "shift+1", label: "Wolf", languages: { es: { label: "Lobo" } }, icon: "game:lorc/wolf-head" }
-          - { id: bear, position: { row: 0, col: 1 }, keys: "shift+2", label: "Bear", languages: { es: { label: "Oso" } }, icon: "game:delapouite/bear-head" }
-          - { id: rat, position: { row: 0, col: 2 }, keys: "shift+=", label: "Rat", languages: { es: { label: "Rata" } }, icon: "game:delapouite/rat" }
-          - { id: domination, position: { row: 1, col: 0 }, keys: "shift+5", label: "Domination", languages: { es: { label: "Dominación" } }, icon: "game:lorc/brain" }
-          - { id: blood_heal, position: { row: 1, col: 1 }, keys: "shift+7", label: "Blood heal", languages: { es: { label: "Curación" } }, icon: "game:lorc/heart-drop" }
-          - { id: offer_vein, position: { row: 1, col: 2 }, keys: "shift+8", label: "Offer vein", languages: { es: { label: "Ofrecer vena" } }, icon: "game:lorc/bleeding-wound" }
+          - { id: wolf, position: { row: 0, col: 0 }, keys: "shift+1", label: { en: "Wolf", es: "Lobo" }, icon: "game:lorc/wolf-head" }
+          - { id: bear, position: { row: 0, col: 1 }, keys: "shift+2", label: { en: "Bear", es: "Oso" }, icon: "game:delapouite/bear-head" }
+          - { id: rat, position: { row: 0, col: 2 }, keys: "shift+=", label: { en: "Rat", es: "Rata" }, icon: "game:delapouite/rat" }
+          - { id: domination, position: { row: 1, col: 0 }, keys: "shift+5", label: { en: "Domination", es: "Dominación" }, icon: "game:lorc/brain" }
+          - { id: blood_heal, position: { row: 1, col: 1 }, keys: "shift+7", label: { en: "Blood heal", es: "Curación" }, icon: "game:lorc/heart-drop" }
+          - { id: offer_vein, position: { row: 1, col: 2 }, keys: "shift+8", label: { en: "Offer vein", es: "Ofrecer vena" }, icon: "game:lorc/bleeding-wound" }
   - id: inventory
-    name: "Inventory"
-    languages: { es: { name: "Inventario" } }
+    name: { en: "Inventory", es: "Inventario" }
     after_press: stay
     pages:
       - id: inventory_actions
-        name: "Inventory"
-        languages: { es: { name: "Inventario" } }
+        name: { en: "Inventory", es: "Inventario" }
         components:
-          - { id: take_all, position: { row: 0, col: 0 }, keys: "q", label: "Take all", languages: { es: { label: "Tomar todo" } }, icon: "game:delapouite/chest" }
-          - { id: transfer_all, position: { row: 0, col: 1 }, keys: "e", label: "Transfer all", languages: { es: { label: "Transferir todo" } }, icon: "game:lorc/knapsack" }
-          - { id: sort, position: { row: 0, col: 2 }, keys: "r", label: "Sort", languages: { es: { label: "Ordenar" } }, icon: "game:delapouite/stack" }
-          - { id: drop, position: { row: 0, col: 3 }, keys: "space", label: "Drop", languages: { es: { label: "Soltar" } }, icon: "game:skoll/drop-weapon" }
+          - { id: take_all, position: { row: 0, col: 0 }, keys: "q", label: { en: "Take all", es: "Tomar todo" }, icon: "game:delapouite/chest" }
+          - { id: transfer_all, position: { row: 0, col: 1 }, keys: "e", label: { en: "Transfer all", es: "Transferir todo" }, icon: "game:lorc/knapsack" }
+          - { id: sort, position: { row: 0, col: 2 }, keys: "r", label: { en: "Sort", es: "Ordenar" }, icon: "game:delapouite/stack" }
+          - { id: drop, position: { row: 0, col: 3 }, keys: "space", label: { en: "Drop", es: "Soltar" }, icon: "game:skoll/drop-weapon" }
   - id: build
-    name: "Build"
-    languages: { es: { name: "Construcción" } }
+    name: { en: "Build", es: "Construcción" }
     after_press: stay
     pages:
       - id: build_actions
-        name: "Build"
-        languages: { es: { name: "Construcción" } }
+        name: { en: "Build", es: "Construcción" }
         components:
-          - { id: rotate_left, position: { row: 0, col: 0 }, keys: "q", label: "Rotate left", languages: { es: { label: "Girar a la izq." } }, icon: "game:delapouite/anticlockwise-rotation" }
-          - { id: rotate_right, position: { row: 0, col: 1 }, keys: "e", label: "Rotate right", languages: { es: { label: "Girar a la der." } }, icon: "game:delapouite/clockwise-rotation" }
-          - { id: repair, position: { row: 0, col: 2 }, keys: "r", label: "Repair", languages: { es: { label: "Reparar" } }, icon: "game:lorc/hammer-nails" }
-          - { id: dismantle, position: { row: 0, col: 3 }, keys: "space", label: "Dismantle", languages: { es: { label: "Desmontar" } }, icon: "game:delapouite/hammer-break" }
-          - { id: exit_build, position: { row: 0, col: 4 }, keys: "esc", label: "Exit build", languages: { es: { label: "Salir de construcción" } }, icon: "game:delapouite/exit-door" }
+          - { id: rotate_left, position: { row: 0, col: 0 }, keys: "q", label: { en: "Rotate left", es: "Girar a la izq." }, icon: "game:delapouite/anticlockwise-rotation" }
+          - { id: rotate_right, position: { row: 0, col: 1 }, keys: "e", label: { en: "Rotate right", es: "Girar a la der." }, icon: "game:delapouite/clockwise-rotation" }
+          - { id: repair, position: { row: 0, col: 2 }, keys: "r", label: { en: "Repair", es: "Reparar" }, icon: "game:lorc/hammer-nails" }
+          - { id: dismantle, position: { row: 0, col: 3 }, keys: "space", label: { en: "Dismantle", es: "Desmontar" }, icon: "game:delapouite/hammer-break" }
+          - { id: exit_build, position: { row: 0, col: 4 }, keys: "esc", label: { en: "Exit build", es: "Salir de construcción" }, icon: "game:delapouite/exit-door" }
 sidebar:
   default_side: right
   components:
-    - { id: lock, position: { row: 0, col: 0 }, action: "app.toggle_lock", label: "Lock", languages: { es: { label: "Bloquear" } }, icon: "lucide:lock", hide_label: true }
-    - { id: mouse, position: { row: 1, col: 0 }, action: "app.toggle_mouse_guard", label: "Mouse", languages: { es: { label: "Ratón" } }, icon: "lucide:mouse-pointer-ban", hide_label: true }
-    - { id: back, position: { row: 2, col: 0 }, action: "app.back", label: "Back", languages: { es: { label: "Atrás" } }, icon: "lucide:undo-2", hide_label: true }
-    - { id: home, position: { row: 3, col: 0 }, action: "app.home", label: "Home", languages: { es: { label: "Inicio" } }, icon: "game:lorc/castle", hide_label: true }
-    - { id: quit, position: { row: 4, col: 0 }, action: "app.quit", label: "Quit", languages: { es: { label: "Salir" } } }
+    - { id: lock, position: { row: 0, col: 0 }, action: "app.toggle_lock", label: { en: "Lock", es: "Bloquear" }, icon: "lucide:lock", hide_label: true }
+    - { id: mouse, position: { row: 1, col: 0 }, action: "app.toggle_mouse_guard", label: { en: "Mouse", es: "Ratón" }, icon: "lucide:mouse-pointer-ban", hide_label: true }
+    - { id: back, position: { row: 2, col: 0 }, action: "app.back", label: { en: "Back", es: "Atrás" }, icon: "lucide:undo-2", hide_label: true }
+    - { id: home, position: { row: 3, col: 0 }, action: "app.home", label: { en: "Home", es: "Inicio" }, icon: "game:lorc/castle", hide_label: true }
+    - { id: quit, position: { row: 4, col: 0 }, action: "app.quit", label: { en: "Quit", es: "Salir" } }

@@ -68,6 +68,9 @@ export const settings: Texts["settings"] = {
   check: {
     title: "Revisión de la plantilla",
     none: "Sin problemas de contraste",
+    languages: (names) => `Idiomas: ${names.join(", ")}`,
+    missing: (name, n) =>
+      `${name}: ${plural("es", n, { one: `falta ${n} texto`, other: `faltan ${n} textos` })}`,
     button: (id, text, background, ratio, needed) =>
       `${id} · ${text} sobre ${background} · ${ratio}:1 (necesita ${needed}:1)`,
     theme: (text, background, ratio, needed) =>

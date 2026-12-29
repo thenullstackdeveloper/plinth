@@ -46,12 +46,13 @@ use plinth_domain::template::{ImportApp, ImportedFrom};
 use plinth_domain::theme::{ThemeName, Tone};
 use plinth_domain::{
     Action, ActionCatalog, AfterPress, ClockFormat, Component, ComponentId, ComponentPosition,
-    DisplayName, Effects, Folder, FolderId, GestureTimes, GridSize, HoldEffect, IconNameError,
-    ImageAsset, ImageFacts, ImageKind, ImageOrigin, ImagePath, ImagePolicy, ImageRef, ImageUse,
-    InvalidCode, KeyMacro, LanguageEntry, LanguageTag, Location, LongPressEffect, MemoryUnit,
-    NamedIcon, Page, PageId, PageTransition, PressEffect, SchemaVersion, Sequence, Show, Sidebar,
-    SidebarSide, Source, Step, Template, TemplateBuilder, TemplateInvalid, TemplateMetadata, Theme,
-    ThemeCatalog, ThemeOverrides, TokenKind, TokenValue, VisualProps,
+    DisplayName, Effects, FaceEntry, Folder, FolderId, GestureTimes, GridSize, HoldEffect,
+    IconNameError, ImageAsset, ImageFacts, ImageKind, ImageOrigin, ImagePath, ImagePolicy,
+    ImageRef, ImageUse, InvalidCode, KeyMacro, LanguageEntry, LanguageTag, Location,
+    LongPressEffect, MemoryUnit, NamedIcon, Page, PageId, PageTransition, PressEffect,
+    SchemaVersion, Sequence, Show, Sidebar, SidebarSide, Source, Step, Template, TemplateBuilder,
+    TemplateInvalid, TemplateMetadata, Theme, ThemeCatalog, ThemeOverrides, TokenKind, TokenValue,
+    VisualProps,
 };
 use serde_json::Value;
 
@@ -221,6 +222,12 @@ impl FsTemplateSource {
                     .and_then(Value::as_bool),
             )
             .images(images.finish())
+            .english_base(
+                ["pages", "folders", "sidebar"]
+                    .iter()
+                    .filter_map(|part| doc.get(part))
+                    .any(has_text_by_language),
+            )
             .build()
             .map_err(domain_err)
     }
@@ -322,8 +329,7 @@ impl FsTemplateSource {
                 None => format!("page `{id}`"),
                 Some(folder) => format!("page `{id}` of folder `{folder}`"),
             };
-            let name = map_name(page_node, place)?;
-            let names = map_names(page_node, place)?;
+            let (name, names) = map_names(page_node, place)?;
             let own = map_background(page_node, "background", images)?;
             let page_grid = map_grid(page_node)?.or(grid);
             let comps = page_node
@@ -354,8 +360,7 @@ impl FsTemplateSource {
     ) -> Result<Folder, TemplateError> {
         let id = map_folder_id(node)?;
         let place = || format!("folder `{id}`");
-        let name = map_name(node, place)?;
-        let names = map_names(node, place)?;
+        let (name, names) = map_names(node, place)?;
         let after_press = match opt_str(node, "after_press").as_deref() {
             None | Some("close") => AfterPress::Close,
             Some("home") => AfterPress::Home,
@@ -428,10 +433,20 @@ impl FsTemplateSource {
             .map(|raw| images.load(&raw, ImageUse::Icon))
             .transpose()?;
         let style = self.map_style(node, &id)?;
-        let languages = self.map_languages(node, &id)?;
+        check_one_way(node, &id)?;
+        let texts = map_texts(node, &id)?;
+        let mut languages = self.map_languages(node, &id)?;
+        for (language, FaceEntry { label, sublabel }) in texts.languages {
+            let entry = LanguageEntry {
+                action: None,
+                label,
+                sublabel,
+            };
+            languages.insert(language, entry);
+        }
         let visual = VisualProps {
-            label: opt_str(node, "label"),
-            sublabel: opt_str(node, "sublabel"),
+            label: texts.label,
+            sublabel: texts.sublabel,
             icon,
             image,
             hide_label: node
@@ -503,7 +518,7 @@ impl FsTemplateSource {
     /// The faces of the button `id`, its `show.states` in order: each with
     /// its condition, and its `label`, `sublabel`, `icon`, `image`, `style`,
     /// the tap of its `keys`, `action` or `steps` (the schema lets through
-    /// at most one) and the labels of its `languages`, each mapped as the
+    /// at most one) and its texts in other languages, each mapped as the
     /// button's. None when it has none.
     fn map_faces(
         &self,
@@ -526,10 +541,12 @@ impl FsTemplateSource {
                     .any(|field| state.get(field).is_some())
                     .then(|| self.map_action(state, id))
                     .transpose()?;
+                let mut texts = map_texts(state, id)?;
+                texts.languages.extend(map_face_languages(state, id)?);
                 Ok(Face {
                     condition: map_condition(state)?,
-                    label: opt_str(state, "label"),
-                    sublabel: opt_str(state, "sublabel"),
+                    label: texts.label,
+                    sublabel: texts.sublabel,
                     icon: opt_str(state, "icon")
                         .map(|raw| images.load(&raw, ImageUse::Icon))
                         .transpose()?,
@@ -539,7 +556,7 @@ impl FsTemplateSource {
                     style: self.map_style(state, id)?,
                     tone: map_tone(state)?,
                     tap,
-                    languages: map_face_languages(state, id)?,
+                    languages: texts.languages,
                 })
             })
             .collect()
@@ -676,6 +693,7 @@ fn map_show(node: &Value, id: &ComponentId) -> Result<Option<Show>, TemplateErro
         source,
         every_ms,
         faces: Vec::new(),
+        decimal_mark: '.',
     }))
 }
 
@@ -711,28 +729,128 @@ fn map_condition(state: &Value) -> Result<Condition, TemplateError> {
     }
 }
 
-/// The labels of a face's `languages`, by language, each language checked
-/// by the domain as a button's. An entry without a label gives none.
+/// The fields that give a text, which can have its languages beside it: the
+/// `label` and the `sublabel` of a button or of its face, and the `name` of a
+/// page or a folder.
+const TEXT_FIELDS: [&str; 3] = ["label", "sublabel", "name"];
+
+/// Whether a text of `node`, or of anything in it, has its languages beside
+/// it.
+fn has_text_by_language(node: &Value) -> bool {
+    match node {
+        Value::Object(fields) => {
+            says_by_language(node) || fields.values().any(has_text_by_language)
+        }
+        Value::Array(nodes) => nodes.iter().any(has_text_by_language),
+        _ => false,
+    }
+}
+
+/// Whether a text of `node` itself has its languages beside it.
+fn says_by_language(node: &Value) -> bool {
+    TEXT_FIELDS
+        .iter()
+        .any(|field| node.get(field).is_some_and(Value::is_object))
+}
+
+/// Refuses the button `id` if it says its languages both ways, it and its
+/// faces together: in a `languages` and beside a text.
+fn check_one_way(node: &Value, id: &ComponentId) -> Result<(), TemplateError> {
+    let states = node
+        .get("show")
+        .and_then(|show| show.get("states"))
+        .and_then(Value::as_array);
+    let parts = || std::iter::once(node).chain(states.into_iter().flatten());
+    if parts().any(says_by_language) && parts().any(|part| part.get("languages").is_some()) {
+        return Err(button_err(id, InvalidCode::TwoWaysToTranslate));
+    }
+    Ok(())
+}
+
+/// `code`, found on the button `id`.
+fn button_err(id: &ComponentId, code: InvalidCode) -> TemplateError {
+    domain_err(TemplateInvalid {
+        at: Location::Component(id.clone()),
+        code,
+    })
+}
+
+/// A text of a template: what it says, and what it says in other languages.
+type Text = (Option<String>, BTreeMap<LanguageTag, String>);
+
+/// The text `field` of `node`, written alone or with its languages beside
+/// it. Then its own is the one in English: `en`, or else the first variant
+/// by its name; and the rest are its other languages.
+fn map_text(node: &Value, field: &str) -> Result<Text, InvalidCode> {
+    let Some(entries) = node.get(field).and_then(Value::as_object) else {
+        return Ok((opt_str(node, field), BTreeMap::new()));
+    };
+    let mut texts = BTreeMap::new();
+    for (raw, text) in entries {
+        // The schema asks for a text in each.
+        if let Some(text) = text.as_str() {
+            texts.insert(LanguageTag::parse(raw)?, text.to_string());
+        }
+    }
+    // In their order `en` goes before its variants.
+    let english = texts
+        .keys()
+        .find(|language| language.is_english())
+        .cloned()
+        .ok_or(InvalidCode::MissingEnglish)?;
+    let own = texts.remove(&english);
+    Ok((own, texts))
+}
+
+/// The label and the sublabel of a button or of a face, and what they say in
+/// other languages when they have them beside them.
+#[derive(Default)]
+struct Texts {
+    label: Option<String>,
+    sublabel: Option<String>,
+    languages: BTreeMap<LanguageTag, FaceEntry>,
+}
+
+/// The texts of `node`, the button `id` or one of its faces.
+fn map_texts(node: &Value, id: &ComponentId) -> Result<Texts, TemplateError> {
+    let text = |field| map_text(node, field).map_err(|code| button_err(id, code));
+    let (label, labels) = text("label")?;
+    let (sublabel, sublabels) = text("sublabel")?;
+    let mut languages: BTreeMap<LanguageTag, FaceEntry> = BTreeMap::new();
+    for (language, label) in labels {
+        languages.entry(language).or_default().label = Some(label);
+    }
+    for (language, sublabel) in sublabels {
+        languages.entry(language).or_default().sublabel = Some(sublabel);
+    }
+    Ok(Texts {
+        label,
+        sublabel,
+        languages,
+    })
+}
+
+/// The texts of a face's `languages`, by language, each language checked by
+/// the domain as a button's. An entry without a text gives none.
 fn map_face_languages(
     state: &Value,
     id: &ComponentId,
-) -> Result<BTreeMap<LanguageTag, String>, TemplateError> {
+) -> Result<BTreeMap<LanguageTag, FaceEntry>, TemplateError> {
     let Some(entries) = state.get("languages").and_then(Value::as_object) else {
         return Ok(BTreeMap::new());
     };
-    let mut labels = BTreeMap::new();
+    let mut languages = BTreeMap::new();
     for (raw, entry) in entries {
-        let language = LanguageTag::parse(raw).map_err(|code| {
-            domain_err(TemplateInvalid {
-                at: Location::Component(id.clone()),
-                code,
-            })
-        })?;
-        if let Some(label) = opt_str(entry, "label") {
-            labels.insert(language, label);
+        let language = LanguageTag::parse(raw).map_err(|code| button_err(id, code))?;
+        let entry = FaceEntry {
+            label: opt_str(entry, "label"),
+            sublabel: opt_str(entry, "sublabel"),
+        };
+        if entry != FaceEntry::default() {
+            languages.insert(language, entry);
         }
     }
-    Ok(labels)
+    Ok(languages)
 }
 
 /// A button's `repeat`: its `keys`, as a button's `keys`, and its
@@ -1201,16 +1319,10 @@ fn map_folder_id(folder: &Value) -> Result<FolderId, TemplateError> {
     })
 }
 
-/// The node's optional `name`: a display name, or the domain's reason why
-/// it is not one, at the `place` the message names (``page `world` ``).
-fn map_name(
-    node: &Value,
-    place: impl FnOnce() -> String,
-) -> Result<Option<DisplayName>, TemplateError> {
-    let Some(raw) = opt_str(node, "name") else {
-        return Ok(None);
-    };
-    DisplayName::new(&raw).map(Some).map_err(|e| {
+/// `raw` as a display name, or the domain's reason why it is not one, at the
+/// `place` the message names (``page `world` ``).
+fn display_name(raw: &str, place: impl Fn() -> String) -> Result<DisplayName, TemplateError> {
+    DisplayName::new(raw).map_err(|e| {
         domain_err(
             InvalidCode::InvalidName {
                 place: place(),
@@ -1221,31 +1333,39 @@ fn map_name(
     })
 }
 
-/// The node's `languages`, a page's or a folder's: its name by language,
-/// each language checked by the domain and each name as `map_name` maps
-/// it. What fails names the `place` (``folder `raid` ``), and a name that
-/// fails ends with its language, as `InLanguage` does. None when it has
-/// none.
+/// The optional `name` of `node`, a page or a folder, and its name in other
+/// languages, beside it or in its `languages`: each language checked by the
+/// domain, and each name as `display_name` does. What fails names the `place`
+/// (``folder `raid` ``), and a name in another language that fails ends with
+/// it, as `InLanguage` does.
 fn map_names(
     node: &Value,
     place: impl Fn() -> String,
-) -> Result<BTreeMap<LanguageTag, DisplayName>, TemplateError> {
-    let Some(entries) = node.get("languages").and_then(Value::as_object) else {
-        return Ok(BTreeMap::new());
-    };
-    let mut names = BTreeMap::new();
-    for (raw, entry) in entries {
-        let language =
-            LanguageTag::parse(raw).map_err(|code| TemplateError(format!("{} {code}", place())))?;
-        let name = map_name(entry, &place).map_err(|TemplateError(message)| {
-            TemplateError(format!("{message} (language `{language}`)"))
-        })?;
+) -> Result<(Option<DisplayName>, BTreeMap<LanguageTag, DisplayName>), TemplateError> {
+    let refused = |code: InvalidCode| TemplateError(format!("{} {code}", place()));
+    let apart = node.get("languages").and_then(Value::as_object);
+    if apart.is_some() && says_by_language(node) {
+        return Err(refused(InvalidCode::TwoWaysToTranslate));
+    }
+    let (own, mut others) = map_text(node, "name").map_err(refused)?;
+    for (raw, entry) in apart.into_iter().flatten() {
+        let language = LanguageTag::parse(raw).map_err(refused)?;
         // The schema asks every entry for its `name`.
-        if let Some(name) = name {
-            names.insert(language, name);
+        if let Some(name) = opt_str(entry, "name") {
+            others.insert(language, name);
         }
     }
-    Ok(names)
+    let own = own.map(|raw| display_name(&raw, &place)).transpose()?;
+    let others = others
+        .into_iter()
+        .map(|(language, raw)| match display_name(&raw, &place) {
+            Ok(name) => Ok((language, name)),
+            Err(TemplateError(message)) => {
+                Err(TemplateError(format!("{message} (language `{language}`)")))
+            }
+        })
+        .collect::<Result<_, _>>()?;
+    Ok((own, others))
 }
 
 /// The `tone` of a button or a face, one of the twelve the schema lists.
@@ -1603,15 +1723,15 @@ sidebar: { default_side: right, components: [] }
         let bad = "languages: { Es: { name: \"x\" } }\n";
         assert_eq!(
             load(with(&format!("    {bad}"), "", "")).unwrap_err(),
-            "page `main` has the language `Es`; a language is written like `es` or `es-ES`"
+            "page `main` has the language `Es`; a language is written like `es`, `es-ES` or `zh-Hans`"
         );
         assert_eq!(
             load(with("", &format!("    {bad}"), "")).unwrap_err(),
-            "folder `raid` has the language `Es`; a language is written like `es` or `es-ES`"
+            "folder `raid` has the language `Es`; a language is written like `es`, `es-ES` or `zh-Hans`"
         );
         assert_eq!(
             load(with("", "", &format!("        {bad}"))).unwrap_err(),
-            "page `boss` of folder `raid` has the language `Es`; a language is written like `es` or `es-ES`"
+            "page `boss` of folder `raid` has the language `Es`; a language is written like `es`, `es-ES` or `zh-Hans`"
         );
         // A name by language follows the rules of a name, and what fails
         // names the language.
@@ -1750,6 +1870,7 @@ sidebar: {{ default_side: right, components: [] }}
                 source: Source::Clock(ClockFormat::default()),
                 every_ms: None,
                 faces: Vec::new(),
+                decimal_mark: '.',
             })
         );
 
@@ -1762,6 +1883,7 @@ sidebar: {{ default_side: right, components: [] }}
                 source: Source::Clock(ClockFormat::parse("dd/MM/yyyy").unwrap()),
                 every_ms: Some(60000),
                 faces: Vec::new(),
+                decimal_mark: '.',
             })
         );
 
@@ -1785,6 +1907,7 @@ sidebar: {{ default_side: right, components: [] }}
             source,
             every_ms,
             faces: Vec::new(),
+            decimal_mark: '.',
         };
 
         assert_eq!(
@@ -1901,6 +2024,14 @@ sidebar: {{ default_side: right, components: [] }}
         }
     }
 
+    /// What a face says in a language.
+    fn says(label: &str, sublabel: Option<&str>) -> FaceEntry {
+        FaceEntry {
+            label: Some(label.to_string()),
+            sublabel: sublabel.map(str::to_string),
+        }
+    }
+
     #[test]
     fn loads_the_states_of_a_button() {
         let src = FsTemplateSource::new(catalog()).unwrap();
@@ -1960,7 +2091,7 @@ sidebar: {{ default_side: right, components: [] }}
             hot.languages,
             BTreeMap::from([(
                 LanguageTag::parse("es").unwrap(),
-                "Caliente {value}%".to_string()
+                says("Caliente {value}%", None)
             )])
         );
         assert!(matches!(faces[1].tap, Some(Action::Game(_))));
@@ -2012,7 +2143,7 @@ sidebar: {{ default_side: right, components: [] }}
         );
         assert_eq!(
             show.faces[1].languages,
-            BTreeMap::from([(LanguageTag::parse("es").unwrap(), "Apagado".to_string())])
+            BTreeMap::from([(LanguageTag::parse("es").unwrap(), says("Apagado", None))])
         );
         // Without states, it loads too.
         let plain = src
@@ -3954,6 +4085,447 @@ sidebar:
         assert_eq!(faces[0].sublabel.as_deref(), Some("Hot {value}%"));
     }
 
+    // --- A text with its languages beside it ---
+
+    /// A template with every text there is, written as the entries of
+    /// `texts`: the name of a page; the label and the sublabel of a button,
+    /// and those of its face; the name of a folder and of its page; and the
+    /// label of a button of the sidebar. Each is the lines of its place, from
+    /// its first field on, with no indentation.
+    fn all_texts(texts: [&str; 6]) -> String {
+        let at = |indent: usize, lines: &str| -> String {
+            lines
+                .lines()
+                .map(|line| format!("{}{line}\n", " ".repeat(indent)))
+                .collect()
+        };
+        let [page, button, face, folder, folder_page, sidebar] = texts;
+        [
+            "schema_version: \"1\"\nmetadata: { game: SC, version: \"4.0\", author: dev }\npages:\n  - id: main\n",
+            &at(4, page),
+            "    components:\n      - id: cpu\n        position: { row: 0, col: 0 }\n        keys: \"m\"\n",
+            &at(8, button),
+            "        show:\n          source: system.cpu\n          states:\n            - when: { above: 80 }\n",
+            &at(14, face),
+            "      - { id: open, position: { row: 0, col: 1 }, action: \"app.open_folder:raid\", label: \"Open\" }\n",
+            "folders:\n  - id: raid\n",
+            &at(4, folder),
+            "    pages:\n      - id: boss\n",
+            &at(8, folder_page),
+            "        components:\n          - { id: raid_back, position: { row: 0, col: 0 }, action: \"app.back\" }\n",
+            "sidebar:\n  default_side: right\n  components:\n    - id: lock\n      position: { row: 0, col: 0 }\n      action: \"app.toggle_lock\"\n",
+            &at(6, sidebar),
+        ]
+        .concat()
+    }
+
+    fn load(yaml: &str) -> Result<Template, String> {
+        FsTemplateSource::new(catalog())
+            .unwrap()
+            .load_str(yaml)
+            .map_err(|e| e.0)
+    }
+
+    /// `a` and `b` are the same template but for how it was written: whether
+    /// its own texts are said to be in English.
+    fn assert_same_parts(a: &Template, b: &Template) {
+        assert_eq!(a.pages(), b.pages());
+        assert_eq!(a.folders(), b.folders());
+        assert_eq!(a.sidebar(), b.sidebar());
+        assert_eq!(a.metadata(), b.metadata());
+        assert_eq!(a.schema_version(), b.schema_version());
+    }
+
+    #[test]
+    fn a_template_is_the_same_written_either_way() {
+        let beside = load(&all_texts([
+            "name: { en: \"Main\", es: \"Principal\", zh-Hans: \"主页\" }",
+            "label: { es: \"Procesador\", en: \"CPU\", fr: \"Processeur\" }\nsublabel: { en: \"Load\", es: \"Carga\" }",
+            "label: { en: \"Hot {value}\", es: \"Caliente {value}\" }\nsublabel: { en: \"Now\", es: \"Ahora\", pt-BR: \"Agora\" }",
+            "name: { en: \"Raid\", es: \"Banda\" }",
+            "name: { en: \"Boss\", es: \"Jefe\" }",
+            "label: { en: \"Lock\", es: \"Bloquear\" }",
+        ]))
+        .unwrap();
+        let apart = load(&all_texts([
+            "name: \"Main\"\nlanguages: { es: { name: \"Principal\" }, zh-Hans: { name: \"主页\" } }",
+            "label: \"CPU\"\nsublabel: \"Load\"\nlanguages: { es: { label: \"Procesador\", sublabel: \"Carga\" }, fr: { label: \"Processeur\" } }",
+            "label: \"Hot {value}\"\nsublabel: \"Now\"\nlanguages: { es: { label: \"Caliente {value}\", sublabel: \"Ahora\" }, pt-BR: { sublabel: \"Agora\" } }",
+            "name: \"Raid\"\nlanguages: { es: { name: \"Banda\" } }",
+            "name: \"Boss\"\nlanguages: { es: { name: \"Jefe\" } }",
+            "label: \"Lock\"\nlanguages: { es: { label: \"Bloquear\" } }",
+        ]))
+        .unwrap();
+
+        assert_same_parts(&beside, &apart);
+        // Not by losing them in both: the texts are where they go.
+        let tag = |raw: &str| LanguageTag::parse(raw).unwrap();
+        let page = &beside.pages()[0];
+        assert_eq!(page.name().map(DisplayName::as_str), Some("Main"));
+        assert_eq!(page.names().len(), 2);
+        let cpu = &page.components()[0];
+        assert_eq!(cpu.visual.label.as_deref(), Some("CPU"));
+        assert_eq!(cpu.visual.sublabel.as_deref(), Some("Load"));
+        assert_eq!(
+            cpu.languages.get(&tag("es")),
+            Some(&LanguageEntry {
+                action: None,
+                label: Some("Procesador".into()),
+                sublabel: Some("Carga".into()),
+            })
+        );
+        assert_eq!(cpu.languages.len(), 2);
+        let face = &cpu.show.as_ref().unwrap().faces[0];
+        assert_eq!(face.label.as_deref(), Some("Hot {value}"));
+        assert_eq!(face.sublabel.as_deref(), Some("Now"));
+        assert_eq!(
+            face.languages.get(&tag("es")),
+            Some(&says("Caliente {value}", Some("Ahora")))
+        );
+        assert_eq!(face.languages.len(), 2);
+        // What differs is only what the author says of their own texts.
+        assert!(beside.english_base());
+        assert!(!apart.english_base());
+        for language in ["es", "fr", "pt-BR", "zh-Hans", "en"] {
+            assert_same_parts(
+                &beside.in_language(Some(&tag(language))),
+                &apart.in_language(Some(&tag(language))),
+            );
+        }
+    }
+
+    #[test]
+    fn a_text_in_any_part_makes_the_template_one_in_english() {
+        let none = ["", "", "", "", "", ""];
+        assert!(!load(&all_texts(none)).unwrap().english_base());
+        for (place, text) in [
+            (0, "name: { en: \"Main\", es: \"Principal\" }"),
+            (1, "label: { en: \"CPU\", es: \"Procesador\" }"),
+            (1, "sublabel: { en: \"Load\", es: \"Carga\" }"),
+            (2, "label: { en: \"Hot\", es: \"Caliente\" }"),
+            (2, "sublabel: { en: \"Now\", es: \"Ahora\" }"),
+            (3, "name: { en: \"Raid\", es: \"Banda\" }"),
+            (4, "name: { en: \"Boss\", es: \"Jefe\" }"),
+            (5, "label: { en: \"Lock\", es: \"Bloquear\" }"),
+        ] {
+            let mut texts = none;
+            texts[place] = text;
+            let template = load(&all_texts(texts)).unwrap_or_else(|e| panic!("{text}: {e}"));
+            assert!(template.english_base(), "{text}");
+            assert_eq!(
+                template.text_languages(),
+                [LanguageTag::parse("es").unwrap()].into(),
+                "{text}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_text_in_english_alone_is_the_text_as_it_is() {
+        let beside = load(&all_texts([
+            "name: { en: \"Main\" }",
+            "label: { en: \"CPU\" }\nsublabel: { en-US: \"Load\" }",
+            "label: { en: \"Hot\" }",
+            "name: { en-GB: \"Raid\" }",
+            "",
+            "label: { en: \"\" }",
+        ]))
+        .unwrap();
+        let plain = load(&all_texts([
+            "name: \"Main\"",
+            "label: \"CPU\"\nsublabel: \"Load\"",
+            "label: \"Hot\"",
+            "name: \"Raid\"",
+            "",
+            "label: \"\"",
+        ]))
+        .unwrap();
+        assert_same_parts(&beside, &plain);
+        // Nobody misses its other languages.
+        assert!(beside.text_languages().is_empty());
+        assert!(beside.missing_texts().values().all(|missing| *missing == 0));
+    }
+
+    /// The button of `with_component` with `body`.
+    fn button_with(body: &str) -> Component {
+        load(&with_component(&format!("keys: \"m\"\n        {body}")))
+            .unwrap_or_else(|e| panic!("{body}: {e}"))
+            .pages()[0]
+            .components()[0]
+            .clone()
+    }
+
+    #[test]
+    fn any_english_is_the_one_of_the_template() {
+        for (label, own, others) in [
+            ("{ en-GB: Colour, es: Color }", "Colour", &["es"][..]),
+            ("{ es: Color, en-US: Color! }", "Color!", &["es"]),
+            // `en` before any other, wherever it is written.
+            (
+                "{ en-US: Color!, en-GB: Colour, en: Hue }",
+                "Hue",
+                &["en-GB", "en-US"],
+            ),
+            // And without it, the first by its name.
+            ("{ en-US: Color!, en-GB: Colour }", "Colour", &["en-US"]),
+            ("{ en-US: Color!, en-AU: Colour }", "Colour", &["en-US"]),
+        ] {
+            let button = button_with(&format!("label: {label}"));
+            assert_eq!(button.visual.label.as_deref(), Some(own), "{label}");
+            let languages: Vec<&str> = button.languages.keys().map(LanguageTag::as_str).collect();
+            assert_eq!(languages, others, "{label}");
+        }
+    }
+
+    #[test]
+    fn an_english_that_is_the_base_of_a_text_is_not_missing_from_it() {
+        // The first is told in `en-GB`, and the second in `en-US`: neither lacks
+        // its English. French is missing from one.
+        let template = load(&all_texts([
+            "",
+            "label: { en-US: Color, en-GB: Colour, es: Color, fr: Couleur }",
+            "",
+            "",
+            "",
+            "label: { en-US: Jump, es: Saltar }",
+        ]))
+        .unwrap();
+        let missing: Vec<(String, usize)> = template
+            .missing_texts()
+            .into_iter()
+            .map(|(language, texts)| (language.to_string(), texts))
+            .collect();
+        let expected = [("en", 0), ("en-US", 0), ("es", 0), ("fr", 1)];
+        assert_eq!(missing, expected.map(|(tag, texts)| (tag.into(), texts)));
+    }
+
+    #[test]
+    fn a_template_in_another_english_is_shown_in_it() {
+        let template = load(&with_component(
+            "keys: \"m\"\n        label: { en-GB: \"Colour\", es: \"Color\" }",
+        ))
+        .unwrap();
+        let shown = |preferred: &[&str]| {
+            let preferred: Vec<LanguageTag> = preferred
+                .iter()
+                .map(|raw| LanguageTag::parse(raw).unwrap())
+                .collect();
+            template
+                .in_language(template.language_for(&preferred).as_ref())
+                .pages()[0]
+                .components()[0]
+                .visual
+                .label
+                .clone()
+                .unwrap()
+        };
+        assert_eq!(shown(&["en-US", "es-ES"]), "Colour");
+        assert_eq!(shown(&["en-GB"]), "Colour");
+        assert_eq!(shown(&["es-ES", "en-US"]), "Color");
+        assert_eq!(shown(&["fr-FR"]), "Colour");
+        assert_eq!(shown(&["fr-FR", "es-ES"]), "Color");
+    }
+
+    #[test]
+    fn a_language_reads_as_text_whatever_its_letters() {
+        // `no` is a language here, and not the `false` of YAML.
+        let button =
+            button_with("label: { en: Jump, no: Hopp, zh-Hans: 跳, ar: قفز, es-419: Salta }");
+        let label = |raw: &str| {
+            button
+                .languages
+                .get(&LanguageTag::parse(raw).unwrap())
+                .and_then(|entry| entry.label.as_deref())
+        };
+        assert_eq!(label("no"), Some("Hopp"));
+        assert_eq!(label("zh-Hans"), Some("跳"));
+        assert_eq!(label("ar"), Some("قفز"));
+        assert_eq!(label("es-419"), Some("Salta"));
+        assert_eq!(button.languages.len(), 4);
+    }
+
+    #[test]
+    fn a_text_by_language_needs_english() {
+        let refused = |place: usize, text: &str| {
+            let mut texts = ["", "", "", "", "", ""];
+            texts[place] = text;
+            load(&all_texts(texts)).err()
+        };
+        let why = |place: &str| {
+            Some(format!(
+                "{place} has a text by language without English; add `en`"
+            ))
+        };
+        let (name, label, sublabel) = (
+            "name: { es: \"Uno\", fr: \"Un\" }",
+            "label: { es: \"Uno\", fr: \"Un\" }",
+            "sublabel: { es: \"Uno\" }",
+        );
+        assert_eq!(refused(0, name), why("page `main`"));
+        assert_eq!(refused(1, label), why("`cpu`"));
+        assert_eq!(refused(1, sublabel), why("`cpu`"));
+        assert_eq!(refused(2, label), why("`cpu`"));
+        assert_eq!(refused(2, sublabel), why("`cpu`"));
+        assert_eq!(refused(3, name), why("folder `raid`"));
+        assert_eq!(refused(4, name), why("page `boss` of folder `raid`"));
+        assert_eq!(refused(5, label), why("`lock`"));
+        // Each text needs its own: the other one having it is not enough.
+        assert_eq!(
+            refused(1, "label: { en: \"One\" }\nsublabel: { es: \"Uno\" }"),
+            why("`cpu`")
+        );
+        // English is `en` and its variants, not what starts like it.
+        assert_eq!(refused(1, "label: { enm: \"One\" }"), why("`cpu`"));
+    }
+
+    #[test]
+    fn a_part_says_its_languages_one_way() {
+        let (map, apart) = (
+            "label: { en: \"One\", es: \"Uno\" }",
+            "languages: { fr: { label: \"Un\" } }",
+        );
+        let both_names = "name: { en: \"One\", es: \"Uno\" }\nlanguages: { fr: { name: \"Un\" } }";
+        let refused = |texts: [&str; 6]| load(&all_texts(texts)).err();
+        let why = |place: &str| {
+            Some(format!(
+                "{place} has `languages` and a text by language; write it one way"
+            ))
+        };
+        let both = format!("{map}\n{apart}");
+        assert_eq!(refused(["", &both, "", "", "", ""]), why("`cpu`"));
+        assert_eq!(refused(["", "", &both, "", "", ""]), why("`cpu`"));
+        assert_eq!(refused(["", "", "", "", "", &both]), why("`lock`"));
+        // A button is one with its faces.
+        assert_eq!(refused(["", map, apart, "", "", ""]), why("`cpu`"));
+        assert_eq!(refused(["", apart, map, "", "", ""]), why("`cpu`"));
+        // The second line counts as the first, and so does a language that
+        // only has keys.
+        for both in [
+            "label: \"One\"\nsublabel: { en: \"Two\", es: \"Dos\" }\nlanguages: { es: { label: \"Uno\" } }",
+            "label: { en: \"One\", es: \"Uno\" }\nlanguages: { es: { keys: \"n\" } }",
+        ] {
+            assert_eq!(refused(["", both, "", "", "", ""]), why("`cpu`"), "{both}");
+        }
+        assert_eq!(
+            refused([both_names, "", "", "", "", ""]),
+            why("page `main`")
+        );
+        assert_eq!(
+            refused(["", "", "", both_names, "", ""]),
+            why("folder `raid`")
+        );
+        assert_eq!(
+            refused(["", "", "", "", both_names, ""]),
+            why("page `boss` of folder `raid`")
+        );
+
+        // Each part on its own can be written its way.
+        let mixed = load(&all_texts([
+            "name: \"One\"\nlanguages: { es: { name: \"Uno\" } }",
+            map,
+            "",
+            "name: { en: \"One\", es: \"Uno\" }",
+            "",
+            "label: \"One\"\nlanguages: { es: { label: \"Uno\" } }",
+        ]))
+        .unwrap();
+        assert!(mixed.english_base());
+        assert_eq!(
+            mixed.text_languages(),
+            [LanguageTag::parse("es").unwrap()].into()
+        );
+    }
+
+    #[test]
+    fn the_schema_says_what_is_wrong_in_a_text_by_language() {
+        let at = |body: &str| {
+            let refused = load(&with_component(&format!("keys: \"m\"\n        {body}")))
+                .err()
+                .unwrap_or_else(|| panic!("{body} loads"));
+            let (_, rest) = refused
+                .split_once("the template does not satisfy the schema at `/pages/0/components/0")
+                .unwrap_or_else(|| panic!("{body}: {refused}"));
+            rest.split_once('`').unwrap().0.to_string()
+        };
+        for field in ["label", "sublabel"] {
+            for (text, place) in [
+                ("{}", ""),
+                ("{ en: 3 }", "/en"),
+                ("{ en: x, es: { label: y } }", "/es"),
+                ("{ en: x, es: null }", "/es"),
+                ("{ en: x, Es: y }", ""),
+                ("{ en: x, es_ES: y }", ""),
+                ("{ en: x, spanish: y }", ""),
+                ("[x]", ""),
+                ("3", ""),
+            ] {
+                assert_eq!(
+                    at(&format!("{field}: {text}")),
+                    format!("/{field}{place}"),
+                    "{field}: {text}"
+                );
+            }
+        }
+        // Inside `languages`, a text is only a text.
+        assert_eq!(
+            at("languages: { es: { label: { en: x } } }"),
+            "/languages/es/label"
+        );
+        let name = load(&all_texts(["name: { en: 3 }", "", "", "", "", ""])).unwrap_err();
+        assert!(
+            name.starts_with("the template does not satisfy the schema at `/pages/0/name/en`: "),
+            "{name}"
+        );
+        let folder = load(&all_texts(["", "", "", "name: {}", "", ""])).unwrap_err();
+        assert!(
+            folder.starts_with("the template does not satisfy the schema at `/folders/0/name`: "),
+            "{folder}"
+        );
+        let face = load(&all_texts(["", "", "sublabel: { en: 3 }", "", "", ""])).unwrap_err();
+        assert!(
+            face.starts_with(
+                "the template does not satisfy the schema at `/pages/0/components/0/show/states/0/sublabel/en`: "
+            ),
+            "{face}"
+        );
+    }
+
+    #[test]
+    fn a_name_by_language_beside_it_follows_the_rules_of_a_name() {
+        let refused = |name: &str| load(&all_texts([name, "", "", "", "", ""])).unwrap_err();
+        assert_eq!(
+            refused("name: { en: \"Main\", es: \"Una banda de veinticinco jugadores\" }"),
+            "page `main` has an invalid name: it is longer than 24 characters (language `es`)"
+        );
+        let english = refused("name: { en: \" \", es: \"Principal\" }");
+        assert!(
+            english.starts_with("page `main` has an invalid name: it is empty"),
+            "{english}"
+        );
+    }
+
+    #[test]
+    fn the_languages_of_a_state_give_its_sublabel() {
+        let button = button_with(concat!(
+            "label: \"CPU\"\n        show:\n          source: system.cpu\n          states:\n",
+            "            - { when: { above: 80 }, sublabel: \"Now\", languages: { es: { sublabel: \"Ahora\" }, fr: { label: \"Chaud\", sublabel: \"Fort\" } } }",
+        ));
+        let entry = |raw: &str| {
+            button.show.as_ref().unwrap().faces[0]
+                .languages
+                .get(&LanguageTag::parse(raw).unwrap())
+                .cloned()
+        };
+        assert_eq!(
+            entry("es"),
+            Some(FaceEntry {
+                label: None,
+                sublabel: Some("Ahora".into())
+            })
+        );
+        assert_eq!(entry("fr"), Some(says("Chaud", Some("Fort"))));
+    }
+
     #[test]
     fn a_bad_language_is_refused() {
         let src = FsTemplateSource::new(catalog()).unwrap();
@@ -3964,7 +4536,7 @@ sidebar:
             assert_eq!(
                 src.load_str(&yaml).unwrap_err().0,
                 format!(
-                    "`btn` has the language `{language}`; a language is written like `es` or `es-ES`"
+                    "`btn` has the language `{language}`; a language is written like `es`, `es-ES` or `zh-Hans`"
                 ),
                 "{language}"
             );

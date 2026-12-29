@@ -10,7 +10,7 @@ use std::time::Duration;
 use crate::action::Action;
 use crate::error::InvalidCode;
 use crate::image::ImageRef;
-use crate::language::LanguageTag;
+use crate::language::{FaceEntry, LanguageTag};
 use crate::theme::{ThemeOverrides, Tone};
 
 /// What a button shows: its source, how often it is read again, and the
@@ -25,6 +25,10 @@ pub struct Show {
     /// first whose condition the reading meets is the one it shows. Empty
     /// for a button that is always as it is written.
     pub faces: Vec<Face>,
+    /// What it writes between the units and the tenths of a number: the one
+    /// of the language the button is shown in, `.` until it is in one (see
+    /// `Template::writing_numbers_in`).
+    pub decimal_mark: char,
 }
 
 /// One face of a button: its condition and what it changes while the
@@ -48,8 +52,9 @@ pub struct Face {
     pub tone: Option<Tone>,
     /// What a tap fires instead of the button's own tap; only keys.
     pub tap: Option<Action>,
-    /// Its label in each language it declares, over its own `label`.
-    pub languages: BTreeMap<LanguageTag, String>,
+    /// What it says in each language it declares, over its own `label` and
+    /// `sublabel`.
+    pub languages: BTreeMap<LanguageTag, FaceEntry>,
 }
 
 /// When a face is the one shown, from a closed set.
@@ -257,7 +262,7 @@ impl Show {
                 Some(Reading::Percent(percent)),
             ) => percent.to_string(),
             (Source::SystemMemory(MemoryUnit::Gb), Some(Reading::Gigabytes { tenths })) => {
-                format!("{}.{}", tenths / 10, tenths % 10)
+                format!("{}{}{}", tenths / 10, self.decimal_mark, tenths % 10)
             }
             _ => NO_VALUE.to_string(),
         }
@@ -443,6 +448,7 @@ mod tests {
             source: Source::Clock(ClockFormat::default()),
             every_ms,
             faces: Vec::new(),
+            decimal_mark: '.',
         }
     }
 
@@ -467,6 +473,7 @@ mod tests {
             source,
             every_ms: None,
             faces: Vec::new(),
+            decimal_mark: '.',
         }
     }
 
@@ -570,6 +577,7 @@ mod tests {
             source: Source::SystemCpu,
             every_ms: Some(500),
             faces: Vec::new(),
+            decimal_mark: '.',
         };
         assert_eq!(own.every(), Some(Duration::from_millis(500)));
         assert_eq!(MemoryUnit::default(), MemoryUnit::Percent);

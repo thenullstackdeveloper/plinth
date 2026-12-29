@@ -69,10 +69,13 @@ export const settings = {
     title: "Language",
     system: (name: string): string => `System default (${name})`,
   },
-  /** The colours of the template that are hard to read. */
+  /** The colours of the template that are hard to read, and the languages it is in. */
   check: {
     title: "Template check",
     none: "No contrast problems",
+    languages: (names: string[]): string => `Languages: ${names.join(", ")}`,
+    missing: (name: string, n: number): string =>
+      `${name}: ${plural("en", n, { one: `${n} text missing`, other: `${n} texts missing` })}`,
     button: (id: string, text: string, background: string, ratio: string, needed: string): string =>
       `${id} · ${text} on ${background} · ${ratio}:1 (needs ${needed}:1)`,
     theme: (text: string, background: string, ratio: string, needed: string): string =>

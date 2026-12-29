@@ -28,7 +28,7 @@ use crate::commands::{
 };
 use crate::import::start_import;
 use crate::panel::{Panel, StartupError};
-use crate::say::{language_now, Label, UiLanguage};
+use crate::say::{language_now, log_line, Label, UiLanguage};
 use crate::templates::{
     check_template, template_loads, unread, TemplateFolders, TemplateRefusal, BUILTIN_PREFIX,
 };
@@ -631,12 +631,10 @@ fn choose_template<R: Runtime>(app: &AppHandle<R>, key: &str) {
             pick_on(folders, follow, panel, &key)
         });
         if let Err(refusal) = picked {
+            let log = log_line(&refusal);
             let card = StartupError::Template(refusal).card(language_now(&app));
             if let Err(e) = app.emit(TEMPLATE_ERROR_EVENT, &card) {
-                eprintln!(
-                    "plinth: could not tell the UI why `{key}` did not load ({}): {e}",
-                    card.message
-                );
+                eprintln!("{log}; and the UI could not be told: {e}");
             }
         }
     });

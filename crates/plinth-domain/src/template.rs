@@ -12,7 +12,7 @@ use crate::error::{FitArea, InvalidCode, Location, TemplateInvalid};
 use crate::gesture::{Gesture, GestureTimes};
 use crate::image::{ImageAsset, ImageRef};
 use crate::key::{limits, ComponentPosition, SchemaVersion, SidebarSide, VisualProps};
-use crate::language::{LanguageEntry, LanguageTag};
+use crate::language::{choose, decimal_mark, LanguageEntry, LanguageTag};
 use crate::nav::{DeckIndex, NavIntent};
 use crate::runtime::LockRule;
 use crate::show::{Face, Reading, Show, Source};
@@ -635,13 +635,14 @@ pub struct TemplateBuilder {
     effects: Effects,
     gestures: GestureTimes,
     swipe_disabled_when_locked: Option<bool>,
+    english_base: bool,
 }
 
 impl TemplateBuilder {
     /// A template declared for `version`. Until a part is given it has no
     /// pages, no folders, a right sidebar with no buttons, an empty theme, no images,
-    /// no default background, no panel background, `Effects::default()`, `GestureTimes::default()`
-    /// and nothing said about the swipe while locked.
+    /// no default background, no panel background, `Effects::default()`, `GestureTimes::default()`,
+    /// nothing said about the swipe while locked, and nothing said about the language it is in.
     pub fn new(version: SchemaVersion, metadata: TemplateMetadata) -> Self {
         Self {
             version,
@@ -660,6 +661,7 @@ impl TemplateBuilder {
             effects: Effects::default(),
             gestures: GestureTimes::default(),
             swipe_disabled_when_locked: None,
+            english_base: false,
         }
     }
 
@@ -718,6 +720,12 @@ impl TemplateBuilder {
     /// second tap makes a double tap.
     pub fn gestures(mut self, gestures: GestureTimes) -> Self {
         self.gestures = gestures;
+        self
+    }
+
+    /// Whether what the parts say without a language is in English.
+    pub fn english_base(mut self, english: bool) -> Self {
+        self.english_base = english;
         self
     }
 
@@ -798,6 +806,7 @@ impl TemplateBuilder {
             effects: self.effects,
             gestures: self.gestures,
             swipe_disabled_when_locked: self.swipe_disabled_when_locked,
+            english_base: self.english_base,
         })
     }
 
@@ -857,9 +866,16 @@ impl TemplateBuilder {
     /// Checks 1 to 10 on the template in each language it declares, in
     /// their order: what fails is that error in that language.
     fn check_languages(&self) -> Result<(), TemplateInvalid> {
-        for language in declared_languages(&self.pages, &self.folders, &self.sidebar) {
-            let (pages, folders, sidebar) =
-                localize(&self.pages, &self.folders, &self.sidebar, &language);
+        let mut declared = text_languages(&self.pages, &self.folders, &self.sidebar);
+        declared.extend(key_languages(&self.pages, &self.folders, &self.sidebar));
+        for language in declared {
+            let (pages, folders, sidebar) = localize(
+                &self.pages,
+                &self.folders,
+                &self.sidebar,
+                Some(&language),
+                Some(&language),
+            );
             let localized = TemplateBuilder {
                 pages,
                 folders,
@@ -1172,6 +1188,10 @@ pub struct Template {
     /// What the template wrote for `swipe_disabled_when_locked`. `None` when
     /// it does not say, so the lock stops the swipe.
     swipe_disabled_when_locked: Option<bool>,
+    /// Whether what it says without a language is in English: it is when one
+    /// of its texts has its languages beside it. Else nobody says which
+    /// language it is in, as in the templates written before that.
+    english_base: bool,
 }
 
 impl Template {
@@ -1437,39 +1457,141 @@ impl Template {
 }
 
 impl Template {
-    /// Every language the template declares, on any button, page or
-    /// folder.
-    pub fn languages(&self) -> BTreeSet<LanguageTag> {
-        declared_languages(&self.pages, &self.folders, &self.sidebar)
+    /// Every language a text of the template is written in besides its own:
+    /// a language that only changes keys is not one.
+    pub fn text_languages(&self) -> BTreeSet<LanguageTag> {
+        text_languages(&self.pages, &self.folders, &self.sidebar)
     }
 
-    /// The one language the whole template is shown in, for the languages
-    /// of the system in `preferred`: only the first counts, the one the
-    /// system shows itself in. Its exact form (`es-ES`) if the template
-    /// declares it, else its base (`es`); `None` when the template declares
-    /// neither, so every button is its own. The languages after the first
-    /// are the system's own fallbacks: a system in English with Spanish
-    /// added second shows an English template as written.
+    /// Every language that changes what a tap sends.
+    pub fn key_languages(&self) -> BTreeSet<LanguageTag> {
+        key_languages(&self.pages, &self.folders, &self.sidebar)
+    }
+
+    /// Whether what the template says without a language is in English.
+    pub fn english_base(&self) -> bool {
+        self.english_base
+    }
+
+    /// The one language the texts of the whole template are shown in, for who
+    /// prefers `preferred`, in that order; `None` for its own texts.
+    ///
+    /// With its own texts in English, it is the first of `preferred` it has
+    /// ([`choose`]), and English counts as one it has. Else nobody says which
+    /// language its own are in, so only the first of `preferred` counts, as
+    /// before a template could say it: its exact form (`es-ES`), or its base
+    /// (`es`).
     pub fn language_for(&self, preferred: &[LanguageTag]) -> Option<LanguageTag> {
-        let declared = self.languages();
-        let language = preferred.first()?;
-        [language.clone(), language.base()]
-            .into_iter()
-            .find(|candidate| declared.contains(candidate))
+        let mut declared = self.text_languages();
+        if self.english_base {
+            declared.insert(LanguageTag::english());
+            choose(preferred, &declared)
+        } else {
+            self.only_language_for(preferred.first()?)
+                .filter(|language| declared.contains(language))
+        }
     }
 
-    /// The template in `language`: each button that declares it takes the
-    /// action of its tap, its label and its sublabel from it, where it says
-    /// them, and keeps its `languages`; each page and folder that names
-    /// itself in it takes that name, and keeps its names. `None`, or a
-    /// language a button, page or folder does not declare, leaves it as it
-    /// is.
+    /// The one language a template that does not say which its own is takes for
+    /// who has `first`, for its texts and its keys alike: the exact form or
+    /// the base of `first`, of every language it declares for anything.
+    fn only_language_for(&self, first: &LanguageTag) -> Option<LanguageTag> {
+        let declared = declared_languages(&self.pages, &self.folders, &self.sidebar);
+        exact_or_base(first, &declared)
+    }
+
+    /// The language the keys of the template are those of, for who prefers
+    /// `first`: its exact form or its base, of those that change a key. With
+    /// its own texts in no known language, it is the one of its texts too.
+    pub fn keys_language_for(&self, first: Option<&LanguageTag>) -> Option<LanguageTag> {
+        let (first, declared) = (first?, self.key_languages());
+        if self.english_base {
+            exact_or_base(first, &declared)
+        } else {
+            self.only_language_for(first)
+                .filter(|language| declared.contains(language))
+        }
+    }
+
+    /// The language the template is read in by who prefers `preferred`:
+    /// English when it has none of them and its own texts are in English, and
+    /// `None` when nothing says which it is.
+    pub fn spoken_language(&self, preferred: &[LanguageTag]) -> Option<LanguageTag> {
+        self.language_for(preferred)
+            .or_else(|| self.english_base.then(LanguageTag::english))
+    }
+
+    /// For each language the template has, English too when its own texts are
+    /// in it, how many of its translated texts do not have it. A text no
+    /// language changes counts for none: it is the same in all of them. No
+    /// English is missing from texts that are in English: each has its own.
+    pub fn missing_texts(&self) -> BTreeMap<LanguageTag, usize> {
+        let texts: Vec<BTreeSet<&LanguageTag>> =
+            texts_by_language(&self.pages, &self.folders, &self.sidebar)
+                .into_iter()
+                .filter(|languages| !languages.is_empty())
+                .collect();
+        let mut missing: BTreeMap<LanguageTag, usize> = self
+            .text_languages()
+            .into_iter()
+            .map(|language| {
+                let lacks = |has: &&BTreeSet<&LanguageTag>| !has.contains(&language);
+                let without = match self.english_base && language.is_english() {
+                    true => 0,
+                    false => texts.iter().filter(lacks).count(),
+                };
+                (language, without)
+            })
+            .collect();
+        if self.english_base {
+            missing.insert(LanguageTag::english(), 0);
+        }
+        missing
+    }
+
+    /// The template in `language`, its texts and its keys: see
+    /// [`Template::in_languages`]. `None` leaves it as it is.
     pub fn in_language(&self, language: Option<&LanguageTag>) -> Template {
-        let Some(language) = language else {
-            return self.clone();
-        };
+        let template = self.in_languages(language, language);
+        match language {
+            Some(language) => template.writing_numbers_in(language),
+            None => template,
+        }
+    }
+
+    /// The template with its texts in `texts` and its keys in `keys`: each
+    /// button that declares them takes from them its label and its sublabel,
+    /// and the action of its tap, where they say it, and keeps its
+    /// `languages`; each face, page and folder takes its texts too, and keeps
+    /// the others. `None`, or a language a button, page or folder does not
+    /// declare, leaves it as it is.
+    pub fn in_languages(
+        &self,
+        texts: Option<&LanguageTag>,
+        keys: Option<&LanguageTag>,
+    ) -> Template {
         let (pages, folders, sidebar) =
-            localize(&self.pages, &self.folders, &self.sidebar, language);
+            localize(&self.pages, &self.folders, &self.sidebar, texts, keys);
+        Template {
+            pages,
+            folders,
+            sidebar,
+            ..self.clone()
+        }
+    }
+
+    /// The template with every number its buttons read written as `language`
+    /// writes it.
+    pub fn writing_numbers_in(&self, language: &LanguageTag) -> Template {
+        let mark = decimal_mark(language);
+        let (pages, folders, sidebar) =
+            each_button(&self.pages, &self.folders, &self.sidebar, |component| {
+                let mut component = component.clone();
+                if let Some(show) = &mut component.show {
+                    show.decimal_mark = mark;
+                }
+                component
+            });
         Template {
             pages,
             folders,
@@ -1479,8 +1601,8 @@ impl Template {
     }
 }
 
-/// Every language a button of `pages`, `folders` or `sidebar` declares, or
-/// the name of one of its pages or folders.
+/// Every language that `pages`, `folders` or `sidebar` declare for anything,
+/// even for nothing.
 fn declared_languages(
     pages: &[Page],
     folders: &[Folder],
@@ -1489,11 +1611,9 @@ fn declared_languages(
     let buttons = containers(pages, folders, sidebar)
         .flat_map(|container| container.components().iter())
         .flat_map(|component| {
-            component.languages.keys().chain(
-                faces(component)
-                    .iter()
-                    .flat_map(|face| face.languages.keys()),
-            )
+            let faces = faces(component).iter();
+            let of_faces = faces.flat_map(|face| face.languages.keys());
+            component.languages.keys().chain(of_faces)
         });
     let page_names = pages
         .iter()
@@ -1504,6 +1624,75 @@ fn declared_languages(
         .chain(page_names)
         .chain(folder_names)
         .cloned()
+        .collect()
+}
+
+/// `wanted` as it is, or without what follows its language, if `declared` has
+/// it.
+fn exact_or_base(wanted: &LanguageTag, declared: &BTreeSet<LanguageTag>) -> Option<LanguageTag> {
+    [wanted.clone(), wanted.base()]
+        .into_iter()
+        .find(|candidate| declared.contains(candidate))
+}
+
+/// Every text of `pages`, `folders` and `sidebar` that may have other
+/// languages, as the languages it has: the label and the sublabel of each
+/// button and of each of its faces, and the name of each page and folder.
+fn texts_by_language<'a>(
+    pages: &'a [Page],
+    folders: &'a [Folder],
+    sidebar: &'a Sidebar,
+) -> Vec<BTreeSet<&'a LanguageTag>> {
+    /// The languages of `entries` that say what `text` picks.
+    fn with<E>(
+        entries: &BTreeMap<LanguageTag, E>,
+        text: fn(&E) -> &Option<String>,
+    ) -> BTreeSet<&LanguageTag> {
+        entries
+            .iter()
+            .filter(|(_, entry)| text(entry).is_some())
+            .map(|(language, _)| language)
+            .collect()
+    }
+    let mut texts = Vec::new();
+    for component in
+        containers(pages, folders, sidebar).flat_map(|container| container.components().iter())
+    {
+        texts.push(with(&component.languages, |entry| &entry.label));
+        texts.push(with(&component.languages, |entry| &entry.sublabel));
+        for face in faces(component) {
+            texts.push(with(&face.languages, |entry| &entry.label));
+            texts.push(with(&face.languages, |entry| &entry.sublabel));
+        }
+    }
+    let of_folders = folders.iter().flat_map(|folder| folder.pages.iter());
+    texts.extend(
+        pages
+            .iter()
+            .chain(of_folders)
+            .map(|page| page.names.keys().collect()),
+    );
+    texts.extend(folders.iter().map(|folder| folder.names.keys().collect()));
+    texts
+}
+
+/// Every language a text of `pages`, `folders` or `sidebar` has.
+fn text_languages(pages: &[Page], folders: &[Folder], sidebar: &Sidebar) -> BTreeSet<LanguageTag> {
+    texts_by_language(pages, folders, sidebar)
+        .into_iter()
+        .flatten()
+        .cloned()
+        .collect()
+}
+
+/// Every language that changes the action of a tap of `pages`, `folders` or
+/// `sidebar`.
+fn key_languages(pages: &[Page], folders: &[Folder], sidebar: &Sidebar) -> BTreeSet<LanguageTag> {
+    containers(pages, folders, sidebar)
+        .flat_map(|container| container.components().iter())
+        .flat_map(|component| component.languages.iter())
+        .filter(|(_, entry)| entry.action.is_some())
+        .map(|(language, _)| language.clone())
         .collect()
 }
 
@@ -1534,42 +1723,46 @@ fn each_button(
     (pages, folders, sidebar)
 }
 
-/// `pages`, `folders` and `sidebar` in `language`: each button that declares
-/// it with the action of its tap, its label and its sublabel from its entry,
-/// where the entry says them, each face that declares it with the label its
-/// entry gives (a face's sublabel is not translated, and goes over the
-/// button's in any language), and each page and folder that names itself
-/// in it with that name.
+/// `pages`, `folders` and `sidebar` with their texts in `texts` and their
+/// keys in `keys`: each button with the label and the sublabel of its entry
+/// in the first and the action of its tap of its entry in the second, where
+/// they say them; each face with the label and the sublabel of its own entry,
+/// which go over the button's; and each page and folder with its name. `None`
+/// changes nothing.
 fn localize(
     pages: &[Page],
     folders: &[Folder],
     sidebar: &Sidebar,
-    language: &LanguageTag,
+    texts: Option<&LanguageTag>,
+    keys: Option<&LanguageTag>,
 ) -> (Vec<Page>, Vec<Folder>, Sidebar) {
-    let component = |component: &Component| -> Component {
-        let mut component = component.clone();
-        if let Some(entry) = component.languages.get(language).cloned() {
-            if let Some(action) = entry.action {
-                component.action = Some(action);
-            }
-            if let Some(label) = entry.label {
-                component.visual.label = Some(label);
-            }
-            if let Some(sublabel) = entry.sublabel {
-                component.visual.sublabel = Some(sublabel);
-            }
+    /// Puts `other` in the place of `text`, if there is one.
+    fn take<T: Clone>(text: &mut Option<T>, other: Option<&T>) {
+        if let Some(other) = other {
+            *text = Some(other.clone());
         }
-        if let Some(show) = &mut component.show {
-            for face in &mut show.faces {
-                if let Some(label) = face.languages.get(language) {
-                    face.label = Some(label.clone());
-                }
+    }
+    let component = |original: &Component| -> Component {
+        let mut component = original.clone();
+        if let Some(entry) = keys.and_then(|language| original.languages.get(language)) {
+            take(&mut component.action, entry.action.as_ref());
+        }
+        if let Some(entry) = texts.and_then(|language| original.languages.get(language)) {
+            take(&mut component.visual.label, entry.label.as_ref());
+            take(&mut component.visual.sublabel, entry.sublabel.as_ref());
+        }
+        for face in component.show.iter_mut().flat_map(|show| &mut show.faces) {
+            if let Some(entry) = texts.and_then(|language| face.languages.get(language)) {
+                take(&mut face.label, entry.label.as_ref());
+                take(&mut face.sublabel, entry.sublabel.as_ref());
             }
         }
         component
     };
     let named = |name: &Option<DisplayName>, names: &BTreeMap<LanguageTag, DisplayName>| {
-        names.get(language).cloned().or_else(|| name.clone())
+        texts
+            .and_then(|language| names.get(language).cloned())
+            .or_else(|| name.clone())
     };
     let page = |page: &Page| Page {
         components: page.components.iter().map(component).collect(),
@@ -2074,6 +2267,7 @@ mod tests {
     use crate::image::ImageRef;
     use crate::image::{ImageKind, ImagePath};
     use crate::key::{KeyChord, KeyMacro, ScanCode};
+    use crate::language::FaceEntry;
     use crate::show::Condition;
     use crate::testing::{ComponentBuilder, TemplateFixture};
     use crate::theme::{Srgb8, ThemeCatalog, TokenPath, TokenRule, TokenSpec, TokenValue};
@@ -2287,12 +2481,21 @@ mod tests {
         LanguageTag::parse(raw).unwrap()
     }
 
+    /// What a face says in a language.
+    fn says(label: Option<&str>, sublabel: Option<&str>) -> FaceEntry {
+        FaceEntry {
+            label: label.map(str::to_string),
+            sublabel: sublabel.map(str::to_string),
+        }
+    }
+
     /// The clock in its own format, read as often as it says.
     fn clock_show() -> Show {
         Show {
             source: crate::show::Source::Clock(crate::show::ClockFormat::default()),
             every_ms: None,
             faces: Vec::new(),
+            decimal_mark: '.',
         }
     }
 
@@ -2317,6 +2520,7 @@ mod tests {
             source: crate::show::Source::SystemCpu,
             every_ms: None,
             faces,
+            decimal_mark: '.',
         }
     }
 
@@ -2691,7 +2895,7 @@ mod tests {
         spanish_face.label = Some("Hot".into());
         spanish_face
             .languages
-            .insert(tag("es"), "Caliente {value}".into());
+            .insert(tag("es"), says(Some("Caliente {value}"), None));
         let own_face = Face {
             label: Some("Busy".into()),
             ..face(Condition::Above(50))
@@ -2745,12 +2949,12 @@ mod tests {
                 .tap(keys_m())
                 .label("CPU")
                 .show(cpu_show(vec![Face {
-                    languages: BTreeMap::from([(tag("fr"), "Chaud".to_string())]),
+                    languages: BTreeMap::from([(tag("fr"), says(Some("Chaud"), None))]),
                     ..face(Condition::Above(80))
                 }]))
                 .build()])
             .build();
-        assert_eq!(only_face.languages(), BTreeSet::from([tag("fr")]));
+        assert_eq!(only_face.text_languages(), BTreeSet::from([tag("fr")]));
         let french = only_face.in_language(Some(&tag("fr")));
         let cpu = french.find_component(&ComponentId::new("cpu")).unwrap();
         assert_eq!(
@@ -2838,6 +3042,7 @@ mod tests {
             source: crate::show::Source::SelfToggle,
             every_ms,
             faces,
+            decimal_mark: '.',
         }
     }
 
@@ -3075,7 +3280,7 @@ mod tests {
     fn language_for_follows_windows_order() {
         let tags = |raw: &[&str]| raw.iter().map(|t| tag(t)).collect::<Vec<_>>();
         let es_en = declaring(&["es", "en"]);
-        assert_eq!(es_en.languages(), [tag("en"), tag("es")].into());
+        assert_eq!(es_en.text_languages(), [tag("en"), tag("es")].into());
         // Windows in Spanish, then English: Spanish, by its base.
         assert_eq!(
             es_en.language_for(&tags(&["es-ES", "en-US"])),
@@ -3108,7 +3313,7 @@ mod tests {
         let none = TemplateFixture::new()
             .page(vec![ComponentBuilder::button("b").build()])
             .build();
-        assert!(none.languages().is_empty());
+        assert!(none.text_languages().is_empty());
         assert_eq!(none.language_for(&tags(&["es-ES"])), None);
     }
 
@@ -3376,7 +3581,7 @@ mod tests {
             ])
             .build()
             .unwrap();
-        assert_eq!(page_only.languages(), [tag("es")].into());
+        assert_eq!(page_only.text_languages(), [tag("es")].into());
         assert_eq!(page_only.language_for(&preferred), Some(tag("es")));
         // Its only `fr` is in the name of a folder, and its only `de` in
         // the name of one of its pages.
@@ -3389,9 +3594,477 @@ mod tests {
             .unwrap()
             .with_names(names(&[("fr", "Raid")])),
         );
-        assert_eq!(folder_only.languages(), [tag("de"), tag("fr")].into());
+        assert_eq!(folder_only.text_languages(), [tag("de"), tag("fr")].into());
         assert_eq!(folder_only.language_for(&[tag("fr-FR")]), Some(tag("fr")));
         assert_eq!(folder_only.language_for(&[tag("de-AT")]), Some(tag("de")));
+    }
+
+    fn tags(raw: &[&str]) -> Vec<LanguageTag> {
+        raw.iter().map(|raw| tag(raw)).collect()
+    }
+
+    /// A button `id` that sends `m`, says `label` and `sublabel`, and says
+    /// each of `texts`, `(language, label, sublabel)`, in its language.
+    fn saying(
+        (id, col): (&str, u16),
+        (label, sublabel): (&str, Option<&str>),
+        texts: &[(&str, Option<&str>, Option<&str>)],
+    ) -> Component {
+        let mut button = ComponentBuilder::button(id)
+            .at(0, col)
+            .tap(keys_m())
+            .label(label)
+            .build();
+        button.visual.sublabel = sublabel.map(str::to_string);
+        for (language, label, sublabel) in texts {
+            button.languages.insert(
+                tag(language),
+                LanguageEntry {
+                    action: None,
+                    label: label.map(str::to_string),
+                    sublabel: sublabel.map(str::to_string),
+                },
+            );
+        }
+        button
+    }
+
+    /// `buttons` on one page of a template whose own texts are in English,
+    /// or in a language nobody says.
+    fn based(english: bool, buttons: Vec<Component>) -> Template {
+        TemplateFixture::new()
+            .page(buttons)
+            .builder()
+            .english_base(english)
+            .build()
+            .unwrap()
+    }
+
+    /// One button for each of `languages`, on a template in English.
+    fn english_with(languages: &[&str]) -> Template {
+        let texts: Vec<_> = languages
+            .iter()
+            .map(|language| (*language, Some("x"), None))
+            .collect();
+        based(true, vec![saying(("b", 0), ("Jump", None), &texts)])
+    }
+
+    /// The label of the button `id` for who prefers `preferred`.
+    fn read_by(template: &Template, preferred: &[&str], id: &str) -> Option<String> {
+        template
+            .in_language(template.language_for(&tags(preferred)).as_ref())
+            .find_component(&ComponentId::new(id))
+            .and_then(|button| button.visual.label.clone())
+    }
+
+    #[test]
+    fn a_template_says_whether_its_own_texts_are_in_english() {
+        let button = || vec![saying(("b", 0), ("Jump", None), &[])];
+        assert!(based(true, button()).english_base());
+        assert!(!based(false, button()).english_base());
+        // It does not say so unless it is told.
+        assert!(!TemplateFixture::new().page(button()).build().english_base());
+        // What is shown of it is as the template.
+        let template = based(true, button());
+        assert!(template.in_language(Some(&tag("es"))).english_base());
+        assert!(template.in_language(None).english_base());
+    }
+
+    #[test]
+    fn a_language_that_only_changes_keys_has_no_texts() {
+        let template = TemplateFixture::new()
+            .page(vec![
+                ComponentBuilder::button("find")
+                    .tap(keys_m())
+                    .label("Find")
+                    .language("de", Some(ctrl(18)), None)
+                    .language("es", Some(ctrl(18)), Some("Buscar"))
+                    .language("fr", None, Some("Chercher"))
+                    // It says nothing at all.
+                    .language("it", None, None)
+                    .build(),
+                saying(("save", 1), ("Save", None), &[("pl", None, Some("Ctrl"))]),
+            ])
+            .build();
+        assert_eq!(
+            template.text_languages(),
+            [tag("es"), tag("fr"), tag("pl")].into()
+        );
+        assert_eq!(template.key_languages(), [tag("de"), tag("es")].into());
+        // So it does not decide the texts.
+        assert_eq!(template.language_for(&tags(&["de-DE"])), None);
+        assert_eq!(template.language_for(&tags(&["es-ES"])), Some(tag("es")));
+    }
+
+    /// Its own texts may be in Spanish: English is a language as any other.
+    #[test]
+    fn english_can_be_missing_from_a_template_that_does_not_say_its_language() {
+        let template = TemplateFixture::new()
+            .page(vec![
+                ComponentBuilder::button("jump")
+                    .tap(keys_m())
+                    .label("Saltar")
+                    .language("en", None, Some("Jump"))
+                    .language("fr", None, Some("Sauter"))
+                    .build(),
+                saying(
+                    ("find", 1),
+                    ("Buscar", None),
+                    &[("fr", Some("Chercher"), None)],
+                ),
+            ])
+            .build();
+        assert_eq!(
+            template.missing_texts(),
+            [(tag("en"), 1), (tag("fr"), 0)].into()
+        );
+    }
+
+    /// As before a template could say its own language: one, for all of it.
+    #[test]
+    fn a_template_that_does_not_say_its_language_takes_one_for_its_texts_and_its_keys() {
+        // (what `es` changes, what `es-ES` changes, the label and the keys)
+        let (label, keys) = ((None, Some("Buscar")), (Some(ctrl(48)), None));
+        for (es, es_es, shown) in [
+            (label.clone(), keys.clone(), ("Find", ctrl(48))),
+            (keys.clone(), label.clone(), ("Buscar", ctrl(33))),
+            // One that says nothing is one it declares, all the same.
+            (label.clone(), (None, None), ("Find", ctrl(33))),
+            (
+                (Some(ctrl(48)), Some("Buscar")),
+                (None, None),
+                ("Find", ctrl(33)),
+            ),
+        ] {
+            let find = ComponentBuilder::button("find").tap(ctrl(33)).label("Find");
+            let find = find.language("es", es.0, es.1);
+            let find = find.language("es-ES", es_es.0, es_es.1).build();
+            let template = TemplateFixture::new().page(vec![find]).build();
+            let system = tags(&["es-ES"]);
+            let texts = template.language_for(&system);
+            let keys = template.keys_language_for(system.first());
+            let template = template.in_languages(texts.as_ref(), keys.as_ref());
+            let find = &template.pages()[0].components()[0];
+            assert_eq!(find.visual.label.as_deref(), Some(shown.0));
+            assert_eq!(find.action, Some(shown.1));
+        }
+    }
+
+    #[test]
+    fn every_text_counts_for_the_languages_of_the_texts() {
+        let of_a_face = |entry: FaceEntry| {
+            let mut hot = face(Condition::Above(80));
+            hot.languages.insert(tag("ru"), entry);
+            TemplateFixture::new()
+                .page(vec![ComponentBuilder::button("cpu")
+                    .tap(keys_m())
+                    .show(cpu_show(vec![hot]))
+                    .build()])
+                .build()
+        };
+        for entry in [says(Some("Жарко"), None), says(None, Some("Жарко"))] {
+            let template = of_a_face(entry);
+            assert_eq!(template.text_languages(), [tag("ru")].into());
+            assert!(template.key_languages().is_empty());
+        }
+        let in_the_sidebar = TemplateFixture::new()
+            .page(vec![saying(("a", 0), ("A", None), &[])])
+            .sidebar(vec![saying(
+                ("b", 0),
+                ("B", None),
+                &[("ko", Some("나"), None)],
+            )])
+            .build();
+        assert_eq!(in_the_sidebar.text_languages(), [tag("ko")].into());
+    }
+
+    #[test]
+    fn a_template_in_english_takes_the_first_language_it_has() {
+        for (preferred, languages, expected) in [
+            // English counts as declared, though no text says it.
+            (&["en-US", "es-ES"][..], &["es"][..], "en"),
+            (&["es-ES", "en-US"], &["es"], "es"),
+            (&["ca-ES", "es-ES"], &["es"], "es"),
+            // The language chosen goes first, and Windows' after it.
+            (&["fr", "es-ES"], &["es"], "es"),
+            (&["fr", "es-ES"], &["es", "fr"], "fr"),
+            // English is asked for before Spanish.
+            (&["fr", "en-US", "es-ES"], &["es"], "en"),
+            // Another variant of the same language, and never another script.
+            (&["pt-PT"], &["pt-BR"], "pt-BR"),
+            (&["zh-TW", "es-ES"], &["es", "zh-Hans"], "es"),
+            (&["en-GB"], &["en-GB", "es"], "en-GB"),
+            // None of them: the English it is written in.
+            (&["ja"], &["es", "fr"], "en"),
+            (&[], &["es"], "en"),
+        ] {
+            let template = english_with(languages);
+            assert_eq!(
+                template.spoken_language(&tags(preferred)),
+                Some(tag(expected)),
+                "{preferred:?} of en and {languages:?}"
+            );
+            let shown = if languages.contains(&expected) {
+                "x"
+            } else {
+                "Jump"
+            };
+            assert_eq!(
+                read_by(&template, preferred, "b").as_deref(),
+                Some(shown),
+                "{preferred:?} of en and {languages:?}"
+            );
+        }
+    }
+
+    /// The rule of the templates written before a text could have its
+    /// languages beside it: their own texts may be in Spanish.
+    #[test]
+    fn a_template_that_does_not_say_its_language_keeps_its_rule() {
+        let spanish = based(
+            false,
+            vec![saying(
+                ("b", 0),
+                ("Saltar", None),
+                &[("en", Some("Jump"), None)],
+            )],
+        );
+        for (preferred, expected, label) in [
+            (&["es-ES", "en-US"][..], None, "Saltar"),
+            (&["en-US", "es-ES"], Some("en"), "Jump"),
+            (&["en"], Some("en"), "Jump"),
+            (&["fr", "en-US"], None, "Saltar"),
+            (&[], None, "Saltar"),
+        ] {
+            assert_eq!(
+                spanish.language_for(&tags(preferred)),
+                expected.map(tag),
+                "{preferred:?}"
+            );
+            // Written as it is, nobody knows in which language it is.
+            assert_eq!(
+                spanish.spoken_language(&tags(preferred)),
+                expected.map(tag),
+                "{preferred:?}"
+            );
+            assert_eq!(
+                read_by(&spanish, preferred, "b").as_deref(),
+                Some(label),
+                "{preferred:?}"
+            );
+        }
+        // Only the exact one or its base, never another variant.
+        let brazilian = based(
+            false,
+            vec![saying(
+                ("b", 0),
+                ("Jump", None),
+                &[("pt-BR", Some("Pular"), None)],
+            )],
+        );
+        assert_eq!(brazilian.language_for(&tags(&["pt-PT"])), None);
+        assert_eq!(brazilian.spoken_language(&tags(&["pt-PT"])), None);
+        assert_eq!(
+            brazilian.language_for(&tags(&["pt-BR"])),
+            Some(tag("pt-BR"))
+        );
+        // One with no languages at all.
+        let plain = based(false, vec![saying(("b", 0), ("Jump", None), &[])]);
+        assert_eq!(plain.spoken_language(&tags(&["en-US"])), None);
+    }
+
+    #[test]
+    fn a_text_without_the_language_of_the_template_is_in_english() {
+        let template = based(
+            true,
+            vec![
+                saying(
+                    ("jump", 0),
+                    ("Jump", Some("Space")),
+                    &[
+                        ("es", Some("Saltar"), None),
+                        ("fr", Some("Sauter"), Some("Espace")),
+                    ],
+                ),
+                saying(("run", 1), ("Run", None), &[("es", Some("Correr"), None)]),
+                saying(("name", 2), ("Stormwind", None), &[]),
+            ],
+        );
+        // French on Windows in Spanish: never a Spanish text among the French.
+        let read = |id| read_by(&template, &["fr", "es-ES"], id);
+        assert_eq!(read("jump").as_deref(), Some("Sauter"));
+        assert_eq!(read("run").as_deref(), Some("Run"));
+        assert_eq!(read("name").as_deref(), Some("Stormwind"));
+        // `Space` has French and not Spanish; the loose text counts for none.
+        assert_eq!(
+            template.missing_texts(),
+            [(tag("en"), 0), (tag("es"), 1), (tag("fr"), 1)].into()
+        );
+    }
+
+    #[test]
+    fn every_kind_of_text_is_counted_when_it_is_missing() {
+        let mut hot = face(Condition::Above(80));
+        hot.label = Some("Hot".into());
+        hot.sublabel = Some("Now".into());
+        hot.languages
+            .insert(tag("es"), says(Some("Caliente"), Some("Ahora")));
+        let mut cpu = saying(
+            ("cpu", 0),
+            ("CPU", Some("Load")),
+            &[("es", Some("Procesador"), Some("Carga"))],
+        );
+        cpu.show = Some(cpu_show(vec![hot]));
+        // Keys are not a text.
+        cpu.languages.insert(
+            tag("de"),
+            LanguageEntry {
+                action: Some(ctrl(18)),
+                label: None,
+                sublabel: None,
+            },
+        );
+        let raid = Folder::new(
+            FolderId::new("raid").unwrap(),
+            AfterPress::Close,
+            vec![back_page("boss")
+                .with_name(Some(display("Boss")))
+                .with_names(names(&[("es", "Jefe")]))],
+        )
+        .unwrap()
+        .with_name(Some(display("Raid")))
+        .with_names(names(&[("es", "Banda")]));
+        let page = Page::new(
+            PageId::declared("main").unwrap(),
+            vec![
+                cpu,
+                ComponentBuilder::button("open")
+                    .at(0, 1)
+                    .tap(open_raid())
+                    .build(),
+            ],
+        )
+        .unwrap()
+        .with_name(Some(display("Main")))
+        .with_names(names(&[("es", "Principal"), ("fr", "Accueil")]));
+        let sidebar = Sidebar {
+            default_side: SidebarSide::Right,
+            components: vec![saying(
+                ("lock", 0),
+                ("Lock", None),
+                &[("es", Some("Bloquear"), None)],
+            )],
+        };
+        let of = |english| {
+            TemplateFixture::new()
+                .builder()
+                .pages(vec![page.clone()])
+                .folders(vec![raid.clone()])
+                .sidebar(sidebar.clone())
+                .english_base(english)
+                .build()
+                .unwrap()
+                .missing_texts()
+        };
+        // Eight texts: two of the button, two of its face, three names and
+        // the one of the sidebar. French has only the name of the page.
+        assert_eq!(
+            of(true),
+            [(tag("en"), 0), (tag("es"), 0), (tag("fr"), 7)].into()
+        );
+        // The same when the template does not say that its own are English.
+        assert_eq!(of(false), [(tag("es"), 0), (tag("fr"), 7)].into());
+    }
+
+    #[test]
+    fn a_template_with_no_translated_text_lacks_none() {
+        let plain = based(false, vec![saying(("b", 0), ("Jump", None), &[])]);
+        assert!(plain.missing_texts().is_empty());
+        assert!(plain.text_languages().is_empty());
+        assert!(plain.key_languages().is_empty());
+    }
+
+    #[test]
+    fn a_face_says_its_sublabel_in_its_language() {
+        let mut hot = face(Condition::Above(80));
+        hot.label = Some("Hot".into());
+        hot.sublabel = Some("Now {value}".into());
+        hot.languages
+            .insert(tag("es"), says(None, Some("Ahora {value}")));
+        hot.languages.insert(tag("fr"), says(Some("Chaud"), None));
+        let mut cpu = saying(
+            ("cpu", 0),
+            ("CPU", Some("Load")),
+            &[("es", Some("Procesador"), Some("Carga"))],
+        );
+        cpu.show = Some(cpu_show(vec![hot]));
+        let template = based(true, vec![cpu]);
+        let shown = |language: &str| {
+            let button = template
+                .in_language(Some(&tag(language)))
+                .find_component(&ComponentId::new("cpu"))
+                .unwrap()
+                .faced(Some(&Reading::Percent(90)));
+            (button.visual.label, button.visual.sublabel)
+        };
+        let text = |raw: &str| Some(raw.to_string());
+        // What the face does not say in a language is the face's own.
+        assert_eq!(shown("es"), (text("Hot"), text("Ahora 90")));
+        assert_eq!(shown("fr"), (text("Chaud"), text("Now 90")));
+        assert_eq!(shown("en"), (text("Hot"), text("Now 90")));
+    }
+
+    #[test]
+    fn a_number_is_written_as_the_language_of_the_template_writes_it() {
+        let mut memory = saying(
+            ("memory", 0),
+            ("{value} GB", Some("{value}")),
+            &[("es", Some("{value} GB en uso"), None)],
+        );
+        memory.show = Some(Show {
+            source: crate::show::Source::SystemMemory(crate::show::MemoryUnit::Gb),
+            every_ms: None,
+            faces: Vec::new(),
+            decimal_mark: '.',
+        });
+        let mut clock = saying(("clock", 1), ("{value}", None), &[("es", None, None)]);
+        clock.show = Some(Show {
+            source: crate::show::Source::Clock(
+                crate::show::ClockFormat::parse("dd.MM.yyyy HH:mm").unwrap(),
+            ),
+            every_ms: None,
+            faces: Vec::new(),
+            decimal_mark: '.',
+        });
+        let template = based(true, vec![memory, clock]);
+        let shown = |language: &str, id: &str, reading: Reading| {
+            let button = template
+                .in_language(Some(&tag(language)))
+                .find_component(&ComponentId::new(id))
+                .unwrap()
+                .faced(Some(&reading));
+            (button.visual.label, button.visual.sublabel)
+        };
+        let gb = || Reading::Gigabytes { tenths: 240 };
+        let text = |raw: &str| Some(raw.to_string());
+        assert_eq!(
+            shown("es", "memory", gb()),
+            (text("24,0 GB en uso"), text("24,0"))
+        );
+        assert_eq!(shown("en", "memory", gb()), (text("24.0 GB"), text("24.0")));
+        // A date is as the template writes it, in any language.
+        let time = || {
+            Reading::Time(crate::show::LocalTime {
+                year: 2026,
+                month: 7,
+                day: 5,
+                hour: 13,
+                minute: 5,
+                second: 9,
+            })
+        };
+        assert_eq!(shown("es", "clock", time()).0, text("05.07.2026 13:05"));
+        assert_eq!(shown("en", "clock", time()).0, text("05.07.2026 13:05"));
     }
 
     /// `code`, found in the template as it is in `language`.

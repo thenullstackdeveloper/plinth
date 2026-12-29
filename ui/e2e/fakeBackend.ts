@@ -5,6 +5,7 @@ import type {
   Applications,
   ComponentDto,
   ContrastFailure,
+  LanguageCheck,
   Display,
   DisplaySettings,
   Effects,
@@ -237,6 +238,10 @@ export type FakeOptions = {
   launches?: Record<string, string>;
   /** What `template_checks` answers for the template: the pairs of its colours that fall short. None when absent. */
   contrast?: ContrastFailure[];
+  /** The languages `template_checks` says the template is in, and what each lacks. None when absent. */
+  languages?: LanguageCheck[];
+  /** The language the template is shown in; `null`, as for one that does not say it, when absent. */
+  templateLanguage?: string | null;
   /** What `import_summary` answers, for the import window; `DEFAULT_IMPORT_SUMMARY` when absent. */
   importSummary?: ImportSummary;
   /**
@@ -551,6 +556,10 @@ type TemplateData = {
   launches: Record<string, string>;
   /** The pairs of its colours that fall short of their contrast. */
   contrast: ContrastFailure[];
+  /** The languages it is in, and what each lacks. */
+  languages: LanguageCheck[];
+  /** The language it is shown in, if it says it. */
+  language: string | null;
   /** The key of `images` behind the whole panel, if any. */
   panelBackgroundId?: string;
 };
@@ -576,6 +585,8 @@ function templateData(options: FakeOptions): TemplateData {
     repeats: options.repeats ?? {},
     launches: options.launches ?? {},
     contrast: options.contrast ?? [],
+    languages: options.languages ?? [],
+    language: options.templateLanguage ?? null,
     ...(options.panelBackgroundId !== undefined && { panelBackgroundId: options.panelBackgroundId }),
   };
 }
@@ -648,7 +659,7 @@ export type FakeCall = { cmd: string; args: unknown };
  * tray does, and `emitReadings` give buttons new labels and fire
  * `panel-readings`, as Rust's reading thread does. A button with no tap
  * (`actionKind` `none`) is never `enabled`, and every press on it answers the
- * view unchanged. `template_checks` answers with the template's `options.contrast`, and
+ * view unchanged. `template_checks` answers with the template's `options.contrast` and `options.languages`, and
  * `default_theme` with the default theme, whatever the template's. The import window's `import_summary` answers with
  * `options.importSummary`, `import_accept` and `import_save_report` with
  * `options.importDone`, and `import_cancel` with nothing.
@@ -946,6 +957,7 @@ export function fakeWindow(
 
   const view = (transition: NavTransition = "none") => ({
     generation: state.generation,
+    language: data.language,
     view: {
       key: key(),
       location: {
@@ -1415,7 +1427,7 @@ export function fakeWindow(
         case "set_language":
           return chooseLanguage((args as { tag: string | null }).tag);
         case "template_checks":
-          return data.contrast;
+          return { contrast: data.contrast, languages: data.languages };
         case "default_theme":
           return setup.defaultTheme;
         case "list_templates": {

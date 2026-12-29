@@ -78,6 +78,11 @@ impl UiLanguage {
         }
     }
 
+    /// It as a language of a template or of the system.
+    pub fn language(self) -> LanguageTag {
+        LanguageTag::parse(self.tag()).expect("every tag of these is one")
+    }
+
     /// How those who speak it call it.
     pub const fn own_name(self) -> &'static str {
         match self {

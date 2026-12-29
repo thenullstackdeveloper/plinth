@@ -184,6 +184,9 @@ The pairs of colours of the template on the panel that are too close to read wel
 color.button.text.rest on color.button.background.rest · 1.1:1 (needs 4.5:1)`, or **No contrast
 problems**. It only warns: the template stays as it is.
 
+Under them, the languages the template is in, and how many texts each one lacks, such as `French: 3 texts
+missing`: those are shown in English. How to write them is in [Languages](templates.md#languages).
+
 Plinth settings and the import window always use Plinth's own colours, whatever the template's theme.
 
 ### Applications

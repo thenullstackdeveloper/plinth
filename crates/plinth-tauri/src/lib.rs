@@ -313,6 +313,7 @@ pub fn run() {
             // Every template is shown in the language it takes for these.
             panel.set_languages(language.texts());
             let ui = language.ui();
+            panel.set_own_language(ui.language());
             app.manage(Mutex::new(language));
             // The user's launchers: Plinth's defaults without
             // `launchers.json`, and none if it is not valid.

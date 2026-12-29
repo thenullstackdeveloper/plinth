@@ -1004,6 +1004,7 @@ where
     panel
         .choose_language(chosen, next.texts())
         .map_err(|error| language.ui().explain(&Failure::Store(&error)))?;
+    panel.set_own_language(next.ui().language());
     *language = next;
     Ok(language_settings_of(&language))
 }
@@ -1068,26 +1069,52 @@ impl From<&ContrastFailure> for ContrastFailureDto {
     }
 }
 
-/// What falls short of its contrast in the template on screen, as loaded.
-pub fn template_checks_of<I, P, C, S>(panel: &Panel<I, P, C, S>) -> Vec<ContrastFailureDto>
+/// A language of a template, and how many of its texts do not have it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LanguageCheckDto {
+    pub tag: String,
+    pub missing: usize,
+}
+
+/// What `Template check` says of a template: the pairs of its colours that
+/// fall short, and the languages it is in.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TemplateCheckDto {
+    pub contrast: Vec<ContrastFailureDto>,
+    pub languages: Vec<LanguageCheckDto>,
+}
+
+/// What there is to say of the template on screen, as loaded.
+pub fn template_checks_of<I, P, C, S>(panel: &Panel<I, P, C, S>) -> TemplateCheckDto
 where
     I: InputSender,
     P: GameKeybindProvider,
     C: Clock,
     S: ConfigStore,
 {
-    contrast_failures(panel.loaded_template())
-        .iter()
-        .map(ContrastFailureDto::from)
-        .collect()
+    TemplateCheckDto {
+        contrast: contrast_failures(panel.loaded_template())
+            .iter()
+            .map(ContrastFailureDto::from)
+            .collect(),
+        languages: panel
+            .loaded_template()
+            .missing_texts()
+            .into_iter()
+            .map(|(language, missing)| LanguageCheckDto {
+                tag: language.to_string(),
+                missing,
+            })
+            .collect(),
+    }
 }
 
 /// Plinth settings' `Template check`: the pairs of the active template's
-/// colours that fall short. It only warns: the template stays on screen.
+/// colours that fall short, and its languages. It only warns: the template stays on screen.
 #[tauri::command]
-pub fn template_checks(
-    panel: State<'_, Mutex<AppPanel>>,
-) -> Result<Vec<ContrastFailureDto>, String> {
+pub fn template_checks(panel: State<'_, Mutex<AppPanel>>) -> Result<TemplateCheckDto, String> {
     let panel = panel.lock().map_err(|e| e.to_string())?;
     Ok(template_checks_of(&panel))
 }
@@ -1350,8 +1377,8 @@ mod tests {
     use crate::tray::{template_name_from_menu_id, templates_menu_for, MenuLine};
     use plinth_application::ports::{LaunchError, Prefs, StoreError, StoreProblem};
     use plinth_application::testing::{
-        FailingInputSender, FakeClock, FakeCursorKeeper, FakeInputSender, InMemoryConfigStore,
-        RecordingBackground,
+        FailingInputSender, FakeClock, FakeCursorKeeper, FakeInputSender, FakeReadings,
+        InMemoryConfigStore, RecordingBackground,
     };
     use plinth_application::{
         AppName, Association, Background, Front, FrontApp, Launchers, Run, STEADY,
@@ -1926,6 +1953,13 @@ sidebar:
                 format!(
                     "`{name}` does not fit this display: its buttons need 728 pixels of width, \
                      and there are 725 next to the sidebar"
+                )
+            );
+            assert_eq!(
+                UiLanguage::Spanish.explain(&Failure::Template(&refused)),
+                format!(
+                    "`{name}` no cabe en esta pantalla: sus botones necesitan 728 píxeles de \
+                     ancho y junto a la barra lateral hay 725"
                 )
             );
             let _ = std::fs::remove_dir_all(root);
@@ -2530,6 +2564,181 @@ sidebar:
         assert_still_running(&panel, &background);
     }
 
+    /// A panel of `template` that reads 24 GB of memory in use, in the
+    /// languages of `language`.
+    fn reading_panel(template: &str, language: &Language) -> RunningPanel<InMemoryConfigStore> {
+        let mut panel = Panel::new(
+            &TemplatePackage::single_file(template),
+            StaticKeybindProvider::demo(),
+            FakeInputSender::new(),
+            FakeClock::new(),
+            InMemoryConfigStore::default(),
+            PANEL_SIZE,
+        )
+        .expect("the template loads");
+        panel.set_languages(language.texts());
+        let readings = FakeReadings::new();
+        readings.set_memory(Some(plinth_domain::MemoryUse {
+            total_bytes: 32 << 30,
+            available_bytes: 8 << 30,
+        }));
+        panel.set_readings(Arc::new(readings));
+        assert!(panel.read_due(Instant::now()));
+        Mutex::new(panel)
+    }
+
+    /// The memory in use, in GB, with `label` as it is written.
+    fn memory_template(label: &str) -> String {
+        format!(
+            r#"schema_version: "1.0"
+metadata: {{ game: "World of Warcraft", version: "1.0", author: "plinth" }}
+pages:
+  - id: main
+    components:
+      - {{ id: ram, position: {{ row: 0, col: 0 }}, label: {label}, show: {{ source: system.memory, params: {{ unit: gb }} }} }}
+sidebar:
+  default_side: right
+  components:
+    - {{ id: lock, position: {{ row: 0, col: 0 }}, action: "app.toggle_lock", label: "Lock" }}
+"#
+        )
+    }
+
+    fn parsed(tags: &[&str]) -> Vec<LanguageTag> {
+        tags.iter()
+            .map(|tag| LanguageTag::parse(tag).unwrap())
+            .collect()
+    }
+
+    /// The language the view says, `null` for none.
+    fn language_in<S: ConfigStore>(panel: &RunningPanel<S>) -> serde_json::Value {
+        let view = serde_json::to_value(panel.lock().unwrap().render()).unwrap();
+        view.get("language").expect("the view says it").clone()
+    }
+
+    #[test]
+    fn a_reading_of_a_template_in_no_known_language_is_written_as_plinth_does() {
+        let template = memory_template("\"{value} GB\"");
+        let language = two_languages();
+        let panel = reading_panel(&template, &language.lock().unwrap());
+        assert_eq!(labels_on(&panel), [Some("24.0 GB".into())]);
+
+        change_language(&panel, &language, Some("es")).unwrap();
+        assert_eq!(labels_on(&panel), [Some("24,0 GB".into())]);
+        assert_eq!(language_in(&panel), serde_json::Value::Null);
+
+        change_language(&panel, &language, None).unwrap();
+        assert_eq!(labels_on(&panel), [Some("24.0 GB".into())]);
+
+        // Plinth speaks English where it has nothing else to offer, whatever
+        // the system does.
+        let only_english = Mutex::new(Language {
+            system: parsed(&["es-ES"]),
+            chosen: None,
+            offered: vec![UiLanguage::English],
+        });
+        let panel = reading_panel(&template, &only_english.lock().unwrap());
+        change_language(&panel, &only_english, None).unwrap();
+        assert_eq!(labels_on(&panel), [Some("24.0 GB".into())]);
+    }
+
+    #[test]
+    fn a_reading_follows_the_template_and_not_plinth() {
+        // Plinth in Spanish and a template that has only English and Japanese.
+        let language = two_languages();
+        let panel = reading_panel(
+            &memory_template("{ en: \"{value} GB\", ja: \"{value} GB\" }"),
+            &language.lock().unwrap(),
+        );
+        change_language(&panel, &language, Some("es")).unwrap();
+        assert_eq!(language_in(&panel), "en");
+        assert_eq!(labels_on(&panel), [Some("24.0 GB".into())]);
+    }
+
+    /// French chosen on a Windows in Spanish: a template that has no French is
+    /// in Spanish, and never in English.
+    #[test]
+    fn the_languages_of_windows_come_after_the_one_chosen() {
+        let language = Mutex::new(Language {
+            system: parsed(&["es-ES", "en-US"]),
+            chosen: None,
+            offered: vec![UiLanguage::English, UiLanguage::French],
+        });
+        let panel = reading_panel(
+            &memory_template("{ en: \"{value} GB in use\", es: \"{value} GB en uso\" }"),
+            &language.lock().unwrap(),
+        );
+        change_language(&panel, &language, Some("fr")).unwrap();
+        assert_eq!(language_in(&panel), "es");
+        assert_eq!(labels_on(&panel), [Some("24,0 GB en uso".into())]);
+
+        change_language(&panel, &language, Some("en")).unwrap();
+        assert_eq!(language_in(&panel), "en");
+        assert_eq!(labels_on(&panel), [Some("24.0 GB in use".into())]);
+    }
+
+    /// `jump` in English, Spanish and French, `run` without French, and a name
+    /// in one language for all.
+    const PARTLY_FRENCH_TEMPLATE: &str = r#"schema_version: "1.0"
+metadata: { game: "World of Warcraft", version: "1.0", author: "plinth" }
+pages:
+  - id: main
+    name: { en: "Main", es: "Principal" }
+    components:
+      - { id: jump, position: { row: 0, col: 0 }, keys: "m", label: { en: "Jump", es: "Saltar", fr: "Sauter" } }
+      - { id: run, position: { row: 0, col: 1 }, keys: "n", label: { en: "Run", es: "Correr" } }
+      - { id: city, position: { row: 0, col: 2 }, keys: "o", label: "Stormwind" }
+sidebar:
+  default_side: right
+  components:
+    - { id: lock, position: { row: 0, col: 0 }, action: "app.toggle_lock", label: "Lock" }
+"#;
+
+    #[test]
+    fn template_checks_tell_the_languages_and_what_each_one_lacks() {
+        let checks_of = |template: &str| {
+            let language = two_languages();
+            let panel = {
+                let mut panel = Panel::new(
+                    &TemplatePackage::single_file(template),
+                    StaticKeybindProvider::demo(),
+                    FakeInputSender::new(),
+                    FakeClock::new(),
+                    InMemoryConfigStore::default(),
+                    PANEL_SIZE,
+                )
+                .expect("the template loads");
+                // They are those of the template, whatever it is shown in.
+                panel.set_languages(language.lock().unwrap().texts());
+                panel
+            };
+            serde_json::to_value(template_checks_of(&panel)).unwrap()
+        };
+        assert_eq!(
+            checks_of(PARTLY_FRENCH_TEMPLATE),
+            serde_json::json!({
+                "contrast": [],
+                "languages": [
+                    { "tag": "en", "missing": 0 },
+                    { "tag": "es", "missing": 0 },
+                    { "tag": "fr", "missing": 2 },
+                ],
+            })
+        );
+        // Written as before, nobody says which language its own texts are in.
+        assert_eq!(
+            checks_of(RUNNING_TEMPLATE),
+            serde_json::json!({
+                "contrast": [],
+                "languages": [{ "tag": "es", "missing": 0 }],
+            })
+        );
+        assert_eq!(
+            checks_of(KEYS_TEMPLATE),
+            serde_json::json!({ "contrast": [], "languages": [] })
+        );
+    }
+
     /// `dim` writes dark text over the default button, `toned` the text of
     /// its tone's own background, and `plain` keeps the theme.
     const DIM_TEMPLATE: &str = r##"schema_version: "1.0"
@@ -2587,7 +2796,7 @@ sidebar:
         );
         let (default_rest, default_pressed) = (hex(0x26, 0x2a, 0x3b), hex(0x34, 0x3a, 0x55));
         let danger_pressed = hex(0x63, 0x27, 0x2c);
-        let checks = template_checks_of(&panel);
+        let checks = template_checks_of(&panel).contrast;
         assert_eq!(
             checks,
             vec![
@@ -2664,7 +2873,7 @@ sidebar:
         panel
             .switch_template("plain", &TemplatePackage::single_file(KEYS_TEMPLATE))
             .expect("the default keys load");
-        assert_eq!(template_checks_of(&panel), Vec::new());
+        assert_eq!(template_checks_of(&panel).contrast, Vec::new());
     }
 
     /// The default theme as the UI fixture has it (its `vars`), which a

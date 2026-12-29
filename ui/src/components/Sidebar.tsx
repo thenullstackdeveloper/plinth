@@ -12,6 +12,8 @@ export interface SidebarProps {
   locked: boolean;
   /** Whether the mouse is kept off the panel, as Rust's `mouseGuard` says. */
   mouseGuard: boolean;
+  /** The language of the template's texts, as Rust's `language` says; none when nothing says it. */
+  language?: string | null;
   /** The view the sidebar was drawn with, sent with every press. */
   viewKey: ViewKey;
   /** Where the view on screen sits, for the indicator strip at the top. */
@@ -36,7 +38,7 @@ export function Sidebar(props: SidebarProps) {
 
   return (
     <aside className="sidebar" aria-label={sidebar}>
-      {props.indicator && <SidebarIndicator location={props.location} />}
+      {props.indicator && <SidebarIndicator location={props.location} language={props.language} />}
       {props.components.map((component) => {
         const isLock = component.appAction === "toggle_lock";
         return (
@@ -44,6 +46,7 @@ export function Sidebar(props: SidebarProps) {
             key={component.id}
             component={component}
             label={component.label ?? component.id}
+            language={props.language}
             allowImage={false}
             pressed={isLock ? props.locked : toggledBy(component, props.mouseGuard)}
             onPress={(touch, gesture) => void pressButton(component, props.viewKey, touch, gesture)}

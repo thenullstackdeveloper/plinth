@@ -21,8 +21,8 @@ They are listed under **Built-in**. Plinth keeps them in the `templates` folder 
 every new version replaces them, so to change one, [copy it into your folder](#your-own-templates).
 
 On a Windows in Spanish, `desktop/`, `features` and `v-rising/` show their labels in Spanish, with the
-names of their folders and pages. Their keys are the same in both languages. Yours can do it too: see
-[`languages`](templates.md#languages).
+names of their folders and pages. Their keys are the same in both languages. Yours can do it too: write
+`label: { en: "Jump", es: "Saltar" }`. See [Languages](templates.md#languages).
 
 ### `desktop/`
 

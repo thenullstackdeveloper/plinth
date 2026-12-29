@@ -72,7 +72,7 @@ function backend(list: Partial<TemplateList> = {}, monitor: string | null = null
     if (cmd === "display_settings") return settings;
     if (cmd === "render_state") return viewWith([[component("volume_up", "Volume up")]]);
     if (cmd === "template_images") return {};
-    if (cmd === "template_checks") return [];
+    if (cmd === "template_checks") return { contrast: [], languages: [] };
     if (cmd === "list_templates") return templates;
     if (cmd === "list_applications") return { supported: false, applications: [], error: null };
     if (cmd === "set_template") {

@@ -83,7 +83,7 @@ function lastCall(cmd: string): unknown {
 /** The settings the backend holds now: the commands change them, and so does `fromThePanel`. */
 let settings: DisplaySettings;
 
-/** What `template_checks` answers: the pairs of the active template's colours that fall short. */
+/** What `template_checks` answers, with no languages: the pairs of the active template's colours that fall short. */
 let checks: ContrastFailure[] = [];
 
 /** The handlers of each event the view listens to, by event name. */
@@ -163,7 +163,7 @@ function backend(
       settings = { ...settings, ...inUse(settings) };
       return settings;
     }
-    if (cmd === "template_checks") return checks;
+    if (cmd === "template_checks") return { contrast: checks, languages: [] };
     if (cmd === "set_motion") {
       if (failSet !== undefined) throw failSet;
       settings = { ...settings, motion: (args as { motion: MotionMode }).motion };

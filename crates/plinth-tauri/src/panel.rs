@@ -203,6 +203,8 @@ pub struct RenderView {
     /// How many templates the panel has loaded: a new one is a new
     /// generation, never a change of page.
     pub generation: u64,
+    /// The language the template is shown in, `null` when nothing says it.
+    pub language: Option<String>,
     /// The view on screen: its key, where it sits and its page.
     pub view: ViewDto,
     /// How this view came from the one before, as Rust decided it: `"none"`,
@@ -579,6 +581,13 @@ where
     /// none, so every button is its own, until the composition root sets
     /// them. Every template is shown in them.
     languages: Vec<LanguageTag>,
+    /// The language the template on screen is read in, if anything says it
+    /// (`Template::spoken_language`).
+    spoken: Option<LanguageTag>,
+    /// The language Plinth speaks, English until the composition root sets
+    /// it: the one the numbers of a template go in when nothing says the
+    /// template's.
+    own_language: LanguageTag,
     /// The language the user chose; `None` follows the system. It is kept
     /// with the other preferences, and `languages` starts with it.
     language: Option<LanguageTag>,
@@ -707,13 +716,16 @@ where
         let images = encode_images(&template, generation);
         let launchers: Arc<dyn Launchers> = Arc::new(NoLaunchers);
         let languages = Vec::new();
-        let shown = shown_with(&template, &languages, launchers.as_ref());
+        let own_language = LanguageTag::english();
+        let (shown, spoken) = shown_with(&template, &languages, &own_language, launchers.as_ref());
         // Home is the first page left on screen, not the template's.
         let state = RuntimeState::new(side, shown.home().clone());
         Ok(Self {
             template: shown,
             full_template: template,
             languages,
+            spoken,
+            own_language,
             language,
             launchers,
             startup_errors: Vec::new(),
@@ -940,7 +952,12 @@ where
         self.schedule.clear();
         self.generation += 1;
         self.images = encode_images(&template, self.generation);
-        self.template = shown_with(&template, &self.languages, self.launchers.as_ref());
+        (self.template, self.spoken) = shown_with(
+            &template,
+            &self.languages,
+            &self.own_language,
+            self.launchers.as_ref(),
+        );
         self.full_template = template;
         self.state = RuntimeState::new(self.state.sidebar_side(), self.template.home().clone());
         self.template_name = name.map(str::to_string);
@@ -1116,6 +1133,14 @@ where
         self.refresh_shown()
     }
 
+    /// Takes `language` as the one Plinth speaks, which is the one of the
+    /// numbers a template reads when nothing says the template's. Returns
+    /// whether what is on screen changed.
+    pub fn set_own_language(&mut self, language: LanguageTag) -> bool {
+        self.own_language = language;
+        self.refresh_shown()
+    }
+
     /// Takes `chosen` as the language of Plinth and its templates, `None` for
     /// the system's, and shows the template in `texts`, the languages it
     /// comes to ([`Panel::set_languages`]). It is saved first: if it cannot
@@ -1139,15 +1164,19 @@ where
     /// the panel stays on its view, or goes home if that view is gone, or
     /// one it would go back to. Returns whether what is on screen changed.
     fn refresh_shown(&mut self) -> bool {
-        let shown = shown_with(
+        let (shown, spoken) = shown_with(
             &self.full_template,
             &self.languages,
+            &self.own_language,
             self.launchers.as_ref(),
         );
-        if shown == self.template {
+        // Another language is a change though every text reads the same: it
+        // is what a screen reader reads them in.
+        if shown == self.template && spoken == self.spoken {
             return false;
         }
         self.template = shown;
+        self.spoken = spoken;
         // A button that is gone cannot stop what it runs: everything stops.
         let gone = self
             .state
@@ -1459,6 +1488,7 @@ where
         let view = state.view;
         RenderView {
             generation: self.generation,
+            language: self.spoken.as_ref().map(LanguageTag::to_string),
             view: ViewDto {
                 key: view.key.to_wire(),
                 location: LocationDto {
@@ -1594,15 +1624,23 @@ fn is_one(span: &u16) -> bool {
 }
 
 /// `template` in the language it takes for `languages`, with only the
-/// launchers `launchers` shows, as the panel shows it.
+/// launchers `launchers` shows, as the panel shows it; and the language it is
+/// read in, if anything says it. Its numbers are written in that one, or else
+/// in `own`, the one Plinth speaks.
 fn shown_with(
     template: &Template,
     languages: &[LanguageTag],
+    own: &LanguageTag,
     launchers: &dyn Launchers,
-) -> Template {
-    template
-        .in_language(template.language_for(languages).as_ref())
-        .shown(|name| launchers.shows(name))
+) -> (Template, Option<LanguageTag>) {
+    let texts = template.language_for(languages);
+    let keys = template.keys_language_for(languages.first());
+    let spoken = template.spoken_language(languages);
+    let shown = template
+        .in_languages(texts.as_ref(), keys.as_ref())
+        .writing_numbers_in(spoken.as_ref().unwrap_or(own))
+        .shown(|name| launchers.shows(name));
+    (shown, spoken)
 }
 
 /// The images of `template` as `data:` URIs, by the ids `render` gives them.
@@ -2402,6 +2440,133 @@ sidebar:
         assert_eq!(after["view"]["page"]["components"][1]["label"], "Correr");
         // Nothing was let go or sent.
         assert_eq!(panel.input().recorded(), sent);
+    }
+
+    /// `cpu` and `ram`, the memory in GB, with their texts in English and
+    /// beside them the ones of `more`; `ram` reads the same in all of them.
+    fn beside_template(more: &[&str]) -> String {
+        let texts = |text: &str| -> String {
+            let more: String = more
+                .iter()
+                .map(|language| format!(", {language}: \"{text}\""))
+                .collect();
+            format!("{{ en: \"{text}\"{more} }}")
+        };
+        format!(
+            r#"schema_version: "1.0"
+metadata: {{ game: "World of Warcraft", version: "1.0", author: "plinth" }}
+pages:
+  - id: main
+    components:
+      - {{ id: cpu, position: {{ row: 0, col: 0 }}, keys: "m", label: {} }}
+      - {{ id: ram, position: {{ row: 0, col: 1 }}, label: {}, show: {{ source: system.memory, params: {{ unit: gb }} }} }}
+sidebar:
+  default_side: right
+  components:
+    - {{ id: lock, position: {{ row: 0, col: 0 }}, action: "app.toggle_lock", label: "Lock" }}
+"#,
+            texts("CPU"),
+            texts("{value} GB"),
+        )
+    }
+
+    /// 24 GB in use of 32.
+    fn memory_in_use() -> Arc<plinth_application::testing::FakeReadings> {
+        let readings = plinth_application::testing::FakeReadings::new();
+        readings.set_memory(Some(plinth_domain::MemoryUse {
+            total_bytes: 32 << 30,
+            available_bytes: 8 << 30,
+        }));
+        Arc::new(readings)
+    }
+
+    /// `null` or a language, but always there.
+    fn language_of<S: ConfigStore>(panel: &TestPanel<S>) -> serde_json::Value {
+        let view = json(panel.render());
+        view.get("language").expect("the view says it").clone()
+    }
+
+    #[test]
+    fn the_view_says_the_language_of_the_template() {
+        let mut panel = panel_with(&beside_template(&["es", "pt-BR"]));
+        for (system, expected) in [
+            (&["es-ES", "en-US"][..], "es"),
+            (&["en-US", "es-ES"], "en"),
+            (&["pt-PT"], "pt-BR"),
+            // None of its own, so its English; and the next one of the user.
+            (&["ja"], "en"),
+            (&["ja", "es-MX"], "es"),
+        ] {
+            panel.set_languages(languages(system));
+            assert_eq!(language_of(&panel), expected, "{system:?}");
+        }
+        // Another template says its own.
+        panel.set_languages(languages(&["es-ES"]));
+        panel
+            .switch_template("other.yaml", &single(&beside_template(&["fr"])))
+            .unwrap();
+        assert_eq!(language_of(&panel), "en");
+    }
+
+    #[test]
+    fn a_template_that_does_not_say_its_language_has_none_in_the_view() {
+        let mut panel = panel_with(LANGUAGE_TEMPLATE);
+        panel.set_languages(languages(&["en-US", "es-ES"]));
+        assert_eq!(language_of(&panel), serde_json::Value::Null);
+        // It says the one it declares.
+        panel.set_languages(languages(&["es-ES"]));
+        assert_eq!(language_of(&panel), "es");
+    }
+
+    #[test]
+    fn another_language_is_a_change_though_every_text_reads_the_same() {
+        // The memory is not read yet, so no label changes.
+        let mut panel = panel_with(&beside_template(&["es", "ja"]));
+        panel.set_languages(languages(&["en-US"]));
+        assert!(panel.set_languages(languages(&["es-ES"])));
+        assert_eq!(language_of(&panel), "es");
+        assert!(!panel.set_languages(languages(&["es-MX"])));
+        assert!(panel.set_languages(languages(&["en-GB"])));
+        // English and Japanese write a number the same way.
+        assert!(panel.set_languages(languages(&["ja"])));
+        assert_eq!(language_of(&panel), "ja");
+    }
+
+    #[test]
+    fn a_reading_is_written_in_the_language_of_the_template() {
+        let mut panel = panel_with(&beside_template(&["es"]));
+        panel.set_languages(languages(&["es-ES"]));
+        panel.set_readings(memory_in_use() as Arc<dyn SystemReadings>);
+        assert!(panel.read_due(Instant::now()));
+        assert_eq!(button_of(&panel, "ram")["label"], "24,0 GB");
+        // The reading is kept, and written again.
+        assert!(panel.set_languages(languages(&["en-US"])));
+        assert_eq!(button_of(&panel, "ram")["label"], "24.0 GB");
+    }
+
+    /// Keys that change by language, on a template whose own texts are in a
+    /// language it does not say, stay as they were.
+    #[test]
+    fn a_language_that_only_has_keys_still_changes_them() {
+        let template = LANGUAGE_TEMPLATE
+            .replace(", label: \"Seleccionar todo\"", "")
+            .replace(", languages: { es: { label: \"Correr\" } }", "");
+        assert!(!template.contains("Seleccionar") && !template.contains("Correr"));
+        let mut panel = panel_with(&template);
+        panel.set_languages(languages(&["es-ES"]));
+        go_to(&mut panel, 1);
+        assert_eq!(labels(&panel), vec!["Select all", "Run"]);
+        assert_eq!(language_of(&panel), serde_json::Value::Null);
+        press_here(&mut panel, "select_all").unwrap();
+        assert_eq!(
+            panel.input().recorded(),
+            vec![
+                KeyEvent::down(ScanCode(29)),
+                KeyEvent::down(ScanCode(18)),
+                KeyEvent::up(ScanCode(18)),
+                KeyEvent::up(ScanCode(29)),
+            ]
+        );
     }
 
     /// `run` holds W and `farm` loops F every second, on the second page, each
