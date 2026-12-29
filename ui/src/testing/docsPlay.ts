@@ -57,6 +57,7 @@ export async function playWithATouchScreen({ canvas, canvasElement }: Drawn): Pr
   const language = await canvas.findByRole("combobox", { name: "Language" });
   await expect(within(language).getAllByRole("option")).toHaveLength(11);
   await expect(language).toHaveDisplayValue("System default (English)");
+  await expect(await canvas.findByText(/^Languages: English, Spanish, .*, Korean$/)).toBeVisible();
   await expect(canvas.getByRole("radio", { name: "Fill screen" })).toBeChecked();
   await expect(canvas.getByText("Your panel fits up to 6 rows × 24 keys")).toBeVisible();
 

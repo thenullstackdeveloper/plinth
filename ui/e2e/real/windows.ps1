@@ -61,6 +61,7 @@ public static class Desk {
   [DllImport("user32.dll")] static extern bool IsWindow(IntPtr window);
   [DllImport("user32.dll")] static extern bool IsIconic(IntPtr window);
   [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr window, int how);
+  [DllImport("user32.dll", SetLastError = true)] static extern bool SetWindowPos(IntPtr window, IntPtr after, int x, int y, int width, int height, uint how);
 
   [DllImport("user32.dll")] static extern IntPtr GetWindow(IntPtr window, uint which);
   [DllImport("user32.dll")] static extern IntPtr GetDlgItem(IntPtr dialog, int id);
@@ -408,6 +409,11 @@ public static class Desk {
     return IsIconic(new IntPtr(window));
   }
 
+  // As dragging its corner does: SWP_NOMOVE, SWP_NOZORDER and SWP_NOACTIVATE.
+  public static void Resize(long window, int width, int height) {
+    Check(SetWindowPos(new IntPtr(window), IntPtr.Zero, 0, 0, width, height, 0x0002 | 0x0004 | 0x0010));
+  }
+
   // Neither gives the focus to anybody: SW_SHOWMINNOACTIVE and SW_SHOWNOACTIVATE.
   public static void Minimize(long window, bool minimized) {
     ShowWindow(new IntPtr(window), minimized ? 7 : 4);
@@ -497,6 +503,7 @@ switch ($What) {
     ConvertTo-Json -Compress -InputObject $names
   }
   'window-size' { [Desk]::WindowSize($A) }
+  'resize' { [Desk]::Resize($A, $B, $C) }
   'screens-off' { [Desk]::ScreensOff() }
   'screens-on' { [Desk]::ScreensOn() }
   'panel' { "$([Desk]::Panel($A))" }

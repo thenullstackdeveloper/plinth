@@ -6,6 +6,8 @@
 //! opens the settings window where they choose it, and the window of a
 //! Stream Deck profile being imported.
 
+use std::sync::{Mutex, MutexGuard, PoisonError};
+
 use plinth_application::ports::DisplayPrefs;
 use plinth_domain::PanelSize;
 use plinth_infra::data_dir::DataDir;
@@ -290,9 +292,10 @@ pub fn settings_window_spec() -> SettingsWindowSpec {
     SettingsWindowSpec {
         title: Label::PlinthSettings,
         // Wide enough for the menu, the displays and the settings side by
-        // side, with everything in view.
+        // side, and tall enough for the settings in the ten languages. The UI
+        // asks for more when they need it ([`grow_settings_window`]).
         width: 1040.0,
-        height: 600.0,
+        height: 660.0,
         decorations: true,
         // The panel is always on top; this window opens after it and takes
         // the focus, so it stays above it.
@@ -317,6 +320,9 @@ pub fn build_settings_window<R: Runtime, M: Manager<R>>(
         window.set_focus()?;
         return Ok(window);
     }
+    // The size of the window that was closed is not that of this one.
+    let size = manager.state::<SettingsWindowSize>();
+    *size.lock() = SizeGiven::default();
     let spec = settings_window_spec();
     let mut builder = window_builder(manager, SETTINGS_WINDOW_LABEL, "settings")
         .title(language_now(manager).say(&spec.title))
@@ -333,12 +339,125 @@ pub fn build_settings_window<R: Runtime, M: Manager<R>>(
     if let Err(e) = fit_work_area(&window) {
         eprintln!("plinth: could not fit the settings window to its display: {e}");
     }
+    let opened = inner_size(&window).ok();
+    let asked = size.lock().opened(opened);
+    if let Some(height) = asked {
+        if let Err(e) = grow_settings_window(manager.app_handle(), height) {
+            eprintln!("plinth: could not make the settings window taller: {e}");
+        }
+    }
     window.show()?;
     // Only this window takes the focus; the panel never does.
     if let Err(e) = window.set_focus() {
         eprintln!("plinth: could not focus the settings window: {e}");
     }
     Ok(window)
+}
+
+/// What is known of the size of the settings window. `given` is never locked
+/// while the window is asked for something: that waits for the main thread.
+/// `growing` is, so two heights asked for at once are taken one after the
+/// other; nothing on the main thread locks it.
+#[derive(Default)]
+pub struct SettingsWindowSize {
+    given: Mutex<SizeGiven>,
+    growing: Mutex<()>,
+}
+
+impl SettingsWindowSize {
+    fn lock(&self) -> MutexGuard<'_, SizeGiven> {
+        self.given.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+/// The inner size, in logical pixels, that Plinth last gave a window, and the
+/// height its page asked for before it had one. A window of another size is of
+/// the user's hand, and stays.
+#[derive(Debug, Default, PartialEq)]
+struct SizeGiven {
+    given: Option<(f64, f64)>,
+    asked: Option<f64>,
+}
+
+impl SizeGiven {
+    /// The page asks for `height`: the size to grow from, or nothing yet if
+    /// the window is still being opened, which then takes it.
+    fn ask(&mut self, height: f64) -> Option<(f64, f64)> {
+        if self.given.is_none() {
+            self.asked = Some(height);
+        }
+        self.given
+    }
+
+    /// The window is open with this size: the height its page asked for
+    /// meanwhile, if it did.
+    fn opened(&mut self, size: Option<(f64, f64)>) -> Option<f64> {
+        self.given = size;
+        self.asked.take()
+    }
+}
+
+/// The inner height the settings window grows to for a page of `content`,
+/// with `room` for it on its display, in logical pixels. `None` if it is
+/// tall enough, or if `now` is not the size it was `given`: the user changed
+/// it. It never gets smaller.
+pub fn grown_height(given: (f64, f64), now: (f64, f64), content: f64, room: f64) -> Option<f64> {
+    let by_hand = (given.0 - now.0).abs() > 1.0 || (given.1 - now.1).abs() > 1.0;
+    let height = content.min(room);
+    (!by_hand && height > now.1).then_some(height)
+}
+
+/// The top of a window that grows `by` and is then `height` tall, so its
+/// middle stays where it was, inside `area`, the work area from its top to
+/// its bottom. All in physical pixels.
+pub fn centred_top(top: i32, by: i32, height: i32, area: (i32, i32)) -> i32 {
+    (top - by / 2).min(area.1 - height).max(area.0)
+}
+
+/// Makes the settings window as tall as its page asks for, `content` in
+/// logical pixels, as [`grown_height`] says. Not from the main thread, which
+/// it waits for.
+pub fn grow_settings_window<R: Runtime>(app: &AppHandle<R>, content: f64) -> tauri::Result<()> {
+    let size = app.state::<SettingsWindowSize>();
+    let _turn = size.growing.lock().unwrap_or_else(PoisonError::into_inner);
+    let Some(last) = size.lock().ask(content) else {
+        return Ok(());
+    };
+    let Some(window) = app.get_webview_window(SETTINGS_WINDOW_LABEL) else {
+        return Ok(());
+    };
+    let Some(monitor) = display_of(&window)? else {
+        return Ok(());
+    };
+    let scale = window.scale_factor()?;
+    let (outer, inner) = (window.outer_size()?, window.inner_size()?);
+    let frame = outer.height.saturating_sub(inner.height);
+    let area = monitor.work_area();
+    let room = f64::from(area.size.height.saturating_sub(frame)) / scale;
+    let now = inner.to_logical::<f64>(scale);
+    let Some(height) = grown_height(last, (now.width, now.height), content, room) else {
+        return Ok(());
+    };
+    let position = window.outer_position()?;
+    let tall = (height * scale).round() as u32;
+    window.set_size(PhysicalSize::new(inner.width, tall))?;
+    let top = centred_top(
+        position.y,
+        tall as i32 - inner.height as i32,
+        (tall + frame) as i32,
+        (area.position.y, area.position.y + area.size.height as i32),
+    );
+    window.set_position(PhysicalPosition::new(position.x, top))?;
+    size.lock().given = Some((now.width, height));
+    Ok(())
+}
+
+/// The display `window` is on, or the primary one if that cannot be told.
+fn display_of<R: Runtime>(window: &WebviewWindow<R>) -> tauri::Result<Option<Monitor>> {
+    match window.current_monitor()? {
+        Some(monitor) => Ok(Some(monitor)),
+        None => window.primary_monitor(),
+    }
 }
 
 /// Gives the windows that are open their titles in the language of now.
@@ -356,14 +475,16 @@ pub(crate) fn retitle<R: Runtime>(app: &AppHandle<R>) {
     }
 }
 
+/// The inner size of `window`, in logical pixels.
+fn inner_size<R: Runtime>(window: &WebviewWindow<R>) -> tauri::Result<(f64, f64)> {
+    let size = window.inner_size()?.to_logical(window.scale_factor()?);
+    Ok((size.width, size.height))
+}
+
 /// Cuts the settings `window` to the work area of its display (the primary
 /// one if that cannot be told) when it does not fit there, and centres it.
 fn fit_work_area<R: Runtime>(window: &WebviewWindow<R>) -> tauri::Result<()> {
-    let monitor = match window.current_monitor()? {
-        Some(monitor) => Some(monitor),
-        None => window.primary_monitor()?,
-    };
-    let Some(monitor) = monitor else {
+    let Some(monitor) = display_of(window)? else {
         return Ok(());
     };
     let logical = |size: PhysicalSize<u32>, scale: f64| {
@@ -494,14 +615,14 @@ mod tests {
     fn settings_window_stays_above_the_panel() {
         // The panel is always on top: the settings window has to be too, and
         // centred, or it opens under the panel where it cannot be reached.
-        // Every setting is in view at 1040×600; the user can still resize it.
+        // Every setting is in view at 1040×660; the user can still resize it.
         let spec = settings_window_spec();
         assert!(spec.always_on_top);
         assert!(spec.centered);
         assert!(spec.decorations);
         assert!(spec.resizable);
         assert_eq!(UiLanguage::English.say(&spec.title), "Plinth settings");
-        assert_eq!((spec.width, spec.height), (1040.0, 600.0));
+        assert_eq!((spec.width, spec.height), (1040.0, 660.0));
     }
 
     #[test]
@@ -509,15 +630,136 @@ mod tests {
         // The frame around the page: the borders, and the title bar.
         let frame = (16.0, 39.0);
         // With room to spare, the size of the spec.
-        assert_eq!(settings_size((2560.0, 1400.0), frame), (1040.0, 600.0));
+        assert_eq!(settings_size((2560.0, 1400.0), frame), (1040.0, 660.0));
         // Exactly the room it needs is enough.
-        assert_eq!(settings_size((1056.0, 639.0), frame), (1040.0, 600.0));
+        assert_eq!(settings_size((1056.0, 699.0), frame), (1040.0, 660.0));
         // A lower display takes height only, and the title bar stays in it.
         assert_eq!(settings_size((1280.0, 560.0), frame), (1040.0, 521.0));
         // A narrower one takes width only.
-        assert_eq!(settings_size((800.0, 1400.0), frame), (784.0, 600.0));
+        assert_eq!(settings_size((800.0, 1400.0), frame), (784.0, 660.0));
         // Lower and narrower.
         assert_eq!(settings_size((800.0, 560.0), frame), (784.0, 521.0));
+    }
+
+    #[test]
+    fn the_settings_grow_to_their_content_unless_the_user_resized_them() {
+        let opened = (1040.0, 660.0);
+        for (case, given, now, content, room, grown) in [
+            ("room to spare", opened, opened, 800.0, 1000.0, Some(800.0)),
+            (
+                "just enough room",
+                opened,
+                opened,
+                800.0,
+                800.0,
+                Some(800.0),
+            ),
+            ("less room", opened, opened, 1200.0, 1000.0, Some(1000.0)),
+            ("no more room", opened, opened, 800.0, 660.0, None),
+            // Never smaller, whatever is asked for or fits.
+            ("a lower room", opened, opened, 800.0, 600.0, None),
+            ("less content", opened, opened, 500.0, 1000.0, None),
+            ("the same content", opened, opened, 660.0, 1000.0, None),
+            // It has grown before.
+            (
+                "again",
+                (1040.0, 800.0),
+                (1040.0, 800.0),
+                900.0,
+                1000.0,
+                Some(900.0),
+            ),
+            (
+                "less than before",
+                (1040.0, 800.0),
+                (1040.0, 800.0),
+                700.0,
+                1000.0,
+                None,
+            ),
+            // Cut to a narrow display, it is still the size Plinth gave it.
+            (
+                "cut to its display",
+                (784.0, 521.0),
+                (784.0, 521.0),
+                800.0,
+                700.0,
+                Some(700.0),
+            ),
+            // A pixel is what a scale rounds.
+            (
+                "a pixel more",
+                opened,
+                (1041.0, 661.0),
+                800.0,
+                1000.0,
+                Some(800.0),
+            ),
+            (
+                "a pixel less",
+                opened,
+                (1039.0, 659.0),
+                800.0,
+                1000.0,
+                Some(800.0),
+            ),
+            // The user made it so.
+            ("taller", opened, (1040.0, 661.5), 800.0, 1000.0, None),
+            ("lower", opened, (1040.0, 500.0), 800.0, 1000.0, None),
+            ("wider", opened, (1041.5, 660.0), 800.0, 1000.0, None),
+            ("narrower", opened, (900.0, 660.0), 800.0, 1000.0, None),
+        ] {
+            assert_eq!(grown_height(given, now, content, room), grown, "{case}");
+        }
+    }
+
+    #[test]
+    fn a_height_asked_for_while_the_window_opens_is_not_lost() {
+        let mut size = SizeGiven::default();
+        assert_eq!(size.ask(700.0), None);
+        assert_eq!(size.ask(720.0), None);
+        // The window takes the last one, once.
+        assert_eq!(size.opened(Some((1040.0, 660.0))), Some(720.0));
+        assert_eq!(size.ask(720.0), Some((1040.0, 660.0)));
+        assert_eq!(size.opened(Some((1040.0, 720.0))), None);
+        // One that could not be measured does not grow.
+        assert_eq!(size.opened(None), None);
+        assert_eq!(size.ask(800.0), None);
+    }
+
+    #[test]
+    fn a_window_that_grows_stays_centred_and_in_the_work_area() {
+        // The top and the bottom of the work area, over a taskbar.
+        let area = (0, 1040);
+        for (case, top, by, height, area, moved) in [
+            ("room on both sides", 190, 100, 760, area, 140),
+            ("nothing to grow", 190, 0, 660, area, 190),
+            ("near the top", 20, 100, 760, area, 0),
+            ("near the bottom", 360, 100, 760, area, 280),
+            ("as tall as the area", 190, 380, 1040, area, 0),
+            // The title bar is what has to be reached.
+            ("taller than the area", 190, 440, 1100, area, 0),
+            ("a taskbar at the top", 60, 100, 760, (48, 1080), 48),
+            (
+                "a display above the main one",
+                -800,
+                100,
+                760,
+                (-1080, -40),
+                -850,
+            ),
+            (
+                "near the bottom of that one",
+                -720,
+                100,
+                760,
+                (-1080, -40),
+                -800,
+            ),
+            ("taller than that one", -800, 500, 1160, (-1080, -40), -1080),
+        ] {
+            assert_eq!(centred_top(top, by, height, area), moved, "{case}");
+        }
     }
 
     #[test]

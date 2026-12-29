@@ -11,6 +11,7 @@ import {
   dialogTexts,
   fileDialog,
   monitorNames,
+  resize,
   resolution,
   setResolution,
   settingsWindow,
@@ -69,20 +70,36 @@ async function panelWindow({ page }) {
   return { x: physical(100), y: physical(100), width: physical(900), height: physical(300) };
 }
 
+/** The size of the page of the settings, in CSS pixels. */
+const inner = (settings) => settings.evaluate(() => ({ width: innerWidth, height: innerHeight }));
+
+/**
+ * The `height` of the page of the settings, what the `frame` of its window adds to it, and the `room`
+ * of the display without its taskbar, in CSS pixels.
+ */
+async function heights({ settingsPage: settings, child }) {
+  const [height, room, scale] = await settings.evaluate(() => [innerHeight, screen.availHeight, devicePixelRatio]);
+  const outer = await windowSize(await settingsWindow(child.pid));
+  return { height, frame: outer.height / scale - height, room };
+}
+
 test("the settings open whole where they fit, and as large as the display where they do not", async ({ plinth }) => {
-  const inner = (settings) => settings.evaluate(() => ({ width: innerWidth, height: innerHeight }));
   const before = await resolution();
   try {
     await setResolution(OTHER.width, OTHER.height);
-    const { settingsPage } = await plinth.restart();
-    await expect.poll(() => inner(settingsPage), DONE).toEqual({ width: 1040, height: 600 });
+    const again = await plinth.restart();
+    const { settingsPage } = again;
+    // Too low for the 660 with a title bar and a taskbar: the window takes the height there is.
+    await expect.poll(async () => (await inner(settingsPage)).width, DONE).toBe(1040);
+    const { height, frame, room } = await heights(again);
+    expect(Math.abs(height - Math.min(660, room - frame))).toBeLessThanOrEqual(1);
     await shot(settingsPage, "settings-whole");
   } finally {
     await setResolution(before.width, before.height);
   }
 
   const { settingsPage: settings } = await plinth.restart();
-  await expect.poll(async () => (await inner(settings)).height, DONE).toBe(600);
+  await expect.poll(async () => (await inner(settings)).height, DONE).toBe(660);
   const { width } = await inner(settings);
   expect(width).toBeLessThanOrEqual(Math.min(1040, before.width));
   expect(width).toBeGreaterThan(Math.min(1040, before.width) - 40);
@@ -327,6 +344,121 @@ const scrolling = (settings) =>
       .filter(([, part]) => part.scrollHeight > part.clientHeight || part.scrollWidth > part.clientWidth)
       .map(([selector]) => selector),
   );
+
+/** Displays with room for a window taller than the one that opens, from the most common. */
+const TALL = [
+  { width: 1920, height: 1080 },
+  { width: 1600, height: 1200 },
+  { width: 1280, height: 1024 },
+  { width: 1280, height: 960 },
+];
+
+/** Gives the main display the first resolution of `TALL` it has. */
+async function setTallResolution() {
+  for (const { width, height } of TALL) {
+    const done = await setResolution(width, height).then(
+      () => true,
+      () => false,
+    );
+    if (done) return;
+  }
+  throw new Error("The display has no resolution as tall as this needs.");
+}
+
+/**
+ * A template with `count` buttons, each with a text too dark for its key, which its icon and its
+ * sublabel take too: six contrast problems each.
+ */
+const dim = (count) => `schema_version: "1"
+metadata: { game: "Test", version: "1", author: "test" }
+pages:
+  - id: main
+    components:
+${Array.from({ length: count }, (_, col) => `      - { id: dim_${col}, position: { row: 0, col: ${col} }, keys: "m", label: "D${col}", style: { color.button.text.rest: "#222230" } }`).join("\n")}
+sidebar: { default_side: right, components: [] }
+`;
+
+/** What `Template check` lists. */
+const problems = (settings) => settings.locator(".settings-window__options .import-view__notes li");
+
+test("the settings grow until nothing in them scrolls, and never out of the display", async () => {
+  const before = await resolution();
+  let plinth;
+  try {
+    await setTallResolution();
+    plinth = await startPlinth({
+      template: TEMPLATE,
+      settings: true,
+      files: { "templates/dim.yaml": dim(1), "templates/dimmer.yaml": dim(5) },
+    });
+    const { settingsPage: settings } = plinth;
+    await expect.poll(() => inner(settings), DONE).toEqual({ width: 1040, height: 660 });
+
+    await picker(settings).selectOption({ label: "dim" });
+    await expect(problems(settings)).toHaveCount(6, DONE);
+    await expect.poll(async () => (await inner(settings)).height, DONE).toBeGreaterThan(660);
+    await expect.poll(() => scrolling(settings), DONE).toEqual([]);
+    expect((await inner(settings)).width).toBe(1040);
+    await shot(settings, "settings-grown");
+
+    // More than any display holds: it takes the height there is, and what is left scrolls.
+    // Another one picked while the last is being answered is not taken.
+    await expect(picker(settings)).not.toHaveAttribute("aria-busy", "true", DONE);
+    await picker(settings).selectOption({ label: "dimmer" });
+    await expect.poll(() => shownTemplate(settings), DONE).toBe("dimmer");
+    await expect(settings.getByRole("alert")).toHaveCount(0);
+    await expect(problems(settings)).toHaveCount(30, DONE);
+    const missing = async () => {
+      const { height, frame, room } = await heights(plinth);
+      return Math.abs(room - frame - height);
+    };
+    await expect.poll(missing, DONE).toBeLessThanOrEqual(1);
+    expect(await scrolling(settings)).toEqual([".settings-window__options"]);
+    expect((await inner(settings)).width).toBe(1040);
+    const { y, height } = await windowSize(await settingsWindow(plinth.child.pid));
+    const [top, bottom] = await settings.evaluate(() =>
+      [screen.availTop, screen.availTop + screen.availHeight].map((edge) => edge * devicePixelRatio),
+    );
+    expect(y).toBeGreaterThanOrEqual(top - 1);
+    expect(y + height).toBeLessThanOrEqual(bottom + 1);
+    await shot(settings, "settings-grown-most");
+  } finally {
+    await plinth?.stop();
+    await setResolution(before.width, before.height);
+  }
+});
+
+test("the settings open as tall as their template needs, and keep the size the user gives them", async () => {
+  const before = await resolution();
+  let plinth;
+  try {
+    await setTallResolution();
+    plinth = await startPlinth({
+      template: TEMPLATE,
+      settings: true,
+      files: { "templates/dim.yaml": dim(1), "templates/dimmer.yaml": dim(2) },
+      prefs: { last_template: "dim.yaml" },
+    });
+    const { settingsPage: settings } = plinth;
+    await expect(problems(settings)).toHaveCount(6, DONE);
+    await expect.poll(() => scrolling(settings), DONE).toEqual([]);
+    expect((await inner(settings)).height).toBeGreaterThan(660);
+
+    const hwnd = await settingsWindow(plinth.child.pid);
+    const { width } = await windowSize(hwnd);
+    await resize(hwnd, width, 700);
+    await expect.poll(async () => (await windowSize(hwnd)).height, DONE).toBe(700);
+    await expect(picker(settings)).not.toHaveAttribute("aria-busy", "true", DONE);
+    await picker(settings).selectOption({ label: "dimmer" });
+    await expect(problems(settings)).toHaveCount(12, DONE);
+    // The page has asked for more by now: it does as soon as they are there.
+    await expect.poll(() => scrolling(settings), DONE).toEqual([".settings-window__options"]);
+    expect((await windowSize(hwnd)).height).toBe(700);
+  } finally {
+    await plinth?.stop();
+    await setResolution(before.width, before.height);
+  }
+});
 
 /** The line under `Key size` that says which fit. */
 const keySizeLine = (settings) => settings.locator("#key-size-hint");

@@ -301,6 +301,11 @@ export function languageSettings(): Promise<LanguageSettings> {
   return invoke<LanguageSettings>("language_settings");
 }
 
+/** Makes the settings window `height` tall, or as tall as its display lets it, unless it already is or the user gave it another size. */
+export function fitSettingsWindow(height: number): Promise<void> {
+  return invoke<void>("fit_settings_window", { height });
+}
+
 /** Shows Plinth and its templates in the language `tag`, or in the system's with null, and answers with what is saved. */
 export function setLanguage(tag: string | null): Promise<LanguageSettings> {
   return invoke<LanguageSettings>("set_language", { tag });

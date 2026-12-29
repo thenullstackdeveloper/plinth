@@ -544,7 +544,7 @@ const testsRunBy = (command, tests) => {
 // without a height is as tall as what it lists.
 const WINDOW_PICTURES = [
   { file: "desktop.png", page: USING, heading: "The panel", width: 900, height: 300 },
-  { file: "settings.png", page: USING, heading: "Plinth settings", width: 1040, height: 600 },
+  { file: "settings.png", page: USING, heading: "Plinth settings", width: 1040, height: 660 },
   { file: "import.png", page: YOURS, heading: "Importing a Stream Deck profile", width: 560 },
 ];
 const WINDOW_PICTURES_WEIGH = 500_000;

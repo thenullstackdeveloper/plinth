@@ -45,7 +45,9 @@ use crate::templates::{
 use crate::tray::{
     rebuild_templates_menu, template_entries, template_label, template_name_from_menu_id,
 };
-use crate::window::{monitor_infos, panel_size, placement, retitle, MonitorInfo};
+use crate::window::{
+    grow_settings_window, monitor_infos, panel_size, placement, retitle, MonitorInfo,
+};
 
 /// The input adapter of the running platform. Only Windows sends real keys;
 /// elsewhere the panel logs them.
@@ -1009,6 +1011,13 @@ where
     panel.set_own_language(next.ui().language());
     *language = next;
     Ok(language_settings_of(&language))
+}
+
+/// Makes the settings window tall enough for a page of `height` logical
+/// pixels, if its display has room and the user did not size it.
+#[tauri::command]
+pub async fn fit_settings_window(height: f64, app: AppHandle) -> Result<(), String> {
+    grow_settings_window(&app, height).map_err(|e| e.to_string())
 }
 
 /// Takes the language the user chose, by its tag, or `None` for the

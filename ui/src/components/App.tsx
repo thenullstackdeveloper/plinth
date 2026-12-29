@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import {
   defaultTheme,
@@ -28,6 +28,7 @@ import { SettingsView } from "./SettingsView";
 import { TemplateErrorCard } from "./TemplateErrorCard";
 import { ReasonText } from "./ReasonText";
 import { TemplatePicker } from "./TemplatePicker";
+import { useWindowFitsContent } from "./useWindowFitsContent";
 
 /**
  * The settings window loads the same page on `#settings`, and the import
@@ -112,6 +113,8 @@ export function SettingsApp() {
   const [error, setError] = useState<Reason | null>(null);
   const [section, setSection] = useState<SettingsSection>("panel");
   const [hasApplications, setHasApplications] = useState(false);
+  const main = useRef<HTMLElement>(null);
+  useWindowFitsContent(main);
   // Without an answer there is only one section, and no menu.
   useEffect(() => {
     listApplications().then(({ supported }) => setHasApplications(supported), () => {});
@@ -121,7 +124,7 @@ export function SettingsApp() {
     setSection(next);
   };
   return (
-    <main className="settings-window" style={themeStyle(theme)}>
+    <main className="settings-window" ref={main} style={themeStyle(theme)}>
       <TemplatePicker onError={setError} />
       <div className="settings-window__sections">
         {hasApplications && <SettingsMenu section={section} onPick={pick} />}

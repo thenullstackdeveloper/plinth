@@ -156,6 +156,9 @@ export const monitorNames = async () => JSON.parse(await windows("monitor-names"
 /** Where the window `hwnd` is and what it takes, frame included. */
 export const windowSize = async (hwnd) => JSON.parse(await windows("window-size", hwnd));
 
+/** Gives the window `hwnd` another size, frame included, as dragging its corner does. */
+export const resize = (hwnd, width, height) => windows("resize", hwnd, width, height);
+
 /** Switches the displays off, as Windows does after a while. Anything pressed switches them on. */
 export const screensOff = () => windows("screens-off");
 

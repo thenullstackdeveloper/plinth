@@ -350,6 +350,7 @@ pub fn run() {
             app.manage(Mutex::new(displays::PanelPlace::default()));
             app.manage(import::ImportState::default());
             app.manage(visibility::PanelVisibility::default());
+            app.manage(window::SettingsWindowSize::default());
             let main = window::build_panel_window(app)?;
             #[cfg(target_os = "windows")]
             if let Some(hwnd) = displays::panel_hwnd(&main) {
@@ -419,6 +420,7 @@ pub fn run() {
             commands::set_sidebar_side,
             commands::language_settings,
             commands::set_language,
+            commands::fit_settings_window,
             commands::list_templates,
             commands::set_template,
             commands::template_checks,

@@ -38,7 +38,7 @@ import {
 } from "./fakeBackend";
 
 // The page of the settings window as it opens: `settings_window_spec` in crates/plinth-tauri/src/window.rs.
-test.use({ viewport: { width: 1040, height: 600 } });
+test.use({ viewport: { width: 1040, height: 660 } });
 
 test.beforeEach(async ({ page }) => {
   await installFakeBackend(page);
@@ -229,7 +229,7 @@ for (const { name, options, displays } of DESKS) {
 
 test("on a display of 1024 pixels of width the menu gives way, and every setting is still in view", async ({ page }) => {
   // What is left of 1024 without the frame of the window.
-  await page.setViewportSize({ width: 1008, height: 600 });
+  await page.setViewportSize({ width: 1008, height: 660 });
   await openSettings(page, { displays: THREE_DISPLAYS });
   for (const selector of SCROLLERS) expect(await overflowOf(page, selector), selector).toEqual(NO_OVERFLOW);
   expect(await cutTexts(page)).toEqual([]);
@@ -345,9 +345,9 @@ test("the columns become one under 760 pixels of width", async ({ page }) => {
     const options = (await page.locator(".settings-window__options").boundingBox())!;
     return options.x >= map.x + map.width;
   };
-  await page.setViewportSize({ width: 760, height: 600 });
+  await page.setViewportSize({ width: 760, height: 660 });
   await expect.poll(isBeside).toBe(true);
-  await page.setViewportSize({ width: 759, height: 600 });
+  await page.setViewportSize({ width: 759, height: 660 });
   await expect.poll(isBeside).toBe(false);
 });
 
@@ -375,9 +375,9 @@ test("under 920 pixels of width the menu is a row under the templates", async ({
       columns: options.x >= map.x + map.width ? 2 : 1,
     };
   };
-  await page.setViewportSize({ width: 920, height: 600 });
+  await page.setViewportSize({ width: 920, height: 660 });
   await expect.poll(layout).toEqual({ menu: "beside", columns: 2 });
-  await page.setViewportSize({ width: 919, height: 600 });
+  await page.setViewportSize({ width: 919, height: 660 });
   await expect.poll(layout).toEqual({ menu: "over", columns: 2 });
 
   const template = (await picker(page).boundingBox())!;
@@ -643,13 +643,16 @@ test("the language chosen in the settings changes the dialog that is on the pane
 /** The last thing of the settings, whatever the language. */
 const contrastCheck = (page: Page): Locator => page.locator(".settings-window__options .import-view__notes");
 
+/** What `template_checks` says of a template of Plinth: it has every text in the ten. */
+const IN_THE_TEN = TEN_LANGUAGES.map(({ tag }) => ({ tag, missing: 0 }));
+
 /**
  * Opens Plinth settings in the language `tag`, the one of the system unless `options` says one is
- * chosen, with the ten to choose from, and waits until all of it is painted. Nothing in it is looked
- * for by its text.
+ * chosen, with the ten to choose from and on a template that is in the ten, and waits until all of
+ * it is painted. Nothing in it is looked for by its text.
  */
 async function openSpeaking(page: Page, tag: string, options: FakeOptions = {}): Promise<void> {
-  await installFakeBackend(page, { language: { offered: TEN_LANGUAGES, system: tag }, ...options });
+  await installFakeBackend(page, { language: { offered: TEN_LANGUAGES, system: tag }, languages: IN_THE_TEN, ...options });
   await page.goto(`/?lang=${tag}#settings`);
   await expect(language(page)).toBeVisible();
   await expect(page.locator(".settings-window__template select")).toBeVisible();
@@ -2432,7 +2435,7 @@ test("an application added elsewhere while it waited here is one of the others",
 });
 
 for (const size of [
-  { width: 1040, height: 600 },
+  { width: 1040, height: 660 },
   { width: 600, height: 400 },
 ]) {
   test(`an application without a template fits in a window of ${size.width} × ${size.height}`, async ({ page }) => {
@@ -2446,7 +2449,7 @@ for (const size of [
     const scrolls = await scrolling(page);
     expect(scrolls.filter(({ across }) => across > 0)).toEqual([]);
     expect(scrolls.map(({ what }) => what).filter((what) => ["HTML", "settings-window"].includes(what))).toEqual([]);
-    if (size.height === 600) {
+    if (size.height === 660) {
       expect(scrolls).toEqual([]);
       expect(await cutTexts(page)).toEqual([]);
     }
@@ -2503,7 +2506,7 @@ async function expectRefusal(page: Page, why: string): Promise<void> {
   await expect(alert).toBeInViewport({ ratio: 1 });
   const [foot, view] = [(await alert.boundingBox())!, (await applications(page).boundingBox())!];
   expect(foot.y).toBeGreaterThanOrEqual(view.y + view.height - 0.5);
-  expect(foot.y + foot.height).toBeCloseTo(600, 0);
+  expect(foot.y + foot.height).toBeCloseTo(660, 0);
 }
 
 test("a file that is in the list already is told at the foot, and not repeated", async ({ page }) => {
@@ -2884,6 +2887,7 @@ async function expectAllInView(page: Page): Promise<void> {
   expect(await brokenRows(page), "rows of choices in more than a line").toEqual([]);
   await expect(language(page)).toBeInViewport({ ratio: 1 });
   await expect(contrastCheck(page)).toBeInViewport({ ratio: 1 });
+  expect(await heightsAsked(page), "heights asked for").toEqual([]);
 }
 
 /** The two templates of the user, which the applications have. */
@@ -2951,6 +2955,156 @@ for (const tag of SPOKEN) {
   });
 }
 
+// --- As tall as its content ---
+
+/** The heights the window asked to have, in order. */
+const heightsAsked = async (page: Page): Promise<unknown[]> =>
+  (await calls(page)).filter(({ cmd }) => cmd === "fit_settings_window").map(({ args }) => (args as { height: unknown }).height);
+
+/** Until the page has been painted a few times: what a change makes it ask for has been asked. */
+const painted = (page: Page): Promise<void> =>
+  page.evaluate(async () => {
+    for (let frame = 0; frame < 4; frame += 1) await new Promise((done) => requestAnimationFrame(done));
+  });
+
+/** How much more height than it has the window needs for nothing in it to scroll. */
+const heightMissing = async (page: Page): Promise<number> =>
+  Math.max(...(await Promise.all(SCROLLERS.map(async (selector) => (await overflowOf(page, selector)).down))));
+
+/** Until the last height asked for is the one the content needs, to the pixel, and gives it. */
+async function expectAsksWhatItNeeds(page: Page): Promise<number> {
+  const needed = page.viewportSize()!.height + (await heightMissing(page));
+  // A part of a pixel may be rounded up.
+  await expect.poll(async () => (await heightsAsked(page)).at(-1), "the height asked for").toBeGreaterThanOrEqual(needed);
+  const height = (await heightsAsked(page)).at(-1) as number;
+  expect(height).toBeLessThanOrEqual(needed + 1);
+  return height;
+}
+
+/** Gives the page the height `height`, as Rust does with its window, and nothing scrolls in it. */
+async function growTo(page: Page, height: number): Promise<void> {
+  await page.setViewportSize({ width: page.viewportSize()!.width, height });
+  await expect.poll(() => page.evaluate(() => innerHeight)).toBe(height);
+  for (const selector of SCROLLERS) expect(await overflowOf(page, selector), selector).toEqual(NO_OVERFLOW);
+}
+
+/** More under `Template check` than the window opens with room for. */
+const TOO_MUCH: FakeOptions = { displays: THREE_DISPLAYS, contrast: contrastProblems(12) };
+
+for (const tag of SPOKEN) {
+  test(`in ${tag} the window asks for the height its content needs, and nothing scrolls with it`, async ({ page }) => {
+    await openSpeaking(page, tag, TOO_MUCH);
+    expect(await heightMissing(page)).toBeGreaterThan(0);
+    await growTo(page, await expectAsksWhatItNeeds(page));
+    expect(await cutTexts(page)).toEqual([]);
+    await expect(contrastCheck(page).getByRole("listitem").last()).toBeInViewport({ ratio: 1 });
+
+    // With what it asked for, it asks for nothing more.
+    const asked = await heightsAsked(page);
+    await painted(page);
+    expect(await heightsAsked(page)).toEqual(asked);
+  });
+}
+
+test("the same height is not asked for twice in a row", async ({ page }) => {
+  await openSpeaking(page, "en", TOO_MUCH);
+  await expectAsksWhatItNeeds(page);
+  const asked = await heightsAsked(page);
+  for (const [index, height] of asked.entries()) if (index > 0) expect(height).not.toBe(asked[index - 1]);
+
+  // The display has no room for more: the window stays as it was, and what changes in it takes the same.
+  await choice(page, "Left").click();
+  await expect(page.getByRole("radio", { name: "Left", exact: true })).toBeChecked();
+  await emitSettingsChanged(page, { keepMouseOff: false });
+  await expect(page.getByRole("checkbox", { name: "Keep the mouse off the panel" })).not.toBeChecked();
+  await painted(page);
+  expect(await heightsAsked(page)).toEqual(asked);
+
+  // Nor when it changes its size, and the content is the same.
+  await page.setViewportSize({ width: 1040, height: 700 });
+  await expect.poll(() => page.evaluate(() => innerHeight)).toBe(700);
+  await painted(page);
+  expect(await heightsAsked(page)).toEqual(asked);
+});
+
+test("a language that takes more height asks for it again", async ({ page }) => {
+  await openSpeaking(page, "en", TOO_MUCH);
+  const inEnglish = await expectAsksWhatItNeeds(page);
+  await growTo(page, inEnglish);
+
+  await language(page).selectOption({ label: "Русский" });
+  await expect(page.locator("html")).toHaveAttribute("lang", "ru");
+  await expect.poll(() => heightMissing(page)).toBeGreaterThan(0);
+  const inRussian = await expectAsksWhatItNeeds(page);
+  expect(inRussian).toBeGreaterThan(inEnglish);
+  await growTo(page, inRussian);
+});
+
+test("a template that needs more height asks for it with the settings open", async ({ page }) => {
+  await openSpeaking(page, "en", { displays: THREE_DISPLAYS });
+  await expectAllInView(page);
+
+  await emitPanelChanged(page, { contrast: contrastProblems(12) });
+  await expect(contrastCheck(page).getByRole("listitem")).toHaveCount(12);
+  await growTo(page, await expectAsksWhatItNeeds(page));
+});
+
+test("a refusal at the foot asks for no more height", async ({ page }) => {
+  await openSpeaking(page, "en", { ...TOO_MUCH, refuse: REFUSAL });
+  await growTo(page, await expectAsksWhatItNeeds(page));
+  const asked = await heightsAsked(page);
+
+  await choice(page, "DISPLAY2, 1920 × 480").click();
+  await expect(page.getByRole("alert")).toHaveText(REFUSAL);
+  // It takes its height from the settings, which scroll meanwhile.
+  expect(await heightMissing(page)).toBeGreaterThan(0);
+  await painted(page);
+  expect(await heightsAsked(page)).toEqual(asked);
+
+  // Nor does it as it goes.
+  await choice(page, "Window").click();
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  await painted(page);
+  expect(await heightsAsked(page)).toEqual(asked);
+});
+
+test("the foot is not in the height asked for", async ({ page }) => {
+  await openSpeaking(page, "en", { displays: THREE_DISPLAYS, refuse: REFUSAL });
+  await choice(page, "DISPLAY2, 1920 × 480").click();
+  const alert = page.getByRole("alert");
+  await expect(alert).toHaveText(REFUSAL);
+
+  // More to say comes with the refusal still there.
+  await emitPanelChanged(page, { contrast: contrastProblems(12) });
+  await expect(contrastCheck(page).getByRole("listitem")).toHaveCount(12);
+  await expect(alert).toBeVisible();
+  await expect.poll(async () => (await heightsAsked(page)).length).toBeGreaterThan(0);
+  const height = (await heightsAsked(page)).at(-1) as number;
+
+  await choice(page, "Window").click();
+  await expect(alert).toHaveCount(0);
+  const needed = 660 + (await heightMissing(page));
+  expect(height).toBeGreaterThanOrEqual(needed);
+  expect(height).toBeLessThanOrEqual(needed + 1);
+});
+
+test("a long list of applications scrolls, and asks for no more height", async ({ page }) => {
+  const many = Array.from({ length: 30 }, (_, index) =>
+    saved({ program: `game${index}.exe`, name: `Game ${index}`, title: "" }, "raid.yaml"),
+  );
+  await openApplicationsView(page, { applications: { saved: many } });
+  await expect(rows(page)).toHaveCount(30);
+  expect((await scrolling(page)).map(({ what }) => what)).toEqual(["settings-window__applications"]);
+  await painted(page);
+  expect(await heightsAsked(page)).toEqual([]);
+
+  // Back on the panel everything is in view as it was.
+  await section(page, "Panel").click();
+  await expect(contrastCheck(page)).toBeInViewport({ ratio: 1 });
+  await painted(page);
+  expect(await heightsAsked(page)).toEqual([]);
+});
+
 for (const tag of SPOKEN) {
   for (const full of KEY_SIZE_LINES) {
     test(`in ${tag} every setting is in view with the columns full: ${full.line}`, async ({ page }) => {
@@ -3000,7 +3154,7 @@ for (const tag of SPOKEN) {
       await label.scrollIntoViewIfNeeded();
       await expect(label).toBeInViewport({ ratio: 1 });
     }
-    await wheelTo(page, ".settings-window__body", contrastCheck(page).locator("p"));
+    await wheelTo(page, ".settings-window__body", contrastCheck(page).locator("p").last());
   });
 
   for (const { name, options, reach } of APPLICATION_STATES) {
@@ -3109,7 +3263,7 @@ for (const tag of SPOKEN.filter((each) => each !== "en")) {
   for (const { name, options, reach } of READ_STATES) {
     test(`nothing of the window is left in English in ${tag}: ${name}`, async ({ page, context }) => {
       const inEnglish = await context.newPage();
-      await inEnglish.setViewportSize({ width: 1040, height: 600 });
+      await inEnglish.setViewportSize({ width: 1040, height: 660 });
       const said: string[][] = [];
       for (const [each, speaks] of [[inEnglish, "en"], [page, tag]] as const) {
         await openSpeaking(each, speaks, options);

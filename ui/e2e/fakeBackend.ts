@@ -661,7 +661,8 @@ export type FakeCall = { cmd: string; args: unknown };
  * `panel-readings`, as Rust's reading thread does. A button with no tap
  * (`actionKind` `none`) is never `enabled`, and every press on it answers the
  * view unchanged. `template_checks` answers with the template's `options.contrast` and `options.languages`, and
- * `default_theme` with the default theme, whatever the template's. The import window's `import_summary` answers with
+ * `default_theme` with the default theme, whatever the template's. `fit_settings_window` answers
+ * with nothing, and the page keeps its size. The import window's `import_summary` answers with
  * `options.importSummary`, `import_accept` and `import_save_report` with
  * `options.importDone`, and `import_cancel` with nothing.
  * `list_templates` answers with `options.templates`. `set_template` puts one of them on the panel,
@@ -1435,6 +1436,9 @@ export function fakeWindow(
           return language;
         case "set_language":
           return chooseLanguage((args as { tag: string | null }).tag);
+        case "fit_settings_window":
+          // Rust would make the window taller: a page has no window to change.
+          return null;
         case "template_checks":
           return { contrast: data.contrast, languages: data.languages };
         case "default_theme":

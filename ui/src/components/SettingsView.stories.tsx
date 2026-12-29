@@ -212,10 +212,10 @@ export const TwoDisplays: Story = {
   play: async ({ canvas, canvasElement }) => {
     const map = await canvas.findByRole("group", { name: "Where the panel goes" });
     await expect(map).toBeVisible();
-    // In the settings window, 1040 × 600, not in the panel's frame.
+    // In the settings window, 1040 × 660, not in the panel's frame.
     await expect(map.closest(".panel")).toBeNull();
     const frame = canvasElement.querySelector("main.settings-window")!.getBoundingClientRect();
-    await expect([frame.width, frame.height]).toEqual([1040, 600]);
+    await expect([frame.width, frame.height]).toEqual([1040, 660]);
     await expect(canvas.getByRole("radio", { name: MAIN })).toBeChecked();
     await expect(canvas.getByRole("radio", { name: SECOND })).not.toBeChecked();
     await expect(canvas.getByRole("radio", { name: "Window" })).toBeChecked();
@@ -287,9 +287,12 @@ export const WithATouchScreen: Story = {
     const saved = { monitor: DISPLAY2, fullScreen: true, keySize: "small" as const, fitRows: 6, fitCols: 24 };
     backend([main, second, touch], saved, undefined, desktopPanel(), true);
     const answer = mocked(invoke).getMockImplementation()!;
-    mocked(invoke).mockImplementation(async (cmd, args) =>
-      cmd === "language_settings" ? { chosen: null, system: "en", offered: LANGUAGES } : answer(cmd, args),
-    );
+    mocked(invoke).mockImplementation(async (cmd, args) => {
+      if (cmd === "language_settings") return { chosen: null, system: "en", offered: LANGUAGES };
+      // The built-in templates are whole in the ten.
+      if (cmd === "template_checks") return { contrast: [], languages: LANGUAGES.map(({ tag }) => ({ tag, missing: 0 })) };
+      return answer(cmd, args);
+    });
   },
   play: async (context) => {
     // As it is on Windows, with its menu.

@@ -428,8 +428,10 @@ boundary and **only sends intent, never keys**.
   (`WS_EX_NOACTIVATE` on Windows); where it goes on the chosen display, as the 900×300 window or
   the whole display, in physical pixels (`placement`); the size the panel has there in logical
   pixels, which every template is checked against (`panel_size`); and the `Plinth settings`
-  window, the same UI on `#settings`, which opens at 1040×600, cut to the work area of its display
-  when that is smaller (`settings_size`).
+  window, the same UI on `#settings`, which opens at 1040×660, cut to the work area of its display
+  when that is smaller (`settings_size`). When the settings of the panel need more height the UI asks for it
+  (`fit_settings_window`), and the window grows up to that work area, unless the user gave it another size
+  (`grown_height`). The applications are a list, and scroll.
 - `applications` — the panel follows the application in use. A thread, `plinth-front-app`, looks at
   what is in front every 100 ms; Windows tells nobody that a program closed behind the taskbar, so
   it is asked instead of waited for. When the application in use changes, `settle_panel` puts its
