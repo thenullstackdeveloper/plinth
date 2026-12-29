@@ -10,8 +10,10 @@ use plinth_domain::{
     TemplateInvalid, TokenKind, UnsupportedImage, ViewKey,
 };
 use plinth_infra::launchers::{LaunchersFileError, LAUNCHERS_FILE};
+use plinth_infra::streamdeck::{ImageRejection, NoteReason, ProfileError, StepsProblem};
 
 use super::{Catalogue, Failure, Label};
+use crate::import::{ImportError, ImportProblem, NotWritten};
 use crate::templates::{Refusal, TemplateRefusal};
 
 pub struct Spanish;
@@ -49,6 +51,34 @@ impl Catalogue for Spanish {
         rule(invalid)
     }
 
+    fn note(&self, reason: &NoteReason) -> String {
+        note(reason)
+    }
+
+    fn profile_error(&self, file: &str, error: &ProfileError) -> String {
+        match error {
+            ProfileError::NotAProfile => format!("`{file}` no es un perfil de Stream Deck"),
+            ProfileError::Version(version) => format!(
+                "`{file}` es un perfil de Stream Deck de la versión {version}, que Plinth \
+                 todavía no puede importar"
+            ),
+            ProfileError::OutsideFolder => {
+                format!("`{file}` tiene un archivo fuera de su carpeta")
+            }
+            ProfileError::TooManyFiles => format!("`{file}` tiene demasiados archivos"),
+            ProfileError::TooLarge => format!("`{file}` es demasiado grande para importarlo"),
+            ProfileError::FileTooLarge => {
+                format!("`{file}` tiene un archivo demasiado grande para importarlo")
+            }
+            ProfileError::BadFile { path, why } => {
+                format!("`{file}` tiene un archivo que Plinth no puede leer, `{path}`: {why}")
+            }
+            ProfileError::NothingToImport { .. } => {
+                format!("`{file}` no tiene nada que Plinth pueda importar")
+            }
+        }
+    }
+
     fn failure(&self, failure: &Failure<'_>) -> String {
         match *failure {
             Failure::Launch(error) => launch(error),
@@ -65,9 +95,159 @@ impl Catalogue for Spanish {
                 launchers_file(error)
             ),
             Failure::Template(refusal) => template(refusal),
+            Failure::Import(error) => self.import(error),
+            Failure::NotWritten(why) => not_written(why),
+            Failure::DialogBroke(why) => format!("No se pudo abrir el cuadro de diálogo: {why}"),
+            Failure::NoImport => "No se está importando ningún perfil.".into(),
+            Failure::NothingToImport { file } => {
+                format!("No hay nada que importar de `{file}`.")
+            }
             Failure::Technical(why) => why.into(),
         }
     }
+}
+
+impl Spanish {
+    fn import(&self, ImportError { file, why }: &ImportError) -> String {
+        match why {
+            ImportProblem::Unreadable(why) => format!("No se pudo leer `{file}`: {why}"),
+            ImportProblem::Profile(error) => self.profile_error(file, error),
+            ImportProblem::NotPrepared(why) => format!("No se pudo preparar `{file}`: {why}"),
+            ImportProblem::DoesNotLoad(error) => format!(
+                "Con `{file}` no sale una plantilla que se cargue: {}",
+                template_error(error)
+            ),
+        }
+    }
+}
+
+fn not_written(why: &NotWritten) -> String {
+    match why {
+        NotWritten::Template(why) => format!("No se pudo escribir la plantilla: {why}"),
+        NotWritten::Report(why) => format!("No se pudo escribir el informe: {why}"),
+        NotWritten::ReportOfATemplate => {
+            "Con este perfil sale una plantilla: su informe va junto a ella.".into()
+        }
+        NotWritten::NoLaunchersFolder => format!(
+            "No hay carpeta para {LAUNCHERS_FILE}, así que no se añadieron los programas ni los \
+             enlaces de la plantilla."
+        ),
+        NotWritten::LaunchersKept(error) => format!(
+            "{}, así que no se añadieron los programas ni los enlaces de la plantilla.",
+            launchers_file(error)
+        ),
+        NotWritten::Launchers(why) => format!(
+            "No se pudo escribir {LAUNCHERS_FILE} ({why}), así que no se añadieron los programas \
+             ni los enlaces de la plantilla."
+        ),
+    }
+}
+
+fn note(reason: &NoteReason) -> String {
+    match reason {
+        NoteReason::Plugin { plugin, action } => {
+            format!("Es una acción del plugin {plugin} ({action}): Plinth no ejecuta plugins.")
+        }
+        NoteReason::Unsupported { action } => {
+            format!("Es una acción de Stream Deck que Plinth todavía no sabe traducir ({action}).")
+        }
+        NoteReason::UnknownKey { qt, vk } => {
+            format!("Plinth no conoce esta tecla (tecla de Qt {qt}, tecla virtual {vk}).")
+        }
+        NoteReason::ExtraHotkeys => {
+            "Tenía más de una combinación de teclas: solo se conserva la primera.".into()
+        }
+        NoteReason::CmdBecameCtrl { original } => format!(
+            "Su Cmd ahora es Ctrl (era {original}): un atajo de una aplicación de macOS puede \
+             hacer otra cosa aquí."
+        ),
+        NoteReason::DefaultPageIgnored => {
+            "La página predeterminada del perfil no se importa.".into()
+        }
+        NoteReason::EmptyPage => {
+            "La página no tenía nada que Plinth pueda importar, así que se queda fuera.".into()
+        }
+        NoteReason::Dial => "Los diales y las tiras táctiles no se importan.".into(),
+        NoteReason::OrphanFolder => {
+            "Ningún botón de la plantilla abre esta carpeta, así que se queda fuera.".into()
+        }
+        NoteReason::GoToMissing { index } => {
+            format!("Iba a la página {index}, que la plantilla no tiene.")
+        }
+        NoteReason::StepsDontFit { why } => format!(
+            "Su acción múltiple no cabe en los pasos de un botón: {}.",
+            steps_problem(why)
+        ),
+        NoteReason::ToggleSecondKey => {
+            "Su segundo estado pulsaba otra tecla: los dos estados pulsan la primera.".into()
+        }
+        NoteReason::ImageRejected { why } => {
+            format!("Su imagen se queda fuera: {}.", image_rejection(why))
+        }
+        NoteReason::ImageLimit => {
+            "Su imagen se queda fuera: con ella, las imágenes de la plantilla pasarían de \
+             64 archivos o de 16 MiB."
+                .into()
+        }
+        NoteReason::NotAWindowsTarget { target } => format!(
+            "Abre `{target}`, y una plantilla solo puede abrir un enlace web o un programa de una \
+             unidad de Windows, sin argumentos."
+        ),
+    }
+}
+
+/// After what it is about: "no envía ninguna tecla".
+fn steps_problem(why: &StepsProblem) -> String {
+    match why {
+        StepsProblem::UnreadableAction => "tiene una acción que Plinth no puede leer".into(),
+        StepsProblem::UnknownKey { qt, vk } => format!(
+            "tiene un atajo con una tecla que Plinth no conoce (tecla de Qt {qt}, tecla virtual \
+             {vk})"
+        ),
+        StepsProblem::NotSendable(error) => format!(
+            "tiene un atajo que Plinth no puede enviar ({})",
+            template_error(error)
+        ),
+        StepsProblem::UnreadableWait => "tiene una espera que Plinth no puede leer".into(),
+        StepsProblem::OtherAction { action } => {
+            format!("tiene una acción que no es un atajo ni una espera ({action})")
+        }
+        StepsProblem::NoKeys => "no envía ninguna tecla".into(),
+        StepsProblem::Rule(code) => {
+            #[allow(clippy::wildcard_enum_match_arm)] // The rest are not of `steps`.
+            match code {
+                InvalidCode::SequenceTooLong { len, max } => {
+                    format!("tiene {len} pasos, y como mucho puede tener {max}")
+                }
+                InvalidCode::StepOutOfRange { field, ms } => format!(
+                    "tiene `{field}: {ms}`; tiene que estar entre 1 y {}",
+                    plinth_domain::key::limits::MAX_STEP_MS.as_millis()
+                ),
+                InvalidCode::SequenceTooSlow { ms, max } => {
+                    format!("tarda {ms} ms, más de los {max} ms que puede durar una pulsación")
+                }
+                other => of_the_template(other),
+            }
+        }
+    }
+}
+
+fn image_rejection(why: &ImageRejection) -> String {
+    match why {
+        ImageRejection::NotInTheProfile { path } => format!("`{path}` no está en el perfil"),
+        ImageRejection::UnknownFormat { path } => {
+            format!("`{path}` no es un archivo PNG, WebP, JPEG, GIF ni SVG")
+        }
+        ImageRejection::Rule(code) => of_the_template(code),
+    }
+}
+
+/// `code`, with nobody to name.
+fn of_the_template(code: &InvalidCode) -> String {
+    rule(&TemplateInvalid {
+        at: Location::Template,
+        code: code.clone(),
+    })
 }
 
 fn launch(error: &LaunchError) -> String {

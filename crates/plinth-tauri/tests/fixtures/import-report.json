@@ -1,0 +1,2149 @@
+{
+  "notes": [
+    {
+      "action": {
+        "Name": "Weather",
+        "Plugin": {
+          "Name": "Weather",
+          "UUID": "com.example.weather",
+          "Version": "1.0"
+        },
+        "Settings": {
+          "city": "Madrid"
+        },
+        "UUID": "com.example.weather.now"
+      },
+      "kind": "lost",
+      "page": "page_1",
+      "position": "0,0",
+      "reason": "An action of the plugin Weather (com.example.weather.now): Plinth does not run plugins.",
+      "title": "Sky"
+    },
+    {
+      "action": {
+        "Name": "Text",
+        "Plugin": null,
+        "Settings": null,
+        "UUID": "com.elgato.streamdeck.system.text"
+      },
+      "kind": "lost",
+      "page": "page_1",
+      "position": "0,1",
+      "reason": "A Stream Deck action Plinth cannot translate yet (com.elgato.streamdeck.system.text).",
+      "title": "Hello"
+    },
+    {
+      "action": {
+        "Name": "Hotkey",
+        "Plugin": null,
+        "Settings": {
+          "Coalesce": true,
+          "Hotkeys": [
+            {
+              "KeyCmd": false,
+              "KeyCtrl": false,
+              "KeyModifiers": 0,
+              "KeyOption": false,
+              "KeyShift": false,
+              "NativeCode": 255,
+              "QTKeyCode": 16842751,
+              "VKeyCode": 255
+            },
+            {
+              "KeyCmd": false,
+              "KeyCtrl": false,
+              "KeyModifiers": 0,
+              "KeyOption": false,
+              "KeyShift": false,
+              "NativeCode": -1,
+              "QTKeyCode": 33554431,
+              "VKeyCode": -1
+            },
+            {
+              "KeyCmd": false,
+              "KeyCtrl": false,
+              "KeyModifiers": 0,
+              "KeyOption": false,
+              "KeyShift": false,
+              "NativeCode": -1,
+              "QTKeyCode": 33554431,
+              "VKeyCode": -1
+            },
+            {
+              "KeyCmd": false,
+              "KeyCtrl": false,
+              "KeyModifiers": 0,
+              "KeyOption": false,
+              "KeyShift": false,
+              "NativeCode": -1,
+              "QTKeyCode": 33554431,
+              "VKeyCode": -1
+            }
+          ]
+        },
+        "UUID": "com.elgato.streamdeck.system.hotkey"
+      },
+      "kind": "lost",
+      "page": "page_1",
+      "position": "0,2",
+      "reason": "A key Plinth does not know (Qt key 16842751, virtual key 255).",
+      "title": "Odd"
+    },
+    {
+      "action": {
+        "Name": "Hotkey",
+        "Plugin": null,
+        "Settings": {
+          "Coalesce": true,
+          "Hotkeys": [
+            {
+              "KeyCmd": false,
+              "KeyCtrl": true,
+              "KeyModifiers": 2,
+              "KeyOption": false,
+              "KeyShift": false,
+              "NativeCode": -1,
+              "QTKeyCode": 65,
+              "VKeyCode": -1
+            },
+            {
+              "KeyCmd": false,
+              "KeyCtrl": true,
+              "KeyModifiers": 2,
+              "KeyOption": false,
+              "KeyShift": false,
+              "NativeCode": -1,
+              "QTKeyCode": 66,
+              "VKeyCode": -1
+            },
+            {
+              "KeyCmd": false,
+              "KeyCtrl": false,
+              "KeyModifiers": 0,
+              "KeyOption": false,
+              "KeyShift": false,
+              "NativeCode": -1,
+              "QTKeyCode": 33554431,
+              "VKeyCode": -1
+            },
+            {
+              "KeyCmd": false,
+              "KeyCtrl": false,
+              "KeyModifiers": 0,
+              "KeyOption": false,
+              "KeyShift": false,
+              "NativeCode": -1,
+              "QTKeyCode": 33554431,
+              "VKeyCode": -1
+            }
+          ]
+        },
+        "UUID": "com.elgato.streamdeck.system.hotkey"
+      },
+      "kind": "changed",
+      "page": "page_1",
+      "position": "0,3",
+      "reason": "It had more than one key combination: only the first is kept.",
+      "title": "Two"
+    },
+    {
+      "action": {
+        "Name": "Hotkey",
+        "Plugin": null,
+        "Settings": {
+          "Coalesce": true,
+          "Hotkeys": [
+            {
+              "KeyCmd": true,
+              "KeyCtrl": false,
+              "KeyModifiers": 8,
+              "KeyOption": false,
+              "KeyShift": false,
+              "NativeCode": -1,
+              "QTKeyCode": 67,
+              "VKeyCode": -1
+            },
+            {
+              "KeyCmd": false,
+              "KeyCtrl": false,
+              "KeyModifiers": 0,
+              "KeyOption": false,
+              "KeyShift": false,
+              "NativeCode": -1,
+              "QTKeyCode": 33554431,
+              "VKeyCode": -1
+            },
+            {
+              "KeyCmd": false,
+              "KeyCtrl": false,
+              "KeyModifiers": 0,
+              "KeyOption": false,
+              "KeyShift": false,
+              "NativeCode": -1,
+              "QTKeyCode": 33554431,
+              "VKeyCode": -1
+            },
+            {
+              "KeyCmd": false,
+              "KeyCtrl": false,
+              "KeyModifiers": 0,
+              "KeyOption": false,
+              "KeyShift": false,
+              "NativeCode": -1,
+              "QTKeyCode": 33554431,
+              "VKeyCode": -1
+            }
+          ]
+        },
+        "UUID": "com.elgato.streamdeck.system.hotkey"
+      },
+      "kind": "changed",
+      "page": "page_1",
+      "position": "0,4",
+      "reason": "Its Cmd became Ctrl (it was cmd+c): a shortcut of a macOS app may do something else here.",
+      "title": "Copy"
+    },
+    {
+      "action": {
+        "Name": "Go to Page",
+        "Plugin": null,
+        "Settings": {
+          "PageIndex": 9
+        },
+        "UUID": "com.elgato.streamdeck.page.goto"
+      },
+      "kind": "lost",
+      "page": "page_1",
+      "position": "0,5",
+      "reason": "It went to page 9, which the template does not have.",
+      "title": "Far"
+    },
+    {
+      "action": {
+        "Name": "Hotkey Switch",
+        "Plugin": null,
+        "Settings": {
+          "Coalesce": true,
+          "Hotkeys": [
+            {
+              "KeyCmd": false,
+              "KeyCtrl": false,
+              "KeyModifiers": 0,
+              "KeyOption": false,
+              "KeyShift": false,
+              "NativeCode": -1,
+              "QTKeyCode": 77,
+              "VKeyCode": -1
+            },
+            {
+              "KeyCmd": false,
+              "KeyCtrl": false,
+              "KeyModifiers": 0,
+              "KeyOption": false,
+              "KeyShift": false,
+              "NativeCode": -1,
+              "QTKeyCode": 78,
+              "VKeyCode": -1
+            },
+            {
+              "KeyCmd": false,
+              "KeyCtrl": false,
+              "KeyModifiers": 0,
+              "KeyOption": false,
+              "KeyShift": false,
+              "NativeCode": -1,
+              "QTKeyCode": 33554431,
+              "VKeyCode": -1
+            },
+            {
+              "KeyCmd": false,
+              "KeyCtrl": false,
+              "KeyModifiers": 0,
+              "KeyOption": false,
+              "KeyShift": false,
+              "NativeCode": -1,
+              "QTKeyCode": 33554431,
+              "VKeyCode": -1
+            }
+          ]
+        },
+        "UUID": "com.elgato.streamdeck.system.hotkeyswitch"
+      },
+      "kind": "changed",
+      "page": "page_1",
+      "position": "0,6",
+      "reason": "Its second state pressed another key: both states press the first one.",
+      "title": "Walk"
+    },
+    {
+      "action": {
+        "Name": "Website",
+        "Plugin": null,
+        "Settings": {
+          "openInBrowser": true,
+          "path": "file:///C:/notes.txt"
+        },
+        "UUID": "com.elgato.streamdeck.system.website"
+      },
+      "kind": "lost",
+      "page": "page_1",
+      "position": "0,7",
+      "reason": "It opens `file:///C:/notes.txt`, and a launcher opens only a web link or a program on a Windows drive, without arguments.",
+      "title": "Notes"
+    },
+    {
+      "action": {
+        "Actions": [
+          {
+            "Actions": [
+              {
+                "Name": "Hotkey",
+                "Settings": {
+                  "Coalesce": true,
+                  "Hotkeys": [
+                    {
+                      "KeyCmd": false,
+                      "KeyCtrl": true,
+                      "KeyModifiers": 2,
+                      "KeyOption": false,
+                      "KeyShift": false,
+                      "NativeCode": -1,
+                      "QTKeyCode": 67,
+                      "VKeyCode": -1
+                    },
+                    {
+                      "KeyCmd": false,
+                      "KeyCtrl": false,
+                      "KeyModifiers": 0,
+                      "KeyOption": false,
+                      "KeyShift": false,
+                      "NativeCode": -1,
+                      "QTKeyCode": 33554431,
+                      "VKeyCode": -1
+                    },
+                    {
+                      "KeyCmd": false,
+                      "KeyCtrl": false,
+                      "KeyModifiers": 0,
+                      "KeyOption": false,
+                      "KeyShift": false,
+                      "NativeCode": -1,
+                      "QTKeyCode": 33554431,
+                      "VKeyCode": -1
+                    },
+                    {
+                      "KeyCmd": false,
+                      "KeyCtrl": false,
+                      "KeyModifiers": 0,
+                      "KeyOption": false,
+                      "KeyShift": false,
+                      "NativeCode": -1,
+                      "QTKeyCode": 33554431,
+                      "VKeyCode": -1
+                    }
+                  ]
+                },
+                "UUID": "com.elgato.streamdeck.system.hotkey"
+              },
+              {
+                "Name": "Delay",
+                "Settings": {
+                  "delay": 11300
+                },
+                "UUID": "com.elgato.streamdeck.multiactions.delay"
+              },
+              {
+                "Name": "Hotkey",
+                "Settings": {
+                  "Coalesce": true,
+                  "Hotkeys": [
+                    {
+                      "KeyCmd": false,
+                      "KeyCtrl": true,
+                      "KeyModifiers": 2,
+                      "KeyOption": false,
+                      "KeyShift": false,
+                      "NativeCode": -1,
+                      "QTKeyCode": 86,
+                      "VKeyCode": -1
+                    },
+                    {
+                      "KeyCmd": false,
+                      "KeyCtrl": false,
+                      "KeyModifiers": 0,
+                      "KeyOption": false,
+                      "KeyShift": false,
+                      "NativeCode": -1,
+                      "QTKeyCode": 33554431,
+                      "VKeyCode": -1
+                    },
+                    {
+                      "KeyCmd": false,
+                      "KeyCtrl": false,
+                      "KeyModifiers": 0,
+                      "KeyOption": false,
+                      "KeyShift": false,
+                      "NativeCode": -1,
+                      "QTKeyCode": 33554431,
+                      "VKeyCode": -1
+                    },
+                    {
+                      "KeyCmd": false,
+                      "KeyCtrl": false,
+                      "KeyModifiers": 0,
+                      "KeyOption": false,
+                      "KeyShift": false,
+                      "NativeCode": -1,
+                      "QTKeyCode": 33554431,
+                      "VKeyCode": -1
+                    }
+                  ]
+                },
+                "UUID": "com.elgato.streamdeck.system.hotkey"
+              }
+            ]
+          },
+          {
+            "Actions": []
+          }
+        ],
+        "Name": "Multi Action",
+        "Plugin": null,
+        "Settings": {},
+        "UUID": "com.elgato.streamdeck.multiactions.routine"
+      },
+      "kind": "lost",
+      "page": "page_1",
+      "position": "1,0",
+      "reason": "Its multi action does not fit in a button's steps: it has `wait_ms: 11300`; it must be from 1 to 3000.",
+      "title": "Slow"
+    },
+    {
+      "action": {
+        "Actions": [
+          {
+            "Actions": [
+              {
+                "Name": "Hotkey",
+                "Settings": {
+                  "Coalesce": true,
+                  "Hotkeys": [
+                    {
+                      "KeyCmd": false,
+                      "KeyCtrl": true,
+                      "KeyModifiers": 2,
+                      "KeyOption": false,
+                      "KeyShift": false,
+                      "NativeCode": -1,
+                      "QTKeyCode": 67,
+                      "VKeyCode": -1
+                    },
+                    {
+                      "KeyCmd": false,
+                      "KeyCtrl": false,
+                      "KeyModifiers": 0,
+                      "KeyOption": false,
+                      "KeyShift": false,
+                      "NativeCode": -1,
+                      "QTKeyCode": 33554431,
+                      "VKeyCode": -1
+                    },
+                    {
+                      "KeyCmd": false,
+                      "KeyCtrl": false,
+                      "KeyModifiers": 0,
+                      "KeyOption": false,
+                      "KeyShift": false,
+                      "NativeCode": -1,
+                      "QTKeyCode": 33554431,
+                      "VKeyCode": -1
+                    },
+                    {
+                      "KeyCmd": false,
+                      "KeyCtrl": false,
+                      "KeyModifiers": 0,
+                      "KeyOption": false,
+                      "KeyShift": false,
+                      "NativeCode": -1,
+                      "QTKeyCode": 33554431,
+                      "VKeyCode": -1
+                    }
+                  ]
+                },
+                "UUID": "com.elgato.streamdeck.system.hotkey"
+              },
+              {
+                "Name": "Weather",
+                "Plugin": {
+                  "Name": "Weather",
+                  "UUID": "com.example.weather",
+                  "Version": "1.0"
+                },
+                "Settings": {
+                  "city": "Madrid"
+                },
+                "States": [
+                  {
+                    "Title": "Sky"
+                  }
+                ],
+                "UUID": "com.example.weather.now"
+              }
+            ]
+          },
+          {
+            "Actions": []
+          }
+        ],
+        "Name": "Multi Action",
+        "Plugin": null,
+        "Settings": {},
+        "UUID": "com.elgato.streamdeck.multiactions.routine"
+      },
+      "kind": "lost",
+      "page": "page_1",
+      "position": "1,1",
+      "reason": "Its multi action does not fit in a button's steps: it has an action that is not a shortcut or a wait (com.example.weather.now).",
+      "title": "Sky too"
+    },
+    {
+      "action": {
+        "Actions": [
+          {
+            "Actions": [
+              {
+                "Name": "Hotkey",
+                "Settings": {
+                  "Coalesce": true,
+                  "Hotkeys": [
+                    {
+                      "KeyCmd": false,
+                      "KeyCtrl": false,
+                      "KeyModifiers": 0,
+                      "KeyOption": false,
+                      "KeyShift": false,
+                      "NativeCode": -1,
+                      "QTKeyCode": 65,
+                      "VKeyCode": -1
+                    },
+                    {
+                      "KeyCmd": false,
+                      "KeyCtrl": false,
+                      "KeyModifiers": 0,
+                      "KeyOption": false,
+                      "KeyShift": false,
+                      "NativeCode": -1,
+                      "QTKeyCode": 33554431,
+                      "VKeyCode": -1
+                    },
+                    {
+                      "KeyCmd": false,
+                      "KeyCtrl": false,
+                      "KeyModifiers": 0,
+                      "KeyOption": false,
+                      "KeyShift": false,
+                      "NativeCode": -1,
+                      "QTKeyCode": 33554431,
+                      "VKeyCode": -1
+                    },
+                    {
+                      "KeyCmd": false,
+                      "KeyCtrl": false,
+                      "KeyModifiers": 0,
+                      "KeyOption": false,
+                      "KeyShift": false,
+                      "NativeCode": -1,
+                      "QTKeyCode": 33554431,
+                      "VKeyCode": -1
+                    }
+                  ]
+                },
+                "UUID": "com.elgato.streamdeck.system.hotkey"
+              },
+              {
+                "Name": "Hotkey",
+                "Settings": {
+                  "Coalesce": true,
+                  "Hotkeys": [
+                    {
+                      "KeyCmd": false,
+                      "KeyCtrl": false,
+                      "KeyModifiers": 0,
+                      "KeyOption": false,
+                      "KeyShift": false,
+                      "NativeCode": -1,
+                      "QTKeyCode": 66,
+                      "VKeyCode": -1
+                    },
+                    {
+                      "KeyCmd": false,
+                      "KeyCtrl": false,
+                      "KeyModifiers": 0,
+                      "KeyOption": false,
+                      "KeyShift": false,
+                      "NativeCode": -1,
+                      "QTKeyCode": 33554431,
+                      "VKeyCode": -1
+                    },
+                    {
+                      "KeyCmd": false,
+                      "KeyCtrl": false,
+                      "KeyModifiers": 0,
+                      "KeyOption": false,
+                      "KeyShift": false,
+                      "NativeCode": -1,
+                      "QTKeyCode": 33554431,
+                      "VKeyCode": -1
+                    },
+                    {
+                      "KeyCmd": false,
+                      "KeyCtrl": false,
+                      "KeyModifiers": 0,
+                      "KeyOption": false,
+                      "KeyShift": false,
+                      "NativeCode": -1,
+                      "QTKeyCode": 33554431,
+                      "VKeyCode": -1
+                    }
+                  ]
+                },
+                "UUID": "com.elgato.streamdeck.system.hotkey"
+              },
+              {
+                "Name": "Hotkey",
+                "Settings": {
+                  "Coalesce": true,
+                  "Hotkeys": [
+                    {
+                      "KeyCmd": false,
+                      "KeyCtrl": false,
+                      "KeyModifiers": 0,
+                      "KeyOption": false,
+                      "KeyShift": false,
+                      "NativeCode": -1,
+                      "QTKeyCode": 67,
+                      "VKeyCode": -1
+                    },
+                    {
+                      "KeyCmd": false,
+                      "KeyCtrl": false,
+                      "KeyModifiers": 0,
+                      "KeyOption": false,
+                      "KeyShift": false,
+                      "NativeCode": -1,
+                      "QTKeyCode": 33554431,
+                      "VKeyCode": -1
+                    },
+                    {
+                      "KeyCmd": false,
+                      "KeyCtrl": false,
+                      "KeyModifiers": 0,
+                      "KeyOption": false,
+                      "KeyShift": false,
+                      "NativeCode": -1,
+                      "QTKeyCode": 33554431,
+                      "VKeyCode": -1
+                    },
+                    {
+                      "KeyCmd": false,
+                      "KeyCtrl": false,
+                      "KeyModifiers": 0,
+                      "KeyOption": false,
+                      "KeyShift": false,
+                      "NativeCode": -1,
+                      "QTKeyCode": 33554431,
+                      "VKeyCode": -1
+                    }
+                  ]
+                },
+                "UUID": "com.elgato.streamdeck.system.hotkey"
+              },
+              {
+                "Name": "Hotkey",
+                "Settings": {
+                  "Coalesce": true,
+                  "Hotkeys": [
+                    {
+                      "KeyCmd": false,
+                      "KeyCtrl": false,
+                      "KeyModifiers": 0,
+                      "KeyOption": false,
+                      "KeyShift": false,
+                      "NativeCode": -1,
+                      "QTKeyCode": 68,
+                      "VKeyCode": -1
+                    },
+                    {
+                      "KeyCmd": false,
+                      "KeyCtrl": false,
+                      "KeyModifiers": 0,
+                      "KeyOption": false,
+                      "KeyShift": false,
+                      "NativeCode": -1,
+                      "QTKeyCode": 33554431,
+                      "VKeyCode": -1
+                    },
+                    {
+                      "KeyCmd": false,
+                      "KeyCtrl": false,
+                      "KeyModifiers": 0,
+                      "KeyOption": false,
+                      "KeyShift": false,
+                      "NativeCode": -1,
+                      "QTKeyCode": 33554431,
+                      "VKeyCode": -1
+                    },
+                    {
+                      "KeyCmd": false,
+                      "KeyCtrl": false,
+                      "KeyModifiers": 0,
+                      "KeyOption": false,
+                      "KeyShift": false,
+                      "NativeCode": -1,
+                      "QTKeyCode": 33554431,
+                      "VKeyCode": -1
+                    }
+                  ]
+                },
+                "UUID": "com.elgato.streamdeck.system.hotkey"
+              },
+              {
+                "Name": "Hotkey",
+                "Settings": {
+                  "Coalesce": true,
+                  "Hotkeys": [
+                    {
+                      "KeyCmd": false,
+                      "KeyCtrl": false,
+                      "KeyModifiers": 0,
+                      "KeyOption": false,
+                      "KeyShift": false,
+                      "NativeCode": -1,
+                      "QTKeyCode": 69,
+                      "VKeyCode": -1
+                    },
+                    {
+                      "KeyCmd": false,
+                      "KeyCtrl": false,
+                      "KeyModifiers": 0,
+                      "KeyOption": false,
+                      "KeyShift": false,
+                      "NativeCode": -1,
+                      "QTKeyCode": 33554431,
+                      "VKeyCode": -1
+                    },
+                    {
+                      "KeyCmd": false,
+                      "KeyCtrl": false,
+                      "KeyModifiers": 0,
+                      "KeyOption": false,
+                      "KeyShift": false,
+                      "NativeCode": -1,
+                      "QTKeyCode": 33554431,
+                      "VKeyCode": -1
+                    },
+                    {
+                      "KeyCmd": false,
+                      "KeyCtrl": false,
+                      "KeyModifiers": 0,
+                      "KeyOption": false,
+                      "KeyShift": false,
+                      "NativeCode": -1,
+                      "QTKeyCode": 33554431,
+                      "VKeyCode": -1
+                    }
+                  ]
+                },
+                "UUID": "com.elgato.streamdeck.system.hotkey"
+              },
+              {
+                "Name": "Hotkey",
+                "Settings": {
+                  "Coalesce": true,
+                  "Hotkeys": [
+                    {
+                      "KeyCmd": false,
+                      "KeyCtrl": false,
+                      "KeyModifiers": 0,
+                      "KeyOption": false,
+                      "KeyShift": false,
+                      "NativeCode": -1,
+                      "QTKeyCode": 70,
+                      "VKeyCode": -1
+                    },
+                    {
+                      "KeyCmd": false,
+                      "KeyCtrl": false,
+                      "KeyModifiers": 0,
+                      "KeyOption": false,
+                      "KeyShift": false,
+                      "NativeCode": -1,
+                      "QTKeyCode": 33554431,
+                      "VKeyCode": -1
+                    },
+                    {
+                      "KeyCmd": false,
+                      "KeyCtrl": false,
+                      "KeyModifiers": 0,
+                      "KeyOption": false,
+                      "KeyShift": false,
+                      "NativeCode": -1,
+                      "QTKeyCode": 33554431,
+                      "VKeyCode": -1
+                    },
+                    {
+                      "KeyCmd": false,
+                      "KeyCtrl": false,
+                      "KeyModifiers": 0,
+                      "KeyOption": false,
+                      "KeyShift": false,
+                      "NativeCode": -1,
+                      "QTKeyCode": 33554431,
+                      "VKeyCode": -1
+                    }
+                  ]
+                },
+                "UUID": "com.elgato.streamdeck.system.hotkey"
+              },
+              {
+                "Name": "Hotkey",
+                "Settings": {
+                  "Coalesce": true,
+                  "Hotkeys": [
+                    {
+                      "KeyCmd": false,
+                      "KeyCtrl": false,
+                      "KeyModifiers": 0,
+                      "KeyOption": false,
+                      "KeyShift": false,
+                      "NativeCode": -1,
+                      "QTKeyCode": 71,
+                      "VKeyCode": -1
+                    },
+                    {
+                      "KeyCmd": false,
+                      "KeyCtrl": false,
+                      "KeyModifiers": 0,
+                      "KeyOption": false,
+                      "KeyShift": false,
+                      "NativeCode": -1,
+                      "QTKeyCode": 33554431,
+                      "VKeyCode": -1
+                    },
+                    {
+                      "KeyCmd": false,
+                      "KeyCtrl": false,
+                      "KeyModifiers": 0,
+                      "KeyOption": false,
+                      "KeyShift": false,
+                      "NativeCode": -1,
+                      "QTKeyCode": 33554431,
+                      "VKeyCode": -1
+                    },
+                    {
+                      "KeyCmd": false,
+                      "KeyCtrl": false,
+                      "KeyModifiers": 0,
+                      "KeyOption": false,
+                      "KeyShift": false,
+                      "NativeCode": -1,
+                      "QTKeyCode": 33554431,
+                      "VKeyCode": -1
+                    }
+                  ]
+                },
+                "UUID": "com.elgato.streamdeck.system.hotkey"
+              },
+              {
+                "Name": "Hotkey",
+                "Settings": {
+                  "Coalesce": true,
+                  "Hotkeys": [
+                    {
+                      "KeyCmd": false,
+                      "KeyCtrl": false,
+                      "KeyModifiers": 0,
+                      "KeyOption": false,
+                      "KeyShift": false,
+                      "NativeCode": -1,
+                      "QTKeyCode": 72,
+                      "VKeyCode": -1
+                    },
+                    {
+                      "KeyCmd": false,
+                      "KeyCtrl": false,
+                      "KeyModifiers": 0,
+                      "KeyOption": false,
+                      "KeyShift": false,
+                      "NativeCode": -1,
+                      "QTKeyCode": 33554431,
+                      "VKeyCode": -1
+                    },
+                    {
+                      "KeyCmd": false,
+                      "KeyCtrl": false,
+                      "KeyModifiers": 0,
+                      "KeyOption": false,
+                      "KeyShift": false,
+                      "NativeCode": -1,
+                      "QTKeyCode": 33554431,
+                      "VKeyCode": -1
+                    },
+                    {
+                      "KeyCmd": false,
+                      "KeyCtrl": false,
+                      "KeyModifiers": 0,
+                      "KeyOption": false,
+                      "KeyShift": false,
+                      "NativeCode": -1,
+                      "QTKeyCode": 33554431,
+                      "VKeyCode": -1
+                    }
+                  ]
+                },
+                "UUID": "com.elgato.streamdeck.system.hotkey"
+              },
+              {
+                "Name": "Hotkey",
+                "Settings": {
+                  "Coalesce": true,
+                  "Hotkeys": [
+                    {
+                      "KeyCmd": false,
+                      "KeyCtrl": false,
+                      "KeyModifiers": 0,
+                      "KeyOption": false,
+                      "KeyShift": false,
+                      "NativeCode": -1,
+                      "QTKeyCode": 73,
+                      "VKeyCode": -1
+                    },
+                    {
+                      "KeyCmd": false,
+                      "KeyCtrl": false,
+                      "KeyModifiers": 0,
+                      "KeyOption": false,
+                      "KeyShift": false,
+                      "NativeCode": -1,
+                      "QTKeyCode": 33554431,
+                      "VKeyCode": -1
+                    },
+                    {
+                      "KeyCmd": false,
+                      "KeyCtrl": false,
+                      "KeyModifiers": 0,
+                      "KeyOption": false,
+                      "KeyShift": false,
+                      "NativeCode": -1,
+                      "QTKeyCode": 33554431,
+                      "VKeyCode": -1
+                    },
+                    {
+                      "KeyCmd": false,
+                      "KeyCtrl": false,
+                      "KeyModifiers": 0,
+                      "KeyOption": false,
+                      "KeyShift": false,
+                      "NativeCode": -1,
+                      "QTKeyCode": 33554431,
+                      "VKeyCode": -1
+                    }
+                  ]
+                },
+                "UUID": "com.elgato.streamdeck.system.hotkey"
+              },
+              {
+                "Name": "Hotkey",
+                "Settings": {
+                  "Coalesce": true,
+                  "Hotkeys": [
+                    {
+                      "KeyCmd": false,
+                      "KeyCtrl": false,
+                      "KeyModifiers": 0,
+                      "KeyOption": false,
+                      "KeyShift": false,
+                      "NativeCode": -1,
+                      "QTKeyCode": 74,
+                      "VKeyCode": -1
+                    },
+                    {
+                      "KeyCmd": false,
+                      "KeyCtrl": false,
+                      "KeyModifiers": 0,
+                      "KeyOption": false,
+                      "KeyShift": false,
+                      "NativeCode": -1,
+                      "QTKeyCode": 33554431,
+                      "VKeyCode": -1
+                    },
+                    {
+                      "KeyCmd": false,
+                      "KeyCtrl": false,
+                      "KeyModifiers": 0,
+                      "KeyOption": false,
+                      "KeyShift": false,
+                      "NativeCode": -1,
+                      "QTKeyCode": 33554431,
+                      "VKeyCode": -1
+                    },
+                    {
+                      "KeyCmd": false,
+                      "KeyCtrl": false,
+                      "KeyModifiers": 0,
+                      "KeyOption": false,
+                      "KeyShift": false,
+                      "NativeCode": -1,
+                      "QTKeyCode": 33554431,
+                      "VKeyCode": -1
+                    }
+                  ]
+                },
+                "UUID": "com.elgato.streamdeck.system.hotkey"
+              },
+              {
+                "Name": "Hotkey",
+                "Settings": {
+                  "Coalesce": true,
+                  "Hotkeys": [
+                    {
+                      "KeyCmd": false,
+                      "KeyCtrl": false,
+                      "KeyModifiers": 0,
+                      "KeyOption": false,
+                      "KeyShift": false,
+                      "NativeCode": -1,
+                      "QTKeyCode": 75,
+                      "VKeyCode": -1
+                    },
+                    {
+                      "KeyCmd": false,
+                      "KeyCtrl": false,
+                      "KeyModifiers": 0,
+                      "KeyOption": false,
+                      "KeyShift": false,
+                      "NativeCode": -1,
+                      "QTKeyCode": 33554431,
+                      "VKeyCode": -1
+                    },
+                    {
+                      "KeyCmd": false,
+                      "KeyCtrl": false,
+                      "KeyModifiers": 0,
+                      "KeyOption": false,
+                      "KeyShift": false,
+                      "NativeCode": -1,
+                      "QTKeyCode": 33554431,
+                      "VKeyCode": -1
+                    },
+                    {
+                      "KeyCmd": false,
+                      "KeyCtrl": false,
+                      "KeyModifiers": 0,
+                      "KeyOption": false,
+                      "KeyShift": false,
+                      "NativeCode": -1,
+                      "QTKeyCode": 33554431,
+                      "VKeyCode": -1
+                    }
+                  ]
+                },
+                "UUID": "com.elgato.streamdeck.system.hotkey"
+              },
+              {
+                "Name": "Hotkey",
+                "Settings": {
+                  "Coalesce": true,
+                  "Hotkeys": [
+                    {
+                      "KeyCmd": false,
+                      "KeyCtrl": false,
+                      "KeyModifiers": 0,
+                      "KeyOption": false,
+                      "KeyShift": false,
+                      "NativeCode": -1,
+                      "QTKeyCode": 76,
+                      "VKeyCode": -1
+                    },
+                    {
+                      "KeyCmd": false,
+                      "KeyCtrl": false,
+                      "KeyModifiers": 0,
+                      "KeyOption": false,
+                      "KeyShift": false,
+                      "NativeCode": -1,
+                      "QTKeyCode": 33554431,
+                      "VKeyCode": -1
+                    },
+                    {
+                      "KeyCmd": false,
+                      "KeyCtrl": false,
+                      "KeyModifiers": 0,
+                      "KeyOption": false,
+                      "KeyShift": false,
+                      "NativeCode": -1,
+                      "QTKeyCode": 33554431,
+                      "VKeyCode": -1
+                    },
+                    {
+                      "KeyCmd": false,
+                      "KeyCtrl": false,
+                      "KeyModifiers": 0,
+                      "KeyOption": false,
+                      "KeyShift": false,
+                      "NativeCode": -1,
+                      "QTKeyCode": 33554431,
+                      "VKeyCode": -1
+                    }
+                  ]
+                },
+                "UUID": "com.elgato.streamdeck.system.hotkey"
+              },
+              {
+                "Name": "Hotkey",
+                "Settings": {
+                  "Coalesce": true,
+                  "Hotkeys": [
+                    {
+                      "KeyCmd": false,
+                      "KeyCtrl": false,
+                      "KeyModifiers": 0,
+                      "KeyOption": false,
+                      "KeyShift": false,
+                      "NativeCode": -1,
+                      "QTKeyCode": 77,
+                      "VKeyCode": -1
+                    },
+                    {
+                      "KeyCmd": false,
+                      "KeyCtrl": false,
+                      "KeyModifiers": 0,
+                      "KeyOption": false,
+                      "KeyShift": false,
+                      "NativeCode": -1,
+                      "QTKeyCode": 33554431,
+                      "VKeyCode": -1
+                    },
+                    {
+                      "KeyCmd": false,
+                      "KeyCtrl": false,
+                      "KeyModifiers": 0,
+                      "KeyOption": false,
+                      "KeyShift": false,
+                      "NativeCode": -1,
+                      "QTKeyCode": 33554431,
+                      "VKeyCode": -1
+                    },
+                    {
+                      "KeyCmd": false,
+                      "KeyCtrl": false,
+                      "KeyModifiers": 0,
+                      "KeyOption": false,
+                      "KeyShift": false,
+                      "NativeCode": -1,
+                      "QTKeyCode": 33554431,
+                      "VKeyCode": -1
+                    }
+                  ]
+                },
+                "UUID": "com.elgato.streamdeck.system.hotkey"
+              },
+              {
+                "Name": "Hotkey",
+                "Settings": {
+                  "Coalesce": true,
+                  "Hotkeys": [
+                    {
+                      "KeyCmd": false,
+                      "KeyCtrl": false,
+                      "KeyModifiers": 0,
+                      "KeyOption": false,
+                      "KeyShift": false,
+                      "NativeCode": -1,
+                      "QTKeyCode": 78,
+                      "VKeyCode": -1
+                    },
+                    {
+                      "KeyCmd": false,
+                      "KeyCtrl": false,
+                      "KeyModifiers": 0,
+                      "KeyOption": false,
+                      "KeyShift": false,
+                      "NativeCode": -1,
+                      "QTKeyCode": 33554431,
+                      "VKeyCode": -1
+                    },
+                    {
+                      "KeyCmd": false,
+                      "KeyCtrl": false,
+                      "KeyModifiers": 0,
+                      "KeyOption": false,
+                      "KeyShift": false,
+                      "NativeCode": -1,
+                      "QTKeyCode": 33554431,
+                      "VKeyCode": -1
+                    },
+                    {
+                      "KeyCmd": false,
+                      "KeyCtrl": false,
+                      "KeyModifiers": 0,
+                      "KeyOption": false,
+                      "KeyShift": false,
+                      "NativeCode": -1,
+                      "QTKeyCode": 33554431,
+                      "VKeyCode": -1
+                    }
+                  ]
+                },
+                "UUID": "com.elgato.streamdeck.system.hotkey"
+              },
+              {
+                "Name": "Hotkey",
+                "Settings": {
+                  "Coalesce": true,
+                  "Hotkeys": [
+                    {
+                      "KeyCmd": false,
+                      "KeyCtrl": false,
+                      "KeyModifiers": 0,
+                      "KeyOption": false,
+                      "KeyShift": false,
+                      "NativeCode": -1,
+                      "QTKeyCode": 79,
+                      "VKeyCode": -1
+                    },
+                    {
+                      "KeyCmd": false,
+                      "KeyCtrl": false,
+                      "KeyModifiers": 0,
+                      "KeyOption": false,
+                      "KeyShift": false,
+                      "NativeCode": -1,
+                      "QTKeyCode": 33554431,
+                      "VKeyCode": -1
+                    },
+                    {
+                      "KeyCmd": false,
+                      "KeyCtrl": false,
+                      "KeyModifiers": 0,
+                      "KeyOption": false,
+                      "KeyShift": false,
+                      "NativeCode": -1,
+                      "QTKeyCode": 33554431,
+                      "VKeyCode": -1
+                    },
+                    {
+                      "KeyCmd": false,
+                      "KeyCtrl": false,
+                      "KeyModifiers": 0,
+                      "KeyOption": false,
+                      "KeyShift": false,
+                      "NativeCode": -1,
+                      "QTKeyCode": 33554431,
+                      "VKeyCode": -1
+                    }
+                  ]
+                },
+                "UUID": "com.elgato.streamdeck.system.hotkey"
+              },
+              {
+                "Name": "Hotkey",
+                "Settings": {
+                  "Coalesce": true,
+                  "Hotkeys": [
+                    {
+                      "KeyCmd": false,
+                      "KeyCtrl": false,
+                      "KeyModifiers": 0,
+                      "KeyOption": false,
+                      "KeyShift": false,
+                      "NativeCode": -1,
+                      "QTKeyCode": 80,
+                      "VKeyCode": -1
+                    },
+                    {
+                      "KeyCmd": false,
+                      "KeyCtrl": false,
+                      "KeyModifiers": 0,
+                      "KeyOption": false,
+                      "KeyShift": false,
+                      "NativeCode": -1,
+                      "QTKeyCode": 33554431,
+                      "VKeyCode": -1
+                    },
+                    {
+                      "KeyCmd": false,
+                      "KeyCtrl": false,
+                      "KeyModifiers": 0,
+                      "KeyOption": false,
+                      "KeyShift": false,
+                      "NativeCode": -1,
+                      "QTKeyCode": 33554431,
+                      "VKeyCode": -1
+                    },
+                    {
+                      "KeyCmd": false,
+                      "KeyCtrl": false,
+                      "KeyModifiers": 0,
+                      "KeyOption": false,
+                      "KeyShift": false,
+                      "NativeCode": -1,
+                      "QTKeyCode": 33554431,
+                      "VKeyCode": -1
+                    }
+                  ]
+                },
+                "UUID": "com.elgato.streamdeck.system.hotkey"
+              },
+              {
+                "Name": "Hotkey",
+                "Settings": {
+                  "Coalesce": true,
+                  "Hotkeys": [
+                    {
+                      "KeyCmd": false,
+                      "KeyCtrl": false,
+                      "KeyModifiers": 0,
+                      "KeyOption": false,
+                      "KeyShift": false,
+                      "NativeCode": -1,
+                      "QTKeyCode": 81,
+                      "VKeyCode": -1
+                    },
+                    {
+                      "KeyCmd": false,
+                      "KeyCtrl": false,
+                      "KeyModifiers": 0,
+                      "KeyOption": false,
+                      "KeyShift": false,
+                      "NativeCode": -1,
+                      "QTKeyCode": 33554431,
+                      "VKeyCode": -1
+                    },
+                    {
+                      "KeyCmd": false,
+                      "KeyCtrl": false,
+                      "KeyModifiers": 0,
+                      "KeyOption": false,
+                      "KeyShift": false,
+                      "NativeCode": -1,
+                      "QTKeyCode": 33554431,
+                      "VKeyCode": -1
+                    },
+                    {
+                      "KeyCmd": false,
+                      "KeyCtrl": false,
+                      "KeyModifiers": 0,
+                      "KeyOption": false,
+                      "KeyShift": false,
+                      "NativeCode": -1,
+                      "QTKeyCode": 33554431,
+                      "VKeyCode": -1
+                    }
+                  ]
+                },
+                "UUID": "com.elgato.streamdeck.system.hotkey"
+              }
+            ]
+          },
+          {
+            "Actions": []
+          }
+        ],
+        "Name": "Multi Action",
+        "Plugin": null,
+        "Settings": {},
+        "UUID": "com.elgato.streamdeck.multiactions.routine"
+      },
+      "kind": "lost",
+      "page": "page_1",
+      "position": "1,2",
+      "reason": "Its multi action does not fit in a button's steps: it has 17 steps, more than 16.",
+      "title": "Many"
+    },
+    {
+      "action": {
+        "Actions": [
+          {
+            "Actions": [
+              {
+                "Name": "Hotkey",
+                "Settings": {
+                  "Coalesce": true,
+                  "Hotkeys": [
+                    {
+                      "KeyCmd": false,
+                      "KeyCtrl": true,
+                      "KeyModifiers": 2,
+                      "KeyOption": false,
+                      "KeyShift": false,
+                      "NativeCode": -1,
+                      "QTKeyCode": 67,
+                      "VKeyCode": -1
+                    },
+                    {
+                      "KeyCmd": false,
+                      "KeyCtrl": false,
+                      "KeyModifiers": 0,
+                      "KeyOption": false,
+                      "KeyShift": false,
+                      "NativeCode": -1,
+                      "QTKeyCode": 33554431,
+                      "VKeyCode": -1
+                    },
+                    {
+                      "KeyCmd": false,
+                      "KeyCtrl": false,
+                      "KeyModifiers": 0,
+                      "KeyOption": false,
+                      "KeyShift": false,
+                      "NativeCode": -1,
+                      "QTKeyCode": 33554431,
+                      "VKeyCode": -1
+                    },
+                    {
+                      "KeyCmd": false,
+                      "KeyCtrl": false,
+                      "KeyModifiers": 0,
+                      "KeyOption": false,
+                      "KeyShift": false,
+                      "NativeCode": -1,
+                      "QTKeyCode": 33554431,
+                      "VKeyCode": -1
+                    }
+                  ]
+                },
+                "UUID": "com.elgato.streamdeck.system.hotkey"
+              },
+              {
+                "Name": "Delay",
+                "Settings": {
+                  "delay": 1450
+                },
+                "UUID": "com.elgato.streamdeck.multiactions.delay"
+              },
+              {
+                "Name": "Delay",
+                "Settings": {
+                  "delay": 1450
+                },
+                "UUID": "com.elgato.streamdeck.multiactions.delay"
+              },
+              {
+                "Name": "Hotkey",
+                "Settings": {
+                  "Coalesce": true,
+                  "Hotkeys": [
+                    {
+                      "KeyCmd": false,
+                      "KeyCtrl": true,
+                      "KeyModifiers": 2,
+                      "KeyOption": false,
+                      "KeyShift": false,
+                      "NativeCode": -1,
+                      "QTKeyCode": 86,
+                      "VKeyCode": -1
+                    },
+                    {
+                      "KeyCmd": false,
+                      "KeyCtrl": false,
+                      "KeyModifiers": 0,
+                      "KeyOption": false,
+                      "KeyShift": false,
+                      "NativeCode": -1,
+                      "QTKeyCode": 33554431,
+                      "VKeyCode": -1
+                    },
+                    {
+                      "KeyCmd": false,
+                      "KeyCtrl": false,
+                      "KeyModifiers": 0,
+                      "KeyOption": false,
+                      "KeyShift": false,
+                      "NativeCode": -1,
+                      "QTKeyCode": 33554431,
+                      "VKeyCode": -1
+                    },
+                    {
+                      "KeyCmd": false,
+                      "KeyCtrl": false,
+                      "KeyModifiers": 0,
+                      "KeyOption": false,
+                      "KeyShift": false,
+                      "NativeCode": -1,
+                      "QTKeyCode": 33554431,
+                      "VKeyCode": -1
+                    }
+                  ]
+                },
+                "UUID": "com.elgato.streamdeck.system.hotkey"
+              }
+            ]
+          },
+          {
+            "Actions": []
+          }
+        ],
+        "Name": "Multi Action",
+        "Plugin": null,
+        "Settings": {},
+        "UUID": "com.elgato.streamdeck.multiactions.routine"
+      },
+      "kind": "lost",
+      "page": "page_1",
+      "position": "1,3",
+      "reason": "Its multi action does not fit in a button's steps: it takes 3140 ms, more than the 3000 ms a press may take.",
+      "title": "Long"
+    },
+    {
+      "action": {
+        "Actions": [
+          {
+            "Actions": [
+              {
+                "Name": "Hotkey",
+                "Settings": {
+                  "Coalesce": true,
+                  "Hotkeys": [
+                    {
+                      "KeyCmd": false,
+                      "KeyCtrl": false,
+                      "KeyModifiers": 0,
+                      "KeyOption": false,
+                      "KeyShift": false,
+                      "NativeCode": 255,
+                      "QTKeyCode": 16842751,
+                      "VKeyCode": 255
+                    },
+                    {
+                      "KeyCmd": false,
+                      "KeyCtrl": false,
+                      "KeyModifiers": 0,
+                      "KeyOption": false,
+                      "KeyShift": false,
+                      "NativeCode": -1,
+                      "QTKeyCode": 33554431,
+                      "VKeyCode": -1
+                    },
+                    {
+                      "KeyCmd": false,
+                      "KeyCtrl": false,
+                      "KeyModifiers": 0,
+                      "KeyOption": false,
+                      "KeyShift": false,
+                      "NativeCode": -1,
+                      "QTKeyCode": 33554431,
+                      "VKeyCode": -1
+                    },
+                    {
+                      "KeyCmd": false,
+                      "KeyCtrl": false,
+                      "KeyModifiers": 0,
+                      "KeyOption": false,
+                      "KeyShift": false,
+                      "NativeCode": -1,
+                      "QTKeyCode": 33554431,
+                      "VKeyCode": -1
+                    }
+                  ]
+                },
+                "UUID": "com.elgato.streamdeck.system.hotkey"
+              }
+            ]
+          },
+          {
+            "Actions": []
+          }
+        ],
+        "Name": "Multi Action",
+        "Plugin": null,
+        "Settings": {},
+        "UUID": "com.elgato.streamdeck.multiactions.routine"
+      },
+      "kind": "lost",
+      "page": "page_1",
+      "position": "1,4",
+      "reason": "Its multi action does not fit in a button's steps: it has a shortcut whose key Plinth does not know (Qt key 16842751, virtual key 255).",
+      "title": "Odd too"
+    },
+    {
+      "action": {
+        "Actions": [
+          {
+            "Actions": [
+              {
+                "Name": "Delay",
+                "Settings": {
+                  "delay": 100
+                },
+                "UUID": "com.elgato.streamdeck.multiactions.delay"
+              }
+            ]
+          },
+          {
+            "Actions": []
+          }
+        ],
+        "Name": "Multi Action",
+        "Plugin": null,
+        "Settings": {},
+        "UUID": "com.elgato.streamdeck.multiactions.routine"
+      },
+      "kind": "lost",
+      "page": "page_1",
+      "position": "1,5",
+      "reason": "Its multi action does not fit in a button's steps: it sends no keys.",
+      "title": "Still"
+    },
+    {
+      "action": {
+        "Actions": [
+          {
+            "Actions": [
+              {
+                "Name": "Hotkey",
+                "Settings": {
+                  "Coalesce": true,
+                  "Hotkeys": [
+                    {
+                      "KeyCmd": false,
+                      "KeyCtrl": true,
+                      "KeyModifiers": 2,
+                      "KeyOption": false,
+                      "KeyShift": false,
+                      "NativeCode": -1,
+                      "QTKeyCode": 67,
+                      "VKeyCode": -1
+                    },
+                    {
+                      "KeyCmd": false,
+                      "KeyCtrl": false,
+                      "KeyModifiers": 0,
+                      "KeyOption": false,
+                      "KeyShift": false,
+                      "NativeCode": -1,
+                      "QTKeyCode": 33554431,
+                      "VKeyCode": -1
+                    },
+                    {
+                      "KeyCmd": false,
+                      "KeyCtrl": false,
+                      "KeyModifiers": 0,
+                      "KeyOption": false,
+                      "KeyShift": false,
+                      "NativeCode": -1,
+                      "QTKeyCode": 33554431,
+                      "VKeyCode": -1
+                    },
+                    {
+                      "KeyCmd": false,
+                      "KeyCtrl": false,
+                      "KeyModifiers": 0,
+                      "KeyOption": false,
+                      "KeyShift": false,
+                      "NativeCode": -1,
+                      "QTKeyCode": 33554431,
+                      "VKeyCode": -1
+                    }
+                  ]
+                },
+                "UUID": "com.elgato.streamdeck.system.hotkey"
+              },
+              {
+                "Name": "Delay",
+                "UUID": "com.elgato.streamdeck.multiactions.delay"
+              }
+            ]
+          },
+          {
+            "Actions": []
+          }
+        ],
+        "Name": "Multi Action",
+        "Plugin": null,
+        "Settings": {},
+        "UUID": "com.elgato.streamdeck.multiactions.routine"
+      },
+      "kind": "lost",
+      "page": "page_1",
+      "position": "1,6",
+      "reason": "Its multi action does not fit in a button's steps: it has a wait Plinth cannot read.",
+      "title": "When"
+    },
+    {
+      "action": {
+        "Actions": [
+          {
+            "Actions": [
+              "not an action"
+            ]
+          },
+          {
+            "Actions": []
+          }
+        ],
+        "Name": "Multi Action",
+        "Plugin": null,
+        "Settings": {},
+        "UUID": "com.elgato.streamdeck.multiactions.routine"
+      },
+      "kind": "lost",
+      "page": "page_1",
+      "position": "1,7",
+      "reason": "Its multi action does not fit in a button's steps: it has an action Plinth cannot read.",
+      "title": "What"
+    },
+    {
+      "action": {
+        "Name": "Hotkey",
+        "Plugin": null,
+        "Settings": {
+          "Coalesce": true,
+          "Hotkeys": [
+            {
+              "KeyCmd": false,
+              "KeyCtrl": true,
+              "KeyModifiers": 2,
+              "KeyOption": false,
+              "KeyShift": false,
+              "NativeCode": -1,
+              "QTKeyCode": 66,
+              "VKeyCode": -1
+            },
+            {
+              "KeyCmd": false,
+              "KeyCtrl": false,
+              "KeyModifiers": 0,
+              "KeyOption": false,
+              "KeyShift": false,
+              "NativeCode": -1,
+              "QTKeyCode": 33554431,
+              "VKeyCode": -1
+            },
+            {
+              "KeyCmd": false,
+              "KeyCtrl": false,
+              "KeyModifiers": 0,
+              "KeyOption": false,
+              "KeyShift": false,
+              "NativeCode": -1,
+              "QTKeyCode": 33554431,
+              "VKeyCode": -1
+            },
+            {
+              "KeyCmd": false,
+              "KeyCtrl": false,
+              "KeyModifiers": 0,
+              "KeyOption": false,
+              "KeyShift": false,
+              "NativeCode": -1,
+              "QTKeyCode": 33554431,
+              "VKeyCode": -1
+            }
+          ]
+        },
+        "UUID": "com.elgato.streamdeck.system.hotkey"
+      },
+      "kind": "changed",
+      "page": "page_1",
+      "position": "2,0",
+      "reason": "Its image is left out: `Images/GONE.png` is not in the profile.",
+      "title": "Gone"
+    },
+    {
+      "action": {
+        "Name": "Hotkey",
+        "Plugin": null,
+        "Settings": {
+          "Coalesce": true,
+          "Hotkeys": [
+            {
+              "KeyCmd": false,
+              "KeyCtrl": true,
+              "KeyModifiers": 2,
+              "KeyOption": false,
+              "KeyShift": false,
+              "NativeCode": -1,
+              "QTKeyCode": 66,
+              "VKeyCode": -1
+            },
+            {
+              "KeyCmd": false,
+              "KeyCtrl": false,
+              "KeyModifiers": 0,
+              "KeyOption": false,
+              "KeyShift": false,
+              "NativeCode": -1,
+              "QTKeyCode": 33554431,
+              "VKeyCode": -1
+            },
+            {
+              "KeyCmd": false,
+              "KeyCtrl": false,
+              "KeyModifiers": 0,
+              "KeyOption": false,
+              "KeyShift": false,
+              "NativeCode": -1,
+              "QTKeyCode": 33554431,
+              "VKeyCode": -1
+            },
+            {
+              "KeyCmd": false,
+              "KeyCtrl": false,
+              "KeyModifiers": 0,
+              "KeyOption": false,
+              "KeyShift": false,
+              "NativeCode": -1,
+              "QTKeyCode": 33554431,
+              "VKeyCode": -1
+            }
+          ]
+        },
+        "UUID": "com.elgato.streamdeck.system.hotkey"
+      },
+      "kind": "changed",
+      "page": "page_1",
+      "position": "2,1",
+      "reason": "Its image is left out: `Images/BIG.png` is too large for a button image: 2000x2000 > 1024x1024.",
+      "title": "Big"
+    },
+    {
+      "action": {
+        "Name": "Hotkey",
+        "Plugin": null,
+        "Settings": {
+          "Coalesce": true,
+          "Hotkeys": [
+            {
+              "KeyCmd": false,
+              "KeyCtrl": true,
+              "KeyModifiers": 2,
+              "KeyOption": false,
+              "KeyShift": false,
+              "NativeCode": -1,
+              "QTKeyCode": 66,
+              "VKeyCode": -1
+            },
+            {
+              "KeyCmd": false,
+              "KeyCtrl": false,
+              "KeyModifiers": 0,
+              "KeyOption": false,
+              "KeyShift": false,
+              "NativeCode": -1,
+              "QTKeyCode": 33554431,
+              "VKeyCode": -1
+            },
+            {
+              "KeyCmd": false,
+              "KeyCtrl": false,
+              "KeyModifiers": 0,
+              "KeyOption": false,
+              "KeyShift": false,
+              "NativeCode": -1,
+              "QTKeyCode": 33554431,
+              "VKeyCode": -1
+            },
+            {
+              "KeyCmd": false,
+              "KeyCtrl": false,
+              "KeyModifiers": 0,
+              "KeyOption": false,
+              "KeyShift": false,
+              "NativeCode": -1,
+              "QTKeyCode": 33554431,
+              "VKeyCode": -1
+            }
+          ]
+        },
+        "UUID": "com.elgato.streamdeck.system.hotkey"
+      },
+      "kind": "changed",
+      "page": "page_1",
+      "position": "2,2",
+      "reason": "Its image is left out: `Images/GIF.png` is not a png file.",
+      "title": "Gif"
+    },
+    {
+      "action": {
+        "Name": "Hotkey",
+        "Plugin": null,
+        "Settings": {
+          "Coalesce": true,
+          "Hotkeys": [
+            {
+              "KeyCmd": false,
+              "KeyCtrl": true,
+              "KeyModifiers": 2,
+              "KeyOption": false,
+              "KeyShift": false,
+              "NativeCode": -1,
+              "QTKeyCode": 66,
+              "VKeyCode": -1
+            },
+            {
+              "KeyCmd": false,
+              "KeyCtrl": false,
+              "KeyModifiers": 0,
+              "KeyOption": false,
+              "KeyShift": false,
+              "NativeCode": -1,
+              "QTKeyCode": 33554431,
+              "VKeyCode": -1
+            },
+            {
+              "KeyCmd": false,
+              "KeyCtrl": false,
+              "KeyModifiers": 0,
+              "KeyOption": false,
+              "KeyShift": false,
+              "NativeCode": -1,
+              "QTKeyCode": 33554431,
+              "VKeyCode": -1
+            },
+            {
+              "KeyCmd": false,
+              "KeyCtrl": false,
+              "KeyModifiers": 0,
+              "KeyOption": false,
+              "KeyShift": false,
+              "NativeCode": -1,
+              "QTKeyCode": 33554431,
+              "VKeyCode": -1
+            }
+          ]
+        },
+        "UUID": "com.elgato.streamdeck.system.hotkey"
+      },
+      "kind": "changed",
+      "page": "page_1",
+      "position": "2,3",
+      "reason": "Its image is left out: `Images/OLD.bmp` is not a PNG, WebP, JPEG, GIF or SVG file.",
+      "title": "Old"
+    },
+    {
+      "action": {
+        "Name": "Hotkey",
+        "Plugin": null,
+        "Settings": {
+          "Coalesce": true,
+          "Hotkeys": [
+            {
+              "KeyCmd": false,
+              "KeyCtrl": true,
+              "KeyModifiers": 2,
+              "KeyOption": false,
+              "KeyShift": false,
+              "NativeCode": -1,
+              "QTKeyCode": 66,
+              "VKeyCode": -1
+            },
+            {
+              "KeyCmd": false,
+              "KeyCtrl": false,
+              "KeyModifiers": 0,
+              "KeyOption": false,
+              "KeyShift": false,
+              "NativeCode": -1,
+              "QTKeyCode": 33554431,
+              "VKeyCode": -1
+            },
+            {
+              "KeyCmd": false,
+              "KeyCtrl": false,
+              "KeyModifiers": 0,
+              "KeyOption": false,
+              "KeyShift": false,
+              "NativeCode": -1,
+              "QTKeyCode": 33554431,
+              "VKeyCode": -1
+            },
+            {
+              "KeyCmd": false,
+              "KeyCtrl": false,
+              "KeyModifiers": 0,
+              "KeyOption": false,
+              "KeyShift": false,
+              "NativeCode": -1,
+              "QTKeyCode": 33554431,
+              "VKeyCode": -1
+            }
+          ]
+        },
+        "UUID": "com.elgato.streamdeck.system.hotkey"
+      },
+      "kind": "changed",
+      "page": "page_1",
+      "position": "2,4",
+      "reason": "Its image is left out: `Images/CUT.png` is not supported: truncated.",
+      "title": "Cut"
+    },
+    {
+      "action": {
+        "Name": "Create Folder",
+        "Plugin": null,
+        "Settings": {
+          "ProfileUUID": "00000001-0000-4000-9000-000000000001"
+        },
+        "UUID": "com.elgato.streamdeck.profile.openchild"
+      },
+      "kind": "lost",
+      "page": "page_1",
+      "position": "2,6",
+      "reason": "The page had nothing Plinth can import, so it is left out.",
+      "title": "Empty"
+    },
+    {
+      "action": null,
+      "kind": "lost",
+      "page": "page_1",
+      "position": null,
+      "reason": "Dials and touch strips are not imported.",
+      "title": "Encoder"
+    },
+    {
+      "action": {
+        "Name": "Timer",
+        "Plugin": null,
+        "Settings": null,
+        "UUID": "com.example.timer.start"
+      },
+      "kind": "lost",
+      "page": "folder_1_p1",
+      "position": "0,0",
+      "reason": "An action of the plugin com.example.timer (com.example.timer.start): Plinth does not run plugins.",
+      "title": "Timer"
+    },
+    {
+      "action": null,
+      "kind": "lost",
+      "page": "folder_1_p1",
+      "position": null,
+      "reason": "The page had nothing Plinth can import, so it is left out.",
+      "title": "Nothing"
+    },
+    {
+      "action": null,
+      "kind": "lost",
+      "page": "profile",
+      "position": null,
+      "reason": "The profile's default page is not imported.",
+      "title": "Default"
+    },
+    {
+      "action": null,
+      "kind": "lost",
+      "page": "profile",
+      "position": null,
+      "reason": "No key of the template opens this folder, so it is left out.",
+      "title": "Lonely"
+    },
+    {
+      "action": {
+        "Name": "Hotkey",
+        "Plugin": null,
+        "Settings": {
+          "Coalesce": true,
+          "Hotkeys": [
+            {
+              "KeyCmd": false,
+              "KeyCtrl": true,
+              "KeyModifiers": 2,
+              "KeyOption": false,
+              "KeyShift": false,
+              "NativeCode": -1,
+              "QTKeyCode": 66,
+              "VKeyCode": -1
+            },
+            {
+              "KeyCmd": false,
+              "KeyCtrl": false,
+              "KeyModifiers": 0,
+              "KeyOption": false,
+              "KeyShift": false,
+              "NativeCode": -1,
+              "QTKeyCode": 33554431,
+              "VKeyCode": -1
+            },
+            {
+              "KeyCmd": false,
+              "KeyCtrl": false,
+              "KeyModifiers": 0,
+              "KeyOption": false,
+              "KeyShift": false,
+              "NativeCode": -1,
+              "QTKeyCode": 33554431,
+              "VKeyCode": -1
+            },
+            {
+              "KeyCmd": false,
+              "KeyCtrl": false,
+              "KeyModifiers": 0,
+              "KeyOption": false,
+              "KeyShift": false,
+              "NativeCode": -1,
+              "QTKeyCode": 33554431,
+              "VKeyCode": -1
+            }
+          ]
+        },
+        "UUID": "com.elgato.streamdeck.system.hotkey"
+      },
+      "kind": "changed",
+      "page": "page_2b",
+      "position": "3,1",
+      "reason": "Its image is left out: the template's images would exceed 64 files or 16 MiB.",
+      "title": "Picture 64"
+    },
+    {
+      "action": null,
+      "kind": "changed",
+      "page": "page_1",
+      "position": "2,5",
+      "reason": "Low contrast: `color.button.text.rest` on `color.button.background.rest` is 1.1:1, and it needs 4.5:1.",
+      "title": "Dim"
+    },
+    {
+      "action": null,
+      "kind": "changed",
+      "page": "page_1",
+      "position": "2,5",
+      "reason": "Low contrast: `color.button.text.rest` on `color.button.background.pressed` is 1.1:1, and it needs 4.5:1.",
+      "title": "Dim"
+    },
+    {
+      "action": null,
+      "kind": "changed",
+      "page": "page_1",
+      "position": "2,5",
+      "reason": "Low contrast: `color.button.icon.rest` on `color.button.background.rest` is 1.1:1, and it needs 3:1.",
+      "title": "Dim"
+    },
+    {
+      "action": null,
+      "kind": "changed",
+      "page": "page_1",
+      "position": "2,5",
+      "reason": "Low contrast: `color.button.icon.rest` on `color.button.background.pressed` is 1.1:1, and it needs 3:1.",
+      "title": "Dim"
+    },
+    {
+      "action": null,
+      "kind": "changed",
+      "page": "page_1",
+      "position": "2,5",
+      "reason": "Low contrast: `color.button.secondary.text.rest` on `color.button.background.rest` is 1.1:1, and it needs 4.5:1.",
+      "title": "Dim"
+    },
+    {
+      "action": null,
+      "kind": "changed",
+      "page": "page_1",
+      "position": "2,5",
+      "reason": "Low contrast: `color.button.secondary.text.rest` on `color.button.background.pressed` is 1.1:1, and it needs 4.5:1.",
+      "title": "Dim"
+    }
+  ],
+  "profile": "Everything",
+  "version": "3.0"
+}

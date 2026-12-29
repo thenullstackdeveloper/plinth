@@ -13,11 +13,6 @@ const SOURCES = import.meta.glob<string>(["./**/*.{ts,tsx}", "!./**/*.{test,stor
   eager: true,
 });
 
-/** Files whose texts are still to be moved to `src/texts/`. */
-const TO_TRANSLATE: string[] = [
-  "components/ImportView.tsx",
-];
-
 /** Literals that nobody reads on a screen: the file, the literal and why. */
 const NOT_FOR_PEOPLE: [file: string, text: string, why: string][] = [
   ["components/PageView.tsx", "longPress", "a gesture, as Rust names it"],
@@ -70,14 +65,11 @@ const LOOSE: { file: string; text: string }[] = Object.entries(SOURCES)
   .flatMap(({ file, source }) => looseTexts(file, source).map((text) => ({ file, text })));
 
 test("every text for people is in src/texts/", () => {
-  const loose = LOOSE.filter(
-    ({ file, text }) => !TO_TRANSLATE.includes(file) && !NOT_FOR_PEOPLE.some(([f, t]) => f === file && t === text),
-  );
+  const loose = LOOSE.filter(({ file, text }) => !NOT_FOR_PEOPLE.some(([f, t]) => f === file && t === text));
   expect(loose).toEqual([]);
 });
 
 test("nothing is listed that is no longer there", () => {
-  expect(TO_TRANSLATE.filter((file) => !LOOSE.some((loose) => loose.file === file))).toEqual([]);
   expect(NOT_FOR_PEOPLE.filter(([file, text]) => !LOOSE.some((one) => one.file === file && one.text === text))).toEqual([]);
 });
 

@@ -2,8 +2,11 @@
 
 use plinth_application::TemplateError;
 use plinth_domain::{FitArea, InvalidCode, TemplateInvalid};
+use plinth_infra::launchers::LAUNCHERS_FILE;
+use plinth_infra::streamdeck::{NoteReason, ProfileError};
 
 use super::{Catalogue, Failure, Label};
+use crate::import::{ImportError, ImportProblem, NotWritten};
 use crate::templates::{Refusal, TemplateRefusal};
 
 pub struct English;
@@ -42,6 +45,14 @@ impl Catalogue for English {
         invalid.to_string()
     }
 
+    fn note(&self, reason: &NoteReason) -> String {
+        reason.to_string()
+    }
+
+    fn profile_error(&self, file: &str, error: &ProfileError) -> String {
+        format!("`{file}` {error}")
+    }
+
     fn failure(&self, failure: &Failure<'_>) -> String {
         match *failure {
             Failure::Launch(error) => error.to_string(),
@@ -55,8 +66,48 @@ impl Catalogue for English {
                  in the tray."
             ),
             Failure::Template(refusal) => template(refusal),
+            Failure::Import(error) => self.import(error),
+            Failure::NotWritten(why) => not_written(why),
+            Failure::DialogBroke(why) => format!("the dialog could not be opened: {why}"),
+            Failure::NoImport => "No profile is being imported.".into(),
+            Failure::NothingToImport { file } => {
+                format!("There is nothing to import from `{file}`.")
+            }
             Failure::Technical(why) => why.into(),
         }
+    }
+}
+
+impl English {
+    fn import(&self, ImportError { file, why }: &ImportError) -> String {
+        match why {
+            ImportProblem::Unreadable(why) => format!("`{file}` could not be read: {why}"),
+            ImportProblem::Profile(error) => self.profile_error(file, error),
+            ImportProblem::NotPrepared(why) => format!("`{file}` could not be prepared: {why}"),
+            ImportProblem::DoesNotLoad(error) => {
+                format!("`{file}` does not make a template that loads: {error}")
+            }
+        }
+    }
+}
+
+fn not_written(why: &NotWritten) -> String {
+    match why {
+        NotWritten::Template(why) => format!("The template could not be written: {why}"),
+        NotWritten::Report(why) => format!("The report could not be written: {why}"),
+        NotWritten::ReportOfATemplate => {
+            "This profile makes a template: its report goes next to it.".into()
+        }
+        NotWritten::NoLaunchersFolder => format!(
+            "There is no folder for {LAUNCHERS_FILE}, so the template's launchers were not added."
+        ),
+        NotWritten::LaunchersKept(error) => {
+            format!("{error}, so the template's launchers were not added to it.")
+        }
+        NotWritten::Launchers(why) => format!(
+            "{LAUNCHERS_FILE} could not be written ({why}), so the template's launchers were \
+             not added."
+        ),
     }
 }
 

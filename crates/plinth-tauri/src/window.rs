@@ -434,10 +434,13 @@ mod tests {
     fn the_import_window_keeps_its_size() {
         let spec = import_window_spec();
         assert_eq!(IMPORT_WINDOW_LABEL, "import");
-        assert_eq!(
-            UiLanguage::English.say(&spec.title),
-            "Import Stream Deck profile"
-        );
+        assert_eq!(spec.title, Label::ImportProfile);
+        for (language, title) in [
+            (UiLanguage::English, "Import Stream Deck profile"),
+            (UiLanguage::Spanish, "Importar perfil de Stream Deck"),
+        ] {
+            assert_eq!(language.say(&spec.title), title);
+        }
         assert_eq!((spec.width, spec.height), (560.0, 640.0));
         assert!(spec.always_on_top);
         assert!(spec.centered);

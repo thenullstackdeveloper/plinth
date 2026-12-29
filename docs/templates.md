@@ -1658,7 +1658,7 @@ each note names its page before any split (`page_1`, `folder_1_p1`), since there
   breadth first: first those the profile's pages open, in the order of the pages and, on each
   page, by row and then by column; then those these folders open, the same way. A folder is
   named by the first line of the title of the first key that opens it, at most 24 characters,
-  or `Folder 1` when that key has no title. Its page is `folder_1_p1`. Its key to go back
+  or `Folder 1`, in each language, when that key has no title. Its page is `folder_1_p1`. Its key to go back
   (**Parent Folder**) is `app.back`.
 - **Moving through pages**: **Next Page** and **Previous Page** are `app.next_page` and
   `app.prev_page`, and **Go to Page** goes to that page of the profile, counted from 1
@@ -1723,6 +1723,11 @@ each note names its page before any split (`page_1`, `folder_1_p1`), since there
   after the other; in a folder, pages of the folder, whose way back is the sidebar's `Back` and
   `Home`. A Stream Deck XL of 4×8 keys with large keys, which take 2×7, is four pages: rows 0-1
   by columns 0-6, rows 0-1 by column 7, rows 2-3 by columns 0-6, and rows 2-3 by column 7.
+- **What Plinth adds** is written [in each language](#languages) Plinth speaks: the sidebar, with
+  `Back`, `Home`, `Lock` and `Mouse` as icons and `Quit` with its text, and the name of a folder
+  whose key has no title (`{ en: Folder 1, es: Carpeta 1 }`). What the profile says stays as its
+  author wrote it, as one text. A template imported by an earlier version keeps what it has:
+  import the profile again to have it so.
 - **What is left out**: a plugin's action, any other Stream Deck action (for now), a shortcut
   whose key Plinth does not know, a multi action that does not fit in `steps`, a key that opens
   something no launcher opens (a link that is not `http` or `https`, a path that is not on a
@@ -1741,7 +1746,7 @@ each note names its page before any split (`page_1`, `folder_1_p1`), since there
 - **The report**: next to `template.yaml` and its `images/`, `import-report.json` lists every key left out or
   changed, with its page, its cell (`"row,col"`; on a page split in parts, the part and the
   cell in it, or the page and its cell in the profile when that part has no key), its title,
-  the reason, and the action as the profile wrote it (`UUID`, `Name`, `Plugin` and `Settings`,
+  the reason, always in English, and the action as the profile wrote it (`UUID`, `Name`, `Plugin` and `Settings`,
   and `Actions`, the actions of a multi action, when it has them), so nothing of the profile is
   lost. After them, each pair of the template's colours that falls short of its contrast is a note
   of kind `changed`, with the page, the cell and the title of its button and the reason

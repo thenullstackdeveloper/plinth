@@ -32,8 +32,8 @@ use crate::applications::{
 };
 use crate::displays::{in_turn, place_panel_at, placed, platform_display_names, PanelPlace};
 use crate::import::{
-    accept_import, cancel_and_close, import_summary_of, save_import_report, ImportDoneDto,
-    ImportState, ImportSummaryDto,
+    accept_import, cancel_and_close, save_import_report, summary_of, ImportDoneDto, ImportState,
+    ImportSummaryDto,
 };
 use crate::panel::{layout_name, motion_name, Answer, GestureDto, NavIntentDto, Panel, RenderView};
 use crate::press_gate::PressGate;
@@ -1323,12 +1323,12 @@ pub fn default_theme() -> Result<BTreeMap<String, String>, String> {
 /// left out or changed, with or without a template to import, or why it
 /// cannot be imported.
 #[tauri::command]
-pub async fn import_summary(state: State<'_, ImportState>) -> Result<ImportSummaryDto, String> {
+pub async fn import_summary(
+    app: AppHandle,
+    state: State<'_, ImportState>,
+) -> Result<ImportSummaryDto, String> {
     let current = state.lock().map_err(|e| e.to_string())?;
-    current
-        .as_ref()
-        .map(import_summary_of)
-        .ok_or_else(|| "No profile is being imported.".to_string())
+    summary_of(current.as_ref(), language_now(&app))
 }
 
 /// `Import`: asks where to put the template and writes it there, with the

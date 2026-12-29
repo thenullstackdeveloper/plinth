@@ -1,6 +1,13 @@
 import { expect, test } from "@playwright/test";
 
-import { calls, DEFAULT_IMPORT_DONE, DEFAULT_IMPORT_SUMMARY, installFakeBackend } from "./fakeBackend";
+import {
+  calls,
+  DEFAULT_IMPORT_DONE,
+  DEFAULT_IMPORT_SUMMARY,
+  emitLanguageChanged,
+  installFakeBackend,
+  TEN_LANGUAGES,
+} from "./fakeBackend";
 
 /** The commands of the import the UI sent, in order, with their arguments. */
 async function importCalls(page: Parameters<typeof calls>[0]) {
@@ -137,4 +144,93 @@ test("a profile with nothing to import lists what was left out and saves its rep
   await expect(page.getByRole("button", { name: "Save report…" })).toHaveCount(0);
   await page.getByRole("button", { name: "Close" }).click();
   await expect.poll(async () => (await importCalls(page)).at(-1)?.cmd).toBe("import_cancel");
+});
+
+const IN_SPANISH = { offered: TEN_LANGUAGES, chosen: "es" };
+
+/** `DEFAULT_IMPORT_SUMMARY` as Rust answers it in Spanish. */
+const SUMMARY_IN_SPANISH = {
+  ...DEFAULT_IMPORT_SUMMARY,
+  notes: [
+    {
+      ...DEFAULT_IMPORT_SUMMARY.notes[0],
+      reason: "Es una acción del plugin Weather (com.example.weather.now): Plinth no ejecuta plugins.",
+    },
+    {
+      ...DEFAULT_IMPORT_SUMMARY.notes[1],
+      reason: "Su Cmd ahora es Ctrl (era cmd+c): un atajo de una aplicación de macOS puede hacer otra cosa aquí.",
+    },
+  ],
+};
+
+test("in Spanish the whole import is in it, from the profile to the template", async ({ page }) => {
+  await installFakeBackend(page, { language: IN_SPANISH, importSummary: SUMMARY_IN_SPANISH });
+  await page.goto("/?lang=es#import");
+  const main = page.getByRole("main");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Importar perfil de Stream Deck");
+  await expect(main).toContainText("MESH se convierte en la plantilla MESH, con 2 páginas y 16 botones.");
+  const lost = page.getByRole("region", { name: "Se queda fuera", exact: true });
+  await expect(lost.getByRole("listitem")).toHaveText([
+    `Skypage_2, fila 0, columna 1${SUMMARY_IN_SPANISH.notes[0].reason}`,
+  ]);
+  const changed = page.getByRole("region", { name: "Ha cambiado", exact: true });
+  await expect(changed.getByRole("listitem")).toContainText(SUMMARY_IN_SPANISH.notes[1].reason);
+  // Nothing of the window is left in English.
+  await expect(main).not.toContainText(/\b(the|template|buttons?|pages|row|column|Import|Cancel|Launchers|Opens)\b/);
+
+  await page.getByRole("checkbox", { name: "notepad" }).check();
+  await page.getByRole("button", { name: "Importar", exact: true }).click();
+  await expect(page.getByRole("status")).toHaveText(
+    `Importada en ${DEFAULT_IMPORT_DONE.path!}. Está en Mis plantillas, en el menú de la bandeja.`,
+  );
+  await page.getByRole("button", { name: "Cerrar", exact: true }).click();
+  await expect.poll(() => importCalls(page)).toEqual([
+    { cmd: "import_summary", args: {} },
+    { cmd: "import_accept", args: { launchers: ["notepad"] } },
+    { cmd: "import_cancel", args: {} },
+  ]);
+});
+
+for (const [lang, pages, buttons, said] of [
+  ["en", 1, 1, "MESH becomes the template MESH, with 1 page and 1 button."],
+  ["en", 1, 2, "MESH becomes the template MESH, with 1 page and 2 buttons."],
+  ["en", 2, 1, "MESH becomes the template MESH, with 2 pages and 1 button."],
+  ["es", 1, 1, "MESH se convierte en la plantilla MESH, con 1 página y 1 botón."],
+  ["es", 1, 2, "MESH se convierte en la plantilla MESH, con 1 página y 2 botones."],
+  ["es", 2, 1, "MESH se convierte en la plantilla MESH, con 2 páginas y 1 botón."],
+] as const) {
+  test(`in ${lang} the import counts ${pages} and ${buttons} each in its form`, async ({ page }) => {
+    await installFakeBackend(page, {
+      language: { offered: TEN_LANGUAGES, chosen: lang },
+      importSummary: { ...DEFAULT_IMPORT_SUMMARY, pages, buttons, notes: [], launchers: [] },
+    });
+    await page.goto(`/?lang=${lang}#import`);
+    await expect(page.getByRole("main").getByText(said, { exact: true })).toBeVisible();
+    await expect(
+      page.getByText(
+        lang === "en" ? "Everything in the profile is imported." : "Todo lo que hay en el perfil se importa.",
+        { exact: true },
+      ),
+    ).toBeVisible();
+  });
+}
+
+test("another language changes the import that is open, with its notes, and keeps what was ticked", async ({ page }) => {
+  await installFakeBackend(page, { language: { offered: TEN_LANGUAGES } });
+  await page.goto("/#import");
+  const notes = page.getByRole("listitem");
+  await expect(notes.filter({ hasText: DEFAULT_IMPORT_SUMMARY.notes[0].reason })).toHaveCount(1);
+  await page.getByRole("checkbox", { name: "notepad" }).check();
+  // From now on Rust answers in Spanish.
+  await page.evaluate((summary) => {
+    const internals = (window as unknown as { __TAURI_INTERNALS__: { invoke: (...args: unknown[]) => unknown } })
+      .__TAURI_INTERNALS__;
+    const invoke = internals.invoke;
+    internals.invoke = (cmd, ...rest) => (cmd === "import_summary" ? Promise.resolve(summary) : invoke(cmd, ...rest));
+  }, SUMMARY_IN_SPANISH);
+  await emitLanguageChanged(page, "es");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Importar perfil de Stream Deck");
+  await expect(notes.filter({ hasText: SUMMARY_IN_SPANISH.notes[0].reason })).toHaveCount(1);
+  await expect(notes.filter({ hasText: DEFAULT_IMPORT_SUMMARY.notes[0].reason })).toHaveCount(0);
+  await expect(page.getByRole("checkbox", { name: "notepad" })).toBeChecked();
 });

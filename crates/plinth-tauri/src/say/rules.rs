@@ -17,7 +17,7 @@ use crate::panel::PANEL_SIZE;
 use crate::templates::{check_template, Refusal, TemplateRefusal};
 
 /// A type of which every variant has to be said in each language.
-trait Named {
+pub(super) trait Named {
     /// All of them, by their names.
     const ALL: &'static [&'static str];
     fn name(&self) -> &'static str;
@@ -41,6 +41,7 @@ macro_rules! named {
         }
     )*};
 }
+pub(super) use named;
 
 named! {
     InvalidCode {

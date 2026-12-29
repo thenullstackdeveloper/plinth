@@ -415,8 +415,9 @@ stays: `on_success` is applied with `LockRule::Blocks`.
 - `streamdeck` — Stream Deck profiles, a foreign format: `read_profile` reads the ZIP of a
   `.streamDeckProfile` within limits (64 MiB, 4096 entries, 16 MiB an entry, 1 MiB a manifest,
   no path outside its folder, `__MACOSX/` and `.DS_Store` skipped); `translate` makes the YAML
-  of a template, with `serde_yaml_ng`, and a note for each key left out or changed, and
-  `import-report.json`. Writes nothing. `testing::ProfileBuilder` makes the profiles of the tests.
+  of a template, with `serde_yaml_ng`, and a note for each key left out or changed, a typed
+  `NoteReason` whose `Display` is the English of `import-report.json`. `words` has what Plinth adds
+  to the template, in each language. Writes nothing. `testing::ProfileBuilder` makes the profiles of the tests.
 - `config_fs`, `clock`, `window_placement` (no-op on Linux).
 
 ### `plinth-tauri` (binary)

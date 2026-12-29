@@ -7,50 +7,12 @@
 
 use std::path::{Path, PathBuf};
 
-/// Texts that are still to be moved to `src/say/`: the file, and the literal.
-const TO_TRANSLATE: &[(&str, &str)] = &[
-    ("commands.rs", "the panel window is gone"),
-    ("commands.rs", "unknown key size `{key_size}`"),
-    ("commands.rs", "unknown language `{tag}`"),
-    ("commands.rs", "unknown layout `{layout}`"),
-    ("commands.rs", "unknown motion `{motion}`"),
-    ("commands.rs", "unknown sidebar side `{side}`"),
-    ("commands.rs", "No profile is being imported."),
-    ("import.rs", "the dialog could not be opened: {e}"),
-    ("import.rs", "could not be prepared: {e}"),
-    ("import.rs", "does not make a template that loads: {why}"),
-    ("import.rs", "Theme"),
-    (
-        "import.rs",
-        "Low contrast: `{}` on `{}` is {:.1}:1, and it needs {}:1.",
-    ),
-    (
-        "import.rs",
-        "This profile makes a template: its report goes next to it.",
-    ),
-    ("import.rs", "The report could not be written: {e}"),
-    ("import.rs", "could not be read: {e}"),
-    ("import.rs", "`{path}` is not a path inside the template"),
-    ("import.rs", "The template could not be written: {e}"),
-    (
-        "import.rs",
-        "There is no folder for {}, so the template's launchers were not added.",
-    ),
-    (
-        "import.rs",
-        "{e}, so the template's launchers were not added to it.",
-    ),
-    (
-        "import.rs",
-        "{name} could not be written ({e}), so the template's launchers were not added.",
-    ),
-    (
-        "import.rs",
-        "There is nothing to import from `{file_name}`.",
-    ),
-    ("import.rs", "No profile is being imported."),
-    ("visibility.rs", "the panel window is gone"),
-];
+/// Why a literal that only a fault of Plinth's own could bring to a screen is
+/// in English.
+const NOT_REACHED: &str = "Plinth itself never makes it happen";
+
+/// Why one of the report of an import is.
+const REPORT: &str = "`import-report.json` is in English";
 
 /// Literals that nobody reads on a screen: the file, the literal and why.
 const NOT_FOR_PEOPLE: &[(&str, &str, &str)] = &[
@@ -59,7 +21,24 @@ const NOT_FOR_PEOPLE: &[(&str, &str, &str)] = &[
         "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/",
         "the signs of base64",
     ),
+    ("commands.rs", "the panel window is gone", NOT_REACHED),
+    ("commands.rs", "unknown key size `{key_size}`", NOT_REACHED),
+    ("commands.rs", "unknown language `{tag}`", NOT_REACHED),
+    ("commands.rs", "unknown layout `{layout}`", NOT_REACHED),
+    ("commands.rs", "unknown motion `{motion}`", NOT_REACHED),
+    ("commands.rs", "unknown sidebar side `{side}`", NOT_REACHED),
     ("import.rs", "streamDeckProfile", "the extension of a file"),
+    ("import.rs", "Theme", REPORT),
+    (
+        "import.rs",
+        "Low contrast: `{}` on `{}` is {:.1}:1, and it needs {}:1.",
+        REPORT,
+    ),
+    (
+        "import.rs",
+        "`{path}` is not a path inside the template",
+        NOT_REACHED,
+    ),
     (
         "import.rs",
         "schema_version: \"1\"",
@@ -77,6 +56,7 @@ const NOT_FOR_PEOPLE: &[(&str, &str, &str)] = &[
     ),
     ("tray.rs", "Plinth (test)", "only a test build is called so"),
     ("tray.rs", "Plinth", "a name"),
+    ("visibility.rs", "the panel window is gone", NOT_REACHED),
     ("window.rs", "Plinth", "a name"),
 ];
 
@@ -285,8 +265,7 @@ fn every_text_for_people_is_in_say() {
         .into_iter()
         .filter(|(file, text)| {
             let known = |listed: &(&str, &str)| (listed.0, listed.1) == (file, text);
-            !TO_TRANSLATE.iter().any(known)
-                && !NOT_FOR_PEOPLE.iter().any(|&(f, t, _)| known(&(f, t)))
+            !NOT_FOR_PEOPLE.iter().any(|&(f, t, _)| known(&(f, t)))
         })
         .collect();
     assert!(loose.is_empty(), "texts outside src/say/: {loose:#?}");
@@ -295,11 +274,9 @@ fn every_text_for_people_is_in_say() {
 #[test]
 fn nothing_is_listed_that_is_no_longer_there() {
     let loose = loose_texts_of_the_crate();
-    let listed = TO_TRANSLATE
+    let gone: Vec<(&str, &str)> = NOT_FOR_PEOPLE
         .iter()
-        .copied()
-        .chain(NOT_FOR_PEOPLE.iter().map(|&(file, text, _)| (file, text)));
-    let gone: Vec<(&str, &str)> = listed
+        .map(|&(file, text, _)| (file, text))
         .filter(|&(file, text)| {
             !loose
                 .iter()

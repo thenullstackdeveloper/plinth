@@ -6,7 +6,13 @@
 //! not its key, so it goes to its key on a US keyboard with `shift`.
 
 use super::model::{SdHotkey, SdOs, QT_KEY_UNKNOWN};
-use super::NoteReason;
+
+/// A key Plinth does not know, by the codes the profile has of it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct UnknownKey {
+    pub qt: i64,
+    pub vk: i64,
+}
 
 /// A shortcut translated: Plinth's `keys`, and the shortcut as the profile
 /// wrote it when its Cmd became Ctrl.
@@ -189,10 +195,10 @@ const F_KEYS: [&str; 24] = [
 /// table has it, and its Qt key otherwise; elsewhere `VKeyCode` is the
 /// system's own code, so only the Qt key is read. Cmd is `win` on Windows
 /// and `ctrl` elsewhere, and then the shortcut as written comes along. A
-/// key Plinth does not know is [`NoteReason::UnknownKey`], with both its
+/// key Plinth does not know is an [`UnknownKey`], with both its
 /// codes.
-pub fn hotkey_keys(hotkey: &SdHotkey, os: SdOs) -> Result<Chord, NoteReason> {
-    let unknown = || NoteReason::UnknownKey {
+pub fn hotkey_keys(hotkey: &SdHotkey, os: SdOs) -> Result<Chord, UnknownKey> {
+    let unknown = || UnknownKey {
         qt: hotkey.qt_key_code.unwrap_or(QT_KEY_UNKNOWN),
         vk: hotkey.v_key_code.unwrap_or(-1),
     };
@@ -317,7 +323,7 @@ mod tests {
         };
         assert_eq!(
             hotkey_keys(&empty, SdOs::MacOs),
-            Err(NoteReason::UnknownKey {
+            Err(UnknownKey {
                 qt: 33_554_431,
                 vk: -1
             })
@@ -382,7 +388,7 @@ mod tests {
         // Neither knows the key: both codes go with the note.
         assert_eq!(
             hotkey_keys(&vk(12), SdOs::Windows),
-            Err(NoteReason::UnknownKey {
+            Err(UnknownKey {
                 qt: QT_KEY_UNKNOWN,
                 vk: 12
             })

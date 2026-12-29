@@ -10,17 +10,19 @@ import {
   importSummary,
   saveImportReport,
 } from "../adapters/panelApi";
+import { type Texts, useTexts } from "../texts";
 import { ContrastProblems } from "./SettingsView";
 
 /** Where a note was: its page, and its cell when it was a key. */
-function place(note: ImportNote): string {
+function place(note: ImportNote, texts: Texts["importing"]): string {
   if (note.position === null) return note.page;
   const [row, col] = note.position.split(",");
-  return `${note.page}, row ${row}, column ${col}`;
+  return texts.cell(note.page, row, col);
 }
 
 /** The notes of one kind under `heading`, each with its title, where it was and why. Nothing when there are none. */
 function NoteList(props: { heading: string; notes: ImportNote[] }) {
+  const texts = useTexts().importing;
   if (props.notes.length === 0) return null;
   return (
     <section className="import-view__notes" aria-label={props.heading}>
@@ -28,8 +30,8 @@ function NoteList(props: { heading: string; notes: ImportNote[] }) {
       <ul className="import-view__list">
         {props.notes.map((note, index) => (
           <li className="import-view__note" key={index}>
-            <span className="import-view__note-title">{note.title === "" ? "Untitled" : note.title}</span>
-            <span className="import-view__note-place">{place(note)}</span>
+            <span className="import-view__note-title">{note.title === "" ? texts.untitled : note.title}</span>
+            <span className="import-view__note-place">{place(note, texts)}</span>
             <span className="import-view__note-reason">{note.reason}</span>
           </li>
         ))}
@@ -47,14 +49,12 @@ function LauncherList(props: {
   ticked: ReadonlySet<string>;
   onTick: (name: string, ticked: boolean) => void;
 }) {
+  const texts = useTexts().importing.launchers;
   if (props.launchers.length === 0) return null;
   return (
-    <section className="import-view__notes" aria-label="Launchers">
-      <h2 className="import-view__heading">Launchers</h2>
-      <p className="import-view__summary">
-        Keys of the template open these. Import adds them all to your launchers.json, and shows only the ones you
-        tick.
-      </p>
+    <section className="import-view__notes" aria-label={texts.title}>
+      <h2 className="import-view__heading">{texts.title}</h2>
+      <p className="import-view__summary">{texts.hint}</p>
       <ul className="import-view__list">
         {props.launchers.map((launcher) => (
           <li className="import-view__note" key={launcher.name}>
@@ -67,7 +67,7 @@ function LauncherList(props: {
               <span className="import-view__note-title">{launcher.name}</span>
             </label>
             <code className="import-view__note-place">{launcher.target}</code>
-            <span className="import-view__note-reason">Opens something outside Plinth</span>
+            <span className="import-view__note-reason">{texts.warning}</span>
           </li>
         ))}
       </ul>
@@ -77,13 +77,12 @@ function LauncherList(props: {
 
 /** What was written and where, once imported. */
 function Imported(props: { done: ImportDone }) {
+  const texts = useTexts().importing;
+  const said = props.done.inMyTemplates ? texts.importedHere : texts.importedElsewhere;
   return (
     <>
       <p className="import-view__done" role="status">
-        Imported to <code>{props.done.path}</code>.{" "}
-        {props.done.inMyTemplates
-          ? "It is in My templates, in the tray menu."
-          : "To pick it in the tray, move it to My templates (Open templates folder)."}
+        {said(<code>{props.done.path}</code>)}
       </p>
       {props.done.launchersError !== null && (
         <p className="import-view__error" role="alert">
@@ -102,10 +101,11 @@ function Imported(props: { done: ImportDone }) {
  * folder not picked changes nothing. A profile with nothing to import shows what was left out,
  * with `Save report…` instead of `Import`, which asks where to save its report and shows where it
  * went; a file not picked changes nothing. `Cancel` lets the import go and closes the window, and
- * so does `Close` once imported or saved. A profile that cannot be imported shows only why, with
+ * so does `Close` once imported or saved. Another language asks Rust for the notes again, and keeps what was ticked. A profile that cannot be imported shows only why, with
  * no `Import`.
  */
 export function ImportView() {
+  const texts = useTexts().importing;
   const [summary, setSummary] = useState<ImportSummary | null>(null);
   const [done, setDone] = useState<ImportDone | null>(null);
   const [saved, setSaved] = useState<string | null>(null);
@@ -114,8 +114,15 @@ export function ImportView() {
   const [ticked, setTicked] = useState<ReadonlySet<string>>(new Set());
 
   useEffect(() => {
-    importSummary().then(setSummary, (e: unknown) => setFailure(String(e)));
-  }, []);
+    let current = true;
+    importSummary().then(
+      (answer) => current && setSummary(answer),
+      (e: unknown) => current && setFailure(String(e)),
+    );
+    return () => {
+      current = false;
+    };
+  }, [texts]);
 
   const accept = () => {
     setBusy(true);
@@ -161,7 +168,7 @@ export function ImportView() {
 
   return (
     <div className="import-view">
-      <h1 className="import-view__title">Import Stream Deck profile</h1>
+      <h1 className="import-view__title">{texts.title}</h1>
       {summary !== null && summary.error !== null && (
         <p className="import-view__error" role="alert">
           {summary.error}
@@ -170,34 +177,34 @@ export function ImportView() {
       {ready && !finished && summary.reportOnly && (
         <>
           <p className="import-view__summary">
-            <strong>{summary.profile}</strong> has nothing Plinth can import, so it makes no template. Save its report
-            to keep everything left out, with why.
+            {texts.nothing(<strong>{summary.profile}</strong>)}
           </p>
-          <NoteList heading="Left out" notes={lost} />
-          <NoteList heading="Changed" notes={changed} />
+          <NoteList heading={texts.lost} notes={lost} />
+          <NoteList heading={texts.changed} notes={changed} />
         </>
       )}
       {ready && !finished && !summary.reportOnly && (
         <>
           <p className="import-view__summary">
-            <strong>{summary.profile}</strong> becomes the template <strong>{summary.folderName}</strong>, with{" "}
-            {summary.pages === 1 ? "1 page" : `${summary.pages} pages`} and{" "}
-            {summary.buttons === 1 ? "1 button" : `${summary.buttons} buttons`}.
+            {texts.becomes(
+              <strong>{summary.profile}</strong>,
+              <strong>{summary.folderName}</strong>,
+              summary.pages,
+              summary.buttons,
+            )}
           </p>
-          {summary.notes.length === 0 && <p>Everything in the profile is imported.</p>}
-          <p className="import-view__summary">
-            Shortcuts are imported as the profile sends them: an app in another language may use other keys.
-          </p>
-          <NoteList heading="Left out" notes={lost} />
-          <NoteList heading="Changed" notes={changed} />
-          <ContrastProblems heading="Contrast" failures={summary.contrast} />
+          {summary.notes.length === 0 && <p>{texts.everything}</p>}
+          <p className="import-view__summary">{texts.shortcuts}</p>
+          <NoteList heading={texts.lost} notes={lost} />
+          <NoteList heading={texts.changed} notes={changed} />
+          <ContrastProblems heading={texts.contrast} failures={summary.contrast} />
           <LauncherList launchers={summary.launchers} ticked={ticked} onTick={tick} />
         </>
       )}
       {done !== null && <Imported done={done} />}
       {saved !== null && (
         <p className="import-view__done" role="status">
-          Saved to <code>{saved}</code>.
+          {texts.saved(<code>{saved}</code>)}
         </p>
       )}
       {failure !== null && (
@@ -209,21 +216,21 @@ export function ImportView() {
         {ready && !finished ? (
           <>
             <button type="button" className="import-view__button" onClick={close}>
-              Cancel
+              {texts.cancel}
             </button>
             {summary.reportOnly ? (
               <button type="button" className="import-view__button" onClick={saveReport} disabled={busy}>
-                Save report…
+                {texts.saveReport}
               </button>
             ) : (
               <button type="button" className="import-view__button" onClick={accept} disabled={busy}>
-                Import
+                {texts.accept}
               </button>
             )}
           </>
         ) : (
           <button type="button" className="import-view__button" onClick={close}>
-            Close
+            {texts.close}
           </button>
         )}
       </div>

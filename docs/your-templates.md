@@ -128,7 +128,8 @@ the key in its place, as in `keys: "m"`.
 4. **Import** asks where to put it.
 
 **What comes along:** pages, folders, keyboard shortcuts, multi actions of shortcuts and waits, buttons of
-two states, key images and title colours. A big profile is split into pages of at most 4 rows of 10 keys.
+two states, key images and title colours. Titles stay as they were written; the sidebar Plinth adds is in
+your language. A big profile is split into pages of at most 4 rows of 10 keys.
 
 **Websites and programs** become [launchers](templates.md#launchers). The window lists each one with
 exactly what it opens, unticked. **Import** adds them all to your `launchers.json` and shows only the ones

@@ -13,6 +13,8 @@
 mod en;
 mod es;
 mod failures;
+#[cfg(test)]
+mod importing;
 mod labels;
 mod reading;
 #[cfg(test)]
@@ -23,6 +25,7 @@ use std::sync::{Mutex, PoisonError};
 
 use plinth_application::{TemplateError, ThemeProblem};
 use plinth_domain::{choose, LanguageTag, TemplateInvalid};
+use plinth_infra::streamdeck::{NoteReason, ProfileError};
 use tauri::{Manager, Runtime};
 
 pub use failures::{log_line, Failure};
@@ -55,6 +58,11 @@ pub trait Catalogue: Sync {
     fn template_error(&self, error: &TemplateError) -> String;
     /// What the domain refuses of a template, and where: one whole sentence.
     fn rule(&self, invalid: &TemplateInvalid) -> String;
+    /// Why something of a Stream Deck profile was left out or changed: one
+    /// whole sentence, with its full stop.
+    fn note(&self, reason: &NoteReason) -> String;
+    /// Why the Stream Deck profile of the file `file` cannot be imported.
+    fn profile_error(&self, file: &str, error: &ProfileError) -> String;
 }
 
 impl UiLanguage {
@@ -213,6 +221,12 @@ impl UiLanguage {
         }
         (self != Self::English && self.catalogue().is_some() && is_said(error))
             .then(|| error.to_string())
+    }
+
+    /// Why something of a Stream Deck profile was left out or changed, in this
+    /// language.
+    pub fn note(self, reason: &NoteReason) -> String {
+        self.catalogue().unwrap_or(&en::English).note(reason)
     }
 
     /// The words of `label` in this language.

@@ -5,10 +5,11 @@ use plinth_application::ports::{InputError, LaunchError, StoreError};
 use plinth_infra::launchers::LaunchersFileError;
 
 use super::UiLanguage;
+use crate::import::{ImportError, NotWritten};
 use crate::templates::{Refusal, TemplateRefusal};
 
 /// One of those reasons.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Failure<'a> {
     /// A launcher did not open.
     Launch(&'a LaunchError),
@@ -26,6 +27,16 @@ pub enum Failure<'a> {
     LaunchersIgnored(&'a LaunchersFileError),
     /// A template cannot be on the panel.
     Template(&'a TemplateRefusal),
+    /// A Stream Deck profile cannot be imported.
+    Import(&'a ImportError),
+    /// Something of an import was not written.
+    NotWritten(&'a NotWritten),
+    /// The dialog that asks for a file broke.
+    DialogBroke(&'a str),
+    /// The window of an import has none to show.
+    NoImport,
+    /// The profile of the file `file` has nothing Plinth can import.
+    NothingToImport { file: &'a str },
     /// Only of use to who looks for a fault: it is said as it is.
     Technical(&'a str),
 }
@@ -532,6 +543,29 @@ mod tests {
             );
             assert_eq!(log_line(&refused), format!("plinth: {line}"));
         }
+    }
+
+    #[test]
+    fn an_import_that_cannot_go_on_is_said_in_each_language() {
+        check(&[
+            (
+                Failure::DialogBroke("task 7 panicked"),
+                "the dialog could not be opened: task 7 panicked",
+                "No se pudo abrir el cuadro de diálogo: task 7 panicked",
+            ),
+            (
+                Failure::NoImport,
+                "No profile is being imported.",
+                "No se está importando ningún perfil.",
+            ),
+            (
+                Failure::NothingToImport {
+                    file: "MESH.streamDeckProfile",
+                },
+                "There is nothing to import from `MESH.streamDeckProfile`.",
+                "No hay nada que importar de `MESH.streamDeckProfile`.",
+            ),
+        ]);
     }
 
     #[test]

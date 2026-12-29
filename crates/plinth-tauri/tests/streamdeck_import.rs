@@ -6,21 +6,25 @@
 //! so is the demonstration profile kept with the sources, which a test
 //! compares with what it builds.
 
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
 use plinth_application::ports::{KeySize, Layout};
+use plinth_application::testing::{FakeClock, FakeInputSender, InMemoryConfigStore};
 use plinth_application::GameKeybindProvider;
 use plinth_domain::template::{ImportApp, ImportedFrom};
 use plinth_domain::theme::PanelSize;
+use plinth_domain::{ImageOrigin, LanguageTag, Template};
 use plinth_infra::keybinds_static::StaticKeybindProvider;
 use plinth_infra::launchers::{
     default_launchers, read_launchers, LaunchTarget, LauncherEntry, LAUNCHERS_FILE,
 };
 use plinth_infra::streamdeck::testing::{
     action, back_to_parent, delay, folder_uuid, go_to_page, hotkey, hotkey_on_windows,
-    hotkey_switch, multi_action, next_page, open_folder, png, png_of_len, titled, with_image,
-    with_plugin, with_settings, with_state, with_titles, PageBuilder, ProfileBuilder, Slot,
+    hotkey_slots, hotkey_switch, multi_action, next_page, open_folder, png, png_of_len, titled,
+    with_image, with_plugin, with_settings, with_state, with_titles, PageBuilder, ProfileBuilder,
+    Slot,
 };
 use plinth_infra::streamdeck::{
     read_profile, translate, ImportOptions, LaunchKind, NoteReason, ProposedLauncher, SdOs,
@@ -29,9 +33,10 @@ use plinth_infra::template_dir::{TemplateDir, TemplatePackage};
 use plinth_infra::template_fs::FsTemplateSource;
 use plinth_tauri_lib::import::{
     cancel_import, finish_import, import_key, import_summary_of, max_grid, prepare, prepare_import,
-    save_report_with, ImportReady, PendingImport, ProfilePicker, REPORT_FILE,
+    save_report_with, ImportError, ImportReady, PendingImport, ProfilePicker, REPORT_FILE,
 };
-use plinth_tauri_lib::panel::PANEL_SIZE;
+use plinth_tauri_lib::panel::{NavIntentDto, Panel, PANEL_SIZE};
+use plinth_tauri_lib::say::UiLanguage;
 use plinth_tauri_lib::templates::check_template;
 use serde_json::{json, Value};
 
@@ -461,6 +466,7 @@ fn importing_writes_a_template_that_loads_and_its_report() {
         &folders.my_templates(),
         &[],
         None,
+        UiLanguage::English,
     )
     .unwrap();
     let written = folders.my_templates().join("MESH");
@@ -514,6 +520,7 @@ fn importing_elsewhere_is_not_in_my_templates() {
         &folders.my_templates(),
         &[],
         None,
+        UiLanguage::English,
     )
     .unwrap();
     assert!(!done.in_my_templates);
@@ -535,6 +542,7 @@ fn importing_never_writes_over_a_folder() {
         &folders.my_templates(),
         &[],
         None,
+        UiLanguage::English,
     )
     .unwrap();
     assert_eq!(
@@ -547,6 +555,7 @@ fn importing_never_writes_over_a_folder() {
         &folders.my_templates(),
         &[],
         None,
+        UiLanguage::English,
     )
     .unwrap();
     assert_eq!(
@@ -570,12 +579,20 @@ fn cancelling_deletes_the_work_folder() {
     assert!(names(&folders.my_templates()).is_empty());
 }
 
+/// Why `refused` cannot be imported, as the window says it in `language`.
+fn why_not(refused: ImportError, language: UiLanguage) -> String {
+    import_summary_of(&Err(refused), language)
+        .error
+        .expect("it says why")
+}
+
 #[test]
 fn a_profile_refused_leaves_nothing() {
     let folders = Folders::new("refused");
+    let english = |refused: ImportError| why_not(refused, UiLanguage::English);
     let prepare = |name: &str, bytes: &[u8], key: KeySize| {
         let path = folders.profile(name, bytes);
-        prepare_import(&path, PANEL_SIZE, key, Vec::new(), &folders.staging()).unwrap_err()
+        english(prepare_import(&path, PANEL_SIZE, key, Vec::new(), &folders.staging()).unwrap_err())
     };
     assert_eq!(
         prepare("notes.streamDeckProfile", b"not a zip", KeySize::Small),
@@ -606,20 +623,23 @@ fn a_profile_refused_leaves_nothing() {
         width: 60,
         height: 40,
     };
-    let too_small =
-        prepare_import(&path, tiny, KeySize::Large, Vec::new(), &folders.staging()).unwrap_err();
+    let too_small = english(
+        prepare_import(&path, tiny, KeySize::Large, Vec::new(), &folders.staging()).unwrap_err(),
+    );
     assert!(
         too_small.starts_with("`MESH.streamDeckProfile` does not make a template that loads: "),
         "{too_small}"
     );
-    let missing = prepare_import(
-        &folders.profiles().join("gone.streamDeckProfile"),
-        PANEL_SIZE,
-        KeySize::Small,
-        Vec::new(),
-        &folders.staging(),
-    )
-    .unwrap_err();
+    let missing = english(
+        prepare_import(
+            &folders.profiles().join("gone.streamDeckProfile"),
+            PANEL_SIZE,
+            KeySize::Small,
+            Vec::new(),
+            &folders.staging(),
+        )
+        .unwrap_err(),
+    );
     assert!(
         missing.starts_with("`gone.streamDeckProfile` could not be read: "),
         "{missing}"
@@ -716,7 +736,7 @@ fn a_profile_of_plugins_only_is_ready_as_a_report() {
     // No template, so no work folder.
     assert!(names(&folders.staging()).is_empty());
 
-    let summary = import_summary_of(&Ok(ready.clone()));
+    let summary = import_summary_of(&Ok(ready.clone()), UiLanguage::English);
     assert!(summary.report_only);
     assert_eq!(summary.error, None);
     assert_eq!(summary.profile, "Live: Plugins!");
@@ -757,7 +777,13 @@ fn saving_the_report_writes_only_that_file() {
     };
     let file = folders.elsewhere().join("Live Plugins.import-report.json");
     let picker = SaveTo::new(Some(file.clone()));
-    let saved = save_report_with(&picker, &ready, Some(&folders.elsewhere())).unwrap();
+    let saved = save_report_with(
+        &picker,
+        &ready,
+        Some(&folders.elsewhere()),
+        UiLanguage::English,
+    )
+    .unwrap();
     assert_eq!(saved, Some(file.clone()));
     assert_eq!(
         picker.asked(),
@@ -787,7 +813,22 @@ fn saving_the_report_writes_only_that_file() {
     // A profile that makes a template is imported, never saved this way.
     let pending = prepared(&folders, KeySize::Small);
     let asked_before = picker.asked().len();
-    assert!(save_report_with(&picker, &ImportReady::Template(pending), None).is_err());
+    let template = ImportReady::Template(pending);
+    for (language, why) in [
+        (
+            UiLanguage::English,
+            "This profile makes a template: its report goes next to it.",
+        ),
+        (
+            UiLanguage::Spanish,
+            "Con este perfil sale una plantilla: su informe va junto a ella.",
+        ),
+    ] {
+        assert_eq!(
+            save_report_with(&picker, &template, None, language),
+            Err(why.to_string())
+        );
+    }
     assert_eq!(picker.asked().len(), asked_before);
 }
 
@@ -797,7 +838,12 @@ fn cancelling_the_report_writes_nothing() {
     let ready = ready_as_report(&folders);
     let picker = SaveTo::new(None);
     assert_eq!(
-        save_report_with(&picker, &ready, Some(&folders.elsewhere())),
+        save_report_with(
+            &picker,
+            &ready,
+            Some(&folders.elsewhere()),
+            UiLanguage::English
+        ),
         Ok(None)
     );
     assert_eq!(picker.asked().len(), 1);
@@ -808,6 +854,16 @@ fn cancelling_the_report_writes_nothing() {
 
 /// A valid SVG of 72×72.
 const SVG: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" width="72" height="72"/>"#;
+
+/// How many of the images of `template` are files of its folder: the others are
+/// icons of Plinth's, as those of its sidebar.
+fn files_of(template: &Template) -> usize {
+    template
+        .images()
+        .iter()
+        .filter(|image| matches!(image.origin, ImageOrigin::File(_)))
+        .count()
+}
 
 /// The files under `dir/images`, sorted, with their bytes.
 fn images_in(dir: &Path) -> Vec<(String, Vec<u8>)> {
@@ -888,6 +944,7 @@ fn importing_writes_the_images_and_what_is_written_loads() {
         &folders.my_templates(),
         &[],
         None,
+        UiLanguage::English,
     )
     .unwrap();
     let written = folders.my_templates().join("Pictures");
@@ -902,7 +959,7 @@ fn importing_writes_the_images_and_what_is_written_loads() {
         .unwrap()
         .load_package(&package)
         .unwrap();
-    assert_eq!(template.images().len(), 4);
+    assert_eq!(files_of(&template), 4);
     assert!(package.yaml.contains("hide_label: true"));
     assert!(package.yaml.contains("color.button.text.rest: '#ef7063'"));
 }
@@ -1010,7 +1067,7 @@ fn a_deck_of_many_keys_and_few_images_keeps_them_all() {
         .unwrap()
         .load_package(&package)
         .unwrap();
-    assert_eq!(template.images().len(), 8);
+    assert_eq!(files_of(&template), 8);
     let with_image = template
         .pages()
         .iter()
@@ -1108,6 +1165,7 @@ fn accepting_launchers_writes_them_to_launchers_json() {
         &folders.my_templates(),
         &["notepad".to_string()],
         Some(&file),
+        UiLanguage::English,
     )
     .unwrap();
     assert_eq!(done.launchers_error, None);
@@ -1131,6 +1189,7 @@ fn accepting_launchers_writes_them_to_launchers_json() {
         &folders.my_templates(),
         &["example-com".to_string(), "notepad".to_string()],
         Some(&file),
+        UiLanguage::English,
     )
     .unwrap();
     let mut notes = entry("notes", "notepad.exe", true);
@@ -1157,6 +1216,7 @@ fn without_launchers_proposed_launchers_json_is_not_touched() {
         &folders.my_templates(),
         &["anything".to_string()],
         Some(&file),
+        UiLanguage::English,
     )
     .unwrap();
     assert_eq!(done.launchers_error, None);
@@ -1171,6 +1231,7 @@ fn without_launchers_proposed_launchers_json_is_not_touched() {
         &folders.my_templates(),
         &[],
         Some(&file),
+        UiLanguage::English,
     )
     .unwrap();
     assert_eq!(std::fs::read_to_string(&file).unwrap(), mine);
@@ -1190,6 +1251,7 @@ fn a_launchers_json_not_valid_is_left_as_it_is() {
         &folders.my_templates(),
         &["notepad".to_string()],
         Some(&file),
+        UiLanguage::English,
     )
     .unwrap();
     // The template is written all the same.
@@ -1321,6 +1383,7 @@ fn the_demo_profile_imports_with_everything_and_loads() {
         &folders.my_templates(),
         &["example-com".to_string()],
         Some(&file),
+        UiLanguage::English,
     )
     .unwrap();
     assert_eq!(done.launchers_error, None);
@@ -1366,10 +1429,451 @@ fn the_demo_profile_imports_with_everything_and_loads() {
             default_launchers(),
             &folders.staging(),
         )
-        .unwrap_or_else(|e| panic!("{key:?}: {e}"));
+        .unwrap_or_else(|e| panic!("{key:?}: {e:?}"));
         let package = TemplateDir::new(folders.staging())
             .read(&format!("{}/", other.translation.folder_name))
             .unwrap();
         assert_eq!(fits_keys(&package, key), Ok(()), "{key:?}");
+    }
+}
+
+/// The report of [`with_every_note`], as Plinth has always written it.
+const EVERY_NOTE: &str = include_str!("fixtures/import-report.json");
+
+/// A profile with something of every kind that is left out or changed.
+fn with_every_note() -> ProfileBuilder {
+    let ctrl = |letter: char| hotkey(Slot::qt(letter as i64).ctrl());
+    let weather = with_settings(
+        with_plugin(
+            titled(action("com.example.weather.now", "Weather"), "Sky"),
+            "Weather",
+            "com.example.weather",
+        ),
+        json!({ "city": "Madrid" }),
+    );
+    let unknown = || hotkey(Slot::qt(0x0100_ffff).vk(255));
+    let steps = |title: &str, actions: Vec<Value>| titled(multi_action(actions), title);
+    let picture = |title: &str, image: &str| with_image(titled(ctrl('B'), title), image);
+    let dark = with_state(titled(ctrl('D'), "Dim"), 0, "TitleColor", json!("#333333"));
+    let many = (0..17).map(|n| hotkey(Slot::qt(0x41 + n))).collect();
+    let no_time = action("com.elgato.streamdeck.multiactions.delay", "Delay");
+    let keys = PageBuilder::new()
+        .name("Keys")
+        .key(0, 0, weather.clone())
+        .key(
+            1,
+            0,
+            titled(action("com.elgato.streamdeck.system.text", "Text"), "Hello"),
+        )
+        .key(2, 0, titled(unknown(), "Odd"))
+        .key(
+            3,
+            0,
+            titled(
+                hotkey_slots([
+                    Slot::qt(65).ctrl(),
+                    Slot::qt(66).ctrl(),
+                    Slot::empty(),
+                    Slot::empty(),
+                ]),
+                "Two",
+            ),
+        )
+        .key(4, 0, titled(hotkey(Slot::qt(67).cmd()), "Copy"))
+        .key(5, 0, titled(go_to_page(9), "Far"))
+        .key(
+            6,
+            0,
+            with_titles(
+                hotkey_switch(Slot::qt(77), Slot::qt(78)),
+                &[Some("Walk"), Some("Mount")],
+            ),
+        )
+        .key(7, 0, titled(website("file:///C:/notes.txt"), "Notes"))
+        .key(
+            0,
+            1,
+            steps("Slow", vec![ctrl('C'), delay(11_300), ctrl('V')]),
+        )
+        .key(1, 1, steps("Sky too", vec![ctrl('C'), weather]))
+        .key(2, 1, steps("Many", many))
+        .key(
+            3,
+            1,
+            steps("Long", vec![ctrl('C'), delay(1450), delay(1450), ctrl('V')]),
+        )
+        .key(4, 1, steps("Odd too", vec![unknown()]))
+        .key(5, 1, steps("Still", vec![delay(100)]))
+        .key(6, 1, steps("When", vec![ctrl('C'), no_time]))
+        .key(7, 1, steps("What", vec![json!("not an action")]))
+        .key(0, 2, picture("Gone", "Images/GONE.png"))
+        .key(1, 2, picture("Big", "Images/BIG.png"))
+        .key(2, 2, picture("Gif", "Images/GIF.png"))
+        .key(3, 2, picture("Old", "Images/OLD.bmp"))
+        .key(4, 2, picture("Cut", "Images/CUT.png"))
+        .key(5, 2, dark)
+        .key(6, 2, titled(open_folder(&folder_uuid(1)), "Empty"))
+        .image("Images/BIG.png", png(2000, 2000))
+        .image("Images/GIF.png", b"GIF89a\x01\0\x01\0\0\0\0;".to_vec())
+        .image("Images/OLD.bmp", b"BM".to_vec())
+        .image("Images/CUT.png", b"\x89PNG\r\n\x1a\n".to_vec())
+        .controller(
+            "Encoder",
+            json!({ "0,0": action("com.elgato.streamdeck.system.multimedia", "Volume") }),
+        );
+    // As many images as a template takes, and one more.
+    let mut pictures = PageBuilder::new().name("Pictures");
+    for n in 0..65u8 {
+        let image = format!("Images/K{n}.png");
+        pictures = pictures
+            .key(n % 9, n / 9, picture(&format!("Picture {n}"), &image))
+            .image(&image, png(u32::from(n) + 1, 1));
+    }
+    let of_one_key = |name: &str| PageBuilder::new().name(name).key(0, 0, ctrl('Z'));
+    ProfileBuilder::v3()
+        .name("Everything")
+        .model("20GAT9902")
+        .page(keys)
+        .page(pictures)
+        .default_page(of_one_key("Default"))
+        .folder(PageBuilder::new().name("Nothing").key(
+            0,
+            0,
+            action("com.example.timer.start", "Timer"),
+        ))
+        .folder(of_one_key("Lonely"))
+}
+
+/// Whoever looks for a fault reads the report, so it is in English whatever
+/// the language of Plinth, and it does not change by a letter.
+#[test]
+fn the_report_of_an_import_does_not_change_by_a_letter() {
+    let folders = Folders::new("every-note");
+    let path = folders.profile("Everything.streamDeckProfile", &with_every_note().build());
+    let pending = prepare_import(
+        &path,
+        PANEL_SIZE,
+        KeySize::Small,
+        Vec::new(),
+        &folders.staging(),
+    )
+    .unwrap();
+    let done = finish_import(
+        &pending,
+        &folders.my_templates(),
+        &folders.my_templates(),
+        &[],
+        None,
+        UiLanguage::English,
+    )
+    .unwrap();
+    let written =
+        std::fs::read_to_string(PathBuf::from(done.path.unwrap()).join(REPORT_FILE)).unwrap();
+    assert_eq!(written, EVERY_NOTE);
+}
+
+/// Checks that `said` starts and ends so: between them is what the system says.
+fn assert_around(said: &str, (start, end): (&str, &str)) {
+    assert!(
+        said.starts_with(start) && said.ends_with(end) && said.len() > start.len() + end.len(),
+        "{said}"
+    );
+}
+
+#[test]
+fn a_profile_that_is_refused_says_why_in_each_language() {
+    let folders = Folders::new("refused-languages");
+    let mesh = folders.profile("MESH.streamDeckProfile", &mesh().build());
+    let not_one = folders.profile("notes.streamDeckProfile", b"not a zip");
+    let gone = folders.profiles().join("gone.streamDeckProfile");
+    let tiny = PanelSize {
+        width: 60,
+        height: 40,
+    };
+    // A file where the work folders go: none can be made in it.
+    let blocked = folders.root.join("blocked");
+    std::fs::write(&blocked, "").unwrap();
+    let staging = folders.staging();
+    for (path, size, staging, english, spanish) in [
+        (
+            &not_one,
+            PANEL_SIZE,
+            &staging,
+            ("`notes.streamDeckProfile` is not a", " Deck profile"),
+            ("`notes.streamDeckProfile` no es un perfil", " Deck"),
+        ),
+        (
+            &gone,
+            PANEL_SIZE,
+            &staging,
+            ("`gone.streamDeckProfile` could not be read: ", ""),
+            ("No se pudo leer `gone.streamDeckProfile`: ", ""),
+        ),
+        (
+            &mesh,
+            PANEL_SIZE,
+            &blocked,
+            ("`MESH.streamDeckProfile` could not be prepared: ", ""),
+            ("No se pudo preparar `MESH.streamDeckProfile`: ", ""),
+        ),
+        (
+            &mesh,
+            tiny,
+            &staging,
+            (
+                "`MESH.streamDeckProfile` does not make a template that loads: \
+                 the theme does not fit the panel: ",
+                " are available",
+            ),
+            (
+                "Con `MESH.streamDeckProfile` no sale una plantilla que se cargue: \
+                 el tema no cabe en el panel: ",
+                "",
+            ),
+        ),
+    ] {
+        // Once for each: the error is kept, and the language may change.
+        let refused = prepare(path, size, KeySize::Small, Vec::new(), staging);
+        for (language, expected) in [
+            (UiLanguage::English, english),
+            (UiLanguage::Spanish, spanish),
+            (UiLanguage::English, english),
+        ] {
+            let summary = import_summary_of(&refused, language);
+            let Some(said) = &summary.error else {
+                panic!("{} is refused: {summary:?}", path.display());
+            };
+            assert_around(said, expected);
+        }
+    }
+}
+
+#[test]
+fn what_cannot_be_written_is_said_in_each_language() {
+    let folders = Folders::new("not-written");
+    let pending = prepared_launching(&folders);
+    // A file: no folder can be made in it.
+    let blocked = folders.root.join("blocked");
+    std::fs::write(&blocked, "").unwrap();
+    let in_folder = |name: &str| {
+        let folder = folders.root.join(name);
+        std::fs::create_dir_all(&folder).unwrap();
+        folder.join(LAUNCHERS_FILE)
+    };
+    let broken = in_folder("broken");
+    std::fs::write(&broken, "{ not json").unwrap();
+    // A folder with the name of the file, and one with the name of the file it
+    // is written to first.
+    let unreadable = in_folder("unreadable");
+    std::fs::create_dir_all(&unreadable).unwrap();
+    let taken = in_folder("taken");
+    std::fs::create_dir_all(taken.with_file_name(format!(".{LAUNCHERS_FILE}.importing"))).unwrap();
+    let import = |dest: &Path, launchers: Option<&Path>, language| {
+        finish_import(
+            &pending,
+            dest,
+            &folders.my_templates(),
+            &[],
+            launchers,
+            language,
+        )
+    };
+    let report = ready_as_report(&folders);
+    let nowhere = SaveTo::new(Some(folders.root.join("no such folder").join("x.json")));
+    for (language, template, no_folder, not_valid, not_read, not_written, no_report) in [
+        (
+            UiLanguage::English,
+            "The template could not be written: ",
+            "There is no folder for launchers.json, so the template's launchers were not added.",
+            (
+                "launchers.json is not valid: ",
+                ", so the template's launchers were not added to it.",
+            ),
+            (
+                "launchers.json cannot be read: ",
+                ", so the template's launchers were not added to it.",
+            ),
+            (
+                "launchers.json could not be written (",
+                "), so the template's launchers were not added.",
+            ),
+            "The report could not be written: ",
+        ),
+        (
+            UiLanguage::Spanish,
+            "No se pudo escribir la plantilla: ",
+            "No hay carpeta para launchers.json, así que no se añadieron los programas ni los \
+             enlaces de la plantilla.",
+            (
+                "launchers.json no es válido: ",
+                ", así que no se añadieron los programas ni los enlaces de la plantilla.",
+            ),
+            (
+                "No se pudo leer launchers.json: ",
+                ", así que no se añadieron los programas ni los enlaces de la plantilla.",
+            ),
+            (
+                "No se pudo escribir launchers.json (",
+                "), así que no se añadieron los programas ni los enlaces de la plantilla.",
+            ),
+            "No se pudo escribir el informe: ",
+        ),
+    ] {
+        let why = import(&blocked, None, language).unwrap_err();
+        assert_around(&why, (template, ""));
+        // The template is written, and only its launchers are not.
+        let launchers = |file: Option<&Path>| {
+            import(&folders.elsewhere(), file, language)
+                .unwrap()
+                .launchers_error
+                .unwrap_or_default()
+        };
+        assert_eq!(launchers(None), no_folder);
+        assert_around(&launchers(Some(&broken)), not_valid);
+        assert_around(&launchers(Some(&unreadable)), not_read);
+        assert_around(&launchers(Some(&taken)), not_written);
+        let why = save_report_with(&nowhere, &report, None, language).unwrap_err();
+        assert_around(&why, (no_report, ""));
+    }
+}
+
+/// A profile whose only folder is opened by a key without a title, so Plinth
+/// names it.
+fn with_a_folder_without_a_name() -> ProfileBuilder {
+    ProfileBuilder::v3()
+        .name("Folders")
+        .model("20GBA9901")
+        .page(
+            PageBuilder::new()
+                .key(0, 0, titled(hotkey(Slot::qt(68)), "Quit"))
+                .key(1, 0, open_folder(&folder_uuid(1))),
+        )
+        .folder(PageBuilder::new().key(0, 0, titled(hotkey(Slot::qt(69)), "Back")))
+}
+
+/// The languages Plinth has texts in: each one that gets them needs the words
+/// of the importer too.
+fn languages_with_texts() -> BTreeSet<LanguageTag> {
+    UiLanguage::ALL
+        .into_iter()
+        .filter(|language| language.catalogue().is_some())
+        .map(UiLanguage::language)
+        .collect()
+}
+
+/// The template `Folders` of [`with_a_folder_without_a_name`], as it is once
+/// imported.
+fn imported_with_a_folder(folders: &Folders) -> TemplatePackage {
+    let profile = with_a_folder_without_a_name().build();
+    let path = folders.profile("Folders.streamDeckProfile", &profile);
+    let pending = prepare_import(
+        &path,
+        PANEL_SIZE,
+        KeySize::Small,
+        Vec::new(),
+        &folders.staging(),
+    )
+    .unwrap();
+    finish_import(
+        &pending,
+        &folders.my_templates(),
+        &folders.my_templates(),
+        &[],
+        None,
+        UiLanguage::Spanish,
+    )
+    .unwrap();
+    TemplateDir::new(folders.my_templates())
+        .read("Folders/")
+        .unwrap()
+}
+
+#[test]
+fn every_word_is_in_every_language() {
+    let folders = Folders::new("words");
+    let template = FsTemplateSource::new(StaticKeybindProvider::demo().catalog())
+        .unwrap()
+        .load_package(&imported_with_a_folder(&folders))
+        .unwrap();
+    let expected = languages_with_texts();
+    assert!(expected.contains(&UiLanguage::Spanish.language()));
+    let words = &template.sidebar().components;
+    assert_eq!(words.len(), 5);
+    for button in words {
+        let id = button.id.as_str();
+        // Its label is the one in English.
+        let mut languages = BTreeSet::from([LanguageTag::english()]);
+        for (language, says) in &button.languages {
+            assert!(
+                says.label
+                    .as_deref()
+                    .is_some_and(|text| !text.trim().is_empty()),
+                "{id} in {language}"
+            );
+            languages.insert(language.clone());
+        }
+        assert_eq!(languages, expected, "{id}");
+    }
+    // The name of the folder too: no text with a translation lacks another.
+    let complete: BTreeMap<LanguageTag, usize> =
+        expected.into_iter().map(|language| (language, 0)).collect();
+    assert_eq!(template.missing_texts(), complete);
+}
+
+#[test]
+fn what_plinth_adds_to_the_template_is_in_the_language_of_plinth() {
+    let folders = Folders::new("template-language");
+    let package = imported_with_a_folder(&folders);
+    let mut panel = Panel::new(
+        &package,
+        StaticKeybindProvider::demo(),
+        FakeInputSender::new(),
+        FakeClock::new(),
+        InMemoryConfigStore::default(),
+        PANEL_SIZE,
+    )
+    .unwrap();
+    for (language, sidebar, folder) in [
+        ("en", ["Back", "Home", "Lock", "Mouse", "Quit"], "Folder 1"),
+        (
+            "es",
+            ["Atrás", "Inicio", "Bloquear", "Ratón", "Salir"],
+            "Carpeta 1",
+        ),
+    ] {
+        let tag = LanguageTag::parse(language).unwrap();
+        panel.set_languages(vec![tag.clone()], Some(tag));
+        let view = serde_json::to_value(panel.render()).unwrap();
+        let labels = |buttons: &Value| -> Vec<String> {
+            buttons
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|button| button["label"].as_str().unwrap_or_default().to_string())
+                .collect()
+        };
+        assert_eq!(labels(&view["sidebar"]), sidebar, "{language}");
+        assert_eq!(view["language"], language);
+        // What the author wrote stays, even where Plinth has the word.
+        assert_eq!(
+            labels(&view["view"]["page"]["components"]),
+            ["Quit", "Create Folder"],
+            "{language}"
+        );
+        let open = NavIntentDto::OpenFolder {
+            folder: "folder_1".into(),
+        };
+        let inside = serde_json::to_value(panel.answer_navigate(&open).unwrap()).unwrap();
+        assert_eq!(
+            inside["view"]["location"]["trail"],
+            json!([{ "id": "folder_1", "name": folder }]),
+            "{language}"
+        );
+        assert_eq!(
+            labels(&inside["view"]["page"]["components"]),
+            ["Back"],
+            "{language}"
+        );
+        panel.answer_navigate(&NavIntentDto::Home).unwrap();
     }
 }

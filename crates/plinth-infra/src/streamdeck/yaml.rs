@@ -4,7 +4,29 @@
 
 use std::collections::BTreeMap;
 
-use serde::Serialize;
+use serde::{Serialize, Serializer};
+
+/// A text of the template: as the profile wrote it, or in each language.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum TextYaml {
+    Plain(String),
+    ByLanguage(Vec<(&'static str, String)>),
+}
+
+impl From<String> for TextYaml {
+    fn from(text: String) -> Self {
+        TextYaml::Plain(text)
+    }
+}
+
+impl Serialize for TextYaml {
+    fn serialize<S: Serializer>(&self, to: S) -> Result<S::Ok, S::Error> {
+        match self {
+            TextYaml::Plain(text) => to.serialize_str(text),
+            TextYaml::ByLanguage(texts) => to.collect_map(texts.iter().map(|(l, text)| (l, text))),
+        }
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct TemplateYaml {
@@ -48,13 +70,16 @@ pub struct PageYaml {
 pub struct ButtonYaml {
     pub id: String,
     pub position: PositionYaml,
-    pub label: String,
+    pub label: TextYaml,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub keys: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub action: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub steps: Option<Vec<StepYaml>>,
+    /// One of the icons Plinth brings (`lucide:lock`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub icon: Option<String>,
     /// `images/<id>.<ext>`, in the template's folder.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub image: Option<String>,
@@ -108,7 +133,7 @@ pub struct SidebarYaml {
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct FolderYaml {
     pub id: String,
-    pub name: String,
+    pub name: TextYaml,
     pub after_press: String,
     pub pages: Vec<PageYaml>,
 }

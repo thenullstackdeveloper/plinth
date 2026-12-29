@@ -14,7 +14,7 @@
 //! (`app.launch:<name>`): the user's own when they have one for its target,
 //! or one the translation proposes, which the user accepts or not. Every
 //! button left out or changed is a [`Note`], with its action as the profile
-//! wrote it. The sidebar is always the same five buttons.
+//! wrote it. The sidebar is always the same five buttons, in every language.
 
 use std::collections::BTreeMap;
 use std::time::Duration;
@@ -26,15 +26,16 @@ use plinth_domain::{
 use serde::Deserialize;
 use serde_json::{json, Value};
 
-use super::keys::hotkey_keys;
+use super::keys::{hotkey_keys, UnknownKey};
 use super::model::{SdAction, SdOs, SdPage, SdPlaced, SdProfile, SdState};
+use super::words::{self, Word};
 use super::yaml::{
     to_yaml, ButtonYaml, FaceYaml, FolderYaml, GridYaml, ImportedFromYaml, MetadataYaml, PageYaml,
-    PositionYaml, ShowYaml, SidebarYaml, StepYaml, TemplateYaml,
+    PositionYaml, ShowYaml, SidebarYaml, StepYaml, TemplateYaml, TextYaml,
 };
 use super::{
-    ImportOptions, LaunchKind, Note, NoteReason, ProfileError, ProposedLauncher, ReportOnly,
-    Translation,
+    ImageRejection, ImportOptions, LaunchKind, Note, NoteReason, ProfileError, ProposedLauncher,
+    ReportOnly, StepsProblem, Translation,
 };
 use crate::image_check::{describe, ImageError};
 use crate::key_names::parse_chord;
@@ -105,13 +106,29 @@ const WHITE: &str = "#ffffff";
 /// The token of a button's text colour in its `style`.
 const TEXT_COLOR: &str = "color.button.text.rest";
 
-/// The sidebar of every imported template: id, label and action.
-const SIDEBAR: [(&str, &str, &str); 5] = [
-    ("side_back", "Back", "app.back"),
-    ("side_home", "Home", "app.home"),
-    ("side_lock", "Lock", "app.toggle_lock"),
-    ("side_mouse", "Mouse", "app.toggle_mouse_guard"),
-    ("side_quit", "Quit", "app.quit"),
+/// The sidebar of every imported template: id, label, action and the icon
+/// that is shown instead of the label.
+const SIDEBAR: [(&str, Word, &str, Option<&str>); 5] = [
+    (
+        "side_back",
+        words::BACK,
+        "app.back",
+        Some("lucide:arrow-left"),
+    ),
+    ("side_home", words::HOME, "app.home", Some("lucide:house")),
+    (
+        "side_lock",
+        words::LOCK,
+        "app.toggle_lock",
+        Some("lucide:lock"),
+    ),
+    (
+        "side_mouse",
+        words::MOUSE,
+        "app.toggle_mouse_guard",
+        Some("lucide:mouse-pointer-ban"),
+    ),
+    ("side_quit", words::QUIT, "app.quit", None),
 ];
 
 /// A page of the profile that a key of the template opens as a folder.
@@ -119,8 +136,8 @@ struct Folder<'a> {
     /// Its UUID, in lower case.
     uuid: String,
     /// Its name: the first line of the title of the first key that opens
-    /// it, or `Folder <N>`.
-    name: String,
+    /// it, or `Folder <N>` in each language.
+    name: TextYaml,
     page: &'a SdPage,
 }
 
@@ -559,15 +576,16 @@ pub fn translate(
             components: SIDEBAR
                 .iter()
                 .zip(0u8..)
-                .map(|(&(id, label, action), row)| ButtonYaml {
+                .map(|(&(id, label, action, icon), row)| ButtonYaml {
                     id: id.into(),
                     position: PositionYaml { row, col: 0 },
-                    label: label.into(),
+                    label: words::text(label),
                     keys: None,
                     action: Some(action.into()),
                     steps: None,
+                    icon: icon.map(str::to_string),
                     image: None,
-                    hide_label: None,
+                    hide_label: icon.map(|_| true),
                     style: None,
                     show: None,
                 })
@@ -627,7 +645,8 @@ fn open_from<'a>(profile: &'a SdProfile, page: &SdPage, folders: &mut Vec<Folder
         let number = folders.len() + 1;
         folders.push(Folder {
             uuid,
-            name: folder_name_of(&placed.action).unwrap_or_else(|| format!("Folder {number}")),
+            name: folder_name_of(&placed.action)
+                .map_or_else(|| words::folder(number), TextYaml::from),
             page: opened,
         });
     }
@@ -773,18 +792,21 @@ fn translate_key(
 }
 
 /// The image `state` uses, from `images`, if a button can have it: none
-/// when it uses none, or why it cannot, after the image's path.
+/// when it uses none, or why it cannot.
 fn picture(
     state: Option<&SdState>,
     images: &BTreeMap<String, Vec<u8>>,
-) -> Result<Option<Picture>, String> {
+) -> Result<Option<Picture>, ImageRejection> {
     let Some(source) = state
         .and_then(|state| state.image.as_deref())
         .filter(|image| !image.is_empty())
     else {
         return Ok(None);
     };
-    let not_a_format = || format!("`{source}` is not a PNG, WebP, JPEG, GIF or SVG file");
+    let named = source.to_string();
+    let not_a_format = || ImageRejection::UnknownFormat {
+        path: named.clone(),
+    };
     let extension = source
         .rsplit_once('.')
         .map(|(_, extension)| extension.to_ascii_lowercase())
@@ -798,22 +820,23 @@ fn picture(
         ImagePath::parse(&format!("images/image.{extension}")).map_err(|_| not_a_format())?;
     let bytes = images
         .get(source)
-        .ok_or_else(|| format!("`{source}` is not in the profile"))?;
-    let named = source.to_string();
-    let facts = describe(bytes).map_err(|error| match error {
-        ImageError::NotAnImage => InvalidCode::ImageFormatMismatch {
+        .ok_or_else(|| ImageRejection::NotInTheProfile {
             path: named.clone(),
-            kind: path.kind(),
-        }
-        .to_string(),
-        ImageError::Malformed(reason) => InvalidCode::ImageNotSupported {
-            path: named.clone(),
-            reason,
-        }
-        .to_string(),
+        })?;
+    let facts = describe(bytes).map_err(|error| {
+        ImageRejection::Rule(match error {
+            ImageError::NotAnImage => InvalidCode::ImageFormatMismatch {
+                path: named.clone(),
+                kind: path.kind(),
+            },
+            ImageError::Malformed(reason) => InvalidCode::ImageNotSupported {
+                path: named.clone(),
+                reason,
+            },
+        })
     })?;
     ImagePolicy::check(&path, &facts, ImageUse::ButtonImage).map_err(|problem| {
-        match problem {
+        ImageRejection::Rule(match problem {
             ImageProblem::FormatMismatch { expected } => InvalidCode::ImageFormatMismatch {
                 path: named.clone(),
                 kind: expected,
@@ -824,8 +847,7 @@ fn picture(
                 measured,
                 limit,
             },
-        }
-        .to_string()
+        })
     })?;
     Ok(Some(Picture {
         extension,
@@ -955,7 +977,9 @@ fn translate_action(
     }
     let slots = action.hotkeys();
     let first = slots.first().copied().unwrap_or_default();
-    let chord = hotkey_keys(&first, context.os).map_err(|reason| Box::new(note(&shown, reason)))?;
+    let chord = hotkey_keys(&first, context.os).map_err(|UnknownKey { qt, vk }| {
+        Box::new(note(&shown, NoteReason::UnknownKey { qt, vk }))
+    })?;
     let label = titled.unwrap_or_else(|| chord.keys.clone());
     let mut changes = Vec::new();
     // A shortcut of two states presses its second slot in its second state.
@@ -997,13 +1021,13 @@ fn translate_action(
 
 /// The `steps` of the multi action `action` of a profile made on `os`, and
 /// what changed in its shortcuts; or why it does not fit in a button's
-/// `steps`, after "it". Only shortcuts and waits are steps, and the waits
+/// `steps`. Only shortcuts and waits are steps, and the waits
 /// at its end, which do nothing, are left out; the rest is the panel's
 /// own rules: `Sequence::new` and `Sequence::min_duration`.
 fn multi_action_steps(
     action: &SdAction,
     os: SdOs,
-) -> Result<(Vec<StepYaml>, Vec<NoteReason>), String> {
+) -> Result<(Vec<StepYaml>, Vec<NoteReason>), StepsProblem> {
     let children = action
         .children
         .as_ref()
@@ -1016,27 +1040,20 @@ fn multi_action_steps(
     let mut steps = Vec::new();
     let mut changes = Vec::new();
     for child in children {
-        let child = SdAction::deserialize(child)
-            .map_err(|_| "has an action Plinth cannot read".to_string())?;
+        let child = SdAction::deserialize(child).map_err(|_| StepsProblem::UnreadableAction)?;
         match child.uuid() {
             HOTKEY => {
                 let slots = child.hotkeys();
                 let first = slots.first().copied().unwrap_or_default();
-                let chord = hotkey_keys(&first, os).map_err(|reason| match reason {
-                    NoteReason::UnknownKey { qt, vk } => format!(
-                        "has a shortcut whose key Plinth does not know (Qt key {qt}, virtual \
-                         key {vk})"
-                    ),
-                    other => other.message(),
-                })?;
+                let chord = hotkey_keys(&first, os)
+                    .map_err(|UnknownKey { qt, vk }| StepsProblem::UnknownKey { qt, vk })?;
                 if slots.iter().skip(1).any(|slot| !slot.is_empty()) {
                     changes.push(NoteReason::ExtraHotkeys);
                 }
                 if let Some(original) = chord.cmd_became_ctrl {
                     changes.push(NoteReason::CmdBecameCtrl { original });
                 }
-                let parsed = parse_chord(&chord.keys)
-                    .map_err(|error| format!("has a shortcut Plinth cannot send ({})", error))?;
+                let parsed = parse_chord(&chord.keys).map_err(StepsProblem::NotSendable)?;
                 steps.push(Step::Keys {
                     keys: KeyMacro::new(vec![parsed]).expect("one chord is a macro"),
                     hold: Duration::ZERO,
@@ -1049,14 +1066,14 @@ fn multi_action_steps(
                     .as_ref()
                     .and_then(|settings| settings.get("delay"))
                     .and_then(Value::as_u64)
-                    .ok_or_else(|| "has a wait Plinth cannot read".to_string())?;
+                    .ok_or(StepsProblem::UnreadableWait)?;
                 steps.push(Step::Wait(Duration::from_millis(ms)));
                 written.push(StepYaml::Wait { wait_ms: ms });
             }
             other => {
-                return Err(format!(
-                    "has an action that is not a shortcut or a wait ({other})"
-                ))
+                return Err(StepsProblem::OtherAction {
+                    action: other.to_string(),
+                })
             }
         }
     }
@@ -1065,17 +1082,16 @@ fn multi_action_steps(
         steps.pop();
     }
     if steps.is_empty() {
-        return Err("sends no keys".into());
+        return Err(StepsProblem::NoKeys);
     }
-    let sequence = Sequence::new(steps).map_err(|code| code.to_string())?;
+    let sequence = Sequence::new(steps).map_err(StepsProblem::Rule)?;
     let took = sequence.min_duration();
     if took > limits::MAX_PLAN {
         let ms = |time: Duration| u64::try_from(time.as_millis()).unwrap_or(u64::MAX);
-        return Err(InvalidCode::SequenceTooSlow {
+        return Err(StepsProblem::Rule(InvalidCode::SequenceTooSlow {
             ms: ms(took),
             max: ms(limits::MAX_PLAN),
-        }
-        .to_string());
+        }));
     }
     Ok((written, changes))
 }
@@ -1222,10 +1238,11 @@ impl Part {
                             row: key.row,
                             col: key.col,
                         },
-                        label: key.label,
+                        label: key.label.into(),
                         keys,
                         action,
                         steps,
+                        icon: None,
                         image,
                         hide_label,
                         style,
@@ -1344,7 +1361,7 @@ fn report_json(profile: &str, version: &str, notes: &[Note]) -> String {
                 "page": note.page,
                 "position": note.position.map(|(row, col)| format!("{row},{col}")),
                 "title": note.title,
-                "reason": note.reason.message(),
+                "reason": note.reason.to_string(),
                 "action": note.action.as_ref().map(|action| {
                     let mut written = json!({
                         "UUID": action.uuid,
@@ -1379,6 +1396,7 @@ mod tests {
         ProfileBuilder, Slot,
     };
     use crate::streamdeck::{LaunchKind, NoteKind, ProposedLauncher};
+    use plinth_domain::{ImageKind, ImageMeasure, UnsupportedImage};
 
     const CTRL_C: i64 = 67;
 
@@ -1462,28 +1480,65 @@ mod tests {
             buttons(&doc, 1),
             [(s("page_2_r1_c2"), 1, 2, s("ctrl+c"), s("ctrl+c"))]
         );
-        let sidebar: Vec<(&str, &str, &str)> = doc["sidebar"]["components"]
+        let text = |value: &serde_yaml_ng::Value| value.as_str().unwrap_or("-").to_string();
+        let sidebar: Vec<[String; 5]> = doc["sidebar"]["components"]
             .as_sequence()
             .unwrap()
             .iter()
             .map(|b| {
-                (
-                    b["id"].as_str().unwrap(),
-                    b["label"].as_str().unwrap(),
-                    b["action"].as_str().unwrap(),
-                )
+                [
+                    text(&b["id"]),
+                    text(&b["label"]["en"]),
+                    text(&b["label"]["es"]),
+                    text(&b["action"]),
+                    text(&b["icon"]),
+                ]
             })
             .collect();
         // The mouse button where the one that switched the side was.
         assert_eq!(
             sidebar,
             [
-                ("side_back", "Back", "app.back"),
-                ("side_home", "Home", "app.home"),
-                ("side_lock", "Lock", "app.toggle_lock"),
-                ("side_mouse", "Mouse", "app.toggle_mouse_guard"),
-                ("side_quit", "Quit", "app.quit"),
+                [
+                    "side_back",
+                    "Back",
+                    "Atrás",
+                    "app.back",
+                    "lucide:arrow-left"
+                ],
+                ["side_home", "Home", "Inicio", "app.home", "lucide:house"],
+                [
+                    "side_lock",
+                    "Lock",
+                    "Bloquear",
+                    "app.toggle_lock",
+                    "lucide:lock"
+                ],
+                [
+                    "side_mouse",
+                    "Mouse",
+                    "Ratón",
+                    "app.toggle_mouse_guard",
+                    "lucide:mouse-pointer-ban"
+                ],
+                ["side_quit", "Quit", "Salir", "app.quit", "-"],
             ]
+        );
+        // As in the templates of Plinth, only `Quit` shows its text.
+        let hidden: Vec<Option<bool>> = doc["sidebar"]["components"]
+            .as_sequence()
+            .unwrap()
+            .iter()
+            .map(|b| b["hide_label"].as_bool())
+            .collect();
+        assert_eq!(
+            hidden,
+            [Some(true), Some(true), Some(true), Some(true), None]
+        );
+        // What the author of the profile wrote is a text as it was.
+        assert_eq!(
+            doc["pages"][0]["components"][0]["label"].as_str(),
+            Some("Dash")
         );
         assert_eq!(doc["sidebar"]["default_side"].as_str(), Some("right"));
         assert_eq!((translation.pages, translation.buttons), (2, 3));
@@ -2049,7 +2104,7 @@ mod tests {
             .iter()
             .all(|orphan| (orphan.0, orphan.1, orphan.3) == ("profile", None, NoteKind::Lost)));
         assert_eq!(
-            NoteReason::OrphanFolder.message(),
+            NoteReason::OrphanFolder.to_string(),
             "No key of the template opens this folder, so it is left out."
         );
     }
@@ -2068,17 +2123,23 @@ mod tests {
                                 open_folder(&folder_uuid(2)),
                                 "\nA very long folder titles here\nand more",
                             ),
-                        ),
+                        )
+                        .key(2, 0, open_folder(&folder_uuid(3))),
                 )
+                .folder(PageBuilder::new().key(0, 0, back_to_parent()))
                 .folder(PageBuilder::new().key(0, 0, back_to_parent()))
                 .folder(PageBuilder::new().key(0, 0, back_to_parent())),
         );
         let doc = yaml(&translation);
-        assert_eq!(doc["folders"][0]["name"].as_str(), Some("Folder 1"));
+        // The name Plinth gives is in each language; the author's, as it was.
+        assert_eq!(doc["folders"][0]["name"]["en"].as_str(), Some("Folder 1"));
+        assert_eq!(doc["folders"][0]["name"]["es"].as_str(), Some("Carpeta 1"));
         assert_eq!(
             doc["folders"][1]["name"].as_str(),
             Some("A very long folder title")
         );
+        // Its number is its place among them all.
+        assert_eq!(doc["folders"][2]["name"]["es"].as_str(), Some("Carpeta 3"));
         // A key without a title is named by its action.
         assert_eq!(does(&doc["pages"][0])[0].3, "Create Folder");
     }
@@ -2193,7 +2254,7 @@ mod tests {
         );
         assert_eq!(missing.kind, NoteKind::Lost);
         assert_eq!(
-            missing.reason.message(),
+            missing.reason.to_string(),
             "It went to page 9, which the template does not have."
         );
     }
@@ -2514,15 +2575,27 @@ mod tests {
                     ),
             ),
         ));
-        let why = |why: &str| NoteReason::StepsDontFit { why: why.into() };
+        let why = |why: StepsProblem| NoteReason::StepsDontFit { why };
+        let other = |action: &str| StepsProblem::OtherAction {
+            action: action.into(),
+        };
         assert_eq!(
             reasons(&translation),
             [
-                why("has `wait_ms: 11300`; it must be from 1 to 3000"),
-                why("has an action that is not a shortcut or a wait (com.example.weather.now)"),
-                why("has an action that is not a shortcut or a wait (com.elgato.streamdeck.page.next)"),
-                why("has 17 steps, more than 16"),
-                why("takes 3140 ms, more than the 3000 ms a press may take"),
+                why(StepsProblem::Rule(InvalidCode::StepOutOfRange {
+                    field: "wait_ms",
+                    ms: 11_300,
+                })),
+                why(other("com.example.weather.now")),
+                why(other("com.elgato.streamdeck.page.next")),
+                why(StepsProblem::Rule(InvalidCode::SequenceTooLong {
+                    len: 17,
+                    max: 16,
+                })),
+                why(StepsProblem::Rule(InvalidCode::SequenceTooSlow {
+                    ms: 3140,
+                    max: 3000,
+                })),
             ]
         );
         assert!(translation.notes.iter().all(|n| n.kind == NoteKind::Lost));
@@ -2746,15 +2819,35 @@ mod tests {
             assert!(button["hide_label"].is_null(), "{button:?}");
         }
         assert!(translation.images.is_empty());
-        let why = |text: &str| NoteReason::ImageRejected { why: text.into() };
+        let why = |why: ImageRejection| NoteReason::ImageRejected { why };
+        let path = |name: &str| format!("Images/{name}");
+        let pixels = |side: u32| ImageMeasure::Pixels {
+            width: side,
+            height: side,
+        };
         assert_eq!(
             reasons(&translation),
             [
-                why("`Images/GONE.png` is not in the profile"),
-                why("`Images/BIG.png` is too large for a button image: 2000x2000 > 1024x1024"),
-                why("`Images/GIF.png` is not a png file"),
-                why("`Images/OLD.bmp` is not a PNG, WebP, JPEG, GIF or SVG file"),
-                why("`Images/BAD.png` is not supported: truncated"),
+                why(ImageRejection::NotInTheProfile {
+                    path: path("GONE.png"),
+                }),
+                why(ImageRejection::Rule(InvalidCode::ImageTooLarge {
+                    path: path("BIG.png"),
+                    use_: ImageUse::ButtonImage,
+                    measured: pixels(2000),
+                    limit: pixels(1024),
+                })),
+                why(ImageRejection::Rule(InvalidCode::ImageFormatMismatch {
+                    path: path("GIF.png"),
+                    kind: ImageKind::Png,
+                })),
+                why(ImageRejection::UnknownFormat {
+                    path: path("OLD.bmp"),
+                }),
+                why(ImageRejection::Rule(InvalidCode::ImageNotSupported {
+                    path: path("BAD.png"),
+                    reason: UnsupportedImage::Truncated,
+                })),
             ]
         );
         let note = &translation.notes[1];
@@ -3224,7 +3317,7 @@ mod tests {
             .all(|note| note.kind == NoteKind::Lost));
         assert_eq!(translation.notes[0].position, Some((0, 1)));
         assert_eq!(
-            translation.notes[0].reason.message(),
+            translation.notes[0].reason.to_string(),
             "It opens `/Applications/Safari.app`, and a launcher opens only a web link or a \
              program on a Windows drive, without arguments."
         );

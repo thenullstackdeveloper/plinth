@@ -9,10 +9,14 @@ mod keys;
 pub mod model;
 pub mod testing;
 mod translate;
+mod words;
 mod yaml;
 mod zip;
 
 use std::fmt;
+
+use plinth_application::TemplateError;
+use plinth_domain::InvalidCode;
 
 use crate::launchers::LauncherEntry;
 
@@ -172,20 +176,173 @@ pub enum NoteReason {
     /// A key that went to the page `index` of the profile, from 1, which
     /// the template does not have (lost).
     GoToMissing { index: u32 },
-    /// A multi action that cannot be a button's `steps`, and `why`, in a
-    /// sentence after "it" (lost).
-    StepsDontFit { why: String },
+    /// A multi action that cannot be a button's `steps`, and `why` (lost).
+    StepsDontFit { why: StepsProblem },
     /// A shortcut of two states whose second state pressed another key:
     /// both press the first one (changed).
     ToggleSecondKey,
     /// An image the button cannot have, and `why`: it is not in the
     /// profile, or not an image a button takes (changed).
-    ImageRejected { why: String },
+    ImageRejected { why: ImageRejection },
     /// An image past the template's 64 images or 16 MiB (changed).
     ImageLimit,
     /// A key that opens `target`, which is not a web link or a program on a
     /// Windows drive without arguments, so no launcher can open it (lost).
     NotAWindowsTarget { target: String },
+}
+
+/// Why a multi action cannot be the `steps` of a button.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum StepsProblem {
+    /// One of its actions is not written as an action.
+    UnreadableAction,
+    /// A shortcut whose key Plinth does not know.
+    UnknownKey { qt: i64, vk: i64 },
+    /// A shortcut Plinth knows and cannot send.
+    NotSendable(TemplateError),
+    /// A wait that does not say how long it is.
+    UnreadableWait,
+    /// `action` is not a shortcut or a wait.
+    OtherAction { action: String },
+    /// Nothing in it sends a key.
+    NoKeys,
+    /// What the panel refuses of any `steps`.
+    Rule(InvalidCode),
+}
+
+/// Why a button cannot have the image its key had. `path` is as the profile
+/// writes it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ImageRejection {
+    NotInTheProfile {
+        path: String,
+    },
+    /// Its name is not the one of an image a button takes.
+    UnknownFormat {
+        path: String,
+    },
+    /// What the panel refuses of any image.
+    Rule(InvalidCode),
+}
+
+/// After "it": "it sends no keys".
+impl fmt::Display for StepsProblem {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            StepsProblem::UnreadableAction => write!(f, "has an action Plinth cannot read"),
+            StepsProblem::UnknownKey { qt, vk } => write!(
+                f,
+                "has a shortcut whose key Plinth does not know (Qt key {qt}, virtual key {vk})"
+            ),
+            StepsProblem::NotSendable(why) => {
+                write!(f, "has a shortcut Plinth cannot send ({why})")
+            }
+            StepsProblem::UnreadableWait => write!(f, "has a wait Plinth cannot read"),
+            StepsProblem::OtherAction { action } => {
+                write!(
+                    f,
+                    "has an action that is not a shortcut or a wait ({action})"
+                )
+            }
+            StepsProblem::NoKeys => write!(f, "sends no keys"),
+            StepsProblem::Rule(code) => write!(f, "{code}"),
+        }
+    }
+}
+
+impl fmt::Display for ImageRejection {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            ImageRejection::NotInTheProfile { path } => {
+                write!(f, "`{path}` is not in the profile")
+            }
+            ImageRejection::UnknownFormat { path } => {
+                write!(f, "`{path}` is not a PNG, WebP, JPEG, GIF or SVG file")
+            }
+            ImageRejection::Rule(code) => write!(f, "{code}"),
+        }
+    }
+}
+
+/// A sentence in English, as `import-report.json` keeps it.
+impl fmt::Display for NoteReason {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            NoteReason::Plugin { plugin, action } => {
+                write!(
+                    f,
+                    "An action of the plugin {plugin} ({action}): Plinth does not run plugins."
+                )
+            }
+            NoteReason::Unsupported { action } => {
+                write!(
+                    f,
+                    "A Stream Deck action Plinth cannot translate yet ({action})."
+                )
+            }
+            NoteReason::UnknownKey { qt, vk } => {
+                write!(
+                    f,
+                    "A key Plinth does not know (Qt key {qt}, virtual key {vk})."
+                )
+            }
+            NoteReason::ExtraHotkeys => {
+                write!(
+                    f,
+                    "It had more than one key combination: only the first is kept."
+                )
+            }
+            NoteReason::CmdBecameCtrl { original } => write!(
+                f,
+                "Its Cmd became Ctrl (it was {original}): a shortcut of a macOS app may do \
+                 something else here."
+            ),
+            NoteReason::DefaultPageIgnored => {
+                write!(f, "The profile's default page is not imported.")
+            }
+            NoteReason::EmptyPage => {
+                write!(
+                    f,
+                    "The page had nothing Plinth can import, so it is left out."
+                )
+            }
+            NoteReason::Dial => write!(f, "Dials and touch strips are not imported."),
+            NoteReason::OrphanFolder => {
+                write!(
+                    f,
+                    "No key of the template opens this folder, so it is left out."
+                )
+            }
+            NoteReason::GoToMissing { index } => {
+                write!(
+                    f,
+                    "It went to page {index}, which the template does not have."
+                )
+            }
+            NoteReason::StepsDontFit { why } => {
+                write!(
+                    f,
+                    "Its multi action does not fit in a button's steps: it {why}."
+                )
+            }
+            NoteReason::ToggleSecondKey => write!(
+                f,
+                "Its second state pressed another key: both states \
+                 press the first one."
+            ),
+            NoteReason::ImageRejected { why } => write!(f, "Its image is left out: {why}."),
+            NoteReason::ImageLimit => write!(
+                f,
+                "Its image is left out: the template's images would \
+                 exceed 64 files or 16 MiB."
+            ),
+            NoteReason::NotAWindowsTarget { target } => write!(
+                f,
+                "It opens `{target}`, and a launcher opens only a web link or a program on a \
+                 Windows drive, without arguments."
+            ),
+        }
+    }
 }
 
 impl NoteReason {
@@ -207,53 +364,6 @@ impl NoteReason {
             | NoteReason::GoToMissing { .. }
             | NoteReason::StepsDontFit { .. }
             | NoteReason::NotAWindowsTarget { .. } => NoteKind::Lost,
-        }
-    }
-
-    /// The reason in a sentence, as the window and the report show it.
-    pub fn message(&self) -> String {
-        match self {
-            NoteReason::Plugin { plugin, action } => {
-                format!("An action of the plugin {plugin} ({action}): Plinth does not run plugins.")
-            }
-            NoteReason::Unsupported { action } => {
-                format!("A Stream Deck action Plinth cannot translate yet ({action}).")
-            }
-            NoteReason::UnknownKey { qt, vk } => {
-                format!("A key Plinth does not know (Qt key {qt}, virtual key {vk}).")
-            }
-            NoteReason::ExtraHotkeys => {
-                "It had more than one key combination: only the first is kept.".into()
-            }
-            NoteReason::CmdBecameCtrl { original } => format!(
-                "Its Cmd became Ctrl (it was {original}): a shortcut of a macOS app may do \
-                 something else here."
-            ),
-            NoteReason::DefaultPageIgnored => "The profile's default page is not imported.".into(),
-            NoteReason::EmptyPage => {
-                "The page had nothing Plinth can import, so it is left out.".into()
-            }
-            NoteReason::Dial => "Dials and touch strips are not imported.".into(),
-            NoteReason::OrphanFolder => {
-                "No key of the template opens this folder, so it is left out.".into()
-            }
-            NoteReason::GoToMissing { index } => {
-                format!("It went to page {index}, which the template does not have.")
-            }
-            NoteReason::StepsDontFit { why } => {
-                format!("Its multi action does not fit in a button's steps: it {why}.")
-            }
-            NoteReason::ToggleSecondKey => "Its second state pressed another key: both states \
-                 press the first one."
-                .into(),
-            NoteReason::ImageRejected { why } => format!("Its image is left out: {why}."),
-            NoteReason::ImageLimit => "Its image is left out: the template's images would \
-                 exceed 64 files or 16 MiB."
-                .into(),
-            NoteReason::NotAWindowsTarget { target } => format!(
-                "It opens `{target}`, and a launcher opens only a web link or a program on a \
-                 Windows drive, without arguments."
-            ),
         }
     }
 }

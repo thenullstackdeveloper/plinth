@@ -350,3 +350,155 @@ export const NoContrastSectionWhenAllIsReadable: Story = {
     await expect(canvas.queryByRole("region", { name: "Contrast" })).toBeNull();
   },
 };
+
+/** `SUMMARY` as Rust answers it in Spanish: its reasons are, and what the profile says is as it was. */
+const SUMMARY_IN_SPANISH: ImportSummary = {
+  ...SUMMARY,
+  notes: [
+    { ...SUMMARY.notes[0], reason: "Es una acción del plugin Weather (com.example.weather.now): Plinth no ejecuta plugins." },
+    { ...SUMMARY.notes[1], reason: "La página no tenía nada que Plinth pueda importar, así que se queda fuera." },
+    {
+      ...SUMMARY.notes[2],
+      reason: "Su Cmd ahora es Ctrl (era cmd+c): un atajo de una aplicación de macOS puede hacer otra cosa aquí.",
+    },
+  ],
+  launchers: LAUNCHERS,
+  contrast: [
+    {
+      component: "page_1_r0_c0",
+      tone: null,
+      foreground: "color.button.text.rest",
+      background: "color.button.background.rest",
+      ratio: 1.13,
+      required: 4.5,
+    },
+  ],
+};
+
+/** What each note of `list` says: its title, where it was and why. */
+const notesIn = (list: HTMLElement) =>
+  within(list)
+    .getAllByRole("listitem")
+    .map((note) => [...note.children].map((part) => part.textContent));
+
+/** The words of the buttons, in order. */
+const buttonsOf = (canvas: Parameters<NonNullable<Story["play"]>>[0]["canvas"]) =>
+  canvas.getAllByRole("button").map((button) => button.textContent);
+
+export const InSpanish: Story = {
+  name: "In Spanish",
+  parameters: { language: "es" },
+  beforeEach: () => backend(SUMMARY_IN_SPANISH, IN_MY_TEMPLATES),
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByRole("heading", { level: 1 })).toHaveTextContent(/^Importar perfil de Stream Deck$/);
+    await expect(await canvas.findByText(/se convierte en/)).toHaveTextContent(
+      /^MESH LIVE se convierte en la plantilla MESH LIVE, con 2 páginas y 14 botones\.$/,
+    );
+    await expect(
+      canvas.getByText(
+        "Los atajos se importan como los envía el perfil: una aplicación en otro idioma puede usar otras teclas.",
+      ),
+    ).toBeVisible();
+    await expect(canvas.getAllByRole("region").map((region) => region.getAttribute("aria-label"))).toEqual([
+      "Se queda fuera",
+      "Ha cambiado",
+      "Contraste",
+      "Programas y enlaces",
+    ]);
+    await expect(canvas.getAllByRole("heading", { level: 2 }).map((heading) => heading.textContent)).toEqual([
+      "Se queda fuera",
+      "Ha cambiado",
+      "Contraste",
+      "Programas y enlaces",
+    ]);
+    const [sky, page, copy] = SUMMARY_IN_SPANISH.notes;
+    await expect(notesIn(canvas.getByRole("region", { name: "Se queda fuera" }))).toEqual([
+      ["Sky", "page_1, fila 0, columna 2", sky.reason],
+      ["Sin título", "page_2", page.reason],
+    ]);
+    await expect(notesIn(canvas.getByRole("region", { name: "Ha cambiado" }))).toEqual([
+      ["Copy", "page_1, fila 1, columna 0", copy.reason],
+    ]);
+    await expect(
+      within(canvas.getByRole("region", { name: "Contraste" })).getByRole("listitem"),
+    ).toHaveTextContent(
+      "page_1_r0_c0 · color.button.text.rest sobre color.button.background.rest · 1,1:1 (necesita 4,5:1)",
+    );
+    const launchers = within(canvas.getByRole("region", { name: "Programas y enlaces" }));
+    await expect(
+      launchers.getByText(
+        "Los botones de la plantilla abren esto. Importar lo añade todo a tu launchers.json y solo muestra lo que marques.",
+      ),
+    ).toBeVisible();
+    await expect(launchers.getAllByText("Abre algo fuera de Plinth")).toHaveLength(2);
+    await expect(buttonsOf(canvas)).toEqual(["Cancelar", "Importar"]);
+  },
+};
+
+export const OneOfEachInSpanish: Story = {
+  tags: ["!dev", "!autodocs"],
+  parameters: { language: "es" },
+  beforeEach: () => backend({ ...SUMMARY, pages: 1, buttons: 1, notes: [] }, IN_MY_TEMPLATES),
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByText(/se convierte en/)).toHaveTextContent(
+      /^MESH LIVE se convierte en la plantilla MESH LIVE, con 1 página y 1 botón\.$/,
+    );
+    await expect(canvas.getByText("Todo lo que hay en el perfil se importa.")).toBeVisible();
+    await expect(canvas.queryByRole("region")).toBeNull();
+  },
+};
+
+/** English too: each count has its own form, whatever the other has. */
+export const OneOfEach: Story = {
+  tags: ["!dev", "!autodocs"],
+  beforeEach: () => backend({ ...SUMMARY, pages: 1, buttons: 12, notes: [] }, IN_MY_TEMPLATES),
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByText(/becomes the template/)).toHaveTextContent(
+      /^MESH LIVE becomes the template MESH LIVE, with 1 page and 12 buttons\.$/,
+    );
+    await expect(canvas.getByText("Everything in the profile is imported.")).toBeVisible();
+  },
+};
+
+export const ImportedInSpanish: Story = {
+  name: "Imported in Spanish",
+  parameters: { language: "es" },
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(await canvas.findByRole("button", { name: "Importar" }));
+    await expect(await canvas.findByRole("status")).toHaveTextContent(
+      `Importada en ${IN_MY_TEMPLATES.path!}. Está en Mis plantillas, en el menú de la bandeja.`,
+    );
+    await expect(buttonsOf(canvas)).toEqual(["Cerrar"]);
+  },
+};
+
+export const ImportedElsewhereInSpanish: Story = {
+  tags: ["!dev", "!autodocs"],
+  parameters: { language: "es" },
+  beforeEach: () => backend(SUMMARY, { path: "D:\\Decks\\MESH LIVE", inMyTemplates: false, launchersError: null }),
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(await canvas.findByRole("button", { name: "Importar" }));
+    // The item of the tray, by the name it has there.
+    await expect(await canvas.findByRole("status")).toHaveTextContent(
+      "Importada en D:\\Decks\\MESH LIVE. Para elegirla en la bandeja, muévela a Mis plantillas " +
+        "(Abrir la carpeta de plantillas).",
+    );
+  },
+};
+
+export const ReportOnlyInSpanish: Story = {
+  name: "Report in Spanish",
+  parameters: { language: "es" },
+  beforeEach: () => backend(REPORT_ONLY, IN_MY_TEMPLATES),
+  play: async ({ canvas, userEvent }) => {
+    await expect(await canvas.findByText(/no tiene nada/)).toHaveTextContent(
+      "Live: Plugins! no tiene nada que Plinth pueda importar, así que no crea ninguna plantilla. " +
+        "Guarda su informe para conservar todo lo que se queda fuera, con el motivo.",
+    );
+    await expect(canvas.getByRole("region", { name: "Se queda fuera" })).toBeVisible();
+    await expect(buttonsOf(canvas)).toEqual(["Cancelar", "Guardar informe…"]);
+    await userEvent.click(canvas.getByRole("button", { name: "Guardar informe…" }));
+    await expect(await canvas.findByRole("status")).toHaveTextContent(`Guardado en ${REPORT_SAVED.path!}.`);
+    await expect(buttonsOf(canvas)).toEqual(["Cerrar"]);
+  },
+};

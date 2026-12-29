@@ -21,16 +21,16 @@ use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::pin::Pin;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Mutex;
+use std::sync::{Mutex, PoisonError};
 
 use plinth_application::ports::{Clock, ConfigStore, InputSender, KeySize, Layout};
-use plinth_application::GameKeybindProvider;
+use plinth_application::{GameKeybindProvider, TemplateError};
 use plinth_domain::{contrast_failures, ContrastFailure, PanelSize, Template};
 use plinth_infra::data_dir::DataDir;
 use plinth_infra::keybinds_static::StaticKeybindProvider;
 use plinth_infra::launchers::{
     default_launchers, launchers_json, launchers_path, merge_launchers, read_launchers,
-    LauncherEntry,
+    LauncherEntry, LaunchersFileError, LAUNCHERS_FILE,
 };
 use plinth_infra::streamdeck::{
     read_profile, translate, ImportOptions, LaunchKind, Note, NoteKind, ProfileError,
@@ -43,8 +43,8 @@ use tauri::{AppHandle, Emitter, Manager, Runtime};
 
 use crate::commands::{AppPanel, ContrastFailureDto, Outputs, PANEL_CHANGED_EVENT};
 use crate::panel::Panel;
-use crate::say::{language_now, Label};
-use crate::templates::{check_template, TemplateFolders};
+use crate::say::{language_now, Failure, Label, UiLanguage};
+use crate::templates::TemplateFolders;
 use crate::tray::{rebuild_templates_menu, reload_launchers};
 use crate::window::{build_import_window, IMPORT_WINDOW_LABEL, SETTINGS_WINDOW_LABEL};
 
@@ -115,62 +115,67 @@ pub(crate) async fn pick_program<R: Runtime>(
         })
     })
     .await
+    .map_err(|why| language_now(app).explain(&Failure::DialogBroke(&why)))
 }
 
 /// Does `pick`, which waits for the user, where waiting is allowed: a command
 /// that waited by itself would break before its dialog opens. A `pick` that
-/// breaks is told.
+/// breaks is told, as the system says it.
 pub(crate) async fn picked_apart(
     pick: impl FnOnce() -> Option<PathBuf> + Send + 'static,
 ) -> Result<Option<PathBuf>, String> {
     tauri::async_runtime::spawn_blocking(pick)
         .await
-        .map_err(|e| format!("the dialog could not be opened: {e}"))
+        .map_err(|e| e.to_string())
 }
 
 /// A dialog as `rfd` gives it: a future of the file or folder picked.
 type Dialog = Pin<Box<dyn Future<Output = Option<rfd::FileHandle>> + Send>>;
 
+/// The dialog that asks for the profile to import, in `language`.
+fn profile_dialog(language: UiLanguage) -> rfd::AsyncFileDialog {
+    rfd::AsyncFileDialog::new()
+        .set_title(language.say(&Label::ImportProfile))
+        .add_filter(language.say(&Label::ProfileFiles), &["streamDeckProfile"])
+}
+
+/// The dialog that asks for the folder of a template, in `language`, starting
+/// at `start` when given.
+fn folder_dialog(language: UiLanguage, start: Option<&Path>) -> rfd::AsyncFileDialog {
+    let dialog = rfd::AsyncFileDialog::new().set_title(language.say(&Label::ChooseTemplateFolder));
+    match start {
+        Some(start) => dialog.set_directory(start),
+        None => dialog,
+    }
+}
+
+/// The dialog that asks where to save a report, in `language`, starting at
+/// `start` when given and named `name`.
+fn report_dialog(language: UiLanguage, start: Option<&Path>, name: &str) -> rfd::AsyncFileDialog {
+    let dialog = rfd::AsyncFileDialog::new()
+        .set_title(language.say(&Label::SaveReport))
+        .add_filter("JSON", &["json"])
+        .set_file_name(name);
+    match start {
+        Some(start) => dialog.set_directory(start),
+        None => dialog,
+    }
+}
+
 impl<R: Runtime> ProfilePicker for RfdPicker<R> {
     fn pick_profile(&self) -> Option<PathBuf> {
-        let title = self.say(Label::ImportProfile);
-        let kind = self.say(Label::ProfileFiles);
-        self.wait_for(move || {
-            Box::pin(
-                rfd::AsyncFileDialog::new()
-                    .set_title(title)
-                    .add_filter(kind, &["streamDeckProfile"])
-                    .pick_file(),
-            )
-        })
+        let dialog = profile_dialog(language_now(&self.app));
+        self.wait_for(move || Box::pin(dialog.pick_file()))
     }
 
     fn pick_folder(&self, start: Option<&Path>) -> Option<PathBuf> {
-        let start = start.map(Path::to_path_buf);
-        let title = self.say(Label::ChooseTemplateFolder);
-        self.wait_for(move || {
-            let mut dialog = rfd::AsyncFileDialog::new().set_title(title);
-            if let Some(start) = start {
-                dialog = dialog.set_directory(start);
-            }
-            Box::pin(dialog.pick_folder())
-        })
+        let dialog = folder_dialog(language_now(&self.app), start);
+        self.wait_for(move || Box::pin(dialog.pick_folder()))
     }
 
     fn pick_report_file(&self, start: Option<&Path>, name: &str) -> Option<PathBuf> {
-        let start = start.map(Path::to_path_buf);
-        let name = name.to_string();
-        let title = self.say(Label::SaveReport);
-        self.wait_for(move || {
-            let mut dialog = rfd::AsyncFileDialog::new()
-                .set_title(title)
-                .add_filter("JSON", &["json"])
-                .set_file_name(name);
-            if let Some(start) = start {
-                dialog = dialog.set_directory(start);
-            }
-            Box::pin(dialog.save_file())
-        })
+        let dialog = report_dialog(language_now(&self.app), start, name);
+        self.wait_for(move || Box::pin(dialog.save_file()))
     }
 }
 
@@ -251,9 +256,47 @@ pub enum ImportReady {
     },
 }
 
+/// Why the profile of a file cannot be imported. It is kept, and said in the
+/// language Plinth speaks then ([`import_summary_of`]).
+#[derive(Debug, Clone, PartialEq)]
+pub struct ImportError {
+    /// The profile's file name.
+    pub file: String,
+    pub why: ImportProblem,
+}
+
+/// What is wrong with it.
+#[derive(Debug, Clone, PartialEq)]
+pub enum ImportProblem {
+    /// The file was not read: what the system says.
+    Unreadable(String),
+    /// It is not a profile Plinth imports.
+    Profile(Box<ProfileError>),
+    /// Its template was not written to the work folder: what the system says.
+    NotPrepared(String),
+    /// Its template does not load.
+    DoesNotLoad(TemplateError),
+}
+
+/// Why something of an import was not written. What the system says goes as it
+/// says it.
+#[derive(Debug, Clone, PartialEq)]
+pub enum NotWritten {
+    Template(String),
+    Report(String),
+    /// The report asked for is of a profile that makes a template, and goes
+    /// next to it.
+    ReportOfATemplate,
+    /// There is no folder for the launchers.
+    NoLaunchersFolder,
+    /// The launchers of the user cannot be read, so they are left as they are.
+    LaunchersKept(LaunchersFileError),
+    Launchers(String),
+}
+
 /// The import the window shows, as Tauri state: none, one ready, or why
 /// the profile picked cannot be imported.
-pub type ImportState = Mutex<Option<Result<ImportReady, String>>>;
+pub type ImportState = Mutex<Option<Result<ImportReady, ImportError>>>;
 
 /// Reads the profile at `profile`, translates it for a panel of `size` with
 /// keys of `key` and the user's `launchers`, writes the template to
@@ -267,13 +310,13 @@ pub fn prepare_import(
     key: KeySize,
     launchers: Vec<LauncherEntry>,
     staging_root: &Path,
-) -> Result<PendingImport, String> {
+) -> Result<PendingImport, ImportError> {
     match prepare(profile, size, key, launchers, staging_root)? {
         ImportReady::Template(pending) => Ok(pending),
-        ImportReady::ReportOnly { file_name, report } => Err(format!(
-            "`{file_name}` {}",
-            ProfileError::NothingToImport { report }
-        )),
+        ImportReady::ReportOnly { file_name, report } => Err(ImportError {
+            file: file_name,
+            why: ImportProblem::Profile(Box::new(ProfileError::NothingToImport { report })),
+        }),
     }
 }
 
@@ -285,14 +328,17 @@ pub fn prepare(
     key: KeySize,
     launchers: Vec<LauncherEntry>,
     staging_root: &Path,
-) -> Result<ImportReady, String> {
+) -> Result<ImportReady, ImportError> {
     let file_name = profile.file_name().map_or_else(
         || profile.display().to_string(),
         |name| name.to_string_lossy().into_owned(),
     );
-    let named = |why: String| format!("`{file_name}` {why}");
-    let bytes = read_capped(profile).map_err(named)?;
-    let sd = read_profile(&bytes).map_err(|e| named(e.to_string()))?;
+    let refused = |why: ImportProblem| ImportError {
+        file: file_name.clone(),
+        why,
+    };
+    let bytes = read_capped(profile).map_err(refused)?;
+    let sd = read_profile(&bytes).map_err(|e| refused(ImportProblem::Profile(Box::new(e))))?;
     let (max_rows, max_cols) = max_grid(size, key);
     let options = ImportOptions {
         max_rows,
@@ -304,26 +350,22 @@ pub fn prepare(
         Err(ProfileError::NothingToImport { report }) => {
             return Ok(ImportReady::ReportOnly { file_name, report })
         }
-        Err(e) => return Err(named(e.to_string())),
+        Err(e) => return Err(refused(ImportProblem::Profile(Box::new(e)))),
     };
     let mut translation = translation;
     let staging = staging_root.join(&translation.folder_name);
     write_template(&staging, &translation, false).map_err(|e| {
         remove_folder(&staging);
-        named(format!("could not be prepared: {e}"))
+        refused(ImportProblem::NotPrepared(e.to_string()))
     })?;
     let checked = TemplateDir::new(staging_root.to_path_buf())
         .read(&format!("{}/", translation.folder_name))
-        .map_err(|e| e.to_string())
-        .and_then(|package| {
-            check_template(&package, size).map_err(|e| e.to_string())?;
-            load_template(&package)
-        });
+        .and_then(|package| load_template(&package, size));
     let template = match checked {
         Ok(template) => template,
         Err(why) => {
             remove_folder(&staging);
-            return Err(named(format!("does not make a template that loads: {why}")));
+            return Err(refused(ImportProblem::DoesNotLoad(why)));
         }
     };
     let contrast = contrast_failures(&template);
@@ -336,13 +378,12 @@ pub fn prepare(
     }))
 }
 
-/// The template of `package`, loaded as the panel
-/// loads it.
-fn load_template(package: &TemplatePackage) -> Result<Template, String> {
-    FsTemplateSource::new(StaticKeybindProvider::none().catalog())
-        .map_err(|e| e.to_string())?
-        .load_package(package)
-        .map_err(|e| e.to_string())
+/// The template of `package`, loaded as a panel of `size` loads it.
+fn load_template(package: &TemplatePackage, size: PanelSize) -> Result<Template, TemplateError> {
+    let template =
+        FsTemplateSource::new(StaticKeybindProvider::none().catalog())?.load_package(package)?;
+    template.check_fit_keys(size, KeySize::Small.px())?;
+    Ok(template)
 }
 
 /// `report`, `import-report.json`, with a note of kind `changed` after its
@@ -400,33 +441,37 @@ fn with_contrast_notes(report: &str, template: &Template, failures: &[ContrastFa
 /// Asks with `picker` for the file to save the report of `ready` as,
 /// starting at `start` and named `<folder name>.import-report.json`, and
 /// writes the report there as it is. Says where, or `None` if the dialog
-/// was cancelled. Only a profile with nothing to import is saved this way.
+/// was cancelled. Only a profile with nothing to import is saved this way. What
+/// fails is said in `language`.
 pub fn save_report_with(
     picker: &dyn ProfilePicker,
     ready: &ImportReady,
     start: Option<&Path>,
+    language: UiLanguage,
 ) -> Result<Option<PathBuf>, String> {
+    let failed = |why: NotWritten| language.explain(&Failure::NotWritten(&why));
     let ImportReady::ReportOnly { report, .. } = ready else {
-        return Err("This profile makes a template: its report goes next to it.".into());
+        return Err(failed(NotWritten::ReportOfATemplate));
     };
     let name = format!("{}.{REPORT_FILE}", report.folder_name);
     let Some(file) = picker.pick_report_file(start, &name) else {
         return Ok(None);
     };
     std::fs::write(&file, &report.report_json)
-        .map_err(|e| format!("The report could not be written: {e}"))?;
+        .map_err(|e| failed(NotWritten::Report(e.to_string())))?;
     Ok(Some(file))
 }
 
 /// The bytes of the file at `path`, at most [`MAX_PROFILE_BYTES`].
-fn read_capped(path: &Path) -> Result<Vec<u8>, String> {
-    let file = std::fs::File::open(path).map_err(|e| format!("could not be read: {e}"))?;
+fn read_capped(path: &Path) -> Result<Vec<u8>, ImportProblem> {
+    let unreadable = |e: std::io::Error| ImportProblem::Unreadable(e.to_string());
+    let file = std::fs::File::open(path).map_err(unreadable)?;
     let mut bytes = Vec::new();
     file.take(MAX_PROFILE_BYTES + 1)
         .read_to_end(&mut bytes)
-        .map_err(|e| format!("could not be read: {e}"))?;
+        .map_err(unreadable)?;
     if u64::try_from(bytes.len()).unwrap_or(u64::MAX) > MAX_PROFILE_BYTES {
-        return Err(ProfileError::TooLarge.to_string());
+        return Err(ImportProblem::Profile(Box::new(ProfileError::TooLarge)));
     }
     Ok(bytes)
 }
@@ -480,16 +525,18 @@ fn remove_folder(dir: &Path) {
 /// template proposes goes to `launchers_file` ([`add_launchers`]), shown if
 /// its name is in `accepted`; with none proposed, the file is not touched.
 /// The template is written even when the launchers cannot be, and
-/// `launchers_error` says why.
+/// `launchers_error` says why, in `language`, as any other error.
 pub fn finish_import(
     pending: &PendingImport,
     dest: &Path,
     my_templates: &Path,
     accepted: &[String],
     launchers_file: Option<&Path>,
+    language: UiLanguage,
 ) -> Result<ImportDoneDto, String> {
     let base = &pending.translation.folder_name;
-    let failed = |e: std::io::Error| format!("The template could not be written: {e}");
+    let say = |why: NotWritten| language.explain(&Failure::NotWritten(&why));
+    let failed = |e: std::io::Error| say(NotWritten::Template(e.to_string()));
     let target = dest.join(free_name(dest, base));
     let temporary = dest.join(format!(".{base}.importing"));
     if let Err(e) = write_template(&temporary, &pending.translation, true) {
@@ -504,13 +551,11 @@ pub fn finish_import(
     let launchers_error = if proposed.is_empty() {
         None
     } else {
-        match launchers_file {
-            Some(file) => add_launchers(file, proposed, accepted).err(),
-            None => Some(format!(
-                "There is no folder for {}, so the template's launchers were not added.",
-                plinth_infra::launchers::LAUNCHERS_FILE
-            )),
-        }
+        launchers_file
+            .ok_or(NotWritten::NoLaunchersFolder)
+            .and_then(|file| add_launchers(file, proposed, accepted))
+            .err()
+            .map(say)
     };
     Ok(ImportDoneDto {
         path: Some(target.display().to_string()),
@@ -528,18 +573,14 @@ fn add_launchers(
     file: &Path,
     proposed: &[ProposedLauncher],
     accepted: &[String],
-) -> Result<(), String> {
-    let current = read_launchers(file)
-        .map_err(|e| format!("{e}, so the template's launchers were not added to it."))?;
+) -> Result<(), NotWritten> {
+    let current = read_launchers(file).map_err(NotWritten::LaunchersKept)?;
     let text = launchers_json(&merge_launchers(current, proposed, accepted));
-    let name = plinth_infra::launchers::LAUNCHERS_FILE;
-    let failed = |e: std::io::Error| {
-        format!("{name} could not be written ({e}), so the template's launchers were not added.")
-    };
+    let failed = |e: std::io::Error| NotWritten::Launchers(e.to_string());
     if let Some(folder) = file.parent() {
         std::fs::create_dir_all(folder).map_err(failed)?;
     }
-    let temporary = file.with_file_name(format!(".{name}.importing"));
+    let temporary = file.with_file_name(format!(".{LAUNCHERS_FILE}.importing"));
     let written = std::fs::write(&temporary, text).and_then(|()| std::fs::rename(&temporary, file));
     if let Err(e) = written {
         let _ = std::fs::remove_file(&temporary);
@@ -625,8 +666,11 @@ pub struct ImportDoneDto {
     pub launchers_error: Option<String>,
 }
 
-/// The window's summary of `import`.
-pub fn import_summary_of(import: &Result<ImportReady, String>) -> ImportSummaryDto {
+/// The window's summary of `import`, in `language`.
+pub fn import_summary_of(
+    import: &Result<ImportReady, ImportError>,
+    language: UiLanguage,
+) -> ImportSummaryDto {
     let pending = match import {
         Ok(ImportReady::Template(pending)) => pending,
         Ok(ImportReady::ReportOnly { report, .. }) => {
@@ -635,7 +679,7 @@ pub fn import_summary_of(import: &Result<ImportReady, String>) -> ImportSummaryD
                 folder_name: report.folder_name.clone(),
                 pages: 0,
                 buttons: 0,
-                notes: note_dtos(&report.notes),
+                notes: note_dtos(&report.notes, language),
                 launchers: Vec::new(),
                 contrast: Vec::new(),
                 report_only: true,
@@ -652,7 +696,7 @@ pub fn import_summary_of(import: &Result<ImportReady, String>) -> ImportSummaryD
                 launchers: Vec::new(),
                 contrast: Vec::new(),
                 report_only: false,
-                error: Some(error.clone()),
+                error: Some(language.explain(&Failure::Import(error))),
             }
         }
     };
@@ -666,7 +710,7 @@ pub fn import_summary_of(import: &Result<ImportReady, String>) -> ImportSummaryD
         folder_name: translation.folder_name.clone(),
         pages: translation.pages,
         buttons: translation.buttons,
-        notes: note_dtos(&translation.notes),
+        notes: note_dtos(&translation.notes, language),
         launchers: translation
             .launchers
             .iter()
@@ -690,8 +734,8 @@ pub fn import_summary_of(import: &Result<ImportReady, String>) -> ImportSummaryD
     }
 }
 
-/// `notes` as the window shows them.
-fn note_dtos(notes: &[Note]) -> Vec<NoteDto> {
+/// `notes` as the window shows them, in `language`.
+fn note_dtos(notes: &[Note], language: UiLanguage) -> Vec<NoteDto> {
     notes
         .iter()
         .map(|note| NoteDto {
@@ -699,7 +743,7 @@ fn note_dtos(notes: &[Note]) -> Vec<NoteDto> {
             page: note.page.clone(),
             position: note.position.map(|(row, col)| format!("{row},{col}")),
             title: note.title.clone(),
-            reason: note.reason.message(),
+            reason: language.note(&note.reason),
         })
         .collect()
 }
@@ -761,10 +805,10 @@ where
 
 /// [`prepare`] for what the panel says ([`import_target`]), in the work folder of Plinth's
 /// [`DataDir`].
-fn prepare_for<R: Runtime>(app: &AppHandle<R>, profile: &Path) -> Result<ImportReady, String> {
+fn prepare_for<R: Runtime>(app: &AppHandle<R>, profile: &Path) -> Result<ImportReady, ImportError> {
     let (size, key) = {
         let panel = app.state::<Mutex<AppPanel>>();
-        let panel = panel.lock().map_err(|e| e.to_string())?;
+        let panel = panel.lock().unwrap_or_else(PoisonError::into_inner);
         import_target(&panel)
     };
     let data = app.state::<DataDir>();
@@ -779,7 +823,7 @@ fn prepare_for<R: Runtime>(app: &AppHandle<R>, profile: &Path) -> Result<ImportR
 
 /// Puts `next` as the import the window shows; the one before, if ready,
 /// is cancelled.
-fn replace_pending<R: Runtime>(app: &AppHandle<R>, next: Option<Result<ImportReady, String>>) {
+fn replace_pending<R: Runtime>(app: &AppHandle<R>, next: Option<Result<ImportReady, ImportError>>) {
     let state = app.state::<ImportState>();
     let previous = match state.lock() {
         Ok(mut current) => std::mem::replace(&mut *current, next),
@@ -799,6 +843,42 @@ pub fn discard_pending<R: Runtime>(app: &AppHandle<R>) {
     replace_pending(app, None);
 }
 
+/// The profile picked, `import`, or why there is none to go on with, in
+/// `language`.
+fn ready_of(
+    import: Option<&Result<ImportReady, ImportError>>,
+    language: UiLanguage,
+) -> Result<&ImportReady, String> {
+    match import {
+        Some(Ok(ready)) => Ok(ready),
+        Some(Err(error)) => Err(language.explain(&Failure::Import(error))),
+        None => Err(language.explain(&Failure::NoImport)),
+    }
+}
+
+/// The template `import` makes, or why it makes none, in `language`.
+fn template_of(
+    import: Option<&Result<ImportReady, ImportError>>,
+    language: UiLanguage,
+) -> Result<&PendingImport, String> {
+    match ready_of(import, language)? {
+        ImportReady::Template(pending) => Ok(pending),
+        ImportReady::ReportOnly { file_name, .. } => {
+            Err(language.explain(&Failure::NothingToImport { file: file_name }))
+        }
+    }
+}
+
+/// What the window shows of `import`, or that there is none, in `language`.
+pub(crate) fn summary_of(
+    import: Option<&Result<ImportReady, ImportError>>,
+    language: UiLanguage,
+) -> Result<ImportSummaryDto, String> {
+    import
+        .map(|import| import_summary_of(import, language))
+        .ok_or_else(|| language.explain(&Failure::NoImport))
+}
+
 /// `Import`: asks for the folder, starting at the user's templates folder
 /// if it exists, and writes the template there, and its launchers to
 /// `launchers.json`. Then the work folder goes, the panel reads the
@@ -812,14 +892,7 @@ pub async fn accept_import<R: Runtime>(
     let pending = {
         let state = app.state::<ImportState>();
         let current = state.lock().map_err(|e| e.to_string())?;
-        match &*current {
-            Some(Ok(ImportReady::Template(pending))) => pending.clone(),
-            Some(Ok(ImportReady::ReportOnly { file_name, .. })) => {
-                return Err(format!("There is nothing to import from `{file_name}`."))
-            }
-            Some(Err(error)) => return Err(error.clone()),
-            None => return Err("No profile is being imported.".into()),
-        }
+        template_of(current.as_ref(), language_now(app))?.clone()
     };
     let proposes_launchers = !pending.translation.launchers.is_empty();
     let my_templates = app.state::<TemplateFolders>().user.root().to_path_buf();
@@ -828,8 +901,15 @@ pub async fn accept_import<R: Runtime>(
     let handle = app.clone();
     let done = tauri::async_runtime::spawn_blocking(move || {
         let start = my_templates.is_dir().then(|| my_templates.clone());
-        match RfdPicker::new(handle).pick_folder(start.as_deref()) {
-            Some(dest) => finish_import(&pending, &dest, &my_templates, &accepted, Some(&written)),
+        match RfdPicker::new(handle.clone()).pick_folder(start.as_deref()) {
+            Some(dest) => finish_import(
+                &pending,
+                &dest,
+                &my_templates,
+                &accepted,
+                Some(&written),
+                language_now(&handle),
+            ),
             None => Ok(ImportDoneDto {
                 path: None,
                 in_my_templates: false,
@@ -871,16 +951,17 @@ pub async fn save_import_report<R: Runtime>(app: &AppHandle<R>) -> Result<Import
     let ready = {
         let state = app.state::<ImportState>();
         let current = state.lock().map_err(|e| e.to_string())?;
-        match &*current {
-            Some(Ok(ready)) => ready.clone(),
-            Some(Err(error)) => return Err(error.clone()),
-            None => return Err("No profile is being imported.".into()),
-        }
+        ready_of(current.as_ref(), language_now(app))?.clone()
     };
     let documents = app.path().document_dir().ok().filter(|dir| dir.is_dir());
     let handle = app.clone();
     let saved = tauri::async_runtime::spawn_blocking(move || {
-        save_report_with(&RfdPicker::new(handle), &ready, documents.as_deref())
+        save_report_with(
+            &RfdPicker::new(handle.clone()),
+            &ready,
+            documents.as_deref(),
+            language_now(&handle),
+        )
     })
     .await
     .map_err(|e| e.to_string())??;
@@ -1011,7 +1092,7 @@ mod tests {
 
     #[test]
     fn the_summary_shows_the_profile_and_every_note() {
-        let summary = import_summary_of(&Ok(ImportReady::Template(pending())));
+        let summary = import_summary_of(&Ok(ImportReady::Template(pending())), UiLanguage::English);
         assert_eq!(
             summary,
             ImportSummaryDto {
@@ -1054,12 +1135,139 @@ mod tests {
         assert_eq!(json["reportOnly"], false);
     }
 
+    /// What Rust writes of `dialog`: `rfd` has no other way to look into it.
+    fn drawn(dialog: &rfd::AsyncFileDialog) -> String {
+        format!("{dialog:?}")
+    }
+
+    #[test]
+    fn each_dialog_of_the_import_has_its_own_words_in_each_language() {
+        let start = Path::new("Decks");
+        let report = "MESH.import-report.json";
+        for (language, profile, kind, folder, save) in [
+            (
+                UiLanguage::English,
+                "Import Stream Deck profile",
+                "Stream Deck profile",
+                "Choose where to put the template",
+                "Save the import report",
+            ),
+            (
+                UiLanguage::Spanish,
+                "Importar perfil de Stream Deck",
+                "Perfil de Stream Deck",
+                "Elige dónde poner la plantilla",
+                "Guardar el informe de la importación",
+            ),
+        ] {
+            let titled = |title: &str| rfd::AsyncFileDialog::new().set_title(title);
+            assert_eq!(
+                drawn(&profile_dialog(language)),
+                drawn(&titled(profile).add_filter(kind, &["streamDeckProfile"])),
+                "{language:?}"
+            );
+            assert_eq!(
+                drawn(&folder_dialog(language, Some(start))),
+                drawn(&titled(folder).set_directory(start)),
+                "{language:?}"
+            );
+            assert_eq!(
+                drawn(&folder_dialog(language, None)),
+                drawn(&titled(folder)),
+                "{language:?}"
+            );
+            assert_eq!(
+                drawn(&report_dialog(language, Some(start), report)),
+                drawn(
+                    &titled(save)
+                        .add_filter("JSON", &["json"])
+                        .set_file_name(report)
+                        .set_directory(start)
+                ),
+                "{language:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn the_notes_of_the_summary_are_in_the_language_of_the_window() {
+        let summary = import_summary_of(&Ok(ImportReady::Template(pending())), UiLanguage::Spanish);
+        let notes: Vec<(&str, &str)> = summary
+            .notes
+            .iter()
+            .map(|note| (note.title.as_str(), note.reason.as_str()))
+            .collect();
+        // What the author of the profile wrote is as it was.
+        assert_eq!(
+            notes,
+            [
+                (
+                    "Sky",
+                    "Es una acción de Stream Deck que Plinth todavía no sabe traducir \
+                     (com.elgato.streamdeck.system.text)."
+                ),
+                (
+                    "Start",
+                    "Tenía más de una combinación de teclas: solo se conserva la primera."
+                ),
+            ]
+        );
+        assert_eq!(
+            (summary.profile.as_str(), summary.folder_name.as_str()),
+            ("MESH LIVE", "MESH")
+        );
+    }
+
+    #[test]
+    fn why_an_import_cannot_go_on_is_told_in_the_language_of_plinth() {
+        let refused = Err(ImportError {
+            file: "notes.streamDeckProfile".into(),
+            why: ImportProblem::Profile(Box::new(ProfileError::NotAProfile)),
+        });
+        let only_report = Ok(ImportReady::ReportOnly {
+            file_name: "MESH.streamDeckProfile".into(),
+            report: ReportOnly {
+                profile: "MESH".into(),
+                folder_name: "MESH".into(),
+                notes: Vec::new(),
+                report_json: String::new(),
+            },
+        });
+        let none = "No se está importando ningún perfil.";
+        let not_one = "`notes.streamDeckProfile` no es un perfil de Stream Deck";
+        let spanish = UiLanguage::Spanish;
+        assert_eq!(template_of(None, spanish).unwrap_err(), none);
+        assert_eq!(template_of(Some(&refused), spanish).unwrap_err(), not_one);
+        assert_eq!(
+            template_of(Some(&only_report), spanish).unwrap_err(),
+            "No hay nada que importar de `MESH.streamDeckProfile`."
+        );
+        assert_eq!(ready_of(None, spanish).unwrap_err(), none);
+        assert_eq!(ready_of(Some(&refused), spanish).unwrap_err(), not_one);
+        assert_eq!(
+            ready_of(Some(&only_report), spanish),
+            only_report.as_ref().map_err(|_| String::new())
+        );
+        assert_eq!(summary_of(None, spanish).unwrap_err(), none);
+        let summary = summary_of(Some(&refused), spanish).unwrap();
+        assert_eq!(summary.error.as_deref(), Some(not_one));
+    }
+
     #[test]
     fn the_summary_of_a_refused_profile_is_only_why() {
-        let summary = import_summary_of(&Err("`x` is not a Stream Deck profile".into()));
-        assert_eq!(
-            summary.error.as_deref(),
-            Some("`x` is not a Stream Deck profile")
+        let missing = Path::new("no such folder").join("gone.streamDeckProfile");
+        let refused = prepare(
+            &missing,
+            PANEL_SIZE,
+            KeySize::Small,
+            Vec::new(),
+            Path::new("staging"),
+        );
+        let summary = import_summary_of(&refused, UiLanguage::English);
+        let why = summary.error.unwrap_or_default();
+        assert!(
+            why.starts_with("`gone.streamDeckProfile` could not be read: "),
+            "{why}"
         );
         assert!(summary.notes.is_empty());
         assert_eq!((summary.pages, summary.buttons), (0, 0));
@@ -1117,7 +1325,7 @@ mod tests {
 
         let ready = prepare(&file, PANEL_SIZE, KeySize::Small, Vec::new(), &staging)
             .expect("a template with low contrast is still imported");
-        let summary = import_summary_of(&Ok(ready.clone()));
+        let summary = import_summary_of(&Ok(ready.clone()), UiLanguage::English);
         let hex = |r, g, b| plinth_domain::Srgb8 { r, g, b };
         let ratio = |background| plinth_domain::contrast(hex(0x33, 0x33, 0x33), background);
         let (rest, pressed) = (ratio(hex(0x26, 0x2a, 0x3b)), ratio(hex(0x34, 0x3a, 0x55)));
@@ -1155,7 +1363,7 @@ mod tests {
         let ImportReady::Template(pending) = ready else {
             panic!("the profile makes a template");
         };
-        let done = finish_import(&pending, &dest, &dest, &[], None).unwrap();
+        let done = finish_import(&pending, &dest, &dest, &[], None, UiLanguage::English).unwrap();
         let written = PathBuf::from(done.path.unwrap()).join(REPORT_FILE);
         let report: Value =
             serde_json::from_str(&std::fs::read_to_string(written).unwrap()).unwrap();
@@ -1298,6 +1506,7 @@ mod tests {
             templates.root(),
             &["example-com".to_string()],
             Some(&launchers_path(&data)),
+            UiLanguage::English,
         )
         .unwrap();
         cancel_import(pending);
