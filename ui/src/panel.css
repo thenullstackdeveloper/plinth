@@ -1263,6 +1263,13 @@ main:has(> .panel) {
   grid-row: 1;
 }
 
+/* As wide as its longest choice, and never wider than what the name leaves. */
+.settings-window__language > .settings-window__select {
+  width: auto;
+  max-width: 250px;
+  height: var(--settings-option-height);
+}
+
 /* Its choices are too long to share the row with its name. */
 .settings-window__setting[data-stacked] {
   grid-template-columns: auto;

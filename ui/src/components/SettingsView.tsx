@@ -5,15 +5,18 @@ import {
   type Display,
   type DisplaySettings,
   type KeySize,
+  type LanguageSettings,
   type LayoutMode,
   type MotionMode,
   type SidebarSide,
   displaySettings,
+  languageSettings,
   listDisplays,
   onPanelChanged,
   onSettingsChanged,
   setDisplaySettings,
   setKeySize,
+  setLanguage,
   setLayout,
   setKeepMouseOff,
   setMotion,
@@ -21,6 +24,7 @@ import {
   templateChecks,
 } from "../adapters/panelApi";
 import { mainDisplay } from "../displayMap";
+import { useTexts } from "../texts";
 import { DisplayMap } from "./DisplayMap";
 import { PanelMiniature } from "./PanelMiniature";
 
@@ -142,6 +146,47 @@ export function ContrastProblems(props: { heading: string; failures: ContrastFai
 /** `\\.\DISPLAY6` as the settings name it: `DISPLAY6`. */
 function displayName(id: string): string {
   return id.replace(/^\\\\\.\\/, "");
+}
+
+/**
+ * The language Plinth and its templates speak: the system's, which says which one that is, or one
+ * of those there are, each by its own name. With only one there is nothing to choose.
+ */
+function LanguageSetting({ onError }: { onError: (reason: string | null) => void }) {
+  const { language } = useTexts().settings;
+  const [settings, setSettings] = useState<LanguageSettings | null>(null);
+  // Without an answer, the setting is not shown.
+  useEffect(() => {
+    languageSettings().then(setSettings, () => {});
+  }, []);
+  if (settings === null || settings.offered.length < 2) return null;
+  const { chosen, system, offered } = settings;
+  const name = offered.find(({ tag }) => tag === system)?.name ?? system;
+  return (
+    <label className="settings-window__setting settings-window__language">
+      <span className="settings-window__label">{language.title}</span>
+      <select
+        className="settings-window__select"
+        value={chosen ?? ""}
+        onChange={(event) =>
+          void setLanguage(event.target.value || null).then(
+            (saved) => {
+              setSettings(saved);
+              onError(null);
+            },
+            (e: unknown) => onError(String(e)),
+          )
+        }
+      >
+        <option value="">{language.system(name)}</option>
+        {offered.map(({ tag, name }) => (
+          <option key={tag} value={tag} lang={tag}>
+            {name}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
 }
 
 /** What the map and the lines under it say, from what is saved and the displays connected. */
@@ -427,6 +472,7 @@ export function SettingsView({ onError }: { onError: (reason: string | null) => 
                 />
               ))}
             </Setting>
+            <LanguageSetting onError={onError} />
           </>
         )}
         {checks !== null && (

@@ -2,7 +2,9 @@ import { useEffect, useState } from "react";
 
 import {
   defaultTheme,
+  languageSettings,
   listApplications,
+  onLanguageChanged,
   onPanelChanged,
   onReadingsChanged,
   onTemplateError,
@@ -13,6 +15,8 @@ import {
 } from "../adapters/panelApi";
 import { usePanelStore } from "../store/panelStore";
 import { subscription } from "../subscription";
+import { languageOf, TextsProvider } from "../texts";
+import { isUiLanguage, type UiLanguage } from "../texts/languages";
 import { themeStyle } from "../theme";
 import { ApplicationsView } from "./ApplicationsView";
 import { ErrorStrip, type ErrorStripProps } from "./ErrorStrip";
@@ -29,6 +33,44 @@ import { TemplatePicker } from "./TemplatePicker";
  * its own hooks.
  */
 export function App() {
+  return (
+    <TextsProvider language={useLanguage()}>
+      <Page />
+    </TextsProvider>
+  );
+}
+
+/**
+ * The language Rust opened the window in, and then the one it says it speaks. It is kept in the
+ * address, so a page that is loaded again starts in it.
+ */
+function useLanguage(): UiLanguage {
+  const [language, setLanguage] = useState(() => languageOf(window.location.search));
+  useEffect(() => {
+    let told = false;
+    const take = (tag: string) => {
+      if (!isUiLanguage(tag)) return;
+      document.documentElement.lang = tag;
+      window.history.replaceState(null, "", `?lang=${tag}${window.location.hash}`);
+      setLanguage(tag);
+    };
+    const listening = onLanguageChanged((tag) => {
+      told = true;
+      take(tag);
+    });
+    // It may have changed while the window opened, before it was listening.
+    void listening.then(languageSettings).then(
+      ({ chosen, system }) => {
+        if (!told) take(chosen ?? system);
+      },
+      () => {},
+    );
+    return subscription(listening);
+  }, []);
+  return language;
+}
+
+function Page() {
   switch (window.location.hash) {
     case "#settings":
       return <SettingsApp />;
@@ -43,8 +85,7 @@ export function App() {
  * Plinth's `default` theme, asked for once: the settings and import windows
  * are Plinth's, not the template's, so they never take its theme, which rules
  * only inside the panel; and a panel whose first load failed has none yet.
- * The import window may listen to no event, and the settings window listens
- * only for the settings it shows. Without it they still work, on the browser's
+ * Without it they still work, on the browser's
  * colours.
  */
 function useDefaultTheme(): ThemeVars {
@@ -133,8 +174,11 @@ function PanelApp() {
   }, [load]);
 
   // Redraw when Rust changes the panel on its own (a template picked in the
-  // tray).
-  useEffect(() => subscription(onPanelChanged(() => void load())), [load]);
+  // tray). In another language it is the same panel, and a notice on it stays.
+  useEffect(
+    () => subscription(onPanelChanged((onlyLanguage) => void (onlyLanguage ? refresh() : load()))),
+    [load, refresh],
+  );
 
   // Redraw when a value a button shows changes (a clock that turns a
   // minute), without asking for the images again.

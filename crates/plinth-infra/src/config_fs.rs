@@ -4,7 +4,7 @@ use std::path::PathBuf;
 
 use plinth_application::ports::{DisplayPrefs, KeySize, Layout, Motion};
 use plinth_application::{ConfigError, ConfigStore, Prefs};
-use plinth_domain::SidebarSide;
+use plinth_domain::{LanguageTag, SidebarSide};
 use serde::{Deserialize, Serialize};
 
 use crate::data_dir::DataDir;
@@ -36,6 +36,10 @@ struct PrefsDto {
     /// Missing in a `prefs.json` from before the mouse guard: on.
     #[serde(default = "keep_mouse_off_default")]
     keep_mouse_off: bool,
+    /// `"es"`. Missing in a `prefs.json` from before the language setting,
+    /// `null` or anything that is not a language: the system's.
+    #[serde(default)]
+    language: serde_json::Value,
 }
 
 /// The mouse is kept off the panel unless the user turns it off.
@@ -141,6 +145,10 @@ impl ConfigStore for FsConfigStore {
             layout: layout_from_str(&dto.layout),
             motion: motion_from_str(&dto.motion),
             keep_mouse_off: dto.keep_mouse_off,
+            language: dto
+                .language
+                .as_str()
+                .and_then(|tag| LanguageTag::parse(tag).ok()),
         })
     }
 
@@ -157,6 +165,7 @@ impl ConfigStore for FsConfigStore {
             layout: layout_to_str(prefs.layout).to_string(),
             motion: motion_to_str(prefs.motion).to_string(),
             keep_mouse_off: prefs.keep_mouse_off,
+            language: prefs.language.as_ref().map(LanguageTag::as_str).into(),
         };
         let data = serde_json::to_string_pretty(&dto).map_err(|e| ConfigError(e.to_string()))?;
         std::fs::write(&self.path, data).map_err(|e| ConfigError(e.to_string()))?;
@@ -167,6 +176,7 @@ impl ConfigStore for FsConfigStore {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use plinth_domain::LanguageTag;
 
     #[test]
     fn roundtrip() {
@@ -183,6 +193,7 @@ mod tests {
             layout: Layout::default(),
             motion: Motion::default(),
             keep_mouse_off: true,
+            language: None,
         };
         store.save(&prefs).unwrap();
         let loaded = store.load().unwrap();
@@ -213,6 +224,7 @@ mod tests {
             layout: Layout::default(),
             motion: Motion::default(),
             keep_mouse_off: true,
+            language: None,
         };
 
         store.save(&prefs).unwrap();
@@ -241,6 +253,7 @@ mod tests {
                 layout: Layout::default(),
                 motion: Motion::default(),
                 keep_mouse_off: true,
+                language: None,
             })
         );
         let _ = std::fs::remove_dir_all(dir);
@@ -257,6 +270,7 @@ mod tests {
             layout: Layout::default(),
             motion: Motion::default(),
             keep_mouse_off: true,
+            language: None,
         };
 
         store.save(&prefs).unwrap();
@@ -314,6 +328,7 @@ mod tests {
             layout: Layout::FixedKeys,
             motion: Motion::default(),
             keep_mouse_off: true,
+            language: None,
         };
 
         store.save(&prefs).unwrap();
@@ -368,6 +383,7 @@ mod tests {
                 layout: Layout::default(),
                 motion,
                 keep_mouse_off: true,
+                language: None,
             };
 
             store.save(&prefs).unwrap();
@@ -425,6 +441,7 @@ mod tests {
             layout: Layout::default(),
             motion: Motion::default(),
             keep_mouse_off: false,
+            language: None,
         };
 
         store.save(&prefs).unwrap();
@@ -432,6 +449,69 @@ mod tests {
         assert_eq!(store.load().ok(), Some(prefs));
         let saved = std::fs::read_to_string(dir.join("prefs.json")).unwrap();
         assert!(saved.contains(r#""keep_mouse_off": false"#), "{saved}");
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// The preferences of a first launch, with `language` chosen.
+    fn in_language(language: Option<&str>) -> Prefs {
+        Prefs {
+            sidebar_side: SidebarSide::Left,
+            last_template: Some("mine.yaml".into()),
+            display: DisplayPrefs::default(),
+            key_size: KeySize::Large,
+            layout: Layout::FixedKeys,
+            motion: Motion::Reduced,
+            keep_mouse_off: false,
+            language: language.map(|tag| LanguageTag::parse(tag).unwrap()),
+        }
+    }
+
+    #[test]
+    fn the_language_round_trips() {
+        let (dir, store) = store_for("language-roundtrip");
+        for (tag, written) in [
+            (Some("es"), serde_json::json!("es")),
+            (Some("pt-BR"), serde_json::json!("pt-BR")),
+            (Some("zh-Hans"), serde_json::json!("zh-Hans")),
+            (None, serde_json::Value::Null),
+        ] {
+            store.save(&in_language(tag)).unwrap();
+
+            assert_eq!(store.load().ok(), Some(in_language(tag)), "{tag:?}");
+            let text = std::fs::read_to_string(dir.join("prefs.json")).unwrap();
+            let saved: serde_json::Value = serde_json::from_str(&text).unwrap();
+            assert_eq!(saved["language"], written, "{text}");
+        }
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn a_language_that_does_not_read_is_the_one_of_the_system_and_the_rest_is_kept() {
+        let (dir, store) = store_for("language-invalid");
+        std::fs::create_dir_all(&dir).unwrap();
+        let load = |language: &str| {
+            let text = format!(
+                r#"{{ "sidebar_side": "left", "last_template": "mine.yaml", "key_size": "large",
+                    "layout": "fixed", "motion": "reduced", "keep_mouse_off": false{language} }}"#
+            );
+            std::fs::write(dir.join("prefs.json"), &text).unwrap();
+            store.load().map_err(|e| format!("{text}: {e}"))
+        };
+        // One that reads, so the others are not `None` for another reason.
+        assert_eq!(load(r#", "language": "es""#), Ok(in_language(Some("es"))));
+        for language in [
+            "",
+            r#", "language": null"#,
+            r#", "language": """#,
+            r#", "language": "Spanish""#,
+            r#", "language": "es_ES""#,
+            r#", "language": 5"#,
+            r#", "language": true"#,
+            r#", "language": ["es"]"#,
+            r#", "language": { "tag": "es" }"#,
+        ] {
+            assert_eq!(load(language), Ok(in_language(None)), "{language}");
+        }
         let _ = std::fs::remove_dir_all(dir);
     }
 }

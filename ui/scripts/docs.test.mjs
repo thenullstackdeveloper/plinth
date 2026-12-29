@@ -402,6 +402,7 @@ const DEVELOPMENT_PARTS = [
   "The real panel on Windows",
   "Measure a template",
   "The Storybook",
+  "Texts and languages",
   "Release it",
   "Commits",
   "More",

@@ -28,6 +28,13 @@ if grep -rnE "(^|[^[:alnum:]_])(${FORBIDDEN})::" "${DIRS[@]}"; then
   status=1
 fi
 
+# 3. Which languages Plinth speaks, and its texts, are the application's: the
+# other crates only know how a language is written and how one is chosen.
+if grep -rnE '\bUiLanguage\b' crates/plinth-domain/src crates/plinth-application/src crates/plinth-infra/src; then
+  echo "FAIL: a crate below plinth-tauri names the languages of Plinth (above)." >&2
+  status=1
+fi
+
 if [ "$status" -eq 0 ]; then
   echo "PASS: the core is clean of infrastructure dependencies."
 fi

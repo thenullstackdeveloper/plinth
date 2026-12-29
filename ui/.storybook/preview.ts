@@ -5,6 +5,8 @@ import { sb } from "storybook/test";
 import type { ThemeVars } from "../src/adapters/panelApi";
 import "../src/panel.css";
 import "./preview.css";
+import { CATALOGUES, TextsProvider } from "../src/texts";
+import { LANGUAGES, type UiLanguage } from "../src/texts/languages";
 import { StoryFrame, type StoryWindow } from "../src/testing/PanelFrame";
 
 // The Tauri bridge does not exist outside the webview: every export becomes a mock.
@@ -36,14 +38,29 @@ const preview: Preview = {
         canvas: context.viewMode === "story",
         children: createElement(Story),
       }),
+    // In the language of the toolbar, or in the story's own (`parameters.language`).
+    (Story, context) =>
+      createElement(TextsProvider, {
+        language: (context.parameters.language ?? context.globals.language) as UiLanguage,
+        children: createElement(Story),
+      }),
   ],
   globalTypes: {
+    language: {
+      description: "The language of Plinth",
+      toolbar: {
+        title: "Language",
+        icon: "globe",
+        items: LANGUAGES.filter(({ tag }) => tag in CATALOGUES).map(({ tag, name }) => ({ value: tag, title: name })),
+        dynamicTitle: true,
+      },
+    },
     theme: {
       description: "The theme of the panel",
       toolbar: { title: "Theme", icon: "paintbrush", items: Object.keys(themes).sort(), dynamicTitle: true },
     },
   },
-  initialGlobals: { theme: "default" },
+  initialGlobals: { theme: "default", language: "en" },
   parameters: {
     // Fail the story test on accessibility violations.
     a11y: { test: "error" },

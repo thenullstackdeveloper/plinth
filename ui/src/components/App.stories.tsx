@@ -3,7 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { expect, mocked, waitFor } from "storybook/test";
 
-import type { RenderView } from "../adapters/panelApi";
+import type { LanguageSettings, RenderView } from "../adapters/panelApi";
 import { usePanelStore } from "../store/panelStore";
 import cristal from "../testing/fixtures/themes/cristal.json";
 import defaultTheme from "../testing/fixtures/themes/default.json";
@@ -12,13 +12,17 @@ import { App } from "./App";
 
 const volumeUp = component("volume_up", "Volume up");
 
+/** Plinth in the language of the system, English. */
+const ENGLISH: LanguageSettings = { chosen: null, system: "en", offered: [{ tag: "en", name: "English" }] };
+
 /**
- * Rust's answers as the panel starts: the view, and `[]` for
- * `startup_errors`, as everything loaded. Any other command answers `null`,
+ * Rust's answers as the panel starts: the view, English as the language,
+ * and `[]` for `startup_errors`, as everything loaded. Any other command answers `null`,
  * never the view: the view taken for an error would show its card.
  */
 async function answerAsRust(command: string): Promise<unknown> {
   if (command === "startup_errors") return [];
+  if (command === "language_settings") return ENGLISH;
   return command === "render_state" ? viewWith([[volumeUp]]) : null;
 }
 
@@ -58,7 +62,7 @@ export const LaunchersErrorOverThePanel: Story = {
     mocked(invoke).mockImplementation(async (cmd: string) => {
       if (cmd === "render_state") return viewWith([[volumeUp]]);
       if (cmd === "startup_errors") return [{ name: "launchers.json", message: "line 3: expected a list" }];
-      return null;
+      return answerAsRust(cmd);
     });
   },
   play: async ({ canvas, canvasElement }) => {
@@ -154,10 +158,10 @@ export const ReloadsOnPanelChanged: Story = {
     // Found by its event, not by its position: the app listens to more than one.
     const call = mocked(listen).mock.calls.find(([event]) => event === "panel-changed");
     if (!call) throw new Error("no panel-changed listener");
-    const handler = call[1] as () => void;
+    const handler = call[1] as (event: { payload: null }) => void;
 
     mocked(invoke).mockResolvedValue(viewWith([[component("action_1", "Action 1")]]));
-    handler();
+    handler({ payload: null });
 
     await expect(await canvas.findByRole("button", { name: "Action 1" })).toBeVisible();
   },

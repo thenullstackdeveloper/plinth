@@ -257,6 +257,9 @@ pub struct Prefs {
     /// Whether the mouse is kept off the panel while it is full screen on a
     /// display that is not the main one. On unless the user turns it off.
     pub keep_mouse_off: bool,
+    /// The language chosen for Plinth and its templates; `None` follows the
+    /// system.
+    pub language: Option<plinth_domain::LanguageTag>,
 }
 
 /// Preferences store. *(Lightweight; collapsible to a direct infra call.)*

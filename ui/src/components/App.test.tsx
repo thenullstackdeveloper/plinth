@@ -2,6 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { Profiler } from "react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import type { RenderView, TemplateError, TemplateList, TemplateQuestion } from "../adapters/panelApi";
@@ -49,7 +50,8 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  window.location.hash = "";
+  window.history.replaceState(null, "", "/");
+  document.documentElement.lang = "en";
 });
 
 test("renders the buttons of the current page", async () => {
@@ -296,13 +298,115 @@ test("a question that comes later is asked over the panel, in place of Quit, unt
   expect(invokeMock.mock.calls.filter(([command]) => command === "press")).toEqual([]);
 });
 
-// Four subscriptions: `panel-changed`, `panel-readings`, `template-error` and `template-question`.
+/** The panel on `view`, in a Plinth whose language is `tag`, chosen among English and Spanish. */
+function backendSpeaking(tag: string, view: RenderView) {
+  backend(view);
+  const answer = invokeMock.getMockImplementation()!;
+  const offered = [
+    { tag: "en", name: "English" },
+    { tag: "es", name: "Español" },
+  ];
+  invokeMock.mockImplementation((command, ...rest) =>
+    command === "language_settings" ? Promise.resolve({ chosen: tag, system: "en", offered }) : answer(command, ...rest),
+  );
+}
+
+/** The panel with a button that asks to quit. */
+const withQuit = viewWith([[volumeUp]], { sidebar: [appComponent("quit", "Quit", "quit")] });
+
+test("a page opened in Spanish is drawn in it in its first render, and never in English", async () => {
+  window.history.replaceState(null, "", "/?lang=es");
+  backendSpeaking("es", withQuit);
+  // The question is there from the start, so the first render has something to say.
+  usePanelStore.setState({ view: withQuit, quitPrompt: { componentId: "quit", viewKey: withQuit.view.key, touch: false } });
+  /** What was on the page each time React had drawn it, before any effect. */
+  const drawn: string[] = [];
+  const { container } = render(<div />);
+  render(
+    <Profiler id="app" onRender={() => drawn.push(container.textContent)}>
+      <App />
+    </Profiler>,
+    { container },
+  );
+  expect(drawn[0]).toContain("¿Salir de Plinth?");
+  expect(drawn[0]).toContain("Cancelar");
+
+  await userEvent.click(await screen.findByRole("button", { name: "Quit" }));
+  expect(await screen.findByRole("alertdialog", { name: "¿Salir de Plinth?" })).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Salir" })).toBeTruthy();
+  expect(drawn.filter((text) => /Quit Plinth\?|Cancel(?!ar)/.test(text))).toEqual([]);
+});
+
+test("another language changes what is on screen, and takes nothing away", async () => {
+  backendSpeaking("en", withQuit);
+  render(<App />);
+  await userEvent.click(await screen.findByRole("button", { name: "Quit" }));
+  const dialog = screen.getByRole("alertdialog", { name: "Quit Plinth?" });
+  const button = screen.getByRole("button", { name: "Volume up" });
+
+  backendSpeaking("es", withQuit);
+  await act(async () => emit("language-changed", "es"));
+
+  expect(await screen.findByRole("alertdialog", { name: "¿Salir de Plinth?" })).toBe(dialog);
+  expect(screen.getByRole("button", { name: "Salir" })).toBeTruthy();
+  // The panel is the same one, not another drawn in its place.
+  expect(screen.getByRole("button", { name: "Volume up" })).toBe(button);
+  expect(invokeMock.mock.calls.filter(([command]) => command === "press")).toEqual([]);
+
+  backendSpeaking("en", withQuit);
+  await act(async () => emit("language-changed", "en"));
+  expect(await screen.findByRole("alertdialog", { name: "Quit Plinth?" })).toBe(dialog);
+});
+
+test("a language that changed while the window opened is taken once it listens", async () => {
+  window.history.replaceState(null, "", "/?lang=en");
+  backendSpeaking("es", withQuit);
+  render(<App />);
+  await userEvent.click(await screen.findByRole("button", { name: "Quit" }));
+  expect(await screen.findByRole("alertdialog", { name: "¿Salir de Plinth?" })).toBeTruthy();
+  expect(document.documentElement.lang).toBe("es");
+});
+
+test("the page says the language it is in, and starts in it if it is loaded again", async () => {
+  window.history.replaceState(null, "", "/?lang=en#settings");
+  backendSpeaking("en", withQuit);
+  render(<App />);
+  await act(async () => emit("language-changed", "es"));
+
+  expect(document.documentElement.lang).toBe("es");
+  expect(`${window.location.search}${window.location.hash}`).toBe("?lang=es#settings");
+
+  // One it does not know changes nothing.
+  await act(async () => emit("language-changed", "tlh"));
+  expect(document.documentElement.lang).toBe("es");
+  expect(window.location.search).toBe("?lang=es");
+});
+
+test("a notice on screen stays as it came out in another language", async () => {
+  backend(viewWith([[volumeUp]]), () => Promise.reject("unknown"));
+  render(<App />);
+  await userEvent.click(await screen.findByRole("button", { name: "Volume up" }));
+  const said = (await screen.findByRole("alert")).textContent;
+  expect(said).toContain('"Volume up" did not work');
+  expect(listenMock).toHaveBeenCalledWith("language-changed", expect.any(Function));
+
+  // What Rust tells, in its order: the buttons come in the new language, and the notice stays.
+  backendSpeaking("es", viewWith([[{ ...volumeUp, label: "Subir volumen" }]]));
+  await act(async () => emit("language-changed", "es"));
+  await act(async () => emit("panel-changed", "language"));
+  await act(async () => emit("settings-changed", null));
+
+  expect(screen.getByRole("button", { name: "Subir volumen" })).toBeTruthy();
+  expect(screen.getByRole("alert").textContent).toBe(said);
+});
+
+// Five subscriptions: `panel-changed`, `panel-readings`, `template-error`, `template-question` and `language-changed`.
 test("stops listening on unmount", async () => {
   backend(viewWith([[volumeUp]]));
   const { unmount } = render(<App />);
   await screen.findByRole("button", { name: "Volume up" });
   unmount();
-  expect(unlisten).toHaveBeenCalledTimes(4);
+  expect(unlisten).toHaveBeenCalledTimes(5);
 });
 
 test("stops listening when unmounted before listen resolves", async () => {
@@ -314,9 +418,9 @@ test("stops listening when unmounted before listen resolves", async () => {
   const { unmount } = render(<App />);
   unmount();
   expect(unlisten).not.toHaveBeenCalled();
-  expect(resolvers).toHaveLength(4);
+  expect(resolvers).toHaveLength(5);
   await act(async () => resolvers.forEach((resolve) => resolve(unlisten)));
-  expect(unlisten).toHaveBeenCalledTimes(4);
+  expect(unlisten).toHaveBeenCalledTimes(5);
 });
 
 /** What `list_templates` answers: Plinth's two, `desktop/` on the panel, and one of the user. */
@@ -381,10 +485,11 @@ test("renders the settings view on #settings, with the panel only as a picture",
   // None of its keys is a button of the window.
   expect(screen.queryAllByRole("button")).toHaveLength(0);
   expect(screen.queryByRole("alert")).toBeNull();
-  // It listens only to what makes it read the settings, or the picture, again: its window may
+  // It listens only to the language, and to what makes it read the settings, or the picture, again: its window may
   // listen, and nothing else (`capabilities/settings.json`).
-  await waitFor(() => expect(listenMock).toHaveBeenCalledTimes(7));
+  await waitFor(() => expect(listenMock).toHaveBeenCalledTimes(8));
   expect([...new Set(listenMock.mock.calls.map(([event]) => event))].sort()).toEqual([
+    "language-changed",
     "panel-changed",
     "panel-readings",
     "settings-changed",
@@ -545,7 +650,7 @@ test("the settings window stops listening, to its focus too, on unmount", async 
   settingsBackend();
   const { unmount } = render(<App />);
   await templatePicker();
-  await waitFor(() => expect(listenMock).toHaveBeenCalledTimes(7));
+  await waitFor(() => expect(listenMock).toHaveBeenCalledTimes(8));
   const lists = () => invokeMock.mock.calls.filter(([command]) => command === "list_templates").length;
   const before = lists();
   await act(async () => void window.dispatchEvent(new Event("focus")));

@@ -7,12 +7,14 @@
 use std::ffi::OsString;
 use std::path::Path;
 
+use plinth_domain::LanguageTag;
 use plinth_infra::data_dir::DataDir;
 use plinth_infra::record::Record;
 use tauri::{AppHandle, Manager, Runtime};
 
 use crate::commands::Outputs;
-use crate::tray::{self, TrayTemplateItems};
+use crate::say::UiLanguage;
+use crate::tray::{self, TrayMenu, TrayTemplateItems};
 
 /// The folder of a test: an absolute path that exists.
 pub const DIR_VARIABLE: &str = "PLINTH_TEST_DIR";
@@ -21,6 +23,36 @@ pub const RECORD_VARIABLE: &str = "PLINTH_TEST_RECORD";
 /// With `1`, Plinth settings opens as Plinth starts: a test cannot reach the
 /// tray's menu.
 pub const SETTINGS_VARIABLE: &str = "PLINTH_TEST_SETTINGS";
+
+/// The languages of the system, in the order of the user (`es-ES,en-US`), in
+/// place of those of the machine that runs the test.
+pub const LANGUAGE_VARIABLE: &str = "PLINTH_TEST_LANGUAGE";
+/// With `all`, every language Plinth has texts for can be chosen, also those
+/// it does not offer yet.
+pub const LANGUAGES_VARIABLE: &str = "PLINTH_TEST_LANGUAGES";
+
+/// The languages `value`, the one of [`LANGUAGE_VARIABLE`], names, if it is
+/// set.
+pub fn system_languages(value: Option<&str>) -> Option<Vec<LanguageTag>> {
+    Some(
+        value?
+            .split(',')
+            .filter_map(LanguageTag::from_system)
+            .collect(),
+    )
+}
+
+/// The languages there are to choose for `value`, the one of
+/// [`LANGUAGES_VARIABLE`].
+pub fn offered(value: Option<&str>) -> Vec<UiLanguage> {
+    match value {
+        Some("all") => UiLanguage::ALL
+            .into_iter()
+            .filter(|language| language.catalogue().is_some())
+            .collect(),
+        _ => UiLanguage::OFFERED.to_vec(),
+    }
+}
 
 /// The data folder and the outputs for the values of the two variables, or
 /// why a test build does not start with them.
@@ -66,7 +98,8 @@ pub enum Ask {
     /// `pick <id>`: pick that item of its menu.
     Pick(String),
     /// `menu`: say the templates in its menu, with `tray: ` before them: the
-    /// name of each, whether it is checked and whether it can be picked.
+    /// name of each, whether it is checked and whether it can be picked. Then,
+    /// with `tray items: ` before them, the id and the text of the others.
     Menu,
 }
 
@@ -97,6 +130,16 @@ fn do_ask<R: Runtime>(app: &AppHandle<R>, ask: Ask) {
                 })
                 .collect();
             eprintln!("tray: {}", serde_json::json!(said));
+            let state = handle.state::<TrayMenu<R>>();
+            let Ok(menu) = state.0.lock() else { return };
+            let others: Vec<(String, String)> = menu
+                .items()
+                .unwrap_or_default()
+                .iter()
+                .filter_map(|item| item.as_menuitem())
+                .map(|item| (item.id().0.clone(), item.text().unwrap_or_default()))
+                .collect();
+            eprintln!("tray items: {}", serde_json::json!(others));
         }
     });
     if let Err(e) = done {

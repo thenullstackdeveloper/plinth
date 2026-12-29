@@ -11,6 +11,7 @@ it, testing it, measuring it and releasing it. How it is put together is in
 - [The real panel on Windows](#the-real-panel-on-windows)
 - [Measure a template](#measure-a-template)
 - [The Storybook](#the-storybook)
+- [Texts and languages](#texts-and-languages)
 - [Release it](#release-it)
 - [Commits](#commits)
 - [More](#more)
@@ -122,6 +123,29 @@ The pictures of these pages come from its stories. Draw them again when the inte
 pnpm --dir ui build-storybook
 node ui/scripts/doc-pictures.mjs --write settings   # or desktop, import, niebla; all of them without a name
 ```
+
+## Texts and languages
+
+What Plinth says is never written where it is shown: a test fails if it is. How the pieces fit is in
+[Languages](architecture.md#languages).
+
+### Add a text
+
+1. In a page, add it to `ui/src/texts/en/`, as text or as a function if it carries a name or a number. In
+   Rust, add a variant to `Label` in `crates/plinth-tauri/src/say/labels.rs`.
+2. Build: every language that lacks it is an error. Write it there.
+3. A text with a value gets its example in `ui/src/texts/cases.ts`, which checks no language forgets it.
+
+Write whole sentences. Never join pieces, and never compare a text to decide something.
+
+### Add a language
+
+1. Copy `ui/src/texts/en/` to a folder named as the language, translate it and add it to `CATALOGUES`.
+2. Do the same with `crates/plinth-tauri/src/say/en.rs`.
+3. Add it to `UiLanguage` in Rust and to `LANGUAGES` in the interface, with the name its speakers use.
+
+`PLINTH_TEST_LANGUAGE=es-ES,en-US` stands for the languages of Windows in a test build, and
+`PLINTH_TEST_LANGUAGES=all` offers every language that has texts.
 
 ## Release it
 

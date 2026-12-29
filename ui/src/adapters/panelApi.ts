@@ -259,9 +259,12 @@ export function navigate(intent: NavIntent): Promise<RenderView> {
 /** Sent by Rust when the panel changes outside a command (a template picked in the tray). */
 export const PANEL_CHANGED_EVENT = "panel-changed";
 
-/** Calls `handler` on every panel change; resolves to the function that stops listening. */
-export function onPanelChanged(handler: () => void): Promise<() => void> {
-  return listen(PANEL_CHANGED_EVENT, () => handler());
+/**
+ * Calls `handler` on every panel change, and tells it whether only the language of what is shown changed;
+ * resolves to the function that stops listening.
+ */
+export function onPanelChanged(handler: (onlyLanguage: boolean) => void): Promise<() => void> {
+  return listen<string | null>(PANEL_CHANGED_EVENT, (event) => handler(event.payload === "language"));
 }
 
 /**
@@ -274,6 +277,28 @@ export const SETTINGS_CHANGED_EVENT = "settings-changed";
 /** Calls `handler` every time that happens; resolves to the function that stops listening. */
 export function onSettingsChanged(handler: () => void): Promise<() => void> {
   return listen(SETTINGS_CHANGED_EVENT, () => handler());
+}
+
+/** Sent by Rust to every window when Plinth speaks another language, with its tag. */
+export const LANGUAGE_CHANGED_EVENT = "language-changed";
+
+export function onLanguageChanged(handler: (tag: string) => void): Promise<() => void> {
+  return listen<string>(LANGUAGE_CHANGED_EVENT, (event) => handler(event.payload));
+}
+
+/**
+ * The language of Plinth: the one chosen, or null for the system's; the tag of the one that would
+ * be; and those there are to choose, each by its own name.
+ */
+export type LanguageSettings = { chosen: string | null; system: string; offered: { tag: string; name: string }[] };
+
+export function languageSettings(): Promise<LanguageSettings> {
+  return invoke<LanguageSettings>("language_settings");
+}
+
+/** Shows Plinth and its templates in the language `tag`, or in the system's with null, and answers with what is saved. */
+export function setLanguage(tag: string | null): Promise<LanguageSettings> {
+  return invoke<LanguageSettings>("set_language", { tag });
 }
 
 /**

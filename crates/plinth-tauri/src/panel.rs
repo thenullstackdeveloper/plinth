@@ -15,9 +15,9 @@ use plinth_application::usecases::{
 };
 use plinth_application::{
     navigate, press, query_render_state, read_sources, release_all, ActionKind, ActiveView,
-    AppError, Background, Clock, ComponentView, ConfigStore, CursorKeeper, GameKeybindProvider,
-    GestureView, InputError, InputSender, Launchers, NoBackground, NoCursorKeeper, NoLaunchers,
-    NoReadings, Outcome, PageView, Prefs, SystemReadings,
+    AppError, Background, Clock, ComponentView, ConfigError, ConfigStore, CursorKeeper,
+    GameKeybindProvider, GestureView, InputError, InputSender, Launchers, NoBackground,
+    NoCursorKeeper, NoLaunchers, NoReadings, Outcome, PageView, Prefs, SystemReadings,
 };
 use plinth_domain::template::LoopEffect;
 use plinth_domain::{
@@ -545,6 +545,9 @@ where
     /// none, so every button is its own, until the composition root sets
     /// them. Every template is shown in them.
     languages: Vec<LanguageTag>,
+    /// The language the user chose; `None` follows the system. It is kept
+    /// with the other preferences, and `languages` starts with it.
+    language: Option<LanguageTag>,
     /// The launchers the buttons open; `NoLaunchers`, which shows none,
     /// until the composition root sets the user's.
     launchers: Arc<dyn Launchers>,
@@ -667,6 +670,7 @@ where
             .as_ref()
             .map(|prefs| prefs.display.clone())
             .unwrap_or_default();
+        let language = saved.as_ref().and_then(|prefs| prefs.language.clone());
         let last_template = saved.and_then(|prefs| prefs.last_template);
         let generation = 1;
         let images = encode_images(&template, generation);
@@ -679,6 +683,7 @@ where
             template: shown,
             full_template: template,
             languages,
+            language,
             launchers,
             startup_errors: Vec::new(),
             template_name: None,
@@ -1085,6 +1090,23 @@ where
         self.refresh_shown()
     }
 
+    /// Takes `chosen` as the language of Plinth and its templates, `None` for
+    /// the system's, and shows the template in `texts`, the languages it
+    /// comes to ([`Panel::set_languages`]). It is saved first: if it cannot
+    /// be, nothing changes and it says why. Returns whether what is on screen
+    /// changed.
+    pub fn choose_language(
+        &mut self,
+        chosen: Option<LanguageTag>,
+        texts: Vec<LanguageTag>,
+    ) -> Result<bool, ConfigError> {
+        let mut prefs = self.prefs();
+        prefs.language.clone_from(&chosen);
+        self.config.save(&prefs)?;
+        self.language = chosen;
+        Ok(self.set_languages(texts))
+    }
+
     /// Shows the template again with the panel's languages and launchers.
     /// The lock, the sidebar side, what the buttons keep running and the
     /// readings of the buttons that stay, stay;
@@ -1313,12 +1335,9 @@ where
         Ok(outcome)
     }
 
-    /// Saves the sidebar side, the template, the display, the key size, the
-    /// layout, the motion and the mouse guard the user chose.
-    /// A failure only means they are not remembered on the next launch, so it
-    /// is logged and the panel keeps working.
-    fn save_prefs(&self) {
-        let prefs = Prefs {
+    /// Everything the user chose, as it is saved.
+    fn prefs(&self) -> Prefs {
+        Prefs {
             sidebar_side: self.state.sidebar_side(),
             last_template: self.last_template.clone(),
             display: self.display.clone(),
@@ -1326,8 +1345,14 @@ where
             layout: self.layout,
             motion: self.motion,
             keep_mouse_off: self.keep_mouse_off(),
-        };
-        if let Err(e) = self.config.save(&prefs) {
+            language: self.language.clone(),
+        }
+    }
+
+    /// Saves everything the user chose ([`Panel::prefs`]). A failure only means they are not remembered on the next launch, so it
+    /// is logged and the panel keeps working.
+    fn save_prefs(&self) {
+        if let Err(e) = self.config.save(&self.prefs()) {
             eprintln!("plinth: could not save the preferences: {e}");
         }
     }
@@ -1809,6 +1834,7 @@ mod tests {
             layout: Layout::default(),
             motion: Motion::default(),
             keep_mouse_off: true,
+            language: None,
         });
         let panel = panel_with_config(FOLDERS_TEMPLATE, config);
         assert_eq!(panel.render().sidebar_side, "left");
@@ -2288,6 +2314,143 @@ sidebar:
         assert_eq!(after["view"]["page"]["components"][1]["label"], "Correr");
         // Nothing was let go or sent.
         assert_eq!(panel.input().recorded(), sent);
+    }
+
+    /// `run` holds W and `farm` loops F every second, on the second page, each
+    /// with a label in Spanish.
+    const RUNNING_TEMPLATE: &str = r#"schema_version: "1.0"
+metadata: { game: "World of Warcraft", version: "1.0", author: "plinth" }
+pages:
+  - id: main
+    components:
+      - { id: map, position: { row: 0, col: 0 }, keys: "m", label: "Map" }
+  - id: farming
+    components:
+      - { id: run, position: { row: 0, col: 0 }, hold: "w", label: "Run", languages: { es: { label: "Correr" } } }
+      - { id: farm, position: { row: 0, col: 1 }, loop: { keys: "f", every_ms: 1000 }, label: "Farm", languages: { es: { label: "Cosechar" } } }
+sidebar:
+  default_side: right
+  components:
+    - { id: lock, position: { row: 0, col: 0 }, action: "app.toggle_lock", label: "Lock" }
+"#;
+
+    /// A panel of `RUNNING_TEMPLATE` in English, on its second page with both
+    /// buttons running, and the background its loop is in.
+    fn running<S: ConfigStore>(config: S) -> (TestPanel<S>, Arc<RecordingBackground>) {
+        let background = Arc::new(RecordingBackground::new());
+        let mut panel = panel_with_config(RUNNING_TEMPLATE, config);
+        panel.set_background(Arc::clone(&background) as Arc<dyn Background>);
+        panel.set_languages(languages(&["en-US"]));
+        go_to(&mut panel, 1);
+        press_here(&mut panel, "run").unwrap();
+        press_here(&mut panel, "farm").unwrap();
+        assert_eq!(panel.input().recorded(), vec![KeyEvent::down(W)]);
+        assert_eq!(background.started().len(), 1);
+        (panel, background)
+    }
+
+    /// What each button of the page on screen keeps running.
+    fn kinds_running<S: ConfigStore>(panel: &TestPanel<S>) -> Vec<serde_json::Value> {
+        shown(panel)["components"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|c| c["active"]["kind"].clone())
+            .collect()
+    }
+
+    #[test]
+    fn changing_the_language_keeps_what_runs() {
+        let (mut panel, background) = running(small_keys());
+        assert_eq!(labels(&panel), vec!["Run", "Farm"]);
+
+        let changed = panel.choose_language(
+            Some(LanguageTag::parse("es").unwrap()),
+            languages(&["es", "en-US"]),
+        );
+
+        assert!(matches!(changed, Ok(true)), "{changed:?}");
+        assert_eq!(labels(&panel), vec!["Correr", "Cosechar"]);
+        assert_eq!(panel.render().view.location.page_index, 1);
+        assert_eq!(kinds_running(&panel), vec!["hold", "loop"]);
+        assert_eq!(panel.input().recorded(), vec![KeyEvent::down(W)]);
+        assert_eq!(background.started().len(), 1);
+        assert_eq!(background.stopped(), vec![]);
+        assert_eq!(background.stops_of_all(), 0);
+        assert_eq!(
+            panel.config().load().unwrap(),
+            Prefs {
+                language: Some(LanguageTag::parse("es").unwrap()),
+                ..prefs(SidebarSide::Right, None)
+            }
+        );
+
+        // Back to the one of the system.
+        let changed = panel.choose_language(None, languages(&["en-US"]));
+        assert!(matches!(changed, Ok(true)), "{changed:?}");
+        assert_eq!(labels(&panel), vec!["Run", "Farm"]);
+        assert_eq!(kinds_running(&panel), vec!["hold", "loop"]);
+        assert_eq!(panel.input().recorded(), vec![KeyEvent::down(W)]);
+        assert_eq!(panel.config().load().unwrap().language, None);
+    }
+
+    #[test]
+    fn a_language_that_changes_nothing_on_the_panel_is_saved_too() {
+        let mut panel = panel();
+        let changed = panel.choose_language(
+            Some(LanguageTag::parse("es").unwrap()),
+            languages(&["es", "en-US"]),
+        );
+        assert!(matches!(changed, Ok(false)), "{changed:?}");
+        assert_eq!(
+            panel.config().load().unwrap().language,
+            Some(LanguageTag::parse("es").unwrap())
+        );
+    }
+
+    #[test]
+    fn a_language_that_cannot_be_saved_changes_nothing() {
+        let (mut panel, background) = running(FailingConfigStore);
+        let before = json(panel.render());
+
+        let changed = panel.choose_language(
+            Some(LanguageTag::parse("es").unwrap()),
+            languages(&["es", "en-US"]),
+        );
+
+        assert!(
+            matches!(&changed, Err(e) if e.0 == "read-only"),
+            "{changed:?}"
+        );
+        assert_eq!(json(panel.render()), before);
+        assert_eq!(labels(&panel), vec!["Run", "Farm"]);
+        assert_eq!(panel.input().recorded(), vec![KeyEvent::down(W)]);
+        assert_eq!(background.stopped(), vec![]);
+        // Nor does a template that comes later speak it.
+        panel
+            .switch_template("again.yaml", &single(RUNNING_TEMPLATE))
+            .unwrap();
+        go_to(&mut panel, 1);
+        assert_eq!(labels(&panel), vec!["Run", "Farm"]);
+    }
+
+    #[test]
+    fn the_chosen_language_is_saved_with_every_other_setting() {
+        let saved = Prefs {
+            language: Some(LanguageTag::parse("es").unwrap()),
+            ..prefs(SidebarSide::Right, None)
+        };
+        let mut panel = panel_with_config(KEYS_TEMPLATE, InMemoryConfigStore::new(saved.clone()));
+
+        panel.set_motion(Motion::Reduced);
+
+        assert_eq!(
+            panel.config().load().unwrap(),
+            Prefs {
+                motion: Motion::Reduced,
+                ..saved
+            }
+        );
     }
 
     /// Three pages: `main` with a key, `apps` with only the launchers `notes`
@@ -3197,6 +3360,7 @@ sidebar:
             layout: Layout::default(),
             motion: Motion::default(),
             keep_mouse_off: true,
+            language: None,
         }
     }
 
@@ -3281,6 +3445,7 @@ sidebar:
                 layout: Layout::default(),
                 motion: Motion::default(),
                 keep_mouse_off: true,
+                language: None,
             }
         );
     }
@@ -3866,6 +4031,7 @@ sidebar:
             panel.config().load().unwrap(),
             Prefs {
                 keep_mouse_off: false,
+                language: None,
                 ..before.clone()
             }
         );
@@ -3888,6 +4054,7 @@ sidebar:
     fn a_saved_false_starts_with_the_mouse_let_in() {
         let config = InMemoryConfigStore::new(Prefs {
             keep_mouse_off: false,
+            language: None,
             ..prefs(SidebarSide::Right, None)
         });
         let panel = panel_with_config(KEYS_TEMPLATE, config);

@@ -55,9 +55,11 @@ let folders = 0;
  * Starts Plinth with the template in the folder `template`, and waits for its panel. `templates` are
  * the folders of others it has too. `files` are texts written last in its data folder, by their path there. With `record`, it writes its keys and
  * launchers down instead, and `recorded()` gives them. With `settings`, its settings window opens too:
- * `settingsPage`, with its map drawn. `restart(meanwhile)` closes it, waits for
- * `meanwhile()` if there is one, opens it again on the same data, and gives what this gives. `pickInTray(id)` picks an item of the tray's menu, and `trayTemplates()` says
- * its templates, which one is checked and whether each can be picked, `enabled`. `stop()`, of any of them, ends the last one and deletes the data.
+ * `settingsPage`, with its map drawn. `language` is the list of languages of Windows it is told, `en-US` unless a test
+ * says others, and with `everyLanguage` it offers all it has. `restart(meanwhile)` closes it, waits for
+ * `meanwhile()` if there is one, opens it again on the same data, in a Windows in `language` if it is given, and gives what this gives. `pickInTray(id)` picks an item of the tray's menu, and `trayTemplates()` says
+ * its templates, which one is checked and whether each can be picked, `enabled`. `trayItems()` says the items under them,
+ * the text of each by its id. `stop()`, of any of them, ends the last one and deletes the data.
  */
 export async function startPlinth({
   template,
@@ -67,6 +69,8 @@ export async function startPlinth({
   files = {},
   record = false,
   settings = false,
+  language = "en-US",
+  everyLanguage = false,
 }) {
   if (await portIsOpen()) throw new Error(`Something listens on port ${PORT} already.`);
   folders += 1;
@@ -92,12 +96,14 @@ export async function startPlinth({
   let stopped;
   const forget = () => rmSync(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
   const stop = () => (stopped ??= current.close().finally(forget));
+  let system = language;
   const start = async () => {
-    current = await open({ dir, record, settings });
+    current = await open({ dir, record, settings, language: system, everyLanguage });
     return { ...current, stop, restart };
   };
-  const restart = async (meanwhile) => {
+  const restart = async (meanwhile, { language: next } = {}) => {
     await current.close();
+    system = next ?? system;
     await meanwhile?.();
     return start();
   };
@@ -110,7 +116,7 @@ export async function startPlinth({
 }
 
 /** Opens Plinth on the data folder `dir`, and waits for its panel. `close()` ends it and leaves the folder. */
-async function open({ dir, record, settings }) {
+async function open({ dir, record, settings, language, everyLanguage }) {
   const recordPath = join(dir, "record.txt");
   const child = spawn(EXE, [], {
     env: {
@@ -118,6 +124,8 @@ async function open({ dir, record, settings }) {
       PLINTH_TEST_DIR: dir,
       ...(record && { PLINTH_TEST_RECORD: recordPath }),
       ...(settings && { PLINTH_TEST_SETTINGS: "1" }),
+      PLINTH_TEST_LANGUAGE: language,
+      ...(everyLanguage && { PLINTH_TEST_LANGUAGES: "all" }),
       WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${PORT}`,
     },
     stdio: ["pipe", "ignore", "pipe"],
@@ -175,21 +183,26 @@ async function open({ dir, record, settings }) {
       ? await pageOf((url) => url.endsWith("#settings"), () => `Plinth has no settings window.\n${said}`)
       : undefined;
     await settingsPage?.waitForSelector("main.settings-window .display-map", { timeout: 20_000 });
+    /** What the tray's menu says in the line that starts with `what`. */
+    const askTray = async (what) => {
+      const before = said.length;
+      child.stdin.write("menu\n");
+      const line = await until(
+        () => said.slice(before).match(new RegExp(`^${what}: (.*)\\n`, "m"))?.[1],
+        10_000,
+        () => `The tray does not answer.\n${said}`,
+      );
+      return JSON.parse(line);
+    };
     return {
       page,
       settingsPage,
       dir,
       child,
       pickInTray: (id) => void child.stdin.write(`pick ${id}\n`),
+      trayItems: async () => Object.fromEntries(await askTray("tray items")),
       trayTemplates: async () => {
-        const before = said.length;
-        child.stdin.write("menu\n");
-        const line = await until(
-          () => said.slice(before).match(/^tray: (.*)\n/m)?.[1],
-          10_000,
-          () => `The tray does not answer.\n${said}`,
-        );
-        return JSON.parse(line).map(([name, checked, enabled]) => ({ name, checked, enabled }));
+        return (await askTray("tray")).map(([name, checked, enabled]) => ({ name, checked, enabled }));
       },
       hwnd: () => panelWindow(child.pid),
       stderr: () => said,

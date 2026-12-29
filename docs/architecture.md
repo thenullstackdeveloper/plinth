@@ -576,6 +576,26 @@ boundary and **only sends intent, never keys**.
 - Packaged as an NSIS installer (`pnpm --dir ui release`), with `LICENSE`,
   `THIRD-PARTY-NOTICES.md` and the built-in templates (`templates`) next to the executable.
 
+## Languages
+
+English is the base: the code, the documents, the log and the reports of an import are only in it.
+What a person reads on screen is in the language of Plinth.
+
+- **One rule chooses.** `choose`, in `plinth-domain`, takes the languages a person prefers and those
+  somebody declares, and gives the one to use: the exact one, the same without its region or its
+  script, or another variant of the same language, never in another script. Plinth uses it for itself.
+- **The core knows no language of Plinth.** Which ones it speaks (`UiLanguage`) and every translated
+  text live in `plinth-tauri` and in the interface; `scripts/fitness.sh` checks it. The errors of the
+  other crates are types, with their English.
+- **Two catalogues, by who draws.** `ui/src/texts/` has what the pages say, and
+  `crates/plinth-tauri/src/say/` the tray, the titles and the native dialogs, one file for each language.
+  They are types, not files read at run time: a text that is missing does not compile.
+- **The window is told in its address,** `index.html?lang=es#settings`, so it never paints in English
+  first. When the user picks another language, `language-changed` carries it to every window.
+- **What is chosen is a preference,** kept by the panel with the others; nothing chosen follows the
+  languages of Windows, in their order, as they were when Plinth opened. `Mutex<Language>` is a copy,
+  locked last, after the panel.
+
 ## Three action categories
 
 - **Game actions** → a semantic action resolved to keys by the game's keybind provider; they emit

@@ -1,6 +1,7 @@
 //! Packaging checks: the installer configuration, the app version and the
 //! license have to agree across `tauri.conf.json`, Cargo and `ui/package.json`.
 
+use std::collections::BTreeMap;
 use std::path::Path;
 
 use serde_json::{json, Value};
@@ -267,6 +268,37 @@ fn the_settings_window_may_only_listen_to_events() {
     assert_eq!(
         capability["permissions"],
         json!(["core:event:allow-listen", "core:event:allow-unlisten"])
+    );
+}
+
+/// Every window hears that the language changed, and gets no more for it.
+#[test]
+fn every_window_may_listen_to_events() {
+    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("capabilities");
+    let mut permissions: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    for entry in std::fs::read_dir(folder).expect("capabilities can be read") {
+        let path = entry.expect("its entries can be read").path();
+        let text = std::fs::read_to_string(&path).expect("a capability can be read");
+        let capability: Value = serde_json::from_str(&text).expect("it is valid JSON");
+        for window in capability["windows"].as_array().expect("its windows") {
+            let window = window.as_str().expect("the label of a window");
+            let given = capability["permissions"].as_array().expect("a list");
+            let given = given.iter().map(|one| one.as_str().unwrap_or("?").into());
+            permissions.entry(window.into()).or_default().extend(given);
+        }
+    }
+    let listen = ["core:event:allow-listen", "core:event:allow-unlisten"].map(String::from);
+    for given in permissions.values_mut() {
+        given.sort();
+    }
+    assert_eq!(
+        permissions,
+        BTreeMap::from([
+            // It has them all, those of the events with them.
+            ("main".to_string(), vec!["core:default".to_string()]),
+            ("settings".to_string(), listen.to_vec()),
+            ("import".to_string(), listen.to_vec()),
+        ])
     );
 }
 

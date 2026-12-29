@@ -32,6 +32,7 @@ mod packaging;
 pub mod panel;
 pub mod press_gate;
 pub mod readings;
+pub mod say;
 pub mod templates;
 #[cfg(feature = "test-mode")]
 pub mod test_mode;
@@ -43,6 +44,7 @@ use background::ThreadBackground;
 use commands::Outputs;
 use panel::Panel;
 use press_gate::PressGate;
+use say::{Language, UiLanguage};
 use templates::{startup_display, TemplateFolders};
 
 /// Puts the panel window where `display` says among `monitors`. A failure
@@ -207,6 +209,32 @@ fn platform_readings() -> Arc<dyn SystemReadings> {
 /// Why Plinth does not start on a system without a config folder.
 const NO_CONFIG_DIR: &str = "could not determine the config directory";
 
+/// The languages of the system's user interface, the one the user prefers
+/// first. They are read once: a change is seen the next time Plinth opens.
+fn system_languages() -> Vec<LanguageTag> {
+    plinth_infra::language::ui_languages()
+        .iter()
+        .filter_map(|name| LanguageTag::from_system(name))
+        .collect()
+}
+
+/// The languages of the system, and those there are to choose.
+#[cfg(not(feature = "test-mode"))]
+fn languages() -> (Vec<LanguageTag>, Vec<UiLanguage>) {
+    (system_languages(), UiLanguage::OFFERED.to_vec())
+}
+
+/// Those of a test build: what the test says, or else the same.
+#[cfg(feature = "test-mode")]
+fn languages() -> (Vec<LanguageTag>, Vec<UiLanguage>) {
+    let var = |name| std::env::var(name).ok();
+    (
+        test_mode::system_languages(var(test_mode::LANGUAGE_VARIABLE).as_deref())
+            .unwrap_or_else(system_languages),
+        test_mode::offered(var(test_mode::LANGUAGES_VARIABLE).as_deref()),
+    )
+}
+
 /// The folder this Plinth keeps its data in, the user's if the system has a
 /// place for it, and where what it does goes.
 #[cfg(not(feature = "test-mode"))]
@@ -242,6 +270,13 @@ pub fn run() {
             let config = FsConfigStore::in_dir(&data);
             let saved = config.load().ok();
             let last = saved.as_ref().and_then(|prefs| prefs.last_template.clone());
+            // Before anything that has something to say.
+            let (system, offered) = languages();
+            let language = Language {
+                system,
+                chosen: saved.as_ref().and_then(|prefs| prefs.language.clone()),
+                offered,
+            };
             let saved_display = saved.map(|prefs| prefs.display).unwrap_or_default();
             // Without the displays the panel is the window on the primary
             // one, where it is built.
@@ -275,14 +310,9 @@ pub fn run() {
             panel.set_cursor_keeper(Arc::clone(&keeper));
             panel.set_key_state(outputs.key_state());
             panel.set_readings(platform_readings());
-            // The languages of the user interface, read once: every
-            // template is shown in the one it takes for them.
-            panel.set_languages(
-                plinth_infra::language::ui_languages()
-                    .iter()
-                    .filter_map(|name| LanguageTag::from_system(name))
-                    .collect(),
-            );
+            // Every template is shown in the language it takes for these.
+            panel.set_languages(language.texts());
+            app.manage(Mutex::new(language));
             // The user's launchers: Plinth's defaults without
             // `launchers.json`, and none if it is not valid.
             let loaded =
@@ -391,6 +421,8 @@ pub fn run() {
             commands::set_motion,
             commands::set_keep_mouse_off,
             commands::set_sidebar_side,
+            commands::language_settings,
+            commands::set_language,
             commands::list_templates,
             commands::set_template,
             commands::template_checks,

@@ -10,11 +10,12 @@ use plinth_application::ports::DisplayPrefs;
 use plinth_domain::PanelSize;
 use plinth_infra::data_dir::DataDir;
 use tauri::{
-    LogicalSize, Manager, Monitor, PhysicalPosition, PhysicalSize, Runtime, WebviewUrl,
+    AppHandle, LogicalSize, Manager, Monitor, PhysicalPosition, PhysicalSize, Runtime, WebviewUrl,
     WebviewWindow, WebviewWindowBuilder,
 };
 
 use crate::panel::PANEL_SIZE;
+use crate::say::{language_now, Label, UiLanguage};
 
 pub struct PanelWindowSpec {
     pub label: &'static str,
@@ -56,13 +57,22 @@ pub fn panel_window_spec() -> PanelWindowSpec {
     }
 }
 
+/// The page of a window: the interface on `section` (`settings`, or nothing
+/// for the panel), told its `language` in the address, which it reads before
+/// it draws anything.
+fn page_url(section: &str, language: UiLanguage) -> WebviewUrl {
+    let hash = if section.is_empty() { "" } else { "#" };
+    WebviewUrl::App(format!("index.html?lang={}{hash}{section}", language.tag()).into())
+}
+
 /// The start of every window of Plinth: its page, with the webview's data in
 /// the managed [`DataDir`] when it has a place for it.
 fn window_builder<'a, R: Runtime, M: Manager<R>>(
     manager: &'a M,
     label: &str,
-    page: WebviewUrl,
+    section: &str,
 ) -> WebviewWindowBuilder<'a, R, M> {
+    let page = page_url(section, language_now(manager));
     let builder = WebviewWindowBuilder::new(manager, label, page);
     let webview = manager
         .try_state::<DataDir>()
@@ -78,7 +88,7 @@ pub fn build_panel_window<R: Runtime, M: Manager<R>>(
     manager: &M,
 ) -> tauri::Result<WebviewWindow<R>> {
     let spec = panel_window_spec();
-    window_builder(manager, spec.label, WebviewUrl::App("index.html".into()))
+    window_builder(manager, spec.label, "")
         .title(spec.title)
         .position(spec.x, spec.y)
         .inner_size(spec.width, spec.height)
@@ -255,7 +265,7 @@ pub const SETTINGS_WINDOW_LABEL: &str = "settings";
 /// How the settings window is built: a normal window, with a title bar,
 /// that takes the focus and can be resized.
 pub struct SettingsWindowSpec {
-    pub title: &'static str,
+    pub title: Label,
     pub width: f64,
     pub height: f64,
     pub decorations: bool,
@@ -278,7 +288,7 @@ pub fn settings_size(work_area: (f64, f64), frame: (f64, f64)) -> (f64, f64) {
 
 pub fn settings_window_spec() -> SettingsWindowSpec {
     SettingsWindowSpec {
-        title: "Plinth settings",
+        title: Label::PlinthSettings,
         // Wide enough for the menu, the displays and the settings side by
         // side, with everything in view.
         width: 1040.0,
@@ -308,17 +318,13 @@ pub fn build_settings_window<R: Runtime, M: Manager<R>>(
         return Ok(window);
     }
     let spec = settings_window_spec();
-    let mut builder = window_builder(
-        manager,
-        SETTINGS_WINDOW_LABEL,
-        WebviewUrl::App("index.html#settings".into()),
-    )
-    .title(spec.title)
-    .inner_size(spec.width, spec.height)
-    .resizable(spec.resizable)
-    .decorations(spec.decorations)
-    .always_on_top(spec.always_on_top)
-    .visible(false);
+    let mut builder = window_builder(manager, SETTINGS_WINDOW_LABEL, "settings")
+        .title(language_now(manager).say(&spec.title))
+        .inner_size(spec.width, spec.height)
+        .resizable(spec.resizable)
+        .decorations(spec.decorations)
+        .always_on_top(spec.always_on_top)
+        .visible(false);
     if spec.centered {
         builder = builder.center();
     }
@@ -333,6 +339,21 @@ pub fn build_settings_window<R: Runtime, M: Manager<R>>(
         eprintln!("plinth: could not focus the settings window: {e}");
     }
     Ok(window)
+}
+
+/// Gives the windows that are open their titles in the language of now.
+pub(crate) fn retitle<R: Runtime>(app: &AppHandle<R>) {
+    for (label, spec) in [
+        (SETTINGS_WINDOW_LABEL, settings_window_spec()),
+        (IMPORT_WINDOW_LABEL, import_window_spec()),
+    ] {
+        let Some(window) = app.get_webview_window(label) else {
+            continue;
+        };
+        if let Err(e) = window.set_title(&language_now(app).say(&spec.title)) {
+            eprintln!("plinth: could not change the title of a window: {e}");
+        }
+    }
 }
 
 /// Cuts the settings `window` to the work area of its display (the primary
@@ -370,7 +391,7 @@ pub const IMPORT_WINDOW_LABEL: &str = "import";
 /// narrow for its notes.
 pub fn import_window_spec() -> SettingsWindowSpec {
     SettingsWindowSpec {
-        title: "Import Stream Deck profile",
+        title: Label::ImportProfile,
         width: 560.0,
         height: 640.0,
         ..settings_window_spec()
@@ -389,16 +410,12 @@ pub fn build_import_window<R: Runtime, M: Manager<R>>(
         return Ok(window);
     }
     let spec = import_window_spec();
-    let mut builder = window_builder(
-        manager,
-        IMPORT_WINDOW_LABEL,
-        WebviewUrl::App("index.html#import".into()),
-    )
-    .title(spec.title)
-    .inner_size(spec.width, spec.height)
-    .resizable(spec.resizable)
-    .decorations(spec.decorations)
-    .always_on_top(spec.always_on_top);
+    let mut builder = window_builder(manager, IMPORT_WINDOW_LABEL, "import")
+        .title(language_now(manager).say(&spec.title))
+        .inner_size(spec.width, spec.height)
+        .resizable(spec.resizable)
+        .decorations(spec.decorations)
+        .always_on_top(spec.always_on_top);
     if spec.centered {
         builder = builder.center();
     }
@@ -417,12 +434,36 @@ mod tests {
     fn the_import_window_keeps_its_size() {
         let spec = import_window_spec();
         assert_eq!(IMPORT_WINDOW_LABEL, "import");
-        assert_eq!(spec.title, "Import Stream Deck profile");
+        assert_eq!(
+            UiLanguage::English.say(&spec.title),
+            "Import Stream Deck profile"
+        );
         assert_eq!((spec.width, spec.height), (560.0, 640.0));
         assert!(spec.always_on_top);
         assert!(spec.centered);
         assert!(spec.decorations);
         assert!(spec.resizable);
+    }
+
+    #[test]
+    fn the_language_goes_in_the_url_of_each_window() {
+        let page = |url: &str| WebviewUrl::App(url.into());
+        for (section, language, url) in [
+            ("", UiLanguage::English, "index.html?lang=en"),
+            ("", UiLanguage::Spanish, "index.html?lang=es"),
+            (
+                "settings",
+                UiLanguage::Spanish,
+                "index.html?lang=es#settings",
+            ),
+            (
+                "import",
+                UiLanguage::SimplifiedChinese,
+                "index.html?lang=zh-Hans#import",
+            ),
+        ] {
+            assert_eq!(page_url(section, language), page(url));
+        }
     }
 
     #[test]
@@ -456,7 +497,7 @@ mod tests {
         assert!(spec.centered);
         assert!(spec.decorations);
         assert!(spec.resizable);
-        assert_eq!(spec.title, "Plinth settings");
+        assert_eq!(UiLanguage::English.say(&spec.title), "Plinth settings");
         assert_eq!((spec.width, spec.height), (1040.0, 600.0));
     }
 

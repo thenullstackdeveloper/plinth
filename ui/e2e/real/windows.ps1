@@ -395,7 +395,7 @@ public static class Desk {
 
   public static long Panel(long process) { return WindowOf(process, null, "Plinth").ToInt64(); }
 
-  public static long Settings(long process) { return WindowOf(process, null, "Plinth settings").ToInt64(); }
+  public static long Settings(long process, string title) { return WindowOf(process, null, title).ToInt64(); }
 
   public static bool Minimized(long window) {
     if (!IsWindow(new IntPtr(window))) throw new Exception("there is no window " + window);
@@ -488,7 +488,7 @@ switch ($What) {
   'screens-off' { [Desk]::ScreensOff() }
   'screens-on' { [Desk]::ScreensOn() }
   'panel' { "$([Desk]::Panel($A))" }
-  'settings-window' { "$([Desk]::Settings($A))" }
+  'settings-window' { "$([Desk]::Settings($A, $Text))" }
   'minimize' { [Desk]::Minimize($A, $true) }
   'restore' { [Desk]::Minimize($A, $false) }
   'minimized' { "$([Desk]::Minimized($A))" }

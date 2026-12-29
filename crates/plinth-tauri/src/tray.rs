@@ -29,6 +29,7 @@ use crate::commands::{
 };
 use crate::import::start_import;
 use crate::panel::Panel;
+use crate::say::{language_now, Label, UiLanguage};
 use crate::templates::{check_template, template_loads, TemplateFolders, BUILTIN_PREFIX};
 use crate::window::build_settings_window;
 
@@ -256,8 +257,20 @@ pub fn template_name_from_menu_id(id: &str) -> Option<&str> {
 /// from the menu first built.
 pub struct TrayTemplateItems<R: Runtime>(pub Mutex<Vec<CheckMenuItem<R>>>);
 
-/// The tray menu for `lines` (the `Templates` submenu, then `Quit`), and the
-/// template items in it.
+/// The menu shown now, for a test to read: the tray icon does not give it.
+#[cfg(feature = "test-mode")]
+pub struct TrayMenu<R: Runtime>(pub Mutex<Menu<R>>);
+
+/// The items under the `Templates` submenu, by their ids.
+fn menu_tail(language: UiLanguage) -> [(&'static str, String); 2] {
+    [
+        (TRAY_SETTINGS_ID, language.say(&Label::Settings)),
+        (TRAY_QUIT_ID, language.say(&Label::Quit)),
+    ]
+}
+
+/// The tray menu for `lines` (the `Templates` submenu, then
+/// [`menu_tail`]), and the template items in it.
 fn build_menu<R: Runtime, M: Manager<R>>(
     manager: &M,
     lines: &[MenuLine],
@@ -294,9 +307,10 @@ fn build_menu<R: Runtime, M: Manager<R>>(
             )?)?,
         }
     }
-    let settings = MenuItem::with_id(manager, TRAY_SETTINGS_ID, "Settings…", true, None::<&str>)?;
-    let quit = MenuItem::with_id(manager, TRAY_QUIT_ID, "Quit", true, None::<&str>)?;
-    let menu = Menu::with_items(manager, &[&templates, &settings, &quit])?;
+    let menu = Menu::with_items(manager, &[&templates])?;
+    for (id, label) in menu_tail(language_now(manager)) {
+        menu.append(&MenuItem::with_id(manager, id, label, true, None::<&str>)?)?;
+    }
     Ok((menu, items))
 }
 
@@ -317,6 +331,8 @@ pub fn build_tray<R: Runtime, M: Manager<R>>(
     let (menu, items) = build_menu(manager, &lines)?;
     manager.manage(TrayTemplateItems(Mutex::new(items)));
     manager.manage(TrayLines(Mutex::new(lines.clone())));
+    #[cfg(feature = "test-mode")]
+    manager.manage(TrayMenu(Mutex::new(menu.clone())));
 
     let mut builder = TrayIconBuilder::with_id(TRAY_ID)
         .tooltip(TOOLTIP)
@@ -535,6 +551,10 @@ fn put_templates_menu<R: Runtime>(app: &AppHandle<R>, lines: &[MenuLine]) {
         eprintln!("plinth: the tray icon is gone");
         return;
     };
+    #[cfg(feature = "test-mode")]
+    if let Ok(mut shown) = app.state::<TrayMenu<R>>().0.lock() {
+        *shown = menu.clone();
+    }
     if let Err(e) = tray.set_menu(Some(menu)) {
         eprintln!("plinth: could not put the new templates menu on the tray: {e}");
         return;
@@ -640,6 +660,7 @@ mod tests {
                 layout: Default::default(),
                 motion: Default::default(),
                 keep_mouse_off: true,
+                language: None,
             }),
             PANEL_SIZE,
         )
@@ -971,6 +992,7 @@ sidebar:
                     layout,
                     motion: Default::default(),
                     keep_mouse_off: true,
+                    language: None,
                 }),
                 PANEL_SIZE,
             )
@@ -1135,6 +1157,51 @@ sidebar:
             without_mine
         );
         let _ = std::fs::remove_dir_all(root);
+    }
+
+    /// Every text of the menu, from the first of `Templates` to the last item,
+    /// with the id of those that do something.
+    fn whole_menu(lines: &[MenuLine], language: UiLanguage) -> Vec<(String, String)> {
+        lines
+            .iter()
+            .map(|line| match line {
+                MenuLine::Header(label) => (String::new(), label.clone()),
+                MenuLine::Template(entry) => (entry.id.clone(), entry.label.clone()),
+                MenuLine::Separator => (String::new(), "-".into()),
+                MenuLine::Action { id, label } => (id.clone(), label.clone()),
+            })
+            .chain(menu_tail(language).map(|(id, label)| (id.to_string(), label)))
+            .collect()
+    }
+
+    #[test]
+    fn the_whole_menu_is_in_english_as_it_was() {
+        let lines = templates_menu_model(vec![entry("builtin:desktop/")], Vec::new(), true);
+        let expected = [
+            ("", "Panel locked: unlock it to change template"),
+            ("", "-"),
+            ("", "Built-in"),
+            ("template:builtin:desktop/", "desktop/"),
+            ("", "-"),
+            ("", "My templates"),
+            ("none", "(none)"),
+            ("", "-"),
+            ("import-profile", "Import Stream Deck profile…"),
+            ("reload-templates", "Reload templates"),
+            ("open-templates-folder", "Open templates folder"),
+            ("settings", "Settings…"),
+            ("quit", "Quit"),
+        ]
+        .map(|(id, label)| (id.to_string(), label.to_string()));
+        assert_eq!(whole_menu(&lines, UiLanguage::English), expected);
+    }
+
+    #[test]
+    fn quit_is_said_in_spanish() {
+        let [(settings, _), quit] = menu_tail(UiLanguage::Spanish);
+        // The ids are what a click is known by: they are the same in any language.
+        assert_eq!(settings, TRAY_SETTINGS_ID);
+        assert_eq!(quit, (TRAY_QUIT_ID, "Salir".to_string()));
     }
 
     #[test]

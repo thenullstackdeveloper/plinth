@@ -13,6 +13,7 @@ import type {
   ImportSummary,
   KeyGrid,
   KeySize,
+  LanguageSettings,
   LayoutMode,
   MotionMode,
   NavIntent,
@@ -253,9 +254,32 @@ export type FakeOptions = {
   locked?: boolean;
   /** The key of a template already picked when the page loads, whose question waits for its answer; none when absent. */
   asked?: string;
+  /** The language of Plinth: each part absent is the one of `DEFAULT_LANGUAGE`, English alone. */
+  language?: Partial<LanguageSettings>;
   /** The commands whose answers are kept from the start, as `holdAnswers` does later. None when absent. */
   hold?: HeldCommand[];
 };
+
+/** The language of a Plinth that only offers English, on a Windows in it. */
+export const DEFAULT_LANGUAGE: LanguageSettings = {
+  chosen: null,
+  system: "en",
+  offered: [{ tag: "en", name: "English" }],
+};
+
+/** The ten languages, as a Plinth that has them all offers them. */
+export const TEN_LANGUAGES: LanguageSettings["offered"] = [
+  { tag: "en", name: "English" },
+  { tag: "es", name: "Español" },
+  { tag: "pt-BR", name: "Português (Brasil)" },
+  { tag: "fr", name: "Français" },
+  { tag: "de", name: "Deutsch" },
+  { tag: "pl", name: "Polski" },
+  { tag: "ru", name: "Русский" },
+  { tag: "zh-Hans", name: "简体中文" },
+  { tag: "ja", name: "日本語" },
+  { tag: "ko", name: "한국어" },
+];
 
 /** A command whose answers a test can keep until it lets each go. */
 export type HeldCommand =
@@ -649,6 +673,10 @@ export type FakeCall = { cmd: string; args: unknown };
  * rules then for the program in use, with `panel-changed` fired only if it is another, fire
  * `settings-changed` and answer with the list, as Rust does; a refused one changes and fires
  * nothing. `choose_application_file` answers with `file`, or refuses one already in the list.
+ * `language_settings` answers with `options.language`, and `set_language` keeps the one chosen, fires
+ * `language-changed` with the tag of the one Plinth speaks then, `panel-changed` and
+ * `settings-changed`, and answers with the settings; one that is not offered is refused.
+ * `emitLanguageChanged` chooses one as another window does.
  * `changeApplications` changes any of it and says nothing, `emitInUse` brings another program to the
  * front, `emitLocked` turns the lock and `emitAnswered` answers the question as the panel's own window does.
  */
@@ -670,6 +698,7 @@ export type FakeSetup = Pick<FakeOptions, "sidebarSide" | "failPress" | "motion"
   startupErrors: TemplateError[];
   templates: Pick<FakeTemplates, "active" | "app" | "waiting"> & { builtin: TemplateEntry[]; user: TemplateEntry[] };
   applications: FakeApplications;
+  language: LanguageSettings;
   hold: HeldCommand[];
 };
 
@@ -697,6 +726,7 @@ export function fakeSetup(options: FakeOptions = {}): FakeSetup {
       user: templateEntries(templates.user),
     },
     applications: { ...DEFAULT_APPLICATIONS, ...options.applications },
+    language: { ...DEFAULT_LANGUAGE, ...options.language },
     hold: options.hold ?? [],
   };
 }
@@ -1184,6 +1214,17 @@ export function fakeWindow(
     emit("settings-changed", null);
   };
 
+  let language = setup.language;
+  /** Another language chosen, or the one of the system with null, announced as Rust does. */
+  const chooseLanguage = (tag: string | null): LanguageSettings => {
+    if (tag !== null && !language.offered.some((one) => one.tag === tag)) throw `Plinth does not speak \`${tag}\``;
+    language = { ...language, chosen: tag };
+    emit("language-changed", tag ?? language.system);
+    emit("panel-changed", "language");
+    emit("settings-changed", null);
+    return language;
+  };
+
   if (setup.asked !== undefined) ask(setup.asked);
 
   /** The answers kept, each to be let go, by the command they are of: only of those a test holds. */
@@ -1369,6 +1410,10 @@ export function fakeWindow(
         case "set_sidebar_side":
           state.sidebarSide = (args as { side: SidebarSide }).side;
           return changed();
+        case "language_settings":
+          return language;
+        case "set_language":
+          return chooseLanguage((args as { tag: string | null }).tag);
         case "template_checks":
           return data.contrast;
         case "default_theme":
@@ -1482,6 +1527,8 @@ export function fakeWindow(
     if (another) question = null;
     tellQuestion();
   };
+  /** Another language, chosen in another window. */
+  w.__plinthLanguage = (tag: string | null) => void chooseLanguage(tag);
   /** The lock as a press on the panel turns it. */
   w.__plinthLocked = (locked: boolean) => {
     state.locked = locked;
@@ -1625,6 +1672,14 @@ export async function letAnswerGo(page: Page, cmd: string, index: number): Promi
         window as unknown as { __plinthLetAnswerGo: (c: string, i: number) => void }
       ).__plinthLetAnswerGo(held, at),
     [cmd, index] as const,
+  );
+}
+
+/** Chooses the language `tag`, or the one of the system with null, as another window does. */
+export async function emitLanguageChanged(page: Page, tag: string | null): Promise<void> {
+  await page.evaluate(
+    (t) => (window as unknown as { __plinthLanguage: (t: string | null) => void }).__plinthLanguage(t),
+    tag,
   );
 }
 

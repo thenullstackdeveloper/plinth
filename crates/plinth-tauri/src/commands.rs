@@ -9,13 +9,13 @@ use std::sync::{Arc, Mutex};
 use plinth_application::ports::{DisplayPrefs, KeySize, KeyStateReader, Launchers, Layout, Motion};
 use plinth_application::theme_css::theme_vars;
 use plinth_application::{
-    AppFollow, Clock, ConfigStore, CursorKeeper, DisplayNames, GameKeybindProvider, InputError,
-    InputSender, KeyEvent, LaunchError,
+    AppFollow, Clock, ConfigError, ConfigStore, CursorKeeper, DisplayNames, GameKeybindProvider,
+    InputError, InputSender, KeyEvent, LaunchError,
 };
 use plinth_domain::theme::ThemeName;
 use plinth_domain::{
-    contrast_failures, key_capacity_with, ContrastFailure, Gesture, GridSize, PanelSize,
-    SidebarSide,
+    contrast_failures, key_capacity_with, ContrastFailure, Gesture, GridSize, LanguageTag,
+    PanelSize, SidebarSide,
 };
 use plinth_infra::clock::SystemClock;
 use plinth_infra::config_fs::FsConfigStore;
@@ -39,14 +39,16 @@ use crate::panel::{
     layout_name, motion_name, Answer, GestureDto, NavIntentDto, Panel, PanelError, RenderView,
 };
 use crate::press_gate::PressGate;
+use crate::say::{language_now, Language, UiLanguage};
 use crate::templates::{
     choose_for_display, parse_template_key, template_loads, TemplateFolders, TemplateSource,
     BUILTIN_PREFIX,
 };
 use crate::tray::{
-    rebuild_templates_menu, template_entries, template_label, template_name_from_menu_id,
+    put_menu_again, rebuild_templates_menu, template_entries, template_label,
+    template_name_from_menu_id,
 };
-use crate::window::{monitor_infos, panel_size, placement, MonitorInfo};
+use crate::window::{monitor_infos, panel_size, placement, retitle, MonitorInfo};
 
 /// The input adapter of the running platform. Only Windows sends real keys;
 /// elsewhere the panel logs them.
@@ -144,7 +146,8 @@ impl Outputs {
 }
 
 /// Event telling the UI the panel changed outside a command (a template
-/// picked in the tray), so it asks for the view again. Same name in
+/// picked in the tray), so it asks for the view again. It carries
+/// `"language"` when only the language of what it shows did. Same name in
 /// `ui/src/adapters/panelApi.ts`.
 pub const PANEL_CHANGED_EVENT: &str = "panel-changed";
 
@@ -894,6 +897,125 @@ pub async fn set_sidebar_side(
     Ok(saved)
 }
 
+/// Event telling every window that Plinth speaks another language, with its
+/// tag, so it draws its texts again. Same name in
+/// `ui/src/adapters/panelApi.ts`.
+pub const LANGUAGE_CHANGED_EVENT: &str = "language-changed";
+
+/// A language Plinth settings can choose: its tag, and how those who speak
+/// it call it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct OfferedLanguageDto {
+    pub tag: String,
+    pub name: String,
+}
+
+/// The language as Plinth settings shows it: the one chosen, or `None` for
+/// the system's; the tag of the one that would be; and those there are.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct LanguageSettingsDto {
+    pub chosen: Option<String>,
+    pub system: String,
+    pub offered: Vec<OfferedLanguageDto>,
+}
+
+/// What Plinth settings shows of `language`.
+pub fn language_settings_of(language: &Language) -> LanguageSettingsDto {
+    LanguageSettingsDto {
+        // The one it comes to: `es` for an `es-MX` written by hand.
+        chosen: language
+            .chosen
+            .as_ref()
+            .and_then(|chosen| UiLanguage::among(std::slice::from_ref(chosen), &language.offered))
+            .map(|chosen| chosen.tag().to_string()),
+        system: UiLanguage::pick(None, &language.system, &language.offered)
+            .tag()
+            .to_string(),
+        offered: language
+            .offered
+            .iter()
+            .map(|language| OfferedLanguageDto {
+                tag: language.tag().to_string(),
+                name: language.own_name().to_string(),
+            })
+            .collect(),
+    }
+}
+
+/// The language chosen, and those there are to choose.
+#[tauri::command]
+pub fn language_settings(
+    language: State<'_, Mutex<Language>>,
+) -> Result<LanguageSettingsDto, String> {
+    let language = language.lock().map_err(|e| e.to_string())?;
+    Ok(language_settings_of(&language))
+}
+
+/// Takes `tag` as the language of Plinth and of what `panel` shows, `None`
+/// for the system's, and keeps it with the panel's preferences. Nothing the
+/// panel runs stops. A language that is not offered is refused, and one that
+/// cannot be saved changes nothing: it says why. Answers with the setting as
+/// saved.
+pub fn change_language<I, P, C, S>(
+    panel: &Mutex<Panel<I, P, C, S>>,
+    language: &Mutex<Language>,
+    tag: Option<&str>,
+) -> Result<LanguageSettingsDto, String>
+where
+    I: InputSender,
+    P: GameKeybindProvider,
+    C: Clock,
+    S: ConfigStore,
+{
+    let mut panel = panel.lock().map_err(|e| e.to_string())?;
+    let mut language = language.lock().map_err(|e| e.to_string())?;
+    let chosen = match tag {
+        None => None,
+        Some(tag) => {
+            let offered = language.offered.iter().any(|offered| offered.tag() == tag);
+            let parsed = LanguageTag::parse(tag).ok().filter(|_| offered);
+            Some(parsed.ok_or_else(|| format!("unknown language `{tag}`"))?)
+        }
+    };
+    let next = Language {
+        chosen: chosen.clone(),
+        ..language.clone()
+    };
+    panel
+        .choose_language(chosen, next.texts())
+        .map_err(|ConfigError(why)| format!("The language could not be saved: {why}"))?;
+    *language = next;
+    Ok(language_settings_of(&language))
+}
+
+/// Takes the language the user chose, by its tag, or `None` for the
+/// system's, and shows everything in it at once: the tray, the windows and
+/// the template. Answers with the setting as saved.
+#[tauri::command]
+pub async fn set_language(
+    tag: Option<String>,
+    app: AppHandle,
+) -> Result<LanguageSettingsDto, String> {
+    in_turn(|| {
+        let saved = change_language(
+            &app.state::<Mutex<AppPanel>>(),
+            &app.state::<Mutex<Language>>(),
+            tag.as_deref(),
+        )?;
+        put_menu_again(&app);
+        retitle(&app);
+        // In the turn, so two changes are told in their order.
+        let told = app
+            .emit(LANGUAGE_CHANGED_EVENT, language_now(&app).tag())
+            .and_then(|()| app.emit(PANEL_CHANGED_EVENT, "language"))
+            .and_then(|()| app.emit(SETTINGS_CHANGED_EVENT, ()));
+        if let Err(e) = told {
+            eprintln!("plinth: could not tell the windows the language: {e}");
+        }
+        Ok(saved)
+    })
+}
+
 /// A pair of a template's colours that falls short of its contrast, as
 /// Plinth settings and the import window show it: the button, by its id,
 /// or `None` for the theme; its tone, by name; the two tokens; the ratio
@@ -1167,9 +1289,10 @@ pub async fn import_cancel(app: AppHandle) -> Result<(), String> {
 mod tests {
     use super::*;
     use crate::panel::{FOLDERS_TEMPLATE, KEYS_TEMPLATE, PANEL_SIZE};
+    use crate::say::UiLanguage;
     use crate::templates::{columns_template, ten_columns_template, TemplateFolders};
     use crate::tray::{template_name_from_menu_id, templates_menu_for, MenuLine};
-    use plinth_application::ports::Prefs;
+    use plinth_application::ports::{ConfigError, Prefs};
     use plinth_application::testing::{
         FailingInputSender, FakeClock, FakeCursorKeeper, FakeInputSender, InMemoryConfigStore,
         RecordingBackground,
@@ -1177,7 +1300,9 @@ mod tests {
     use plinth_application::{
         AppName, Association, Background, Front, FrontApp, Launchers, Run, STEADY,
     };
-    use plinth_domain::{ComponentId, DomainError, LauncherName, PageId, PanelSize, ScanCode};
+    use plinth_domain::{
+        ComponentId, DomainError, LanguageTag, LauncherName, PageId, PanelSize, ScanCode,
+    };
     use plinth_infra::template_dir::{TemplateDir, TemplatePackage};
     use std::collections::BTreeMap;
     use std::path::PathBuf;
@@ -2084,6 +2209,193 @@ sidebar:
             assert_eq!(parse_motion(name), Some(motion));
         }
         assert_eq!(parse_motion("fast"), None);
+    }
+
+    // --- The language ---
+
+    /// `run` holds W and `farm` loops F every second, on the second page, each
+    /// with a label in Spanish.
+    const RUNNING_TEMPLATE: &str = r#"schema_version: "1.0"
+metadata: { game: "World of Warcraft", version: "1.0", author: "plinth" }
+pages:
+  - id: main
+    components:
+      - { id: map, position: { row: 0, col: 0 }, keys: "m", label: "Map" }
+  - id: farming
+    components:
+      - { id: run, position: { row: 0, col: 0 }, hold: "w", label: "Run", languages: { es: { label: "Correr" } } }
+      - { id: farm, position: { row: 0, col: 1 }, loop: { keys: "f", every_ms: 1000 }, label: "Farm", languages: { es: { label: "Cosechar" } } }
+sidebar:
+  default_side: right
+  components:
+    - { id: lock, position: { row: 0, col: 0 }, action: "app.toggle_lock", label: "Lock" }
+"#;
+
+    /// Preferences that can be read and never saved.
+    struct ReadOnlyConfig;
+
+    impl ConfigStore for ReadOnlyConfig {
+        fn load(&self) -> Result<Prefs, ConfigError> {
+            InMemoryConfigStore::default().load()
+        }
+
+        fn save(&self, _prefs: &Prefs) -> Result<(), ConfigError> {
+            Err(ConfigError("prefs.json is read-only".into()))
+        }
+    }
+
+    type RunningPanel<S> = Mutex<Panel<FakeInputSender, StaticKeybindProvider, FakeClock, S>>;
+
+    /// A panel of `RUNNING_TEMPLATE` in English, on its second page with both
+    /// buttons running, and the background its loop is in.
+    fn running_panel<S: ConfigStore>(config: S) -> (RunningPanel<S>, Arc<RecordingBackground>) {
+        let mut panel = Panel::new(
+            &TemplatePackage::single_file(RUNNING_TEMPLATE),
+            StaticKeybindProvider::demo(),
+            FakeInputSender::new(),
+            FakeClock::new(),
+            config,
+            PANEL_SIZE,
+        )
+        .expect("the template loads");
+        let background = Arc::new(RecordingBackground::new());
+        panel.set_background(Arc::clone(&background) as Arc<dyn Background>);
+        panel.set_languages(vec![LanguageTag::parse("en-US").unwrap()]);
+        panel.answer_navigate(&NavIntentDto::NextPage).unwrap();
+        for id in ["run", "farm"] {
+            let seen = panel.render().view.key;
+            panel.press(id, &seen, false, Gesture::Tap).unwrap();
+        }
+        (Mutex::new(panel), background)
+    }
+
+    /// A Plinth that offers English and Spanish on a Windows in English.
+    fn two_languages() -> Mutex<Language> {
+        Mutex::new(Language {
+            system: vec![LanguageTag::parse("en-US").unwrap()],
+            chosen: None,
+            offered: vec![UiLanguage::English, UiLanguage::Spanish],
+        })
+    }
+
+    /// The labels of the page on screen.
+    fn labels_on<S: ConfigStore>(panel: &RunningPanel<S>) -> Vec<Option<String>> {
+        let view = panel.lock().unwrap().render();
+        let page = view.view.page;
+        page.components.iter().map(|c| c.label.clone()).collect()
+    }
+
+    /// The panel is on its second page with both buttons running, and nothing
+    /// but the first press of W was ever sent.
+    fn assert_still_running<S: ConfigStore>(
+        panel: &RunningPanel<S>,
+        background: &RecordingBackground,
+    ) {
+        let panel = panel.lock().unwrap();
+        let view = panel.render();
+        assert_eq!(view.view.location.page_index, 1);
+        assert_eq!(active_in(&view, "run")["kind"], "hold");
+        assert_eq!(active_in(&view, "farm")["kind"], "loop");
+        assert_eq!(
+            panel.input().recorded(),
+            vec![KeyEvent::down(ScanCode(17))],
+            "no key is sent and none is let go"
+        );
+        assert_eq!(background.started().len(), 1);
+        assert_eq!(background.stopped(), vec![]);
+        assert_eq!(background.stops_of_all(), 0);
+    }
+
+    #[test]
+    fn the_language_settings_are_written_as_the_ui_reads_them() {
+        let mut language = Language {
+            system: vec![LanguageTag::parse("es-MX").unwrap()],
+            ..two_languages().into_inner().unwrap()
+        };
+        assert_eq!(
+            serde_json::to_value(language_settings_of(&language)).unwrap(),
+            serde_json::json!({
+                "chosen": null,
+                "system": "es",
+                "offered": [
+                    { "tag": "en", "name": "English" },
+                    { "tag": "es", "name": "Español" },
+                ],
+            })
+        );
+        // The one of the system is still told with another one chosen.
+        language.chosen = Some(LanguageTag::parse("en").unwrap());
+        let settings = language_settings_of(&language);
+        assert_eq!(settings.chosen.as_deref(), Some("en"));
+        assert_eq!(settings.system, "es");
+        // One written by hand is the one it comes to, and one that is not offered is none.
+        for (written, chosen) in [("es-MX", Some("es")), ("en-GB", Some("en")), ("fr", None)] {
+            language.chosen = LanguageTag::parse(written).ok();
+            assert_eq!(
+                language_settings_of(&language).chosen.as_deref(),
+                chosen,
+                "{written}"
+            );
+        }
+    }
+
+    #[test]
+    fn changing_the_language_keeps_what_runs() {
+        let (panel, background) = running_panel(InMemoryConfigStore::default());
+        let language = two_languages();
+        assert_still_running(&panel, &background);
+
+        let settings = change_language(&panel, &language, Some("es")).unwrap();
+
+        assert_eq!(settings.chosen.as_deref(), Some("es"));
+        assert_eq!(settings, language_settings_of(&language.lock().unwrap()));
+        assert_eq!(language.lock().unwrap().ui(), UiLanguage::Spanish);
+        assert_eq!(
+            labels_on(&panel),
+            [Some("Correr".into()), Some("Cosechar".into())]
+        );
+        assert_still_running(&panel, &background);
+        let saved = || panel.lock().unwrap().config().load().unwrap().language;
+        assert_eq!(saved(), LanguageTag::parse("es").ok());
+
+        // And back to the one of the system.
+        let settings = change_language(&panel, &language, None).unwrap();
+        assert_eq!(settings.chosen, None);
+        assert_eq!(language.lock().unwrap().ui(), UiLanguage::English);
+        assert_eq!(labels_on(&panel), [Some("Run".into()), Some("Farm".into())]);
+        assert_still_running(&panel, &background);
+        assert_eq!(saved(), None);
+    }
+
+    #[test]
+    fn a_language_that_cannot_be_saved_changes_nothing() {
+        let (panel, background) = running_panel(ReadOnlyConfig);
+        let language = two_languages();
+        let before = language.lock().unwrap().clone();
+
+        let why = change_language(&panel, &language, Some("es")).unwrap_err();
+
+        assert!(why.contains("prefs.json is read-only"), "{why}");
+        assert_eq!(*language.lock().unwrap(), before);
+        assert_eq!(labels_on(&panel), [Some("Run".into()), Some("Farm".into())]);
+        assert_still_running(&panel, &background);
+    }
+
+    #[test]
+    fn a_language_that_is_not_offered_is_refused() {
+        let (panel, background) = running_panel(InMemoryConfigStore::default());
+        let language = two_languages();
+        let before = language.lock().unwrap().clone();
+
+        // One Plinth knows and does not offer, one it does not know, and none at all.
+        for tag in ["fr", "ca", "Spanish", ""] {
+            let why = change_language(&panel, &language, Some(tag));
+            assert!(why.is_err(), "{tag}");
+        }
+
+        assert_eq!(*language.lock().unwrap(), before);
+        assert_eq!(panel.lock().unwrap().config().saves(), 0);
+        assert_still_running(&panel, &background);
     }
 
     /// `dim` writes dark text over the default button, `toned` the text of

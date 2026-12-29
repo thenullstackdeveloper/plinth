@@ -168,8 +168,8 @@ export const touchAndScreensOff = (x, y, ms, after) => windows("finger-screens-o
 /** The window of the panel of the Plinth `pid`. */
 export const panelWindow = (pid) => windows("panel", pid);
 
-/** The window of the settings of the Plinth `pid`. */
-export const settingsWindow = (pid) => windows("settings-window", pid);
+/** The window of the settings of the Plinth `pid`, by its title, which is in the language Plinth speaks. */
+export const settingsWindow = (pid, title = "Plinth settings") => windows("settings-window", pid, "-Text", title);
 
 /** Minimizes the window `hwnd`, and gives the focus to nobody. */
 export const minimize = (hwnd) => windows("minimize", hwnd);

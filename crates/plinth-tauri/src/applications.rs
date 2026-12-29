@@ -832,6 +832,7 @@ sidebar:
                     layout: Layout::default(),
                     motion: Motion::default(),
                     keep_mouse_off: true,
+                    language: None,
                 }),
                 size,
             )

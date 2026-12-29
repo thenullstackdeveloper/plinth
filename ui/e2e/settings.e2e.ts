@@ -13,6 +13,7 @@ import {
   emitAnswered,
   emitDisplaysChanged,
   emitInUse,
+  emitLanguageChanged,
   emitLocked,
   emitPanelChanged,
   emitReadings,
@@ -29,6 +30,7 @@ import {
   installFakeBackend,
   letAnswerGo,
   readout,
+  TEN_LANGUAGES,
   THREE_DISPLAYS,
 } from "./fakeBackend";
 
@@ -530,6 +532,173 @@ test("settings keeps the mouse off the panel until it is unchecked", async ({ pa
   await expect(box).not.toBeChecked();
 });
 
+/** The setting of the language: its name ends with `Language` whatever the one Plinth speaks. */
+const language = (page: Page): Locator => page.getByRole("combobox", { name: /\bLanguage$/ });
+
+/** What there is to choose in it, and the one that is chosen. */
+const languagesListed = (page: Page): Promise<{ all: string[]; chosen: string | undefined }> =>
+  language(page).evaluate((select: HTMLSelectElement) => ({
+    all: [...select.options].map((option) => option.text),
+    chosen: select.selectedOptions[0]?.text,
+  }));
+
+/** The languages by their own names. */
+const OWN_NAMES = [
+  "English",
+  "Español",
+  "Português (Brasil)",
+  "Français",
+  "Deutsch",
+  "Polski",
+  "Русский",
+  "简体中文",
+  "日本語",
+  "한국어",
+];
+
+test("with a single language there is no setting for it", async ({ page }) => {
+  await openSettings(page);
+  // It has been asked for, so it is not that it has yet to come.
+  await expect.poll(async () => (await calls(page)).filter(({ cmd }) => cmd === "language_settings").length).toBeGreaterThan(0);
+  await expect(language(page)).toHaveCount(0);
+  await expect(page.getByText(/Language/)).toHaveCount(0);
+});
+
+test("the language is the one of the system, or any of the ten by its own name", async ({ page }) => {
+  await openSettings(page, { language: { offered: TEN_LANGUAGES } });
+  await expect(language(page)).toBeVisible();
+  expect(await languagesListed(page)).toEqual({
+    all: ["System default (English)", ...OWN_NAMES],
+    chosen: "System default (English)",
+  });
+
+  await language(page).selectOption({ label: "Español" });
+  await expect.poll(() => lastArgs(page, "set_language")).toEqual({ tag: "es" });
+  await expect.poll(async () => (await languagesListed(page)).chosen).toBe("Español");
+  // The window speaks it, and the word to find the setting by is still there.
+  await expect(language(page)).toHaveAccessibleName("Idioma · Language");
+  await expect(page.locator("html")).toHaveAttribute("lang", "es");
+  const { all } = await languagesListed(page);
+  expect(all.slice(1)).toEqual(OWN_NAMES);
+  expect(all[0]).toContain("(English)");
+  expect(all[0]).not.toContain("System default");
+
+  // And back to the one of the system.
+  await language(page).selectOption({ index: 0 });
+  await expect.poll(() => lastArgs(page, "set_language")).toEqual({ tag: null });
+  await expect.poll(() => languagesListed(page)).toEqual({
+    all: ["System default (English)", ...OWN_NAMES],
+    chosen: "System default (English)",
+  });
+  await expect(page.locator("html")).toHaveAttribute("lang", "en");
+});
+
+test("the setting says which language the system has, and which is chosen", async ({ page }) => {
+  await openSettings(page, { language: { offered: TEN_LANGUAGES, system: "ja", chosen: "en" } });
+  expect(await languagesListed(page)).toEqual({ all: ["System default (日本語)", ...OWN_NAMES], chosen: "English" });
+});
+
+test("a language that is refused is told at the foot, and the one there was stays", async ({ page }) => {
+  await openSettings(page, { language: { offered: TEN_LANGUAGES } });
+  await page.evaluate(() => {
+    type Internals = { invoke: (cmd: string, args: unknown) => Promise<unknown> };
+    const internals = (window as unknown as { __TAURI_INTERNALS__: Internals }).__TAURI_INTERNALS__;
+    const { invoke } = internals;
+    internals.invoke = (cmd, args) =>
+      cmd === "set_language" ? Promise.reject("prefs.json could not be written") : invoke(cmd, args);
+  });
+  await language(page).selectOption({ label: "Español" });
+  await expect(page.getByRole("alert")).toHaveText("prefs.json could not be written");
+  await expect.poll(async () => (await languagesListed(page)).chosen).toBe("System default (English)");
+  await expect(page.locator("html")).toHaveAttribute("lang", "en");
+});
+
+test("the language chosen in the settings changes the dialog that is on the panel", async ({ page, context }) => {
+  const panel = await context.newPage();
+  await panel.setViewportSize({ width: 900, height: 300 });
+  const options = { language: { offered: TEN_LANGUAGES } };
+  await installFakeBackend(panel, options);
+  await panel.goto("/");
+  await panel.getByRole("button", { name: "Quit", exact: true }).click();
+  const dialog = panel.getByRole("alertdialog");
+  await expect(dialog).toHaveAccessibleName("Quit Plinth?");
+
+  await openSettings(page, options);
+  await language(page).selectOption({ label: "Español" });
+  await expect.poll(() => lastArgs(page, "set_language")).toEqual({ tag: "es" });
+  // Each page has its own backend: the one of the panel hears of what the settings sent.
+  const { tag } = (await lastArgs(page, "set_language")) as { tag: string };
+  await emitLanguageChanged(panel, tag);
+
+  await expect(dialog).toHaveAccessibleName("¿Salir de Plinth?");
+  await expect(dialog.getByRole("button")).toHaveText(["Cancelar", "Salir"]);
+  await expect(panel.locator("html")).toHaveAttribute("lang", "es");
+  // The buttons of the template are still its own.
+  await expect(panel.locator(".sidebar").getByRole("button", { name: "Quit", exact: true })).toHaveCount(1);
+});
+
+/** The last thing of the settings, whatever the language. */
+const contrastCheck = (page: Page): Locator => page.locator(".settings-window__options .import-view__notes");
+
+/** Opens Plinth settings in the language `chosen` of the ten, with three displays, and waits until all of it is painted. */
+async function openSpeaking(page: Page, chosen: string): Promise<void> {
+  await installFakeBackend(page, { displays: THREE_DISPLAYS, language: { offered: TEN_LANGUAGES, chosen } });
+  await page.goto(`/?lang=${chosen}#settings`);
+  await expect(language(page)).toBeVisible();
+  await expect(page.locator(".display-map")).toBeVisible();
+  await expect(contrastCheck(page)).toBeVisible();
+  await expect(page.locator("main.settings-window")).toHaveCSS("background-color", "rgb(17, 18, 26)");
+  await page.evaluate(async () => {
+    await document.fonts.ready;
+    await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+  });
+}
+
+for (const [name, chosen] of [
+  ["English", "en"],
+  ["Spanish", "es"],
+] as const) {
+  test(`every setting is in view with the language among them, in ${name}`, async ({ page }) => {
+    await openSpeaking(page, chosen);
+    await expect(language(page)).toBeInViewport({ ratio: 1 });
+    for (const selector of SCROLLERS) expect(await overflowOf(page, selector), selector).toEqual(NO_OVERFLOW);
+    expect(await cutTexts(page)).toEqual([]);
+    await expect(contrastCheck(page)).toBeInViewport({ ratio: 1 });
+  });
+}
+
+test("a window that opens in Spanish is never painted in English first", async ({ page }) => {
+  await page.addInitScript(() => {
+    const seen = { langs: [] as string[], names: [] as string[] };
+    Object.assign(window, { __seen: seen });
+    const look = () => {
+      const root = document.getElementById("root");
+      if (root === null || root.childNodes.length === 0) return;
+      const lang = document.documentElement.lang;
+      if (seen.langs.at(-1) !== lang) seen.langs.push(lang);
+      for (const label of document.querySelectorAll("select")) {
+        const name = label.labels?.[0]?.textContent ?? label.getAttribute("aria-label") ?? "";
+        const said = `${name} ${label.options[0]?.text ?? ""}`;
+        if (/Language/.test(said) && seen.names.at(-1) !== said) seen.names.push(said);
+      }
+    };
+    new MutationObserver(look).observe(document, { childList: true, subtree: true, characterData: true, attributes: true });
+    const everyFrame = () => {
+      look();
+      requestAnimationFrame(everyFrame);
+    };
+    requestAnimationFrame(everyFrame);
+  });
+  await openSpeaking(page, "es");
+  await expect(language(page)).toHaveAccessibleName("Idioma · Language");
+  const seen = await page.evaluate(
+    () => (window as unknown as { __seen: { langs: string[]; names: string[] } }).__seen,
+  );
+  expect(seen.langs).toEqual(["es"]);
+  expect(seen.names.length).toBeGreaterThan(0);
+  expect(seen.names.filter((name) => !name.includes("Idioma") || name.includes("System default"))).toEqual([]);
+});
+
 test("settings puts the sidebar on the side chosen", async ({ page }) => {
   await page.goto("/#settings");
   const left = page.getByRole("radio", { name: "Left", exact: true });
@@ -577,6 +746,7 @@ async function openListening(page: Page, options: FakeOptions): Promise<void> {
       return heard.sort();
     })
     .toEqual([
+      "language-changed",
       ...Array(3).fill("panel-changed"),
       "panel-readings",
       ...Array(3).fill("settings-changed"),

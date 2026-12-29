@@ -38,7 +38,7 @@ pub use key::{
     limits, ComponentPosition, KeyBinding, KeyChord, KeyMacro, ScanCode, SchemaVersion,
     SidebarSide, Stroke, VisualProps,
 };
-pub use language::{LanguageEntry, LanguageTag};
+pub use language::{choose, LanguageEntry, LanguageTag};
 pub use nav::{DeckIndex, NavIntent, NavState, NavTransition};
 pub use runtime::{Activity, LockRule, RuntimeState};
 pub use show::{ClockFormat, LocalTime, MemoryUnit, MemoryUse, Reading, Show, Source};

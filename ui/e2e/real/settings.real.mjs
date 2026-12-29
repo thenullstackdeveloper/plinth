@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import { expect, test as base } from "@playwright/test";
 
 import { shot, startPlinth } from "./plinth.mjs";
-import { monitorNames, resolution, setResolution, windowSize } from "./windows.mjs";
+import { monitorNames, resolution, setResolution, settingsWindow, windowSize } from "./windows.mjs";
 
 const TEMPLATE = fileURLToPath(new URL("./panel", import.meta.url));
 
@@ -383,6 +383,114 @@ test("a template too wide for the keys chosen opens, and gets them where they fi
     } finally {
       await setResolution(before.width, before.height);
     }
+  } finally {
+    await plinth.stop();
+  }
+});
+
+/** The setting of the language: its name ends with `Language` whatever the one Plinth speaks. */
+const language = (settings) => settings.getByRole("combobox", { name: /\bLanguage$/ });
+
+/** Writes down from the start of the page what language it says and how the setting of the language is painted. */
+const watchLanguage = () => {
+  const seen = { langs: [], texts: [] };
+  window.languageSeen = seen;
+  const look = () => {
+    const root = document.getElementById("root");
+    if (root === null || root.childNodes.length === 0) return;
+    const { lang } = document.documentElement;
+    if (seen.langs.at(-1) !== lang) seen.langs.push(lang);
+    for (const select of document.querySelectorAll("select")) {
+      const name = select.labels?.[0]?.textContent ?? select.getAttribute("aria-label") ?? "";
+      const text = `${name} ${select.options[0]?.text ?? ""}`;
+      if (/Language/.test(text) && seen.texts.at(-1) !== text) seen.texts.push(text);
+    }
+  };
+  new MutationObserver(look).observe(document, { childList: true, subtree: true, characterData: true, attributes: true });
+  const everyFrame = () => {
+    look();
+    requestAnimationFrame(everyFrame);
+  };
+  requestAnimationFrame(everyFrame);
+};
+
+/**
+ * Until all of Plinth speaks: `tag` in its windows, `title` in the dialog that is on the panel, `button` on a button
+ * of its template, which says it in both, and `quit` in the tray.
+ */
+async function expectSpeaks(plinth, { tag, title, button, quit }) {
+  for (const window of [plinth.page, plinth.settingsPage]) {
+    await expect(window.locator("html")).toHaveAttribute("lang", tag, DONE);
+  }
+  await expect(plinth.page.getByRole("alertdialog")).toHaveAccessibleName(title, DONE);
+  await expect(plinth.page.locator(".page").getByRole("button", { name: button, exact: true })).toBeVisible(DONE);
+  await expect.poll(async () => (await plinth.trayItems()).quit, { ...DONE, message: "Quit in the tray" }).toBe(quit);
+}
+
+const IN_SPANISH = { tag: "es", title: "¿Salir de Plinth?", button: "Tecla", quit: "Salir" };
+const IN_ENGLISH = { tag: "en", title: "Quit Plinth?", button: "Key", quit: "Quit" };
+
+test("Plinth speaks the language of Windows from the first moment, and the one chosen at once and from then on", async () => {
+  const plinth = await startPlinth({ template: TEMPLATE, settings: true, language: "es-ES", everyLanguage: true });
+  const askToQuit = ({ page }) => page.locator(".sidebar").getByRole("button", { name: "Quit", exact: true }).click();
+  const savedLanguage = () => JSON.parse(readFileSync(join(plinth.dir, "prefs.json"), "utf8")).language ?? null;
+  try {
+    const { page, settingsPage: settings } = plinth;
+    await test.step("no window is painted in English first", async () => {
+      await settings.addInitScript(watchLanguage);
+      await settings.reload();
+      await settings.waitForSelector("main.settings-window .display-map", { timeout: 20_000 });
+      await expect(language(settings)).toHaveAccessibleName("Idioma · Language");
+      const seen = await settings.evaluate(() => window.languageSeen);
+      expect(seen.langs, "the language of the page once there is something in it").toEqual(["es"]);
+      expect(seen.texts.length).toBeGreaterThan(0);
+      expect(seen.texts.filter((text) => !text.includes("Idioma") || text.includes("System default"))).toEqual([]);
+      await shot(settings, "settings-spanish");
+    });
+
+    await test.step("the panel and the tray speak it", async () => {
+      await askToQuit(plinth);
+      await expectSpeaks(plinth, IN_SPANISH);
+      await expect(page.getByRole("alertdialog").getByRole("button")).toHaveText(["Cancelar", "Salir"]);
+      await shot(page, "quit-spanish");
+    });
+
+    await test.step("another one changes everything, with the dialog still there", async () => {
+      await language(settings).selectOption({ label: "English" });
+      await expectSpeaks(plinth, IN_ENGLISH);
+      expect(await settingsWindow(plinth.child.pid, "Plinth settings"), "the title of the window").not.toBe("0");
+      await expect(settings.getByRole("alert")).toHaveCount(0);
+      expect(savedLanguage()).toBe("en");
+
+      await language(settings).selectOption({ label: "Español" });
+      await expectSpeaks(plinth, IN_SPANISH);
+      expect(savedLanguage()).toBe("es");
+      await expect(settingsWindow(plinth.child.pid, "Plinth settings")).rejects.toThrow();
+    });
+
+    await test.step("it is remembered, though Windows has another", async () => {
+      await language(settings).selectOption({ label: "English" });
+      await expectSpeaks(plinth, IN_ENGLISH);
+      const again = await plinth.restart();
+      await expect(again.page.getByRole("alertdialog")).toHaveCount(0);
+      await askToQuit(again);
+      await expectSpeaks(again, IN_ENGLISH);
+      await expect
+        .poll(() => language(again.settingsPage).evaluate((select) => select.selectedOptions[0]?.text), DONE)
+        .toBe("English");
+
+      // And the one of Windows is a choice too.
+      await language(again.settingsPage).selectOption({ index: 0 });
+      await expectSpeaks(again, IN_SPANISH);
+      expect(savedLanguage()).toBeNull();
+    });
+
+    await test.step("with none chosen, another language of Windows is followed once Plinth opens again", async () => {
+      const again = await plinth.restart(undefined, { language: "en-GB,es-ES" });
+      await askToQuit(again);
+      await expectSpeaks(again, IN_ENGLISH);
+      expect(savedLanguage()).toBeNull();
+    });
   } finally {
     await plinth.stop();
   }
