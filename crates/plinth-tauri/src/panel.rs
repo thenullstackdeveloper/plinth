@@ -175,13 +175,18 @@ impl StartupError {
     /// What the error card says of it, in `language`.
     pub fn card(&self, language: UiLanguage) -> TemplateErrorPayload {
         match self {
-            Self::Template(refusal) => TemplateErrorPayload {
-                name: refusal.name.clone(),
-                message: refusal.reason(language),
-            },
+            Self::Template(refusal) => {
+                let reason = refusal.reason(language);
+                TemplateErrorPayload {
+                    name: refusal.name.clone(),
+                    message: reason.message,
+                    original: reason.original,
+                }
+            }
             Self::Launchers(error) => TemplateErrorPayload {
                 name: LAUNCHERS_FILE.to_string(),
                 message: language.explain(&Failure::LaunchersIgnored(error)),
+                original: None,
             },
         }
     }
@@ -2251,7 +2256,35 @@ folders:
             [TemplateErrorPayload {
                 name: "raid".into(),
                 message: "`raid` ya no está en su carpeta".into(),
+                original: None,
             }]
+        );
+    }
+
+    /// The card gets both, so who asks for help has the words in English.
+    #[test]
+    fn the_card_of_a_template_has_its_reason_and_the_original() {
+        let error = StartupError::from(TemplateRefusal {
+            name: "raid".into(),
+            why: crate::templates::Refusal::DidNotLoad(plinth_application::TemplateError::Number {
+                field: "row".into(),
+            }),
+        });
+        let card = |message: &str, original: Option<&str>| TemplateErrorPayload {
+            name: "raid".into(),
+            message: message.into(),
+            original: original.map(str::to_string),
+        };
+        assert_eq!(
+            error.card(UiLanguage::Spanish),
+            card(
+                "el campo numérico `row` no es válido",
+                Some("invalid numeric field `row`")
+            )
+        );
+        assert_eq!(
+            error.card(UiLanguage::English),
+            card("invalid numeric field `row`", None)
         );
     }
 

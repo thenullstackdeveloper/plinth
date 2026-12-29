@@ -740,13 +740,23 @@ main:has(> .panel) {
   font-weight: var(--plinth-font-label-weight);
 }
 
-/* The validator's message as it came, wrapped wherever it has to be. */
-.template-error-card__message {
-  margin: 0;
+/* The reason as it came and, under it and smaller, its original in English:
+   wrapped wherever they have to be, and moved together when they do not fit. */
+.template-error-card__reason {
   min-height: 0;
   overflow: auto;
+}
+
+.template-error-card__message,
+.template-error-card__original {
+  margin: 0;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+
+.template-error-card__original {
+  margin-top: 4px;
+  font-size: 0.8em;
 }
 
 .template-error-card__close {

@@ -172,8 +172,8 @@ core.
   `code` (`InvalidCode`) says what is wrong and `at` (`Location`: the template, a page or a
   component) says where, and its text is the 1.0 message word for word. A request the panel
   refuses at run time is a `Refusal`. `DomainError` keeps only the run-time errors the user
-  sees, `ActionNotBound` and `UnknownComponent`. Infra still hands the host a `TemplateError`
-  with the text.
+  sees, `ActionNotBound` and `UnknownComponent`. Infra hands the host a
+  `TemplateError`, which says what is wrong and where as types: the host writes it in each language.
 
 ### `plinth-application` — use cases + ports
 - **Use cases**: `press`, `release_all`, `release_repeat`, `stop_repeats`, `check_held`, `loop_failed`, `query_render_state`, `navigate`, `toggle_lock`, `switch_sidebar_side`, `load_template`, `refresh_keybinds`.

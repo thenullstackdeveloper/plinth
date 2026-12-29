@@ -146,7 +146,7 @@ test("the quit dialog and the template card cover the error strip, and Quit stay
   await expect(strip).toBeVisible();
 
   // A card as tall as the window reaches the strip, and is painted over it.
-  await emitTemplateError(page, { name: "broken", message: "line\n".repeat(60) });
+  await emitTemplateError(page, { name: "broken", message: "line\n".repeat(60), original: null });
   const card = await box(page.locator(".template-error-card"));
   expect(card.y + card.height).toBeGreaterThan(b.y);
   const top = await page.evaluate(

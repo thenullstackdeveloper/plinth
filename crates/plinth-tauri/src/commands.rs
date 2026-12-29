@@ -37,7 +37,7 @@ use crate::import::{
 };
 use crate::panel::{layout_name, motion_name, Answer, GestureDto, NavIntentDto, Panel, RenderView};
 use crate::press_gate::PressGate;
-use crate::say::{language_now, Failure, Label, Language, UiLanguage};
+use crate::say::{language_now, Failure, Label, Language, ReasonDto, UiLanguage};
 use crate::templates::{
     choose_for_display, parse_template_key, template_loads, Refusal, TemplateFolders,
     TemplateRefusal, TemplateSource, BUILTIN_PREFIX,
@@ -170,6 +170,8 @@ pub const TEMPLATE_ERROR_EVENT: &str = "template-error";
 pub struct TemplateErrorPayload {
     pub name: String,
     pub message: String,
+    /// The reason in English, when it is said in another language.
+    pub original: Option<String>,
 }
 
 /// The panel as the app manages it. The same type is used in `manage` and in
@@ -729,7 +731,7 @@ pub async fn set_display_settings(
     full_screen: bool,
     panel: State<'_, Mutex<AppPanel>>,
     app: AppHandle,
-) -> Result<DisplaySettingsDto, String> {
+) -> Result<DisplaySettingsDto, ReasonDto> {
     let window = app
         .get_webview_window("main")
         .ok_or_else(|| "the panel window is gone".to_string())?;
@@ -739,7 +741,7 @@ pub async fn set_display_settings(
         full_screen,
     };
     let folders = app.state::<TemplateFolders>();
-    let saved = in_turn(|| -> Result<DisplaySettingsDto, String> {
+    let saved = in_turn(|| -> Result<DisplaySettingsDto, ReasonDto> {
         let wanted = wanted_now(&app);
         let (target, saved) = {
             let mut panel = panel.lock().map_err(|e| e.to_string())?;
@@ -749,7 +751,7 @@ pub async fn set_display_settings(
                 &mut panel,
                 panel_size(&choice, &monitors),
             )
-            .map_err(|refusal| language_now(&app).explain(&Failure::Template(&refusal)))?;
+            .map_err(|refusal| language_now(&app).reason(&Failure::Template(&refusal)))?;
             panel.set_display(choice);
             panel.follow_monitor(&monitors);
             rebuild_templates_menu(&app, &panel);
@@ -1289,12 +1291,12 @@ where
 /// Nothing here waits for the main thread, which may itself be waiting for
 /// the panel's lock.
 #[tauri::command]
-pub async fn set_template(key: String, app: AppHandle) -> Result<(), String> {
+pub async fn set_template(key: String, app: AppHandle) -> Result<(), ReasonDto> {
     pick_in_turn(&app, |folders, follow, panel| {
         pick_template(folders, follow, panel, &key)
     })
     .map(|_| ())
-    .map_err(|refusal| language_now(&app).explain(&Failure::Template(&refusal)))
+    .map_err(|refusal| language_now(&app).reason(&Failure::Template(&refusal)))
 }
 
 /// The variables of Plinth's `default` theme, as `render_state` writes a
@@ -1752,14 +1754,21 @@ sidebar:
     }
 
     #[test]
-    fn template_error_payload_serializes_name_and_message() {
-        let payload = TemplateErrorPayload {
+    fn a_template_error_is_sent_with_its_reason_and_the_original() {
+        let mut payload = TemplateErrorPayload {
             name: "broken".into(),
-            message: "boom".into(),
+            message: "vaya".into(),
+            original: Some("boom".into()),
         };
         assert_eq!(
             serde_json::to_string(&payload).unwrap(),
-            r#"{"name":"broken","message":"boom"}"#
+            r#"{"name":"broken","message":"vaya","original":"boom"}"#
+        );
+        // `Reason` in `ui/src/adapters/panelApi.ts` has it always, or null.
+        payload.original = None;
+        assert_eq!(
+            serde_json::to_string(&payload).unwrap(),
+            r#"{"name":"broken","message":"vaya","original":null}"#
         );
     }
 

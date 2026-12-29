@@ -8,12 +8,14 @@ import {
   type LanguageSettings,
   type LayoutMode,
   type MotionMode,
+  type Reason,
   type SidebarSide,
   displaySettings,
   languageSettings,
   listDisplays,
   onPanelChanged,
   onSettingsChanged,
+  reasonOf,
   setDisplaySettings,
   setKeySize,
   setLanguage,
@@ -163,7 +165,7 @@ function displayName(id: string): string {
  * The language Plinth and its templates speak: the system's, which says which one that is, or one
  * of those there are, each by its own name. With only one there is nothing to choose.
  */
-function LanguageSetting({ onError }: { onError: (reason: string | null) => void }) {
+function LanguageSetting({ onError }: { onError: (reason: Reason | null) => void }) {
   const { language } = useTexts().settings;
   const [settings, setSettings] = useState<LanguageSettings | null>(null);
   // Without an answer, the setting is not shown.
@@ -185,7 +187,7 @@ function LanguageSetting({ onError }: { onError: (reason: string | null) => void
               setSettings(saved);
               onError(null);
             },
-            (e: unknown) => onError(String(e)),
+            (e: unknown) => onError(reasonOf(e)),
           )
         }
       >
@@ -323,7 +325,7 @@ function Setting(props: {
  * template's colours that fall short of their contrast, or says there are
  * none; it only warns.
  */
-export function SettingsView({ onError }: { onError: (reason: string | null) => void }) {
+export function SettingsView({ onError }: { onError: (reason: Reason | null) => void }) {
   const texts = useTexts().settings;
   const [displays, setDisplays] = useState<Display[] | null>(null);
   const [settings, setSettings] = useState<DisplaySettings | null>(null);
@@ -338,7 +340,7 @@ export function SettingsView({ onError }: { onError: (reason: string | null) => 
         setDisplays(list);
         setSettings(saved);
       },
-      (e: unknown) => onError(String(e)),
+      (e: unknown) => onError(reasonOf(e)),
     );
     // Without an answer, the template check is not shown.
     templateChecks().then(setChecks, () => {});
@@ -353,7 +355,7 @@ export function SettingsView({ onError }: { onError: (reason: string | null) => 
         setSettings(saved);
         onError(null);
       },
-      (e: unknown) => onError(String(e)),
+      (e: unknown) => onError(reasonOf(e)),
     );
   };
   const dismiss = (event: MouseEvent) => {

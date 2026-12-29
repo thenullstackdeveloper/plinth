@@ -22,7 +22,7 @@ use crate::commands::{
 use crate::displays::{in_turn, on_displays_changed};
 use crate::import::pick_program;
 use crate::panel::Panel;
-use crate::say::{language_now, Failure, UiLanguage};
+use crate::say::{language_now, Failure, ReasonDto, UiLanguage};
 use crate::templates::{
     app_template, check_template, pick_startup_template, unread, Refusal, TemplateFolders,
     TemplateRefusal,
@@ -71,7 +71,7 @@ pub struct ApplicationDto {
     pub name: String,
     pub template: TemplateChoiceDto,
     /// Why the panel does not show its template, if it cannot.
-    pub problem: Option<String>,
+    pub problem: Option<ReasonDto>,
 }
 
 /// What Plinth settings shows of the applications: whether this system has
@@ -159,14 +159,15 @@ impl From<StoreError> for ApplicationError {
 
 impl ApplicationError {
     /// It, for the user, in `language`.
-    pub fn say(&self, language: UiLanguage) -> String {
-        match self {
-            Self::NotAProgram(file) => language.explain(&Failure::NotAProgram { file }),
-            Self::Explorer => language.explain(&Failure::ExplorerRefused),
-            Self::AlreadyThere(name) => language.explain(&Failure::AlreadyThere { name }),
-            Self::Template(why) => language.explain(&Failure::Template(why)),
-            Self::Store(error) => language.explain(&Failure::Store(error)),
-        }
+    pub fn say(&self, language: UiLanguage) -> ReasonDto {
+        let failure = match self {
+            Self::NotAProgram(file) => Failure::NotAProgram { file },
+            Self::Explorer => Failure::ExplorerRefused,
+            Self::AlreadyThere(name) => Failure::AlreadyThere { name },
+            Self::Template(why) => Failure::Template(why),
+            Self::Store(error) => Failure::Store(error),
+        };
+        language.reason(&failure)
     }
 }
 
@@ -323,7 +324,9 @@ pub async fn open_applications(app: AppHandle) -> Result<Vec<OpenApplicationDto>
 
 /// Asks for the file of a program. `None` if the user picks none.
 #[tauri::command]
-pub async fn choose_application_file(app: AppHandle) -> Result<Option<OpenApplicationDto>, String> {
+pub async fn choose_application_file(
+    app: AppHandle,
+) -> Result<Option<OpenApplicationDto>, ReasonDto> {
     let Some(path) = pick_program(&app).await? else {
         return Ok(None);
     };
@@ -339,7 +342,7 @@ pub async fn choose_application_file(app: AppHandle) -> Result<Option<OpenApplic
 fn change_and_settle<R: Runtime>(
     app: &AppHandle<R>,
     change: impl FnOnce(&dyn ApplicationsStore, &Mutex<AppFollow>) -> Result<(), ApplicationError>,
-) -> Result<ApplicationsDto, String> {
+) -> Result<ApplicationsDto, ReasonDto> {
     in_turn(|| {
         change(
             app.state::<Arc<dyn ApplicationsStore>>().as_ref(),
@@ -359,7 +362,7 @@ pub async fn set_application(
     name: String,
     template: String,
     app: AppHandle,
-) -> Result<ApplicationsDto, String> {
+) -> Result<ApplicationsDto, ReasonDto> {
     change_and_settle(&app, |store, follow| {
         let (folders, panel) = (app.state(), app.state::<Mutex<AppPanel>>());
         give_template(&folders, store, follow, &panel, &program, &name, &template)
@@ -371,7 +374,7 @@ pub async fn set_application(
 pub async fn remove_application(
     program: String,
     app: AppHandle,
-) -> Result<ApplicationsDto, String> {
+) -> Result<ApplicationsDto, ReasonDto> {
     change_and_settle(&app, |store, follow| {
         change_associations(store, follow, |all| remove_association(all, &program))
     })
@@ -1642,7 +1645,7 @@ sidebar:
 
     /// `answer`, with what it refuses said in English.
     fn said<T>(answer: Result<T, ApplicationError>) -> Result<T, String> {
-        answer.map_err(|error| error.say(UiLanguage::English))
+        answer.map_err(|error| error.say(UiLanguage::English).message)
     }
 
     #[test]
@@ -1669,7 +1672,7 @@ sidebar:
                 "No se pudo escribir applications.json: the disk is full",
             ),
         ] {
-            assert_eq!(error.say(UiLanguage::Spanish), expected);
+            assert_eq!(error.say(UiLanguage::Spanish).message, expected);
         }
     }
 
@@ -1704,11 +1707,13 @@ sidebar:
             UiLanguage::Spanish,
         );
         let gone = "`gone` ya no está en su carpeta";
-        let problem = told.applications[0].problem.clone();
+        let problem = told.applications[0].problem.clone().map(|why| why.message);
         assert_eq!(problem.as_deref(), Some(gone));
 
         let refused = TemplateRefusal::of(Some("gone.yaml"), Refusal::Gone);
-        let said = ApplicationError::Template(refused).say(UiLanguage::Spanish);
+        let said = ApplicationError::Template(refused)
+            .say(UiLanguage::Spanish)
+            .message;
         assert_eq!(said, gone);
     }
 
@@ -1916,7 +1921,8 @@ sidebar:
             set_association(&desk.folders, all, "game.exe", "The game", "chat.yaml")
         })
         .unwrap_err()
-        .say(UiLanguage::English);
+        .say(UiLanguage::English)
+        .message;
         assert!(refused.ends_with("the disk is full"), "{refused}");
         assert_eq!(followed(), before);
 
@@ -1992,7 +1998,11 @@ sidebar:
         assert_eq!(told.error, None);
         let problem_of = |told: &ApplicationsDto, program: &str| {
             let row = told.applications.iter().find(|a| a.program == program);
-            row.expect("it is in the list").problem.clone()
+            let problem = row.expect("it is in the list").problem.clone();
+            problem.map(|why| {
+                assert_eq!(why.original, None, "{program}: it is in English already");
+                why.message
+            })
         };
 
         // In the order they are kept, as the tray calls each template.
@@ -2050,6 +2060,40 @@ sidebar:
             UiLanguage::English,
         );
         assert_eq!(problem_of(&told, "wide.exe"), None);
+    }
+
+    /// The template of an application that does not load, and one given to it
+    /// that does not, with Plinth in Spanish.
+    #[test]
+    fn a_template_that_does_not_load_is_told_with_its_original() {
+        let desk = Desk::new("told-in-spanish", &[]);
+        desk.write("broken.yaml", "pages: [\n");
+        let told = applications_of(
+            &desk.folders,
+            Ok(vec![labelled("game.exe", "The game", "broken.yaml")]),
+            PANEL_SIZE,
+            true,
+            UiLanguage::Spanish,
+        );
+        let problem = told.applications[0].problem.clone().expect("it is broken");
+        assert_eq!(
+            problem.message,
+            "el archivo no es YAML válido: hay un error en la línea 2, columna 1"
+        );
+        let original = problem.original.expect("it is said in Spanish");
+        assert!(original.starts_with("invalid YAML: "), "{original}");
+
+        let refused = ApplicationError::Template(TemplateRefusal::of(
+            Some("broken.yaml"),
+            Refusal::DidNotLoad(plinth_application::TemplateError::Missing { field: "id".into() }),
+        ));
+        assert_eq!(
+            refused.say(UiLanguage::Spanish),
+            ReasonDto {
+                message: "`broken` no se cargó: falta `id`".into(),
+                original: Some("missing `id`".into()),
+            }
+        );
     }
 
     #[test]
@@ -2176,7 +2220,8 @@ sidebar:
             Ok(())
         })
         .unwrap_err()
-        .say(UiLanguage::English);
+        .say(UiLanguage::English)
+        .message;
         assert!(refused.ends_with(&why), "{refused}");
         assert!(!changed, "there was nothing to change");
         assert_eq!(std::fs::read_to_string(&file).unwrap(), INVALID);
@@ -2446,6 +2491,7 @@ sidebar:
                 Err(TemplateErrorPayload {
                     name: name.to_string(),
                     message: message.clone(),
+                    original: None,
                 })
             );
             assert_eq!(desk.question(), None, "{name}");

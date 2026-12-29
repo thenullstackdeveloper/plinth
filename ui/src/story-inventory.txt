@@ -143,6 +143,8 @@ components/QuitDialog.stories.tsx#Default
 components/QuitDialog.stories.tsx#InSpanish
 components/QuitDialog.stories.tsx#MaxTheme
 components/QuitDialog.stories.tsx#LowWindow
+components/ReasonText.stories.tsx#Once
+components/ReasonText.stories.tsx#WithItsOriginal
 components/SettingsMenu.stories.tsx#OnThePanel
 components/SettingsMenu.stories.tsx#OnTheApplications
 components/SettingsMenu.stories.tsx#PickingASectionCallsOnPick

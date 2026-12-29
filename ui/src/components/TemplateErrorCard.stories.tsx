@@ -10,7 +10,7 @@ const meta = {
   component: TemplateErrorCard,
   // A docs page with the description of the component and of each prop.
   tags: ["autodocs"],
-  args: { error: { name: "broken", message }, onClose: fn() },
+  args: { error: { name: "broken", message, original: null }, onClose: fn() },
 } satisfies Meta<typeof TemplateErrorCard>;
 
 export default meta;
@@ -36,11 +36,21 @@ export const Default: Story = {
 export const InSpanish: Story = {
   name: "In Spanish",
   parameters: { language: "es" },
+  args: {
+    error: {
+      name: "broken",
+      message: "falta `id` en `/pages/0`",
+      original: 'the template does not satisfy the schema at `/pages/0`: "id" is a required property',
+    },
+  },
   play: async ({ canvas }) => {
     const alert = canvas.getByRole("alert");
     await expect(alert).toHaveTextContent("`broken` no se cargó");
-    // The message stays as Rust wrote it.
-    await expect(alert).toHaveTextContent(message);
+    // The reason is in Spanish, and under it, smaller, the original in English.
+    await expect(within(alert).getByText("falta `id` en `/pages/0`")).toBeVisible();
+    const original = alert.querySelector('[lang="en"]')!;
+    await expect(original).toHaveTextContent('the template does not satisfy the schema at `/pages/0`: "id" is a required property');
+    await expect(original).toBeVisible();
     await expect(within(alert).getAllByRole("button").map((b) => b.textContent)).toEqual(["Cerrar"]);
   },
 };

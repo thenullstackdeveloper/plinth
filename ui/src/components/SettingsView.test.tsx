@@ -4,7 +4,7 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, test, vi } from "vitest";
 
-import type { Display, DisplaySettings, KeySize, LanguageCheck } from "../adapters/panelApi";
+import type { Display, DisplaySettings, KeySize, LanguageCheck, Reason } from "../adapters/panelApi";
 import { usePanelStore } from "../store/panelStore";
 import { component, viewWith } from "../testing/views";
 import { CATALOGUES, TextsProvider } from "../texts";
@@ -124,7 +124,7 @@ function backend(fitRows: number, fitCols: number, patch: Partial<DisplaySetting
 
 /** The view, with what it says when a change is refused, or picked. */
 function show() {
-  const onError = vi.fn<(reason: string | null) => void>();
+  const onError = vi.fn<(reason: Reason | null) => void>();
   return { onError, ...render(<SettingsView onError={onError} />) };
 }
 
@@ -738,23 +738,27 @@ test("a panel that cannot be drawn leaves the settings as they are, and says not
   await act(async () => {});
 
   expect(container.querySelector(".panel")).toBeNull();
-  expect(onError).not.toHaveBeenCalledWith("poisoned lock");
+  expect(onError).not.toHaveBeenCalledWith(expect.anything());
   expect(screen.queryByText(/poisoned lock/)).toBeNull();
   await userEvent.click(radio(TOUCH));
   expect(await screen.findByText("Window on DISPLAY2")).toBeTruthy();
 });
 
-test("a refusal is told with its reason, and any pick takes it back", async () => {
+/** As Rust refuses a change, and as Tauri itself does, with only a text. */
+test.each<[string, unknown, Reason]>([
+  ["a reason and its original", { message: "no cabe", original: "too big" }, { message: "no cabe", original: "too big" }],
+  ["only a text", "`big` does not fit this display", { message: "`big` does not fit this display", original: null }],
+])("a refusal with %s is told, and any pick takes it back", async (_, refusal, told) => {
   backend(3, 8, {}, threeDisplays);
   const answer = invokeMock.getMockImplementation()!;
   invokeMock.mockImplementation((command, args, options) =>
-    command === "set_display_settings" ? Promise.reject("`big` does not fit this display") : answer(command, args, options),
+    command === "set_display_settings" ? Promise.reject(refusal) : answer(command, args, options),
   );
   const { onError } = show();
   await screen.findByRole("group", { name: "Where the panel goes" });
 
   await userEvent.click(radio(TOUCH));
-  await waitFor(() => expect(onError).toHaveBeenLastCalledWith("`big` does not fit this display"));
+  await waitFor(() => expect(onError).toHaveBeenLastCalledWith(told));
   // Everything stays as it was.
   expect(await checkedIn("Where the panel goes")).toEqual([MAIN]);
   expect(screen.getByText("Window on DISPLAY1")).toBeTruthy();

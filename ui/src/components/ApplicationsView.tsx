@@ -10,12 +10,15 @@ import {
   onSettingsChanged,
   openApplications,
   type OpenApplication,
+  type Reason,
+  reasonOf,
   removeApplication,
   setApplication,
   type TemplateList,
 } from "../adapters/panelApi";
 import { subscription } from "../subscription";
 import { useTexts } from "../texts";
+import { ReasonText } from "./ReasonText";
 import { TemplateGroups } from "./TemplatePicker";
 
 /** What a row asks for: its template, or to go. */
@@ -24,7 +27,7 @@ interface RowProps {
   program: string;
   /** The template it has, `null` before the first is chosen. */
   template: Application["template"] | null;
-  problem: string | null;
+  problem: Reason | null;
   templates: TemplateList;
   onTemplate: (key: string) => void;
   onRemove: () => void;
@@ -38,7 +41,7 @@ function Row(props: RowProps) {
   const why = useId();
   const { applications: texts } = useTexts();
   const pending = template === null;
-  const note = pending ? texts.chooseToAdd : problem;
+  const note = pending ? texts.chooseToAdd : problem !== null && <ReasonText reason={problem} />;
   const listed = template !== null && [...templates.builtin, ...templates.user].some(({ key }) => key === template.key);
   return (
     <li className="settings-window__application" data-pending={pending || undefined}>
@@ -49,7 +52,7 @@ function Row(props: RowProps) {
       <select
         className="settings-window__select"
         aria-label={texts.templateFor(name)}
-        aria-describedby={note === null ? undefined : why}
+        aria-describedby={note === false ? undefined : why}
         value={listed ? template.key : ""}
         onChange={(event) => props.onTemplate(event.target.value)}
       >
@@ -76,7 +79,7 @@ function Row(props: RowProps) {
           {texts.remove}
         </button>
       )}
-      {note !== null && (
+      {note !== false && (
         <p id={why} className={pending ? "settings-window__pending" : "settings-window__problem"}>
           {note}
         </p>
@@ -142,7 +145,7 @@ type Shown = { applications: Applications; templates: TemplateList };
  * Reads the applications and the templates, again every time either may have
  * changed, and only shows the last answer. `also` is done with each read.
  */
-function useApplications(onError: (reason: string) => void, also: RefObject<() => void>) {
+function useApplications(onError: (reason: Reason) => void, also: RefObject<() => void>) {
   const [shown, setShown] = useState<Shown | null>(null);
   const reading = useRef(0);
   const read = useCallback(async () => {
@@ -152,7 +155,7 @@ function useApplications(onError: (reason: string) => void, also: RefObject<() =
       const [applications, templates] = await Promise.all([listApplications(), listTemplates()]);
       if (turn === reading.current) setShown({ applications, templates });
     } catch (e) {
-      if (turn === reading.current) onError(String(e));
+      if (turn === reading.current) onError(reasonOf(e));
     }
   }, [onError, also]);
   /** What a change answered: newer than any read that was on its way. */
@@ -179,7 +182,7 @@ function useApplications(onError: (reason: string) => void, also: RefObject<() =
  * what is shown; one it refuses goes to `onError`, and all stays as it was.
  * One just added is sent once it has a template, not before.
  */
-export function ApplicationsView({ onError }: { onError: (reason: string | null) => void }) {
+export function ApplicationsView({ onError }: { onError: (reason: Reason | null) => void }) {
   /** The programs open now while one is being added: `null` until they are read. */
   const [open, setOpen] = useState<OpenApplication[] | null>(null);
   const { applications: texts } = useTexts();
@@ -196,7 +199,7 @@ export function ApplicationsView({ onError }: { onError: (reason: string | null)
       const now = await openApplications();
       if (turn === openTurn.current) setOpen(now);
     } catch (e) {
-      if (turn === openTurn.current) onError(String(e));
+      if (turn === openTurn.current) onError(reasonOf(e));
     }
   };
   const readOpenToo = useRef(() => {});
@@ -231,7 +234,7 @@ export function ApplicationsView({ onError }: { onError: (reason: string | null)
       take(await request);
       return true;
     } catch (e) {
-      onError(String(e));
+      onError(reasonOf(e));
       return false;
     }
   };
@@ -260,7 +263,7 @@ export function ApplicationsView({ onError }: { onError: (reason: string | null)
       const application = await chooseApplicationFile();
       if (application !== null) pick(application);
     } catch (e) {
-      onError(String(e));
+      onError(reasonOf(e));
     }
   };
 

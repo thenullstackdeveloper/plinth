@@ -11,7 +11,7 @@ use plinth_infra::template_fs::FsTemplateSource;
 
 use crate::commands::is_listed;
 use crate::panel::{DESKTOP_FALLBACK_TEMPLATE, PANEL_SIZE};
-use crate::say::{Failure, UiLanguage};
+use crate::say::{Failure, ReasonDto, UiLanguage};
 use crate::tray::template_label;
 use crate::window::{chosen_monitor, panel_size, placement, MonitorInfo, Placement};
 
@@ -110,11 +110,11 @@ impl TemplateRefusal {
 
     /// It, in `language`, where its name is told already: under the title of
     /// the error card, or next to the application that uses it.
-    pub fn reason(&self, language: UiLanguage) -> String {
+    pub fn reason(&self, language: UiLanguage) -> ReasonDto {
         match &self.why {
-            Refusal::DidNotLoad(error) => error.to_string(),
+            Refusal::DidNotLoad(error) => language.read(error),
             Refusal::Gone | Refusal::Locked | Refusal::DoesNotFit(_) => {
-                language.explain(&Failure::Template(self))
+                language.reason(&Failure::Template(self))
             }
         }
     }
@@ -906,6 +906,7 @@ mod tests {
         Some(TemplateErrorPayload {
             name: name.into(),
             message: reason.into(),
+            original: None,
         })
     }
 
@@ -919,7 +920,7 @@ mod tests {
         match check_template(&TemplatePackage::single_file(yaml), size) {
             Err(why @ Refusal::DoesNotFit(_)) => {
                 let refusal = TemplateRefusal::of(Some(name), why);
-                refusal.reason(UiLanguage::English)
+                refusal.reason(UiLanguage::English).message
             }
             other => panic!("it must load and not fit: {other:?}"),
         }

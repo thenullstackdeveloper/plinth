@@ -14,15 +14,20 @@ mod en;
 mod es;
 mod failures;
 mod labels;
+mod reading;
 
 use std::collections::BTreeSet;
 use std::sync::{Mutex, PoisonError};
 
+use plinth_application::{TemplateError, ThemeProblem};
 use plinth_domain::{choose, LanguageTag};
 use tauri::{Manager, Runtime};
 
 pub use failures::{log_line, Failure};
 pub use labels::Label;
+pub use reading::ReasonDto;
+
+use crate::templates::{Refusal, TemplateRefusal};
 
 /// The languages Plinth speaks, in the order its settings list them.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -43,6 +48,9 @@ pub enum UiLanguage {
 pub trait Catalogue: Sync {
     fn label(&self, label: &Label<'_>) -> String;
     fn failure(&self, failure: &Failure<'_>) -> String;
+    /// Why the file of a template does not load. A technical detail stays in
+    /// the original, in English.
+    fn template_error(&self, error: &TemplateError) -> String;
 }
 
 impl UiLanguage {
@@ -144,6 +152,65 @@ impl UiLanguage {
     /// Why something failed, in this language.
     pub fn explain(self, failure: &Failure<'_>) -> String {
         self.catalogue().unwrap_or(&en::English).failure(failure)
+    }
+
+    /// Why something failed, in this language, with its original in English if
+    /// it is of what a file of a template says.
+    pub fn reason(self, failure: &Failure<'_>) -> ReasonDto {
+        let mut reason = ReasonDto::from(self.explain(failure));
+        if let Failure::Template(TemplateRefusal {
+            why: Refusal::DidNotLoad(error),
+            ..
+        }) = failure
+        {
+            reason.original = self.original(error);
+        }
+        reason
+    }
+
+    /// Why a template does not load, in this language, with its original in
+    /// English.
+    pub fn read(self, error: &TemplateError) -> ReasonDto {
+        ReasonDto {
+            message: self.template_error(error),
+            original: self.original(error),
+        }
+    }
+
+    fn template_error(self, error: &TemplateError) -> String {
+        self.catalogue()
+            .unwrap_or(&en::English)
+            .template_error(error)
+    }
+
+    /// `error` in English, if this language says it in other words. What is
+    /// inside another is what has them or not.
+    fn original(self, error: &TemplateError) -> Option<String> {
+        fn is_said(error: &TemplateError) -> bool {
+            match error {
+                TemplateError::Invalid(_)
+                | TemplateError::Unexpected(_)
+                | TemplateError::Theme(ThemeProblem::Invalid(_) | ThemeProblem::Tokens { .. }) => {
+                    false
+                }
+                TemplateError::InLanguage { error, .. }
+                | TemplateError::InStep { error, .. }
+                | TemplateError::InStyle { error, .. } => is_said(error),
+                TemplateError::Read(_)
+                | TemplateError::Yaml { .. }
+                | TemplateError::Repeated { .. }
+                | TemplateError::Version(_)
+                | TemplateError::Shape { .. }
+                | TemplateError::Missing { .. }
+                | TemplateError::Number { .. }
+                | TemplateError::Keys(_)
+                | TemplateError::Image(_)
+                | TemplateError::Icon(_)
+                | TemplateError::Theme(_) => true,
+            }
+        }
+        (self != Self::English && self.catalogue().is_some() && is_said(error))
+            .then(|| error.to_string())
     }
 
     /// The words of `label` in this language.

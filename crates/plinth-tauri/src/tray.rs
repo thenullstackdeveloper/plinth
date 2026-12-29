@@ -886,6 +886,7 @@ sidebar:
             Err(TemplateErrorPayload {
                 name: "broken".into(),
                 message: "components `a` and `b` share a cell on page main".into(),
+                original: None,
             })
         );
         assert_eq!(panel.template_name(), Some("folders.yaml"));
@@ -901,6 +902,7 @@ sidebar:
             Err(TemplateErrorPayload {
                 name: "gone".into(),
                 message: "`gone` is no longer in its folder".into(),
+                original: None,
             })
         );
         assert_eq!(panel.template_name(), Some("folders.yaml"));
@@ -932,12 +934,15 @@ sidebar:
         let mut panel = demo_panel();
         panel.set_size(SMALL_DISPLAY).unwrap();
         let why = check_template(&TemplatePackage::single_file(ten), SMALL_DISPLAY).unwrap_err();
-        let reason = TemplateRefusal::of(Some("ten.yaml"), why).reason(UiLanguage::English);
+        let reason = TemplateRefusal::of(Some("ten.yaml"), why)
+            .reason(UiLanguage::English)
+            .message;
         assert_eq!(
             told(switch_or_explain(&folders, &mut panel, "ten.yaml")),
             Err(TemplateErrorPayload {
                 name: "ten".into(),
                 message: reason,
+                original: None,
             })
         );
         assert_eq!(panel.template_name(), Some("folders.yaml"));
@@ -992,7 +997,9 @@ sidebar:
         // second with the catalog check's reason, as the error card shows it.
         let why =
             check_template(&TemplatePackage::single_file(eleven.as_str()), PANEL_SIZE).unwrap_err();
-        let reason = TemplateRefusal::of(Some("eleven.yaml"), why).reason(UiLanguage::English);
+        let reason = TemplateRefusal::of(Some("eleven.yaml"), why)
+            .reason(UiLanguage::English)
+            .message;
         assert!(reason.contains("does not fit this display"), "{reason}");
         for layout in [Layout::Fill, Layout::FixedKeys] {
             let mut panel = Panel::new(
@@ -1024,6 +1031,7 @@ sidebar:
                 Err(TemplateErrorPayload {
                     name: "eleven".into(),
                     message: reason.clone(),
+                    original: None,
                 })
             );
             assert_eq!(panel.template_name(), Some("nine.yaml"), "{layout:?}");

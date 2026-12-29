@@ -608,7 +608,7 @@ test("a language that is refused is told at the foot, and the one there was stay
     const internals = (window as unknown as { __TAURI_INTERNALS__: Internals }).__TAURI_INTERNALS__;
     const { invoke } = internals;
     internals.invoke = (cmd, args) =>
-      cmd === "set_language" ? Promise.reject("prefs.json could not be written") : invoke(cmd, args);
+      cmd === "set_language" ? Promise.reject({ message: "prefs.json could not be written", original: null }) : invoke(cmd, args);
   });
   await language(page).selectOption({ label: "Español" });
   await expect(page.getByRole("alert")).toHaveText("prefs.json could not be written");
@@ -2616,7 +2616,7 @@ test("why the template of an application is not on the panel is read under it", 
   });
   await expectApplications(page, { Enshrouded: "broken (invalid)", Notepad: "old", Paint: "raid" });
   for (const [index, name, why] of [
-    [0, "Enshrouded", BROKEN.refuse!],
+    [0, "Enshrouded", "components `a` and `b` share a cell on page main"],
     [1, "Notepad", "`old` is no longer in its folder"],
   ] as const) {
     await expect(templateFor(page, name)).toHaveAccessibleDescription(why);
@@ -2641,6 +2641,32 @@ test("why the template of an application is not on the panel is read under it", 
   await expectApplications(page, { Enshrouded: "broken (invalid)", Notepad: "raid", Paint: "raid" });
   await expect(templateFor(page, "Notepad")).toHaveAccessibleDescription("");
   await expect(gone).toHaveCount(0);
+});
+
+/** One that does not load for its file, as Rust says it to a Plinth in Spanish. */
+const BROKEN_IN_SPANISH: FakeTemplate = {
+  key: "broken.yaml",
+  label: "broken (no válida)",
+  refuse: { message: "falta `id` en `/pages/0`", original: "missing `id`" },
+};
+
+test("in Spanish the original in English goes after the reason, at the foot and in the applications", async ({ page }) => {
+  await installFakeBackend(page, {
+    language: { offered: TEN_LANGUAGES, chosen: "es" },
+    templates: { user: [BROKEN_IN_SPANISH, RAID] },
+    applications: { saved: [saved(ENSHROUDED, "broken.yaml")] },
+  });
+  await page.goto("/?lang=es#settings");
+  await page.getByRole("combobox", { name: "Plantilla", exact: true }).selectOption({ label: "broken (no válida)" });
+  const foot = page.getByRole("alert");
+  await expect(foot).toHaveText("`broken` no se cargó: falta `id` en `/pages/0` (missing `id`)");
+  await expect(foot).toBeInViewport({ ratio: 1 });
+
+  await page.getByRole("button", { name: "Aplicaciones", exact: true }).click();
+  const select = page.getByRole("combobox", { name: "Plantilla para Enshrouded", exact: true });
+  await expect(select).toHaveAccessibleDescription("falta `id` en `/pages/0` (missing `id`)");
+  await expect(foot).toHaveCount(0);
+  expect(await cutTexts(page)).toEqual([]);
 });
 
 test("a file of applications that is not valid is told, and none is added until it is mended", async ({ page }) => {

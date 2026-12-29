@@ -320,8 +320,19 @@ export function onReadingsChanged(handler: () => void): Promise<() => void> {
 /** Sent by Rust when a template picked in the tray does not load; the panel keeps its template. */
 export const TEMPLATE_ERROR_EVENT = "template-error";
 
-/** Why a template did not load: its label in the tray menu and the validator's message. */
-export type TemplateError = { name: string; message: string };
+/** Why something failed, as Rust says it: in the language of Plinth, and in English in `original` when that is another. */
+export type Reason = { message: string; original: string | null };
+
+/** What a command was refused with, as a `Reason`. */
+export function reasonOf(refusal: unknown): Reason {
+  if (typeof refusal === "object" && refusal !== null && "message" in refusal && !(refusal instanceof Error)) {
+    return { original: null, ...(refusal as { message: string }) };
+  }
+  return { message: String(refusal), original: null };
+}
+
+/** Why a template did not load: its label in the tray menu and the reason. */
+export type TemplateError = { name: string } & Reason;
 
 /**
  * What did not load when Plinth started, once: the last template first, then
@@ -483,7 +494,7 @@ export function answerTemplateQuestion(id: number, change: boolean): Promise<voi
 }
 
 /** An application with a template of its own; `problem` is why the panel cannot show it, if it cannot. */
-export type Application = { program: string; name: string; template: TemplateChoice; problem: string | null };
+export type Application = { program: string; name: string; template: TemplateChoice; problem: Reason | null };
 
 /**
  * The applications with a template, in their order. `supported` says whether this system tells which

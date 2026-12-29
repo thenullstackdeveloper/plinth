@@ -9,6 +9,7 @@ import {
   onReadingsChanged,
   onTemplateError,
   onTemplateQuestion,
+  type Reason,
   startupErrors,
   templateQuestion,
   type ThemeVars,
@@ -25,6 +26,7 @@ import { Panel } from "./Panel";
 import { type SettingsSection, SettingsMenu } from "./SettingsMenu";
 import { SettingsView } from "./SettingsView";
 import { TemplateErrorCard } from "./TemplateErrorCard";
+import { ReasonText } from "./ReasonText";
 import { TemplatePicker } from "./TemplatePicker";
 
 /**
@@ -107,7 +109,7 @@ function useDefaultTheme(): ThemeVars {
  */
 export function SettingsApp() {
   const theme = useDefaultTheme();
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<Reason | null>(null);
   const [section, setSection] = useState<SettingsSection>("panel");
   const [hasApplications, setHasApplications] = useState(false);
   // Without an answer there is only one section, and no menu.
@@ -129,7 +131,7 @@ export function SettingsApp() {
       </div>
       {error !== null && (
         <p className="settings-window__foot" role="alert">
-          {error}
+          <ReasonText reason={error} />
         </p>
       )}
     </main>

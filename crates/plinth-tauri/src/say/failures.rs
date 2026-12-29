@@ -51,7 +51,7 @@ mod tests {
     use plinth_infra::keybinds_static::StaticKeybindProvider;
     use plinth_infra::template_fs::FsTemplateSource;
 
-    use super::super::Label;
+    use super::super::{Label, ReasonDto};
     use super::*;
     use crate::panel::{StartupError, PANEL_SIZE};
 
@@ -511,7 +511,13 @@ mod tests {
             let why = Refusal::DidNotLoad(error);
             assert_eq!(why.to_string(), reason);
             let refused = refusal("raid", why);
-            assert_eq!(refused.reason(UiLanguage::English), reason);
+            assert_eq!(
+                refused.reason(UiLanguage::English),
+                ReasonDto {
+                    message: reason.into(),
+                    original: None,
+                }
+            );
             let line = format!("`raid` did not load: {reason}");
             assert_eq!(
                 UiLanguage::English.explain(&Failure::Template(&refused)),

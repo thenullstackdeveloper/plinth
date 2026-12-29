@@ -1,5 +1,6 @@
 //! English.
 
+use plinth_application::TemplateError;
 use plinth_domain::{FitArea, InvalidCode, TemplateInvalid};
 
 use super::{Catalogue, Failure, Label};
@@ -33,6 +34,10 @@ impl Catalogue for English {
     }
 
     // What the errors say by themselves is English.
+    fn template_error(&self, error: &TemplateError) -> String {
+        error.to_string()
+    }
+
     fn failure(&self, failure: &Failure<'_>) -> String {
         match *failure {
             Failure::Launch(error) => error.to_string(),

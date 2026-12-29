@@ -1,11 +1,11 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Profiler } from "react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
-import type { RenderView, TemplateError, TemplateList, TemplateQuestion } from "../adapters/panelApi";
+import type { Application, Reason, RenderView, TemplateError, TemplateList, TemplateQuestion } from "../adapters/panelApi";
 import { usePanelStore } from "../store/panelStore";
 import { appComponent, component, viewWith } from "../testing/views";
 import { App } from "./App";
@@ -141,7 +141,7 @@ test("shows why a template did not load, over the panel, until Close", async () 
   expect(listenMock).toHaveBeenCalledWith("template-error", expect.any(Function));
 
   const message = "components `a` and `b` share a cell on page 0";
-  await act(async () => emit("template-error", { name: "broken", message }));
+  await act(async () => emit("template-error", { name: "broken", message, original: null }));
 
   const alert = await screen.findByRole("alert");
   expect(alert.textContent).toContain("`broken` did not load");
@@ -154,10 +154,11 @@ test("shows why a template did not load, over the panel, until Close", async () 
   expect(screen.queryByRole("alert")).toBeNull();
 });
 
-const broken: TemplateError = { name: "broken", message: "components `a` and `b` share a cell on page main" };
+const broken: TemplateError = { name: "broken", message: "components `a` and `b` share a cell on page main", original: null };
 const launchers: TemplateError = {
   name: "launchers.json",
   message: "launchers.json is not valid: expected value at line 1 column 1. No launcher is shown",
+  original: null,
 };
 
 /** The backend starts with `errors` to tell, given by `startup_errors`. */
@@ -210,7 +211,7 @@ test("a template picked in the tray takes the card on screen, and the next one s
   startsWith([broken, launchers]);
   render(<App />);
   await screen.findByRole("alert");
-  const picked = { name: "picked", message: "page grid width" };
+  const picked = { name: "picked", message: "page grid width", original: null };
 
   await act(async () => emit("template-error", picked));
 
@@ -227,7 +228,7 @@ test("what did not load on start waits behind a template picked before Rust answ
   startsWith(new Promise((resolve) => (answer = resolve)));
   render(<App />);
   await screen.findByRole("button", { name: "Volume up" });
-  const picked = { name: "picked", message: "page grid width" };
+  const picked = { name: "picked", message: "page grid width", original: null };
   await act(async () => emit("template-error", picked));
 
   await act(async () => answer([broken]));
@@ -404,7 +405,7 @@ test("the card of a template that did not load stays whole as it came out in ano
   backend(viewWith([[volumeUp]]));
   render(<App />);
   await screen.findByRole("button", { name: "Volume up" });
-  await act(async () => emit("template-error", { name: "broken", message: "no pages" }));
+  await act(async () => emit("template-error", { name: "broken", message: "no pages", original: null }));
   const lines = () => [...screen.getByRole("alert").children].map((line) => line.textContent);
   const came = lines();
   expect(came).toContain("Close");
@@ -414,8 +415,39 @@ test("the card of a template that did not load stays whole as it came out in ano
 
   // The next one is in the new language, its button too.
   await userEvent.click(screen.getByRole("button", { name: "Close" }));
-  await act(async () => emit("template-error", { name: "broken", message: "no pages" }));
+  await act(async () => emit("template-error", { name: "broken", message: "no pages", original: null }));
   expect(lines()).toEqual(["`broken` no se cargó", "no pages", "Cerrar"]);
+});
+
+test("the card has the original in English under a reason in another language, and keeps it", async () => {
+  window.history.replaceState(null, "", "/?lang=es");
+  backendSpeaking("es", viewWith([[volumeUp]]));
+  render(<App />);
+  await screen.findByRole("button", { name: "Volume up" });
+  const told: TemplateError = { name: "raid", message: "falta `id` en `/pages/0`", original: "missing `id`" };
+  await act(async () => emit("template-error", told));
+
+  const card = screen.getByRole("alert");
+  const original = card.querySelector('[lang="en"]');
+  expect(original?.textContent).toBe("missing `id`");
+  // Only the original is in English, and it comes after the reason.
+  const reason = screen.getByText(told.message);
+  expect(reason.closest("[lang]")?.getAttribute("lang")).toBe("es");
+  expect(reason.compareDocumentPosition(original!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  const came = card.textContent;
+  expect(came).toBe("`raid` no se cargófalta `id` en `/pages/0`missing `id`Cerrar");
+  // It takes no focus: the panel never does.
+  expect(card.contains(document.activeElement)).toBe(false);
+
+  await act(async () => emit("language-changed", "en"));
+  expect(document.documentElement.lang).toBe("en");
+  expect(screen.getByRole("alert").textContent).toBe(came);
+
+  // The next one is in English, and is said once.
+  await userEvent.click(screen.getByRole("button", { name: "Cerrar" }));
+  await act(async () => emit("template-error", { name: "raid", message: "missing `id`", original: null }));
+  expect(screen.getByRole("alert").textContent).toBe("`raid` did not loadmissing `id`Close");
+  expect(screen.getByRole("alert").querySelector("[lang]")).toBeNull();
 });
 
 test("the next notice after a change of language is in the new one", async () => {
@@ -474,7 +506,7 @@ const templates: TemplateList = {
 };
 
 /** The settings window opens on one display, and every change of the display or the template is refused with `refusal`. */
-function settingsBackend(refusal = "unexpected") {
+function settingsBackend(refusal: string | Reason = "unexpected") {
   invokeMock.mockImplementation((command: string) => {
     if (command === "render_state") return Promise.resolve(viewWith([[volumeUp]]));
     if (command === "template_images") return Promise.resolve({});
@@ -547,6 +579,43 @@ test("the settings window shows a refusal at its foot, until another choice", as
   expect(screen.queryByRole("alert")).toBeNull();
 });
 
+/** Why `raid` did not load, as Rust says it to a Plinth in Spanish. */
+const IN_SPANISH: Reason = {
+  message: "`raid` no se cargó: falta `id` en `/pages/0`",
+  original: 'the template does not satisfy the schema at `/pages/0`: "id" is a required property',
+};
+const WITH_ORIGINAL = `${IN_SPANISH.message} (${IN_SPANISH.original})`;
+
+test.each<[string, Reason, string]>([
+  ["with its original after it, in brackets", IN_SPANISH, WITH_ORIGINAL],
+  ["once, without one", { message: "`raid` did not load: missing `id`", original: null }, "`raid` did not load: missing `id`"],
+])("a refusal is said at the foot of the settings %s", async (_, refusal, said) => {
+  settingsBackend(refusal);
+  render(<App />);
+  const foot = async () => (await screen.findByRole("alert")).textContent;
+
+  // By the template, and by the display.
+  await userEvent.selectOptions(await screen.findByRole("combobox", { name: "Template" }), "raid");
+  expect(await foot()).toBe(said);
+  await userEvent.click(screen.getByRole("radio", { name: "Window" }));
+  expect(screen.queryByRole("alert")).toBeNull();
+  await userEvent.click(screen.getByRole("radio", { name: "Full screen" }));
+  expect(await foot()).toBe(said);
+});
+
+test("a refusal at the foot stays whole as it came out in another language", async () => {
+  window.history.replaceState(null, "", "/?lang=es");
+  settingsBackend(IN_SPANISH);
+  render(<App />);
+  await userEvent.selectOptions(await screen.findByRole("combobox"), "raid");
+  expect((await screen.findByRole("alert")).textContent).toBe(WITH_ORIGINAL);
+
+  await act(async () => emit("language-changed", "en"));
+
+  expect(await screen.findByRole("combobox", { name: "Template" })).toBeTruthy();
+  expect(screen.getByRole("alert").textContent).toBe(WITH_ORIGINAL);
+});
+
 test("the settings window says when the settings could not be read", async () => {
   settingsBackend();
   const answer = invokeMock.getMockImplementation()!;
@@ -595,6 +664,61 @@ test("the settings window shows a refused template at its foot, and another choi
   // Any choice of the window clears it.
   await userEvent.click(screen.getByRole("radio", { name: "Window" }));
   expect(screen.queryByRole("alert")).toBeNull();
+});
+
+test("the applications say why a template is not on the panel, with its original after it", async () => {
+  const application = (name: string, problem: Reason | null): Application => ({
+    program: `${name}.exe`,
+    name,
+    template: { key: "raid.yaml", label: "raid" },
+    problem,
+  });
+  const applications = [
+    application("One", { message: "falta `id`", original: "missing `id`" }),
+    application("Two", { message: "missing `id`", original: null }),
+    application("Three", null),
+  ];
+  settingsWith({ list_applications: () => Promise.resolve({ supported: true, applications, error: null }) });
+  render(<App />);
+  await userEvent.click(await screen.findByRole("button", { name: "Applications" }));
+
+  /** What is said of the template of `name`: the description of its `select`. */
+  const saidOf = async (name: string) => {
+    const select = await screen.findByRole("combobox", { name: `Template for ${name}` });
+    const by = select.getAttribute("aria-describedby");
+    return by && document.getElementById(by)?.textContent;
+  };
+  expect(await saidOf("One")).toBe("falta `id` (missing `id`)");
+  expect(await saidOf("Two")).toBe("missing `id`");
+  expect(await saidOf("Three")).toBeNull();
+});
+
+test("a change of the applications that is refused is said with its original after it", async () => {
+  const refuse = () => Promise.reject(IN_SPANISH);
+  const applications: Application[] = [
+    { program: "one.exe", name: "One", template: { key: "raid.yaml", label: "raid" }, problem: null },
+  ];
+  settingsWith({
+    list_applications: () => Promise.resolve({ supported: true, applications, error: null }),
+    set_application: refuse,
+    remove_application: refuse,
+    open_applications: refuse,
+      });
+  render(<App />);
+  await userEvent.click(await screen.findByRole("button", { name: "Applications" }));
+  const view = within(await screen.findByRole("region", { name: "Applications" }));
+  const foot = async () => (await screen.findByRole("alert")).textContent;
+
+  await userEvent.selectOptions(await view.findByRole("combobox"), "features");
+  expect(await foot()).toBe(WITH_ORIGINAL);
+  // Another section takes the reason away, so each one is a new one.
+  for (const button of ["Remove One", "Add application…"]) {
+    await userEvent.click(screen.getByRole("button", { name: "Panel" }));
+    expect(screen.queryByRole("alert")).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Applications" }));
+    await userEvent.click(await screen.findByRole("button", { name: button }));
+    expect(await foot(), button).toBe(WITH_ORIGINAL);
+  }
 });
 
 test("the template picked is shown while it is answered, and the one there was if it is refused", async () => {

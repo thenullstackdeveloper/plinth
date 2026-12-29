@@ -23,6 +23,7 @@ import type {
   PageDto,
   SidebarSide,
   TemplateChoice,
+  Reason,
   TemplateError,
   TemplateImages,
   TemplateList,
@@ -298,10 +299,10 @@ export type HeldCommand =
 
 /**
  * A template of a folder, as the list gives it, `(invalid)` included. `refuse` is why it does not
- * load: `set_template` refuses it with that. Otherwise `shows` is what the panel gets with it; when
+ * load: `set_template` refuses it with that, and its original in English if it has one. Otherwise `shows` is what the panel gets with it; when
  * absent, the panel keeps its buttons.
  */
-export type FakeTemplate = TemplateChoice & { refuse?: string; shows?: FakeOptions };
+export type FakeTemplate = TemplateChoice & { refuse?: string | Reason; shows?: FakeOptions };
 
 /** The templates of the two folders, the one on the panel, null for the embedded one, the application in use if that one is its own, and the one that waits. */
 export type FakeTemplates = {
@@ -592,7 +593,7 @@ function templateData(options: FakeOptions): TemplateData {
 }
 
 /** A template of the list as the page gets it: what it shows, with the defaults filled in. */
-type TemplateEntry = TemplateChoice & { refuse?: string; data?: TemplateData };
+type TemplateEntry = TemplateChoice & { refuse?: string | Reason; data?: TemplateData };
 
 /** `templates` as the page gets them. */
 function templateEntries(templates: FakeTemplate[]): TemplateEntry[] {
@@ -833,9 +834,11 @@ export function fakeWindow(
     const upToChosen = (["large", "medium"] as const).filter((key) => KEY_PX[key] <= KEY_PX[displaySettings.keySize]);
     return upToChosen.find(fitsKey) ?? "small";
   };
-  /** Refuses a change when the setup says so, with the text as Rust sends it. */
+  /** Why something failed, as Rust sends it: a text alone is in English already. */
+  const reason = (why: string | Reason): Reason => (typeof why === "string" ? { message: why, original: null } : why);
+  /** Refuses a change when the setup says so, as Rust does. */
   const refuseIfTold = () => {
-    if (setup.refuse !== undefined) throw setup.refuse;
+    if (setup.refuse !== undefined) throw reason(setup.refuse);
   };
   /** All the settings, as `display_settings` answers them. */
   const settingsNow = (): DisplaySettings => {
@@ -1148,11 +1151,16 @@ export function fakeWindow(
    * an application has its own there, or throws why not, as Rust says it.
    */
   const pickTemplate = (key: string) => {
-    if (state.locked) throw "The panel is locked: unlock it to change its template";
+    if (state.locked) throw reason("The panel is locked: unlock it to change its template");
     const label = labelOf(key);
     const picked = entryOf(key);
-    if (picked === undefined) throw `\`${label}\` is no longer in its folder`;
-    if (picked.refuse !== undefined) throw `\`${label}\` did not load: ${picked.refuse}`;
+    if (picked === undefined) throw reason(`\`${label}\` is no longer in its folder`);
+    if (picked.refuse !== undefined) {
+      // One with an original is said in Spanish, and the original has only what is wrong.
+      const { message, original } = reason(picked.refuse);
+      const refused = original === null ? "did not load" : "no se cargó";
+      throw { message: `\`${label}\` ${refused}: ${message}`, original };
+    }
     if ((templates.app ?? null) !== null) {
       if (key === templates.active?.key) return dropQuestion();
       ask(key);
@@ -1170,7 +1178,8 @@ export function fakeWindow(
     applications: (applications.error === null ? applications.saved : []).map(({ program, name, template }) => {
       const entry = entryOf(template);
       const label = labelOf(template);
-      const problem = entry === undefined ? `\`${label}\` is no longer in its folder` : (entry.refuse ?? null);
+      const why = entry === undefined ? `\`${label}\` is no longer in its folder` : entry.refuse;
+      const problem = why === undefined ? null : reason(why);
       return { program, name, template: { key: template, label }, problem };
     }),
   });
@@ -1206,7 +1215,7 @@ export function fakeWindow(
   /** Saves the list of applications as `change` leaves it and answers with it, or throws why not with nothing changed. */
   const saveApplications = (change: (saved: FakeApplication[]) => FakeApplication[]): Applications => {
     const why = applications.error ?? applications.refuse;
-    if (why !== undefined) throw why;
+    if (why !== undefined) throw reason(why);
     const ofInUse = () => applications.saved.find(({ program }) => program === applications.inUse)?.template;
     const before = ofInUse();
     applications = { ...applications, saved: change(applications.saved) };
@@ -1229,7 +1238,7 @@ export function fakeWindow(
   let language = setup.language;
   /** Another language chosen, or the one of the system with null, announced as Rust does. */
   const chooseLanguage = (tag: string | null): LanguageSettings => {
-    if (tag !== null && !language.offered.some((one) => one.tag === tag)) throw `Plinth does not speak \`${tag}\``;
+    if (tag !== null && !language.offered.some((one) => one.tag === tag)) throw reason(`Plinth does not speak \`${tag}\``);
     language = { ...language, chosen: tag };
     emit("language-changed", tag ?? language.system);
     emit("panel-changed", "language");
@@ -1471,14 +1480,14 @@ export function fakeWindow(
           await whileHeld(cmd);
           const { file, saved } = applications;
           const known = saved.find(({ program }) => program === file?.program);
-          if (known !== undefined) throw `\`${known.name}\` is already in the list`;
+          if (known !== undefined) throw reason(`\`${known.name}\` is already in the list`);
           return file;
         }
         case "set_application": {
           // Held, nothing has changed yet, as with `set_template`.
           await whileHeld(cmd);
           const { program, name, template } = args as FakeApplication;
-          if (entryOf(template) === undefined) throw `\`${labelOf(template)}\` is no longer in its folder`;
+          if (entryOf(template) === undefined) throw reason(`\`${labelOf(template)}\` is no longer in its folder`);
           // One already there keeps its name and its place.
           return saveApplications((saved) =>
             saved.some((one) => one.program === program)

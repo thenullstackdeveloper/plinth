@@ -1258,7 +1258,7 @@ for (const [tag, said] of Object.entries(SAID)) {
 
   test(`the card of a template that did not load is whole in ${said.language}`, async ({ page }) => {
     await openSpeaking(page, tag);
-    await emitTemplateError(page, { name: "broken", message: UNREAD });
+    await emitTemplateError(page, { name: "broken", message: UNREAD, original: null });
     const card = page.getByRole("alert");
     const [title, close] = said.card;
     await expect(card.locator("p")).toHaveText([title, UNREAD]);

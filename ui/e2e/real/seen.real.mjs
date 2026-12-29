@@ -467,7 +467,7 @@ test("what changes meanwhile is there when it comes back", async ({ desk: { page
     // As the tray tells of a template that does not load.
     await invoke("plugin:event|emit", {
       event: "template-error",
-      payload: { name: "broken", message: "two buttons share a cell" },
+      payload: { name: "broken", message: "two buttons share a cell", original: null },
     });
   });
   expect(await drawn(page, 1_000), "none of it brings the panel back").toBeLessThan(10);

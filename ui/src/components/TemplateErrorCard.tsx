@@ -28,7 +28,14 @@ export function TemplateErrorCard({ error, onClose }: TemplateErrorCardProps) {
   return (
     <div className="template-error-card" role="alert">
       <p className="template-error-card__title">{title}</p>
-      <p className="template-error-card__message">{error.message}</p>
+      <div className="template-error-card__reason">
+        <p className="template-error-card__message">{error.message}</p>
+        {error.original !== null && (
+          <p className="template-error-card__original" lang="en">
+            {error.original}
+          </p>
+        )}
+      </div>
       <div className="template-error-card__close">
         <PanelButton component={CLOSE} label={close} allowImage={false} onPress={() => onClose()} />
       </div>

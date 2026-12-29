@@ -6,6 +6,8 @@ import {
   listTemplates,
   onPanelChanged,
   onSettingsChanged,
+  type Reason,
+  reasonOf,
   setTemplate,
   type TemplateChoice,
   type TemplateList,
@@ -80,7 +82,7 @@ export function TemplateGroups({ builtin, user }: Pick<TemplateList, "builtin" |
  * and when the window gets the focus back: the folders may have changed
  * meanwhile. While a pick is being answered another is not taken.
  */
-export function TemplatePicker({ onError }: { onError: (reason: string | null) => void }) {
+export function TemplatePicker({ onError }: { onError: (reason: Reason | null) => void }) {
   const texts = useTexts();
   const [list, setList] = useState<TemplateList | null>(null);
   const [missing, setMissing] = useState(false);
@@ -100,7 +102,7 @@ export function TemplatePicker({ onError }: { onError: (reason: string | null) =
         setMissing(gone);
       } catch (e) {
         if (turn !== reading.current) return latest.current;
-        onError(String(e));
+        onError(reasonOf(e));
       }
     };
     latest.current = answer();
@@ -126,7 +128,7 @@ export function TemplatePicker({ onError }: { onError: (reason: string | null) =
       await setTemplate(key);
       await read();
     } catch (e) {
-      onError(String(e));
+      onError(reasonOf(e));
     } finally {
       setPicked(null);
     }

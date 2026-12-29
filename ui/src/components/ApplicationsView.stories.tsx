@@ -403,15 +403,15 @@ export const ProblemInSpanish: Story = {
   // Why it is not on the panel comes from Rust, already in the language of the window.
   beforeEach: () =>
     backend({ saved: [{ ...THREE[0], template: "broken.yaml" }, THREE[1]] }, [
-      { key: "broken.yaml", label: "broken (no válida)", refuse: "`a` y `b` comparten una celda en la página main" },
+      { key: "broken.yaml", label: "broken (no válida)", refuse: { message: "falta `id` en `/pages/0`", original: "missing `id`" } },
       WORK,
     ]),
   play: async ({ canvas, userEvent }) => {
     const view = await openInSpanish(canvas, userEvent);
     const broken = await view.findByRole<HTMLSelectElement>("combobox", { name: "Plantilla para Enshrouded" });
     await expect(shown(broken)).toBe("broken (no válida)");
-    await expect(broken).toHaveAccessibleDescription("`a` y `b` comparten una celda en la página main");
-    await expect(view.getByText("`a` y `b` comparten una celda en la página main")).toBeVisible();
+    await expect(broken).toHaveAccessibleDescription("falta `id` en `/pages/0` (missing `id`)");
+    await expect(view.getByText(/^falta `id` en `\/pages\/0`/)).toBeVisible();
     await expect(
       view.getByRole("combobox", { name: "Plantilla para Notepad" }),
     ).not.toHaveAccessibleDescription();

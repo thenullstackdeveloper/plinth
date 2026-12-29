@@ -85,9 +85,9 @@ test("a dropped press keeps the view and the error", async () => {
   expect(usePanelStore.getState().error).toBe(error);
 });
 
-const broken: TemplateError = { name: "broken", message: "components `a` and `b` share a cell on page 0" };
-const launchers: TemplateError = { name: "launchers.json", message: "launchers.json is not valid" };
-const picked: TemplateError = { name: "picked", message: "page grid width" };
+const broken: TemplateError = { name: "broken", message: "components `a` and `b` share a cell on page 0", original: null };
+const launchers: TemplateError = { name: "launchers.json", message: "launchers.json is not valid", original: null };
+const picked: TemplateError = { name: "picked", message: "page grid width", original: null };
 
 test("showTemplateError keeps the error and dismissTemplateError clears it", () => {
   const view = viewWith([[component("a")]]);
@@ -135,7 +135,7 @@ test("an error of the tray takes the place of the one shown, and the rest still 
 test("an error of the tray leaves none older of the same file waiting", () => {
   const { queueTemplateErrors, showTemplateError } = usePanelStore.getState();
   queueTemplateErrors([broken, launchers]);
-  const again: TemplateError = { name: launchers.name, message: "launchers.json is not valid: line 3" };
+  const again: TemplateError = { name: launchers.name, message: "launchers.json is not valid: line 3", original: null };
 
   // `Reload templates` with the file still wrong: one card, with what is wrong now.
   showTemplateError(again);
