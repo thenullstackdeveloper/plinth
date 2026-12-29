@@ -146,8 +146,7 @@ Write whole sentences. Never join pieces, and never compare a text to decide som
 
 How each language speaks, its words and how to correct one are in [Translating Plinth](translating.md).
 
-`PLINTH_TEST_LANGUAGE=es-ES,en-US` stands for the languages of Windows in a test build, and
-`PLINTH_TEST_LANGUAGES=all` offers the ten languages.
+`PLINTH_TEST_LANGUAGE=es-ES,en-US` stands for the languages of Windows in a test build.
 
 ## Release it
 

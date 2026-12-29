@@ -7,6 +7,7 @@ import { storyNameFromExport, toId } from "storybook/internal/csf";
 import { describe, expect, it } from "vitest";
 
 import { en } from "../src/texts/en";
+import { LANGUAGES } from "../src/texts/languages";
 
 const repo = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const read = (path) => readFileSync(join(repo, path), "utf8");
@@ -370,9 +371,66 @@ const SETTINGS = [
   "Layout",
   "Key size",
   "Animations",
+  "Language",
   "Template check",
   "Applications",
 ];
+
+// The names Plinth shows in English: those of its windows, the ones the tray and the dialogs say, from
+// Rust, and the labels of its own templates.
+const shownNames = () => {
+  const labels = [...read("crates/plinth-tauri/src/say/en.rs").matchAll(/^\s*Label::\w+ => "([^"]+)"\.into\(\),$/gm)];
+  const recorded = JSON.parse(read("ui/src/testing/fixtures/host-texts.json")).en;
+  const templates = "crates/plinth-tauri/bundled-templates";
+  const buttons = readdirSync(join(repo, templates), { recursive: true })
+    .filter((file) => file.endsWith(".yaml"))
+    .flatMap((file) => [...read(`${templates}/${file.split(sep).join("/")}`).matchAll(/\blabel: (?:\{ en: )?"([^"]+)"/g)]);
+  return new Set([
+    ...textsOf(en),
+    // Those with a name after them, as the guides write them: without it.
+    en.settings.language.system("").replace(" ()", ""),
+    en.panel.question.keep("").replace(" ``", ""),
+    ...LANGUAGES.map(({ name }) => name),
+    ...labels.map(([, name]) => name),
+    ...Object.values(recorded),
+    ...buttons.map(([, name]) => name),
+  ]);
+};
+
+// What `markdown` has in bold and can be the name of a menu or a setting: with a capital, and
+// without code or the full stop, comma or colon of a sentence. With `inSentence`, only what does not
+// open its paragraph or its item: a reference opens them with what each one is about.
+const namesInBold = (markdown, inSentence) => {
+  const text = prose(markdown);
+  return [...text.matchAll(/\*\*([^*]+)\*\*/g)]
+    .filter(({ index }) => !inSentence || !/(?:^|\n\s*\n|\n\s*(?:[-*]|\d+\.)\s+|[.:]\s+)$/.test(text.slice(0, index)))
+    .map(([, bold]) => readable(bold).trim())
+    .filter((name) => /^\p{Lu}/u.test(name) && !/[.:,?]$|`/.test(name));
+};
+
+// What the guides have in bold and is no name of Plinth: of Windows, of a game or of the Stream Deck, and
+// what a page only stresses.
+const NOT_OF_PLINTH = {
+  "README.md": [
+    ...["More info", "Run anyway", "World of Warcraft", "PolyForm Noncommercial 1.0.0"],
+    ...["Plinth", "Open Plinth", "Pick a template", "Tap a button"],
+    ...["No key without a gesture", "Templates carry no commands"],
+  ],
+  "docs/using-plinth.md": [
+    ...["Animation effects", "Tablet PC Settings", "Setup… → Touch input"],
+    ...["The size of the panel", "It only counts with Fixed keys", "If your size does not fit"],
+    ...["While the panel is locked, its template does not change", "To use another template for a while"],
+    "Turn off Windows' three- and four-finger gestures",
+  ],
+  "docs/your-templates.md": [
+    ...["Apps and Games open programs", "The media and volume keys", "Websites and programs", "Two pages", "Each button"],
+  ],
+  "docs/templates.md": [
+    ...["Hotkey", "Hotkey Switch", "Create Folder", "Parent Folder", "Previous Page", "Go to Page", "Multi Action"],
+    ...["Delay", "Show Title", "Website", "Open", "Open Application", "Where it goes"],
+  ],
+  "docs/theming.md": [],
+};
 
 const YOURS_PARTS = [
   "The templates that come with Plinth",
@@ -663,6 +721,35 @@ describe("docs", () => {
     // As the window writes them, in English.
     const written = textsOf(en);
     expect(SETTINGS.filter((name) => !written.includes(name)), "names the window does not have").toEqual([]);
+  });
+
+  it("every menu and setting the guides name is one Plinth has, in English", () => {
+    const shown = shownNames();
+    // The lists are read: a name of each is there.
+    for (const name of ["Key size", "Settings…", "Reload templates", "System default", "Lock", "English"]) {
+      expect(shown).toContain(name);
+    }
+    for (const [page, others] of Object.entries(NOT_OF_PLINTH)) {
+      const reference = ["docs/templates.md", "docs/theming.md"].includes(page);
+      const names = [...new Set(namesInBold(read(page), reference))];
+      expect(names.filter((name) => shown.has(name)).length, `names of Plinth in ${page}`).toBeGreaterThan(1);
+      expect(names.filter((name) => !shown.has(name) && !others.includes(name)), `${page} names what Plinth does not have`).toEqual([]);
+      expect(others.filter((name) => !names.includes(name)), `${page} no longer says these: take them out of the list`).toEqual([]);
+    }
+  });
+
+  it("using plinth says how to follow the guides with Plinth in English", () => {
+    const text = part(read(USING), "Language");
+    expect(text, "no part «Language»").toBeDefined();
+    // In one paragraph: these guides, and what to pick to see the names they use.
+    const said = paragraphs(text).filter((each) => /\bguides?\b|\bpages?\b/i.test(each) && /\*\*English\*\*/.test(each));
+    expect(said.length, "nothing says to pick **English** to follow the guides").toBeGreaterThan(0);
+    expect(text).toMatch(/\*\*System default\*\*/);
+    // Whoever has Plinth in another language finds it before the parts that name its menus.
+    const start = prose(read(USING)).split(/^## /m)[0];
+    expect(plain(start)).toMatch(/\bin English\b/);
+    expect(start).toContain("](#language)");
+    expect(start, "the setting, by the word it always has").toMatch(/\*\*(?:\[)?Language\b/);
   });
 
   it("your templates has a part for each thing", () => {

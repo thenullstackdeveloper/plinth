@@ -1,6 +1,7 @@
 # check-installer.ps1 - installs Plinth without its windows over a folder with the templates an
-# earlier version left, checks which templates stay, and uninstalls it. It changes the Plinth of
-# the user who runs it: it is for the machine of a test run, and stops if Plinth is installed.
+# earlier version left, checks which templates stay and the language it keeps for the uninstaller,
+# and uninstalls it. It changes the Plinth of the user who runs it: it is for the machine of a test
+# run, with its Windows in English, and stops if Plinth is installed.
 #
 #   ./scripts/windows/check-installer.ps1 -Folder target/debug/bundle/nsis
 param([Parameter(Mandatory)][string]$Folder)
@@ -9,6 +10,7 @@ $ErrorActionPreference = 'Stop'
 $installed = Join-Path $env:LOCALAPPDATA 'Plinth'
 $templates = Join-Path $installed 'templates'
 $own = Join-Path $env:APPDATA 'plinth\templates'
+$key = 'HKCU:\Software\thenullstackdeveloper\Plinth'
 if (Test-Path $installed) { throw "Plinth is already installed in $installed" }
 if (Test-Path $own) { throw "there are templates of a user in $own" }
 
@@ -23,6 +25,9 @@ foreach ($name in $gone) {
   Set-Content (Join-Path $own $name) 'of the user'
 }
 
+# One an earlier installation kept would hide that this one does not.
+if (Test-Path $key) { Remove-ItemProperty $key 'Installer Language' -ErrorAction SilentlyContinue }
+
 $setup = Start-Process $setups[0].FullName -ArgumentList '/S' -Wait -PassThru
 if ($setup.ExitCode) { throw "the installer ended with $($setup.ExitCode)" }
 if (-not (Test-Path (Join-Path $installed 'Plinth.exe'))) { throw 'Plinth.exe is not installed' }
@@ -34,11 +39,26 @@ foreach ($name in $gone) {
   if ((Get-Content (Join-Path $own $name)) -ne 'of the user') { throw "the user's $name changed" }
 }
 
-# The uninstaller goes on in a copy of itself after the first process ends.
-Start-Process (Join-Path $installed 'uninstall.exe') -ArgumentList '/S' -Wait
+# The language it was installed in, as Windows numbers them: 1033 is English.
+$language = (Get-ItemProperty $key -ErrorAction SilentlyContinue).'Installer Language'
+"Installer Language: $language"
+if ($language -ne '1033') { throw "the installer kept the language '$language', not 1033" }
+
+# With `/P` the uninstaller has its windows and picks nothing in them: if it asked for a language, it
+# would wait there. It goes on in a copy of itself, `Un_A.exe` or `Au_.exe`, after the first process ends.
+Start-Process (Join-Path $installed 'uninstall.exe') -ArgumentList '/P'
 $limit = (Get-Date).AddSeconds(60)
-while ((Test-Path (Join-Path $installed 'Plinth.exe')) -and (Get-Date) -lt $limit) { Start-Sleep -Milliseconds 500 }
-if (Test-Path (Join-Path $installed 'Plinth.exe')) { throw 'the uninstaller left Plinth.exe' }
+do {
+  Start-Sleep -Milliseconds 500
+  $running = @(Get-Process -Name 'uninstall', 'Un_*', 'Au_' -ErrorAction SilentlyContinue)
+  $left = Test-Path (Join-Path $installed 'Plinth.exe')
+} while (($running.Count -or $left) -and (Get-Date) -lt $limit)
+if ($running.Count) {
+  $titles = $running.MainWindowTitle -join ', '
+  $running | Stop-Process -Force
+  throw "the uninstaller is still waiting after a minute: $titles"
+}
+if ($left) { throw 'the uninstaller left Plinth.exe' }
 foreach ($name in $gone) {
   if (-not (Test-Path (Join-Path $own $name))) { throw "the uninstaller deleted the user's $name" }
 }

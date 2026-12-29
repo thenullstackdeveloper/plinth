@@ -76,7 +76,6 @@ test("in Spanish, a launchers.json that is not valid is told in Spanish, with th
     template: TEMPLATE,
     files: { "launchers.json": "{ not json" },
     language: "es-ES",
-    everyLanguage: true,
   });
   try {
     const { page } = plinth;

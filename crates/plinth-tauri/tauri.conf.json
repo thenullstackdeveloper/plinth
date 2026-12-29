@@ -40,7 +40,21 @@
     "windows": {
       "nsis": {
         "installMode": "currentUser",
-        "installerHooks": "windows/hooks.nsh"
+        "installerHooks": "windows/hooks.nsh",
+        "languages": [
+          "English",
+          "Spanish",
+          "PortugueseBR",
+          "French",
+          "German",
+          "Polish",
+          "Russian",
+          "SimpChinese",
+          "Japanese",
+          "Korean"
+        ],
+        "displayLanguageSelector": false,
+        "customLanguageFiles": { "Polish": "windows/Polish.nsh" }
       }
     }
   }

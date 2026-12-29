@@ -442,7 +442,7 @@ const IN_SPANISH = { tag: "es", title: "¿Salir de Plinth?", button: "Tecla", qu
 const IN_ENGLISH = { tag: "en", title: "Quit Plinth?", button: "Key", quit: "Quit" };
 
 test("Plinth speaks the language of Windows from the first moment, and the one chosen at once and from then on", async () => {
-  const plinth = await startPlinth({ template: TEMPLATE, settings: true, language: "es-ES", everyLanguage: true });
+  const plinth = await startPlinth({ template: TEMPLATE, settings: true, language: "es-ES" });
   const askToQuit = ({ page }) => page.locator(".sidebar").getByRole("button", { name: "Quit", exact: true }).click();
   const savedLanguage = () => JSON.parse(readFileSync(join(plinth.dir, "prefs.json"), "utf8")).language ?? null;
   try {
@@ -507,6 +507,62 @@ test("Plinth speaks the language of Windows from the first moment, and the one c
   }
 });
 
+/** The ten languages of Plinth, each by its tag and as those who speak it call it. */
+const TEN = [
+  ["en", "English"],
+  ["es", "Español"],
+  ["pt-BR", "Português (Brasil)"],
+  ["fr", "Français"],
+  ["de", "Deutsch"],
+  ["pl", "Polski"],
+  ["ru", "Русский"],
+  ["zh-Hans", "简体中文"],
+  ["ja", "日本語"],
+  ["ko", "한국어"],
+];
+
+test("the setting offers the language of Windows and the ten, each in its own", async ({ plinth }) => {
+  const { settingsPage: settings } = plinth;
+  const choices = () =>
+    language(settings).evaluate((select) => [...select.options].map(({ value, text }) => [value, text]));
+  await expect(settings.locator("html")).toHaveAttribute("lang", "en");
+  await expect.poll(choices, DONE).toEqual([["", "System default (English)"], ...TEN]);
+  await expect(language(settings)).toHaveValue("");
+  await shot(settings, "settings-languages");
+});
+
+/** A template that says no language, with a number that has decimals. */
+const MEMORY = `schema_version: "1.0"
+metadata: { game: "Desktop", version: "real-panel", author: "plinth" }
+pages:
+  - id: main
+    components:
+      - { id: memory, position: { row: 0, col: 0 }, label: "{value} GB", show: { source: system.memory, params: { unit: gb } } }
+sidebar: { default_side: right, components: [] }
+`;
+
+test("the numbers of a template that says no language are written as Plinth does from the start", async () => {
+  const plinth = await startPlinth({
+    template: TEMPLATE,
+    files: { "templates/memory.yaml": MEMORY },
+    prefs: { last_template: "memory.yaml" },
+    settings: true,
+    language: "es-ES",
+  });
+  try {
+    const { page, settingsPage: settings } = plinth;
+    const memory = page.locator(".page").getByText(/GB$/);
+    // Before anything is chosen: the panel is told its language as it opens.
+    await expect(memory).toHaveText(/^\d+,\d GB$/, DONE);
+    await shot(page, "numbers-spanish");
+
+    await language(settings).selectOption({ label: "English" });
+    await expect(memory).toHaveText(/^\d+\.\d GB$/, DONE);
+  } finally {
+    await plinth.stop();
+  }
+});
+
 /** What Plinth says on the tray's menu, on the title of its settings and on the dialog to choose a program. */
 const SAID = {
   es: {
@@ -547,7 +603,6 @@ test("the tray, the titles and the dialogs are in the language of Plinth, and th
     files: { "templates/broken.yaml": "pages: [" },
     settings: true,
     language: "es-ES",
-    everyLanguage: true,
   });
   const { page, settingsPage: settings, child } = plinth;
 
@@ -619,7 +674,6 @@ test("a notice on the panel stays, and in the language it came in, when another 
     launchers: { launchers: [{ name: "music", target: "no-such-plinth.exe" }] }, // a program no computer has
     settings: true,
     language: "es-ES",
-    everyLanguage: true,
   });
   try {
     const { page, settingsPage: settings } = plinth;
@@ -650,7 +704,6 @@ test("a template that cannot be on the panel is told in Spanish, in the settings
     files: { "templates/broken.yaml": "pages: [" },
     settings: true,
     language: "es-ES",
-    everyLanguage: true,
   });
   try {
     const { page, settingsPage: settings, dir } = plinth;

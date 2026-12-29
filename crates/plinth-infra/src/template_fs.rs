@@ -4548,6 +4548,26 @@ sidebar:
         assert_eq!(missing, expected.map(|(tag, texts)| (tag.into(), texts)));
     }
 
+    /// Before, a language could not change what goes on while it is pressed.
+    #[test]
+    fn a_hold_with_keys_in_the_old_languages_is_a_tap_in_them() {
+        let template = load(&with_component(
+            "hold: \"shift\"\n        label: Run\n        languages: { es: { keys: \"r\" } }",
+        ))
+        .unwrap();
+        let tap = |language: Option<LanguageTag>| {
+            let template = template.in_language(language.as_ref(), language.as_ref());
+            template.pages()[0].components()[0].action.clone()
+        };
+        assert!(
+            matches!(tap(None), Some(Action::Hold(_))),
+            "{:?}",
+            tap(None)
+        );
+        let spanish = tap(LanguageTag::parse("es").ok());
+        assert!(matches!(spanish, Some(Action::Keys(_))), "{spanish:?}");
+    }
+
     #[test]
     fn a_template_in_another_english_is_shown_in_it() {
         let template = load(&with_component(

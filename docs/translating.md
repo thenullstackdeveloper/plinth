@@ -21,6 +21,7 @@ An issue is enough: [the code takes no contributions for now](roadmap.md). This 
 |---|---|
 | Plinth settings, the panel and the import window | `ui/src/texts/<language>/` |
 | The tray, the titles, the dialogs and the reasons of an error | `crates/plinth-tauri/src/say/<language>.rs` |
+| The buttons of the templates Plinth brings | `crates/plinth-tauri/bundled-templates/` |
 | What an import adds to a template | `crates/plinth-infra/src/streamdeck/words.rs` |
 
 The words the tray and the settings share are in both, in the same letters. After a change they are written

@@ -233,29 +233,38 @@ fn the_built_in_sidebars_are_icons_but_quit() {
     );
 }
 
-/// An update copies the new files over the old ones and deletes none, so the
-/// installer itself has to delete the templates an earlier Plinth brought.
-#[test]
-fn the_installer_removes_the_templates_it_no_longer_brings() {
+/// The hooks of the installer, whole.
+fn installer_hooks() -> String {
     let conf = tauri_conf();
     let hooks = conf["bundle"]["windows"]["nsis"]["installerHooks"]
         .as_str()
         .expect("tauri.conf.json names the installer hooks");
     assert!(hooks.ends_with("hooks.nsh"), "{hooks}");
-    let script = repo_file(&format!("crates/plinth-tauri/{hooks}"))
-        .unwrap_or_else(|| panic!("crates/plinth-tauri/{hooks} exists"));
+    repo_file(&format!("crates/plinth-tauri/{hooks}"))
+        .unwrap_or_else(|| panic!("crates/plinth-tauri/{hooks} exists"))
+}
 
-    // What the hook that runs before the files are copied does, without comments.
-    let hook: Vec<&str> = script
+/// What the hook `name` of `script` does, line by line, without comments.
+/// Nothing if it is not there.
+fn hook<'a>(script: &'a str, name: &str) -> Vec<&'a str> {
+    script
         .lines()
         .map(str::trim)
-        .skip_while(|line| !line.eq_ignore_ascii_case("!macro NSIS_HOOK_PREINSTALL"))
+        .skip_while(|line| !line.eq_ignore_ascii_case(&format!("!macro {name}")))
         .skip(1)
         .take_while(|line| !line.eq_ignore_ascii_case("!macroend"))
         .filter(|line| !line.is_empty() && !line.starts_with([';', '#']))
-        .collect();
-    let mut deleted: Vec<&str> = hook
-        .iter()
+        .collect()
+}
+
+/// An update copies the new files over the old ones and deletes none, so the
+/// installer itself has to delete the templates an earlier Plinth brought.
+#[test]
+fn the_installer_removes_the_templates_it_no_longer_brings() {
+    let script = installer_hooks();
+    // It runs before the files are copied.
+    let mut deleted: Vec<&str> = hook(&script, "NSIS_HOOK_PREINSTALL")
+        .into_iter()
         .filter(|line| line.to_ascii_lowercase().starts_with("delete "))
         .map(|line| line.split('"').nth(1).unwrap_or(line))
         .collect();
@@ -272,6 +281,132 @@ fn the_installer_removes_the_templates_it_no_longer_brings() {
         !script.to_ascii_lowercase().contains("rmdir"),
         "no folder is deleted: {script}"
     );
+}
+
+/// What NSIS calls each language of Plinth.
+fn nsis_name(language: UiLanguage) -> &'static str {
+    match language {
+        UiLanguage::English => "English",
+        UiLanguage::Spanish => "Spanish",
+        UiLanguage::BrazilianPortuguese => "PortugueseBR",
+        UiLanguage::French => "French",
+        UiLanguage::German => "German",
+        UiLanguage::Polish => "Polish",
+        UiLanguage::Russian => "Russian",
+        UiLanguage::SimplifiedChinese => "SimpChinese",
+        UiLanguage::Japanese => "Japanese",
+        UiLanguage::Korean => "Korean",
+    }
+}
+
+#[test]
+fn the_installer_speaks_the_languages_of_plinth_without_asking() {
+    let nsis = &tauri_conf()["bundle"]["windows"]["nsis"];
+    // English is the first: the one it speaks when it has not that of Windows.
+    assert_eq!(nsis["languages"], json!(UiLanguage::ALL.map(nsis_name)));
+    assert_eq!(nsis["languages"][0], json!("English"));
+    assert_eq!(nsis["displayLanguageSelector"], json!(false));
+    // Tauri brings the texts of the others.
+    assert_eq!(
+        nsis["customLanguageFiles"],
+        json!({ "Polish": "windows/Polish.nsh" })
+    );
+}
+
+/// The key, the language and the text of each `LangString` of `script`. A
+/// line that is neither one nor a comment is told.
+fn lang_strings(script: &str) -> Vec<(&str, &str, &str)> {
+    script
+        .trim_start_matches('\u{feff}')
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty() && !line.starts_with([';', '#']))
+        .map(|line| {
+            let mut words = line.splitn(4, ' ');
+            let (Some("LangString"), Some(key), Some(language), Some(text)) =
+                (words.next(), words.next(), words.next(), words.next())
+            else {
+                panic!("not a `LangString <key> <language> \"<text>\"`: {line}");
+            };
+            let text = text
+                .trim()
+                .strip_prefix('"')
+                .and_then(|text| text.strip_suffix('"'))
+                .unwrap_or_else(|| panic!("a text without its quotes: {line}"));
+            (key, language, text)
+        })
+        .collect()
+}
+
+#[test]
+fn the_installer_has_every_text_in_polish() {
+    let recorded = include_str!("../tests/fixtures/nsis-keys.txt");
+    let (first, keys) = recorded.split_once('\n').expect("a line, and the keys");
+    // Another version may have other texts: write the file again from its
+    // English.nsh, and Polish.nsh with it.
+    let cli = ui_package()["devDependencies"]["@tauri-apps/cli"].clone();
+    assert_eq!(
+        first.trim_end(),
+        format!(
+            "# The texts of the installer of @tauri-apps/cli {}, from its English.nsh.",
+            cli.as_str().expect("ui/package.json has @tauri-apps/cli")
+        )
+    );
+    let mut keys: Vec<&str> = keys.lines().map(str::trim).collect();
+    keys.sort_unstable();
+    assert!(keys.contains(&"uninstallApp"), "{keys:?}");
+
+    let polish = repo_file("crates/plinth-tauri/windows/Polish.nsh")
+        .expect("crates/plinth-tauri/windows/Polish.nsh exists");
+    let texts = lang_strings(&polish);
+    let mut written: Vec<&str> = texts.iter().map(|&(key, _, _)| key).collect();
+    written.sort_unstable();
+    assert_eq!(written, keys, "each text once, and no other");
+    for &(key, language, text) in &texts {
+        assert_eq!(language, "${LANG_POLISH}", "{key}");
+        assert!(!text.trim().is_empty(), "{key} is empty");
+        assert!(
+            !text.replace("$\\\"", "").contains('"'),
+            "{key} has a quote that ends it: {text}"
+        );
+    }
+
+    // What the installer puts in a text is still in it.
+    let text_of = |wanted: &str| {
+        let found = texts.iter().find(|&&(key, _, _)| key == wanted);
+        found.map_or("", |&(_, _, text)| text)
+    };
+    for (key, value) in [
+        ("appRunning", "{{product_name}}"),
+        ("appRunningOkKill", "{{product_name}}"),
+        ("failedToKillApp", "{{product_name}}"),
+        ("noPermissionToCloseApp", "{{product_name}}"),
+        ("alreadyInstalledLong", "${VERSION}"),
+        ("olderOrUnknownVersionInstalled", "$R4"),
+        ("webview2DownloadError", "$0"),
+        ("webview2InstallError", "$1"),
+    ] {
+        assert!(text_of(key).contains(value), "{key} has lost its {value}");
+    }
+}
+
+#[test]
+fn the_installer_keeps_its_language_for_the_uninstaller() {
+    // Without it, the uninstaller asks for a language after an installation
+    // that had no windows.
+    let script = installer_hooks();
+    let kept: Vec<String> = hook(&script, "NSIS_HOOK_POSTINSTALL")
+        .into_iter()
+        .map(|line| line.replace("\"$LANGUAGE\"", "$LANGUAGE"))
+        .collect();
+    assert_eq!(
+        kept,
+        [r#"WriteRegStr HKCU "${MANUPRODUCTKEY}" "Installer Language" $LANGUAGE"#]
+    );
+    // That key is made of these two: `check-installer.ps1` looks for it there.
+    let conf = tauri_conf();
+    assert_eq!(conf["bundle"]["publisher"], json!("thenullstackdeveloper"));
+    assert_eq!(conf["productName"], json!("Plinth"));
 }
 
 #[test]

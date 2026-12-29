@@ -1,4 +1,211 @@
 {
+  "desktop-fallback.yaml": {
+    "pages": {
+      "apps/main": {
+        "cols": 5,
+        "components": [{ "actionKind": "app", "appAction": "launch", "col": 0, "enabled": true, "id": "launch_browser", "label": "Browser", "row": 0 }, { "actionKind": "app", "appAction": "launch", "col": 1, "enabled": true, "id": "launch_explorer", "label": "Explorer", "row": 0 }, { "actionKind": "app", "appAction": "launch", "col": 2, "enabled": true, "id": "launch_calculator", "label": "Calculator", "row": 0 }, { "actionKind": "app", "appAction": "launch", "col": 3, "enabled": true, "id": "launch_onepassword", "label": "1Password", "row": 0 }, { "actionKind": "app", "appAction": "launch", "col": 4, "enabled": true, "id": "launch_gemini", "label": "Gemini", "row": 0 }, { "actionKind": "app", "appAction": "launch", "col": 0, "enabled": true, "id": "launch_slack", "label": "Slack", "row": 1 }, { "actionKind": "app", "appAction": "launch", "col": 1, "enabled": true, "id": "launch_telegram", "label": "Telegram", "row": 1 }, { "actionKind": "app", "appAction": "launch", "col": 2, "enabled": true, "id": "launch_whatsapp", "label": "WhatsApp", "row": 1 }, { "actionKind": "app", "appAction": "launch", "col": 3, "enabled": true, "id": "launch_discord", "label": "Discord", "row": 1 }, { "actionKind": "app", "appAction": "launch", "col": 4, "enabled": true, "id": "launch_spotify", "label": "Spotify", "row": 1 }],
+        "rows": 2
+      },
+      "browser/main": {
+        "cols": 5,
+        "components": [{ "actionKind": "keys", "appAction": null, "col": 0, "enabled": true, "id": "new_tab", "label": "New tab", "row": 0 }, { "actionKind": "keys", "appAction": null, "col": 1, "enabled": true, "id": "close_tab", "label": "Close tab", "row": 0 }, { "actionKind": "keys", "appAction": null, "col": 2, "enabled": true, "id": "reopen_tab", "label": "Reopen tab", "row": 0 }, { "actionKind": "keys", "appAction": null, "col": 3, "enabled": true, "id": "previous_tab", "label": "Previous tab", "row": 0 }, { "actionKind": "keys", "appAction": null, "col": 4, "enabled": true, "id": "next_tab", "label": "Next tab", "row": 0 }, { "actionKind": "keys", "appAction": null, "col": 0, "enabled": true, "id": "reload", "label": "Reload", "row": 1 }, { "actionKind": "keys", "appAction": null, "col": 1, "enabled": true, "id": "full_screen", "label": "Full screen", "row": 1 }, { "actionKind": "keys", "appAction": null, "col": 2, "enabled": true, "id": "address_bar", "label": "Address bar", "row": 1 }, { "actionKind": "keys", "appAction": null, "col": 3, "enabled": true, "id": "history", "label": "History", "row": 1 }, { "actionKind": "keys", "appAction": null, "col": 4, "enabled": true, "id": "downloads", "label": "Downloads", "row": 1 }],
+        "rows": 2
+      },
+      "games/main": {
+        "cols": 5,
+        "components": [{ "actionKind": "app", "appAction": "launch", "col": 0, "enabled": true, "id": "launch_steam", "label": "Steam", "row": 0 }, { "actionKind": "app", "appAction": "launch", "col": 1, "enabled": true, "id": "launch_battlenet", "label": "Battle.net", "row": 0 }, { "actionKind": "app", "appAction": "launch", "col": 2, "enabled": true, "id": "launch_razer", "label": "Razer", "row": 0 }],
+        "rows": 2
+      },
+      "media/main": {
+        "cols": 5,
+        "components": [{ "actionKind": "keys", "appAction": null, "col": 0, "enabled": true, "id": "prev_track", "label": "Previous", "row": 0 }, { "actionKind": "keys", "appAction": null, "col": 1, "enabled": true, "id": "play_pause", "label": "Play/Pause", "row": 0 }, { "actionKind": "keys", "appAction": null, "col": 2, "enabled": true, "id": "next_track", "label": "Next", "row": 0 }, { "actionKind": "keys", "appAction": null, "col": 3, "enabled": true, "id": "stop_media", "label": "Stop", "row": 0 }, { "actionKind": "keys", "appAction": null, "col": 4, "enabled": true, "id": "mute", "label": "Mute", "row": 0 }],
+        "rows": 2
+      },
+      "root/home": {
+        "cols": 5,
+        "components": [{ "actionKind": "none", "appAction": null, "col": 0, "enabled": false, "id": "clock", "label": "–", "row": 0 }, { "actionKind": "none", "appAction": null, "col": 1, "enabled": false, "id": "cpu", "label": "CPU –%", "row": 0 }, { "actionKind": "none", "appAction": null, "col": 2, "enabled": false, "id": "memory", "label": "RAM –%", "row": 0 }, { "actionKind": "keys", "appAction": null, "col": 3, "enabled": true, "id": "volume_down", "label": "Volume down", "row": 0 }, { "actionKind": "keys", "appAction": null, "col": 4, "enabled": true, "id": "volume_up", "label": "Volume up", "row": 0 }, { "actionKind": "app", "appAction": "open_folder", "col": 0, "enabled": true, "id": "open_apps", "label": "Apps", "row": 1 }, { "actionKind": "app", "appAction": "open_folder", "col": 1, "enabled": true, "id": "open_games", "label": "Games", "row": 1 }, { "actionKind": "app", "appAction": "open_folder", "col": 2, "enabled": true, "id": "open_browser", "label": "Browser", "row": 1 }, { "actionKind": "app", "appAction": "open_folder", "col": 3, "enabled": true, "id": "open_windows", "label": "Windows", "row": 1 }, { "actionKind": "app", "appAction": "open_folder", "col": 4, "enabled": true, "id": "open_media", "label": "Media", "row": 1 }],
+        "rows": 2
+      },
+      "windows/main": {
+        "cols": 5,
+        "components": [{ "actionKind": "keys", "appAction": null, "col": 0, "enabled": true, "id": "copy", "label": "Copy", "row": 0 }, { "actionKind": "keys", "appAction": null, "col": 1, "enabled": true, "id": "cut", "label": "Cut", "row": 0 }, { "actionKind": "keys", "appAction": null, "col": 2, "enabled": true, "id": "paste", "label": "Paste", "row": 0 }, { "actionKind": "keys", "appAction": null, "col": 3, "enabled": true, "id": "undo", "label": "Undo", "row": 0 }, { "actionKind": "keys", "appAction": null, "col": 4, "enabled": true, "id": "redo", "label": "Redo", "row": 0 }, { "actionKind": "keys", "appAction": null, "col": 0, "enabled": true, "id": "select_all", "label": "Select all", "row": 1 }, { "actionKind": "keys", "appAction": null, "col": 1, "enabled": true, "id": "find", "label": "Find", "row": 1 }, { "actionKind": "keys", "appAction": null, "col": 2, "enabled": true, "id": "task_manager", "label": "Task Manager", "row": 1 }, { "actionKind": "keys", "appAction": null, "col": 3, "enabled": true, "id": "show_desktop", "label": "Show desktop", "row": 1 }, { "actionKind": "keys", "appAction": null, "col": 4, "enabled": true, "id": "screenshot", "label": "Screenshot", "row": 1 }],
+        "rows": 2
+      }
+    },
+    "sidebar": [{ "actionKind": "app", "appAction": "back", "col": 0, "enabled": true, "id": "back", "label": "Back", "row": 0 }, { "actionKind": "app", "appAction": "toggle_lock", "col": 0, "enabled": true, "id": "lock", "label": "Lock", "row": 1 }, { "actionKind": "app", "appAction": "toggle_mouse_guard", "col": 0, "enabled": true, "id": "mouse", "label": "Mouse", "row": 2 }, { "actionKind": "app", "appAction": "quit", "col": 0, "enabled": true, "id": "quit", "label": "Quit", "row": 3 }],
+    "texts": {
+      "de": {
+        "language": "de",
+        "pages": {
+          "apps/main": { "buttons": { "launch_browser": [["Browser"]], "launch_calculator": [["Rechner"]], "launch_discord": [["Discord"]], "launch_explorer": [["Explorer"]], "launch_gemini": [["Gemini"]], "launch_onepassword": [["1Password"]], "launch_slack": [["Slack"]], "launch_spotify": [["Spotify"]], "launch_telegram": [["Telegram"]], "launch_whatsapp": [["WhatsApp"]] }, "folder": "Apps", "name": null },
+          "browser/main": { "buttons": { "address_bar": [["Adress­leiste"]], "close_tab": [["Tab schließen"]], "downloads": [["Downloads"]], "full_screen": [["Vollbild"], ["Vollbild beenden"]], "history": [["Verlauf"]], "new_tab": [["Neuer Tab"]], "next_tab": [["Nächster Tab"]], "previous_tab": [["Vorheriger Tab"]], "reload": [["Neu laden"]], "reopen_tab": [["Tab wieder öffnen"]] }, "folder": "Browser", "name": null },
+          "games/main": { "buttons": { "launch_battlenet": [["Battle.net"]], "launch_razer": [["Razer"]], "launch_steam": [["Steam"]] }, "folder": "Spiele", "name": null },
+          "media/main": { "buttons": { "mute": [["Stumm"]], "next_track": [["Nächster Titel"]], "play_pause": [["Play/Pause"]], "prev_track": [["Voriger Titel"]], "stop_media": [["Stopp"]] }, "folder": "Medien", "name": null },
+          "root/home": { "buttons": { "clock": [["–"]], "cpu": [["CPU –%"]], "memory": [["RAM –%"]], "open_apps": [["Apps"]], "open_browser": [["Browser"]], "open_games": [["Spiele"]], "open_media": [["Medien"]], "open_windows": [["Fenster"]], "volume_down": [["Ton leiser"]], "volume_up": [["Ton lauter"]] }, "folder": null, "name": null },
+          "windows/main": { "buttons": { "copy": [["Kopieren"]], "cut": [["Aus­schneiden"]], "find": [["Suchen"]], "paste": [["Einfügen"]], "redo": [["Wiederholen"]], "screenshot": [["Screenshot"]], "select_all": [["Alles auswählen"]], "show_desktop": [["Desktop anzeigen"]], "task_manager": [["Task-Manager"]], "undo": [["Rückgängig"]] }, "folder": "Fenster", "name": null }
+        },
+        "sidebar": {
+          "back": [["Zurück"]],
+          "lock": [["Sperren"]],
+          "mouse": [["Maus"]],
+          "quit": [["Beenden"]]
+        }
+      },
+      "en": {
+        "language": "en",
+        "pages": {
+          "apps/main": { "buttons": { "launch_browser": [["Browser"]], "launch_calculator": [["Calculator"]], "launch_discord": [["Discord"]], "launch_explorer": [["Explorer"]], "launch_gemini": [["Gemini"]], "launch_onepassword": [["1Password"]], "launch_slack": [["Slack"]], "launch_spotify": [["Spotify"]], "launch_telegram": [["Telegram"]], "launch_whatsapp": [["WhatsApp"]] }, "folder": "Apps", "name": null },
+          "browser/main": { "buttons": { "address_bar": [["Address bar"]], "close_tab": [["Close tab"]], "downloads": [["Downloads"]], "full_screen": [["Full screen"], ["Exit full screen"]], "history": [["History"]], "new_tab": [["New tab"]], "next_tab": [["Next tab"]], "previous_tab": [["Previous tab"]], "reload": [["Reload"]], "reopen_tab": [["Reopen tab"]] }, "folder": "Browser", "name": null },
+          "games/main": { "buttons": { "launch_battlenet": [["Battle.net"]], "launch_razer": [["Razer"]], "launch_steam": [["Steam"]] }, "folder": "Games", "name": null },
+          "media/main": { "buttons": { "mute": [["Mute"]], "next_track": [["Next"]], "play_pause": [["Play/Pause"]], "prev_track": [["Previous"]], "stop_media": [["Stop"]] }, "folder": "Media", "name": null },
+          "root/home": { "buttons": { "clock": [["–"]], "cpu": [["CPU –%"]], "memory": [["RAM –%"]], "open_apps": [["Apps"]], "open_browser": [["Browser"]], "open_games": [["Games"]], "open_media": [["Media"]], "open_windows": [["Windows"]], "volume_down": [["Volume down"]], "volume_up": [["Volume up"]] }, "folder": null, "name": null },
+          "windows/main": { "buttons": { "copy": [["Copy"]], "cut": [["Cut"]], "find": [["Find"]], "paste": [["Paste"]], "redo": [["Redo"]], "screenshot": [["Screenshot"]], "select_all": [["Select all"]], "show_desktop": [["Show desktop"]], "task_manager": [["Task Manager"]], "undo": [["Undo"]] }, "folder": "Windows", "name": null }
+        },
+        "sidebar": {
+          "back": [["Back"]],
+          "lock": [["Lock"]],
+          "mouse": [["Mouse"]],
+          "quit": [["Quit"]]
+        }
+      },
+      "es": {
+        "language": "es",
+        "pages": {
+          "apps/main": { "buttons": { "launch_browser": [["Navegador"]], "launch_calculator": [["Calculadora"]], "launch_discord": [["Discord"]], "launch_explorer": [["Explorador"]], "launch_gemini": [["Gemini"]], "launch_onepassword": [["1Password"]], "launch_slack": [["Slack"]], "launch_spotify": [["Spotify"]], "launch_telegram": [["Telegram"]], "launch_whatsapp": [["WhatsApp"]] }, "folder": "Aplicaciones", "name": null },
+          "browser/main": { "buttons": { "address_bar": [["Dirección web"]], "close_tab": [["Cerrar pestaña"]], "downloads": [["Descargas"]], "full_screen": [["Pantalla completa"], ["Pantalla normal"]], "history": [["Historial"]], "new_tab": [["Nueva pestaña"]], "next_tab": [["Pestaña siguiente"]], "previous_tab": [["Pestaña anterior"]], "reload": [["Recargar"]], "reopen_tab": [["Reabrir pestaña"]] }, "folder": "Navegador", "name": null },
+          "games/main": { "buttons": { "launch_battlenet": [["Battle.net"]], "launch_razer": [["Razer"]], "launch_steam": [["Steam"]] }, "folder": "Juegos", "name": null },
+          "media/main": { "buttons": { "mute": [["Silenciar"]], "next_track": [["Siguiente"]], "play_pause": [["Reproducir / Pausa"]], "prev_track": [["Anterior"]], "stop_media": [["Detener"]] }, "folder": "Multimedia", "name": null },
+          "root/home": { "buttons": { "clock": [["–"]], "cpu": [["CPU –%"]], "memory": [["RAM –%"]], "open_apps": [["Aplicaciones"]], "open_browser": [["Navegador"]], "open_games": [["Juegos"]], "open_media": [["Multimedia"]], "open_windows": [["Escritorio"]], "volume_down": [["Bajar volumen"]], "volume_up": [["Subir volumen"]] }, "folder": null, "name": null },
+          "windows/main": { "buttons": { "copy": [["Copiar"]], "cut": [["Cortar"]], "find": [["Buscar"]], "paste": [["Pegar"]], "redo": [["Rehacer"]], "screenshot": [["Recorte"]], "select_all": [["Seleccionar todo"]], "show_desktop": [["Mostrar escritorio"]], "task_manager": [["Administrador de tareas"]], "undo": [["Deshacer"]] }, "folder": "Escritorio", "name": null }
+        },
+        "sidebar": {
+          "back": [["Atrás"]],
+          "lock": [["Bloquear"]],
+          "mouse": [["Ratón"]],
+          "quit": [["Salir"]]
+        }
+      },
+      "fr": {
+        "language": "fr",
+        "pages": {
+          "apps/main": { "buttons": { "launch_browser": [["Navigateur"]], "launch_calculator": [["Calculatrice"]], "launch_discord": [["Discord"]], "launch_explorer": [["Explorateur"]], "launch_gemini": [["Gemini"]], "launch_onepassword": [["1Password"]], "launch_slack": [["Slack"]], "launch_spotify": [["Spotify"]], "launch_telegram": [["Telegram"]], "launch_whatsapp": [["WhatsApp"]] }, "folder": "Applications", "name": null },
+          "browser/main": { "buttons": { "address_bar": [["Barre d’adresse"]], "close_tab": [["Fermer l’onglet"]], "downloads": [["Télécharg."]], "full_screen": [["Plein écran"], ["Quitter le plein écran"]], "history": [["Historique"]], "new_tab": [["Nouvel onglet"]], "next_tab": [["Onglet suivant"]], "previous_tab": [["Onglet précédent"]], "reload": [["Recharger"]], "reopen_tab": [["Rouvrir l’onglet"]] }, "folder": "Navigateur", "name": null },
+          "games/main": { "buttons": { "launch_battlenet": [["Battle.net"]], "launch_razer": [["Razer"]], "launch_steam": [["Steam"]] }, "folder": "Jeux", "name": null },
+          "media/main": { "buttons": { "mute": [["Couper le son"]], "next_track": [["Suivant"]], "play_pause": [["Lecture / Pause"]], "prev_track": [["Précédent"]], "stop_media": [["Arrêt"]] }, "folder": "Multimédia", "name": null },
+          "root/home": { "buttons": { "clock": [["–"]], "cpu": [["CPU –%"]], "memory": [["RAM –%"]], "open_apps": [["Applications"]], "open_browser": [["Navigateur"]], "open_games": [["Jeux"]], "open_media": [["Multimédia"]], "open_windows": [["Fenêtres"]], "volume_down": [["Baisser le son"]], "volume_up": [["Monter le son"]] }, "folder": null, "name": null },
+          "windows/main": { "buttons": { "copy": [["Copier"]], "cut": [["Couper"]], "find": [["Rechercher"]], "paste": [["Coller"]], "redo": [["Rétablir"]], "screenshot": [["Capture d’écran"]], "select_all": [["Tout sélectionner"]], "show_desktop": [["Afficher le bureau"]], "task_manager": [["Gestionnaire des tâches"]], "undo": [["Annuler"]] }, "folder": "Fenêtres", "name": null }
+        },
+        "sidebar": {
+          "back": [["Retour"]],
+          "lock": [["Verrou"]],
+          "mouse": [["Souris"]],
+          "quit": [["Quitter"]]
+        }
+      },
+      "ja": {
+        "language": "ja",
+        "pages": {
+          "apps/main": { "buttons": { "launch_browser": [["ブラウザー"]], "launch_calculator": [["電卓"]], "launch_discord": [["Discord"]], "launch_explorer": [["エクスプローラー"]], "launch_gemini": [["Gemini"]], "launch_onepassword": [["1Password"]], "launch_slack": [["Slack"]], "launch_spotify": [["Spotify"]], "launch_telegram": [["Telegram"]], "launch_whatsapp": [["WhatsApp"]] }, "folder": "アプリ", "name": null },
+          "browser/main": { "buttons": { "address_bar": [["アドレスバー"]], "close_tab": [["タブを閉じる"]], "downloads": [["ダウンロード"]], "full_screen": [["全画面表示"], ["全画面を終了"]], "history": [["履歴"]], "new_tab": [["新しいタブ"]], "next_tab": [["次のタブ"]], "previous_tab": [["前のタブ"]], "reload": [["再読み込み"]], "reopen_tab": [["タブを復元"]] }, "folder": "ブラウザー", "name": null },
+          "games/main": { "buttons": { "launch_battlenet": [["Battle.net"]], "launch_razer": [["Razer"]], "launch_steam": [["Steam"]] }, "folder": "ゲーム", "name": null },
+          "media/main": { "buttons": { "mute": [["ミュート"]], "next_track": [["次へ"]], "play_pause": [["再生/一時停止"]], "prev_track": [["前へ"]], "stop_media": [["停止"]] }, "folder": "メディア", "name": null },
+          "root/home": { "buttons": { "clock": [["–"]], "cpu": [["CPU –%"]], "memory": [["RAM –%"]], "open_apps": [["アプリ"]], "open_browser": [["ブラウザー"]], "open_games": [["ゲーム"]], "open_media": [["メディア"]], "open_windows": [["ウィンドウ"]], "volume_down": [["音量を下げる"]], "volume_up": [["音量を上げる"]] }, "folder": null, "name": null },
+          "windows/main": { "buttons": { "copy": [["コピー"]], "cut": [["切り取り"]], "find": [["検索"]], "paste": [["貼り付け"]], "redo": [["やり直し"]], "screenshot": [["画面切り取り"]], "select_all": [["すべて選択"]], "show_desktop": [["デスクトップを表示"]], "task_manager": [["タスク マネージャー"]], "undo": [["元に戻す"]] }, "folder": "ウィンドウ", "name": null }
+        },
+        "sidebar": {
+          "back": [["戻る"]],
+          "lock": [["ロック"]],
+          "mouse": [["マウス"]],
+          "quit": [["終了"]]
+        }
+      },
+      "ko": {
+        "language": "ko",
+        "pages": {
+          "apps/main": { "buttons": { "launch_browser": [["브라우저"]], "launch_calculator": [["계산기"]], "launch_discord": [["Discord"]], "launch_explorer": [["파일 탐색기"]], "launch_gemini": [["Gemini"]], "launch_onepassword": [["1Password"]], "launch_slack": [["Slack"]], "launch_spotify": [["Spotify"]], "launch_telegram": [["Telegram"]], "launch_whatsapp": [["WhatsApp"]] }, "folder": "앱", "name": null },
+          "browser/main": { "buttons": { "address_bar": [["주소창"]], "close_tab": [["탭 닫기"]], "downloads": [["다운로드"]], "full_screen": [["전체 화면"], ["전체 화면 종료"]], "history": [["방문 기록"]], "new_tab": [["새 탭"]], "next_tab": [["다음 탭"]], "previous_tab": [["이전 탭"]], "reload": [["새로 고침"]], "reopen_tab": [["닫은 탭 열기"]] }, "folder": "브라우저", "name": null },
+          "games/main": { "buttons": { "launch_battlenet": [["Battle.net"]], "launch_razer": [["Razer"]], "launch_steam": [["Steam"]] }, "folder": "게임", "name": null },
+          "media/main": { "buttons": { "mute": [["음소거"]], "next_track": [["다음"]], "play_pause": [["재생/일시 중지"]], "prev_track": [["이전"]], "stop_media": [["중지"]] }, "folder": "미디어", "name": null },
+          "root/home": { "buttons": { "clock": [["–"]], "cpu": [["CPU –%"]], "memory": [["RAM –%"]], "open_apps": [["앱"]], "open_browser": [["브라우저"]], "open_games": [["게임"]], "open_media": [["미디어"]], "open_windows": [["창"]], "volume_down": [["볼륨 낮추기"]], "volume_up": [["볼륨 높이기"]] }, "folder": null, "name": null },
+          "windows/main": { "buttons": { "copy": [["복사"]], "cut": [["잘라내기"]], "find": [["찾기"]], "paste": [["붙여넣기"]], "redo": [["다시 실행"]], "screenshot": [["화면 캡처"]], "select_all": [["모두 선택"]], "show_desktop": [["바탕 화면 보기"]], "task_manager": [["작업 관리자"]], "undo": [["실행 취소"]] }, "folder": "창", "name": null }
+        },
+        "sidebar": {
+          "back": [["뒤로"]],
+          "lock": [["잠금"]],
+          "mouse": [["마우스"]],
+          "quit": [["종료"]]
+        }
+      },
+      "pl": {
+        "language": "pl",
+        "pages": {
+          "apps/main": { "buttons": { "launch_browser": [["Przeglądarka"]], "launch_calculator": [["Kalkulator"]], "launch_discord": [["Discord"]], "launch_explorer": [["Eksplorator"]], "launch_gemini": [["Gemini"]], "launch_onepassword": [["1Password"]], "launch_slack": [["Slack"]], "launch_spotify": [["Spotify"]], "launch_telegram": [["Telegram"]], "launch_whatsapp": [["WhatsApp"]] }, "folder": "Aplikacje", "name": null },
+          "browser/main": { "buttons": { "address_bar": [["Pasek adresu"]], "close_tab": [["Zamknij kartę"]], "downloads": [["Pobrane"]], "full_screen": [["Pełny ekran"], ["Zamknij pełny ekran"]], "history": [["Historia"]], "new_tab": [["Nowa karta"]], "next_tab": [["Następna karta"]], "previous_tab": [["Poprzednia karta"]], "reload": [["Załaduj ponownie"]], "reopen_tab": [["Przywróć kartę"]] }, "folder": "Przeglądarka", "name": null },
+          "games/main": { "buttons": { "launch_battlenet": [["Battle.net"]], "launch_razer": [["Razer"]], "launch_steam": [["Steam"]] }, "folder": "Gry", "name": null },
+          "media/main": { "buttons": { "mute": [["Wycisz"]], "next_track": [["Następny"]], "play_pause": [["Odtwórz / Pauza"]], "prev_track": [["Poprzedni"]], "stop_media": [["Zatrzymaj"]] }, "folder": "Multimedia", "name": null },
+          "root/home": { "buttons": { "clock": [["–"]], "cpu": [["CPU –%"]], "memory": [["RAM –%"]], "open_apps": [["Aplikacje"]], "open_browser": [["Przeglądarka"]], "open_games": [["Gry"]], "open_media": [["Multimedia"]], "open_windows": [["Okna"]], "volume_down": [["Zmniejsz głośność"]], "volume_up": [["Zwiększ głośność"]] }, "folder": null, "name": null },
+          "windows/main": { "buttons": { "copy": [["Kopiuj"]], "cut": [["Wytnij"]], "find": [["Znajdź"]], "paste": [["Wklej"]], "redo": [["Ponów"]], "screenshot": [["Wycinek ekranu"]], "select_all": [["Zaznacz wszystko"]], "show_desktop": [["Pokaż pulpit"]], "task_manager": [["Menedżer zadań"]], "undo": [["Cofnij"]] }, "folder": "Okna", "name": null }
+        },
+        "sidebar": {
+          "back": [["Wstecz"]],
+          "lock": [["Blokada"]],
+          "mouse": [["Mysz"]],
+          "quit": [["Wyjdź"]]
+        }
+      },
+      "pt-BR": {
+        "language": "pt-BR",
+        "pages": {
+          "apps/main": { "buttons": { "launch_browser": [["Navegador"]], "launch_calculator": [["Calculadora"]], "launch_discord": [["Discord"]], "launch_explorer": [["Explorador"]], "launch_gemini": [["Gemini"]], "launch_onepassword": [["1Password"]], "launch_slack": [["Slack"]], "launch_spotify": [["Spotify"]], "launch_telegram": [["Telegram"]], "launch_whatsapp": [["WhatsApp"]] }, "folder": "Aplicativos", "name": null },
+          "browser/main": { "buttons": { "address_bar": [["Barra de endereços"]], "close_tab": [["Fechar guia"]], "downloads": [["Downloads"]], "full_screen": [["Tela cheia"], ["Sair da tela cheia"]], "history": [["Histórico"]], "new_tab": [["Nova guia"]], "next_tab": [["Próxima guia"]], "previous_tab": [["Guia anterior"]], "reload": [["Recarregar"]], "reopen_tab": [["Reabrir guia"]] }, "folder": "Navegador", "name": null },
+          "games/main": { "buttons": { "launch_battlenet": [["Battle.net"]], "launch_razer": [["Razer"]], "launch_steam": [["Steam"]] }, "folder": "Jogos", "name": null },
+          "media/main": { "buttons": { "mute": [["Silenciar"]], "next_track": [["Próxima"]], "play_pause": [["Reproduzir / Pausar"]], "prev_track": [["Anterior"]], "stop_media": [["Parar"]] }, "folder": "Mídia", "name": null },
+          "root/home": { "buttons": { "clock": [["–"]], "cpu": [["CPU –%"]], "memory": [["RAM –%"]], "open_apps": [["Aplicativos"]], "open_browser": [["Navegador"]], "open_games": [["Jogos"]], "open_media": [["Mídia"]], "open_windows": [["Janelas"]], "volume_down": [["Diminuir volume"]], "volume_up": [["Aumentar volume"]] }, "folder": null, "name": null },
+          "windows/main": { "buttons": { "copy": [["Copiar"]], "cut": [["Recortar"]], "find": [["Localizar"]], "paste": [["Colar"]], "redo": [["Refazer"]], "screenshot": [["Captura de tela"]], "select_all": [["Selecionar tudo"]], "show_desktop": [["Ver área de trabalho"]], "task_manager": [["Gerenciador de tarefas"]], "undo": [["Desfazer"]] }, "folder": "Janelas", "name": null }
+        },
+        "sidebar": {
+          "back": [["Voltar"]],
+          "lock": [["Bloquear"]],
+          "mouse": [["Mouse"]],
+          "quit": [["Sair"]]
+        }
+      },
+      "ru": {
+        "language": "ru",
+        "pages": {
+          "apps/main": { "buttons": { "launch_browser": [["Браузер"]], "launch_calculator": [["Калькулятор"]], "launch_discord": [["Discord"]], "launch_explorer": [["Проводник"]], "launch_gemini": [["Gemini"]], "launch_onepassword": [["1Password"]], "launch_slack": [["Slack"]], "launch_spotify": [["Spotify"]], "launch_telegram": [["Telegram"]], "launch_whatsapp": [["WhatsApp"]] }, "folder": "Приложения", "name": null },
+          "browser/main": { "buttons": { "address_bar": [["Адресная строка"]], "close_tab": [["Закрыть вкладку"]], "downloads": [["Загрузки"]], "full_screen": [["Полный экран"], ["Обычный экран"]], "history": [["История"]], "new_tab": [["Новая вкладка"]], "next_tab": [["Следующая вкладка"]], "previous_tab": [["Предыдущая вкладка"]], "reload": [["Обновить"]], "reopen_tab": [["Вернуть вкладку"]] }, "folder": "Браузер", "name": null },
+          "games/main": { "buttons": { "launch_battlenet": [["Battle.net"]], "launch_razer": [["Razer"]], "launch_steam": [["Steam"]] }, "folder": "Игры", "name": null },
+          "media/main": { "buttons": { "mute": [["Без звука"]], "next_track": [["Следующий"]], "play_pause": [["Старт / Пауза"]], "prev_track": [["Предыдущий"]], "stop_media": [["Стоп"]] }, "folder": "Медиа", "name": null },
+          "root/home": { "buttons": { "clock": [["–"]], "cpu": [["CPU –%"]], "memory": [["RAM –%"]], "open_apps": [["Приложения"]], "open_browser": [["Браузер"]], "open_games": [["Игры"]], "open_media": [["Медиа"]], "open_windows": [["Окна"]], "volume_down": [["Уменьшить громкость"]], "volume_up": [["Увеличить громкость"]] }, "folder": null, "name": null },
+          "windows/main": { "buttons": { "copy": [["Копировать"]], "cut": [["Вырезать"]], "find": [["Найти"]], "paste": [["Вставить"]], "redo": [["Повторить"]], "screenshot": [["Снимок экрана"]], "select_all": [["Выделить всё"]], "show_desktop": [["Показать рабочий стол"]], "task_manager": [["Диспетчер задач"]], "undo": [["Отменить"]] }, "folder": "Окна", "name": null }
+        },
+        "sidebar": {
+          "back": [["Назад"]],
+          "lock": [["Блокировка"]],
+          "mouse": [["Мышь"]],
+          "quit": [["Выход"]]
+        }
+      },
+      "zh-Hans": {
+        "language": "zh-Hans",
+        "pages": {
+          "apps/main": { "buttons": { "launch_browser": [["浏览器"]], "launch_calculator": [["计算器"]], "launch_discord": [["Discord"]], "launch_explorer": [["资源管理器"]], "launch_gemini": [["Gemini"]], "launch_onepassword": [["1Password"]], "launch_slack": [["Slack"]], "launch_spotify": [["Spotify"]], "launch_telegram": [["Telegram"]], "launch_whatsapp": [["WhatsApp"]] }, "folder": "应用", "name": null },
+          "browser/main": { "buttons": { "address_bar": [["地址栏"]], "close_tab": [["关闭标签页"]], "downloads": [["下载"]], "full_screen": [["全屏"], ["退出全屏"]], "history": [["历史记录"]], "new_tab": [["新建标签页"]], "next_tab": [["下一个标签页"]], "previous_tab": [["上一个标签页"]], "reload": [["重新加载"]], "reopen_tab": [["恢复标签页"]] }, "folder": "浏览器", "name": null },
+          "games/main": { "buttons": { "launch_battlenet": [["Battle.net"]], "launch_razer": [["Razer"]], "launch_steam": [["Steam"]] }, "folder": "游戏", "name": null },
+          "media/main": { "buttons": { "mute": [["静音"]], "next_track": [["下一首"]], "play_pause": [["播放/暂停"]], "prev_track": [["上一首"]], "stop_media": [["停止"]] }, "folder": "媒体", "name": null },
+          "root/home": { "buttons": { "clock": [["–"]], "cpu": [["CPU –%"]], "memory": [["RAM –%"]], "open_apps": [["应用"]], "open_browser": [["浏览器"]], "open_games": [["游戏"]], "open_media": [["媒体"]], "open_windows": [["窗口"]], "volume_down": [["降低音量"]], "volume_up": [["提高音量"]] }, "folder": null, "name": null },
+          "windows/main": { "buttons": { "copy": [["复制"]], "cut": [["剪切"]], "find": [["查找"]], "paste": [["粘贴"]], "redo": [["重做"]], "screenshot": [["截图"]], "select_all": [["全选"]], "show_desktop": [["显示桌面"]], "task_manager": [["任务管理器"]], "undo": [["撤销"]] }, "folder": "窗口", "name": null }
+        },
+        "sidebar": {
+          "back": [["返回"]],
+          "lock": [["锁定"]],
+          "mouse": [["鼠标"]],
+          "quit": [["退出"]]
+        }
+      }
+    }
+  },
   "desktop/": {
     "pages": {
       "apps/main": {

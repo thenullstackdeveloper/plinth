@@ -218,21 +218,17 @@ fn system_languages() -> Vec<LanguageTag> {
         .collect()
 }
 
-/// The languages of the system, and those there are to choose.
+/// The languages Plinth starts with: those of the system.
 #[cfg(not(feature = "test-mode"))]
-fn languages() -> (Vec<LanguageTag>, Vec<UiLanguage>) {
-    (system_languages(), UiLanguage::OFFERED.to_vec())
+fn languages() -> Vec<LanguageTag> {
+    system_languages()
 }
 
 /// Those of a test build: what the test says, or else the same.
 #[cfg(feature = "test-mode")]
-fn languages() -> (Vec<LanguageTag>, Vec<UiLanguage>) {
-    let var = |name| std::env::var(name).ok();
-    (
-        test_mode::system_languages(var(test_mode::LANGUAGE_VARIABLE).as_deref())
-            .unwrap_or_else(system_languages),
-        test_mode::offered(var(test_mode::LANGUAGES_VARIABLE).as_deref()),
-    )
+fn languages() -> Vec<LanguageTag> {
+    let value = std::env::var(test_mode::LANGUAGE_VARIABLE).ok();
+    test_mode::system_languages(value.as_deref()).unwrap_or_else(system_languages)
 }
 
 /// The folder this Plinth keeps its data in, the user's if the system has a
@@ -271,11 +267,10 @@ pub fn run() {
             let saved = config.load().ok();
             let last = saved.as_ref().and_then(|prefs| prefs.last_template.clone());
             // Before anything that has something to say.
-            let (system, offered) = languages();
             let language = Language {
-                system,
+                system: languages(),
                 chosen: saved.as_ref().and_then(|prefs| prefs.language.clone()),
-                offered,
+                offered: UiLanguage::OFFERED.to_vec(),
             };
             let saved_display = saved.map(|prefs| prefs.display).unwrap_or_default();
             // Without the displays the panel is the window on the primary

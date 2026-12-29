@@ -744,7 +744,8 @@ The texts and the keys of a button, and the name of a page or a folder, could on
 ```
 
 An entry gives a `label`, a `sublabel` and one of `keys`, `action` or `steps`, for the tap alone; on a page
-or a folder, a `name`. What it does not give is the button's own. A button cannot be written both ways:
+or a folder, a `name`. In a language with keys, a tap that is a `hold`, a `loop` or a `repeat` sends them
+once, as a tap. What it does not give is the button's own. A button cannot be written both ways:
 `` `select_all` has `languages` and a text by language; write it one way ``.
 
 Those templates load and are shown as always. When nothing in a template has its languages beside it,

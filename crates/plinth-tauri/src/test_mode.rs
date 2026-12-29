@@ -13,7 +13,6 @@ use plinth_infra::record::Record;
 use tauri::{AppHandle, Manager, Runtime};
 
 use crate::commands::Outputs;
-use crate::say::UiLanguage;
 use crate::tray::{self, TrayMenu, TrayTemplateItems};
 
 /// The folder of a test: an absolute path that exists.
@@ -27,9 +26,6 @@ pub const SETTINGS_VARIABLE: &str = "PLINTH_TEST_SETTINGS";
 /// The languages of the system, in the order of the user (`es-ES,en-US`), in
 /// place of those of the machine that runs the test.
 pub const LANGUAGE_VARIABLE: &str = "PLINTH_TEST_LANGUAGE";
-/// With `all`, every language Plinth has texts for can be chosen, also those
-/// it does not offer yet.
-pub const LANGUAGES_VARIABLE: &str = "PLINTH_TEST_LANGUAGES";
 
 /// The languages `value`, the one of [`LANGUAGE_VARIABLE`], names, if it is
 /// set.
@@ -40,15 +36,6 @@ pub fn system_languages(value: Option<&str>) -> Option<Vec<LanguageTag>> {
             .filter_map(LanguageTag::from_system)
             .collect(),
     )
-}
-
-/// The languages there are to choose for `value`, the one of
-/// [`LANGUAGES_VARIABLE`].
-pub fn offered(value: Option<&str>) -> Vec<UiLanguage> {
-    match value {
-        Some("all") => UiLanguage::ALL.to_vec(),
-        _ => UiLanguage::OFFERED.to_vec(),
-    }
 }
 
 /// The data folder and the outputs for the values of the two variables, or
@@ -182,6 +169,7 @@ mod tests {
     use crate::commands::{answer_button, ButtonInput, Outputs, Sender};
     use crate::panel::{Panel, PANEL_SIZE};
     use crate::press_gate::PressGate;
+    use crate::say::UiLanguage;
     use crate::{background::ThreadBackground, watch_once};
     use plinth_application::testing::{FakeClock, InMemoryConfigStore};
     use plinth_application::{InputSender, KeyEvent};
@@ -248,15 +236,6 @@ mod tests {
             system_languages(Some("en-US,es-ES")),
             Some(tags(&["es-ES", "en-US"]))
         );
-    }
-
-    #[test]
-    fn every_language_is_offered_only_when_asked_for_all() {
-        for value in [None, Some(""), Some("es")] {
-            assert_eq!(offered(value), UiLanguage::OFFERED, "{value:?}");
-        }
-
-        assert_eq!(offered(Some("all")), UiLanguage::ALL);
     }
 
     #[test]

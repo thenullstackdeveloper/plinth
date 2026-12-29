@@ -20,9 +20,9 @@ built-in `desktop/` the first time.
 They are listed under **Built-in**. Plinth keeps them in the `templates` folder next to the program and
 every new version replaces them, so to change one, [copy it into your folder](#your-own-templates).
 
-On a Windows in Spanish, `desktop/`, `features` and `v-rising/` show their labels in Spanish, with the
-names of their folders and pages. Their keys are the same in both languages. Yours can do it too: write
-`label: { en: "Jump", es: "Saltar" }`. See [Languages](templates.md#languages).
+They are in the ten languages of Plinth, and shown in [the one it speaks](using-plinth.md#language). Their
+keys are the same in all of them. Yours can do it too: write `label: { en: "Jump", es: "Saltar" }`. See
+[Languages](templates.md#languages).
 
 ### `desktop/`
 

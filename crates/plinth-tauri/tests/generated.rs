@@ -13,7 +13,7 @@
 //! - `ui/src/testing/fixtures/bundled/desktop.json`: the same for `bundled-templates/desktop/`, the
 //!   template Plinth opens with, with every launcher shown;
 //! - `ui/src/testing/fixtures/bundled/in-languages.json`: every page of every template of
-//!   `bundled-templates/`, once, and what its buttons say in each language of Plinth, for the UI
+//!   `bundled-templates/`, and of the embedded one, once, and what its buttons say in each language of Plinth, for the UI
 //!   to look at whether it fits: `BundledInLanguages` in `ui/e2e/panel.e2e.ts` says its shape;
 //! - `ui/src/testing/fixtures/reference/in-languages.json`: the same of the templates of
 //!   `tests/reference/` that the Storybook shows as they are: `niebla` and one for each theme;
@@ -330,22 +330,26 @@ fn outline(value: &Value, depth: usize, indent: usize) -> String {
 }
 
 fn bundled_in_languages() -> Vec<(String, String)> {
-    in_languages("bundled-templates", |_| true, BUNDLED_IN_LANGUAGES)
+    // With the one embedded in Plinth, which it opens if the others are not there.
+    in_languages(
+        &["bundled-templates", "templates"],
+        |_| true,
+        BUNDLED_IN_LANGUAGES,
+    )
 }
 
 fn reference_in_languages() -> Vec<(String, String)> {
     let shown = |name: &str| name.starts_with("theme-") || name == "niebla/";
-    in_languages("tests/reference", shown, REFERENCE_IN_LANGUAGES)
+    in_languages(&["tests/reference"], shown, REFERENCE_IN_LANGUAGES)
 }
 
-/// Every template of `folder` that `shown` lets through, with each of its pages once, in English,
+/// Every template of `folders` that `shown` lets through, with each of its pages once, in English,
 /// and the texts of each of them in every language of Plinth, as the file `written`.
 fn in_languages(
-    folder: &str,
+    folders: &[&str],
     shown: impl Fn(&str) -> bool,
     written: &str,
 ) -> Vec<(String, String)> {
-    let dir = TemplateDir::new(at(folder));
     let source = FsTemplateSource::new(StaticKeybindProvider::demo().catalog()).unwrap();
     let catalog = catalog();
     let default_theme = catalog
@@ -356,8 +360,14 @@ fn in_languages(
         .expect("the default theme resolves");
     let default_theme = vars_object(theme_vars(&default_theme));
     let mut templates = Map::new();
-    let names = dir.list().expect("the templates are readable");
-    for name in names.into_iter().filter(|name| shown(name)) {
+    let mut named = Vec::new();
+    for folder in folders {
+        let names = TemplateDir::new(at(folder)).list();
+        let names = names.expect("the templates are readable");
+        named.extend(names.into_iter().map(|name| (*folder, name)));
+    }
+    for (folder, name) in named.into_iter().filter(|(_, name)| shown(name)) {
+        let dir = TemplateDir::new(at(folder));
         let package = reference_package(&dir, &name);
         let template = source
             .load_package(&package)

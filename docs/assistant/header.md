@@ -26,8 +26,12 @@ them a file Plinth loads the first time.
    you remember of the game: games change their defaults and players change their keys.
 3. **The language of their keyboard** (Spanish, US English, French…): Plinth names keys by
    their place on a US keyboard, see [Keys are places, not characters](#keys-are-places-not-characters).
-4. **The line «Your panel fits up to R rows × C keys»**, in Plinth settings (Plinth's icon in
-   the notification area → `Settings…`), under **Key size**. It is counted for their screen,
+4. **The languages they want the template in** ([Languages](#languages)). If it is only for them, their own is enough: write each
+   text once. If they want more than one, or are going to share it, write each text with its languages
+   beside it, `label: { en: "Map", es: "Mapa" }`: English is always one of them. A proper name goes once.
+5. **The line «Your panel fits up to R rows × C keys»**, in Plinth settings (Plinth's icon in
+   the notification area → `Settings…`), under **Key size**. This guide names the menus in English: if
+   Plinth is in another language, they can pick **English** in **Language**, in the same window. It is counted for their screen,
    with the smallest keys if their layout is **Fill screen** and with the keys on their panel now
    if it is **Fixed keys**. No page may use more than R rows or C columns. If they cannot find it,
    use 2 rows × 5 keys, which fits at every key size.
@@ -124,27 +128,27 @@ metadata:
 grid: { rows: 2, cols: 5 }
 pages:
   - id: main
-    name: "Main"
+    name: { en: "Main", es: "Principal" }
     components:
-      - { id: map, position: { row: 0, col: 0 }, keys: "m", label: "Map", icon: "lucide:map" }
-      - { id: inventory, position: { row: 0, col: 1 }, keys: "tab", label: "Inventory", icon: "game:delapouite/backpack" }
-      - { id: journal, position: { row: 0, col: 2 }, keys: "j", label: "Journal" }
-      - { id: quick_save, position: { row: 0, col: 3 }, keys: "ctrl+s", label: "Quick save" }
-      - { id: emote, position: { row: 1, col: 0 }, keys: ";", label: "Emote" }   # ñ on a Spanish keyboard
-      - { id: more, position: { row: 1, col: 4 }, action: "app.next_page", label: "More" }
+      - { id: map, position: { row: 0, col: 0 }, keys: "m", label: { en: "Map", es: "Mapa" }, icon: "lucide:map" }
+      - { id: inventory, position: { row: 0, col: 1 }, keys: "tab", label: { en: "Inventory", es: "Inventario" }, icon: "game:delapouite/backpack" }
+      - { id: journal, position: { row: 0, col: 2 }, keys: "j", label: { en: "Journal", es: "Diario" } }
+      - { id: quick_save, position: { row: 0, col: 3 }, keys: "ctrl+s", label: { en: "Quick save", es: "Guardado rápido" } }
+      - { id: emote, position: { row: 1, col: 0 }, keys: ";", label: { en: "Emote", es: "Gesto" } }   # ñ on a Spanish keyboard
+      - { id: more, position: { row: 1, col: 4 }, action: "app.next_page", label: { en: "More", es: "Más" } }
   - id: build
-    name: "Build"
+    name: { en: "Build", es: "Construir" }
     components:
-      - { id: build_menu, position: { row: 0, col: 0 }, keys: "b", label: "Build", icon: "game:lorc/anvil" }
-      - { id: rotate, position: { row: 0, col: 1 }, keys: "r", label: "Rotate" }
-      - { id: snap, position: { row: 0, col: 2 }, keys: "\\", label: "Snap" }   # ç on a Spanish keyboard
-      - { id: back, position: { row: 1, col: 4 }, action: "app.prev_page", label: "Back" }
+      - { id: build_menu, position: { row: 0, col: 0 }, keys: "b", label: { en: "Build", es: "Construir" }, icon: "game:lorc/anvil" }
+      - { id: rotate, position: { row: 0, col: 1 }, keys: "r", label: { en: "Rotate", es: "Girar" } }
+      - { id: snap, position: { row: 0, col: 2 }, keys: "\\", label: { en: "Snap", es: "Ajustar" } }   # ç on a Spanish keyboard
+      - { id: back, position: { row: 1, col: 4 }, action: "app.prev_page", label: { en: "Back", es: "Atrás" } }
 sidebar:
   default_side: right
   components:
-    - { id: lock, position: { row: 0, col: 0 }, action: "app.toggle_lock", label: "Lock" }
-    - { id: mouse, position: { row: 1, col: 0 }, action: "app.toggle_mouse_guard", label: "Mouse", icon: "lucide:mouse-pointer-ban" }
-    - { id: quit, position: { row: 2, col: 0 }, action: "app.quit", label: "Quit" }
+    - { id: lock, position: { row: 0, col: 0 }, action: "app.toggle_lock", label: { en: "Lock", es: "Bloquear" } }
+    - { id: mouse, position: { row: 1, col: 0 }, action: "app.toggle_mouse_guard", label: { en: "Mouse", es: "Ratón" }, icon: "lucide:mouse-pointer-ban" }
+    - { id: quit, position: { row: 2, col: 0 }, action: "app.quit", label: { en: "Quit", es: "Salir" } }
 ```
 
 ## The rules that fail most

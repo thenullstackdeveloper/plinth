@@ -54,6 +54,9 @@ export async function playWithATouchScreen({ canvas, canvasElement }: Drawn): Pr
   await expect(map.getByRole("radio", { name: "Touch screen, 1920 × 480" })).toBeChecked();
   await expect(canvas.getByRole("radio", { name: "Full screen" })).toBeChecked();
   await expect(canvas.getByText("Full screen on Touch screen")).toBeVisible();
+  const language = await canvas.findByRole("combobox", { name: "Language" });
+  await expect(within(language).getAllByRole("option")).toHaveLength(11);
+  await expect(language).toHaveDisplayValue("System default (English)");
   await expect(canvas.getByRole("radio", { name: "Fill screen" })).toBeChecked();
   await expect(canvas.getByText("Your panel fits up to 6 rows × 24 keys")).toBeVisible();
 

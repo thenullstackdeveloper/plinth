@@ -91,7 +91,7 @@ impl UiLanguage {
     ];
 
     /// Those a person can have now.
-    pub const OFFERED: &'static [UiLanguage] = &[Self::English];
+    pub const OFFERED: &'static [UiLanguage] = &Self::ALL;
 
     /// How it is written in the preferences, and in the address of a page.
     pub const fn tag(self) -> &'static str {
@@ -316,8 +316,13 @@ mod tests {
     }
 
     #[test]
-    fn only_english_is_offered_for_now() {
-        assert_eq!(UiLanguage::OFFERED, [UiLanguage::English]);
+    fn the_ten_languages_are_offered_in_their_order() {
+        assert_eq!(UiLanguage::OFFERED, TEN.map(|(language, _, _)| language));
+        // A Windows in English still has Plinth in English.
+        assert_eq!(
+            UiLanguage::pick(None, &tags(&["en-US", "es-ES"]), UiLanguage::OFFERED),
+            UiLanguage::English
+        );
     }
 
     #[test]

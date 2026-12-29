@@ -91,6 +91,8 @@ It behaves like a hardware macro keypad, never like a bot:
 - **To make it yours:** [Your templates](docs/your-templates.md), then [the template format](docs/templates.md),
   which can still change, and [its themes](docs/theming.md). Or make one
   [with an AI assistant](docs/your-templates.md#with-an-ai-assistant).
+- **In your language:** Plinth speaks ten, the one of your Windows or the one you pick.
+  [Correct one](docs/translating.md) if it could read better.
 - **To see how it works:** [Development](docs/development.md), [Architecture](docs/architecture.md),
   [the status](docs/status.md) and [the roadmap](docs/roadmap.md).
 

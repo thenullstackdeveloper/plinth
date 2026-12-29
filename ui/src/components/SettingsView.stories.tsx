@@ -18,6 +18,7 @@ import { desktopPanel } from "../testing/desktop";
 import { playWithATouchScreen } from "../testing/docsPlay";
 import defaultTheme from "../testing/fixtures/themes/default.json";
 import { appComponent, component, inRow, viewWith } from "../testing/views";
+import { LANGUAGES } from "../texts/languages";
 import { SettingsApp } from "./App";
 
 const DISPLAY1 = "\\\\.\\DISPLAY1";
@@ -285,6 +286,10 @@ export const WithATouchScreen: Story = {
     // Keys of 64 pixels, 6 rows of 24 on 1920 × 480, as Rust counts them.
     const saved = { monitor: DISPLAY2, fullScreen: true, keySize: "small" as const, fitRows: 6, fitCols: 24 };
     backend([main, second, touch], saved, undefined, desktopPanel(), true);
+    const answer = mocked(invoke).getMockImplementation()!;
+    mocked(invoke).mockImplementation(async (cmd, args) =>
+      cmd === "language_settings" ? { chosen: null, system: "en", offered: LANGUAGES } : answer(cmd, args),
+    );
   },
   play: async (context) => {
     // As it is on Windows, with its menu.

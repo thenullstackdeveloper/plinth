@@ -4,6 +4,9 @@ Plinth puts a strip of big buttons on a small screen. Tap one and its keys go to
 never loses the keyboard. This page explains the panel, its settings and how to set up a touch
 screen.
 
+Every menu and setting is called here by its name in English. If your Plinth speaks another language, pick
+**English** in [**Language**](#language) while you read.
+
 - [The panel](#the-panel)
 - [The tray icon](#the-tray-icon)
 - [Plinth settings](#plinth-settings)
@@ -177,6 +180,21 @@ other key, gap or sidebar sizes may fit a different number.
 - **Reduce motion** fades instead, and a held key keeps its size.
 
 A line under it says what the choice does.
+
+### Language
+
+Plinth speaks English, Spanish, Brazilian Portuguese, French, German, Polish, Russian, Simplified Chinese,
+Japanese and Korean, and so do the templates it brings.
+
+- **System default**, the one it starts with, is the first of the languages of Windows that Plinth speaks,
+  in any of its variants, or English. It says which one that is.
+- Any other changes everything at once: the panel, the windows and the tray. A template is shown in
+  it if it has it. The keys do not change: they follow Windows.
+
+To follow these guides pick **English**: they call every menu and every setting by its name in it. The
+setting has the word **Language** beside its own name in any of the ten, so you can find it again.
+
+A wrong word, or a better one? [Tell us](translating.md#propose-a-correction).
 
 ### Template check
 

@@ -10,8 +10,9 @@
 //!
 //! The tests check that the generated files are up to date, that the header's
 //! examples load and fit, that its key table names real keys, that every link
-//! resolves, that every listed icon exists, and how the release files are
-//! laid out. To write the generated files again:
+//! resolves, that every listed icon exists, that the menus and settings the
+//! header names are the ones Plinth shows in English, and how the release
+//! files are laid out. To write the generated files again:
 //! `cargo test -p plinth-infra --test assistant_guide -- --ignored write_the_guide`.
 //!
 //! The release files, `plinth-templates.zip` (the folder `plinth-templates/`
@@ -67,6 +68,13 @@ const ICON_ASSETS: &str = "assets/icons";
 const LUCIDE_ICONS: usize = 2151;
 /// How many game-icons.net icons Plinth brings.
 const GAME_ICONS: usize = 4180;
+
+/// The texts of Plinth's windows, in English.
+const WINDOW_TEXTS: &str = "ui/src/texts/en";
+/// What its tray and its dialogs say, in English.
+const TRAY_TEXTS: &str = "crates/plinth-tauri/src/say/en.rs";
+/// The heading of the questions of [`HEADER`].
+const QUESTIONS: &str = "Before you write anything, ask";
 
 /// The template written in a trial run of the guide: someone with a Spanish
 /// keyboard asked for Enshrouded, with the emotes on «ñ» and a screenshot on
@@ -282,6 +290,88 @@ fn keys_values(yaml: &serde_yaml_ng::Value) -> Vec<String> {
         _ => {}
     }
     found
+}
+
+/// The names Plinth shows in English: the texts between quotes of its
+/// catalogue. One that ends with a value goes without it.
+fn shown_names() -> BTreeSet<String> {
+    // The languages of the setting are called by their own names, apart from the texts.
+    let mut sources = vec![read(TRAY_TEXTS), read("ui/src/texts/languages.ts")];
+    for entry in fs::read_dir(repo(WINDOW_TEXTS)).unwrap() {
+        sources.push(fs::read_to_string(entry.unwrap().path()).unwrap());
+    }
+    let mut names = BTreeSet::new();
+    for source in &sources {
+        for line in source.lines() {
+            names.extend(line.split('"').skip(1).step_by(2).map(str::to_string));
+            names.extend(
+                line.split('`')
+                    .skip(1)
+                    .step_by(2)
+                    .filter_map(|text| text.split_once(" (${"))
+                    .map(|(name, _)| name.to_string()),
+            );
+        }
+    }
+    names
+}
+
+/// What `markdown` has in bold, each on one line, outside its code blocks.
+fn in_bold(markdown: &str) -> Vec<String> {
+    let mut fenced = false;
+    let prose: Vec<&str> = markdown
+        .lines()
+        .filter(|line| {
+            let fence = line.trim_start().starts_with("```");
+            fenced ^= fence;
+            !fenced && !fence
+        })
+        .collect();
+    prose
+        .join("\n")
+        .split("**")
+        .skip(1)
+        .step_by(2)
+        .map(|bold| bold.split_whitespace().collect::<Vec<_>>().join(" "))
+        .collect()
+}
+
+/// The items of the first list under the heading `title` of `markdown`, each
+/// on one line.
+fn items_under(markdown: &str, title: &str) -> Vec<String> {
+    let mut items: Vec<String> = Vec::new();
+    let mut inside = false;
+    for (line, heading) in lines_with_headings(markdown) {
+        if let Some((_, found)) = heading {
+            inside = found == title;
+        } else if inside {
+            let digits = line.chars().take_while(char::is_ascii_digit).count();
+            if digits > 0 && line[digits..].starts_with(". ") {
+                items.push(line[digits + 2..].to_string());
+            } else if let Some(item) = items.last_mut() {
+                item.push(' ');
+                item.push_str(line.trim());
+            }
+        }
+    }
+    items
+}
+
+/// Every value of the fields `label`, `sublabel` and `name` of `yaml`, at any
+/// depth: the texts a template shows.
+fn texts_of(yaml: &serde_yaml_ng::Value) -> Vec<&serde_yaml_ng::Value> {
+    use serde_yaml_ng::Value;
+    match yaml {
+        Value::Mapping(fields) => fields
+            .iter()
+            .flat_map(|(name, value)| match name.as_str() {
+                Some("label" | "sublabel" | "name") => vec![value],
+                _ => texts_of(value),
+            })
+            .collect(),
+        Value::Sequence(items) => items.iter().flat_map(texts_of).collect(),
+        _ => Vec::new(),
+    }
 }
 
 /// The text of a code span, as a table cell holds it: `` `;` `` is `;` and
@@ -598,6 +688,103 @@ fn every_header_example_loads_and_fits() {
                 panic!("example {number} of {HEADER} does not fit 900×300 with Medium keys: {e}")
             });
     }
+}
+
+#[test]
+fn every_header_example_has_its_languages_beside_each_text() {
+    for (index, yaml) in yaml_blocks(&read(HEADER)).iter().enumerate() {
+        let number = index + 1;
+        let value: serde_yaml_ng::Value = serde_yaml_ng::from_str(yaml)
+            .unwrap_or_else(|e| panic!("example {number} of {HEADER} is not YAML: {e}"));
+        let texts = texts_of(&value);
+        assert!(
+            !texts.is_empty(),
+            "example {number} of {HEADER} has no text"
+        );
+        let alone: Vec<_> = texts
+            .iter()
+            .filter(|text| {
+                !["en", "es"]
+                    .iter()
+                    .all(|language| text.get(language).is_some_and(|said| said.is_string()))
+            })
+            .collect();
+        assert!(
+            alone.is_empty(),
+            "example {number} of {HEADER} has texts that are not `{{ en: …, es: … }}`: {alone:?}"
+        );
+        // The old way, a block of languages apart, is not taught.
+        assert!(!yaml.contains("languages:"), "example {number}: {yaml}");
+    }
+}
+
+#[test]
+fn the_guide_asks_for_the_languages_of_the_template() {
+    let questions = items_under(&read(HEADER), QUESTIONS);
+    assert!(
+        questions.len() >= 4,
+        "the questions are read: {questions:?}"
+    );
+    let asks = questions.iter().find(|question| {
+        let title = question.split("**").nth(1).unwrap_or_default();
+        title.to_lowercase().contains("languages") && !title.contains("keyboard")
+    });
+    let asks = asks.unwrap_or_else(|| {
+        panic!("no question of {HEADER} asks for the languages of the template: {questions:?}")
+    });
+    // How they are written, and the section that has the rules.
+    assert!(asks.contains("{ en: "), "{asks}");
+    assert!(asks.contains("](#languages)"), "{asks}");
+}
+
+#[test]
+fn the_guide_names_the_menus_and_settings_plinth_has() {
+    let shown = shown_names();
+    for name in ["Key size", "Settings…", "Language", "System default"] {
+        assert!(shown.contains(name), "the catalogue is read: {name}");
+    }
+    let header = read(HEADER);
+
+    // In bold, with a capital: a name, or what an item is about, which starts
+    // with an article or ends as a sentence does.
+    let bold = in_bold(&header);
+    let named: Vec<&String> = bold
+        .iter()
+        .filter(|name| name.starts_with(char::is_uppercase))
+        .filter(|name| !name.ends_with(['.', ',', ':', '?']) && !name.contains('`'))
+        .filter(|name| !name.starts_with("The "))
+        .collect();
+    assert!(named.iter().any(|name| *name == "Key size"), "{named:?}");
+    for name in named {
+        assert!(
+            shown.contains(name),
+            "{HEADER} names **{name}**, which Plinth does not have in English"
+        );
+    }
+
+    // The way to an item of a menu: `Templates` → `Reload templates`.
+    let line = header.split_whitespace().collect::<Vec<_>>().join(" ");
+    let spans: Vec<&str> = line.split('`').collect();
+    let mut steps = 0;
+    for at in (1..spans.len()).step_by(2) {
+        let before = spans[at - 1].ends_with("→ ");
+        let after = spans.get(at + 1).is_some_and(|next| next.starts_with(" →"));
+        if before || after {
+            steps += 1;
+            assert!(
+                shown.contains(spans[at]),
+                "{HEADER} goes through `{}`, which Plinth does not have in English",
+                spans[at]
+            );
+        }
+    }
+    assert!(steps >= 4, "the ways to the menus are read: {steps}");
+
+    // Who has Plinth in another language can put it in English to follow it.
+    assert!(
+        bold.iter().any(|name| name == "Language") && bold.iter().any(|name| name == "English"),
+        "{HEADER} does not say to pick **English** in **Language**: {bold:?}"
+    );
 }
 
 #[test]
