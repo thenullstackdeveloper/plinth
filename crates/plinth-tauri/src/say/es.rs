@@ -112,7 +112,7 @@ fn template(TemplateRefusal { name, why }: &TemplateRefusal) -> String {
         Refusal::Gone => format!("`{name}` ya no está en su carpeta"),
         Refusal::Locked => "El panel está bloqueado: desbloquéalo para cambiar su plantilla".into(),
         Refusal::DoesNotFit(error) => does_not_fit(name, error),
-        Refusal::DidNotLoad(error) => format!("`{name}` no se cargó: {}", error.0),
+        Refusal::DidNotLoad(error) => format!("`{name}` no se cargó: {}", error),
     }
 }
 

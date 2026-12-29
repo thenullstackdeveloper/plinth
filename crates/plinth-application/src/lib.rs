@@ -8,6 +8,7 @@ pub mod app_templates;
 pub mod dto;
 pub mod plan;
 pub mod ports;
+pub mod template_error;
 pub mod theme_css;
 pub mod usecases;
 
@@ -32,6 +33,10 @@ pub use ports::{
     NoReadings, OpenApps, PlacementError, Prefs, ProviderError, ReadError, ResolveError,
     ScreenNotice, ScreenWatcher, SingleInstance, StoreError, StoreProblem, SystemReadings,
     TemplateError, TemplateSource, WatchError, WindowPlacement,
+};
+pub use template_error::{
+    IconProblem, ImageProblem, KeyProblem, LineColumn, ReadProblem, ShapeProblem, ShapeType,
+    ThemeProblem, VersionProblem,
 };
 pub use usecases::{
     load_template, navigate, press, query_render_state, read_sources, refresh_keybinds,

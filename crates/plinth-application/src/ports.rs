@@ -73,9 +73,7 @@ pub enum ResolveError {
 #[error("error refreshing keybinds: {0}")]
 pub struct ProviderError(pub String);
 
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("error loading the template: {0}")]
-pub struct TemplateError(pub String);
+pub use crate::template_error::TemplateError;
 
 /// What is wrong with a file Plinth keeps.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]

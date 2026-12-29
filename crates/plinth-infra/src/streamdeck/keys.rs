@@ -497,7 +497,7 @@ mod tests {
         let mut known = 0;
         for code in -1..=300 {
             if let Some(key) = vk_key(code) {
-                parse_chord(key).unwrap_or_else(|e| panic!("VK {code} → {key}: {}", e.0));
+                parse_chord(key).unwrap_or_else(|e| panic!("VK {code} → {key}: {}", e));
                 known += 1;
             }
         }
@@ -510,7 +510,7 @@ mod tests {
         let mut known = 0;
         for code in codes {
             if let Some((key, _)) = qt_key(code) {
-                parse_chord(key).unwrap_or_else(|e| panic!("{code:#x} → {key}: {}", e.0));
+                parse_chord(key).unwrap_or_else(|e| panic!("{code:#x} → {key}: {}", e));
                 known += 1;
             }
         }

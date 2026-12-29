@@ -1036,7 +1036,7 @@ fn multi_action_steps(
                     changes.push(NoteReason::CmdBecameCtrl { original });
                 }
                 let parsed = parse_chord(&chord.keys)
-                    .map_err(|error| format!("has a shortcut Plinth cannot send ({})", error.0))?;
+                    .map_err(|error| format!("has a shortcut Plinth cannot send ({})", error))?;
                 steps.push(Step::Keys {
                     keys: KeyMacro::new(vec![parsed]).expect("one chord is a macro"),
                     hold: Duration::ZERO,

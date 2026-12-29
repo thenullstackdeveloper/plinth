@@ -314,7 +314,7 @@ pub fn prepare(
     })?;
     let checked = TemplateDir::new(staging_root.to_path_buf())
         .read(&format!("{}/", translation.folder_name))
-        .map_err(|e| e.0)
+        .map_err(|e| e.to_string())
         .and_then(|package| {
             check_template(&package, size).map_err(|e| e.to_string())?;
             load_template(&package)
@@ -340,9 +340,9 @@ pub fn prepare(
 /// loads it.
 fn load_template(package: &TemplatePackage) -> Result<Template, String> {
     FsTemplateSource::new(StaticKeybindProvider::none().catalog())
-        .map_err(|e| e.0)?
+        .map_err(|e| e.to_string())?
         .load_package(package)
-        .map_err(|e| e.0)
+        .map_err(|e| e.to_string())
 }
 
 /// `report`, `import-report.json`, with a note of kind `changed` after its

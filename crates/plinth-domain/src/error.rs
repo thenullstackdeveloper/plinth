@@ -41,6 +41,33 @@ pub enum Location {
     View(ViewKey),
     /// A component, by its id.
     Component(ComponentId),
+    /// A page or a folder as its template declares it: what is wrong with it is
+    /// not in what it shows.
+    Named(Box<NamedPart>),
+}
+
+/// A part of a template that can have a name, by the id its template gives it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum NamedPart {
+    /// A page of the root or of `folder`.
+    Page {
+        id: PageId,
+        folder: Option<FolderId>,
+    },
+    Folder(FolderId),
+}
+
+impl fmt::Display for NamedPart {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Page { id, folder: None } => write!(f, "page `{id}`"),
+            Self::Page {
+                id,
+                folder: Some(folder),
+            } => write!(f, "page `{id}` of folder `{folder}`"),
+            Self::Folder(id) => write!(f, "folder `{id}`"),
+        }
+    }
 }
 
 /// What of a part of a template has its languages beside it.
@@ -118,10 +145,9 @@ pub enum InvalidCode {
     DuplicateFolderId(FolderId),
 
     /// A page or folder `name` a template may not use: see
-    /// `DisplayName::new`. `place` says which, as the message writes it:
-    /// ``page `world` ``, ``folder `raid` `` or ``page `party` of folder `marks` ``.
-    #[error("{place} has an invalid name: {reason}")]
-    InvalidName { place: String, reason: &'static str },
+    /// `DisplayName::new`. Which one is in `at`.
+    #[error("has an invalid name: {reason}")]
+    InvalidName { reason: &'static str },
 
     /// An empty key sequence makes no sense.
     #[error("empty key sequence")]
@@ -575,6 +601,7 @@ impl std::fmt::Display for TemplateInvalid {
                 | InvalidCode::PanelActionInState),
                 Location::Component(id),
             ) => write!(f, "`{}` {code}", id.as_str()),
+            (code, Location::Named(part)) => write!(f, "{part} {code}"),
             (code, _) => std::fmt::Display::fmt(code, f),
         }
     }

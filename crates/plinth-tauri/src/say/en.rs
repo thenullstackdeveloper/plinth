@@ -56,7 +56,7 @@ fn template(TemplateRefusal { name, why }: &TemplateRefusal) -> String {
         Refusal::Gone => format!("`{name}` is no longer in its folder"),
         Refusal::Locked => "The panel is locked: unlock it to change its template".into(),
         Refusal::DoesNotFit(error) => does_not_fit(name, error),
-        Refusal::DidNotLoad(error) => format!("`{name}` did not load: {}", error.0),
+        Refusal::DidNotLoad(error) => format!("`{name}` did not load: {}", error),
     }
 }
 

@@ -591,7 +591,7 @@ fn every_header_example_loads_and_fits() {
         let number = index + 1;
         let template = source
             .load_package(&TemplatePackage::single_file(yaml.clone()))
-            .unwrap_or_else(|e| panic!("example {number} of {HEADER} does not load: {}", e.0));
+            .unwrap_or_else(|e| panic!("example {number} of {HEADER} does not load: {}", e));
         template
             .check_fit_keys(panel, KeySize::Medium.px())
             .unwrap_or_else(|e| {
@@ -606,7 +606,7 @@ fn the_trial_template_loads_and_fits() {
     let source = FsTemplateSource::new(StaticKeybindProvider::none().catalog()).unwrap();
     let template = source
         .load_package(&TemplatePackage::single_file(yaml.clone()))
-        .unwrap_or_else(|e| panic!("{TRIAL} does not load: {}", e.0));
+        .unwrap_or_else(|e| panic!("{TRIAL} does not load: {}", e));
     let panel = PanelSize {
         width: 900,
         height: 300,

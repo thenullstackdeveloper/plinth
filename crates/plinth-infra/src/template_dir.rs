@@ -12,7 +12,7 @@ use std::ffi::OsStr;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 
-use plinth_application::TemplateError;
+use plinth_application::{ImageProblem, ReadProblem, TemplateError};
 use plinth_domain::ImagePath;
 
 use crate::data_dir::DataDir;
@@ -58,15 +58,16 @@ impl TemplateAssets {
     /// grows after the check is still refused.
     pub fn read(&self, path: &ImagePath, max_bytes: u64) -> Result<Vec<u8>, TemplateError> {
         let TemplateAssets::Folder(root) = self else {
-            return Err(TemplateError(
-                "a single-file template cannot reference images; put it in a folder with template.yaml"
-                    .into(),
-            ));
+            return Err(TemplateError::Image(ImageProblem::SingleFile));
         };
-        let shown = path.as_str();
-        let leaves = || TemplateError(format!("`{shown}` leaves the template folder"));
-        let unreadable =
-            |e: std::io::Error| TemplateError(format!("`{shown}` could not be read: {e}"));
+        let shown = || path.as_str().to_string();
+        let leaves = || TemplateError::Image(ImageProblem::LeavesTheFolder { path: shown() });
+        let unreadable = |e: std::io::Error| {
+            TemplateError::Image(ImageProblem::Unreadable {
+                path: shown(),
+                detail: e.to_string(),
+            })
+        };
 
         let mut full = root.clone();
         for part in path.parts() {
@@ -83,29 +84,46 @@ impl TemplateAssets {
         }
         let meta = std::fs::metadata(&canonical).map_err(unreadable)?;
         if !meta.is_file() {
-            return Err(TemplateError(format!("`{shown}` is not a regular file")));
+            return Err(TemplateError::Image(ImageProblem::NotARegularFile {
+                path: shown(),
+            }));
         }
         if meta.len() > max_bytes {
-            return Err(TemplateError(format!(
-                "`{shown}` is too large: {} bytes > {max_bytes} bytes",
-                meta.len()
-            )));
+            return Err(TemplateError::Image(ImageProblem::TooLarge {
+                path: shown(),
+                bytes: meta.len(),
+                max: max_bytes,
+            }));
         }
         let file = std::fs::File::open(&canonical).map_err(unreadable)?;
-        read_capped(file, max_bytes).map_err(|e| TemplateError(format!("`{shown}` {}", e.0)))
+        read_capped(file, max_bytes).map_err(|error| match error {
+            CappedError::System(e) => unreadable(e),
+            CappedError::TooLong { max } => {
+                TemplateError::Image(ImageProblem::Grew { path: shown(), max })
+            }
+        })
     }
+}
+
+/// Why [`read_capped`] did not read.
+#[derive(Debug, thiserror::Error)]
+pub enum CappedError {
+    #[error("could not be read: {0}")]
+    System(std::io::Error),
+    #[error("is larger than {max} bytes")]
+    TooLong { max: u64 },
 }
 
 /// Reads `reader` to its end, but never more than `max_bytes`: one byte past
 /// the limit is an error, whatever the file said its size was.
-pub fn read_capped(reader: impl Read, max_bytes: u64) -> Result<Vec<u8>, TemplateError> {
+pub fn read_capped(reader: impl Read, max_bytes: u64) -> Result<Vec<u8>, CappedError> {
     let mut bytes = Vec::new();
     reader
         .take(max_bytes.saturating_add(1))
         .read_to_end(&mut bytes)
-        .map_err(|e| TemplateError(format!("could not be read: {e}")))?;
+        .map_err(CappedError::System)?;
     if u64::try_from(bytes.len()).unwrap_or(u64::MAX) > max_bytes {
-        return Err(TemplateError(format!("is larger than {max_bytes} bytes")));
+        return Err(CappedError::TooLong { max: max_bytes });
     }
     Ok(bytes)
 }
@@ -176,9 +194,9 @@ impl TemplateDir {
                 .map(|m| m.file_type().is_dir())
                 .map_err(|e| io_err(&dir, e))?;
             if !is_dir || !holds_a_template(&dir) {
-                return Err(TemplateError(format!(
-                    "`{name}` is not a folder with a {FOLDER_TEMPLATE_FILE} file"
-                )));
+                return Err(TemplateError::Read(ReadProblem::NotAFolder {
+                    name: name.to_string(),
+                }));
             }
             let file = dir.join(FOLDER_TEMPLATE_FILE);
             let yaml = std::fs::read_to_string(&file).map_err(|e| io_err(&file, e))?;
@@ -201,7 +219,9 @@ impl TemplateDir {
 }
 
 fn not_a_template(name: &str) -> TemplateError {
-    TemplateError(format!("`{name}` is not a template file name"))
+    TemplateError::Read(ReadProblem::NotAName {
+        name: name.to_string(),
+    })
 }
 
 /// A plain `.yaml` file name: no directory part, no drive (`C:x.yaml` would
@@ -231,7 +251,10 @@ fn holds_a_template(dir: &Path) -> bool {
 }
 
 fn io_err(path: &Path, e: std::io::Error) -> TemplateError {
-    TemplateError(format!("`{}`: {e}", path.display()))
+    TemplateError::Read(ReadProblem::System {
+        path: path.display().to_string(),
+        detail: e.to_string(),
+    })
 }
 
 #[cfg(test)]
@@ -315,9 +338,9 @@ mod tests {
             let err = dir.read(name).unwrap_err();
             // Refused for its name, not because no such file exists.
             assert!(
-                err.0.contains("is not a template file name"),
+                err.to_string().contains("is not a template file name"),
                 "`{name}`: {}",
-                err.0
+                err
             );
         }
         let _ = std::fs::remove_dir_all(root);
@@ -398,9 +421,9 @@ mod tests {
         ] {
             let err = dir.read(name).unwrap_err();
             assert!(
-                err.0.contains("is not a template file name"),
+                err.to_string().contains("is not a template file name"),
                 "`{name}`: {}",
-                err.0
+                err
             );
         }
         assert!(dir.read(&format!("{long}/")).is_err());
@@ -427,7 +450,10 @@ mod tests {
             ("y.png", "`y.png` leaves the template folder"),
             ("alias.png", "`alias.png` leaves the template folder"),
         ] {
-            assert_eq!(assets.read(&image(raw), 1024).unwrap_err().0, expected);
+            assert_eq!(
+                assets.read(&image(raw), 1024).unwrap_err().to_string(),
+                expected
+            );
         }
         let _ = std::fs::remove_dir_all(root);
     }
@@ -452,8 +478,10 @@ mod tests {
         let assets = TemplateAssets::Folder(folder);
 
         assert_eq!(
-            assets.read(&image("img/x.png"), 1024).unwrap_err().0,
-            "`img/x.png` leaves the template folder"
+            assets.read(&image("img/x.png"), 1024),
+            Err(TemplateError::Image(ImageProblem::LeavesTheFolder {
+                path: "img/x.png".into(),
+            }))
         );
         let _ = std::fs::remove_dir_all(root);
     }
@@ -465,7 +493,7 @@ mod tests {
         let assets = TemplateAssets::Folder(folder);
 
         assert_eq!(
-            assets.read(&image("x.png"), 1024).unwrap_err().0,
+            assets.read(&image("x.png"), 1024).unwrap_err().to_string(),
             "`x.png` is not a regular file"
         );
         let _ = std::fs::remove_dir_all(root);
@@ -477,7 +505,7 @@ mod tests {
         let assets = TemplateAssets::Folder(folder);
 
         assert_eq!(
-            assets.read(&image("x.png"), 10).unwrap_err().0,
+            assets.read(&image("x.png"), 10).unwrap_err().to_string(),
             "`x.png` is too large: 11 bytes > 10 bytes"
         );
         assert_eq!(assets.read(&image("x.png"), 11).unwrap(), vec![7u8; 11]);
@@ -489,7 +517,7 @@ mod tests {
         let ten = [1u8; 10];
         assert_eq!(read_capped(&ten[..], 10).unwrap(), ten.to_vec());
         assert_eq!(
-            read_capped(&[1u8; 11][..], 10).unwrap_err().0,
+            read_capped(&[1u8; 11][..], 10).unwrap_err().to_string(),
             "is larger than 10 bytes"
         );
         // An endless reader stops one byte past the limit.

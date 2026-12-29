@@ -29,7 +29,7 @@ pub use contrast::{
     Requirement, CONTRAST_PAIRS,
 };
 pub use error::{
-    ByLanguage, DomainError, FitArea, InvalidCode, Location, Refusal, TemplateInvalid,
+    ByLanguage, DomainError, FitArea, InvalidCode, Location, NamedPart, Refusal, TemplateInvalid,
 };
 pub use gesture::{Gesture, GestureTimes};
 pub use image::{

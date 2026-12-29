@@ -66,10 +66,10 @@ fn every_reference_template_loads_and_fits() {
     for name in &names {
         let package = dir
             .read(name)
-            .unwrap_or_else(|e| panic!("{name} cannot be read: {}", e.0));
+            .unwrap_or_else(|e| panic!("{name} cannot be read: {}", e));
         let template = source
             .load_package(&package)
-            .unwrap_or_else(|e| panic!("{name} no longer loads: {}", e.0));
+            .unwrap_or_else(|e| panic!("{name} no longer loads: {}", e));
         template
             .check_fit(PANEL_SIZE)
             .unwrap_or_else(|e| panic!("{name} no longer fits the panel: {e}"));
@@ -114,7 +114,7 @@ fn the_first_template_of_the_docs_loads() {
     assert_eq!(blocks.len(), 1, "not one YAML block: {blocks:#?}");
     let template = source()
         .load_str(&blocks[0])
-        .unwrap_or_else(|e| panic!("the first template of the docs does not load: {}", e.0));
+        .unwrap_or_else(|e| panic!("the first template of the docs does not load: {}", e));
     template
         .check_fit(PANEL_SIZE)
         .unwrap_or_else(|e| panic!("the first template of the docs does not fit the panel: {e}"));
@@ -143,10 +143,10 @@ fn theme_reference_templates_have_no_contrast_failures() {
     for name in &themed {
         let package = dir
             .read(name)
-            .unwrap_or_else(|e| panic!("{name} cannot be read: {}", e.0));
+            .unwrap_or_else(|e| panic!("{name} cannot be read: {}", e));
         let template = source
             .load_package(&package)
-            .unwrap_or_else(|e| panic!("{name} no longer loads: {}", e.0));
+            .unwrap_or_else(|e| panic!("{name} no longer loads: {}", e));
         let failures = contrast_failures(&template);
         assert!(failures.is_empty(), "{name}: {failures:#?}");
     }
@@ -251,10 +251,10 @@ fn the_moving_cristal_is_cristal_with_another_background() {
     let load = |name: &str| {
         let package = corpus()
             .read(name)
-            .unwrap_or_else(|e| panic!("{name} cannot be read: {}", e.0));
+            .unwrap_or_else(|e| panic!("{name} cannot be read: {}", e));
         source()
             .load_package(&package)
-            .unwrap_or_else(|e| panic!("{name} no longer loads: {}", e.0))
+            .unwrap_or_else(|e| panic!("{name} no longer loads: {}", e))
     };
     let still = load("theme-cristal/");
     let moving = load("theme-cristal-motion/");
@@ -303,10 +303,10 @@ fn the_moving_cristal_is_cristal_with_another_background() {
 fn niebla() -> Template {
     let package = corpus()
         .read("niebla/")
-        .unwrap_or_else(|e| panic!("niebla/ cannot be read: {}", e.0));
+        .unwrap_or_else(|e| panic!("niebla/ cannot be read: {}", e));
     source()
         .load_package(&package)
-        .unwrap_or_else(|e| panic!("niebla/ no longer loads: {}", e.0))
+        .unwrap_or_else(|e| panic!("niebla/ no longer loads: {}", e))
 }
 
 /// The component of `template` with the id `id`.
@@ -430,7 +430,7 @@ fn niebla_sends_the_keys_of_the_game() {
 fn niebla_says_it_is_unofficial() {
     let package = corpus()
         .read("niebla/")
-        .unwrap_or_else(|e| panic!("niebla/ cannot be read: {}", e.0));
+        .unwrap_or_else(|e| panic!("niebla/ cannot be read: {}", e));
     // One line of text, however the comment is wrapped.
     let comments = package
         .yaml
@@ -507,10 +507,10 @@ fn the_containers_hold_every_reference_component_in_order() {
     for name in &dir.list().unwrap() {
         let package = dir
             .read(name)
-            .unwrap_or_else(|e| panic!("{name} cannot be read: {}", e.0));
+            .unwrap_or_else(|e| panic!("{name} cannot be read: {}", e));
         let template = source
             .load_package(&package)
-            .unwrap_or_else(|e| panic!("{name} no longer loads: {}", e.0));
+            .unwrap_or_else(|e| panic!("{name} no longer loads: {}", e));
         // The walk written out here as the oracle: the root's pages, then
         // each folder's pages, then the sidebar.
         let folder_pages = template.folders().iter().flat_map(|f| f.pages());

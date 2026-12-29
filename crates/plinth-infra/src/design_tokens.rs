@@ -47,7 +47,7 @@
 //!
 //! Every error starts with the path of the group or token it is about.
 
-use plinth_application::TemplateError;
+use plinth_application::{TemplateError, ThemeProblem};
 use plinth_domain::theme::ThemeName;
 use plinth_domain::{
     Hundredths, Rgba8, ThemeCatalog, ThemeDelta, TokenPath, TokenRule, TokenSpec, TokenValue,
@@ -154,29 +154,29 @@ pub fn load_catalog_with_themes(
     let specs = read_specs(tokens)?;
     let mut deltas = Vec::with_capacity(themes.len());
     for (name, src) in themes {
-        let in_theme = |TemplateError(message): TemplateError| {
-            TemplateError(message.replacen(
-                "invalid design tokens",
-                &format!("invalid design tokens in theme `{name}`"),
-                1,
-            ))
+        let in_theme = |error: TemplateError| match error {
+            TemplateError::Theme(ThemeProblem::Tokens { at, detail, .. }) => {
+                TemplateError::Theme(ThemeProblem::Tokens {
+                    theme: Some((*name).to_string()),
+                    at,
+                    detail,
+                })
+            }
+            other => other,
         };
-        let theme = ThemeName::new(name)
-            .map_err(|e| in_theme(TemplateError(format!("invalid design tokens: {e}"))))?;
+        let theme = ThemeName::new(name).map_err(|e| in_theme(invalid_file(e)))?;
         let delta = read_delta(src).map_err(in_theme)?;
         // Each delta on its own first, so an error names its theme.
         ThemeCatalog::with_themes(specs.clone(), vec![(theme.clone(), delta.clone())])
-            .map_err(|e| in_theme(TemplateError(format!("invalid design tokens: {e}"))))?;
+            .map_err(|e| in_theme(invalid_file(e)))?;
         deltas.push((theme, delta));
     }
-    ThemeCatalog::with_themes(specs, deltas)
-        .map_err(|e| TemplateError(format!("invalid design tokens: {e}")))
+    ThemeCatalog::with_themes(specs, deltas).map_err(invalid_file)
 }
 
 /// Reads a tokens file into a catalog whose only theme is `default`.
 pub fn load_catalog(src: &str) -> Result<ThemeCatalog, TemplateError> {
-    ThemeCatalog::new(read_specs(src)?)
-        .map_err(|e| TemplateError(format!("invalid design tokens: {e}")))
+    ThemeCatalog::new(read_specs(src)?).map_err(invalid_file)
 }
 
 /// A token's `$value` as its file writes it.
@@ -288,11 +288,10 @@ fn alias_value(
 
 /// Every token of a file as it writes it.
 fn read_written(src: &str) -> Result<Vec<WrittenToken>, TemplateError> {
-    let doc: Value = serde_json::from_str(src)
-        .map_err(|e| TemplateError(format!("invalid design tokens: {e}")))?;
+    let doc: Value = serde_json::from_str(src).map_err(invalid_file)?;
     let root = doc
         .as_object()
-        .ok_or_else(|| TemplateError("invalid design tokens: the root is not an object".into()))?;
+        .ok_or_else(|| invalid_file("the root is not an object"))?;
     let mut tokens = Vec::new();
     read_group(root, &mut Vec::new(), None, &mut tokens)?;
     Ok(tokens)
@@ -302,8 +301,7 @@ fn read_written(src: &str) -> Result<Vec<WrittenToken>, TemplateError> {
 /// its value or alias, and without `$extensions` anywhere. Its aliases name
 /// tokens of the catalog, which checks them.
 fn read_delta(src: &str) -> Result<ThemeDelta, TemplateError> {
-    let doc: Value = serde_json::from_str(src)
-        .map_err(|e| TemplateError(format!("invalid design tokens: {e}")))?;
+    let doc: Value = serde_json::from_str(src).map_err(invalid_file)?;
     check_no_extensions(&doc, &mut Vec::new())?;
     let mut delta = ThemeDelta::default();
     let mut values = Vec::new();
@@ -708,7 +706,20 @@ fn display_path(path: &[String]) -> String {
 }
 
 fn invalid(path: &str, reason: &str) -> TemplateError {
-    TemplateError(format!("invalid design tokens at `{path}`: {reason}"))
+    TemplateError::Theme(ThemeProblem::Tokens {
+        theme: None,
+        at: Some(path.to_string()),
+        detail: reason.to_string(),
+    })
+}
+
+/// What is wrong with a whole file.
+fn invalid_file(reason: impl std::fmt::Display) -> TemplateError {
+    TemplateError::Theme(ThemeProblem::Tokens {
+        theme: None,
+        at: None,
+        detail: reason.to_string(),
+    })
 }
 
 #[cfg(test)]
@@ -770,7 +781,7 @@ mod tests {
         }"##;
         let err = load_catalog(src).unwrap_err();
         assert_eq!(
-            err.0,
+            err.to_string(),
             "invalid design tokens at `color.panel.background`: has no $type"
         );
     }
@@ -781,7 +792,7 @@ mod tests {
     }
 
     fn rejection(src: &str) -> String {
-        load_catalog(src).unwrap_err().0
+        load_catalog(src).unwrap_err().to_string()
     }
 
     #[test]
@@ -1226,7 +1237,7 @@ mod tests {
         assert_eq!(
             load_catalog_with_themes(TOKENS_SRC, &[("default", "{}"), ("warm", delta)])
                 .unwrap_err()
-                .0,
+                .to_string(),
             r##"invalid design tokens in theme `warm`: theme token `color.text.default` is a text or icon colour and must be opaque, like "#e6e8f0""##
         );
     }
@@ -1586,7 +1597,7 @@ mod tests {
         assert_eq!(
             load_catalog_with_themes(TOKENS_SRC, &[("warm", &unknown)])
                 .unwrap_err()
-                .0,
+                .to_string(),
             "invalid design tokens in theme `warm`: theme token `color.button.border` cannot be an alias of `color.surface.nope`: it is not a token of the catalog"
         );
     }
@@ -1905,7 +1916,7 @@ mod tests {
             load_catalog_with_themes(TOKENS_SRC, &[("x", &black_delta("quit", "background"))])
                 .unwrap_err();
         assert_eq!(
-            err.0,
+            err.to_string(),
             "invalid design tokens in theme `x`: theme token `color.quit.background` is fixed and cannot be changed by a template"
         );
     }
@@ -1947,20 +1958,20 @@ mod tests {
         assert_eq!(
             load_catalog_with_themes(TOKENS_SRC, &[("dark", with_extensions)])
                 .unwrap_err()
-                .0,
+                .to_string(),
             "invalid design tokens in theme `dark` at `color.panel.background`: a theme cannot have `$extensions`; what a token admits comes from tokens.json"
         );
         let unknown = black_delta("panel", "nope");
         assert_eq!(
             load_catalog_with_themes(TOKENS_SRC, &[("dark", &unknown)])
                 .unwrap_err()
-                .0,
+                .to_string(),
             "invalid design tokens in theme `dark`: unknown theme token `color.panel.nope`"
         );
         assert_eq!(
             load_catalog_with_themes(TOKENS_SRC, &[("Dark", "{}")])
                 .unwrap_err()
-                .0,
+                .to_string(),
             "invalid design tokens in theme `Dark`: unknown theme `Dark`; the themes are: "
         );
     }
@@ -2150,10 +2161,10 @@ sidebar:
                 let yaml = one_button("");
                 load(&format!("{yaml}theme:\n  {token}: \"{px}px\"\n"))
             };
-            let template = with(48).unwrap_or_else(|e| panic!("`{token}` at 48px: {}", e.0));
+            let template = with(48).unwrap_or_else(|e| panic!("`{token}` at 48px: {}", e));
             assert_eq!(template.theme().px(token), Some(48), "{token}");
             assert_eq!(
-                with(49).unwrap_err().0,
+                with(49).unwrap_err().to_string(),
                 format!(
                     "invalid theme: theme token `{token}`: 49px is outside the allowed range {min}px to 48px"
                 )
@@ -2212,7 +2223,7 @@ sidebar:
     #[test]
     fn a_template_with_low_contrast_still_loads() {
         let loaded = load(&one_button(DIM_TEXT));
-        let template = loaded.unwrap_or_else(|e| panic!("it loads: {}", e.0));
+        let template = loaded.unwrap_or_else(|e| panic!("it loads: {}", e));
         assert!(!contrast_failures(&template).is_empty());
         // The same template with its own colours left out falls short of
         // nothing.

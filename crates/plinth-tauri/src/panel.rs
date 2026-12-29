@@ -2190,9 +2190,9 @@ folders:
         // The template first, though its name goes after in the alphabet.
         let template = StartupError::from(TemplateRefusal {
             name: "zeta".into(),
-            why: crate::templates::Refusal::DidNotLoad(plinth_application::TemplateError(
-                "components `a` and `b` share a cell on page main".into(),
-            )),
+            why: crate::templates::Refusal::DidNotLoad(plinth_application::TemplateError::Number {
+                field: "row".into(),
+            }),
         });
         let launchers = StartupError::Launchers(LaunchersFileError::NotValid("x".into()));
         panel.set_startup_errors(vec![template.clone(), launchers.clone()]);

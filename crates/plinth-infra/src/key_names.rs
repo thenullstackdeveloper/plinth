@@ -12,8 +12,8 @@
 //! the media keys are nameable. The right-hand modifiers are keys of their
 //! own, never modifiers of a chord.
 
-use plinth_application::TemplateError;
-use plinth_domain::{KeyChord, ScanCode};
+use plinth_application::{KeyProblem, TemplateError};
+use plinth_domain::{InvalidCode, KeyChord, ScanCode};
 
 /// The modifiers a chord may hold around its key (the left-hand ones).
 const MODIFIERS: [&str; 4] = ["shift", "ctrl", "alt", "win"];
@@ -279,24 +279,35 @@ pub fn parse_chord(text: &str) -> Result<KeyChord, TemplateError> {
     let tokens: Vec<&str> = lower.split('+').map(str::trim).collect();
     let (key, modifiers) = tokens
         .split_last()
-        .ok_or_else(|| TemplateError(format!("empty key step `{text}`")))?;
+        .ok_or_else(|| TemplateError::Unexpected(format!("empty key step `{text}`")))?;
 
     let lookup = |name: &str| {
-        scan_code(name)
-            .ok_or_else(|| TemplateError(format!("unknown key name `{name}` in `{text}`")))
+        scan_code(name).ok_or_else(|| {
+            TemplateError::Keys(KeyProblem::UnknownName {
+                name: name.to_string(),
+                text: text.to_string(),
+            })
+        })
     };
 
     let mut codes = Vec::with_capacity(modifiers.len());
     for name in modifiers {
         if !MODIFIERS.contains(name) {
-            return Err(TemplateError(format!(
-                "`{name}` in `{text}` is not a modifier (shift, ctrl, alt, win)"
-            )));
+            return Err(TemplateError::Keys(KeyProblem::NotAModifier {
+                name: (*name).to_string(),
+                text: text.to_string(),
+            }));
         }
         codes.push(lookup(name)?);
     }
     let key = lookup(key)?;
-    KeyChord::new(codes, key).map_err(|e| TemplateError(format!("`{text}`: {e}")))
+    KeyChord::new(codes, key).map_err(|e| match e.code {
+        InvalidCode::InvalidChord { code } => TemplateError::Keys(KeyProblem::Twice {
+            text: text.to_string(),
+            code,
+        }),
+        _ => e.into(),
+    })
 }
 
 #[cfg(test)]
@@ -340,7 +351,7 @@ mod tests {
     #[test]
     fn every_key_name_has_a_windows_key() {
         for name in KEY_NAMES {
-            let chord = parse_chord(name).unwrap_or_else(|e| panic!("`{name}`: {}", e.0));
+            let chord = parse_chord(name).unwrap_or_else(|e| panic!("`{name}`: {}", e));
             assert!(
                 win_key(chord.key()).is_some(),
                 "`{name}` ({}) cannot be sent on Windows",
@@ -372,7 +383,7 @@ mod tests {
             ("insert", 110),
             ("delete", 111),
         ] {
-            let chord = parse_chord(name).unwrap_or_else(|e| panic!("`{name}`: {}", e.0));
+            let chord = parse_chord(name).unwrap_or_else(|e| panic!("`{name}`: {}", e));
             assert_eq!(chord.key(), ScanCode::new(code), "`{name}`");
             assert!(KEY_NAMES.contains(&name), "`{name}` is not in KEY_NAMES");
         }
@@ -426,7 +437,7 @@ mod tests {
             ("prevtrack", 165),
             ("stop", 166),
         ] {
-            let chord = parse_chord(name).unwrap_or_else(|e| panic!("`{name}`: {}", e.0));
+            let chord = parse_chord(name).unwrap_or_else(|e| panic!("`{name}`: {}", e));
             assert_eq!(chord.modifiers(), &[] as &[ScanCode], "`{name}`");
             assert_eq!(chord.key(), ScanCode::new(code), "`{name}`");
             assert!(KEY_NAMES.contains(&name), "`{name}` is not in KEY_NAMES");
@@ -455,7 +466,7 @@ mod tests {
         ] {
             let err = parse_chord(text).unwrap_err();
             assert_eq!(
-                err.0,
+                err.to_string(),
                 format!("`{name}` in `{text}` is not a modifier (shift, ctrl, alt, win)")
             );
         }
@@ -478,14 +489,14 @@ mod tests {
     #[test]
     fn parse_chord_rejects_unknown_name() {
         let err = parse_chord("f25").unwrap_err();
-        assert_eq!(err.0, "unknown key name `f25` in `f25`");
+        assert_eq!(err.to_string(), "unknown key name `f25` in `f25`");
     }
 
     #[test]
     fn parse_chord_rejects_non_modifier_prefix() {
         let err = parse_chord("a+b").unwrap_err();
         assert_eq!(
-            err.0,
+            err.to_string(),
             "`a` in `a+b` is not a modifier (shift, ctrl, alt, win)"
         );
     }

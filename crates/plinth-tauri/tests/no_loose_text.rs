@@ -49,7 +49,6 @@ const TO_TRANSLATE: &[(&str, &str)] = &[
         "There is nothing to import from `{file_name}`.",
     ),
     ("import.rs", "No profile is being imported."),
-    ("templates.rs", "`{key}` is not a template key"),
     ("visibility.rs", "the panel window is gone"),
 ];
 

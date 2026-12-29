@@ -106,7 +106,7 @@ enum Outcome {
 fn read_with_the_profile(src: &str) -> Outcome {
     match panic::catch_unwind(AssertUnwindSafe(|| load_catalog(src))) {
         Ok(Ok(_)) => Outcome::Loaded,
-        Ok(Err(e)) => Outcome::Rejected(e.0),
+        Ok(Err(e)) => Outcome::Rejected(e.to_string()),
         Err(_) => Outcome::Panicked,
     }
 }

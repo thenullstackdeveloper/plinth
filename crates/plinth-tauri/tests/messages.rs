@@ -1,7 +1,6 @@
-//! The exact message of each invalid template, as the error card shows it: word for word, except
-//! that a schema message is compared only as far as its row goes, as a rule up to its path and
-//! not jsonschema's own wording (except the unknown theme's, which Plinth words itself to name
-//! every theme of the catalog, and which is compared whole).
+//! The exact message of each invalid template, as the error card shows it: word for word, the
+//! schema's too, with jsonschema's own wording (except the unknown theme's, which Plinth words
+//! itself to name every theme of the catalog).
 //! Each invalid template in `tests/messages/` breaks one rule and has one row in `GOLDEN`. A row
 //! changes only on purpose, saying which premise changed.
 
@@ -358,63 +357,63 @@ const GOLDEN: &[(&str, &str)] = &[
     ),
     (
         "schema-empty-style.yaml",
-        r##"the template does not satisfy the schema at `/pages/0/components/0/style`: "##,
+        r##"the template does not satisfy the schema at `/pages/0/components/0/style`: {} has less than 1 property"##,
     ),
     (
         "schema-folder-after-press.yaml",
-        r##"the template does not satisfy the schema at `/folders/0/after_press`: "##,
+        r##"the template does not satisfy the schema at `/folders/0/after_press`: "later" is not one of "close", "home" or "stay""##,
     ),
     (
         "schema-keys-and-action.yaml",
-        r##"the template does not satisfy the schema at `/pages/0/components/0`: "##,
+        r##"the template does not satisfy the schema at `/pages/0/components/0`: {"action":"demo.open_map","id":"map","keys":"m","label":"Map","position":{"col":0,"row":0}} is valid under more than one of the schemas listed in the 'oneOf' keyword"##,
     ),
     (
         "schema-keys-not-text.yaml",
-        r##"the template does not satisfy the schema at `/pages/0/components/0/keys/es`: "##,
+        r##"the template does not satisfy the schema at `/pages/0/components/0/keys/es`: 3 is not valid under any of the schemas listed in the 'oneOf' keyword"##,
     ),
     (
         "schema-language-two-actions.yaml",
-        r##"the template does not satisfy the schema at `/pages/0/components/0/languages/es`: "##,
+        r##"the template does not satisfy the schema at `/pages/0/components/0/languages/es`: {"required":["keys","action"]} is not allowed for {"action":"demo.open_map","keys":"n"}"##,
     ),
     (
         "schema-long-press-ms-too-long.yaml",
-        r##"the template does not satisfy the schema at `/gestures/long_press_ms`: "##,
+        r##"the template does not satisfy the schema at `/gestures/long_press_ms`: 1501 is greater than the maximum of 1500"##,
     ),
     (
         "schema-missing-page-id.yaml",
-        r##"the template does not satisfy the schema at `/pages/0`: "##,
+        r##"the template does not satisfy the schema at `/pages/0`: "id" is a required property"##,
     ),
     (
         "schema-missing-position.yaml",
-        r##"the template does not satisfy the schema at `/pages/0/components/0`: "##,
+        r##"the template does not satisfy the schema at `/pages/0/components/0`: "position" is a required property"##,
     ),
     (
         "schema-missing-version.yaml",
-        r##"the template does not satisfy the schema at ``: "##,
+        r##"the template does not satisfy the schema at ``: "schema_version" is a required property"##,
     ),
     (
         "schema-steps-wait-too-long.yaml",
-        r##"the template does not satisfy the schema at `/pages/0/components/0/steps/0`: "##,
+        r##"the template does not satisfy the schema at `/pages/0/components/0/steps/0`: {"wait_ms":3001} is not valid under any of the schemas listed in the 'oneOf' keyword"##,
     ),
     (
         "schema-text-bad-language.yaml",
-        r##"the template does not satisfy the schema at `/pages/0/components/0/label`: "##,
+        r##"the template does not satisfy the schema at `/pages/0/components/0/label`: "Es" does not match "^[a-z]{2,3}(-[A-Z][a-z]{3})?(-([A-Z]{2}|[0-9]{3}))?$""##,
     ),
     (
         "schema-text-empty.yaml",
-        r##"the template does not satisfy the schema at `/pages/0/components/0/label`: "##,
+        r##"the template does not satisfy the schema at `/pages/0/components/0/label`: {} has less than 1 property"##,
     ),
     (
         "schema-text-not-text.yaml",
-        r##"the template does not satisfy the schema at `/pages/0/components/0/label/es`: "##,
+        r##"the template does not satisfy the schema at `/pages/0/components/0/label/es`: 3 is not of type "string""##,
     ),
     (
         "schema-theme-value-shape.yaml",
-        r##"the template does not satisfy the schema at `/theme/color.button.background.rest`: "##,
+        r##"the template does not satisfy the schema at `/theme/color.button.background.rest`: "#1e1e2e;" is not valid under any of the schemas listed in the 'oneOf' keyword"##,
     ),
     (
         "schema-unknown-field.yaml",
-        r##"the template does not satisfy the schema at ``: "##,
+        r##"the template does not satisfy the schema at ``: Additional properties are not allowed ('glow' was unexpected)"##,
     ),
     (
         "schema-unknown-theme.yaml",
@@ -422,7 +421,7 @@ const GOLDEN: &[(&str, &str)] = &[
     ),
     (
         "schema-unknown-tone.yaml",
-        r##"the template does not satisfy the schema at `/pages/0/components/0/tone`: "##,
+        r##"the template does not satisfy the schema at `/pages/0/components/0/tone`: "red" is not one of "accent", "danger" or 10 other candidates"##,
     ),
     (
         "show-bad-clock-format.yaml",
@@ -639,12 +638,6 @@ const GOLDEN: &[(&str, &str)] = &[
     ),
 ];
 
-/// Whether the row is a schema message, compared only as far as its row goes. The unknown theme's
-/// is compared whole: Plinth words it, not jsonschema.
-fn is_schema_row(name: &str) -> bool {
-    name.starts_with("schema-") && name != "schema-unknown-theme.yaml"
-}
-
 fn corpus() -> TemplateDir {
     TemplateDir::new(
         PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -718,15 +711,8 @@ fn every_message_fixture_gives_its_exact_message() {
     for (name, expected) in GOLDEN {
         let package = dir
             .read(name)
-            .unwrap_or_else(|e| panic!("{name} cannot be read: {}", e.0));
-        if is_schema_row(name) {
-            let Err(got) = refusal(&package) else {
-                panic!("{name} was not refused")
-            };
-            assert!(got.starts_with(expected), "{name}: {got}");
-        } else {
-            assert_eq!(refusal(&package), Err(expected.to_string()), "{name}");
-        }
+            .unwrap_or_else(|e| panic!("{name} cannot be read: {}", e));
+        assert_eq!(refusal(&package), Err(expected.to_string()), "{name}");
     }
 }
 

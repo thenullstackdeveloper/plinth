@@ -36,7 +36,7 @@ pub fn log_line(refusal: &TemplateRefusal) -> String {
     let said = match &refusal.why {
         Refusal::Gone | Refusal::Locked => UiLanguage::English.explain(&Failure::Template(refusal)),
         Refusal::DoesNotFit(error) => error.to_string(),
-        Refusal::DidNotLoad(error) => error.0.clone(),
+        Refusal::DidNotLoad(error) => error.to_string(),
     };
     format!("plinth: `{}` did not load: {said}", refusal.name)
 }
@@ -44,8 +44,10 @@ pub fn log_line(refusal: &TemplateRefusal) -> String {
 #[cfg(test)]
 mod tests {
     use plinth_application::ports::StoreProblem;
-    use plinth_application::{GameKeybindProvider, TemplateError};
-    use plinth_domain::{FitArea, InvalidCode, LauncherName, ScanCode, TemplateInvalid};
+    use plinth_application::{GameKeybindProvider, KeyProblem, TemplateError};
+    use plinth_domain::{
+        FitArea, InvalidCode, LauncherName, Location, PageId, ScanCode, TemplateInvalid, ViewKey,
+    };
     use plinth_infra::keybinds_static::StaticKeybindProvider;
     use plinth_infra::template_fs::FsTemplateSource;
 
@@ -314,7 +316,14 @@ mod tests {
     const SHARED_CELL: &str = "components `a` and `b` share a cell on page main";
 
     fn did_not_load() -> Refusal {
-        Refusal::DidNotLoad(TemplateError(SHARED_CELL.into()))
+        let shared_cell = TemplateInvalid {
+            at: Location::View(ViewKey::root(PageId::declared("main").unwrap())),
+            code: InvalidCode::CellsOverlap {
+                a: "a".into(),
+                b: "b".into(),
+            },
+        };
+        Refusal::DidNotLoad(TemplateError::Invalid(Box::new(shared_cell)))
     }
 
     fn refusal(name: &str, why: Refusal) -> TemplateRefusal {
@@ -468,6 +477,47 @@ mod tests {
         ] {
             let line = log_line(&refusal);
             assert_eq!(read_by_measure(&line), Some(expected), "{line}");
+        }
+    }
+
+    /// Whatever kind of error it is, who is told of it in English and the log
+    /// have the same words, with nothing before them.
+    #[test]
+    fn a_template_that_did_not_load_is_told_with_the_words_of_its_error() {
+        let key = TemplateError::Keys(KeyProblem::UnknownName {
+            name: "nokey".into(),
+            text: "nokey".into(),
+        });
+        let in_step = TemplateError::InStep {
+            id: "map".into(),
+            step: 2,
+            error: Box::new(key),
+        };
+        for (error, reason) in [
+            (
+                TemplateError::Number {
+                    field: "row".into(),
+                },
+                "invalid numeric field `row`",
+            ),
+            (
+                TemplateError::InLanguage {
+                    language: "es".into(),
+                    error: Box::new(in_step),
+                },
+                "`map` step 2: unknown key name `nokey` in `nokey` (language `es`)",
+            ),
+        ] {
+            let why = Refusal::DidNotLoad(error);
+            assert_eq!(why.to_string(), reason);
+            let refused = refusal("raid", why);
+            assert_eq!(refused.reason(UiLanguage::English), reason);
+            let line = format!("`raid` did not load: {reason}");
+            assert_eq!(
+                UiLanguage::English.explain(&Failure::Template(&refused)),
+                line
+            );
+            assert_eq!(log_line(&refused), format!("plinth: {line}"));
         }
     }
 

@@ -281,7 +281,7 @@ fn buttons(label: &str, package: &TemplatePackage, (texts, keys): Speaks) -> Vec
 fn record_template(prefix: &str, folder: &str, name: &str) -> Vec<Value> {
     let package = TemplateDir::new(manifest_dir().join(folder))
         .read(name)
-        .unwrap_or_else(|e| panic!("{name} cannot be read: {}", e.0));
+        .unwrap_or_else(|e| panic!("{name} cannot be read: {}", e));
     let label = format!("{prefix}/{name}");
     let entry = |button: &Button,
                  gesture: Gesture,
@@ -458,7 +458,7 @@ fn the_language_chosen_does_not_change_what_a_button_sends() {
     for (prefix, folder, name) in TEMPLATES {
         let package = TemplateDir::new(manifest_dir().join(folder))
             .read(name)
-            .unwrap_or_else(|e| panic!("{name} cannot be read: {}", e.0));
+            .unwrap_or_else(|e| panic!("{name} cannot be read: {}", e));
         // Any other sends the same whatever it is told.
         if load(&package).key_languages().is_empty() {
             continue;

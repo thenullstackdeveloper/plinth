@@ -1300,7 +1300,7 @@ pub async fn set_template(key: String, app: AppHandle) -> Result<(), String> {
 /// The variables of Plinth's `default` theme, as `render_state` writes a
 /// theme: CSS custom property → value.
 pub fn default_theme_vars() -> Result<BTreeMap<String, String>, String> {
-    let catalog = embedded_catalog().map_err(|e| e.0)?;
+    let catalog = embedded_catalog().map_err(|e| e.to_string())?;
     let theme = catalog
         .resolve_with(&ThemeName::default_name(), Vec::new())
         .map_err(|e| e.to_string())?;

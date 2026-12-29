@@ -207,7 +207,7 @@ fn the_built_in_sidebars_are_icons_but_quit() {
     for (name, sidebar) in expected {
         let template = match source.load_package(&shipped.read(name).unwrap()) {
             Ok(template) => template,
-            Err(error) => panic!("`{name}` must load: {}", error.0),
+            Err(error) => panic!("`{name}` must load: {}", error),
         };
         assert_eq!(sidebar_of(&template), sidebar, "`{name}`");
     }

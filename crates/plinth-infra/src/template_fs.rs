@@ -36,9 +36,12 @@ use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use jsonschema::error::ValidationErrorKind;
-use jsonschema::ValidationError;
-use plinth_application::{TemplateError, TemplateSource};
+use jsonschema::error::{TypeKind, ValidationErrorKind};
+use jsonschema::{JsonType, ValidationError};
+use plinth_application::{
+    IconProblem, ImageProblem, ReadProblem, ShapeProblem, ShapeType, TemplateError, TemplateSource,
+    ThemeProblem, VersionProblem,
+};
 use plinth_domain::action::{LoopAction, RepeatAction};
 use plinth_domain::show::{Condition, Face};
 use plinth_domain::template::LoopEffect;
@@ -49,7 +52,7 @@ use plinth_domain::{
     ComponentPosition, DisplayName, Effects, FaceEntry, Folder, FolderId, GestureTimes, GridSize,
     HoldEffect, IconNameError, ImageAsset, ImageFacts, ImageKind, ImageOrigin, ImagePath,
     ImagePolicy, ImageRef, ImageUse, InvalidCode, KeyMacro, LanguageEntry, LanguageTag, Location,
-    LongPressEffect, MemoryUnit, NamedIcon, Page, PageId, PageTransition, PressEffect,
+    LongPressEffect, MemoryUnit, NamedIcon, NamedPart, Page, PageId, PageTransition, PressEffect,
     SchemaVersion, Sequence, Show, Sidebar, SidebarSide, Source, Step, Template, TemplateBuilder,
     TemplateInvalid, TemplateMetadata, Theme, ThemeCatalog, ThemeOverrides, TokenKind, TokenValue,
     VisualProps,
@@ -88,6 +91,57 @@ fn unknown_theme(error: &ValidationError<'_>) -> Option<String> {
     ))
 }
 
+/// What `error` says of the shape, as a type of Plinth.
+fn shape_problem(error: &ValidationError<'_>) -> ShapeProblem {
+    let text = |value: &Value| match value {
+        Value::String(text) => text.clone(),
+        other => other.to_string(),
+    };
+    match error.kind() {
+        ValidationErrorKind::Required { property } => ShapeProblem::Missing {
+            field: text(property),
+        },
+        ValidationErrorKind::AdditionalProperties { unexpected } => ShapeProblem::NotAllowed {
+            fields: unexpected.clone(),
+        },
+        ValidationErrorKind::Type { kind } => ShapeProblem::WrongType {
+            expected: match kind {
+                TypeKind::Single(one) => vec![shape_type(*one)],
+                TypeKind::Multiple(several) => several.iter().map(shape_type).collect(),
+            },
+        },
+        ValidationErrorKind::Enum { options } => ShapeProblem::NotOneOf {
+            value: error.instance().to_string(),
+            options: options
+                .as_array()
+                .map(|options| options.iter().map(Value::to_string).collect())
+                .unwrap_or_default(),
+        },
+        ValidationErrorKind::Minimum { .. }
+        | ValidationErrorKind::Maximum { .. }
+        | ValidationErrorKind::ExclusiveMinimum { .. }
+        | ValidationErrorKind::ExclusiveMaximum { .. } => ShapeProblem::OutOfRange,
+        ValidationErrorKind::Pattern { .. } => ShapeProblem::BadPattern {
+            value: error.instance().to_string(),
+        },
+        // What is wrong with a key of a map is what is wrong with its text.
+        ValidationErrorKind::PropertyNames { error } => shape_problem(error),
+        _ => ShapeProblem::Other(error.to_string()),
+    }
+}
+
+fn shape_type(of: JsonType) -> ShapeType {
+    match of {
+        JsonType::Null => ShapeType::Null,
+        JsonType::Boolean => ShapeType::Boolean,
+        JsonType::Integer => ShapeType::Integer,
+        JsonType::Number => ShapeType::Number,
+        JsonType::String => ShapeType::Text,
+        JsonType::Array => ShapeType::List,
+        JsonType::Object => ShapeType::Map,
+    }
+}
+
 pub struct FsTemplateSource {
     validator: jsonschema::Validator,
     catalog: ActionCatalog,
@@ -97,9 +151,9 @@ pub struct FsTemplateSource {
 impl FsTemplateSource {
     pub fn new(catalog: ActionCatalog) -> Result<Self, TemplateError> {
         let schema: Value = serde_json::from_str(SCHEMA_SRC)
-            .map_err(|e| TemplateError(format!("invalid schema: {e}")))?;
+            .map_err(|e| TemplateError::Unexpected(format!("invalid schema: {e}")))?;
         let validator = jsonschema::validator_for(&schema)
-            .map_err(|e| TemplateError(format!("could not compile the schema: {e}")))?;
+            .map_err(|e| TemplateError::Unexpected(format!("could not compile the schema: {e}")))?;
         let theme_catalog = embedded_catalog()?;
         Ok(Self {
             validator,
@@ -131,15 +185,15 @@ impl FsTemplateSource {
 
         // Check 1: shape.
         if let Err(error) = self.validator.validate(&doc) {
-            return Err(TemplateError(format!(
-                "the template does not satisfy the schema at `{}`: {}",
-                error.instance_path(),
-                unknown_theme(&error).unwrap_or_else(|| error.to_string())
-            )));
+            return Err(TemplateError::Shape {
+                at: error.instance_path().to_string(),
+                problem: shape_problem(&error),
+                said: unknown_theme(&error).unwrap_or_else(|| error.to_string()),
+            });
         }
 
         // Checks 2 and 3: catalog + invariants, via the mapping.
-        let version = version.ok_or_else(|| TemplateError("missing `schema_version`".into()))?;
+        let version = version.ok_or_else(|| missing("schema_version"))?;
         let mut images = ImageLoader::new(&package.assets);
         self.map_template(&doc, version, &mut images)
     }
@@ -150,9 +204,7 @@ impl FsTemplateSource {
         schema_version: SchemaVersion,
         images: &mut ImageLoader<'_>,
     ) -> Result<Template, TemplateError> {
-        let meta_node = doc
-            .get("metadata")
-            .ok_or_else(|| TemplateError("missing `metadata`".into()))?;
+        let meta_node = doc.get("metadata").ok_or_else(|| missing("metadata"))?;
         let metadata = TemplateMetadata {
             game: str_field(meta_node, "game")?,
             version: str_field(meta_node, "version")?,
@@ -171,7 +223,7 @@ impl FsTemplateSource {
         let pages_node = doc
             .get("pages")
             .and_then(Value::as_array)
-            .ok_or_else(|| TemplateError("missing `pages`".into()))?;
+            .ok_or_else(|| missing("pages"))?;
         // The least grid of every page that does not declare its own.
         let grid = map_grid(doc)?;
         let pages = self.map_pages(pages_node, None, grid, images)?;
@@ -184,13 +236,15 @@ impl FsTemplateSource {
             .map(|node| self.map_folder(node, grid, images))
             .collect::<Result<Vec<_>, _>>()?;
 
-        let sidebar_node = doc
-            .get("sidebar")
-            .ok_or_else(|| TemplateError("missing `sidebar`".into()))?;
+        let sidebar_node = doc.get("sidebar").ok_or_else(|| missing("sidebar"))?;
         let default_side = match str_field(sidebar_node, "default_side")?.as_str() {
             "left" => SidebarSide::Left,
             "right" => SidebarSide::Right,
-            other => return Err(TemplateError(format!("invalid sidebar side: {other}"))),
+            other => {
+                return Err(TemplateError::Unexpected(format!(
+                    "invalid sidebar side: {other}"
+                )))
+            }
         };
         let sidebar_nodes = sidebar_node
             .get("components")
@@ -250,14 +304,10 @@ impl FsTemplateSource {
                 match entries.remove("base") {
                     None => self.resolve_theme(None, &entries),
                     Some(Value::String(name)) => self.resolve_theme(Some(&name), &entries),
-                    Some(_) => Err(TemplateError(
-                        "invalid theme: `base` must be the name of a theme".into(),
-                    )),
+                    Some(_) => Err(TemplateError::Theme(ThemeProblem::BaseNotAName)),
                 }
             }
-            Some(_) => Err(TemplateError(
-                "invalid theme: `theme` must be a theme's name or a map".into(),
-            )),
+            Some(_) => Err(TemplateError::Theme(ThemeProblem::NotANameOrAMap)),
         }
     }
 
@@ -288,7 +338,10 @@ impl FsTemplateSource {
         };
         self.parse_overrides(entries)
             .and_then(|overrides| self.theme_catalog.resolve_partial(overrides))
-            .map_err(|e| TemplateError(format!("invalid style on `{}`: {e}", id.as_str())))
+            .map_err(|e| TemplateError::InStyle {
+                id: id.as_str().to_string(),
+                error: Box::new(e.into()),
+            })
     }
 
     /// The entries of a `theme` or a `style` as typed values. Per entry, in
@@ -325,17 +378,17 @@ impl FsTemplateSource {
         let mut pages = Vec::with_capacity(nodes.len());
         for page_node in nodes {
             let id = map_page_id(page_node)?;
-            let place = || match folder {
-                None => format!("page `{id}`"),
-                Some(folder) => format!("page `{id}` of folder `{folder}`"),
-            };
-            let (name, names) = map_names(page_node, place)?;
+            let at = Location::Named(Box::new(NamedPart::Page {
+                id: id.clone(),
+                folder: folder.cloned(),
+            }));
+            let (name, names) = map_names(page_node, &at)?;
             let own = map_background(page_node, "background", images)?;
             let page_grid = map_grid(page_node)?.or(grid);
             let comps = page_node
                 .get("components")
                 .and_then(Value::as_array)
-                .ok_or_else(|| TemplateError("a page has no `components`".into()))?;
+                .ok_or_else(|| TemplateError::Unexpected("a page has no `components`".into()))?;
             let components = self.map_components(comps, images)?;
             pages.push(
                 Page::new(id, components)
@@ -359,18 +412,22 @@ impl FsTemplateSource {
         images: &mut ImageLoader<'_>,
     ) -> Result<Folder, TemplateError> {
         let id = map_folder_id(node)?;
-        let place = || format!("folder `{id}`");
-        let (name, names) = map_names(node, place)?;
+        let at = Location::Named(Box::new(NamedPart::Folder(id.clone())));
+        let (name, names) = map_names(node, &at)?;
         let after_press = match opt_str(node, "after_press").as_deref() {
             None | Some("close") => AfterPress::Close,
             Some("home") => AfterPress::Home,
             Some("stay") => AfterPress::Stay,
-            Some(other) => return Err(TemplateError(format!("unknown after_press `{other}`"))),
+            Some(other) => {
+                return Err(TemplateError::Unexpected(format!(
+                    "unknown after_press `{other}`"
+                )))
+            }
         };
         let pages_node = node
             .get("pages")
             .and_then(Value::as_array)
-            .ok_or_else(|| TemplateError("a folder has no `pages`".into()))?;
+            .ok_or_else(|| TemplateError::Unexpected("a folder has no `pages`".into()))?;
         let pages = self.map_pages(pages_node, Some(&id), grid, images)?;
         Ok(Folder::new(id, after_press, pages)
             .map_err(domain_err)?
@@ -395,9 +452,7 @@ impl FsTemplateSource {
         images: &mut ImageLoader<'_>,
     ) -> Result<Component, TemplateError> {
         let id = ComponentId::new(str_field(node, "id")?);
-        let pos = node
-            .get("position")
-            .ok_or_else(|| TemplateError("missing `position`".into()))?;
+        let pos = node.get("position").ok_or_else(|| missing("position"))?;
         let position = ComponentPosition {
             row: u16_field(pos, "row")?,
             col: u16_field(pos, "col")?,
@@ -503,9 +558,7 @@ impl FsTemplateSource {
                     .any(|field| entry.get(field).is_some())
                     .then(|| self.map_action(entry, id))
                     .transpose()
-                    .map_err(|TemplateError(message)| {
-                        TemplateError(format!("{message} (language `{language}`)"))
-                    })?;
+                    .map_err(|error| error.in_language(&language))?;
                 Ok((
                     language,
                     LanguageEntry {
@@ -592,9 +645,7 @@ impl FsTemplateSource {
             .into_iter()
             .map(|(language, keys)| match with(keys) {
                 Ok(action) => Ok((language, action)),
-                Err(TemplateError(message)) => {
-                    Err(TemplateError(format!("{message} (language `{language}`)")))
-                }
+                Err(error) => Err(error.in_language(language)),
             })
             .collect::<Result<_, _>>();
         // Its own first, as in every other check.
@@ -647,7 +698,7 @@ impl FsTemplateSource {
             })?,
             None => {
                 let steps = node.get("steps").ok_or_else(|| {
-                    TemplateError(format!(
+                    TemplateError::Unexpected(format!(
                         "`{}` has a loop with no keys or steps",
                         id.as_str()
                     ))
@@ -659,7 +710,7 @@ impl FsTemplateSource {
             .get("every_ms")
             .and_then(Value::as_u64)
             .map(Duration::from_millis)
-            .ok_or_else(|| TemplateError("invalid numeric field `every_ms`".into()))?;
+            .ok_or_else(|| bad_number("every_ms"))?;
         Ok(LoopAction { body, every })
     }
 }
@@ -696,7 +747,7 @@ fn map_show(node: &Value, id: &ComponentId) -> Result<Option<Show>, TemplateErro
     let source_name = SOURCES
         .into_iter()
         .find(|source| *source == written)
-        .ok_or_else(|| TemplateError(format!("unknown source `{written}`")))?;
+        .ok_or_else(|| TemplateError::Unexpected(format!("unknown source `{written}`")))?;
     if let Some((param, _)) = SOURCE_PARAMS.into_iter().find(|(param, takes_it)| {
         params.is_some_and(|params| params.get(param).is_some()) && *takes_it != source_name
     }) {
@@ -716,16 +767,22 @@ fn map_show(node: &Value, id: &ComponentId) -> Result<Option<Show>, TemplateErro
         "system.memory" => Source::SystemMemory(match param("unit").as_deref() {
             None | Some("percent") => MemoryUnit::Percent,
             Some("gb") => MemoryUnit::Gb,
-            Some(other) => return Err(TemplateError(format!("unknown unit `{other}`"))),
+            Some(other) => {
+                return Err(TemplateError::Unexpected(format!("unknown unit `{other}`")))
+            }
         }),
-        other => return Err(TemplateError(format!("unknown source `{other}`"))),
+        other => {
+            return Err(TemplateError::Unexpected(format!(
+                "unknown source `{other}`"
+            )))
+        }
     };
     let every_ms = show
         .get("every_ms")
         .map(|raw| {
             raw.as_u64()
                 .and_then(|ms| u32::try_from(ms).ok())
-                .ok_or_else(|| TemplateError("invalid numeric field `every_ms`".into()))
+                .ok_or_else(|| bad_number("every_ms"))
         })
         .transpose()?;
     Ok(Some(Show {
@@ -744,25 +801,27 @@ fn map_condition(state: &Value) -> Result<Condition, TemplateError> {
         return match value.as_str() {
             Some("on") => Ok(Condition::Value(true)),
             Some("off") => Ok(Condition::Value(false)),
-            _ => Err(TemplateError("a state's `value` is `on` or `off`".into())),
+            _ => Err(TemplateError::Unexpected(
+                "a state's `value` is `on` or `off`".into(),
+            )),
         };
     }
     let when = state
         .get("when")
-        .ok_or_else(|| TemplateError("a state has no `when`".into()))?;
+        .ok_or_else(|| TemplateError::Unexpected("a state has no `when`".into()))?;
     let number = |field: &str| {
         when.get(field)
             .map(|raw| {
                 raw.as_u64()
                     .and_then(|n| u32::try_from(n).ok())
-                    .ok_or_else(|| TemplateError(format!("invalid numeric field `{field}`")))
+                    .ok_or_else(|| bad_number(field))
             })
             .transpose()
     };
     match (number("above")?, number("below")?) {
         (Some(above), None) => Ok(Condition::Above(above)),
         (None, Some(below)) => Ok(Condition::Below(below)),
-        _ => Err(TemplateError(
+        _ => Err(TemplateError::Unexpected(
             "a state's `when` takes one of `above` or `below`".into(),
         )),
     }
@@ -947,12 +1006,12 @@ fn map_face_languages(
 fn map_repeat(node: &Value) -> Result<RepeatAction, TemplateError> {
     let keys = node
         .get("keys")
-        .ok_or_else(|| TemplateError("a repeat has no keys".into()))?;
+        .ok_or_else(|| TemplateError::Unexpected("a repeat has no keys".into()))?;
     let every = node
         .get("every_ms")
         .and_then(Value::as_u64)
         .map(Duration::from_millis)
-        .ok_or_else(|| TemplateError("invalid numeric field `every_ms`".into()))?;
+        .ok_or_else(|| bad_number("every_ms"))?;
     Ok(RepeatAction {
         keys: map_keys(keys)?,
         every,
@@ -968,8 +1027,7 @@ impl FsTemplateSource {
         doc: &Value,
         assets: &TemplateAssets,
     ) -> Result<Template, TemplateError> {
-        let version =
-            schema_version(doc)?.ok_or_else(|| TemplateError("missing `schema_version`".into()))?;
+        let version = schema_version(doc)?.ok_or_else(|| missing("schema_version"))?;
         let mut images = ImageLoader::new(assets);
         self.map_template(doc, version, &mut images)
     }
@@ -977,8 +1035,12 @@ impl FsTemplateSource {
 
 impl TemplateSource for FsTemplateSource {
     fn load(&self, reference: &str) -> Result<Template, TemplateError> {
-        let yaml = std::fs::read_to_string(Path::new(reference))
-            .map_err(|e| TemplateError(format!("could not read `{reference}`: {e}")))?;
+        let yaml = std::fs::read_to_string(Path::new(reference)).map_err(|e| {
+            TemplateError::Read(ReadProblem::Unreadable {
+                reference: reference.to_string(),
+                detail: e.to_string(),
+            })
+        })?;
         self.load_str(&yaml)
     }
 }
@@ -1091,26 +1153,22 @@ impl<'a> ImageLoader<'a> {
         named: Result<NamedIcon, IconNameError>,
         use_: ImageUse,
     ) -> Result<ImageRef, TemplateError> {
+        let name = raw.to_string();
         if use_ != ImageUse::Icon {
-            return Err(TemplateError(format!(
-                "`{raw}` is an icon of Plinth: it goes in `icon`"
-            )));
+            return Err(TemplateError::Icon(IconProblem::OutOfPlace { name }));
         }
         let icon = named.map_err(|error| {
-            TemplateError(match error {
-                IconNameError::NoFolder => {
-                    format!("`{raw}` needs its folder, as in `game:delapouite/backpack`")
-                }
-                IconNameError::Malformed => format!(
-                    "`{raw}` is not an icon name: it is `lucide:<name>` or `game:<folder>/<name>`"
-                ),
+            let name = name.clone();
+            TemplateError::Icon(match error {
+                IconNameError::NoFolder => IconProblem::NoFolder { name },
+                IconNameError::Malformed => IconProblem::Malformed { name },
             })
         })?;
         if let Some(&index) = self.by_name.get(&icon) {
             return Ok(ImageRef(index));
         }
-        let bytes = icon_library::svg(&icon)
-            .ok_or_else(|| TemplateError(format!("`{raw}` is not an icon Plinth has")))?;
+        let bytes =
+            icon_library::svg(&icon).ok_or(TemplateError::Icon(IconProblem::Unknown { name }))?;
         let facts = describe(bytes).map_err(|e| {
             let code = match e {
                 ImageError::NotAnImage => InvalidCode::ImageFormatMismatch {
@@ -1149,15 +1207,19 @@ impl<'a> ImageLoader<'a> {
     /// The canonical path of an image the safe read has just accepted.
     fn canonical(&self, path: &ImagePath) -> Result<PathBuf, TemplateError> {
         let TemplateAssets::Folder(root) = self.assets else {
-            return Err(TemplateError(format!(
+            return Err(TemplateError::Unexpected(format!(
                 "`{}` has no template folder",
                 path.as_str()
             )));
         };
         let mut full = root.clone();
         full.extend(path.parts());
-        full.canonicalize()
-            .map_err(|e| TemplateError(format!("`{}` could not be read: {e}", path.as_str())))
+        full.canonicalize().map_err(|e| {
+            TemplateError::Image(ImageProblem::Unreadable {
+                path: path.as_str().to_string(),
+                detail: e.to_string(),
+            })
+        })
     }
 
     fn finish(&mut self) -> Vec<ImageAsset> {
@@ -1177,7 +1239,11 @@ fn map_effects(node: Option<&Value>) -> Result<Effects, TemplateError> {
             "slide" => PageTransition::Slide,
             "fade" => PageTransition::Fade,
             "none" => PageTransition::None,
-            other => return Err(TemplateError(format!("unknown page transition `{other}`"))),
+            other => {
+                return Err(TemplateError::Unexpected(format!(
+                    "unknown page transition `{other}`"
+                )))
+            }
         };
     }
     if let Some(name) = opt_str(node, "press") {
@@ -1185,7 +1251,11 @@ fn map_effects(node: Option<&Value>) -> Result<Effects, TemplateError> {
             "lighten" => PressEffect::Lighten,
             "sink" => PressEffect::Sink,
             "none" => PressEffect::None,
-            other => return Err(TemplateError(format!("unknown press effect `{other}`"))),
+            other => {
+                return Err(TemplateError::Unexpected(format!(
+                    "unknown press effect `{other}`"
+                )))
+            }
         };
     }
     if let Some(name) = opt_str(node, "long_press") {
@@ -1194,7 +1264,7 @@ fn map_effects(node: Option<&Value>) -> Result<Effects, TemplateError> {
             "pulse" => LongPressEffect::Pulse,
             "none" => LongPressEffect::None,
             other => {
-                return Err(TemplateError(format!(
+                return Err(TemplateError::Unexpected(format!(
                     "unknown long press effect `{other}`"
                 )))
             }
@@ -1204,7 +1274,11 @@ fn map_effects(node: Option<&Value>) -> Result<Effects, TemplateError> {
         effects.hold = match name.as_str() {
             "glow" => HoldEffect::Glow,
             "none" => HoldEffect::None,
-            other => return Err(TemplateError(format!("unknown hold effect `{other}`"))),
+            other => {
+                return Err(TemplateError::Unexpected(format!(
+                    "unknown hold effect `{other}`"
+                )))
+            }
         };
     }
     if let Some(name) = opt_str(node, "loop") {
@@ -1212,7 +1286,11 @@ fn map_effects(node: Option<&Value>) -> Result<Effects, TemplateError> {
             "pulse" => LoopEffect::Pulse,
             "glow" => LoopEffect::Glow,
             "none" => LoopEffect::None,
-            other => return Err(TemplateError(format!("unknown loop effect `{other}`"))),
+            other => {
+                return Err(TemplateError::Unexpected(format!(
+                    "unknown loop effect `{other}`"
+                )))
+            }
         };
     }
     Ok(effects)
@@ -1228,9 +1306,7 @@ fn map_gestures(node: Option<&Value>) -> Result<GestureTimes, TemplateError> {
     let ms = |field: &str, default: Duration| -> Result<u64, TemplateError> {
         match node.get(field) {
             None => Ok(u64::try_from(default.as_millis()).unwrap_or(u64::MAX)),
-            Some(value) => value
-                .as_u64()
-                .ok_or_else(|| TemplateError(format!("invalid numeric field `{field}`"))),
+            Some(value) => value.as_u64().ok_or_else(|| bad_number(field)),
         }
     };
     let long_press = ms("long_press_ms", defaults.long_press())?;
@@ -1285,11 +1361,15 @@ fn map_keys(node: &Value) -> Result<KeyMacro, TemplateError> {
             .iter()
             .map(|item| {
                 item.as_str()
-                    .ok_or_else(|| TemplateError("a `keys` step must be text".into()))
+                    .ok_or_else(|| TemplateError::Unexpected("a `keys` step must be text".into()))
                     .and_then(parse_chord)
             })
             .collect::<Result<Vec<_>, _>>()?,
-        _ => return Err(TemplateError("`keys` must be text or a list".into())),
+        _ => {
+            return Err(TemplateError::Unexpected(
+                "`keys` must be text or a list".into(),
+            ))
+        }
     };
     KeyMacro::new(steps).map_err(domain_err)
 }
@@ -1300,9 +1380,9 @@ fn map_keys(node: &Value) -> Result<KeyMacro, TemplateError> {
 /// domain checks the rules of a sequence. Every error names the button, and
 /// an error in a step's keys or action names the step too, counted from 1.
 fn map_steps(id: &str, steps: &Value, catalog: &ActionCatalog) -> Result<Sequence, TemplateError> {
-    let items = steps
-        .as_array()
-        .ok_or_else(|| TemplateError(format!("`{id}` has `steps` that are not a list")))?;
+    let items = steps.as_array().ok_or_else(|| {
+        TemplateError::Unexpected(format!("`{id}` has `steps` that are not a list"))
+    })?;
     let steps = items
         .iter()
         .enumerate()
@@ -1330,13 +1410,17 @@ fn map_step(
                 value
                     .as_u64()
                     .map(Duration::from_millis)
-                    .ok_or_else(|| TemplateError(format!("invalid numeric field `{field}`")))
+                    .ok_or_else(|| bad_number(field))
             })
             .transpose()
     };
+    let in_step = |error: TemplateError| TemplateError::InStep {
+        id: id.to_string(),
+        step: n,
+        error: Box::new(error),
+    };
     if let Some(keys) = step.get("keys") {
-        let keys =
-            map_keys(keys).map_err(|e| TemplateError(format!("`{id}` step {n}: {}", e.0)))?;
+        let keys = map_keys(keys).map_err(in_step)?;
         let hold = ms("hold_ms")?.unwrap_or(Duration::ZERO);
         return Ok(Step::Keys { keys, hold });
     }
@@ -1344,7 +1428,6 @@ fn map_step(
         return Ok(Step::Wait(wait));
     }
     if let Some(raw) = opt_str(step, "action") {
-        let in_step = |text: String| TemplateError(format!("`{id}` step {n}: {text}"));
         return match catalog.resolve(&raw) {
             Ok(Action::App(app)) => Ok(Step::App(app)),
             Ok(Action::Game(game)) => Ok(Step::Game(game)),
@@ -1355,11 +1438,13 @@ fn map_step(
                 | Action::Hold(_)
                 | Action::Loop(_)
                 | Action::Repeat(_),
-            ) => Err(in_step(format!("`{raw}` cannot be a step"))),
-            Err(e) => Err(in_step(e.to_string())),
+            ) => Err(in_step(TemplateError::Unexpected(format!(
+                "`{raw}` cannot be a step"
+            )))),
+            Err(e) => Err(in_step(e.into())),
         };
     }
-    Err(TemplateError(format!(
+    Err(TemplateError::Unexpected(format!(
         "`{id}` has a step without `keys`, `wait_ms` or `action`"
     )))
 }
@@ -1373,8 +1458,12 @@ fn schema_version(doc: &Value) -> Result<Option<SchemaVersion>, TemplateError> {
     };
     let raw = node
         .as_str()
-        .ok_or_else(|| TemplateError(r#"`schema_version` must be quoted, like "1.0""#.into()))?;
-    SchemaVersion::parse(raw).map(Some).map_err(domain_err)
+        .ok_or(TemplateError::Version(VersionProblem::NotQuoted))?;
+    SchemaVersion::parse(raw).map(Some).map_err(|_| {
+        TemplateError::Version(VersionProblem::NotSupported {
+            version: raw.to_string(),
+        })
+    })
 }
 
 /// The page's `id`, which the schema requires: a declared page id, or the
@@ -1407,30 +1496,31 @@ fn map_folder_id(folder: &Value) -> Result<FolderId, TemplateError> {
     })
 }
 
-/// `raw` as a display name, or the domain's reason why it is not one, at the
-/// `place` the message names (``page `world` ``).
-fn display_name(raw: &str, place: impl Fn() -> String) -> Result<DisplayName, TemplateError> {
+/// `raw` as a display name, or the domain's reason why it is not one, of the
+/// page or the folder `at`.
+fn display_name(raw: &str, at: &Location) -> Result<DisplayName, TemplateError> {
     DisplayName::new(raw).map_err(|e| {
-        domain_err(
-            InvalidCode::InvalidName {
-                place: place(),
-                reason: e.reason,
-            }
-            .into(),
-        )
+        domain_err(TemplateInvalid {
+            at: at.clone(),
+            code: InvalidCode::InvalidName { reason: e.reason },
+        })
     })
 }
 
-/// The optional `name` of `node`, a page or a folder, and its name in other
-/// languages, beside it or in its `languages`: each language checked by the
-/// domain, and each name as `display_name` does. What fails names the `place`
-/// (``folder `raid` ``), and a name in another language that fails ends with
-/// it, as `InLanguage` does.
+/// The optional `name` of `node`, the page or the folder `at`, and its name in
+/// other languages, beside it or in its `languages`: each language checked by
+/// the domain, and each name as `display_name` does. A name in another
+/// language that fails ends with it, as `InLanguage` does.
 fn map_names(
     node: &Value,
-    place: impl Fn() -> String,
+    at: &Location,
 ) -> Result<(Option<DisplayName>, BTreeMap<LanguageTag, DisplayName>), TemplateError> {
-    let refused = |code: InvalidCode| TemplateError(format!("{} {code}", place()));
+    let refused = |code: InvalidCode| {
+        domain_err(TemplateInvalid {
+            at: at.clone(),
+            code,
+        })
+    };
     let apart = node.get("languages").and_then(Value::as_object);
     if apart.is_some() && says_by_language(node) {
         return Err(refused(InvalidCode::TwoWaysToTranslate {
@@ -1445,14 +1535,12 @@ fn map_names(
             others.insert(language, name);
         }
     }
-    let own = own.map(|raw| display_name(&raw, &place)).transpose()?;
+    let own = own.map(|raw| display_name(&raw, at)).transpose()?;
     let others = others
         .into_iter()
-        .map(|(language, raw)| match display_name(&raw, &place) {
+        .map(|(language, raw)| match display_name(&raw, at) {
             Ok(name) => Ok((language, name)),
-            Err(TemplateError(message)) => {
-                Err(TemplateError(format!("{message} (language `{language}`)")))
-            }
+            Err(error) => Err(error.in_language(language)),
         })
         .collect::<Result<_, _>>()?;
     Ok((own, others))
@@ -1463,17 +1551,31 @@ fn map_tone(node: &Value) -> Result<Option<Tone>, TemplateError> {
     opt_str(node, "tone")
         .map(|raw| {
             raw.parse::<Tone>()
-                .map_err(|()| TemplateError(format!("unknown tone `{raw}`")))
+                .map_err(|()| TemplateError::Unexpected(format!("unknown tone `{raw}`")))
         })
         .transpose()
 }
 
 fn domain_err(e: TemplateInvalid) -> TemplateError {
-    TemplateError(e.to_string())
+    e.into()
 }
 
 fn theme_err(e: TemplateInvalid) -> TemplateError {
-    TemplateError(format!("invalid theme: {e}"))
+    TemplateError::Theme(ThemeProblem::Invalid(Box::new(e)))
+}
+
+/// `field` is not there.
+fn missing(field: &str) -> TemplateError {
+    TemplateError::Missing {
+        field: field.to_string(),
+    }
+}
+
+/// `field` is not a number Plinth takes.
+fn bad_number(field: &str) -> TemplateError {
+    TemplateError::Number {
+        field: field.to_string(),
+    }
 }
 
 /// A theme value written the one way its kind allows. A font family is never
@@ -1498,9 +1600,9 @@ fn reject_empty_theme_values(doc: &Value) -> Result<(), TemplateError> {
         return Ok(());
     };
     match entries.iter().find(|(_, value)| value.is_null()) {
-        Some((name, _)) => Err(TemplateError(format!(
-            r##"invalid theme: `{name}` has no value; a colour must be quoted, like "#1e1e2e", because an unquoted # starts a YAML comment"##
-        ))),
+        Some((name, _)) => Err(TemplateError::Theme(ThemeProblem::NoValue {
+            token: name.clone(),
+        })),
         None => Ok(()),
     }
 }
@@ -1509,14 +1611,18 @@ fn str_field(node: &Value, key: &str) -> Result<String, TemplateError> {
     node.get(key)
         .and_then(Value::as_str)
         .map(str::to_string)
-        .ok_or_else(|| TemplateError(format!("missing text field `{key}`")))
+        .ok_or_else(|| missing(key))
 }
 
 /// `metadata.imported_from`: the app, the profile's format and its name.
 fn map_imported_from(node: &Value) -> Result<ImportedFrom, TemplateError> {
     let app = match str_field(node, "app")?.as_str() {
         "streamdeck" => ImportApp::StreamDeck,
-        other => return Err(TemplateError(format!("unknown import app `{other}`"))),
+        other => {
+            return Err(TemplateError::Unexpected(format!(
+                "unknown import app `{other}`"
+            )))
+        }
     };
     Ok(ImportedFrom {
         app,
@@ -1550,7 +1656,7 @@ fn u16_field(node: &Value, key: &str) -> Result<u16, TemplateError> {
     node.get(key)
         .and_then(Value::as_u64)
         .and_then(|n| u16::try_from(n).ok())
-        .ok_or_else(|| TemplateError(format!("invalid numeric field `{key}`")))
+        .ok_or_else(|| bad_number(key))
 }
 
 #[cfg(test)]
@@ -1631,11 +1737,11 @@ sidebar:
                 .load_str(&with_metadata(&format!("  imported_from: {mark}\n")))
                 .unwrap_err();
             assert!(
-                error.0.starts_with(
+                error.to_string().starts_with(
                     "the template does not satisfy the schema at `/metadata/imported_from"
                 ),
                 "{mark}: {}",
-                error.0
+                error
             );
         }
     }
@@ -1657,17 +1763,17 @@ sidebar:
         let missing = src.load_str(&template(&page("", "a"))).unwrap_err();
         assert!(
             missing
-                .0
+                .to_string()
                 .starts_with("the template does not satisfy the schema at `/pages/0`: "),
             "{}",
-            missing.0
+            missing.to_string()
         );
 
         let invalid = src
             .load_str(&template(&page("id: Main\n    ", "a")))
             .unwrap_err();
         assert_eq!(
-            invalid.0,
+            invalid.to_string(),
             "`Main` is not a valid page id: it must start with a lower-case letter"
         );
 
@@ -1773,7 +1879,7 @@ sidebar: { default_side: right, components: [] }
                 .replace("      - id: boss\n", &format!("      - id: boss\n{boss}"))
         };
         let src = FsTemplateSource::new(catalog()).unwrap();
-        let load = |yaml: String| src.load_str(&yaml).map_err(|e| e.0);
+        let load = |yaml: String| src.load_str(&yaml).map_err(|e| e.to_string());
         let tag = |raw: &str| LanguageTag::parse(raw).unwrap();
         let names = |entries: &[(&str, &str)]| -> BTreeMap<LanguageTag, DisplayName> {
             entries
@@ -1857,9 +1963,9 @@ sidebar: { default_side: right, components: [] }
         let src = FsTemplateSource::new(catalog()).unwrap();
         let err = src.load_str(&bad).unwrap_err();
         assert!(
-            err.0.contains("unknown action"),
+            err.to_string().contains("unknown action"),
             "expected UnknownAction: {}",
-            err.0
+            err
         );
     }
 
@@ -1926,7 +2032,11 @@ sidebar: {{ default_side: right, components: [] }}
         let src = FsTemplateSource::new(catalog()).unwrap();
         let body = "action: \"v_eject\"\n        keys: \"m\"";
         let err = src.load_str(&with_component(body)).unwrap_err();
-        assert!(err.0.contains("does not satisfy the schema"), "{}", err.0);
+        assert!(
+            err.to_string().contains("does not satisfy the schema"),
+            "{}",
+            err.to_string()
+        );
     }
 
     #[test]
@@ -1937,7 +2047,10 @@ sidebar: {{ default_side: right, components: [] }}
         let err = src
             .load_str(&with_component(r#"label: "Nothing""#))
             .unwrap_err();
-        assert_eq!(err.0, "`btn` neither fires anything nor shows a source");
+        assert_eq!(
+            err.to_string(),
+            "`btn` neither fires anything nor shows a source"
+        );
     }
 
     // --- Show ---
@@ -1948,7 +2061,7 @@ sidebar: {{ default_side: right, components: [] }}
         let button = |body: &str| {
             src.load_str(&with_component(body))
                 .map(|template| template.pages()[0].components()[0].clone())
-                .map_err(|e| e.0)
+                .map_err(|e| e.to_string())
         };
 
         let clock = button("label: \"{value}\"\n        show: { source: clock }").unwrap();
@@ -1989,7 +2102,7 @@ sidebar: {{ default_side: right, components: [] }}
         let shown = |body: &str| {
             src.load_str(&with_component(body))
                 .map(|template| template.pages()[0].components()[0].show.clone())
-                .map_err(|e| e.0)
+                .map_err(|e| e.to_string())
                 .unwrap()
                 .unwrap()
         };
@@ -2030,7 +2143,7 @@ sidebar: {{ default_side: right, components: [] }}
     #[test]
     fn a_param_is_only_given_to_its_source() {
         let src = FsTemplateSource::new(catalog()).unwrap();
-        let refused = |body: &str| src.load_str(&with_component(body)).unwrap_err().0;
+        let refused = |body: &str| src.load_str(&with_component(body)).unwrap_err().to_string();
         for (body, message) in [
             (
                 "show: { source: system.cpu, params: { format: \"HH\" } }",
@@ -2056,7 +2169,7 @@ sidebar: {{ default_side: right, components: [] }}
     #[test]
     fn a_button_that_shows_keeps_the_rules_of_a_button() {
         let src = FsTemplateSource::new(catalog()).unwrap();
-        let refused = |body: &str| src.load_str(&with_component(body)).unwrap_err().0;
+        let refused = |body: &str| src.load_str(&with_component(body)).unwrap_err().to_string();
         for (body, message) in [
             (
                 "hold: \"w\"\n        show: { source: clock }",
@@ -2100,9 +2213,9 @@ sidebar: {{ default_side: right, components: [] }}
         ] {
             let err = src.load_str(&with_component(body)).unwrap_err();
             assert!(
-                err.0.contains("does not satisfy the schema"),
+                err.to_string().contains("does not satisfy the schema"),
                 "{body}: {}",
-                err.0
+                err
             );
         }
         // At the edges, it loads.
@@ -2146,7 +2259,7 @@ sidebar: {{ default_side: right, components: [] }}
                 - keys: "b"
             - when: { below: 100000 }"##,
             ))
-            .map_err(|e| e.0)
+            .map_err(|e| e.to_string())
             .unwrap();
         let button = &template.pages()[0].components()[0];
         let faces = &button.show.as_ref().unwrap().faces;
@@ -2212,7 +2325,7 @@ sidebar: {{ default_side: right, components: [] }}
             - value: off
               languages: { es: { label: "Apagado" } }"#,
             ))
-            .map_err(|e| e.0)
+            .map_err(|e| e.to_string())
             .unwrap();
         let show = template.pages()[0].components()[0].show.clone().unwrap();
         assert_eq!(show.source, Source::SelfToggle);
@@ -2240,7 +2353,7 @@ sidebar: {{ default_side: right, components: [] }}
             .load_str(&with_component(
                 "keys: \"f11\"\n        show: { source: self.toggle }",
             ))
-            .map_err(|e| e.0)
+            .map_err(|e| e.to_string())
             .unwrap();
         assert_eq!(
             plain.pages()[0].components()[0]
@@ -2255,7 +2368,7 @@ sidebar: {{ default_side: right, components: [] }}
     #[test]
     fn a_toggle_keeps_the_rules_of_a_button() {
         let src = FsTemplateSource::new(catalog()).unwrap();
-        let refused = |body: &str| src.load_str(&with_component(body)).unwrap_err().0;
+        let refused = |body: &str| src.load_str(&with_component(body)).unwrap_err().to_string();
         for (body, message) in [
             (
                 "show: { source: self.toggle }",
@@ -2285,7 +2398,7 @@ sidebar: {{ default_side: right, components: [] }}
     #[test]
     fn a_state_keeps_the_rules_of_a_button() {
         let src = FsTemplateSource::new(catalog()).unwrap();
-        let refused = |body: &str| src.load_str(&with_component(body)).unwrap_err().0;
+        let refused = |body: &str| src.load_str(&with_component(body)).unwrap_err().to_string();
         for (body, message) in [
             (
                 "keys: \"m\"\n        show: { source: clock, states: [{ when: { above: 1 } }] }",
@@ -2341,9 +2454,9 @@ sidebar: {{ default_side: right, components: [] }}
         ] {
             let err = src.load_str(&with_component(&states(faces))).unwrap_err();
             assert!(
-                err.0.contains("does not satisfy the schema"),
+                err.to_string().contains("does not satisfy the schema"),
                 "{faces}: {}",
-                err.0
+                err
             );
         }
         // `value` gets through the schema on any source: the domain says
@@ -2351,7 +2464,11 @@ sidebar: {{ default_side: right, components: [] }}
         let err = src
             .load_str(&with_component(&states("{ value: on }")))
             .unwrap_err();
-        assert!(!err.0.contains("does not satisfy the schema"), "{}", err.0);
+        assert!(
+            !err.to_string().contains("does not satisfy the schema"),
+            "{}",
+            err.to_string()
+        );
         // At the edges, it loads.
         let eight = ["{ when: { above: 1 } }"; 8].join(", ");
         for faces in [
@@ -2368,14 +2485,22 @@ sidebar: {{ default_side: right, components: [] }}
     fn rejects_empty_keys_list() {
         let src = FsTemplateSource::new(catalog()).unwrap();
         let err = src.load_str(&with_component("keys: []")).unwrap_err();
-        assert!(err.0.contains("does not satisfy the schema"), "{}", err.0);
+        assert!(
+            err.to_string().contains("does not satisfy the schema"),
+            "{}",
+            err.to_string()
+        );
     }
 
     #[test]
     fn rejects_empty_keys_text() {
         let src = FsTemplateSource::new(catalog()).unwrap();
         let err = src.load_str(&with_component(r#"keys: """#)).unwrap_err();
-        assert!(err.0.contains("does not satisfy the schema"), "{}", err.0);
+        assert!(
+            err.to_string().contains("does not satisfy the schema"),
+            "{}",
+            err.to_string()
+        );
     }
 
     #[test]
@@ -2386,7 +2511,11 @@ sidebar: {{ default_side: right, components: [] }}
         let seventeen = format!("keys: [{}]", vec!["\"m\""; 17].join(", "));
         // The schema refuses it first; the domain limit backs it up.
         let err = src.load_str(&with_component(&seventeen)).unwrap_err();
-        assert!(err.0.contains("does not satisfy the schema"), "{}", err.0);
+        assert!(
+            err.to_string().contains("does not satisfy the schema"),
+            "{}",
+            err.to_string()
+        );
     }
 
     #[test]
@@ -2394,9 +2523,9 @@ sidebar: {{ default_side: right, components: [] }}
         let src = FsTemplateSource::new(catalog()).unwrap();
         let err = src.load_str(&with_component(r#"keys: "f25""#)).unwrap_err();
         assert!(
-            err.0.contains("unknown key name `f25` in `f25`"),
+            err.to_string().contains("unknown key name `f25` in `f25`"),
             "{}",
-            err.0
+            err.to_string()
         );
     }
 
@@ -2455,7 +2584,7 @@ sidebar: {{ default_side: right, components: [] }}
         let err = src
             .load_str(&with_component(r#"keys: "shift+shift+1""#))
             .unwrap_err();
-        assert!(err.0.contains("twice"), "{}", err.0);
+        assert!(err.to_string().contains("twice"), "{}", err.to_string());
     }
 
     // --- Steps ---
@@ -2545,7 +2674,7 @@ sidebar: {{ default_side: right, components: [] }}
             ))
             .unwrap_err();
         assert_eq!(
-            err.0,
+            err.to_string(),
             format!(
                 "`combo` step 2: {}",
                 catalog().resolve("v_nope").unwrap_err()
@@ -2557,7 +2686,10 @@ sidebar: {{ default_side: right, components: [] }}
           - action: "app.quit""#,
             ))
             .unwrap_err();
-        assert_eq!(err.0, "`combo` cannot have `app.quit` in its steps");
+        assert_eq!(
+            err.to_string(),
+            "`combo` cannot have `app.quit` in its steps"
+        );
     }
 
     #[test]
@@ -2567,11 +2699,11 @@ sidebar: {{ default_side: right, components: [] }}
             let body = format!("{other}\n        steps:\n          - keys: \"b\"");
             let err = src.load_str(&with_component(&body)).unwrap_err();
             assert!(
-                err.0.starts_with(
+                err.to_string().starts_with(
                     "the template does not satisfy the schema at `/pages/0/components/0`"
                 ),
                 "{other}: {}",
-                err.0
+                err
             );
         }
     }
@@ -2586,10 +2718,13 @@ sidebar: {{ default_side: right, components: [] }}
             ))
             .unwrap_err();
         assert_eq!(
-            err.0,
-            format!("`combo` step 2: {}", parse_chord("nokey").unwrap_err().0)
+            err.to_string(),
+            format!("`combo` step 2: {}", parse_chord("nokey").unwrap_err())
         );
-        assert_eq!(err.0, "`combo` step 2: unknown key name `nokey` in `nokey`");
+        assert_eq!(
+            err.to_string(),
+            "`combo` step 2: unknown key name `nokey` in `nokey`"
+        );
         // A rule of the sequence names the button too.
         let err = src
             .load_str(&with_steps(
@@ -2598,7 +2733,7 @@ sidebar: {{ default_side: right, components: [] }}
             ))
             .unwrap_err();
         assert_eq!(
-            err.0,
+            err.to_string(),
             "`combo` ends its steps with a wait, which does nothing"
         );
     }
@@ -2611,7 +2746,7 @@ sidebar: {{ default_side: right, components: [] }}
         let doc = strict_yaml::from_str(&package.yaml).unwrap();
         let err = src.map_unchecked(&doc, &package.assets).unwrap_err();
         assert_eq!(
-            err.0,
+            err.to_string(),
             "`combo` has a step without `keys`, `wait_ms` or `action`"
         );
     }
@@ -2677,7 +2812,7 @@ sidebar: {{ default_side: right, components: [] }}
             ))
             .unwrap_err();
         assert_eq!(
-            err.0,
+            err.to_string(),
             "`btn` ends its steps with a wait, which does nothing"
         );
     }
@@ -2690,7 +2825,7 @@ sidebar: {{ default_side: right, components: [] }}
         let button = |body: &str| {
             src.load_str(&with_component(body))
                 .map(|template| template.pages()[0].components()[0].clone())
-                .map_err(|e| e.0)
+                .map_err(|e| e.to_string())
         };
 
         // On the tap: a key, or a chord.
@@ -2734,7 +2869,7 @@ sidebar: {{ default_side: right, components: [] }}
         let button = |body: &str| {
             src.load_str(&with_component(body))
                 .map(|template| template.pages()[0].components()[0].clone())
-                .map_err(|e| e.0)
+                .map_err(|e| e.to_string())
         };
         let tap = |text: &str| Step::Keys {
             keys: map_keys(&Value::String(text.into())).unwrap(),
@@ -2826,7 +2961,7 @@ sidebar: {{ default_side: right, components: [] }}
         let button = |body: &str| {
             src.load_str(&with_component(body))
                 .map(|template| template.pages()[0].components()[0].clone())
-                .map_err(|e| e.0)
+                .map_err(|e| e.to_string())
         };
         let repeated = |keys: Value, ms: u64| {
             Action::Repeat(RepeatAction {
@@ -2901,11 +3036,11 @@ sidebar: {{ default_side: right, components: [] }}
                 .load_str(&with_component(&format!("keys: \"m\"\n        {body}")))
                 .unwrap_err();
             assert!(
-                err.0.starts_with(
+                err.to_string().starts_with(
                     "the template does not satisfy the schema at `/pages/0/components/0/long_press`"
                 ),
                 "{body}: {}",
-                err.0
+                err
             );
         }
     }
@@ -2966,7 +3101,7 @@ sidebar: {{ default_side: right, components: [] }}
             ))
             .unwrap_err();
         assert_eq!(
-            err.0,
+            err.to_string(),
             "`btn` ends its steps with a wait, which does nothing"
         );
     }
@@ -2983,11 +3118,11 @@ sidebar: {{ default_side: right, components: [] }}
                 .load_str(&with_component(&format!("keys: \"m\"\n        {body}")))
                 .unwrap_err();
             assert!(
-                err.0.starts_with(
+                err.to_string().starts_with(
                     "the template does not satisfy the schema at `/pages/0/components/0/double_tap`"
                 ),
                 "{body}: {}",
-                err.0
+                err
             );
         }
     }
@@ -3004,10 +3139,10 @@ sidebar: {{ default_side: right, components: [] }}
             ]))
             .unwrap_err();
         assert!(
-            err.0
+            err.to_string()
                 .contains("theme: duplicate key `color.button.background.rest`"),
             "{}",
-            err.0
+            err.to_string()
         );
     }
 
@@ -3018,9 +3153,10 @@ sidebar: {{ default_side: right, components: [] }}
             .load_str(&with_component("id: again\n        action: \"v_eject\""))
             .unwrap_err();
         assert!(
-            err.0.contains("pages[0].components[0]: duplicate key `id`"),
+            err.to_string()
+                .contains("pages[0].components[0]: duplicate key `id`"),
             "{}",
-            err.0
+            err.to_string()
         );
     }
 
@@ -3029,8 +3165,16 @@ sidebar: {{ default_side: right, components: [] }}
         let src = FsTemplateSource::new(catalog()).unwrap();
         let twice = format!("{VALID}sidebar: {{ default_side: left, components: [] }}\n");
         let err = src.load_str(&twice).unwrap_err();
-        assert!(err.0.starts_with("invalid YAML: "), "{}", err.0);
-        assert!(err.0.contains("duplicate key `sidebar`"), "{}", err.0);
+        assert!(
+            err.to_string().starts_with("invalid YAML: "),
+            "{}",
+            err.to_string()
+        );
+        assert!(
+            err.to_string().contains("duplicate key `sidebar`"),
+            "{}",
+            err.to_string()
+        );
     }
 
     #[test]
@@ -3045,10 +3189,10 @@ sidebar: {{ default_side: right, components: [] }}
         let src = FsTemplateSource::new(catalog()).unwrap();
         let err = src.load_str(&infinite).unwrap_err();
         assert!(
-            err.0
+            err.to_string()
                 .contains("does not satisfy the schema at `/pages/0/components/0/position/row`"),
             "{}",
-            err.0
+            err.to_string()
         );
     }
 
@@ -3087,7 +3231,7 @@ sidebar: {{ default_side: right, components: [] }}
         let src = FsTemplateSource::new(catalog()).unwrap();
         let halo = src
             .load_str(&with_theme(&[r##"color.button.halo.rest: "#39e3ff80""##]))
-            .map_err(|e| e.0)
+            .map_err(|e| e.to_string())
             .map(|template| {
                 template
                     .theme()
@@ -3117,7 +3261,7 @@ sidebar: {{ default_side: right, components: [] }}
             .unwrap()
             .load_str(yaml)
             .map(|t| (t.theme().clone(), t.theme_base().map(ToString::to_string)))
-            .map_err(|e| e.0)
+            .map_err(|e| e.to_string())
     }
 
     #[test]
@@ -3276,7 +3420,7 @@ sidebar: {{ default_side: right, components: [] }}
             .load_str(&with_theme(&[r##"color.button.nope: "#1e1e2e""##]))
             .unwrap_err();
         assert_eq!(
-            err.0,
+            err.to_string(),
             "invalid theme: unknown theme token `color.button.nope`"
         );
     }
@@ -3288,10 +3432,10 @@ sidebar: {{ default_side: right, components: [] }}
             .load_str(&with_theme(&[r#"color.button.background.rest: "url(x)""#]))
             .unwrap_err();
         assert!(
-            err.0
+            err.to_string()
                 .contains("does not satisfy the schema at `/theme/color.button.background.rest`"),
             "{}",
-            err.0
+            err.to_string()
         );
     }
 
@@ -3302,7 +3446,7 @@ sidebar: {{ default_side: right, components: [] }}
             .load_str(&with_theme(&["color.button.background.rest: #1e1e2e"]))
             .unwrap_err();
         assert_eq!(
-            err.0,
+            err.to_string(),
             r##"invalid theme: `color.button.background.rest` has no value; a colour must be quoted, like "#1e1e2e", because an unquoted # starts a YAML comment"##
         );
     }
@@ -3314,7 +3458,7 @@ sidebar: {{ default_side: right, components: [] }}
             .load_str(&with_theme(&[r##"color.button.background.rest: "#fff""##]))
             .unwrap_err();
         assert_eq!(
-            err.0,
+            err.to_string(),
             r##"invalid theme: theme token `color.button.background.rest` expects a colour like "#1e1e2e", or "#1e1e2e80" with transparency"##
         );
     }
@@ -3365,7 +3509,7 @@ sidebar: {{ default_side: right, components: [] }}
 
     fn theme_rejection(entries: &[&str]) -> String {
         let src = FsTemplateSource::new(catalog()).unwrap();
-        src.load_str(&with_theme(entries)).unwrap_err().0
+        src.load_str(&with_theme(entries)).unwrap_err().to_string()
     }
 
     #[test]
@@ -3532,7 +3676,7 @@ sidebar: {{ default_side: right, components: [] }}
             .load_package(&folder_package(&folder, yaml))
             .unwrap_err();
 
-        assert_eq!(err.0, "`x.webp` is not a webp file");
+        assert_eq!(err.to_string(), "`x.webp` is not a webp file");
         let _ = std::fs::remove_dir_all(folder);
     }
 
@@ -3547,7 +3691,7 @@ sidebar: {{ default_side: right, components: [] }}
             .load_package(&folder_package(&folder, yaml))
             .unwrap_err();
 
-        assert_eq!(err.0, "`x.png` is not a png file");
+        assert_eq!(err.to_string(), "`x.png` is not a png file");
         let _ = std::fs::remove_dir_all(folder);
     }
 
@@ -3584,13 +3728,15 @@ sidebar: {{ default_side: right, components: [] }}
 
         let sixty_four = src.load_package(&folder_package(&folder, with_images(&paths[..64])));
         assert_eq!(
-            sixty_four.map(|t| t.images().len()).map_err(|e| e.0),
+            sixty_four
+                .map(|t| t.images().len())
+                .map_err(|e| e.to_string()),
             Ok(64)
         );
 
         let sixty_five = src.load_package(&folder_package(&folder, with_images(&paths)));
         assert_eq!(
-            sixty_five.err().map(|e| e.0).as_deref(),
+            sixty_five.err().map(|e| e.to_string()).as_deref(),
             Some(TOO_MANY_IMAGES)
         );
         let _ = std::fs::remove_dir_all(folder);
@@ -3625,11 +3771,14 @@ sidebar: {{ default_side: right, components: [] }}
         let paths: Vec<String> = files.into_iter().map(|(p, _)| p).collect();
 
         let sixteen = src.load_package(&folder_package(&folder, with_images(&paths[..16])));
-        assert_eq!(sixteen.map(|t| t.images().len()).map_err(|e| e.0), Ok(16));
+        assert_eq!(
+            sixteen.map(|t| t.images().len()).map_err(|e| e.to_string()),
+            Ok(16)
+        );
 
         let seventeen = src.load_package(&folder_package(&folder, with_images(&paths)));
         assert_eq!(
-            seventeen.err().map(|e| e.0).as_deref(),
+            seventeen.err().map(|e| e.to_string()).as_deref(),
             Some(TOO_MANY_IMAGES)
         );
         let _ = std::fs::remove_dir_all(folder);
@@ -3678,7 +3827,10 @@ sidebar:
     #[test]
     fn a_single_file_template_names_icons_of_plinth() {
         let src = FsTemplateSource::new(catalog()).unwrap();
-        let template = src.load_str(NAMED_ICONS).map_err(|e| e.0).unwrap();
+        let template = src
+            .load_str(NAMED_ICONS)
+            .map_err(|e| e.to_string())
+            .unwrap();
         let page = template.pages()[0].components();
         let sidebar = &template.sidebar().components;
         assert_eq!(
@@ -3771,7 +3923,7 @@ sidebar:
             "keys: \"m\"\n        {field}: \"{raw}\""
         )))
         .err()
-        .map(|e| e.0)
+        .map(|e| e.to_string())
         .unwrap_or_else(|| panic!("`{field}: {raw}` loaded"))
     }
 
@@ -3821,7 +3973,7 @@ sidebar:
                 with_component("keys: \"m\"")
             ))
             .err()
-            .map(|e| e.0);
+            .map(|e| e.to_string());
         assert_eq!(
             background.as_deref(),
             Some("`game:delapouite/backpack` is an icon of Plinth: it goes in `icon`")
@@ -3831,7 +3983,7 @@ sidebar:
                 "keys: \"m\"\n        show: { source: self.toggle, states: [{ value: on, image: \"lucide:map\" }] }",
             ))
             .err()
-            .map(|e| e.0);
+            .map(|e| e.to_string());
         assert_eq!(
             face.as_deref(),
             Some("`lucide:map` is an icon of Plinth: it goes in `icon`")
@@ -3977,7 +4129,7 @@ sidebar:
         let err = src.load_str(&yaml).unwrap_err();
 
         assert_eq!(
-            err.0,
+            err.to_string(),
             "a single-file template cannot reference images; put it in a folder with template.yaml"
         );
     }
@@ -3993,7 +4145,7 @@ sidebar:
     fn load_in(folder: &Path, yaml: String) -> Result<Template, String> {
         let src = FsTemplateSource::new(catalog()).unwrap();
         src.load_package(&folder_package(folder, yaml))
-            .map_err(|e| e.0)
+            .map_err(|e| e.to_string())
     }
 
     /// `with_component` for a button that sends `m`, plus `extra` lines.
@@ -4003,7 +4155,7 @@ sidebar:
         let button = |body: &str| {
             src.load_str(&with_component(body))
                 .map(|template| template.pages()[0].components()[0].clone())
-                .map_err(|e| e.0)
+                .map_err(|e| e.to_string())
         };
         let ctrl = |key: u16| {
             Action::Keys(
@@ -4155,7 +4307,7 @@ sidebar:
                 "            - { when: { above: 80 }, sublabel: \"Hot {value}%\" }",
             )))
             .map(|template| template.pages()[0].components()[0].clone())
-            .map_err(|e| e.0)
+            .map_err(|e| e.to_string())
             .unwrap();
         assert_eq!(mapped.visual.label.as_deref(), Some("42%"));
         assert_eq!(mapped.visual.sublabel.as_deref(), Some("CPU"));
@@ -4219,7 +4371,7 @@ sidebar:
         FsTemplateSource::new(catalog())
             .unwrap()
             .load_str(yaml)
-            .map_err(|e| e.0)
+            .map_err(|e| e.to_string())
     }
 
     /// `a` and `b` are the same template but for how it was written: whether
@@ -4949,7 +5101,7 @@ sidebar:
                 "keys: \"m\"\n        languages: {{ \"{language}\": {{ label: \"x\" }} }}"
             ));
             assert_eq!(
-                src.load_str(&yaml).unwrap_err().0,
+                src.load_str(&yaml).unwrap_err().to_string(),
                 format!(
                     "`btn` has the language `{language}`; a language is written like `es`, `es-ES` or `zh-Hans`"
                 ),
@@ -5185,7 +5337,10 @@ sidebar:
         let in_sidebar =
             with_sidebar_lock(r##"style: { color.button.background.rest: "#000000" }"##);
         assert_eq!(
-            src.load_str(&in_sidebar).err().map(|e| e.0).as_deref(),
+            src.load_str(&in_sidebar)
+                .err()
+                .map(|e| e.to_string())
+                .as_deref(),
             Some("`lock` is in the sidebar, which does not allow `style`")
         );
     }
@@ -5435,7 +5590,7 @@ sidebar:
             .load_str(&keys_button(&[r#"icon: "texto""#]))
             .unwrap_err();
         assert_eq!(
-            err.0,
+            err.to_string(),
             "`texto` is not a valid image path: it must end in `.png`, `.webp`, `.jpg`, `.jpeg`, `.gif` or `.svg`, in lower case"
         );
     }
@@ -5454,7 +5609,7 @@ sidebar:
 
     fn style_rejection(entries: &[&str]) -> String {
         let src = FsTemplateSource::new(catalog()).unwrap();
-        src.load_str(&with_style(entries)).unwrap_err().0
+        src.load_str(&with_style(entries)).unwrap_err().to_string()
     }
 
     #[test]
@@ -5528,7 +5683,7 @@ sidebar:
             - when: { above: 80 }
               style: { color.button.background.rest: "#7a1f2b40" }"##,
             ))
-            .map_err(|e| e.0)
+            .map_err(|e| e.to_string())
             .unwrap();
         let button = &template.pages()[0].components()[0];
         let background =
@@ -5543,7 +5698,7 @@ sidebar:
         let src = FsTemplateSource::new(catalog()).unwrap();
         let template = src
             .load_str(&with_style(&[r##"color.button.icon.rest: "#e0b05c""##]))
-            .map_err(|e| e.0)
+            .map_err(|e| e.to_string())
             .unwrap();
         let styled = &template.pages()[0].components()[0];
         assert_eq!(
@@ -5571,7 +5726,7 @@ sidebar:
             .load_str(&with_style(&[
                 r##"color.button.chip.background.rest: "#7fe6a838""##,
             ]))
-            .map_err(|e| e.0)
+            .map_err(|e| e.to_string())
             .map(|template| {
                 template.pages()[0].components()[0]
                     .style
@@ -5590,7 +5745,7 @@ sidebar:
             r##"color.button.shadow: "#00000073""##,
             r##"color.button.chip.background.rest: "#f2c14e33""##,
         ]));
-        assert_eq!(all.map(|_| ()).map_err(|e| e.0), Ok(()));
+        assert_eq!(all.map(|_| ()).map_err(|e| e.to_string()), Ok(()));
     }
 
     #[test]
@@ -5598,7 +5753,7 @@ sidebar:
         let src = FsTemplateSource::new(catalog()).unwrap();
         let template = src
             .load_str(&with_style(&[r##"color.button.text.rest: "#ff0000""##]))
-            .map_err(|e| e.0)
+            .map_err(|e| e.to_string())
             .unwrap();
         let [styled, plain] = template.pages()[0].components() else {
             panic!("two buttons");
@@ -5736,7 +5891,10 @@ sidebar:
             (", col_span: 0", "col_span"),
             (", row_span: \"2\"", "row_span"),
         ] {
-            let err = src.load_str(&with_positions("", extra)).unwrap_err().0;
+            let err = src
+                .load_str(&with_positions("", extra))
+                .unwrap_err()
+                .to_string();
             assert!(
                 err.contains(&format!(
                     "does not satisfy the schema at `/pages/0/components/1/position/{at}`"
@@ -5749,7 +5907,7 @@ sidebar:
         assert_eq!(
             src.load_str(&with_positions(", col_span: 3", ""))
                 .err()
-                .map(|e| e.0)
+                .map(|e| e.to_string())
                 .as_deref(),
             Some("components `a` and `b` share a cell on page main")
         );
@@ -5821,7 +5979,7 @@ sidebar:
             let top = src
                 .load_str(&with_grids(&format!("grid: {grid}\n"), "", ""))
                 .unwrap_err()
-                .0;
+                .to_string();
             assert!(
                 top.contains(&format!("does not satisfy the schema at `/grid{at}`")),
                 "{grid}: {top}"
@@ -5829,7 +5987,7 @@ sidebar:
             let page = src
                 .load_str(&with_grids("", &format!("grid: {grid}\n    "), ""))
                 .unwrap_err()
-                .0;
+                .to_string();
             assert!(
                 page.contains(&format!(
                     "does not satisfy the schema at `/pages/0/grid{at}`"
@@ -5854,7 +6012,7 @@ sidebar:
             src.load_str(&format!(
                 "schema_version: \"1\"\nmetadata: {{ game: WoW, version: \"1\", author: dev }}\ngrid: {{ rows: {rows}, cols: 24 }}\npages:\n  - id: main\n    components:\n      - {{ id: all, position: {{ row: 0, col: 0, row_span: {row_span}, col_span: 24 }}, keys: \"m\" }}\nsidebar: {{ default_side: right, components: [] }}\n"
             ))
-            .map_err(|e| e.0)
+            .map_err(|e| e.to_string())
         };
         let fit = |rows: u16, row_span: u16| {
             wide(rows, row_span).and_then(|template| {
@@ -5893,7 +6051,7 @@ sidebar:
             (", col_span: 1, row_span: 1", "row_span"),
         ] {
             assert_eq!(
-                src.load_str(&lock(position)).err().map(|e| e.0),
+                src.load_str(&lock(position)).err().map(|e| e.to_string()),
                 Some(format!(
                     "`lock` is in the sidebar, which does not allow `{field}`"
                 )),
@@ -5927,7 +6085,7 @@ sidebar:
         let effects = |block: &str| {
             src.load_str(&format!("{VALID}effects: {{ {block} }}\n"))
                 .map(|template| template.effects())
-                .map_err(|e| e.0)
+                .map_err(|e| e.to_string())
         };
         use PageTransition as T;
         use PressEffect as P;
@@ -5977,7 +6135,7 @@ sidebar:
         let long_press = |block: &str| {
             src.load_str(&format!("{VALID}effects: {{ {block} }}\n"))
                 .map(|template| template.effects().long_press)
-                .map_err(|e| e.0)
+                .map_err(|e| e.to_string())
         };
         use plinth_domain::LongPressEffect as L;
         for (block, effect) in [
@@ -6015,7 +6173,7 @@ sidebar:
         let button = |body: &str| {
             src.load_str(&with_component(body))
                 .map(|template| template.pages()[0].components()[0].clone())
-                .map_err(|e| e.0)
+                .map_err(|e| e.to_string())
         };
 
         let written = |body: &str| button(body).unwrap().stop_on_key;
@@ -6050,7 +6208,7 @@ sidebar:
         let hold = |block: &str| {
             src.load_str(&format!("{VALID}effects: {{ {block} }}\n"))
                 .map(|template| template.effects().hold)
-                .map_err(|e| e.0)
+                .map_err(|e| e.to_string())
         };
         use plinth_domain::HoldEffect as H;
         for (block, effect) in [
@@ -6087,7 +6245,7 @@ sidebar:
         let looped = |block: &str| {
             src.load_str(&format!("{VALID}effects: {{ {block} }}\n"))
                 .map(|template| template.effects().loop_effect)
-                .map_err(|e| e.0)
+                .map_err(|e| e.to_string())
         };
         use plinth_domain::template::LoopEffect as L;
         for (block, effect) in [
@@ -6125,7 +6283,7 @@ sidebar:
         let gestures = |block: &str| {
             src.load_str(&format!("{VALID}{block}"))
                 .map(|template| template.gestures())
-                .map_err(|e| e.0)
+                .map_err(|e| e.to_string())
         };
         use plinth_domain::GestureTimes;
         // Without `gestures`, or with an empty one, the defaults.
@@ -6194,9 +6352,42 @@ sidebar:
         let doc = strict_yaml::from_str(&package.yaml).unwrap();
         let error = src.map_unchecked(&doc, &package.assets).unwrap_err();
         assert_eq!(
-            error.0,
+            error.to_string(),
             "`gestures` has `long_press_ms: 1501`; it must be from 300 to 1500"
         );
+    }
+
+    /// The schema asks for these first, so only the mapping alone gets here.
+    #[test]
+    fn a_part_that_is_missing_is_named() {
+        let src = FsTemplateSource::new(catalog()).unwrap();
+        for field in ["metadata", "pages", "sidebar"] {
+            let mut doc = strict_yaml::from_str(VALID).unwrap();
+            doc.as_object_mut().unwrap().remove(field);
+            let error = src.map_unchecked(&doc, &TemplateAssets::None).unwrap_err();
+            assert_eq!(error.to_string(), format!("missing `{field}`"));
+            assert_eq!(
+                error,
+                TemplateError::Missing {
+                    field: field.into()
+                }
+            );
+        }
+    }
+
+    /// What the schema lets through and the reader does not know: nobody's
+    /// template gets here.
+    #[test]
+    fn a_value_only_the_schema_knows_is_unexpected() {
+        let src = FsTemplateSource::new(catalog()).unwrap();
+        let mut doc = strict_yaml::from_str(VALID).unwrap();
+        doc["effects"] = serde_json::json!({ "press": "melt" });
+        let error = src.map_unchecked(&doc, &TemplateAssets::None).unwrap_err();
+        assert_eq!(
+            error,
+            TemplateError::Unexpected("unknown press effect `melt`".into())
+        );
+        assert_eq!(error.to_string(), "unknown press effect `melt`");
     }
 
     // --- The format version ---
@@ -6214,12 +6405,12 @@ sidebar:
         // schema does.
         let minor = with_version("schema_version: \"1.1\"", "glow: true\n");
         assert_eq!(
-            src.load_str(&minor).unwrap_err().0,
+            src.load_str(&minor).unwrap_err().to_string(),
             "format 1.1 is not supported"
         );
         let long_minor = with_version("schema_version: \"1.9999\"", "");
         assert_eq!(
-            src.load_str(&long_minor).unwrap_err().0,
+            src.load_str(&long_minor).unwrap_err().to_string(),
             "format 1.9999 is not supported"
         );
     }
@@ -6233,7 +6424,11 @@ sidebar:
             ("0.9", "format 0.9 is not supported"),
         ] {
             let other = with_version(&format!("schema_version: \"{version}\""), "glow: true\n");
-            assert_eq!(src.load_str(&other).unwrap_err().0, message, "{version}");
+            assert_eq!(
+                src.load_str(&other).unwrap_err().to_string(),
+                message,
+                "{version}"
+            );
         }
     }
 
@@ -6246,7 +6441,9 @@ sidebar:
             "schema_version: true",
         ] {
             assert_eq!(
-                src.load_str(&with_version(line, "")).unwrap_err().0,
+                src.load_str(&with_version(line, ""))
+                    .unwrap_err()
+                    .to_string(),
                 "`schema_version` must be quoted, like \"1.0\"",
                 "{line}"
             );

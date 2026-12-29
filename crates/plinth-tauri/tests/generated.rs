@@ -177,7 +177,7 @@ fn niebla_fixture() -> Vec<(String, String)> {
     let source = FsTemplateSource::new(StaticKeybindProvider::demo().catalog()).unwrap();
     let template = source
         .load_package(&package)
-        .unwrap_or_else(|e| panic!("{NIEBLA} does not load: {}", e.0));
+        .unwrap_or_else(|e| panic!("{NIEBLA} does not load: {}", e));
 
     let mut images = panel.template_images();
     let mut files = BTreeMap::new();
@@ -201,7 +201,7 @@ type ReferencePanel = Panel<FakeInputSender, StaticKeybindProvider, FakeClock, I
 
 fn reference_package(dir: &TemplateDir, name: &str) -> TemplatePackage {
     dir.read(name)
-        .unwrap_or_else(|e| panic!("{name} cannot be read: {}", e.0))
+        .unwrap_or_else(|e| panic!("{name} cannot be read: {}", e))
 }
 
 /// The panel opened on the reference template `name`, without launchers.

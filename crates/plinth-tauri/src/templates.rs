@@ -3,7 +3,7 @@
 //! user's own.
 
 use plinth_application::ports::{DisplayPrefs, KeySize};
-use plinth_application::{GameKeybindProvider, TemplateError};
+use plinth_application::{GameKeybindProvider, ReadProblem, TemplateError};
 use plinth_domain::{PanelSize, TemplateInvalid};
 use plinth_infra::keybinds_static::StaticKeybindProvider;
 use plinth_infra::template_dir::{TemplateDir, TemplatePackage};
@@ -55,7 +55,9 @@ impl TemplateFolders {
         match parse_template_key(key) {
             Some((TemplateSource::Builtin, name)) => self.builtin.read(name),
             Some((TemplateSource::User, name)) => self.user.read(name),
-            None => Err(TemplateError(format!("`{key}` is not a template key"))),
+            None => Err(TemplateError::Read(ReadProblem::NotAKey {
+                key: key.to_string(),
+            })),
         }
     }
 }
@@ -93,7 +95,7 @@ pub enum Refusal {
     #[error("{0}")]
     DoesNotFit(Box<TemplateInvalid>),
     /// It could not be read, or it is not a valid template.
-    #[error("{}", .0 .0)]
+    #[error("{0}")]
     DidNotLoad(TemplateError),
 }
 
@@ -110,7 +112,7 @@ impl TemplateRefusal {
     /// the error card, or next to the application that uses it.
     pub fn reason(&self, language: UiLanguage) -> String {
         match &self.why {
-            Refusal::DidNotLoad(error) => error.0.clone(),
+            Refusal::DidNotLoad(error) => error.to_string(),
             Refusal::Gone | Refusal::Locked | Refusal::DoesNotFit(_) => {
                 language.explain(&Failure::Template(self))
             }
@@ -354,10 +356,11 @@ mod tests {
     use crate::panel::{Panel, FOLDERS_TEMPLATE, KEYS_TEMPLATE, ONE_BUTTON_TEMPLATE};
     use plinth_application::ports::{ConfigStore, KeySize, Layout, Prefs};
     use plinth_application::testing::{FakeClock, FakeInputSender, InMemoryConfigStore};
+    use plinth_application::ReadProblem;
     use plinth_domain::{
         Action, AfterPress, AppAction, ComponentId, ComponentPosition, DisplayName, FolderId,
-        GridSize, IconSet, ImageOrigin, LanguageEntry, LanguageTag, NavIntent, SidebarSide,
-        Template,
+        GridSize, IconSet, ImageOrigin, InvalidCode, LanguageEntry, LanguageTag, Location,
+        NavIntent, PageId, SidebarSide, Template, ViewKey,
     };
     use plinth_infra::template_dir::TemplateAssets;
     use std::collections::BTreeMap;
@@ -532,7 +535,7 @@ mod tests {
             ("one-button.yaml", ONE_BUTTON_TEMPLATE),
         ] {
             if let Err(error) = source.load_str(yaml) {
-                panic!("`{name}` must load with the strict reader: {}", error.0);
+                panic!("`{name}` must load with the strict reader: {}", error);
             }
         }
     }
@@ -646,7 +649,13 @@ mod tests {
             .expect_err("two buttons share a cell");
         assert_eq!(
             refused,
-            Refusal::DidNotLoad(TemplateError(SHARED_CELL_REASON.to_string()))
+            Refusal::DidNotLoad(TemplateError::Invalid(Box::new(TemplateInvalid {
+                at: Location::View(ViewKey::root(PageId::declared("main").unwrap())),
+                code: InvalidCode::CellsOverlap {
+                    a: "a".into(),
+                    b: "b".into(),
+                },
+            })))
         );
         assert_eq!(refused.to_string(), SHARED_CELL_REASON);
         assert_eq!(
@@ -854,6 +863,20 @@ mod tests {
         let _ = std::fs::remove_dir_all(root);
     }
 
+    #[test]
+    fn a_key_that_is_not_one_is_not_read() {
+        let (root, folders) = folders("not-a-key", &[]);
+        for key in ["", "builtin:"] {
+            let error = folders.read(key).unwrap_err();
+            assert_eq!(error.to_string(), format!("`{key}` is not a template key"));
+            assert_eq!(
+                error,
+                TemplateError::Read(ReadProblem::NotAKey { key: key.into() })
+            );
+        }
+        let _ = std::fs::remove_dir_all(root);
+    }
+
     // --- What is told of the last template at startup ---
 
     /// Two buttons `a` and `b` in the same cell of the only page.
@@ -957,7 +980,7 @@ mod tests {
     fn a_last_template_that_cannot_be_read_is_not_said_to_be_gone() {
         let (root, folders) = folders("told-unreadable", &[]);
         std::fs::write(root.join("user").join("bytes.yaml"), [0xff, 0xfe]).unwrap();
-        let reason = folders.user.read("bytes.yaml").unwrap_err().0;
+        let reason = folders.user.read("bytes.yaml").unwrap_err().to_string();
         assert!(!reason.contains("no longer"), "{reason}");
         let (_, _, startup) =
             startup_display(&DisplayPrefs::default(), &[], &folders, Some("bytes.yaml"));
@@ -1223,7 +1246,7 @@ mod tests {
         let source = FsTemplateSource::new(StaticKeybindProvider::demo().catalog()).unwrap();
         match source.load_package(&package) {
             Ok(template) => template,
-            Err(error) => panic!("`desktop/` must load with its icons: {}", error.0),
+            Err(error) => panic!("`desktop/` must load with its icons: {}", error),
         }
     }
 
@@ -1480,7 +1503,7 @@ sidebar:
         let source = FsTemplateSource::new(StaticKeybindProvider::demo().catalog()).unwrap();
         let template = match source.load_str(&yaml) {
             Ok(template) => template,
-            Err(error) => panic!("`{what}` must load: {}", error.0),
+            Err(error) => panic!("`{what}` must load: {}", error),
         };
         let button = &template.pages()[0].components()[0];
         (
@@ -1954,12 +1977,12 @@ sidebar:
     fn the_v_rising_template_fits_every_key_size() {
         let package = match shipped_dir().read("v-rising/") {
             Ok(package) => package,
-            Err(error) => panic!("`v-rising/` must be a bundled template: {}", error.0),
+            Err(error) => panic!("`v-rising/` must be a bundled template: {}", error),
         };
         let source = FsTemplateSource::new(StaticKeybindProvider::demo().catalog()).unwrap();
         let template = match source.load_package(&package) {
             Ok(template) => template,
-            Err(error) => panic!("`v-rising/` must load: {}", error.0),
+            Err(error) => panic!("`v-rising/` must load: {}", error),
         };
         let pages: Vec<&str> = template
             .pages()
@@ -2165,7 +2188,7 @@ sidebar:
         let source = FsTemplateSource::new(StaticKeybindProvider::demo().catalog()).unwrap();
         match source.load_str(&yaml) {
             Ok(template) => template.pages()[0].components()[0].clone(),
-            Err(error) => panic!("`{what}` must load: {}", error.0),
+            Err(error) => panic!("`{what}` must load: {}", error),
         }
     }
 
@@ -2622,7 +2645,7 @@ sidebar:
         let source = FsTemplateSource::new(StaticKeybindProvider::demo().catalog()).unwrap();
         match source.load_package(&package) {
             Ok(template) => template,
-            Err(error) => panic!("`{name}` must load: {}", error.0),
+            Err(error) => panic!("`{name}` must load: {}", error),
         }
     }
 
@@ -2775,7 +2798,7 @@ sidebar:
         let source = FsTemplateSource::new(StaticKeybindProvider::demo().catalog()).unwrap();
         let fallback = match source.load_str(DESKTOP_FALLBACK_TEMPLATE) {
             Ok(template) => template,
-            Err(error) => panic!("the fallback must load: {}", error.0),
+            Err(error) => panic!("the fallback must load: {}", error),
         };
         let icon = "lucide:mouse-pointer-ban";
         let templates = [
@@ -2829,7 +2852,7 @@ sidebar:
         let source = FsTemplateSource::new(StaticKeybindProvider::demo().catalog()).unwrap();
         let fallback = match source.load_str(DESKTOP_FALLBACK_TEMPLATE) {
             Ok(template) => template,
-            Err(error) => panic!("the fallback must load as a single file: {}", error.0),
+            Err(error) => panic!("the fallback must load as a single file: {}", error),
         };
         let desktop = load_desktop();
         assert_eq!(button_plans(&fallback), button_plans(&desktop));
