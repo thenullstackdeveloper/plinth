@@ -1,5 +1,8 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 
+import type { ComponentDto, PageDto, ThemeVars } from "../src/adapters/panelApi";
+import bundledInLanguages from "../src/testing/fixtures/bundled/in-languages.json" with { type: "json" };
+import referenceInLanguages from "../src/testing/fixtures/reference/in-languages.json" with { type: "json" };
 import defaultTheme from "../src/testing/fixtures/themes/default.json" with { type: "json" };
 import maxTheme from "../src/testing/fixtures/max-theme.json" with { type: "json" };
 import sliceTheme from "../src/testing/fixtures/slice-theme.json" with { type: "json" };
@@ -1165,7 +1168,8 @@ test("the mouse button that was down before the question does not answer it", as
 
 /**
  * The texts under `scope` that are not whole on screen. The box of a `Range` is the one of all its
- * letters, also those that an ellipsis takes the place of, which `scrollWidth` may not count.
+ * letters, also those that an ellipsis takes the place of, which `scrollWidth` may not count. The
+ * label of a button that hides it is not on screen.
  */
 function cutTexts(scope: Locator): Promise<string[]> {
   return scope.evaluate((root) => {
@@ -1174,6 +1178,7 @@ function cutTexts(scope: Locator): Promise<string[]> {
     while (texts.nextNode()) {
       const text = texts.currentNode;
       if (text.textContent?.trim() === "") continue;
+      if (text.parentElement?.closest(".plinth-visually-hidden")) continue;
       const range = document.createRange();
       range.selectNodeContents(text);
       const letters = range.getBoundingClientRect();
@@ -1181,13 +1186,16 @@ function cutTexts(scope: Locator): Promise<string[]> {
       for (let element = text.parentElement; element !== null; element = element.parentElement) {
         if (getComputedStyle(element).overflow !== "visible") limits.push(element.getBoundingClientRect());
       }
-      // Half a pixel of rounding across, and two down: the box of a text is taller than its letters.
+      // Half a pixel of rounding across, and two down: the box of a text is taller than its letters. It
+      // is also taller than its line in the font of Windows, and more so the larger the label is.
+      const inLine = parseFloat(getComputedStyle(text.parentElement!).lineHeight) || Infinity;
+      const down = 2 + Math.max(0, (range.getClientRects()[0].height - inLine) / 2);
       const whole = limits.every(
         (limit) =>
           letters.left >= limit.left - 0.5 &&
           letters.right <= limit.right + 0.5 &&
-          letters.top >= limit.top - 2 &&
-          letters.bottom <= limit.bottom + 2,
+          letters.top >= limit.top - down &&
+          letters.bottom <= limit.bottom + down,
       );
       if (!whole) cut.push(text.textContent ?? "");
     }
@@ -1290,4 +1298,167 @@ test("a text that ends in dots is found", async ({ page }) => {
   await page.getByRole("button", { name: "Volume up" }).click();
   await expect(page.getByRole("alert")).toBeVisible();
   expect(await cutTexts(page.getByRole("alert"))).toEqual([reason]);
+});
+
+// --- The templates Plinth brings fit in each language ---
+
+/** What a button says, once as it starts and once more for each state with its own: its label and its second line. */
+type Faces = string[][];
+
+/** A page with its texts in one language: the name of its folder and its own, if any, and its buttons by their id. */
+type PageTexts = { folder: string | null; name: string | null; buttons: Record<string, Faces> };
+
+/**
+ * A template of `bundled-templates/`, as `tests/generated.rs` writes it: its pages by their view
+ * key, in English, and what they say in each language, with the one Rust says it is drawn in.
+ */
+type BundledInLanguages = {
+  pages: Record<string, PageDto>;
+  sidebar: ComponentDto[];
+  /** The theme of a template that is not drawn with the default one. */
+  theme?: ThemeVars;
+  texts: Record<string, { language: string | null; sidebar: Record<string, Faces>; pages: Record<string, PageTexts> }>;
+};
+
+const BUNDLED = bundledInLanguages as unknown as Record<string, BundledInLanguages>;
+
+/** Those the Storybook shows as they are, which are drawn for a low touch screen. */
+const REFERENCE = referenceInLanguages as unknown as Record<string, BundledInLanguages>;
+
+/** Any icon: here only the room it takes counts. */
+const SQUARE = `data:image/svg+xml;base64,${btoa(
+  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><rect width="24" height="24"/></svg>',
+)}`;
+
+/** `buttons` with what `texts` gives each for its face `face`, or its first one if it has fewer. */
+const saying = (buttons: ComponentDto[], texts: Record<string, Faces>, face: number): ComponentDto[] =>
+  buttons.map((button) => {
+    const [label, sublabel] = texts[button.id][face] ?? texts[button.id][0];
+    return { ...button, label: label ?? null, ...(sublabel !== undefined && { sublabel }) };
+  });
+
+/** Each page of `template` in the language `tag`, alone in its template, once per face of its buttons. */
+function* pagesIn(template: BundledInLanguages, tag: string) {
+  const { sidebar, language, pages } = template.texts[tag];
+  for (const [key, { folder, name, buttons }] of Object.entries(pages)) {
+    const { components } = template.pages[key];
+    const faces = Math.max(...Object.values(buttons).map((all) => all.length));
+    for (let face = 0; face < faces; face++) {
+      const page = saying(components, buttons, face);
+      const side = saying(template.sidebar, sidebar, face);
+      const icons = [...page, ...side].flatMap(({ iconId, imageId }) => [iconId, imageId]);
+      const images = Object.fromEntries(icons.filter((id) => id !== undefined).map((id) => [id, SQUARE]));
+      const shared: FakeOptions = {
+        sidebar: side,
+        images,
+        templateLanguage: language,
+        ...(template.theme !== undefined && { theme: template.theme }),
+      };
+      const [deck, id] = key.split("/");
+      const options: FakeOptions =
+        folder === null
+          ? { ...shared, pages: [page], pageIds: [id] }
+          : {
+              ...shared,
+              pages: [[app("open_it", "Open it", "open_folder", 0, 0)]],
+              opens: { open_it: deck },
+              folders: [{ id: deck, name: folder, afterPress: "stay", pages: [page], pageIds: [id], pageNames: [name] }],
+            };
+      yield { key, face, folder, lines: page.map(({ label, sublabel }) => `${label ?? ""}${sublabel ?? ""}`), options };
+    }
+  }
+}
+
+/**
+ * The words under `scope` that go on in another line. Only of the letters that are written with
+ * spaces between words: Chinese, Japanese and Korean change line anywhere.
+ */
+function splitWords(scope: Locator): Promise<string[]> {
+  return scope.evaluate((root) => {
+    const split: string[] = [];
+    const texts = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    while (texts.nextNode()) {
+      const text = texts.currentNode as Text;
+      if (text.parentElement?.closest(".plinth-visually-hidden")) continue;
+      for (const { 0: word, index } of text.data.matchAll(/[\p{Script=Latin}\p{Script=Cyrillic}\p{M}]+/gu)) {
+        const range = document.createRange();
+        // The box of a soft hyphen that is drawn counts as one of the letter after it.
+        range.setStart(text, text.data[index - 1] === "\u00ad" ? index + 1 : index);
+        range.setEnd(text, index + word.length);
+        const lines = new Set([...range.getClientRects()].map(({ top }) => Math.round(top)));
+        if (lines.size > 1) split.push(`${word} (${text.data})`);
+      }
+    }
+    return split;
+  });
+}
+
+/** The window, and the whole of a low touch screen. */
+const PANEL_SIZES = [
+  { width: 900, height: 300 },
+  { width: 1920, height: 480 },
+];
+
+/** A Plinth in the language `tag` with its panel of `size`: the window, or the display of that size. */
+async function openSized(page: Page, tag: string, size: { width: number; height: number }): Promise<void> {
+  const display = { id: "touch", name: "touch", x: 0, y: 0, ...size, scale: 1, primary: true };
+  const fullScreen = size.width !== 900;
+  await page.setViewportSize(size);
+  await installFakeBackend(page, {
+    displays: [display],
+    saved: { monitor: display.id, fullScreen },
+    motion: "reduced",
+    language: { offered: TEN_LANGUAGES, chosen: tag },
+  });
+  await page.goto(`/?lang=${tag}`);
+  await expect(page.getByRole("button", { name: "Volume up" })).toBeVisible();
+  const heard = async () =>
+    (await calls(page)).filter(({ cmd }) => cmd === "plugin:event|listen").map(({ args }) => (args as { event: string }).event);
+  await expect.poll(heard).toContain("panel-changed");
+}
+
+const buttonsOf = (page: Page) => page.locator(".page-slide .plinth-button");
+
+const LOOKED_AT = [
+  { whose: "the templates Plinth brings", templates: BUNDLED, sizes: PANEL_SIZES, views: 20 },
+  { whose: "the templates of the Storybook", templates: REFERENCE, sizes: PANEL_SIZES.slice(1), views: 7 },
+];
+
+for (const { whose, templates, size, views } of LOOKED_AT.flatMap(({ sizes, ...rest }) => sizes.map((size) => ({ ...rest, size })))) {
+  for (const { tag, name: language } of TEN_LANGUAGES) {
+    test(`${whose} are whole in ${language} at ${size.width} × ${size.height}`, async ({ page }) => {
+      test.slow();
+      await openSized(page, tag, size);
+      const faults: string[] = [];
+      let seen = 0;
+      for (const [name, template] of Object.entries(templates)) {
+        if (template.texts[tag].language !== tag) faults.push(`${name} is not in ${tag}`);
+        for (const { key, face, folder, lines, options } of pagesIn(template, tag)) {
+          await emitPanelChanged(page, options);
+          if (folder !== null) await page.getByRole("button", { name: "Open it", exact: true }).click();
+          await expect.poll(() => viewKey(page)).toBe(key);
+          await expect(buttonsOf(page)).toHaveText(lines);
+          const place = `${name} ${key}${face > 0 ? ` (state ${face})` : ""}`;
+          const panel = page.locator(".panel");
+          for (const text of await cutTexts(panel)) faults.push(`${place}: cut: ${text}`);
+          for (const word of await splitWords(panel)) faults.push(`${place}: split: ${word}`);
+          seen += 1;
+        }
+      }
+      expect(faults).toEqual([]);
+      expect(seen).toBeGreaterThan(views);
+    });
+  }
+}
+
+test("a label cut after its second line, or a word that goes on in another, is found", async ({ page }) => {
+  await openSized(page, "en", PANEL_SIZES[0]);
+  const long = "Donaudampfschifffahrtsgesellschaftskapitän";
+  const lines = "One line and another and one more that does not fit in the button at all";
+  const row = [game("long", long, 0, 0), game("lines", lines, 0, 1), ...[2, 3, 4, 5, 6].map((col) => game(`k${col}`, "Map", 0, col))];
+  await emitPanelChanged(page, { pages: [row] });
+  await expect(buttonsOf(page)).toHaveCount(row.length);
+  await expect(buttonsOf(page).first()).toHaveText(long);
+  expect(await splitWords(page.locator(".panel"))).toContain(`${long} (${long})`);
+  expect(await cutTexts(page.locator(".panel"))).toContain(lines);
 });

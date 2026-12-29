@@ -12,6 +12,11 @@
 //!   folder each one is, as `{ "<id>": "<path>" }`, for the UI to read it from there;
 //! - `ui/src/testing/fixtures/bundled/desktop.json`: the same for `bundled-templates/desktop/`, the
 //!   template Plinth opens with, with every launcher shown;
+//! - `ui/src/testing/fixtures/bundled/in-languages.json`: every page of every template of
+//!   `bundled-templates/`, once, and what its buttons say in each language of Plinth, for the UI
+//!   to look at whether it fits: `BundledInLanguages` in `ui/e2e/panel.e2e.ts` says its shape;
+//! - `ui/src/testing/fixtures/reference/in-languages.json`: the same of the templates of
+//!   `tests/reference/` that the Storybook shows as they are: `niebla` and one for each theme;
 //! - `ui/src/testing/fixtures/svg-stills.json`: a few animated SVGs, each with the still one Rust
 //!   makes of it, as `{ "<name>": { "svg": …, "still": … } }`;
 //! - `ui/src/testing/fixtures/host-texts.json`: the words of the tray that the pages say too, in
@@ -44,14 +49,15 @@ use plinth_application::theme_css::{override_vars, theme_vars};
 use plinth_application::{GameKeybindProvider, Prefs, ThemeVar};
 use plinth_domain::theme::Tone;
 use plinth_domain::{
-    decimal_mark, ImageKind, ImageOrigin, LanguageTag, SidebarSide, ThemeCatalog, STYLE_TOKENS,
+    decimal_mark, ComponentId, ImageKind, ImageOrigin, LanguageTag, SidebarSide, Template,
+    ThemeCatalog, STYLE_TOKENS,
 };
 use plinth_infra::design_tokens::{embedded_catalog, TOKENS_SRC};
 use plinth_infra::image_still::first_instant_svg;
 use plinth_infra::keybinds_static::StaticKeybindProvider;
 use plinth_infra::template_dir::{TemplateDir, TemplatePackage};
 use plinth_infra::template_fs::FsTemplateSource;
-use plinth_tauri_lib::panel::{Panel, PANEL_SIZE};
+use plinth_tauri_lib::panel::{ComponentDto, NavIntentDto, Panel, RenderView, PANEL_SIZE};
 use plinth_tauri_lib::say::{Label, UiLanguage};
 use serde_json::{json, Map, Value};
 
@@ -76,6 +82,12 @@ const REFERENCE_FIXTURES_DIR: &str = "../../ui/src/testing/fixtures/reference";
 
 /// What the built-in `desktop/` draws, relative to this crate.
 const DESKTOP_FIXTURE: &str = "../../ui/src/testing/fixtures/bundled/desktop.json";
+
+/// The pages of every built-in template with their texts in each language, relative to this crate.
+const BUNDLED_IN_LANGUAGES: &str = "../../ui/src/testing/fixtures/bundled/in-languages.json";
+
+/// The same of the reference templates the Storybook shows, relative to this crate.
+const REFERENCE_IN_LANGUAGES: &str = "../../ui/src/testing/fixtures/reference/in-languages.json";
 
 /// The animated SVGs with their first instants, relative to this crate.
 const SVG_STILLS: &str = "../../ui/src/testing/fixtures/svg-stills.json";
@@ -225,6 +237,175 @@ fn desktop_fixture() -> Vec<(String, String)> {
     let fixture = json!({ "view": panel.render(), "images": panel.template_images() });
     let text = serde_json::to_string_pretty(&fixture).unwrap();
     vec![(DESKTOP_FIXTURE.to_string(), format!("{text}\n"))]
+}
+
+/// Every page of `package` as the panel draws it in `language`: the root's, then each folder's.
+fn every_view(name: &str, package: &TemplatePackage, language: &LanguageTag) -> Vec<RenderView> {
+    let open = || {
+        let mut panel = reference_panel(name, package);
+        panel.set_launchers(Arc::new(ShowAllLaunchers::new()));
+        panel.set_languages(vec![language.clone()], None);
+        panel
+    };
+    let folders: Vec<String> = open()
+        .loaded_template()
+        .folders()
+        .iter()
+        .map(|folder| folder.id().as_str().to_string())
+        .collect();
+    let mut views = Vec::new();
+    for folder in std::iter::once(None).chain(folders.into_iter().map(Some)) {
+        let mut panel = open();
+        let mut seen = match folder {
+            None => panel.render(),
+            Some(folder) => panel
+                .answer_navigate(&NavIntentDto::OpenFolder { folder })
+                .unwrap_or_else(|e| panic!("{name}: a folder does not open: {e}")),
+        };
+        for next in 1..=seen.view.location.page_count {
+            views.push(seen);
+            if next == views[views.len() - 1].view.location.page_count {
+                break;
+            }
+            seen = panel
+                .answer_navigate(&NavIntentDto::NextPage)
+                .unwrap_or_else(|e| panic!("{name}: a swipe: {e}"));
+            assert_eq!(seen.view.location.page_index, next, "{name}");
+        }
+    }
+    views
+}
+
+/// What each of `buttons` says, by its id: its label and its second line, if any, and then those
+/// of each state that has its own, as `template`, in the language of the buttons, has them.
+fn said(template: &Template, buttons: &[ComponentDto]) -> Value {
+    let lines = |label: &Option<String>, sublabel: &Option<String>| {
+        // A reading that has not come yet, as the panel draws it.
+        let line = |text: &String| text.replace("{value}", "\u{2013}");
+        Value::from(
+            [label, sublabel]
+                .into_iter()
+                .flatten()
+                .map(line)
+                .collect::<Vec<_>>(),
+        )
+    };
+    let said = buttons.iter().map(|button| {
+        let component = template
+            .find_component(&ComponentId::new(&button.id))
+            .expect("a button on screen is one of the template");
+        let states = component.show.iter().flat_map(|show| &show.faces);
+        let states = states
+            .filter(|face| face.label.is_some() || face.sublabel.is_some())
+            .map(|face| {
+                lines(
+                    &face.label.clone().or_else(|| button.label.clone()),
+                    &face.sublabel.clone().or_else(|| button.sublabel.clone()),
+                )
+            });
+        let all: Vec<Value> = std::iter::once(lines(&button.label, &button.sublabel))
+            .chain(states)
+            .collect();
+        (button.id.clone(), Value::from(all))
+    });
+    Value::Object(said.collect())
+}
+
+/// `value` with its objects open down to `depth`, one entry per line, and the rest on one line.
+fn outline(value: &Value, depth: usize, indent: usize) -> String {
+    match value {
+        Value::Object(entries) if depth > 0 && !entries.is_empty() => {
+            let space = " ".repeat(indent + 2);
+            let entries: Vec<String> = entries
+                .iter()
+                .map(|(key, value)| {
+                    let value = outline(value, depth - 1, indent + 2);
+                    format!("{space}{}: {value}", Value::from(key.as_str()))
+                })
+                .collect();
+            format!("{{\n{}\n{}}}", entries.join(",\n"), " ".repeat(indent))
+        }
+        other => inline(other),
+    }
+}
+
+fn bundled_in_languages() -> Vec<(String, String)> {
+    in_languages("bundled-templates", |_| true, BUNDLED_IN_LANGUAGES)
+}
+
+fn reference_in_languages() -> Vec<(String, String)> {
+    let shown = |name: &str| name.starts_with("theme-") || name == "niebla/";
+    in_languages("tests/reference", shown, REFERENCE_IN_LANGUAGES)
+}
+
+/// Every template of `folder` that `shown` lets through, with each of its pages once, in English,
+/// and the texts of each of them in every language of Plinth, as the file `written`.
+fn in_languages(
+    folder: &str,
+    shown: impl Fn(&str) -> bool,
+    written: &str,
+) -> Vec<(String, String)> {
+    let dir = TemplateDir::new(at(folder));
+    let source = FsTemplateSource::new(StaticKeybindProvider::demo().catalog()).unwrap();
+    let catalog = catalog();
+    let default_theme = catalog
+        .theme_names()
+        .into_iter()
+        .find(|name| name.as_str() == "default")
+        .and_then(|name| catalog.resolve_with(name, vec![]).ok())
+        .expect("the default theme resolves");
+    let default_theme = vars_object(theme_vars(&default_theme));
+    let mut templates = Map::new();
+    let names = dir.list().expect("the templates are readable");
+    for name in names.into_iter().filter(|name| shown(name)) {
+        let package = reference_package(&dir, &name);
+        let template = source
+            .load_package(&package)
+            .unwrap_or_else(|e| panic!("{name} does not load: {e}"));
+        let mut pages = Map::new();
+        let mut sidebar = Value::Null;
+        let mut theme = Value::Null;
+        let mut texts = Map::new();
+        for language in UiLanguage::ALL {
+            let tag = language.language();
+            let spoken = template.in_language(Some(&tag), None);
+            let views = every_view(&name, &package, &tag);
+            let mut said_on = Map::new();
+            for seen in &views {
+                let location = &seen.view.location;
+                let folder = location.trail.last().map(|crumb| crumb.name.clone());
+                said_on.insert(
+                    seen.view.key.clone(),
+                    json!({
+                        "folder": folder,
+                        "name": location.page_name,
+                        "buttons": said(&spoken, &seen.view.page.components),
+                    }),
+                );
+                if language == UiLanguage::English {
+                    pages.insert(seen.view.key.clone(), json!(seen.view.page));
+                    sidebar = json!(seen.sidebar);
+                    theme = json!(seen.theme);
+                }
+            }
+            texts.insert(
+                tag.to_string(),
+                json!({
+                    "language": views[0].language,
+                    "sidebar": said(&spoken, &views[0].sidebar),
+                    "pages": said_on,
+                }),
+            );
+        }
+        let mut entry = json!({ "pages": pages, "sidebar": sidebar, "texts": texts });
+        // Only for a template that is not drawn with the default theme.
+        if theme != default_theme {
+            entry["theme"] = theme;
+        }
+        templates.insert(name, entry);
+    }
+    let text = outline(&Value::Object(templates), 5, 0);
+    vec![(written.to_string(), format!("{text}\n"))]
 }
 
 /// The file `<name>.json` of the reference fixtures, with its contents.
@@ -543,7 +724,7 @@ fn generated_files_are_up_to_date() {
     // The reference fixtures go last: their templates load with the schema the build embeds, so
     // with a new theme the update writes the schema first and only a second run, built with it,
     // writes what its template draws.
-    let groups: [GeneratedFiles; 7] = [
+    let groups: [GeneratedFiles; 9] = [
         catalog_files,
         svg_stills,
         host_texts,
@@ -551,6 +732,8 @@ fn generated_files_are_up_to_date() {
         reference_fixtures,
         niebla_fixture,
         desktop_fixture,
+        bundled_in_languages,
+        reference_in_languages,
     ];
     for group in groups {
         for (path, expected) in group() {

@@ -8,15 +8,22 @@ grid: { rows: 2, cols: 5 }
 # key it sends goes to the window in front. Each new function gets its page here.
 pages:
   - id: keys
-    name: { en: "Keys", es: "Teclas" }
+    name: { en: "Keys", es: "Teclas", pt-BR: "Teclas", fr: "Touches", de: "Tasten", pl: "Klawisze",
+        ru: "Клавиши", zh-Hans: "按键", ja: "キー", ko: "키" }
     components:
-      - { id: one_key, position: { row: 0, col: 0 }, keys: "a", label: { en: "One key", es: "Una tecla" } }
-      - { id: chord, position: { row: 0, col: 1 }, keys: "shift+a", label: { en: "Chord", es: "Combinación" } }
-      - { id: word, position: { row: 0, col: 2 }, keys: ["h", "o", "l", "a"], label: { en: "Word", es: "Palabra" } }
-      - { id: arrows, position: { row: 0, col: 3 }, keys: ["left", "left"], label: { en: "Left twice", es: "Dos a la izquierda" } }
-      - { id: explorer, position: { row: 0, col: 4 }, keys: "win+e", label: { en: "Explorer", es: "Explorador" } }
+      - { id: one_key, position: { row: 0, col: 0 }, keys: "a", label: { en: "One key", es: "Una tecla", pt-BR: "Uma tecla", fr: "Une touche", de: "Eine Taste", pl: "Jeden klawisz",
+          ru: "Одна клавиша", zh-Hans: "单个按键", ja: "キー1つ", ko: "키 하나" } }
+      - { id: chord, position: { row: 0, col: 1 }, keys: "shift+a", label: { en: "Chord", es: "Combinación", pt-BR: "Combinação", fr: "Combinaison", de: "Kombination", pl: "Kombinacja",
+          ru: "Сочетание", zh-Hans: "组合键", ja: "同時押し", ko: "키 조합" } }
+      - { id: word, position: { row: 0, col: 2 }, keys: ["h", "o", "l", "a"], label: { en: "Word", es: "Palabra", pt-BR: "Palavra", fr: "Mot", de: "Wort", pl: "Słowo",
+          ru: "Слово", zh-Hans: "单词", ja: "単語", ko: "단어" } }
+      - { id: arrows, position: { row: 0, col: 3 }, keys: ["left", "left"], label: { en: "Left twice", es: "Dos veces a la izq.", pt-BR: "Duas vezes à esquerda", fr: "Deux fois à gauche", de: "Zweimal links", pl: "Dwa razy w lewo",
+          ru: "Дважды влево", zh-Hans: "左箭头两次", ja: "左を2回", ko: "왼쪽 두 번" } }
+      - { id: explorer, position: { row: 0, col: 4 }, keys: "win+e", label: { en: "Explorer", es: "Explorador", pt-BR: "Explorador", fr: "Explorateur", de: "Explorer", pl: "Eksplorator",
+          ru: "Проводник", zh-Hans: "资源管理器", ja: "エクスプローラー", ko: "파일 탐색기" } }
   - id: steps
-    name: { en: "Steps", es: "Pasos" }
+    name: { en: "Steps", es: "Pasos", pt-BR: "Etapas", fr: "Étapes", de: "Schritte", pl: "Kroki",
+        ru: "Шаги", zh-Hans: "步骤", ja: "ステップ", ko: "단계" }
     components:
       - id: slow_word
         position: { row: 0, col: 0 }
@@ -28,30 +35,39 @@ pages:
           - keys: "l"
           - wait_ms: 300
           - keys: "a"
-        label: { en: "Slow word", es: "Palabra lenta" }
+        label: { en: "Slow word", es: "Palabra lenta", pt-BR: "Palavra lenta", fr: "Mot lent", de: "Langsames Wort", pl: "Słowo powoli",
+            ru: "Медленное слово", zh-Hans: "慢速单词", ja: "ゆっくり入力", ko: "느린 단어" }
       - id: held_key
         position: { row: 0, col: 1 }
         steps:
           - keys: "a"
             hold_ms: 800
-        label: { en: "Held key", es: "Tecla mantenida" }
+        label: { en: "Held key", es: "Tecla mantenida", pt-BR: "Tecla mantida", fr: "Touche maintenue", de: "Gehaltene Taste", pl: "Przytrzymany klawisz",
+            ru: "Удержание клавиши", zh-Hans: "按住的键", ja: "キーを押し続ける", ko: "키 누르고 있기" }
   - id: running
-    name: { en: "Hold and repeat", es: "Mantener y repetir" }
+    name: { en: "Hold and repeat", es: "Mantener y repetir", pt-BR: "Segurar e repetir", fr: "Maintenir et répéter", de: "Halten und wiederholen", pl: "Przytrzymaj i powtórz",
+        ru: "Удержание и повтор", zh-Hans: "按住与重复", ja: "押し続けと繰り返し", ko: "누르고 반복" }
     components:
-      - { id: shift_held, position: { row: 0, col: 0 }, hold: "shift", label: { en: "Hold Shift", es: "Mantener Mayús" } }
-      - { id: dot_loop, position: { row: 0, col: 1 }, loop: { keys: ".", every_ms: 500 }, label: { en: "Dot loop", es: "Bucle de puntos" } }
-      - { id: erase, position: { row: 0, col: 2 }, repeat: { keys: "backspace", every_ms: 100 }, label: { en: "Erase", es: "Borrar" } }
+      - { id: shift_held, position: { row: 0, col: 0 }, hold: "shift", label: { en: "Hold Shift", es: "Mantener Mayús", pt-BR: "Segurar Shift", fr: "Maintenir Maj", de: "Umschalt halten", pl: "Przytrzymaj Shift",
+          ru: "Удержание Shift", zh-Hans: "按住 Shift", ja: "Shiftを押し続ける", ko: "Shift 누르고 있기" } }
+      - { id: dot_loop, position: { row: 0, col: 1 }, loop: { keys: ".", every_ms: 500 }, label: { en: "Dot loop", es: "Bucle de puntos", pt-BR: "Loop de pontos", fr: "Boucle de points", de: "Punkt\u00ADschleife", pl: "Pętla kropek",
+          ru: "Цикл точек", zh-Hans: "句点循环", ja: "「.」の繰り返し", ko: "마침표 반복" } }
+      - { id: erase, position: { row: 0, col: 2 }, repeat: { keys: "backspace", every_ms: 100 }, label: { en: "Erase", es: "Borrar", pt-BR: "Apagar", fr: "Effacer", de: "Löschen", pl: "Usuń",
+          ru: "Стереть", zh-Hans: "退格", ja: "1文字消す", ko: "지우기" } }
   - id: gestures
-    name: { en: "Gestures", es: "Gestos" }
+    name: { en: "Gestures", es: "Gestos", pt-BR: "Gestos", fr: "Gestes", de: "Gesten", pl: "Gesty",
+        ru: "Жесты", zh-Hans: "手势", ja: "ジェスチャー", ko: "제스처" }
     components:
       - id: abc
         position: { row: 0, col: 0 }
         keys: "a"
         long_press: { keys: "b" }
         double_tap: { keys: "c" }
-        label: { en: "Tap, hold, twice", es: "Toque, mantener, doble" }
+        label: { en: "Tap, hold, twice", es: "Toque, mantener, doble", pt-BR: "Toque, longo, duplo", fr: "Appui, long, double", de: "Tippen, halten, 2×", pl: "Dotknij, trzymaj, 2×",
+            ru: "Тап, держать, 2×", zh-Hans: "点按/按住/双击", ja: "タップ・長押し・2回", ko: "탭, 길게, 두 번" }
   - id: widgets
-    name: { en: "Readings", es: "Lecturas" }
+    name: { en: "Readings", es: "Lecturas", pt-BR: "Leituras", fr: "Mesures", de: "Werte", pl: "Odczyty",
+        ru: "Показания", zh-Hans: "读数", ja: "情報表示", ko: "상태 정보" }
     components:
       - { id: clock_seconds, position: { row: 0, col: 0 }, label: "{value}", show: { source: clock, params: { format: "HH:mm:ss" } } }
       - { id: date, position: { row: 0, col: 1 }, label: "{value}", show: { source: clock, params: { format: "dd/MM/yyyy" }, every_ms: 60000 } }
@@ -60,24 +76,33 @@ pages:
       - id: caps
         position: { row: 0, col: 4 }
         keys: "capslock"
-        label: { en: "Caps off", es: "Mayús desactivadas" }
+        label: { en: "Caps off", es: "Mayús desactivadas", pt-BR: "Caps Lock desativado", fr: "Verr. Maj inactif", de: "Feststell\u00ADtaste aus", pl: "Caps Lock wył.",
+            ru: "Caps Lock выкл.", zh-Hans: "大写关闭", ja: "Capsオフ", ko: "Caps 꺼짐" }
         show:
           source: self.toggle
           states:
             - value: on
-              label: { en: "Caps on", es: "Mayús activadas" }
+              label: { en: "Caps on", es: "Mayús activadas", pt-BR: "Caps Lock ativado", fr: "Verr. Maj actif", de: "Feststell\u00ADtaste an", pl: "Caps Lock wł.",
+                  ru: "Caps Lock вкл.", zh-Hans: "大写开启", ja: "Capsオン", ko: "Caps 켜짐" }
   - id: folders
-    name: { en: "Folders", es: "Carpetas" }
+    name: { en: "Folders", es: "Carpetas", pt-BR: "Pastas", fr: "Dossiers", de: "Ordner", pl: "Foldery",
+        ru: "Папки", zh-Hans: "文件夹", ja: "フォルダー", ko: "폴더" }
     components:
-      - { id: open_once, position: { row: 0, col: 0 }, action: "app.open_folder:once", label: { en: "Once", es: "Una vez" } }
-      - { id: open_stay, position: { row: 0, col: 1 }, action: "app.open_folder:stay", label: { en: "Stay", es: "Se queda" } }
+      - { id: open_once, position: { row: 0, col: 0 }, action: "app.open_folder:once", label: { en: "Once", es: "Una vez", pt-BR: "Uma vez", fr: "Une fois", de: "Einmal", pl: "Jeden raz",
+          ru: "Один раз", zh-Hans: "一次", ja: "1回だけ", ko: "한 번만" } }
+      - { id: open_stay, position: { row: 0, col: 1 }, action: "app.open_folder:stay", label: { en: "Stay", es: "Se queda", pt-BR: "Fica aberta", fr: "Reste ouvert", de: "Bleibt offen", pl: "Zostaje",
+          ru: "Остаётся", zh-Hans: "保持打开", ja: "開いたまま", ko: "계속 열림" } }
   - id: launchers
-    name: { en: "Launchers", es: "Lanzadores" }
+    name: { en: "Launchers", es: "Lanzadores", pt-BR: "Programas", fr: "Lanceurs", de: "Verknüp\u00ADfungen", pl: "Programy",
+        ru: "Ярлыки", zh-Hans: "快捷方式", ja: "ランチャー", ko: "실행 항목" }
     components:
-      - { id: calculator, position: { row: 0, col: 0 }, action: "app.launch:calculator", label: { en: "Calculator", es: "Calculadora" } }
-      - { id: files, position: { row: 0, col: 1 }, action: "app.launch:explorer", label: { en: "Files", es: "Archivos" } }
+      - { id: calculator, position: { row: 0, col: 0 }, action: "app.launch:calculator", label: { en: "Calculator", es: "Calculadora", pt-BR: "Calculadora", fr: "Calculatrice", de: "Rechner", pl: "Kalkulator",
+          ru: "Калькулятор", zh-Hans: "计算器", ja: "電卓", ko: "계산기" } }
+      - { id: files, position: { row: 0, col: 1 }, action: "app.launch:explorer", label: { en: "Files", es: "Archivos", pt-BR: "Arquivos", fr: "Fichiers", de: "Dateien", pl: "Pliki",
+          ru: "Файлы", zh-Hans: "文件", ja: "ファイル", ko: "파일" } }
   - id: icons
-    name: { en: "Icons", es: "Iconos" }
+    name: { en: "Icons", es: "Iconos", pt-BR: "Ícones", fr: "Icônes", de: "Symbole", pl: "Ikony",
+        ru: "Значки", zh-Hans: "图标", ja: "アイコン", ko: "아이콘" }
     # Icons Plinth brings, by name, drawn in the colour of the text: readings,
     # so the page sends no key.
     components:
@@ -86,25 +111,35 @@ pages:
       - { id: game_memory, position: { row: 0, col: 2 }, icon: "game:lorc/ram", style: { color.button.text.rest: "#8ecbff" }, label: "RAM {value}%", show: { source: system.memory } }
 folders:
   - id: once
-    name: { en: "Once", es: "Una vez" }
+    name: { en: "Once", es: "Una vez", pt-BR: "Uma vez", fr: "Une fois", de: "Einmal", pl: "Jeden raz",
+        ru: "Один раз", zh-Hans: "一次", ja: "1回だけ", ko: "한 번만" }
     after_press: close
     pages:
       - id: main
         components:
-          - { id: once_x, position: { row: 0, col: 0 }, keys: "x", label: { en: "Send x", es: "Enviar x" } }
-          - { id: once_y, position: { row: 0, col: 1 }, keys: "y", label: { en: "Send y", es: "Enviar y" } }
+          - { id: once_x, position: { row: 0, col: 0 }, keys: "x", label: { en: "Send x", es: "Enviar x", pt-BR: "Enviar x", fr: "Envoyer x", de: "x senden", pl: "Wyślij x",
+              ru: "Отправить x", zh-Hans: "发送 x", ja: "xを送信", ko: "x 보내기" } }
+          - { id: once_y, position: { row: 0, col: 1 }, keys: "y", label: { en: "Send y", es: "Enviar y", pt-BR: "Enviar y", fr: "Envoyer y", de: "y senden", pl: "Wyślij y",
+              ru: "Отправить y", zh-Hans: "发送 y", ja: "yを送信", ko: "y 보내기" } }
   - id: stay
-    name: { en: "Stay", es: "Se queda" }
+    name: { en: "Stay", es: "Se queda", pt-BR: "Fica aberta", fr: "Reste ouvert", de: "Bleibt offen", pl: "Zostaje",
+        ru: "Остаётся", zh-Hans: "保持打开", ja: "開いたまま", ko: "계속 열림" }
     after_press: stay
     pages:
       - id: main
         components:
-          - { id: stay_x, position: { row: 0, col: 0 }, keys: "x", label: { en: "Send x", es: "Enviar x" } }
-          - { id: stay_y, position: { row: 0, col: 1 }, keys: "y", label: { en: "Send y", es: "Enviar y" } }
+          - { id: stay_x, position: { row: 0, col: 0 }, keys: "x", label: { en: "Send x", es: "Enviar x", pt-BR: "Enviar x", fr: "Envoyer x", de: "x senden", pl: "Wyślij x",
+              ru: "Отправить x", zh-Hans: "发送 x", ja: "xを送信", ko: "x 보내기" } }
+          - { id: stay_y, position: { row: 0, col: 1 }, keys: "y", label: { en: "Send y", es: "Enviar y", pt-BR: "Enviar y", fr: "Envoyer y", de: "y senden", pl: "Wyślij y",
+              ru: "Отправить y", zh-Hans: "发送 y", ja: "yを送信", ko: "y 보내기" } }
 sidebar:
   default_side: right
   components:
-    - { id: back, position: { row: 0, col: 0 }, action: "app.back", label: { en: "Back", es: "Atrás" }, icon: "lucide:arrow-left", hide_label: true }
-    - { id: lock, position: { row: 1, col: 0 }, action: "app.toggle_lock", label: { en: "Lock", es: "Bloquear" }, icon: "lucide:lock", hide_label: true }
-    - { id: mouse, position: { row: 2, col: 0 }, action: "app.toggle_mouse_guard", label: { en: "Mouse", es: "Ratón" }, icon: "lucide:mouse-pointer-ban", hide_label: true }
-    - { id: quit, position: { row: 3, col: 0 }, action: "app.quit", label: { en: "Quit", es: "Salir" } }
+    - { id: back, position: { row: 0, col: 0 }, action: "app.back", label: { en: "Back", es: "Atrás", pt-BR: "Voltar", fr: "Retour", de: "Zurück", pl: "Wstecz",
+        ru: "Назад", zh-Hans: "返回", ja: "戻る", ko: "뒤로" }, icon: "lucide:arrow-left", hide_label: true }
+    - { id: lock, position: { row: 1, col: 0 }, action: "app.toggle_lock", label: { en: "Lock", es: "Bloquear", pt-BR: "Bloquear", fr: "Verrou", de: "Sperren", pl: "Blokada",
+        ru: "Блокировка", zh-Hans: "锁定", ja: "ロック", ko: "잠금" }, icon: "lucide:lock", hide_label: true }
+    - { id: mouse, position: { row: 2, col: 0 }, action: "app.toggle_mouse_guard", label: { en: "Mouse", es: "Ratón", pt-BR: "Mouse", fr: "Souris", de: "Maus", pl: "Mysz",
+        ru: "Мышь", zh-Hans: "鼠标", ja: "マウス", ko: "마우스" }, icon: "lucide:mouse-pointer-ban", hide_label: true }
+    - { id: quit, position: { row: 3, col: 0 }, action: "app.quit", label: { en: "Quit", es: "Salir", pt-BR: "Sair", fr: "Quitter", de: "Beenden", pl: "Wyjdź",
+        ru: "Выход", zh-Hans: "退出", ja: "終了", ko: "종료" } }

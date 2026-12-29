@@ -4809,6 +4809,5949 @@
           ]
         }
       ]
+    },
+    {
+      "component": "return_to_base",
+      "page": "root/main",
+      "template": "reference/niebla/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              50,
+              "down"
+            ],
+            [
+              50,
+              "up"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 2000
+        },
+        {
+          "emit": [
+            [
+              19,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 900
+        },
+        {
+          "emit": [
+            [
+              19,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "map",
+      "page": "root/main",
+      "template": "reference/niebla/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              50,
+              "down"
+            ],
+            [
+              50,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "journal",
+      "page": "root/main",
+      "template": "reference/niebla/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              36,
+              "down"
+            ],
+            [
+              36,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "crafting",
+      "page": "root/main",
+      "template": "reference/niebla/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              47,
+              "down"
+            ],
+            [
+              47,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "backpack",
+      "page": "root/main",
+      "template": "reference/niebla/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              48,
+              "down"
+            ],
+            [
+              48,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "character",
+      "page": "root/main",
+      "template": "reference/niebla/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              49,
+              "down"
+            ],
+            [
+              49,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "skills",
+      "page": "root/main",
+      "template": "reference/niebla/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              35,
+              "down"
+            ],
+            [
+              35,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "lock",
+      "page": "sidebar",
+      "template": "reference/niebla/",
+      "timeline": []
+    },
+    {
+      "component": "switch_side",
+      "page": "sidebar",
+      "template": "reference/niebla/",
+      "timeline": []
+    },
+    {
+      "component": "quit",
+      "page": "sidebar",
+      "template": "reference/niebla/",
+      "timeline": []
+    },
+    {
+      "component": "strike",
+      "page": "root/actions",
+      "template": "reference/theme-arte/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              2,
+              "down"
+            ],
+            [
+              2,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "volley",
+      "page": "root/actions",
+      "template": "reference/theme-arte/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              3,
+              "down"
+            ],
+            [
+              3,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "fireball",
+      "page": "root/actions",
+      "template": "reference/theme-arte/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              4,
+              "down"
+            ],
+            [
+              4,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "frost",
+      "page": "root/actions",
+      "template": "reference/theme-arte/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              5,
+              "down"
+            ],
+            [
+              5,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "lightning",
+      "page": "root/actions",
+      "template": "reference/theme-arte/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              6,
+              "down"
+            ],
+            [
+              6,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "ward",
+      "page": "root/actions",
+      "template": "reference/theme-arte/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              7,
+              "down"
+            ],
+            [
+              7,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "heal",
+      "page": "root/actions",
+      "template": "reference/theme-arte/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              16,
+              "down"
+            ],
+            [
+              16,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "potion",
+      "page": "root/actions",
+      "template": "reference/theme-arte/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              18,
+              "down"
+            ],
+            [
+              18,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "sprint",
+      "page": "root/actions",
+      "template": "reference/theme-arte/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              19,
+              "down"
+            ],
+            [
+              19,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "jump",
+      "page": "root/actions",
+      "template": "reference/theme-arte/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              33,
+              "down"
+            ],
+            [
+              33,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "mount",
+      "page": "root/actions",
+      "template": "reference/theme-arte/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              20,
+              "down"
+            ],
+            [
+              20,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "camp",
+      "page": "root/actions",
+      "template": "reference/theme-arte/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              34,
+              "down"
+            ],
+            [
+              34,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "bag",
+      "page": "root/actions",
+      "template": "reference/theme-arte/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              23,
+              "down"
+            ],
+            [
+              23,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "map",
+      "page": "root/actions",
+      "template": "reference/theme-arte/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              50,
+              "down"
+            ],
+            [
+              50,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "quests",
+      "page": "root/actions",
+      "template": "reference/theme-arte/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              38,
+              "down"
+            ],
+            [
+              38,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "compass",
+      "page": "root/actions",
+      "template": "reference/theme-arte/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              59,
+              "down"
+            ],
+            [
+              59,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "leave",
+      "page": "root/actions",
+      "template": "reference/theme-arte/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              68,
+              "down"
+            ],
+            [
+              68,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "lock",
+      "page": "sidebar",
+      "template": "reference/theme-arte/",
+      "timeline": []
+    },
+    {
+      "component": "switch_side",
+      "page": "sidebar",
+      "template": "reference/theme-arte/",
+      "timeline": []
+    },
+    {
+      "component": "mouse",
+      "page": "sidebar",
+      "template": "reference/theme-arte/",
+      "timeline": []
+    },
+    {
+      "component": "quit",
+      "page": "sidebar",
+      "template": "reference/theme-arte/",
+      "timeline": []
+    },
+    {
+      "component": "play",
+      "page": "root/desk",
+      "template": "reference/theme-continuo/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              164,
+              "down"
+            ],
+            [
+              164,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "previous",
+      "page": "root/desk",
+      "template": "reference/theme-continuo/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              165,
+              "down"
+            ],
+            [
+              165,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "next",
+      "page": "root/desk",
+      "template": "reference/theme-continuo/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              163,
+              "down"
+            ],
+            [
+              163,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "mute",
+      "page": "root/desk",
+      "template": "reference/theme-continuo/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              113,
+              "down"
+            ],
+            [
+              113,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "quieter",
+      "page": "root/desk",
+      "template": "reference/theme-continuo/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              114,
+              "down"
+            ],
+            [
+              114,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "louder",
+      "page": "root/desk",
+      "template": "reference/theme-continuo/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              115,
+              "down"
+            ],
+            [
+              115,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "copy",
+      "page": "root/desk",
+      "template": "reference/theme-continuo/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              29,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              46,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              46,
+              "up"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              29,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "paste",
+      "page": "root/desk",
+      "template": "reference/theme-continuo/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              29,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              47,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              47,
+              "up"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              29,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "cut",
+      "page": "root/desk",
+      "template": "reference/theme-continuo/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              29,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              45,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              45,
+              "up"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              29,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "undo",
+      "page": "root/desk",
+      "template": "reference/theme-continuo/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              29,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              44,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              44,
+              "up"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              29,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "redo",
+      "page": "root/desk",
+      "template": "reference/theme-continuo/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              29,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              21,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              21,
+              "up"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              29,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "save",
+      "page": "root/desk",
+      "template": "reference/theme-continuo/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              29,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              31,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              31,
+              "up"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              29,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "find",
+      "page": "root/desk",
+      "template": "reference/theme-continuo/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              29,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              33,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              33,
+              "up"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              29,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "select_all",
+      "page": "root/desk",
+      "template": "reference/theme-continuo/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              29,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              30,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              30,
+              "up"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              29,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "capture",
+      "page": "root/desk",
+      "template": "reference/theme-continuo/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              125,
+              "down"
+            ],
+            [
+              42,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              31,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              31,
+              "up"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              42,
+              "up"
+            ],
+            [
+              125,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "refresh",
+      "page": "root/desk",
+      "template": "reference/theme-continuo/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              63,
+              "down"
+            ],
+            [
+              63,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "close",
+      "page": "root/desk",
+      "template": "reference/theme-continuo/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              56,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              62,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              62,
+              "up"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              56,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "desktop",
+      "page": "root/windows",
+      "template": "reference/theme-continuo/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              125,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              32,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              32,
+              "up"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              125,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "task_view",
+      "page": "root/windows",
+      "template": "reference/theme-continuo/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              125,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              15,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              15,
+              "up"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              125,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "switch_app",
+      "page": "root/windows",
+      "template": "reference/theme-continuo/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              56,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              15,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              15,
+              "up"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              56,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "explorer",
+      "page": "root/windows",
+      "template": "reference/theme-continuo/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              125,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              18,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              18,
+              "up"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              125,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "settings",
+      "page": "root/windows",
+      "template": "reference/theme-continuo/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              125,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              23,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              23,
+              "up"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              125,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "tasks",
+      "page": "root/windows",
+      "template": "reference/theme-continuo/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              29,
+              "down"
+            ],
+            [
+              42,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              1,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              1,
+              "up"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              42,
+              "up"
+            ],
+            [
+              29,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "snap_left",
+      "page": "root/windows",
+      "template": "reference/theme-continuo/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              125,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              105,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              105,
+              "up"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              125,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "maximize",
+      "page": "root/windows",
+      "template": "reference/theme-continuo/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              125,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              103,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              103,
+              "up"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              125,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "minimize",
+      "page": "root/windows",
+      "template": "reference/theme-continuo/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              125,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              108,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              108,
+              "up"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              125,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "snap_right",
+      "page": "root/windows",
+      "template": "reference/theme-continuo/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              125,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              106,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              106,
+              "up"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              125,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "new_tab",
+      "page": "root/windows",
+      "template": "reference/theme-continuo/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              29,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              20,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              20,
+              "up"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              29,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "close_tab",
+      "page": "root/windows",
+      "template": "reference/theme-continuo/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              29,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              17,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              17,
+              "up"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              29,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "back",
+      "page": "root/windows",
+      "template": "reference/theme-continuo/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              56,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              105,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              105,
+              "up"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              56,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "forward",
+      "page": "root/windows",
+      "template": "reference/theme-continuo/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              56,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              106,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              106,
+              "up"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              56,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "previous_tab",
+      "page": "root/windows",
+      "template": "reference/theme-continuo/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              29,
+              "down"
+            ],
+            [
+              42,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              15,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              15,
+              "up"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              42,
+              "up"
+            ],
+            [
+              29,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "next_tab",
+      "page": "root/windows",
+      "template": "reference/theme-continuo/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              29,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              15,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              15,
+              "up"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              29,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "reopen_tab",
+      "page": "root/windows",
+      "template": "reference/theme-continuo/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              29,
+              "down"
+            ],
+            [
+              42,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              20,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              20,
+              "up"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              42,
+              "up"
+            ],
+            [
+              29,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "zoom_reset",
+      "page": "root/windows",
+      "template": "reference/theme-continuo/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              29,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              11,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              11,
+              "up"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              29,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "lock",
+      "page": "sidebar",
+      "template": "reference/theme-continuo/",
+      "timeline": []
+    },
+    {
+      "component": "switch_side",
+      "page": "sidebar",
+      "template": "reference/theme-continuo/",
+      "timeline": []
+    },
+    {
+      "component": "mouse",
+      "page": "sidebar",
+      "template": "reference/theme-continuo/",
+      "timeline": []
+    },
+    {
+      "component": "quit",
+      "page": "sidebar",
+      "template": "reference/theme-continuo/",
+      "timeline": []
+    },
+    {
+      "component": "mute",
+      "page": "root/desk",
+      "template": "reference/theme-cristal/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              113,
+              "down"
+            ],
+            [
+              113,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "play",
+      "page": "root/desk",
+      "template": "reference/theme-cristal/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              164,
+              "down"
+            ],
+            [
+              164,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "next",
+      "page": "root/desk",
+      "template": "reference/theme-cristal/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              163,
+              "down"
+            ],
+            [
+              163,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "copy",
+      "page": "root/desk",
+      "template": "reference/theme-cristal/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              29,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              46,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              46,
+              "up"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              29,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "paste",
+      "page": "root/desk",
+      "template": "reference/theme-cristal/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              29,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              47,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              47,
+              "up"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              29,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "undo",
+      "page": "root/desk",
+      "template": "reference/theme-cristal/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              29,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              44,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              44,
+              "up"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              29,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "redo",
+      "page": "root/desk",
+      "template": "reference/theme-cristal/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              29,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              21,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              21,
+              "up"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              29,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "save",
+      "page": "root/desk",
+      "template": "reference/theme-cristal/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              29,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              31,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              31,
+              "up"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              29,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "find",
+      "page": "root/desk",
+      "template": "reference/theme-cristal/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              29,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              33,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              33,
+              "up"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              29,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "desktop",
+      "page": "root/desk",
+      "template": "reference/theme-cristal/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              125,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              32,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              32,
+              "up"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              125,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "files",
+      "page": "root/desk",
+      "template": "reference/theme-cristal/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              125,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              18,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              18,
+              "up"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              125,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "capture",
+      "page": "root/desk",
+      "template": "reference/theme-cristal/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              125,
+              "down"
+            ],
+            [
+              42,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              31,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              31,
+              "up"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              42,
+              "up"
+            ],
+            [
+              125,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "refresh",
+      "page": "root/desk",
+      "template": "reference/theme-cristal/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              63,
+              "down"
+            ],
+            [
+              63,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "close",
+      "page": "root/desk",
+      "template": "reference/theme-cristal/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              56,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              62,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              62,
+              "up"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              56,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "lock",
+      "page": "sidebar",
+      "template": "reference/theme-cristal/",
+      "timeline": []
+    },
+    {
+      "component": "switch_side",
+      "page": "sidebar",
+      "template": "reference/theme-cristal/",
+      "timeline": []
+    },
+    {
+      "component": "mouse",
+      "page": "sidebar",
+      "template": "reference/theme-cristal/",
+      "timeline": []
+    },
+    {
+      "component": "quit",
+      "page": "sidebar",
+      "template": "reference/theme-cristal/",
+      "timeline": []
+    },
+    {
+      "component": "mute",
+      "page": "root/desk",
+      "template": "reference/theme-cristal-motion/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              113,
+              "down"
+            ],
+            [
+              113,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "play",
+      "page": "root/desk",
+      "template": "reference/theme-cristal-motion/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              164,
+              "down"
+            ],
+            [
+              164,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "next",
+      "page": "root/desk",
+      "template": "reference/theme-cristal-motion/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              163,
+              "down"
+            ],
+            [
+              163,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "copy",
+      "page": "root/desk",
+      "template": "reference/theme-cristal-motion/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              29,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              46,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              46,
+              "up"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              29,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "paste",
+      "page": "root/desk",
+      "template": "reference/theme-cristal-motion/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              29,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              47,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              47,
+              "up"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              29,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "undo",
+      "page": "root/desk",
+      "template": "reference/theme-cristal-motion/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              29,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              44,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              44,
+              "up"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              29,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "redo",
+      "page": "root/desk",
+      "template": "reference/theme-cristal-motion/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              29,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              21,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              21,
+              "up"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              29,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "save",
+      "page": "root/desk",
+      "template": "reference/theme-cristal-motion/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              29,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              31,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              31,
+              "up"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              29,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "find",
+      "page": "root/desk",
+      "template": "reference/theme-cristal-motion/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              29,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              33,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              33,
+              "up"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              29,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "desktop",
+      "page": "root/desk",
+      "template": "reference/theme-cristal-motion/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              125,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              32,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              32,
+              "up"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              125,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "files",
+      "page": "root/desk",
+      "template": "reference/theme-cristal-motion/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              125,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              18,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              18,
+              "up"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              125,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "capture",
+      "page": "root/desk",
+      "template": "reference/theme-cristal-motion/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              125,
+              "down"
+            ],
+            [
+              42,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              31,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              31,
+              "up"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              42,
+              "up"
+            ],
+            [
+              125,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "refresh",
+      "page": "root/desk",
+      "template": "reference/theme-cristal-motion/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              63,
+              "down"
+            ],
+            [
+              63,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "close",
+      "page": "root/desk",
+      "template": "reference/theme-cristal-motion/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              56,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              62,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              62,
+              "up"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              56,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "lock",
+      "page": "sidebar",
+      "template": "reference/theme-cristal-motion/",
+      "timeline": []
+    },
+    {
+      "component": "switch_side",
+      "page": "sidebar",
+      "template": "reference/theme-cristal-motion/",
+      "timeline": []
+    },
+    {
+      "component": "mouse",
+      "page": "sidebar",
+      "template": "reference/theme-cristal-motion/",
+      "timeline": []
+    },
+    {
+      "component": "quit",
+      "page": "sidebar",
+      "template": "reference/theme-cristal-motion/",
+      "timeline": []
+    },
+    {
+      "component": "play",
+      "page": "root/desk",
+      "template": "reference/theme-mosaico/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              164,
+              "down"
+            ],
+            [
+              164,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "next",
+      "page": "root/desk",
+      "template": "reference/theme-mosaico/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              163,
+              "down"
+            ],
+            [
+              163,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "mute",
+      "page": "root/desk",
+      "template": "reference/theme-mosaico/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              113,
+              "down"
+            ],
+            [
+              113,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "louder",
+      "page": "root/desk",
+      "template": "reference/theme-mosaico/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              115,
+              "down"
+            ],
+            [
+              115,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "copy",
+      "page": "root/desk",
+      "template": "reference/theme-mosaico/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              29,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              46,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              46,
+              "up"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              29,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "undo",
+      "page": "root/desk",
+      "template": "reference/theme-mosaico/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              29,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              44,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              44,
+              "up"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              29,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "save",
+      "page": "root/desk",
+      "template": "reference/theme-mosaico/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              29,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              31,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              31,
+              "up"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              29,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "desktop",
+      "page": "root/desk",
+      "template": "reference/theme-mosaico/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              125,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              32,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              32,
+              "up"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              125,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "find",
+      "page": "root/desk",
+      "template": "reference/theme-mosaico/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              29,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              33,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              33,
+              "up"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              29,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "snap",
+      "page": "root/desk",
+      "template": "reference/theme-mosaico/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              125,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              105,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              105,
+              "up"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              125,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "maximize",
+      "page": "root/desk",
+      "template": "reference/theme-mosaico/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              125,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              103,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              103,
+              "up"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              125,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "paste",
+      "page": "root/desk",
+      "template": "reference/theme-mosaico/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              29,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              47,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              47,
+              "up"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              29,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "capture",
+      "page": "root/desk",
+      "template": "reference/theme-mosaico/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              125,
+              "down"
+            ],
+            [
+              42,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              31,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              31,
+              "up"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              42,
+              "up"
+            ],
+            [
+              125,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "refresh",
+      "page": "root/desk",
+      "template": "reference/theme-mosaico/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              63,
+              "down"
+            ],
+            [
+              63,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "close",
+      "page": "root/desk",
+      "template": "reference/theme-mosaico/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              56,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              62,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              62,
+              "up"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              56,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "lock",
+      "page": "sidebar",
+      "template": "reference/theme-mosaico/",
+      "timeline": []
+    },
+    {
+      "component": "quit",
+      "page": "sidebar",
+      "template": "reference/theme-mosaico/",
+      "timeline": []
+    },
+    {
+      "component": "play",
+      "page": "root/desk",
+      "template": "reference/theme-neon/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              164,
+              "down"
+            ],
+            [
+              164,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "previous",
+      "page": "root/desk",
+      "template": "reference/theme-neon/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              165,
+              "down"
+            ],
+            [
+              165,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "next",
+      "page": "root/desk",
+      "template": "reference/theme-neon/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              163,
+              "down"
+            ],
+            [
+              163,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "mute",
+      "page": "root/desk",
+      "template": "reference/theme-neon/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              113,
+              "down"
+            ],
+            [
+              113,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "quieter",
+      "page": "root/desk",
+      "template": "reference/theme-neon/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              114,
+              "down"
+            ],
+            [
+              114,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "louder",
+      "page": "root/desk",
+      "template": "reference/theme-neon/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              115,
+              "down"
+            ],
+            [
+              115,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "copy",
+      "page": "root/desk",
+      "template": "reference/theme-neon/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              29,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              46,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              46,
+              "up"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              29,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "paste",
+      "page": "root/desk",
+      "template": "reference/theme-neon/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              29,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              47,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              47,
+              "up"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              29,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "undo",
+      "page": "root/desk",
+      "template": "reference/theme-neon/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              29,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              44,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              44,
+              "up"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              29,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "redo",
+      "page": "root/desk",
+      "template": "reference/theme-neon/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              29,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              21,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              21,
+              "up"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              29,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "save",
+      "page": "root/desk",
+      "template": "reference/theme-neon/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              29,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              31,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              31,
+              "up"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              29,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "find",
+      "page": "root/desk",
+      "template": "reference/theme-neon/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              29,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              33,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              33,
+              "up"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              29,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "desktop",
+      "page": "root/desk",
+      "template": "reference/theme-neon/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              125,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              32,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              32,
+              "up"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              125,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "task_view",
+      "page": "root/desk",
+      "template": "reference/theme-neon/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              125,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              15,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              15,
+              "up"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              125,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "snap_left",
+      "page": "root/desk",
+      "template": "reference/theme-neon/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              125,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              105,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              105,
+              "up"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              125,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "snap_right",
+      "page": "root/desk",
+      "template": "reference/theme-neon/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              125,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              106,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              106,
+              "up"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              125,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "close",
+      "page": "root/desk",
+      "template": "reference/theme-neon/",
+      "timeline": [
+        {
+          "emit": [
+            [
+              56,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              62,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              62,
+              "up"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              56,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "lock",
+      "page": "sidebar",
+      "template": "reference/theme-neon/",
+      "timeline": []
+    },
+    {
+      "component": "switch_side",
+      "page": "sidebar",
+      "template": "reference/theme-neon/",
+      "timeline": []
+    },
+    {
+      "component": "mouse",
+      "page": "sidebar",
+      "template": "reference/theme-neon/",
+      "timeline": []
+    },
+    {
+      "component": "quit",
+      "page": "sidebar",
+      "template": "reference/theme-neon/",
+      "timeline": []
+    },
+    {
+      "component": "volume_down",
+      "page": "root/home",
+      "template": "embedded/desktop-fallback.yaml",
+      "timeline": [
+        {
+          "emit": [
+            [
+              114,
+              "down"
+            ],
+            [
+              114,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "volume_up",
+      "page": "root/home",
+      "template": "embedded/desktop-fallback.yaml",
+      "timeline": [
+        {
+          "emit": [
+            [
+              115,
+              "down"
+            ],
+            [
+              115,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "open_apps",
+      "page": "root/home",
+      "template": "embedded/desktop-fallback.yaml",
+      "timeline": []
+    },
+    {
+      "component": "open_games",
+      "page": "root/home",
+      "template": "embedded/desktop-fallback.yaml",
+      "timeline": []
+    },
+    {
+      "component": "open_browser",
+      "page": "root/home",
+      "template": "embedded/desktop-fallback.yaml",
+      "timeline": []
+    },
+    {
+      "component": "open_windows",
+      "page": "root/home",
+      "template": "embedded/desktop-fallback.yaml",
+      "timeline": []
+    },
+    {
+      "component": "open_media",
+      "page": "root/home",
+      "template": "embedded/desktop-fallback.yaml",
+      "timeline": []
+    },
+    {
+      "component": "launch_browser",
+      "page": "apps/main",
+      "template": "embedded/desktop-fallback.yaml",
+      "timeline": []
+    },
+    {
+      "component": "launch_explorer",
+      "page": "apps/main",
+      "template": "embedded/desktop-fallback.yaml",
+      "timeline": []
+    },
+    {
+      "component": "launch_calculator",
+      "page": "apps/main",
+      "template": "embedded/desktop-fallback.yaml",
+      "timeline": []
+    },
+    {
+      "component": "launch_onepassword",
+      "page": "apps/main",
+      "template": "embedded/desktop-fallback.yaml",
+      "timeline": []
+    },
+    {
+      "component": "launch_gemini",
+      "page": "apps/main",
+      "template": "embedded/desktop-fallback.yaml",
+      "timeline": []
+    },
+    {
+      "component": "launch_slack",
+      "page": "apps/main",
+      "template": "embedded/desktop-fallback.yaml",
+      "timeline": []
+    },
+    {
+      "component": "launch_telegram",
+      "page": "apps/main",
+      "template": "embedded/desktop-fallback.yaml",
+      "timeline": []
+    },
+    {
+      "component": "launch_whatsapp",
+      "page": "apps/main",
+      "template": "embedded/desktop-fallback.yaml",
+      "timeline": []
+    },
+    {
+      "component": "launch_discord",
+      "page": "apps/main",
+      "template": "embedded/desktop-fallback.yaml",
+      "timeline": []
+    },
+    {
+      "component": "launch_spotify",
+      "page": "apps/main",
+      "template": "embedded/desktop-fallback.yaml",
+      "timeline": []
+    },
+    {
+      "component": "launch_steam",
+      "page": "games/main",
+      "template": "embedded/desktop-fallback.yaml",
+      "timeline": []
+    },
+    {
+      "component": "launch_battlenet",
+      "page": "games/main",
+      "template": "embedded/desktop-fallback.yaml",
+      "timeline": []
+    },
+    {
+      "component": "launch_razer",
+      "page": "games/main",
+      "template": "embedded/desktop-fallback.yaml",
+      "timeline": []
+    },
+    {
+      "component": "new_tab",
+      "page": "browser/main",
+      "template": "embedded/desktop-fallback.yaml",
+      "timeline": [
+        {
+          "emit": [
+            [
+              29,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              20,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              20,
+              "up"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              29,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "close_tab",
+      "page": "browser/main",
+      "template": "embedded/desktop-fallback.yaml",
+      "timeline": [
+        {
+          "emit": [
+            [
+              29,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              17,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              17,
+              "up"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              29,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "reopen_tab",
+      "page": "browser/main",
+      "template": "embedded/desktop-fallback.yaml",
+      "timeline": [
+        {
+          "emit": [
+            [
+              29,
+              "down"
+            ],
+            [
+              42,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              20,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              20,
+              "up"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              42,
+              "up"
+            ],
+            [
+              29,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "previous_tab",
+      "page": "browser/main",
+      "template": "embedded/desktop-fallback.yaml",
+      "timeline": [
+        {
+          "emit": [
+            [
+              29,
+              "down"
+            ],
+            [
+              42,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              15,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              15,
+              "up"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              42,
+              "up"
+            ],
+            [
+              29,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "next_tab",
+      "page": "browser/main",
+      "template": "embedded/desktop-fallback.yaml",
+      "timeline": [
+        {
+          "emit": [
+            [
+              29,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              15,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              15,
+              "up"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              29,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "reload",
+      "page": "browser/main",
+      "template": "embedded/desktop-fallback.yaml",
+      "timeline": [
+        {
+          "emit": [
+            [
+              63,
+              "down"
+            ],
+            [
+              63,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "full_screen",
+      "page": "browser/main",
+      "template": "embedded/desktop-fallback.yaml",
+      "timeline": [
+        {
+          "emit": [
+            [
+              87,
+              "down"
+            ],
+            [
+              87,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "full_screen",
+      "page": "browser/main",
+      "press": 2,
+      "template": "embedded/desktop-fallback.yaml",
+      "timeline": [
+        {
+          "emit": [
+            [
+              87,
+              "down"
+            ],
+            [
+              87,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "address_bar",
+      "page": "browser/main",
+      "template": "embedded/desktop-fallback.yaml",
+      "timeline": [
+        {
+          "emit": [
+            [
+              29,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              38,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              38,
+              "up"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              29,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "history",
+      "page": "browser/main",
+      "template": "embedded/desktop-fallback.yaml",
+      "timeline": [
+        {
+          "emit": [
+            [
+              29,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              35,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              35,
+              "up"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              29,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "downloads",
+      "page": "browser/main",
+      "template": "embedded/desktop-fallback.yaml",
+      "timeline": [
+        {
+          "emit": [
+            [
+              29,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              36,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              36,
+              "up"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              29,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "copy",
+      "page": "windows/main",
+      "template": "embedded/desktop-fallback.yaml",
+      "timeline": [
+        {
+          "emit": [
+            [
+              29,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              46,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              46,
+              "up"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              29,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "cut",
+      "page": "windows/main",
+      "template": "embedded/desktop-fallback.yaml",
+      "timeline": [
+        {
+          "emit": [
+            [
+              29,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              45,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              45,
+              "up"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              29,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "paste",
+      "page": "windows/main",
+      "template": "embedded/desktop-fallback.yaml",
+      "timeline": [
+        {
+          "emit": [
+            [
+              29,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              47,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              47,
+              "up"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              29,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "undo",
+      "page": "windows/main",
+      "template": "embedded/desktop-fallback.yaml",
+      "timeline": [
+        {
+          "emit": [
+            [
+              29,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              44,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              44,
+              "up"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              29,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "redo",
+      "page": "windows/main",
+      "template": "embedded/desktop-fallback.yaml",
+      "timeline": [
+        {
+          "emit": [
+            [
+              29,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              21,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              21,
+              "up"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              29,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "select_all",
+      "page": "windows/main",
+      "template": "embedded/desktop-fallback.yaml",
+      "timeline": [
+        {
+          "emit": [
+            [
+              29,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              30,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              30,
+              "up"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              29,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "find",
+      "page": "windows/main",
+      "template": "embedded/desktop-fallback.yaml",
+      "timeline": [
+        {
+          "emit": [
+            [
+              29,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              33,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              33,
+              "up"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              29,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "task_manager",
+      "page": "windows/main",
+      "template": "embedded/desktop-fallback.yaml",
+      "timeline": [
+        {
+          "emit": [
+            [
+              29,
+              "down"
+            ],
+            [
+              42,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              1,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              1,
+              "up"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              42,
+              "up"
+            ],
+            [
+              29,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "show_desktop",
+      "page": "windows/main",
+      "template": "embedded/desktop-fallback.yaml",
+      "timeline": [
+        {
+          "emit": [
+            [
+              125,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              32,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              32,
+              "up"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              125,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "screenshot",
+      "page": "windows/main",
+      "template": "embedded/desktop-fallback.yaml",
+      "timeline": [
+        {
+          "emit": [
+            [
+              125,
+              "down"
+            ],
+            [
+              42,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              31,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              31,
+              "up"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              42,
+              "up"
+            ],
+            [
+              125,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "prev_track",
+      "page": "media/main",
+      "template": "embedded/desktop-fallback.yaml",
+      "timeline": [
+        {
+          "emit": [
+            [
+              165,
+              "down"
+            ],
+            [
+              165,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "play_pause",
+      "page": "media/main",
+      "template": "embedded/desktop-fallback.yaml",
+      "timeline": [
+        {
+          "emit": [
+            [
+              164,
+              "down"
+            ],
+            [
+              164,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "next_track",
+      "page": "media/main",
+      "template": "embedded/desktop-fallback.yaml",
+      "timeline": [
+        {
+          "emit": [
+            [
+              163,
+              "down"
+            ],
+            [
+              163,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "stop_media",
+      "page": "media/main",
+      "template": "embedded/desktop-fallback.yaml",
+      "timeline": [
+        {
+          "emit": [
+            [
+              166,
+              "down"
+            ],
+            [
+              166,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "mute",
+      "page": "media/main",
+      "template": "embedded/desktop-fallback.yaml",
+      "timeline": [
+        {
+          "emit": [
+            [
+              113,
+              "down"
+            ],
+            [
+              113,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "back",
+      "page": "sidebar",
+      "template": "embedded/desktop-fallback.yaml",
+      "timeline": []
+    },
+    {
+      "component": "lock",
+      "page": "sidebar",
+      "template": "embedded/desktop-fallback.yaml",
+      "timeline": []
+    },
+    {
+      "component": "mouse",
+      "page": "sidebar",
+      "template": "embedded/desktop-fallback.yaml",
+      "timeline": []
+    },
+    {
+      "component": "quit",
+      "page": "sidebar",
+      "template": "embedded/desktop-fallback.yaml",
+      "timeline": []
+    },
+    {
+      "component": "torch",
+      "page": "root/main",
+      "template": "fixtures/old-languages.yaml",
+      "timeline": [
+        {
+          "emit": [
+            [
+              20,
+              "down"
+            ],
+            [
+              20,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "torch",
+      "page": "root/main",
+      "press": 2,
+      "template": "fixtures/old-languages.yaml",
+      "timeline": [
+        {
+          "emit": [
+            [
+              20,
+              "down"
+            ],
+            [
+              20,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "find",
+      "page": "root/main",
+      "template": "fixtures/old-languages.yaml",
+      "timeline": [
+        {
+          "emit": [
+            [
+              29,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              33,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              33,
+              "up"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              29,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "open_tools",
+      "page": "root/main",
+      "template": "fixtures/old-languages.yaml",
+      "timeline": []
+    },
+    {
+      "component": "hammer",
+      "page": "tools/main",
+      "template": "fixtures/old-languages.yaml",
+      "timeline": [
+        {
+          "emit": [
+            [
+              35,
+              "down"
+            ],
+            [
+              35,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "anvil",
+      "page": "tools/main",
+      "template": "fixtures/old-languages.yaml",
+      "timeline": [
+        {
+          "emit": [
+            [
+              36,
+              "down"
+            ],
+            [
+              36,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "back",
+      "page": "sidebar",
+      "template": "fixtures/old-languages.yaml",
+      "timeline": []
+    },
+    {
+      "component": "lock",
+      "page": "sidebar",
+      "template": "fixtures/old-languages.yaml",
+      "timeline": []
+    },
+    {
+      "component": "find",
+      "language": "es",
+      "page": "root/main",
+      "template": "fixtures/old-languages.yaml",
+      "timeline": [
+        {
+          "emit": [
+            [
+              29,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              48,
+              "down"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              48,
+              "up"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 40
+        },
+        {
+          "emit": [
+            [
+              29,
+              "up"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "component": "hammer",
+      "language": "es",
+      "page": "tools/main",
+      "template": "fixtures/old-languages.yaml",
+      "timeline": []
+    },
+    {
+      "component": "anvil",
+      "language": "es",
+      "page": "tools/main",
+      "template": "fixtures/old-languages.yaml",
+      "timeline": [
+        {
+          "emit": [
+            [
+              36,
+              "down"
+            ],
+            [
+              36,
+              "up"
+            ]
+          ]
+        },
+        {
+          "sleep_ms": 50
+        },
+        {
+          "emit": [
+            [
+              37,
+              "down"
+            ],
+            [
+              37,
+              "up"
+            ]
+          ]
+        }
+      ]
     }
   ]
 }

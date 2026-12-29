@@ -1452,6 +1452,7 @@ mod tests {
     ) -> Vec<DesktopButton> {
         components
             .iter()
+            .map(without_other_languages)
             .map(|c| {
                 let icon = c
                     .visual
@@ -1841,7 +1842,7 @@ sidebar:
                     b(
                         "full_screen",
                         (1, 1),
-                        r#"keys: "f11", show: { source: self.toggle, states: [{ value: on, label: "Exit full screen", languages: { es: { label: "Salir de pantalla completa" } } }] }"#,
+                        r#"keys: "f11", show: { source: self.toggle, states: [{ value: on, label: "Exit full screen", languages: { es: { label: "Pantalla normal" } } }] }"#,
                         ("Full screen", "Pantalla completa"),
                         "maximize",
                     ),
@@ -2284,6 +2285,9 @@ sidebar:
                 named("icons", "Icons", "Iconos"),
             ]
         );
+        let buttons_of = |components: &[plinth_domain::Component]| -> Vec<_> {
+            components.iter().map(without_other_languages).collect()
+        };
         let b = features_button;
         let expected: [Vec<plinth_domain::Component>; 8] = [
             vec![
@@ -2304,7 +2308,7 @@ sidebar:
                     "arrows",
                     (0, 3),
                     r#"keys: ["left", "left"]"#,
-                    ("Left twice", "Dos a la izquierda"),
+                    ("Left twice", "Dos veces a la izq."),
                 ),
                 b(
                     "explorer",
@@ -2429,15 +2433,12 @@ sidebar:
                 ),
             ],
         ];
-        let pages: Vec<&[plinth_domain::Component]> = template
+        let pages: Vec<Vec<_>> = template
             .pages()
             .iter()
-            .map(|page| page.components())
+            .map(|page| buttons_of(page.components()))
             .collect();
-        assert_eq!(
-            pages,
-            expected.iter().map(Vec::as_slice).collect::<Vec<_>>()
-        );
+        assert_eq!(pages, expected);
         // Every page, the root's and each folder's, is two rows of five,
         // however few its buttons.
         let folder_pages = template.folders().iter().flat_map(|f| f.pages());
@@ -2459,7 +2460,12 @@ sidebar:
                 let pages: Vec<_> = folder
                     .pages()
                     .iter()
-                    .map(|page| (page.id().as_str().to_string(), page.components().to_vec()))
+                    .map(|page| {
+                        (
+                            page.id().as_str().to_string(),
+                            buttons_of(page.components()),
+                        )
+                    })
                     .collect();
                 (
                     folder.id().as_str().to_string(),
@@ -2519,7 +2525,7 @@ sidebar:
             plinth_domain::SidebarSide::Right
         );
         assert_eq!(
-            template.sidebar().components,
+            buttons_of(&template.sidebar().components),
             [
                 features_icon(
                     "back",
@@ -2618,28 +2624,6 @@ sidebar:
         assert_eq!(style("clock_seconds"), Some(vec![]));
     }
 
-    /// Labels that read the same in Spanish: proper names, and words Spanish
-    /// uses as they are.
-    const SAME_IN_SPANISH: &[&str] = &[
-        "Discord",
-        "Steam",
-        "Battle.net",
-        "1Password",
-        "WhatsApp",
-        "Telegram",
-        "Slack",
-        "Spotify",
-        "Gemini",
-        "Razer",
-        "V Blood",
-        "Clan",
-        "Chat",
-        "{value}",
-        "CPU {value}%",
-        "RAM {value}%",
-        "{value} GB",
-    ];
-
     /// The bundled template `name` with its icons.
     fn load_bundled(name: &str) -> Template {
         let package = shipped_dir().read(name).unwrap();
@@ -2654,105 +2638,18 @@ sidebar:
         LanguageTag::parse("es").unwrap()
     }
 
-    /// Every button with a label of `desktop/`, `features.yaml` and
-    /// `v-rising/` has a Spanish label, which only changes the label and reads
-    /// differently. A proper name may be written once, for every language, or
-    /// again as it is.
-    #[test]
-    fn every_bundled_button_speaks_spanish() {
-        for name in ["desktop/", "features.yaml", "v-rising/"] {
-            let template = load_bundled(name);
-            let mut labelled = 0;
-            for component in template.components() {
-                let id = component.id.as_str();
-                let Some(label) = component.visual.label.as_deref() else {
-                    continue;
-                };
-                labelled += 1;
-                let entry = match component.languages.get(&spanish()) {
-                    Some(entry) => entry,
-                    None if SAME_IN_SPANISH.contains(&label) => continue,
-                    None => panic!("`{name}` `{id}` has no Spanish entry"),
-                };
-                assert_eq!(entry.action, None, "`{name}` `{id}` changes its tap");
-                let spanish_label = match entry.label.as_deref() {
-                    Some(label) => label,
-                    None => panic!("`{name}` `{id}` has no Spanish label"),
-                };
-                if SAME_IN_SPANISH.contains(&label) {
-                    assert_eq!(spanish_label, label, "`{name}` `{id}`");
-                } else {
-                    assert_ne!(spanish_label, label, "`{name}` `{id}` is not translated");
-                }
-                let others: Vec<&LanguageTag> = component
-                    .languages
-                    .keys()
-                    .filter(|language| **language != spanish())
-                    .collect();
-                assert!(others.is_empty(), "`{name}` `{id}` has {others:?}");
-            }
-            assert!(labelled > 0, "`{name}` has no labels");
-            assert_eq!(
-                template.text_languages().into_iter().collect::<Vec<_>>(),
-                [spanish()],
-                "`{name}`"
-            );
-        }
-    }
-
-    /// Every page and folder of `desktop/`, `features.yaml` and `v-rising/`
-    /// that has a name has a Spanish one that reads differently, unless it is
-    /// a proper name written once for every language; a page without a name
-    /// has none.
-    #[test]
-    fn every_bundled_name_speaks_spanish() {
-        fn check(
-            template: &str,
-            place: &str,
-            name: Option<&DisplayName>,
-            names: &BTreeMap<LanguageTag, DisplayName>,
-        ) {
-            match name {
-                None => assert!(
-                    names.is_empty(),
-                    "`{template}` {place} has no name but has {names:?}"
-                ),
-                Some(name) => {
-                    let spanish_name = match names.get(&spanish()) {
-                        Some(spanish_name) => spanish_name,
-                        None if SAME_IN_SPANISH.contains(&name.as_str()) => return,
-                        None => panic!("`{template}` {place} has no Spanish name"),
-                    };
-                    assert_ne!(spanish_name, name, "`{template}` {place} is not translated");
-                    assert_eq!(names.len(), 1, "`{template}` {place} has {names:?}");
-                }
+    /// `component` with its texts in English and in Spanish alone: what these
+    /// tests write by hand. That none lacks a language is looked at in
+    /// `packaging.rs`.
+    fn without_other_languages(component: &plinth_domain::Component) -> plinth_domain::Component {
+        let mut component = component.clone();
+        component.languages.retain(|tag, _| *tag == spanish());
+        if let Some(show) = &mut component.show {
+            for face in &mut show.faces {
+                face.languages.retain(|tag, _| *tag == spanish());
             }
         }
-        let mut named = 0;
-        for template_name in ["desktop/", "features.yaml", "v-rising/"] {
-            let template = load_bundled(template_name);
-            let pages = template.pages().iter().map(|page| (page, String::new()));
-            let folder_pages = template.folders().iter().flat_map(|folder| {
-                folder
-                    .pages()
-                    .iter()
-                    .map(move |page| (page, format!(" of folder `{}`", folder.id().as_str())))
-            });
-            for (page, of) in pages.chain(folder_pages) {
-                let place = format!("page `{}`{of}", page.id().as_str());
-                named += usize::from(page.name().is_some());
-                check(template_name, &place, page.name(), page.names());
-            }
-            for folder in template.folders() {
-                let place = format!("folder `{}`", folder.id().as_str());
-                named += usize::from(folder.name().is_some());
-                check(template_name, &place, folder.name(), folder.names());
-            }
-        }
-        // `desktop/`: its five folders; `features.yaml`: its eight pages and
-        // two folders; `v-rising/`: two pages, three folders and the page of
-        // each.
-        assert_eq!(named, 23);
+        component
     }
 
     /// What a button does and where it is, and its languages, without how it

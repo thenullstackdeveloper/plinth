@@ -11,30 +11,52 @@ grid: { rows: 3, cols: 6 }
 theme: arte
 pages:
   - id: actions
-    name: "Actions"
+    name: { en: "Actions", es: "Acciones", pt-BR: "Ações", fr: "Actions", de: "Aktionen", pl: "Akcje",
+        ru: "Действия", zh-Hans: "行动", ja: "アクション", ko: "행동" }
     components:
-      - { id: strike, position: { row: 0, col: 0 }, keys: "1", label: "Strike", image: "frame.svg", icon: "game:lorc/broadsword", hide_label: true }
-      - { id: volley, position: { row: 0, col: 1 }, keys: "2", label: "Volley", image: "frame.svg", icon: "game:lorc/high-shot", hide_label: true }
-      - { id: fireball, position: { row: 0, col: 2 }, keys: "3", label: "Fireball", image: "frame.svg", icon: "game:lorc/fireball", hide_label: true, tone: group-5 }
-      - { id: frost, position: { row: 0, col: 3 }, keys: "4", label: "Frost", image: "frame.svg", icon: "game:lorc/ice-bolt", hide_label: true, tone: info }
-      - { id: lightning, position: { row: 0, col: 4 }, keys: "5", label: "Lightning", image: "frame.svg", icon: "game:lorc/lightning-helix", hide_label: true, tone: group-1 }
-      - { id: ward, position: { row: 0, col: 5 }, keys: "6", label: "Ward", image: "frame.svg", icon: "game:lorc/checked-shield", hide_label: true, tone: group-2 }
-      - { id: heal, position: { row: 1, col: 0 }, keys: "q", label: "Heal", image: "frame.svg", icon: "game:lorc/bubbling-flask", hide_label: true, tone: success }
-      - { id: potion, position: { row: 1, col: 1 }, keys: "e", label: "Potion", image: "frame.svg", icon: "game:lorc/potion-ball", hide_label: true, tone: group-3 }
-      - { id: sprint, position: { row: 1, col: 2 }, keys: "r", label: "Sprint", image: "frame.svg", icon: "game:lorc/sprint", hide_label: true }
-      - { id: jump, position: { row: 1, col: 3 }, keys: "f", label: "Jump", image: "frame.svg", icon: "game:delapouite/jump-across", hide_label: true }
-      - { id: mount, position: { row: 1, col: 4 }, keys: "t", label: "Mount", image: "frame.svg", icon: "game:delapouite/horse-head", hide_label: true, tone: group-4 }
-      - { id: camp, position: { row: 1, col: 5 }, keys: "g", label: "Camp", image: "frame.svg", icon: "game:lorc/campfire", hide_label: true, tone: warning }
-      - { id: bag, position: { row: 2, col: 0 }, keys: "i", label: "Bag", image: "frame.svg", icon: "game:delapouite/backpack" }
-      - { id: map, position: { row: 2, col: 1 }, keys: "m", label: "Map", image: "frame.svg", icon: "game:lorc/treasure-map" }
-      - { id: quests, position: { row: 2, col: 2 }, keys: "l", label: "Quests", image: "frame.svg", icon: "game:lorc/scroll-unfurled", hide_label: true, tone: muted }
-      - { id: compass, position: { row: 2, col: 3 }, keys: "f1", label: "Compass", image: "frame.svg", icon: "game:lorc/compass", hide_label: true, tone: accent }
+      - { id: strike, position: { row: 0, col: 0 }, keys: "1", label: { en: "Strike", es: "Golpe", pt-BR: "Golpe", fr: "Frappe", de: "Schlag", pl: "Cios",
+          ru: "Удар", zh-Hans: "打击", ja: "打撃", ko: "강타" }, image: "frame.svg", icon: "game:lorc/broadsword", hide_label: true }
+      - { id: volley, position: { row: 0, col: 1 }, keys: "2", label: { en: "Volley", es: "Andanada", pt-BR: "Saraivada", fr: "Salve", de: "Salve", pl: "Salwa",
+          ru: "Залп", zh-Hans: "齐射", ja: "一斉射撃", ko: "일제 사격" }, image: "frame.svg", icon: "game:lorc/high-shot", hide_label: true }
+      - { id: fireball, position: { row: 0, col: 2 }, keys: "3", label: { en: "Fireball", es: "Bola de fuego", pt-BR: "Bola de fogo", fr: "Boule de feu", de: "Feuerball", pl: "Kula ognia",
+          ru: "Огненный шар", zh-Hans: "火球术", ja: "火球", ko: "화염구" }, image: "frame.svg", icon: "game:lorc/fireball", hide_label: true, tone: group-5 }
+      - { id: frost, position: { row: 0, col: 3 }, keys: "4", label: { en: "Frost", es: "Escarcha", pt-BR: "Gelo", fr: "Givre", de: "Frost", pl: "Mróz",
+          ru: "Мороз", zh-Hans: "冰霜", ja: "氷結", ko: "서리" }, image: "frame.svg", icon: "game:lorc/ice-bolt", hide_label: true, tone: info }
+      - { id: lightning, position: { row: 0, col: 4 }, keys: "5", label: { en: "Lightning", es: "Rayo", pt-BR: "Raio", fr: "Foudre", de: "Blitz", pl: "Błyskawica",
+          ru: "Молния", zh-Hans: "闪电", ja: "雷撃", ko: "번개" }, image: "frame.svg", icon: "game:lorc/lightning-helix", hide_label: true, tone: group-1 }
+      - { id: ward, position: { row: 0, col: 5 }, keys: "6", label: { en: "Ward", es: "Escudo", pt-BR: "Proteção", fr: "Bouclier", de: "Schild", pl: "Tarcza",
+          ru: "Щит", zh-Hans: "护盾", ja: "魔法の盾", ko: "보호막" }, image: "frame.svg", icon: "game:lorc/checked-shield", hide_label: true, tone: group-2 }
+      - { id: heal, position: { row: 1, col: 0 }, keys: "q", label: { en: "Heal", es: "Curar", pt-BR: "Curar", fr: "Soin", de: "Heilen", pl: "Leczenie",
+          ru: "Лечение", zh-Hans: "治疗", ja: "回復", ko: "치유" }, image: "frame.svg", icon: "game:lorc/bubbling-flask", hide_label: true, tone: success }
+      - { id: potion, position: { row: 1, col: 1 }, keys: "e", label: { en: "Potion", es: "Poción", pt-BR: "Poção", fr: "Potion", de: "Trank", pl: "Mikstura",
+          ru: "Зелье", zh-Hans: "药水", ja: "ポーション", ko: "물약" }, image: "frame.svg", icon: "game:lorc/potion-ball", hide_label: true, tone: group-3 }
+      - { id: sprint, position: { row: 1, col: 2 }, keys: "r", label: { en: "Sprint", es: "Esprintar", pt-BR: "Correr", fr: "Sprint", de: "Sprinten", pl: "Sprint",
+          ru: "Спринт", zh-Hans: "冲刺", ja: "ダッシュ", ko: "전력 질주" }, image: "frame.svg", icon: "game:lorc/sprint", hide_label: true }
+      - { id: jump, position: { row: 1, col: 3 }, keys: "f", label: { en: "Jump", es: "Saltar", pt-BR: "Pular", fr: "Saut", de: "Springen", pl: "Skok",
+          ru: "Прыжок", zh-Hans: "跳跃", ja: "ジャンプ", ko: "점프" }, image: "frame.svg", icon: "game:delapouite/jump-across", hide_label: true }
+      - { id: mount, position: { row: 1, col: 4 }, keys: "t", label: { en: "Mount", es: "Montura", pt-BR: "Montaria", fr: "Monture", de: "Reittier", pl: "Wierzchowiec",
+          ru: "Скакун", zh-Hans: "坐骑", ja: "騎乗", ko: "탈것" }, image: "frame.svg", icon: "game:delapouite/horse-head", hide_label: true, tone: group-4 }
+      - { id: camp, position: { row: 1, col: 5 }, keys: "g", label: { en: "Camp", es: "Campamento", pt-BR: "Acampamento", fr: "Camp", de: "Lager", pl: "Obóz",
+          ru: "Лагерь", zh-Hans: "营地", ja: "キャンプ", ko: "야영지" }, image: "frame.svg", icon: "game:lorc/campfire", hide_label: true, tone: warning }
+      - { id: bag, position: { row: 2, col: 0 }, keys: "i", label: { en: "Bag", es: "Bolsa", pt-BR: "Bolsa", fr: "Sac", de: "Tasche", pl: "Torba",
+          ru: "Сумка", zh-Hans: "背包", ja: "バッグ", ko: "가방" }, image: "frame.svg", icon: "game:delapouite/backpack" }
+      - { id: map, position: { row: 2, col: 1 }, keys: "m", label: { en: "Map", es: "Mapa", pt-BR: "Mapa", fr: "Carte", de: "Karte", pl: "Mapa",
+          ru: "Карта", zh-Hans: "地图", ja: "マップ", ko: "지도" }, image: "frame.svg", icon: "game:lorc/treasure-map" }
+      - { id: quests, position: { row: 2, col: 2 }, keys: "l", label: { en: "Quests", es: "Misiones", pt-BR: "Missões", fr: "Quêtes", de: "Quests", pl: "Zadania",
+          ru: "Задания", zh-Hans: "任务", ja: "クエスト", ko: "퀘스트" }, image: "frame.svg", icon: "game:lorc/scroll-unfurled", hide_label: true, tone: muted }
+      - { id: compass, position: { row: 2, col: 3 }, keys: "f1", label: { en: "Compass", es: "Brújula", pt-BR: "Bússola", fr: "Boussole", de: "Kompass", pl: "Kompas",
+          ru: "Компас", zh-Hans: "罗盘", ja: "コンパス", ko: "나침반" }, image: "frame.svg", icon: "game:lorc/compass", hide_label: true, tone: accent }
       # (2, 4) is left empty.
-      - { id: leave, position: { row: 2, col: 5 }, keys: "f10", label: "Leave", image: "frame.svg", icon: "game:delapouite/exit-door", tone: danger }
+      - { id: leave, position: { row: 2, col: 5 }, keys: "f10", label: { en: "Leave", es: "Volver", pt-BR: "Voltar", fr: "Sortir", de: "Verlassen", pl: "Wróć",
+          ru: "Уйти", zh-Hans: "离开", ja: "出る", ko: "나가기" }, image: "frame.svg", icon: "game:delapouite/exit-door", tone: danger }
 sidebar:
   default_side: right
   components:
-    - { id: lock, position: { row: 0, col: 0 }, action: "app.toggle_lock", label: "Lock", icon: "lucide:lock" }
-    - { id: switch_side, position: { row: 1, col: 0 }, action: "app.switch_sidebar", label: "Side", icon: "lucide:arrow-left-right" }
-    - { id: mouse, position: { row: 2, col: 0 }, action: "app.toggle_mouse_guard", label: "Mouse", icon: "lucide:mouse-pointer-2" }
-    - { id: quit, position: { row: 3, col: 0 }, action: "app.quit", label: "Quit" }
+    - { id: lock, position: { row: 0, col: 0 }, action: "app.toggle_lock", label: { en: "Lock", es: "Bloqueo", pt-BR: "Travar", fr: "Verrou", de: "Sperren", pl: "Blokada",
+        ru: "Замок", zh-Hans: "锁定", ja: "ロック", ko: "잠금" }, icon: "lucide:lock" }
+    - { id: switch_side, position: { row: 1, col: 0 }, action: "app.switch_sidebar", label: { en: "Side", es: "Lado", pt-BR: "Lado", fr: "Côté", de: "Leiste", pl: "Bok",
+        ru: "Край", zh-Hans: "换边", ja: "左右", ko: "좌우" }, icon: "lucide:arrow-left-right" }
+    - { id: mouse, position: { row: 2, col: 0 }, action: "app.toggle_mouse_guard", label: { en: "Mouse", es: "Ratón", pt-BR: "Mouse", fr: "Souris", de: "Maus", pl: "Mysz",
+        ru: "Мышь", zh-Hans: "鼠标", ja: "マウス", ko: "마우스" }, icon: "lucide:mouse-pointer-2" }
+    - { id: quit, position: { row: 3, col: 0 }, action: "app.quit", label: { en: "Quit", es: "Salir", pt-BR: "Sair", fr: "Quitter", de: "Beenden", pl: "Wyjdź",
+        ru: "Выход", zh-Hans: "退出", ja: "終了", ko: "종료" } }

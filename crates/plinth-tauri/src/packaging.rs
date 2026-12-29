@@ -2,14 +2,19 @@
 //! license have to agree across `tauri.conf.json`, Cargo and `ui/package.json`.
 
 use std::collections::BTreeMap;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
+use plinth_application::testing::{FakeClock, FakeInputSender, InMemoryConfigStore};
 use plinth_application::GameKeybindProvider;
-use plinth_domain::Template;
+use plinth_domain::{LanguageTag, PanelSize, Template};
 use plinth_infra::keybinds_static::StaticKeybindProvider;
-use plinth_infra::template_dir::TemplateDir;
+use plinth_infra::strict_yaml;
+use plinth_infra::template_dir::{TemplateDir, TemplatePackage};
 use plinth_infra::template_fs::FsTemplateSource;
 use serde_json::{json, Value};
+
+use crate::panel::Panel;
+use crate::say::UiLanguage;
 
 const LICENSE_ID: &str = "PolyForm-Noncommercial-1.0.0";
 const REQUIRED_NOTICE: &str =
@@ -453,4 +458,385 @@ fn the_app_icon_is_plinths_own() {
         let len = repo_bytes(path).len();
         assert!(len > 800, "{path} weighs {len} bytes, a plain square");
     }
+}
+
+// --- The templates of the repository, in every language of Plinth ---
+
+/// The texts a template of Plinth may write once, for every language: the
+/// names of programs, of keys and of what the system measures, and a value
+/// alone.
+const SAME_EVERYWHERE: &[&str] = &[
+    // Programs.
+    "1Password",
+    "Battle.net",
+    "Discord",
+    "Gemini",
+    "Razer",
+    "Slack",
+    "Spotify",
+    "Steam",
+    "Telegram",
+    "WhatsApp",
+    // Keys.
+    "Ctrl+A",
+    "Ctrl+C",
+    "Ctrl+F",
+    "Ctrl+S",
+    "Ctrl+V",
+    "Ctrl+Y",
+    "Ctrl+Z",
+    "F5",
+    "Num 8",
+    // What is measured, and its value.
+    "CPU",
+    "CPU {value}%",
+    "RAM",
+    "RAM {value}%",
+    "{value}",
+    "{value} GB",
+    "{value}%",
+];
+
+/// The texts whose translations read as the English in more languages than
+/// [`untranslated`] allows, each with why.
+const ALIKE: &[(&str, &str)] = &[
+    ("Combo", "the languages of Latin letters took the word"),
+    (
+        "V Blood",
+        "a name of the game, kept in the languages of Latin letters",
+    ),
+    ("Zoom", "the languages of Latin letters took the word"),
+];
+
+/// The languages of Plinth that do not write with Latin letters: a word of
+/// theirs is never the English one.
+const OTHER_LETTERS: [&str; 4] = ["ru", "zh-Hans", "ja", "ko"];
+
+fn crate_dir() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+}
+
+/// Every template under `folder`, at any depth, by its path from there. Links
+/// are not followed, nor are hidden folders and what a build or an
+/// installation leaves entered.
+fn templates_under(folder: &Path) -> BTreeMap<String, String> {
+    fn walk(root: &Path, folder: &Path, found: &mut BTreeMap<String, String>) {
+        let entries = std::fs::read_dir(folder)
+            .unwrap_or_else(|error| panic!("{} can be read: {error}", folder.display()));
+        for entry in entries {
+            let entry = entry.expect("its entries can be read");
+            let (path, kind) = (entry.path(), entry.file_type().expect("its kind"));
+            let name = entry.file_name().to_string_lossy().into_owned();
+            if kind.is_dir() {
+                let skipped = ["node_modules", "target", "dist"].contains(&name.as_str());
+                if !skipped && !name.starts_with('.') {
+                    walk(root, &path, found);
+                }
+            } else if kind.is_file() && (name.ends_with(".yaml") || name.ends_with(".yml")) {
+                let text = std::fs::read_to_string(&path)
+                    .unwrap_or_else(|error| panic!("{} can be read: {error}", path.display()));
+                if text.lines().any(|line| line.starts_with("schema_version:")) {
+                    let from_root = path.strip_prefix(root).expect("it is under the root");
+                    let from_root = from_root.to_string_lossy().replace('\\', "/");
+                    found.insert(from_root, text);
+                }
+            }
+        }
+    }
+    let mut found = BTreeMap::new();
+    walk(folder, folder, &mut found);
+    assert!(!found.is_empty(), "no template under {}", folder.display());
+    found
+}
+
+/// The place `next` in the place `at`: `pages.home`.
+fn join(at: &str, next: &str) -> String {
+    if at.is_empty() {
+        next.to_string()
+    } else {
+        format!("{at}.{next}")
+    }
+}
+
+/// Calls `see` with each key of each mapping of `value`, with its value and
+/// where its mapping is: `pages.home.components.clock`, by the `id` of what
+/// has one.
+fn each_key<'a>(value: &'a Value, at: &str, see: &mut dyn FnMut(&str, &'a str, &'a Value)) {
+    match value {
+        Value::Object(entries) => {
+            for (key, value) in entries {
+                see(at, key, value);
+                each_key(value, &join(at, key), see);
+            }
+        }
+        Value::Array(items) => {
+            for (index, item) in items.iter().enumerate() {
+                let index = index.to_string();
+                let id = item.get("id").and_then(Value::as_str).unwrap_or(&index);
+                each_key(item, &join(at, id), see);
+            }
+        }
+        _ => {}
+    }
+}
+
+/// What `text`, a label, a sublabel or a name, lacks of being said in every
+/// language of Plinth.
+fn lacks(text: &Value) -> Option<String> {
+    let entries = match text {
+        Value::String(text) if SAME_EVERYWHERE.contains(&text.as_str()) => return None,
+        Value::Object(entries) => entries,
+        other => return Some(format!("{other} is written once")),
+    };
+    let missing: Vec<&str> = UiLanguage::ALL
+        .into_iter()
+        .map(UiLanguage::tag)
+        .filter(|tag| !entries.contains_key(*tag))
+        .collect();
+    if !missing.is_empty() {
+        return Some(format!("{text} is not in {}", missing.join(", ")));
+    }
+    untranslated(entries).or_else(|| {
+        // A reading keeps its place in every language.
+        let english = entries["en"].as_str()?;
+        let values = |text: &str| text.matches("{value}").count();
+        let lost: Vec<&str> = entries
+            .iter()
+            .filter(|(_, said)| said.as_str().map(values) != Some(values(english)))
+            .map(|(tag, _)| tag.as_str())
+            .collect();
+        (!lost.is_empty()).then(|| format!("{text} loses its value in {}", lost.join(", ")))
+    })
+}
+
+/// Why `entries`, a text in the ten languages, looks forgotten: it is the
+/// English in more than half of the other nine, or in one that has other
+/// letters.
+fn untranslated(entries: &serde_json::Map<String, Value>) -> Option<String> {
+    let english = entries["en"].as_str().unwrap_or_default();
+    if SAME_EVERYWHERE.contains(&english) || ALIKE.iter().any(|(text, _)| *text == english) {
+        return None;
+    }
+    let same: Vec<&str> = UiLanguage::ALL
+        .into_iter()
+        .map(UiLanguage::tag)
+        .filter(|tag| *tag != "en" && entries[*tag] == entries["en"])
+        .collect();
+    let forgotten = same.len() * 2 > 9 || same.iter().any(|tag| OTHER_LETTERS.contains(tag));
+    forgotten.then(|| format!("\"{english}\" is still in English in {}", same.join(", ")))
+}
+
+/// Every text of the templates under each of `folders` that is not in every
+/// language, with where it is.
+fn not_in_every_language(folders: &[&str]) -> Vec<String> {
+    let mut faults = Vec::new();
+    for folder in folders {
+        for (name, text) in templates_under(&crate_dir().join(folder)) {
+            let template = strict_yaml::from_str(&text)
+                .unwrap_or_else(|error| panic!("{folder}/{name} is read: {error}"));
+            let mut texts = 0;
+            each_key(&template, "", &mut |at, key, value| {
+                if ["label", "sublabel", "name"].contains(&key) {
+                    texts += 1;
+                    if let Some(fault) = lacks(value) {
+                        faults.push(format!("{folder}/{name} {}: {fault}", join(at, key)));
+                    }
+                }
+            });
+            // The smallest template there can be has a key and no text.
+            assert!(
+                texts > 0 || name == "minimal.yaml",
+                "{folder}/{name} has no texts"
+            );
+        }
+    }
+    faults
+}
+
+/// Every label, second line and name of the templates Plinth brings, those of
+/// a state too, is in the ten languages, unless it is the same in all.
+#[test]
+fn every_built_in_text_is_in_every_language() {
+    let faults = not_in_every_language(&["bundled-templates", "templates"]);
+    assert!(
+        faults.is_empty(),
+        "{} texts:\n{}",
+        faults.len(),
+        faults.join("\n")
+    );
+}
+
+/// The same for the reference templates, which Storybook shows.
+#[test]
+fn every_reference_text_is_in_every_language() {
+    let faults = not_in_every_language(&["tests/reference"]);
+    assert!(
+        faults.is_empty(),
+        "{} texts:\n{}",
+        faults.len(),
+        faults.join("\n")
+    );
+}
+
+#[test]
+fn a_text_that_is_not_in_every_language_is_told() {
+    let ten = |change: &[(&str, &str)]| {
+        let mut text = json!({
+            "en": "Close", "es": "Cerrar", "pt-BR": "Fechar", "fr": "Fermer",
+            "de": "Schließen", "pl": "Zamknij", "ru": "Закрыть", "zh-Hans": "关闭",
+            "ja": "閉じる", "ko": "닫기"
+        });
+        for (tag, said) in change {
+            text[*tag] = json!(said);
+        }
+        text
+    };
+    let latin = ["es", "pt-BR", "fr", "de", "pl"];
+    let in_english = |tags: &[&'static str]| {
+        let change: Vec<_> = tags.iter().map(|tag| (*tag, "Close")).collect();
+        lacks(&ten(&change))
+    };
+    assert_eq!(lacks(&ten(&[])), None);
+    assert_eq!(lacks(&json!("F5")), None);
+    assert_eq!(
+        lacks(&json!("Close")).as_deref(),
+        Some("\"Close\" is written once")
+    );
+    let mut nine = ten(&[]);
+    nine.as_object_mut().unwrap().remove("pl");
+    let fault = lacks(&nine).expect("Polish is missing");
+    assert!(fault.ends_with(" is not in pl"), "{fault}");
+    // Four of nine may be the English word; five, or one of other letters, not.
+    assert_eq!(in_english(&latin[..4]), None);
+    assert_eq!(
+        in_english(&latin).as_deref(),
+        Some("\"Close\" is still in English in es, pt-BR, fr, de, pl")
+    );
+    assert_eq!(
+        in_english(&["ja"]).as_deref(),
+        Some("\"Close\" is still in English in ja")
+    );
+    let fault = lacks(&ten(&[("en", "Close {value}")])).expect("the value is lost");
+    assert!(fault.contains(" loses its value in "), "{fault}");
+}
+
+/// A panel of `size` on `package`, with its texts in `language`.
+fn panel_in(
+    package: &TemplatePackage,
+    size: PanelSize,
+    language: LanguageTag,
+) -> Result<Panel<FakeInputSender, StaticKeybindProvider, FakeClock, InMemoryConfigStore>, String> {
+    let mut panel = Panel::new(
+        package,
+        StaticKeybindProvider::demo(),
+        FakeInputSender::new(),
+        FakeClock::new(),
+        InMemoryConfigStore::default(),
+        size,
+    )
+    .map_err(|error| error.to_string())?;
+    panel.set_languages(vec![language], None);
+    Ok(panel)
+}
+
+/// Every template Plinth brings opens in each of its languages and is seen in
+/// it, in the window and on a low touch screen.
+#[test]
+fn every_built_in_loads_in_every_language() {
+    let shipped = TemplateDir::new(crate_dir().join("bundled-templates"));
+    let mut packages: Vec<(String, TemplatePackage)> = shipped
+        .list()
+        .unwrap()
+        .into_iter()
+        .map(|name| {
+            let package = shipped.read(&name).unwrap();
+            (name, package)
+        })
+        .collect();
+    assert!(!packages.is_empty(), "no built-in template");
+    let embedded = TemplateDir::new(crate_dir().join("templates"));
+    for name in embedded.list().unwrap() {
+        packages.push((name.clone(), embedded.read(&name).unwrap()));
+    }
+    let mut faults = Vec::new();
+    for (name, package) in &packages {
+        for (width, height) in [(900, 300), (1920, 480)] {
+            for language in UiLanguage::ALL {
+                let place = format!("{name} at {width} × {height} in {}", language.tag());
+                match panel_in(package, PanelSize { width, height }, language.language()) {
+                    Err(error) => faults.push(format!("{place} does not open: {error}")),
+                    Ok(panel) => {
+                        let seen = panel.render().language;
+                        if seen.as_deref() != Some(language.tag()) {
+                            faults.push(format!("{place} is seen in {seen:?}"));
+                        }
+                    }
+                }
+            }
+        }
+    }
+    assert!(faults.is_empty(), "{}", faults.join("\n"));
+}
+
+/// The template kept with its languages the old way, `languages:`, from the
+/// root of the repository: those users have still load.
+const OLD_FORM: &str = "crates/plinth-tauri/tests/fixtures/templates/old-languages.yaml";
+
+/// No template of the repository says its languages the old way, but the
+/// messages about it and the one that shows it still loads.
+#[test]
+fn no_template_keeps_the_old_languages() {
+    let mut old = Vec::new();
+    for (name, text) in templates_under(&crate_dir().join("../..")) {
+        if name.starts_with("crates/plinth-tauri/tests/messages/") {
+            continue;
+        }
+        let template =
+            strict_yaml::from_str(&text).unwrap_or_else(|error| panic!("{name} is read: {error}"));
+        let mut uses = false;
+        each_key(&template, "", &mut |_, key, _| uses |= key == "languages");
+        if uses {
+            old.push(name);
+        }
+    }
+    assert_eq!(old, [OLD_FORM]);
+}
+
+#[test]
+fn a_template_with_the_old_languages_still_loads() {
+    let text = repo_file(OLD_FORM).expect("it exists");
+    let source = FsTemplateSource::new(StaticKeybindProvider::demo().catalog()).unwrap();
+    let template = source
+        .load_str(&text)
+        .unwrap_or_else(|error| panic!("it must load: {error}"));
+    let spanish = LanguageTag::parse("es").unwrap();
+    let said = |template: &Template| {
+        let button = &template.pages()[0].components()[0];
+        let on = &button.show.as_ref().expect("it shows its state").faces[0];
+        [
+            template.pages()[0].name().map(|name| name.as_str().into()),
+            template.folders()[0]
+                .name()
+                .map(|name| name.as_str().into()),
+            button.visual.label.clone(),
+            on.label.clone(),
+        ]
+        .map(Option::unwrap_or_default)
+    };
+    assert_eq!(said(&template), ["Main", "Tools", "Torch", "Torch on"]);
+    assert_eq!(
+        said(&template.in_language(Some(&spanish), None)),
+        [
+            "Principal",
+            "Herramientas",
+            "Antorcha",
+            "Antorcha encendida"
+        ]
+    );
+    // And what it sends in Spanish.
+    let find = |template: &Template| template.pages()[0].components()[1].action.clone();
+    assert_ne!(
+        find(&template),
+        find(&template.in_language(None, Some(&spanish)))
+    );
 }

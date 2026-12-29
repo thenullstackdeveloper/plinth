@@ -1,0 +1,44 @@
+# The languages as templates said them before a text was a map: those already written still load.
+schema_version: "1"
+metadata:
+  game: "Desktop"
+  version: "old-languages"
+  author: "thenullstackdeveloper"
+pages:
+  - id: main
+    name: "Main"
+    languages: { es: { name: "Principal" } }
+    components:
+      - id: torch
+        position: { row: 0, col: 0 }
+        keys: "t"
+        label: "Torch"
+        languages: { es: { label: "Antorcha" } }
+        show:
+          source: self.toggle
+          states:
+            - value: on
+              label: "Torch on"
+              sublabel: "On"
+              languages: { es: { label: "Antorcha encendida", sublabel: "Sí" } }
+      - id: find
+        position: { row: 0, col: 1 }
+        keys: "ctrl+f"
+        label: "Find"
+        sublabel: "Ctrl+F"
+        languages: { es: { keys: "ctrl+b", label: "Buscar", sublabel: "Ctrl+B" } }
+      - { id: open_tools, position: { row: 0, col: 2 }, action: "app.open_folder:tools", label: "Tools" }
+folders:
+  - id: tools
+    name: "Tools"
+    languages: { es: { name: "Herramientas" } }
+    pages:
+      - id: main
+        components:
+          - { id: hammer, position: { row: 0, col: 0 }, keys: "h", label: "Hammer", languages: { es: { action: "app.home" } } }
+          - { id: anvil, position: { row: 0, col: 1 }, keys: "j", label: "Anvil", languages: { es: { steps: [{ keys: "j" }, { wait_ms: 50 }, { keys: "k" }] } } }
+sidebar:
+  default_side: right
+  components:
+    - { id: back, position: { row: 0, col: 0 }, action: "app.back", label: "Back" }
+    - { id: lock, position: { row: 1, col: 0 }, action: "app.toggle_lock", label: "Lock" }

@@ -5,75 +5,125 @@ metadata:
   author: "thenullstackdeveloper"
 pages:
   - id: menus
-    name: { en: "Menus", es: "Menús" }
+    name: { en: "Menus", es: "Menús", pt-BR: "Menus", fr: "Menus", de: "Menüs", pl: "Menu",
+        ru: "Меню", zh-Hans: "菜单", ja: "メニュー", ko: "메뉴" }
     components:
-      - { id: character, position: { row: 0, col: 0 }, keys: "tab", label: { en: "Character", es: "Personaje" }, icon: "game:delapouite/character" }
-      - { id: map, position: { row: 0, col: 1 }, keys: "m", label: { en: "Map", es: "Mapa" }, icon: "game:lorc/treasure-map" }
-      - { id: build_menu, position: { row: 0, col: 2 }, keys: "b", label: { en: "Build", es: "Construir" }, icon: "game:lorc/anvil" }
-      - { id: spellbook, position: { row: 0, col: 3 }, keys: "j", label: { en: "Spellbook", es: "Libro de hechizos" }, icon: "game:delapouite/spell-book" }
-      - { id: v_blood, position: { row: 0, col: 4 }, keys: "k", label: "V Blood", icon: "game:skoll/blood" }
-      - { id: clan, position: { row: 0, col: 5 }, keys: "p", label: "Clan", icon: "game:lorc/minions" }
-      - { id: autorun, position: { row: 0, col: 6 }, hold: "w", label: { en: "Autorun", es: "Autocorrer" }, icon: "game:lorc/sprint" }
-      - { id: chat, position: { row: 1, col: 0 }, keys: "enter", label: "Chat", icon: "game:delapouite/chat-bubble", disabled_when_locked: true }
-      - { id: console, position: { row: 1, col: 1 }, keys: "`", label: { en: "Console", es: "Consola" }, icon: "game:lorc/scroll-unfurled", disabled_when_locked: true }
-      - { id: close_menu, position: { row: 1, col: 2 }, keys: "esc", label: { en: "Close", es: "Cerrar" }, icon: "game:delapouite/exit-door" }
-      - { id: open_inventory, position: { row: 1, col: 3 }, action: "app.open_folder:inventory", label: { en: "Inventory", es: "Inventario" }, icon: "game:delapouite/backpack" }
-      - { id: open_build, position: { row: 1, col: 4 }, action: "app.open_folder:build", label: { en: "Build tools", es: "Herr. de construcción" }, icon: "game:lorc/anvil" }
-      - { id: open_powers, position: { row: 1, col: 5 }, action: "app.open_folder:powers", label: { en: "Powers", es: "Poderes" }, icon: "game:delapouite/vampire-cape" }
-      - { id: blood_heal_main, position: { row: 1, col: 6 }, keys: "shift+7", label: { en: "Blood heal", es: "Curación" }, icon: "game:lorc/heart-drop" }
+      - { id: character, position: { row: 0, col: 0 }, keys: "tab", label: { en: "Character", es: "Personaje", pt-BR: "Perso\u00ADnagem", fr: "Person\u00ADnage", de: "Charakter", pl: "Postać",
+          ru: "Персонаж", zh-Hans: "角色", ja: "キャラクター", ko: "캐릭터" }, icon: "game:delapouite/character" }
+      - { id: map, position: { row: 0, col: 1 }, keys: "m", label: { en: "Map", es: "Mapa", pt-BR: "Mapa", fr: "Carte", de: "Karte", pl: "Mapa",
+          ru: "Карта", zh-Hans: "地图", ja: "マップ", ko: "지도" }, icon: "game:lorc/treasure-map" }
+      - { id: build_menu, position: { row: 0, col: 2 }, keys: "b", label: { en: "Build", es: "Construir", pt-BR: "Construir", fr: "Construire", de: "Baumenü", pl: "Budowanie",
+          ru: "Стройка", zh-Hans: "建造", ja: "建設", ko: "건설" }, icon: "game:lorc/anvil" }
+      - { id: spellbook, position: { row: 0, col: 3 }, keys: "j", label: { en: "Spellbook", es: "Libro de hechizos", pt-BR: "Livro de feitiços", fr: "Grimoire", de: "Zauber\u00ADbuch", pl: "Księga zaklęć",
+          ru: "Заклятия", zh-Hans: "法术书", ja: "スペルブック", ko: "주문책" }, icon: "game:delapouite/spell-book" }
+      - { id: v_blood, position: { row: 0, col: 4 }, keys: "k", label: { en: "V Blood", es: "V Blood", pt-BR: "V Blood", fr: "V Blood", de: "V Blood", pl: "V Blood",
+          ru: "Кровь V", zh-Hans: "V 血", ja: "Vブラッド", ko: "V 블러드" }, icon: "game:skoll/blood" }
+      - { id: clan, position: { row: 0, col: 5 }, keys: "p", label: { en: "Clan", es: "Clan", pt-BR: "Clã", fr: "Clan", de: "Clan", pl: "Klan",
+          ru: "Клан", zh-Hans: "部落", ja: "クラン", ko: "클랜" }, icon: "game:lorc/minions" }
+      - { id: autorun, position: { row: 0, col: 6 }, hold: "w", label: { en: "Autorun", es: "Autocorrer", pt-BR: "Corrida automática", fr: "Course auto", de: "Auto-Lauf", pl: "Autobieg",
+          ru: "Автобег", zh-Hans: "自动奔跑", ja: "自動走行", ko: "자동 달리기" }, icon: "game:lorc/sprint" }
+      - { id: chat, position: { row: 1, col: 0 }, keys: "enter", label: { en: "Chat", es: "Chat", pt-BR: "Chat", fr: "Chat", de: "Chat", pl: "Czat",
+          ru: "Чат", zh-Hans: "聊天", ja: "チャット", ko: "채팅" }, icon: "game:delapouite/chat-bubble", disabled_when_locked: true }
+      - { id: console, position: { row: 1, col: 1 }, keys: "`", label: { en: "Console", es: "Consola", pt-BR: "Console", fr: "Console", de: "Konsole", pl: "Konsola",
+          ru: "Консоль", zh-Hans: "控制台", ja: "コンソール", ko: "콘솔" }, icon: "game:lorc/scroll-unfurled", disabled_when_locked: true }
+      - { id: close_menu, position: { row: 1, col: 2 }, keys: "esc", label: { en: "Close", es: "Cerrar", pt-BR: "Fechar", fr: "Fermer", de: "Schließen", pl: "Zamknij",
+          ru: "Закрыть", zh-Hans: "关闭", ja: "閉じる", ko: "닫기" }, icon: "game:delapouite/exit-door" }
+      - { id: open_inventory, position: { row: 1, col: 3 }, action: "app.open_folder:inventory", label: { en: "Inventory", es: "Inventario", pt-BR: "Inventário", fr: "Inventaire", de: "Inventar", pl: "Ekwipunek",
+          ru: "Инвентарь", zh-Hans: "物品栏", ja: "インベントリ", ko: "인벤토리" }, icon: "game:delapouite/backpack" }
+      - { id: open_build, position: { row: 1, col: 4 }, action: "app.open_folder:build", label: { en: "Build tools", es: "Herr. de obra", pt-BR: "Ferram. de construção", fr: "Outils", de: "Bau-Tools", pl: "Narzędzia budowy",
+          ru: "Инстру\u00ADменты", zh-Hans: "建造工具", ja: "建設ツール", ko: "건설 도구" }, icon: "game:lorc/anvil" }
+      - { id: open_powers, position: { row: 1, col: 5 }, action: "app.open_folder:powers", label: { en: "Powers", es: "Poderes", pt-BR: "Poderes", fr: "Pouvoirs", de: "Kräfte", pl: "Moce",
+          ru: "Силы", zh-Hans: "吸血鬼能力", ja: "パワー", ko: "뱀파이어 능력" }, icon: "game:delapouite/vampire-cape" }
+      - { id: blood_heal_main, position: { row: 1, col: 6 }, keys: "shift+7", label: { en: "Blood heal", es: "Curación", pt-BR: "Cura de sangue", fr: "Soin sanguin", de: "Blutheilung", pl: "Leczenie krwią",
+          ru: "Лечение кровью", zh-Hans: "血液治疗", ja: "血で回復", ko: "피의 치유" }, icon: "game:lorc/heart-drop" }
   - id: emotes
-    name: { en: "Emotes", es: "Gestos" }
+    name: { en: "Emotes", es: "Gestos", pt-BR: "Emotes", fr: "Émotes", de: "Emotes", pl: "Emotki",
+        ru: "Эмоции", zh-Hans: "表情动作", ja: "エモート", ko: "감정 표현" }
     components:
-      - { id: emote_1, position: { row: 0, col: 0 }, keys: "alt+1", label: { en: "Emote 1", es: "Gesto 1" }, icon: "game:delapouite/vampire-dracula" }
-      - { id: emote_2, position: { row: 0, col: 1 }, keys: "alt+2", label: { en: "Emote 2", es: "Gesto 2" }, icon: "game:delapouite/vampire-dracula" }
-      - { id: emote_3, position: { row: 0, col: 2 }, keys: "alt+3", label: { en: "Emote 3", es: "Gesto 3" }, icon: "game:delapouite/vampire-dracula" }
-      - { id: emote_4, position: { row: 0, col: 3 }, keys: "alt+4", label: { en: "Emote 4", es: "Gesto 4" }, icon: "game:delapouite/vampire-dracula" }
-      - { id: emote_5, position: { row: 1, col: 0 }, keys: "alt+5", label: { en: "Emote 5", es: "Gesto 5" }, icon: "game:delapouite/vampire-dracula" }
-      - { id: emote_6, position: { row: 1, col: 1 }, keys: "alt+6", label: { en: "Emote 6", es: "Gesto 6" }, icon: "game:delapouite/vampire-dracula" }
-      - { id: emote_7, position: { row: 1, col: 2 }, keys: "alt+7", label: { en: "Emote 7", es: "Gesto 7" }, icon: "game:delapouite/vampire-dracula" }
-      - { id: emote_8, position: { row: 1, col: 3 }, keys: "alt+8", label: { en: "Emote 8", es: "Gesto 8" }, icon: "game:delapouite/vampire-dracula" }
+      - { id: emote_1, position: { row: 0, col: 0 }, keys: "alt+1", label: { en: "Emote 1", es: "Gesto 1", pt-BR: "Emote 1", fr: "Émote 1", de: "Emote 1", pl: "Emotka 1",
+          ru: "Эмоция 1", zh-Hans: "表情 1", ja: "エモート1", ko: "감정 표현 1" }, icon: "game:delapouite/vampire-dracula" }
+      - { id: emote_2, position: { row: 0, col: 1 }, keys: "alt+2", label: { en: "Emote 2", es: "Gesto 2", pt-BR: "Emote 2", fr: "Émote 2", de: "Emote 2", pl: "Emotka 2",
+          ru: "Эмоция 2", zh-Hans: "表情 2", ja: "エモート2", ko: "감정 표현 2" }, icon: "game:delapouite/vampire-dracula" }
+      - { id: emote_3, position: { row: 0, col: 2 }, keys: "alt+3", label: { en: "Emote 3", es: "Gesto 3", pt-BR: "Emote 3", fr: "Émote 3", de: "Emote 3", pl: "Emotka 3",
+          ru: "Эмоция 3", zh-Hans: "表情 3", ja: "エモート3", ko: "감정 표현 3" }, icon: "game:delapouite/vampire-dracula" }
+      - { id: emote_4, position: { row: 0, col: 3 }, keys: "alt+4", label: { en: "Emote 4", es: "Gesto 4", pt-BR: "Emote 4", fr: "Émote 4", de: "Emote 4", pl: "Emotka 4",
+          ru: "Эмоция 4", zh-Hans: "表情 4", ja: "エモート4", ko: "감정 표현 4" }, icon: "game:delapouite/vampire-dracula" }
+      - { id: emote_5, position: { row: 1, col: 0 }, keys: "alt+5", label: { en: "Emote 5", es: "Gesto 5", pt-BR: "Emote 5", fr: "Émote 5", de: "Emote 5", pl: "Emotka 5",
+          ru: "Эмоция 5", zh-Hans: "表情 5", ja: "エモート5", ko: "감정 표현 5" }, icon: "game:delapouite/vampire-dracula" }
+      - { id: emote_6, position: { row: 1, col: 1 }, keys: "alt+6", label: { en: "Emote 6", es: "Gesto 6", pt-BR: "Emote 6", fr: "Émote 6", de: "Emote 6", pl: "Emotka 6",
+          ru: "Эмоция 6", zh-Hans: "表情 6", ja: "エモート6", ko: "감정 표현 6" }, icon: "game:delapouite/vampire-dracula" }
+      - { id: emote_7, position: { row: 1, col: 2 }, keys: "alt+7", label: { en: "Emote 7", es: "Gesto 7", pt-BR: "Emote 7", fr: "Émote 7", de: "Emote 7", pl: "Emotka 7",
+          ru: "Эмоция 7", zh-Hans: "表情 7", ja: "エモート7", ko: "감정 표현 7" }, icon: "game:delapouite/vampire-dracula" }
+      - { id: emote_8, position: { row: 1, col: 3 }, keys: "alt+8", label: { en: "Emote 8", es: "Gesto 8", pt-BR: "Emote 8", fr: "Émote 8", de: "Emote 8", pl: "Emotka 8",
+          ru: "Эмоция 8", zh-Hans: "表情 8", ja: "エモート8", ko: "감정 표현 8" }, icon: "game:delapouite/vampire-dracula" }
 folders:
   - id: powers
-    name: { en: "Powers", es: "Poderes" }
+    name: { en: "Powers", es: "Poderes", pt-BR: "Poderes", fr: "Pouvoirs", de: "Kräfte", pl: "Moce",
+        ru: "Силы", zh-Hans: "吸血鬼能力", ja: "パワー", ko: "뱀파이어 능력" }
     after_press: home
     pages:
       - id: powers_wheel
-        name: { en: "Powers", es: "Poderes" }
+        name: { en: "Powers", es: "Poderes", pt-BR: "Poderes", fr: "Pouvoirs", de: "Kräfte", pl: "Moce",
+            ru: "Силы", zh-Hans: "吸血鬼能力", ja: "パワー", ko: "뱀파이어 능력" }
         components:
-          - { id: wolf, position: { row: 0, col: 0 }, keys: "shift+1", label: { en: "Wolf", es: "Lobo" }, icon: "game:lorc/wolf-head" }
-          - { id: bear, position: { row: 0, col: 1 }, keys: "shift+2", label: { en: "Bear", es: "Oso" }, icon: "game:delapouite/bear-head" }
-          - { id: rat, position: { row: 0, col: 2 }, keys: "shift+=", label: { en: "Rat", es: "Rata" }, icon: "game:delapouite/rat" }
-          - { id: domination, position: { row: 1, col: 0 }, keys: "shift+5", label: { en: "Domination", es: "Dominación" }, icon: "game:lorc/brain" }
-          - { id: blood_heal, position: { row: 1, col: 1 }, keys: "shift+7", label: { en: "Blood heal", es: "Curación" }, icon: "game:lorc/heart-drop" }
-          - { id: offer_vein, position: { row: 1, col: 2 }, keys: "shift+8", label: { en: "Offer vein", es: "Ofrecer vena" }, icon: "game:lorc/bleeding-wound" }
+          - { id: wolf, position: { row: 0, col: 0 }, keys: "shift+1", label: { en: "Wolf", es: "Lobo", pt-BR: "Lobo", fr: "Loup", de: "Wolf", pl: "Wilk",
+              ru: "Волк", zh-Hans: "狼形态", ja: "ウルフ", ko: "늑대" }, icon: "game:lorc/wolf-head" }
+          - { id: bear, position: { row: 0, col: 1 }, keys: "shift+2", label: { en: "Bear", es: "Oso", pt-BR: "Urso", fr: "Ours", de: "Bär", pl: "Niedźwiedź",
+              ru: "Медведь", zh-Hans: "熊形态", ja: "ベア", ko: "곰" }, icon: "game:delapouite/bear-head" }
+          - { id: rat, position: { row: 0, col: 2 }, keys: "shift+=", label: { en: "Rat", es: "Rata", pt-BR: "Rato", fr: "Rat", de: "Ratte", pl: "Szczur",
+              ru: "Крыса", zh-Hans: "老鼠形态", ja: "ラット", ko: "쥐" }, icon: "game:delapouite/rat" }
+          - { id: domination, position: { row: 1, col: 0 }, keys: "shift+5", label: { en: "Domination", es: "Dominación", pt-BR: "Dominação", fr: "Domination", de: "Dominanz", pl: "Dominacja",
+              ru: "Домини\u00ADрование", zh-Hans: "支配", ja: "ドミネイト", ko: "지배" }, icon: "game:lorc/brain" }
+          - { id: blood_heal, position: { row: 1, col: 1 }, keys: "shift+7", label: { en: "Blood heal", es: "Curación", pt-BR: "Cura de sangue", fr: "Soin sanguin", de: "Blutheilung", pl: "Leczenie krwią",
+              ru: "Лечение кровью", zh-Hans: "血液治疗", ja: "血で回復", ko: "피의 치유" }, icon: "game:lorc/heart-drop" }
+          - { id: offer_vein, position: { row: 1, col: 2 }, keys: "shift+8", label: { en: "Offer vein", es: "Ofrecer vena", pt-BR: "Expor veia", fr: "Exposer veine", de: "Vene anbieten", pl: "Odsłoń żyłę",
+              ru: "Предложить вену", zh-Hans: "露出血管", ja: "血を与える", ko: "정맥 노출" }, icon: "game:lorc/bleeding-wound" }
   - id: inventory
-    name: { en: "Inventory", es: "Inventario" }
+    name: { en: "Inventory", es: "Inventario", pt-BR: "Inventário", fr: "Inventaire", de: "Inventar", pl: "Ekwipunek",
+        ru: "Инвентарь", zh-Hans: "物品栏", ja: "インベントリ", ko: "인벤토리" }
     after_press: stay
     pages:
       - id: inventory_actions
-        name: { en: "Inventory", es: "Inventario" }
+        name: { en: "Inventory", es: "Inventario", pt-BR: "Inventário", fr: "Inventaire", de: "Inventar", pl: "Ekwipunek",
+            ru: "Инвентарь", zh-Hans: "物品栏", ja: "インベントリ", ko: "인벤토리" }
         components:
-          - { id: take_all, position: { row: 0, col: 0 }, keys: "q", label: { en: "Take all", es: "Tomar todo" }, icon: "game:delapouite/chest" }
-          - { id: transfer_all, position: { row: 0, col: 1 }, keys: "e", label: { en: "Transfer all", es: "Transferir todo" }, icon: "game:lorc/knapsack" }
-          - { id: sort, position: { row: 0, col: 2 }, keys: "r", label: { en: "Sort", es: "Ordenar" }, icon: "game:delapouite/stack" }
-          - { id: drop, position: { row: 0, col: 3 }, keys: "space", label: { en: "Drop", es: "Soltar" }, icon: "game:skoll/drop-weapon" }
+          - { id: take_all, position: { row: 0, col: 0 }, keys: "q", label: { en: "Take all", es: "Tomar todo", pt-BR: "Pegar tudo", fr: "Tout prendre", de: "Alles nehmen", pl: "Weź wszystko",
+              ru: "Взять всё", zh-Hans: "全部拿取", ja: "すべて取る", ko: "모두 가져오기" }, icon: "game:delapouite/chest" }
+          - { id: transfer_all, position: { row: 0, col: 1 }, keys: "e", label: { en: "Transfer all", es: "Transferir todo", pt-BR: "Transferir tudo", fr: "Tout transférer", de: "Alles übertragen", pl: "Przenieś wszystko",
+              ru: "Перенести всё", zh-Hans: "全部转移", ja: "すべて移す", ko: "모두 옮기기" }, icon: "game:lorc/knapsack" }
+          - { id: sort, position: { row: 0, col: 2 }, keys: "r", label: { en: "Sort", es: "Ordenar", pt-BR: "Ordenar", fr: "Trier", de: "Sortieren", pl: "Sortuj",
+              ru: "Сортировать", zh-Hans: "整理", ja: "整理", ko: "정렬" }, icon: "game:delapouite/stack" }
+          - { id: drop, position: { row: 0, col: 3 }, keys: "space", label: { en: "Drop", es: "Soltar", pt-BR: "Largar", fr: "Lâcher", de: "Fallen lassen", pl: "Upuść",
+              ru: "Выбросить", zh-Hans: "丢弃", ja: "落とす", ko: "버리기" }, icon: "game:skoll/drop-weapon" }
   - id: build
-    name: { en: "Build", es: "Construcción" }
+    name: { en: "Build", es: "Construcción", pt-BR: "Construir", fr: "Construire", de: "Baumenü", pl: "Budowanie",
+        ru: "Стройка", zh-Hans: "建造", ja: "建設", ko: "건설" }
     after_press: stay
     pages:
       - id: build_actions
-        name: { en: "Build", es: "Construcción" }
+        name: { en: "Build", es: "Construcción", pt-BR: "Construir", fr: "Construire", de: "Baumenü", pl: "Budowanie",
+            ru: "Стройка", zh-Hans: "建造", ja: "建設", ko: "건설" }
         components:
-          - { id: rotate_left, position: { row: 0, col: 0 }, keys: "q", label: { en: "Rotate left", es: "Girar a la izq." }, icon: "game:delapouite/anticlockwise-rotation" }
-          - { id: rotate_right, position: { row: 0, col: 1 }, keys: "e", label: { en: "Rotate right", es: "Girar a la der." }, icon: "game:delapouite/clockwise-rotation" }
-          - { id: repair, position: { row: 0, col: 2 }, keys: "r", label: { en: "Repair", es: "Reparar" }, icon: "game:lorc/hammer-nails" }
-          - { id: dismantle, position: { row: 0, col: 3 }, keys: "space", label: { en: "Dismantle", es: "Desmontar" }, icon: "game:delapouite/hammer-break" }
-          - { id: exit_build, position: { row: 0, col: 4 }, keys: "esc", label: { en: "Exit build", es: "Salir de construcción" }, icon: "game:delapouite/exit-door" }
+          - { id: rotate_left, position: { row: 0, col: 0 }, keys: "q", label: { en: "Rotate left", es: "Girar a la izq.", pt-BR: "Girar à esquerda", fr: "Tourner à gauche", de: "Links drehen", pl: "Obróć w lewo",
+              ru: "Повернуть влево", zh-Hans: "向左旋转", ja: "左に回転", ko: "왼쪽 회전" }, icon: "game:delapouite/anticlockwise-rotation" }
+          - { id: rotate_right, position: { row: 0, col: 1 }, keys: "e", label: { en: "Rotate right", es: "Girar a la der.", pt-BR: "Girar à direita", fr: "Tourner à droite", de: "Rechts drehen", pl: "Obróć w prawo",
+              ru: "Повернуть вправо", zh-Hans: "向右旋转", ja: "右に回転", ko: "오른쪽 회전" }, icon: "game:delapouite/clockwise-rotation" }
+          - { id: repair, position: { row: 0, col: 2 }, keys: "r", label: { en: "Repair", es: "Reparar", pt-BR: "Reparar", fr: "Réparer", de: "Reparieren", pl: "Napraw",
+              ru: "Починить", zh-Hans: "修理", ja: "修理", ko: "수리" }, icon: "game:lorc/hammer-nails" }
+          - { id: dismantle, position: { row: 0, col: 3 }, keys: "space", label: { en: "Dismantle", es: "Desmontar", pt-BR: "Desmontar", fr: "Démanteler", de: "Abbauen", pl: "Zdemontuj",
+              ru: "Разобрать", zh-Hans: "拆除", ja: "解体", ko: "철거" }, icon: "game:delapouite/hammer-break" }
+          - { id: exit_build, position: { row: 0, col: 4 }, keys: "esc", label: { en: "Exit build", es: "Salir de construcción", pt-BR: "Sair da construção", fr: "Quitter construction", de: "Bauen beenden", pl: "Zakończ budowanie",
+              ru: "Закончить стройку", zh-Hans: "退出建造", ja: "建設を終了", ko: "건설 종료" }, icon: "game:delapouite/exit-door" }
 sidebar:
   default_side: right
   components:
-    - { id: lock, position: { row: 0, col: 0 }, action: "app.toggle_lock", label: { en: "Lock", es: "Bloquear" }, icon: "lucide:lock", hide_label: true }
-    - { id: mouse, position: { row: 1, col: 0 }, action: "app.toggle_mouse_guard", label: { en: "Mouse", es: "Ratón" }, icon: "lucide:mouse-pointer-ban", hide_label: true }
-    - { id: back, position: { row: 2, col: 0 }, action: "app.back", label: { en: "Back", es: "Atrás" }, icon: "lucide:undo-2", hide_label: true }
-    - { id: home, position: { row: 3, col: 0 }, action: "app.home", label: { en: "Home", es: "Inicio" }, icon: "game:lorc/castle", hide_label: true }
-    - { id: quit, position: { row: 4, col: 0 }, action: "app.quit", label: { en: "Quit", es: "Salir" } }
+    - { id: lock, position: { row: 0, col: 0 }, action: "app.toggle_lock", label: { en: "Lock", es: "Bloquear", pt-BR: "Bloquear", fr: "Verrou", de: "Sperren", pl: "Blokada",
+        ru: "Блокировка", zh-Hans: "锁定", ja: "ロック", ko: "잠금" }, icon: "lucide:lock", hide_label: true }
+    - { id: mouse, position: { row: 1, col: 0 }, action: "app.toggle_mouse_guard", label: { en: "Mouse", es: "Ratón", pt-BR: "Mouse", fr: "Souris", de: "Maus", pl: "Mysz",
+        ru: "Мышь", zh-Hans: "鼠标", ja: "マウス", ko: "마우스" }, icon: "lucide:mouse-pointer-ban", hide_label: true }
+    - { id: back, position: { row: 2, col: 0 }, action: "app.back", label: { en: "Back", es: "Atrás", pt-BR: "Voltar", fr: "Retour", de: "Zurück", pl: "Wstecz",
+        ru: "Назад", zh-Hans: "返回", ja: "戻る", ko: "뒤로" }, icon: "lucide:undo-2", hide_label: true }
+    - { id: home, position: { row: 3, col: 0 }, action: "app.home", label: { en: "Home", es: "Inicio", pt-BR: "Início", fr: "Accueil", de: "Startseite", pl: "Start",
+        ru: "Домой", zh-Hans: "主页", ja: "ホーム", ko: "홈" }, icon: "game:lorc/castle", hide_label: true }
+    - { id: quit, position: { row: 4, col: 0 }, action: "app.quit", label: { en: "Quit", es: "Salir", pt-BR: "Sair", fr: "Quitter", de: "Beenden", pl: "Wyjdź",
+        ru: "Выход", zh-Hans: "退出", ja: "終了", ko: "종료" } }

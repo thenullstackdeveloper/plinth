@@ -42,15 +42,18 @@ theme:
   font.sublabel.size: "12px"
 pages:
   - id: main
-    name: "Main"
+    name: { en: "Main", es: "Principal", pt-BR: "Principal", fr: "Principal", de: "Hauptseite", pl: "Główna",
+        ru: "Главная", zh-Hans: "主页面", ja: "メイン", ko: "메인" }
     components:
       # Opens the map, waits for it to load and holds R to travel to the last altar you visited.
       # If it does not travel on your computer, change `wait_ms` or `hold_ms`: a press lasts 3000 ms
       # at most, so when one goes up the other comes down.
       - id: return_to_base
         position: { row: 0, col: 0, row_span: 2, col_span: 2 }
-        label: "Return to base"
-        sublabel: "To the last altar"
+        label: { en: "Return to base", es: "Volver a la base", pt-BR: "Voltar à base", fr: "Retour à la base", de: "Zurück zur Basis", pl: "Powrót do bazy",
+            ru: "Вернуться на базу", zh-Hans: "回到基地", ja: "拠点へ戻る", ko: "거점으로 귀환" }
+        sublabel: { en: "To the last altar", es: "Al último altar", pt-BR: "Ao último altar", fr: "Au dernier autel", de: "Zum letzten Altar", pl: "Do ostatniego ołtarza",
+            ru: "К последнему алтарю", zh-Hans: "最后的祭坛", ja: "最後の祭壇へ", ko: "마지막 제단으로" }
         image: "images/bonfire.webp"
         steps:
           - keys: "m"
@@ -64,7 +67,8 @@ pages:
       - id: map
         position: { row: 0, col: 2 }
         keys: "m"
-        label: "Map"
+        label: { en: "Map", es: "Mapa", pt-BR: "Mapa", fr: "Carte", de: "Karte", pl: "Mapa",
+            ru: "Карта", zh-Hans: "地图", ja: "マップ", ko: "지도" }
         image: "images/map.svg"
         style:
           color.button.border: "#4fe0e0b3"
@@ -73,7 +77,8 @@ pages:
       - id: journal
         position: { row: 0, col: 3 }
         keys: "j"
-        label: "Journal"
+        label: { en: "Journal", es: "Diario", pt-BR: "Diário", fr: "Journal", de: "Tagebuch", pl: "Dziennik",
+            ru: "Журнал", zh-Hans: "日志", ja: "日誌", ko: "일지" }
         image: "images/journal.svg"
         style:
           color.button.border: "#5fd6a8b3"
@@ -82,7 +87,8 @@ pages:
       - id: crafting
         position: { row: 0, col: 4 }
         keys: "v"
-        label: "Crafting"
+        label: { en: "Crafting", es: "Fabricación", pt-BR: "Criação", fr: "Fabrication", de: "Handwerk", pl: "Wytwarzanie",
+            ru: "Создание", zh-Hans: "制作", ja: "クラフト", ko: "제작" }
         image: "images/crafting.svg"
         style:
           color.button.border: "#c4d2dcb3"
@@ -91,7 +97,8 @@ pages:
       - id: backpack
         position: { row: 1, col: 2 }
         keys: "b"
-        label: "Backpack"
+        label: { en: "Backpack", es: "Mochila", pt-BR: "Mochila", fr: "Sac à dos", de: "Rucksack", pl: "Plecak",
+            ru: "Рюкзак", zh-Hans: "背包", ja: "バックパック", ko: "배낭" }
         image: "images/backpack.svg"
         style:
           color.button.border: "#b5d95cb3"
@@ -100,7 +107,8 @@ pages:
       - id: character
         position: { row: 1, col: 3 }
         keys: "n"
-        label: "Character"
+        label: { en: "Character", es: "Personaje", pt-BR: "Personagem", fr: "Personnage", de: "Charakter", pl: "Postać",
+            ru: "Персонаж", zh-Hans: "角色", ja: "キャラクター", ko: "캐릭터" }
         image: "images/character.svg"
         style:
           color.button.border: "#6fb0ffb3"
@@ -109,7 +117,8 @@ pages:
       - id: skills
         position: { row: 1, col: 4 }
         keys: "h"
-        label: "Skills"
+        label: { en: "Skills", es: "Habilidades", pt-BR: "Habilidades", fr: "Compétences", de: "Fähigkeiten", pl: "Umiejętności",
+            ru: "Навыки", zh-Hans: "技能", ja: "スキル", ko: "스킬" }
         image: "images/skills.svg"
         style:
           color.button.border: "#b893ffb3"
@@ -127,6 +136,9 @@ pages:
 sidebar:
   default_side: right
   components:
-    - { id: lock, position: { row: 0, col: 0 }, action: "app.toggle_lock", label: "Lock", icon: "lucide:lock", hide_label: true }
-    - { id: switch_side, position: { row: 1, col: 0 }, action: "app.switch_sidebar", label: "Switch side", icon: "lucide:arrow-left-right", hide_label: true }
-    - { id: quit, position: { row: 2, col: 0 }, action: "app.quit", label: "Quit" }
+    - { id: lock, position: { row: 0, col: 0 }, action: "app.toggle_lock", label: { en: "Lock", es: "Bloquear", pt-BR: "Bloquear", fr: "Verrou", de: "Sperren", pl: "Blokada",
+        ru: "Блокировка", zh-Hans: "锁定", ja: "ロック", ko: "잠금" }, icon: "lucide:lock", hide_label: true }
+    - { id: switch_side, position: { row: 1, col: 0 }, action: "app.switch_sidebar", label: { en: "Switch side", es: "Cambiar de lado", pt-BR: "Mudar de lado", fr: "Changer de côté", de: "Leiste verschieben", pl: "Przenieś pasek",
+        ru: "Сменить сторону", zh-Hans: "换边", ja: "左右切り替え", ko: "좌우 전환" }, icon: "lucide:arrow-left-right", hide_label: true }
+    - { id: quit, position: { row: 2, col: 0 }, action: "app.quit", label: { en: "Quit", es: "Salir", pt-BR: "Sair", fr: "Quitter", de: "Beenden", pl: "Wyjdź",
+        ru: "Выход", zh-Hans: "退出", ja: "終了", ko: "종료" } }

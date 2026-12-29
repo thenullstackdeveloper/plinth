@@ -1,0 +1,1836 @@
+{
+  "niebla/": {
+    "pages": {
+      "root/main": {
+        "cols": 8,
+        "components": [{ "actionKind": "steps", "appAction": null, "col": 0, "colSpan": 2, "enabled": true, "id": "return_to_base", "imageId": "t1i1", "label": "Return to base", "row": 0, "rowSpan": 2, "style": { "--plinth-color-button-background-pressed": "#a8481fcc", "--plinth-color-button-border": "#ffb45cd9", "--plinth-color-button-halo-rest": "#ff9a3573" }, "sublabel": "To the last altar" }, { "actionKind": "keys", "appAction": null, "col": 2, "enabled": true, "id": "map", "imageId": "t1i2", "label": "Map", "row": 0, "style": { "--plinth-color-button-background-pressed": "#13696fcc", "--plinth-color-button-border": "#4fe0e0b3", "--plinth-color-button-halo-rest": "#4fe0e03d" } }, { "actionKind": "keys", "appAction": null, "col": 3, "enabled": true, "id": "journal", "imageId": "t1i3", "label": "Journal", "row": 0, "style": { "--plinth-color-button-background-pressed": "#1c6b50cc", "--plinth-color-button-border": "#5fd6a8b3", "--plinth-color-button-halo-rest": "#5fd6a83d" } }, { "actionKind": "keys", "appAction": null, "col": 4, "enabled": true, "id": "crafting", "imageId": "t1i4", "label": "Crafting", "row": 0, "style": { "--plinth-color-button-background-pressed": "#4a5d69cc", "--plinth-color-button-border": "#c4d2dcb3", "--plinth-color-button-halo-rest": "#c4d2dc3d" } }, { "actionKind": "keys", "appAction": null, "col": 2, "enabled": true, "id": "backpack", "imageId": "t1i5", "label": "Backpack", "row": 1, "style": { "--plinth-color-button-background-pressed": "#506722cc", "--plinth-color-button-border": "#b5d95cb3", "--plinth-color-button-halo-rest": "#b5d95c3d" } }, { "actionKind": "keys", "appAction": null, "col": 3, "enabled": true, "id": "character", "imageId": "t1i6", "label": "Character", "row": 1, "style": { "--plinth-color-button-background-pressed": "#285590cc", "--plinth-color-button-border": "#6fb0ffb3", "--plinth-color-button-halo-rest": "#6fb0ff3d" } }, { "actionKind": "keys", "appAction": null, "col": 4, "enabled": true, "id": "skills", "imageId": "t1i7", "label": "Skills", "row": 1, "style": { "--plinth-color-button-background-pressed": "#583a9acc", "--plinth-color-button-border": "#b893ffb3", "--plinth-color-button-halo-rest": "#b893ff3d" } }, { "actionKind": "none", "appAction": null, "col": 7, "enabled": false, "iconId": "t1i8", "iconMask": true, "id": "clock", "label": "–", "row": 0, "style": { "--plinth-color-button-background-rest": "#06161c66", "--plinth-color-button-border": "#8fe0d499" } }],
+        "rows": 2
+      }
+    },
+    "sidebar": [{ "actionKind": "app", "appAction": "toggle_lock", "col": 0, "enabled": true, "hideLabel": true, "iconId": "t1i9", "iconMask": true, "id": "lock", "label": "Lock", "row": 0 }, { "actionKind": "app", "appAction": "switch_sidebar", "col": 0, "enabled": true, "hideLabel": true, "iconId": "t1i10", "iconMask": true, "id": "switch_side", "label": "Switch side", "row": 1 }, { "actionKind": "app", "appAction": "quit", "col": 0, "enabled": true, "id": "quit", "label": "Quit", "row": 2 }],
+    "texts": {
+      "de": {
+        "language": "de",
+        "pages": {
+          "root/main": { "buttons": { "backpack": [["Rucksack"]], "character": [["Charakter"]], "clock": [["–"]], "crafting": [["Handwerk"]], "journal": [["Tagebuch"]], "map": [["Karte"]], "return_to_base": [["Zurück zur Basis", "Zum letzten Altar"]], "skills": [["Fähigkeiten"]] }, "folder": null, "name": "Hauptseite" }
+        },
+        "sidebar": {
+          "lock": [["Sperren"]],
+          "quit": [["Beenden"]],
+          "switch_side": [["Leiste verschieben"]]
+        }
+      },
+      "en": {
+        "language": "en",
+        "pages": {
+          "root/main": { "buttons": { "backpack": [["Backpack"]], "character": [["Character"]], "clock": [["–"]], "crafting": [["Crafting"]], "journal": [["Journal"]], "map": [["Map"]], "return_to_base": [["Return to base", "To the last altar"]], "skills": [["Skills"]] }, "folder": null, "name": "Main" }
+        },
+        "sidebar": {
+          "lock": [["Lock"]],
+          "quit": [["Quit"]],
+          "switch_side": [["Switch side"]]
+        }
+      },
+      "es": {
+        "language": "es",
+        "pages": {
+          "root/main": { "buttons": { "backpack": [["Mochila"]], "character": [["Personaje"]], "clock": [["–"]], "crafting": [["Fabricación"]], "journal": [["Diario"]], "map": [["Mapa"]], "return_to_base": [["Volver a la base", "Al último altar"]], "skills": [["Habilidades"]] }, "folder": null, "name": "Principal" }
+        },
+        "sidebar": {
+          "lock": [["Bloquear"]],
+          "quit": [["Salir"]],
+          "switch_side": [["Cambiar de lado"]]
+        }
+      },
+      "fr": {
+        "language": "fr",
+        "pages": {
+          "root/main": { "buttons": { "backpack": [["Sac à dos"]], "character": [["Personnage"]], "clock": [["–"]], "crafting": [["Fabrication"]], "journal": [["Journal"]], "map": [["Carte"]], "return_to_base": [["Retour à la base", "Au dernier autel"]], "skills": [["Compétences"]] }, "folder": null, "name": "Principal" }
+        },
+        "sidebar": {
+          "lock": [["Verrou"]],
+          "quit": [["Quitter"]],
+          "switch_side": [["Changer de côté"]]
+        }
+      },
+      "ja": {
+        "language": "ja",
+        "pages": {
+          "root/main": { "buttons": { "backpack": [["バックパック"]], "character": [["キャラクター"]], "clock": [["–"]], "crafting": [["クラフト"]], "journal": [["日誌"]], "map": [["マップ"]], "return_to_base": [["拠点へ戻る", "最後の祭壇へ"]], "skills": [["スキル"]] }, "folder": null, "name": "メイン" }
+        },
+        "sidebar": {
+          "lock": [["ロック"]],
+          "quit": [["終了"]],
+          "switch_side": [["左右切り替え"]]
+        }
+      },
+      "ko": {
+        "language": "ko",
+        "pages": {
+          "root/main": { "buttons": { "backpack": [["배낭"]], "character": [["캐릭터"]], "clock": [["–"]], "crafting": [["제작"]], "journal": [["일지"]], "map": [["지도"]], "return_to_base": [["거점으로 귀환", "마지막 제단으로"]], "skills": [["스킬"]] }, "folder": null, "name": "메인" }
+        },
+        "sidebar": {
+          "lock": [["잠금"]],
+          "quit": [["종료"]],
+          "switch_side": [["좌우 전환"]]
+        }
+      },
+      "pl": {
+        "language": "pl",
+        "pages": {
+          "root/main": { "buttons": { "backpack": [["Plecak"]], "character": [["Postać"]], "clock": [["–"]], "crafting": [["Wytwarzanie"]], "journal": [["Dziennik"]], "map": [["Mapa"]], "return_to_base": [["Powrót do bazy", "Do ostatniego ołtarza"]], "skills": [["Umiejętności"]] }, "folder": null, "name": "Główna" }
+        },
+        "sidebar": {
+          "lock": [["Blokada"]],
+          "quit": [["Wyjdź"]],
+          "switch_side": [["Przenieś pasek"]]
+        }
+      },
+      "pt-BR": {
+        "language": "pt-BR",
+        "pages": {
+          "root/main": { "buttons": { "backpack": [["Mochila"]], "character": [["Personagem"]], "clock": [["–"]], "crafting": [["Criação"]], "journal": [["Diário"]], "map": [["Mapa"]], "return_to_base": [["Voltar à base", "Ao último altar"]], "skills": [["Habilidades"]] }, "folder": null, "name": "Principal" }
+        },
+        "sidebar": {
+          "lock": [["Bloquear"]],
+          "quit": [["Sair"]],
+          "switch_side": [["Mudar de lado"]]
+        }
+      },
+      "ru": {
+        "language": "ru",
+        "pages": {
+          "root/main": { "buttons": { "backpack": [["Рюкзак"]], "character": [["Персонаж"]], "clock": [["–"]], "crafting": [["Создание"]], "journal": [["Журнал"]], "map": [["Карта"]], "return_to_base": [["Вернуться на базу", "К последнему алтарю"]], "skills": [["Навыки"]] }, "folder": null, "name": "Главная" }
+        },
+        "sidebar": {
+          "lock": [["Блокировка"]],
+          "quit": [["Выход"]],
+          "switch_side": [["Сменить сторону"]]
+        }
+      },
+      "zh-Hans": {
+        "language": "zh-Hans",
+        "pages": {
+          "root/main": { "buttons": { "backpack": [["背包"]], "character": [["角色"]], "clock": [["–"]], "crafting": [["制作"]], "journal": [["日志"]], "map": [["地图"]], "return_to_base": [["回到基地", "最后的祭坛"]], "skills": [["技能"]] }, "folder": null, "name": "主页面" }
+        },
+        "sidebar": {
+          "lock": [["锁定"]],
+          "quit": [["退出"]],
+          "switch_side": [["换边"]]
+        }
+      }
+    },
+    "theme": {
+      "--plinth-color-border-default": "#ffffff73",
+      "--plinth-color-button-background-pressed": "#1f6f70cc",
+      "--plinth-color-button-background-rest": "#06161c9e",
+      "--plinth-color-button-background-toggled": "#7ff0dc",
+      "--plinth-color-button-border": "#8fe0d499",
+      "--plinth-color-button-chip-background-rest": "#00000000",
+      "--plinth-color-button-chip-background-toggled": "#00000000",
+      "--plinth-color-button-halo-rest": "#00000000",
+      "--plinth-color-button-halo-toggled": "#7ff0dc80",
+      "--plinth-color-button-icon-rest": "#a9f5e6",
+      "--plinth-color-button-icon-toggled": "#04181a",
+      "--plinth-color-button-secondary-text-rest": "#ffd9a0",
+      "--plinth-color-button-secondary-text-toggled": "#04181a",
+      "--plinth-color-button-shadow": "#00000099",
+      "--plinth-color-button-text-rest": "#f2fffb",
+      "--plinth-color-button-text-toggled": "#04181a",
+      "--plinth-color-label-shadow": "#000000e6",
+      "--plinth-color-panel-background": "#06161c",
+      "--plinth-color-quit-background": "#b23a48",
+      "--plinth-color-quit-text": "#ffffff",
+      "--plinth-color-sidebar-background": "#0a2028",
+      "--plinth-color-surface-accent": "#7cc4ff",
+      "--plinth-color-surface-base": "#0b1020",
+      "--plinth-color-surface-raised": "#0e1426",
+      "--plinth-color-text-default": "#ffffff",
+      "--plinth-color-text-on-accent": "#06101c",
+      "--plinth-color-tone-accent-background-pressed": "#ffffff29",
+      "--plinth-color-tone-accent-background-rest": "#0b102066",
+      "--plinth-color-tone-accent-border": "#ffd479",
+      "--plinth-color-tone-accent-chip-background": "#ffd47938",
+      "--plinth-color-tone-accent-halo": "#00000000",
+      "--plinth-color-tone-accent-icon": "#ffd479",
+      "--plinth-color-tone-accent-text": "#ffffff",
+      "--plinth-color-tone-danger-background-pressed": "#ffffff29",
+      "--plinth-color-tone-danger-background-rest": "#0b102066",
+      "--plinth-color-tone-danger-border": "#ff8f9c",
+      "--plinth-color-tone-danger-chip-background": "#ff8f9c38",
+      "--plinth-color-tone-danger-halo": "#00000000",
+      "--plinth-color-tone-danger-icon": "#ff8f9c",
+      "--plinth-color-tone-danger-text": "#ffffff",
+      "--plinth-color-tone-group-1-background-pressed": "#ffffff29",
+      "--plinth-color-tone-group-1-background-rest": "#0b102066",
+      "--plinth-color-tone-group-1-border": "#c9a6ff",
+      "--plinth-color-tone-group-1-chip-background": "#c9a6ff38",
+      "--plinth-color-tone-group-1-halo": "#00000000",
+      "--plinth-color-tone-group-1-icon": "#c9a6ff",
+      "--plinth-color-tone-group-1-text": "#ffffff",
+      "--plinth-color-tone-group-2-background-pressed": "#ffffff29",
+      "--plinth-color-tone-group-2-background-rest": "#0b102066",
+      "--plinth-color-tone-group-2-border": "#7fe0ec",
+      "--plinth-color-tone-group-2-chip-background": "#7fe0ec38",
+      "--plinth-color-tone-group-2-halo": "#00000000",
+      "--plinth-color-tone-group-2-icon": "#7fe0ec",
+      "--plinth-color-tone-group-2-text": "#ffffff",
+      "--plinth-color-tone-group-3-background-pressed": "#ffffff29",
+      "--plinth-color-tone-group-3-background-rest": "#0b102066",
+      "--plinth-color-tone-group-3-border": "#ff9fdc",
+      "--plinth-color-tone-group-3-chip-background": "#ff9fdc38",
+      "--plinth-color-tone-group-3-halo": "#00000000",
+      "--plinth-color-tone-group-3-icon": "#ff9fdc",
+      "--plinth-color-tone-group-3-text": "#ffffff",
+      "--plinth-color-tone-group-4-background-pressed": "#ffffff29",
+      "--plinth-color-tone-group-4-background-rest": "#0b102066",
+      "--plinth-color-tone-group-4-border": "#c9ec85",
+      "--plinth-color-tone-group-4-chip-background": "#c9ec8538",
+      "--plinth-color-tone-group-4-halo": "#00000000",
+      "--plinth-color-tone-group-4-icon": "#c9ec85",
+      "--plinth-color-tone-group-4-text": "#ffffff",
+      "--plinth-color-tone-group-5-background-pressed": "#ffffff29",
+      "--plinth-color-tone-group-5-background-rest": "#0b102066",
+      "--plinth-color-tone-group-5-border": "#ffa98a",
+      "--plinth-color-tone-group-5-chip-background": "#ffa98a38",
+      "--plinth-color-tone-group-5-halo": "#00000000",
+      "--plinth-color-tone-group-5-icon": "#ffa98a",
+      "--plinth-color-tone-group-5-text": "#ffffff",
+      "--plinth-color-tone-group-6-background-pressed": "#ffffff29",
+      "--plinth-color-tone-group-6-background-rest": "#0b102066",
+      "--plinth-color-tone-group-6-border": "#86e8cf",
+      "--plinth-color-tone-group-6-chip-background": "#86e8cf38",
+      "--plinth-color-tone-group-6-halo": "#00000000",
+      "--plinth-color-tone-group-6-icon": "#86e8cf",
+      "--plinth-color-tone-group-6-text": "#ffffff",
+      "--plinth-color-tone-info-background-pressed": "#ffffff29",
+      "--plinth-color-tone-info-background-rest": "#0b102066",
+      "--plinth-color-tone-info-border": "#8ccfff",
+      "--plinth-color-tone-info-chip-background": "#8ccfff38",
+      "--plinth-color-tone-info-halo": "#00000000",
+      "--plinth-color-tone-info-icon": "#8ccfff",
+      "--plinth-color-tone-info-text": "#ffffff",
+      "--plinth-color-tone-muted-background-pressed": "#ffffff29",
+      "--plinth-color-tone-muted-background-rest": "#0b102066",
+      "--plinth-color-tone-muted-border": "#b8bfd6",
+      "--plinth-color-tone-muted-chip-background": "#b8bfd638",
+      "--plinth-color-tone-muted-halo": "#00000000",
+      "--plinth-color-tone-muted-icon": "#b8bfd6",
+      "--plinth-color-tone-muted-text": "#ffffff",
+      "--plinth-color-tone-success-background-pressed": "#ffffff29",
+      "--plinth-color-tone-success-background-rest": "#0b102066",
+      "--plinth-color-tone-success-border": "#7fe6a8",
+      "--plinth-color-tone-success-chip-background": "#7fe6a838",
+      "--plinth-color-tone-success-halo": "#00000000",
+      "--plinth-color-tone-success-icon": "#7fe6a8",
+      "--plinth-color-tone-success-text": "#ffffff",
+      "--plinth-color-tone-warning-background-pressed": "#ffffff29",
+      "--plinth-color-tone-warning-background-rest": "#0b102066",
+      "--plinth-color-tone-warning-border": "#ffb877",
+      "--plinth-color-tone-warning-chip-background": "#ffb87738",
+      "--plinth-color-tone-warning-halo": "#00000000",
+      "--plinth-color-tone-warning-icon": "#ffb877",
+      "--plinth-color-tone-warning-text": "#ffffff",
+      "--plinth-font-label-family": "system-ui, Segoe UI, Roboto, sans-serif",
+      "--plinth-font-label-line-height": "1.35",
+      "--plinth-font-label-size": "14px",
+      "--plinth-font-label-weight": "700",
+      "--plinth-font-sublabel-size": "12px",
+      "--plinth-motion-page-transition-duration": "200ms",
+      "--plinth-motion-press-feedback-duration": "80ms",
+      "--plinth-size-button-backdrop-blur": "0px",
+      "--plinth-size-button-border-width": "2px",
+      "--plinth-size-button-halo": "16px",
+      "--plinth-size-button-min": "64px",
+      "--plinth-size-button-radius": "18px",
+      "--plinth-size-page-gap": "14px",
+      "--plinth-size-page-padding": "12px",
+      "--plinth-size-panel-padding": "8px",
+      "--plinth-size-sidebar-gap": "12px",
+      "--plinth-size-sidebar-indicator-height": "24px",
+      "--plinth-size-sidebar-padding": "12px",
+      "--plinth-size-sidebar-width": "128px",
+      "--plinth-size-touch-target-min": "44px"
+    }
+  },
+  "theme-arte/": {
+    "pages": {
+      "root/actions": {
+        "cols": 6,
+        "components": [{ "actionKind": "keys", "appAction": null, "col": 0, "enabled": true, "hideLabel": true, "iconId": "t1i1", "iconMask": true, "id": "strike", "imageId": "t1i0", "label": "Strike", "row": 0 }, { "actionKind": "keys", "appAction": null, "col": 1, "enabled": true, "hideLabel": true, "iconId": "t1i2", "iconMask": true, "id": "volley", "imageId": "t1i0", "label": "Volley", "row": 0 }, { "actionKind": "keys", "appAction": null, "col": 2, "enabled": true, "hideLabel": true, "iconId": "t1i3", "iconMask": true, "id": "fireball", "imageId": "t1i0", "label": "Fireball", "row": 0, "style": { "--plinth-color-button-background-pressed": "#2b2114", "--plinth-color-button-background-rest": "#17120b", "--plinth-color-button-border": "#dd8450", "--plinth-color-button-chip-background-rest": "#00000000", "--plinth-color-button-halo-rest": "#00000000", "--plinth-color-button-icon-rest": "#dd8450", "--plinth-color-button-secondary-text-rest": "#f3e3b5", "--plinth-color-button-text-rest": "#f3e3b5" } }, { "actionKind": "keys", "appAction": null, "col": 3, "enabled": true, "hideLabel": true, "iconId": "t1i4", "iconMask": true, "id": "frost", "imageId": "t1i0", "label": "Frost", "row": 0, "style": { "--plinth-color-button-background-pressed": "#2b2114", "--plinth-color-button-background-rest": "#17120b", "--plinth-color-button-border": "#6aaee0", "--plinth-color-button-chip-background-rest": "#00000000", "--plinth-color-button-halo-rest": "#00000000", "--plinth-color-button-icon-rest": "#6aaee0", "--plinth-color-button-secondary-text-rest": "#f3e3b5", "--plinth-color-button-text-rest": "#f3e3b5" } }, { "actionKind": "keys", "appAction": null, "col": 4, "enabled": true, "hideLabel": true, "iconId": "t1i5", "iconMask": true, "id": "lightning", "imageId": "t1i0", "label": "Lightning", "row": 0, "style": { "--plinth-color-button-background-pressed": "#2b2114", "--plinth-color-button-background-rest": "#17120b", "--plinth-color-button-border": "#b38ae6", "--plinth-color-button-chip-background-rest": "#00000000", "--plinth-color-button-halo-rest": "#00000000", "--plinth-color-button-icon-rest": "#b38ae6", "--plinth-color-button-secondary-text-rest": "#f3e3b5", "--plinth-color-button-text-rest": "#f3e3b5" } }, { "actionKind": "keys", "appAction": null, "col": 5, "enabled": true, "hideLabel": true, "iconId": "t1i6", "iconMask": true, "id": "ward", "imageId": "t1i0", "label": "Ward", "row": 0, "style": { "--plinth-color-button-background-pressed": "#2b2114", "--plinth-color-button-background-rest": "#17120b", "--plinth-color-button-border": "#57c4b8", "--plinth-color-button-chip-background-rest": "#00000000", "--plinth-color-button-halo-rest": "#00000000", "--plinth-color-button-icon-rest": "#57c4b8", "--plinth-color-button-secondary-text-rest": "#f3e3b5", "--plinth-color-button-text-rest": "#f3e3b5" } }, { "actionKind": "keys", "appAction": null, "col": 0, "enabled": true, "hideLabel": true, "iconId": "t1i7", "iconMask": true, "id": "heal", "imageId": "t1i0", "label": "Heal", "row": 1, "style": { "--plinth-color-button-background-pressed": "#2b2114", "--plinth-color-button-background-rest": "#17120b", "--plinth-color-button-border": "#7cc46a", "--plinth-color-button-chip-background-rest": "#00000000", "--plinth-color-button-halo-rest": "#00000000", "--plinth-color-button-icon-rest": "#7cc46a", "--plinth-color-button-secondary-text-rest": "#f3e3b5", "--plinth-color-button-text-rest": "#f3e3b5" } }, { "actionKind": "keys", "appAction": null, "col": 1, "enabled": true, "hideLabel": true, "iconId": "t1i8", "iconMask": true, "id": "potion", "imageId": "t1i0", "label": "Potion", "row": 1, "style": { "--plinth-color-button-background-pressed": "#2b2114", "--plinth-color-button-background-rest": "#17120b", "--plinth-color-button-border": "#e0709a", "--plinth-color-button-chip-background-rest": "#00000000", "--plinth-color-button-halo-rest": "#00000000", "--plinth-color-button-icon-rest": "#e0709a", "--plinth-color-button-secondary-text-rest": "#f3e3b5", "--plinth-color-button-text-rest": "#f3e3b5" } }, { "actionKind": "keys", "appAction": null, "col": 2, "enabled": true, "hideLabel": true, "iconId": "t1i9", "iconMask": true, "id": "sprint", "imageId": "t1i0", "label": "Sprint", "row": 1 }, { "actionKind": "keys", "appAction": null, "col": 3, "enabled": true, "hideLabel": true, "iconId": "t1i10", "iconMask": true, "id": "jump", "imageId": "t1i0", "label": "Jump", "row": 1 }, { "actionKind": "keys", "appAction": null, "col": 4, "enabled": true, "hideLabel": true, "iconId": "t1i11", "iconMask": true, "id": "mount", "imageId": "t1i0", "label": "Mount", "row": 1, "style": { "--plinth-color-button-background-pressed": "#2b2114", "--plinth-color-button-background-rest": "#17120b", "--plinth-color-button-border": "#b4c45a", "--plinth-color-button-chip-background-rest": "#00000000", "--plinth-color-button-halo-rest": "#00000000", "--plinth-color-button-icon-rest": "#b4c45a", "--plinth-color-button-secondary-text-rest": "#f3e3b5", "--plinth-color-button-text-rest": "#f3e3b5" } }, { "actionKind": "keys", "appAction": null, "col": 5, "enabled": true, "hideLabel": true, "iconId": "t1i12", "iconMask": true, "id": "camp", "imageId": "t1i0", "label": "Camp", "row": 1, "style": { "--plinth-color-button-background-pressed": "#2b2114", "--plinth-color-button-background-rest": "#17120b", "--plinth-color-button-border": "#e0913f", "--plinth-color-button-chip-background-rest": "#00000000", "--plinth-color-button-halo-rest": "#00000000", "--plinth-color-button-icon-rest": "#e0913f", "--plinth-color-button-secondary-text-rest": "#f3e3b5", "--plinth-color-button-text-rest": "#f3e3b5" } }, { "actionKind": "keys", "appAction": null, "col": 0, "enabled": true, "iconId": "t1i13", "iconMask": true, "id": "bag", "imageId": "t1i0", "label": "Bag", "row": 2 }, { "actionKind": "keys", "appAction": null, "col": 1, "enabled": true, "iconId": "t1i14", "iconMask": true, "id": "map", "imageId": "t1i0", "label": "Map", "row": 2 }, { "actionKind": "keys", "appAction": null, "col": 2, "enabled": true, "hideLabel": true, "iconId": "t1i15", "iconMask": true, "id": "quests", "imageId": "t1i0", "label": "Quests", "row": 2, "style": { "--plinth-color-button-background-pressed": "#2b2114", "--plinth-color-button-background-rest": "#17120b", "--plinth-color-button-border": "#a89c84", "--plinth-color-button-chip-background-rest": "#00000000", "--plinth-color-button-halo-rest": "#00000000", "--plinth-color-button-icon-rest": "#a89c84", "--plinth-color-button-secondary-text-rest": "#f3e3b5", "--plinth-color-button-text-rest": "#f3e3b5" } }, { "actionKind": "keys", "appAction": null, "col": 3, "enabled": true, "hideLabel": true, "iconId": "t1i16", "iconMask": true, "id": "compass", "imageId": "t1i0", "label": "Compass", "row": 2, "style": { "--plinth-color-button-background-pressed": "#2b2114", "--plinth-color-button-background-rest": "#17120b", "--plinth-color-button-border": "#e8b84a", "--plinth-color-button-chip-background-rest": "#00000000", "--plinth-color-button-halo-rest": "#00000000", "--plinth-color-button-icon-rest": "#e8b84a", "--plinth-color-button-secondary-text-rest": "#f3e3b5", "--plinth-color-button-text-rest": "#f3e3b5" } }, { "actionKind": "keys", "appAction": null, "col": 5, "enabled": true, "iconId": "t1i17", "iconMask": true, "id": "leave", "imageId": "t1i0", "label": "Leave", "row": 2, "style": { "--plinth-color-button-background-pressed": "#2b2114", "--plinth-color-button-background-rest": "#17120b", "--plinth-color-button-border": "#e0605a", "--plinth-color-button-chip-background-rest": "#00000000", "--plinth-color-button-halo-rest": "#00000000", "--plinth-color-button-icon-rest": "#e0605a", "--plinth-color-button-secondary-text-rest": "#f3e3b5", "--plinth-color-button-text-rest": "#f3e3b5" } }],
+        "rows": 3
+      }
+    },
+    "sidebar": [{ "actionKind": "app", "appAction": "toggle_lock", "col": 0, "enabled": true, "iconId": "t1i18", "iconMask": true, "id": "lock", "label": "Lock", "row": 0 }, { "actionKind": "app", "appAction": "switch_sidebar", "col": 0, "enabled": true, "iconId": "t1i19", "iconMask": true, "id": "switch_side", "label": "Side", "row": 1 }, { "actionKind": "app", "appAction": "toggle_mouse_guard", "col": 0, "enabled": true, "iconId": "t1i20", "iconMask": true, "id": "mouse", "label": "Mouse", "row": 2 }, { "actionKind": "app", "appAction": "quit", "col": 0, "enabled": true, "id": "quit", "label": "Quit", "row": 3 }],
+    "texts": {
+      "de": {
+        "language": "de",
+        "pages": {
+          "root/actions": { "buttons": { "bag": [["Tasche"]], "camp": [["Lager"]], "compass": [["Kompass"]], "fireball": [["Feuerball"]], "frost": [["Frost"]], "heal": [["Heilen"]], "jump": [["Springen"]], "leave": [["Verlassen"]], "lightning": [["Blitz"]], "map": [["Karte"]], "mount": [["Reittier"]], "potion": [["Trank"]], "quests": [["Quests"]], "sprint": [["Sprinten"]], "strike": [["Schlag"]], "volley": [["Salve"]], "ward": [["Schild"]] }, "folder": null, "name": "Aktionen" }
+        },
+        "sidebar": {
+          "lock": [["Sperren"]],
+          "mouse": [["Maus"]],
+          "quit": [["Beenden"]],
+          "switch_side": [["Leiste"]]
+        }
+      },
+      "en": {
+        "language": "en",
+        "pages": {
+          "root/actions": { "buttons": { "bag": [["Bag"]], "camp": [["Camp"]], "compass": [["Compass"]], "fireball": [["Fireball"]], "frost": [["Frost"]], "heal": [["Heal"]], "jump": [["Jump"]], "leave": [["Leave"]], "lightning": [["Lightning"]], "map": [["Map"]], "mount": [["Mount"]], "potion": [["Potion"]], "quests": [["Quests"]], "sprint": [["Sprint"]], "strike": [["Strike"]], "volley": [["Volley"]], "ward": [["Ward"]] }, "folder": null, "name": "Actions" }
+        },
+        "sidebar": {
+          "lock": [["Lock"]],
+          "mouse": [["Mouse"]],
+          "quit": [["Quit"]],
+          "switch_side": [["Side"]]
+        }
+      },
+      "es": {
+        "language": "es",
+        "pages": {
+          "root/actions": { "buttons": { "bag": [["Bolsa"]], "camp": [["Campamento"]], "compass": [["Brújula"]], "fireball": [["Bola de fuego"]], "frost": [["Escarcha"]], "heal": [["Curar"]], "jump": [["Saltar"]], "leave": [["Volver"]], "lightning": [["Rayo"]], "map": [["Mapa"]], "mount": [["Montura"]], "potion": [["Poción"]], "quests": [["Misiones"]], "sprint": [["Esprintar"]], "strike": [["Golpe"]], "volley": [["Andanada"]], "ward": [["Escudo"]] }, "folder": null, "name": "Acciones" }
+        },
+        "sidebar": {
+          "lock": [["Bloqueo"]],
+          "mouse": [["Ratón"]],
+          "quit": [["Salir"]],
+          "switch_side": [["Lado"]]
+        }
+      },
+      "fr": {
+        "language": "fr",
+        "pages": {
+          "root/actions": { "buttons": { "bag": [["Sac"]], "camp": [["Camp"]], "compass": [["Boussole"]], "fireball": [["Boule de feu"]], "frost": [["Givre"]], "heal": [["Soin"]], "jump": [["Saut"]], "leave": [["Sortir"]], "lightning": [["Foudre"]], "map": [["Carte"]], "mount": [["Monture"]], "potion": [["Potion"]], "quests": [["Quêtes"]], "sprint": [["Sprint"]], "strike": [["Frappe"]], "volley": [["Salve"]], "ward": [["Bouclier"]] }, "folder": null, "name": "Actions" }
+        },
+        "sidebar": {
+          "lock": [["Verrou"]],
+          "mouse": [["Souris"]],
+          "quit": [["Quitter"]],
+          "switch_side": [["Côté"]]
+        }
+      },
+      "ja": {
+        "language": "ja",
+        "pages": {
+          "root/actions": { "buttons": { "bag": [["バッグ"]], "camp": [["キャンプ"]], "compass": [["コンパス"]], "fireball": [["火球"]], "frost": [["氷結"]], "heal": [["回復"]], "jump": [["ジャンプ"]], "leave": [["出る"]], "lightning": [["雷撃"]], "map": [["マップ"]], "mount": [["騎乗"]], "potion": [["ポーション"]], "quests": [["クエスト"]], "sprint": [["ダッシュ"]], "strike": [["打撃"]], "volley": [["一斉射撃"]], "ward": [["魔法の盾"]] }, "folder": null, "name": "アクション" }
+        },
+        "sidebar": {
+          "lock": [["ロック"]],
+          "mouse": [["マウス"]],
+          "quit": [["終了"]],
+          "switch_side": [["左右"]]
+        }
+      },
+      "ko": {
+        "language": "ko",
+        "pages": {
+          "root/actions": { "buttons": { "bag": [["가방"]], "camp": [["야영지"]], "compass": [["나침반"]], "fireball": [["화염구"]], "frost": [["서리"]], "heal": [["치유"]], "jump": [["점프"]], "leave": [["나가기"]], "lightning": [["번개"]], "map": [["지도"]], "mount": [["탈것"]], "potion": [["물약"]], "quests": [["퀘스트"]], "sprint": [["전력 질주"]], "strike": [["강타"]], "volley": [["일제 사격"]], "ward": [["보호막"]] }, "folder": null, "name": "행동" }
+        },
+        "sidebar": {
+          "lock": [["잠금"]],
+          "mouse": [["마우스"]],
+          "quit": [["종료"]],
+          "switch_side": [["좌우"]]
+        }
+      },
+      "pl": {
+        "language": "pl",
+        "pages": {
+          "root/actions": { "buttons": { "bag": [["Torba"]], "camp": [["Obóz"]], "compass": [["Kompas"]], "fireball": [["Kula ognia"]], "frost": [["Mróz"]], "heal": [["Leczenie"]], "jump": [["Skok"]], "leave": [["Wróć"]], "lightning": [["Błyskawica"]], "map": [["Mapa"]], "mount": [["Wierzchowiec"]], "potion": [["Mikstura"]], "quests": [["Zadania"]], "sprint": [["Sprint"]], "strike": [["Cios"]], "volley": [["Salwa"]], "ward": [["Tarcza"]] }, "folder": null, "name": "Akcje" }
+        },
+        "sidebar": {
+          "lock": [["Blokada"]],
+          "mouse": [["Mysz"]],
+          "quit": [["Wyjdź"]],
+          "switch_side": [["Bok"]]
+        }
+      },
+      "pt-BR": {
+        "language": "pt-BR",
+        "pages": {
+          "root/actions": { "buttons": { "bag": [["Bolsa"]], "camp": [["Acampamento"]], "compass": [["Bússola"]], "fireball": [["Bola de fogo"]], "frost": [["Gelo"]], "heal": [["Curar"]], "jump": [["Pular"]], "leave": [["Voltar"]], "lightning": [["Raio"]], "map": [["Mapa"]], "mount": [["Montaria"]], "potion": [["Poção"]], "quests": [["Missões"]], "sprint": [["Correr"]], "strike": [["Golpe"]], "volley": [["Saraivada"]], "ward": [["Proteção"]] }, "folder": null, "name": "Ações" }
+        },
+        "sidebar": {
+          "lock": [["Travar"]],
+          "mouse": [["Mouse"]],
+          "quit": [["Sair"]],
+          "switch_side": [["Lado"]]
+        }
+      },
+      "ru": {
+        "language": "ru",
+        "pages": {
+          "root/actions": { "buttons": { "bag": [["Сумка"]], "camp": [["Лагерь"]], "compass": [["Компас"]], "fireball": [["Огненный шар"]], "frost": [["Мороз"]], "heal": [["Лечение"]], "jump": [["Прыжок"]], "leave": [["Уйти"]], "lightning": [["Молния"]], "map": [["Карта"]], "mount": [["Скакун"]], "potion": [["Зелье"]], "quests": [["Задания"]], "sprint": [["Спринт"]], "strike": [["Удар"]], "volley": [["Залп"]], "ward": [["Щит"]] }, "folder": null, "name": "Действия" }
+        },
+        "sidebar": {
+          "lock": [["Замок"]],
+          "mouse": [["Мышь"]],
+          "quit": [["Выход"]],
+          "switch_side": [["Край"]]
+        }
+      },
+      "zh-Hans": {
+        "language": "zh-Hans",
+        "pages": {
+          "root/actions": { "buttons": { "bag": [["背包"]], "camp": [["营地"]], "compass": [["罗盘"]], "fireball": [["火球术"]], "frost": [["冰霜"]], "heal": [["治疗"]], "jump": [["跳跃"]], "leave": [["离开"]], "lightning": [["闪电"]], "map": [["地图"]], "mount": [["坐骑"]], "potion": [["药水"]], "quests": [["任务"]], "sprint": [["冲刺"]], "strike": [["打击"]], "volley": [["齐射"]], "ward": [["护盾"]] }, "folder": null, "name": "行动" }
+        },
+        "sidebar": {
+          "lock": [["锁定"]],
+          "mouse": [["鼠标"]],
+          "quit": [["退出"]],
+          "switch_side": [["换边"]]
+        }
+      }
+    },
+    "theme": {
+      "--plinth-color-border-default": "#9a7633",
+      "--plinth-color-button-background-pressed": "#2b2114",
+      "--plinth-color-button-background-rest": "#17120b",
+      "--plinth-color-button-background-toggled": "#e8b84a",
+      "--plinth-color-button-border": "#9a7633",
+      "--plinth-color-button-chip-background-rest": "#00000000",
+      "--plinth-color-button-chip-background-toggled": "#00000000",
+      "--plinth-color-button-halo-rest": "#00000000",
+      "--plinth-color-button-halo-toggled": "#00000000",
+      "--plinth-color-button-icon-rest": "#e8b84a",
+      "--plinth-color-button-icon-toggled": "#1a1206",
+      "--plinth-color-button-secondary-text-rest": "#a9b0c3",
+      "--plinth-color-button-secondary-text-toggled": "#1a1206",
+      "--plinth-color-button-shadow": "#00000000",
+      "--plinth-color-button-text-rest": "#f3e3b5",
+      "--plinth-color-button-text-toggled": "#1a1206",
+      "--plinth-color-label-shadow": "#000000cc",
+      "--plinth-color-panel-background": "#0b0906",
+      "--plinth-color-quit-background": "#b23a48",
+      "--plinth-color-quit-text": "#ffffff",
+      "--plinth-color-sidebar-background": "#120e0a",
+      "--plinth-color-surface-accent": "#e8b84a",
+      "--plinth-color-surface-base": "#0b0906",
+      "--plinth-color-surface-raised": "#120e0a",
+      "--plinth-color-text-default": "#f3e3b5",
+      "--plinth-color-text-on-accent": "#1a1206",
+      "--plinth-color-tone-accent-background-pressed": "#2b2114",
+      "--plinth-color-tone-accent-background-rest": "#17120b",
+      "--plinth-color-tone-accent-border": "#e8b84a",
+      "--plinth-color-tone-accent-chip-background": "#00000000",
+      "--plinth-color-tone-accent-halo": "#00000000",
+      "--plinth-color-tone-accent-icon": "#e8b84a",
+      "--plinth-color-tone-accent-text": "#f3e3b5",
+      "--plinth-color-tone-danger-background-pressed": "#2b2114",
+      "--plinth-color-tone-danger-background-rest": "#17120b",
+      "--plinth-color-tone-danger-border": "#e0605a",
+      "--plinth-color-tone-danger-chip-background": "#00000000",
+      "--plinth-color-tone-danger-halo": "#00000000",
+      "--plinth-color-tone-danger-icon": "#e0605a",
+      "--plinth-color-tone-danger-text": "#f3e3b5",
+      "--plinth-color-tone-group-1-background-pressed": "#2b2114",
+      "--plinth-color-tone-group-1-background-rest": "#17120b",
+      "--plinth-color-tone-group-1-border": "#b38ae6",
+      "--plinth-color-tone-group-1-chip-background": "#00000000",
+      "--plinth-color-tone-group-1-halo": "#00000000",
+      "--plinth-color-tone-group-1-icon": "#b38ae6",
+      "--plinth-color-tone-group-1-text": "#f3e3b5",
+      "--plinth-color-tone-group-2-background-pressed": "#2b2114",
+      "--plinth-color-tone-group-2-background-rest": "#17120b",
+      "--plinth-color-tone-group-2-border": "#57c4b8",
+      "--plinth-color-tone-group-2-chip-background": "#00000000",
+      "--plinth-color-tone-group-2-halo": "#00000000",
+      "--plinth-color-tone-group-2-icon": "#57c4b8",
+      "--plinth-color-tone-group-2-text": "#f3e3b5",
+      "--plinth-color-tone-group-3-background-pressed": "#2b2114",
+      "--plinth-color-tone-group-3-background-rest": "#17120b",
+      "--plinth-color-tone-group-3-border": "#e0709a",
+      "--plinth-color-tone-group-3-chip-background": "#00000000",
+      "--plinth-color-tone-group-3-halo": "#00000000",
+      "--plinth-color-tone-group-3-icon": "#e0709a",
+      "--plinth-color-tone-group-3-text": "#f3e3b5",
+      "--plinth-color-tone-group-4-background-pressed": "#2b2114",
+      "--plinth-color-tone-group-4-background-rest": "#17120b",
+      "--plinth-color-tone-group-4-border": "#b4c45a",
+      "--plinth-color-tone-group-4-chip-background": "#00000000",
+      "--plinth-color-tone-group-4-halo": "#00000000",
+      "--plinth-color-tone-group-4-icon": "#b4c45a",
+      "--plinth-color-tone-group-4-text": "#f3e3b5",
+      "--plinth-color-tone-group-5-background-pressed": "#2b2114",
+      "--plinth-color-tone-group-5-background-rest": "#17120b",
+      "--plinth-color-tone-group-5-border": "#dd8450",
+      "--plinth-color-tone-group-5-chip-background": "#00000000",
+      "--plinth-color-tone-group-5-halo": "#00000000",
+      "--plinth-color-tone-group-5-icon": "#dd8450",
+      "--plinth-color-tone-group-5-text": "#f3e3b5",
+      "--plinth-color-tone-group-6-background-pressed": "#2b2114",
+      "--plinth-color-tone-group-6-background-rest": "#17120b",
+      "--plinth-color-tone-group-6-border": "#5cc49a",
+      "--plinth-color-tone-group-6-chip-background": "#00000000",
+      "--plinth-color-tone-group-6-halo": "#00000000",
+      "--plinth-color-tone-group-6-icon": "#5cc49a",
+      "--plinth-color-tone-group-6-text": "#f3e3b5",
+      "--plinth-color-tone-info-background-pressed": "#2b2114",
+      "--plinth-color-tone-info-background-rest": "#17120b",
+      "--plinth-color-tone-info-border": "#6aaee0",
+      "--plinth-color-tone-info-chip-background": "#00000000",
+      "--plinth-color-tone-info-halo": "#00000000",
+      "--plinth-color-tone-info-icon": "#6aaee0",
+      "--plinth-color-tone-info-text": "#f3e3b5",
+      "--plinth-color-tone-muted-background-pressed": "#2b2114",
+      "--plinth-color-tone-muted-background-rest": "#17120b",
+      "--plinth-color-tone-muted-border": "#a89c84",
+      "--plinth-color-tone-muted-chip-background": "#00000000",
+      "--plinth-color-tone-muted-halo": "#00000000",
+      "--plinth-color-tone-muted-icon": "#a89c84",
+      "--plinth-color-tone-muted-text": "#f3e3b5",
+      "--plinth-color-tone-success-background-pressed": "#2b2114",
+      "--plinth-color-tone-success-background-rest": "#17120b",
+      "--plinth-color-tone-success-border": "#7cc46a",
+      "--plinth-color-tone-success-chip-background": "#00000000",
+      "--plinth-color-tone-success-halo": "#00000000",
+      "--plinth-color-tone-success-icon": "#7cc46a",
+      "--plinth-color-tone-success-text": "#f3e3b5",
+      "--plinth-color-tone-warning-background-pressed": "#2b2114",
+      "--plinth-color-tone-warning-background-rest": "#17120b",
+      "--plinth-color-tone-warning-border": "#e0913f",
+      "--plinth-color-tone-warning-chip-background": "#00000000",
+      "--plinth-color-tone-warning-halo": "#00000000",
+      "--plinth-color-tone-warning-icon": "#e0913f",
+      "--plinth-color-tone-warning-text": "#f3e3b5",
+      "--plinth-font-label-family": "system-ui, Segoe UI, Roboto, sans-serif",
+      "--plinth-font-label-line-height": "1.2",
+      "--plinth-font-label-size": "16px",
+      "--plinth-font-label-weight": "600",
+      "--plinth-font-sublabel-size": "12px",
+      "--plinth-motion-page-transition-duration": "200ms",
+      "--plinth-motion-press-feedback-duration": "80ms",
+      "--plinth-size-button-backdrop-blur": "0px",
+      "--plinth-size-button-border-width": "0px",
+      "--plinth-size-button-halo": "12px",
+      "--plinth-size-button-min": "64px",
+      "--plinth-size-button-radius": "4px",
+      "--plinth-size-page-gap": "8px",
+      "--plinth-size-page-padding": "8px",
+      "--plinth-size-panel-padding": "8px",
+      "--plinth-size-sidebar-gap": "8px",
+      "--plinth-size-sidebar-indicator-height": "24px",
+      "--plinth-size-sidebar-padding": "8px",
+      "--plinth-size-sidebar-width": "128px",
+      "--plinth-size-touch-target-min": "44px"
+    }
+  },
+  "theme-continuo/": {
+    "pages": {
+      "root/desk": {
+        "cols": 6,
+        "components": [{ "actionKind": "keys", "appAction": null, "col": 0, "enabled": true, "iconId": "t1i1", "iconMask": true, "id": "play", "label": "Play", "row": 0, "style": { "--plinth-color-button-background-pressed": "#ffffff2e", "--plinth-color-button-background-rest": "#0a0d1a59", "--plinth-color-button-border": "#7fe9f5", "--plinth-color-button-chip-background-rest": "#00000000", "--plinth-color-button-halo-rest": "#00000000", "--plinth-color-button-icon-rest": "#7fe9f5", "--plinth-color-button-secondary-text-rest": "#ffffff", "--plinth-color-button-text-rest": "#ffffff" } }, { "actionKind": "keys", "appAction": null, "col": 1, "enabled": true, "iconId": "t1i2", "iconMask": true, "id": "previous", "label": "Previous", "row": 0, "style": { "--plinth-color-button-background-pressed": "#ffffff2e", "--plinth-color-button-background-rest": "#0a0d1a59", "--plinth-color-button-border": "#7fe9f5", "--plinth-color-button-chip-background-rest": "#00000000", "--plinth-color-button-halo-rest": "#00000000", "--plinth-color-button-icon-rest": "#7fe9f5", "--plinth-color-button-secondary-text-rest": "#ffffff", "--plinth-color-button-text-rest": "#ffffff" } }, { "actionKind": "keys", "appAction": null, "col": 2, "enabled": true, "iconId": "t1i3", "iconMask": true, "id": "next", "label": "Next", "row": 0, "style": { "--plinth-color-button-background-pressed": "#ffffff2e", "--plinth-color-button-background-rest": "#0a0d1a59", "--plinth-color-button-border": "#7fe9f5", "--plinth-color-button-chip-background-rest": "#00000000", "--plinth-color-button-halo-rest": "#00000000", "--plinth-color-button-icon-rest": "#7fe9f5", "--plinth-color-button-secondary-text-rest": "#ffffff", "--plinth-color-button-text-rest": "#ffffff" } }, { "actionKind": "keys", "appAction": null, "col": 3, "enabled": true, "iconId": "t1i4", "iconMask": true, "id": "mute", "label": "Mute", "row": 0, "style": { "--plinth-color-button-background-pressed": "#ffffff2e", "--plinth-color-button-background-rest": "#0a0d1a59", "--plinth-color-button-border": "#cfa8ff", "--plinth-color-button-chip-background-rest": "#00000000", "--plinth-color-button-halo-rest": "#00000000", "--plinth-color-button-icon-rest": "#cfa8ff", "--plinth-color-button-secondary-text-rest": "#ffffff", "--plinth-color-button-text-rest": "#ffffff" } }, { "actionKind": "keys", "appAction": null, "col": 4, "enabled": true, "iconId": "t1i5", "iconMask": true, "id": "quieter", "label": "Quieter", "row": 0, "style": { "--plinth-color-button-background-pressed": "#ffffff2e", "--plinth-color-button-background-rest": "#0a0d1a59", "--plinth-color-button-border": "#cfa8ff", "--plinth-color-button-chip-background-rest": "#00000000", "--plinth-color-button-halo-rest": "#00000000", "--plinth-color-button-icon-rest": "#cfa8ff", "--plinth-color-button-secondary-text-rest": "#ffffff", "--plinth-color-button-text-rest": "#ffffff" } }, { "actionKind": "keys", "appAction": null, "col": 5, "enabled": true, "iconId": "t1i6", "iconMask": true, "id": "louder", "label": "Louder", "row": 0, "style": { "--plinth-color-button-background-pressed": "#ffffff2e", "--plinth-color-button-background-rest": "#0a0d1a59", "--plinth-color-button-border": "#cfa8ff", "--plinth-color-button-chip-background-rest": "#00000000", "--plinth-color-button-halo-rest": "#00000000", "--plinth-color-button-icon-rest": "#cfa8ff", "--plinth-color-button-secondary-text-rest": "#ffffff", "--plinth-color-button-text-rest": "#ffffff" } }, { "actionKind": "keys", "appAction": null, "col": 0, "enabled": true, "iconId": "t1i7", "iconMask": true, "id": "copy", "label": "Copy", "row": 1 }, { "actionKind": "keys", "appAction": null, "col": 1, "enabled": true, "iconId": "t1i8", "iconMask": true, "id": "paste", "label": "Paste", "row": 1 }, { "actionKind": "keys", "appAction": null, "col": 2, "enabled": true, "iconId": "t1i9", "iconMask": true, "id": "cut", "label": "Cut", "row": 1 }, { "actionKind": "keys", "appAction": null, "col": 3, "enabled": true, "iconId": "t1i10", "iconMask": true, "id": "undo", "label": "Undo", "row": 1 }, { "actionKind": "keys", "appAction": null, "col": 4, "enabled": true, "iconId": "t1i11", "iconMask": true, "id": "redo", "label": "Redo", "row": 1 }, { "actionKind": "keys", "appAction": null, "col": 5, "enabled": true, "iconId": "t1i12", "iconMask": true, "id": "save", "label": "Save", "row": 1, "style": { "--plinth-color-button-background-pressed": "#ffffff2e", "--plinth-color-button-background-rest": "#0a0d1a59", "--plinth-color-button-border": "#8af0b8", "--plinth-color-button-chip-background-rest": "#00000000", "--plinth-color-button-halo-rest": "#00000000", "--plinth-color-button-icon-rest": "#8af0b8", "--plinth-color-button-secondary-text-rest": "#ffffff", "--plinth-color-button-text-rest": "#ffffff" } }, { "actionKind": "keys", "appAction": null, "col": 0, "enabled": true, "iconId": "t1i13", "iconMask": true, "id": "find", "label": "Find", "row": 2, "style": { "--plinth-color-button-background-pressed": "#ffffff2e", "--plinth-color-button-background-rest": "#0a0d1a59", "--plinth-color-button-border": "#8ccfff", "--plinth-color-button-chip-background-rest": "#00000000", "--plinth-color-button-halo-rest": "#00000000", "--plinth-color-button-icon-rest": "#8ccfff", "--plinth-color-button-secondary-text-rest": "#ffffff", "--plinth-color-button-text-rest": "#ffffff" } }, { "actionKind": "keys", "appAction": null, "col": 1, "enabled": true, "iconId": "t1i14", "iconMask": true, "id": "select_all", "label": "Select all", "row": 2 }, { "actionKind": "keys", "appAction": null, "col": 2, "enabled": true, "hideLabel": true, "iconId": "t1i15", "iconMask": true, "id": "capture", "label": "Capture", "row": 2, "style": { "--plinth-color-button-background-pressed": "#ffffff2e", "--plinth-color-button-background-rest": "#0a0d1a59", "--plinth-color-button-border": "#ffe08a", "--plinth-color-button-chip-background-rest": "#00000000", "--plinth-color-button-halo-rest": "#00000000", "--plinth-color-button-icon-rest": "#ffe08a", "--plinth-color-button-secondary-text-rest": "#ffffff", "--plinth-color-button-text-rest": "#ffffff" } }, { "actionKind": "keys", "appAction": null, "col": 3, "enabled": true, "iconId": "t1i16", "iconMask": true, "id": "refresh", "label": "Refresh", "row": 2, "style": { "--plinth-color-button-background-pressed": "#ffffff2e", "--plinth-color-button-background-rest": "#0a0d1a59", "--plinth-color-button-border": "#ffbe85", "--plinth-color-button-chip-background-rest": "#00000000", "--plinth-color-button-halo-rest": "#00000000", "--plinth-color-button-icon-rest": "#ffbe85", "--plinth-color-button-secondary-text-rest": "#ffffff", "--plinth-color-button-text-rest": "#ffffff" } }, { "actionKind": "keys", "appAction": null, "col": 5, "enabled": true, "iconId": "t1i17", "iconMask": true, "id": "close", "label": "Close", "row": 2, "style": { "--plinth-color-button-background-pressed": "#ffffff2e", "--plinth-color-button-background-rest": "#0a0d1a59", "--plinth-color-button-border": "#ff8a9a", "--plinth-color-button-chip-background-rest": "#00000000", "--plinth-color-button-halo-rest": "#00000000", "--plinth-color-button-icon-rest": "#ff8a9a", "--plinth-color-button-secondary-text-rest": "#ffffff", "--plinth-color-button-text-rest": "#ffffff" } }],
+        "rows": 3
+      },
+      "root/windows": {
+        "cols": 6,
+        "components": [{ "actionKind": "keys", "appAction": null, "col": 0, "enabled": true, "iconId": "t1i18", "iconMask": true, "id": "desktop", "label": "Desktop", "row": 0, "style": { "--plinth-color-button-background-pressed": "#ffffff2e", "--plinth-color-button-background-rest": "#0a0d1a59", "--plinth-color-button-border": "#ff9ee6", "--plinth-color-button-chip-background-rest": "#00000000", "--plinth-color-button-halo-rest": "#00000000", "--plinth-color-button-icon-rest": "#ff9ee6", "--plinth-color-button-secondary-text-rest": "#ffffff", "--plinth-color-button-text-rest": "#ffffff" } }, { "actionKind": "keys", "appAction": null, "col": 1, "enabled": true, "iconId": "t1i19", "iconMask": true, "id": "task_view", "label": "Task view", "row": 0, "style": { "--plinth-color-button-background-pressed": "#ffffff2e", "--plinth-color-button-background-rest": "#0a0d1a59", "--plinth-color-button-border": "#ff9ee6", "--plinth-color-button-chip-background-rest": "#00000000", "--plinth-color-button-halo-rest": "#00000000", "--plinth-color-button-icon-rest": "#ff9ee6", "--plinth-color-button-secondary-text-rest": "#ffffff", "--plinth-color-button-text-rest": "#ffffff" } }, { "actionKind": "keys", "appAction": null, "col": 2, "enabled": true, "iconId": "t1i20", "iconMask": true, "id": "switch_app", "label": "Switch", "row": 0, "style": { "--plinth-color-button-background-pressed": "#ffffff2e", "--plinth-color-button-background-rest": "#0a0d1a59", "--plinth-color-button-border": "#ff9ee6", "--plinth-color-button-chip-background-rest": "#00000000", "--plinth-color-button-halo-rest": "#00000000", "--plinth-color-button-icon-rest": "#ff9ee6", "--plinth-color-button-secondary-text-rest": "#ffffff", "--plinth-color-button-text-rest": "#ffffff" } }, { "actionKind": "keys", "appAction": null, "col": 3, "enabled": true, "iconId": "t1i21", "iconMask": true, "id": "explorer", "label": "Files", "row": 0, "style": { "--plinth-color-button-background-pressed": "#ffffff2e", "--plinth-color-button-background-rest": "#0a0d1a59", "--plinth-color-button-border": "#86f0d8", "--plinth-color-button-chip-background-rest": "#00000000", "--plinth-color-button-halo-rest": "#00000000", "--plinth-color-button-icon-rest": "#86f0d8", "--plinth-color-button-secondary-text-rest": "#ffffff", "--plinth-color-button-text-rest": "#ffffff" } }, { "actionKind": "keys", "appAction": null, "col": 4, "enabled": true, "iconId": "t1i22", "iconMask": true, "id": "settings", "label": "Settings", "row": 0, "style": { "--plinth-color-button-background-pressed": "#ffffff2e", "--plinth-color-button-background-rest": "#0a0d1a59", "--plinth-color-button-border": "#86f0d8", "--plinth-color-button-chip-background-rest": "#00000000", "--plinth-color-button-halo-rest": "#00000000", "--plinth-color-button-icon-rest": "#86f0d8", "--plinth-color-button-secondary-text-rest": "#ffffff", "--plinth-color-button-text-rest": "#ffffff" } }, { "actionKind": "keys", "appAction": null, "col": 5, "enabled": true, "iconId": "t1i23", "iconMask": true, "id": "tasks", "label": "Tasks", "row": 0, "style": { "--plinth-color-button-background-pressed": "#ffffff2e", "--plinth-color-button-background-rest": "#0a0d1a59", "--plinth-color-button-border": "#86f0d8", "--plinth-color-button-chip-background-rest": "#00000000", "--plinth-color-button-halo-rest": "#00000000", "--plinth-color-button-icon-rest": "#86f0d8", "--plinth-color-button-secondary-text-rest": "#ffffff", "--plinth-color-button-text-rest": "#ffffff" } }, { "actionKind": "keys", "appAction": null, "col": 0, "enabled": true, "iconId": "t1i24", "iconMask": true, "id": "snap_left", "label": "Snap left", "row": 1, "style": { "--plinth-color-button-background-pressed": "#ffffff2e", "--plinth-color-button-background-rest": "#0a0d1a59", "--plinth-color-button-border": "#d2f58a", "--plinth-color-button-chip-background-rest": "#00000000", "--plinth-color-button-halo-rest": "#00000000", "--plinth-color-button-icon-rest": "#d2f58a", "--plinth-color-button-secondary-text-rest": "#ffffff", "--plinth-color-button-text-rest": "#ffffff" } }, { "actionKind": "keys", "appAction": null, "col": 1, "enabled": true, "iconId": "t1i25", "iconMask": true, "id": "maximize", "label": "Maximize", "row": 1, "style": { "--plinth-color-button-background-pressed": "#ffffff2e", "--plinth-color-button-background-rest": "#0a0d1a59", "--plinth-color-button-border": "#d2f58a", "--plinth-color-button-chip-background-rest": "#00000000", "--plinth-color-button-halo-rest": "#00000000", "--plinth-color-button-icon-rest": "#d2f58a", "--plinth-color-button-secondary-text-rest": "#ffffff", "--plinth-color-button-text-rest": "#ffffff" } }, { "actionKind": "keys", "appAction": null, "col": 2, "enabled": true, "iconId": "t1i26", "iconMask": true, "id": "minimize", "label": "Minimize", "row": 1, "style": { "--plinth-color-button-background-pressed": "#ffffff2e", "--plinth-color-button-background-rest": "#0a0d1a59", "--plinth-color-button-border": "#d2f58a", "--plinth-color-button-chip-background-rest": "#00000000", "--plinth-color-button-halo-rest": "#00000000", "--plinth-color-button-icon-rest": "#d2f58a", "--plinth-color-button-secondary-text-rest": "#ffffff", "--plinth-color-button-text-rest": "#ffffff" } }, { "actionKind": "keys", "appAction": null, "col": 3, "enabled": true, "iconId": "t1i27", "iconMask": true, "id": "snap_right", "label": "Snap right", "row": 1, "style": { "--plinth-color-button-background-pressed": "#ffffff2e", "--plinth-color-button-background-rest": "#0a0d1a59", "--plinth-color-button-border": "#d2f58a", "--plinth-color-button-chip-background-rest": "#00000000", "--plinth-color-button-halo-rest": "#00000000", "--plinth-color-button-icon-rest": "#d2f58a", "--plinth-color-button-secondary-text-rest": "#ffffff", "--plinth-color-button-text-rest": "#ffffff" } }, { "actionKind": "keys", "appAction": null, "col": 4, "enabled": true, "iconId": "t1i28", "iconMask": true, "id": "new_tab", "label": "New tab", "row": 1, "style": { "--plinth-color-button-background-pressed": "#ffffff2e", "--plinth-color-button-background-rest": "#0a0d1a59", "--plinth-color-button-border": "#ffa98a", "--plinth-color-button-chip-background-rest": "#00000000", "--plinth-color-button-halo-rest": "#00000000", "--plinth-color-button-icon-rest": "#ffa98a", "--plinth-color-button-secondary-text-rest": "#ffffff", "--plinth-color-button-text-rest": "#ffffff" } }, { "actionKind": "keys", "appAction": null, "col": 5, "enabled": true, "iconId": "t1i17", "iconMask": true, "id": "close_tab", "label": "Close tab", "row": 1, "style": { "--plinth-color-button-background-pressed": "#ffffff2e", "--plinth-color-button-background-rest": "#0a0d1a59", "--plinth-color-button-border": "#ffa98a", "--plinth-color-button-chip-background-rest": "#00000000", "--plinth-color-button-halo-rest": "#00000000", "--plinth-color-button-icon-rest": "#ffa98a", "--plinth-color-button-secondary-text-rest": "#ffffff", "--plinth-color-button-text-rest": "#ffffff" } }, { "actionKind": "keys", "appAction": null, "col": 0, "enabled": true, "iconId": "t1i29", "iconMask": true, "id": "back", "label": "Back", "row": 2, "style": { "--plinth-color-button-background-pressed": "#ffffff2e", "--plinth-color-button-background-rest": "#0a0d1a59", "--plinth-color-button-border": "#b4b9d0", "--plinth-color-button-chip-background-rest": "#00000000", "--plinth-color-button-halo-rest": "#00000000", "--plinth-color-button-icon-rest": "#b4b9d0", "--plinth-color-button-secondary-text-rest": "#ffffff", "--plinth-color-button-text-rest": "#ffffff" } }, { "actionKind": "keys", "appAction": null, "col": 1, "enabled": true, "iconId": "t1i30", "iconMask": true, "id": "forward", "label": "Forward", "row": 2, "style": { "--plinth-color-button-background-pressed": "#ffffff2e", "--plinth-color-button-background-rest": "#0a0d1a59", "--plinth-color-button-border": "#b4b9d0", "--plinth-color-button-chip-background-rest": "#00000000", "--plinth-color-button-halo-rest": "#00000000", "--plinth-color-button-icon-rest": "#b4b9d0", "--plinth-color-button-secondary-text-rest": "#ffffff", "--plinth-color-button-text-rest": "#ffffff" } }, { "actionKind": "keys", "appAction": null, "col": 2, "enabled": true, "iconId": "t1i31", "iconMask": true, "id": "previous_tab", "label": "Prev tab", "row": 2, "style": { "--plinth-color-button-background-pressed": "#ffffff2e", "--plinth-color-button-background-rest": "#0a0d1a59", "--plinth-color-button-border": "#ffa98a", "--plinth-color-button-chip-background-rest": "#00000000", "--plinth-color-button-halo-rest": "#00000000", "--plinth-color-button-icon-rest": "#ffa98a", "--plinth-color-button-secondary-text-rest": "#ffffff", "--plinth-color-button-text-rest": "#ffffff" } }, { "actionKind": "keys", "appAction": null, "col": 3, "enabled": true, "iconId": "t1i32", "iconMask": true, "id": "next_tab", "label": "Next tab", "row": 2, "style": { "--plinth-color-button-background-pressed": "#ffffff2e", "--plinth-color-button-background-rest": "#0a0d1a59", "--plinth-color-button-border": "#ffa98a", "--plinth-color-button-chip-background-rest": "#00000000", "--plinth-color-button-halo-rest": "#00000000", "--plinth-color-button-icon-rest": "#ffa98a", "--plinth-color-button-secondary-text-rest": "#ffffff", "--plinth-color-button-text-rest": "#ffffff" } }, { "actionKind": "keys", "appAction": null, "col": 4, "enabled": true, "iconId": "t1i33", "iconMask": true, "id": "reopen_tab", "label": "Reopen", "row": 2, "style": { "--plinth-color-button-background-pressed": "#ffffff2e", "--plinth-color-button-background-rest": "#0a0d1a59", "--plinth-color-button-border": "#ffa98a", "--plinth-color-button-chip-background-rest": "#00000000", "--plinth-color-button-halo-rest": "#00000000", "--plinth-color-button-icon-rest": "#ffa98a", "--plinth-color-button-secondary-text-rest": "#ffffff", "--plinth-color-button-text-rest": "#ffffff" } }, { "actionKind": "keys", "appAction": null, "col": 5, "enabled": true, "iconId": "t1i34", "iconMask": true, "id": "zoom_reset", "label": "Zoom reset", "row": 2 }],
+        "rows": 3
+      }
+    },
+    "sidebar": [{ "actionKind": "app", "appAction": "toggle_lock", "col": 0, "enabled": true, "iconId": "t1i35", "iconMask": true, "id": "lock", "label": "Lock", "row": 0 }, { "actionKind": "app", "appAction": "switch_sidebar", "col": 0, "enabled": true, "iconId": "t1i36", "iconMask": true, "id": "switch_side", "label": "Side", "row": 1 }, { "actionKind": "app", "appAction": "toggle_mouse_guard", "col": 0, "enabled": true, "iconId": "t1i37", "iconMask": true, "id": "mouse", "label": "Mouse", "row": 2 }, { "actionKind": "app", "appAction": "quit", "col": 0, "enabled": true, "id": "quit", "label": "Quit", "row": 3 }],
+    "texts": {
+      "de": {
+        "language": "de",
+        "pages": {
+          "root/desk": { "buttons": { "capture": [["Bildschirm­foto"]], "close": [["Schließen"]], "copy": [["Kopieren"]], "cut": [["Aus­schneiden"]], "find": [["Suchen"]], "louder": [["Lauter"]], "mute": [["Stumm"]], "next": [["Nächster Titel"]], "paste": [["Einfügen"]], "play": [["Abspielen"]], "previous": [["Voriger Titel"]], "quieter": [["Leiser"]], "redo": [["Wiederholen"]], "refresh": [["Aktuali­sieren"]], "save": [["Speichern"]], "select_all": [["Alles auswählen"]], "undo": [["Rückgängig"]] }, "folder": null, "name": "Schreib­tisch" },
+          "root/windows": { "buttons": { "back": [["Zurück"]], "close_tab": [["Tab schließen"]], "desktop": [["Desktop"]], "explorer": [["Dateien"]], "forward": [["Vorwärts"]], "maximize": [["Maximieren"]], "minimize": [["Minimieren"]], "new_tab": [["Neuer Tab"]], "next_tab": [["Nächster Tab"]], "previous_tab": [["Voriger Tab"]], "reopen_tab": [["Wieder öffnen"]], "settings": [["Einstel­lungen"]], "snap_left": [["Links andocken"]], "snap_right": [["Rechts andocken"]], "switch_app": [["Wechseln"]], "task_view": [["Taskansicht"]], "tasks": [["Tasks"]], "zoom_reset": [["Zoom 100 %"]] }, "folder": null, "name": "Fenster" }
+        },
+        "sidebar": {
+          "lock": [["Sperren"]],
+          "mouse": [["Maus"]],
+          "quit": [["Beenden"]],
+          "switch_side": [["Leiste"]]
+        }
+      },
+      "en": {
+        "language": "en",
+        "pages": {
+          "root/desk": { "buttons": { "capture": [["Capture"]], "close": [["Close"]], "copy": [["Copy"]], "cut": [["Cut"]], "find": [["Find"]], "louder": [["Louder"]], "mute": [["Mute"]], "next": [["Next"]], "paste": [["Paste"]], "play": [["Play"]], "previous": [["Previous"]], "quieter": [["Quieter"]], "redo": [["Redo"]], "refresh": [["Refresh"]], "save": [["Save"]], "select_all": [["Select all"]], "undo": [["Undo"]] }, "folder": null, "name": "Desk" },
+          "root/windows": { "buttons": { "back": [["Back"]], "close_tab": [["Close tab"]], "desktop": [["Desktop"]], "explorer": [["Files"]], "forward": [["Forward"]], "maximize": [["Maximize"]], "minimize": [["Minimize"]], "new_tab": [["New tab"]], "next_tab": [["Next tab"]], "previous_tab": [["Prev tab"]], "reopen_tab": [["Reopen"]], "settings": [["Settings"]], "snap_left": [["Snap left"]], "snap_right": [["Snap right"]], "switch_app": [["Switch"]], "task_view": [["Task view"]], "tasks": [["Tasks"]], "zoom_reset": [["Zoom reset"]] }, "folder": null, "name": "Windows" }
+        },
+        "sidebar": {
+          "lock": [["Lock"]],
+          "mouse": [["Mouse"]],
+          "quit": [["Quit"]],
+          "switch_side": [["Side"]]
+        }
+      },
+      "es": {
+        "language": "es",
+        "pages": {
+          "root/desk": { "buttons": { "capture": [["Captura"]], "close": [["Cerrar"]], "copy": [["Copiar"]], "cut": [["Cortar"]], "find": [["Buscar"]], "louder": [["Más alto"]], "mute": [["Silenciar"]], "next": [["Siguiente"]], "paste": [["Pegar"]], "play": [["Reproducir"]], "previous": [["Anterior"]], "quieter": [["Más bajo"]], "redo": [["Rehacer"]], "refresh": [["Actualizar"]], "save": [["Guardar"]], "select_all": [["Seleccionar todo"]], "undo": [["Deshacer"]] }, "folder": null, "name": "Trabajo" },
+          "root/windows": { "buttons": { "back": [["Atrás"]], "close_tab": [["Cerrar pestaña"]], "desktop": [["Escritorio"]], "explorer": [["Archivos"]], "forward": [["Adelante"]], "maximize": [["Maximizar"]], "minimize": [["Minimizar"]], "new_tab": [["Nueva pestaña"]], "next_tab": [["Pestaña siguiente"]], "previous_tab": [["Pestaña anterior"]], "reopen_tab": [["Reabrir"]], "settings": [["Ajustes"]], "snap_left": [["Acoplar a la izq."]], "snap_right": [["Acoplar a la der."]], "switch_app": [["Cambiar"]], "task_view": [["Vista de tareas"]], "tasks": [["Tareas"]], "zoom_reset": [["Zoom al 100 %"]] }, "folder": null, "name": "Escritorio" }
+        },
+        "sidebar": {
+          "lock": [["Bloqueo"]],
+          "mouse": [["Ratón"]],
+          "quit": [["Salir"]],
+          "switch_side": [["Lado"]]
+        }
+      },
+      "fr": {
+        "language": "fr",
+        "pages": {
+          "root/desk": { "buttons": { "capture": [["Capture"]], "close": [["Fermer"]], "copy": [["Copier"]], "cut": [["Couper"]], "find": [["Rechercher"]], "louder": [["Plus fort"]], "mute": [["Couper le son"]], "next": [["Suivant"]], "paste": [["Coller"]], "play": [["Lecture"]], "previous": [["Précédent"]], "quieter": [["Moins fort"]], "redo": [["Rétablir"]], "refresh": [["Actualiser"]], "save": [["Enregistrer"]], "select_all": [["Tout sélectionner"]], "undo": [["Annuler"]] }, "folder": null, "name": "Bureau" },
+          "root/windows": { "buttons": { "back": [["Retour"]], "close_tab": [["Fermer l’onglet"]], "desktop": [["Voir le bureau"]], "explorer": [["Fichiers"]], "forward": [["Avancer"]], "maximize": [["Agrandir"]], "minimize": [["Réduire"]], "new_tab": [["Nouvel onglet"]], "next_tab": [["Onglet suivant"]], "previous_tab": [["Onglet précédent"]], "reopen_tab": [["Rouvrir"]], "settings": [["Paramètres"]], "snap_left": [["Ancrer à gauche"]], "snap_right": [["Ancrer à droite"]], "switch_app": [["Basculer"]], "task_view": [["Vue des tâches"]], "tasks": [["Tâches"]], "zoom_reset": [["Zoom à 100 %"]] }, "folder": null, "name": "Fenêtres" }
+        },
+        "sidebar": {
+          "lock": [["Verrou"]],
+          "mouse": [["Souris"]],
+          "quit": [["Quitter"]],
+          "switch_side": [["Côté"]]
+        }
+      },
+      "ja": {
+        "language": "ja",
+        "pages": {
+          "root/desk": { "buttons": { "capture": [["キャプチャ"]], "close": [["閉じる"]], "copy": [["コピー"]], "cut": [["切り取り"]], "find": [["検索"]], "louder": [["音量アップ"]], "mute": [["ミュート"]], "next": [["次へ"]], "paste": [["貼り付け"]], "play": [["再生"]], "previous": [["前へ"]], "quieter": [["音量ダウン"]], "redo": [["やり直し"]], "refresh": [["更新"]], "save": [["保存"]], "select_all": [["すべて選択"]], "undo": [["元に戻す"]] }, "folder": null, "name": "作業" },
+          "root/windows": { "buttons": { "back": [["戻る"]], "close_tab": [["タブを閉じる"]], "desktop": [["デスクトップ"]], "explorer": [["ファイル"]], "forward": [["進む"]], "maximize": [["最大化"]], "minimize": [["最小化"]], "new_tab": [["新しいタブ"]], "next_tab": [["次のタブ"]], "previous_tab": [["前のタブ"]], "reopen_tab": [["開き直す"]], "settings": [["設定"]], "snap_left": [["左にスナップ"]], "snap_right": [["右にスナップ"]], "switch_app": [["ウィンドウ切替"]], "task_view": [["タスク ビュー"]], "tasks": [["タスク"]], "zoom_reset": [["ズームを100%に"]] }, "folder": null, "name": "ウィンドウ" }
+        },
+        "sidebar": {
+          "lock": [["ロック"]],
+          "mouse": [["マウス"]],
+          "quit": [["終了"]],
+          "switch_side": [["左右"]]
+        }
+      },
+      "ko": {
+        "language": "ko",
+        "pages": {
+          "root/desk": { "buttons": { "capture": [["캡처"]], "close": [["닫기"]], "copy": [["복사"]], "cut": [["잘라내기"]], "find": [["찾기"]], "louder": [["소리 크게"]], "mute": [["음소거"]], "next": [["다음"]], "paste": [["붙여넣기"]], "play": [["재생"]], "previous": [["이전"]], "quieter": [["소리 작게"]], "redo": [["다시 실행"]], "refresh": [["새로 고침"]], "save": [["저장"]], "select_all": [["모두 선택"]], "undo": [["실행 취소"]] }, "folder": null, "name": "업무" },
+          "root/windows": { "buttons": { "back": [["뒤로"]], "close_tab": [["탭 닫기"]], "desktop": [["바탕 화면"]], "explorer": [["파일"]], "forward": [["앞으로"]], "maximize": [["최대화"]], "minimize": [["최소화"]], "new_tab": [["새 탭"]], "next_tab": [["다음 탭"]], "previous_tab": [["이전 탭"]], "reopen_tab": [["다시 열기"]], "settings": [["설정"]], "snap_left": [["창 왼쪽으로"]], "snap_right": [["창 오른쪽으로"]], "switch_app": [["창 전환"]], "task_view": [["작업 보기"]], "tasks": [["작업"]], "zoom_reset": [["배율 초기화"]] }, "folder": null, "name": "창" }
+        },
+        "sidebar": {
+          "lock": [["잠금"]],
+          "mouse": [["마우스"]],
+          "quit": [["종료"]],
+          "switch_side": [["좌우"]]
+        }
+      },
+      "pl": {
+        "language": "pl",
+        "pages": {
+          "root/desk": { "buttons": { "capture": [["Zrzut ekranu"]], "close": [["Zamknij"]], "copy": [["Kopiuj"]], "cut": [["Wytnij"]], "find": [["Znajdź"]], "louder": [["Głośniej"]], "mute": [["Wycisz"]], "next": [["Następny"]], "paste": [["Wklej"]], "play": [["Odtwórz"]], "previous": [["Poprzedni"]], "quieter": [["Ciszej"]], "redo": [["Ponów"]], "refresh": [["Odśwież"]], "save": [["Zapisz"]], "select_all": [["Zaznacz wszystko"]], "undo": [["Cofnij"]] }, "folder": null, "name": "Biurko" },
+          "root/windows": { "buttons": { "back": [["Wstecz"]], "close_tab": [["Zamknij kartę"]], "desktop": [["Pulpit"]], "explorer": [["Pliki"]], "forward": [["Dalej"]], "maximize": [["Maksymalizuj"]], "minimize": [["Minimalizuj"]], "new_tab": [["Nowa karta"]], "next_tab": [["Następna karta"]], "previous_tab": [["Poprzednia karta"]], "reopen_tab": [["Przywróć"]], "settings": [["Ustawienia"]], "snap_left": [["Przyciągnij w lewo"]], "snap_right": [["Przyciągnij w prawo"]], "switch_app": [["Przełącz"]], "task_view": [["Widok zadań"]], "tasks": [["Zadania"]], "zoom_reset": [["Zoom 100%"]] }, "folder": null, "name": "Okna" }
+        },
+        "sidebar": {
+          "lock": [["Blokada"]],
+          "mouse": [["Mysz"]],
+          "quit": [["Wyjdź"]],
+          "switch_side": [["Bok"]]
+        }
+      },
+      "pt-BR": {
+        "language": "pt-BR",
+        "pages": {
+          "root/desk": { "buttons": { "capture": [["Captura"]], "close": [["Fechar"]], "copy": [["Copiar"]], "cut": [["Recortar"]], "find": [["Localizar"]], "louder": [["Mais alto"]], "mute": [["Silenciar"]], "next": [["Próxima"]], "paste": [["Colar"]], "play": [["Reproduzir"]], "previous": [["Anterior"]], "quieter": [["Mais baixo"]], "redo": [["Refazer"]], "refresh": [["Atualizar"]], "save": [["Salvar"]], "select_all": [["Selecionar tudo"]], "undo": [["Desfazer"]] }, "folder": null, "name": "Trabalho" },
+          "root/windows": { "buttons": { "back": [["Voltar"]], "close_tab": [["Fechar guia"]], "desktop": [["Área de trabalho"]], "explorer": [["Arquivos"]], "forward": [["Avançar"]], "maximize": [["Maximizar"]], "minimize": [["Minimizar"]], "new_tab": [["Nova guia"]], "next_tab": [["Próxima guia"]], "previous_tab": [["Guia anterior"]], "reopen_tab": [["Reabrir"]], "settings": [["Config."]], "snap_left": [["Ajustar à esquerda"]], "snap_right": [["Ajustar à direita"]], "switch_app": [["Alternar"]], "task_view": [["Visão de tarefas"]], "tasks": [["Tarefas"]], "zoom_reset": [["Zoom 100%"]] }, "folder": null, "name": "Janelas" }
+        },
+        "sidebar": {
+          "lock": [["Travar"]],
+          "mouse": [["Mouse"]],
+          "quit": [["Sair"]],
+          "switch_side": [["Lado"]]
+        }
+      },
+      "ru": {
+        "language": "ru",
+        "pages": {
+          "root/desk": { "buttons": { "capture": [["Скриншот"]], "close": [["Закрыть"]], "copy": [["Копировать"]], "cut": [["Вырезать"]], "find": [["Найти"]], "louder": [["Громче"]], "mute": [["Без звука"]], "next": [["Следующий"]], "paste": [["Вставить"]], "play": [["Воспро­извести"]], "previous": [["Предыдущий"]], "quieter": [["Тише"]], "redo": [["Повторить"]], "refresh": [["Обновить"]], "save": [["Сохранить"]], "select_all": [["Выделить всё"]], "undo": [["Отменить"]] }, "folder": null, "name": "Работа" },
+          "root/windows": { "buttons": { "back": [["Назад"]], "close_tab": [["Закрыть вкладку"]], "desktop": [["Рабочий стол"]], "explorer": [["Файлы"]], "forward": [["Вперёд"]], "maximize": [["Развернуть"]], "minimize": [["Свернуть"]], "new_tab": [["Новая вкладка"]], "next_tab": [["Следующая вкладка"]], "previous_tab": [["Пред. вкладка"]], "reopen_tab": [["Вернуть"]], "settings": [["Параметры"]], "snap_left": [["Окно влево"]], "snap_right": [["Окно вправо"]], "switch_app": [["Сменить окно"]], "task_view": [["Представ­ление задач"]], "tasks": [["Задачи"]], "zoom_reset": [["Масштаб 100%"]] }, "folder": null, "name": "Окна" }
+        },
+        "sidebar": {
+          "lock": [["Замок"]],
+          "mouse": [["Мышь"]],
+          "quit": [["Выход"]],
+          "switch_side": [["Край"]]
+        }
+      },
+      "zh-Hans": {
+        "language": "zh-Hans",
+        "pages": {
+          "root/desk": { "buttons": { "capture": [["截屏"]], "close": [["关闭"]], "copy": [["复制"]], "cut": [["剪切"]], "find": [["查找"]], "louder": [["音量加"]], "mute": [["静音"]], "next": [["下一首"]], "paste": [["粘贴"]], "play": [["播放"]], "previous": [["上一首"]], "quieter": [["音量减"]], "redo": [["重做"]], "refresh": [["刷新"]], "save": [["保存"]], "select_all": [["全选"]], "undo": [["撤销"]] }, "folder": null, "name": "办公" },
+          "root/windows": { "buttons": { "back": [["返回"]], "close_tab": [["关闭标签页"]], "desktop": [["桌面"]], "explorer": [["文件"]], "forward": [["前进"]], "maximize": [["最大化"]], "minimize": [["最小化"]], "new_tab": [["新建标签页"]], "next_tab": [["下一个标签页"]], "previous_tab": [["上个标签页"]], "reopen_tab": [["重新打开"]], "settings": [["设置"]], "snap_left": [["向左贴靠"]], "snap_right": [["向右贴靠"]], "switch_app": [["切换窗口"]], "task_view": [["任务视图"]], "tasks": [["任务"]], "zoom_reset": [["重置缩放"]] }, "folder": null, "name": "窗口" }
+        },
+        "sidebar": {
+          "lock": [["锁定"]],
+          "mouse": [["鼠标"]],
+          "quit": [["退出"]],
+          "switch_side": [["换边"]]
+        }
+      }
+    },
+    "theme": {
+      "--plinth-color-border-default": "#c9d2ff",
+      "--plinth-color-button-background-pressed": "#ffffff2e",
+      "--plinth-color-button-background-rest": "#0a0d1a59",
+      "--plinth-color-button-background-toggled": "#7fe9f5",
+      "--plinth-color-button-border": "#c9d2ff",
+      "--plinth-color-button-chip-background-rest": "#00000000",
+      "--plinth-color-button-chip-background-toggled": "#00000000",
+      "--plinth-color-button-halo-rest": "#00000000",
+      "--plinth-color-button-halo-toggled": "#00000000",
+      "--plinth-color-button-icon-rest": "#ffffff",
+      "--plinth-color-button-icon-toggled": "#04121a",
+      "--plinth-color-button-secondary-text-rest": "#a9b0c3",
+      "--plinth-color-button-secondary-text-toggled": "#04121a",
+      "--plinth-color-button-shadow": "#00000000",
+      "--plinth-color-button-text-rest": "#ffffff",
+      "--plinth-color-button-text-toggled": "#04121a",
+      "--plinth-color-label-shadow": "#000000cc",
+      "--plinth-color-panel-background": "#070912",
+      "--plinth-color-quit-background": "#b23a48",
+      "--plinth-color-quit-text": "#ffffff",
+      "--plinth-color-sidebar-background": "#0b0e1a",
+      "--plinth-color-surface-accent": "#7fe9f5",
+      "--plinth-color-surface-base": "#070912",
+      "--plinth-color-surface-raised": "#0b0e1a",
+      "--plinth-color-text-default": "#ffffff",
+      "--plinth-color-text-on-accent": "#04121a",
+      "--plinth-color-tone-accent-background-pressed": "#ffffff2e",
+      "--plinth-color-tone-accent-background-rest": "#0a0d1a59",
+      "--plinth-color-tone-accent-border": "#ffe08a",
+      "--plinth-color-tone-accent-chip-background": "#00000000",
+      "--plinth-color-tone-accent-halo": "#00000000",
+      "--plinth-color-tone-accent-icon": "#ffe08a",
+      "--plinth-color-tone-accent-text": "#ffffff",
+      "--plinth-color-tone-danger-background-pressed": "#ffffff2e",
+      "--plinth-color-tone-danger-background-rest": "#0a0d1a59",
+      "--plinth-color-tone-danger-border": "#ff8a9a",
+      "--plinth-color-tone-danger-chip-background": "#00000000",
+      "--plinth-color-tone-danger-halo": "#00000000",
+      "--plinth-color-tone-danger-icon": "#ff8a9a",
+      "--plinth-color-tone-danger-text": "#ffffff",
+      "--plinth-color-tone-group-1-background-pressed": "#ffffff2e",
+      "--plinth-color-tone-group-1-background-rest": "#0a0d1a59",
+      "--plinth-color-tone-group-1-border": "#cfa8ff",
+      "--plinth-color-tone-group-1-chip-background": "#00000000",
+      "--plinth-color-tone-group-1-halo": "#00000000",
+      "--plinth-color-tone-group-1-icon": "#cfa8ff",
+      "--plinth-color-tone-group-1-text": "#ffffff",
+      "--plinth-color-tone-group-2-background-pressed": "#ffffff2e",
+      "--plinth-color-tone-group-2-background-rest": "#0a0d1a59",
+      "--plinth-color-tone-group-2-border": "#7fe9f5",
+      "--plinth-color-tone-group-2-chip-background": "#00000000",
+      "--plinth-color-tone-group-2-halo": "#00000000",
+      "--plinth-color-tone-group-2-icon": "#7fe9f5",
+      "--plinth-color-tone-group-2-text": "#ffffff",
+      "--plinth-color-tone-group-3-background-pressed": "#ffffff2e",
+      "--plinth-color-tone-group-3-background-rest": "#0a0d1a59",
+      "--plinth-color-tone-group-3-border": "#ff9ee6",
+      "--plinth-color-tone-group-3-chip-background": "#00000000",
+      "--plinth-color-tone-group-3-halo": "#00000000",
+      "--plinth-color-tone-group-3-icon": "#ff9ee6",
+      "--plinth-color-tone-group-3-text": "#ffffff",
+      "--plinth-color-tone-group-4-background-pressed": "#ffffff2e",
+      "--plinth-color-tone-group-4-background-rest": "#0a0d1a59",
+      "--plinth-color-tone-group-4-border": "#d2f58a",
+      "--plinth-color-tone-group-4-chip-background": "#00000000",
+      "--plinth-color-tone-group-4-halo": "#00000000",
+      "--plinth-color-tone-group-4-icon": "#d2f58a",
+      "--plinth-color-tone-group-4-text": "#ffffff",
+      "--plinth-color-tone-group-5-background-pressed": "#ffffff2e",
+      "--plinth-color-tone-group-5-background-rest": "#0a0d1a59",
+      "--plinth-color-tone-group-5-border": "#ffa98a",
+      "--plinth-color-tone-group-5-chip-background": "#00000000",
+      "--plinth-color-tone-group-5-halo": "#00000000",
+      "--plinth-color-tone-group-5-icon": "#ffa98a",
+      "--plinth-color-tone-group-5-text": "#ffffff",
+      "--plinth-color-tone-group-6-background-pressed": "#ffffff2e",
+      "--plinth-color-tone-group-6-background-rest": "#0a0d1a59",
+      "--plinth-color-tone-group-6-border": "#86f0d8",
+      "--plinth-color-tone-group-6-chip-background": "#00000000",
+      "--plinth-color-tone-group-6-halo": "#00000000",
+      "--plinth-color-tone-group-6-icon": "#86f0d8",
+      "--plinth-color-tone-group-6-text": "#ffffff",
+      "--plinth-color-tone-info-background-pressed": "#ffffff2e",
+      "--plinth-color-tone-info-background-rest": "#0a0d1a59",
+      "--plinth-color-tone-info-border": "#8ccfff",
+      "--plinth-color-tone-info-chip-background": "#00000000",
+      "--plinth-color-tone-info-halo": "#00000000",
+      "--plinth-color-tone-info-icon": "#8ccfff",
+      "--plinth-color-tone-info-text": "#ffffff",
+      "--plinth-color-tone-muted-background-pressed": "#ffffff2e",
+      "--plinth-color-tone-muted-background-rest": "#0a0d1a59",
+      "--plinth-color-tone-muted-border": "#b4b9d0",
+      "--plinth-color-tone-muted-chip-background": "#00000000",
+      "--plinth-color-tone-muted-halo": "#00000000",
+      "--plinth-color-tone-muted-icon": "#b4b9d0",
+      "--plinth-color-tone-muted-text": "#ffffff",
+      "--plinth-color-tone-success-background-pressed": "#ffffff2e",
+      "--plinth-color-tone-success-background-rest": "#0a0d1a59",
+      "--plinth-color-tone-success-border": "#8af0b8",
+      "--plinth-color-tone-success-chip-background": "#00000000",
+      "--plinth-color-tone-success-halo": "#00000000",
+      "--plinth-color-tone-success-icon": "#8af0b8",
+      "--plinth-color-tone-success-text": "#ffffff",
+      "--plinth-color-tone-warning-background-pressed": "#ffffff2e",
+      "--plinth-color-tone-warning-background-rest": "#0a0d1a59",
+      "--plinth-color-tone-warning-border": "#ffbe85",
+      "--plinth-color-tone-warning-chip-background": "#00000000",
+      "--plinth-color-tone-warning-halo": "#00000000",
+      "--plinth-color-tone-warning-icon": "#ffbe85",
+      "--plinth-color-tone-warning-text": "#ffffff",
+      "--plinth-font-label-family": "system-ui, Segoe UI, Roboto, sans-serif",
+      "--plinth-font-label-line-height": "1.2",
+      "--plinth-font-label-size": "16px",
+      "--plinth-font-label-weight": "600",
+      "--plinth-font-sublabel-size": "12px",
+      "--plinth-motion-page-transition-duration": "200ms",
+      "--plinth-motion-press-feedback-duration": "80ms",
+      "--plinth-size-button-backdrop-blur": "0px",
+      "--plinth-size-button-border-width": "1px",
+      "--plinth-size-button-halo": "12px",
+      "--plinth-size-button-min": "64px",
+      "--plinth-size-button-radius": "16px",
+      "--plinth-size-page-gap": "8px",
+      "--plinth-size-page-padding": "8px",
+      "--plinth-size-panel-padding": "8px",
+      "--plinth-size-sidebar-gap": "8px",
+      "--plinth-size-sidebar-indicator-height": "24px",
+      "--plinth-size-sidebar-padding": "8px",
+      "--plinth-size-sidebar-width": "128px",
+      "--plinth-size-touch-target-min": "44px"
+    }
+  },
+  "theme-cristal-motion/": {
+    "pages": {
+      "root/desk": {
+        "cols": 6,
+        "components": [{ "actionKind": "none", "appAction": null, "col": 0, "enabled": false, "id": "time", "label": "–", "row": 0, "sublabel": "Time" }, { "actionKind": "none", "appAction": null, "col": 1, "enabled": false, "id": "cpu", "label": "–%", "row": 0, "sublabel": "CPU" }, { "actionKind": "none", "appAction": null, "col": 2, "enabled": false, "id": "memory", "label": "– GB", "row": 0, "sublabel": "RAM" }, { "actionKind": "keys", "appAction": null, "col": 3, "enabled": true, "iconId": "t1i1", "iconMask": true, "id": "mute", "label": "Mute", "row": 0, "style": { "--plinth-color-button-background-pressed": "#ffffff29", "--plinth-color-button-background-rest": "#0b102066", "--plinth-color-button-border": "#c9a6ff", "--plinth-color-button-chip-background-rest": "#c9a6ff38", "--plinth-color-button-halo-rest": "#00000000", "--plinth-color-button-icon-rest": "#c9a6ff", "--plinth-color-button-secondary-text-rest": "#ffffff", "--plinth-color-button-text-rest": "#ffffff" } }, { "actionKind": "keys", "appAction": null, "col": 4, "enabled": true, "iconId": "t1i2", "iconMask": true, "id": "play", "label": "Play", "row": 0, "style": { "--plinth-color-button-background-pressed": "#ffffff29", "--plinth-color-button-background-rest": "#0b102066", "--plinth-color-button-border": "#7fe0ec", "--plinth-color-button-chip-background-rest": "#7fe0ec38", "--plinth-color-button-halo-rest": "#00000000", "--plinth-color-button-icon-rest": "#7fe0ec", "--plinth-color-button-secondary-text-rest": "#ffffff", "--plinth-color-button-text-rest": "#ffffff" } }, { "actionKind": "keys", "appAction": null, "col": 5, "enabled": true, "iconId": "t1i3", "iconMask": true, "id": "next", "label": "Next", "row": 0, "style": { "--plinth-color-button-background-pressed": "#ffffff29", "--plinth-color-button-background-rest": "#0b102066", "--plinth-color-button-border": "#7fe0ec", "--plinth-color-button-chip-background-rest": "#7fe0ec38", "--plinth-color-button-halo-rest": "#00000000", "--plinth-color-button-icon-rest": "#7fe0ec", "--plinth-color-button-secondary-text-rest": "#ffffff", "--plinth-color-button-text-rest": "#ffffff" } }, { "actionKind": "keys", "appAction": null, "col": 0, "enabled": true, "iconId": "t1i4", "iconMask": true, "id": "copy", "label": "Copy", "row": 1, "sublabel": "Ctrl+C" }, { "actionKind": "keys", "appAction": null, "col": 1, "enabled": true, "iconId": "t1i5", "iconMask": true, "id": "paste", "label": "Paste", "row": 1, "sublabel": "Ctrl+V" }, { "actionKind": "keys", "appAction": null, "col": 2, "enabled": true, "iconId": "t1i6", "iconMask": true, "id": "undo", "label": "Undo", "row": 1, "sublabel": "Ctrl+Z" }, { "actionKind": "keys", "appAction": null, "col": 3, "enabled": true, "iconId": "t1i7", "iconMask": true, "id": "redo", "label": "Redo", "row": 1, "sublabel": "Ctrl+Y" }, { "actionKind": "keys", "appAction": null, "col": 4, "enabled": true, "iconId": "t1i8", "iconMask": true, "id": "save", "label": "Save", "row": 1, "style": { "--plinth-color-button-background-pressed": "#ffffff29", "--plinth-color-button-background-rest": "#0b102066", "--plinth-color-button-border": "#7fe6a8", "--plinth-color-button-chip-background-rest": "#7fe6a838", "--plinth-color-button-halo-rest": "#00000000", "--plinth-color-button-icon-rest": "#7fe6a8", "--plinth-color-button-secondary-text-rest": "#ffffff", "--plinth-color-button-text-rest": "#ffffff" }, "sublabel": "Ctrl+S" }, { "actionKind": "keys", "appAction": null, "col": 5, "enabled": true, "iconId": "t1i9", "iconMask": true, "id": "find", "label": "Find", "row": 1, "style": { "--plinth-color-button-background-pressed": "#ffffff29", "--plinth-color-button-background-rest": "#0b102066", "--plinth-color-button-border": "#8ccfff", "--plinth-color-button-chip-background-rest": "#8ccfff38", "--plinth-color-button-halo-rest": "#00000000", "--plinth-color-button-icon-rest": "#8ccfff", "--plinth-color-button-secondary-text-rest": "#ffffff", "--plinth-color-button-text-rest": "#ffffff" }, "sublabel": "Ctrl+F" }, { "actionKind": "keys", "appAction": null, "col": 0, "enabled": true, "iconId": "t1i10", "iconMask": true, "id": "desktop", "label": "Desktop", "row": 2, "style": { "--plinth-color-button-background-pressed": "#ffffff29", "--plinth-color-button-background-rest": "#0b102066", "--plinth-color-button-border": "#ff9fdc", "--plinth-color-button-chip-background-rest": "#ff9fdc38", "--plinth-color-button-halo-rest": "#00000000", "--plinth-color-button-icon-rest": "#ff9fdc", "--plinth-color-button-secondary-text-rest": "#ffffff", "--plinth-color-button-text-rest": "#ffffff" } }, { "actionKind": "keys", "appAction": null, "col": 1, "enabled": true, "iconId": "t1i11", "iconMask": true, "id": "files", "label": "Files", "row": 2, "style": { "--plinth-color-button-background-pressed": "#ffffff29", "--plinth-color-button-background-rest": "#0b102066", "--plinth-color-button-border": "#86e8cf", "--plinth-color-button-chip-background-rest": "#86e8cf38", "--plinth-color-button-halo-rest": "#00000000", "--plinth-color-button-icon-rest": "#86e8cf", "--plinth-color-button-secondary-text-rest": "#ffffff", "--plinth-color-button-text-rest": "#ffffff" } }, { "actionKind": "keys", "appAction": null, "col": 2, "enabled": true, "iconId": "t1i12", "iconMask": true, "id": "capture", "label": "Capture", "row": 2, "style": { "--plinth-color-button-background-pressed": "#ffffff29", "--plinth-color-button-background-rest": "#0b102066", "--plinth-color-button-border": "#ffd479", "--plinth-color-button-chip-background-rest": "#ffd47938", "--plinth-color-button-halo-rest": "#00000000", "--plinth-color-button-icon-rest": "#ffd479", "--plinth-color-button-secondary-text-rest": "#ffffff", "--plinth-color-button-text-rest": "#ffffff" } }, { "actionKind": "keys", "appAction": null, "col": 3, "enabled": true, "iconId": "t1i13", "iconMask": true, "id": "refresh", "label": "Refresh", "row": 2, "style": { "--plinth-color-button-background-pressed": "#ffffff29", "--plinth-color-button-background-rest": "#0b102066", "--plinth-color-button-border": "#ffb877", "--plinth-color-button-chip-background-rest": "#ffb87738", "--plinth-color-button-halo-rest": "#00000000", "--plinth-color-button-icon-rest": "#ffb877", "--plinth-color-button-secondary-text-rest": "#ffffff", "--plinth-color-button-text-rest": "#ffffff" } }, { "actionKind": "keys", "appAction": null, "col": 5, "enabled": true, "iconId": "t1i14", "iconMask": true, "id": "close", "label": "Close", "row": 2, "style": { "--plinth-color-button-background-pressed": "#ffffff29", "--plinth-color-button-background-rest": "#0b102066", "--plinth-color-button-border": "#ff8f9c", "--plinth-color-button-chip-background-rest": "#ff8f9c38", "--plinth-color-button-halo-rest": "#00000000", "--plinth-color-button-icon-rest": "#ff8f9c", "--plinth-color-button-secondary-text-rest": "#ffffff", "--plinth-color-button-text-rest": "#ffffff" } }],
+        "rows": 3
+      }
+    },
+    "sidebar": [{ "actionKind": "app", "appAction": "toggle_lock", "col": 0, "enabled": true, "iconId": "t1i15", "iconMask": true, "id": "lock", "label": "Lock", "row": 0 }, { "actionKind": "app", "appAction": "switch_sidebar", "col": 0, "enabled": true, "iconId": "t1i16", "iconMask": true, "id": "switch_side", "label": "Side", "row": 1 }, { "actionKind": "app", "appAction": "toggle_mouse_guard", "col": 0, "enabled": true, "iconId": "t1i17", "iconMask": true, "id": "mouse", "label": "Mouse", "row": 2 }, { "actionKind": "app", "appAction": "quit", "col": 0, "enabled": true, "id": "quit", "label": "Quit", "row": 3 }],
+    "texts": {
+      "de": {
+        "language": "de",
+        "pages": {
+          "root/desk": { "buttons": { "capture": [["Bildschirm­foto"]], "close": [["Schließen"]], "copy": [["Kopieren", "Ctrl+C"]], "cpu": [["–%", "CPU"]], "desktop": [["Desktop"]], "files": [["Dateien"]], "find": [["Suchen", "Ctrl+F"]], "memory": [["– GB", "RAM"]], "mute": [["Stumm"]], "next": [["Nächster Titel"]], "paste": [["Einfügen", "Ctrl+V"]], "play": [["Abspielen"]], "redo": [["Wiederholen", "Ctrl+Y"]], "refresh": [["Aktuali­sieren"]], "save": [["Speichern", "Ctrl+S"]], "time": [["–", "Uhrzeit"]], "undo": [["Rückgängig", "Ctrl+Z"]] }, "folder": null, "name": "Schreib­tisch" }
+        },
+        "sidebar": {
+          "lock": [["Sperren"]],
+          "mouse": [["Maus"]],
+          "quit": [["Beenden"]],
+          "switch_side": [["Leiste"]]
+        }
+      },
+      "en": {
+        "language": "en",
+        "pages": {
+          "root/desk": { "buttons": { "capture": [["Capture"]], "close": [["Close"]], "copy": [["Copy", "Ctrl+C"]], "cpu": [["–%", "CPU"]], "desktop": [["Desktop"]], "files": [["Files"]], "find": [["Find", "Ctrl+F"]], "memory": [["– GB", "RAM"]], "mute": [["Mute"]], "next": [["Next"]], "paste": [["Paste", "Ctrl+V"]], "play": [["Play"]], "redo": [["Redo", "Ctrl+Y"]], "refresh": [["Refresh"]], "save": [["Save", "Ctrl+S"]], "time": [["–", "Time"]], "undo": [["Undo", "Ctrl+Z"]] }, "folder": null, "name": "Desk" }
+        },
+        "sidebar": {
+          "lock": [["Lock"]],
+          "mouse": [["Mouse"]],
+          "quit": [["Quit"]],
+          "switch_side": [["Side"]]
+        }
+      },
+      "es": {
+        "language": "es",
+        "pages": {
+          "root/desk": { "buttons": { "capture": [["Captura"]], "close": [["Cerrar"]], "copy": [["Copiar", "Ctrl+C"]], "cpu": [["–%", "CPU"]], "desktop": [["Escritorio"]], "files": [["Archivos"]], "find": [["Buscar", "Ctrl+F"]], "memory": [["– GB", "RAM"]], "mute": [["Silenciar"]], "next": [["Siguiente"]], "paste": [["Pegar", "Ctrl+V"]], "play": [["Reproducir"]], "redo": [["Rehacer", "Ctrl+Y"]], "refresh": [["Actualizar"]], "save": [["Guardar", "Ctrl+S"]], "time": [["–", "Hora"]], "undo": [["Deshacer", "Ctrl+Z"]] }, "folder": null, "name": "Trabajo" }
+        },
+        "sidebar": {
+          "lock": [["Bloqueo"]],
+          "mouse": [["Ratón"]],
+          "quit": [["Salir"]],
+          "switch_side": [["Lado"]]
+        }
+      },
+      "fr": {
+        "language": "fr",
+        "pages": {
+          "root/desk": { "buttons": { "capture": [["Capture"]], "close": [["Fermer"]], "copy": [["Copier", "Ctrl+C"]], "cpu": [["–%", "CPU"]], "desktop": [["Voir le bureau"]], "files": [["Fichiers"]], "find": [["Rechercher", "Ctrl+F"]], "memory": [["– GB", "RAM"]], "mute": [["Couper le son"]], "next": [["Suivant"]], "paste": [["Coller", "Ctrl+V"]], "play": [["Lecture"]], "redo": [["Rétablir", "Ctrl+Y"]], "refresh": [["Actualiser"]], "save": [["Enregistrer", "Ctrl+S"]], "time": [["–", "Heure"]], "undo": [["Annuler", "Ctrl+Z"]] }, "folder": null, "name": "Bureau" }
+        },
+        "sidebar": {
+          "lock": [["Verrou"]],
+          "mouse": [["Souris"]],
+          "quit": [["Quitter"]],
+          "switch_side": [["Côté"]]
+        }
+      },
+      "ja": {
+        "language": "ja",
+        "pages": {
+          "root/desk": { "buttons": { "capture": [["キャプチャ"]], "close": [["閉じる"]], "copy": [["コピー", "Ctrl+C"]], "cpu": [["–%", "CPU"]], "desktop": [["デスクトップ"]], "files": [["ファイル"]], "find": [["検索", "Ctrl+F"]], "memory": [["– GB", "RAM"]], "mute": [["ミュート"]], "next": [["次へ"]], "paste": [["貼り付け", "Ctrl+V"]], "play": [["再生"]], "redo": [["やり直し", "Ctrl+Y"]], "refresh": [["更新"]], "save": [["保存", "Ctrl+S"]], "time": [["–", "時刻"]], "undo": [["元に戻す", "Ctrl+Z"]] }, "folder": null, "name": "作業" }
+        },
+        "sidebar": {
+          "lock": [["ロック"]],
+          "mouse": [["マウス"]],
+          "quit": [["終了"]],
+          "switch_side": [["左右"]]
+        }
+      },
+      "ko": {
+        "language": "ko",
+        "pages": {
+          "root/desk": { "buttons": { "capture": [["캡처"]], "close": [["닫기"]], "copy": [["복사", "Ctrl+C"]], "cpu": [["–%", "CPU"]], "desktop": [["바탕 화면"]], "files": [["파일"]], "find": [["찾기", "Ctrl+F"]], "memory": [["– GB", "RAM"]], "mute": [["음소거"]], "next": [["다음"]], "paste": [["붙여넣기", "Ctrl+V"]], "play": [["재생"]], "redo": [["다시 실행", "Ctrl+Y"]], "refresh": [["새로 고침"]], "save": [["저장", "Ctrl+S"]], "time": [["–", "시간"]], "undo": [["실행 취소", "Ctrl+Z"]] }, "folder": null, "name": "업무" }
+        },
+        "sidebar": {
+          "lock": [["잠금"]],
+          "mouse": [["마우스"]],
+          "quit": [["종료"]],
+          "switch_side": [["좌우"]]
+        }
+      },
+      "pl": {
+        "language": "pl",
+        "pages": {
+          "root/desk": { "buttons": { "capture": [["Zrzut ekranu"]], "close": [["Zamknij"]], "copy": [["Kopiuj", "Ctrl+C"]], "cpu": [["–%", "CPU"]], "desktop": [["Pulpit"]], "files": [["Pliki"]], "find": [["Znajdź", "Ctrl+F"]], "memory": [["– GB", "RAM"]], "mute": [["Wycisz"]], "next": [["Następny"]], "paste": [["Wklej", "Ctrl+V"]], "play": [["Odtwórz"]], "redo": [["Ponów", "Ctrl+Y"]], "refresh": [["Odśwież"]], "save": [["Zapisz", "Ctrl+S"]], "time": [["–", "Godzina"]], "undo": [["Cofnij", "Ctrl+Z"]] }, "folder": null, "name": "Biurko" }
+        },
+        "sidebar": {
+          "lock": [["Blokada"]],
+          "mouse": [["Mysz"]],
+          "quit": [["Wyjdź"]],
+          "switch_side": [["Bok"]]
+        }
+      },
+      "pt-BR": {
+        "language": "pt-BR",
+        "pages": {
+          "root/desk": { "buttons": { "capture": [["Captura"]], "close": [["Fechar"]], "copy": [["Copiar", "Ctrl+C"]], "cpu": [["–%", "CPU"]], "desktop": [["Área de trabalho"]], "files": [["Arquivos"]], "find": [["Localizar", "Ctrl+F"]], "memory": [["– GB", "RAM"]], "mute": [["Silenciar"]], "next": [["Próxima"]], "paste": [["Colar", "Ctrl+V"]], "play": [["Reproduzir"]], "redo": [["Refazer", "Ctrl+Y"]], "refresh": [["Atualizar"]], "save": [["Salvar", "Ctrl+S"]], "time": [["–", "Hora"]], "undo": [["Desfazer", "Ctrl+Z"]] }, "folder": null, "name": "Trabalho" }
+        },
+        "sidebar": {
+          "lock": [["Travar"]],
+          "mouse": [["Mouse"]],
+          "quit": [["Sair"]],
+          "switch_side": [["Lado"]]
+        }
+      },
+      "ru": {
+        "language": "ru",
+        "pages": {
+          "root/desk": { "buttons": { "capture": [["Скриншот"]], "close": [["Закрыть"]], "copy": [["Копировать", "Ctrl+C"]], "cpu": [["–%", "CPU"]], "desktop": [["Рабочий стол"]], "files": [["Файлы"]], "find": [["Найти", "Ctrl+F"]], "memory": [["– GB", "RAM"]], "mute": [["Без звука"]], "next": [["Следующий"]], "paste": [["Вставить", "Ctrl+V"]], "play": [["Воспро­извести"]], "redo": [["Повторить", "Ctrl+Y"]], "refresh": [["Обновить"]], "save": [["Сохранить", "Ctrl+S"]], "time": [["–", "Время"]], "undo": [["Отменить", "Ctrl+Z"]] }, "folder": null, "name": "Работа" }
+        },
+        "sidebar": {
+          "lock": [["Замок"]],
+          "mouse": [["Мышь"]],
+          "quit": [["Выход"]],
+          "switch_side": [["Край"]]
+        }
+      },
+      "zh-Hans": {
+        "language": "zh-Hans",
+        "pages": {
+          "root/desk": { "buttons": { "capture": [["截屏"]], "close": [["关闭"]], "copy": [["复制", "Ctrl+C"]], "cpu": [["–%", "CPU"]], "desktop": [["桌面"]], "files": [["文件"]], "find": [["查找", "Ctrl+F"]], "memory": [["– GB", "RAM"]], "mute": [["静音"]], "next": [["下一首"]], "paste": [["粘贴", "Ctrl+V"]], "play": [["播放"]], "redo": [["重做", "Ctrl+Y"]], "refresh": [["刷新"]], "save": [["保存", "Ctrl+S"]], "time": [["–", "时间"]], "undo": [["撤销", "Ctrl+Z"]] }, "folder": null, "name": "办公" }
+        },
+        "sidebar": {
+          "lock": [["锁定"]],
+          "mouse": [["鼠标"]],
+          "quit": [["退出"]],
+          "switch_side": [["换边"]]
+        }
+      }
+    },
+    "theme": {
+      "--plinth-color-border-default": "#ffffff73",
+      "--plinth-color-button-background-pressed": "#ffffff29",
+      "--plinth-color-button-background-rest": "#0b102066",
+      "--plinth-color-button-background-toggled": "#7cc4ff",
+      "--plinth-color-button-border": "#ffffff73",
+      "--plinth-color-button-chip-background-rest": "#00000000",
+      "--plinth-color-button-chip-background-toggled": "#00000000",
+      "--plinth-color-button-halo-rest": "#00000000",
+      "--plinth-color-button-halo-toggled": "#00000000",
+      "--plinth-color-button-icon-rest": "#ffffff",
+      "--plinth-color-button-icon-toggled": "#06101c",
+      "--plinth-color-button-secondary-text-rest": "#c3cadb",
+      "--plinth-color-button-secondary-text-toggled": "#06101c",
+      "--plinth-color-button-shadow": "#00000073",
+      "--plinth-color-button-text-rest": "#ffffff",
+      "--plinth-color-button-text-toggled": "#06101c",
+      "--plinth-color-label-shadow": "#00000099",
+      "--plinth-color-panel-background": "#0b1020",
+      "--plinth-color-quit-background": "#b23a48",
+      "--plinth-color-quit-text": "#ffffff",
+      "--plinth-color-sidebar-background": "#0e1426",
+      "--plinth-color-surface-accent": "#7cc4ff",
+      "--plinth-color-surface-base": "#0b1020",
+      "--plinth-color-surface-raised": "#0e1426",
+      "--plinth-color-text-default": "#ffffff",
+      "--plinth-color-text-on-accent": "#06101c",
+      "--plinth-color-tone-accent-background-pressed": "#ffffff29",
+      "--plinth-color-tone-accent-background-rest": "#0b102066",
+      "--plinth-color-tone-accent-border": "#ffd479",
+      "--plinth-color-tone-accent-chip-background": "#ffd47938",
+      "--plinth-color-tone-accent-halo": "#00000000",
+      "--plinth-color-tone-accent-icon": "#ffd479",
+      "--plinth-color-tone-accent-text": "#ffffff",
+      "--plinth-color-tone-danger-background-pressed": "#ffffff29",
+      "--plinth-color-tone-danger-background-rest": "#0b102066",
+      "--plinth-color-tone-danger-border": "#ff8f9c",
+      "--plinth-color-tone-danger-chip-background": "#ff8f9c38",
+      "--plinth-color-tone-danger-halo": "#00000000",
+      "--plinth-color-tone-danger-icon": "#ff8f9c",
+      "--plinth-color-tone-danger-text": "#ffffff",
+      "--plinth-color-tone-group-1-background-pressed": "#ffffff29",
+      "--plinth-color-tone-group-1-background-rest": "#0b102066",
+      "--plinth-color-tone-group-1-border": "#c9a6ff",
+      "--plinth-color-tone-group-1-chip-background": "#c9a6ff38",
+      "--plinth-color-tone-group-1-halo": "#00000000",
+      "--plinth-color-tone-group-1-icon": "#c9a6ff",
+      "--plinth-color-tone-group-1-text": "#ffffff",
+      "--plinth-color-tone-group-2-background-pressed": "#ffffff29",
+      "--plinth-color-tone-group-2-background-rest": "#0b102066",
+      "--plinth-color-tone-group-2-border": "#7fe0ec",
+      "--plinth-color-tone-group-2-chip-background": "#7fe0ec38",
+      "--plinth-color-tone-group-2-halo": "#00000000",
+      "--plinth-color-tone-group-2-icon": "#7fe0ec",
+      "--plinth-color-tone-group-2-text": "#ffffff",
+      "--plinth-color-tone-group-3-background-pressed": "#ffffff29",
+      "--plinth-color-tone-group-3-background-rest": "#0b102066",
+      "--plinth-color-tone-group-3-border": "#ff9fdc",
+      "--plinth-color-tone-group-3-chip-background": "#ff9fdc38",
+      "--plinth-color-tone-group-3-halo": "#00000000",
+      "--plinth-color-tone-group-3-icon": "#ff9fdc",
+      "--plinth-color-tone-group-3-text": "#ffffff",
+      "--plinth-color-tone-group-4-background-pressed": "#ffffff29",
+      "--plinth-color-tone-group-4-background-rest": "#0b102066",
+      "--plinth-color-tone-group-4-border": "#c9ec85",
+      "--plinth-color-tone-group-4-chip-background": "#c9ec8538",
+      "--plinth-color-tone-group-4-halo": "#00000000",
+      "--plinth-color-tone-group-4-icon": "#c9ec85",
+      "--plinth-color-tone-group-4-text": "#ffffff",
+      "--plinth-color-tone-group-5-background-pressed": "#ffffff29",
+      "--plinth-color-tone-group-5-background-rest": "#0b102066",
+      "--plinth-color-tone-group-5-border": "#ffa98a",
+      "--plinth-color-tone-group-5-chip-background": "#ffa98a38",
+      "--plinth-color-tone-group-5-halo": "#00000000",
+      "--plinth-color-tone-group-5-icon": "#ffa98a",
+      "--plinth-color-tone-group-5-text": "#ffffff",
+      "--plinth-color-tone-group-6-background-pressed": "#ffffff29",
+      "--plinth-color-tone-group-6-background-rest": "#0b102066",
+      "--plinth-color-tone-group-6-border": "#86e8cf",
+      "--plinth-color-tone-group-6-chip-background": "#86e8cf38",
+      "--plinth-color-tone-group-6-halo": "#00000000",
+      "--plinth-color-tone-group-6-icon": "#86e8cf",
+      "--plinth-color-tone-group-6-text": "#ffffff",
+      "--plinth-color-tone-info-background-pressed": "#ffffff29",
+      "--plinth-color-tone-info-background-rest": "#0b102066",
+      "--plinth-color-tone-info-border": "#8ccfff",
+      "--plinth-color-tone-info-chip-background": "#8ccfff38",
+      "--plinth-color-tone-info-halo": "#00000000",
+      "--plinth-color-tone-info-icon": "#8ccfff",
+      "--plinth-color-tone-info-text": "#ffffff",
+      "--plinth-color-tone-muted-background-pressed": "#ffffff29",
+      "--plinth-color-tone-muted-background-rest": "#0b102066",
+      "--plinth-color-tone-muted-border": "#b8bfd6",
+      "--plinth-color-tone-muted-chip-background": "#b8bfd638",
+      "--plinth-color-tone-muted-halo": "#00000000",
+      "--plinth-color-tone-muted-icon": "#b8bfd6",
+      "--plinth-color-tone-muted-text": "#ffffff",
+      "--plinth-color-tone-success-background-pressed": "#ffffff29",
+      "--plinth-color-tone-success-background-rest": "#0b102066",
+      "--plinth-color-tone-success-border": "#7fe6a8",
+      "--plinth-color-tone-success-chip-background": "#7fe6a838",
+      "--plinth-color-tone-success-halo": "#00000000",
+      "--plinth-color-tone-success-icon": "#7fe6a8",
+      "--plinth-color-tone-success-text": "#ffffff",
+      "--plinth-color-tone-warning-background-pressed": "#ffffff29",
+      "--plinth-color-tone-warning-background-rest": "#0b102066",
+      "--plinth-color-tone-warning-border": "#ffb877",
+      "--plinth-color-tone-warning-chip-background": "#ffb87738",
+      "--plinth-color-tone-warning-halo": "#00000000",
+      "--plinth-color-tone-warning-icon": "#ffb877",
+      "--plinth-color-tone-warning-text": "#ffffff",
+      "--plinth-font-label-family": "system-ui, Segoe UI, Roboto, sans-serif",
+      "--plinth-font-label-line-height": "1.2",
+      "--plinth-font-label-size": "16px",
+      "--plinth-font-label-weight": "600",
+      "--plinth-font-sublabel-size": "12px",
+      "--plinth-motion-page-transition-duration": "200ms",
+      "--plinth-motion-press-feedback-duration": "80ms",
+      "--plinth-size-button-backdrop-blur": "14px",
+      "--plinth-size-button-border-width": "1px",
+      "--plinth-size-button-halo": "12px",
+      "--plinth-size-button-min": "64px",
+      "--plinth-size-button-radius": "16px",
+      "--plinth-size-page-gap": "8px",
+      "--plinth-size-page-padding": "8px",
+      "--plinth-size-panel-padding": "8px",
+      "--plinth-size-sidebar-gap": "8px",
+      "--plinth-size-sidebar-indicator-height": "24px",
+      "--plinth-size-sidebar-padding": "8px",
+      "--plinth-size-sidebar-width": "128px",
+      "--plinth-size-touch-target-min": "44px"
+    }
+  },
+  "theme-cristal/": {
+    "pages": {
+      "root/desk": {
+        "cols": 6,
+        "components": [{ "actionKind": "none", "appAction": null, "col": 0, "enabled": false, "id": "time", "label": "–", "row": 0, "sublabel": "Time" }, { "actionKind": "none", "appAction": null, "col": 1, "enabled": false, "id": "cpu", "label": "–%", "row": 0, "sublabel": "CPU" }, { "actionKind": "none", "appAction": null, "col": 2, "enabled": false, "id": "memory", "label": "– GB", "row": 0, "sublabel": "RAM" }, { "actionKind": "keys", "appAction": null, "col": 3, "enabled": true, "iconId": "t1i1", "iconMask": true, "id": "mute", "label": "Mute", "row": 0, "style": { "--plinth-color-button-background-pressed": "#ffffff29", "--plinth-color-button-background-rest": "#0b102066", "--plinth-color-button-border": "#c9a6ff", "--plinth-color-button-chip-background-rest": "#c9a6ff38", "--plinth-color-button-halo-rest": "#00000000", "--plinth-color-button-icon-rest": "#c9a6ff", "--plinth-color-button-secondary-text-rest": "#ffffff", "--plinth-color-button-text-rest": "#ffffff" } }, { "actionKind": "keys", "appAction": null, "col": 4, "enabled": true, "iconId": "t1i2", "iconMask": true, "id": "play", "label": "Play", "row": 0, "style": { "--plinth-color-button-background-pressed": "#ffffff29", "--plinth-color-button-background-rest": "#0b102066", "--plinth-color-button-border": "#7fe0ec", "--plinth-color-button-chip-background-rest": "#7fe0ec38", "--plinth-color-button-halo-rest": "#00000000", "--plinth-color-button-icon-rest": "#7fe0ec", "--plinth-color-button-secondary-text-rest": "#ffffff", "--plinth-color-button-text-rest": "#ffffff" } }, { "actionKind": "keys", "appAction": null, "col": 5, "enabled": true, "iconId": "t1i3", "iconMask": true, "id": "next", "label": "Next", "row": 0, "style": { "--plinth-color-button-background-pressed": "#ffffff29", "--plinth-color-button-background-rest": "#0b102066", "--plinth-color-button-border": "#7fe0ec", "--plinth-color-button-chip-background-rest": "#7fe0ec38", "--plinth-color-button-halo-rest": "#00000000", "--plinth-color-button-icon-rest": "#7fe0ec", "--plinth-color-button-secondary-text-rest": "#ffffff", "--plinth-color-button-text-rest": "#ffffff" } }, { "actionKind": "keys", "appAction": null, "col": 0, "enabled": true, "iconId": "t1i4", "iconMask": true, "id": "copy", "label": "Copy", "row": 1, "sublabel": "Ctrl+C" }, { "actionKind": "keys", "appAction": null, "col": 1, "enabled": true, "iconId": "t1i5", "iconMask": true, "id": "paste", "label": "Paste", "row": 1, "sublabel": "Ctrl+V" }, { "actionKind": "keys", "appAction": null, "col": 2, "enabled": true, "iconId": "t1i6", "iconMask": true, "id": "undo", "label": "Undo", "row": 1, "sublabel": "Ctrl+Z" }, { "actionKind": "keys", "appAction": null, "col": 3, "enabled": true, "iconId": "t1i7", "iconMask": true, "id": "redo", "label": "Redo", "row": 1, "sublabel": "Ctrl+Y" }, { "actionKind": "keys", "appAction": null, "col": 4, "enabled": true, "iconId": "t1i8", "iconMask": true, "id": "save", "label": "Save", "row": 1, "style": { "--plinth-color-button-background-pressed": "#ffffff29", "--plinth-color-button-background-rest": "#0b102066", "--plinth-color-button-border": "#7fe6a8", "--plinth-color-button-chip-background-rest": "#7fe6a838", "--plinth-color-button-halo-rest": "#00000000", "--plinth-color-button-icon-rest": "#7fe6a8", "--plinth-color-button-secondary-text-rest": "#ffffff", "--plinth-color-button-text-rest": "#ffffff" }, "sublabel": "Ctrl+S" }, { "actionKind": "keys", "appAction": null, "col": 5, "enabled": true, "iconId": "t1i9", "iconMask": true, "id": "find", "label": "Find", "row": 1, "style": { "--plinth-color-button-background-pressed": "#ffffff29", "--plinth-color-button-background-rest": "#0b102066", "--plinth-color-button-border": "#8ccfff", "--plinth-color-button-chip-background-rest": "#8ccfff38", "--plinth-color-button-halo-rest": "#00000000", "--plinth-color-button-icon-rest": "#8ccfff", "--plinth-color-button-secondary-text-rest": "#ffffff", "--plinth-color-button-text-rest": "#ffffff" }, "sublabel": "Ctrl+F" }, { "actionKind": "keys", "appAction": null, "col": 0, "enabled": true, "iconId": "t1i10", "iconMask": true, "id": "desktop", "label": "Desktop", "row": 2, "style": { "--plinth-color-button-background-pressed": "#ffffff29", "--plinth-color-button-background-rest": "#0b102066", "--plinth-color-button-border": "#ff9fdc", "--plinth-color-button-chip-background-rest": "#ff9fdc38", "--plinth-color-button-halo-rest": "#00000000", "--plinth-color-button-icon-rest": "#ff9fdc", "--plinth-color-button-secondary-text-rest": "#ffffff", "--plinth-color-button-text-rest": "#ffffff" } }, { "actionKind": "keys", "appAction": null, "col": 1, "enabled": true, "iconId": "t1i11", "iconMask": true, "id": "files", "label": "Files", "row": 2, "style": { "--plinth-color-button-background-pressed": "#ffffff29", "--plinth-color-button-background-rest": "#0b102066", "--plinth-color-button-border": "#86e8cf", "--plinth-color-button-chip-background-rest": "#86e8cf38", "--plinth-color-button-halo-rest": "#00000000", "--plinth-color-button-icon-rest": "#86e8cf", "--plinth-color-button-secondary-text-rest": "#ffffff", "--plinth-color-button-text-rest": "#ffffff" } }, { "actionKind": "keys", "appAction": null, "col": 2, "enabled": true, "iconId": "t1i12", "iconMask": true, "id": "capture", "label": "Capture", "row": 2, "style": { "--plinth-color-button-background-pressed": "#ffffff29", "--plinth-color-button-background-rest": "#0b102066", "--plinth-color-button-border": "#ffd479", "--plinth-color-button-chip-background-rest": "#ffd47938", "--plinth-color-button-halo-rest": "#00000000", "--plinth-color-button-icon-rest": "#ffd479", "--plinth-color-button-secondary-text-rest": "#ffffff", "--plinth-color-button-text-rest": "#ffffff" } }, { "actionKind": "keys", "appAction": null, "col": 3, "enabled": true, "iconId": "t1i13", "iconMask": true, "id": "refresh", "label": "Refresh", "row": 2, "style": { "--plinth-color-button-background-pressed": "#ffffff29", "--plinth-color-button-background-rest": "#0b102066", "--plinth-color-button-border": "#ffb877", "--plinth-color-button-chip-background-rest": "#ffb87738", "--plinth-color-button-halo-rest": "#00000000", "--plinth-color-button-icon-rest": "#ffb877", "--plinth-color-button-secondary-text-rest": "#ffffff", "--plinth-color-button-text-rest": "#ffffff" } }, { "actionKind": "keys", "appAction": null, "col": 5, "enabled": true, "iconId": "t1i14", "iconMask": true, "id": "close", "label": "Close", "row": 2, "style": { "--plinth-color-button-background-pressed": "#ffffff29", "--plinth-color-button-background-rest": "#0b102066", "--plinth-color-button-border": "#ff8f9c", "--plinth-color-button-chip-background-rest": "#ff8f9c38", "--plinth-color-button-halo-rest": "#00000000", "--plinth-color-button-icon-rest": "#ff8f9c", "--plinth-color-button-secondary-text-rest": "#ffffff", "--plinth-color-button-text-rest": "#ffffff" } }],
+        "rows": 3
+      }
+    },
+    "sidebar": [{ "actionKind": "app", "appAction": "toggle_lock", "col": 0, "enabled": true, "iconId": "t1i15", "iconMask": true, "id": "lock", "label": "Lock", "row": 0 }, { "actionKind": "app", "appAction": "switch_sidebar", "col": 0, "enabled": true, "iconId": "t1i16", "iconMask": true, "id": "switch_side", "label": "Side", "row": 1 }, { "actionKind": "app", "appAction": "toggle_mouse_guard", "col": 0, "enabled": true, "iconId": "t1i17", "iconMask": true, "id": "mouse", "label": "Mouse", "row": 2 }, { "actionKind": "app", "appAction": "quit", "col": 0, "enabled": true, "id": "quit", "label": "Quit", "row": 3 }],
+    "texts": {
+      "de": {
+        "language": "de",
+        "pages": {
+          "root/desk": { "buttons": { "capture": [["Bildschirm­foto"]], "close": [["Schließen"]], "copy": [["Kopieren", "Ctrl+C"]], "cpu": [["–%", "CPU"]], "desktop": [["Desktop"]], "files": [["Dateien"]], "find": [["Suchen", "Ctrl+F"]], "memory": [["– GB", "RAM"]], "mute": [["Stumm"]], "next": [["Nächster Titel"]], "paste": [["Einfügen", "Ctrl+V"]], "play": [["Abspielen"]], "redo": [["Wiederholen", "Ctrl+Y"]], "refresh": [["Aktuali­sieren"]], "save": [["Speichern", "Ctrl+S"]], "time": [["–", "Uhrzeit"]], "undo": [["Rückgängig", "Ctrl+Z"]] }, "folder": null, "name": "Schreib­tisch" }
+        },
+        "sidebar": {
+          "lock": [["Sperren"]],
+          "mouse": [["Maus"]],
+          "quit": [["Beenden"]],
+          "switch_side": [["Leiste"]]
+        }
+      },
+      "en": {
+        "language": "en",
+        "pages": {
+          "root/desk": { "buttons": { "capture": [["Capture"]], "close": [["Close"]], "copy": [["Copy", "Ctrl+C"]], "cpu": [["–%", "CPU"]], "desktop": [["Desktop"]], "files": [["Files"]], "find": [["Find", "Ctrl+F"]], "memory": [["– GB", "RAM"]], "mute": [["Mute"]], "next": [["Next"]], "paste": [["Paste", "Ctrl+V"]], "play": [["Play"]], "redo": [["Redo", "Ctrl+Y"]], "refresh": [["Refresh"]], "save": [["Save", "Ctrl+S"]], "time": [["–", "Time"]], "undo": [["Undo", "Ctrl+Z"]] }, "folder": null, "name": "Desk" }
+        },
+        "sidebar": {
+          "lock": [["Lock"]],
+          "mouse": [["Mouse"]],
+          "quit": [["Quit"]],
+          "switch_side": [["Side"]]
+        }
+      },
+      "es": {
+        "language": "es",
+        "pages": {
+          "root/desk": { "buttons": { "capture": [["Captura"]], "close": [["Cerrar"]], "copy": [["Copiar", "Ctrl+C"]], "cpu": [["–%", "CPU"]], "desktop": [["Escritorio"]], "files": [["Archivos"]], "find": [["Buscar", "Ctrl+F"]], "memory": [["– GB", "RAM"]], "mute": [["Silenciar"]], "next": [["Siguiente"]], "paste": [["Pegar", "Ctrl+V"]], "play": [["Reproducir"]], "redo": [["Rehacer", "Ctrl+Y"]], "refresh": [["Actualizar"]], "save": [["Guardar", "Ctrl+S"]], "time": [["–", "Hora"]], "undo": [["Deshacer", "Ctrl+Z"]] }, "folder": null, "name": "Trabajo" }
+        },
+        "sidebar": {
+          "lock": [["Bloqueo"]],
+          "mouse": [["Ratón"]],
+          "quit": [["Salir"]],
+          "switch_side": [["Lado"]]
+        }
+      },
+      "fr": {
+        "language": "fr",
+        "pages": {
+          "root/desk": { "buttons": { "capture": [["Capture"]], "close": [["Fermer"]], "copy": [["Copier", "Ctrl+C"]], "cpu": [["–%", "CPU"]], "desktop": [["Voir le bureau"]], "files": [["Fichiers"]], "find": [["Rechercher", "Ctrl+F"]], "memory": [["– GB", "RAM"]], "mute": [["Couper le son"]], "next": [["Suivant"]], "paste": [["Coller", "Ctrl+V"]], "play": [["Lecture"]], "redo": [["Rétablir", "Ctrl+Y"]], "refresh": [["Actualiser"]], "save": [["Enregistrer", "Ctrl+S"]], "time": [["–", "Heure"]], "undo": [["Annuler", "Ctrl+Z"]] }, "folder": null, "name": "Bureau" }
+        },
+        "sidebar": {
+          "lock": [["Verrou"]],
+          "mouse": [["Souris"]],
+          "quit": [["Quitter"]],
+          "switch_side": [["Côté"]]
+        }
+      },
+      "ja": {
+        "language": "ja",
+        "pages": {
+          "root/desk": { "buttons": { "capture": [["キャプチャ"]], "close": [["閉じる"]], "copy": [["コピー", "Ctrl+C"]], "cpu": [["–%", "CPU"]], "desktop": [["デスクトップ"]], "files": [["ファイル"]], "find": [["検索", "Ctrl+F"]], "memory": [["– GB", "RAM"]], "mute": [["ミュート"]], "next": [["次へ"]], "paste": [["貼り付け", "Ctrl+V"]], "play": [["再生"]], "redo": [["やり直し", "Ctrl+Y"]], "refresh": [["更新"]], "save": [["保存", "Ctrl+S"]], "time": [["–", "時刻"]], "undo": [["元に戻す", "Ctrl+Z"]] }, "folder": null, "name": "作業" }
+        },
+        "sidebar": {
+          "lock": [["ロック"]],
+          "mouse": [["マウス"]],
+          "quit": [["終了"]],
+          "switch_side": [["左右"]]
+        }
+      },
+      "ko": {
+        "language": "ko",
+        "pages": {
+          "root/desk": { "buttons": { "capture": [["캡처"]], "close": [["닫기"]], "copy": [["복사", "Ctrl+C"]], "cpu": [["–%", "CPU"]], "desktop": [["바탕 화면"]], "files": [["파일"]], "find": [["찾기", "Ctrl+F"]], "memory": [["– GB", "RAM"]], "mute": [["음소거"]], "next": [["다음"]], "paste": [["붙여넣기", "Ctrl+V"]], "play": [["재생"]], "redo": [["다시 실행", "Ctrl+Y"]], "refresh": [["새로 고침"]], "save": [["저장", "Ctrl+S"]], "time": [["–", "시간"]], "undo": [["실행 취소", "Ctrl+Z"]] }, "folder": null, "name": "업무" }
+        },
+        "sidebar": {
+          "lock": [["잠금"]],
+          "mouse": [["마우스"]],
+          "quit": [["종료"]],
+          "switch_side": [["좌우"]]
+        }
+      },
+      "pl": {
+        "language": "pl",
+        "pages": {
+          "root/desk": { "buttons": { "capture": [["Zrzut ekranu"]], "close": [["Zamknij"]], "copy": [["Kopiuj", "Ctrl+C"]], "cpu": [["–%", "CPU"]], "desktop": [["Pulpit"]], "files": [["Pliki"]], "find": [["Znajdź", "Ctrl+F"]], "memory": [["– GB", "RAM"]], "mute": [["Wycisz"]], "next": [["Następny"]], "paste": [["Wklej", "Ctrl+V"]], "play": [["Odtwórz"]], "redo": [["Ponów", "Ctrl+Y"]], "refresh": [["Odśwież"]], "save": [["Zapisz", "Ctrl+S"]], "time": [["–", "Godzina"]], "undo": [["Cofnij", "Ctrl+Z"]] }, "folder": null, "name": "Biurko" }
+        },
+        "sidebar": {
+          "lock": [["Blokada"]],
+          "mouse": [["Mysz"]],
+          "quit": [["Wyjdź"]],
+          "switch_side": [["Bok"]]
+        }
+      },
+      "pt-BR": {
+        "language": "pt-BR",
+        "pages": {
+          "root/desk": { "buttons": { "capture": [["Captura"]], "close": [["Fechar"]], "copy": [["Copiar", "Ctrl+C"]], "cpu": [["–%", "CPU"]], "desktop": [["Área de trabalho"]], "files": [["Arquivos"]], "find": [["Localizar", "Ctrl+F"]], "memory": [["– GB", "RAM"]], "mute": [["Silenciar"]], "next": [["Próxima"]], "paste": [["Colar", "Ctrl+V"]], "play": [["Reproduzir"]], "redo": [["Refazer", "Ctrl+Y"]], "refresh": [["Atualizar"]], "save": [["Salvar", "Ctrl+S"]], "time": [["–", "Hora"]], "undo": [["Desfazer", "Ctrl+Z"]] }, "folder": null, "name": "Trabalho" }
+        },
+        "sidebar": {
+          "lock": [["Travar"]],
+          "mouse": [["Mouse"]],
+          "quit": [["Sair"]],
+          "switch_side": [["Lado"]]
+        }
+      },
+      "ru": {
+        "language": "ru",
+        "pages": {
+          "root/desk": { "buttons": { "capture": [["Скриншот"]], "close": [["Закрыть"]], "copy": [["Копировать", "Ctrl+C"]], "cpu": [["–%", "CPU"]], "desktop": [["Рабочий стол"]], "files": [["Файлы"]], "find": [["Найти", "Ctrl+F"]], "memory": [["– GB", "RAM"]], "mute": [["Без звука"]], "next": [["Следующий"]], "paste": [["Вставить", "Ctrl+V"]], "play": [["Воспро­извести"]], "redo": [["Повторить", "Ctrl+Y"]], "refresh": [["Обновить"]], "save": [["Сохранить", "Ctrl+S"]], "time": [["–", "Время"]], "undo": [["Отменить", "Ctrl+Z"]] }, "folder": null, "name": "Работа" }
+        },
+        "sidebar": {
+          "lock": [["Замок"]],
+          "mouse": [["Мышь"]],
+          "quit": [["Выход"]],
+          "switch_side": [["Край"]]
+        }
+      },
+      "zh-Hans": {
+        "language": "zh-Hans",
+        "pages": {
+          "root/desk": { "buttons": { "capture": [["截屏"]], "close": [["关闭"]], "copy": [["复制", "Ctrl+C"]], "cpu": [["–%", "CPU"]], "desktop": [["桌面"]], "files": [["文件"]], "find": [["查找", "Ctrl+F"]], "memory": [["– GB", "RAM"]], "mute": [["静音"]], "next": [["下一首"]], "paste": [["粘贴", "Ctrl+V"]], "play": [["播放"]], "redo": [["重做", "Ctrl+Y"]], "refresh": [["刷新"]], "save": [["保存", "Ctrl+S"]], "time": [["–", "时间"]], "undo": [["撤销", "Ctrl+Z"]] }, "folder": null, "name": "办公" }
+        },
+        "sidebar": {
+          "lock": [["锁定"]],
+          "mouse": [["鼠标"]],
+          "quit": [["退出"]],
+          "switch_side": [["换边"]]
+        }
+      }
+    },
+    "theme": {
+      "--plinth-color-border-default": "#ffffff73",
+      "--plinth-color-button-background-pressed": "#ffffff29",
+      "--plinth-color-button-background-rest": "#0b102066",
+      "--plinth-color-button-background-toggled": "#7cc4ff",
+      "--plinth-color-button-border": "#ffffff73",
+      "--plinth-color-button-chip-background-rest": "#00000000",
+      "--plinth-color-button-chip-background-toggled": "#00000000",
+      "--plinth-color-button-halo-rest": "#00000000",
+      "--plinth-color-button-halo-toggled": "#00000000",
+      "--plinth-color-button-icon-rest": "#ffffff",
+      "--plinth-color-button-icon-toggled": "#06101c",
+      "--plinth-color-button-secondary-text-rest": "#c3cadb",
+      "--plinth-color-button-secondary-text-toggled": "#06101c",
+      "--plinth-color-button-shadow": "#00000073",
+      "--plinth-color-button-text-rest": "#ffffff",
+      "--plinth-color-button-text-toggled": "#06101c",
+      "--plinth-color-label-shadow": "#00000099",
+      "--plinth-color-panel-background": "#0b1020",
+      "--plinth-color-quit-background": "#b23a48",
+      "--plinth-color-quit-text": "#ffffff",
+      "--plinth-color-sidebar-background": "#0e1426",
+      "--plinth-color-surface-accent": "#7cc4ff",
+      "--plinth-color-surface-base": "#0b1020",
+      "--plinth-color-surface-raised": "#0e1426",
+      "--plinth-color-text-default": "#ffffff",
+      "--plinth-color-text-on-accent": "#06101c",
+      "--plinth-color-tone-accent-background-pressed": "#ffffff29",
+      "--plinth-color-tone-accent-background-rest": "#0b102066",
+      "--plinth-color-tone-accent-border": "#ffd479",
+      "--plinth-color-tone-accent-chip-background": "#ffd47938",
+      "--plinth-color-tone-accent-halo": "#00000000",
+      "--plinth-color-tone-accent-icon": "#ffd479",
+      "--plinth-color-tone-accent-text": "#ffffff",
+      "--plinth-color-tone-danger-background-pressed": "#ffffff29",
+      "--plinth-color-tone-danger-background-rest": "#0b102066",
+      "--plinth-color-tone-danger-border": "#ff8f9c",
+      "--plinth-color-tone-danger-chip-background": "#ff8f9c38",
+      "--plinth-color-tone-danger-halo": "#00000000",
+      "--plinth-color-tone-danger-icon": "#ff8f9c",
+      "--plinth-color-tone-danger-text": "#ffffff",
+      "--plinth-color-tone-group-1-background-pressed": "#ffffff29",
+      "--plinth-color-tone-group-1-background-rest": "#0b102066",
+      "--plinth-color-tone-group-1-border": "#c9a6ff",
+      "--plinth-color-tone-group-1-chip-background": "#c9a6ff38",
+      "--plinth-color-tone-group-1-halo": "#00000000",
+      "--plinth-color-tone-group-1-icon": "#c9a6ff",
+      "--plinth-color-tone-group-1-text": "#ffffff",
+      "--plinth-color-tone-group-2-background-pressed": "#ffffff29",
+      "--plinth-color-tone-group-2-background-rest": "#0b102066",
+      "--plinth-color-tone-group-2-border": "#7fe0ec",
+      "--plinth-color-tone-group-2-chip-background": "#7fe0ec38",
+      "--plinth-color-tone-group-2-halo": "#00000000",
+      "--plinth-color-tone-group-2-icon": "#7fe0ec",
+      "--plinth-color-tone-group-2-text": "#ffffff",
+      "--plinth-color-tone-group-3-background-pressed": "#ffffff29",
+      "--plinth-color-tone-group-3-background-rest": "#0b102066",
+      "--plinth-color-tone-group-3-border": "#ff9fdc",
+      "--plinth-color-tone-group-3-chip-background": "#ff9fdc38",
+      "--plinth-color-tone-group-3-halo": "#00000000",
+      "--plinth-color-tone-group-3-icon": "#ff9fdc",
+      "--plinth-color-tone-group-3-text": "#ffffff",
+      "--plinth-color-tone-group-4-background-pressed": "#ffffff29",
+      "--plinth-color-tone-group-4-background-rest": "#0b102066",
+      "--plinth-color-tone-group-4-border": "#c9ec85",
+      "--plinth-color-tone-group-4-chip-background": "#c9ec8538",
+      "--plinth-color-tone-group-4-halo": "#00000000",
+      "--plinth-color-tone-group-4-icon": "#c9ec85",
+      "--plinth-color-tone-group-4-text": "#ffffff",
+      "--plinth-color-tone-group-5-background-pressed": "#ffffff29",
+      "--plinth-color-tone-group-5-background-rest": "#0b102066",
+      "--plinth-color-tone-group-5-border": "#ffa98a",
+      "--plinth-color-tone-group-5-chip-background": "#ffa98a38",
+      "--plinth-color-tone-group-5-halo": "#00000000",
+      "--plinth-color-tone-group-5-icon": "#ffa98a",
+      "--plinth-color-tone-group-5-text": "#ffffff",
+      "--plinth-color-tone-group-6-background-pressed": "#ffffff29",
+      "--plinth-color-tone-group-6-background-rest": "#0b102066",
+      "--plinth-color-tone-group-6-border": "#86e8cf",
+      "--plinth-color-tone-group-6-chip-background": "#86e8cf38",
+      "--plinth-color-tone-group-6-halo": "#00000000",
+      "--plinth-color-tone-group-6-icon": "#86e8cf",
+      "--plinth-color-tone-group-6-text": "#ffffff",
+      "--plinth-color-tone-info-background-pressed": "#ffffff29",
+      "--plinth-color-tone-info-background-rest": "#0b102066",
+      "--plinth-color-tone-info-border": "#8ccfff",
+      "--plinth-color-tone-info-chip-background": "#8ccfff38",
+      "--plinth-color-tone-info-halo": "#00000000",
+      "--plinth-color-tone-info-icon": "#8ccfff",
+      "--plinth-color-tone-info-text": "#ffffff",
+      "--plinth-color-tone-muted-background-pressed": "#ffffff29",
+      "--plinth-color-tone-muted-background-rest": "#0b102066",
+      "--plinth-color-tone-muted-border": "#b8bfd6",
+      "--plinth-color-tone-muted-chip-background": "#b8bfd638",
+      "--plinth-color-tone-muted-halo": "#00000000",
+      "--plinth-color-tone-muted-icon": "#b8bfd6",
+      "--plinth-color-tone-muted-text": "#ffffff",
+      "--plinth-color-tone-success-background-pressed": "#ffffff29",
+      "--plinth-color-tone-success-background-rest": "#0b102066",
+      "--plinth-color-tone-success-border": "#7fe6a8",
+      "--plinth-color-tone-success-chip-background": "#7fe6a838",
+      "--plinth-color-tone-success-halo": "#00000000",
+      "--plinth-color-tone-success-icon": "#7fe6a8",
+      "--plinth-color-tone-success-text": "#ffffff",
+      "--plinth-color-tone-warning-background-pressed": "#ffffff29",
+      "--plinth-color-tone-warning-background-rest": "#0b102066",
+      "--plinth-color-tone-warning-border": "#ffb877",
+      "--plinth-color-tone-warning-chip-background": "#ffb87738",
+      "--plinth-color-tone-warning-halo": "#00000000",
+      "--plinth-color-tone-warning-icon": "#ffb877",
+      "--plinth-color-tone-warning-text": "#ffffff",
+      "--plinth-font-label-family": "system-ui, Segoe UI, Roboto, sans-serif",
+      "--plinth-font-label-line-height": "1.2",
+      "--plinth-font-label-size": "16px",
+      "--plinth-font-label-weight": "600",
+      "--plinth-font-sublabel-size": "12px",
+      "--plinth-motion-page-transition-duration": "200ms",
+      "--plinth-motion-press-feedback-duration": "80ms",
+      "--plinth-size-button-backdrop-blur": "14px",
+      "--plinth-size-button-border-width": "1px",
+      "--plinth-size-button-halo": "12px",
+      "--plinth-size-button-min": "64px",
+      "--plinth-size-button-radius": "16px",
+      "--plinth-size-page-gap": "8px",
+      "--plinth-size-page-padding": "8px",
+      "--plinth-size-panel-padding": "8px",
+      "--plinth-size-sidebar-gap": "8px",
+      "--plinth-size-sidebar-indicator-height": "24px",
+      "--plinth-size-sidebar-padding": "8px",
+      "--plinth-size-sidebar-width": "128px",
+      "--plinth-size-touch-target-min": "44px"
+    }
+  },
+  "theme-mosaico/": {
+    "pages": {
+      "root/desk": {
+        "cols": 6,
+        "components": [{ "actionKind": "keys", "appAction": null, "col": 0, "colSpan": 2, "enabled": true, "iconId": "t1i0", "iconMask": true, "id": "play", "label": "Play", "row": 0, "rowSpan": 2, "style": { "--plinth-color-button-background-pressed": "#7b50d1", "--plinth-color-button-background-rest": "#6a3fc0", "--plinth-color-button-border": "#a888ff", "--plinth-color-button-chip-background-rest": "#00000000", "--plinth-color-button-halo-rest": "#00000000", "--plinth-color-button-icon-rest": "#ffffff", "--plinth-color-button-secondary-text-rest": "#ffffff", "--plinth-color-button-text-rest": "#ffffff" } }, { "actionKind": "keys", "appAction": null, "col": 2, "enabled": true, "iconId": "t1i1", "iconMask": true, "id": "next", "label": "Next", "row": 0, "style": { "--plinth-color-button-background-pressed": "#7b50d1", "--plinth-color-button-background-rest": "#6a3fc0", "--plinth-color-button-border": "#a888ff", "--plinth-color-button-chip-background-rest": "#00000000", "--plinth-color-button-halo-rest": "#00000000", "--plinth-color-button-icon-rest": "#ffffff", "--plinth-color-button-secondary-text-rest": "#ffffff", "--plinth-color-button-text-rest": "#ffffff" } }, { "actionKind": "keys", "appAction": null, "col": 3, "enabled": true, "iconId": "t1i2", "iconMask": true, "id": "mute", "label": "Mute", "row": 0, "style": { "--plinth-color-button-background-pressed": "#00838f", "--plinth-color-button-background-rest": "#00707a", "--plinth-color-button-border": "#3fd0dc", "--plinth-color-button-chip-background-rest": "#00000000", "--plinth-color-button-halo-rest": "#00000000", "--plinth-color-button-icon-rest": "#ffffff", "--plinth-color-button-secondary-text-rest": "#ffffff", "--plinth-color-button-text-rest": "#ffffff" } }, { "actionKind": "keys", "appAction": null, "col": 4, "enabled": true, "iconId": "t1i3", "iconMask": true, "id": "louder", "label": "Louder", "row": 0, "style": { "--plinth-color-button-background-pressed": "#00838f", "--plinth-color-button-background-rest": "#00707a", "--plinth-color-button-border": "#3fd0dc", "--plinth-color-button-chip-background-rest": "#00000000", "--plinth-color-button-halo-rest": "#00000000", "--plinth-color-button-icon-rest": "#ffffff", "--plinth-color-button-secondary-text-rest": "#ffffff", "--plinth-color-button-text-rest": "#ffffff" } }, { "actionKind": "keys", "appAction": null, "col": 5, "enabled": true, "iconId": "t1i4", "iconMask": true, "id": "copy", "label": "Copy", "row": 0, "style": { "--plinth-color-button-background-pressed": "#bd347f", "--plinth-color-button-background-rest": "#a8236e", "--plinth-color-button-border": "#ff6fbf", "--plinth-color-button-chip-background-rest": "#00000000", "--plinth-color-button-halo-rest": "#00000000", "--plinth-color-button-icon-rest": "#ffffff", "--plinth-color-button-secondary-text-rest": "#ffffff", "--plinth-color-button-text-rest": "#ffffff" } }, { "actionKind": "keys", "appAction": null, "col": 2, "enabled": true, "iconId": "t1i5", "iconMask": true, "id": "undo", "label": "Undo", "row": 1, "style": { "--plinth-color-button-background-pressed": "#5a801a", "--plinth-color-button-background-rest": "#4a6b10", "--plinth-color-button-border": "#a6d84a", "--plinth-color-button-chip-background-rest": "#00000000", "--plinth-color-button-halo-rest": "#00000000", "--plinth-color-button-icon-rest": "#ffffff", "--plinth-color-button-secondary-text-rest": "#ffffff", "--plinth-color-button-text-rest": "#ffffff" } }, { "actionKind": "keys", "appAction": null, "col": 3, "enabled": true, "iconId": "t1i6", "iconMask": true, "id": "save", "label": "Save", "row": 1, "style": { "--plinth-color-button-background-pressed": "#bd5026", "--plinth-color-button-background-rest": "#a8401a", "--plinth-color-button-border": "#ff8a5a", "--plinth-color-button-chip-background-rest": "#00000000", "--plinth-color-button-halo-rest": "#00000000", "--plinth-color-button-icon-rest": "#ffffff", "--plinth-color-button-secondary-text-rest": "#ffffff", "--plinth-color-button-text-rest": "#ffffff" } }, { "actionKind": "keys", "appAction": null, "col": 4, "enabled": true, "iconId": "t1i7", "iconMask": true, "id": "desktop", "label": "Desktop", "row": 1, "style": { "--plinth-color-button-background-pressed": "#17806a", "--plinth-color-button-background-rest": "#0f6b58", "--plinth-color-button-border": "#40d0b0", "--plinth-color-button-chip-background-rest": "#00000000", "--plinth-color-button-halo-rest": "#00000000", "--plinth-color-button-icon-rest": "#ffffff", "--plinth-color-button-secondary-text-rest": "#ffffff", "--plinth-color-button-text-rest": "#ffffff" } }, { "actionKind": "keys", "appAction": null, "col": 5, "enabled": true, "iconId": "t1i8", "iconMask": true, "id": "find", "label": "Find", "row": 1, "style": { "--plinth-color-button-background-pressed": "#2470cc", "--plinth-color-button-background-rest": "#1a5fb4", "--plinth-color-button-border": "#5aa2ff", "--plinth-color-button-chip-background-rest": "#00000000", "--plinth-color-button-halo-rest": "#00000000", "--plinth-color-button-icon-rest": "#ffffff", "--plinth-color-button-secondary-text-rest": "#ffffff", "--plinth-color-button-text-rest": "#ffffff" } }, { "actionKind": "keys", "appAction": null, "col": 0, "enabled": true, "iconId": "t1i9", "iconMask": true, "id": "snap", "label": "Snap", "row": 2, "style": { "--plinth-color-button-background-pressed": "#5a6070", "--plinth-color-button-background-rest": "#4a4f5e", "--plinth-color-button-border": "#8a90a3", "--plinth-color-button-chip-background-rest": "#00000000", "--plinth-color-button-halo-rest": "#00000000", "--plinth-color-button-icon-rest": "#ffffff", "--plinth-color-button-secondary-text-rest": "#ffffff", "--plinth-color-button-text-rest": "#ffffff" } }, { "actionKind": "keys", "appAction": null, "col": 1, "enabled": true, "iconId": "t1i10", "iconMask": true, "id": "maximize", "label": "Maximize", "row": 2, "style": { "--plinth-color-button-background-pressed": "#278040", "--plinth-color-button-background-rest": "#1e6b34", "--plinth-color-button-border": "#4fd27a", "--plinth-color-button-chip-background-rest": "#00000000", "--plinth-color-button-halo-rest": "#00000000", "--plinth-color-button-icon-rest": "#ffffff", "--plinth-color-button-secondary-text-rest": "#ffffff", "--plinth-color-button-text-rest": "#ffffff" } }, { "actionKind": "keys", "appAction": null, "col": 2, "enabled": true, "iconId": "t1i11", "iconMask": true, "id": "paste", "label": "Paste", "row": 2 }, { "actionKind": "keys", "appAction": null, "col": 3, "enabled": true, "iconId": "t1i12", "iconMask": true, "id": "capture", "label": "Capture", "row": 2, "style": { "--plinth-color-button-background-pressed": "#735300", "--plinth-color-button-background-rest": "#8a6400", "--plinth-color-button-border": "#e0b84a", "--plinth-color-button-chip-background-rest": "#00000000", "--plinth-color-button-halo-rest": "#00000000", "--plinth-color-button-icon-rest": "#ffffff", "--plinth-color-button-secondary-text-rest": "#ffffff", "--plinth-color-button-text-rest": "#ffffff" } }, { "actionKind": "keys", "appAction": null, "col": 4, "enabled": true, "iconId": "t1i13", "iconMask": true, "id": "refresh", "label": "Refresh", "row": 2, "style": { "--plinth-color-button-background-pressed": "#b35a0a", "--plinth-color-button-background-rest": "#9a4a00", "--plinth-color-button-border": "#ff9a40", "--plinth-color-button-chip-background-rest": "#00000000", "--plinth-color-button-halo-rest": "#00000000", "--plinth-color-button-icon-rest": "#ffffff", "--plinth-color-button-secondary-text-rest": "#ffffff", "--plinth-color-button-text-rest": "#ffffff" } }, { "actionKind": "keys", "appAction": null, "col": 5, "enabled": true, "iconId": "t1i14", "iconMask": true, "id": "close", "label": "Close", "row": 2, "style": { "--plinth-color-button-background-pressed": "#cc3b31", "--plinth-color-button-background-rest": "#b3261e", "--plinth-color-button-border": "#ff6b60", "--plinth-color-button-chip-background-rest": "#00000000", "--plinth-color-button-halo-rest": "#00000000", "--plinth-color-button-icon-rest": "#ffffff", "--plinth-color-button-secondary-text-rest": "#ffffff", "--plinth-color-button-text-rest": "#ffffff" } }],
+        "rows": 3
+      }
+    },
+    "sidebar": [{ "actionKind": "app", "appAction": "toggle_lock", "col": 0, "enabled": true, "iconId": "t1i15", "iconMask": true, "id": "lock", "label": "Lock", "row": 0 }, { "actionKind": "app", "appAction": "quit", "col": 0, "enabled": true, "id": "quit", "label": "Quit", "row": 1 }],
+    "texts": {
+      "de": {
+        "language": "de",
+        "pages": {
+          "root/desk": { "buttons": { "capture": [["Bildschirm­foto"]], "close": [["Schließen"]], "copy": [["Kopieren"]], "desktop": [["Desktop"]], "find": [["Suchen"]], "louder": [["Lauter"]], "maximize": [["Maximieren"]], "mute": [["Stumm"]], "next": [["Nächster Titel"]], "paste": [["Einfügen"]], "play": [["Abspielen"]], "refresh": [["Aktuali­sieren"]], "save": [["Speichern"]], "snap": [["Andocken"]], "undo": [["Rückgängig"]] }, "folder": null, "name": "Schreib­tisch" }
+        },
+        "sidebar": {
+          "lock": [["Sperren"]],
+          "quit": [["Beenden"]]
+        }
+      },
+      "en": {
+        "language": "en",
+        "pages": {
+          "root/desk": { "buttons": { "capture": [["Capture"]], "close": [["Close"]], "copy": [["Copy"]], "desktop": [["Desktop"]], "find": [["Find"]], "louder": [["Louder"]], "maximize": [["Maximize"]], "mute": [["Mute"]], "next": [["Next"]], "paste": [["Paste"]], "play": [["Play"]], "refresh": [["Refresh"]], "save": [["Save"]], "snap": [["Snap"]], "undo": [["Undo"]] }, "folder": null, "name": "Desk" }
+        },
+        "sidebar": {
+          "lock": [["Lock"]],
+          "quit": [["Quit"]]
+        }
+      },
+      "es": {
+        "language": "es",
+        "pages": {
+          "root/desk": { "buttons": { "capture": [["Captura"]], "close": [["Cerrar"]], "copy": [["Copiar"]], "desktop": [["Escritorio"]], "find": [["Buscar"]], "louder": [["Más alto"]], "maximize": [["Maximizar"]], "mute": [["Silenciar"]], "next": [["Siguiente"]], "paste": [["Pegar"]], "play": [["Reproducir"]], "refresh": [["Actualizar"]], "save": [["Guardar"]], "snap": [["Acoplar ventana"]], "undo": [["Deshacer"]] }, "folder": null, "name": "Trabajo" }
+        },
+        "sidebar": {
+          "lock": [["Bloqueo"]],
+          "quit": [["Salir"]]
+        }
+      },
+      "fr": {
+        "language": "fr",
+        "pages": {
+          "root/desk": { "buttons": { "capture": [["Capture"]], "close": [["Fermer"]], "copy": [["Copier"]], "desktop": [["Voir le bureau"]], "find": [["Rechercher"]], "louder": [["Plus fort"]], "maximize": [["Agrandir"]], "mute": [["Couper le son"]], "next": [["Suivant"]], "paste": [["Coller"]], "play": [["Lecture"]], "refresh": [["Actualiser"]], "save": [["Enregistrer"]], "snap": [["Ancrer"]], "undo": [["Annuler"]] }, "folder": null, "name": "Bureau" }
+        },
+        "sidebar": {
+          "lock": [["Verrou"]],
+          "quit": [["Quitter"]]
+        }
+      },
+      "ja": {
+        "language": "ja",
+        "pages": {
+          "root/desk": { "buttons": { "capture": [["キャプチャ"]], "close": [["閉じる"]], "copy": [["コピー"]], "desktop": [["デスクトップ"]], "find": [["検索"]], "louder": [["音量アップ"]], "maximize": [["最大化"]], "mute": [["ミュート"]], "next": [["次へ"]], "paste": [["貼り付け"]], "play": [["再生"]], "refresh": [["更新"]], "save": [["保存"]], "snap": [["スナップ"]], "undo": [["元に戻す"]] }, "folder": null, "name": "作業" }
+        },
+        "sidebar": {
+          "lock": [["ロック"]],
+          "quit": [["終了"]]
+        }
+      },
+      "ko": {
+        "language": "ko",
+        "pages": {
+          "root/desk": { "buttons": { "capture": [["캡처"]], "close": [["닫기"]], "copy": [["복사"]], "desktop": [["바탕 화면"]], "find": [["찾기"]], "louder": [["소리 크게"]], "maximize": [["최대화"]], "mute": [["음소거"]], "next": [["다음"]], "paste": [["붙여넣기"]], "play": [["재생"]], "refresh": [["새로 고침"]], "save": [["저장"]], "snap": [["창 맞춤"]], "undo": [["실행 취소"]] }, "folder": null, "name": "업무" }
+        },
+        "sidebar": {
+          "lock": [["잠금"]],
+          "quit": [["종료"]]
+        }
+      },
+      "pl": {
+        "language": "pl",
+        "pages": {
+          "root/desk": { "buttons": { "capture": [["Zrzut ekranu"]], "close": [["Zamknij"]], "copy": [["Kopiuj"]], "desktop": [["Pulpit"]], "find": [["Znajdź"]], "louder": [["Głośniej"]], "maximize": [["Maksymalizuj"]], "mute": [["Wycisz"]], "next": [["Następny"]], "paste": [["Wklej"]], "play": [["Odtwórz"]], "refresh": [["Odśwież"]], "save": [["Zapisz"]], "snap": [["Przyciągnij"]], "undo": [["Cofnij"]] }, "folder": null, "name": "Biurko" }
+        },
+        "sidebar": {
+          "lock": [["Blokada"]],
+          "quit": [["Wyjdź"]]
+        }
+      },
+      "pt-BR": {
+        "language": "pt-BR",
+        "pages": {
+          "root/desk": { "buttons": { "capture": [["Captura"]], "close": [["Fechar"]], "copy": [["Copiar"]], "desktop": [["Área de trabalho"]], "find": [["Localizar"]], "louder": [["Mais alto"]], "maximize": [["Maximizar"]], "mute": [["Silenciar"]], "next": [["Próxima"]], "paste": [["Colar"]], "play": [["Reproduzir"]], "refresh": [["Atualizar"]], "save": [["Salvar"]], "snap": [["Encaixar janela"]], "undo": [["Desfazer"]] }, "folder": null, "name": "Trabalho" }
+        },
+        "sidebar": {
+          "lock": [["Travar"]],
+          "quit": [["Sair"]]
+        }
+      },
+      "ru": {
+        "language": "ru",
+        "pages": {
+          "root/desk": { "buttons": { "capture": [["Скриншот"]], "close": [["Закрыть"]], "copy": [["Копировать"]], "desktop": [["Рабочий стол"]], "find": [["Найти"]], "louder": [["Громче"]], "maximize": [["Развернуть"]], "mute": [["Без звука"]], "next": [["Следующий"]], "paste": [["Вставить"]], "play": [["Воспро­извести"]], "refresh": [["Обновить"]], "save": [["Сохранить"]], "snap": [["Прикрепить окно"]], "undo": [["Отменить"]] }, "folder": null, "name": "Работа" }
+        },
+        "sidebar": {
+          "lock": [["Замок"]],
+          "quit": [["Выход"]]
+        }
+      },
+      "zh-Hans": {
+        "language": "zh-Hans",
+        "pages": {
+          "root/desk": { "buttons": { "capture": [["截屏"]], "close": [["关闭"]], "copy": [["复制"]], "desktop": [["桌面"]], "find": [["查找"]], "louder": [["音量加"]], "maximize": [["最大化"]], "mute": [["静音"]], "next": [["下一首"]], "paste": [["粘贴"]], "play": [["播放"]], "refresh": [["刷新"]], "save": [["保存"]], "snap": [["贴靠"]], "undo": [["撤销"]] }, "folder": null, "name": "办公" }
+        },
+        "sidebar": {
+          "lock": [["锁定"]],
+          "quit": [["退出"]]
+        }
+      }
+    },
+    "theme": {
+      "--plinth-color-border-default": "#6e7385",
+      "--plinth-color-button-background-pressed": "#3b3f4c",
+      "--plinth-color-button-background-rest": "#2b2e38",
+      "--plinth-color-button-background-toggled": "#ffd54a",
+      "--plinth-color-button-border": "#6e7385",
+      "--plinth-color-button-chip-background-rest": "#00000000",
+      "--plinth-color-button-chip-background-toggled": "#00000000",
+      "--plinth-color-button-halo-rest": "#00000000",
+      "--plinth-color-button-halo-toggled": "#00000000",
+      "--plinth-color-button-icon-rest": "#ffffff",
+      "--plinth-color-button-icon-toggled": "#1a1400",
+      "--plinth-color-button-secondary-text-rest": "#a9b0c3",
+      "--plinth-color-button-secondary-text-toggled": "#1a1400",
+      "--plinth-color-button-shadow": "#00000000",
+      "--plinth-color-button-text-rest": "#ffffff",
+      "--plinth-color-button-text-toggled": "#1a1400",
+      "--plinth-color-label-shadow": "#00000000",
+      "--plinth-color-panel-background": "#0e0f13",
+      "--plinth-color-quit-background": "#b23a48",
+      "--plinth-color-quit-text": "#ffffff",
+      "--plinth-color-sidebar-background": "#16181e",
+      "--plinth-color-surface-accent": "#ffd54a",
+      "--plinth-color-surface-base": "#0e0f13",
+      "--plinth-color-surface-raised": "#16181e",
+      "--plinth-color-text-default": "#ffffff",
+      "--plinth-color-text-on-accent": "#1a1400",
+      "--plinth-color-tone-accent-background-pressed": "#735300",
+      "--plinth-color-tone-accent-background-rest": "#8a6400",
+      "--plinth-color-tone-accent-border": "#e0b84a",
+      "--plinth-color-tone-accent-chip-background": "#00000000",
+      "--plinth-color-tone-accent-halo": "#00000000",
+      "--plinth-color-tone-accent-icon": "#ffffff",
+      "--plinth-color-tone-accent-text": "#ffffff",
+      "--plinth-color-tone-danger-background-pressed": "#cc3b31",
+      "--plinth-color-tone-danger-background-rest": "#b3261e",
+      "--plinth-color-tone-danger-border": "#ff6b60",
+      "--plinth-color-tone-danger-chip-background": "#00000000",
+      "--plinth-color-tone-danger-halo": "#00000000",
+      "--plinth-color-tone-danger-icon": "#ffffff",
+      "--plinth-color-tone-danger-text": "#ffffff",
+      "--plinth-color-tone-group-1-background-pressed": "#7b50d1",
+      "--plinth-color-tone-group-1-background-rest": "#6a3fc0",
+      "--plinth-color-tone-group-1-border": "#a888ff",
+      "--plinth-color-tone-group-1-chip-background": "#00000000",
+      "--plinth-color-tone-group-1-halo": "#00000000",
+      "--plinth-color-tone-group-1-icon": "#ffffff",
+      "--plinth-color-tone-group-1-text": "#ffffff",
+      "--plinth-color-tone-group-2-background-pressed": "#00838f",
+      "--plinth-color-tone-group-2-background-rest": "#00707a",
+      "--plinth-color-tone-group-2-border": "#3fd0dc",
+      "--plinth-color-tone-group-2-chip-background": "#00000000",
+      "--plinth-color-tone-group-2-halo": "#00000000",
+      "--plinth-color-tone-group-2-icon": "#ffffff",
+      "--plinth-color-tone-group-2-text": "#ffffff",
+      "--plinth-color-tone-group-3-background-pressed": "#bd347f",
+      "--plinth-color-tone-group-3-background-rest": "#a8236e",
+      "--plinth-color-tone-group-3-border": "#ff6fbf",
+      "--plinth-color-tone-group-3-chip-background": "#00000000",
+      "--plinth-color-tone-group-3-halo": "#00000000",
+      "--plinth-color-tone-group-3-icon": "#ffffff",
+      "--plinth-color-tone-group-3-text": "#ffffff",
+      "--plinth-color-tone-group-4-background-pressed": "#5a801a",
+      "--plinth-color-tone-group-4-background-rest": "#4a6b10",
+      "--plinth-color-tone-group-4-border": "#a6d84a",
+      "--plinth-color-tone-group-4-chip-background": "#00000000",
+      "--plinth-color-tone-group-4-halo": "#00000000",
+      "--plinth-color-tone-group-4-icon": "#ffffff",
+      "--plinth-color-tone-group-4-text": "#ffffff",
+      "--plinth-color-tone-group-5-background-pressed": "#bd5026",
+      "--plinth-color-tone-group-5-background-rest": "#a8401a",
+      "--plinth-color-tone-group-5-border": "#ff8a5a",
+      "--plinth-color-tone-group-5-chip-background": "#00000000",
+      "--plinth-color-tone-group-5-halo": "#00000000",
+      "--plinth-color-tone-group-5-icon": "#ffffff",
+      "--plinth-color-tone-group-5-text": "#ffffff",
+      "--plinth-color-tone-group-6-background-pressed": "#17806a",
+      "--plinth-color-tone-group-6-background-rest": "#0f6b58",
+      "--plinth-color-tone-group-6-border": "#40d0b0",
+      "--plinth-color-tone-group-6-chip-background": "#00000000",
+      "--plinth-color-tone-group-6-halo": "#00000000",
+      "--plinth-color-tone-group-6-icon": "#ffffff",
+      "--plinth-color-tone-group-6-text": "#ffffff",
+      "--plinth-color-tone-info-background-pressed": "#2470cc",
+      "--plinth-color-tone-info-background-rest": "#1a5fb4",
+      "--plinth-color-tone-info-border": "#5aa2ff",
+      "--plinth-color-tone-info-chip-background": "#00000000",
+      "--plinth-color-tone-info-halo": "#00000000",
+      "--plinth-color-tone-info-icon": "#ffffff",
+      "--plinth-color-tone-info-text": "#ffffff",
+      "--plinth-color-tone-muted-background-pressed": "#5a6070",
+      "--plinth-color-tone-muted-background-rest": "#4a4f5e",
+      "--plinth-color-tone-muted-border": "#8a90a3",
+      "--plinth-color-tone-muted-chip-background": "#00000000",
+      "--plinth-color-tone-muted-halo": "#00000000",
+      "--plinth-color-tone-muted-icon": "#ffffff",
+      "--plinth-color-tone-muted-text": "#ffffff",
+      "--plinth-color-tone-success-background-pressed": "#278040",
+      "--plinth-color-tone-success-background-rest": "#1e6b34",
+      "--plinth-color-tone-success-border": "#4fd27a",
+      "--plinth-color-tone-success-chip-background": "#00000000",
+      "--plinth-color-tone-success-halo": "#00000000",
+      "--plinth-color-tone-success-icon": "#ffffff",
+      "--plinth-color-tone-success-text": "#ffffff",
+      "--plinth-color-tone-warning-background-pressed": "#b35a0a",
+      "--plinth-color-tone-warning-background-rest": "#9a4a00",
+      "--plinth-color-tone-warning-border": "#ff9a40",
+      "--plinth-color-tone-warning-chip-background": "#00000000",
+      "--plinth-color-tone-warning-halo": "#00000000",
+      "--plinth-color-tone-warning-icon": "#ffffff",
+      "--plinth-color-tone-warning-text": "#ffffff",
+      "--plinth-font-label-family": "system-ui, Segoe UI, Roboto, sans-serif",
+      "--plinth-font-label-line-height": "1.2",
+      "--plinth-font-label-size": "16px",
+      "--plinth-font-label-weight": "600",
+      "--plinth-font-sublabel-size": "12px",
+      "--plinth-motion-page-transition-duration": "200ms",
+      "--plinth-motion-press-feedback-duration": "80ms",
+      "--plinth-size-button-backdrop-blur": "0px",
+      "--plinth-size-button-border-width": "0px",
+      "--plinth-size-button-halo": "12px",
+      "--plinth-size-button-min": "64px",
+      "--plinth-size-button-radius": "20px",
+      "--plinth-size-page-gap": "8px",
+      "--plinth-size-page-padding": "8px",
+      "--plinth-size-panel-padding": "8px",
+      "--plinth-size-sidebar-gap": "8px",
+      "--plinth-size-sidebar-indicator-height": "24px",
+      "--plinth-size-sidebar-padding": "8px",
+      "--plinth-size-sidebar-width": "128px",
+      "--plinth-size-touch-target-min": "44px"
+    }
+  },
+  "theme-neon/": {
+    "pages": {
+      "root/desk": {
+        "backgroundId": "t1i0",
+        "cols": 6,
+        "components": [{ "actionKind": "keys", "appAction": null, "col": 0, "enabled": true, "iconId": "t1i1", "iconMask": true, "id": "play", "label": "Play", "row": 0, "style": { "--plinth-color-button-background-pressed": "#1a1d2ce6", "--plinth-color-button-background-rest": "#05060ad9", "--plinth-color-button-border": "#b779ff", "--plinth-color-button-chip-background-rest": "#00000000", "--plinth-color-button-halo-rest": "#00000000", "--plinth-color-button-icon-rest": "#b779ff", "--plinth-color-button-secondary-text-rest": "#f2f4ff", "--plinth-color-button-text-rest": "#f2f4ff" } }, { "actionKind": "keys", "appAction": null, "col": 1, "enabled": true, "iconId": "t1i2", "iconMask": true, "id": "previous", "label": "Previous", "row": 0, "style": { "--plinth-color-button-background-pressed": "#1a1d2ce6", "--plinth-color-button-background-rest": "#05060ad9", "--plinth-color-button-border": "#b779ff", "--plinth-color-button-chip-background-rest": "#00000000", "--plinth-color-button-halo-rest": "#00000000", "--plinth-color-button-icon-rest": "#b779ff", "--plinth-color-button-secondary-text-rest": "#f2f4ff", "--plinth-color-button-text-rest": "#f2f4ff" } }, { "actionKind": "keys", "appAction": null, "col": 2, "enabled": true, "iconId": "t1i3", "iconMask": true, "id": "next", "label": "Next", "row": 0, "style": { "--plinth-color-button-background-pressed": "#1a1d2ce6", "--plinth-color-button-background-rest": "#05060ad9", "--plinth-color-button-border": "#b779ff", "--plinth-color-button-chip-background-rest": "#00000000", "--plinth-color-button-halo-rest": "#00000000", "--plinth-color-button-icon-rest": "#b779ff", "--plinth-color-button-secondary-text-rest": "#f2f4ff", "--plinth-color-button-text-rest": "#f2f4ff" } }, { "actionKind": "keys", "appAction": null, "col": 3, "enabled": true, "iconId": "t1i4", "iconMask": true, "id": "mute", "label": "Mute", "row": 0, "style": { "--plinth-color-button-background-pressed": "#1a1d2ce6", "--plinth-color-button-background-rest": "#05060ad9", "--plinth-color-button-border": "#39e3ff", "--plinth-color-button-chip-background-rest": "#00000000", "--plinth-color-button-halo-rest": "#00000000", "--plinth-color-button-icon-rest": "#39e3ff", "--plinth-color-button-secondary-text-rest": "#f2f4ff", "--plinth-color-button-text-rest": "#f2f4ff" } }, { "actionKind": "keys", "appAction": null, "col": 4, "enabled": true, "iconId": "t1i5", "iconMask": true, "id": "quieter", "label": "Quieter", "row": 0, "style": { "--plinth-color-button-background-pressed": "#1a1d2ce6", "--plinth-color-button-background-rest": "#05060ad9", "--plinth-color-button-border": "#39e3ff", "--plinth-color-button-chip-background-rest": "#00000000", "--plinth-color-button-halo-rest": "#00000000", "--plinth-color-button-icon-rest": "#39e3ff", "--plinth-color-button-secondary-text-rest": "#f2f4ff", "--plinth-color-button-text-rest": "#f2f4ff" } }, { "actionKind": "keys", "appAction": null, "col": 5, "enabled": true, "iconId": "t1i6", "iconMask": true, "id": "louder", "label": "Louder", "row": 0, "style": { "--plinth-color-button-background-pressed": "#1a1d2ce6", "--plinth-color-button-background-rest": "#05060ad9", "--plinth-color-button-border": "#39e3ff", "--plinth-color-button-chip-background-rest": "#00000000", "--plinth-color-button-halo-rest": "#00000000", "--plinth-color-button-icon-rest": "#39e3ff", "--plinth-color-button-secondary-text-rest": "#f2f4ff", "--plinth-color-button-text-rest": "#f2f4ff" } }, { "actionKind": "keys", "appAction": null, "col": 0, "enabled": true, "iconId": "t1i7", "iconMask": true, "id": "copy", "label": "Copy", "row": 1, "style": { "--plinth-color-button-background-pressed": "#1a1d2ce6", "--plinth-color-button-background-rest": "#05060ad9", "--plinth-color-button-border": "#ff4fd8", "--plinth-color-button-chip-background-rest": "#00000000", "--plinth-color-button-halo-rest": "#00000000", "--plinth-color-button-icon-rest": "#ff4fd8", "--plinth-color-button-secondary-text-rest": "#f2f4ff", "--plinth-color-button-text-rest": "#f2f4ff" } }, { "actionKind": "keys", "appAction": null, "col": 1, "enabled": true, "iconId": "t1i8", "iconMask": true, "id": "paste", "label": "Paste", "row": 1, "style": { "--plinth-color-button-background-pressed": "#1a1d2ce6", "--plinth-color-button-background-rest": "#05060ad9", "--plinth-color-button-border": "#ff4fd8", "--plinth-color-button-chip-background-rest": "#00000000", "--plinth-color-button-halo-rest": "#00000000", "--plinth-color-button-icon-rest": "#ff4fd8", "--plinth-color-button-secondary-text-rest": "#f2f4ff", "--plinth-color-button-text-rest": "#f2f4ff" } }, { "actionKind": "keys", "appAction": null, "col": 2, "enabled": true, "iconId": "t1i9", "iconMask": true, "id": "undo", "label": "Undo", "row": 1, "style": { "--plinth-color-button-background-pressed": "#1a1d2ce6", "--plinth-color-button-background-rest": "#05060ad9", "--plinth-color-button-border": "#b6ff3d", "--plinth-color-button-chip-background-rest": "#00000000", "--plinth-color-button-halo-rest": "#00000000", "--plinth-color-button-icon-rest": "#b6ff3d", "--plinth-color-button-secondary-text-rest": "#f2f4ff", "--plinth-color-button-text-rest": "#f2f4ff" } }, { "actionKind": "keys", "appAction": null, "col": 3, "enabled": true, "iconId": "t1i10", "iconMask": true, "id": "redo", "label": "Redo", "row": 1, "style": { "--plinth-color-button-background-pressed": "#1a1d2ce6", "--plinth-color-button-background-rest": "#05060ad9", "--plinth-color-button-border": "#b6ff3d", "--plinth-color-button-chip-background-rest": "#00000000", "--plinth-color-button-halo-rest": "#00000000", "--plinth-color-button-icon-rest": "#b6ff3d", "--plinth-color-button-secondary-text-rest": "#f2f4ff", "--plinth-color-button-text-rest": "#f2f4ff" } }, { "actionKind": "keys", "appAction": null, "col": 4, "enabled": true, "iconId": "t1i11", "iconMask": true, "id": "save", "label": "Save", "row": 1, "style": { "--plinth-color-button-background-pressed": "#1a1d2ce6", "--plinth-color-button-background-rest": "#05060ad9", "--plinth-color-button-border": "#ff7a45", "--plinth-color-button-chip-background-rest": "#00000000", "--plinth-color-button-halo-rest": "#00000000", "--plinth-color-button-icon-rest": "#ff7a45", "--plinth-color-button-secondary-text-rest": "#f2f4ff", "--plinth-color-button-text-rest": "#f2f4ff" } }, { "actionKind": "keys", "appAction": null, "col": 5, "enabled": true, "iconId": "t1i12", "iconMask": true, "id": "find", "label": "Find", "row": 1, "style": { "--plinth-color-button-background-pressed": "#1a1d2ce6", "--plinth-color-button-background-rest": "#05060ad9", "--plinth-color-button-border": "#ff7a45", "--plinth-color-button-chip-background-rest": "#00000000", "--plinth-color-button-halo-rest": "#00000000", "--plinth-color-button-icon-rest": "#ff7a45", "--plinth-color-button-secondary-text-rest": "#f2f4ff", "--plinth-color-button-text-rest": "#f2f4ff" } }, { "actionKind": "keys", "appAction": null, "col": 0, "enabled": true, "iconId": "t1i13", "iconMask": true, "id": "desktop", "label": "Desktop", "row": 2, "style": { "--plinth-color-button-background-pressed": "#1a1d2ce6", "--plinth-color-button-background-rest": "#05060ad9", "--plinth-color-button-border": "#3dffd2", "--plinth-color-button-chip-background-rest": "#00000000", "--plinth-color-button-halo-rest": "#00000000", "--plinth-color-button-icon-rest": "#3dffd2", "--plinth-color-button-secondary-text-rest": "#f2f4ff", "--plinth-color-button-text-rest": "#f2f4ff" } }, { "actionKind": "keys", "appAction": null, "col": 1, "enabled": true, "iconId": "t1i14", "iconMask": true, "id": "task_view", "label": "Task view", "row": 2, "style": { "--plinth-color-button-background-pressed": "#1a1d2ce6", "--plinth-color-button-background-rest": "#05060ad9", "--plinth-color-button-border": "#3dffd2", "--plinth-color-button-chip-background-rest": "#00000000", "--plinth-color-button-halo-rest": "#00000000", "--plinth-color-button-icon-rest": "#3dffd2", "--plinth-color-button-secondary-text-rest": "#f2f4ff", "--plinth-color-button-text-rest": "#f2f4ff" } }, { "actionKind": "keys", "appAction": null, "col": 2, "enabled": true, "hideLabel": true, "iconId": "t1i15", "iconMask": true, "id": "snap_left", "label": "Snap left", "row": 2, "style": { "--plinth-color-button-background-pressed": "#1a1d2ce6", "--plinth-color-button-background-rest": "#05060ad9", "--plinth-color-button-border": "#39e3ff", "--plinth-color-button-chip-background-rest": "#00000000", "--plinth-color-button-halo-rest": "#00000000", "--plinth-color-button-icon-rest": "#39e3ff", "--plinth-color-button-secondary-text-rest": "#f2f4ff", "--plinth-color-button-text-rest": "#f2f4ff" } }, { "actionKind": "keys", "appAction": null, "col": 3, "enabled": true, "iconId": "t1i16", "iconMask": true, "id": "snap_right", "label": "Snap right", "row": 2, "style": { "--plinth-color-button-background-pressed": "#1a1d2ce6", "--plinth-color-button-background-rest": "#05060ad9", "--plinth-color-button-border": "#39e3ff", "--plinth-color-button-chip-background-rest": "#00000000", "--plinth-color-button-halo-rest": "#00000000", "--plinth-color-button-icon-rest": "#39e3ff", "--plinth-color-button-secondary-text-rest": "#f2f4ff", "--plinth-color-button-text-rest": "#f2f4ff" } }, { "actionKind": "keys", "appAction": null, "col": 5, "enabled": true, "iconId": "t1i17", "iconMask": true, "id": "close", "label": "Close", "row": 2, "style": { "--plinth-color-button-background-pressed": "#1a1d2ce6", "--plinth-color-button-background-rest": "#05060ad9", "--plinth-color-button-border": "#ff4d63", "--plinth-color-button-chip-background-rest": "#00000000", "--plinth-color-button-halo-rest": "#00000000", "--plinth-color-button-icon-rest": "#ff4d63", "--plinth-color-button-secondary-text-rest": "#f2f4ff", "--plinth-color-button-text-rest": "#f2f4ff" } }],
+        "rows": 3
+      }
+    },
+    "sidebar": [{ "actionKind": "app", "appAction": "toggle_lock", "col": 0, "enabled": true, "iconId": "t1i18", "iconMask": true, "id": "lock", "label": "Lock", "row": 0 }, { "actionKind": "app", "appAction": "switch_sidebar", "col": 0, "enabled": true, "iconId": "t1i19", "iconMask": true, "id": "switch_side", "label": "Side", "row": 1 }, { "actionKind": "app", "appAction": "toggle_mouse_guard", "col": 0, "enabled": true, "iconId": "t1i20", "iconMask": true, "id": "mouse", "label": "Mouse", "row": 2 }, { "actionKind": "app", "appAction": "quit", "col": 0, "enabled": true, "id": "quit", "label": "Quit", "row": 3 }],
+    "texts": {
+      "de": {
+        "language": "de",
+        "pages": {
+          "root/desk": { "buttons": { "close": [["Schließen"]], "copy": [["Kopieren"]], "desktop": [["Desktop"]], "find": [["Suchen"]], "louder": [["Lauter"]], "mute": [["Stumm"]], "next": [["Nächster Titel"]], "paste": [["Einfügen"]], "play": [["Abspielen"]], "previous": [["Voriger Titel"]], "quieter": [["Leiser"]], "redo": [["Wiederholen"]], "save": [["Speichern"]], "snap_left": [["Links andocken"]], "snap_right": [["Rechts andocken"]], "task_view": [["Taskansicht"]], "undo": [["Rückgängig"]] }, "folder": null, "name": "Schreib­tisch" }
+        },
+        "sidebar": {
+          "lock": [["Sperren"]],
+          "mouse": [["Maus"]],
+          "quit": [["Beenden"]],
+          "switch_side": [["Leiste"]]
+        }
+      },
+      "en": {
+        "language": "en",
+        "pages": {
+          "root/desk": { "buttons": { "close": [["Close"]], "copy": [["Copy"]], "desktop": [["Desktop"]], "find": [["Find"]], "louder": [["Louder"]], "mute": [["Mute"]], "next": [["Next"]], "paste": [["Paste"]], "play": [["Play"]], "previous": [["Previous"]], "quieter": [["Quieter"]], "redo": [["Redo"]], "save": [["Save"]], "snap_left": [["Snap left"]], "snap_right": [["Snap right"]], "task_view": [["Task view"]], "undo": [["Undo"]] }, "folder": null, "name": "Desk" }
+        },
+        "sidebar": {
+          "lock": [["Lock"]],
+          "mouse": [["Mouse"]],
+          "quit": [["Quit"]],
+          "switch_side": [["Side"]]
+        }
+      },
+      "es": {
+        "language": "es",
+        "pages": {
+          "root/desk": { "buttons": { "close": [["Cerrar"]], "copy": [["Copiar"]], "desktop": [["Escritorio"]], "find": [["Buscar"]], "louder": [["Más alto"]], "mute": [["Silenciar"]], "next": [["Siguiente"]], "paste": [["Pegar"]], "play": [["Reproducir"]], "previous": [["Anterior"]], "quieter": [["Más bajo"]], "redo": [["Rehacer"]], "save": [["Guardar"]], "snap_left": [["Acoplar a la izq."]], "snap_right": [["Acoplar a la der."]], "task_view": [["Vista de tareas"]], "undo": [["Deshacer"]] }, "folder": null, "name": "Trabajo" }
+        },
+        "sidebar": {
+          "lock": [["Bloqueo"]],
+          "mouse": [["Ratón"]],
+          "quit": [["Salir"]],
+          "switch_side": [["Lado"]]
+        }
+      },
+      "fr": {
+        "language": "fr",
+        "pages": {
+          "root/desk": { "buttons": { "close": [["Fermer"]], "copy": [["Copier"]], "desktop": [["Voir le bureau"]], "find": [["Rechercher"]], "louder": [["Plus fort"]], "mute": [["Couper le son"]], "next": [["Suivant"]], "paste": [["Coller"]], "play": [["Lecture"]], "previous": [["Précédent"]], "quieter": [["Moins fort"]], "redo": [["Rétablir"]], "save": [["Enregistrer"]], "snap_left": [["Ancrer à gauche"]], "snap_right": [["Ancrer à droite"]], "task_view": [["Vue des tâches"]], "undo": [["Annuler"]] }, "folder": null, "name": "Bureau" }
+        },
+        "sidebar": {
+          "lock": [["Verrou"]],
+          "mouse": [["Souris"]],
+          "quit": [["Quitter"]],
+          "switch_side": [["Côté"]]
+        }
+      },
+      "ja": {
+        "language": "ja",
+        "pages": {
+          "root/desk": { "buttons": { "close": [["閉じる"]], "copy": [["コピー"]], "desktop": [["デスクトップ"]], "find": [["検索"]], "louder": [["音量アップ"]], "mute": [["ミュート"]], "next": [["次へ"]], "paste": [["貼り付け"]], "play": [["再生"]], "previous": [["前へ"]], "quieter": [["音量ダウン"]], "redo": [["やり直し"]], "save": [["保存"]], "snap_left": [["左にスナップ"]], "snap_right": [["右にスナップ"]], "task_view": [["タスク ビュー"]], "undo": [["元に戻す"]] }, "folder": null, "name": "作業" }
+        },
+        "sidebar": {
+          "lock": [["ロック"]],
+          "mouse": [["マウス"]],
+          "quit": [["終了"]],
+          "switch_side": [["左右"]]
+        }
+      },
+      "ko": {
+        "language": "ko",
+        "pages": {
+          "root/desk": { "buttons": { "close": [["닫기"]], "copy": [["복사"]], "desktop": [["바탕 화면"]], "find": [["찾기"]], "louder": [["소리 크게"]], "mute": [["음소거"]], "next": [["다음"]], "paste": [["붙여넣기"]], "play": [["재생"]], "previous": [["이전"]], "quieter": [["소리 작게"]], "redo": [["다시 실행"]], "save": [["저장"]], "snap_left": [["창 왼쪽으로"]], "snap_right": [["창 오른쪽으로"]], "task_view": [["작업 보기"]], "undo": [["실행 취소"]] }, "folder": null, "name": "업무" }
+        },
+        "sidebar": {
+          "lock": [["잠금"]],
+          "mouse": [["마우스"]],
+          "quit": [["종료"]],
+          "switch_side": [["좌우"]]
+        }
+      },
+      "pl": {
+        "language": "pl",
+        "pages": {
+          "root/desk": { "buttons": { "close": [["Zamknij"]], "copy": [["Kopiuj"]], "desktop": [["Pulpit"]], "find": [["Znajdź"]], "louder": [["Głośniej"]], "mute": [["Wycisz"]], "next": [["Następny"]], "paste": [["Wklej"]], "play": [["Odtwórz"]], "previous": [["Poprzedni"]], "quieter": [["Ciszej"]], "redo": [["Ponów"]], "save": [["Zapisz"]], "snap_left": [["Przyciągnij w lewo"]], "snap_right": [["Przyciągnij w prawo"]], "task_view": [["Widok zadań"]], "undo": [["Cofnij"]] }, "folder": null, "name": "Biurko" }
+        },
+        "sidebar": {
+          "lock": [["Blokada"]],
+          "mouse": [["Mysz"]],
+          "quit": [["Wyjdź"]],
+          "switch_side": [["Bok"]]
+        }
+      },
+      "pt-BR": {
+        "language": "pt-BR",
+        "pages": {
+          "root/desk": { "buttons": { "close": [["Fechar"]], "copy": [["Copiar"]], "desktop": [["Área de trabalho"]], "find": [["Localizar"]], "louder": [["Mais alto"]], "mute": [["Silenciar"]], "next": [["Próxima"]], "paste": [["Colar"]], "play": [["Reproduzir"]], "previous": [["Anterior"]], "quieter": [["Mais baixo"]], "redo": [["Refazer"]], "save": [["Salvar"]], "snap_left": [["Ajustar à esquerda"]], "snap_right": [["Ajustar à direita"]], "task_view": [["Visão de tarefas"]], "undo": [["Desfazer"]] }, "folder": null, "name": "Trabalho" }
+        },
+        "sidebar": {
+          "lock": [["Travar"]],
+          "mouse": [["Mouse"]],
+          "quit": [["Sair"]],
+          "switch_side": [["Lado"]]
+        }
+      },
+      "ru": {
+        "language": "ru",
+        "pages": {
+          "root/desk": { "buttons": { "close": [["Закрыть"]], "copy": [["Копировать"]], "desktop": [["Рабочий стол"]], "find": [["Найти"]], "louder": [["Громче"]], "mute": [["Без звука"]], "next": [["Следующий"]], "paste": [["Вставить"]], "play": [["Воспро­извести"]], "previous": [["Предыдущий"]], "quieter": [["Тише"]], "redo": [["Повторить"]], "save": [["Сохранить"]], "snap_left": [["Окно влево"]], "snap_right": [["Окно вправо"]], "task_view": [["Представ­ление задач"]], "undo": [["Отменить"]] }, "folder": null, "name": "Работа" }
+        },
+        "sidebar": {
+          "lock": [["Замок"]],
+          "mouse": [["Мышь"]],
+          "quit": [["Выход"]],
+          "switch_side": [["Край"]]
+        }
+      },
+      "zh-Hans": {
+        "language": "zh-Hans",
+        "pages": {
+          "root/desk": { "buttons": { "close": [["关闭"]], "copy": [["复制"]], "desktop": [["桌面"]], "find": [["查找"]], "louder": [["音量加"]], "mute": [["静音"]], "next": [["下一首"]], "paste": [["粘贴"]], "play": [["播放"]], "previous": [["上一首"]], "quieter": [["音量减"]], "redo": [["重做"]], "save": [["保存"]], "snap_left": [["向左贴靠"]], "snap_right": [["向右贴靠"]], "task_view": [["任务视图"]], "undo": [["撤销"]] }, "folder": null, "name": "办公" }
+        },
+        "sidebar": {
+          "lock": [["锁定"]],
+          "mouse": [["鼠标"]],
+          "quit": [["退出"]],
+          "switch_side": [["换边"]]
+        }
+      }
+    },
+    "theme": {
+      "--plinth-color-border-default": "#39e3ff",
+      "--plinth-color-button-background-pressed": "#1a1d2ce6",
+      "--plinth-color-button-background-rest": "#05060ad9",
+      "--plinth-color-button-background-toggled": "#ff4fd8",
+      "--plinth-color-button-border": "#39e3ff",
+      "--plinth-color-button-chip-background-rest": "#00000000",
+      "--plinth-color-button-chip-background-toggled": "#00000000",
+      "--plinth-color-button-halo-rest": "#00000000",
+      "--plinth-color-button-halo-toggled": "#00000000",
+      "--plinth-color-button-icon-rest": "#f2f4ff",
+      "--plinth-color-button-icon-toggled": "#14000f",
+      "--plinth-color-button-secondary-text-rest": "#a9b0c3",
+      "--plinth-color-button-secondary-text-toggled": "#14000f",
+      "--plinth-color-button-shadow": "#00000000",
+      "--plinth-color-button-text-rest": "#f2f4ff",
+      "--plinth-color-button-text-toggled": "#14000f",
+      "--plinth-color-label-shadow": "#000000b3",
+      "--plinth-color-panel-background": "#07080c",
+      "--plinth-color-quit-background": "#b23a48",
+      "--plinth-color-quit-text": "#ffffff",
+      "--plinth-color-sidebar-background": "#0c0e15",
+      "--plinth-color-surface-accent": "#ff4fd8",
+      "--plinth-color-surface-base": "#07080c",
+      "--plinth-color-surface-raised": "#0c0e15",
+      "--plinth-color-text-default": "#f2f4ff",
+      "--plinth-color-text-on-accent": "#14000f",
+      "--plinth-color-tone-accent-background-pressed": "#1a1d2ce6",
+      "--plinth-color-tone-accent-background-rest": "#05060ad9",
+      "--plinth-color-tone-accent-border": "#ffd23d",
+      "--plinth-color-tone-accent-chip-background": "#00000000",
+      "--plinth-color-tone-accent-halo": "#00000000",
+      "--plinth-color-tone-accent-icon": "#ffd23d",
+      "--plinth-color-tone-accent-text": "#f2f4ff",
+      "--plinth-color-tone-danger-background-pressed": "#1a1d2ce6",
+      "--plinth-color-tone-danger-background-rest": "#05060ad9",
+      "--plinth-color-tone-danger-border": "#ff4d63",
+      "--plinth-color-tone-danger-chip-background": "#00000000",
+      "--plinth-color-tone-danger-halo": "#00000000",
+      "--plinth-color-tone-danger-icon": "#ff4d63",
+      "--plinth-color-tone-danger-text": "#f2f4ff",
+      "--plinth-color-tone-group-1-background-pressed": "#1a1d2ce6",
+      "--plinth-color-tone-group-1-background-rest": "#05060ad9",
+      "--plinth-color-tone-group-1-border": "#b779ff",
+      "--plinth-color-tone-group-1-chip-background": "#00000000",
+      "--plinth-color-tone-group-1-halo": "#00000000",
+      "--plinth-color-tone-group-1-icon": "#b779ff",
+      "--plinth-color-tone-group-1-text": "#f2f4ff",
+      "--plinth-color-tone-group-2-background-pressed": "#1a1d2ce6",
+      "--plinth-color-tone-group-2-background-rest": "#05060ad9",
+      "--plinth-color-tone-group-2-border": "#39e3ff",
+      "--plinth-color-tone-group-2-chip-background": "#00000000",
+      "--plinth-color-tone-group-2-halo": "#00000000",
+      "--plinth-color-tone-group-2-icon": "#39e3ff",
+      "--plinth-color-tone-group-2-text": "#f2f4ff",
+      "--plinth-color-tone-group-3-background-pressed": "#1a1d2ce6",
+      "--plinth-color-tone-group-3-background-rest": "#05060ad9",
+      "--plinth-color-tone-group-3-border": "#ff4fd8",
+      "--plinth-color-tone-group-3-chip-background": "#00000000",
+      "--plinth-color-tone-group-3-halo": "#00000000",
+      "--plinth-color-tone-group-3-icon": "#ff4fd8",
+      "--plinth-color-tone-group-3-text": "#f2f4ff",
+      "--plinth-color-tone-group-4-background-pressed": "#1a1d2ce6",
+      "--plinth-color-tone-group-4-background-rest": "#05060ad9",
+      "--plinth-color-tone-group-4-border": "#b6ff3d",
+      "--plinth-color-tone-group-4-chip-background": "#00000000",
+      "--plinth-color-tone-group-4-halo": "#00000000",
+      "--plinth-color-tone-group-4-icon": "#b6ff3d",
+      "--plinth-color-tone-group-4-text": "#f2f4ff",
+      "--plinth-color-tone-group-5-background-pressed": "#1a1d2ce6",
+      "--plinth-color-tone-group-5-background-rest": "#05060ad9",
+      "--plinth-color-tone-group-5-border": "#ff7a45",
+      "--plinth-color-tone-group-5-chip-background": "#00000000",
+      "--plinth-color-tone-group-5-halo": "#00000000",
+      "--plinth-color-tone-group-5-icon": "#ff7a45",
+      "--plinth-color-tone-group-5-text": "#f2f4ff",
+      "--plinth-color-tone-group-6-background-pressed": "#1a1d2ce6",
+      "--plinth-color-tone-group-6-background-rest": "#05060ad9",
+      "--plinth-color-tone-group-6-border": "#3dffd2",
+      "--plinth-color-tone-group-6-chip-background": "#00000000",
+      "--plinth-color-tone-group-6-halo": "#00000000",
+      "--plinth-color-tone-group-6-icon": "#3dffd2",
+      "--plinth-color-tone-group-6-text": "#f2f4ff",
+      "--plinth-color-tone-info-background-pressed": "#1a1d2ce6",
+      "--plinth-color-tone-info-background-rest": "#05060ad9",
+      "--plinth-color-tone-info-border": "#4db8ff",
+      "--plinth-color-tone-info-chip-background": "#00000000",
+      "--plinth-color-tone-info-halo": "#00000000",
+      "--plinth-color-tone-info-icon": "#4db8ff",
+      "--plinth-color-tone-info-text": "#f2f4ff",
+      "--plinth-color-tone-muted-background-pressed": "#1a1d2ce6",
+      "--plinth-color-tone-muted-background-rest": "#05060ad9",
+      "--plinth-color-tone-muted-border": "#9097b8",
+      "--plinth-color-tone-muted-chip-background": "#00000000",
+      "--plinth-color-tone-muted-halo": "#00000000",
+      "--plinth-color-tone-muted-icon": "#9097b8",
+      "--plinth-color-tone-muted-text": "#f2f4ff",
+      "--plinth-color-tone-success-background-pressed": "#1a1d2ce6",
+      "--plinth-color-tone-success-background-rest": "#05060ad9",
+      "--plinth-color-tone-success-border": "#3dff8f",
+      "--plinth-color-tone-success-chip-background": "#00000000",
+      "--plinth-color-tone-success-halo": "#00000000",
+      "--plinth-color-tone-success-icon": "#3dff8f",
+      "--plinth-color-tone-success-text": "#f2f4ff",
+      "--plinth-color-tone-warning-background-pressed": "#1a1d2ce6",
+      "--plinth-color-tone-warning-background-rest": "#05060ad9",
+      "--plinth-color-tone-warning-border": "#ff9f43",
+      "--plinth-color-tone-warning-chip-background": "#00000000",
+      "--plinth-color-tone-warning-halo": "#00000000",
+      "--plinth-color-tone-warning-icon": "#ff9f43",
+      "--plinth-color-tone-warning-text": "#f2f4ff",
+      "--plinth-font-label-family": "system-ui, Segoe UI, Roboto, sans-serif",
+      "--plinth-font-label-line-height": "1.2",
+      "--plinth-font-label-size": "16px",
+      "--plinth-font-label-weight": "600",
+      "--plinth-font-sublabel-size": "12px",
+      "--plinth-motion-page-transition-duration": "200ms",
+      "--plinth-motion-press-feedback-duration": "80ms",
+      "--plinth-size-button-backdrop-blur": "0px",
+      "--plinth-size-button-border-width": "2px",
+      "--plinth-size-button-halo": "12px",
+      "--plinth-size-button-min": "64px",
+      "--plinth-size-button-radius": "8px",
+      "--plinth-size-page-gap": "8px",
+      "--plinth-size-page-padding": "8px",
+      "--plinth-size-panel-padding": "8px",
+      "--plinth-size-sidebar-gap": "8px",
+      "--plinth-size-sidebar-indicator-height": "24px",
+      "--plinth-size-sidebar-padding": "8px",
+      "--plinth-size-sidebar-width": "128px",
+      "--plinth-size-touch-target-min": "44px"
+    }
+  }
+}

@@ -26,14 +26,14 @@ theme:
   motion.page-transition.duration: "200ms"
 pages:
   - id: spells
-    name: "Spells"
-    languages:
-      es: { name: "Hechizos" }
+    name: { en: "Spells", es: "Hechizos", pt-BR: "Feitiços", fr: "Sorts", de: "Zauber", pl: "Zaklęcia",
+        ru: "Заклинания", zh-Hans: "法术", ja: "呪文", ko: "주문" }
     components:
       - id: fireball
         position: { row: 0, col: 0, row_span: 2, col_span: 2 }
         keys: "1"
-        label: "Fireball"
+        label: { en: "Fireball", es: "Bola de fuego", pt-BR: "Bola de fogo", fr: "Boule de feu", de: "Feuerball", pl: "Kula ognia",
+            ru: "Огненный шар", zh-Hans: "火球术", ja: "火球", ko: "화염구" }
         image: "images/fire.gif"
         disabled_when_locked: true
       - id: frost_nova
@@ -41,13 +41,15 @@ pages:
         keys: "2"
         long_press: { keys: ["shift+2", "4"] }
         double_tap: { action: "demo.open_bags" }
-        label: "Frost nova"
+        label: { en: "Frost nova", es: "Nova de escarcha", pt-BR: "Nova de gelo", fr: "Nova de givre", de: "Frostnova", pl: "Mroźna nova",
+            ru: "Кольцо льда", zh-Hans: "冰霜新星", ja: "フロストノバ", ko: "서리 폭발" }
         icon: "images/frost.jpg"
         hide_label: true
       - id: cooldown
         position: { row: 1, col: 2 }
         keys: ["shift+1", "3"]
-        label: "Cooldown"
+        label: { en: "Cooldown", es: "Enfriamiento", pt-BR: "Recarga", fr: "Recharge", de: "Abklingzeit", pl: "Odnowienie",
+            ru: "Перезарядка", zh-Hans: "冷却", ja: "クールダウン", ko: "쿨타임" }
         icon: "images/ember.svg"
         style:
           color.button.background.rest: "#7a1f2b"
@@ -61,37 +63,37 @@ pages:
       - id: next
         position: { row: 2, col: 0, col_span: 2 }
         action: "app.next_page"
-        label: "More"
+        label: { en: "More", es: "Más", pt-BR: "Mais", fr: "Plus", de: "Mehr", pl: "Więcej",
+            ru: "Ещё", zh-Hans: "更多", ja: "その他", ko: "더 보기" }
         tone: accent
         disabled_when_locked: false
       - id: autorun
         position: { row: 0, col: 3 }
         hold: "w"
         stop_on_key: false
-        label: "Autorun"
+        label: { en: "Autorun", es: "Autocorrer", pt-BR: "Corrida automática", fr: "Course auto", de: "Auto-Lauf", pl: "Autobieg",
+            ru: "Автобег", zh-Hans: "自动奔跑", ja: "自動走行", ko: "자동 달리기" }
       - id: sprint
         position: { row: 1, col: 3 }
         keys: "z"
         long_press: { hold: "shift+w" }
-        label: "Sprint"
+        label: { en: "Sprint", es: "Esprintar", pt-BR: "Correr", fr: "Sprint", de: "Sprinten", pl: "Sprint",
+            ru: "Спринт", zh-Hans: "冲刺", ja: "ダッシュ", ko: "전력 질주" }
       - id: select_all
         position: { row: 2, col: 2 }
-        keys: "ctrl+a"
-        label: "Select all"
-        sublabel: "Ctrl+A"
-        languages:
-          es: { keys: "ctrl+e", label: "Seleccionar todo", sublabel: "Ctrl+E" }
+        keys: { en: "ctrl+a", es: "ctrl+e" }
+        label: { en: "Select all", es: "Seleccionar todo", pt-BR: "Selecionar tudo", fr: "Tout sélectionner", de: "Alles auswählen", pl: "Zaznacz wszystko",
+            ru: "Выделить всё", zh-Hans: "全选", ja: "すべて選択", ko: "모두 선택" }
         show:
           source: system.cpu
           states:
             - when: { above: 80 }
-              label: "Busy {value}%"
+              label: { en: "Busy {value}%", es: "Ocupado {value}%", pt-BR: "Ocupado {value}%", fr: "Occupé {value}\u00A0%", de: "Auslastung {value}\u00A0%", pl: "Zajęte {value}%",
+                  ru: "Занято {value}%", zh-Hans: "占用 {value}%", ja: "使用率 {value}%", ko: "{value}% 사용 중" }
               sublabel: "CPU {value}%"
               icon: "images/glow.webp"
               style: { color.button.background.rest: "#7a1f1f" }
               keys: "ctrl+shift+esc"
-              languages:
-                es: { label: "Ocupado {value}%", sublabel: "Procesador {value}%" }
             - when: { below: 10 }
               image: "images/stone.png"
               tone: muted
@@ -102,10 +104,9 @@ pages:
                 - action: "demo.open_map"
       - id: find
         position: { row: 2, col: 3 }
-        keys: "ctrl+f"
-        label: "Find"
-        languages:
-          es: { keys: "ctrl+b", label: "Buscar" }
+        keys: { en: "ctrl+f", es: "ctrl+b" }
+        label: { en: "Find", es: "Buscar", pt-BR: "Localizar", fr: "Rechercher", de: "Suchen", pl: "Znajdź",
+            ru: "Найти", zh-Hans: "查找", ja: "検索", ko: "찾기" }
   - id: travel
     background:
       image: "images/glow.webp"
@@ -114,22 +115,27 @@ pages:
         position: { row: 0, col: 0 }
         action: "demo.open_map"
         long_press: { action: "demo.open_map" }
-        label: "Volume up"
+        label: { en: "Volume up", es: "Subir volumen", pt-BR: "Aumentar volume", fr: "Monter le son", de: "Ton lauter", pl: "Zwiększ głośność",
+            ru: "Увеличить громкость", zh-Hans: "提高音量", ja: "音量を上げる", ko: "볼륨 높이기" }
       - id: browser
         position: { row: 0, col: 1 }
         keys: "b"
-        label: "Browser"
+        label: { en: "Browser", es: "Navegador", pt-BR: "Navegador", fr: "Navigateur", de: "Browser", pl: "Przeglądarka",
+            ru: "Браузер", zh-Hans: "浏览器", ja: "ブラウザー", ko: "브라우저" }
         long_press:
           steps:
             - keys: "b"
               hold_ms: 300
             - wait_ms: 100
             - action: "demo.open_bags"
-      - { id: back, position: { row: 1, col: 0 }, action: "app.go_to_page:spells", label: "Back" }
-      - { id: open_tools, position: { row: 1, col: 1 }, action: "app.open_folder:tools", label: "Tools" }
+      - { id: back, position: { row: 1, col: 0 }, action: "app.go_to_page:spells", label: { en: "Back", es: "Atrás", pt-BR: "Voltar", fr: "Retour", de: "Zurück", pl: "Wstecz",
+          ru: "Назад", zh-Hans: "返回", ja: "戻る", ko: "뒤로" } }
+      - { id: open_tools, position: { row: 1, col: 1 }, action: "app.open_folder:tools", label: { en: "Tools", es: "Herramientas", pt-BR: "Ferramentas", fr: "Outils", de: "Werkzeuge", pl: "Narzędzia",
+          ru: "Инструменты", zh-Hans: "工具", ja: "ツール", ko: "도구" } }
       - id: combo
         position: { row: 2, col: 0 }
-        label: "Combo"
+        label: { en: "Combo", es: "Combo", pt-BR: "Combo", fr: "Combo", de: "Combo", pl: "Combo",
+            ru: "Комбо", zh-Hans: "连招", ja: "コンボ", ko: "콤보" }
         block_other_presses: false
         steps:
           - keys: "shift+m"
@@ -141,7 +147,8 @@ pages:
       - id: farm
         position: { row: 0, col: 2 }
         loop: { keys: "f", every_ms: 1500 }
-        label: "Farm"
+        label: { en: "Farm", es: "Recolectar", pt-BR: "Farmar", fr: "Récolter", de: "Farmen", pl: "Zbieranie",
+            ru: "Фарм", zh-Hans: "采集", ja: "採集", ko: "채집" }
       - id: rotation
         position: { row: 1, col: 2 }
         keys: "r"
@@ -152,27 +159,33 @@ pages:
               - keys: "1"
               - wait_ms: 250
               - action: "demo.open_bags"
-        label: "Rotation"
+        label: { en: "Rotation", es: "Rotación", pt-BR: "Rotação", fr: "Rotation", de: "Rotation", pl: "Rotacja",
+            ru: "Ротация", zh-Hans: "技能循环", ja: "スキル回し", ko: "스킬 순환" }
       - id: zoom
         position: { row: 2, col: 1 }
         repeat: { keys: "shift+z", every_ms: 120 }
-        label: "Zoom"
-      - { id: notes, position: { row: 2, col: 2 }, action: "app.launch:notes", label: "Notes" }
+        label: { en: "Zoom", es: "Zoom", pt-BR: "Zoom", fr: "Zoom", de: "Zoom", pl: "Zoom",
+            ru: "Масштаб", zh-Hans: "缩放", ja: "ズーム", ko: "줌" }
+      - { id: notes, position: { row: 2, col: 2 }, action: "app.launch:notes", label: { en: "Notes", es: "Notas", pt-BR: "Notas", fr: "Notes", de: "Notizen", pl: "Notatki",
+          ru: "Заметки", zh-Hans: "笔记", ja: "メモ", ko: "메모" } }
   - id: keys
     grid: { rows: 2, cols: 6 }
     components:
       - id: arrows
         position: { row: 0, col: 0 }
         keys: ["left", "shift+right"]
-        label: "Arrows"
+        label: { en: "Arrows", es: "Flechas", pt-BR: "Setas", fr: "Flèches", de: "Pfeiltasten", pl: "Strzałki",
+            ru: "Стрелки", zh-Hans: "方向键", ja: "矢印", ko: "방향키" }
       - id: walk_up
         position: { row: 0, col: 1 }
         hold: "up"
-        label: "Walk up"
+        label: { en: "Walk up", es: "Andar adelante", pt-BR: "Andar para frente", fr: "Avancer", de: "Vorwärts", pl: "Idź do przodu",
+            ru: "Идти вперёд", zh-Hans: "向前走", ja: "前進", ko: "앞으로 걷기" }
       - id: peek
         position: { row: 0, col: 2 }
         keys: "win+d"
-        label: "Peek"
+        label: { en: "Peek", es: "Asomarse", pt-BR: "Espiar", fr: "Se pencher", de: "Lehnen", pl: "Wychyl się",
+            ru: "Выглянуть", zh-Hans: "探头", ja: "のぞく", ko: "엿보기" }
       - id: num_eight
         position: { row: 0, col: 3 }
         hold: "num8"
@@ -180,24 +193,24 @@ pages:
       - id: louder
         position: { row: 1, col: 0 }
         keys: "volumeup"
-        label: "Louder"
+        label: { en: "Louder", es: "Más alto", pt-BR: "Mais alto", fr: "Plus fort", de: "Lauter", pl: "Głośniej",
+            ru: "Громче", zh-Hans: "音量加", ja: "音量アップ", ko: "소리 크게" }
 folders:
   - id: tools
-    name: "Tools"
-    languages:
-      es: { name: "Herramientas" }
+    name: { en: "Tools", es: "Herramientas", pt-BR: "Ferramentas", fr: "Outils", de: "Werkzeuge", pl: "Narzędzia",
+        ru: "Инструменты", zh-Hans: "工具", ja: "ツール", ko: "도구" }
     after_press: stay
     pages:
       - id: main
         components:
-          - { id: tools_back, position: { row: 0, col: 0 }, action: "app.back", label: "Back" }
+          - { id: tools_back, position: { row: 0, col: 0 }, action: "app.back", label: { en: "Back", es: "Atrás", pt-BR: "Voltar", fr: "Retour", de: "Zurück", pl: "Wstecz",
+              ru: "Назад", zh-Hans: "返回", ja: "戻る", ko: "뒤로" } }
           - id: hammer
             position: { row: 0, col: 1 }
-            keys: "h"
-            label: "Hammer"
+            keys: { en: "h", es: "m" }
+            label: { en: "Hammer", es: "Martillo", pt-BR: "Martelo", fr: "Marteau", de: "Hammer", pl: "Młot",
+                ru: "Молот", zh-Hans: "锤子", ja: "ハンマー", ko: "망치" }
             long_press: { action: "app.launch:notes" }
-            languages:
-              es: { action: "demo.open_map", label: "Martillo" }
           - id: clock
             position: { row: 0, col: 2 }
             label: "{value}"
@@ -208,33 +221,42 @@ folders:
             show: { source: system.memory, params: { unit: gb } }
       - id: more
         components:
-          - { id: tools_home, position: { row: 0, col: 0 }, action: "app.home", label: "Home" }
+          - { id: tools_home, position: { row: 0, col: 0 }, action: "app.home", label: { en: "Home", es: "Inicio", pt-BR: "Início", fr: "Accueil", de: "Startseite", pl: "Start",
+              ru: "Домой", zh-Hans: "主页", ja: "ホーム", ko: "홈" } }
           - id: anvil
             position: { row: 0, col: 1 }
-            keys: "j"
-            label: "Anvil"
-            languages:
+            steps:
+              en:
+                - keys: "j"
               es:
-                steps:
-                  - keys: "j"
-                    hold_ms: 100
-                  - action: "demo.open_map"
+                - keys: "j"
+                  hold_ms: 100
+                - action: "demo.open_map"
+            label: { en: "Anvil", es: "Yunque", pt-BR: "Bigorna", fr: "Enclume", de: "Amboss", pl: "Kowadło",
+                ru: "Наковальня", zh-Hans: "铁砧", ja: "金床", ko: "모루" }
           - id: light
             position: { row: 0, col: 2 }
             keys: "l"
-            label: "Light {value}"
+            label: { en: "Light {value}", es: "Luz {value}", pt-BR: "Luz {value}", fr: "Lumière {value}", de: "Licht {value}", pl: "Światło {value}",
+                ru: "Свет {value}", zh-Hans: "灯光 {value}", ja: "ライト {value}", ko: "조명 {value}" }
             show:
               source: self.toggle
               states:
                 - value: on
-                  label: "Light on"
+                  label: { en: "Light on", es: "Luz encendida", pt-BR: "Luz acesa", fr: "Lumière allumée", de: "Licht an", pl: "Światło wł.",
+                      ru: "Свет вкл.", zh-Hans: "灯光已开", ja: "ライト点灯", ko: "조명 켜짐" }
                   keys: "shift+l"
                 - value: off
-                  label: "Light off"
+                  label: { en: "Light off", es: "Luz apagada", pt-BR: "Luz apagada", fr: "Lumière éteinte", de: "Licht aus", pl: "Światło wył.",
+                      ru: "Свет выкл.", zh-Hans: "灯光已关", ja: "ライト消灯", ko: "조명 꺼짐" }
 sidebar:
   default_side: left
   components:
-    - { id: lock, position: { row: 0, col: 0 }, action: "app.toggle_lock", label: "Lock", icon: "images/glow.webp" }
-    - { id: switch_side, position: { row: 1, col: 0 }, action: "app.switch_sidebar", label: "Switch side", icon: "images/glow.webp", hide_label: true }
-    - { id: quit, position: { row: 2, col: 0 }, action: "app.quit", label: "Quit" }
-    - { id: mouse, position: { row: 3, col: 0 }, action: "app.toggle_mouse_guard", label: "Mouse" }
+    - { id: lock, position: { row: 0, col: 0 }, action: "app.toggle_lock", label: { en: "Lock", es: "Bloquear", pt-BR: "Bloquear", fr: "Verrou", de: "Sperren", pl: "Blokada",
+        ru: "Блокировка", zh-Hans: "锁定", ja: "ロック", ko: "잠금" }, icon: "images/glow.webp" }
+    - { id: switch_side, position: { row: 1, col: 0 }, action: "app.switch_sidebar", label: { en: "Switch side", es: "Cambiar de lado", pt-BR: "Mudar de lado", fr: "Changer de côté", de: "Leiste verschieben", pl: "Przenieś pasek",
+        ru: "Сменить сторону", zh-Hans: "换边", ja: "左右切り替え", ko: "좌우 전환" }, icon: "images/glow.webp", hide_label: true }
+    - { id: quit, position: { row: 2, col: 0 }, action: "app.quit", label: { en: "Quit", es: "Salir", pt-BR: "Sair", fr: "Quitter", de: "Beenden", pl: "Wyjdź",
+        ru: "Выход", zh-Hans: "退出", ja: "終了", ko: "종료" } }
+    - { id: mouse, position: { row: 3, col: 0 }, action: "app.toggle_mouse_guard", label: { en: "Mouse", es: "Ratón", pt-BR: "Mouse", fr: "Souris", de: "Maus", pl: "Mysz",
+        ru: "Мышь", zh-Hans: "鼠标", ja: "マウス", ko: "마우스" } }

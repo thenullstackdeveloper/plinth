@@ -43,7 +43,7 @@ const KEY_SIZE: KeySize = KeySize::Medium;
 
 /// Every template recorded, in order: its prefix in the file, its folder in this crate and its
 /// name in that folder.
-const TEMPLATES: [(&str, &str, &str); 7] = [
+const TEMPLATES: [(&str, &str, &str); 16] = [
     ("bundled", "bundled-templates", "desktop/"),
     ("bundled", "bundled-templates", "features.yaml"),
     ("bundled", "bundled-templates", "v-rising/"),
@@ -51,6 +51,15 @@ const TEMPLATES: [(&str, &str, &str); 7] = [
     ("fixtures", "tests/fixtures/templates", "keys.yaml"),
     ("reference", "tests/reference", "full/"),
     ("reference", "tests/reference", "minimal.yaml"),
+    ("reference", "tests/reference", "niebla/"),
+    ("reference", "tests/reference", "theme-arte/"),
+    ("reference", "tests/reference", "theme-continuo/"),
+    ("reference", "tests/reference", "theme-cristal/"),
+    ("reference", "tests/reference", "theme-cristal-motion/"),
+    ("reference", "tests/reference", "theme-mosaico/"),
+    ("reference", "tests/reference", "theme-neon/"),
+    ("embedded", "templates", "desktop-fallback.yaml"),
+    ("fixtures", "tests/fixtures/templates", "old-languages.yaml"),
 ];
 
 type TestPanel = Panel<Timeline, StaticKeybindProvider, Timeline, InMemoryConfigStore>;
@@ -446,6 +455,24 @@ fn every_bundled_key_keeps_its_timeline() {
     let update = std::env::var_os(UPDATE_VAR).is_some();
     if let Err(message) = check_or_update(&fixture(), &record(), update) {
         panic!("{message}");
+    }
+}
+
+/// A template added to one of these folders is recorded too.
+#[test]
+fn every_template_of_plinth_is_recorded() {
+    for folder in ["bundled-templates", "templates", "tests/reference"] {
+        let mut here = TemplateDir::new(manifest_dir().join(folder))
+            .list()
+            .unwrap();
+        let mut recorded: Vec<&str> = TEMPLATES
+            .iter()
+            .filter(|(_, from, _)| *from == folder)
+            .map(|(_, _, name)| *name)
+            .collect();
+        here.sort();
+        recorded.sort();
+        assert_eq!(recorded, here, "{folder}");
     }
 }
 

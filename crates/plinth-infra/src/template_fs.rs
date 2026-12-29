@@ -6463,8 +6463,12 @@ sidebar:
 
     /// The full reference templates, by folder below `plinth-tauri/tests`
     /// and name. A new full reference template (in `reference/`) adds its
-    /// row here.
-    const REFERENCE_FULL_TEMPLATES: &[(&str, &str)] = &[("reference", "full/")];
+    /// row here. The languages as they were written before a text was a map
+    /// have one of their own, since no template of Plinth uses them.
+    const REFERENCE_FULL_TEMPLATES: &[(&str, &str)] = &[
+        ("reference", "full/"),
+        ("fixtures/templates", "old-languages.yaml"),
+    ];
 
     #[test]
     fn removing_any_schema_property_changes_the_mapping() {

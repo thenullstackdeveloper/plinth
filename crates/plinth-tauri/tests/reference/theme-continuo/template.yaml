@@ -13,51 +13,92 @@ grid: { rows: 3, cols: 6 }
 theme: continuo
 pages:
   - id: desk
-    name: "Desk"
+    name: { en: "Desk", es: "Trabajo", pt-BR: "Trabalho", fr: "Bureau", de: "Schreib\u00ADtisch", pl: "Biurko",
+        ru: "Работа", zh-Hans: "办公", ja: "作業", ko: "업무" }
     components:
-      - { id: play, position: { row: 0, col: 0 }, keys: "playpause", label: "Play", icon: "lucide:play", tone: group-2 }
-      - { id: previous, position: { row: 0, col: 1 }, keys: "prevtrack", label: "Previous", icon: "lucide:skip-back", tone: group-2 }
-      - { id: next, position: { row: 0, col: 2 }, keys: "nexttrack", label: "Next", icon: "lucide:skip-forward", tone: group-2 }
-      - { id: mute, position: { row: 0, col: 3 }, keys: "mute", label: "Mute", icon: "lucide:volume-x", tone: group-1 }
-      - { id: quieter, position: { row: 0, col: 4 }, keys: "volumedown", label: "Quieter", icon: "lucide:volume-1", tone: group-1 }
-      - { id: louder, position: { row: 0, col: 5 }, keys: "volumeup", label: "Louder", icon: "lucide:volume-2", tone: group-1 }
-      - { id: copy, position: { row: 1, col: 0 }, keys: "ctrl+c", label: "Copy", icon: "lucide:copy" }
-      - { id: paste, position: { row: 1, col: 1 }, keys: "ctrl+v", label: "Paste", icon: "lucide:clipboard-paste" }
-      - { id: cut, position: { row: 1, col: 2 }, keys: "ctrl+x", label: "Cut", icon: "lucide:scissors" }
-      - { id: undo, position: { row: 1, col: 3 }, keys: "ctrl+z", label: "Undo", icon: "lucide:undo-2" }
-      - { id: redo, position: { row: 1, col: 4 }, keys: "ctrl+y", label: "Redo", icon: "lucide:redo-2" }
-      - { id: save, position: { row: 1, col: 5 }, keys: "ctrl+s", label: "Save", icon: "lucide:save", tone: success }
-      - { id: find, position: { row: 2, col: 0 }, keys: "ctrl+f", label: "Find", icon: "lucide:search", tone: info }
-      - { id: select_all, position: { row: 2, col: 1 }, keys: "ctrl+a", label: "Select all", icon: "lucide:square-dashed-mouse-pointer" }
-      - { id: capture, position: { row: 2, col: 2 }, keys: "win+shift+s", label: "Capture", icon: "lucide:camera", hide_label: true, tone: accent }
-      - { id: refresh, position: { row: 2, col: 3 }, keys: "f5", label: "Refresh", icon: "lucide:refresh-cw", tone: warning }
+      - { id: play, position: { row: 0, col: 0 }, keys: "playpause", label: { en: "Play", es: "Reproducir", pt-BR: "Reproduzir", fr: "Lecture", de: "Abspielen", pl: "Odtwórz",
+          ru: "Воспро\u00ADизвести", zh-Hans: "播放", ja: "再生", ko: "재생" }, icon: "lucide:play", tone: group-2 }
+      - { id: previous, position: { row: 0, col: 1 }, keys: "prevtrack", label: { en: "Previous", es: "Anterior", pt-BR: "Anterior", fr: "Précédent", de: "Voriger Titel", pl: "Poprzedni",
+          ru: "Предыдущий", zh-Hans: "上一首", ja: "前へ", ko: "이전" }, icon: "lucide:skip-back", tone: group-2 }
+      - { id: next, position: { row: 0, col: 2 }, keys: "nexttrack", label: { en: "Next", es: "Siguiente", pt-BR: "Próxima", fr: "Suivant", de: "Nächster Titel", pl: "Następny",
+          ru: "Следующий", zh-Hans: "下一首", ja: "次へ", ko: "다음" }, icon: "lucide:skip-forward", tone: group-2 }
+      - { id: mute, position: { row: 0, col: 3 }, keys: "mute", label: { en: "Mute", es: "Silenciar", pt-BR: "Silenciar", fr: "Couper le son", de: "Stumm", pl: "Wycisz",
+          ru: "Без звука", zh-Hans: "静音", ja: "ミュート", ko: "음소거" }, icon: "lucide:volume-x", tone: group-1 }
+      - { id: quieter, position: { row: 0, col: 4 }, keys: "volumedown", label: { en: "Quieter", es: "Más bajo", pt-BR: "Mais baixo", fr: "Moins fort", de: "Leiser", pl: "Ciszej",
+          ru: "Тише", zh-Hans: "音量减", ja: "音量ダウン", ko: "소리 작게" }, icon: "lucide:volume-1", tone: group-1 }
+      - { id: louder, position: { row: 0, col: 5 }, keys: "volumeup", label: { en: "Louder", es: "Más alto", pt-BR: "Mais alto", fr: "Plus fort", de: "Lauter", pl: "Głośniej",
+          ru: "Громче", zh-Hans: "音量加", ja: "音量アップ", ko: "소리 크게" }, icon: "lucide:volume-2", tone: group-1 }
+      - { id: copy, position: { row: 1, col: 0 }, keys: "ctrl+c", label: { en: "Copy", es: "Copiar", pt-BR: "Copiar", fr: "Copier", de: "Kopieren", pl: "Kopiuj",
+          ru: "Копировать", zh-Hans: "复制", ja: "コピー", ko: "복사" }, icon: "lucide:copy" }
+      - { id: paste, position: { row: 1, col: 1 }, keys: "ctrl+v", label: { en: "Paste", es: "Pegar", pt-BR: "Colar", fr: "Coller", de: "Einfügen", pl: "Wklej",
+          ru: "Вставить", zh-Hans: "粘贴", ja: "貼り付け", ko: "붙여넣기" }, icon: "lucide:clipboard-paste" }
+      - { id: cut, position: { row: 1, col: 2 }, keys: "ctrl+x", label: { en: "Cut", es: "Cortar", pt-BR: "Recortar", fr: "Couper", de: "Aus\u00ADschneiden", pl: "Wytnij",
+          ru: "Вырезать", zh-Hans: "剪切", ja: "切り取り", ko: "잘라내기" }, icon: "lucide:scissors" }
+      - { id: undo, position: { row: 1, col: 3 }, keys: "ctrl+z", label: { en: "Undo", es: "Deshacer", pt-BR: "Desfazer", fr: "Annuler", de: "Rückgängig", pl: "Cofnij",
+          ru: "Отменить", zh-Hans: "撤销", ja: "元に戻す", ko: "실행 취소" }, icon: "lucide:undo-2" }
+      - { id: redo, position: { row: 1, col: 4 }, keys: "ctrl+y", label: { en: "Redo", es: "Rehacer", pt-BR: "Refazer", fr: "Rétablir", de: "Wiederholen", pl: "Ponów",
+          ru: "Повторить", zh-Hans: "重做", ja: "やり直し", ko: "다시 실행" }, icon: "lucide:redo-2" }
+      - { id: save, position: { row: 1, col: 5 }, keys: "ctrl+s", label: { en: "Save", es: "Guardar", pt-BR: "Salvar", fr: "Enregistrer", de: "Speichern", pl: "Zapisz",
+          ru: "Сохранить", zh-Hans: "保存", ja: "保存", ko: "저장" }, icon: "lucide:save", tone: success }
+      - { id: find, position: { row: 2, col: 0 }, keys: "ctrl+f", label: { en: "Find", es: "Buscar", pt-BR: "Localizar", fr: "Rechercher", de: "Suchen", pl: "Znajdź",
+          ru: "Найти", zh-Hans: "查找", ja: "検索", ko: "찾기" }, icon: "lucide:search", tone: info }
+      - { id: select_all, position: { row: 2, col: 1 }, keys: "ctrl+a", label: { en: "Select all", es: "Seleccionar todo", pt-BR: "Selecionar tudo", fr: "Tout sélectionner", de: "Alles auswählen", pl: "Zaznacz wszystko",
+          ru: "Выделить всё", zh-Hans: "全选", ja: "すべて選択", ko: "모두 선택" }, icon: "lucide:square-dashed-mouse-pointer" }
+      - { id: capture, position: { row: 2, col: 2 }, keys: "win+shift+s", label: { en: "Capture", es: "Captura", pt-BR: "Captura", fr: "Capture", de: "Bildschirm\u00ADfoto", pl: "Zrzut ekranu",
+          ru: "Скриншот", zh-Hans: "截屏", ja: "キャプチャ", ko: "캡처" }, icon: "lucide:camera", hide_label: true, tone: accent }
+      - { id: refresh, position: { row: 2, col: 3 }, keys: "f5", label: { en: "Refresh", es: "Actualizar", pt-BR: "Atualizar", fr: "Actualiser", de: "Aktuali\u00ADsieren", pl: "Odśwież",
+          ru: "Обновить", zh-Hans: "刷新", ja: "更新", ko: "새로 고침" }, icon: "lucide:refresh-cw", tone: warning }
       # (2, 4) is left empty.
-      - { id: close, position: { row: 2, col: 5 }, keys: "alt+f4", label: "Close", icon: "lucide:x", tone: danger }
+      - { id: close, position: { row: 2, col: 5 }, keys: "alt+f4", label: { en: "Close", es: "Cerrar", pt-BR: "Fechar", fr: "Fermer", de: "Schließen", pl: "Zamknij",
+          ru: "Закрыть", zh-Hans: "关闭", ja: "閉じる", ko: "닫기" }, icon: "lucide:x", tone: danger }
   - id: windows
-    name: "Windows"
+    name: { en: "Windows", es: "Escritorio", pt-BR: "Janelas", fr: "Fenêtres", de: "Fenster", pl: "Okna",
+        ru: "Окна", zh-Hans: "窗口", ja: "ウィンドウ", ko: "창" }
     components:
-      - { id: desktop, position: { row: 0, col: 0 }, keys: "win+d", label: "Desktop", icon: "lucide:monitor", tone: group-3 }
-      - { id: task_view, position: { row: 0, col: 1 }, keys: "win+tab", label: "Task view", icon: "lucide:layout-grid", tone: group-3 }
-      - { id: switch_app, position: { row: 0, col: 2 }, keys: "alt+tab", label: "Switch", icon: "lucide:app-window", tone: group-3 }
-      - { id: explorer, position: { row: 0, col: 3 }, keys: "win+e", label: "Files", icon: "lucide:folder", tone: group-6 }
-      - { id: settings, position: { row: 0, col: 4 }, keys: "win+i", label: "Settings", icon: "lucide:settings", tone: group-6 }
-      - { id: tasks, position: { row: 0, col: 5 }, keys: "ctrl+shift+esc", label: "Tasks", icon: "lucide:activity", tone: group-6 }
-      - { id: snap_left, position: { row: 1, col: 0 }, keys: "win+left", label: "Snap left", icon: "lucide:panel-left", tone: group-4 }
-      - { id: maximize, position: { row: 1, col: 1 }, keys: "win+up", label: "Maximize", icon: "lucide:maximize-2", tone: group-4 }
-      - { id: minimize, position: { row: 1, col: 2 }, keys: "win+down", label: "Minimize", icon: "lucide:minimize-2", tone: group-4 }
-      - { id: snap_right, position: { row: 1, col: 3 }, keys: "win+right", label: "Snap right", icon: "lucide:panel-right", tone: group-4 }
-      - { id: new_tab, position: { row: 1, col: 4 }, keys: "ctrl+t", label: "New tab", icon: "lucide:plus", tone: group-5 }
-      - { id: close_tab, position: { row: 1, col: 5 }, keys: "ctrl+w", label: "Close tab", icon: "lucide:x", tone: group-5 }
-      - { id: back, position: { row: 2, col: 0 }, keys: "alt+left", label: "Back", icon: "lucide:arrow-left", tone: muted }
-      - { id: forward, position: { row: 2, col: 1 }, keys: "alt+right", label: "Forward", icon: "lucide:arrow-right", tone: muted }
-      - { id: previous_tab, position: { row: 2, col: 2 }, keys: "ctrl+shift+tab", label: "Prev tab", icon: "lucide:chevron-left", tone: group-5 }
-      - { id: next_tab, position: { row: 2, col: 3 }, keys: "ctrl+tab", label: "Next tab", icon: "lucide:chevron-right", tone: group-5 }
-      - { id: reopen_tab, position: { row: 2, col: 4 }, keys: "ctrl+shift+t", label: "Reopen", icon: "lucide:rotate-ccw", tone: group-5 }
-      - { id: zoom_reset, position: { row: 2, col: 5 }, keys: "ctrl+0", label: "Zoom reset", icon: "lucide:search-x" }
+      - { id: desktop, position: { row: 0, col: 0 }, keys: "win+d", label: { en: "Desktop", es: "Escritorio", pt-BR: "Área de trabalho", fr: "Voir le bureau", de: "Desktop", pl: "Pulpit",
+          ru: "Рабочий стол", zh-Hans: "桌面", ja: "デスクトップ", ko: "바탕 화면" }, icon: "lucide:monitor", tone: group-3 }
+      - { id: task_view, position: { row: 0, col: 1 }, keys: "win+tab", label: { en: "Task view", es: "Vista de tareas", pt-BR: "Visão de tarefas", fr: "Vue des tâches", de: "Taskansicht", pl: "Widok zadań",
+          ru: "Представ\u00ADление задач", zh-Hans: "任务视图", ja: "タスク ビュー", ko: "작업 보기" }, icon: "lucide:layout-grid", tone: group-3 }
+      - { id: switch_app, position: { row: 0, col: 2 }, keys: "alt+tab", label: { en: "Switch", es: "Cambiar", pt-BR: "Alternar", fr: "Basculer", de: "Wechseln", pl: "Przełącz",
+          ru: "Сменить окно", zh-Hans: "切换窗口", ja: "ウィンドウ切替", ko: "창 전환" }, icon: "lucide:app-window", tone: group-3 }
+      - { id: explorer, position: { row: 0, col: 3 }, keys: "win+e", label: { en: "Files", es: "Archivos", pt-BR: "Arquivos", fr: "Fichiers", de: "Dateien", pl: "Pliki",
+          ru: "Файлы", zh-Hans: "文件", ja: "ファイル", ko: "파일" }, icon: "lucide:folder", tone: group-6 }
+      - { id: settings, position: { row: 0, col: 4 }, keys: "win+i", label: { en: "Settings", es: "Ajustes", pt-BR: "Config.", fr: "Paramètres", de: "Einstel\u00ADlungen", pl: "Ustawienia",
+          ru: "Параметры", zh-Hans: "设置", ja: "設定", ko: "설정" }, icon: "lucide:settings", tone: group-6 }
+      - { id: tasks, position: { row: 0, col: 5 }, keys: "ctrl+shift+esc", label: { en: "Tasks", es: "Tareas", pt-BR: "Tarefas", fr: "Tâches", de: "Tasks", pl: "Zadania",
+          ru: "Задачи", zh-Hans: "任务", ja: "タスク", ko: "작업" }, icon: "lucide:activity", tone: group-6 }
+      - { id: snap_left, position: { row: 1, col: 0 }, keys: "win+left", label: { en: "Snap left", es: "Acoplar a la izq.", pt-BR: "Ajustar à esquerda", fr: "Ancrer à gauche", de: "Links andocken", pl: "Przyciągnij w lewo",
+          ru: "Окно влево", zh-Hans: "向左贴靠", ja: "左にスナップ", ko: "창 왼쪽으로" }, icon: "lucide:panel-left", tone: group-4 }
+      - { id: maximize, position: { row: 1, col: 1 }, keys: "win+up", label: { en: "Maximize", es: "Maximizar", pt-BR: "Maximizar", fr: "Agrandir", de: "Maximieren", pl: "Maksymalizuj",
+          ru: "Развернуть", zh-Hans: "最大化", ja: "最大化", ko: "최대화" }, icon: "lucide:maximize-2", tone: group-4 }
+      - { id: minimize, position: { row: 1, col: 2 }, keys: "win+down", label: { en: "Minimize", es: "Minimizar", pt-BR: "Minimizar", fr: "Réduire", de: "Minimieren", pl: "Minimalizuj",
+          ru: "Свернуть", zh-Hans: "最小化", ja: "最小化", ko: "최소화" }, icon: "lucide:minimize-2", tone: group-4 }
+      - { id: snap_right, position: { row: 1, col: 3 }, keys: "win+right", label: { en: "Snap right", es: "Acoplar a la der.", pt-BR: "Ajustar à direita", fr: "Ancrer à droite", de: "Rechts andocken", pl: "Przyciągnij w prawo",
+          ru: "Окно вправо", zh-Hans: "向右贴靠", ja: "右にスナップ", ko: "창 오른쪽으로" }, icon: "lucide:panel-right", tone: group-4 }
+      - { id: new_tab, position: { row: 1, col: 4 }, keys: "ctrl+t", label: { en: "New tab", es: "Nueva pestaña", pt-BR: "Nova guia", fr: "Nouvel onglet", de: "Neuer Tab", pl: "Nowa karta",
+          ru: "Новая вкладка", zh-Hans: "新建标签页", ja: "新しいタブ", ko: "새 탭" }, icon: "lucide:plus", tone: group-5 }
+      - { id: close_tab, position: { row: 1, col: 5 }, keys: "ctrl+w", label: { en: "Close tab", es: "Cerrar pestaña", pt-BR: "Fechar guia", fr: "Fermer l’onglet", de: "Tab schließen", pl: "Zamknij kartę",
+          ru: "Закрыть вкладку", zh-Hans: "关闭标签页", ja: "タブを閉じる", ko: "탭 닫기" }, icon: "lucide:x", tone: group-5 }
+      - { id: back, position: { row: 2, col: 0 }, keys: "alt+left", label: { en: "Back", es: "Atrás", pt-BR: "Voltar", fr: "Retour", de: "Zurück", pl: "Wstecz",
+          ru: "Назад", zh-Hans: "返回", ja: "戻る", ko: "뒤로" }, icon: "lucide:arrow-left", tone: muted }
+      - { id: forward, position: { row: 2, col: 1 }, keys: "alt+right", label: { en: "Forward", es: "Adelante", pt-BR: "Avançar", fr: "Avancer", de: "Vorwärts", pl: "Dalej",
+          ru: "Вперёд", zh-Hans: "前进", ja: "進む", ko: "앞으로" }, icon: "lucide:arrow-right", tone: muted }
+      - { id: previous_tab, position: { row: 2, col: 2 }, keys: "ctrl+shift+tab", label: { en: "Prev tab", es: "Pestaña anterior", pt-BR: "Guia anterior", fr: "Onglet précédent", de: "Voriger Tab", pl: "Poprzednia karta",
+          ru: "Пред. вкладка", zh-Hans: "上个标签页", ja: "前のタブ", ko: "이전 탭" }, icon: "lucide:chevron-left", tone: group-5 }
+      - { id: next_tab, position: { row: 2, col: 3 }, keys: "ctrl+tab", label: { en: "Next tab", es: "Pestaña siguiente", pt-BR: "Próxima guia", fr: "Onglet suivant", de: "Nächster Tab", pl: "Następna karta",
+          ru: "Следующая вкладка", zh-Hans: "下一个标签页", ja: "次のタブ", ko: "다음 탭" }, icon: "lucide:chevron-right", tone: group-5 }
+      - { id: reopen_tab, position: { row: 2, col: 4 }, keys: "ctrl+shift+t", label: { en: "Reopen", es: "Reabrir", pt-BR: "Reabrir", fr: "Rouvrir", de: "Wieder öffnen", pl: "Przywróć",
+          ru: "Вернуть", zh-Hans: "重新打开", ja: "開き直す", ko: "다시 열기" }, icon: "lucide:rotate-ccw", tone: group-5 }
+      - { id: zoom_reset, position: { row: 2, col: 5 }, keys: "ctrl+0", label: { en: "Zoom reset", es: "Zoom al 100 %", pt-BR: "Zoom 100%", fr: "Zoom à 100\u00A0%", de: "Zoom 100\u00A0%", pl: "Zoom 100%",
+          ru: "Масштаб 100%", zh-Hans: "重置缩放", ja: "ズームを100%に", ko: "배율 초기화" }, icon: "lucide:search-x" }
 sidebar:
   default_side: right
   components:
-    - { id: lock, position: { row: 0, col: 0 }, action: "app.toggle_lock", label: "Lock", icon: "lucide:lock" }
-    - { id: switch_side, position: { row: 1, col: 0 }, action: "app.switch_sidebar", label: "Side", icon: "lucide:arrow-left-right" }
-    - { id: mouse, position: { row: 2, col: 0 }, action: "app.toggle_mouse_guard", label: "Mouse", icon: "lucide:mouse-pointer-2" }
-    - { id: quit, position: { row: 3, col: 0 }, action: "app.quit", label: "Quit" }
+    - { id: lock, position: { row: 0, col: 0 }, action: "app.toggle_lock", label: { en: "Lock", es: "Bloqueo", pt-BR: "Travar", fr: "Verrou", de: "Sperren", pl: "Blokada",
+        ru: "Замок", zh-Hans: "锁定", ja: "ロック", ko: "잠금" }, icon: "lucide:lock" }
+    - { id: switch_side, position: { row: 1, col: 0 }, action: "app.switch_sidebar", label: { en: "Side", es: "Lado", pt-BR: "Lado", fr: "Côté", de: "Leiste", pl: "Bok",
+        ru: "Край", zh-Hans: "换边", ja: "左右", ko: "좌우" }, icon: "lucide:arrow-left-right" }
+    - { id: mouse, position: { row: 2, col: 0 }, action: "app.toggle_mouse_guard", label: { en: "Mouse", es: "Ratón", pt-BR: "Mouse", fr: "Souris", de: "Maus", pl: "Mysz",
+        ru: "Мышь", zh-Hans: "鼠标", ja: "マウス", ko: "마우스" }, icon: "lucide:mouse-pointer-2" }
+    - { id: quit, position: { row: 3, col: 0 }, action: "app.quit", label: { en: "Quit", es: "Salir", pt-BR: "Sair", fr: "Quitter", de: "Beenden", pl: "Wyjdź",
+        ru: "Выход", zh-Hans: "退出", ja: "終了", ko: "종료" } }

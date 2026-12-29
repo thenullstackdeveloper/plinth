@@ -6154,7 +6154,7 @@ sidebar:
         panel.set_languages(languages(&["es-ES"]), first(&["es-ES"]));
         assert_eq!(full_screen_label(&panel), "Pantalla completa");
         press_here(&mut panel, "full_screen").unwrap();
-        assert_eq!(full_screen_label(&panel), "Salir de pantalla completa");
+        assert_eq!(full_screen_label(&panel), "Pantalla normal");
     }
 
     #[test]

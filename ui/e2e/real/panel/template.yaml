@@ -8,7 +8,7 @@ pages:
     components:
       - { id: chord, position: { row: 0, col: 0 }, keys: "shift+a", label: "Chord" }
       # The farthest from `Chord`, with nothing between them: a swipe goes from one to the other.
-      - { id: key, position: { row: 0, col: 4 }, keys: "m", label: "Key", languages: { es: { label: "Tecla" } } }
+      - { id: key, position: { row: 0, col: 4 }, keys: "m", label: { en: "Key", es: "Tecla" } }
       - { id: hold, position: { row: 1, col: 0 }, keys: "h", long_press: { keys: "l" }, label: "Hold" }
       - { id: open_tools, position: { row: 1, col: 1 }, action: "app.open_folder:tools", label: "Tools" }
       # Drawn only for a test that brings a launcher `music`.
