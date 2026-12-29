@@ -35,14 +35,12 @@ use crate::import::{
     accept_import, cancel_and_close, import_summary_of, save_import_report, ImportDoneDto,
     ImportState, ImportSummaryDto,
 };
-use crate::panel::{
-    layout_name, motion_name, Answer, GestureDto, NavIntentDto, Panel, PanelError, RenderView,
-};
+use crate::panel::{layout_name, motion_name, Answer, GestureDto, NavIntentDto, Panel, RenderView};
 use crate::press_gate::PressGate;
 use crate::say::{language_now, Failure, Label, Language, UiLanguage};
 use crate::templates::{
-    choose_for_display, parse_template_key, template_loads, TemplateFolders, TemplateSource,
-    BUILTIN_PREFIX,
+    choose_for_display, parse_template_key, template_loads, Refusal, TemplateFolders,
+    TemplateRefusal, TemplateSource, BUILTIN_PREFIX,
 };
 use crate::tray::{
     rebuild_templates_menu, template_entries, template_label, template_name_from_menu_id,
@@ -713,17 +711,6 @@ pub async fn display_settings(
     Ok(DisplaySettingsDto::of(&panel, placed))
 }
 
-/// Why a display was refused: the template on screen, named by its label in
-/// the tray menu (`template`'s key, or `None` for the embedded default), does
-/// not fit the panel there, for `error`'s reason.
-pub fn does_not_fit_message(template: Option<&str>, error: &PanelError) -> String {
-    let name = template.map_or("desktop", template_label);
-    format!(
-        "`{name}` does not fit this display: {}",
-        error.reason(UiLanguage::English)
-    )
-}
-
 /// Saves the user's choice of display and moves the panel window there at
 /// once, if the template on screen fits the size the panel has there. Then
 /// the templates menu is checked against that size and the UI redraws.
@@ -761,7 +748,8 @@ pub async fn set_display_settings(
                 wanted.as_deref(),
                 &mut panel,
                 panel_size(&choice, &monitors),
-            )?;
+            )
+            .map_err(|refusal| language_now(&app).explain(&Failure::Template(&refusal)))?;
             panel.set_display(choice);
             panel.follow_monitor(&monitors);
             rebuild_templates_menu(&app, &panel);
@@ -789,7 +777,7 @@ pub fn resize_panel<I, P, C, S>(
     wanted: Option<&str>,
     panel: &mut Panel<I, P, C, S>,
     size: PanelSize,
-) -> Result<(), String>
+) -> Result<(), TemplateRefusal>
 where
     I: InputSender,
     P: GameKeybindProvider,
@@ -799,7 +787,7 @@ where
     let keep = |panel: &mut Panel<I, P, C, S>| {
         panel
             .set_size(size)
-            .map_err(|e| does_not_fit_message(panel.template_name(), &e))
+            .map_err(|why| TemplateRefusal::of(panel.template_name(), why))
     };
     if !panel.is_for_app() {
         return keep(panel);
@@ -812,7 +800,7 @@ where
     let name = template.name.as_deref();
     panel
         .show_for_display(size, name, &template.package)
-        .map_err(|e| does_not_fit_message(name, &e))?;
+        .map_err(|why| TemplateRefusal::of(name, why))?;
     panel.set_for_app(wanted.is_some() && name == wanted);
     Ok(())
 }
@@ -1243,24 +1231,15 @@ pub(crate) fn is_listed(folders: &TemplateFolders, key: &str) -> bool {
     })
 }
 
-/// What is said of the template `key` when it is not.
-pub(crate) fn gone_message(key: &str) -> String {
-    format!("`{}` is no longer in its folder", template_label(key))
-}
-
-/// Why a template picked in Plinth settings is refused while the panel is
-/// locked.
-const LOCKED: &str = "The panel is locked: unlock it to change its template";
-
 /// Picks the template `key` of `folders` for `panel`, as [`pick_on`] does, if
-/// it is one of those listed there. If it cannot be, it says why, in the
-/// words of the panel's error card, and the panel keeps its template.
+/// it is one of those listed there. If it cannot be, it says why, and the panel
+/// keeps its template.
 pub fn pick_template<I, P, C, S>(
     folders: &TemplateFolders,
     follow: &mut AppFollow,
     panel: &mut Panel<I, P, C, S>,
     key: &str,
-) -> Result<Picked, String>
+) -> Result<Picked, TemplateRefusal>
 where
     I: InputSender,
     P: GameKeybindProvider,
@@ -1268,12 +1247,11 @@ where
     S: ConfigStore,
 {
     if !is_listed(folders, key) {
-        return Err(gone_message(key));
+        return Err(TemplateRefusal::of(Some(key), Refusal::Gone));
     }
-    match pick_on(folders, follow, panel, key) {
-        Ok(Picked::Locked) => Err(LOCKED.into()),
-        Ok(picked) => Ok(picked),
-        Err(e) => Err(format!("`{}` did not load: {}", e.name, e.message)),
+    match pick_on(folders, follow, panel, key)? {
+        Picked::Locked => Err(TemplateRefusal::of(Some(key), Refusal::Locked)),
+        picked => Ok(picked),
     }
 }
 
@@ -1289,6 +1267,7 @@ pub async fn set_template(key: String, app: AppHandle) -> Result<(), String> {
         pick_template(folders, follow, panel, &key)
     })
     .map(|_| ())
+    .map_err(|refusal| language_now(&app).explain(&Failure::Template(&refusal)))
 }
 
 /// The variables of Plinth's `default` theme, as `render_state` writes a
@@ -1924,17 +1903,33 @@ sidebar:
 
     #[test]
     fn a_refused_display_names_the_template_and_the_reason() {
-        let error = PanelError::Template(
-            "the theme does not fit the panel: page grid width needs 736px but only 725px are available".into(),
-        );
-        assert_eq!(
-            does_not_fit_message(Some("builtin:folders.yaml"), &error),
-            "`folders` does not fit this display: the theme does not fit the panel: page grid width needs 736px but only 725px are available"
-        );
-        assert_eq!(
-            does_not_fit_message(None, &error),
-            "`desktop` does not fit this display: the theme does not fit the panel: page grid width needs 736px but only 725px are available"
-        );
+        let small = PanelSize {
+            width: 853,
+            height: 480,
+        };
+        let ten = TemplatePackage::single_file(ten_columns_template());
+        for (key, name) in [(Some("builtin:ten.yaml"), "ten"), (None, "desktop")] {
+            let mut panel = crate::panel::Panel::new(
+                &ten,
+                StaticKeybindProvider::demo(),
+                FakeInputSender::new(),
+                FakeClock::new(),
+                InMemoryConfigStore::default(),
+                PANEL_SIZE,
+            )
+            .unwrap()
+            .named(key.map(str::to_string));
+            let (root, folders) = template_folders("refused-display", &[], &[]);
+            let refused = resize_panel(&folders, None, &mut panel, small).unwrap_err();
+            assert_eq!(
+                UiLanguage::English.explain(&Failure::Template(&refused)),
+                format!(
+                    "`{name}` does not fit this display: its buttons need 728 pixels of width, \
+                     and there are 725 next to the sidebar"
+                )
+            );
+            let _ = std::fs::remove_dir_all(root);
+        }
     }
 
     #[test]
@@ -3008,7 +3003,7 @@ sidebar: { default_side: right, components: [] }
 
         for (key, label) in [("keys.yaml", "keys"), ("builtin:keys/", "keys/")] {
             assert_eq!(
-                pick_template(&folders, &mut no_app(), &mut panel, key),
+                said(pick_template(&folders, &mut no_app(), &mut panel, key)),
                 Ok(Picked::Put)
             );
             assert_eq!(panel.template_name(), Some(key));
@@ -3019,6 +3014,11 @@ sidebar: { default_side: right, components: [] }
             assert_eq!(list.waiting, None);
         }
         let _ = std::fs::remove_dir_all(root);
+    }
+
+    /// `answer`, with why it was refused said in English.
+    fn said<T>(answer: Result<T, TemplateRefusal>) -> Result<T, String> {
+        answer.map_err(|refusal| UiLanguage::English.explain(&Failure::Template(&refusal)))
     }
 
     #[test]
@@ -3036,16 +3036,27 @@ sidebar: { default_side: right, components: [] }
         let mut panel = picked_panel(SMALL_DISPLAY);
         let shown = panel.render().generation;
         assert_eq!(
-            pick_template(&folders, &mut no_app(), &mut panel, "broken.yaml"),
+            said(pick_template(
+                &folders,
+                &mut no_app(),
+                &mut panel,
+                "broken.yaml"
+            )),
             Err(
                 "`broken` did not load: components `a` and `b` share a cell on page main"
                     .to_string()
             )
         );
         // One that loads, but does not fit the panel.
-        let too_wide = pick_template(&folders, &mut no_app(), &mut panel, "ten.yaml").unwrap_err();
+        let too_wide = said(pick_template(
+            &folders,
+            &mut no_app(),
+            &mut panel,
+            "ten.yaml",
+        ))
+        .unwrap_err();
         assert!(
-            too_wide.starts_with("`ten` did not load: ") && too_wide.contains("page grid width"),
+            too_wide.starts_with("`ten` does not fit this display: "),
             "{too_wide}"
         );
 
@@ -3076,7 +3087,12 @@ sidebar: { default_side: right, components: [] }
         let mut panel = picked_panel(PANEL_SIZE);
 
         assert_eq!(
-            pick_template(&folders, &mut no_app(), &mut panel, "gone.yaml"),
+            said(pick_template(
+                &folders,
+                &mut no_app(),
+                &mut panel,
+                "gone.yaml"
+            )),
             Err("`gone` is no longer in its folder".to_string())
         );
         for key in [
@@ -3097,7 +3113,7 @@ sidebar: { default_side: right, components: [] }
             "..",
             "",
         ] {
-            let refused = pick_template(&folders, &mut no_app(), &mut panel, key);
+            let refused = said(pick_template(&folders, &mut no_app(), &mut panel, key));
             assert!(
                 matches!(&refused, Err(why) if why.ends_with("is no longer in its folder")),
                 "{key}: {refused:?}"
@@ -3109,7 +3125,12 @@ sidebar: { default_side: right, components: [] }
         // One taken away while the window showed it.
         std::fs::remove_file(root.join("user/keys.yaml")).unwrap();
         assert_eq!(
-            pick_template(&folders, &mut no_app(), &mut panel, "keys.yaml"),
+            said(pick_template(
+                &folders,
+                &mut no_app(),
+                &mut panel,
+                "keys.yaml"
+            )),
             Err("`keys` is no longer in its folder".to_string())
         );
         let _ = std::fs::remove_dir_all(root);
@@ -3125,7 +3146,12 @@ sidebar: { default_side: right, components: [] }
         );
         let mut panel = picked_panel(PANEL_SIZE);
         assert_eq!(
-            pick_template(&folders, &mut no_app(), &mut panel, "ten.yaml"),
+            said(pick_template(
+                &folders,
+                &mut no_app(),
+                &mut panel,
+                "ten.yaml"
+            )),
             Ok(Picked::Put)
         );
         assert_eq!(list_for(&folders, &panel).waiting, None);
@@ -3161,7 +3187,12 @@ sidebar: { default_side: right, components: [] }
 
         // Another one chosen takes its place, and nothing waits.
         assert_eq!(
-            pick_template(&folders, &mut no_app(), &mut panel, "mine.yaml"),
+            said(pick_template(
+                &folders,
+                &mut no_app(),
+                &mut panel,
+                "mine.yaml"
+            )),
             Ok(Picked::Put)
         );
         let list = list_for(&folders, &panel);
@@ -3231,14 +3262,19 @@ sidebar: { default_side: right, components: [] }
             ),
         ] {
             assert_eq!(
-                pick_template(&folders, &mut follow, &mut panel, key),
+                said(pick_template(&folders, &mut follow, &mut panel, key)),
                 Err(why.to_string())
             );
             assert_eq!(follow.question(), None, "{key}");
         }
 
         assert_eq!(
-            pick_template(&folders, &mut follow, &mut panel, "keys.yaml"),
+            said(pick_template(
+                &folders,
+                &mut follow,
+                &mut panel,
+                "keys.yaml"
+            )),
             Ok(Picked::Asked)
         );
         assert_eq!(
@@ -3246,7 +3282,12 @@ sidebar: { default_side: right, components: [] }
             Some("keys.yaml")
         );
         assert_eq!(
-            pick_template(&folders, &mut follow, &mut panel, "mine.yaml"),
+            said(pick_template(
+                &folders,
+                &mut follow,
+                &mut panel,
+                "mine.yaml"
+            )),
             Ok(Picked::Same)
         );
         assert_eq!(follow.question(), None);
@@ -3280,7 +3321,12 @@ sidebar: { default_side: right, components: [] }
             let shown = panel.render().generation;
 
             assert_eq!(
-                pick_template(&folders, &mut follow, &mut panel, "keys.yaml"),
+                said(pick_template(
+                    &folders,
+                    &mut follow,
+                    &mut panel,
+                    "keys.yaml"
+                )),
                 Err("The panel is locked: unlock it to change its template".to_string())
             );
             assert_eq!(panel.template_name(), Some("mine.yaml"));
@@ -3292,7 +3338,12 @@ sidebar: { default_side: right, components: [] }
 
             lock(&mut panel);
             assert_eq!(
-                pick_template(&folders, &mut follow, &mut panel, "keys.yaml"),
+                said(pick_template(
+                    &folders,
+                    &mut follow,
+                    &mut panel,
+                    "keys.yaml"
+                )),
                 Ok(unlocked)
             );
         }

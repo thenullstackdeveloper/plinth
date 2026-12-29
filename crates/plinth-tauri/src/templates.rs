@@ -4,13 +4,14 @@
 
 use plinth_application::ports::{DisplayPrefs, KeySize};
 use plinth_application::{GameKeybindProvider, TemplateError};
-use plinth_domain::PanelSize;
+use plinth_domain::{PanelSize, TemplateInvalid};
 use plinth_infra::keybinds_static::StaticKeybindProvider;
 use plinth_infra::template_dir::{TemplateDir, TemplatePackage};
 use plinth_infra::template_fs::FsTemplateSource;
 
-use crate::commands::{gone_message, is_listed, TemplateErrorPayload};
+use crate::commands::is_listed;
 use crate::panel::{DESKTOP_FALLBACK_TEMPLATE, PANEL_SIZE};
+use crate::say::{Failure, UiLanguage};
 use crate::tray::template_label;
 use crate::window::{chosen_monitor, panel_size, placement, MonitorInfo, Placement};
 
@@ -66,46 +67,83 @@ impl TemplateFolders {
 pub struct StartupTemplate {
     pub name: Option<String>,
     pub package: TemplatePackage,
-    pub refused: Option<TemplateErrorPayload>,
+    pub refused: Option<TemplateRefusal>,
 }
 
-/// Why a template cannot be shown, in the words of the error card. Apart,
-/// because one that does not fit now can fit another display.
+/// A template that cannot be on the panel: how the tray menu calls it,
+/// without `(invalid)`, and why. It is kept and given as it is, and said in
+/// the language of when it is told.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Refused {
-    /// It could not be read, or it is not a valid template.
-    Load(String),
-    /// It is valid, but larger than the panel.
-    Fit(String),
+pub struct TemplateRefusal {
+    pub name: String,
+    pub why: Refusal,
 }
 
-impl std::fmt::Display for Refused {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            Self::Load(reason) | Self::Fit(reason) => f.write_str(reason),
+/// Why a template cannot be on the panel.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum Refusal {
+    /// It is no longer in its folder.
+    #[error("it is no longer in its folder")]
+    Gone,
+    /// The panel is locked, and nothing changes its template.
+    #[error("the panel is locked")]
+    Locked,
+    /// It is valid, but larger than the panel. Apart, because one that does
+    /// not fit now can fit another display.
+    #[error("{0}")]
+    DoesNotFit(Box<TemplateInvalid>),
+    /// It could not be read, or it is not a valid template.
+    #[error("{}", .0 .0)]
+    DidNotLoad(TemplateError),
+}
+
+impl TemplateRefusal {
+    /// Why the template `key`, or the embedded one, cannot be on the panel.
+    pub fn of(key: Option<&str>, why: Refusal) -> Self {
+        Self {
+            name: key.map_or("desktop", template_label).to_string(),
+            why,
+        }
+    }
+
+    /// It, in `language`, where its name is told already: under the title of
+    /// the error card, or next to the application that uses it.
+    pub fn reason(&self, language: UiLanguage) -> String {
+        match &self.why {
+            Refusal::DidNotLoad(error) => error.0.clone(),
+            Refusal::Gone | Refusal::Locked | Refusal::DoesNotFit(_) => {
+                language.explain(&Failure::Template(self))
+            }
         }
     }
 }
 
 /// Why `package` does not load as a template, images
 /// included, or does not fit a panel of `size` with `Small` keys, the only
-/// ones it has to fit: the loader's message or `check_fit_keys`'s, as the
-/// error card shows it.
-pub fn check_template(package: &TemplatePackage, size: PanelSize) -> Result<(), Refused> {
+/// ones it has to fit: what the loader or `check_fit_keys` says.
+pub fn check_template(package: &TemplatePackage, size: PanelSize) -> Result<(), Refusal> {
     let source = FsTemplateSource::new(StaticKeybindProvider::none().catalog())
-        .map_err(|e| Refused::Load(e.0))?;
-    let template = source
-        .load_package(package)
-        .map_err(|e| Refused::Load(e.0))?;
+        .map_err(Refusal::DidNotLoad)?;
+    let template = source.load_package(package).map_err(Refusal::DidNotLoad)?;
     template
         .check_fit_keys(size, KeySize::Small.px())
-        .map_err(|e| Refused::Fit(e.to_string()))
+        .map_err(|e| Refusal::DoesNotFit(Box::new(e)))
 }
 
 /// Whether `package` loads as a template, images
 /// included, and fits a panel of `size` with `Small` keys.
 pub fn template_loads(package: &TemplatePackage, size: PanelSize) -> bool {
     check_template(package, size).is_ok()
+}
+
+/// Why the template `key` was not read, for `error`: one that is there and
+/// cannot be read is not gone.
+pub(crate) fn unread(folders: &TemplateFolders, key: &str, error: TemplateError) -> Refusal {
+    if is_listed(folders, key) {
+        Refusal::DidNotLoad(error)
+    } else {
+        Refusal::Gone
+    }
 }
 
 /// Tries the last chosen template, then the default built-in one; the
@@ -115,7 +153,7 @@ pub fn template_loads(package: &TemplatePackage, size: PanelSize) -> bool {
 pub fn pick_startup_template(
     folders: &TemplateFolders,
     last: Option<&str>,
-    check: impl Fn(&TemplatePackage) -> Result<(), Refused>,
+    check: impl Fn(&TemplatePackage) -> Result<(), Refusal>,
 ) -> StartupTemplate {
     pick_and_tell(folders, last, check, |_| true)
 }
@@ -125,16 +163,11 @@ pub fn pick_startup_template(
 fn pick_and_tell(
     folders: &TemplateFolders,
     last: Option<&str>,
-    check: impl Fn(&TemplatePackage) -> Result<(), Refused>,
-    tell: impl Fn(&Refused) -> bool,
+    check: impl Fn(&TemplatePackage) -> Result<(), Refusal>,
+    tell: impl Fn(&Refusal) -> bool,
 ) -> StartupTemplate {
     let open = |key: &str| {
-        let package = folders
-            .read(key)
-            .map_err(|e| match is_listed(folders, key) {
-                true => Refused::Load(e.0),
-                false => Refused::Load(gone_message(key)),
-            })?;
+        let package = folders.read(key).map_err(|e| unread(folders, key, e))?;
         check(&package)?;
         Ok(package)
     };
@@ -146,10 +179,7 @@ fn pick_and_tell(
                 refused: None,
             }
         }
-        Some((key, Err(why))) => tell(&why).then(|| TemplateErrorPayload {
-            name: template_label(key).to_string(),
-            message: why.to_string(),
-        }),
+        Some((key, Err(why))) => tell(&why).then(|| TemplateRefusal::of(Some(key), why)),
         None => None,
     };
     match open(DEFAULT_TEMPLATE_KEY) {
@@ -188,7 +218,7 @@ pub fn startup_display(
     let waits = display.full_screen
         && display.monitor.is_some()
         && chosen_monitor(display, monitors).is_none();
-    let tell = |why: &Refused| !(waits && matches!(why, Refused::Fit(_)));
+    let tell = |why: &Refusal| !(waits && matches!(why, Refusal::DoesNotFit(_)));
     let pick = |size| pick_and_tell(folders, last, |package| check_template(package, size), tell);
     let startup = pick(size);
     // A template of the folders fits; the embedded one is only the last resort.
@@ -271,11 +301,10 @@ pub fn choose_for_display(
     wanted: Option<&str>,
     last: Option<&str>,
     size: PanelSize,
-) -> Result<StartupTemplate, String> {
-    let refuse = |label: &str, why: &Refused| format!("`{label}` does not fit this display: {why}");
+) -> Result<StartupTemplate, TemplateRefusal> {
     if let Some((key, package)) = last.and_then(|key| Some((key, folders.read(key).ok()?))) {
-        if let Err(why @ Refused::Fit(_)) = check_template(&package, size) {
-            return Err(refuse(template_label(key), &why));
+        if let Err(why @ Refusal::DoesNotFit(_)) = check_template(&package, size) {
+            return Err(TemplateRefusal::of(Some(key), why));
         }
     }
     if let Some(template) = app_template(folders, wanted, size) {
@@ -287,7 +316,7 @@ pub fn choose_for_display(
         Some(_) => Ok(startup),
         None => match check(&startup.package) {
             Ok(()) => Ok(startup),
-            Err(why) => Err(refuse("desktop", &why)),
+            Err(why) => Err(TemplateRefusal::of(None, why)),
         },
     }
 }
@@ -320,6 +349,8 @@ pub(crate) fn columns_template(cols: u16) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::commands::TemplateErrorPayload;
+    use crate::panel::StartupError;
     use crate::panel::{Panel, FOLDERS_TEMPLATE, KEYS_TEMPLATE, ONE_BUTTON_TEMPLATE};
     use plinth_application::ports::{ConfigStore, KeySize, Layout, Prefs};
     use plinth_application::testing::{FakeClock, FakeInputSender, InMemoryConfigStore};
@@ -613,7 +644,10 @@ mod tests {
     fn check_template_gives_the_validation_message() {
         let refused = check_template(&TemplatePackage::single_file(shared_cell()), PANEL_SIZE)
             .expect_err("two buttons share a cell");
-        assert_eq!(refused, Refused::Load(SHARED_CELL_REASON.to_string()));
+        assert_eq!(
+            refused,
+            Refusal::DidNotLoad(TemplateError(SHARED_CELL_REASON.to_string()))
+        );
         assert_eq!(refused.to_string(), SHARED_CELL_REASON);
         assert_eq!(
             check_template(&TemplatePackage::single_file(KEYS_TEMPLATE), PANEL_SIZE),
@@ -629,13 +663,10 @@ mod tests {
             .load_str(&wide)
             .expect("the wide template loads")
             .check_fit(PANEL_SIZE)
-            .expect_err("the wide template does not fit")
-            .to_string();
-        assert!(fit_error.contains("does not fit the panel"), "{fit_error}");
+            .expect_err("the wide template does not fit");
         let refused = check_template(&TemplatePackage::single_file(wide), PANEL_SIZE)
             .expect_err("the wide template does not fit");
-        assert_eq!(refused.to_string(), fit_error);
-        assert_eq!(refused, Refused::Fit(fit_error));
+        assert_eq!(refused, Refusal::DoesNotFit(Box::new(fit_error)));
     }
 
     #[test]
@@ -818,11 +849,7 @@ mod tests {
             assert_eq!(eleven.name.as_deref(), Some(DEFAULT_TEMPLATE_KEY));
             let refused = eleven.refused.expect("the one that does not fit is told");
             assert_eq!(refused.name, "eleven");
-            assert!(
-                refused.message.contains("page grid width"),
-                "{}",
-                refused.message
-            );
+            assert!(matches!(refused.why, Refusal::DoesNotFit(_)), "{refused:?}");
         }
         let _ = std::fs::remove_dir_all(root);
     }
@@ -859,10 +886,18 @@ mod tests {
         })
     }
 
-    /// Why the template `yaml` does not fit a panel of `size`.
-    fn does_not_fit(yaml: &str, size: PanelSize) -> String {
+    /// The error card of `refused`, in English.
+    fn told(refused: Option<TemplateRefusal>) -> Option<TemplateErrorPayload> {
+        refused.map(|refusal| StartupError::Template(refusal).card(UiLanguage::English))
+    }
+
+    /// Why the template `name`, written as `yaml`, does not fit a panel of `size`.
+    fn does_not_fit(name: &str, yaml: &str, size: PanelSize) -> String {
         match check_template(&TemplatePackage::single_file(yaml), size) {
-            Err(Refused::Fit(reason)) => reason,
+            Err(why @ Refusal::DoesNotFit(_)) => {
+                let refusal = TemplateRefusal::of(Some(name), why);
+                refusal.reason(UiLanguage::English)
+            }
             other => panic!("it must load and not fit: {other:?}"),
         }
     }
@@ -878,7 +913,7 @@ mod tests {
             let (_, _, startup) =
                 startup_display(&DisplayPrefs::default(), &[], &folders, Some(last));
             assert_eq!(startup.name.as_deref(), Some(DEFAULT_TEMPLATE_KEY));
-            startup.refused
+            told(startup.refused)
         };
 
         assert_eq!(start("broken.yaml"), card("broken", SHARED_CELL_REASON));
@@ -907,7 +942,7 @@ mod tests {
 
         let without = start();
         assert_eq!(without.name.as_deref(), Some(DEFAULT_TEMPLATE_KEY));
-        assert_eq!(without.refused, card("gone", reason));
+        assert_eq!(told(without.refused), card("gone", reason));
 
         // Back in its folder, it opens and there is nothing to tell.
         std::fs::write(root.join("user").join("gone.yaml"), FOLDERS_TEMPLATE).unwrap();
@@ -926,7 +961,7 @@ mod tests {
         assert!(!reason.contains("no longer"), "{reason}");
         let (_, _, startup) =
             startup_display(&DisplayPrefs::default(), &[], &folders, Some("bytes.yaml"));
-        assert_eq!(startup.refused, card("bytes", &reason));
+        assert_eq!(told(startup.refused), card("bytes", &reason));
         let _ = std::fs::remove_dir_all(root);
     }
 
@@ -968,7 +1003,11 @@ mod tests {
                     Some("builtin:desktop/"),
                     "{key}, start {start}"
                 );
-                assert_eq!(startup.refused, card(name, reason), "{key}, start {start}");
+                assert_eq!(
+                    told(startup.refused),
+                    card(name, reason),
+                    "{key}, start {start}"
+                );
 
                 let mut panel = Panel::new(
                     &startup.package,
@@ -1006,7 +1045,7 @@ mod tests {
         let start = |last| {
             let (_, _, startup) = startup_display(&DisplayPrefs::default(), &[], &folders, last);
             assert_eq!(startup.name, None);
-            startup.refused
+            told(startup.refused)
         };
 
         assert_eq!(start(None), None);
@@ -1044,7 +1083,7 @@ mod tests {
         let start = |display: &DisplayPrefs, monitors: &[MonitorInfo], last| {
             let (_, _, startup) = startup_display(display, monitors, &folders, Some(last));
             assert_eq!(startup.name.as_deref(), Some(DEFAULT_TEMPLATE_KEY));
-            startup.refused
+            told(startup.refused)
         };
         let away = full_screen_on(r"\\.\DISPLAY2");
 
@@ -1064,7 +1103,7 @@ mod tests {
         };
         assert_eq!(
             start(&here, &primary, "big.yaml"),
-            card("big", &does_not_fit(&big, PANEL_SIZE))
+            card("big", &does_not_fit("big.yaml", &big, PANEL_SIZE))
         );
         // Nor one on the window of a display that is away: the window is the
         // same on any, so it would not fit there either.
@@ -1074,7 +1113,7 @@ mod tests {
         };
         assert_eq!(
             start(&window_away, &primary, "big.yaml"),
-            card("big", &does_not_fit(&big, PANEL_SIZE))
+            card("big", &does_not_fit("big.yaml", &big, PANEL_SIZE))
         );
         let _ = std::fs::remove_dir_all(root);
     }
@@ -1097,24 +1136,24 @@ mod tests {
                 startup_display(display, &with_a_small_display(), &folders, Some(last));
             assert_eq!(&opened, display);
             assert_eq!(startup.name.as_deref(), Some(DEFAULT_TEMPLATE_KEY));
-            startup.refused
+            told(startup.refused)
         };
 
         // Its display is connected, and it is the one it does not fit.
         assert_eq!(
             start(&full_screen_on(r"\\.\DISPLAY2"), "ten.yaml"),
-            card("ten", &does_not_fit(&ten, SMALL_DISPLAY))
+            card("ten", &does_not_fit("ten.yaml", &ten, SMALL_DISPLAY))
         );
         // No display saved: it is the window it does not fit, whatever is connected.
         let window = DisplayPrefs::default();
         assert_eq!(
             start(&window, "wide.yaml"),
-            card("wide", &does_not_fit(&wide, PANEL_SIZE))
+            card("wide", &does_not_fit("wide.yaml", &wide, PANEL_SIZE))
         );
         // Eleven columns do not fit it even with the smallest keys.
         assert_eq!(
             start(&window, "eleven.yaml"),
-            card("eleven", &does_not_fit(&eleven, PANEL_SIZE))
+            card("eleven", &does_not_fit("eleven.yaml", &eleven, PANEL_SIZE))
         );
         let _ = std::fs::remove_dir_all(root);
     }
@@ -1150,10 +1189,13 @@ mod tests {
         // One that fits neither is told for the window, which is what opens,
         // not for the display.
         let neither = start("wide.yaml");
-        let for_the_window = does_not_fit(&wide, PANEL_SIZE);
-        assert_ne!(for_the_window, does_not_fit(&wide, SMALL_DISPLAY));
+        let for_the_window = does_not_fit("wide.yaml", &wide, PANEL_SIZE);
+        assert_ne!(
+            for_the_window,
+            does_not_fit("wide.yaml", &wide, SMALL_DISPLAY)
+        );
         assert_eq!(neither.name.as_deref(), Some(DEFAULT_TEMPLATE_KEY));
-        assert_eq!(neither.refused, card("wide", &for_the_window));
+        assert_eq!(told(neither.refused), card("wide", &for_the_window));
         let _ = std::fs::remove_dir_all(root);
     }
 
@@ -3173,6 +3215,7 @@ sidebar:
         let choose = |wanted: Option<&str>, last: Option<&str>, size: PanelSize| {
             choose_for_display(&folders, wanted, last, size)
                 .map(|template| template.name.expect("a template of the folders"))
+                .map_err(|refusal| UiLanguage::English.explain(&Failure::Template(&refusal)))
         };
 
         // The user's fits: the application's comes with it if it fits too.
@@ -3195,9 +3238,10 @@ sidebar:
 
         // It does not: the display is refused for it, whatever the
         // application's does.
-        let why = format!(
-            "`ten` does not fit this display: {}",
-            does_not_fit(&ten, SMALL_DISPLAY)
+        let why = does_not_fit("ten.yaml", &ten, SMALL_DISPLAY);
+        assert!(
+            why.starts_with("`ten` does not fit this display: "),
+            "{why}"
         );
         for wanted in [None, Some("two.yaml"), Some("ten.yaml")] {
             assert_eq!(

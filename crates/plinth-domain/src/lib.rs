@@ -28,7 +28,7 @@ pub use contrast::{
     chip_failures, contrast, contrast_failures, luminance, theme_failures, ContrastFailure,
     Requirement, CONTRAST_PAIRS,
 };
-pub use error::{DomainError, InvalidCode, Location, Refusal, TemplateInvalid};
+pub use error::{DomainError, FitArea, InvalidCode, Location, Refusal, TemplateInvalid};
 pub use gesture::{Gesture, GestureTimes};
 pub use image::{
     IconNameError, IconSet, ImageAsset, ImageFacts, ImageKind, ImageLimits, ImageOrigin, ImagePath,
@@ -1099,7 +1099,7 @@ mod tests {
         assert_eq!(
             laid_out(column(4), vec![], &over).check_fit(PANEL),
             Err(InvalidCode::ThemeDoesNotFit {
-                area: "page grid height",
+                area: FitArea::PageHeight,
                 needed: 302,
                 available: 300,
             }
@@ -1116,7 +1116,7 @@ mod tests {
         assert_eq!(
             err,
             InvalidCode::ThemeDoesNotFit {
-                area: "page grid width",
+                area: FitArea::PageWidth,
                 needed: 800,
                 available: 772,
             }
@@ -1138,7 +1138,7 @@ mod tests {
         assert_eq!(
             err,
             InvalidCode::ThemeDoesNotFit {
-                area: "page grid height",
+                area: FitArea::PageHeight,
                 needed: 4_320_080,
                 available: 300,
             }
@@ -1152,7 +1152,7 @@ mod tests {
         assert_eq!(
             laid_out(row_of(1), sidebar_of(6), &[]).check_fit(PANEL),
             Err(InvalidCode::ThemeDoesNotFit {
-                area: "sidebar height",
+                area: FitArea::SidebarHeight,
                 needed: 320,
                 available: 300,
             }
@@ -1166,7 +1166,7 @@ mod tests {
         assert_eq!(
             two_pages_laid_out(vec![at("a", 0, 0)], row_of(11), vec![], &[]).check_fit(PANEL),
             Err(InvalidCode::ThemeDoesNotFit {
-                area: "page grid width",
+                area: FitArea::PageWidth,
                 needed: 800,
                 available: 772,
             }
@@ -1179,7 +1179,7 @@ mod tests {
         // The second page (5·64 + 4·8 + 2·8 = 368) and the sidebar
         // (2·8 + 24 + 6·(44 + 8) = 352) are both too tall: the page is reported.
         let page_too_tall = Err(InvalidCode::ThemeDoesNotFit {
-            area: "page grid height",
+            area: FitArea::PageHeight,
             needed: 368,
             available: 300,
         }
@@ -1210,7 +1210,7 @@ mod tests {
         assert_eq!(
             five().check_fit(short),
             Err(InvalidCode::ThemeDoesNotFit {
-                area: "sidebar height",
+                area: FitArea::SidebarHeight,
                 needed: 300,
                 available: 299,
             }
@@ -1237,7 +1237,7 @@ mod tests {
                 )
                 .check_fit(short),
                 Err(InvalidCode::ThemeDoesNotFit {
-                    area: "sidebar height",
+                    area: FitArea::SidebarHeight,
                     needed,
                     available: 100,
                 }
@@ -1276,7 +1276,7 @@ mod tests {
         };
         let too_tall = |needed: u32| {
             Err(InvalidCode::ThemeDoesNotFit {
-                area: "sidebar height",
+                area: FitArea::SidebarHeight,
                 needed,
                 available: 100,
             }
@@ -1306,7 +1306,7 @@ mod tests {
         assert_eq!(
             laid_out(row_of(1), vec![], &narrow).check_fit(PANEL),
             Err(InvalidCode::ThemeDoesNotFit {
-                area: "sidebar width",
+                area: FitArea::SidebarWidth,
                 needed: 44,
                 available: 43,
             }
@@ -1437,7 +1437,7 @@ mod tests {
         assert_eq!(
             in_folder(row_of(11)).check_fit(PANEL),
             Err(InvalidCode::ThemeDoesNotFit {
-                area: "page grid width",
+                area: FitArea::PageWidth,
                 needed: 800,
                 available: 772,
             }
@@ -1454,7 +1454,7 @@ mod tests {
         assert_eq!(
             nine.check_fit_keys(PANEL, 80),
             Err(InvalidCode::ThemeDoesNotFit {
-                area: "page grid width",
+                area: FitArea::PageWidth,
                 needed: 800,
                 available: 772,
             }
@@ -1583,7 +1583,7 @@ mod tests {
         assert_eq!(
             laid_out(vec![spanning("a", 0, 9, 1, 2)], vec![], &[]).check_fit(PANEL),
             Err(InvalidCode::ThemeDoesNotFit {
-                area: "page grid width",
+                area: FitArea::PageWidth,
                 needed: 800,
                 available: 772,
             }
@@ -1603,7 +1603,7 @@ mod tests {
         assert_eq!(
             laid_out(vec![spanning("a", 1, 0, 4, 1)], vec![], &tight).check_fit(PANEL),
             Err(InvalidCode::ThemeDoesNotFit {
-                area: "page grid height",
+                area: FitArea::PageHeight,
                 needed: 376,
                 available: 300,
             }

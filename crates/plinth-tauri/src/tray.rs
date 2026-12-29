@@ -24,13 +24,14 @@ use tauri::{AppHandle, Emitter, Manager, Runtime};
 
 use crate::applications::{pick_in_turn, pick_on, reload_apart};
 use crate::commands::{
-    AppPanel, Outputs, TemplateErrorPayload, PANEL_CHANGED_EVENT, SETTINGS_CHANGED_EVENT,
-    TEMPLATE_ERROR_EVENT,
+    AppPanel, Outputs, PANEL_CHANGED_EVENT, SETTINGS_CHANGED_EVENT, TEMPLATE_ERROR_EVENT,
 };
 use crate::import::start_import;
 use crate::panel::{Panel, StartupError};
 use crate::say::{language_now, Label, UiLanguage};
-use crate::templates::{check_template, template_loads, TemplateFolders, BUILTIN_PREFIX};
+use crate::templates::{
+    check_template, template_loads, unread, TemplateFolders, TemplateRefusal, BUILTIN_PREFIX,
+};
 use crate::window::build_settings_window;
 
 /// Id of the tray icon, to find it again when the menu is rebuilt.
@@ -605,22 +606,19 @@ pub(crate) fn switch_or_explain<I, P, C, S>(
     folders: &TemplateFolders,
     panel: &mut Panel<I, P, C, S>,
     key: &str,
-) -> Result<(), TemplateErrorPayload>
+) -> Result<(), TemplateRefusal>
 where
     I: InputSender,
     P: GameKeybindProvider,
     C: Clock,
     S: ConfigStore,
 {
-    let explain = |message: String| TemplateErrorPayload {
-        name: template_label(key).to_string(),
-        message,
-    };
-    let package = folders.read(key).map_err(|e| explain(e.0))?;
-    check_template(&package, panel.size()).map_err(|e| explain(e.to_string()))?;
-    panel
-        .switch_template(key, &package)
-        .map_err(|e| explain(e.to_string()))
+    let refuse = |why| TemplateRefusal::of(Some(key), why);
+    let package = folders
+        .read(key)
+        .map_err(|e| refuse(unread(folders, key, e)))?;
+    check_template(&package, panel.size()).map_err(refuse)?;
+    panel.switch_template(key, &package).map_err(refuse)
 }
 
 /// Picks the template `key` for the panel, as [`pick_on`] does, and tells the
@@ -632,11 +630,12 @@ fn choose_template<R: Runtime>(app: &AppHandle<R>, key: &str) {
         let picked = pick_in_turn(&app, |folders, follow, panel| {
             pick_on(folders, follow, panel, &key)
         });
-        if let Err(payload) = picked {
-            if let Err(e) = app.emit(TEMPLATE_ERROR_EVENT, &payload) {
+        if let Err(refusal) = picked {
+            let card = StartupError::Template(refusal).card(language_now(&app));
+            if let Err(e) = app.emit(TEMPLATE_ERROR_EVENT, &card) {
                 eprintln!(
                     "plinth: could not tell the UI why `{key}` did not load ({}): {e}",
-                    payload.message
+                    card.message
                 );
             }
         }
@@ -646,6 +645,7 @@ fn choose_template<R: Runtime>(app: &AppHandle<R>, key: &str) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::commands::TemplateErrorPayload;
     use crate::panel::{FOLDERS_TEMPLATE, KEYS_TEMPLATE, PANEL_SIZE};
     use crate::templates::{columns_template, ten_columns_template};
     use plinth_application::ports::{KeySize, Layout};
@@ -871,6 +871,11 @@ sidebar:
         (root, folders)
     }
 
+    /// `answer`, with why it was refused as the error card tells it, in English.
+    fn told<T>(answer: Result<T, TemplateRefusal>) -> Result<T, TemplateErrorPayload> {
+        answer.map_err(|refusal| StartupError::Template(refusal).card(UiLanguage::English))
+    }
+
     /// Two buttons `a` and `b` in the same cell of the only page.
     const SHARED_CELL: &str = "schema_version: \"1\"\nmetadata: { game: WoW, version: \"1\", author: dev }\npages:\n  - id: main\n    components:\n      - { id: a, position: { row: 0, col: 0 }, keys: \"m\", label: \"A\" }\n      - { id: b, position: { row: 0, col: 0 }, keys: \"m\", label: \"B\" }\nsidebar: { default_side: right, components: [] }\n";
 
@@ -879,7 +884,7 @@ sidebar:
         let (root, folders) = folders("does-not-load", &[], &[("broken.yaml", SHARED_CELL)]);
         let mut panel = demo_panel();
         assert_eq!(
-            switch_or_explain(&folders, &mut panel, "broken.yaml"),
+            told(switch_or_explain(&folders, &mut panel, "broken.yaml")),
             Err(TemplateErrorPayload {
                 name: "broken".into(),
                 message: "components `a` and `b` share a cell on page main".into(),
@@ -890,15 +895,14 @@ sidebar:
     }
 
     #[test]
-    fn choosing_a_template_that_cannot_be_read_explains_why() {
+    fn choosing_a_template_that_is_gone_says_so() {
         let (root, folders) = folders("cannot-be-read", &[], &[]);
         let mut panel = demo_panel();
-        let read_error = folders.user.read("gone.yaml").unwrap_err().0;
         assert_eq!(
-            switch_or_explain(&folders, &mut panel, "gone.yaml"),
+            told(switch_or_explain(&folders, &mut panel, "gone.yaml")),
             Err(TemplateErrorPayload {
                 name: "gone".into(),
-                message: read_error,
+                message: "`gone` is no longer in its folder".into(),
             })
         );
         assert_eq!(panel.template_name(), Some("folders.yaml"));
@@ -909,7 +913,10 @@ sidebar:
     fn choosing_a_template_that_loads_switches_to_it() {
         let (root, folders) = folders("loads", &[], &[("keys.yaml", KEYS_TEMPLATE)]);
         let mut panel = demo_panel();
-        assert_eq!(switch_or_explain(&folders, &mut panel, "keys.yaml"), Ok(()));
+        assert_eq!(
+            told(switch_or_explain(&folders, &mut panel, "keys.yaml")),
+            Ok(())
+        );
         assert_eq!(panel.template_name(), Some("keys.yaml"));
         let _ = std::fs::remove_dir_all(root);
     }
@@ -926,11 +933,10 @@ sidebar:
         let (root, folders) = folders("too-wide", &[], &[("ten.yaml", &ten)]);
         let mut panel = demo_panel();
         panel.set_size(SMALL_DISPLAY).unwrap();
-        let reason = check_template(&TemplatePackage::single_file(ten), SMALL_DISPLAY)
-            .unwrap_err()
-            .to_string();
+        let why = check_template(&TemplatePackage::single_file(ten), SMALL_DISPLAY).unwrap_err();
+        let reason = TemplateRefusal::of(Some("ten.yaml"), why).reason(UiLanguage::English);
         assert_eq!(
-            switch_or_explain(&folders, &mut panel, "ten.yaml"),
+            told(switch_or_explain(&folders, &mut panel, "ten.yaml")),
             Err(TemplateErrorPayload {
                 name: "ten".into(),
                 message: reason,
@@ -986,10 +992,10 @@ sidebar:
 
         // A panel with `Large` keys saved takes the first, and explains the
         // second with the catalog check's reason, as the error card shows it.
-        let reason = check_template(&TemplatePackage::single_file(eleven.as_str()), PANEL_SIZE)
-            .unwrap_err()
-            .to_string();
-        assert!(reason.contains("page grid width"), "{reason}");
+        let why =
+            check_template(&TemplatePackage::single_file(eleven.as_str()), PANEL_SIZE).unwrap_err();
+        let reason = TemplateRefusal::of(Some("eleven.yaml"), why).reason(UiLanguage::English);
+        assert!(reason.contains("does not fit this display"), "{reason}");
         for layout in [Layout::Fill, Layout::FixedKeys] {
             let mut panel = Panel::new(
                 &TemplatePackage::single_file(FOLDERS_TEMPLATE),
@@ -1010,10 +1016,13 @@ sidebar:
             )
             .expect("the demo loads")
             .named(Some("folders.yaml".into()));
-            assert_eq!(switch_or_explain(&folders, &mut panel, "nine.yaml"), Ok(()));
+            assert_eq!(
+                told(switch_or_explain(&folders, &mut panel, "nine.yaml")),
+                Ok(())
+            );
             assert_eq!(panel.template_name(), Some("nine.yaml"), "{layout:?}");
             assert_eq!(
-                switch_or_explain(&folders, &mut panel, "eleven.yaml"),
+                told(switch_or_explain(&folders, &mut panel, "eleven.yaml")),
                 Err(TemplateErrorPayload {
                     name: "eleven".into(),
                     message: reason.clone(),

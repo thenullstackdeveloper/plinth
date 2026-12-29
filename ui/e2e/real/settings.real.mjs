@@ -1,4 +1,4 @@
-import { cpSync, readFileSync, writeFileSync } from "node:fs";
+import { cpSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -639,6 +639,40 @@ test("a notice on the panel stays, and in the language it came in, when another 
     await expect(title).toHaveText("«Music» no funcionó");
     await expect(reason).toHaveText(told);
     await shot(page, "notice-kept");
+  } finally {
+    await plinth.stop();
+  }
+});
+
+test("a template that cannot be on the panel is told in Spanish, in the settings and on the panel", async () => {
+  const plinth = await startPlinth({
+    template: TEMPLATE,
+    files: { "templates/broken.yaml": "pages: [" },
+    settings: true,
+    language: "es-ES",
+    everyLanguage: true,
+  });
+  try {
+    const { page, settingsPage: settings, dir } = plinth;
+    const foot = settings.getByRole("alert");
+    // By its key: what is listed is in Spanish too.
+    const pick = (key) => settings.locator(".settings-window__template select").selectOption(key);
+    await expect.poll(() => settings.locator('option[value="broken.yaml"]').count(), DONE).toBe(1);
+
+    await pick("broken.yaml");
+    await expect(foot).toHaveText(/^`broken` no se cargó: ./, DONE);
+
+    // Picked in the tray, it is told on the panel.
+    plinth.pickInTray("template:broken.yaml");
+    const card = page.getByRole("alert");
+    await expect(card).toContainText("`broken` no se cargó", DONE);
+    await card.getByRole("button", { name: "Cerrar", exact: true }).click();
+
+    // Taken away after it was listed.
+    rmSync(join(dir, "templates", "broken.yaml"));
+    await pick("broken.yaml");
+    await expect(foot).toHaveText("`broken` ya no está en su carpeta", DONE);
+    await shot(settings, "settings-gone-spanish");
   } finally {
     await plinth.stop();
   }

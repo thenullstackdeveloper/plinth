@@ -8,7 +8,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::action::{Action, AppAction, LauncherName, LoopAction, Ref};
-use crate::error::{InvalidCode, Location, TemplateInvalid};
+use crate::error::{FitArea, InvalidCode, Location, TemplateInvalid};
 use crate::gesture::{Gesture, GestureTimes};
 use crate::image::{ImageAsset, ImageRef};
 use crate::key::{limits, ComponentPosition, SchemaVersion, SidebarSide, VisualProps};
@@ -1269,12 +1269,12 @@ impl Template {
         for view in &views {
             let grid = view.page().grid_size();
             fits(
-                "page grid height",
+                FitArea::PageHeight,
                 span(grid.rows, button, gap, pad),
                 height,
             )?;
             fits(
-                "page grid width",
+                FitArea::PageWidth,
                 span(grid.cols, button, gap, pad),
                 width.saturating_sub(sidebar_width),
             )?;
@@ -1294,10 +1294,10 @@ impl Template {
                     .saturating_add(buttons.saturating_sub(1).saturating_mul(sidebar_gap))
             };
             let needed = sidebar_pad.saturating_mul(2).saturating_add(column);
-            fits("sidebar height", needed, height)?;
+            fits(FitArea::SidebarHeight, needed, height)?;
         }
         fits(
-            "sidebar width",
+            FitArea::SidebarWidth,
             touch,
             sidebar_width.saturating_sub(sidebar_pad.saturating_mul(2)),
         )
@@ -2055,7 +2055,7 @@ fn span(count: u32, size: u32, gap: u32, pad: u32) -> u32 {
         .saturating_add(pad.saturating_mul(2))
 }
 
-fn fits(area: &'static str, needed: u32, available: u32) -> Result<(), TemplateInvalid> {
+fn fits(area: FitArea, needed: u32, available: u32) -> Result<(), TemplateInvalid> {
     if needed <= available {
         Ok(())
     } else {

@@ -9,19 +9,12 @@ use std::path::{Path, PathBuf};
 
 /// Texts that are still to be moved to `src/say/`: the file, and the literal.
 const TO_TRANSLATE: &[(&str, &str)] = &[
-    ("commands.rs", "`{name}` does not fit this display: {}"),
     ("commands.rs", "the panel window is gone"),
     ("commands.rs", "unknown key size `{key_size}`"),
     ("commands.rs", "unknown language `{tag}`"),
     ("commands.rs", "unknown layout `{layout}`"),
     ("commands.rs", "unknown motion `{motion}`"),
     ("commands.rs", "unknown sidebar side `{side}`"),
-    ("commands.rs", "`{}` is no longer in its folder"),
-    (
-        "commands.rs",
-        "The panel is locked: unlock it to change its template",
-    ),
-    ("commands.rs", "`{}` did not load: {}"),
     ("commands.rs", "No profile is being imported."),
     ("import.rs", "the dialog could not be opened: {e}"),
     ("import.rs", "could not be prepared: {e}"),
@@ -56,9 +49,7 @@ const TO_TRANSLATE: &[(&str, &str)] = &[
         "There is nothing to import from `{file_name}`.",
     ),
     ("import.rs", "No profile is being imported."),
-    ("panel.rs", "the embedded template"),
     ("templates.rs", "`{key}` is not a template key"),
-    ("templates.rs", "`{label}` does not fit this display: {why}"),
     ("visibility.rs", "the panel window is gone"),
 ];
 

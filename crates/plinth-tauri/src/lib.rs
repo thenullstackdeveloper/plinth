@@ -323,10 +323,7 @@ pub fn run() {
             // since it is not listening yet: first the template, which is
             // what the user sees changed.
             if let Some(refused) = &startup.refused {
-                eprintln!(
-                    "plinth: `{}` did not load: {}",
-                    refused.name, refused.message
-                );
+                eprintln!("{}", say::log_line(refused));
             }
             let template = startup.refused.into_iter().map(StartupError::Template);
             let launchers = loaded.error.into_iter().map(StartupError::Launchers);

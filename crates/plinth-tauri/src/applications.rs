@@ -17,14 +17,16 @@ use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, Runtime};
 
 use crate::commands::{
-    gone_message, is_listed, AppPanel, TemplateChoiceDto, TemplateErrorPayload,
-    PANEL_CHANGED_EVENT, SETTINGS_CHANGED_EVENT,
+    is_listed, AppPanel, TemplateChoiceDto, PANEL_CHANGED_EVENT, SETTINGS_CHANGED_EVENT,
 };
 use crate::displays::{in_turn, on_displays_changed};
 use crate::import::pick_program;
 use crate::panel::Panel;
 use crate::say::{language_now, Failure, UiLanguage};
-use crate::templates::{app_template, check_template, pick_startup_template, TemplateFolders};
+use crate::templates::{
+    app_template, check_template, pick_startup_template, unread, Refusal, TemplateFolders,
+    TemplateRefusal,
+};
 use crate::tray::{check_active_template, put_menu_again, switch_or_explain, template_label};
 
 /// How often what is in front is looked at.
@@ -109,7 +111,7 @@ pub fn applications_of(
         .map(|a| ApplicationDto {
             program: a.app.as_str().to_string(),
             name: a.label,
-            problem: problem_of(folders, &a.template, size),
+            problem: problem_of(folders, &a.template, size).map(|why| why.reason(language)),
             template: TemplateChoiceDto {
                 label: template_label(&a.template).to_string(),
                 key: a.template,
@@ -124,17 +126,14 @@ pub fn applications_of(
 }
 
 /// Why the panel, of `size`, cannot show the template `key`, if it cannot.
-fn problem_of(folders: &TemplateFolders, key: &str, size: PanelSize) -> Option<String> {
-    if !is_listed(folders, key) {
-        return Some(gone_message(key));
-    }
-    let package = match folders.read(key) {
-        Ok(package) => package,
-        Err(e) => return Some(e.0),
+fn problem_of(folders: &TemplateFolders, key: &str, size: PanelSize) -> Option<TemplateRefusal> {
+    let why = match folders.read(key) {
+        // One that is read out of the folders is not one of theirs.
+        _ if !is_listed(folders, key) => Refusal::Gone,
+        Ok(package) => check_template(&package, size).err()?,
+        Err(e) => Refusal::DidNotLoad(e),
     };
-    check_template(&package, size)
-        .err()
-        .map(|why| why.to_string())
+    Some(TemplateRefusal::of(Some(key), why))
 }
 
 /// Why an application cannot have the template asked for it.
@@ -146,8 +145,8 @@ pub enum ApplicationError {
     Explorer,
     /// It is in the list already, by this name.
     AlreadyThere(String),
-    /// The template cannot be given, for this reason.
-    Template(String),
+    /// The template cannot be given.
+    Template(TemplateRefusal),
     /// The list could not be read or kept.
     Store(StoreError),
 }
@@ -165,7 +164,7 @@ impl ApplicationError {
             Self::NotAProgram(file) => language.explain(&Failure::NotAProgram { file }),
             Self::Explorer => language.explain(&Failure::ExplorerRefused),
             Self::AlreadyThere(name) => language.explain(&Failure::AlreadyThere { name }),
-            Self::Template(why) => why.clone(),
+            Self::Template(why) => language.explain(&Failure::Template(why)),
             Self::Store(error) => language.explain(&Failure::Store(error)),
         }
     }
@@ -209,7 +208,10 @@ pub fn set_association(
 ) -> Result<(), ApplicationError> {
     let app = program_of(program)?;
     if !is_listed(folders, template) {
-        return Err(ApplicationError::Template(gone_message(template)));
+        return Err(ApplicationError::Template(TemplateRefusal::of(
+            Some(template),
+            Refusal::Gone,
+        )));
     }
     match all.iter_mut().find(|a| a.app == app) {
         Some(there) => there.template = template.to_string(),
@@ -482,7 +484,7 @@ pub fn pick_on<I, P, C, S>(
     follow: &mut AppFollow,
     panel: &mut Panel<I, P, C, S>,
     key: &str,
-) -> Result<Picked, TemplateErrorPayload>
+) -> Result<Picked, TemplateRefusal>
 where
     I: InputSender,
     P: GameKeybindProvider,
@@ -503,12 +505,11 @@ where
         follow.drop_question();
         return Ok(Picked::Same);
     }
-    let explain = |message: String| TemplateErrorPayload {
-        name: template_label(key).to_string(),
-        message,
-    };
-    let package = folders.read(key).map_err(|e| explain(e.0))?;
-    check_template(&package, panel.size()).map_err(|e| explain(e.to_string()))?;
+    let refuse = |why| TemplateRefusal::of(Some(key), why);
+    let package = folders
+        .read(key)
+        .map_err(|e| refuse(unread(folders, key, e)))?;
+    check_template(&package, panel.size()).map_err(refuse)?;
     follow.ask(key, &on_panel);
     Ok(Picked::Asked)
 }
@@ -734,6 +735,8 @@ pub(crate) fn start_following<R: Runtime>(app: &AppHandle<R>) -> std::io::Result
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::commands::TemplateErrorPayload;
+    use crate::panel::StartupError;
     use crate::panel::{NavIntentDto, PANEL_SIZE};
     use crate::templates::{columns_template, follow_with_app};
     use crate::window::MonitorInfo;
@@ -926,7 +929,7 @@ sidebar:
         }
 
         /// Picks the template `key`, as in the tray.
-        fn pick(&mut self, key: &str) -> Result<Picked, TemplateErrorPayload> {
+        fn pick(&mut self, key: &str) -> Result<Picked, TemplateRefusal> {
             let mut follow = self.follow.lock().unwrap();
             pick_on(&self.folders, &mut follow, &mut self.panel, key)
         }
@@ -1525,9 +1528,10 @@ sidebar:
         desk.panel = panel;
         desk.panel.set_for_app(true);
         let refused = resize(&mut desk, small).unwrap_err();
+        let said = UiLanguage::English.explain(&Failure::Template(&refused));
         assert!(
-            refused.starts_with("`ten` does not fit this display: "),
-            "{refused}"
+            said.starts_with("`ten` does not fit this display: "),
+            "{said}"
         );
         desk.tap("lock");
         assert_eq!(resize(&mut desk, small), Err(refused));
@@ -1631,6 +1635,11 @@ sidebar:
         }
     }
 
+    /// `answer`, with why it was refused as the error card tells it, in English.
+    fn told<T>(answer: Result<T, TemplateRefusal>) -> Result<T, TemplateErrorPayload> {
+        answer.map_err(|refusal| StartupError::Template(refusal).card(UiLanguage::English))
+    }
+
     /// `answer`, with what it refuses said in English.
     fn said<T>(answer: Result<T, ApplicationError>) -> Result<T, String> {
         answer.map_err(|error| error.say(UiLanguage::English))
@@ -1682,6 +1691,25 @@ sidebar:
             told.error.as_deref(),
             Some("No se pudo leer applications.json: access denied")
         );
+    }
+
+    #[test]
+    fn why_a_template_is_not_on_the_panel_is_told_in_the_language_of_plinth() {
+        let desk = Desk::new("gone-in-spanish", &[]);
+        let told = applications_of(
+            &desk.folders,
+            Ok(vec![labelled("game.exe", "The game", "gone.yaml")]),
+            PANEL_SIZE,
+            true,
+            UiLanguage::Spanish,
+        );
+        let gone = "`gone` ya no está en su carpeta";
+        let problem = told.applications[0].problem.clone();
+        assert_eq!(problem.as_deref(), Some(gone));
+
+        let refused = TemplateRefusal::of(Some("gone.yaml"), Refusal::Gone);
+        let said = ApplicationError::Template(refused).say(UiLanguage::Spanish);
+        assert_eq!(said, gone);
     }
 
     /// An `ApplicationsStore` with `all` that cannot be written.
@@ -2004,12 +2032,11 @@ sidebar:
             assert_eq!(problem_of(&told, program).as_deref(), problem, "{program}");
         }
         // The words of the error card, as they are.
-        let eleven = desk.folders.read("eleven.yaml").unwrap();
-        let does_not_fit = check_template(&eleven, PANEL_SIZE)
-            .expect_err("eleven columns do not fit")
-            .to_string();
-        assert!(does_not_fit.contains("page grid width"), "{does_not_fit}");
-        assert_eq!(problem_of(&told, "wide.exe"), Some(does_not_fit));
+        let does_not_fit = problem_of(&told, "wide.exe").expect("eleven columns do not fit");
+        assert!(
+            does_not_fit.starts_with("`eleven` does not fit this display: "),
+            "{does_not_fit}"
+        );
         // One that is there and cannot be read is not gone.
         let unread = problem_of(&told, "binary.exe").expect("it cannot be read");
         assert!(!unread.contains("no longer in its folder"), "{unread}");
@@ -2403,22 +2430,19 @@ sidebar:
             "broken.yaml",
             &KEEPS_RUNNING.replace("row: 0, col: 1", "row: 0, col: 0"),
         );
-        let does_not_fit = check_template(&desk.folders.read("eleven.yaml").unwrap(), PANEL_SIZE)
-            .unwrap_err()
-            .to_string();
-        assert!(does_not_fit.contains("page grid width"), "{does_not_fit}");
-        let gone = desk.folders.read("gone.yaml").unwrap_err().0;
+        let does_not_fit = "`eleven` does not fit this display: its buttons need 800 pixels \
+                            of width, and there are 772 next to the sidebar";
         let refusals = [
             (
                 "broken",
                 "components `run` and `farm` share a cell on page main".to_string(),
             ),
-            ("eleven", does_not_fit),
-            ("gone", gone),
+            ("eleven", does_not_fit.to_string()),
+            ("gone", "`gone` is no longer in its folder".to_string()),
         ];
         for (name, message) in &refusals {
             assert_eq!(
-                desk.pick(&format!("{name}.yaml")),
+                told(desk.pick(&format!("{name}.yaml"))),
                 Err(TemplateErrorPayload {
                     name: name.to_string(),
                     message: message.clone(),
@@ -2437,7 +2461,7 @@ sidebar:
         // Without an application, the same words.
         assert!(desk.go_to(Front::Desktop));
         for (name, message) in &refusals {
-            let refused = desk.pick(&format!("{name}.yaml")).unwrap_err();
+            let refused = told(desk.pick(&format!("{name}.yaml"))).unwrap_err();
             assert_eq!((&refused.name[..], &refused.message), (*name, message));
             assert_eq!(desk.shown(), Some("mine.yaml"), "{name}");
         }

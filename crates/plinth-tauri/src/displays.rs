@@ -17,7 +17,8 @@ use crate::applications::{follow_of, tell_question};
 use crate::commands::{
     system_monitors, AppPanel, PlacedDto, PANEL_CHANGED_EVENT, SETTINGS_CHANGED_EVENT,
 };
-use crate::panel::{Panel, PanelError};
+use crate::panel::Panel;
+use crate::templates::Refusal;
 use crate::templates::{follow_with_app, TemplateFolders};
 use crate::tray::rebuild_templates_menu;
 use crate::window::{apply_placement, MonitorInfo, Placement};
@@ -316,7 +317,7 @@ pub fn follow_panel<I, P, C, S>(
     apps: &mut AppFollow,
     panel: &mut Panel<I, P, C, S>,
     monitors: &[MonitorInfo],
-) -> Result<Placement, PanelError>
+) -> Result<Placement, Refusal>
 where
     I: InputSender,
     P: GameKeybindProvider,

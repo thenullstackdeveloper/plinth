@@ -267,7 +267,7 @@ test("the choices of each setting are in one row", async ({ page }) => {
 });
 
 const REFUSAL =
-  "`full/` does not fit this display: the theme does not fit the panel: page grid height needs 328px but only 300px are available";
+  "`full/` does not fit this display: its buttons need 800 pixels of width, and there are 772 next to the sidebar";
 
 test("with many contrast problems only the settings scroll, and a refusal is still in view", async ({ page }) => {
   await openSettings(page, { displays: THREE_DISPLAYS, contrast: contrastProblems(20), refuse: REFUSAL });

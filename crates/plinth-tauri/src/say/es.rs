@@ -1,9 +1,11 @@
 //! Spanish.
 
 use plinth_application::{InputError, LaunchError, StoreError, StoreProblem};
+use plinth_domain::{FitArea, InvalidCode, TemplateInvalid};
 use plinth_infra::launchers::{LaunchersFileError, LAUNCHERS_FILE};
 
 use super::{Catalogue, Failure, Label};
+use crate::templates::{Refusal, TemplateRefusal};
 
 pub struct Spanish;
 
@@ -47,6 +49,7 @@ impl Catalogue for Spanish {
                  Recargar plantillas en la bandeja.",
                 launchers_file(error)
             ),
+            Failure::Template(refusal) => template(refusal),
             Failure::Technical(why) => why.into(),
         }
     }
@@ -101,5 +104,44 @@ fn launchers_file(error: &LaunchersFileError) -> String {
         LaunchersFileError::EmptyTarget { name } => {
             format!("{LAUNCHERS_FILE}: el programa `{name}` tiene el destino vacío")
         }
+    }
+}
+
+fn template(TemplateRefusal { name, why }: &TemplateRefusal) -> String {
+    match why {
+        Refusal::Gone => format!("`{name}` ya no está en su carpeta"),
+        Refusal::Locked => "El panel está bloqueado: desbloquéalo para cambiar su plantilla".into(),
+        Refusal::DoesNotFit(error) => does_not_fit(name, error),
+        Refusal::DidNotLoad(error) => format!("`{name}` no se cargó: {}", error.0),
+    }
+}
+
+/// What a template needs and what there is, for who does not write them.
+fn does_not_fit(name: &str, error: &TemplateInvalid) -> String {
+    let InvalidCode::ThemeDoesNotFit {
+        area,
+        needed,
+        available,
+    } = &error.code
+    else {
+        return format!("`{name}` no se cargó: {error}");
+    };
+    match area {
+        FitArea::PageWidth => format!(
+            "`{name}` no cabe en esta pantalla: sus botones necesitan {needed} píxeles de ancho \
+             y junto a la barra lateral hay {available}"
+        ),
+        FitArea::PageHeight => format!(
+            "`{name}` no cabe en esta pantalla: sus botones necesitan {needed} píxeles de alto \
+             y el panel tiene {available}"
+        ),
+        FitArea::SidebarHeight => format!(
+            "`{name}` no cabe en esta pantalla: su barra lateral necesita {needed} píxeles de alto \
+             y el panel tiene {available}"
+        ),
+        FitArea::SidebarWidth => format!(
+            "La barra lateral de `{name}` es demasiado estrecha: sus botones necesitan \
+             {needed} píxeles de ancho y hay {available}"
+        ),
     }
 }

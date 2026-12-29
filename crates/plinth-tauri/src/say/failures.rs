@@ -4,6 +4,9 @@
 use plinth_application::ports::{InputError, LaunchError, StoreError};
 use plinth_infra::launchers::LaunchersFileError;
 
+use super::UiLanguage;
+use crate::templates::{Refusal, TemplateRefusal};
+
 /// One of those reasons.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Failure<'a> {
@@ -21,17 +24,34 @@ pub enum Failure<'a> {
     Store(&'a StoreError),
     /// The launchers of the user cannot be used, so none is shown.
     LaunchersIgnored(&'a LaunchersFileError),
+    /// A template cannot be on the panel.
+    Template(&'a TemplateRefusal),
     /// Only of use to who looks for a fault: it is said as it is.
     Technical(&'a str),
+}
+
+/// What the log says of `refusal`, always in English and with the words of
+/// who writes templates. `ui/scripts/measure.mjs` reads it.
+pub fn log_line(refusal: &TemplateRefusal) -> String {
+    let said = match &refusal.why {
+        Refusal::Gone | Refusal::Locked => UiLanguage::English.explain(&Failure::Template(refusal)),
+        Refusal::DoesNotFit(error) => error.to_string(),
+        Refusal::DidNotLoad(error) => error.0.clone(),
+    };
+    format!("plinth: `{}` did not load: {said}", refusal.name)
 }
 
 #[cfg(test)]
 mod tests {
     use plinth_application::ports::StoreProblem;
-    use plinth_domain::{LauncherName, ScanCode};
+    use plinth_application::{GameKeybindProvider, TemplateError};
+    use plinth_domain::{FitArea, InvalidCode, LauncherName, ScanCode, TemplateInvalid};
+    use plinth_infra::keybinds_static::StaticKeybindProvider;
+    use plinth_infra::template_fs::FsTemplateSource;
 
-    use super::super::{Label, UiLanguage};
+    use super::super::Label;
     use super::*;
+    use crate::panel::{StartupError, PANEL_SIZE};
 
     fn launcher(name: &str) -> LauncherName {
         LauncherName::new(name).unwrap()
@@ -259,6 +279,195 @@ mod tests {
                 let said = catalogue.failure(&Failure::LaunchersIgnored(error));
                 assert!(said.contains(&item), "{language:?}, `{item}`: {said}");
             }
+        }
+    }
+
+    /// Why the template `yaml` does not fit the window of the panel, as the
+    /// check of its size says it.
+    fn too_large(yaml: &str) -> Refusal {
+        let error = FsTemplateSource::new(StaticKeybindProvider::demo().catalog())
+            .unwrap()
+            .load_str(yaml)
+            .expect("it loads")
+            .check_fit(PANEL_SIZE)
+            .expect_err("it does not fit");
+        Refusal::DoesNotFit(Box::new(error))
+    }
+
+    /// Pages 800px wide, next to a sidebar that leaves them 772.
+    fn too_wide() -> Refusal {
+        too_large(include_str!("../../tests/messages/fit-page-width.yaml"))
+    }
+
+    /// No template that loads has a sidebar this narrow: the format does not
+    /// let it. The check of the size has the case all the same.
+    fn sidebar_too_narrow() -> Refusal {
+        Refusal::DoesNotFit(Box::new(TemplateInvalid::from(
+            InvalidCode::ThemeDoesNotFit {
+                area: FitArea::SidebarWidth,
+                needed: 44,
+                available: 43,
+            },
+        )))
+    }
+
+    const SHARED_CELL: &str = "components `a` and `b` share a cell on page main";
+
+    fn did_not_load() -> Refusal {
+        Refusal::DidNotLoad(TemplateError(SHARED_CELL.into()))
+    }
+
+    fn refusal(name: &str, why: Refusal) -> TemplateRefusal {
+        TemplateRefusal {
+            name: name.into(),
+            why,
+        }
+    }
+
+    /// Every way a template cannot be on the panel, in English and Spanish.
+    fn template_refusals() -> [(TemplateRefusal, &'static str, &'static str); 7] {
+        [
+            (
+                refusal("gone", Refusal::Gone),
+                "`gone` is no longer in its folder",
+                "`gone` ya no está en su carpeta",
+            ),
+            (
+                refusal("raid", Refusal::Locked),
+                "The panel is locked: unlock it to change its template",
+                "El panel está bloqueado: desbloquéalo para cambiar su plantilla",
+            ),
+            (
+                refusal("wide", too_wide()),
+                "`wide` does not fit this display: its buttons need 800 pixels of width, \
+                 and there are 772 next to the sidebar",
+                "`wide` no cabe en esta pantalla: sus botones necesitan 800 píxeles de ancho \
+                 y junto a la barra lateral hay 772",
+            ),
+            (
+                refusal(
+                    "tall",
+                    too_large(include_str!("../../tests/messages/fit-page-height.yaml")),
+                ),
+                "`tall` does not fit this display: its buttons need 368 pixels of height, \
+                 and the panel has 300",
+                "`tall` no cabe en esta pantalla: sus botones necesitan 368 píxeles de alto \
+                 y el panel tiene 300",
+            ),
+            (
+                refusal(
+                    "full/",
+                    too_large(include_str!("../../tests/messages/fit-sidebar-height.yaml")),
+                ),
+                "`full/` does not fit this display: its sidebar needs 320 pixels of height, \
+                 and the panel has 300",
+                "`full/` no cabe en esta pantalla: su barra lateral necesita 320 píxeles de alto \
+                 y el panel tiene 300",
+            ),
+            (
+                refusal("narrow", sidebar_too_narrow()),
+                "The sidebar of `narrow` is too narrow: its buttons need 44 pixels of width, \
+                 and there are 43",
+                "La barra lateral de `narrow` es demasiado estrecha: sus botones necesitan \
+                 44 píxeles de ancho y hay 43",
+            ),
+            (
+                refusal("broken", did_not_load()),
+                "`broken` did not load: components `a` and `b` share a cell on page main",
+                "`broken` no se cargó: components `a` and `b` share a cell on page main",
+            ),
+        ]
+    }
+
+    #[test]
+    fn a_template_that_cannot_be_on_the_panel_is_said_in_each_language() {
+        let refusals = template_refusals();
+        let table = refusals
+            .each_ref()
+            .map(|(refusal, english, spanish)| (Failure::Template(refusal), *english, *spanish));
+        check(&table);
+    }
+
+    /// A template whose size cannot be told is not said to be too large.
+    #[test]
+    fn a_size_that_cannot_be_told_is_not_said_to_be_too_large() {
+        let unknown = refusal(
+            "odd",
+            Refusal::DoesNotFit(Box::new(
+                InvalidCode::UnknownToken("size.page.gap".into()).into(),
+            )),
+        );
+        for (language, too_large) in [
+            (UiLanguage::English, "does not fit"),
+            (UiLanguage::Spanish, "no cabe"),
+        ] {
+            let said = say(language, &Failure::Template(&unknown));
+            assert!(said.contains("`odd`"), "{said}");
+            assert!(
+                said.contains("unknown theme token `size.page.gap`"),
+                "{said}"
+            );
+            assert!(!said.contains(too_large), "{said}");
+        }
+    }
+
+    /// The title of the card says already that the template did not load, so
+    /// under it there is only the reason.
+    #[test]
+    fn the_card_of_a_template_tells_its_reason_in_each_language() {
+        for (refusal, english, spanish) in template_refusals() {
+            let only_reason = matches!(refusal.why, Refusal::DidNotLoad(_));
+            let name = refusal.name.clone();
+            let error = StartupError::from(refusal);
+            for (language, whole) in [
+                (UiLanguage::English, english),
+                (UiLanguage::Spanish, spanish),
+            ] {
+                let card = error.card(language);
+                assert_eq!(card.name, name, "{language:?}");
+                let expected = if only_reason { SHARED_CELL } else { whole };
+                assert_eq!(card.message, expected, "{language:?}");
+            }
+        }
+    }
+
+    /// What `measure.mjs` takes from a line of the log, by its pattern:
+    /// `^plinth: (`.*` did not load: .*)$`.
+    fn read_by_measure(line: &str) -> Option<&str> {
+        let refusal = line.strip_prefix("plinth: ")?;
+        let (name, _) = refusal.split_once("` did not load: ")?;
+        (name.starts_with('`') && !line.contains('\n')).then_some(refusal)
+    }
+
+    #[test]
+    fn the_log_stays_in_english() {
+        let measure = include_str!("../../../../ui/scripts/measure.mjs");
+        assert!(
+            measure.contains("/^plinth: (`.*` did not load: .*)$/m"),
+            "the pattern of measure.mjs is another: change `read_by_measure` with it"
+        );
+        // For who writes templates: what is too large, by its name.
+        for (refusal, expected) in [
+            (
+                refusal("gone", Refusal::Gone),
+                "`gone` did not load: `gone` is no longer in its folder",
+            ),
+            (
+                refusal("raid", Refusal::Locked),
+                "`raid` did not load: The panel is locked: unlock it to change its template",
+            ),
+            (
+                refusal("wide", too_wide()),
+                "`wide` did not load: the theme does not fit the panel: \
+                 page grid width needs 800px but only 772px are available",
+            ),
+            (
+                refusal("broken", did_not_load()),
+                "`broken` did not load: components `a` and `b` share a cell on page main",
+            ),
+        ] {
+            let line = log_line(&refusal);
+            assert_eq!(read_by_measure(&line), Some(expected), "{line}");
         }
     }
 

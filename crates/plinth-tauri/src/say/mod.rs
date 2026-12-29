@@ -21,7 +21,7 @@ use std::sync::{Mutex, PoisonError};
 use plinth_domain::{choose, LanguageTag};
 use tauri::{Manager, Runtime};
 
-pub use failures::Failure;
+pub use failures::{log_line, Failure};
 pub use labels::Label;
 
 /// The languages Plinth speaks, in the order its settings list them.

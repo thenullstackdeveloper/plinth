@@ -2,6 +2,8 @@
 //! (no input-layer types, no paths of the user's disk). The only paths they
 //! name are those a template writes, relative to its own folder.
 
+use std::fmt;
+
 use crate::action::{ActionId, AppAction};
 use crate::gesture::Gesture;
 use crate::image::{ImageKind, ImageUse};
@@ -39,6 +41,30 @@ pub enum Location {
     View(ViewKey),
     /// A component, by its id.
     Component(ComponentId),
+}
+
+/// What of a template needs more room than the panel has.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FitArea {
+    /// The rows of a page.
+    PageHeight,
+    /// The columns of a page, next to the sidebar.
+    PageWidth,
+    /// The buttons of the sidebar, one under another.
+    SidebarHeight,
+    /// A button of the sidebar, inside it.
+    SidebarWidth,
+}
+
+impl fmt::Display for FitArea {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Self::PageHeight => "page grid height",
+            Self::PageWidth => "page grid width",
+            Self::SidebarHeight => "sidebar height",
+            Self::SidebarWidth => "sidebar width",
+        })
+    }
 }
 
 /// What is wrong with a template, without where.
@@ -178,7 +204,7 @@ pub enum InvalidCode {
         "the theme does not fit the panel: {area} needs {needed}px but only {available}px are available"
     )]
     ThemeDoesNotFit {
-        area: &'static str,
+        area: FitArea,
         needed: u32,
         available: u32,
     },

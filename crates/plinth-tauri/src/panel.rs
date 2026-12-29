@@ -37,6 +37,7 @@ use crate::commands::TemplateErrorPayload;
 use crate::data_uri;
 use crate::readings::Schedule;
 use crate::say::{Failure, UiLanguage};
+use crate::templates::{Refusal as NotShown, TemplateRefusal};
 use crate::window::{monitor_of, MonitorInfo};
 
 /// A template of one page with one button.
@@ -131,8 +132,6 @@ pub fn transition_name(transition: NavTransition) -> &'static str {
 
 #[derive(Debug, thiserror::Error)]
 pub enum PanelError {
-    #[error("template: {0}")]
-    Template(String),
     #[error("action: {0}")]
     Action(AppError),
     /// A view the UI names that no template can have.
@@ -148,7 +147,6 @@ impl PanelError {
     pub fn reason(&self, language: UiLanguage) -> String {
         let technical = |why: String| language.explain(&Failure::Technical(&why));
         match self {
-            Self::Template(reason) => reason.clone(),
             Self::Action(AppError::Input(error)) => language.explain(&Failure::Press(error)),
             Self::Action(error) => technical(error.to_string()),
             Self::BadView(error) => technical(error.to_string()),
@@ -162,16 +160,25 @@ impl PanelError {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum StartupError {
     /// The last template.
-    Template(TemplateErrorPayload),
+    Template(TemplateRefusal),
     /// The user's launchers.
     Launchers(LaunchersFileError),
+}
+
+impl From<TemplateRefusal> for StartupError {
+    fn from(refusal: TemplateRefusal) -> Self {
+        Self::Template(refusal)
+    }
 }
 
 impl StartupError {
     /// What the error card says of it, in `language`.
     pub fn card(&self, language: UiLanguage) -> TemplateErrorPayload {
         match self {
-            Self::Template(card) => card.clone(),
+            Self::Template(refusal) => TemplateErrorPayload {
+                name: refusal.name.clone(),
+                message: refusal.reason(language),
+            },
             Self::Launchers(error) => TemplateErrorPayload {
                 name: LAUNCHERS_FILE.to_string(),
                 message: language.explain(&Failure::LaunchersIgnored(error)),
@@ -665,12 +672,9 @@ where
         clock: C,
         config: S,
         size: PanelSize,
-    ) -> Result<Self, PanelError> {
-        let source = FsTemplateSource::new(provider.catalog())
-            .map_err(|e| PanelError::Template(e.to_string()))?;
-        let template = source
-            .load_package(package)
-            .map_err(|e| PanelError::Template(e.to_string()))?;
+    ) -> Result<Self, NotShown> {
+        let source = FsTemplateSource::new(provider.catalog()).map_err(NotShown::DidNotLoad)?;
+        let template = source.load_package(package).map_err(NotShown::DidNotLoad)?;
         // Saved preferences win over the template; none yet means first launch.
         let saved = config.load().ok();
         let key_size = saved
@@ -679,7 +683,7 @@ where
             .unwrap_or_default();
         template
             .check_fit_keys(size, KeySize::Small.px())
-            .map_err(|e| PanelError::Template(e.to_string()))?;
+            .map_err(|e| NotShown::DoesNotFit(Box::new(e)))?;
         let layout = saved.as_ref().map(|prefs| prefs.layout).unwrap_or_default();
         let motion = saved.as_ref().map(|prefs| prefs.motion).unwrap_or_default();
         // On at the first launch, before there are prefs to say otherwise.
@@ -769,15 +773,13 @@ where
         &mut self,
         name: &str,
         package: &TemplatePackage,
-    ) -> Result<(), PanelError> {
-        let source = FsTemplateSource::new(self.provider.catalog())
-            .map_err(|e| PanelError::Template(e.to_string()))?;
-        let template = source
-            .load_package(package)
-            .map_err(|e| PanelError::Template(format!("`{name}`: {e}")))?;
+    ) -> Result<(), NotShown> {
+        let source =
+            FsTemplateSource::new(self.provider.catalog()).map_err(NotShown::DidNotLoad)?;
+        let template = source.load_package(package).map_err(NotShown::DidNotLoad)?;
         template
             .check_fit_keys(self.size, KeySize::Small.px())
-            .map_err(|e| PanelError::Template(format!("`{name}`: {e}")))?;
+            .map_err(|e| NotShown::DoesNotFit(Box::new(e)))?;
         self.put_template(template, Some(name));
         self.left.remove(name);
         self.last_template = Some(name.to_string());
@@ -829,19 +831,16 @@ where
         size: PanelSize,
         name: Option<&str>,
         package: &TemplatePackage,
-    ) -> Result<(), PanelError> {
+    ) -> Result<(), NotShown> {
         if name == self.template_name() {
             return self.set_size(size);
         }
-        let label = name.unwrap_or("the embedded template");
-        let source = FsTemplateSource::new(self.provider.catalog())
-            .map_err(|e| PanelError::Template(e.to_string()))?;
-        let template = source
-            .load_package(package)
-            .map_err(|e| PanelError::Template(format!("`{label}`: {e}")))?;
+        let source =
+            FsTemplateSource::new(self.provider.catalog()).map_err(NotShown::DidNotLoad)?;
+        let template = source.load_package(package).map_err(NotShown::DidNotLoad)?;
         template
             .check_fit_keys(size, KeySize::Small.px())
-            .map_err(|e| PanelError::Template(format!("`{label}`: {e}")))?;
+            .map_err(|e| NotShown::DoesNotFit(Box::new(e)))?;
         for key in [self.template_name.clone(), name.map(str::to_string)] {
             key.and_then(|key| self.left.remove(&key));
         }
@@ -878,7 +877,7 @@ where
         &mut self,
         name: Option<&str>,
         package: &TemplatePackage,
-    ) -> Result<(), PanelError> {
+    ) -> Result<(), NotShown> {
         if name == self.template_name() {
             return Ok(());
         }
@@ -1019,10 +1018,10 @@ where
     /// Takes `size` as the panel's size if the template on screen fits it
     /// with `Small` keys. If it does not, it gives `check_fit_keys`'s reason
     /// and the size stays as it was.
-    pub fn set_size(&mut self, size: PanelSize) -> Result<(), PanelError> {
+    pub fn set_size(&mut self, size: PanelSize) -> Result<(), NotShown> {
         self.full_template
             .check_fit_keys(size, KeySize::Small.px())
-            .map_err(|e| PanelError::Template(e.to_string()))?;
+            .map_err(|e| NotShown::DoesNotFit(Box::new(e)))?;
         self.take_size(size);
         Ok(())
     }
@@ -2135,9 +2134,11 @@ folders:
         assert_eq!(panel.take_startup_errors(), []);
 
         // The template first, though its name goes after in the alphabet.
-        let template = StartupError::Template(crate::commands::TemplateErrorPayload {
+        let template = StartupError::from(TemplateRefusal {
             name: "zeta".into(),
-            message: "components `a` and `b` share a cell on page main".into(),
+            why: crate::templates::Refusal::DidNotLoad(plinth_application::TemplateError(
+                "components `a` and `b` share a cell on page main".into(),
+            )),
         });
         let launchers = StartupError::Launchers(LaunchersFileError::NotValid("x".into()));
         panel.set_startup_errors(vec![template.clone(), launchers.clone()]);
@@ -2163,6 +2164,41 @@ folders:
             assert_eq!(card.name, "launchers.json");
             assert!(card.message.starts_with(says), "{}", card.message);
         }
+    }
+
+    /// Refused with Plinth in English and asked for once it is in Spanish.
+    #[test]
+    fn a_refusal_kept_is_told_in_the_language_of_now() {
+        let mut language = crate::say::Language {
+            system: vec![LanguageTag::parse("en-US").unwrap()],
+            chosen: None,
+            offered: UiLanguage::ALL.to_vec(),
+        };
+        let mut panel = panel_with(LAUNCH_TEMPLATE);
+        let gone = StartupError::from(TemplateRefusal {
+            name: "raid".into(),
+            why: crate::templates::Refusal::Gone,
+        });
+        assert_eq!(
+            gone.card(language.ui()).message,
+            "`raid` is no longer in its folder"
+        );
+        panel.set_startup_errors(vec![gone]);
+
+        language.chosen = Some(LanguageTag::parse("es").unwrap());
+
+        let told: Vec<TemplateErrorPayload> = panel
+            .take_startup_errors()
+            .iter()
+            .map(|error| error.card(language.ui()))
+            .collect();
+        assert_eq!(
+            told,
+            [TemplateErrorPayload {
+                name: "raid".into(),
+                message: "`raid` ya no está en su carpeta".into(),
+            }]
+        );
     }
 
     #[test]
@@ -2673,7 +2709,7 @@ sidebar:
         };
         assert!(matches!(
             panel.set_size(shorter),
-            Err(PanelError::Template(_))
+            Err(NotShown::DoesNotFit(_))
         ));
         assert_eq!(panel.size(), PANEL_SIZE);
         panel.set_launchers(Arc::new(ShowAllLaunchers::new()));
@@ -2691,7 +2727,7 @@ sidebar:
             small_keys(),
             PANEL_SIZE,
         );
-        assert!(matches!(six, Err(PanelError::Template(_))));
+        assert!(matches!(six, Err(NotShown::DoesNotFit(_))));
     }
 
     #[test]
@@ -3454,7 +3490,7 @@ sidebar:
 
         let result = panel.switch_template("broken.yaml", &single("pages: nope"));
 
-        assert!(matches!(result, Err(PanelError::Template(_))));
+        assert!(matches!(result, Err(NotShown::DidNotLoad(_))));
         assert_eq!(panel.template_name(), Some("first-keys.yaml"));
         assert_eq!(panel.render().view.location.page_index, 1);
         assert_eq!(panel.config().load().unwrap().last_template, None);
@@ -3846,8 +3882,8 @@ sidebar:
             PANEL_SIZE,
         );
         match result {
-            Err(PanelError::Template(message)) => assert_eq!(
-                message,
+            Err(NotShown::DoesNotFit(error)) => assert_eq!(
+                error.to_string(),
                 "the theme does not fit the panel: sidebar height needs 352px but only 300px are available"
             ),
             Err(other) => panic!("expected a template error, got {other}"),
@@ -3863,9 +3899,9 @@ sidebar:
         let result = panel.switch_template("tall.yaml", &single(&too_tall_template()));
 
         match result {
-            Err(PanelError::Template(message)) => assert_eq!(
-                message,
-                "`tall.yaml`: the theme does not fit the panel: sidebar height needs 352px but only 300px are available"
+            Err(NotShown::DoesNotFit(error)) => assert_eq!(
+                error.to_string(),
+                "the theme does not fit the panel: sidebar height needs 352px but only 300px are available"
             ),
             other => panic!("expected a template error, got {other:?}"),
         }
@@ -3885,9 +3921,9 @@ sidebar:
         height: 960,
     };
 
-    fn template_error(result: Result<(), PanelError>) -> String {
+    fn template_error(result: Result<(), NotShown>) -> String {
         match result {
-            Err(PanelError::Template(message)) => message,
+            Err(NotShown::DoesNotFit(error)) => error.to_string(),
             other => panic!("expected a template error, got {other:?}"),
         }
     }
@@ -4419,7 +4455,7 @@ sidebar:
         for layout in [Layout::Fill, Layout::FixedKeys] {
             for key in [KeySize::Small, KeySize::Large] {
                 let what = format!("{layout:?} with {key:?}");
-                let refused = |result: Result<(), PanelError>| {
+                let refused = |result: Result<(), NotShown>| {
                     let message = template_error(result);
                     assert!(message.contains("page grid width"), "{what}: {message}");
                     assert!(message.contains("800px"), "{what}: {message}");
@@ -5027,8 +5063,8 @@ sidebar:
         };
         let again = panel.show_for_display(larger, Some("big.yaml"), &big);
 
-        assert!(matches!(result, Err(PanelError::Template(_))));
-        assert!(matches!(again, Err(PanelError::Template(_))));
+        assert!(matches!(result, Err(NotShown::DoesNotFit(_))));
+        assert!(matches!(again, Err(NotShown::DoesNotFit(_))));
         assert_eq!(panel.template_name(), Some("a"));
         assert_eq!(panel.size(), PANEL_SIZE);
         assert_eq!(panel.render().view.location.page_index, 1);
@@ -6180,7 +6216,10 @@ sidebar:
 
         for yaml in ["pages: nope".to_string(), columns_template(20)] {
             let result = panel.show_for_app(Some("left.yaml"), &single(&yaml));
-            assert!(matches!(result, Err(PanelError::Template(_))));
+            assert!(matches!(
+                result,
+                Err(NotShown::DidNotLoad(_) | NotShown::DoesNotFit(_))
+            ));
             assert_eq!(panel.template_name(), Some("keys.yaml"));
             assert_eq!(json(panel.render()), before);
         }
@@ -6215,7 +6254,7 @@ sidebar:
 
     #[test]
     fn a_new_template_is_not_seen_until_the_panel_has_its_view() {
-        type Put = fn(&mut TestPanel<InMemoryConfigStore>, &str, &str) -> Result<(), PanelError>;
+        type Put = fn(&mut TestPanel<InMemoryConfigStore>, &str, &str) -> Result<(), NotShown>;
         let ways: [(&str, Put); 3] = [
             ("switch", |panel, name, yaml| {
                 panel.switch_template(name, &single(yaml))

@@ -73,7 +73,7 @@ pub enum ResolveError {
 #[error("error refreshing keybinds: {0}")]
 pub struct ProviderError(pub String);
 
-#[derive(Debug, thiserror::Error)]
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 #[error("error loading the template: {0}")]
 pub struct TemplateError(pub String);
 

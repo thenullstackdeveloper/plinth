@@ -787,13 +787,13 @@ export const ALongRefusalIsReadWithoutScrolling: Story = {
     backend(
       twoDisplays,
       {},
-      "`full/` does not fit this display: the theme does not fit the panel: page grid height needs 328px but only 300px are available",
+      "`full/` does not fit this display: its buttons need 800 pixels of width, and there are 772 next to the sidebar",
     );
   },
   play: async ({ canvas, canvasElement, userEvent }) => {
     await userEvent.click(await canvas.findByRole("radio", { name: SECOND }));
     const alert = await canvas.findByRole("alert");
-    await expect(alert).toHaveTextContent("only 300px are available");
+    await expect(alert).toHaveTextContent("there are 772 next to the sidebar");
     // The whole message is at the foot of the window, right across it, under both columns.
     const boxOf = (selector: string) => canvasElement.querySelector(selector)!.getBoundingClientRect();
     const inside = boxOf("main.settings-window");

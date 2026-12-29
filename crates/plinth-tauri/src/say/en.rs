@@ -1,6 +1,9 @@
 //! English.
 
+use plinth_domain::{FitArea, InvalidCode, TemplateInvalid};
+
 use super::{Catalogue, Failure, Label};
+use crate::templates::{Refusal, TemplateRefusal};
 
 pub struct English;
 
@@ -42,7 +45,47 @@ impl Catalogue for English {
                 "{error}. No launcher is shown until it is mended and you pick Reload templates \
                  in the tray."
             ),
+            Failure::Template(refusal) => template(refusal),
             Failure::Technical(why) => why.into(),
         }
+    }
+}
+
+fn template(TemplateRefusal { name, why }: &TemplateRefusal) -> String {
+    match why {
+        Refusal::Gone => format!("`{name}` is no longer in its folder"),
+        Refusal::Locked => "The panel is locked: unlock it to change its template".into(),
+        Refusal::DoesNotFit(error) => does_not_fit(name, error),
+        Refusal::DidNotLoad(error) => format!("`{name}` did not load: {}", error.0),
+    }
+}
+
+/// What a template needs and what there is, for who does not write them.
+fn does_not_fit(name: &str, error: &TemplateInvalid) -> String {
+    let InvalidCode::ThemeDoesNotFit {
+        area,
+        needed,
+        available,
+    } = &error.code
+    else {
+        return format!("`{name}` did not load: {error}");
+    };
+    match area {
+        FitArea::PageWidth => format!(
+            "`{name}` does not fit this display: its buttons need {needed} pixels of width, \
+             and there are {available} next to the sidebar"
+        ),
+        FitArea::PageHeight => format!(
+            "`{name}` does not fit this display: its buttons need {needed} pixels of height, \
+             and the panel has {available}"
+        ),
+        FitArea::SidebarHeight => format!(
+            "`{name}` does not fit this display: its sidebar needs {needed} pixels of height, \
+             and the panel has {available}"
+        ),
+        FitArea::SidebarWidth => format!(
+            "The sidebar of `{name}` is too narrow: its buttons need {needed} pixels of width, \
+             and there are {available}"
+        ),
     }
 }
