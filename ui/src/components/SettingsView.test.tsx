@@ -7,7 +7,9 @@ import { beforeEach, expect, test, vi } from "vitest";
 import type { Display, DisplaySettings, KeySize } from "../adapters/panelApi";
 import { usePanelStore } from "../store/panelStore";
 import { component, viewWith } from "../testing/views";
-import { SettingsView } from "./SettingsView";
+import { CATALOGUES, TextsProvider } from "../texts";
+import type { UiLanguage } from "../texts/languages";
+import { ContrastProblems, SettingsView } from "./SettingsView";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn() }));
@@ -761,4 +763,104 @@ test("a refusal is told with its reason, and any pick takes it back", async () =
   await userEvent.click(radio("Fill screen"));
   expect(onError).toHaveBeenLastCalledWith(null);
   expect(invokeMock).not.toHaveBeenCalledWith("set_layout", expect.anything());
+});
+
+// In another language.
+
+/** What a template's colours fall short of: a ratio that is rounded, and others that are whole. */
+const SHORT = [
+  { component: "danger_key", tone: "danger", foreground: "text", background: "key", ratio: 2.08, required: 4.5 },
+  { component: null, tone: null, foreground: "border", background: "panel", ratio: 2, required: 3 },
+  { component: "slot", tone: null, foreground: "text", background: "key", ratio: 12.34, required: 14.5 },
+];
+
+/** The mark between a number and its decimals where each language is spoken. */
+const DECIMAL_MARKS: Record<UiLanguage, "." | ","> = {
+  en: ".",
+  es: ",",
+  "pt-BR": ",",
+  fr: ",",
+  de: ",",
+  pl: ",",
+  ru: ",",
+  "zh-Hans": ".",
+  ja: ".",
+  ko: ".",
+};
+
+test.each(Object.keys(CATALOGUES) as UiLanguage[])("a contrast is written with the decimals of %s", (language) => {
+  render(
+    <TextsProvider language={language}>
+      <ContrastProblems heading="Contrast" failures={SHORT} />
+    </TextsProvider>,
+  );
+  const lines = screen.getAllByRole("listitem").map((line) => line.textContent);
+  // The ratio, always with one decimal, and the one it needs, with those it has.
+  const mark = DECIMAL_MARKS[language];
+  expect(lines.map((line) => line.match(/[\d.,]*\d/g))).toEqual([
+    [`2${mark}1`, "1", `4${mark}5`, "1"],
+    [`2${mark}0`, "1", "3", "1"],
+    [`12${mark}3`, "1", `14${mark}5`, "1"],
+  ]);
+});
+
+test("a contrast that falls short is a whole sentence in Spanish", () => {
+  render(
+    <TextsProvider language="es">
+      <ContrastProblems heading="Contraste" failures={SHORT} />
+    </TextsProvider>,
+  );
+  expect(screen.getAllByRole("listitem").map((line) => line.textContent)).toEqual([
+    "danger_key · text sobre key · 2,1:1 (necesita 4,5:1)",
+    "tema · border sobre panel · 2,0:1 (necesita 3:1)",
+    "slot · text sobre key · 12,3:1 (necesita 14,5:1)",
+  ]);
+});
+
+/** The view in `language`. */
+const speaking = (language: UiLanguage) => (
+  <TextsProvider language={language}>
+    <SettingsView onError={() => {}} />
+  </TextsProvider>
+);
+
+test.each([
+  [3, 8, "Caben hasta 3 filas × 8 teclas"],
+  [1, 8, "Caben hasta 1 fila × 8 teclas"],
+  [3, 1, "Caben hasta 3 filas × 1 tecla"],
+  [1, 1, "Caben hasta 1 fila × 1 tecla"],
+])("%i by %i keys are counted in Spanish", async (rows, cols, line) => {
+  backend(rows, cols);
+  render(speaking("es"));
+  await waitFor(() => expect(document.getElementById("fit-hint")?.textContent).toBe(line));
+});
+
+test("another language changes what the settings say, and not where the focus is", async () => {
+  backend(3, 8, { monitor: DISPLAY2, layout: "fixed" }, threeDisplays);
+  const { rerender } = render(speaking("en"));
+  await screen.findByText("Window on DISPLAY2");
+  const controls = () => [...document.querySelectorAll<HTMLInputElement>("input")];
+  const before = controls();
+  // Three displays, twelve choices and the mouse.
+  expect(before).toHaveLength(16);
+  const chosen = before.map(({ checked }) => checked);
+
+  for (const [english, spanish] of [
+    ["Window", "Ventana"],
+    ["Medium", "Mediano"],
+    ["Follow Windows", "Según Windows"],
+  ]) {
+    act(() => radio(english).focus());
+    rerender(speaking("es"));
+    expect(document.activeElement).toBe(radio(spanish));
+    expect(screen.queryByRole("radio", { name: english })).toBeNull();
+    rerender(speaking("en"));
+    expect(document.activeElement).toBe(radio(english));
+  }
+
+  rerender(speaking("es"));
+  expect(screen.getByText("Ventana en DISPLAY2")).toBeTruthy();
+  // The very same controls: none was made again for its new name.
+  expect(controls().map((control, index) => control === before[index])).toEqual(before.map(() => true));
+  expect(controls().map(({ checked }) => checked)).toEqual(chosen);
 });

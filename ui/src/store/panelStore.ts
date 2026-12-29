@@ -141,7 +141,7 @@ function isNewer(turns: { shown: number }, turn: number): boolean {
   return true;
 }
 
-/** What was asked of Rust and has no answer yet, that brings a view: the presses and the changes of page. */
+/** What was asked of Rust and has no answer yet, that brings a view: the presses, their releases and the changes of page. */
 const asked = new Set<Promise<void>>();
 
 /** Keeps `request` among those with no answer until it has one. */
@@ -271,16 +271,19 @@ export const usePanelStore = create<PanelState>()((set, get) => ({
 
   // A release waits for the down press of the same button that may still be on its way, so
   // Rust never sees it first and leaves the repeat running.
-  releasePress: async (componentId) => {
-    const failed: Failed = { what: "press", button: buttonName(get().view, componentId) };
-    await downs.get(componentId);
-    try {
-      const view = await panelApi.releasePress(componentId);
-      if (view !== null) set({ view });
-    } catch (reason) {
-      set({ error: { failed, reason: String(reason) } });
-    }
-  },
+  releasePress: (componentId) =>
+    untilAnswered(
+      (async () => {
+        const failed: Failed = { what: "press", button: buttonName(get().view, componentId) };
+        await downs.get(componentId);
+        try {
+          const view = await panelApi.releasePress(componentId);
+          if (view !== null) set({ view });
+        } catch (reason) {
+          set({ error: { failed, reason: String(reason) } });
+        }
+      })(),
+    ),
 
   navigate: (intent) =>
     untilAnswered(

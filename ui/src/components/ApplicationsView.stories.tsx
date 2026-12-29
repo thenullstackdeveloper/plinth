@@ -316,3 +316,104 @@ export const RemovingOneCallsRemove: Story = {
     await waitFor(() => expect(view.getByRole("button", { name: "Remove Paint" })).toHaveFocus());
   },
 };
+
+// In Spanish: what the window says, with the names of the templates and the applications as they are.
+
+/** Goes to the applications by the menu in Spanish, and gives their view. */
+async function openInSpanish(canvas: Canvas, userEvent: User) {
+  await userEvent.click(await canvas.findByRole("button", { name: "Aplicaciones" }));
+  return within(await canvas.findByRole("region", { name: "Aplicaciones" }));
+}
+
+/** The rows of the applications, in Spanish. */
+const listedInSpanish = (view: View) =>
+  within(view.getByRole("list", { name: "Aplicaciones con plantilla" })).getAllByRole("listitem");
+
+export const EmptyInSpanish: Story = {
+  name: "Empty in Spanish",
+  parameters: { language: "es" },
+  play: async ({ canvas, userEvent }) => {
+    const view = await openInSpanish(canvas, userEvent);
+    await expect(
+      await view.findByText("Elige una plantilla para un juego o una aplicación, y aparecerá cuando la uses."),
+    ).toBeVisible();
+    await expect(view.getAllByRole("button").map((button) => button.textContent)).toEqual(["Añadir aplicación…"]);
+  },
+};
+
+export const ThreeInSpanish: Story = {
+  name: "Three in Spanish",
+  parameters: { language: "es" },
+  beforeEach: () => backend({ saved: THREE }),
+  play: async ({ canvas, userEvent }) => {
+    const view = await openInSpanish(canvas, userEvent);
+    await waitFor(() => expect(listedInSpanish(view)).toHaveLength(3));
+    for (const [index, { name, program }] of THREE.entries()) {
+      const row = within(listedInSpanish(view)[index]);
+      await expect(row.getByText(program)).toBeVisible();
+      const select = row.getByRole<HTMLSelectElement>("combobox", { name: `Plantilla para ${name}` });
+      await expect(shown(select)).toBe(["raid", "work", "features"][index]);
+      const groups = [...select.querySelectorAll("optgroup")].map(({ label }) => label);
+      await expect(groups).toEqual(["Incluidas", "Mis plantillas"]);
+      await expect(row.getByRole("button", { name: `Quitar ${name}` })).toHaveTextContent(/^Quitar$/);
+    }
+  },
+};
+
+export const AddingInSpanish: Story = {
+  name: "Adding in Spanish",
+  parameters: { language: "es" },
+  beforeEach: () => backend({ saved: [THREE[1]], open: [ENSHROUDED, NOTEPAD] }),
+  play: async ({ canvas, userEvent }) => {
+    const view = await openInSpanish(canvas, userEvent);
+    await userEvent.click(await view.findByRole("button", { name: "Añadir aplicación…" }));
+    const adding = within(await view.findByRole("group", { name: "Añadir una aplicación" }));
+    await expect(
+      await adding.findByRole("button", { name: "Enshrouded, Enshrouded - Flameborn, enshrouded.exe" }),
+    ).toBeVisible();
+    await expect(
+      adding.getByText("¿Se abre desde un lanzador? Abre primero el juego y elígelo aquí, no el lanzador."),
+    ).toBeVisible();
+    await expect(adding.getAllByRole("button").slice(1).map((button) => button.textContent)).toEqual([
+      "Elegir un archivo…",
+      "Cancelar",
+    ]);
+  },
+};
+
+export const WaitingInSpanish: Story = {
+  name: "Waiting in Spanish",
+  parameters: { language: "es" },
+  beforeEach: () => backend({ saved: [THREE[1]], open: [ENSHROUDED] }),
+  play: async ({ canvas, userEvent }) => {
+    const view = await openInSpanish(canvas, userEvent);
+    await userEvent.click(await view.findByRole("button", { name: "Añadir aplicación…" }));
+    await userEvent.click(await view.findByRole("button", { name: /^Enshrouded, / }));
+    const select = await view.findByRole<HTMLSelectElement>("combobox", { name: "Plantilla para Enshrouded" });
+    await expect(shown(select)).toBe("Elige una plantilla…");
+    await expect(select).toHaveAccessibleDescription("Elige una plantilla para añadirla");
+    const waiting = within(listedInSpanish(view)[1]);
+    await expect(waiting.getAllByRole("button").map((button) => button.textContent)).toEqual(["Volver"]);
+  },
+};
+
+export const ProblemInSpanish: Story = {
+  name: "Problem in Spanish",
+  parameters: { language: "es" },
+  // Why it is not on the panel comes from Rust, already in the language of the window.
+  beforeEach: () =>
+    backend({ saved: [{ ...THREE[0], template: "broken.yaml" }, THREE[1]] }, [
+      { key: "broken.yaml", label: "broken (no válida)", refuse: "`a` y `b` comparten una celda en la página main" },
+      WORK,
+    ]),
+  play: async ({ canvas, userEvent }) => {
+    const view = await openInSpanish(canvas, userEvent);
+    const broken = await view.findByRole<HTMLSelectElement>("combobox", { name: "Plantilla para Enshrouded" });
+    await expect(shown(broken)).toBe("broken (no válida)");
+    await expect(broken).toHaveAccessibleDescription("`a` y `b` comparten una celda en la página main");
+    await expect(view.getByText("`a` y `b` comparten una celda en la página main")).toBeVisible();
+    await expect(
+      view.getByRole("combobox", { name: "Plantilla para Notepad" }),
+    ).not.toHaveAccessibleDescription();
+  },
+};

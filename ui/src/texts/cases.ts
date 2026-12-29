@@ -16,8 +16,33 @@ export const cases: Record<string, unknown[][]> = {
   "panel.where.folderNamed": [["‹path›", "‹name›"]],
   "panel.where.folderPage": [["‹path›", 3, 12]],
   "panel.where.folderPageNamed": [["‹path›", 3, 12, "‹name›"]],
+  "applications.templateFor": [["‹name›"]],
+  "applications.removeOne": [["‹name›"]],
+  "common.invalid": [["‹name›"]],
+  "settings.template.asking": [["‹name›"]],
+  "settings.template.inUse": [["‹app›"]],
+  "settings.template.inUseOver": [["‹app›", "‹name›"]],
+  "settings.template.missing": [["‹name›"]],
+  "settings.template.refused": [["‹name›"]],
+  "settings.map.display": [["‹name›", "‹size›"]],
+  "settings.map.mainDisplay": [["‹name›", "‹size›"]],
+  "settings.map.main": [["‹name›"]],
+  "settings.map.notConnected": [["‹name›"]],
+  "settings.map.unfit": [["‹name›"]],
+  "settings.map.fullScreenOn": [["‹name›"]],
+  "settings.map.windowOn": [["‹name›"]],
+  "settings.keySize.fits": [
+    [1, 1],
+    [1, 7],
+    [3, 1],
+    [3, 8],
+  ],
   "settings.language.system": [["‹name›"]],
+  "settings.check.button": [["‹id›", "‹text›", "‹background›", "‹ratio›", "‹needed›"]],
+  "settings.check.theme": [["‹text›", "‹background›", "‹ratio›", "‹needed›"]],
 };
 
 /** The texts that are written in a language as in English, by their paths. */
-export const sameAsEnglish: Partial<Record<UiLanguage, string[]>> = {};
+export const sameAsEnglish: Partial<Record<UiLanguage, string[]>> = {
+  es: ["settings.panel", "settings.map.display"],
+};

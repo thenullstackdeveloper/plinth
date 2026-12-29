@@ -872,3 +872,57 @@ export const WithoutContrastProblems: Story = {
     await expect(within(check).queryAllByRole("listitem")).toHaveLength(0);
   },
 };
+
+export const InSpanish: Story = {
+  name: "In Spanish",
+  parameters: { language: "es" },
+  beforeEach: () => {
+    backend(threeDisplays, { layout: "fixed" }, undefined, undefined, true);
+    checks = [
+      {
+        component: "danger_key",
+        tone: "danger",
+        foreground: "color.button.text.rest",
+        background: "color.button.background.rest",
+        ratio: 2.08,
+        required: 4.5,
+      },
+    ];
+  },
+  play: async ({ canvas }) => {
+    const map = await canvas.findByRole("group", { name: "Dónde va el panel" });
+    await expect(within(map).getByRole("radio", { name: "DISPLAY1, 5120 × 1440, pantalla principal" })).toBeChecked();
+    await expect(within(map).getByText("DISPLAY1 · principal")).toBeVisible();
+    await expect(canvas.getByText("Ventana en DISPLAY1")).toBeVisible();
+    await expect(await canvas.findByRole("combobox", { name: "Plantilla" })).toBeVisible();
+    const menu = within(await canvas.findByRole("navigation", { name: "Secciones" }));
+    await expect(menu.getAllByRole("button").map((entry) => entry.textContent)).toEqual(["Panel", "Aplicaciones"]);
+
+    // Each setting with its choices, in the order of the window.
+    const groups = canvas.getAllByRole("group").filter((group) => group !== map && group.closest("select") === null);
+    await expect(
+      groups.map((group) => [
+        group.querySelector("legend")?.textContent,
+        ...within(group).getAllByRole("radio").map((choice) => choice.closest("label")?.textContent),
+      ]),
+    ).toEqual([
+      ["Mostrar como", "Pantalla completa", "Ventana"],
+      ["Lado de la barra lateral", "Izquierda", "Derecha"],
+      ["Distribución", "Llenar pantalla", "Teclas fijas"],
+      ["Tamaño de tecla", "Pequeño", "Mediano", "Grande"],
+      ["Animaciones", "Siempre", "Según Windows", "Reducir movimiento"],
+    ]);
+    const mouse = canvas.getByRole("checkbox", { name: "Mantener el ratón fuera del panel" });
+    await expect(mouse).toHaveAccessibleDescription(
+      "Solo con el panel a pantalla completa, en una pantalla que no sea la principal",
+    );
+    await expect(canvas.getByRole("group", { name: "Tamaño de tecla" })).toHaveAccessibleDescription(
+      "El tamaño de todas las teclas Caben hasta 3 filas × 8 teclas",
+    );
+
+    const check = await canvas.findByRole("region", { name: "Revisión de la plantilla" });
+    await expect(within(check).getByRole("listitem")).toHaveTextContent(
+      "danger_key · color.button.text.rest sobre color.button.background.rest · 2,1:1 (necesita 4,5:1)",
+    );
+  },
+};

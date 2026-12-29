@@ -3,6 +3,9 @@ import { type BrowserContext, expect, type Locator, type Page, test } from "@pla
 import svgStills from "../src/testing/fixtures/svg-stills.json" with { type: "json" };
 import type { KeySize, OpenApplication } from "../src/adapters/panelApi";
 import defaultTheme from "../src/testing/fixtures/themes/default.json" with { type: "json" };
+import { CATALOGUES } from "../src/texts";
+import { sameAsEnglish } from "../src/texts/cases";
+import type { UiLanguage } from "../src/texts/languages";
 import {
   app,
   calls,
@@ -640,13 +643,20 @@ test("the language chosen in the settings changes the dialog that is on the pane
 /** The last thing of the settings, whatever the language. */
 const contrastCheck = (page: Page): Locator => page.locator(".settings-window__options .import-view__notes");
 
-/** Opens Plinth settings in the language `chosen` of the ten, with three displays, and waits until all of it is painted. */
-async function openSpeaking(page: Page, chosen: string): Promise<void> {
-  await installFakeBackend(page, { displays: THREE_DISPLAYS, language: { offered: TEN_LANGUAGES, chosen } });
-  await page.goto(`/?lang=${chosen}#settings`);
+/**
+ * Opens Plinth settings in the language `tag`, the one of the system unless `options` says one is
+ * chosen, with the ten to choose from, and waits until all of it is painted. Nothing in it is looked
+ * for by its text.
+ */
+async function openSpeaking(page: Page, tag: string, options: FakeOptions = {}): Promise<void> {
+  await installFakeBackend(page, { language: { offered: TEN_LANGUAGES, system: tag }, ...options });
+  await page.goto(`/?lang=${tag}#settings`);
   await expect(language(page)).toBeVisible();
+  await expect(page.locator(".settings-window__template select")).toBeVisible();
+  await expect(menuEntries(page)).toHaveCount(2);
   await expect(page.locator(".display-map")).toBeVisible();
   await expect(contrastCheck(page)).toBeVisible();
+  await expect(miniature(page)).toBeVisible();
   await expect(page.locator("main.settings-window")).toHaveCSS("background-color", "rgb(17, 18, 26)");
   await page.evaluate(async () => {
     await document.fonts.ready;
@@ -654,18 +664,8 @@ async function openSpeaking(page: Page, chosen: string): Promise<void> {
   });
 }
 
-for (const [name, chosen] of [
-  ["English", "en"],
-  ["Spanish", "es"],
-] as const) {
-  test(`every setting is in view with the language among them, in ${name}`, async ({ page }) => {
-    await openSpeaking(page, chosen);
-    await expect(language(page)).toBeInViewport({ ratio: 1 });
-    for (const selector of SCROLLERS) expect(await overflowOf(page, selector), selector).toEqual(NO_OVERFLOW);
-    expect(await cutTexts(page)).toEqual([]);
-    await expect(contrastCheck(page)).toBeInViewport({ ratio: 1 });
-  });
-}
+/** The entries of the menu, whatever the language: the panel and the applications. */
+const menuEntries = (page: Page): Locator => page.locator(".settings-window__menu button");
 
 test("a window that opens in Spanish is never painted in English first", async ({ page }) => {
   await page.addInitScript(() => {
@@ -689,7 +689,7 @@ test("a window that opens in Spanish is never painted in English first", async (
     };
     requestAnimationFrame(everyFrame);
   });
-  await openSpeaking(page, "es");
+  await openSpeaking(page, "es", { language: { offered: TEN_LANGUAGES, chosen: "es" } });
   await expect(language(page)).toHaveAccessibleName("Idioma · Language");
   const seen = await page.evaluate(
     () => (window as unknown as { __seen: { langs: string[]; names: string[] } }).__seen,
@@ -2779,3 +2779,263 @@ test("an application with a name of 80 letters stays inside the window", async (
   expect(apart, `${JSON.stringify(select)} and ${JSON.stringify(remove)}`).toBe(true);
   expect(await scrolling(page)).toEqual([]);
 });
+
+// --- Every language Plinth has its texts in ---
+
+/** Goes to the applications by the menu, whatever the language. */
+async function goToApplications(page: Page): Promise<void> {
+  await menuEntries(page).nth(1).click();
+  await expect(page.locator(".settings-window__applications button").first()).toBeVisible();
+}
+
+/** What each `select` of the window shows that is wider than the room it has for it. */
+const cutChoices = (page: Page): Promise<string[]> =>
+  page.locator("main.settings-window select").evaluateAll((selects) =>
+    (selects as HTMLSelectElement[]).flatMap((select) => {
+      const text = select.selectedOptions[0]?.text ?? "";
+      // The same one, as wide as what it shows.
+      const alone = select.cloneNode() as HTMLSelectElement;
+      alone.append(new Option(text));
+      alone.style.cssText = "position: absolute; width: auto; max-width: none; flex: none";
+      select.after(alone);
+      const { width } = alone.getBoundingClientRect();
+      alone.remove();
+      return width > select.getBoundingClientRect().width + 0.5 ? [text] : [];
+    }),
+  );
+
+/** The rows of choices that are not in one line, by their number: a choice under another, or with its text in two lines. */
+const brokenRows = (page: Page): Promise<number[]> =>
+  page.locator(".settings-window__options-row").evaluateAll((all) =>
+    all.flatMap((row, index) => {
+      const labels = [...row.querySelectorAll("label")];
+      const tops = new Set(labels.map((label) => Math.round(label.getBoundingClientRect().top)));
+      const lines = labels.map((label) => {
+        const range = document.createRange();
+        range.selectNodeContents(label.lastChild!);
+        return range.getClientRects().length;
+      });
+      return labels.length > 1 && tops.size === 1 && lines.every((count) => count === 1) ? [] : [index];
+    }),
+  );
+
+/** All of the settings of the panel is in the window: nothing scrolls, is cut or takes a line more than it has. */
+async function expectAllInView(page: Page): Promise<void> {
+  for (const selector of SCROLLERS) expect(await overflowOf(page, selector), selector).toEqual(NO_OVERFLOW);
+  expect(await cutTexts(page), "texts that are cut").toEqual([]);
+  expect(await cutChoices(page), "choices that are cut").toEqual([]);
+  await expect(page.locator(".settings-window__options-row")).toHaveCount(5);
+  expect(await brokenRows(page), "rows of choices in more than a line").toEqual([]);
+  await expect(language(page)).toBeInViewport({ ratio: 1 });
+  await expect(contrastCheck(page)).toBeInViewport({ ratio: 1 });
+}
+
+/** The two templates of the user, which the applications have. */
+const MINE: FakeOptions["templates"] = { user: [RAID, WORK] };
+
+const CALCULATOR: OpenApplication = { program: "calc.exe", name: "Calculator", title: "Calculator" };
+
+/** What the applications show in each of their states: what the backend has, and how it is reached. */
+const APPLICATION_STATES: { name: string; options: FakeOptions; reach?: (page: Page) => Promise<void> }[] = [
+  { name: "none", options: { templates: MINE } },
+  { name: "three", options: { templates: MINE, applications: { saved: THREE } } },
+  {
+    name: "one with a problem",
+    options: { templates: MINE, applications: { saved: [saved(NOTEPAD, "old.yaml")] } },
+  },
+  {
+    name: "adding one",
+    options: { templates: MINE, applications: { open: [CALCULATOR] } },
+    reach: async (page) => {
+      await page.locator(".settings-window__applications button").last().click();
+      await expect(page.locator(".settings-window__open-item")).toBeVisible();
+    },
+  },
+  {
+    name: "adding one with nothing open",
+    options: { templates: MINE, applications: { open: [] } },
+    reach: async (page) => {
+      await page.locator(".settings-window__applications button").last().click();
+      await expect(page.locator(".settings-window__add button")).toHaveCount(2);
+    },
+  },
+  {
+    name: "one without a template yet",
+    options: { templates: MINE, applications: { saved: THREE, open: [CALCULATOR] } },
+    reach: async (page) => {
+      await page.locator(".settings-window__applications button").last().click();
+      await page.locator(".settings-window__open-item").click();
+      await expect(page.locator(".settings-window__application[data-pending] select")).toBeFocused();
+    },
+  },
+];
+
+/** Every language Plinth has its texts in. */
+const SPOKEN = Object.keys(CATALOGUES) as UiLanguage[];
+
+for (const tag of SPOKEN) {
+  for (const { name, options, displays } of DESKS) {
+    test(`in ${tag} every setting is in view with ${name}`, async ({ page }) => {
+      await openSpeaking(page, tag, options);
+      await expect(page.locator(".display-map__display")).toHaveCount(displays);
+      await expectAllInView(page);
+    });
+  }
+
+  test(`in ${tag} every setting is in view under a template that waits`, async ({ page }) => {
+    await openSpeaking(page, tag, { displays: THREE_DISPLAYS, templates: { waiting: RAID_NAMED, user: [RAID] } });
+    await expect(waitingLine(page)).toBeInViewport({ ratio: 1 });
+    await expectAllInView(page);
+  });
+
+  test(`in ${tag} every setting is in view on a display of 1024 pixels of width`, async ({ page }) => {
+    await page.setViewportSize({ width: 1008, height: 730 });
+    await openSpeaking(page, tag, { displays: THREE_DISPLAYS });
+    await expectAllInView(page);
+    for (const entry of await menuEntries(page).all()) {
+      expect(await entry.evaluate((button) => button.scrollWidth - button.clientWidth)).toBe(0);
+    }
+  });
+
+  test(`in ${tag} everything is reached in a small window`, async ({ page }) => {
+    await page.setViewportSize({ width: 600, height: 400 });
+    await openSpeaking(page, tag, { displays: THREE_DISPLAYS });
+    // It scrolls whole, and only downwards.
+    expect((await overflowOf(page, ".settings-window__body")).down).toBeGreaterThan(0);
+    expect(await overflowOf(page, ".settings-window__options")).toEqual(NO_OVERFLOW);
+    for (const selector of SCROLLERS) expect((await overflowOf(page, selector)).across, selector).toBe(0);
+    expect(await cutChoices(page)).toEqual([]);
+    expect(await brokenRows(page)).toEqual([]);
+    for (const entry of await menuEntries(page).all()) await expect(entry).toBeInViewport({ ratio: 1 });
+    const labels = page.locator(".settings-window__body label");
+    // Three displays, twelve choices, the mouse and the language.
+    await expect(labels).toHaveCount(17);
+    for (const label of await labels.all()) {
+      await label.scrollIntoViewIfNeeded();
+      await expect(label).toBeInViewport({ ratio: 1 });
+    }
+    await wheelTo(page, ".settings-window__body", contrastCheck(page).locator("p"));
+  });
+
+  for (const { name, options, reach } of APPLICATION_STATES) {
+    test(`in ${tag} the applications are whole: ${name}`, async ({ page }) => {
+      await openSpeaking(page, tag, options);
+      await goToApplications(page);
+      await reach?.(page);
+      expect(await scrolling(page)).toEqual([]);
+      expect(await cutTexts(page)).toEqual([]);
+      expect(await cutChoices(page)).toEqual([]);
+
+      // In a small one, it only scrolls downwards.
+      await page.setViewportSize({ width: 600, height: 400 });
+      expect((await scrolling(page)).filter(({ across }) => across > 0)).toEqual([]);
+      const controls = page.locator(".settings-window__applications :is(button, select)");
+      for (const control of await controls.all()) {
+        await control.scrollIntoViewIfNeeded();
+        await expect(control).toBeInViewport({ ratio: 1 });
+      }
+    });
+  }
+}
+
+/** What the window says, on screen or to a screen reader, without what is on the small panel. */
+const saidIn = (page: Page): Promise<string[]> =>
+  page.locator("main.settings-window").evaluate((main) => {
+    const apart = (element: Element | null) => element?.closest(".panel-miniature") !== null;
+    const said: string[] = [];
+    const texts = document.createTreeWalker(main, NodeFilter.SHOW_TEXT);
+    while (texts.nextNode()) if (!apart(texts.currentNode.parentElement)) said.push(texts.currentNode.textContent ?? "");
+    for (const element of main.querySelectorAll("*")) {
+      if (apart(element)) continue;
+      for (const name of ["aria-label", "title", "label", "placeholder"]) said.push(element.getAttribute(name) ?? "");
+    }
+    return said.map((text) => text.trim()).filter((text) => /\p{L}{2}/u.test(text));
+  });
+
+/** What there is to read in the window that needs more than one state of it, with the names and texts Rust gives. */
+const READ_STATES: { name: string; options: FakeOptions; reach?: (page: Page) => Promise<void> }[] = [
+  { name: "the panel, and no template of the user", options: { displays: THREE_DISPLAYS } },
+  { name: "with a display missing", options: { saved: { monitor: "\\\\.\\DISPLAY9", fullScreen: true } } },
+  {
+    name: "with a template that waits for its display",
+    options: {
+      saved: { monitor: "\\\\.\\DISPLAY9", fullScreen: true },
+      templates: { waiting: RAID_NAMED, ...MINE },
+    },
+  },
+  {
+    name: "with a template that does not fit",
+    options: { templates: { waiting: RAID_NAMED, ...MINE } },
+  },
+  {
+    name: "with an application in use",
+    options: {
+      templates: { app: "Notepad", waiting: DEFAULT_TEMPLATES.active, active: { key: "work.yaml", label: "work" }, ...MINE },
+      applications: { saved: THREE, inUse: "notepad.exe" },
+    },
+  },
+  {
+    name: "with a question on the panel",
+    options: {
+      templates: { app: "Notepad", active: { key: "work.yaml", label: "work" }, ...MINE },
+      applications: { saved: THREE, inUse: "notepad.exe" },
+      asked: "raid.yaml",
+    },
+  },
+  {
+    name: "with a display that no template fits",
+    options: { displays: THREE_DISPLAYS, saved: { monitor: TOUCH.id, fullScreen: true } },
+    reach: async (page) => {
+      await emitDisplaysChanged(page, THREE_DISPLAYS, { monitor: WIDE.id, fullScreen: false });
+      await expect(page.locator(".settings-window__missing")).toBeVisible();
+    },
+  },
+  { name: "with the panel locked", options: { locked: true } },
+  { name: "with contrast problems", options: { contrast: contrastProblems(2) } },
+  { name: "with Fixed keys and every size", options: { ...inARow(7), saved: { layout: "fixed", keySize: "large" } } },
+  { name: "with Fixed keys and Large too big", options: { ...inARow(8), saved: { layout: "fixed", keySize: "large" } } },
+  { name: "with Fixed keys and only Small", options: { ...inARow(9), saved: { layout: "fixed", keySize: "medium" } } },
+  { name: "with a template that sets its keys", options: { ...withItsOwnKeys(7), saved: { layout: "fixed" } } },
+  { name: "with the animations of Windows", options: { motion: "system" } },
+  { name: "with reduced motion", options: { motion: "reduced" } },
+  ...APPLICATION_STATES.map(({ name, options, reach }) => ({
+    name: `the applications, ${name}`,
+    options,
+    reach: async (page: Page) => {
+      await goToApplications(page);
+      await reach?.(page);
+    },
+  })),
+];
+
+/** What is the same in every language: names of displays, languages, programs and templates, the tokens of a theme, and Rust's own texts. */
+const NAMES =
+  /^(DISPLAY\d$|DISPLAY\d, \d+ × \d+$|desktop\/$|features$|raid$|work$|old$|`old` is no longer|Notepad$|Paint$|Enshrouded$|Calculator(, |$)|[\w-]+\.exe$)/;
+
+/** The texts of `tag` that its catalogue says are as in English. */
+function sameIn(tag: UiLanguage): unknown[] {
+  return (sameAsEnglish[tag] ?? []).map((path) =>
+    path.split(".").reduce<unknown>((zone, key) => (zone as Record<string, unknown>)[key], CATALOGUES[tag]),
+  );
+}
+
+for (const tag of SPOKEN.filter((each) => each !== "en")) {
+  for (const { name, options, reach } of READ_STATES) {
+    test(`nothing of the window is left in English in ${tag}: ${name}`, async ({ page, context }) => {
+      const inEnglish = await context.newPage();
+      await inEnglish.setViewportSize({ width: 1040, height: 600 });
+      const said: string[][] = [];
+      for (const [each, speaks] of [[inEnglish, "en"], [page, tag]] as const) {
+        await openSpeaking(each, speaks, options);
+        await reach?.(each);
+        said.push(await saidIn(each));
+      }
+      const [english, other] = said;
+      expect(other.length).toBeGreaterThan(10);
+      const own = TEN_LANGUAGES.map((one) => one.name);
+      const same = sameIn(tag);
+      const left = other.filter((text) => english.includes(text) && !NAMES.test(text) && !own.includes(text) && !same.includes(text));
+      expect([...new Set(left)]).toEqual([]);
+    });
+  }
+}

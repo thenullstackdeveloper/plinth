@@ -408,6 +408,24 @@ test("retell asks again once a page on its way has come, which may be in the lan
   expect(usePanelStore.getState().view).toEqual(spanish);
 });
 
+test("retell asks again once the lift of a button that repeats is answered", async () => {
+  const [english, spanish] = ["Volume up", "Subir volumen"].map((label) => viewWith([[component("volume_up", label)]]));
+  let answer: (view: RenderView) => void = () => {};
+  usePanelStore.setState({ view: english });
+  invokeMock.mockImplementation((command) =>
+    command === "release_press" ? new Promise((resolve) => (answer = resolve)) : Promise.resolve(spanish),
+  );
+
+  const lifted = usePanelStore.getState().releasePress("volume_up");
+  await vi.waitFor(() => expect(invokeMock).toHaveBeenCalledWith("release_press", expect.anything()));
+  const told = usePanelStore.getState().retell();
+  await vi.waitFor(() => expect(usePanelStore.getState().view).toEqual(spanish));
+  answer(english);
+  await Promise.all([lifted, told]);
+
+  expect(usePanelStore.getState().view).toEqual(spanish);
+});
+
 test("retell asks once when nothing is on its way, and an error stays", async () => {
   const error = { failed: { what: "page" as const }, reason: "gone" };
   const view = viewWith([[component("volume_up", "Volume up")]]);

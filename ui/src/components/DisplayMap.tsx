@@ -2,6 +2,7 @@ import type { CSSProperties } from "react";
 
 import type { Display } from "../adapters/panelApi";
 import { layOut, mainDisplay, MIN_SIDE } from "../displayMap";
+import { useTexts } from "../texts";
 
 /** The room the map has in the window: its column's width, and what leaves the rest of the column in view. */
 const BOX = { width: 380, height: 220 };
@@ -35,15 +36,16 @@ export function DisplayMap(props: {
   onPick: (index: number) => void;
 }) {
   const { displays, chosen, fullScreen } = props;
+  const { map } = useTexts().settings;
   const { height, places } = layOut(displays, BOX);
   const main = mainDisplay(displays);
   return (
     <fieldset className="display-map">
-      <legend className="settings-window__title">Where the panel goes</legend>
+      <legend className="settings-window__title">{map.title}</legend>
       <div className="display-map__area" style={{ width: BOX.width, height }}>
         {displays.map((display, index) => {
           const size = `${display.width} × ${display.height}`;
-          const name = `${display.name}, ${size}${display.primary ? ", main display" : ""}`;
+          const name = display.primary ? map.mainDisplay(display.name, size) : map.display(display.name, size);
           const place = places[index];
           // One drawn larger than it is can lie over its neighbour: it stays on top.
           const raised = place.width === MIN_SIDE || place.height === MIN_SIDE;
@@ -67,8 +69,7 @@ export function DisplayMap(props: {
                 <span className="display-map__window" style={windowOn(display)} aria-hidden="true" />
               )}
               <span className="display-map__name">
-                {display.name}
-                {display.primary && " · main"}
+                {display.primary ? map.main(display.name) : display.name}
               </span>
               <span className="display-map__size">{size}</span>
             </label>

@@ -400,6 +400,24 @@ test("a notice on screen stays as it came out in another language", async () => 
   expect(screen.getByRole("alert").textContent).toBe(said);
 });
 
+test("the card of a template that did not load stays whole as it came out in another language", async () => {
+  backend(viewWith([[volumeUp]]));
+  render(<App />);
+  await screen.findByRole("button", { name: "Volume up" });
+  await act(async () => emit("template-error", { name: "broken", message: "no pages" }));
+  const lines = () => [...screen.getByRole("alert").children].map((line) => line.textContent);
+  const came = lines();
+  expect(came).toContain("Close");
+
+  await act(async () => emit("language-changed", "es"));
+  expect(lines()).toEqual(came);
+
+  // The next one is in the new language, its button too.
+  await userEvent.click(screen.getByRole("button", { name: "Close" }));
+  await act(async () => emit("template-error", { name: "broken", message: "no pages" }));
+  expect(lines()).toEqual(["`broken` no se cargó", "no pages", "Cerrar"]);
+});
+
 test("the next notice after a change of language is in the new one", async () => {
   let reason = "first";
   const refuse = () => Promise.reject(reason);

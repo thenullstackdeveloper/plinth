@@ -11,6 +11,7 @@ import {
   type TemplateList,
 } from "../adapters/panelApi";
 import { subscription } from "../subscription";
+import { type Texts, useTexts } from "../texts";
 
 /** The name of the template compiled into Plinth, which has no file. */
 const EMBEDDED = "desktop";
@@ -30,14 +31,16 @@ async function displayIsMissing(): Promise<boolean> {
  * application has its own there, or why the one the user chose is not there. One at a time, what
  * matters most to who is about to choose.
  */
-function lineUnder({ app, waiting, locked, question }: TemplateList, missing: boolean): string | null {
-  if (locked) return "Panel locked: unlock it to change template";
-  if (question !== null) return `Answer on the panel: change to \`${question.label}\`?`;
-  if (app !== null) {
-    return `${app} is in use.${waiting === null ? "" : ` \`${waiting.label}\` comes back when you leave it.`}`;
-  }
+function lineUnder(
+  { app, waiting, locked, question }: TemplateList,
+  missing: boolean,
+  { common, settings: { template } }: Texts,
+): string | null {
+  if (locked) return common.locked;
+  if (question !== null) return template.asking(question.label);
+  if (app !== null) return waiting === null ? template.inUse(app) : template.inUseOver(app, waiting.label);
   if (waiting === null) return null;
-  return `\`${waiting.label}\` ${missing ? "comes back with its display." : "is not on the panel: it does not load or fit."}`;
+  return missing ? template.missing(waiting.label) : template.refused(waiting.label);
 }
 
 /** The templates of a folder under its name, as the tray's menu groups them. */
@@ -56,10 +59,11 @@ function Group(props: { label: string; templates: TemplateChoice[]; none?: React
 
 /** The templates of both folders, to choose one in a `select`. */
 export function TemplateGroups({ builtin, user }: Pick<TemplateList, "builtin" | "user">) {
+  const { common } = useTexts();
   return (
     <>
-      <Group label="Built-in" templates={builtin} />
-      <Group label="My templates" templates={user} none={<option disabled>(none)</option>} />
+      <Group label={common.builtIn} templates={builtin} />
+      <Group label={common.myTemplates} templates={user} none={<option disabled>{common.none}</option>} />
     </>
   );
 }
@@ -77,6 +81,7 @@ export function TemplateGroups({ builtin, user }: Pick<TemplateList, "builtin" |
  * meanwhile. While a pick is being answered another is not taken.
  */
 export function TemplatePicker({ onError }: { onError: (reason: string | null) => void }) {
+  const texts = useTexts();
   const [list, setList] = useState<TemplateList | null>(null);
   const [missing, setMissing] = useState(false);
   /** The one picked, shown at once, while it is being answered. */
@@ -129,12 +134,12 @@ export function TemplatePicker({ onError }: { onError: (reason: string | null) =
 
   if (list === null) return null;
   const { active, builtin, user } = list;
-  const line = lineUnder(list, missing);
+  const line = lineUnder(list, missing, texts);
   const listed = active !== null && [...builtin, ...user].some(({ key }) => key === active.key);
   return (
     <header className="settings-window__head">
       <label className="settings-window__template">
-        <span className="settings-window__label">Template</span>
+        <span className="settings-window__label">{texts.settings.template.title}</span>
         <select
           className="settings-window__select"
           value={picked ?? (listed ? active.key : "")}

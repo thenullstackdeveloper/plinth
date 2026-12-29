@@ -6,6 +6,8 @@ import { fileURLToPath } from "node:url";
 import { storyNameFromExport, toId } from "storybook/internal/csf";
 import { describe, expect, it } from "vitest";
 
+import { en } from "../src/texts/en";
+
 const repo = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const read = (path) => readFileSync(join(repo, path), "utf8");
 
@@ -25,6 +27,12 @@ const part = (markdown, heading) =>
   prose(markdown)
     .split(/^#{1,6} /m)
     .find((piece) => piece.startsWith(`${heading}\n`));
+
+// Every text of a catalogue that is always the same, whatever zone it is in.
+const textsOf = (catalogue) =>
+  Object.values(catalogue).flatMap((each) =>
+    typeof each === "string" ? [each] : typeof each === "object" && each !== null ? textsOf(each) : [],
+  );
 
 // What each kind of background costs, as a share of one core, and the words it goes with.
 const COSTS = [
@@ -652,12 +660,9 @@ describe("docs", () => {
     expectParts(USING, "Using Plinth", USING_PARTS);
     const settings = section(prose(read(USING)), "Plinth settings");
     expect(headingsOf(settings).filter(({ level }) => level === 3).map(({ text }) => text)).toEqual(SETTINGS);
-    // As the window writes them.
-    const views = ["SettingsView", "TemplatePicker", "DisplayMap", "SettingsMenu"]
-      .map((name) => read(`ui/src/components/${name}.tsx`))
-      .join("\n");
-    const written = (name) => [`title="${name}"`, `heading="${name}"`, `>${name}</`, `label: "${name}"`].some((text) => views.includes(text));
-    expect(SETTINGS.filter((name) => !written(name)), "names the window does not have").toEqual([]);
+    // As the window writes them, in English.
+    const written = textsOf(en);
+    expect(SETTINGS.filter((name) => !written.includes(name)), "names the window does not have").toEqual([]);
   });
 
   it("your templates has a part for each thing", () => {

@@ -15,6 +15,7 @@ import {
   type TemplateList,
 } from "../adapters/panelApi";
 import { subscription } from "../subscription";
+import { useTexts } from "../texts";
 import { TemplateGroups } from "./TemplatePicker";
 
 /** What a row asks for: its template, or to go. */
@@ -35,8 +36,9 @@ interface RowProps {
 function Row(props: RowProps) {
   const { name, program, template, problem, templates } = props;
   const why = useId();
+  const { applications: texts } = useTexts();
   const pending = template === null;
-  const note = pending ? "Choose a template to add it" : problem;
+  const note = pending ? texts.chooseToAdd : problem;
   const listed = template !== null && [...templates.builtin, ...templates.user].some(({ key }) => key === template.key);
   return (
     <li className="settings-window__application" data-pending={pending || undefined}>
@@ -46,7 +48,7 @@ function Row(props: RowProps) {
       </div>
       <select
         className="settings-window__select"
-        aria-label={`Template for ${name}`}
+        aria-label={texts.templateFor(name)}
         aria-describedby={note === null ? undefined : why}
         value={listed ? template.key : ""}
         onChange={(event) => props.onTemplate(event.target.value)}
@@ -54,24 +56,24 @@ function Row(props: RowProps) {
         {/* A select whose value is not in it would show another one as chosen. */}
         {!listed && (
           <option value="" disabled>
-            {template?.label ?? "Choose a template…"}
+            {template?.label ?? texts.choose}
           </option>
         )}
         <TemplateGroups builtin={templates.builtin} user={templates.user} />
       </select>
       {pending ? (
         <button type="button" className="settings-window__button" onClick={props.onBack}>
-          Back
+          {texts.back}
         </button>
       ) : (
         <button
           type="button"
           className="settings-window__button"
           data-remove
-          aria-label={`Remove ${name}`}
+          aria-label={texts.removeOne(name)}
           onClick={props.onRemove}
         >
-          Remove
+          {texts.remove}
         </button>
       )}
       {note !== null && (
@@ -90,16 +92,17 @@ function AddApplication(props: {
   onFile: () => void;
   onCancel: () => void;
 }) {
+  const { applications: texts } = useTexts();
   const group = useRef<HTMLDivElement>(null);
   const ready = props.open !== null;
   useEffect(() => {
     if (ready) group.current?.querySelector("button")?.focus();
   }, [ready]);
   return (
-    <div ref={group} className="settings-window__add" role="group" aria-label="Add an application">
+    <div ref={group} className="settings-window__add" role="group" aria-label={texts.adding}>
       {props.open !== null && (
         <>
-          {props.open.length === 0 && <p className="settings-window__hints">No other application is open.</p>}
+          {props.open.length === 0 && <p className="settings-window__hints">{texts.noneOpen}</p>}
           {props.open.length > 0 && (
             <div className="settings-window__open">
               {props.open.map((application) => (
@@ -117,15 +120,13 @@ function AddApplication(props: {
               ))}
             </div>
           )}
-          <p className="settings-window__hints">
-            Started from a launcher? Open the game first and pick it here, not the launcher.
-          </p>
+          <p className="settings-window__hints">{texts.launcher}</p>
           <div className="settings-window__buttons">
             <button type="button" className="settings-window__button" onClick={props.onFile}>
-              Choose a file…
+              {texts.file}
             </button>
             <button type="button" className="settings-window__button" onClick={props.onCancel}>
-              Cancel
+              {texts.cancel}
             </button>
           </div>
         </>
@@ -181,6 +182,7 @@ function useApplications(onError: (reason: string) => void, also: RefObject<() =
 export function ApplicationsView({ onError }: { onError: (reason: string | null) => void }) {
   /** The programs open now while one is being added: `null` until they are read. */
   const [open, setOpen] = useState<OpenApplication[] | null>(null);
+  const { applications: texts } = useTexts();
   const [adding, setAdding] = useState(false);
   /** The one picked that has no template yet. */
   const [picked, setPicked] = useState<OpenApplication | null>(null);
@@ -218,7 +220,7 @@ export function ApplicationsView({ onError }: { onError: (reason: string | null)
     setFocusNext(null);
   }, [focusNext]);
 
-  if (shown === null) return <section ref={view} className="settings-window__applications" aria-label="Applications" />;
+  if (shown === null) return <section ref={view} className="settings-window__applications" aria-label={texts.title} />;
   const { applications, error } = shown.applications;
   // Added elsewhere meanwhile, it is one of the others.
   const pending = picked !== null && !applications.some(({ program }) => program === picked.program) ? picked : null;
@@ -263,15 +265,13 @@ export function ApplicationsView({ onError }: { onError: (reason: string | null)
   };
 
   return (
-    <section ref={view} className="settings-window__applications" aria-label="Applications">
+    <section ref={view} className="settings-window__applications" aria-label={texts.title}>
       {error !== null && <p className="settings-window__problem">{error}</p>}
       {error === null && applications.length === 0 && pending === null && (
-        <p className="settings-window__hints">
-          Pick a template for a game or an application, and it comes up when you are using it.
-        </p>
+        <p className="settings-window__hints">{texts.empty}</p>
       )}
       {(applications.length > 0 || pending !== null) && (
-        <ul className="settings-window__list" aria-label="Applications with a template">
+        <ul className="settings-window__list" aria-label={texts.listed}>
           {/* One list, so that the row of the one picked stays the same, and keeps the focus, once it is saved. */}
           {[...applications, ...(pending === null ? [] : [{ ...pending, template: null, problem: null }])].map(
             ({ name, program, template, problem }, row) => (
@@ -309,7 +309,7 @@ export function ApplicationsView({ onError }: { onError: (reason: string | null)
             disabled={error !== null}
             onClick={startAdding}
           >
-            Add application…
+            {texts.add}
           </button>
         </div>
       )}

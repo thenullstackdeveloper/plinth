@@ -15,6 +15,11 @@ components/ApplicationsView.stories.tsx#ALongNameWithoutTemplate
 components/ApplicationsView.stories.tsx#ARefusedChangeSaysWhy
 components/ApplicationsView.stories.tsx#ChoosingATemplateCallsSet
 components/ApplicationsView.stories.tsx#RemovingOneCallsRemove
+components/ApplicationsView.stories.tsx#EmptyInSpanish
+components/ApplicationsView.stories.tsx#ThreeInSpanish
+components/ApplicationsView.stories.tsx#AddingInSpanish
+components/ApplicationsView.stories.tsx#WaitingInSpanish
+components/ApplicationsView.stories.tsx#ProblemInSpanish
 components/DisplayMap.stories.tsx#TwoDisplays
 components/DisplayMap.stories.tsx#ThreeDisplays
 components/DisplayMap.stories.tsx#TheChosenOneStandsOut
@@ -176,6 +181,7 @@ components/SettingsView.stories.tsx#ALongRefusalIsReadWithoutScrolling
 components/SettingsView.stories.tsx#PickingTheCheckedChoiceDismissesTheRefusal
 components/SettingsView.stories.tsx#WithContrastProblems
 components/SettingsView.stories.tsx#WithoutContrastProblems
+components/SettingsView.stories.tsx#InSpanish
 components/Sidebar.stories.tsx#Unlocked
 components/Sidebar.stories.tsx#Locked
 components/Sidebar.stories.tsx#InSpanish

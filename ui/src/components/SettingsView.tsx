@@ -24,66 +24,42 @@ import {
   templateChecks,
 } from "../adapters/panelApi";
 import { mainDisplay } from "../displayMap";
-import { useTexts } from "../texts";
+import { type Texts, useNumbers, useTexts } from "../texts";
 import { DisplayMap } from "./DisplayMap";
 import { PanelMiniature } from "./PanelMiniature";
-
-/** Whether the panel covers its display or is a window on it, as the settings name them. */
-const SHOWN_AS: { fullScreen: boolean; label: string }[] = [
-  { fullScreen: true, label: "Full screen" },
-  { fullScreen: false, label: "Window" },
-];
 
 /** The room the small panel has, under the map. */
 const MINIATURE = { width: 380, height: 132 };
 
-/** The key sizes, smallest first, as the settings name them. */
-const KEY_SIZES: { size: KeySize; label: string }[] = [
-  { size: "small", label: "Small" },
-  { size: "medium", label: "Medium" },
-  { size: "large", label: "Large" },
-];
-
-/** The layouts, the default first, as the settings name them. */
-const LAYOUTS: { layout: LayoutMode; label: string }[] = [
-  { layout: "fill", label: "Fill screen" },
-  { layout: "fixed", label: "Fixed keys" },
-];
+/** The choices of each setting, in the order they are shown: how each is called is a text. */
+const WHOLE_DISPLAY = [true, false];
+const KEY_SIZES: KeySize[] = ["small", "medium", "large"];
+const LAYOUTS: LayoutMode[] = ["fill", "fixed"];
+const SIDEBAR_SIDES: SidebarSide[] = ["left", "right"];
+const MOTIONS: MotionMode[] = ["always", "system", "reduced"];
 
 /**
  * What `Key size` means now, in one line: that `Fill screen` does not count it, that the template
  * sets its own, or which sizes are too big for the panel and what happens to the saved one if it is
  * one of them.
  */
-function keySizeLine({ layout, keySize, keysThatFit, templateSetsKeys }: DisplaySettings): string {
-  if (layout === "fill") return "Only for Fixed keys: Fill screen sizes keys itself";
-  if (templateSetsKeys) return "This template sets its own key size";
-  if (keysThatFit.includes("large")) return "The size of every key";
+function keySizeLine(
+  { layout, keySize, keysThatFit, templateSetsKeys }: DisplaySettings,
+  texts: Texts["settings"]["keySize"],
+): string {
+  if (layout === "fill") return texts.onlyFixed;
+  if (templateSetsKeys) return texts.byTemplate;
+  if (keysThatFit.includes("large")) return texts.any;
   const waits = !keysThatFit.includes(keySize);
-  if (keysThatFit.includes("medium")) return `Large is too big here${waits ? ". It returns where it fits" : ""}`;
-  const saved = KEY_SIZES.find(({ size }) => size === keySize)?.label;
-  return `Only Small fits here${waits ? `. ${saved} returns where it fits` : ""}`;
+  if (keysThatFit.includes("medium")) return waits ? texts.notLargeNow : texts.notLarge;
+  if (!waits) return texts.onlySmall;
+  return keySize === "medium" ? texts.notMediumNow : texts.notLargeNorMediumNow;
 }
 
-/** The sides of the sidebar, as the settings name them. */
-const SIDEBAR_SIDES: { side: SidebarSide; label: string }[] = [
-  { side: "left", label: "Left" },
-  { side: "right", label: "Right" },
-];
-
-/** The rows and keys that fit the panel, `1 row` and `1 key` in the singular. */
-function fitLine(rows: number, cols: number): string {
-  const rowWord = rows === 1 ? "row" : "rows";
-  const keyWord = cols === 1 ? "key" : "keys";
-  return `Your panel fits up to ${rows} ${rowWord} × ${cols} ${keyWord}`;
+/** What the chosen way to move does. */
+function motionLine(motion: MotionMode, texts: Texts["settings"]["motion"]): string {
+  return { always: texts.alwaysHint, system: texts.systemHint, reduced: texts.reducedHint }[motion];
 }
-
-/** How the panel can move, the default first, as the settings name them, with what each does. */
-const MOTIONS: { motion: MotionMode; label: string; hint: string }[] = [
-  { motion: "always", label: "Always animate", hint: "Slides and zooms even when Windows asks for less motion" },
-  { motion: "system", label: "Follow Windows", hint: "Slides and zooms unless Windows asks for less motion" },
-  { motion: "reduced", label: "Reduce motion", hint: "Fades instead of sliding or zooming" },
-];
 
 /**
  * Reads the settings again every time the panel changes or a press on it
@@ -109,13 +85,18 @@ function useSettingsChanges(read: () => void) {
 }
 
 /**
- * A pair that falls short as one line: the button, or `theme`, the two
+ * A pair that falls short as one line: the button, or the theme, the two
  * tokens, the ratio with one decimal and the one it needs:
  * `danger_key · color.button.text.rest on color.button.background.rest · 2.1:1 (needs 4.5:1)`.
  */
-function contrastLine(failure: ContrastFailure): string {
-  const ratio = failure.ratio.toFixed(1);
-  return `${failure.component ?? "theme"} · ${failure.foreground} on ${failure.background} · ${ratio}:1 (needs ${failure.required}:1)`;
+function ContrastLine({ failure }: { failure: ContrastFailure }) {
+  const { check } = useTexts().settings;
+  const number = useNumbers();
+  const { component, foreground, background } = failure;
+  const [ratio, needed] = [number(failure.ratio, 1), number(failure.required)];
+  return component === null
+    ? check.theme(foreground, background, ratio, needed)
+    : check.button(component, foreground, background, ratio, needed);
 }
 
 /**
@@ -134,7 +115,7 @@ export function ContrastProblems(props: { heading: string; failures: ContrastFai
         <ul className="import-view__list">
           {props.failures.map((failure, index) => (
             <li className="import-view__note" key={index}>
-              {contrastLine(failure)}
+              <ContrastLine failure={failure} />
             </li>
           ))}
         </ul>
@@ -190,7 +171,7 @@ function LanguageSetting({ onError }: { onError: (reason: string | null) => void
 }
 
 /** What the map and the lines under it say, from what is saved and the displays connected. */
-function panelPlace(settings: DisplaySettings, displays: Display[]) {
+function panelPlace(settings: DisplaySettings, displays: Display[], map: Texts["settings"]["map"]) {
   const main = mainDisplay(displays);
   const { monitor, placed } = settings;
   const found = displays.findIndex((display) => display.id === monitor);
@@ -200,12 +181,21 @@ function panelPlace(settings: DisplaySettings, displays: Display[]) {
   // With no display saved the panel is that window, even if `fullScreen` came with it.
   const fullScreen = monitor !== null && settings.fullScreen;
   const on = displays[placed.monitor === null ? main : displays.findIndex((d) => d.id === placed.monitor)];
+  const whole = placed.fullScreen;
+  const where =
+    on === undefined
+      ? whole
+        ? map.fullScreenOnMain
+        : map.windowOnMain
+      : whole
+        ? map.fullScreenOn(on.name)
+        : map.windowOn(on.name);
   return {
     main,
     missing,
     chosen: chosen === -1 ? null : chosen,
     fullScreen,
-    where: `${placed.fullScreen ? "Full screen" : "Window"} on ${on?.name ?? "the main display"}`,
+    where,
     /** The chosen display, connected but with the panel elsewhere. */
     unfit:
       monitor !== null && missing === null && (placed.monitor !== monitor || placed.fullScreen !== fullScreen)
@@ -304,6 +294,7 @@ function Setting(props: {
  * none; it only warns.
  */
 export function SettingsView({ onError }: { onError: (reason: string | null) => void }) {
+  const texts = useTexts().settings;
   const [displays, setDisplays] = useState<Display[] | null>(null);
   const [settings, setSettings] = useState<DisplaySettings | null>(null);
   const [checks, setChecks] = useState<ContrastFailure[] | null>(null);
@@ -341,7 +332,7 @@ export function SettingsView({ onError }: { onError: (reason: string | null) => 
 
   // The key size changes nothing now: the layout or the template sets the keys.
   const keysAreSet = settings !== null && (settings.layout === "fill" || settings.templateSetsKeys);
-  const place = displays !== null && settings !== null ? panelPlace(settings, displays) : null;
+  const place = displays !== null && settings !== null ? panelPlace(settings, displays, texts.map) : null;
   const sendPlace = (index: number | null, fullScreen: boolean) => {
     if (displays === null || settings === null || place === null) return;
     const window = !fullScreen && (index === null || index === place.main);
@@ -364,15 +355,13 @@ export function SettingsView({ onError }: { onError: (reason: string | null) => 
               <div className="settings-window__missing">
                 <label>
                   <input type="radio" name="display" disabled checked readOnly />
-                  {displayName(place.missing)} · not connected
+                  {texts.map.notConnected(displayName(place.missing))}
                 </label>
-                <p>The panel is a window on the main display until it is back.</p>
+                <p>{texts.map.until}</p>
               </div>
             )}
             {place.unfit !== null && (
-              <p className="settings-window__missing">
-                No template fits {place.unfit}. The panel is a window on the main display.
-              </p>
+              <p className="settings-window__missing">{texts.map.unfit(place.unfit)}</p>
             )}
             <p className="settings-window__where">{place.where}</p>
             <PanelMiniature width={settings.panelWidth} height={settings.panelHeight} box={MINIATURE} />
@@ -382,12 +371,12 @@ export function SettingsView({ onError }: { onError: (reason: string | null) => 
       <div className="settings-window__options">
         {displays !== null && settings !== null && place !== null && (
           <>
-            <Setting title="Show as">
-              {SHOWN_AS.map(({ fullScreen, label }) => (
+            <Setting title={texts.shownAs.title}>
+              {WHOLE_DISPLAY.map((fullScreen) => (
                 <Option
-                  key={label}
+                  key={String(fullScreen)}
                   name="shown-as"
-                  label={label}
+                  label={fullScreen ? texts.shownAs.fullScreen : texts.shownAs.window}
                   disabled={fullScreen && (place.chosen === null || displays[place.chosen].id === null)}
                   checked={place.fullScreen === fullScreen}
                   onPick={() => sendPlace(place.chosen, fullScreen)}
@@ -401,12 +390,12 @@ export function SettingsView({ onError }: { onError: (reason: string | null) => 
                 />
               ))}
             </Setting>
-            <Setting title="Sidebar side">
-              {SIDEBAR_SIDES.map(({ side, label }) => (
+            <Setting title={texts.sidebarSide.title}>
+              {SIDEBAR_SIDES.map((side) => (
                 <Option
                   key={side}
                   name="sidebar-side"
-                  label={label}
+                  label={texts.sidebarSide[side]}
                   checked={settings.sidebarSide === side}
                   onPick={() => answer(setSidebarSide(side))}
                 />
@@ -414,7 +403,7 @@ export function SettingsView({ onError }: { onError: (reason: string | null) => 
             </Setting>
             <div className="settings-window__setting">
               <label className="settings-window__switch-label">
-                <span className="settings-window__label">Keep the mouse off the panel</span>
+                <span className="settings-window__label">{texts.mouse.title}</span>
                 <input
                   className="settings-window__switch"
                   type="checkbox"
@@ -424,32 +413,32 @@ export function SettingsView({ onError }: { onError: (reason: string | null) => 
                 />
               </label>
               <span className="settings-window__hints" id="mouse-hint">
-                Only while the panel is full screen, on a display that is not the main one
+                {texts.mouse.hint}
               </span>
             </div>
-            <Setting title="Layout">
-              {LAYOUTS.map(({ layout, label }) => (
+            <Setting title={texts.layout.title}>
+              {LAYOUTS.map((layout) => (
                 <Option
                   key={layout}
                   name="layout"
-                  label={label}
+                  label={texts.layout[layout]}
                   checked={settings.layout === layout}
                   onPick={() => answer(setLayout(layout))}
                 />
               ))}
             </Setting>
             <Setting
-              title="Key size"
+              title={texts.keySize.title}
               hints={[
-                { id: "key-size-hint", text: keySizeLine(settings) },
-                { id: "fit-hint", text: fitLine(settings.fitRows, settings.fitCols) },
+                { id: "key-size-hint", text: keySizeLine(settings, texts.keySize) },
+                { id: "fit-hint", text: texts.keySize.fits(settings.fitRows, settings.fitCols) },
               ]}
             >
-              {KEY_SIZES.map(({ size, label }) => (
+              {KEY_SIZES.map((size) => (
                 <Option
                   key={size}
                   name="key-size"
-                  label={label}
+                  label={texts.keySize[size]}
                   disabled={keysAreSet || !settings.keysThatFit.includes(size)}
                   checked={size === (keysAreSet ? settings.keySize : settings.keyInUse)}
                   onPick={() => answer(setKeySize(size))}
@@ -458,15 +447,15 @@ export function SettingsView({ onError }: { onError: (reason: string | null) => 
               ))}
             </Setting>
             <Setting
-              title="Animations"
+              title={texts.motion.title}
               stacked
-              hints={[{ id: "motion-hint", text: MOTIONS.find(({ motion }) => motion === settings.motion)?.hint }]}
+              hints={[{ id: "motion-hint", text: motionLine(settings.motion, texts.motion) }]}
             >
-              {MOTIONS.map(({ motion, label }) => (
+              {MOTIONS.map((motion) => (
                 <Option
                   key={motion}
                   name="motion"
-                  label={label}
+                  label={texts.motion[motion]}
                   checked={settings.motion === motion}
                   onPick={() => answer(setMotion(motion))}
                 />
@@ -476,7 +465,7 @@ export function SettingsView({ onError }: { onError: (reason: string | null) => 
           </>
         )}
         {checks !== null && (
-          <ContrastProblems heading="Template check" failures={checks} none="No contrast problems" />
+          <ContrastProblems heading={texts.check.title} failures={checks} none={texts.check.none} />
         )}
       </div>
     </div>

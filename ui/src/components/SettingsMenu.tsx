@@ -1,16 +1,16 @@
+import { useTexts } from "../texts";
+
 /** The sections of the settings window, as its menu names them. */
 export type SettingsSection = "panel" | "applications";
 
-const SECTIONS: { section: SettingsSection; label: string }[] = [
-  { section: "panel", label: "Panel" },
-  { section: "applications", label: "Applications" },
-];
+const SECTIONS: SettingsSection[] = ["panel", "applications"];
 
 /** What the settings window shows under the template: one section at a time. */
 export function SettingsMenu(props: { section: SettingsSection; onPick: (section: SettingsSection) => void }) {
+  const { settings } = useTexts();
   return (
-    <nav className="settings-window__menu" aria-label="Sections">
-      {SECTIONS.map(({ section, label }) => (
+    <nav className="settings-window__menu" aria-label={settings.sections}>
+      {SECTIONS.map((section) => (
         <button
           key={section}
           type="button"
@@ -18,7 +18,7 @@ export function SettingsMenu(props: { section: SettingsSection; onPick: (section
           aria-current={section === props.section ? "page" : undefined}
           onClick={() => props.onPick(section)}
         >
-          {label}
+          {settings[section]}
         </button>
       ))}
     </nav>
