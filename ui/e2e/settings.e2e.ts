@@ -1685,8 +1685,8 @@ for (const { name, options, told } of [
   });
 }
 
-// The most the columns hold: a template that waits, a display that is missing and each line of `Key size`.
-for (const { line, options, keySize } of [
+/** Each line of `Key size`, with what makes it. */
+const KEY_SIZE_LINES: { line: string; options: FakeOptions; keySize: KeySize }[] = [
   { line: "The size of every key", options: inARow(7), keySize: "large" },
   { line: "Large is too big here", options: inARow(8), keySize: "medium" },
   { line: "Large is too big here. It returns where it fits", options: inARow(8), keySize: "large" },
@@ -1694,14 +1694,20 @@ for (const { line, options, keySize } of [
   { line: "Only Small fits here. Medium returns where it fits", options: inARow(9), keySize: "medium" },
   { line: "Only Small fits here. Large returns where it fits", options: inARow(9), keySize: "large" },
   { line: "This template sets its own key size", options: withItsOwnKeys(7), keySize: "large" },
-] satisfies { line: string; options: FakeOptions; keySize: KeySize }[]) {
+];
+
+/** The most the columns hold: a template that waits and a display that is missing, with one of those lines. */
+const fullColumns = ({ options, keySize }: (typeof KEY_SIZE_LINES)[number]): FakeOptions => ({
+  ...options,
+  displays: THREE_DISPLAYS,
+  saved: { monitor: "\\\\.\\DISPLAY9", fullScreen: true, keySize, layout: "fixed" },
+  templates: { waiting: RAID_NAMED, user: [RAID] },
+});
+
+for (const full of KEY_SIZE_LINES) {
+  const { line } = full;
   test(`with the columns full nothing overflows: ${line}`, async ({ page }) => {
-    await openListening(page, {
-      ...options,
-      displays: THREE_DISPLAYS,
-      saved: { monitor: "\\\\.\\DISPLAY9", fullScreen: true, keySize, layout: "fixed" },
-      templates: { waiting: RAID_NAMED, user: [RAID] },
-    });
+    await openListening(page, fullColumns(full));
     await expect(waitingLine(page)).toHaveText("`raid` comes back with its display.");
     await expect(page.getByText("The panel is a window on the main display until it is back.")).toBeVisible();
     const hint = page.locator("#key-size-hint");
@@ -2874,6 +2880,14 @@ const APPLICATION_STATES: { name: string; options: FakeOptions; reach?: (page: P
 const SPOKEN = Object.keys(CATALOGUES) as UiLanguage[];
 
 for (const tag of SPOKEN) {
+  for (const full of KEY_SIZE_LINES) {
+    test(`in ${tag} every setting is in view with the columns full: ${full.line}`, async ({ page }) => {
+      await openSpeaking(page, tag, fullColumns(full));
+      await expect(waitingLine(page)).toBeVisible();
+      await expectAllInView(page);
+    });
+  }
+
   for (const { name, options, displays } of DESKS) {
     test(`in ${tag} every setting is in view with ${name}`, async ({ page }) => {
       await openSpeaking(page, tag, options);

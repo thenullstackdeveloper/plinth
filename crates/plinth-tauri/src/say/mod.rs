@@ -39,7 +39,7 @@ pub enum UiLanguage {
 
 /// Every text of one language.
 pub trait Catalogue: Sync {
-    fn label(&self, label: &Label) -> String;
+    fn label(&self, label: &Label<'_>) -> String;
 }
 
 impl UiLanguage {
@@ -92,7 +92,7 @@ impl UiLanguage {
     }
 
     /// Its texts, if it has them yet.
-    pub(crate) fn catalogue(self) -> Option<&'static dyn Catalogue> {
+    pub fn catalogue(self) -> Option<&'static dyn Catalogue> {
         match self {
             Self::English => Some(&en::English),
             Self::Spanish => Some(&es::Spanish),
@@ -134,7 +134,7 @@ impl UiLanguage {
     }
 
     /// The words of `label` in this language.
-    pub fn say(self, label: &Label) -> String {
+    pub fn say(self, label: &Label<'_>) -> String {
         self.catalogue().unwrap_or(&en::English).label(label)
     }
 }
@@ -277,5 +277,65 @@ mod tests {
         let spanish = UiLanguage::Spanish.say(&Label::PlinthSettings);
         assert!(spanish.contains("Plinth"), "{spanish}");
         assert_ne!(spanish, "Plinth settings");
+    }
+
+    #[test]
+    fn the_menu_the_dialogs_and_the_displays_are_said_in_each_language() {
+        for (label, english, spanish) in [
+            (Label::Templates, "Templates", "Plantillas"),
+            (Label::BuiltIn, "Built-in", "Incluidas"),
+            (Label::MyTemplates, "My templates", "Mis plantillas"),
+            (Label::NoTemplates, "(none)", "(ninguna)"),
+            (
+                Label::Invalid { name: "raid" },
+                "raid (invalid)",
+                "raid (no válida)",
+            ),
+            (
+                Label::LockedLine,
+                "Panel locked: unlock it to change template",
+                "Panel bloqueado: desbloquéalo para cambiar de plantilla",
+            ),
+            (
+                Label::ImportItem,
+                "Import Stream Deck profile…",
+                "Importar perfil de Stream Deck…",
+            ),
+            (
+                Label::ReloadTemplates,
+                "Reload templates",
+                "Recargar plantillas",
+            ),
+            (
+                Label::OpenTemplatesFolder,
+                "Open templates folder",
+                "Abrir la carpeta de plantillas",
+            ),
+            (
+                Label::ChooseProgram,
+                "Choose a program",
+                "Elige un programa",
+            ),
+            (Label::ProgramFiles, "Program", "Programa"),
+            (
+                Label::ProfileFiles,
+                "Stream Deck profile",
+                "Perfil de Stream Deck",
+            ),
+            (
+                Label::ChooseTemplateFolder,
+                "Choose where to put the template",
+                "Elige dónde poner la plantilla",
+            ),
+            (
+                Label::SaveReport,
+                "Save the import report",
+                "Guardar el informe de la importación",
+            ),
+            (Label::Display { number: 3 }, "Display 3", "Pantalla 3"),
+        ] {
+            assert_eq!(UiLanguage::English.say(&label), english, "{label:?}");
+            assert_eq!(UiLanguage::Spanish.say(&label), spanish, "{label:?}");
+        }
     }
 }

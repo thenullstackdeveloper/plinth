@@ -79,6 +79,7 @@ pub fn template_menu_entries(
     names: &[String],
     name_loads: impl Fn(&str) -> bool,
     active: Option<&str>,
+    language: UiLanguage,
 ) -> Vec<TemplateMenuEntry> {
     names
         .iter()
@@ -90,7 +91,7 @@ pub fn template_menu_entries(
                 label: if loads {
                     stem.to_string()
                 } else {
-                    format!("{stem} (invalid)")
+                    language.say(&Label::Invalid { name: stem })
                 },
                 enabled: true,
                 checked: active == Some(name.as_str()),
@@ -113,9 +114,6 @@ pub enum MenuLine {
     },
 }
 
-/// What the menu says over the templates of a locked panel.
-const LOCKED_LINE: &str = "Panel locked: unlock it to change template";
-
 /// The `Templates` submenu: the `Built-in` group, a separator, the `My
 /// templates` group (a disabled `(none)` when the user has none), a
 /// separator, then `Import Stream Deck profile…`, `Reload templates` and
@@ -125,15 +123,16 @@ pub fn templates_menu_model(
     builtin: Vec<TemplateMenuEntry>,
     user: Vec<TemplateMenuEntry>,
     locked: bool,
+    language: UiLanguage,
 ) -> Vec<MenuLine> {
-    let mut lines = vec![MenuLine::Header("Built-in".into())];
+    let mut lines = vec![MenuLine::Header(language.say(&Label::BuiltIn))];
     lines.extend(builtin.into_iter().map(MenuLine::Template));
     lines.push(MenuLine::Separator);
-    lines.push(MenuLine::Header("My templates".into()));
+    lines.push(MenuLine::Header(language.say(&Label::MyTemplates)));
     if user.is_empty() {
         lines.push(MenuLine::Template(TemplateMenuEntry {
             id: "none".into(),
-            label: "(none)".into(),
+            label: language.say(&Label::NoTemplates),
             enabled: false,
             checked: false,
         }));
@@ -142,37 +141,45 @@ pub fn templates_menu_model(
     lines.push(MenuLine::Separator);
     lines.push(MenuLine::Action {
         id: TRAY_IMPORT_ID.into(),
-        label: "Import Stream Deck profile…".into(),
+        label: language.say(&Label::ImportItem),
     });
     lines.push(MenuLine::Action {
         id: TRAY_RELOAD_ID.into(),
-        label: "Reload templates".into(),
+        label: language.say(&Label::ReloadTemplates),
     });
     lines.push(MenuLine::Action {
         id: TRAY_OPEN_FOLDER_ID.into(),
-        label: "Open templates folder".into(),
+        label: language.say(&Label::OpenTemplatesFolder),
     });
     if locked {
-        lock_lines(&mut lines);
+        lock_lines(&mut lines, language);
     }
     lines
 }
 
 /// Greys the templates of `lines`, which stay checked as they are, and says
 /// why over them.
-fn lock_lines(lines: &mut Vec<MenuLine>) {
+fn lock_lines(lines: &mut Vec<MenuLine>, language: UiLanguage) {
     for line in lines.iter_mut() {
         if let MenuLine::Template(entry) = line {
             entry.enabled = false;
         }
     }
-    let why = [MenuLine::Header(LOCKED_LINE.into()), MenuLine::Separator];
+    let why = [
+        MenuLine::Header(language.say(&Label::LockedLine)),
+        MenuLine::Separator,
+    ];
     lines.splice(0..0, why);
 }
 
 /// The menu `lines` of a panel that was not locked, with the template whose
 /// key is `active` checked, and `locked` or not.
-pub fn menu_again(lines: &[MenuLine], active: Option<&str>, locked: bool) -> Vec<MenuLine> {
+pub fn menu_again(
+    lines: &[MenuLine],
+    active: Option<&str>,
+    locked: bool,
+    language: UiLanguage,
+) -> Vec<MenuLine> {
     let mut lines = lines.to_vec();
     for line in &mut lines {
         if let MenuLine::Template(entry) = line {
@@ -181,7 +188,7 @@ pub fn menu_again(lines: &[MenuLine], active: Option<&str>, locked: bool) -> Vec
         }
     }
     if locked {
-        lock_lines(&mut lines);
+        lock_lines(&mut lines, language);
     }
     lines
 }
@@ -194,12 +201,14 @@ pub fn templates_menu_for(
     active: Option<&str>,
     size: PanelSize,
     locked: bool,
+    language: UiLanguage,
 ) -> Vec<MenuLine> {
     let loads = |package: &TemplatePackage| template_loads(package, size);
     templates_menu_model(
-        template_entries(&folders.builtin, BUILTIN_PREFIX, loads, active),
-        template_entries(&folders.user, "", loads, active),
+        template_entries(&folders.builtin, BUILTIN_PREFIX, loads, active, language),
+        template_entries(&folders.user, "", loads, active, language),
         locked,
+        language,
     )
 }
 
@@ -212,6 +221,7 @@ pub fn template_entries(
     key_prefix: &str,
     check: impl Fn(&TemplatePackage) -> bool,
     active: Option<&str>,
+    language: UiLanguage,
 ) -> Vec<TemplateMenuEntry> {
     let names = dir.list().unwrap_or_else(|e| {
         eprintln!("plinth: could not list the templates folder: {e}");
@@ -229,6 +239,7 @@ pub fn template_entries(
                 .is_some_and(|package| check(&package))
         },
         active,
+        language,
     )
 }
 
@@ -275,7 +286,12 @@ fn build_menu<R: Runtime, M: Manager<R>>(
     manager: &M,
     lines: &[MenuLine],
 ) -> tauri::Result<(Menu<R>, Vec<CheckMenuItem<R>>)> {
-    let templates = Submenu::with_id(manager, "templates", "Templates", true)?;
+    let templates = Submenu::with_id(
+        manager,
+        "templates",
+        language_now(manager).say(&Label::Templates),
+        true,
+    )?;
     let mut items = Vec::new();
     for line in lines {
         match line {
@@ -499,8 +515,9 @@ pub(crate) fn check_active_template<R: Runtime>(app: &AppHandle<R>, active: Opti
 pub(crate) fn rebuild_templates_menu<R: Runtime>(app: &AppHandle<R>, panel: &AppPanel) {
     let folders = app.state::<TemplateFolders>();
     let (active, size) = (panel.template_name(), panel.size());
-    let lines = templates_menu_for(&folders, active, size, false);
-    let shown = menu_again(&lines, active, panel.is_locked());
+    let language = language_now(app);
+    let lines = templates_menu_for(&folders, active, size, false, language);
+    let shown = menu_again(&lines, active, panel.is_locked(), language);
     keep_lines(app, lines);
     put_menu_apart(app, shown);
 }
@@ -522,7 +539,12 @@ pub(crate) fn put_menu_again<R: Runtime>(app: &AppHandle<R>) {
     let shown = {
         let lines = app.state::<TrayLines>();
         let lines = lines.0.lock().unwrap_or_else(PoisonError::into_inner);
-        menu_again(&lines, panel.template_name(), panel.is_locked())
+        menu_again(
+            &lines,
+            panel.template_name(),
+            panel.is_locked(),
+            language_now(app),
+        )
     };
     // With the panel's lock, so two of these are put in their order.
     put_menu_apart(app, shown);
@@ -850,7 +872,9 @@ sidebar:
         for (dir, files) in [(&builtin, builtin_files), (&user, user_files)] {
             std::fs::create_dir_all(dir).unwrap();
             for (name, yaml) in files {
-                std::fs::write(dir.join(name), yaml).unwrap();
+                let path = dir.join(name);
+                std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+                std::fs::write(path, yaml).unwrap();
             }
         }
         let folders = TemplateFolders {
@@ -934,7 +958,7 @@ sidebar:
         let ten = ten_columns_template();
         let (root, folders) = folders("menu-size", &[], &[("ten.yaml", &ten)]);
         let label = |size| {
-            templates_menu_for(&folders, None, size, false)
+            templates_menu_for(&folders, None, size, false, UiLanguage::English)
                 .into_iter()
                 .find_map(|line| match line {
                     MenuLine::Template(entry) if entry.id == "template:ten.yaml" => {
@@ -959,13 +983,14 @@ sidebar:
             &[],
             &[("eleven.yaml", &eleven), ("nine.yaml", &nine)],
         );
-        let labels: Vec<String> = templates_menu_for(&folders, None, PANEL_SIZE, false)
-            .into_iter()
-            .filter_map(|line| match line {
-                MenuLine::Template(entry) => Some(entry.label),
-                _ => None,
-            })
-            .collect();
+        let labels: Vec<String> =
+            templates_menu_for(&folders, None, PANEL_SIZE, false, UiLanguage::English)
+                .into_iter()
+                .filter_map(|line| match line {
+                    MenuLine::Template(entry) => Some(entry.label),
+                    _ => None,
+                })
+                .collect();
         assert!(labels.contains(&"nine".to_string()), "{labels:?}");
         assert!(
             labels.contains(&"eleven (invalid)".to_string()),
@@ -1022,6 +1047,7 @@ sidebar:
             &names(&["first-keys.yaml", "folders.yaml"]),
             |_| true,
             Some("folders.yaml"),
+            UiLanguage::English,
         );
         let checked: Vec<bool> = entries.iter().map(|e| e.checked).collect();
         assert_eq!(checked, vec![false, true]);
@@ -1035,6 +1061,7 @@ sidebar:
             &names(&["broken.yaml", "folders.yaml"]),
             |name| name != "broken.yaml",
             None,
+            UiLanguage::English,
         );
         assert_eq!(
             entries[0],
@@ -1051,7 +1078,12 @@ sidebar:
 
     #[test]
     fn entries_label_drops_the_extension() {
-        let entries = template_menu_entries(&names(&["first-keys.yaml"]), |_| true, None);
+        let entries = template_menu_entries(
+            &names(&["first-keys.yaml"]),
+            |_| true,
+            None,
+            UiLanguage::English,
+        );
         assert_eq!(entries[0].label, "first-keys");
     }
 
@@ -1066,7 +1098,12 @@ sidebar:
 
     #[test]
     fn the_menu_ends_with_import_reload_and_open_folder() {
-        let model = templates_menu_model(vec![entry("a.yaml")], vec![entry("b.yaml")], false);
+        let model = templates_menu_model(
+            vec![entry("a.yaml")],
+            vec![entry("b.yaml")],
+            false,
+            UiLanguage::English,
+        );
         assert_eq!(
             model[model.len() - 4..],
             [
@@ -1140,7 +1177,13 @@ sidebar:
         ];
         expected.extend(tail.clone());
         assert_eq!(
-            templates_menu_for(&folders, Some("builtin:folders.yaml"), PANEL_SIZE, false),
+            templates_menu_for(
+                &folders,
+                Some("builtin:folders.yaml"),
+                PANEL_SIZE,
+                false,
+                UiLanguage::English
+            ),
             expected
         );
 
@@ -1153,7 +1196,12 @@ sidebar:
         ];
         without_mine.extend(tail);
         assert_eq!(
-            templates_menu_model(vec![entry("builtin:folders.yaml")], Vec::new(), false),
+            templates_menu_model(
+                vec![entry("builtin:folders.yaml")],
+                Vec::new(),
+                false,
+                UiLanguage::English
+            ),
             without_mine
         );
         let _ = std::fs::remove_dir_all(root);
@@ -1176,7 +1224,12 @@ sidebar:
 
     #[test]
     fn the_whole_menu_is_in_english_as_it_was() {
-        let lines = templates_menu_model(vec![entry("builtin:desktop/")], Vec::new(), true);
+        let lines = templates_menu_model(
+            vec![entry("builtin:desktop/")],
+            Vec::new(),
+            true,
+            UiLanguage::English,
+        );
         let expected = [
             ("", "Panel locked: unlock it to change template"),
             ("", "-"),
@@ -1194,6 +1247,81 @@ sidebar:
         ]
         .map(|(id, label)| (id.to_string(), label.to_string()));
         assert_eq!(whole_menu(&lines, UiLanguage::English), expected);
+    }
+
+    /// The menu `whole_menu` gives of a panel in Spanish, without the line of a
+    /// locked one.
+    const IN_SPANISH: [(&str, &str); 12] = [
+        ("", "Incluidas"),
+        ("template:builtin:desktop/", "desktop/"),
+        ("", "-"),
+        ("", "Mis plantillas"),
+        ("template:broken.yaml", "broken (no válida)"),
+        ("template:folders.yaml", "folders"),
+        ("", "-"),
+        ("import-profile", "Importar perfil de Stream Deck…"),
+        ("reload-templates", "Recargar plantillas"),
+        ("open-templates-folder", "Abrir la carpeta de plantillas"),
+        ("settings", "Ajustes…"),
+        ("quit", "Salir"),
+    ];
+
+    #[test]
+    fn the_whole_menu_is_in_spanish_locked_or_not() {
+        // The ids, which a click is known by, are those of English.
+        let unlocked = &IN_SPANISH[..];
+        let locked = [
+            &[
+                (
+                    "",
+                    "Panel bloqueado: desbloquéalo para cambiar de plantilla",
+                ),
+                ("", "-"),
+            ],
+            unlocked,
+        ]
+        .concat();
+        let (root, folders) = folders(
+            "spanish",
+            &[("desktop/template.yaml", KEYS_TEMPLATE)],
+            &[
+                ("broken.yaml", SHARED_CELL),
+                ("folders.yaml", FOLDERS_TEMPLATE),
+            ],
+        );
+        let spanish = UiLanguage::Spanish;
+        let active = Some("folders.yaml");
+        let menu = |is_locked| templates_menu_for(&folders, active, PANEL_SIZE, is_locked, spanish);
+        let said = |lines: &[MenuLine]| whole_menu(lines, spanish);
+        let texts = |expected: &[(&str, &str)]| -> Vec<(String, String)> {
+            expected
+                .iter()
+                .map(|(id, label)| (id.to_string(), label.to_string()))
+                .collect()
+        };
+        assert_eq!(said(&menu(false)), texts(unlocked));
+        assert_eq!(said(&menu(true)), texts(&locked));
+        // And one that is locked afterwards, without reading the folders.
+        let again = menu_again(&menu(false), active, true, spanish);
+        assert_eq!(again, menu(true));
+        assert_eq!(said(&again), texts(&locked));
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn a_user_without_templates_is_told_in_spanish() {
+        let lines = templates_menu_model(
+            vec![entry("builtin:desktop/")],
+            Vec::new(),
+            false,
+            UiLanguage::Spanish,
+        );
+        let none = lines.iter().find_map(|line| match line {
+            MenuLine::Template(entry) if entry.id == "none" => Some(entry),
+            _ => None,
+        });
+        let none = none.expect("a line stands for them");
+        assert_eq!((none.label.as_str(), none.enabled), ("(ninguna)", false));
     }
 
     #[test]
@@ -1215,12 +1343,24 @@ sidebar:
                 .collect()
         };
         assert_eq!(
-            summary(template_entries(&dir, "", loads, Some("a.yaml"))),
+            summary(template_entries(
+                &dir,
+                "",
+                loads,
+                Some("a.yaml"),
+                UiLanguage::English
+            )),
             vec![("template:a.yaml".into(), "a".into(), true)]
         );
         std::fs::write(root.join("b.yaml"), FOLDERS_TEMPLATE).unwrap();
         assert_eq!(
-            summary(template_entries(&dir, "", loads, Some("a.yaml"))),
+            summary(template_entries(
+                &dir,
+                "",
+                loads,
+                Some("a.yaml"),
+                UiLanguage::English
+            )),
             vec![
                 ("template:a.yaml".into(), "a".into(), true),
                 ("template:b.yaml".into(), "b".into(), false),
@@ -1228,7 +1368,13 @@ sidebar:
         );
         std::fs::write(root.join("c.yaml"), SHARED_CELL).unwrap();
         assert_eq!(
-            summary(template_entries(&dir, "", loads, Some("a.yaml")))[2],
+            summary(template_entries(
+                &dir,
+                "",
+                loads,
+                Some("a.yaml"),
+                UiLanguage::English
+            ))[2],
             ("template:c.yaml".into(), "c (invalid)".into(), false)
         );
         let _ = std::fs::remove_dir_all(root);
@@ -1386,11 +1532,11 @@ sidebar:
         };
         let active = Some("builtin:folders.yaml");
         assert_eq!(
-            templates_menu_for(&folders, active, PANEL_SIZE, true),
+            templates_menu_for(&folders, active, PANEL_SIZE, true, UiLanguage::English),
             [&why[..], &menu(false), &tail].concat()
         );
         assert_eq!(
-            templates_menu_for(&folders, active, PANEL_SIZE, false),
+            templates_menu_for(&folders, active, PANEL_SIZE, false, UiLanguage::English),
             [&menu(true)[..], &tail].concat()
         );
 
@@ -1403,7 +1549,12 @@ sidebar:
             template_line("none", "(none)", false, false),
         ];
         assert_eq!(
-            templates_menu_model(vec![entry("builtin:a.yaml")], Vec::new(), true),
+            templates_menu_model(
+                vec![entry("builtin:a.yaml")],
+                Vec::new(),
+                true,
+                UiLanguage::English
+            ),
             [&why[..], &without_mine, &tail].concat()
         );
         let _ = std::fs::remove_dir_all(root);
@@ -1416,7 +1567,15 @@ sidebar:
             &[("folders.yaml", FOLDERS_TEMPLATE)],
             &[("keys.yaml", KEYS_TEMPLATE)],
         );
-        let menu = |active, locked| templates_menu_for(&folders, Some(active), PANEL_SIZE, locked);
+        let menu = |active, locked| {
+            templates_menu_for(
+                &folders,
+                Some(active),
+                PANEL_SIZE,
+                locked,
+                UiLanguage::English,
+            )
+        };
         let lines = menu("keys.yaml", false);
         let expected = [
             menu("keys.yaml", true),
@@ -1428,9 +1587,14 @@ sidebar:
 
         assert_eq!(
             [
-                menu_again(&lines, Some("keys.yaml"), true),
-                menu_again(&lines, Some("keys.yaml"), false),
-                menu_again(&lines, Some("builtin:folders.yaml"), true),
+                menu_again(&lines, Some("keys.yaml"), true, UiLanguage::English),
+                menu_again(&lines, Some("keys.yaml"), false, UiLanguage::English),
+                menu_again(
+                    &lines,
+                    Some("builtin:folders.yaml"),
+                    true,
+                    UiLanguage::English
+                ),
             ],
             expected
         );

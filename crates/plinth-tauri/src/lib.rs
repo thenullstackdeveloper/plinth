@@ -312,6 +312,7 @@ pub fn run() {
             panel.set_readings(platform_readings());
             // Every template is shown in the language it takes for these.
             panel.set_languages(language.texts());
+            let ui = language.ui();
             app.manage(Mutex::new(language));
             // The user's launchers: Plinth's defaults without
             // `launchers.json`, and none if it is not valid.
@@ -329,7 +330,7 @@ pub fn run() {
             }
             panel.set_startup_errors(startup.refused.into_iter().chain(loaded.error).collect());
             let menu =
-                tray::templates_menu_for(&folders, panel.template_name(), panel.size(), false);
+                tray::templates_menu_for(&folders, panel.template_name(), panel.size(), false, ui);
             // Starts with the saved switch; it reads nothing of the panel
             // until the window exists.
             let mouse_guard = displays::platform_mouse_guard(

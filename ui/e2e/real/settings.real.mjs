@@ -5,7 +5,18 @@ import { fileURLToPath } from "node:url";
 import { expect, test as base } from "@playwright/test";
 
 import { shot, startPlinth } from "./plinth.mjs";
-import { monitorNames, resolution, setResolution, settingsWindow, windowSize } from "./windows.mjs";
+import {
+  closeDialogs,
+  closeWindow,
+  dialogTexts,
+  fileDialog,
+  monitorNames,
+  resolution,
+  setResolution,
+  settingsWindow,
+  toFront,
+  windowSize,
+} from "./windows.mjs";
 
 const TEMPLATE = fileURLToPath(new URL("./panel", import.meta.url));
 
@@ -492,6 +503,112 @@ test("Plinth speaks the language of Windows from the first moment, and the one c
       expect(savedLanguage()).toBeNull();
     });
   } finally {
+    await plinth.stop();
+  }
+});
+
+/** What Plinth says on the tray's menu, on the title of its settings and on the dialog to choose a program. */
+const SAID = {
+  es: {
+    submenu: "Plantillas",
+    locked: "Panel bloqueado: desbloquéalo para cambiar de plantilla",
+    lines: [
+      "Incluidas",
+      "Mis plantillas",
+      "Importar perfil de Stream Deck…",
+      "Recargar plantillas",
+      "Abrir la carpeta de plantillas",
+    ],
+    invalid: "broken (no válida)",
+    items: { settings: "Ajustes…", quit: "Salir" },
+    title: "Ajustes de Plinth",
+    dialog: "Elige un programa",
+  },
+  en: {
+    submenu: "Templates",
+    locked: "Panel locked: unlock it to change template",
+    lines: [
+      "Built-in",
+      "My templates",
+      "Import Stream Deck profile…",
+      "Reload templates",
+      "Open templates folder",
+    ],
+    invalid: "broken (invalid)",
+    items: { settings: "Settings…", quit: "Quit" },
+    title: "Plinth settings",
+    dialog: "Choose a program",
+  },
+};
+
+test("the tray, the titles and the dialogs are in the language of Plinth, and the buttons of Windows in its own", async () => {
+  const plinth = await startPlinth({
+    template: TEMPLATE,
+    files: { "templates/broken.yaml": "pages: [" },
+    settings: true,
+    language: "es-ES",
+    everyLanguage: true,
+  });
+  const { page, settingsPage: settings, child } = plinth;
+
+  /** Until the whole menu is in what `said` has, with the line of a locked panel or without it. */
+  const expectMenu = async (said, locked) => {
+    await expect
+      .poll(
+        async () => {
+          const names = (await plinth.trayTemplates()).map(({ name }) => name);
+          const texts = await plinth.traySubmenu();
+          return { invalid: names.includes(said.invalid), texts: texts.filter((text) => !names.includes(text)) };
+        },
+        { ...DONE, message: "the menu of the templates" },
+      )
+      .toEqual({ invalid: true, texts: [said.submenu, ...(locked ? [said.locked] : []), ...said.lines] });
+    expect(await plinth.trayItems()).toEqual(said.items);
+  };
+
+  /** Asks for the dialog to choose a program, and gives what it says of itself once it has the title `title`. */
+  const openDialog = async (title) => {
+    const window = await settingsWindow(child.pid, title.settings);
+    await toFront(window);
+    // By its place, whatever language the settings are in.
+    await settings.locator(".settings-window__add .settings-window__buttons button").first().click();
+    const { hwnd } = await fileDialog(child.pid);
+    await expect.poll(async () => (await dialogTexts(hwnd)).title, { ...DONE, message: "its title" }).toBe(title.dialog);
+    const texts = await dialogTexts(hwnd);
+    await closeWindow(hwnd);
+    return texts;
+  };
+  const titles = ({ title, dialog }) => ({ settings: title, dialog });
+
+  try {
+    await test.step("in Spanish, as Windows says", async () => {
+      await expectMenu(SAID.es, false);
+      // The settings list the templates with the names of the tray.
+      await expect
+        .poll(() => settings.locator("select option").evaluateAll((all) => all.map((one) => one.text)), DONE)
+        .toContain(SAID.es.invalid);
+      expect(await settingsWindow(child.pid, SAID.es.title), "the title of the settings").not.toBe("0");
+    });
+
+    await settings.locator(".settings-window__menu-item").nth(1).click();
+    await settings.locator(".settings-window__applications > .settings-window__buttons button").click();
+    const spanish = await test.step("the dialog too", () => openDialog(titles(SAID.es)));
+
+    await test.step("a locked panel says why in it", async () => {
+      await page.locator(".sidebar button").first().click();
+      await expectMenu(SAID.es, true);
+    });
+
+    await test.step("in another one once it is chosen, with the menu there is", async () => {
+      await settings.evaluate(() => window.__TAURI_INTERNALS__.invoke("set_language", { tag: "en" }));
+      await expectMenu(SAID.en, true);
+      const english = await openDialog(titles(SAID.en));
+      expect(english.accept, "the button of Windows").not.toBe("");
+      expect(spanish.accept, "the button of Windows, with Plinth in Spanish").toBe(english.accept);
+    });
+  } finally {
+    // The dialogs before Plinth, which does not end with one open.
+    await closeDialogs(child.pid).catch(() => {});
     await plinth.stop();
   }
 });

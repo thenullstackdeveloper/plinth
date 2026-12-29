@@ -44,8 +44,8 @@ export const settings: Texts["settings"] = {
     notLarge: "Grande no cabe aquí",
     notLargeNow: "Grande no cabe aquí. Vuelve donde quepa",
     onlySmall: "Aquí solo cabe Pequeño",
-    notMediumNow: "Aquí solo cabe Pequeño. Mediano vuelve donde quepa",
-    notLargeNorMediumNow: "Aquí solo cabe Pequeño. Grande vuelve donde quepa",
+    notMediumNow: "Solo cabe Pequeño. Mediano vuelve si cabe",
+    notLargeNorMediumNow: "Solo cabe Pequeño. Grande vuelve si cabe",
     fits: (rows, cols) => {
       const row = plural("es", rows, { one: "fila", other: "filas" });
       const key = plural("es", cols, { one: "tecla", other: "teclas" });

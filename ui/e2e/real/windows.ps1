@@ -343,6 +343,12 @@ public static class Desk {
     return "{\"hwnd\":\"" + dialog.ToInt64() + "\",\"owner\":\"" + owner.ToInt64() + "\"}";
   }
 
+  // What a dialog says of itself, a line each: its title, and its button that accepts.
+  public static string DialogTexts(long window) {
+    IntPtr dialog = new IntPtr(window);
+    return TextOf(dialog) + "\n" + TextOf(GetDlgItem(dialog, 1)); // IDOK
+  }
+
   // As its button that accepts does, whatever it says. One that is still getting ready may not hear
   // the first, so it is told again.
   public static void PickFile(long window, string path) {
@@ -465,6 +471,12 @@ switch ($What) {
   'open-folder' { "$([Desk]::OpenFolder())" }
   'close-window' { [Desk]::CloseWindow($A) }
   'file-dialog' { [Desk]::FileDialog($A) }
+  'dialog-texts' {
+    $title, $accept = [Desk]::DialogTexts($A).Split("`n")
+    # In ASCII, so no accent is lost on the way out.
+    $texts = ConvertTo-Json -Compress @{ title = $title; accept = $accept }
+    [regex]::Replace($texts, '[^\x00-\x7F]', { param($sign) '\u{0:x4}' -f [int][char]$sign.Value })
+  }
   'pick-file' { [Desk]::PickFile($A, $Text) }
   'close-dialogs' { [Desk]::CloseDialogs($A) }
   'is-above' { "$([Desk]::Above($A, $B))" }

@@ -55,6 +55,9 @@ export const closeWindow = (hwnd) => windows("close-window", hwnd);
  */
 export const fileDialog = async (pid) => JSON.parse(await windows("file-dialog", pid));
 
+/** What the file dialog `hwnd` says of itself: its `title`, and `accept`, the button of Windows that accepts. */
+export const dialogTexts = async (hwnd) => JSON.parse(await windows("dialog-texts", hwnd));
+
 /** Writes `path` in the box of the file dialog `hwnd`, accepts it, and waits until it has closed. */
 export const pickFile = (hwnd, path) => windows("pick-file", hwnd, "-Text", path);
 

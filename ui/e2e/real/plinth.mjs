@@ -59,7 +59,8 @@ let folders = 0;
  * says others, and with `everyLanguage` it offers all it has. `restart(meanwhile)` closes it, waits for
  * `meanwhile()` if there is one, opens it again on the same data, in a Windows in `language` if it is given, and gives what this gives. `pickInTray(id)` picks an item of the tray's menu, and `trayTemplates()` says
  * its templates, which one is checked and whether each can be picked, `enabled`. `trayItems()` says the items under them,
- * the text of each by its id. `stop()`, of any of them, ends the last one and deletes the data.
+ * the text of each by its id, and `traySubmenu()` the text of the submenu of the templates and of every line in it but
+ * its separators. `stop()`, of any of them, ends the last one and deletes the data.
  */
 export async function startPlinth({
   template,
@@ -201,6 +202,7 @@ async function open({ dir, record, settings, language, everyLanguage }) {
       child,
       pickInTray: (id) => void child.stdin.write(`pick ${id}\n`),
       trayItems: async () => Object.fromEntries(await askTray("tray items")),
+      traySubmenu: () => askTray("tray submenu"),
       trayTemplates: async () => {
         return (await askTray("tray")).map(([name, checked, enabled]) => ({ name, checked, enabled }));
       },

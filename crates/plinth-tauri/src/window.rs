@@ -265,7 +265,7 @@ pub const SETTINGS_WINDOW_LABEL: &str = "settings";
 /// How the settings window is built: a normal window, with a title bar,
 /// that takes the focus and can be resized.
 pub struct SettingsWindowSpec {
-    pub title: Label,
+    pub title: Label<'static>,
     pub width: f64,
     pub height: f64,
     pub decorations: bool,

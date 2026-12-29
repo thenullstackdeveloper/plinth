@@ -99,7 +99,8 @@ pub enum Ask {
     Pick(String),
     /// `menu`: say the templates in its menu, with `tray: ` before them: the
     /// name of each, whether it is checked and whether it can be picked. Then,
-    /// with `tray items: ` before them, the id and the text of the others.
+    /// with `tray items: ` before them, the id and the text of the others, and
+    /// with `tray submenu: `, the text of the submenu and of each line in it.
     Menu,
 }
 
@@ -140,6 +141,18 @@ fn do_ask<R: Runtime>(app: &AppHandle<R>, ask: Ask) {
                 .map(|item| (item.id().0.clone(), item.text().unwrap_or_default()))
                 .collect();
             eprintln!("tray items: {}", serde_json::json!(others));
+            let submenu = menu.items().unwrap_or_default().into_iter();
+            for submenu in submenu.filter_map(|item| item.as_submenu().cloned()) {
+                let lines = submenu.items().unwrap_or_default();
+                let texts: Vec<String> = std::iter::once(submenu.text())
+                    .chain(lines.iter().filter_map(|line| {
+                        let plain = line.as_menuitem().map(|item| item.text());
+                        plain.or_else(|| line.as_check_menuitem().map(|item| item.text()))
+                    }))
+                    .map(Result::unwrap_or_default)
+                    .collect();
+                eprintln!("tray submenu: {}", serde_json::json!(texts));
+            }
         }
     });
     if let Err(e) = done {
@@ -218,6 +231,40 @@ mod tests {
         fn drop(&mut self) {
             let _ = std::fs::remove_dir_all(&self.0);
         }
+    }
+
+    #[test]
+    fn the_languages_of_the_system_are_the_ones_named_in_their_order() {
+        let tags = |names: &[&str]| -> Vec<LanguageTag> {
+            names
+                .iter()
+                .map(|name| LanguageTag::from_system(name).unwrap())
+                .collect()
+        };
+
+        assert_eq!(system_languages(None), None, "those of the machine");
+        assert_eq!(
+            system_languages(Some("es-ES,en-US")),
+            Some(tags(&["es-ES", "en-US"]))
+        );
+        assert_ne!(
+            system_languages(Some("en-US,es-ES")),
+            Some(tags(&["es-ES", "en-US"]))
+        );
+    }
+
+    #[test]
+    fn every_language_with_texts_is_offered_only_when_asked_for_all() {
+        for value in [None, Some(""), Some("es")] {
+            assert_eq!(offered(value), UiLanguage::OFFERED, "{value:?}");
+        }
+
+        let all = offered(Some("all"));
+        assert!(all.contains(&UiLanguage::Spanish), "{all:?}");
+        assert!(
+            all.iter().all(|language| language.catalogue().is_some()),
+            "{all:?}"
+        );
     }
 
     #[test]

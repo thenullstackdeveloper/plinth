@@ -1,0 +1,22 @@
+{
+  "en": {
+    "builtIn": "Built-in",
+    "importProfile": "Import Stream Deck profile…",
+    "invalid": "‹name› (invalid)",
+    "locked": "Panel locked: unlock it to change template",
+    "myTemplates": "My templates",
+    "none": "(none)",
+    "openTemplatesFolder": "Open templates folder",
+    "reloadTemplates": "Reload templates"
+  },
+  "es": {
+    "builtIn": "Incluidas",
+    "importProfile": "Importar perfil de Stream Deck…",
+    "invalid": "‹name› (no válida)",
+    "locked": "Panel bloqueado: desbloquéalo para cambiar de plantilla",
+    "myTemplates": "Mis plantillas",
+    "none": "(ninguna)",
+    "openTemplatesFolder": "Abrir la carpeta de plantillas",
+    "reloadTemplates": "Recargar plantillas"
+  }
+}

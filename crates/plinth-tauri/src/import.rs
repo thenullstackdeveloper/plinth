@@ -43,6 +43,7 @@ use tauri::{AppHandle, Emitter, Manager, Runtime};
 
 use crate::commands::{AppPanel, ContrastFailureDto, Outputs, PANEL_CHANGED_EVENT};
 use crate::panel::Panel;
+use crate::say::{language_now, Label};
 use crate::templates::{check_template, TemplateFolders};
 use crate::tray::{rebuild_templates_menu, reload_launchers};
 use crate::window::{build_import_window, IMPORT_WINDOW_LABEL, SETTINGS_WINDOW_LABEL};
@@ -73,6 +74,11 @@ impl<R: Runtime> RfdPicker<R> {
         Self { app }
     }
 
+    /// The words of a dialog, in the language Plinth speaks now.
+    fn say(&self, label: Label<'_>) -> String {
+        language_now(&self.app).say(&label)
+    }
+
     /// Makes the dialog `open` gives on the main thread and waits here for
     /// what the user picks.
     fn wait_for(&self, open: impl FnOnce() -> Dialog + Send + 'static) -> Option<PathBuf> {
@@ -95,11 +101,13 @@ pub(crate) async fn pick_program<R: Runtime>(
 ) -> Result<Option<PathBuf>, String> {
     let settings = app.get_webview_window(SETTINGS_WINDOW_LABEL);
     let picker = RfdPicker::new(app.clone());
+    let title = picker.say(Label::ChooseProgram);
+    let kind = picker.say(Label::ProgramFiles);
     picked_apart(move || {
         picker.wait_for(move || {
             let mut dialog = rfd::AsyncFileDialog::new()
-                .set_title("Choose a program")
-                .add_filter("Program", &["exe"]);
+                .set_title(title)
+                .add_filter(kind, &["exe"]);
             if let Some(settings) = &settings {
                 dialog = dialog.set_parent(settings);
             }
@@ -125,11 +133,13 @@ type Dialog = Pin<Box<dyn Future<Output = Option<rfd::FileHandle>> + Send>>;
 
 impl<R: Runtime> ProfilePicker for RfdPicker<R> {
     fn pick_profile(&self) -> Option<PathBuf> {
-        self.wait_for(|| {
+        let title = self.say(Label::ImportProfile);
+        let kind = self.say(Label::ProfileFiles);
+        self.wait_for(move || {
             Box::pin(
                 rfd::AsyncFileDialog::new()
-                    .set_title("Import Stream Deck profile")
-                    .add_filter("Stream Deck profile", &["streamDeckProfile"])
+                    .set_title(title)
+                    .add_filter(kind, &["streamDeckProfile"])
                     .pick_file(),
             )
         })
@@ -137,9 +147,9 @@ impl<R: Runtime> ProfilePicker for RfdPicker<R> {
 
     fn pick_folder(&self, start: Option<&Path>) -> Option<PathBuf> {
         let start = start.map(Path::to_path_buf);
+        let title = self.say(Label::ChooseTemplateFolder);
         self.wait_for(move || {
-            let mut dialog =
-                rfd::AsyncFileDialog::new().set_title("Choose where to put the template");
+            let mut dialog = rfd::AsyncFileDialog::new().set_title(title);
             if let Some(start) = start {
                 dialog = dialog.set_directory(start);
             }
@@ -150,9 +160,10 @@ impl<R: Runtime> ProfilePicker for RfdPicker<R> {
     fn pick_report_file(&self, start: Option<&Path>, name: &str) -> Option<PathBuf> {
         let start = start.map(Path::to_path_buf);
         let name = name.to_string();
+        let title = self.say(Label::SaveReport);
         self.wait_for(move || {
             let mut dialog = rfd::AsyncFileDialog::new()
-                .set_title("Save the import report")
+                .set_title(title)
                 .add_filter("JSON", &["json"])
                 .set_file_name(name);
             if let Some(start) = start {

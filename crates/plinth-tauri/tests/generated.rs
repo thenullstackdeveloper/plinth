@@ -14,6 +14,8 @@
 //!   template Plinth opens with, with every launcher shown;
 //! - `ui/src/testing/fixtures/svg-stills.json`: a few animated SVGs, each with the still one Rust
 //!   makes of it, as `{ "<name>": { "svg": …, "still": … } }`;
+//! - `ui/src/testing/fixtures/host-texts.json`: the words of the tray that the pages say too, in
+//!   each language that has its texts, as `{ "<tag>": { "<key>": … } }`: both say the same;
 //! - in `schema/plinth.template.schema.json`, the names of the themes (`theme` as text and its
 //!   `base`), the names of the tones (`tone`), and a `properties` entry for each key a template
 //!   may write in `theme` and in `style`. Those entries only document the keys for an author's
@@ -46,6 +48,7 @@ use plinth_infra::keybinds_static::StaticKeybindProvider;
 use plinth_infra::template_dir::{TemplateDir, TemplatePackage};
 use plinth_infra::template_fs::FsTemplateSource;
 use plinth_tauri_lib::panel::{Panel, PANEL_SIZE};
+use plinth_tauri_lib::say::{Label, UiLanguage};
 use serde_json::{json, Map, Value};
 
 /// Set it to rewrite the generated files with what the catalog gives now.
@@ -72,6 +75,9 @@ const DESKTOP_FIXTURE: &str = "../../ui/src/testing/fixtures/bundled/desktop.jso
 
 /// The animated SVGs with their first instants, relative to this crate.
 const SVG_STILLS: &str = "../../ui/src/testing/fixtures/svg-stills.json";
+
+/// The words the tray and the pages share, relative to this crate.
+const HOST_TEXTS: &str = "../../ui/src/testing/fixtures/host-texts.json";
 
 /// The template schema, relative to this crate.
 const SCHEMA: &str = "../../schema/plinth.template.schema.json";
@@ -285,6 +291,35 @@ fn svg_stills() -> Vec<(String, String)> {
     vec![(SVG_STILLS.to_string(), format!("{text}\n"))]
 }
 
+// --- The words the pages share with the tray ---
+
+/// The name a template that does not load has in the words of `HOST_TEXTS`.
+const ANY_NAME: &str = "‹name›";
+
+/// The words of the tray that the pages say too, by the key the pages have them under, in each
+/// language that has its texts.
+fn host_texts() -> Vec<(String, String)> {
+    let languages: Map<String, Value> = UiLanguage::ALL
+        .into_iter()
+        .filter(|language| language.catalogue().is_some())
+        .map(|language| {
+            let words = json!({
+                "builtIn": language.say(&Label::BuiltIn),
+                "myTemplates": language.say(&Label::MyTemplates),
+                "none": language.say(&Label::NoTemplates),
+                "invalid": language.say(&Label::Invalid { name: ANY_NAME }),
+                "locked": language.say(&Label::LockedLine),
+                "importProfile": language.say(&Label::ImportItem),
+                "reloadTemplates": language.say(&Label::ReloadTemplates),
+                "openTemplatesFolder": language.say(&Label::OpenTemplatesFolder),
+            });
+            (language.tag().to_string(), words)
+        })
+        .collect();
+    let text = serde_json::to_string_pretty(&Value::Object(languages)).unwrap();
+    vec![(HOST_TEXTS.to_string(), format!("{text}\n"))]
+}
+
 // --- The generated parts of the schema ---
 
 /// A JSON value on one line, in the schema's style: `{ "a": 1 }` and `["x", "y"]`.
@@ -475,9 +510,10 @@ fn generated_files_are_up_to_date() {
     // The reference fixtures go last: their templates load with the schema the build embeds, so
     // with a new theme the update writes the schema first and only a second run, built with it,
     // writes what its template draws.
-    let groups: [GeneratedFiles; 5] = [
+    let groups: [GeneratedFiles; 6] = [
         catalog_files,
         svg_stills,
+        host_texts,
         reference_fixtures,
         niebla_fixture,
         desktop_fixture,

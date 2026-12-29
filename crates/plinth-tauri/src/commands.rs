@@ -39,14 +39,13 @@ use crate::panel::{
     layout_name, motion_name, Answer, GestureDto, NavIntentDto, Panel, PanelError, RenderView,
 };
 use crate::press_gate::PressGate;
-use crate::say::{language_now, Language, UiLanguage};
+use crate::say::{language_now, Label, Language, UiLanguage};
 use crate::templates::{
     choose_for_display, parse_template_key, template_loads, TemplateFolders, TemplateSource,
     BUILTIN_PREFIX,
 };
 use crate::tray::{
-    put_menu_again, rebuild_templates_menu, template_entries, template_label,
-    template_name_from_menu_id,
+    rebuild_templates_menu, template_entries, template_label, template_name_from_menu_id,
 };
 use crate::window::{monitor_infos, panel_size, placement, retitle, MonitorInfo};
 
@@ -602,17 +601,21 @@ pub fn parse_sidebar_side(name: &str) -> Option<SidebarSide> {
 /// How the settings name the display `m`, the `index`-th of the list, when
 /// the system has no name for it: `DISPLAY2`, its id without the `\\.\` of
 /// Windows. One without an id is `Display <n>`, counting from 1.
-fn display_id_name(m: &MonitorInfo, index: usize) -> String {
+fn display_id_name(m: &MonitorInfo, index: usize, language: UiLanguage) -> String {
     match m.id.as_deref() {
         Some(id) => id.strip_prefix(r"\\.\").unwrap_or(id).to_string(),
-        None => format!("Display {}", index + 1),
+        None => language.say(&Label::Display { number: index + 1 }),
     }
 }
 
 /// How the settings name each of `monitors`: as the system does in `names`,
 /// by id (`ZeroMOD`), and with its id too when another has that name
 /// (`LG FHD (DISPLAY6)`). One with no name is its [`display_id_name`].
-pub fn display_names(monitors: &[MonitorInfo], names: &BTreeMap<String, String>) -> Vec<String> {
+pub fn display_names(
+    monitors: &[MonitorInfo],
+    names: &BTreeMap<String, String>,
+    language: UiLanguage,
+) -> Vec<String> {
     let given: Vec<Option<&str>> = monitors
         .iter()
         .map(|m| {
@@ -625,7 +628,7 @@ pub fn display_names(monitors: &[MonitorInfo], names: &BTreeMap<String, String>)
         .iter()
         .enumerate()
         .map(|(index, m)| {
-            let id = display_id_name(m, index);
+            let id = display_id_name(m, index, language);
             match given[index] {
                 Some(name) if times(name) > 1 => format!("{name} ({id})"),
                 Some(name) => name.to_string(),
@@ -636,10 +639,14 @@ pub fn display_names(monitors: &[MonitorInfo], names: &BTreeMap<String, String>)
 }
 
 /// `monitors` as the settings draw them, in the same order, named with `names`.
-pub fn display_dtos(monitors: &[MonitorInfo], names: &BTreeMap<String, String>) -> Vec<DisplayDto> {
+pub fn display_dtos(
+    monitors: &[MonitorInfo],
+    names: &BTreeMap<String, String>,
+    language: UiLanguage,
+) -> Vec<DisplayDto> {
     monitors
         .iter()
-        .zip(display_names(monitors, names))
+        .zip(display_names(monitors, names, language))
         .map(|(m, name)| DisplayDto {
             id: m.id.clone(),
             name,
@@ -664,7 +671,11 @@ pub(crate) fn system_monitors<R: Runtime>(app: &AppHandle<R>) -> Result<Vec<Moni
 #[tauri::command]
 pub async fn list_displays(app: AppHandle) -> Result<Vec<DisplayDto>, String> {
     let names = platform_display_names().names();
-    Ok(display_dtos(&system_monitors(&app)?, &names))
+    Ok(display_dtos(
+        &system_monitors(&app)?,
+        &names,
+        language_now(&app),
+    ))
 }
 
 /// Where the panel is now. It reads the displays, which waits for the main
@@ -1007,7 +1018,11 @@ pub async fn set_language(
             &app.state::<Mutex<Language>>(),
             tag.as_deref(),
         )?;
-        put_menu_again(&app);
+        {
+            let panel = app.state::<Mutex<AppPanel>>();
+            let panel = panel.lock().map_err(|e| e.to_string())?;
+            rebuild_templates_menu(&app, &panel);
+        }
         retitle(&app);
         // In the turn, so two changes are told in their order.
         let told = app
@@ -1102,29 +1117,51 @@ pub struct TemplateListDto {
     pub user: Vec<TemplateChoiceDto>,
 }
 
+/// What Plinth settings says of the panel with the templates.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct OnPanel<'a> {
+    /// The template on it, and the one the user chose.
+    pub active: Option<&'a str>,
+    pub last: Option<&'a str>,
+    /// The application in use, if it has to do with the one on it.
+    pub app: Option<&'a str>,
+    pub locked: bool,
+    /// The template it is asking about.
+    pub question: Option<&'a str>,
+}
+
 /// The templates in `folders` now, checked against a panel of `size`, with
-/// `active` on the panel, for the application `app` if it has to do with it, and
-/// `last` the one the user chose. The entries are
-/// the tray's ([`template_entries`]), so both say the same of each template.
+/// what is `on_panel`. The entries are the tray's ([`template_entries`]), so
+/// both say the same of each template.
 pub fn template_list_of(
     folders: &TemplateFolders,
-    active: Option<&str>,
-    last: Option<&str>,
+    on_panel: OnPanel<'_>,
     size: PanelSize,
-    app: Option<&str>,
-    locked: bool,
-    question: Option<&str>,
+    language: UiLanguage,
 ) -> TemplateListDto {
+    let OnPanel {
+        active,
+        last,
+        app,
+        locked,
+        question,
+    } = on_panel;
     let group = |dir, prefix| {
-        template_entries(dir, prefix, |package| template_loads(package, size), active)
-            .into_iter()
-            .filter_map(|entry| {
-                Some(TemplateChoiceDto {
-                    key: template_name_from_menu_id(&entry.id)?.to_string(),
-                    label: entry.label,
-                })
+        template_entries(
+            dir,
+            prefix,
+            |package| template_loads(package, size),
+            active,
+            language,
+        )
+        .into_iter()
+        .filter_map(|entry| {
+            Some(TemplateChoiceDto {
+                key: template_name_from_menu_id(&entry.id)?.to_string(),
+                label: entry.label,
             })
-            .collect()
+        })
+        .collect()
     };
     let choice = |key: &str| TemplateChoiceDto {
         key: key.to_string(),
@@ -1148,6 +1185,7 @@ pub async fn list_templates(
     panel: State<'_, Mutex<AppPanel>>,
     folders: State<'_, TemplateFolders>,
     follow: State<'_, Mutex<AppFollow>>,
+    app: AppHandle,
 ) -> Result<TemplateListDto, String> {
     let (active, last, size, locked) = {
         let panel = panel.lock().map_err(|e| e.to_string())?;
@@ -1158,19 +1196,22 @@ pub async fn list_templates(
             panel.is_locked(),
         )
     };
-    let (app, question) = {
+    let (in_use, question) = {
         let follow = follow.lock().map_err(|e| e.to_string())?;
         let question = follow.question().map(|question| question.asked.clone());
         (app_on_panel(&follow, active.as_deref()), question)
     };
     Ok(template_list_of(
         &folders,
-        active.as_deref(),
-        last.as_deref(),
+        OnPanel {
+            active: active.as_deref(),
+            last: last.as_deref(),
+            app: in_use.as_deref(),
+            locked,
+            question: question.as_deref(),
+        },
         size,
-        app.as_deref(),
-        locked,
-        question.as_deref(),
+        language_now(&app),
     ))
 }
 
@@ -1701,10 +1742,10 @@ sidebar:
         // The size and the primary display are told apart, not in the name,
         // and the number is the system's, not the place in the list.
         assert_eq!(
-            display_names(&monitors, &BTreeMap::new()),
+            display_names(&monitors, &BTreeMap::new(), UiLanguage::English),
             ["DISPLAY1", "DISPLAY6", "Display 3"]
         );
-        assert!(display_names(&[], &BTreeMap::new()).is_empty());
+        assert!(display_names(&[], &BTreeMap::new(), UiLanguage::English).is_empty());
     }
 
     #[test]
@@ -1721,7 +1762,7 @@ sidebar:
             (r"\\.\DISPLAY6", "LG FHD"),
         ]);
         assert_eq!(
-            display_names(&monitors, &names),
+            display_names(&monitors, &names, UiLanguage::English),
             ["C49RG9x", "LG FHD", "ZeroMOD"]
         );
     }
@@ -1740,12 +1781,15 @@ sidebar:
             (r"\\.\DISPLAY6", "LG FHD"),
         ]);
         assert_eq!(
-            display_names(&monitors, &twice),
+            display_names(&monitors, &twice, UiLanguage::English),
             ["LG FHD (DISPLAY6)", "ZeroMOD", "LG FHD (DISPLAY1)"]
         );
 
         // A name given to a display that is not in the list repeats nothing.
-        assert_eq!(display_names(&monitors[..2], &twice), ["LG FHD", "ZeroMOD"]);
+        assert_eq!(
+            display_names(&monitors[..2], &twice, UiLanguage::English),
+            ["LG FHD", "ZeroMOD"]
+        );
     }
 
     #[test]
@@ -1765,8 +1809,13 @@ sidebar:
             (r"\\.\DISPLAY6", "  "),
         ]);
         assert_eq!(
-            display_names(&monitors, &names),
+            display_names(&monitors, &names, UiLanguage::English),
             ["DISPLAY1", "DISPLAY6", "Display 3", "ZeroMOD", "DISPLAY3"]
+        );
+        // Only its number is said by Plinth: the rest is what the system says.
+        assert_eq!(
+            display_names(&monitors, &names, UiLanguage::Spanish),
+            ["DISPLAY1", "DISPLAY6", "Pantalla 3", "ZeroMOD", "DISPLAY3"]
         );
     }
 
@@ -1790,14 +1839,14 @@ sidebar:
         let names = names([(r"\\.\DISPLAY6", "LG FHD")]);
         // In physical pixels, whatever the scale, and in the system's order.
         assert_eq!(
-            serde_json::to_string(&display_dtos(&monitors, &names)).unwrap(),
+            serde_json::to_string(&display_dtos(&monitors, &names, UiLanguage::English)).unwrap(),
             concat!(
                 r#"[{"id":"\\\\.\\DISPLAY1","name":"DISPLAY1","x":0,"y":0,"width":5120,"height":1440,"scale":1.5,"primary":true},"#,
                 r#"{"id":"\\\\.\\DISPLAY6","name":"LG FHD","x":0,"y":-1080,"width":1920,"height":1080,"scale":1.0,"primary":false},"#,
                 r#"{"id":null,"name":"Display 3","x":1528,"y":1440,"width":1920,"height":480,"scale":1.0,"primary":false}]"#
             )
         );
-        assert!(display_dtos(&[], &names).is_empty());
+        assert!(display_dtos(&[], &names, UiLanguage::English).is_empty());
     }
 
     #[test]
@@ -2673,12 +2722,13 @@ sidebar: { default_side: right, components: [] }
     fn list_for(folders: &TemplateFolders, panel: &PickPanel) -> TemplateListDto {
         template_list_of(
             folders,
-            panel.template_name(),
-            panel.last_template(),
+            OnPanel {
+                active: panel.template_name(),
+                last: panel.last_template(),
+                ..OnPanel::default()
+            },
             panel.size(),
-            None,
-            false,
-            None,
+            UiLanguage::English,
         )
     }
 
@@ -2727,16 +2777,40 @@ sidebar: { default_side: right, components: [] }
 
         let active = Some("features.yaml");
         for size in [PANEL_SIZE, SMALL_DISPLAY] {
-            let list = template_list_of(&folders, active, active, size, None, false, None);
+            let list = template_list_of(
+                &folders,
+                OnPanel {
+                    active,
+                    last: active,
+                    ..OnPanel::default()
+                },
+                size,
+                UiLanguage::English,
+            );
             assert_eq!(
                 vec![list.builtin, list.user],
-                groups(templates_menu_for(&folders, active, size, false)),
+                groups(templates_menu_for(
+                    &folders,
+                    active,
+                    size,
+                    false,
+                    UiLanguage::English
+                )),
                 "{size:?}"
             );
         }
 
         // What does not load is marked, and what does not fit the panel too.
-        let list = template_list_of(&folders, active, active, PANEL_SIZE, None, false, None);
+        let list = template_list_of(
+            &folders,
+            OnPanel {
+                active,
+                last: active,
+                ..OnPanel::default()
+            },
+            PANEL_SIZE,
+            UiLanguage::English,
+        );
         assert_eq!(
             list,
             TemplateListDto {
@@ -2756,13 +2830,31 @@ sidebar: { default_side: right, components: [] }
                 question: None,
             }
         );
-        let small = template_list_of(&folders, active, active, SMALL_DISPLAY, None, false, None);
+        let small = template_list_of(
+            &folders,
+            OnPanel {
+                active,
+                last: active,
+                ..OnPanel::default()
+            },
+            SMALL_DISPLAY,
+            UiLanguage::English,
+        );
         assert_eq!(small.user[2], choice("ten.yaml", "ten (invalid)"));
 
         // The folder is read again every time.
         std::fs::write(root.join("user/another.yaml"), FOLDERS_TEMPLATE).unwrap();
         std::fs::remove_file(root.join("user/ten.yaml")).unwrap();
-        let again = template_list_of(&folders, active, active, PANEL_SIZE, None, false, None);
+        let again = template_list_of(
+            &folders,
+            OnPanel {
+                active,
+                last: active,
+                ..OnPanel::default()
+            },
+            PANEL_SIZE,
+            UiLanguage::English,
+        );
         assert_eq!(
             again.user,
             vec![
@@ -2789,7 +2881,14 @@ sidebar: { default_side: right, components: [] }
             locked: false,
             question: None,
         };
-        let list = || template_list_of(&folders, None, None, PANEL_SIZE, None, false, None);
+        let list = || {
+            template_list_of(
+                &folders,
+                OnPanel::default(),
+                PANEL_SIZE,
+                UiLanguage::English,
+            )
+        };
         assert_eq!(list(), expected);
         // Nor is a folder that is not there yet an error.
         std::fs::remove_dir_all(root.join("user")).unwrap();
@@ -2982,12 +3081,12 @@ sidebar: { default_side: right, components: [] }
         std::fs::remove_file(root.join("user/ten.yaml")).unwrap();
         let embedded = template_list_of(
             &folders,
-            None,
-            Some("ten.yaml"),
+            OnPanel {
+                last: Some("ten.yaml"),
+                ..OnPanel::default()
+            },
             SMALL_DISPLAY,
-            None,
-            false,
-            None,
+            UiLanguage::English,
         );
         assert_eq!(embedded.active, None);
         assert_eq!(embedded.waiting, Some(choice("ten.yaml", "ten")));
@@ -3016,12 +3115,14 @@ sidebar: { default_side: right, components: [] }
         let list = |active, app| {
             template_list_of(
                 &folders,
-                Some(active),
-                Some("mine.yaml"),
+                OnPanel {
+                    active: Some(active),
+                    last: Some("mine.yaml"),
+                    app,
+                    ..OnPanel::default()
+                },
                 PANEL_SIZE,
-                app,
-                false,
-                None,
+                UiLanguage::English,
             )
         };
 
@@ -3141,12 +3242,15 @@ sidebar: { default_side: right, components: [] }
             let mine = Some("mine.yaml");
             template_list_of(
                 &folders,
-                mine,
-                mine,
+                OnPanel {
+                    active: mine,
+                    last: mine,
+                    app: Some("Enshrouded"),
+                    locked,
+                    question,
+                },
                 PANEL_SIZE,
-                Some("Enshrouded"),
-                locked,
-                question,
+                UiLanguage::English,
             )
         };
         let expected = |locked, question| TemplateListDto {
