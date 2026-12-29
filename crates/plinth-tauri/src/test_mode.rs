@@ -483,7 +483,7 @@ sidebar:
             touch: false,
             gesture,
         };
-        let answer = answer_button(panel, &PressGate::new(), input).unwrap();
+        let answer = answer_button(panel, &PressGate::new(), input, UiLanguage::English).unwrap();
         assert!(answer.is_some(), "the press on {id} is not dropped");
     }
 
@@ -570,7 +570,7 @@ sidebar:
         let release = ButtonInput::Release {
             component_id: "zoom",
         };
-        answer_button(&panel, &PressGate::new(), release).unwrap();
+        answer_button(&panel, &PressGate::new(), release, UiLanguage::English).unwrap();
         let background = panel.lock().unwrap().background();
         background.stop_all();
 

@@ -9,8 +9,8 @@ use std::sync::{Arc, Mutex};
 use plinth_application::ports::{DisplayPrefs, KeySize, KeyStateReader, Launchers, Layout, Motion};
 use plinth_application::theme_css::theme_vars;
 use plinth_application::{
-    AppFollow, Clock, ConfigError, ConfigStore, CursorKeeper, DisplayNames, GameKeybindProvider,
-    InputError, InputSender, KeyEvent, LaunchError,
+    AppFollow, Clock, ConfigStore, CursorKeeper, DisplayNames, GameKeybindProvider, InputError,
+    InputSender, KeyEvent,
 };
 use plinth_domain::theme::ThemeName;
 use plinth_domain::{
@@ -39,7 +39,7 @@ use crate::panel::{
     layout_name, motion_name, Answer, GestureDto, NavIntentDto, Panel, PanelError, RenderView,
 };
 use crate::press_gate::PressGate;
-use crate::say::{language_now, Label, Language, UiLanguage};
+use crate::say::{language_now, Failure, Label, Language, UiLanguage};
 use crate::templates::{
     choose_for_display, parse_template_key, template_loads, TemplateFolders, TemplateSource,
     BUILTIN_PREFIX,
@@ -198,9 +198,12 @@ pub fn render_state(
 #[tauri::command]
 pub fn startup_errors(
     panel: State<'_, Mutex<AppPanel>>,
+    app: AppHandle,
 ) -> Result<Vec<TemplateErrorPayload>, String> {
     let mut panel = panel.lock().map_err(|e| e.to_string())?;
-    Ok(panel.take_startup_errors())
+    let language = language_now(&app);
+    let errors = panel.take_startup_errors();
+    Ok(errors.iter().map(|error| error.card(language)).collect())
 }
 
 /// Image id → `data:` URI of the template on screen. The UI asks for it
@@ -248,6 +251,7 @@ pub fn answer_button<I, P, C, S>(
     panel: &Mutex<Panel<I, P, C, S>>,
     gate: &PressGate,
     input: ButtonInput<'_>,
+    language: UiLanguage,
 ) -> Result<Option<Answer>, String>
 where
     I: InputSender,
@@ -278,10 +282,12 @@ where
             let Some(pressed) = pressed else {
                 return Ok(None);
             };
-            let (answer, launchers) = pressed.map_err(|e| e.reason())?;
+            let (answer, launchers) = pressed.map_err(|e| e.reason(language))?;
             // The panel is let go here.
             if let Some(name) = &answer.launch {
-                launchers.launch(name).map_err(|LaunchError(why)| why)?;
+                launchers
+                    .launch(name)
+                    .map_err(|error| language.explain(&Failure::Launch(&error)))?;
             }
             Ok(Some(answer))
         }
@@ -321,6 +327,7 @@ pub async fn press(
             touch: touch.unwrap_or(false),
             gesture: gesture.map_or(Gesture::Tap, Gesture::from),
         },
+        language_now(&app),
     )?;
     let Some(answer) = answer else {
         return Ok(None);
@@ -349,6 +356,7 @@ pub async fn release_press(
     component_id: String,
     panel: State<'_, Mutex<AppPanel>>,
     gate: State<'_, PressGate>,
+    app: AppHandle,
 ) -> Result<Option<RenderView>, String> {
     let answer = answer_button(
         panel.inner(),
@@ -356,6 +364,7 @@ pub async fn release_press(
         ButtonInput::Release {
             component_id: &component_id,
         },
+        language_now(&app),
     )?;
     Ok(answer.map(|answer| answer.view))
 }
@@ -411,6 +420,7 @@ pub async fn touch_ended(
 pub fn answer_navigation<I, P, C, S>(
     panel: &Mutex<Panel<I, P, C, S>>,
     intent: &NavIntentDto,
+    language: UiLanguage,
 ) -> Result<RenderView, String>
 where
     I: InputSender,
@@ -419,7 +429,9 @@ where
     S: ConfigStore,
 {
     let mut panel = panel.lock().map_err(|e| e.to_string())?;
-    panel.answer_navigate(intent).map_err(|e| e.reason())
+    panel
+        .answer_navigate(intent)
+        .map_err(|e| e.reason(language))
 }
 
 /// A change of view the UI asks for, such as a swipe's next page. Answers
@@ -428,8 +440,9 @@ where
 pub async fn navigate(
     intent: NavIntentDto,
     panel: State<'_, Mutex<AppPanel>>,
+    app: AppHandle,
 ) -> Result<RenderView, String> {
-    answer_navigation(panel.inner(), &intent)
+    answer_navigation(panel.inner(), &intent, language_now(&app))
 }
 
 /// A display the settings draw, and choose by its `id`: its name, and its
@@ -705,7 +718,10 @@ pub async fn display_settings(
 /// not fit the panel there, for `error`'s reason.
 pub fn does_not_fit_message(template: Option<&str>, error: &PanelError) -> String {
     let name = template.map_or("desktop", template_label);
-    format!("`{name}` does not fit this display: {}", error.reason())
+    format!(
+        "`{name}` does not fit this display: {}",
+        error.reason(UiLanguage::English)
+    )
 }
 
 /// Saves the user's choice of display and moves the panel window there at
@@ -999,7 +1015,7 @@ where
     };
     panel
         .choose_language(chosen, next.texts())
-        .map_err(|ConfigError(why)| format!("The language could not be saved: {why}"))?;
+        .map_err(|error| language.ui().explain(&Failure::Store(&error)))?;
     *language = next;
     Ok(language_settings_of(&language))
 }
@@ -1334,11 +1350,26 @@ pub async fn import_cancel(app: AppHandle) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// [`super::answer_button`], in English.
+    fn answer_button<I, P, C, S>(
+        panel: &Mutex<Panel<I, P, C, S>>,
+        gate: &PressGate,
+        input: ButtonInput<'_>,
+    ) -> Result<Option<Answer>, String>
+    where
+        I: InputSender,
+        P: GameKeybindProvider,
+        C: Clock,
+        S: ConfigStore,
+    {
+        super::answer_button(panel, gate, input, UiLanguage::English)
+    }
     use crate::panel::{FOLDERS_TEMPLATE, KEYS_TEMPLATE, PANEL_SIZE};
     use crate::say::UiLanguage;
     use crate::templates::{columns_template, ten_columns_template, TemplateFolders};
     use crate::tray::{template_name_from_menu_id, templates_menu_for, MenuLine};
-    use plinth_application::ports::{ConfigError, Prefs};
+    use plinth_application::ports::{LaunchError, Prefs, StoreError, StoreProblem};
     use plinth_application::testing::{
         FailingInputSender, FakeClock, FakeCursorKeeper, FakeInputSender, InMemoryConfigStore,
         RecordingBackground,
@@ -1512,7 +1543,10 @@ sidebar:
                 .is_some_and(|panel| panel.try_lock().is_ok());
             self.opened.lock().unwrap().push((name.clone(), free));
             if self.fails {
-                return Err(LaunchError("not found".into()));
+                return Err(LaunchError::NotOpened {
+                    name: name.clone(),
+                    why: "not found".into(),
+                });
             }
             Ok(())
         }
@@ -1586,7 +1620,7 @@ sidebar:
         let panel = launch_panel(&failing);
         assert_eq!(
             tap(&panel, "notes").map(|answer| answer.is_some()),
-            Err("not found".to_string())
+            Err("notes could not be opened: not found".to_string())
         );
         assert_eq!(*failing.opened.lock().unwrap(), vec![(notes, true)]);
     }
@@ -1623,6 +1657,20 @@ sidebar:
     }
 
     #[test]
+    fn a_key_windows_refuses_is_told_in_the_language_of_plinth() {
+        let panel = refusing_panel(LAUNCH_TEMPLATE);
+        let seen = panel.lock().unwrap().render().view.key;
+        let input = ButtonInput::Press {
+            component_id: "plain",
+            view_key: &seen,
+            touch: false,
+            gesture: Gesture::Tap,
+        };
+        let answer = super::answer_button(&panel, &PressGate::new(), input, UiLanguage::Spanish);
+        assert_eq!(why(answer), "Windows no aceptó la tecla: emit 1 failed");
+    }
+
+    #[test]
     fn any_other_failure_is_only_its_reason() {
         let (panel, _) = repeat_panel();
         assert_eq!(
@@ -1633,7 +1681,10 @@ sidebar:
             page: "not an id!".into(),
         };
         let expected = "not an id!".parse::<PageId>().unwrap_err().to_string();
-        assert_eq!(why(answer_navigation(&panel, &bad)), expected);
+        assert_eq!(
+            why(answer_navigation(&panel, &bad, UiLanguage::English)),
+            expected
+        );
     }
 
     /// What the lock, the view or the edge of the pages refuses is no error for the user: the
@@ -1642,7 +1693,8 @@ sidebar:
     fn a_blocked_touch_is_never_an_error() {
         let (panel, _) = repeat_panel();
         for intent in [NavIntentDto::NextPage, NavIntentDto::PrevPage] {
-            let view = answer_navigation(&panel, &intent).expect("the edge is no error");
+            let view = answer_navigation(&panel, &intent, UiLanguage::English)
+                .expect("the edge is no error");
             assert_eq!(view.transition, "none");
         }
         let stale = answer_button(
@@ -2289,12 +2341,15 @@ sidebar:
     struct ReadOnlyConfig;
 
     impl ConfigStore for ReadOnlyConfig {
-        fn load(&self) -> Result<Prefs, ConfigError> {
+        fn load(&self) -> Result<Prefs, StoreError> {
             InMemoryConfigStore::default().load()
         }
 
-        fn save(&self, _prefs: &Prefs) -> Result<(), ConfigError> {
-            Err(ConfigError("prefs.json is read-only".into()))
+        fn save(&self, _prefs: &Prefs) -> Result<(), StoreError> {
+            Err(StoreError {
+                file: "prefs.json",
+                problem: StoreProblem::NotWritten("it is read-only".into()),
+            })
         }
     }
 
@@ -2444,10 +2499,23 @@ sidebar:
 
         let why = change_language(&panel, &language, Some("es")).unwrap_err();
 
-        assert!(why.contains("prefs.json is read-only"), "{why}");
+        assert!(why.contains("it is read-only"), "{why}");
         assert_eq!(*language.lock().unwrap(), before);
         assert_eq!(labels_on(&panel), [Some("Run".into()), Some("Farm".into())]);
         assert_still_running(&panel, &background);
+    }
+
+    #[test]
+    fn a_language_that_cannot_be_saved_is_told_in_the_one_of_now() {
+        let (panel, _background) = running_panel(ReadOnlyConfig);
+        let language = Mutex::new(Language {
+            chosen: Some(LanguageTag::parse("es").unwrap()),
+            ..two_languages().into_inner().unwrap()
+        });
+
+        let why = change_language(&panel, &language, Some("en")).unwrap_err();
+
+        assert_eq!(why, "No se pudo escribir prefs.json: it is read-only");
     }
 
     #[test]

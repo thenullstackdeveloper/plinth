@@ -42,7 +42,7 @@ pub mod window;
 
 use background::ThreadBackground;
 use commands::Outputs;
-use panel::Panel;
+use panel::{Panel, StartupError};
 use press_gate::PressGate;
 use say::{Language, UiLanguage};
 use templates::{startup_display, TemplateFolders};
@@ -328,7 +328,9 @@ pub fn run() {
                     refused.name, refused.message
                 );
             }
-            panel.set_startup_errors(startup.refused.into_iter().chain(loaded.error).collect());
+            let template = startup.refused.into_iter().map(StartupError::Template);
+            let launchers = loaded.error.into_iter().map(StartupError::Launchers);
+            panel.set_startup_errors(template.chain(launchers).collect());
             let menu =
                 tray::templates_menu_for(&folders, panel.template_name(), panel.size(), false, ui);
             // Starts with the saved switch; it reads nothing of the panel

@@ -14,8 +14,8 @@ use plinth_application::{Clock, ConfigStore, GameKeybindProvider, InputSender};
 use plinth_domain::PanelSize;
 use plinth_infra::data_dir::DataDir;
 use plinth_infra::launchers::{
-    default_launchers, launchers_path, platform_launchers, read_launchers, TableLaunchers,
-    LAUNCHERS_FILE,
+    default_launchers, launchers_path, platform_launchers, read_launchers, LaunchersFileError,
+    TableLaunchers,
 };
 use plinth_infra::template_dir::{TemplateDir, TemplatePackage};
 use tauri::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem, Submenu};
@@ -28,7 +28,7 @@ use crate::commands::{
     TEMPLATE_ERROR_EVENT,
 };
 use crate::import::start_import;
-use crate::panel::Panel;
+use crate::panel::{Panel, StartupError};
 use crate::say::{language_now, Label, UiLanguage};
 use crate::templates::{check_template, template_loads, TemplateFolders, BUILTIN_PREFIX};
 use crate::window::build_settings_window;
@@ -414,7 +414,8 @@ fn reload_templates<R: Runtime>(app: &AppHandle<R>) {
         }
     }
     if let Some(error) = error {
-        if let Err(e) = app.emit(TEMPLATE_ERROR_EVENT, &error) {
+        let card = StartupError::Launchers(error).card(language_now(app));
+        if let Err(e) = app.emit(TEMPLATE_ERROR_EVENT, &card) {
             eprintln!("plinth: could not tell the UI why launchers.json was not read: {e}");
         }
     }
@@ -430,9 +431,7 @@ fn reload_templates<R: Runtime>(app: &AppHandle<R>) {
 /// if it is not valid.
 pub struct LoadedLaunchers {
     pub launchers: TableLaunchers,
-    /// For the error card: the file's name and the reason, with what it
-    /// means for the panel.
-    pub error: Option<TemplateErrorPayload>,
+    pub error: Option<LaunchersFileError>,
 }
 
 /// The launchers of the `launchers.json` at `path`, opened as the running
@@ -445,15 +444,7 @@ pub fn user_launchers(path: Option<&Path>) -> LoadedLaunchers {
         Some(Ok(None)) | None => (default_launchers(), None),
         Some(Err(e)) => {
             eprintln!("plinth: {e}; no launcher is shown");
-            let error = TemplateErrorPayload {
-                name: LAUNCHERS_FILE.to_string(),
-                message: format!(
-                    "{}. No launcher is shown until it is mended and you pick Reload templates \
-                     in the tray.",
-                    e.0
-                ),
-            };
-            (Vec::new(), Some(error))
+            (Vec::new(), Some(e))
         }
     };
     LoadedLaunchers {
@@ -470,7 +461,7 @@ pub fn reload_launchers<I, P, C, S>(
     panel: &mut Panel<I, P, C, S>,
     path: Option<&Path>,
     outputs: &Outputs,
-) -> (bool, Option<TemplateErrorPayload>)
+) -> (bool, Option<LaunchersFileError>)
 where
     I: InputSender,
     P: GameKeybindProvider,
@@ -760,8 +751,11 @@ sidebar:
         assert_eq!(page_ids(&panel), vec!["map"]);
         // And the reload says why, for the error card.
         let error = error.expect("a file that is not valid says why");
-        assert_eq!(error.name, "launchers.json");
-        assert!(error.message.contains("empty target"), "{}", error.message);
+        assert!(
+            error.to_string().contains("empty target"),
+            "{}",
+            error.to_string()
+        );
         // Mended, it says nothing.
         write(r#"{ "launchers": [ { "name": "notes", "target": "notepad.exe" } ] }"#);
         assert_eq!(
@@ -833,18 +827,11 @@ sidebar:
                 "{bad}"
             );
             // The card says which file and that none is shown.
-            let error = loaded.error.expect(bad);
-            assert_eq!(error.name, "launchers.json");
-            assert!(
-                error.message.starts_with("launchers.json"),
-                "{}",
-                error.message
-            );
-            assert!(
-                error.message.contains("No launcher is shown"),
-                "{}",
-                error.message
-            );
+            let error = StartupError::Launchers(loaded.error.expect(bad));
+            let card = error.card(UiLanguage::English);
+            assert_eq!(card.name, "launchers.json");
+            assert!(card.message.starts_with("launchers.json"), "{card:?}");
+            assert!(card.message.contains("No launcher is shown"), "{card:?}");
         }
         std::fs::remove_dir_all(&root).unwrap();
     }

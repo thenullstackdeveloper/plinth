@@ -79,10 +79,10 @@ impl InputSender for WindowsInputSender {
         let sent = unsafe { SendInput(&inputs, size) };
 
         if sent as usize != inputs.len() {
-            return Err(InputError(format!(
-                "SendInput delivered {sent} of {} events",
-                inputs.len()
-            )));
+            return Err(InputError::Refused {
+                sent: sent as usize,
+                total: inputs.len(),
+            });
         }
         Ok(())
     }

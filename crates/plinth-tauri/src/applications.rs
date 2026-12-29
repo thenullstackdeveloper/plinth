@@ -8,8 +8,8 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 use plinth_application::{
-    AppFollow, AppName, ApplicationsStore, Association, Clock, ConfigError, ConfigStore, Front,
-    FrontAppReader, GameKeybindProvider, InputSender, OpenApp, OpenApps, Question,
+    AppFollow, AppName, ApplicationsStore, Association, Clock, ConfigStore, Front, FrontAppReader,
+    GameKeybindProvider, InputSender, OpenApp, OpenApps, Question, StoreError,
 };
 use plinth_domain::PanelSize;
 use plinth_infra::front_app::EXPLORER;
@@ -23,6 +23,7 @@ use crate::commands::{
 use crate::displays::{in_turn, on_displays_changed};
 use crate::import::pick_program;
 use crate::panel::Panel;
+use crate::say::{language_now, Failure, UiLanguage};
 use crate::templates::{app_template, check_template, pick_startup_template, TemplateFolders};
 use crate::tray::{check_active_template, put_menu_again, switch_or_explain, template_label};
 
@@ -45,7 +46,7 @@ fn platform_front_app() -> impl FrontAppReader {
 /// and the log says why.
 pub fn associations_of(store: &dyn ApplicationsStore) -> Vec<Association> {
     store.load().unwrap_or_else(|e| {
-        eprintln!("plinth: {}; no application has a template", e.0);
+        eprintln!("plinth: {e}; no application has a template");
         Vec::new()
     })
 }
@@ -94,13 +95,14 @@ pub struct OpenApplicationDto {
 /// each template checked against a panel of `size`.
 pub fn applications_of(
     folders: &TemplateFolders,
-    all: Result<Vec<Association>, ConfigError>,
+    all: Result<Vec<Association>, StoreError>,
     size: PanelSize,
     supported: bool,
+    language: UiLanguage,
 ) -> ApplicationsDto {
     let (all, error) = match all {
         Ok(all) => (all, None),
-        Err(ConfigError(why)) => (Vec::new(), Some(why)),
+        Err(error) => (Vec::new(), Some(language.explain(&Failure::Store(&error)))),
     };
     let applications = all
         .into_iter()
@@ -135,17 +137,51 @@ fn problem_of(folders: &TemplateFolders, key: &str, size: PanelSize) -> Option<S
         .map(|why| why.to_string())
 }
 
+/// Why an application cannot have the template asked for it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ApplicationError {
+    /// The file is not one of a program.
+    NotAProgram(String),
+    /// The Explorer is also the desktop and the taskbar.
+    Explorer,
+    /// It is in the list already, by this name.
+    AlreadyThere(String),
+    /// The template cannot be given, for this reason.
+    Template(String),
+    /// The list could not be read or kept.
+    Store(StoreError),
+}
+
+impl From<StoreError> for ApplicationError {
+    fn from(error: StoreError) -> Self {
+        Self::Store(error)
+    }
+}
+
+impl ApplicationError {
+    /// It, for the user, in `language`.
+    pub fn say(&self, language: UiLanguage) -> String {
+        match self {
+            Self::NotAProgram(file) => language.explain(&Failure::NotAProgram { file }),
+            Self::Explorer => language.explain(&Failure::ExplorerRefused),
+            Self::AlreadyThere(name) => language.explain(&Failure::AlreadyThere { name }),
+            Self::Template(why) => why.clone(),
+            Self::Store(error) => language.explain(&Failure::Store(error)),
+        }
+    }
+}
+
 /// Reads the associations of `store` again, does `change` to them, keeps
 /// them and only then gives them to `follow`. If any of it cannot be, it says
 /// why, and everything stays as it was.
 pub fn change_associations(
     store: &dyn ApplicationsStore,
     follow: &Mutex<AppFollow>,
-    change: impl FnOnce(&mut Vec<Association>) -> Result<(), String>,
-) -> Result<(), String> {
-    let mut all = store.load().map_err(|e| e.0)?;
+    change: impl FnOnce(&mut Vec<Association>) -> Result<(), ApplicationError>,
+) -> Result<(), ApplicationError> {
+    let mut all = store.load()?;
     change(&mut all)?;
-    store.save(&all).map_err(|e| e.0)?;
+    store.save(&all)?;
     follow
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
@@ -153,12 +189,11 @@ pub fn change_associations(
     Ok(())
 }
 
-/// The program `file`, if it can have a template. The Explorer cannot: it is
-/// also the desktop and the taskbar.
-fn program_of(file: &str) -> Result<AppName, String> {
-    let app = AppName::new(file).ok_or_else(|| format!("`{file}` is not a program"))?;
+/// The program `file`, if it can have a template.
+fn program_of(file: &str) -> Result<AppName, ApplicationError> {
+    let app = AppName::new(file).ok_or_else(|| ApplicationError::NotAProgram(file.to_string()))?;
     if app.as_str() == EXPLORER {
-        return Err("Windows Explorer cannot have a template".into());
+        return Err(ApplicationError::Explorer);
     }
     Ok(app)
 }
@@ -171,10 +206,10 @@ pub fn set_association(
     program: &str,
     name: &str,
     template: &str,
-) -> Result<(), String> {
+) -> Result<(), ApplicationError> {
     let app = program_of(program)?;
     if !is_listed(folders, template) {
-        return Err(gone_message(template));
+        return Err(ApplicationError::Template(gone_message(template)));
     }
     match all.iter_mut().find(|a| a.app == app) {
         Some(there) => there.template = template.to_string(),
@@ -198,7 +233,7 @@ pub fn give_template<I, P, C, S>(
     program: &str,
     name: &str,
     template: &str,
-) -> Result<(), String>
+) -> Result<(), ApplicationError>
 where
     I: InputSender,
     P: GameKeybindProvider,
@@ -216,7 +251,10 @@ where
 }
 
 /// Takes `program` out of `all`, if it is there.
-pub fn remove_association(all: &mut Vec<Association>, program: &str) -> Result<(), String> {
+pub fn remove_association(
+    all: &mut Vec<Association>,
+    program: &str,
+) -> Result<(), ApplicationError> {
     let app = AppName::new(program);
     all.retain(|a| Some(&a.app) != app.as_ref());
     Ok(())
@@ -240,10 +278,10 @@ pub fn chosen_file(
     path: &Path,
     label: String,
     all: &[Association],
-) -> Result<OpenApplicationDto, String> {
+) -> Result<OpenApplicationDto, ApplicationError> {
     let app = program_of(&path.to_string_lossy())?;
     if let Some(there) = all.iter().find(|a| a.app == app) {
-        return Err(format!("`{}` is already in the list", there.label));
+        return Err(ApplicationError::AlreadyThere(there.label.clone()));
     }
     Ok(OpenApplicationDto {
         program: app.as_str().to_string(),
@@ -264,6 +302,7 @@ fn applications_now<R: Runtime>(app: &AppHandle<R>) -> ApplicationsDto {
         app.state::<Arc<dyn ApplicationsStore>>().load(),
         size,
         cfg!(target_os = "windows"),
+        language_now(app),
     )
 }
 
@@ -288,20 +327,23 @@ pub async fn choose_application_file(app: AppHandle) -> Result<Option<OpenApplic
     };
     let all = associations_of(app.state::<Arc<dyn ApplicationsStore>>().as_ref());
     let label = platform_open_apps().label_of(&path);
-    chosen_file(&path, label, &all).map(Some)
+    chosen_file(&path, label, &all)
+        .map(Some)
+        .map_err(|error| error.say(language_now(&app)))
 }
 
 /// Does `change` to the associations, and the panel up to date with them, in
 /// one turn; it answers with those there are then.
 fn change_and_settle<R: Runtime>(
     app: &AppHandle<R>,
-    change: impl FnOnce(&dyn ApplicationsStore, &Mutex<AppFollow>) -> Result<(), String>,
+    change: impl FnOnce(&dyn ApplicationsStore, &Mutex<AppFollow>) -> Result<(), ApplicationError>,
 ) -> Result<ApplicationsDto, String> {
     in_turn(|| {
         change(
             app.state::<Arc<dyn ApplicationsStore>>().as_ref(),
             &app.state::<Mutex<AppFollow>>(),
-        )?;
+        )
+        .map_err(|error| error.say(language_now(app)))?;
         settle_now(app);
         Ok(applications_now(app))
     })
@@ -700,6 +742,7 @@ mod tests {
         FakeClock, FakeFrontApp, FakeInputSender, InMemoryApplications, InMemoryConfigStore,
         RecordingBackground,
     };
+    use plinth_application::StoreProblem;
     use plinth_application::{AppName, Background, FrontApp, KeyEvent, Prefs, Run};
     use plinth_domain::{ComponentId, Gesture, ScanCode, SidebarSide};
     use plinth_infra::applications_fs::{FsApplicationsStore, APPLICATIONS_FILE};
@@ -1588,16 +1631,72 @@ sidebar:
         }
     }
 
+    /// `answer`, with what it refuses said in English.
+    fn said<T>(answer: Result<T, ApplicationError>) -> Result<T, String> {
+        answer.map_err(|error| error.say(UiLanguage::English))
+    }
+
+    #[test]
+    fn why_an_application_has_no_template_is_told_in_the_language_of_plinth() {
+        let not_written = StoreError {
+            file: APPLICATIONS_FILE,
+            problem: StoreProblem::NotWritten("the disk is full".into()),
+        };
+        for (error, expected) in [
+            (
+                ApplicationError::NotAProgram("notes.txt".into()),
+                "`notes.txt` no es un programa",
+            ),
+            (
+                ApplicationError::Explorer,
+                "El Explorador de Windows no puede tener una plantilla",
+            ),
+            (
+                ApplicationError::AlreadyThere("The game".into()),
+                "`The game` ya está en la lista",
+            ),
+            (
+                ApplicationError::Store(not_written),
+                "No se pudo escribir applications.json: the disk is full",
+            ),
+        ] {
+            assert_eq!(error.say(UiLanguage::Spanish), expected);
+        }
+    }
+
+    #[test]
+    fn a_list_of_applications_that_is_not_read_is_told_in_the_language_of_plinth() {
+        let desk = Desk::new("not-read-in-spanish", &[]);
+        let not_read = StoreError {
+            file: APPLICATIONS_FILE,
+            problem: StoreProblem::Unreadable("access denied".into()),
+        };
+        let told = applications_of(
+            &desk.folders,
+            Err(not_read),
+            PANEL_SIZE,
+            true,
+            UiLanguage::Spanish,
+        );
+        assert_eq!(
+            told.error.as_deref(),
+            Some("No se pudo leer applications.json: access denied")
+        );
+    }
+
     /// An `ApplicationsStore` with `all` that cannot be written.
     struct ReadOnly(Vec<Association>);
 
     impl ApplicationsStore for ReadOnly {
-        fn load(&self) -> Result<Vec<Association>, ConfigError> {
+        fn load(&self) -> Result<Vec<Association>, StoreError> {
             Ok(self.0.clone())
         }
 
-        fn save(&self, _all: &[Association]) -> Result<(), ConfigError> {
-            Err(ConfigError("the disk is full".into()))
+        fn save(&self, _all: &[Association]) -> Result<(), StoreError> {
+            Err(StoreError {
+                file: APPLICATIONS_FILE,
+                problem: StoreProblem::NotWritten("the disk is full".into()),
+            })
         }
     }
 
@@ -1651,7 +1750,11 @@ sidebar:
             "game.exe",
         ] {
             assert_eq!(
-                chosen_file(Path::new(path), "As its file says".into(), &all),
+                said(chosen_file(
+                    Path::new(path),
+                    "As its file says".into(),
+                    &all
+                )),
                 Err("`The game` is already in the list".to_string()),
                 "{path}"
             );
@@ -1681,7 +1784,14 @@ sidebar:
             );
         }
         assert_eq!(
-            applications_of(&desk.folders, Ok(all), PANEL_SIZE, true).applications,
+            applications_of(
+                &desk.folders,
+                Ok(all),
+                PANEL_SIZE,
+                true,
+                UiLanguage::English
+            )
+            .applications,
             [
                 row("game.exe", "The game", "mist.yaml", "mist"),
                 row("chat.exe", "The chat", "mist.yaml", "mist"),
@@ -1697,7 +1807,7 @@ sidebar:
         let mut all = before.clone();
         let mut set = |program: &str, template: &str| {
             let answer = set_association(&desk.folders, &mut all, program, "A name", template);
-            (answer, all.clone())
+            (said(answer), all.clone())
         };
 
         for program in ["explorer.exe", r"C:\Windows\Explorer.EXE"] {
@@ -1710,7 +1820,11 @@ sidebar:
                 "{program}"
             );
             assert_eq!(
-                chosen_file(Path::new(program), "Windows Explorer".into(), &before),
+                said(chosen_file(
+                    Path::new(program),
+                    "Windows Explorer".into(),
+                    &before
+                )),
                 Err("Windows Explorer cannot have a template".to_string()),
                 "{program}"
             );
@@ -1773,7 +1887,8 @@ sidebar:
         let refused = change_associations(&ReadOnly(before.clone()), &desk.follow, |all| {
             set_association(&desk.folders, all, "game.exe", "The game", "chat.yaml")
         })
-        .unwrap_err();
+        .unwrap_err()
+        .say(UiLanguage::English);
         assert!(refused.ends_with("the disk is full"), "{refused}");
         assert_eq!(followed(), before);
 
@@ -1782,9 +1897,9 @@ sidebar:
         assert_eq!(
             change_associations(&store, &desk.follow, |all| {
                 all.clear();
-                Err("not that one".to_string())
+                Err(ApplicationError::Explorer)
             }),
-            Err("not that one".to_string())
+            Err(ApplicationError::Explorer)
         );
         assert_eq!(store.saves(), 0);
         assert_eq!(store.load().unwrap(), before);
@@ -1838,7 +1953,13 @@ sidebar:
             labelled("binary.exe", "Binary", "binary.yaml"),
         ];
 
-        let told = applications_of(&desk.folders, Ok(all.clone()), PANEL_SIZE, true);
+        let told = applications_of(
+            &desk.folders,
+            Ok(all.clone()),
+            PANEL_SIZE,
+            true,
+            UiLanguage::English,
+        );
         assert!(told.supported);
         assert_eq!(told.error, None);
         let problem_of = |told: &ApplicationsDto, program: &str| {
@@ -1894,7 +2015,13 @@ sidebar:
         assert!(!unread.contains("no longer in its folder"), "{unread}");
 
         // On a larger panel the wide one fits.
-        let told = applications_of(&desk.folders, Ok(all), LARGE_SIZE, true);
+        let told = applications_of(
+            &desk.folders,
+            Ok(all),
+            LARGE_SIZE,
+            true,
+            UiLanguage::English,
+        );
         assert_eq!(problem_of(&told, "wide.exe"), None);
     }
 
@@ -1902,7 +2029,13 @@ sidebar:
     fn a_system_that_is_not_followed_is_told() {
         let desk = Desk::new("not-followed", &[]);
         assert_eq!(
-            applications_of(&desk.folders, Ok(Vec::new()), PANEL_SIZE, false),
+            applications_of(
+                &desk.folders,
+                Ok(Vec::new()),
+                PANEL_SIZE,
+                false,
+                UiLanguage::English
+            ),
             ApplicationsDto {
                 supported: false,
                 applications: Vec::new(),
@@ -1995,10 +2128,16 @@ sidebar:
         let file = data.join(APPLICATIONS_FILE);
         const INVALID: &str = "{ \"applications\": [ ";
         std::fs::write(&file, INVALID).unwrap();
-        let why = store.load().unwrap_err().0;
+        let why = store.load().unwrap_err().to_string();
         assert!(why.starts_with("applications.json is not valid: "), "{why}");
 
-        let told = applications_of(&desk.folders, store.load(), PANEL_SIZE, true);
+        let told = applications_of(
+            &desk.folders,
+            store.load(),
+            PANEL_SIZE,
+            true,
+            UiLanguage::English,
+        );
         assert!(told.supported);
         assert_eq!(told.applications, []);
         let error = told.error.expect("the file is not valid");
@@ -2009,7 +2148,8 @@ sidebar:
             changed = true;
             Ok(())
         })
-        .unwrap_err();
+        .unwrap_err()
+        .say(UiLanguage::English);
         assert!(refused.ends_with(&why), "{refused}");
         assert!(!changed, "there was nothing to change");
         assert_eq!(std::fs::read_to_string(&file).unwrap(), INVALID);
@@ -2698,7 +2838,7 @@ sidebar:
                 template,
             );
             self.panel = panel.into_inner().unwrap();
-            given
+            said(given)
         }
     }
 

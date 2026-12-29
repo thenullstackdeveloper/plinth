@@ -27,6 +27,26 @@ use crate::streamdeck::ProposedLauncher;
 /// The file's name, in the folder of `prefs.json`.
 pub const LAUNCHERS_FILE: &str = "launchers.json";
 
+/// Why the launchers of [`LAUNCHERS_FILE`] cannot be used.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum LaunchersFileError {
+    /// It is there and cannot be read: what the system says.
+    #[error("launchers.json cannot be read: {0}")]
+    Unreadable(String),
+    /// It is not written as it has to be: what its reader says.
+    #[error("launchers.json is not valid: {0}")]
+    NotValid(String),
+    /// `name` is not a launcher name.
+    #[error("launchers.json: `{name}` is not a launcher name: 1 to 32 lower-case letters, digits, `_` or `-`, starting with a letter or a digit")]
+    BadName { name: String },
+    /// Two launchers are called `name`.
+    #[error("launchers.json: the launcher `{name}` is there twice")]
+    Twice { name: LauncherName },
+    /// The launcher `name` opens nothing.
+    #[error("launchers.json: the launcher `{name}` has an empty target")]
+    EmptyTarget { name: LauncherName },
+}
+
 /// Where the `launchers.json` of `data` is.
 pub fn launchers_path(data: &DataDir) -> PathBuf {
     data.path().join(LAUNCHERS_FILE)
@@ -112,11 +132,11 @@ fn shown() -> bool {
 
 /// The launchers of the file at `path`, in its order. `Ok(None)` if there
 /// is no file; an error if it cannot be read or is not a launchers file.
-pub fn read_launchers(path: &Path) -> Result<Option<Vec<LauncherEntry>>, LaunchError> {
+pub fn read_launchers(path: &Path) -> Result<Option<Vec<LauncherEntry>>, LaunchersFileError> {
     let text = match std::fs::read_to_string(path) {
         Ok(text) => text,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
-        Err(e) => return Err(LaunchError(format!("{LAUNCHERS_FILE} cannot be read: {e}"))),
+        Err(e) => return Err(LaunchersFileError::Unreadable(e.to_string())),
     };
     parse_launchers(&text).map(Some)
 }
@@ -152,29 +172,20 @@ pub fn default_launchers() -> Vec<LauncherEntry> {
 
 /// The launchers of a `launchers.json` text, in its order. A byte-order
 /// mark at the start, as Windows PowerShell 5 writes one, is skipped.
-fn parse_launchers(text: &str) -> Result<Vec<LauncherEntry>, LaunchError> {
+fn parse_launchers(text: &str) -> Result<Vec<LauncherEntry>, LaunchersFileError> {
     let text = text.strip_prefix('\u{feff}').unwrap_or(text);
-    let file: LaunchersFile = serde_json::from_str(text)
-        .map_err(|e| LaunchError(format!("{LAUNCHERS_FILE} is not valid: {e}")))?;
+    let file: LaunchersFile =
+        serde_json::from_str(text).map_err(|e| LaunchersFileError::NotValid(e.to_string()))?;
     let mut entries: Vec<LauncherEntry> = Vec::with_capacity(file.launchers.len());
     for dto in file.launchers {
-        let name = LauncherName::new(&dto.name).ok_or_else(|| {
-            LaunchError(format!(
-                "{LAUNCHERS_FILE}: `{}` is not a launcher name: 1 to 32 lower-case letters, \
-                 digits, `_` or `-`, starting with a letter or a digit",
-                dto.name
-            ))
+        let name = LauncherName::new(&dto.name).ok_or_else(|| LaunchersFileError::BadName {
+            name: dto.name.clone(),
         })?;
         if entries.iter().any(|entry| entry.name == name) {
-            return Err(LaunchError(format!(
-                "{LAUNCHERS_FILE}: the launcher `{name}` is there twice"
-            )));
+            return Err(LaunchersFileError::Twice { name });
         }
-        let target = LaunchTarget::parse(&dto.target).ok_or_else(|| {
-            LaunchError(format!(
-                "{LAUNCHERS_FILE}: the launcher `{name}` has an empty target"
-            ))
-        })?;
+        let target = LaunchTarget::parse(&dto.target)
+            .ok_or_else(|| LaunchersFileError::EmptyTarget { name: name.clone() })?;
         entries.push(LauncherEntry {
             name,
             target,
@@ -283,7 +294,7 @@ pub fn is_available_with(
 
 /// Why a launcher that is not shown does not open.
 pub(crate) fn not_shown(name: &LauncherName) -> LaunchError {
-    LaunchError(format!("no launcher `{name}` is shown"))
+    LaunchError::NotShown(name.clone())
 }
 
 /// `Launchers` over a list of entries: it shows the ones the user shows and
@@ -324,8 +335,10 @@ impl Launchers for TableLaunchers {
 
     fn launch(&self, name: &LauncherName) -> Result<(), LaunchError> {
         let entry = self.shown(name).ok_or_else(|| not_shown(name))?;
-        (self.open)(&entry.target, &entry.args)
-            .map_err(|e| LaunchError(format!("{name} could not be opened: {e}")))
+        (self.open)(&entry.target, &entry.args).map_err(|why| LaunchError::NotOpened {
+            name: name.clone(),
+            why,
+        })
     }
 }
 
@@ -489,6 +502,56 @@ mod tests {
     }
 
     #[test]
+    fn a_launchers_file_error_says_why_in_english() {
+        use LaunchersFileError::*;
+        for (error, says) in [
+            (
+                Unreadable("Access is denied. (os error 5)".into()),
+                "launchers.json cannot be read: Access is denied. (os error 5)",
+            ),
+            (
+                NotValid("expected value at line 1 column 1".into()),
+                "launchers.json is not valid: expected value at line 1 column 1",
+            ),
+            (
+                BadName {
+                    name: "Discord".into(),
+                },
+                "launchers.json: `Discord` is not a launcher name: 1 to 32 lower-case letters, \
+                 digits, `_` or `-`, starting with a letter or a digit",
+            ),
+            (
+                Twice {
+                    name: name("notes"),
+                },
+                "launchers.json: the launcher `notes` is there twice",
+            ),
+            (
+                EmptyTarget {
+                    name: name("steam"),
+                },
+                "launchers.json: the launcher `steam` has an empty target",
+            ),
+        ] {
+            assert_eq!(error.to_string(), says, "{error:?}");
+        }
+    }
+
+    /// A file that is there and is not one that can be read: a folder.
+    #[test]
+    fn an_unreadable_file_says_what_the_system_says() {
+        let dir = folder_for("unreadable");
+        let path = dir.join(LAUNCHERS_FILE);
+        std::fs::create_dir(&path).unwrap();
+        let why = std::fs::read_to_string(&path).unwrap_err();
+
+        let read = read_launchers(&path).map_err(|e| e.to_string());
+        std::fs::remove_dir_all(&dir).unwrap();
+
+        assert_eq!(read, Err(format!("launchers.json cannot be read: {why}")));
+    }
+
+    #[test]
     fn a_bad_file_is_an_error() {
         for (text, says) in [
             (r#"{ "launchers": [ "#, "is not valid"),
@@ -511,9 +574,9 @@ mod tests {
                 "`a` has an empty target",
             ),
         ] {
-            let error = parse_launchers(text).expect_err(text);
-            assert!(error.0.contains(says), "{text}: {}", error.0);
-            assert!(error.0.starts_with(LAUNCHERS_FILE), "{text}: {}", error.0);
+            let error = parse_launchers(text).expect_err(text).to_string();
+            assert!(error.contains(says), "{text}: {error}");
+            assert!(error.starts_with("launchers.json"), "{text}: {error}");
         }
     }
 
@@ -605,8 +668,13 @@ mod tests {
             Err("not found".into()),
         );
         assert_eq!(
-            failing.launch(&name("notes")).unwrap_err().0,
+            failing.launch(&name("notes")).unwrap_err().to_string(),
             "notes could not be opened: not found"
+        );
+        // One that is not shown says so, whatever `open` would answer.
+        assert_eq!(
+            failing.launch(&name("music")).unwrap_err().to_string(),
+            "no launcher `music` is shown"
         );
     }
 
@@ -775,7 +843,10 @@ mod tests {
             false,
         ));
         let text = launchers_json(&entries);
-        assert_eq!(parse_launchers(&text).map_err(|e| e.0), Ok(entries));
+        assert_eq!(
+            parse_launchers(&text).map_err(|e| e.to_string()),
+            Ok(entries)
+        );
         assert!(text.ends_with("}\n"), "{text}");
         // `args` only when there are some, `show` always.
         let first: serde_json::Value = serde_json::from_str(&text).unwrap();

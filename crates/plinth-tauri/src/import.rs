@@ -530,7 +530,7 @@ fn add_launchers(
     accepted: &[String],
 ) -> Result<(), String> {
     let current = read_launchers(file)
-        .map_err(|e| format!("{}, so the template's launchers were not added to it.", e.0))?;
+        .map_err(|e| format!("{e}, so the template's launchers were not added to it."))?;
     let text = launchers_json(&merge_launchers(current, proposed, accepted));
     let name = plinth_infra::launchers::LAUNCHERS_FILE;
     let failed = |e: std::io::Error| {

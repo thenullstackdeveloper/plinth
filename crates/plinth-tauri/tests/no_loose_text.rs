@@ -9,14 +9,10 @@ use std::path::{Path, PathBuf};
 
 /// Texts that are still to be moved to `src/say/`: the file, and the literal.
 const TO_TRANSLATE: &[(&str, &str)] = &[
-    ("applications.rs", "`{file}` is not a program"),
-    ("applications.rs", "Windows Explorer cannot have a template"),
-    ("applications.rs", "`{}` is already in the list"),
     ("commands.rs", "`{name}` does not fit this display: {}"),
     ("commands.rs", "the panel window is gone"),
     ("commands.rs", "unknown key size `{key_size}`"),
     ("commands.rs", "unknown language `{tag}`"),
-    ("commands.rs", "The language could not be saved: {why}"),
     ("commands.rs", "unknown layout `{layout}`"),
     ("commands.rs", "unknown motion `{motion}`"),
     ("commands.rs", "unknown sidebar side `{side}`"),
@@ -49,7 +45,7 @@ const TO_TRANSLATE: &[(&str, &str)] = &[
     ),
     (
         "import.rs",
-        "{}, so the template's launchers were not added to it.",
+        "{e}, so the template's launchers were not added to it.",
     ),
     (
         "import.rs",
@@ -60,14 +56,9 @@ const TO_TRANSLATE: &[(&str, &str)] = &[
         "There is nothing to import from `{file_name}`.",
     ),
     ("import.rs", "No profile is being imported."),
-    ("panel.rs", "Windows did not accept the key: {why}"),
     ("panel.rs", "the embedded template"),
     ("templates.rs", "`{key}` is not a template key"),
     ("templates.rs", "`{label}` does not fit this display: {why}"),
-    (
-        "tray.rs",
-        "{}. No launcher is shown until it is mended and you pick Reload templates in the tray.",
-    ),
     ("visibility.rs", "the panel window is gone"),
 ];
 

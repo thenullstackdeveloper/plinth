@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -69,4 +69,53 @@ test("a launchers.json that is not valid is told after the template", async () =
     await alert.getByRole("button", { name: "Close", exact: true }).click();
     await expect(alert).toHaveCount(0);
   });
+});
+
+test("in Spanish, a launchers.json that is not valid is told in Spanish, with the item of the menu that reads it again", async () => {
+  const plinth = await startPlinth({
+    template: TEMPLATE,
+    files: { "launchers.json": "{ not json" },
+    language: "es-ES",
+    everyLanguage: true,
+  });
+  try {
+    const { page } = plinth;
+    const menu = await plinth.traySubmenu();
+    expect(menu).toContain("Recargar plantillas");
+
+    const alert = page.getByRole("alert");
+    const isTold = async () => {
+      await expect(alert).toContainText("launchers.json no es válido: ");
+      // Where it is wrong, as its reader says it.
+      await expect(alert).toContainText("line 1 column");
+      await expect(alert).toContainText("Recargar plantillas");
+      await expect(alert).not.toContainText("No launcher is shown");
+      await expect(alert).not.toContainText("Reload templates");
+    };
+    await test.step("at the start", async () => {
+      await isTold();
+      await shot(page, "startup-launchers-spanish");
+      // By its place, whatever language its button is in.
+      await alert.getByRole("button").click();
+      await expect(alert).toHaveCount(0);
+    });
+
+    await test.step("and when that item is picked with the file still wrong", async () => {
+      plinth.pickInTray("reload-templates");
+      await isTold();
+      await alert.getByRole("button").click();
+      await expect(alert).toHaveCount(0);
+    });
+
+    await test.step("and nothing once it is mended", async () => {
+      writeFileSync(join(plinth.dir, "launchers.json"), JSON.stringify({ launchers: [] }));
+      plinth.pickInTray("reload-templates");
+      // The menu answers after the pick, and what it had to tell is told by then.
+      await plinth.traySubmenu();
+      await page.waitForTimeout(500);
+      await expect(alert).toHaveCount(0);
+    });
+  } finally {
+    await plinth.stop();
+  }
 });

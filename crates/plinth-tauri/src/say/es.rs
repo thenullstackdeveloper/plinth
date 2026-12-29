@@ -1,6 +1,9 @@
 //! Spanish.
 
-use super::{Catalogue, Label};
+use plinth_application::{InputError, LaunchError, StoreError, StoreProblem};
+use plinth_infra::launchers::{LaunchersFileError, LAUNCHERS_FILE};
+
+use super::{Catalogue, Failure, Label};
 
 pub struct Spanish;
 
@@ -26,6 +29,77 @@ impl Catalogue for Spanish {
             Label::ProgramFiles => "Programa".into(),
             Label::Invalid { name } => format!("{name} (no válida)"),
             Label::Display { number } => format!("Pantalla {number}"),
+        }
+    }
+
+    fn failure(&self, failure: &Failure<'_>) -> String {
+        match *failure {
+            Failure::Launch(error) => launch(error),
+            Failure::Press(error) => format!("Windows no aceptó la tecla: {}", input(error)),
+            Failure::AlreadyThere { name } => format!("`{name}` ya está en la lista"),
+            Failure::NotAProgram { file } => format!("`{file}` no es un programa"),
+            Failure::ExplorerRefused => {
+                "El Explorador de Windows no puede tener una plantilla".into()
+            }
+            Failure::Store(error) => store(error),
+            Failure::LaunchersIgnored(error) => format!(
+                "{}. No se muestra ningún programa hasta que lo arregles y elijas \
+                 Recargar plantillas en la bandeja.",
+                launchers_file(error)
+            ),
+            Failure::Technical(why) => why.into(),
+        }
+    }
+}
+
+fn launch(error: &LaunchError) -> String {
+    match error {
+        LaunchError::NotShown(name) => {
+            format!("`{name}` no está entre los programas que se muestran")
+        }
+        LaunchError::NotOpened { name, why } => format!("No se pudo abrir {name}: {why}"),
+    }
+}
+
+fn input(error: &InputError) -> String {
+    match error {
+        InputError::NoKey { code } => {
+            format!(
+                "el código {} no es de ninguna tecla de Windows y Plinth no sabe enviarlo",
+                code.get()
+            )
+        }
+        InputError::Refused { sent, total } => {
+            format!("SendInput entregó {sent} de {total} eventos")
+        }
+        InputError::System(why) => why.clone(),
+    }
+}
+
+fn store(StoreError { file, problem }: &StoreError) -> String {
+    match problem {
+        StoreProblem::Unreadable(why) => format!("No se pudo leer {file}: {why}"),
+        StoreProblem::NotValid(why) => format!("{file} no es válido: {why}"),
+        StoreProblem::NoProgram { name } => {
+            format!("{file} no es válido: `{name}` no tiene programa")
+        }
+        StoreProblem::NotWritten(why) => format!("No se pudo escribir {file}: {why}"),
+    }
+}
+
+fn launchers_file(error: &LaunchersFileError) -> String {
+    match error {
+        LaunchersFileError::Unreadable(why) => format!("No se pudo leer {LAUNCHERS_FILE}: {why}"),
+        LaunchersFileError::NotValid(why) => format!("{LAUNCHERS_FILE} no es válido: {why}"),
+        LaunchersFileError::BadName { name } => format!(
+            "{LAUNCHERS_FILE}: `{name}` no es un nombre válido: de 1 a 32 letras minúsculas, \
+             cifras, `_` o `-`, empezando por una letra o una cifra"
+        ),
+        LaunchersFileError::Twice { name } => {
+            format!("{LAUNCHERS_FILE}: el programa `{name}` está dos veces")
+        }
+        LaunchersFileError::EmptyTarget { name } => {
+            format!("{LAUNCHERS_FILE}: el programa `{name}` tiene el destino vacío")
         }
     }
 }

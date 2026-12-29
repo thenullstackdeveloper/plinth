@@ -241,7 +241,7 @@ mod tests {
         fn emit(&self, events: &[KeyEvent]) -> Result<(), InputError> {
             let call = self.calls.fetch_add(1, Ordering::SeqCst) + 1;
             if Some(call) == self.fail_at {
-                return Err(InputError(format!("emit {call} failed")));
+                return Err(InputError::System(format!("emit {call} failed")));
             }
             let _ = self.sent.send((Instant::now(), events.to_vec()));
             Ok(())

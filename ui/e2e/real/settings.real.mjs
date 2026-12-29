@@ -612,3 +612,34 @@ test("the tray, the titles and the dialogs are in the language of Plinth, and th
     await plinth.stop();
   }
 });
+
+test("a notice on the panel stays, and in the language it came in, when another one is chosen", async () => {
+  const plinth = await startPlinth({
+    template: TEMPLATE,
+    launchers: { launchers: [{ name: "music", target: "no-such-plinth.exe" }] }, // a program no computer has
+    settings: true,
+    language: "es-ES",
+    everyLanguage: true,
+  });
+  try {
+    const { page, settingsPage: settings } = plinth;
+    await page.getByRole("button", { name: "Music", exact: true }).click();
+    const notice = page.getByRole("alert");
+    const title = notice.locator(".error-strip__title");
+    const reason = notice.locator(".error-strip__reason");
+    await expect(title).toHaveText("«Music» no funcionó", DONE);
+    // The words in the middle are Windows', in its own language.
+    await expect(reason).toHaveText(/^No se pudo abrir music: .+ \(0x80070002\)$/);
+    const told = await reason.textContent();
+
+    await language(settings).selectOption({ label: "English" });
+
+    // The key of the template says when the panel is already in the new one.
+    await expect(page.locator(".page").getByRole("button", { name: "Key", exact: true })).toBeVisible(DONE);
+    await expect(title).toHaveText("«Music» no funcionó");
+    await expect(reason).toHaveText(told);
+    await shot(page, "notice-kept");
+  } finally {
+    await plinth.stop();
+  }
+});

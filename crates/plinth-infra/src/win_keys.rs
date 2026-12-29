@@ -133,13 +133,7 @@ pub struct ScanEvent {
 /// The scancode event `event` is sent as, or an error for a code without a
 /// row.
 pub fn scan_event(event: &KeyEvent) -> Result<ScanEvent, InputError> {
-    let code = event.code.get();
-    let key = win_key(event.code).ok_or_else(|| {
-        InputError(format!(
-            "scancode {code} has no Windows key: \
-             Plinth does not know how to send it"
-        ))
-    })?;
+    let key = win_key(event.code).ok_or(InputError::NoKey { code: event.code })?;
     Ok(ScanEvent {
         scan: key.scan,
         extended: key.extended,
@@ -489,7 +483,7 @@ mod tests {
     fn scan_event_refuses_a_code_without_a_row() {
         let err = scan_event(&KeyEvent::down(ScanCode::new(200))).unwrap_err();
         assert_eq!(
-            err.0,
+            err.to_string(),
             "scancode 200 has no Windows key: \
              Plinth does not know how to send it"
         );

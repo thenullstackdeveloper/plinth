@@ -26,11 +26,11 @@ pub use dto::{
 };
 pub use plan::{compile, run_plan, Op, Plan, TimedOp};
 pub use ports::{
-    ApplicationsStore, Background, Clock, ConfigError, ConfigStore, CursorKeeper, DisplayNames,
-    DisplayWatcher, FrontAppReader, GameKeybindProvider, InputError, InputSender, InstanceError,
-    InstanceLock, KeyEvent, KeyValue, LaunchError, Launchers, LoopJob, NoBackground,
-    NoCursorKeeper, NoLaunchers, NoReadings, OpenApps, PlacementError, Prefs, ProviderError,
-    ReadError, ResolveError, ScreenNotice, ScreenWatcher, SingleInstance, SystemReadings,
+    ApplicationsStore, Background, Clock, ConfigStore, CursorKeeper, DisplayNames, DisplayWatcher,
+    FrontAppReader, GameKeybindProvider, InputError, InputSender, InstanceError, InstanceLock,
+    KeyEvent, KeyValue, LaunchError, Launchers, LoopJob, NoBackground, NoCursorKeeper, NoLaunchers,
+    NoReadings, OpenApps, PlacementError, Prefs, ProviderError, ReadError, ResolveError,
+    ScreenNotice, ScreenWatcher, SingleInstance, StoreError, StoreProblem, SystemReadings,
     TemplateError, TemplateSource, WatchError, WindowPlacement,
 };
 pub use usecases::{
@@ -1741,7 +1741,7 @@ mod tests {
 
         impl InputSender for FailingInputSender {
             fn emit(&self, _events: &[KeyEvent]) -> Result<(), InputError> {
-                Err(InputError("the input layer is gone".into()))
+                Err(InputError::System("the input layer is gone".into()))
             }
         }
 
@@ -1749,7 +1749,7 @@ mod tests {
         let mut state = in_marks(&template);
         let result = press_on("marks_key", &template, &mut state, &FailingInputSender);
         assert!(
-            matches!(&result, Err(AppError::Input(InputError(why))) if why == "the input layer is gone"),
+            matches!(&result, Err(AppError::Input(InputError::System(why))) if why == "the input layer is gone"),
             "{result:?}"
         );
         assert_eq!(state.nav().current(), in_folder("marks", 0));

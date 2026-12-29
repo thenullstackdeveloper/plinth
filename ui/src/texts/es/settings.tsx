@@ -42,7 +42,7 @@ export const settings: Texts["settings"] = {
     byTemplate: "Esta plantilla pone su tamaño",
     any: "El tamaño de todas las teclas",
     notLarge: "Grande no cabe aquí",
-    notLargeNow: "Grande no cabe aquí. Vuelve donde quepa",
+    notLargeNow: "Grande no cabe aquí. Vuelve si cabe",
     onlySmall: "Aquí solo cabe Pequeño",
     notMediumNow: "Solo cabe Pequeño. Mediano vuelve si cabe",
     notLargeNorMediumNow: "Solo cabe Pequeño. Grande vuelve si cabe",

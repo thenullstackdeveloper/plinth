@@ -29,12 +29,12 @@ impl UinputSender {
         }
 
         let device = VirtualDevice::builder()
-            .map_err(|e| InputError(format!("could not open /dev/uinput: {e}")))?
+            .map_err(|e| InputError::System(format!("could not open /dev/uinput: {e}")))?
             .name("Plinth Virtual Keyboard")
             .with_keys(&keys)
-            .map_err(|e| InputError(format!("could not declare the keys: {e}")))?
+            .map_err(|e| InputError::System(format!("could not declare the keys: {e}")))?
             .build()
-            .map_err(|e| InputError(format!("could not create the virtual device: {e}")))?;
+            .map_err(|e| InputError::System(format!("could not create the virtual device: {e}")))?;
 
         Ok(Self {
             device: Mutex::new(device),
@@ -56,10 +56,10 @@ impl InputSender for UinputSender {
         let mut device = self
             .device
             .lock()
-            .map_err(|_| InputError("device mutex poisoned".into()))?;
+            .map_err(|_| InputError::System("device mutex poisoned".into()))?;
         device
             .emit(&raw)
-            .map_err(|e| InputError(format!("failed emitting events: {e}")))
+            .map_err(|e| InputError::System(format!("failed emitting events: {e}")))
     }
 }
 

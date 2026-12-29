@@ -1,6 +1,6 @@
 //! English.
 
-use super::{Catalogue, Label};
+use super::{Catalogue, Failure, Label};
 
 pub struct English;
 
@@ -26,6 +26,23 @@ impl Catalogue for English {
             Label::ProgramFiles => "Program".into(),
             Label::Invalid { name } => format!("{name} (invalid)"),
             Label::Display { number } => format!("Display {number}"),
+        }
+    }
+
+    // What the errors say by themselves is English.
+    fn failure(&self, failure: &Failure<'_>) -> String {
+        match *failure {
+            Failure::Launch(error) => error.to_string(),
+            Failure::Press(error) => format!("Windows did not accept the key: {error}"),
+            Failure::AlreadyThere { name } => format!("`{name}` is already in the list"),
+            Failure::NotAProgram { file } => format!("`{file}` is not a program"),
+            Failure::ExplorerRefused => "Windows Explorer cannot have a template".into(),
+            Failure::Store(error) => error.to_string(),
+            Failure::LaunchersIgnored(error) => format!(
+                "{error}. No launcher is shown until it is mended and you pick Reload templates \
+                 in the tray."
+            ),
+            Failure::Technical(why) => why.into(),
         }
     }
 }

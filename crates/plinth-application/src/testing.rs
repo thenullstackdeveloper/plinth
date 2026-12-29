@@ -15,11 +15,11 @@ use plinth_domain::{
 
 use crate::app_templates::{Association, Front, OpenApp, Run};
 use crate::ports::{
-    ApplicationsStore, Background, Clock, ConfigError, ConfigStore, CursorKeeper, DisplayNames,
-    DisplayPrefs, DisplayWatcher, FrontAppReader, GameKeybindProvider, InputError, InputSender,
-    KeyEvent, KeySize, KeyStateReader, LaunchError, Launchers, Layout, LoopJob, Motion, OpenApps,
+    ApplicationsStore, Background, Clock, ConfigStore, CursorKeeper, DisplayNames, DisplayPrefs,
+    DisplayWatcher, FrontAppReader, GameKeybindProvider, InputError, InputSender, KeyEvent,
+    KeySize, KeyStateReader, LaunchError, Launchers, Layout, LoopJob, Motion, OpenApps,
     PlacementError, Prefs, ProviderError, ReadError, ResolveError, ScreenNotice, ScreenWatcher,
-    SystemReadings, TemplateError, TemplateSource, WatchError, WindowPlacement,
+    StoreError, SystemReadings, TemplateError, TemplateSource, WatchError, WindowPlacement,
 };
 
 /// `SystemReadings` that answer what the test sets, and count how many
@@ -152,7 +152,7 @@ pub struct FailingInputSender {
 }
 
 impl FailingInputSender {
-    /// A sender whose `n`th call to `emit` fails, with `InputError("emit n
+    /// A sender whose `n`th call to `emit` fails, with `InputError::System("emit n
     /// failed")`.
     pub fn failing_at(n: usize) -> Self {
         Self {
@@ -173,7 +173,7 @@ impl InputSender for FailingInputSender {
         let call = self.calls.get() + 1;
         self.calls.set(call);
         if call == self.fail_at {
-            return Err(InputError(format!("emit {call} failed")));
+            return Err(InputError::System(format!("emit {call} failed")));
         }
         self.batches.borrow_mut().push(events.to_vec());
         Ok(())
@@ -484,11 +484,11 @@ impl Default for InMemoryConfigStore {
 }
 
 impl ConfigStore for InMemoryConfigStore {
-    fn load(&self) -> Result<Prefs, ConfigError> {
+    fn load(&self) -> Result<Prefs, StoreError> {
         Ok(self.prefs.borrow().clone())
     }
 
-    fn save(&self, prefs: &Prefs) -> Result<(), ConfigError> {
+    fn save(&self, prefs: &Prefs) -> Result<(), StoreError> {
         *self.prefs.borrow_mut() = prefs.clone();
         self.saves.set(self.saves.get() + 1);
         Ok(())
@@ -547,11 +547,11 @@ impl InMemoryApplications {
 }
 
 impl ApplicationsStore for InMemoryApplications {
-    fn load(&self) -> Result<Vec<Association>, ConfigError> {
+    fn load(&self) -> Result<Vec<Association>, StoreError> {
         Ok(self.all.lock().unwrap().clone())
     }
 
-    fn save(&self, all: &[Association]) -> Result<(), ConfigError> {
+    fn save(&self, all: &[Association]) -> Result<(), StoreError> {
         *self.all.lock().unwrap() = all.to_vec();
         self.saves.fetch_add(1, Ordering::SeqCst);
         Ok(())

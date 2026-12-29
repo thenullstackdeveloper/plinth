@@ -3,7 +3,7 @@
 use std::path::PathBuf;
 
 use plinth_application::ports::{DisplayPrefs, KeySize, Layout, Motion};
-use plinth_application::{ConfigError, ConfigStore, Prefs};
+use plinth_application::{ConfigStore, Prefs, StoreError, StoreProblem};
 use plinth_domain::{LanguageTag, SidebarSide};
 use serde::{Deserialize, Serialize};
 
@@ -58,7 +58,18 @@ impl FsConfigStore {
 
     /// The `prefs.json` of `data`.
     pub fn in_dir(data: &DataDir) -> Self {
-        Self::new(data.path().join("prefs.json"))
+        Self::new(data.path().join(PREFS_FILE))
+    }
+}
+
+/// The name of the file.
+const PREFS_FILE: &str = "prefs.json";
+
+/// What is wrong with it.
+fn problem(problem: StoreProblem) -> StoreError {
+    StoreError {
+        file: PREFS_FILE,
+        problem,
     }
 }
 
@@ -122,18 +133,22 @@ fn motion_from_str(s: &str) -> Motion {
     }
 }
 
-fn side_from_str(s: &str) -> Result<SidebarSide, ConfigError> {
+fn side_from_str(s: &str) -> Result<SidebarSide, StoreError> {
     match s {
         "left" => Ok(SidebarSide::Left),
         "right" => Ok(SidebarSide::Right),
-        other => Err(ConfigError(format!("invalid sidebar side: {other}"))),
+        other => Err(problem(StoreProblem::NotValid(format!(
+            "invalid sidebar side: {other}"
+        )))),
     }
 }
 
 impl ConfigStore for FsConfigStore {
-    fn load(&self) -> Result<Prefs, ConfigError> {
-        let data = std::fs::read_to_string(&self.path).map_err(|e| ConfigError(e.to_string()))?;
-        let dto: PrefsDto = serde_json::from_str(&data).map_err(|e| ConfigError(e.to_string()))?;
+    fn load(&self) -> Result<Prefs, StoreError> {
+        let data = std::fs::read_to_string(&self.path)
+            .map_err(|e| problem(StoreProblem::Unreadable(e.to_string())))?;
+        let dto: PrefsDto = serde_json::from_str(&data)
+            .map_err(|e| problem(StoreProblem::NotValid(e.to_string())))?;
         Ok(Prefs {
             sidebar_side: side_from_str(&dto.sidebar_side)?,
             last_template: dto.last_template,
@@ -152,9 +167,10 @@ impl ConfigStore for FsConfigStore {
         })
     }
 
-    fn save(&self, prefs: &Prefs) -> Result<(), ConfigError> {
+    fn save(&self, prefs: &Prefs) -> Result<(), StoreError> {
+        let failed = |e: std::io::Error| problem(StoreProblem::NotWritten(e.to_string()));
         if let Some(parent) = self.path.parent() {
-            std::fs::create_dir_all(parent).map_err(|e| ConfigError(e.to_string()))?;
+            std::fs::create_dir_all(parent).map_err(failed)?;
         }
         let dto = PrefsDto {
             sidebar_side: side_to_str(prefs.sidebar_side).to_string(),
@@ -167,8 +183,8 @@ impl ConfigStore for FsConfigStore {
             keep_mouse_off: prefs.keep_mouse_off,
             language: prefs.language.as_ref().map(LanguageTag::as_str).into(),
         };
-        let data = serde_json::to_string_pretty(&dto).map_err(|e| ConfigError(e.to_string()))?;
-        std::fs::write(&self.path, data).map_err(|e| ConfigError(e.to_string()))?;
+        let data = serde_json::to_string_pretty(&dto).map_err(|e| failed(e.into()))?;
+        std::fs::write(&self.path, data).map_err(failed)?;
         Ok(())
     }
 }
@@ -208,6 +224,53 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
         let store = FsConfigStore::new(dir.join("prefs.json"));
         (dir, store)
+    }
+
+    #[test]
+    fn preferences_that_cannot_be_read_say_which_file_and_why() {
+        let (dir, store) = store_for("unreadable-prefs");
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("prefs.json");
+        let why = || store.load().unwrap_err().to_string();
+
+        let system = std::fs::read_to_string(&path).unwrap_err();
+        assert_eq!(why(), format!("prefs.json cannot be read: {system}"));
+
+        for (text, says) in [
+            ("{ not json", "line 1 column"),
+            (r#"{ "sidebar_side": "up", "last_template": null }"#, "up"),
+        ] {
+            std::fs::write(&path, text).unwrap();
+            let why = why();
+            assert!(
+                why.starts_with("prefs.json is not valid: ") && why.contains(says),
+                "{text}: {why}"
+            );
+        }
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn preferences_that_cannot_be_written_say_which_file_and_why() {
+        let (dir, store) = store_for("unwritable-prefs");
+        let path = dir.join("prefs.json");
+        std::fs::create_dir_all(&path).unwrap();
+        let system = std::fs::write(&path, "").unwrap_err();
+        let prefs = Prefs {
+            sidebar_side: SidebarSide::Right,
+            last_template: None,
+            display: DisplayPrefs::default(),
+            key_size: KeySize::default(),
+            layout: Layout::default(),
+            motion: Motion::default(),
+            keep_mouse_off: true,
+            language: None,
+        };
+        assert_eq!(
+            store.save(&prefs).map_err(|e| e.to_string()),
+            Err(format!("prefs.json could not be written: {system}"))
+        );
+        let _ = std::fs::remove_dir_all(dir);
     }
 
     #[test]

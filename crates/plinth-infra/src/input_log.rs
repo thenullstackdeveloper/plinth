@@ -33,14 +33,14 @@ impl<W: Write> InputSender for LogInputSender<W> {
         let mut sink = self
             .sink
             .lock()
-            .map_err(|e| InputError(format!("log sink poisoned: {e}")))?;
+            .map_err(|e| InputError::System(format!("log sink poisoned: {e}")))?;
         for event in events {
             let value = match event.value {
                 KeyValue::Down => "down",
                 KeyValue::Up => "up",
             };
             writeln!(sink, "key {} {value}", event.code.0)
-                .map_err(|e| InputError(format!("could not write the key log: {e}")))?;
+                .map_err(|e| InputError::System(format!("could not write the key log: {e}")))?;
         }
         Ok(())
     }

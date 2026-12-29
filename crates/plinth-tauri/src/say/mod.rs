@@ -12,6 +12,7 @@
 
 mod en;
 mod es;
+mod failures;
 mod labels;
 
 use std::collections::BTreeSet;
@@ -20,6 +21,7 @@ use std::sync::{Mutex, PoisonError};
 use plinth_domain::{choose, LanguageTag};
 use tauri::{Manager, Runtime};
 
+pub use failures::Failure;
 pub use labels::Label;
 
 /// The languages Plinth speaks, in the order its settings list them.
@@ -40,6 +42,7 @@ pub enum UiLanguage {
 /// Every text of one language.
 pub trait Catalogue: Sync {
     fn label(&self, label: &Label<'_>) -> String;
+    fn failure(&self, failure: &Failure<'_>) -> String;
 }
 
 impl UiLanguage {
@@ -131,6 +134,11 @@ impl UiLanguage {
     ) -> UiLanguage {
         let preferred: Vec<LanguageTag> = chosen.into_iter().chain(system).cloned().collect();
         Self::among(&preferred, offered).unwrap_or(Self::English)
+    }
+
+    /// Why something failed, in this language.
+    pub fn explain(self, failure: &Failure<'_>) -> String {
+        self.catalogue().unwrap_or(&en::English).failure(failure)
     }
 
     /// The words of `label` in this language.

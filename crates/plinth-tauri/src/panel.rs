@@ -15,9 +15,9 @@ use plinth_application::usecases::{
 };
 use plinth_application::{
     navigate, press, query_render_state, read_sources, release_all, ActionKind, ActiveView,
-    AppError, Background, Clock, ComponentView, ConfigError, ConfigStore, CursorKeeper,
-    GameKeybindProvider, GestureView, InputError, InputSender, Launchers, NoBackground,
-    NoCursorKeeper, NoLaunchers, NoReadings, Outcome, PageView, Prefs, SystemReadings,
+    AppError, Background, Clock, ComponentView, ConfigStore, CursorKeeper, GameKeybindProvider,
+    GestureView, InputSender, Launchers, NoBackground, NoCursorKeeper, NoLaunchers, NoReadings,
+    Outcome, PageView, Prefs, StoreError, SystemReadings,
 };
 use plinth_domain::template::LoopEffect;
 use plinth_domain::{
@@ -28,6 +28,7 @@ use plinth_domain::{
 };
 use plinth_infra::image_still::{first_frame_png, first_instant_svg};
 use plinth_infra::key_state::NullKeyState;
+use plinth_infra::launchers::{LaunchersFileError, LAUNCHERS_FILE};
 use plinth_infra::template_dir::TemplatePackage;
 use plinth_infra::template_fs::FsTemplateSource;
 use serde::{Deserialize, Serialize};
@@ -35,6 +36,7 @@ use serde::{Deserialize, Serialize};
 use crate::commands::TemplateErrorPayload;
 use crate::data_uri;
 use crate::readings::Schedule;
+use crate::say::{Failure, UiLanguage};
 use crate::window::{monitor_of, MonitorInfo};
 
 /// A template of one page with one button.
@@ -78,9 +80,9 @@ pub enum NavIntentDto {
 }
 
 impl NavIntentDto {
-    /// The intent, or `PanelError::Action` for an id that does not parse.
+    /// The intent, or `PanelError::BadView` for an id that does not parse.
     pub fn to_intent(&self) -> Result<NavIntent, PanelError> {
-        let invalid = |e: InvalidViewId| PanelError::Action(e.to_string());
+        let invalid = PanelError::BadView;
         Ok(match self {
             NavIntentDto::NextPage => NavIntent::NextPage,
             NavIntentDto::PrevPage => NavIntent::PrevPage,
@@ -132,32 +134,57 @@ pub enum PanelError {
     #[error("template: {0}")]
     Template(String),
     #[error("action: {0}")]
-    Action(String),
+    Action(AppError),
+    /// A view the UI names that no template can have.
+    #[error("view: {0}")]
+    BadView(InvalidViewId),
     /// The lock or a page edge refused the request. Not an error for the user.
     #[error("blocked: {0}")]
     Blocked(Refusal),
 }
 
 impl PanelError {
-    /// Why it failed, for the user: the message without the kind of error
-    /// its `Display` starts with.
-    pub fn reason(&self) -> String {
+    /// Why it failed, for the user, in `language`.
+    pub fn reason(&self, language: UiLanguage) -> String {
+        let technical = |why: String| language.explain(&Failure::Technical(&why));
         match self {
-            Self::Template(reason) | Self::Action(reason) => reason.clone(),
-            Self::Blocked(refusal) => refusal.to_string(),
+            Self::Template(reason) => reason.clone(),
+            Self::Action(AppError::Input(error)) => language.explain(&Failure::Press(error)),
+            Self::Action(error) => technical(error.to_string()),
+            Self::BadView(error) => technical(error.to_string()),
+            Self::Blocked(refusal) => technical(refusal.to_string()),
         }
     }
 }
 
-/// The panel's error for `e`. Keys the system refused say so in words the
-/// user knows, without naming the input layer.
+/// Something that did not load when Plinth started. It is kept as it is and
+/// said when it is asked for, in the language of then.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum StartupError {
+    /// The last template.
+    Template(TemplateErrorPayload),
+    /// The user's launchers.
+    Launchers(LaunchersFileError),
+}
+
+impl StartupError {
+    /// What the error card says of it, in `language`.
+    pub fn card(&self, language: UiLanguage) -> TemplateErrorPayload {
+        match self {
+            Self::Template(card) => card.clone(),
+            Self::Launchers(error) => TemplateErrorPayload {
+                name: LAUNCHERS_FILE.to_string(),
+                message: language.explain(&Failure::LaunchersIgnored(error)),
+            },
+        }
+    }
+}
+
+/// The panel's error for `e`.
 fn map_app_error(e: AppError) -> PanelError {
     match e {
         AppError::Refused(refusal) => PanelError::Blocked(refusal),
-        AppError::Input(InputError(why)) => {
-            PanelError::Action(format!("Windows did not accept the key: {why}"))
-        }
-        other => PanelError::Action(other.to_string()),
+        other => PanelError::Action(other),
     }
 }
 
@@ -553,7 +580,7 @@ where
     launchers: Arc<dyn Launchers>,
     /// What did not load when Plinth started, until the UI asks for it once
     /// (`take_startup_errors`): it is not listening yet then.
-    startup_errors: Vec<TemplateErrorPayload>,
+    startup_errors: Vec<StartupError>,
     /// The template on screen, by file name; `None` for the embedded one.
     template_name: Option<String>,
     /// The template the user last chose, as saved in the prefs. It only
@@ -1099,7 +1126,7 @@ where
         &mut self,
         chosen: Option<LanguageTag>,
         texts: Vec<LanguageTag>,
-    ) -> Result<bool, ConfigError> {
+    ) -> Result<bool, StoreError> {
         let mut prefs = self.prefs();
         prefs.language.clone_from(&chosen);
         self.config.save(&prefs)?;
@@ -1167,13 +1194,13 @@ where
     }
 
     /// Keeps what did not load when Plinth started, in the order to tell it.
-    pub fn set_startup_errors(&mut self, errors: Vec<TemplateErrorPayload>) {
+    pub fn set_startup_errors(&mut self, errors: Vec<StartupError>) {
         self.startup_errors = errors;
     }
 
     /// What did not load when Plinth started, once: a second call gives
     /// nothing.
-    pub fn take_startup_errors(&mut self) -> Vec<TemplateErrorPayload> {
+    pub fn take_startup_errors(&mut self) -> Vec<StartupError> {
         std::mem::take(&mut self.startup_errors)
     }
 
@@ -1308,9 +1335,7 @@ where
             self.cursor.restore();
         }
         let side_before = self.state.sidebar_side();
-        let seen: ViewKey = seen
-            .parse()
-            .map_err(|e: InvalidViewId| PanelError::Action(e.to_string()))?;
+        let seen: ViewKey = seen.parse().map_err(PanelError::BadView)?;
         let outcome = press(
             &ComponentId::new(component_id),
             gesture,
@@ -1632,7 +1657,7 @@ mod tests {
         Entry, FakeClock, FakeInputSender, InMemoryConfigStore, RecordingBackground,
         ShowAllLaunchers, Timeline,
     };
-    use plinth_application::{ConfigError, KeyEvent};
+    use plinth_application::{KeyEvent, StoreError, StoreProblem};
     use plinth_domain::{ActionCatalog, ActionId, DomainError, FolderId, PageId, ScanCode};
     use plinth_infra::keybinds_static::StaticKeybindProvider;
     use plinth_infra::launchers::{LaunchTarget, LauncherEntry, TableLaunchers};
@@ -1703,17 +1728,25 @@ mod tests {
         }
     }
 
+    /// The error of the preferences for `why`.
+    fn store_error(why: &str) -> StoreError {
+        StoreError {
+            file: "prefs.json",
+            problem: StoreProblem::NotWritten(why.into()),
+        }
+    }
+
     /// A store that can neither read nor write: a first launch with a
     /// read-only config directory.
     struct FailingConfigStore;
 
     impl ConfigStore for FailingConfigStore {
-        fn load(&self) -> Result<Prefs, ConfigError> {
-            Err(ConfigError("no prefs".into()))
+        fn load(&self) -> Result<Prefs, StoreError> {
+            Err(store_error("no prefs"))
         }
 
-        fn save(&self, _prefs: &Prefs) -> Result<(), ConfigError> {
-            Err(ConfigError("read-only".into()))
+        fn save(&self, _prefs: &Prefs) -> Result<(), StoreError> {
+            Err(store_error("read-only"))
         }
     }
 
@@ -1949,7 +1982,7 @@ mod tests {
             ActionId::new("demo.x"),
         )));
         assert!(
-            matches!(&error, PanelError::Action(m) if m == "action `demo.x` has no key bound to it"),
+            error.reason(UiLanguage::English) == "action `demo.x` has no key bound to it",
             "{error:?}"
         );
     }
@@ -2098,19 +2131,38 @@ folders:
 
     #[test]
     fn the_startup_errors_are_told_once_and_in_order() {
-        let error = |name: &str, message: &str| crate::commands::TemplateErrorPayload {
-            name: name.into(),
-            message: message.into(),
-        };
         let mut panel = panel_with(LAUNCH_TEMPLATE);
         assert_eq!(panel.take_startup_errors(), []);
 
         // The template first, though its name goes after in the alphabet.
-        let template = error("zeta", "components `a` and `b` share a cell on page main");
-        let launchers = error("launchers.json", "launchers.json is not valid: x");
+        let template = StartupError::Template(crate::commands::TemplateErrorPayload {
+            name: "zeta".into(),
+            message: "components `a` and `b` share a cell on page main".into(),
+        });
+        let launchers = StartupError::Launchers(LaunchersFileError::NotValid("x".into()));
         panel.set_startup_errors(vec![template.clone(), launchers.clone()]);
         assert_eq!(panel.take_startup_errors(), [template, launchers]);
         assert_eq!(panel.take_startup_errors(), []);
+    }
+
+    /// Kept with Plinth in one language, it is said in the one of when it is asked for.
+    #[test]
+    fn a_startup_error_is_said_in_the_language_of_when_it_is_told() {
+        let error = StartupError::Launchers(LaunchersFileError::NotValid("x".into()));
+        for (language, says) in [
+            (
+                UiLanguage::English,
+                "launchers.json is not valid: x. No launcher",
+            ),
+            (
+                UiLanguage::Spanish,
+                "launchers.json no es válido: x. No se muestra",
+            ),
+        ] {
+            let card = error.card(language);
+            assert_eq!(card.name, "launchers.json");
+            assert!(card.message.starts_with(says), "{}", card.message);
+        }
     }
 
     #[test]
@@ -2419,7 +2471,7 @@ sidebar:
         );
 
         assert!(
-            matches!(&changed, Err(e) if e.0 == "read-only"),
+            matches!(&changed, Err(e) if e == &store_error("read-only")),
             "{changed:?}"
         );
         assert_eq!(json(panel.render()), before);
@@ -3006,7 +3058,7 @@ sidebar:
         assert!(!panel.input().recorded().is_empty());
 
         let result = panel.press("browser", "nonsense", false, Gesture::Tap);
-        assert!(matches!(result, Err(PanelError::Action(_))), "{result:?}");
+        assert!(matches!(result, Err(PanelError::BadView(_))), "{result:?}");
     }
 
     /// A panel of `template` whose keys, waits and restores of the pointer
@@ -3122,7 +3174,7 @@ sidebar:
             page: "Bad Id".into(),
         };
         let result = bad.to_intent();
-        assert!(matches!(result, Err(PanelError::Action(_))), "{result:?}");
+        assert!(matches!(result, Err(PanelError::BadView(_))), "{result:?}");
     }
 
     #[test]

@@ -57,7 +57,7 @@ impl InputSender for Record {
             })
             .collect();
         self.write(&lines)
-            .map_err(|e| InputError(format!("could not write the record: {e}")))
+            .map_err(|e| InputError::System(format!("could not write the record: {e}")))
     }
 }
 
@@ -85,7 +85,10 @@ impl Launchers for RecordedLaunchers {
         }
         self.record
             .write(&format!("open {name}\n"))
-            .map_err(|e| LaunchError(format!("could not write the record: {e}")))
+            .map_err(|e| LaunchError::NotOpened {
+                name: name.clone(),
+                why: format!("could not write the record: {e}"),
+            })
     }
 }
 

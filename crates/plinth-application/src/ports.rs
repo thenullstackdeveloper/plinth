@@ -47,9 +47,19 @@ impl KeyEvent {
     }
 }
 
-#[derive(Debug, thiserror::Error)]
-#[error("input layer error: {0}")]
-pub struct InputError(pub String);
+/// Why a key was not sent.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum InputError {
+    /// The system has no key for `code`.
+    #[error("scancode {} has no Windows key: Plinth does not know how to send it", code.get())]
+    NoKey { code: ScanCode },
+    /// The system took only `sent` of `total` events.
+    #[error("SendInput delivered {sent} of {total} events")]
+    Refused { sent: usize, total: usize },
+    /// What the system says.
+    #[error("{0}")]
+    System(String),
+}
 
 #[derive(Debug, thiserror::Error)]
 pub enum ResolveError {
@@ -67,9 +77,30 @@ pub struct ProviderError(pub String);
 #[error("error loading the template: {0}")]
 pub struct TemplateError(pub String);
 
-#[derive(Debug, thiserror::Error)]
-#[error("configuration error: {0}")]
-pub struct ConfigError(pub String);
+/// What is wrong with a file Plinth keeps.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[error("{file} {problem}")]
+pub struct StoreError {
+    /// Its name, without its folder.
+    pub file: &'static str,
+    pub problem: StoreProblem,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum StoreProblem {
+    /// It is there and cannot be read: what the system says.
+    #[error("cannot be read: {0}")]
+    Unreadable(String),
+    /// It is not written as it has to be: what its reader says.
+    #[error("is not valid: {0}")]
+    NotValid(String),
+    /// The application called `name` in it has no program.
+    #[error("is not valid: `{name}` has no program")]
+    NoProgram { name: String },
+    /// What the system says.
+    #[error("could not be written: {0}")]
+    NotWritten(String),
+}
 
 #[derive(Debug, thiserror::Error)]
 #[error("window placement error: {0}")]
@@ -83,9 +114,16 @@ pub struct WatchError(pub String);
 #[error("single instance check failed: {0}")]
 pub struct InstanceError(pub String);
 
-#[derive(Debug, thiserror::Error)]
-#[error("launcher error: {0}")]
-pub struct LaunchError(pub String);
+/// Why a launcher did not open.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum LaunchError {
+    /// It is not among those the panel shows.
+    #[error("no launcher `{0}` is shown")]
+    NotShown(LauncherName),
+    /// The system did not open it, and `why` is what it says.
+    #[error("{name} could not be opened: {why}")]
+    NotOpened { name: LauncherName, why: String },
+}
 
 /// Emits input events to the system. *(Real architectural weight: per-OS
 /// portability; the concrete impl depends on the operating system.)*
@@ -182,7 +220,7 @@ impl Launchers for NoLaunchers {
     }
 
     fn launch(&self, name: &LauncherName) -> Result<(), LaunchError> {
-        Err(LaunchError(format!("no launcher `{name}`")))
+        Err(LaunchError::NotShown(name.clone()))
     }
 }
 
@@ -264,16 +302,16 @@ pub struct Prefs {
 
 /// Preferences store. *(Lightweight; collapsible to a direct infra call.)*
 pub trait ConfigStore {
-    fn load(&self) -> Result<Prefs, ConfigError>;
-    fn save(&self, prefs: &Prefs) -> Result<(), ConfigError>;
+    fn load(&self) -> Result<Prefs, StoreError>;
+    fn save(&self, prefs: &Prefs) -> Result<(), StoreError>;
 }
 
 /// Where the template of each application is kept.
 pub trait ApplicationsStore: Send + Sync {
     /// Those there are now; none when nothing was ever kept.
-    fn load(&self) -> Result<Vec<Association>, ConfigError>;
+    fn load(&self) -> Result<Vec<Association>, StoreError>;
     /// Keeps `all` in place of what there was.
-    fn save(&self, all: &[Association]) -> Result<(), ConfigError>;
+    fn save(&self, all: &[Association]) -> Result<(), StoreError>;
 }
 
 /// Which applications are open, for the user to pick one.
@@ -412,6 +450,86 @@ pub trait SingleInstance {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn launcher(name: &str) -> LauncherName {
+        LauncherName::new(name).unwrap()
+    }
+
+    /// What each error says in the log: the reason alone, without the layer it
+    /// comes from.
+    #[test]
+    fn a_launch_error_says_why_in_english() {
+        use LaunchError::*;
+        for (error, says) in [
+            (
+                NotShown(launcher("discord")),
+                "no launcher `discord` is shown",
+            ),
+            (
+                NotOpened {
+                    name: launcher("chrome"),
+                    why: "The system cannot find the file specified. (0x80070002)".into(),
+                },
+                "chrome could not be opened: The system cannot find the file specified. (0x80070002)",
+            ),
+        ] {
+            assert_eq!(error.to_string(), says, "{error:?}");
+        }
+    }
+
+    #[test]
+    fn an_input_error_says_why_in_english() {
+        use InputError::*;
+        for (error, says) in [
+            (
+                NoKey {
+                    code: ScanCode::new(200),
+                },
+                "scancode 200 has no Windows key: Plinth does not know how to send it",
+            ),
+            (
+                Refused { sent: 1, total: 4 },
+                "SendInput delivered 1 of 4 events",
+            ),
+            (
+                System("the input layer is gone".into()),
+                "the input layer is gone",
+            ),
+        ] {
+            assert_eq!(error.to_string(), says, "{error:?}");
+        }
+    }
+
+    #[test]
+    fn a_store_error_says_which_file_and_why_in_english() {
+        use StoreProblem::*;
+        for (file, problem, says) in [
+            (
+                "applications.json",
+                Unreadable("Access is denied. (os error 5)".into()),
+                "applications.json cannot be read: Access is denied. (os error 5)",
+            ),
+            (
+                "applications.json",
+                NotValid("expected value at line 1 column 1".into()),
+                "applications.json is not valid: expected value at line 1 column 1",
+            ),
+            (
+                "applications.json",
+                NoProgram { name: "Map".into() },
+                "applications.json is not valid: `Map` has no program",
+            ),
+            (
+                "prefs.json",
+                NotWritten("There is not enough space on the disk. (os error 112)".into()),
+                "prefs.json could not be written: \
+                 There is not enough space on the disk. (os error 112)",
+            ),
+        ] {
+            let error = StoreError { file, problem };
+            assert_eq!(error.to_string(), says, "{error:?}");
+        }
+    }
 
     #[test]
     fn key_sizes_in_pixels() {

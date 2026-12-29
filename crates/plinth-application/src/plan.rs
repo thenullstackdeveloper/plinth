@@ -878,7 +878,7 @@ mod tests {
         // The second batch, M down, fails: shift is still down, so it goes up.
         assert_eq!(input.batches(), vec![vec![down(SHIFT)], vec![up(SHIFT)]]);
         assert!(
-            matches!(&result, Err(AppError::Input(e)) if e.0 == "emit 2 failed"),
+            matches!(&result, Err(AppError::Input(e)) if e.to_string() == "emit 2 failed"),
             "{result:?}"
         );
     }
@@ -946,7 +946,7 @@ mod tests {
             vec![vec![down(SHIFT)], vec![down(M)], vec![up(M), up(SHIFT)]]
         );
         assert!(
-            matches!(&result, Err(e) if e.0 == "emit 3 failed"),
+            matches!(&result, Err(e) if e.to_string() == "emit 3 failed"),
             "{result:?}"
         );
         // The first batch fails: nothing is down, nothing more goes out.
