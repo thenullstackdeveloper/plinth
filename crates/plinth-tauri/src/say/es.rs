@@ -4,7 +4,11 @@ use plinth_application::{
     IconProblem, ImageProblem, InputError, KeyProblem, LaunchError, ReadProblem, ShapeProblem,
     ShapeType, StoreError, StoreProblem, TemplateError, ThemeProblem, VersionProblem,
 };
-use plinth_domain::{FitArea, InvalidCode, TemplateInvalid};
+use plinth_domain::{
+    app_name, other_condition, AliasProblem, ByLanguage, DeckId, FitArea, IdProblem, ImageMeasure,
+    ImageUse, InvalidCode, Location, NameProblem, NamedPart, OpaqueReason, PathProblem,
+    TemplateInvalid, TokenKind, UnsupportedImage, ViewKey,
+};
 use plinth_infra::launchers::{LaunchersFileError, LAUNCHERS_FILE};
 
 use super::{Catalogue, Failure, Label};
@@ -39,6 +43,10 @@ impl Catalogue for Spanish {
 
     fn template_error(&self, error: &TemplateError) -> String {
         template_error(error)
+    }
+
+    fn rule(&self, invalid: &TemplateInvalid) -> String {
+        rule(invalid)
     }
 
     fn failure(&self, failure: &Failure<'_>) -> String {
@@ -131,7 +139,7 @@ fn does_not_fit(name: &str, error: &TemplateInvalid) -> String {
         available,
     } = &error.code
     else {
-        return format!("`{name}` no se cargó: {error}");
+        return format!("`{name}` no se cargó: {}", rule(error));
     };
     match area {
         FitArea::PageWidth => format!(
@@ -196,7 +204,7 @@ fn template_error(error: &TemplateError) -> String {
         TemplateError::Image(problem) => image(problem),
         TemplateError::Icon(problem) => icon(problem),
         TemplateError::Theme(problem) => theme(problem),
-        TemplateError::Invalid(invalid) => invalid.to_string(),
+        TemplateError::Invalid(invalid) => rule(invalid),
         TemplateError::InLanguage { language, error } => {
             format!("{} (idioma `{language}`)", template_error(error))
         }
@@ -342,6 +350,433 @@ fn theme(problem: &ThemeProblem) -> String {
         ThemeProblem::NotANameOrAMap => {
             "el tema no es válido: `theme` tiene que ser el nombre de un tema o un mapa".into()
         }
-        ThemeProblem::Invalid(_) | ThemeProblem::Tokens { .. } => problem.to_string(),
+        ThemeProblem::Invalid(invalid) => format!("el tema no es válido: {}", rule(invalid)),
+        ThemeProblem::Tokens { .. } => problem.to_string(),
+    }
+}
+
+/// Who breaks a rule, at the start of a sentence: a button by its id, or the
+/// page or the folder it is.
+fn who(at: &Location) -> String {
+    match at {
+        Location::Component(id) => format!("`{}`", id.as_str()),
+        Location::Named(part) => named(part),
+        Location::View(view) => shown(view),
+        Location::Template => "un botón".into(),
+    }
+}
+
+fn named(part: &NamedPart) -> String {
+    match part {
+        NamedPart::Page { id, folder: None } => format!("la página `{id}`"),
+        NamedPart::Page {
+            id,
+            folder: Some(folder),
+        } => format!("la página `{id}` de la carpeta `{folder}`"),
+        NamedPart::Folder(id) => format!("la carpeta `{id}`"),
+    }
+}
+
+/// A page as it is on screen.
+fn shown(view: &ViewKey) -> String {
+    match view.deck() {
+        DeckId::Root => format!("la página `{}`", view.page()),
+        DeckId::Folder(folder) => {
+            format!("la página `{}` de la carpeta `{folder}`", view.page())
+        }
+    }
+}
+
+fn rule(TemplateInvalid { at, code }: &TemplateInvalid) -> String {
+    let inner = |code: &InvalidCode| {
+        rule(&TemplateInvalid {
+            at: at.clone(),
+            code: code.clone(),
+        })
+    };
+    match code {
+        InvalidCode::UnknownAction(action) => format!("no existe la acción `{action}`"),
+        InvalidCode::EmptyTemplate => "la plantilla no tiene ninguna página".into(),
+        InvalidCode::DuplicateComponentId(id) => format!("hay más de un botón con el id `{id}`"),
+        InvalidCode::InvalidPageId { id, reason } => {
+            format!("`{id}` no vale como id de página: {}", bad_id(*reason))
+        }
+        InvalidCode::DuplicatePageId(id) => format!("hay más de una página con el id `{id}`"),
+        InvalidCode::InvalidFolderId { id, reason } => {
+            format!("`{id}` no vale como id de carpeta: {}", bad_id(*reason))
+        }
+        InvalidCode::DuplicateFolderId(id) => format!("hay más de una carpeta con el id `{id}`"),
+        InvalidCode::InvalidName { reason } => {
+            let whose = match at {
+                Location::Named(part) => named(part),
+                Location::View(view) => shown(view),
+                Location::Template | Location::Component(_) => "una página o una carpeta".into(),
+            };
+            format!("el nombre de {whose} no es válido: {}", bad_name(*reason))
+        }
+        InvalidCode::EmptyKeySequence => "la secuencia de teclas está vacía".into(),
+        InvalidCode::MacroTooLong { len, max } => format!(
+            "la secuencia de teclas es demasiado larga: tiene {len} pasos, y como mucho puede \
+             tener {max}"
+        ),
+        InvalidCode::InvalidChord { code } => {
+            format!("la tecla {code} está dos veces en una combinación")
+        }
+        InvalidCode::InvalidPageReference(id) => format!("no existe la página `{id}`"),
+        InvalidCode::InvalidFolderReference(id) => format!("no existe la carpeta `{id}`"),
+        InvalidCode::FolderUnreachable(id) => format!(
+            "no se puede llegar a la carpeta `{id}` desde las páginas ni desde la barra lateral"
+        ),
+        InvalidCode::FolderWithoutExit(view) => format!(
+            "no se puede volver desde {}: pon `app.back`, `app.home` o `app.go_to_page` en ella \
+             o en la barra lateral",
+            shown(view)
+        ),
+        InvalidCode::InvalidTokenPath(path) => {
+            format!("`{path}` no es un nombre de token válido")
+        }
+        InvalidCode::DuplicateToken(token) => {
+            format!("el token `{token}` está definido dos veces")
+        }
+        InvalidCode::UnknownToken(token) => format!("no existe el token `{token}`"),
+        InvalidCode::TokenKindMismatch { token, expected } => format!(
+            "el valor del token `{token}` tiene que ser {}",
+            match expected {
+                TokenKind::Color =>
+                    r##"un color, como "#1e1e2e", o "#1e1e2e80" con transparencia"##,
+                TokenKind::Dimension => r#"una medida en píxeles enteros, como "64px""#,
+                TokenKind::Duration => r#"una duración en milisegundos enteros, como "200ms""#,
+                TokenKind::FontWeight =>
+                    r#"un grosor de letra de 1 a 1000 o un nombre como "bold""#,
+                TokenKind::Number => "un número con dos decimales como máximo, por ejemplo 1.2",
+                TokenKind::FontFamily => "una lista de nombres de fuentes",
+            }
+        ),
+        InvalidCode::TokenNotThemeable(token) => {
+            format!("el token `{token}` es fijo y una plantilla no puede cambiarlo")
+        }
+        InvalidCode::TokenThemeOnly(token) => {
+            format!("el token `{token}` solo lo puede cambiar un tema, no una plantilla")
+        }
+        InvalidCode::TokenMustBeOpaque { token, reason } => match reason {
+            OpaqueReason::TextOrIcon => format!(
+                "el token `{token}` es un color de texto o de icono y tiene que ser opaco, \
+                 como \"#e6e8f0\""
+            ),
+            OpaqueReason::Surface => format!(
+                "el token `{token}` es un fondo sin nada debajo y tiene que ser opaco, \
+                 como \"#11121a\""
+            ),
+        },
+        InvalidCode::InvalidAlias {
+            token,
+            target,
+            reason,
+        } => match reason {
+            AliasProblem::Unknown => {
+                format!("el token `{token}` no puede ser un alias de `{target}`, que no existe")
+            }
+            AliasProblem::OfAlias => format!(
+                "el token `{token}` no puede ser un alias de `{target}`, que ya es un alias: \
+                 tiene que serlo de un token con valor propio"
+            ),
+            AliasProblem::OtherKind => format!(
+                "el token `{token}` no puede ser un alias de `{target}`, que tiene otro tipo de \
+                 valor"
+            ),
+        },
+        InvalidCode::UnknownTheme { name, known } => {
+            format!("no existe el tema `{name}`; los temas son: {known}")
+        }
+        InvalidCode::TokenOutOfRange {
+            token,
+            value,
+            min,
+            max,
+        } => {
+            format!("el valor del token `{token}` es {value} y tiene que estar entre {min} y {max}")
+        }
+        InvalidCode::InvalidFontFamily(token) => format!(
+            "el token `{token}` necesita una lista con al menos un nombre de fuente, solo con \
+             letras, cifras, espacios y guiones"
+        ),
+        InvalidCode::CellsOverlap { a, b } => match at {
+            Location::View(view) => format!(
+                "los botones `{a}` y `{b}` comparten una celda en {}",
+                shown(view)
+            ),
+            Location::Template | Location::Component(_) | Location::Named(_) => {
+                format!("los botones `{a}` y `{b}` comparten una celda")
+            }
+        },
+        InvalidCode::ThemeDoesNotFit {
+            area,
+            needed,
+            available,
+        } => {
+            let what = match area {
+                FitArea::PageHeight => {
+                    format!("la cuadrícula de la página necesita {needed} px de alto")
+                }
+                FitArea::PageWidth => {
+                    format!("la cuadrícula de la página necesita {needed} px de ancho")
+                }
+                FitArea::SidebarHeight => {
+                    format!("la barra lateral necesita {needed} px de alto")
+                }
+                FitArea::SidebarWidth => {
+                    format!("la barra lateral necesita {needed} px de ancho")
+                }
+            };
+            format!("el tema no cabe en el panel: {what} y solo hay {available}")
+        }
+        InvalidCode::InvalidImagePath { path, reason } => format!(
+            "`{path}` no es una ruta de imagen válida: {}",
+            match reason {
+                PathProblem::Parent => "no puede tener `..`",
+                PathProblem::TooManyParts => "tiene más de 4 partes",
+                PathProblem::BadPart => {
+                    "cada parte tiene que empezar por una letra o una cifra y tener solo letras, \
+                     cifras, `.`, `_` y `-`, hasta 64 caracteres"
+                }
+                PathProblem::Extension => {
+                    "tiene que terminar en `.png`, `.webp`, `.jpg`, `.jpeg`, `.gif` o `.svg`, \
+                     en minúsculas"
+                }
+                PathProblem::Reserved => "usa un nombre que Windows reserva para un dispositivo",
+            }
+        ),
+        InvalidCode::ImageTooLarge {
+            path,
+            use_,
+            measured,
+            limit,
+        } => {
+            let what = match use_ {
+                ImageUse::ButtonImage => "la imagen de un botón",
+                ImageUse::Icon => "un icono",
+                ImageUse::Background => "un fondo",
+            };
+            let size = match measured {
+                ImageMeasure::Pixels { width, height } => {
+                    format!("mide {width}x{height} y el máximo es {limit}")
+                }
+                ImageMeasure::Bytes(bytes) => {
+                    let max = match limit {
+                        ImageMeasure::Bytes(max) => max.to_string(),
+                        ImageMeasure::Pixels { .. } => limit.to_string(),
+                    };
+                    format!("ocupa {bytes} bytes y el máximo son {max}")
+                }
+            };
+            format!("`{path}` es demasiado grande para {what}: {size}")
+        }
+        InvalidCode::ImageNotSupported { path, reason } => format!(
+            "Plinth no admite `{path}`: {}",
+            match reason {
+                UnsupportedImage::Truncated => "el archivo está incompleto",
+                UnsupportedImage::ZeroSize => "su tamaño es cero",
+                UnsupportedImage::PngFirstChunk => "su primer bloque no es IHDR",
+                UnsupportedImage::WebpFirstChunk => "su primer bloque no es VP8, VP8L ni VP8X",
+                UnsupportedImage::RiffSize => {
+                    "el tamaño que indica RIFF no es el del archivo"
+                }
+                UnsupportedImage::NotAKeyFrame => {
+                    "su fotograma VP8 no es un fotograma clave"
+                }
+                UnsupportedImage::NoVp8lSignature => "le falta la firma VP8L",
+                UnsupportedImage::NoFrameHeader => "le falta la cabecera con su tamaño",
+                UnsupportedImage::UnsupportedJpeg => "es un tipo de JPEG no compatible",
+                UnsupportedImage::UnknownBlock => "tiene un bloque desconocido",
+                UnsupportedImage::NoSvgNamespace => {
+                    "le falta el espacio de nombres de SVG"
+                }
+            }
+        ),
+        InvalidCode::ImageFormatMismatch { path, kind } => {
+            format!("`{path}` no es un archivo {}", kind.name())
+        }
+        InvalidCode::TemplateAssetsTooLarge { .. } => {
+            "las imágenes de la plantilla pasan de 64 archivos o de 16 MiB".into()
+        }
+        InvalidCode::UnknownImage(index) => format!("la plantilla no tiene la imagen {index}"),
+        InvalidCode::NotAllowedOnQuit { field } => {
+            format!("el botón de salir no puede tener `{field}`: tiene que verse siempre igual")
+        }
+        InvalidCode::StyleTokenNotAllowed { token } => format!(
+            "un botón no puede cambiar el token `{token}`; su `style` solo admite \
+             `color.button.background.rest`, `color.button.text.rest`, `color.button.border`, \
+             `color.button.background.pressed`, `color.button.icon.rest`, \
+             `color.button.halo.rest`, `color.button.shadow` y \
+             `color.button.chip.background.rest`"
+        ),
+        InvalidCode::NotAllowedInSidebar { field } => format!(
+            "{} está en la barra lateral, que no admite `{field}`",
+            who(at)
+        ),
+        InvalidCode::LockCannotBeDisabled => format!(
+            "{} es el botón del bloqueo, así que no puede desactivarse con el panel bloqueado",
+            who(at)
+        ),
+        InvalidCode::SequenceTooLong { len, max } => format!(
+            "{} tiene {len} pasos, y como mucho puede tener {max}",
+            who(at)
+        ),
+        InvalidCode::StepOutOfRange { field, ms } => format!(
+            "{} tiene `{field}: {ms}`; tiene que estar entre 1 y {}",
+            who(at),
+            plinth_domain::key::limits::MAX_STEP_MS.as_millis()
+        ),
+        InvalidCode::HoldNeedsOneChord { field } => format!(
+            "{} mantiene una lista de teclas, y `{field}` solo admite una tecla o una combinación",
+            who(at)
+        ),
+        InvalidCode::TwoRunningActions => format!(
+            "{} solo puede tener uno de estos: `hold`, `loop` o `repeat`",
+            who(at)
+        ),
+        InvalidCode::StopOnKeyWithoutHold => format!(
+            "{} tiene `stop_on_key`, pero no mantiene ninguna tecla",
+            who(at)
+        ),
+        InvalidCode::EveryTooShort { ms } => format!(
+            "{} se repite cada {ms} ms, y el mínimo es de {} ms",
+            who(at),
+            plinth_domain::action::LoopAction::MIN_EVERY.as_millis()
+        ),
+        InvalidCode::NotAllowedInLoop { action } => {
+            format!("{} no puede tener `{action}` en su `loop`", who(at))
+        }
+        InvalidCode::RepeatWithGestures => format!(
+            "{} se repite mientras se mantiene pulsado, así que no puede tener `long_press` ni \
+             `double_tap`",
+            who(at)
+        ),
+        InvalidCode::SequenceEndsWithWait => format!(
+            "los pasos de {} terminan con una espera, que no hace nada",
+            who(at)
+        ),
+        InvalidCode::SequenceTooSlow { ms, max } => format!(
+            "{} tarda {ms} ms, más de los {max} ms que puede durar una pulsación",
+            who(at)
+        ),
+        InvalidCode::NotAllowedInSteps { action } => {
+            format!("{} no puede tener `{action}` en sus pasos", who(at))
+        }
+        InvalidCode::NotAllowedInGesture { gesture, action } => format!(
+            "{} no puede tener `{}` en su `{gesture}`",
+            who(at),
+            app_name(action)
+        ),
+        InvalidCode::OnlyTap { gesture } => format!(
+            "{} solo admite un toque, así que no puede tener `{gesture}`",
+            who(at)
+        ),
+        InvalidCode::GestureTimeOutOfRange {
+            field,
+            ms,
+            min,
+            max,
+        } => format!("`gestures` tiene `{field}: {ms}`; tiene que estar entre {min} y {max}"),
+        InvalidCode::BadLanguage { language } => format!(
+            "{} tiene el idioma `{language}`; un idioma se escribe como `es`, `es-ES` o `zh-Hans`",
+            who(at)
+        ),
+        InvalidCode::MissingEnglish { what } => format!(
+            "{} tiene {} por idiomas sin el inglés; añade `en`",
+            who(at),
+            by_language(*what)
+        ),
+        InvalidCode::TwoWaysToTranslate { what } => format!(
+            "{} tiene `languages` y además {} por idiomas; usa solo una de las dos formas",
+            who(at),
+            by_language(*what)
+        ),
+        InvalidCode::BadClockFormat(format) => format!(
+            "{} tiene el formato de reloj `{format}`; se escribe con HH, mm, ss, dd, MM, yyyy y \
+             `:`, `/`, `-`, `.` o un espacio",
+            who(at)
+        ),
+        InvalidCode::ParamNotForSource { param, source_name } => format!(
+            "{} le da `{param}` a `{source_name}`, que no lo admite",
+            who(at)
+        ),
+        InvalidCode::ShowWithRunningAction => format!(
+            "{} no puede tener `show` junto con `hold`, `loop` o `repeat`",
+            who(at)
+        ),
+        InvalidCode::ShowOnPanelAction => format!(
+            "{} no puede tener `show`: su toque es una acción del panel",
+            who(at)
+        ),
+        InvalidCode::NothingToDoOrShow => format!("{} no hace ni muestra nada", who(at)),
+        InvalidCode::GestureWithoutTap => format!(
+            "{} tiene un `long_press` o un `double_tap`, pero le falta el toque",
+            who(at)
+        ),
+        InvalidCode::ToggleWithoutTap => format!(
+            "{} muestra `self.toggle`, pero no tiene un toque que lo cambie",
+            who(at)
+        ),
+        InvalidCode::RefreshNotForSource => format!(
+            "{} le da `every_ms` a `self.toggle`, que cambia con un toque",
+            who(at)
+        ),
+        InvalidCode::LanguageAddsATap { language } => format!(
+            "{} no tiene toque, pero su idioma `{language}` le da uno",
+            who(at)
+        ),
+        InvalidCode::StatesNotForSource { source_name } => format!(
+            "{} tiene `states` para `{source_name}`, que muestra texto",
+            who(at)
+        ),
+        InvalidCode::ConditionNotForSource {
+            condition,
+            source_name,
+        } => format!(
+            "{} tiene un estado con `{condition}` para `{source_name}`, que usa `{}`",
+            who(at),
+            other_condition(condition)
+        ),
+        InvalidCode::StateAddsATap => {
+            format!("un estado de {} tiene toque, pero el botón no", who(at))
+        }
+        InvalidCode::PanelActionInState => format!(
+            "el toque de un estado de {} es una acción del panel, y un estado solo envía teclas",
+            who(at)
+        ),
+        InvalidCode::InState { state, code } => format!("{} (estado {state})", inner(code)),
+        InvalidCode::InLanguage { language, code } => {
+            format!("{} (idioma `{language}`)", inner(code))
+        }
+        InvalidCode::UnsupportedFormat(version) => {
+            format!("Plinth no admite el formato {version}")
+        }
+    }
+}
+
+fn by_language(what: ByLanguage) -> &'static str {
+    match what {
+        ByLanguage::Text => "un texto",
+        ByLanguage::Keys => "teclas",
+    }
+}
+
+fn bad_id(reason: IdProblem) -> &'static str {
+    match reason {
+        IdProblem::Empty => "está vacío",
+        IdProblem::TooLong => "tiene más de 64 caracteres",
+        IdProblem::BadStart => "tiene que empezar por una letra minúscula",
+        IdProblem::BadCharacter => "solo puede tener letras minúsculas, cifras y `_`",
+        IdProblem::Root => "Plinth lo reserva para la raíz de la plantilla",
+        IdProblem::NoDeck => "tiene que ser `<carpeta>/<página>`",
+    }
+}
+
+fn bad_name(reason: NameProblem) -> &'static str {
+    match reason {
+        NameProblem::LineBreak => "tiene un salto de línea",
+        NameProblem::Empty => "está vacío",
+        NameProblem::TooLong => "tiene más de 24 caracteres",
     }
 }

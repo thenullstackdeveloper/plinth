@@ -11,826 +11,793 @@ use plinth_tauri_lib::panel::PANEL_SIZE;
 use plinth_tauri_lib::say::{ReasonDto, UiLanguage};
 use plinth_tauri_lib::templates::{check_template, Refusal, TemplateRefusal};
 
-/// The Spanish of a message, and what goes behind it.
-enum Spanish {
-    /// All of it, with the English behind.
-    Said(&'static str),
-    /// Only where it is, around a rule that is still in English: nothing goes
-    /// behind, or the rule would be there twice.
-    Around(&'static str),
-    /// A rule of a template that reads well: it is still in English, once.
-    Rule,
-}
-use Spanish::{Around, Rule, Said};
-
-/// Each invalid template, with its message in English and in Spanish.
-const GOLDEN: &[(&str, &str, Spanish)] = &[
+/// Each invalid template, with its message in English and what its card says in Spanish, where one
+/// that does not fit has other words, for who does not write templates.
+const GOLDEN: &[(&str, &str, &str)] = &[
     (
         "action-folder-unknown.yaml",
         r##"invalid folder reference: boss"##,
-        Rule,
+        r##"no existe la carpeta `boss`"##,
     ),
     (
         "action-page-unknown.yaml",
         r##"invalid page reference: boss"##,
-        Rule,
+        r##"no existe la página `boss`"##,
     ),
     (
         "action-removed.yaml",
         r##"unknown action: `wow.world_map` (not in the catalog)"##,
-        Rule,
+        r##"no existe la acción `wow.world_map`"##,
     ),
     (
         "action-unknown.yaml",
         r##"unknown action: `demo.nope` (not in the catalog)"##,
-        Rule,
+        r##"no existe la acción `demo.nope`"##,
     ),
     (
         "bad-language.yaml",
         r##"`map` has the language `Es`; a language is written like `es`, `es-ES` or `zh-Hans`"##,
-        Rule,
+        r##"`map` tiene el idioma `Es`; un idioma se escribe como `es`, `es-ES` o `zh-Hans`"##,
     ),
     (
         "bad-page-language.yaml",
         r##"page `main` has the language `Es`; a language is written like `es`, `es-ES` or `zh-Hans`"##,
-        Rule,
+        r##"la página `main` tiene el idioma `Es`; un idioma se escribe como `es`, `es-ES` o `zh-Hans`"##,
     ),
     (
         "cells-overlap.yaml",
         r##"components `map` and `other` share a cell on page main"##,
-        Rule,
+        r##"los botones `map` y `other` comparten una celda en la página `main`"##,
     ),
     (
         "duplicate-id.yaml",
         r##"duplicate component identifier: `map`"##,
-        Rule,
+        r##"hay más de un botón con el id `map`"##,
     ),
     (
         "fit-page-grid.yaml",
         r##"the theme does not fit the panel: page grid height needs 368px but only 300px are available"##,
-        Rule,
+        r##"`fit-page-grid` no cabe en esta pantalla: sus botones necesitan 368 píxeles de alto y el panel tiene 300"##,
     ),
     (
         "fit-page-height.yaml",
         r##"the theme does not fit the panel: page grid height needs 368px but only 300px are available"##,
-        Rule,
+        r##"`fit-page-height` no cabe en esta pantalla: sus botones necesitan 368 píxeles de alto y el panel tiene 300"##,
     ),
     (
         "fit-page-width.yaml",
         r##"the theme does not fit the panel: page grid width needs 800px but only 772px are available"##,
-        Rule,
+        r##"`fit-page-width` no cabe en esta pantalla: sus botones necesitan 800 píxeles de ancho y junto a la barra lateral hay 772"##,
     ),
     (
         "fit-sidebar-height.yaml",
         r##"the theme does not fit the panel: sidebar height needs 320px but only 300px are available"##,
-        Rule,
+        r##"`fit-sidebar-height` no cabe en esta pantalla: su barra lateral necesita 320 píxeles de alto y el panel tiene 300"##,
     ),
     (
         "folder-id-duplicate.yaml",
         r##"duplicate folder identifier: `raid`"##,
-        Rule,
+        r##"hay más de una carpeta con el id `raid`"##,
     ),
     (
         "folder-id-invalid.yaml",
         r##"`Raid` is not a valid folder id: it must start with a lower-case letter"##,
-        Rule,
+        r##"`Raid` no vale como id de carpeta: tiene que empezar por una letra minúscula"##,
     ),
     (
         "folder-unreachable.yaml",
         r##"folder `raid` cannot be reached from the pages or the sidebar"##,
-        Rule,
+        r##"no se puede llegar a la carpeta `raid` desde las páginas ni desde la barra lateral"##,
     ),
     (
         "folder-without-exit.yaml",
         r##"page p0 of folder raid has no way back: put `app.back`, `app.home` or `app.go_to_page` on it or in the sidebar"##,
-        Rule,
+        r##"no se puede volver desde la página `p0` de la carpeta `raid`: pon `app.back`, `app.home` o `app.go_to_page` en ella o en la barra lateral"##,
     ),
     (
         "gesture-double-tap-quit.yaml",
         r##"`x` cannot have `app.quit` in its double_tap"##,
-        Rule,
+        r##"`x` no puede tener `app.quit` en su `double_tap`"##,
     ),
     (
         "gesture-on-mouse-guard-button.yaml",
         r##"`mouse` takes only a tap, so it cannot have a long_press"##,
-        Rule,
+        r##"`mouse` solo admite un toque, así que no puede tener `long_press`"##,
     ),
     (
         "gesture-on-quit-button.yaml",
         r##"`quit` takes only a tap, so it cannot have a long_press"##,
-        Rule,
+        r##"`quit` solo admite un toque, así que no puede tener `long_press`"##,
     ),
     (
         "gesture-quit.yaml",
         r##"`x` cannot have `app.quit` in its long_press"##,
-        Rule,
+        r##"`x` no puede tener `app.quit` en su `long_press`"##,
     ),
     (
         "gesture-toggle-lock.yaml",
         r##"`x` cannot have `app.toggle_lock` in its long_press"##,
-        Rule,
+        r##"`x` no puede tener `app.toggle_lock` en su `long_press`"##,
     ),
     (
         "gesture-toggle-mouse-guard.yaml",
         r##"`x` cannot have `app.toggle_mouse_guard` in its long_press"##,
-        Rule,
+        r##"`x` no puede tener `app.toggle_mouse_guard` en su `long_press`"##,
     ),
     (
         "gesture-without-tap.yaml",
         r##"`clock` has a `long_press` or a `double_tap` and no tap"##,
-        Rule,
+        r##"`clock` tiene un `long_press` o un `double_tap`, pero le falta el toque"##,
     ),
     (
         "hold-with-a-list.yaml",
         r##"`run` holds a list of keys; `hold` takes a single key or chord"##,
-        Rule,
+        r##"`run` mantiene una lista de teclas, y `hold` solo admite una tecla o una combinación"##,
     ),
     (
         "icon-name-in-background.yaml",
         r##"`lucide:map` is an icon of Plinth: it goes in `icon`"##,
-        Said(r##"`lucide:map` es un icono de Plinth: va en `icon`"##),
+        r##"`lucide:map` es un icono de Plinth: va en `icon`"##,
     ),
     (
         "icon-name-in-image.yaml",
         r##"`lucide:map` is an icon of Plinth: it goes in `icon`"##,
-        Said(r##"`lucide:map` es un icono de Plinth: va en `icon`"##),
+        r##"`lucide:map` es un icono de Plinth: va en `icon`"##,
     ),
     (
         "icon-name-malformed.yaml",
         r##"`lucide:Map` is not an icon name: it is `lucide:<name>` or `game:<folder>/<name>`"##,
-        Said(
-            r##"`lucide:Map` no es un nombre de icono: se escribe `lucide:<nombre>` o `game:<carpeta>/<nombre>`"##,
-        ),
+        r##"`lucide:Map` no es un nombre de icono: se escribe `lucide:<nombre>` o `game:<carpeta>/<nombre>`"##,
     ),
     (
         "icon-name-no-folder.yaml",
         r##"`game:backpack` needs its folder, as in `game:delapouite/backpack`"##,
-        Said(r##"a `game:backpack` le falta su carpeta, como en `game:delapouite/backpack`"##),
+        r##"a `game:backpack` le falta su carpeta, como en `game:delapouite/backpack`"##,
     ),
     (
         "icon-name-unknown-game.yaml",
         r##"`game:nadie/backpack` is not an icon Plinth has"##,
-        Said(r##"Plinth no tiene ningún icono `game:nadie/backpack`"##),
+        r##"Plinth no tiene ningún icono `game:nadie/backpack`"##,
     ),
     (
         "icon-name-unknown.yaml",
         r##"`lucide:mapp` is not an icon Plinth has"##,
-        Said(r##"Plinth no tiene ningún icono `lucide:mapp`"##),
+        r##"Plinth no tiene ningún icono `lucide:mapp`"##,
     ),
     (
         "image-background-too-large/",
         r##"`images/big.png` is too large for a background: 2049x2049 > 2048x2048"##,
-        Rule,
+        r##"`images/big.png` es demasiado grande para un fondo: mide 2049x2049 y el máximo es 2048x2048"##,
     ),
     (
         "image-button-too-large/",
         r##"`images/big.png` is too large for a button image: 1025x1025 > 1024x1024"##,
-        Rule,
+        r##"`images/big.png` es demasiado grande para la imagen de un botón: mide 1025x1025 y el máximo es 1024x1024"##,
     ),
     (
         "image-gif-named-png/",
         r##"`images/x.png` is not a png file"##,
-        Rule,
+        r##"`images/x.png` no es un archivo png"##,
     ),
     (
         "image-gif-truncated/",
         r##"`images/x.gif` is not supported: truncated"##,
-        Rule,
+        r##"Plinth no admite `images/x.gif`: el archivo está incompleto"##,
     ),
     (
         "image-icon-too-large/",
         r##"`images/big.png` is too large for an icon: 512x512 > 256x256"##,
-        Rule,
+        r##"`images/big.png` es demasiado grande para un icono: mide 512x512 y el máximo es 256x256"##,
     ),
     (
         "image-in-single-file.yaml",
         r##"a single-file template cannot reference images; put it in a folder with template.yaml"##,
-        Said(
-            r##"una plantilla de un solo archivo no puede usar imágenes; ponla en una carpeta con template.yaml"##,
-        ),
+        r##"una plantilla de un solo archivo no puede usar imágenes; ponla en una carpeta con template.yaml"##,
     ),
     (
         "image-jpeg-truncated/",
         r##"`images/x.jpg` is not supported: truncated"##,
-        Rule,
+        r##"Plinth no admite `images/x.jpg`: el archivo está incompleto"##,
     ),
     (
         "image-jpeg-unsupported/",
         r##"`images/x.jpg` is not supported: unsupported JPEG"##,
-        Rule,
+        r##"Plinth no admite `images/x.jpg`: es un tipo de JPEG no compatible"##,
     ),
     (
         "image-not-an-image/",
         r##"`images/text.png` is not a png file"##,
-        Rule,
+        r##"`images/text.png` no es un archivo png"##,
     ),
     (
         "image-path-bad-part.yaml",
         r##"`images/my image.png` is not a valid image path: each part must start with a letter or a digit and hold only letters, digits, `.`, `_` and `-`, up to 64 characters"##,
-        Rule,
+        r##"`images/my image.png` no es una ruta de imagen válida: cada parte tiene que empezar por una letra o una cifra y tener solo letras, cifras, `.`, `_` y `-`, hasta 64 caracteres"##,
     ),
     (
         "image-path-extension.yaml",
         r##"`fire` is not a valid image path: it must end in `.png`, `.webp`, `.jpg`, `.jpeg`, `.gif` or `.svg`, in lower case"##,
-        Rule,
+        r##"`fire` no es una ruta de imagen válida: tiene que terminar en `.png`, `.webp`, `.jpg`, `.jpeg`, `.gif` o `.svg`, en minúsculas"##,
     ),
     (
         "image-path-parent.yaml",
         r##"`images/../x.png` is not a valid image path: `..` is not allowed"##,
-        Rule,
+        r##"`images/../x.png` no es una ruta de imagen válida: no puede tener `..`"##,
     ),
     (
         "image-path-reserved-name.yaml",
         r##"`images/con.png` is not a valid image path: it uses a name Windows reserves for a device"##,
-        Rule,
+        r##"`images/con.png` no es una ruta de imagen válida: usa un nombre que Windows reserva para un dispositivo"##,
     ),
     (
         "image-path-too-many-parts.yaml",
         r##"`a/b/c/d/e.png` is not a valid image path: it has more than 4 parts"##,
-        Rule,
+        r##"`a/b/c/d/e.png` no es una ruta de imagen válida: tiene más de 4 partes"##,
     ),
     (
         "image-png-first-chunk/",
         r##"`images/x.png` is not supported: the first chunk is not IHDR"##,
-        Rule,
+        r##"Plinth no admite `images/x.png`: su primer bloque no es IHDR"##,
     ),
     (
         "image-png-named-webp/",
         r##"`images/stone.webp` is not a webp file"##,
-        Rule,
+        r##"`images/stone.webp` no es un archivo webp"##,
     ),
     (
         "image-png-truncated/",
         r##"`images/x.png` is not supported: truncated"##,
-        Rule,
+        r##"Plinth no admite `images/x.png`: el archivo está incompleto"##,
     ),
     (
         "image-png-zero-size/",
         r##"`images/x.png` is not supported: zero size"##,
-        Rule,
+        r##"Plinth no admite `images/x.png`: su tamaño es cero"##,
     ),
     (
         "image-svg-named-png/",
         r##"`images/x.png` is not a png file"##,
-        Rule,
+        r##"`images/x.png` no es un archivo png"##,
     ),
     (
         "image-svg-no-namespace/",
         r##"`images/x.svg` is not supported: no SVG namespace"##,
-        Rule,
+        r##"Plinth no admite `images/x.svg`: le falta el espacio de nombres de SVG"##,
     ),
     (
         "image-svg-no-size/",
         r##"`images/x.svg` is not supported: zero size"##,
-        Rule,
+        r##"Plinth no admite `images/x.svg`: su tamaño es cero"##,
     ),
     (
         "image-webp-first-chunk/",
         r##"`images/x.webp` is not supported: the first chunk is not VP8, VP8L or VP8X"##,
-        Rule,
+        r##"Plinth no admite `images/x.webp`: su primer bloque no es VP8, VP8L ni VP8X"##,
     ),
     (
         "image-webp-riff-size/",
         r##"`images/x.webp` is not supported: the RIFF size does not match the file"##,
-        Rule,
+        r##"Plinth no admite `images/x.webp`: el tamaño que indica RIFF no es el del archivo"##,
     ),
     (
         "image-webp-vp8-not-key-frame/",
         r##"`images/x.webp` is not supported: the VP8 frame is not a key frame"##,
-        Rule,
+        r##"Plinth no admite `images/x.webp`: su fotograma VP8 no es un fotograma clave"##,
     ),
     (
         "image-webp-vp8l-no-signature/",
         r##"`images/x.webp` is not supported: the VP8L signature is missing"##,
-        Rule,
+        r##"Plinth no admite `images/x.webp`: le falta la firma VP8L"##,
     ),
     (
         "keys-modifier-twice.yaml",
         r##"`shift+shift+1`: key 42 appears twice in a chord"##,
-        Said(r##"en `shift+shift+1`, la tecla 42 está dos veces"##),
+        r##"en `shift+shift+1`, la tecla 42 está dos veces"##,
     ),
     (
         "keys-not-a-modifier.yaml",
         r##"`a` in `a+b` is not a modifier (shift, ctrl, alt, win)"##,
-        Said(r##"en `a+b`, `a` no es un modificador (shift, ctrl, alt, win)"##),
+        r##"en `a+b`, `a` no es un modificador (shift, ctrl, alt, win)"##,
     ),
     (
         "keys-two-ways.yaml",
         r##"`map` has `languages` and keys by language; write it one way"##,
-        Rule,
+        r##"`map` tiene `languages` y además teclas por idiomas; usa solo una de las dos formas"##,
     ),
     (
         "keys-unknown-name.yaml",
         r##"unknown key name `f25` in `f25`"##,
-        Said(r##"en `f25`, `f25` no es el nombre de ninguna tecla"##),
+        r##"en `f25`, `f25` no es el nombre de ninguna tecla"##,
     ),
     (
         "keys-without-english.yaml",
         r##"`map` has keys by language without English; add `en`"##,
-        Rule,
+        r##"`map` tiene teclas por idiomas sin el inglés; añade `en`"##,
     ),
     (
         "language-adds-a-tap.yaml",
         r##"`clock` has no tap and its language `es` gives one"##,
-        Rule,
+        r##"`clock` no tiene toque, pero su idioma `es` le da uno"##,
     ),
     (
         "language-quit-in-steps.yaml",
         r##"`map` cannot have `app.quit` in its steps (language `es`)"##,
-        Around(r##"`map` cannot have `app.quit` in its steps (idioma `es`)"##),
+        r##"`map` no puede tener `app.quit` en sus pasos (idioma `es`)"##,
     ),
     (
         "language-unknown-folder.yaml",
         r##"invalid folder reference: boss (language `es`)"##,
-        Rule,
+        r##"no existe la carpeta `boss` (idioma `es`)"##,
     ),
     (
         "launch-bad-name.yaml",
         r##"unknown action: `app.launch:Notes` (not in the catalog)"##,
-        Rule,
+        r##"no existe la acción `app.launch:Notes`"##,
     ),
     (
         "launch-in-steps.yaml",
         r##"`x` cannot have `app.launch` in its steps"##,
-        Rule,
+        r##"`x` no puede tener `app.launch` en sus pasos"##,
     ),
     (
         "lock-disabled-when-locked.yaml",
         r##"`lock` toggles the lock, so it cannot be disabled when locked"##,
-        Rule,
+        r##"`lock` es el botón del bloqueo, así que no puede desactivarse con el panel bloqueado"##,
     ),
     (
         "loop-every-too-short.yaml",
         r##"`farm` repeats every 5 ms; the least is 10 ms"##,
-        Rule,
+        r##"`farm` se repite cada 5 ms, y el mínimo es de 10 ms"##,
     ),
     (
         "loop-panel-step.yaml",
         r##"`farm` cannot have `app.next_page` in its loop"##,
-        Rule,
+        r##"`farm` no puede tener `app.next_page` en su `loop`"##,
     ),
     (
         "loop-too-slow.yaml",
         r##"`farm` takes 3030 ms, more than the 3000 ms a press may take"##,
-        Rule,
+        r##"`farm` tarda 3030 ms, más de los 3000 ms que puede durar una pulsación"##,
     ),
     (
         "name-empty.yaml",
         r##"page `world` has an invalid name: it is empty"##,
-        Rule,
+        r##"el nombre de la página `world` no es válido: está vacío"##,
     ),
     (
         "name-line-break.yaml",
         r##"folder `raid` has an invalid name: it holds a line break"##,
-        Rule,
+        r##"el nombre de la carpeta `raid` no es válido: tiene un salto de línea"##,
     ),
     (
         "name-too-long.yaml",
         r##"page `party` of folder `marks` has an invalid name: it is longer than 24 characters"##,
-        Rule,
+        r##"el nombre de la página `party` de la carpeta `marks` no es válido: tiene más de 24 caracteres"##,
     ),
     (
         "nothing-to-do-or-show.yaml",
         r##"`map` neither fires anything nor shows a source"##,
-        Rule,
+        r##"`map` no hace ni muestra nada"##,
     ),
     (
         "page-id-duplicate.yaml",
         r##"duplicate page identifier: `main`"##,
-        Rule,
+        r##"hay más de una página con el id `main`"##,
     ),
     (
         "page-id-invalid.yaml",
         r##"`Main` is not a valid page id: it must start with a lower-case letter"##,
-        Rule,
+        r##"`Main` no vale como id de página: tiene que empezar por una letra minúscula"##,
     ),
     (
         "panel-background-single-file.yaml",
         r##"a single-file template cannot reference images; put it in a folder with template.yaml"##,
-        Said(
-            r##"una plantilla de un solo archivo no puede usar imágenes; ponla en una carpeta con template.yaml"##,
-        ),
+        r##"una plantilla de un solo archivo no puede usar imágenes; ponla en una carpeta con template.yaml"##,
     ),
     (
         "position-col-too-large.yaml",
         r##"invalid numeric field `col`"##,
-        Said(r##"el campo numérico `col` no es válido"##),
+        r##"el campo numérico `col` no es válido"##,
     ),
     (
         "position-row-too-large.yaml",
         r##"invalid numeric field `row`"##,
-        Said(r##"el campo numérico `row` no es válido"##),
+        r##"el campo numérico `row` no es válido"##,
     ),
     (
         "quit-hide-label.yaml",
         r##"the quit button cannot have `hide_label`, so it always looks the same"##,
-        Rule,
+        r##"el botón de salir no puede tener `hide_label`: tiene que verse siempre igual"##,
     ),
     (
         "quit-icon/",
         r##"the quit button cannot have `icon`, so it always looks the same"##,
-        Rule,
+        r##"el botón de salir no puede tener `icon`: tiene que verse siempre igual"##,
     ),
     (
         "quit-image/",
         r##"the quit button cannot have `image`, so it always looks the same"##,
-        Rule,
+        r##"el botón de salir no puede tener `image`: tiene que verse siempre igual"##,
     ),
     (
         "quit-style.yaml",
         r##"the quit button cannot have `style`, so it always looks the same"##,
-        Rule,
+        r##"el botón de salir no puede tener `style`: tiene que verse siempre igual"##,
     ),
     (
         "quit-sublabel.yaml",
         r##"the quit button cannot have `sublabel`, so it always looks the same"##,
-        Rule,
+        r##"el botón de salir no puede tener `sublabel`: tiene que verse siempre igual"##,
     ),
     (
         "quit-tone.yaml",
         r##"the quit button cannot have `tone`, so it always looks the same"##,
-        Rule,
+        r##"el botón de salir no puede tener `tone`: tiene que verse siempre igual"##,
     ),
     (
         "repeat-every-too-short.yaml",
         r##"`zoom` repeats every 5 ms; the least is 10 ms"##,
-        Rule,
+        r##"`zoom` se repite cada 5 ms, y el mínimo es de 10 ms"##,
     ),
     (
         "repeat-with-gestures.yaml",
         r##"`zoom` repeats while held, so it cannot have a long_press or a double_tap"##,
-        Rule,
+        r##"`zoom` se repite mientras se mantiene pulsado, así que no puede tener `long_press` ni `double_tap`"##,
     ),
     (
         "schema-empty-style.yaml",
         r##"the template does not satisfy the schema at `/pages/0/components/0/style`: {} has less than 1 property"##,
-        Said(r##"lo que hay en `/pages/0/components/0/style` no es válido"##),
+        r##"lo que hay en `/pages/0/components/0/style` no es válido"##,
     ),
     (
         "schema-folder-after-press.yaml",
         r##"the template does not satisfy the schema at `/folders/0/after_press`: "later" is not one of "close", "home" or "stay""##,
-        Said(
-            r##""later" no vale en `/folders/0/after_press`; las opciones son "close", "home", "stay""##,
-        ),
+        r##""later" no vale en `/folders/0/after_press`; las opciones son "close", "home", "stay""##,
     ),
     (
         "schema-keys-and-action.yaml",
         r##"the template does not satisfy the schema at `/pages/0/components/0`: {"action":"demo.open_map","id":"map","keys":"m","label":"Map","position":{"col":0,"row":0}} is valid under more than one of the schemas listed in the 'oneOf' keyword"##,
-        Said(r##"lo que hay en `/pages/0/components/0` no es válido"##),
+        r##"lo que hay en `/pages/0/components/0` no es válido"##,
     ),
     (
         "schema-keys-not-text.yaml",
         r##"the template does not satisfy the schema at `/pages/0/components/0/keys/es`: 3 is not valid under any of the schemas listed in the 'oneOf' keyword"##,
-        Said(r##"lo que hay en `/pages/0/components/0/keys/es` no es válido"##),
+        r##"lo que hay en `/pages/0/components/0/keys/es` no es válido"##,
     ),
     (
         "schema-language-two-actions.yaml",
         r##"the template does not satisfy the schema at `/pages/0/components/0/languages/es`: {"required":["keys","action"]} is not allowed for {"action":"demo.open_map","keys":"n"}"##,
-        Said(r##"lo que hay en `/pages/0/components/0/languages/es` no es válido"##),
+        r##"lo que hay en `/pages/0/components/0/languages/es` no es válido"##,
     ),
     (
         "schema-long-press-ms-too-long.yaml",
         r##"the template does not satisfy the schema at `/gestures/long_press_ms`: 1501 is greater than the maximum of 1500"##,
-        Said(r##"el valor de `/gestures/long_press_ms` está fuera del rango permitido"##),
+        r##"el valor de `/gestures/long_press_ms` está fuera del rango permitido"##,
     ),
     (
         "schema-missing-page-id.yaml",
         r##"the template does not satisfy the schema at `/pages/0`: "id" is a required property"##,
-        Said(r##"falta `id` en `/pages/0`"##),
+        r##"falta `id` en `/pages/0`"##,
     ),
     (
         "schema-missing-position.yaml",
         r##"the template does not satisfy the schema at `/pages/0/components/0`: "position" is a required property"##,
-        Said(r##"falta `position` en `/pages/0/components/0`"##),
+        r##"falta `position` en `/pages/0/components/0`"##,
     ),
     (
         "schema-missing-version.yaml",
         r##"the template does not satisfy the schema at ``: "schema_version" is a required property"##,
-        Said(r##"falta `schema_version` en la raíz de la plantilla"##),
+        r##"falta `schema_version` en la raíz de la plantilla"##,
     ),
     (
         "schema-steps-wait-too-long.yaml",
         r##"the template does not satisfy the schema at `/pages/0/components/0/steps/0`: {"wait_ms":3001} is not valid under any of the schemas listed in the 'oneOf' keyword"##,
-        Said(r##"lo que hay en `/pages/0/components/0/steps/0` no es válido"##),
+        r##"lo que hay en `/pages/0/components/0/steps/0` no es válido"##,
     ),
     (
         "schema-text-bad-language.yaml",
         r##"the template does not satisfy the schema at `/pages/0/components/0/label`: "Es" does not match "^[a-z]{2,3}(-[A-Z][a-z]{3})?(-([A-Z]{2}|[0-9]{3}))?$""##,
-        Said(r##""Es" no tiene el formato que se espera en `/pages/0/components/0/label`"##),
+        r##""Es" no tiene el formato que se espera en `/pages/0/components/0/label`"##,
     ),
     (
         "schema-text-empty.yaml",
         r##"the template does not satisfy the schema at `/pages/0/components/0/label`: {} has less than 1 property"##,
-        Said(r##"lo que hay en `/pages/0/components/0/label` no es válido"##),
+        r##"lo que hay en `/pages/0/components/0/label` no es válido"##,
     ),
     (
         "schema-text-not-text.yaml",
         r##"the template does not satisfy the schema at `/pages/0/components/0/label/es`: 3 is not of type "string""##,
-        Said(r##"`/pages/0/components/0/label/es` tiene que ser de tipo texto"##),
+        r##"`/pages/0/components/0/label/es` tiene que ser de tipo texto"##,
     ),
     (
         "schema-theme-value-shape.yaml",
         r##"the template does not satisfy the schema at `/theme/color.button.background.rest`: "#1e1e2e;" is not valid under any of the schemas listed in the 'oneOf' keyword"##,
-        Said(r##"lo que hay en `/theme/color.button.background.rest` no es válido"##),
+        r##"lo que hay en `/theme/color.button.background.rest` no es válido"##,
     ),
     (
         "schema-unknown-field.yaml",
         r##"the template does not satisfy the schema at ``: Additional properties are not allowed ('glow' was unexpected)"##,
-        Said(r##"en la raíz de la plantilla hay campos que no existen: `glow`"##),
+        r##"en la raíz de la plantilla hay campos que no existen: `glow`"##,
     ),
     (
         "schema-unknown-theme.yaml",
         r##"the template does not satisfy the schema at `/theme`: "paper" is not one of "default", "neon", "mosaico", "continuo", "arte" or "cristal""##,
-        Said(
-            r##""paper" no vale en `/theme`; las opciones son "default", "neon", "mosaico", "continuo", "arte", "cristal""##,
-        ),
+        r##""paper" no vale en `/theme`; las opciones son "default", "neon", "mosaico", "continuo", "arte", "cristal""##,
     ),
     (
         "schema-unknown-tone.yaml",
         r##"the template does not satisfy the schema at `/pages/0/components/0/tone`: "red" is not one of "accent", "danger" or 10 other candidates"##,
-        Said(
-            r##""red" no vale en `/pages/0/components/0/tone`; las opciones son "accent", "danger", "warning", "success", "info", "muted", "group-1", "group-2", "group-3", "group-4", "group-5", "group-6""##,
-        ),
+        r##""red" no vale en `/pages/0/components/0/tone`; las opciones son "accent", "danger", "warning", "success", "info", "muted", "group-1", "group-2", "group-3", "group-4", "group-5", "group-6""##,
     ),
     (
         "show-bad-clock-format.yaml",
         r##"`clock` has the clock format `hh:mm`; it is written with HH, mm, ss, dd, MM, yyyy and `:`, `/`, `-`, `.` or a space"##,
-        Rule,
+        r##"`clock` tiene el formato de reloj `hh:mm`; se escribe con HH, mm, ss, dd, MM, yyyy y `:`, `/`, `-`, `.` o un espacio"##,
     ),
     (
         "show-condition-value-for-cpu.yaml",
         r##"`cpu` has a state with `value` for `system.cpu`, which takes `when`"##,
-        Rule,
+        r##"`cpu` tiene un estado con `value` para `system.cpu`, que usa `when`"##,
     ),
     (
         "show-condition-when-for-toggle.yaml",
         r##"`mode` has a state with `when` for `self.toggle`, which takes `value`"##,
-        Rule,
+        r##"`mode` tiene un estado con `when` para `self.toggle`, que usa `value`"##,
     ),
     (
         "show-in-state.yaml",
         r##"`cpu` takes 3030 ms, more than the 3000 ms a press may take (state 2)"##,
-        Rule,
+        r##"`cpu` tarda 3030 ms, más de los 3000 ms que puede durar una pulsación (estado 2)"##,
     ),
     (
         "show-on-panel-action.yaml",
         r##"`clock` cannot `show` a source: its tap is a panel action"##,
-        Rule,
+        r##"`clock` no puede tener `show`: su toque es una acción del panel"##,
     ),
     (
         "show-panel-action-in-state.yaml",
         r##"`cpu` has a state whose tap is a panel action; a state only sends keys"##,
-        Rule,
+        r##"el toque de un estado de `cpu` es una acción del panel, y un estado solo envía teclas"##,
     ),
     (
         "show-param-not-for-source.yaml",
         r##"`clock` gives `unit` to `clock`, which does not take it"##,
-        Rule,
+        r##"`clock` le da `unit` a `clock`, que no lo admite"##,
     ),
     (
         "show-refresh-not-for-source.yaml",
         r##"`mode` gives `every_ms` to `self.toggle`, which changes on a tap"##,
-        Rule,
+        r##"`mode` le da `every_ms` a `self.toggle`, que cambia con un toque"##,
     ),
     (
         "show-state-adds-a-tap.yaml",
         r##"`cpu` has a state with a tap and no tap of its own"##,
-        Rule,
+        r##"un estado de `cpu` tiene toque, pero el botón no"##,
     ),
     (
         "show-states-not-for-source.yaml",
         r##"`clock` has `states` for `clock`, which shows text"##,
-        Rule,
+        r##"`clock` tiene `states` para `clock`, que muestra texto"##,
     ),
     (
         "show-toggle-without-tap.yaml",
         r##"`mode` shows `self.toggle` and has no tap to switch it"##,
-        Rule,
+        r##"`mode` muestra `self.toggle`, pero no tiene un toque que lo cambie"##,
     ),
     (
         "show-with-running-action.yaml",
         r##"`clock` cannot `show` a source and `hold`, `loop` or `repeat`"##,
-        Rule,
+        r##"`clock` no puede tener `show` junto con `hold`, `loop` o `repeat`"##,
     ),
     (
         "sidebar-col-span.yaml",
         r##"`lock` is in the sidebar, which does not allow `col_span`"##,
-        Rule,
+        r##"`lock` está en la barra lateral, que no admite `col_span`"##,
     ),
     (
         "sidebar-image/",
         r##"`lock` is in the sidebar, which does not allow `image`"##,
-        Rule,
+        r##"`lock` está en la barra lateral, que no admite `image`"##,
     ),
     (
         "sidebar-row-span.yaml",
         r##"`lock` is in the sidebar, which does not allow `row_span`"##,
-        Rule,
+        r##"`lock` está en la barra lateral, que no admite `row_span`"##,
     ),
     (
         "sidebar-style.yaml",
         r##"`lock` is in the sidebar, which does not allow `style`"##,
-        Rule,
+        r##"`lock` está en la barra lateral, que no admite `style`"##,
     ),
     (
         "sidebar-sublabel.yaml",
         r##"`lock` is in the sidebar, which does not allow `sublabel`"##,
-        Rule,
+        r##"`lock` está en la barra lateral, que no admite `sublabel`"##,
     ),
     (
         "sidebar-tone.yaml",
         r##"`lock` is in the sidebar, which does not allow `tone`"##,
-        Rule,
+        r##"`lock` está en la barra lateral, que no admite `tone`"##,
     ),
     (
         "steps-ends-with-wait.yaml",
         r##"`idle` ends its steps with a wait, which does nothing"##,
-        Rule,
+        r##"los pasos de `idle` terminan con una espera, que no hace nada"##,
     ),
     (
         "steps-hold-with-list.yaml",
         r##"`held` holds a list of keys; `hold_ms` takes a single key or chord"##,
-        Rule,
+        r##"`held` mantiene una lista de teclas, y `hold_ms` solo admite una tecla o una combinación"##,
     ),
     (
         "steps-quit.yaml",
         r##"`x` cannot have `app.quit` in its steps"##,
-        Rule,
+        r##"`x` no puede tener `app.quit` en sus pasos"##,
     ),
     (
         "steps-toggle-lock.yaml",
         r##"`x` cannot have `app.toggle_lock` in its steps"##,
-        Rule,
+        r##"`x` no puede tener `app.toggle_lock` en sus pasos"##,
     ),
     (
         "steps-toggle-mouse-guard.yaml",
         r##"`x` cannot have `app.toggle_mouse_guard` in its steps"##,
-        Rule,
+        r##"`x` no puede tener `app.toggle_mouse_guard` en sus pasos"##,
     ),
     (
         "steps-too-slow.yaml",
         r##"`slow` takes 3030 ms, more than the 3000 ms a press may take"##,
-        Rule,
+        r##"`slow` tarda 3030 ms, más de los 3000 ms que puede durar una pulsación"##,
     ),
     (
         "stop-on-key-without-hold.yaml",
         r##"`run` has `stop_on_key` but does not hold a key"##,
-        Rule,
+        r##"`run` tiene `stop_on_key`, pero no mantiene ninguna tecla"##,
     ),
     (
         "style-fixed-token.yaml",
         r##"invalid style on `map`: theme token `color.quit.background` is fixed and cannot be changed by a template"##,
-        Around(
-            r##"el estilo de `map` no es válido: theme token `color.quit.background` is fixed and cannot be changed by a template"##,
-        ),
+        r##"el estilo de `map` no es válido: el token `color.quit.background` es fijo y una plantilla no puede cambiarlo"##,
     ),
     (
         "style-kind-colour.yaml",
         r##"invalid style on `map`: theme token `color.button.background.rest` expects a colour like "#1e1e2e", or "#1e1e2e80" with transparency"##,
-        Around(
-            r##"el estilo de `map` no es válido: theme token `color.button.background.rest` expects a colour like "#1e1e2e", or "#1e1e2e80" with transparency"##,
-        ),
+        r##"el estilo de `map` no es válido: el valor del token `color.button.background.rest` tiene que ser un color, como "#1e1e2e", o "#1e1e2e80" con transparencia"##,
     ),
     (
         "style-token-not-allowed.yaml",
         r##"invalid style on `map`: theme token `size.button.min` cannot be set on one button; its `style` only takes `color.button.background.rest`, `color.button.text.rest`, `color.button.border`, `color.button.background.pressed`, `color.button.icon.rest`, `color.button.halo.rest`, `color.button.shadow` and `color.button.chip.background.rest`"##,
-        Around(
-            r##"el estilo de `map` no es válido: theme token `size.button.min` cannot be set on one button; its `style` only takes `color.button.background.rest`, `color.button.text.rest`, `color.button.border`, `color.button.background.pressed`, `color.button.icon.rest`, `color.button.halo.rest`, `color.button.shadow` and `color.button.chip.background.rest`"##,
-        ),
+        r##"el estilo de `map` no es válido: un botón no puede cambiar el token `size.button.min`; su `style` solo admite `color.button.background.rest`, `color.button.text.rest`, `color.button.border`, `color.button.background.pressed`, `color.button.icon.rest`, `color.button.halo.rest`, `color.button.shadow` y `color.button.chip.background.rest`"##,
     ),
     (
         "style-unknown-token.yaml",
         r##"invalid style on `map`: unknown theme token `color.button.nope`"##,
-        Around(r##"el estilo de `map` no es válido: unknown theme token `color.button.nope`"##),
+        r##"el estilo de `map` no es válido: no existe el token `color.button.nope`"##,
     ),
     (
         "text-page-two-ways.yaml",
         r##"page `main` has `languages` and a text by language; write it one way"##,
-        Rule,
+        r##"la página `main` tiene `languages` y además un texto por idiomas; usa solo una de las dos formas"##,
     ),
     (
         "text-page-without-english.yaml",
         r##"page `main` has a text by language without English; add `en`"##,
-        Rule,
+        r##"la página `main` tiene un texto por idiomas sin el inglés; añade `en`"##,
     ),
     (
         "text-two-ways.yaml",
         r##"`map` has `languages` and a text by language; write it one way"##,
-        Rule,
+        r##"`map` tiene `languages` y además un texto por idiomas; usa solo una de las dos formas"##,
     ),
     (
         "text-without-english.yaml",
         r##"`map` has a text by language without English; add `en`"##,
-        Rule,
+        r##"`map` tiene un texto por idiomas sin el inglés; añade `en`"##,
     ),
     (
         "theme-fixed-token.yaml",
         r##"invalid theme: theme token `color.quit.background` is fixed and cannot be changed by a template"##,
-        Rule,
+        r##"el tema no es válido: el token `color.quit.background` es fijo y una plantilla no puede cambiarlo"##,
     ),
     (
         "theme-kind-colour.yaml",
         r##"invalid theme: theme token `color.button.background.rest` expects a colour like "#1e1e2e", or "#1e1e2e80" with transparency"##,
-        Rule,
+        r##"el tema no es válido: el valor del token `color.button.background.rest` tiene que ser un color, como "#1e1e2e", o "#1e1e2e80" con transparencia"##,
     ),
     (
         "theme-kind-dimension.yaml",
         r##"invalid theme: theme token `size.button.min` expects a dimension in whole pixels, like "64px""##,
-        Rule,
+        r##"el tema no es válido: el valor del token `size.button.min` tiene que ser una medida en píxeles enteros, como "64px""##,
     ),
     (
         "theme-kind-duration.yaml",
         r##"invalid theme: theme token `motion.page-transition.duration` expects a duration in whole milliseconds, like "200ms""##,
-        Rule,
+        r##"el tema no es válido: el valor del token `motion.page-transition.duration` tiene que ser una duración en milisegundos enteros, como "200ms""##,
     ),
     (
         "theme-kind-font-weight.yaml",
         r##"invalid theme: theme token `font.label.weight` expects a font weight from 1 to 1000 or a name like "bold""##,
-        Rule,
+        r##"el tema no es válido: el valor del token `font.label.weight` tiene que ser un grosor de letra de 1 a 1000 o un nombre como "bold""##,
     ),
     (
         "theme-kind-number.yaml",
         r##"invalid theme: theme token `font.label.line-height` expects a number with at most two decimals, like 1.2"##,
-        Rule,
+        r##"el tema no es válido: el valor del token `font.label.line-height` tiene que ser un número con dos decimales como máximo, por ejemplo 1.2"##,
     ),
     (
         "theme-range-dimension.yaml",
         r##"invalid theme: theme token `size.button.min`: 40px is outside the allowed range 44px to 96px"##,
-        Rule,
+        r##"el tema no es válido: el valor del token `size.button.min` es 40px y tiene que estar entre 44px y 96px"##,
     ),
     (
         "theme-range-duration.yaml",
         r##"invalid theme: theme token `motion.page-transition.duration`: 500ms is outside the allowed range 0ms to 400ms"##,
-        Rule,
+        r##"el tema no es válido: el valor del token `motion.page-transition.duration` es 500ms y tiene que estar entre 0ms y 400ms"##,
     ),
     (
         "theme-range-font-weight.yaml",
         r##"invalid theme: theme token `font.label.weight`: 200 is outside the allowed range 300 to 900"##,
-        Rule,
+        r##"el tema no es válido: el valor del token `font.label.weight` es 200 y tiene que estar entre 300 y 900"##,
     ),
     (
         "theme-range-number.yaml",
         r##"invalid theme: theme token `font.label.line-height`: 1.8 is outside the allowed range 1 to 1.6"##,
-        Rule,
+        r##"el tema no es válido: el valor del token `font.label.line-height` es 1.8 y tiene que estar entre 1 y 1.6"##,
     ),
     (
         "theme-text-alpha.yaml",
         r##"invalid theme: theme token `color.button.text.rest` is a text or icon colour and must be opaque, like "#e6e8f0""##,
-        Rule,
+        r##"el tema no es válido: el token `color.button.text.rest` es un color de texto o de icono y tiene que ser opaco, como "#e6e8f0""##,
     ),
     (
         "theme-tone-token.yaml",
         r##"invalid theme: theme token `color.tone.danger.text` can only be changed by a theme, not by a template"##,
-        Rule,
+        r##"el tema no es válido: el token `color.tone.danger.text` solo lo puede cambiar un tema, no una plantilla"##,
     ),
     (
         "theme-unknown-token.yaml",
         r##"invalid theme: unknown theme token `color.button.nope`"##,
-        Rule,
+        r##"el tema no es válido: no existe el token `color.button.nope`"##,
     ),
     (
         "theme-unquoted-colour.yaml",
         r##"invalid theme: `color.button.background.rest` has no value; a colour must be quoted, like "#1e1e2e", because an unquoted # starts a YAML comment"##,
-        Said(
-            r##"el tema no es válido: `color.button.background.rest` no tiene valor; un color va entre comillas, como "#1e1e2e", porque en YAML una # sin comillas empieza un comentario"##,
-        ),
+        r##"el tema no es válido: `color.button.background.rest` no tiene valor; un color va entre comillas, como "#1e1e2e", porque en YAML una # sin comillas empieza un comentario"##,
     ),
     (
         "two-running-actions.yaml",
         r##"`run` can have only one of `hold`, `loop` or `repeat`"##,
-        Rule,
+        r##"`run` solo puede tener uno de estos: `hold`, `loop` o `repeat`"##,
     ),
     (
         "version-leading-zero.yaml",
         r##"format 1.01 is not supported"##,
-        Said(r##"Plinth no admite el formato 1.01"##),
+        r##"Plinth no admite el formato 1.01"##,
     ),
     (
         "version-major-2.yaml",
         r##"format 2 is not supported"##,
-        Said(r##"Plinth no admite el formato 2"##),
+        r##"Plinth no admite el formato 2"##,
     ),
     (
         "version-newer-minor.yaml",
         r##"format 1.1 is not supported"##,
-        Said(r##"Plinth no admite el formato 1.1"##),
+        r##"Plinth no admite el formato 1.1"##,
     ),
     (
         "version-unquoted.yaml",
         r##"`schema_version` must be quoted, like "1.0""##,
-        Said(r##"`schema_version` tiene que ir entre comillas, como "1.0""##),
+        r##"`schema_version` tiene que ir entre comillas, como "1.0""##,
     ),
     (
         "yaml-duplicate-key.yaml",
         r##"invalid YAML: pages[0].components[0]: duplicate key `label` at line 5 column 9"##,
-        Said(
-            r##"la clave `label` está dos veces en `pages[0].components[0]`, que empieza en la línea 5, columna 9"##,
-        ),
+        r##"la clave `label` está dos veces en `pages[0].components[0]`, que empieza en la línea 5, columna 9"##,
     ),
     (
         "yaml-syntax.yaml",
         r##"invalid YAML: did not find expected ',' or '}' at line 6 column 1, while parsing a flow mapping at line 5 column 9"##,
-        Said(r##"el archivo no es YAML válido: hay un error en la línea 6, columna 1"##),
+        r##"el archivo no es YAML válido: hay un error en la línea 6, columna 1"##,
     ),
 ];
 
@@ -913,32 +880,28 @@ fn every_message_fixture_gives_its_exact_message() {
 }
 
 /// The card of each fixture with Plinth in Spanish: the reason, and the one in English behind it, for
-/// who asks for help with it.
+/// who asks for help with it. What only does not fit has nothing behind.
 #[test]
-fn every_message_of_reading_a_file_is_said_in_spanish_with_its_original() {
+fn every_message_is_said_in_spanish_with_its_original() {
     let dir = corpus();
     let mut wrong = Vec::new();
     for (name, english, spanish) in GOLDEN {
         let why = check_template(&dir.read(name).unwrap(), PANEL_SIZE).unwrap_err();
-        // What does not fit has its own words, for who does not write templates.
-        if matches!(why, Refusal::DoesNotFit(_)) {
-            continue;
-        }
+        let fits = !matches!(why, Refusal::DoesNotFit(_));
         let refusal = TemplateRefusal::of(Some(name), why);
-        let expected = match spanish {
-            Said(message) => (*message, Some(*english)),
-            Around(message) => (*message, None),
-            Rule => (*english, None),
+        let reason = |message: &str, original: Option<&str>| ReasonDto {
+            message: message.into(),
+            original: original.map(str::to_string),
         };
-        for (language, (message, original)) in [
-            (UiLanguage::English, (*english, None)),
-            (UiLanguage::Spanish, expected),
-        ] {
+        let mut expected = vec![(
+            UiLanguage::Spanish,
+            reason(spanish, fits.then_some(*english)),
+        )];
+        if fits {
+            expected.push((UiLanguage::English, reason(english, None)));
+        }
+        for (language, expected) in expected {
             let said = refusal.reason(language);
-            let expected = ReasonDto {
-                message: message.into(),
-                original: original.map(str::to_string),
-            };
             if said != expected {
                 wrong.push(format!(
                     "{name}, {language:?}\n  said: {said:?}\n  not:  {expected:?}"

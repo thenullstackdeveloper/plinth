@@ -314,6 +314,8 @@ mod tests {
     }
 
     const SHARED_CELL: &str = "components `a` and `b` share a cell on page main";
+    const SHARED_CELL_IN_SPANISH: &str =
+        "los botones `a` y `b` comparten una celda en la página `main`";
 
     fn did_not_load() -> Refusal {
         let shared_cell = TemplateInvalid {
@@ -383,7 +385,7 @@ mod tests {
             (
                 refusal("broken", did_not_load()),
                 "`broken` did not load: components `a` and `b` share a cell on page main",
-                "`broken` no se cargó: components `a` and `b` share a cell on page main",
+                "`broken` no se cargó: los botones `a` y `b` comparten una celda en la página `main`",
             ),
         ]
     }
@@ -406,16 +408,21 @@ mod tests {
                 InvalidCode::UnknownToken("size.page.gap".into()).into(),
             )),
         );
-        for (language, too_large) in [
-            (UiLanguage::English, "does not fit"),
-            (UiLanguage::Spanish, "no cabe"),
+        for (language, rule, too_large) in [
+            (
+                UiLanguage::English,
+                "unknown theme token `size.page.gap`",
+                "does not fit",
+            ),
+            (
+                UiLanguage::Spanish,
+                "no existe el token `size.page.gap`",
+                "no cabe",
+            ),
         ] {
             let said = say(language, &Failure::Template(&unknown));
             assert!(said.contains("`odd`"), "{said}");
-            assert!(
-                said.contains("unknown theme token `size.page.gap`"),
-                "{said}"
-            );
+            assert!(said.contains(rule), "{said}");
             assert!(!said.contains(too_large), "{said}");
         }
     }
@@ -428,13 +435,13 @@ mod tests {
             let only_reason = matches!(refusal.why, Refusal::DidNotLoad(_));
             let name = refusal.name.clone();
             let error = StartupError::from(refusal);
-            for (language, whole) in [
-                (UiLanguage::English, english),
-                (UiLanguage::Spanish, spanish),
+            for (language, whole, shared_cell) in [
+                (UiLanguage::English, english, SHARED_CELL),
+                (UiLanguage::Spanish, spanish, SHARED_CELL_IN_SPANISH),
             ] {
                 let card = error.card(language);
                 assert_eq!(card.name, name, "{language:?}");
-                let expected = if only_reason { SHARED_CELL } else { whole };
+                let expected = if only_reason { shared_cell } else { whole };
                 assert_eq!(card.message, expected, "{language:?}");
             }
         }

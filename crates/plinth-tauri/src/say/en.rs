@@ -38,6 +38,10 @@ impl Catalogue for English {
         error.to_string()
     }
 
+    fn rule(&self, invalid: &TemplateInvalid) -> String {
+        invalid.to_string()
+    }
+
     fn failure(&self, failure: &Failure<'_>) -> String {
         match *failure {
             Failure::Launch(error) => error.to_string(),

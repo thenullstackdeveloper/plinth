@@ -15,12 +15,14 @@ mod es;
 mod failures;
 mod labels;
 mod reading;
+#[cfg(test)]
+mod rules;
 
 use std::collections::BTreeSet;
 use std::sync::{Mutex, PoisonError};
 
 use plinth_application::{TemplateError, ThemeProblem};
-use plinth_domain::{choose, LanguageTag};
+use plinth_domain::{choose, LanguageTag, TemplateInvalid};
 use tauri::{Manager, Runtime};
 
 pub use failures::{log_line, Failure};
@@ -51,6 +53,8 @@ pub trait Catalogue: Sync {
     /// Why the file of a template does not load. A technical detail stays in
     /// the original, in English.
     fn template_error(&self, error: &TemplateError) -> String;
+    /// What the domain refuses of a template, and where: one whole sentence.
+    fn rule(&self, invalid: &TemplateInvalid) -> String;
 }
 
 impl UiLanguage {
@@ -188,11 +192,8 @@ impl UiLanguage {
     fn original(self, error: &TemplateError) -> Option<String> {
         fn is_said(error: &TemplateError) -> bool {
             match error {
-                TemplateError::Invalid(_)
-                | TemplateError::Unexpected(_)
-                | TemplateError::Theme(ThemeProblem::Invalid(_) | ThemeProblem::Tokens { .. }) => {
-                    false
-                }
+                TemplateError::Unexpected(_)
+                | TemplateError::Theme(ThemeProblem::Tokens { .. }) => false,
                 TemplateError::InLanguage { error, .. }
                 | TemplateError::InStep { error, .. }
                 | TemplateError::InStyle { error, .. } => is_said(error),
@@ -206,6 +207,7 @@ impl UiLanguage {
                 | TemplateError::Keys(_)
                 | TemplateError::Image(_)
                 | TemplateError::Icon(_)
+                | TemplateError::Invalid(_)
                 | TemplateError::Theme(_) => true,
             }
         }

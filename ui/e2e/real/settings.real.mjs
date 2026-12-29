@@ -660,7 +660,7 @@ test("a template that cannot be on the panel is told in Spanish, in the settings
     await expect.poll(() => settings.locator('option[value="broken.yaml"]').count(), DONE).toBe(1);
 
     await pick("broken.yaml");
-    await expect(foot).toHaveText(/^`broken` no se cargó: ./, DONE);
+    await expect(foot).toHaveText(/^`broken` no se cargó: .+ \(invalid YAML: .+\)$/, DONE);
 
     // Picked in the tray, it is told on the panel.
     plinth.pickInTray("template:broken.yaml");

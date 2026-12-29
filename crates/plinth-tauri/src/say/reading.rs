@@ -494,76 +494,79 @@ mod tests {
         ]);
     }
 
-    /// Rules of a template and what only who changes Plinth sees: there is no
-    /// other text to put in the original.
+    /// The rules have more cases in `tests/messages.rs` and in `rules.rs`.
     #[test]
-    fn what_is_still_in_english_is_said_once_in_each_language() {
-        for (error, said) in [
+    fn a_rule_is_said_in_each_language_wherever_it_is() {
+        let rule = || TemplateError::Invalid(unknown_token());
+        check(&[
             (
-                TemplateError::Invalid(unknown_token()),
+                rule(),
                 "unknown theme token `color.button.nope`",
+                "no existe el token `color.button.nope`",
             ),
             (
                 TemplateError::Theme(ThemeProblem::Invalid(unknown_token())),
                 "invalid theme: unknown theme token `color.button.nope`",
+                "el tema no es válido: no existe el token `color.button.nope`",
             ),
             (
-                TemplateError::Theme(ThemeProblem::Tokens {
-                    theme: Some("neon".into()),
-                    at: Some("color.button".into()),
-                    detail: "boom".into(),
-                }),
+                rule().in_language("es"),
+                "unknown theme token `color.button.nope` (language `es`)",
+                "no existe el token `color.button.nope` (idioma `es`)",
+            ),
+            (
+                in_step(rule()),
+                "`map` step 2: unknown theme token `color.button.nope`",
+                "paso 2 de `map`: no existe el token `color.button.nope`",
+            ),
+            (
+                in_style(rule()).in_language("es"),
+                "invalid style on `map`: unknown theme token `color.button.nope` (language `es`)",
+                "el estilo de `map` no es válido: no existe el token `color.button.nope` \
+                 (idioma `es`)",
+            ),
+        ]);
+    }
+
+    /// Only who changes Plinth sees it: there is no other text to put in the
+    /// original, not even when its place is in Spanish.
+    #[test]
+    fn what_only_who_changes_plinth_sees_is_said_once_in_each_language() {
+        let tokens = || {
+            TemplateError::Theme(ThemeProblem::Tokens {
+                theme: Some("neon".into()),
+                at: Some("color.button".into()),
+                detail: "boom".into(),
+            })
+        };
+        let unexpected = || TemplateError::Unexpected("a page has no `components`".into());
+        for (error, english, spanish) in [
+            (
+                tokens(),
+                "invalid design tokens in theme `neon` at `color.button`: boom",
                 "invalid design tokens in theme `neon` at `color.button`: boom",
             ),
             (
-                TemplateError::Unexpected("a page has no `components`".into()),
+                unexpected(),
+                "a page has no `components`",
                 "a page has no `components`",
             ),
+            (
+                in_step(unexpected()),
+                "`map` step 2: a page has no `components`",
+                "paso 2 de `map`: a page has no `components`",
+            ),
         ] {
-            for language in [UiLanguage::English, UiLanguage::Spanish] {
+            for (language, said) in [
+                (UiLanguage::English, english),
+                (UiLanguage::Spanish, spanish),
+            ] {
                 assert_eq!(
                     refused(&error).reason(language),
                     reason(said, None),
                     "{error:?}, {language:?}"
                 );
             }
-        }
-    }
-
-    /// The place is in Spanish and the rule in English, so an original would
-    /// say the rule twice.
-    #[test]
-    fn a_rule_inside_another_error_is_said_once_with_its_place_in_each_language() {
-        let rule = || TemplateError::Invalid(unknown_token());
-        for (error, spanish) in [
-            (
-                rule().in_language("es"),
-                "unknown theme token `color.button.nope` (idioma `es`)",
-            ),
-            (
-                in_step(TemplateError::Unexpected("boom".into())),
-                "paso 2 de `map`: boom",
-            ),
-            (
-                in_style(rule()),
-                "el estilo de `map` no es válido: unknown theme token `color.button.nope`",
-            ),
-            (
-                in_style(rule()).in_language("es"),
-                "el estilo de `map` no es válido: unknown theme token `color.button.nope` \
-                 (idioma `es`)",
-            ),
-        ] {
-            assert_eq!(
-                refused(&error).reason(UiLanguage::Spanish),
-                reason(spanish, None),
-                "{error:?}"
-            );
-            assert_eq!(
-                refused(&error).reason(UiLanguage::English),
-                reason(&error.to_string(), None),
-                "{error:?}"
-            );
         }
     }
 
@@ -586,13 +589,13 @@ mod tests {
                 None,
             )
         );
-        // A rule that is still in English is not said again.
+        // So is a rule.
         let refusal = refused(&TemplateError::Invalid(unknown_token()));
         assert_eq!(
             UiLanguage::Spanish.reason(&Failure::Template(&refusal)),
             reason(
-                "`raid` no se cargó: unknown theme token `color.button.nope`",
-                None,
+                "`raid` no se cargó: no existe el token `color.button.nope`",
+                Some("unknown theme token `color.button.nope`"),
             )
         );
     }

@@ -6,10 +6,10 @@ use std::fmt;
 
 use crate::action::{ActionId, AppAction};
 use crate::gesture::Gesture;
-use crate::image::{ImageKind, ImageUse};
+use crate::image::{ImageKind, ImageMeasure, ImageUse, PathProblem, UnsupportedImage};
 use crate::template::ComponentId;
-use crate::theme::{OpaqueReason, TokenKind};
-use crate::view::{FolderId, PageId, ViewKey};
+use crate::theme::{AliasProblem, OpaqueReason, TokenKind};
+use crate::view::{FolderId, IdProblem, NameProblem, PageId, ViewKey};
 
 /// The run-time errors the user sees: an action with no key bound to it,
 /// or a component the template does not have. What is wrong with a template
@@ -130,7 +130,7 @@ pub enum InvalidCode {
 
     /// A page id a template may not use: see `PageId::declared`.
     #[error("`{id}` is not a valid page id: {reason}")]
-    InvalidPageId { id: String, reason: &'static str },
+    InvalidPageId { id: String, reason: IdProblem },
 
     /// Two pages of one deck share an identifier.
     #[error("duplicate page identifier: `{0}`")]
@@ -138,7 +138,7 @@ pub enum InvalidCode {
 
     /// A folder id a template may not use: see `FolderId::new`.
     #[error("`{id}` is not a valid folder id: {reason}")]
-    InvalidFolderId { id: String, reason: &'static str },
+    InvalidFolderId { id: String, reason: IdProblem },
 
     /// Two folders share an identifier.
     #[error("duplicate folder identifier: `{0}`")]
@@ -147,7 +147,7 @@ pub enum InvalidCode {
     /// A page or folder `name` a template may not use: see
     /// `DisplayName::new`. Which one is in `at`.
     #[error("has an invalid name: {reason}")]
-    InvalidName { reason: &'static str },
+    InvalidName { reason: NameProblem },
 
     /// An empty key sequence makes no sense.
     #[error("empty key sequence")]
@@ -217,7 +217,7 @@ pub enum InvalidCode {
     InvalidAlias {
         token: String,
         target: String,
-        reason: &'static str,
+        reason: AliasProblem,
     },
 
     /// A theme the catalog does not have; `known` lists the ones it has.
@@ -255,22 +255,25 @@ pub enum InvalidCode {
 
     /// An image path a template may not use: see `ImagePath`.
     #[error("`{path}` is not a valid image path: {reason}")]
-    InvalidImagePath { path: String, reason: &'static str },
+    InvalidImagePath { path: String, reason: PathProblem },
 
     /// An image larger than its use allows, by its header or its size.
     #[error("`{path}` is too large for {use_}: {measured} > {limit}")]
     ImageTooLarge {
         path: String,
         use_: ImageUse,
-        measured: String,
-        limit: String,
+        measured: ImageMeasure,
+        limit: ImageMeasure,
     },
 
     /// An image file that starts like a format Plinth reads but breaks its
     /// rules, or uses a variant of it Plinth does not take. `reason` says
     /// which.
     #[error("`{path}` is not supported: {reason}")]
-    ImageNotSupported { path: String, reason: &'static str },
+    ImageNotSupported {
+        path: String,
+        reason: UnsupportedImage,
+    },
 
     /// An image file that is not in the format its extension promises, or in
     /// no format Plinth reads.
@@ -611,7 +614,7 @@ impl std::error::Error for TemplateInvalid {}
 
 /// The kind of condition a face takes when it cannot take `condition`:
 /// `when` instead of `value`, and `value` instead of `when`.
-fn other_condition(condition: &str) -> &'static str {
+pub fn other_condition(condition: &str) -> &'static str {
     if condition == "value" {
         "when"
     } else {
@@ -620,7 +623,7 @@ fn other_condition(condition: &str) -> &'static str {
 }
 
 /// How a template writes the three app actions a gesture cannot fire.
-fn app_name(action: &AppAction) -> &'static str {
+pub fn app_name(action: &AppAction) -> &'static str {
     match action {
         AppAction::Quit => "app.quit",
         AppAction::ToggleLock => "app.toggle_lock",

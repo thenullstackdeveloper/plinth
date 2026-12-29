@@ -7,6 +7,7 @@
 //! takes from its library: an `ImageAsset` says where it came from
 //! (`ImageOrigin`).
 
+use std::fmt;
 use std::sync::Arc;
 
 use crate::error::{InvalidCode, TemplateInvalid};
@@ -47,6 +48,33 @@ const RESERVED: &[&str] = &[
     "com9", "lpt1", "lpt2", "lpt3", "lpt4", "lpt5", "lpt6", "lpt7", "lpt8", "lpt9",
 ];
 
+/// Why a text is not a path an image may have: see [`ImagePath`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PathProblem {
+    /// It has a `..`.
+    Parent,
+    /// It has more than 4 parts.
+    TooManyParts,
+    /// One of its parts is not `^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`.
+    BadPart,
+    /// It does not end as the image files Plinth reads do.
+    Extension,
+    /// One of its parts is a device of Windows.
+    Reserved,
+}
+
+impl fmt::Display for PathProblem {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Self::Parent => "`..` is not allowed",
+            Self::TooManyParts => "it has more than 4 parts",
+            Self::BadPart => "each part must start with a letter or a digit and hold only letters, digits, `.`, `_` and `-`, up to 64 characters",
+            Self::Extension => "it must end in `.png`, `.webp`, `.jpg`, `.jpeg`, `.gif` or `.svg`, in lower case",
+            Self::Reserved => "it uses a name Windows reserves for a device",
+        })
+    }
+}
+
 /// A path to an image, relative to the template's folder: 1 to 4 parts
 /// separated by `/`, each starting with a letter or a digit and holding only
 /// letters, digits, `.`, `_` and `-`, and ending in `.png`, `.webp`, `.jpg`,
@@ -57,7 +85,7 @@ pub struct ImagePath(String);
 
 impl ImagePath {
     pub fn parse(raw: &str) -> Result<Self, TemplateInvalid> {
-        let invalid = |reason: &'static str| -> TemplateInvalid {
+        let invalid = |reason: PathProblem| -> TemplateInvalid {
             InvalidCode::InvalidImagePath {
                 path: raw.to_string(),
                 reason,
@@ -65,24 +93,20 @@ impl ImagePath {
             .into()
         };
         if raw.contains("..") {
-            return Err(invalid("`..` is not allowed"));
+            return Err(invalid(PathProblem::Parent));
         }
         let parts: Vec<&str> = raw.split('/').collect();
         if parts.len() > MAX_PARTS {
-            return Err(invalid("it has more than 4 parts"));
+            return Err(invalid(PathProblem::TooManyParts));
         }
         if !parts.iter().all(|part| is_part(part)) {
-            return Err(invalid(
-                "each part must start with a letter or a digit and hold only letters, digits, `.`, `_` and `-`, up to 64 characters",
-            ));
+            return Err(invalid(PathProblem::BadPart));
         }
         if kind_of(parts[parts.len() - 1]).is_none() {
-            return Err(invalid(
-                "it must end in `.png`, `.webp`, `.jpg`, `.jpeg`, `.gif` or `.svg`, in lower case",
-            ));
+            return Err(invalid(PathProblem::Extension));
         }
         if parts.iter().any(|part| is_reserved(part)) {
-            return Err(invalid("it uses a name Windows reserves for a device"));
+            return Err(invalid(PathProblem::Reserved));
         }
         Ok(Self(raw.to_string()))
     }
@@ -189,14 +213,80 @@ pub struct ImageFacts {
     pub animated: bool,
 }
 
+/// Why an image file that starts like a format Plinth reads is refused.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum UnsupportedImage {
+    /// It ends before it should.
+    Truncated,
+    /// It has no width or no height.
+    ZeroSize,
+    /// A PNG that does not start with its header.
+    PngFirstChunk,
+    /// A WebP that does not start with an image or its header.
+    WebpFirstChunk,
+    /// A WebP that says another size than the file has.
+    RiffSize,
+    /// A lossy WebP whose frame needs another.
+    NotAKeyFrame,
+    /// A lossless WebP without its signature.
+    NoVp8lSignature,
+    /// A JPEG without the header its size is in.
+    NoFrameHeader,
+    /// A JPEG of a type a window may not paint.
+    UnsupportedJpeg,
+    /// A GIF with a block of no known type.
+    UnknownBlock,
+    /// An SVG that does not say it is one.
+    NoSvgNamespace,
+}
+
+impl fmt::Display for UnsupportedImage {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Self::Truncated => "truncated",
+            Self::ZeroSize => "zero size",
+            Self::PngFirstChunk => "the first chunk is not IHDR",
+            Self::WebpFirstChunk => "the first chunk is not VP8, VP8L or VP8X",
+            Self::RiffSize => "the RIFF size does not match the file",
+            Self::NotAKeyFrame => "the VP8 frame is not a key frame",
+            Self::NoVp8lSignature => "the VP8L signature is missing",
+            Self::NoFrameHeader => "no frame header",
+            Self::UnsupportedJpeg => "unsupported JPEG",
+            Self::UnknownBlock => "unknown block",
+            Self::NoSvgNamespace => "no SVG namespace",
+        })
+    }
+}
+
+/// A size of an image: the one it has, or the most its use allows.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ImageMeasure {
+    /// By its header.
+    Pixels { width: u32, height: u32 },
+    /// Of its file.
+    Bytes(u64),
+}
+
+impl fmt::Display for ImageMeasure {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Pixels { width, height } => write!(f, "{width}x{height}"),
+            Self::Bytes(bytes) => write!(f, "{bytes} bytes"),
+        }
+    }
+}
+
 /// Why `ImagePolicy` refuses an image, without the path or the use.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ImageProblem {
     /// The file is not in the format its extension promises.
     FormatMismatch { expected: ImageKind },
-    /// The file is larger than its use allows, by its header (`WxH`) or by
-    /// its size (`N bytes`).
-    TooLarge { measured: String, limit: String },
+    /// The file is larger than its use allows, by its header or by
+    /// its size.
+    TooLarge {
+        measured: ImageMeasure,
+        limit: ImageMeasure,
+    },
 }
 
 impl ImageProblem {
@@ -232,14 +322,20 @@ impl ImagePolicy {
         let limits = use_.limits();
         if facts.width > limits.max_width || facts.height > limits.max_height {
             return Err(ImageProblem::TooLarge {
-                measured: format!("{}x{}", facts.width, facts.height),
-                limit: format!("{}x{}", limits.max_width, limits.max_height),
+                measured: ImageMeasure::Pixels {
+                    width: facts.width,
+                    height: facts.height,
+                },
+                limit: ImageMeasure::Pixels {
+                    width: limits.max_width,
+                    height: limits.max_height,
+                },
             });
         }
         if facts.byte_len > limits.max_bytes {
             return Err(ImageProblem::TooLarge {
-                measured: format!("{} bytes", facts.byte_len),
-                limit: format!("{} bytes", limits.max_bytes),
+                measured: ImageMeasure::Bytes(facts.byte_len),
+                limit: ImageMeasure::Bytes(limits.max_bytes),
             });
         }
         Ok(())
@@ -424,27 +520,24 @@ mod tests {
 
     #[test]
     fn image_path_rejects() {
-        const PART: &str = "each part must start with a letter or a digit and hold only letters, digits, `.`, `_` and `-`, up to 64 characters";
-        const EXTENSION: &str =
-            "it must end in `.png`, `.webp`, `.jpg`, `.jpeg`, `.gif` or `.svg`, in lower case";
-        const RESERVED_NAME: &str = "it uses a name Windows reserves for a device";
+        use PathProblem::{BadPart, Extension, Parent, Reserved, TooManyParts};
         let long = format!("{}.png", "a".repeat(61));
         for (raw, reason) in [
-            ("../x.png", "`..` is not allowed"),
-            ("/x.png", PART),
-            ("C:x.png", PART),
-            ("a\\x.png", PART),
-            ("x.PNG", EXTENSION),
-            ("x.JPG", EXTENSION),
-            ("x.bmp", EXTENSION),
-            ("x.SVG", EXTENSION),
-            ("x.svgz", EXTENSION),
-            ("x.jpe", EXTENSION),
-            ("a/b/c/d/e.png", "it has more than 4 parts"),
-            ("nul.png", RESERVED_NAME),
-            ("COM1.png", RESERVED_NAME),
-            ("", PART),
-            (long.as_str(), PART),
+            ("../x.png", Parent),
+            ("/x.png", BadPart),
+            ("C:x.png", BadPart),
+            ("a\\x.png", BadPart),
+            ("x.PNG", Extension),
+            ("x.JPG", Extension),
+            ("x.bmp", Extension),
+            ("x.SVG", Extension),
+            ("x.svgz", Extension),
+            ("x.jpe", Extension),
+            ("a/b/c/d/e.png", TooManyParts),
+            ("nul.png", Reserved),
+            ("COM1.png", Reserved),
+            ("", BadPart),
+            (long.as_str(), BadPart),
         ] {
             assert_eq!(
                 ImagePath::parse(raw),
@@ -460,6 +553,73 @@ mod tests {
             ImagePath::parse("../x.png").unwrap_err().to_string(),
             "`../x.png` is not a valid image path: `..` is not allowed"
         );
+    }
+
+    #[test]
+    fn what_is_wrong_with_a_path_is_said_in_english() {
+        for (reason, said) in [
+            (PathProblem::Parent, "`..` is not allowed"),
+            (PathProblem::TooManyParts, "it has more than 4 parts"),
+            (
+                PathProblem::BadPart,
+                "each part must start with a letter or a digit and hold only letters, digits, \
+                 `.`, `_` and `-`, up to 64 characters",
+            ),
+            (
+                PathProblem::Extension,
+                "it must end in `.png`, `.webp`, `.jpg`, `.jpeg`, `.gif` or `.svg`, in lower case",
+            ),
+            (
+                PathProblem::Reserved,
+                "it uses a name Windows reserves for a device",
+            ),
+        ] {
+            assert_eq!(reason.to_string(), said);
+        }
+    }
+
+    #[test]
+    fn why_a_file_is_not_supported_is_said_in_english() {
+        for (reason, said) in [
+            (UnsupportedImage::Truncated, "truncated"),
+            (UnsupportedImage::ZeroSize, "zero size"),
+            (
+                UnsupportedImage::PngFirstChunk,
+                "the first chunk is not IHDR",
+            ),
+            (
+                UnsupportedImage::WebpFirstChunk,
+                "the first chunk is not VP8, VP8L or VP8X",
+            ),
+            (
+                UnsupportedImage::RiffSize,
+                "the RIFF size does not match the file",
+            ),
+            (
+                UnsupportedImage::NotAKeyFrame,
+                "the VP8 frame is not a key frame",
+            ),
+            (
+                UnsupportedImage::NoVp8lSignature,
+                "the VP8L signature is missing",
+            ),
+            (UnsupportedImage::NoFrameHeader, "no frame header"),
+            (UnsupportedImage::UnsupportedJpeg, "unsupported JPEG"),
+            (UnsupportedImage::UnknownBlock, "unknown block"),
+            (UnsupportedImage::NoSvgNamespace, "no SVG namespace"),
+        ] {
+            assert_eq!(reason.to_string(), said);
+        }
+    }
+
+    #[test]
+    fn a_measure_is_said_with_its_unit() {
+        assert_eq!(pixels(1025, 1024).to_string(), "1025x1024");
+        assert_eq!(ImageMeasure::Bytes(262_145).to_string(), "262145 bytes");
+    }
+
+    fn pixels(width: u32, height: u32) -> ImageMeasure {
+        ImageMeasure::Pixels { width, height }
     }
 
     fn path() -> ImagePath {
@@ -511,8 +671,8 @@ mod tests {
                     ImageUse::ButtonImage
                 ),
                 Err(ImageProblem::TooLarge {
-                    measured: "1025x1024".into(),
-                    limit: "1024x1024".into(),
+                    measured: pixels(1025, 1024),
+                    limit: pixels(1024, 1024),
                 }),
                 "`{raw}` too wide"
             );
@@ -607,7 +767,7 @@ mod tests {
                             width: limits.max_width + 1,
                             ..at_limit
                         },
-                        format!("{}x{}", limits.max_width + 1, limits.max_height),
+                        pixels(limits.max_width + 1, limits.max_height),
                     ),
                     (
                         "too tall",
@@ -615,14 +775,14 @@ mod tests {
                             height: limits.max_height + 1,
                             ..at_limit
                         },
-                        format!("{}x{}", limits.max_width, limits.max_height + 1),
+                        pixels(limits.max_width, limits.max_height + 1),
                     ),
                 ] {
                     assert_eq!(
                         ImagePolicy::check(&path, &over, use_),
                         Err(ImageProblem::TooLarge {
                             measured,
-                            limit: format!("{}x{}", limits.max_width, limits.max_height),
+                            limit: pixels(limits.max_width, limits.max_height),
                         }),
                         "`{raw}` as {use_}, {case}"
                     );
@@ -634,8 +794,8 @@ mod tests {
                 assert_eq!(
                     ImagePolicy::check(&path, &heavy, use_),
                     Err(ImageProblem::TooLarge {
-                        measured: format!("{} bytes", limits.max_bytes + 1),
-                        limit: format!("{} bytes", limits.max_bytes),
+                        measured: ImageMeasure::Bytes(limits.max_bytes + 1),
+                        limit: ImageMeasure::Bytes(limits.max_bytes),
                     }),
                     "`{raw}` as {use_}, too heavy"
                 );
@@ -688,8 +848,8 @@ mod tests {
         assert_eq!(
             check(facts(1025, 2, mib + 1)),
             Err(ImageProblem::TooLarge {
-                measured: "1025x2".into(),
-                limit: "1024x1024".into(),
+                measured: pixels(1025, 2),
+                limit: pixels(1024, 1024),
             })
         );
     }

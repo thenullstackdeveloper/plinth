@@ -604,9 +604,25 @@ impl ThemeOverrides {
 }
 
 /// Why an alias is refused: see [`InvalidCode::InvalidAlias`].
-const ALIAS_UNKNOWN: &str = "it is not a token of the catalog";
-const ALIAS_OF_ALIAS: &str = "it is an alias itself, and an alias names a token with a value";
-const ALIAS_OTHER_KIND: &str = "it holds another type of value";
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AliasProblem {
+    /// It names no token of the catalog.
+    Unknown,
+    /// It names a token that is an alias itself.
+    OfAlias,
+    /// It names a token with another type of value.
+    OtherKind,
+}
+
+impl fmt::Display for AliasProblem {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Self::Unknown => "it is not a token of the catalog",
+            Self::OfAlias => "it is an alias itself, and an alias names a token with a value",
+            Self::OtherKind => "it holds another type of value",
+        })
+    }
+}
 
 /// What a theme changes over the catalog: tokens with a value of their own,
 /// and tokens that become an alias of another one, `{color.surface.base}`
@@ -726,13 +742,13 @@ impl ThemeCatalog {
             let (Some(spec), Some(target_spec)) =
                 (self.spec(token.as_str()), self.spec(target.as_str()))
             else {
-                return invalid(ALIAS_UNKNOWN);
+                return invalid(AliasProblem::Unknown);
             };
             if aliases.contains_key(target) {
-                return invalid(ALIAS_OF_ALIAS);
+                return invalid(AliasProblem::OfAlias);
             }
             if spec.default.kind() != target_spec.default.kind() {
-                return invalid(ALIAS_OTHER_KIND);
+                return invalid(AliasProblem::OtherKind);
             }
         }
         Ok(())
@@ -1238,8 +1254,22 @@ mod tests {
     }
 
     #[test]
+    fn why_an_alias_is_refused_is_said_in_english() {
+        for (reason, said) in [
+            (AliasProblem::Unknown, "it is not a token of the catalog"),
+            (
+                AliasProblem::OfAlias,
+                "it is an alias itself, and an alias names a token with a value",
+            ),
+            (AliasProblem::OtherKind, "it holds another type of value"),
+        ] {
+            assert_eq!(reason.to_string(), said);
+        }
+    }
+
+    #[test]
     fn an_alias_names_a_token_with_a_value_of_its_kind() {
-        let invalid = |token: &str, target: &str, reason: &'static str| {
+        let invalid = |token: &str, target: &str, reason: AliasProblem| {
             Err(InvalidCode::InvalidAlias {
                 token: token.into(),
                 target: target.into(),
@@ -1254,15 +1284,15 @@ mod tests {
         // In a theme's delta.
         assert_eq!(
             aliased_catalog(delta(&[(BUTTON_BACKGROUND, "color.text.nope")])),
-            invalid(BUTTON_BACKGROUND, "color.text.nope", ALIAS_UNKNOWN)
+            invalid(BUTTON_BACKGROUND, "color.text.nope", AliasProblem::Unknown)
         );
         assert_eq!(
             aliased_catalog(delta(&[(BUTTON_BACKGROUND, BUTTON_TEXT)])),
-            invalid(BUTTON_BACKGROUND, BUTTON_TEXT, ALIAS_OF_ALIAS)
+            invalid(BUTTON_BACKGROUND, BUTTON_TEXT, AliasProblem::OfAlias)
         );
         assert_eq!(
             aliased_catalog(delta(&[(ROLE, BUTTON_TEXT)])),
-            invalid(BUTTON_TEXT, ROLE, ALIAS_OF_ALIAS),
+            invalid(BUTTON_TEXT, ROLE, AliasProblem::OfAlias),
             "a role made an alias leaves its own aliases two deep"
         );
         // In the tokens themselves.
@@ -1273,20 +1303,20 @@ mod tests {
                 alias_of(BUTTON_TEXT, "size.button.min", colour(0, 0, 0)),
                 ranged(BUTTON_MIN, TokenValue::Px(64), 44, 96),
             ]),
-            invalid(BUTTON_TEXT, BUTTON_MIN, ALIAS_OTHER_KIND)
+            invalid(BUTTON_TEXT, BUTTON_MIN, AliasProblem::OtherKind)
         );
         assert_eq!(
             base(vec![
                 alias_of(ROLE, BUTTON_TEXT, colour(0, 0, 0)),
                 alias_of(BUTTON_TEXT, ROLE, colour(0, 0, 0)),
             ]),
-            invalid(BUTTON_TEXT, ROLE, ALIAS_OF_ALIAS)
+            invalid(BUTTON_TEXT, ROLE, AliasProblem::OfAlias)
         );
         assert_eq!(
             TemplateInvalid::from(InvalidCode::InvalidAlias {
                 token: BUTTON_TEXT.into(),
                 target: ROLE.into(),
-                reason: ALIAS_OF_ALIAS,
+                reason: AliasProblem::OfAlias,
             })
             .to_string(),
             "theme token `color.button.text.rest` cannot be an alias of `color.text.default`: it is an alias itself, and an alias names a token with a value"

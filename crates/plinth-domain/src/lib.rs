@@ -29,12 +29,14 @@ pub use contrast::{
     Requirement, CONTRAST_PAIRS,
 };
 pub use error::{
-    ByLanguage, DomainError, FitArea, InvalidCode, Location, NamedPart, Refusal, TemplateInvalid,
+    app_name, other_condition, ByLanguage, DomainError, FitArea, InvalidCode, Location, NamedPart,
+    Refusal, TemplateInvalid,
 };
 pub use gesture::{Gesture, GestureTimes};
 pub use image::{
-    IconNameError, IconSet, ImageAsset, ImageFacts, ImageKind, ImageLimits, ImageOrigin, ImagePath,
-    ImagePolicy, ImageProblem, ImageRef, ImageUse, NamedIcon,
+    IconNameError, IconSet, ImageAsset, ImageFacts, ImageKind, ImageLimits, ImageMeasure,
+    ImageOrigin, ImagePath, ImagePolicy, ImageProblem, ImageRef, ImageUse, NamedIcon, PathProblem,
+    UnsupportedImage,
 };
 pub use key::{
     limits, ComponentPosition, KeyBinding, KeyChord, KeyMacro, ScanCode, SchemaVersion,
@@ -51,13 +53,13 @@ pub use template::{
     TemplateMetadata, Visible,
 };
 pub use theme::{
-    must_be_opaque, GridSize, Hundredths, OpaqueReason, PanelSize, Rgba8, Srgb8, Theme,
-    ThemeCatalog, ThemeDelta, ThemeOverrides, TokenKind, TokenPath, TokenRule, TokenSpec,
+    must_be_opaque, AliasProblem, GridSize, Hundredths, OpaqueReason, PanelSize, Rgba8, Srgb8,
+    Theme, ThemeCatalog, ThemeDelta, ThemeOverrides, TokenKind, TokenPath, TokenRule, TokenSpec,
     TokenValue, LAYOUT_TOKENS, ROLE_TOKENS, STYLE_TOKENS,
 };
 pub use view::{
-    DeckId, DisplayName, FolderId, InvalidViewId, NameError, PageId, ViewKey,
-    MAX_DISPLAY_NAME_CHARS,
+    DeckId, DisplayName, FolderId, IdProblem, InvalidViewId, NameError, NameProblem, PageId,
+    ViewKey, MAX_DISPLAY_NAME_CHARS,
 };
 
 #[cfg(test)]

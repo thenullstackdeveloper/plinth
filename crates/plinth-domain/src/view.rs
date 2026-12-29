@@ -13,16 +13,46 @@ use std::str::FromStr;
 /// The longest name a page or a folder may declare, in bytes.
 const MAX_NAME_LEN: usize = 64;
 
+/// Why an id is not one a page or a folder may have.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum IdProblem {
+    /// It has no characters.
+    Empty,
+    /// It has more than 64 characters.
+    TooLong,
+    /// It does not start with a lower-case letter.
+    BadStart,
+    /// It has something other than lower-case letters, digits and `_`.
+    BadCharacter,
+    /// It is `root`, the name of the root deck.
+    Root,
+    /// It is of a view and not written `<deck>/<page>`: only the transport has it.
+    NoDeck,
+}
+
+impl fmt::Display for IdProblem {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Self::Empty => "it is empty",
+            Self::TooLong => "it is longer than 64 characters",
+            Self::BadStart => "it must start with a lower-case letter",
+            Self::BadCharacter => "it may hold only lower-case letters, digits and _",
+            Self::Root => "it is `root`, which names the root deck",
+            Self::NoDeck => "it must be `<deck>/<page>`",
+        })
+    }
+}
+
 /// A view id a template or the transport may not use, and why.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 #[error("`{raw}` is not a valid view id: {reason}")]
 pub struct InvalidViewId {
     pub raw: String,
-    pub reason: &'static str,
+    pub reason: IdProblem,
 }
 
 impl InvalidViewId {
-    fn new(raw: &str, reason: &'static str) -> Self {
+    fn new(raw: &str, reason: IdProblem) -> Self {
         Self {
             raw: raw.to_string(),
             reason,
@@ -36,22 +66,22 @@ fn check_name(name: &str) -> Result<(), InvalidViewId> {
     let fail = |reason| Err(InvalidViewId::new(name, reason));
     let bytes = name.as_bytes();
     let Some(first) = bytes.first() else {
-        return fail("it is empty");
+        return fail(IdProblem::Empty);
     };
     if bytes.len() > MAX_NAME_LEN {
-        return fail("it is longer than 64 characters");
+        return fail(IdProblem::TooLong);
     }
     if !first.is_ascii_lowercase() {
-        return fail("it must start with a lower-case letter");
+        return fail(IdProblem::BadStart);
     }
     if !bytes[1..]
         .iter()
         .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || *b == b'_')
     {
-        return fail("it may hold only lower-case letters, digits and _");
+        return fail(IdProblem::BadCharacter);
     }
     if name == "root" {
-        return fail("it is `root`, which names the root deck");
+        return fail(IdProblem::Root);
     }
     Ok(())
 }
@@ -124,12 +154,33 @@ impl fmt::Display for FolderId {
 /// The longest display name a page or a folder may have, in characters.
 pub const MAX_DISPLAY_NAME_CHARS: usize = 24;
 
+/// Why a text is not a name a page or a folder may show.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NameProblem {
+    /// It has more than one line.
+    LineBreak,
+    /// It has nothing, or only spaces.
+    Empty,
+    /// It has more than [`MAX_DISPLAY_NAME_CHARS`].
+    TooLong,
+}
+
+impl fmt::Display for NameProblem {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Self::LineBreak => "it holds a line break",
+            Self::Empty => "it is empty",
+            Self::TooLong => "it is longer than 24 characters",
+        })
+    }
+}
+
 /// A display name a template may not use, and why.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 #[error("`{raw}` is not a valid name: {reason}")]
 pub struct NameError {
     pub raw: String,
-    pub reason: &'static str,
+    pub reason: NameProblem,
 }
 
 /// The name a page or a folder shows to people, apart from its id: 1 to
@@ -149,13 +200,13 @@ impl DisplayName {
             })
         };
         if raw.contains(['\n', '\r']) {
-            return fail("it holds a line break");
+            return fail(NameProblem::LineBreak);
         }
         if raw.trim().is_empty() {
-            return fail("it is empty");
+            return fail(NameProblem::Empty);
         }
         if raw.chars().count() > MAX_DISPLAY_NAME_CHARS {
-            return fail("it is longer than 24 characters");
+            return fail(NameProblem::TooLong);
         }
         Ok(Self(raw.to_string()))
     }
@@ -243,7 +294,7 @@ impl FromStr for ViewKey {
     fn from_str(s: &str) -> Result<Self, Self::Err> {
         let (deck, page) = s
             .split_once('/')
-            .ok_or_else(|| InvalidViewId::new(s, "it must be `<deck>/<page>`"))?;
+            .ok_or_else(|| InvalidViewId::new(s, IdProblem::NoDeck))?;
         Ok(Self::new(deck.parse()?, page.parse()?))
     }
 }
@@ -272,7 +323,7 @@ mod tests {
         PageId::declared(name).unwrap()
     }
 
-    fn name_reason(raw: &str) -> &'static str {
+    fn name_reason(raw: &str) -> NameProblem {
         match DisplayName::new(raw) {
             Ok(name) => panic!("{:?} should be refused", name.as_str()),
             Err(error) => error.reason,
@@ -284,22 +335,19 @@ mod tests {
         let longest = "Á".repeat(24);
         assert_eq!(longest.len(), 48);
         assert_eq!(DisplayName::new(&longest).unwrap().as_str(), longest);
-        assert_eq!(
-            name_reason(&"Á".repeat(25)),
-            "it is longer than 24 characters"
-        );
+        assert_eq!(name_reason(&"Á".repeat(25)), NameProblem::TooLong);
     }
 
     #[test]
     fn a_display_name_cannot_be_empty() {
-        assert_eq!(name_reason(""), "it is empty");
-        assert_eq!(name_reason("   "), "it is empty");
+        assert_eq!(name_reason(""), NameProblem::Empty);
+        assert_eq!(name_reason("   "), NameProblem::Empty);
     }
 
     #[test]
     fn a_display_name_cannot_break_lines() {
         for raw in ["Raid\nMarks", "Raid\rMarks", "\n"] {
-            assert_eq!(name_reason(raw), "it holds a line break", "{raw:?}");
+            assert_eq!(name_reason(raw), NameProblem::LineBreak, "{raw:?}");
         }
     }
 
@@ -357,7 +405,7 @@ mod tests {
             "a/#01".parse::<ViewKey>(),
             Err(InvalidViewId {
                 raw: "#01".into(),
-                reason: "it must start with a lower-case letter",
+                reason: IdProblem::BadStart,
             })
         );
     }
@@ -380,17 +428,17 @@ mod tests {
         assert!(FolderId::new(&longest).is_ok());
         assert_eq!(
             PageId::declared(&too_long).unwrap_err().reason,
-            "it is longer than 64 characters"
+            IdProblem::TooLong
         );
         assert_eq!(
             FolderId::new(&too_long).unwrap_err().reason,
-            "it is longer than 64 characters"
+            IdProblem::TooLong
         );
-        let root = "it is `root`, which names the root deck";
+        let root = IdProblem::Root;
         assert_eq!(PageId::declared("root").unwrap_err().reason, root);
         assert_eq!(FolderId::new("root").unwrap_err().reason, root);
-        assert_eq!(PageId::declared("").unwrap_err().reason, "it is empty");
-        assert_eq!(FolderId::new("").unwrap_err().reason, "it is empty");
+        assert_eq!(PageId::declared("").unwrap_err().reason, IdProblem::Empty);
+        assert_eq!(FolderId::new("").unwrap_err().reason, IdProblem::Empty);
         for name in ["é", "\u{FF41}"] {
             assert!(PageId::declared(name).is_err(), "page `{name}`");
             assert!(FolderId::new(name).is_err(), "folder `{name}`");
@@ -438,6 +486,60 @@ mod tests {
         assert!(accepted >= 20_000, "only {accepted} strings were accepted");
         for wire in ["a/b_1", "root/a"] {
             assert!(wire.parse::<ViewKey>().is_ok(), "`{wire}` must be accepted");
+        }
+    }
+
+    #[test]
+    fn what_is_wrong_with_an_id_is_told_apart() {
+        let of = |raw: &str| {
+            let page = PageId::declared(raw).unwrap_err();
+            assert_eq!(FolderId::new(raw), Err(page.clone()), "`{raw}`");
+            page.reason
+        };
+        let too_long = "a".repeat(65);
+        for (raw, reason, said) in [
+            ("", IdProblem::Empty, "it is empty"),
+            (
+                too_long.as_str(),
+                IdProblem::TooLong,
+                "it is longer than 64 characters",
+            ),
+            (
+                "Main",
+                IdProblem::BadStart,
+                "it must start with a lower-case letter",
+            ),
+            (
+                "ma-in",
+                IdProblem::BadCharacter,
+                "it may hold only lower-case letters, digits and _",
+            ),
+            (
+                "root",
+                IdProblem::Root,
+                "it is `root`, which names the root deck",
+            ),
+        ] {
+            assert_eq!(of(raw), reason, "`{raw}`");
+            assert_eq!(reason.to_string(), said);
+        }
+        // Only the transport writes a view with its deck.
+        let no_deck = "main".parse::<ViewKey>().unwrap_err();
+        assert_eq!(no_deck.reason, IdProblem::NoDeck);
+        assert_eq!(
+            no_deck.to_string(),
+            "`main` is not a valid view id: it must be `<deck>/<page>`"
+        );
+    }
+
+    #[test]
+    fn what_is_wrong_with_a_name_is_said_in_english() {
+        for (reason, said) in [
+            (NameProblem::LineBreak, "it holds a line break"),
+            (NameProblem::Empty, "it is empty"),
+            (NameProblem::TooLong, "it is longer than 24 characters"),
+        ] {
+            assert_eq!(reason.to_string(), said);
         }
     }
 }

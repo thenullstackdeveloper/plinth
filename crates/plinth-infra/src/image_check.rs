@@ -5,7 +5,7 @@
 //! the domain's `ImagePolicy` decides from these facts what a template may
 //! use, and the webview decodes the rest.
 
-use plinth_domain::{ImageFacts, ImageKind};
+use plinth_domain::{ImageFacts, ImageKind, UnsupportedImage};
 use quick_xml::events::{BytesStart, Event};
 use quick_xml::name::{Namespace, ResolveResult};
 use quick_xml::reader::NsReader;
@@ -18,7 +18,7 @@ pub enum ImageError {
     NotAnImage,
     /// The bytes start like a known format but break its rules.
     #[error("{0}")]
-    Malformed(&'static str),
+    Malformed(UnsupportedImage),
 }
 
 const PNG_SIGNATURE: &[u8] = b"\x89PNG\r\n\x1a\n";
@@ -89,7 +89,7 @@ fn png_chunks(mut rest: &[u8]) -> impl Iterator<Item = Result<Chunk<'_>, ImageEr
         if rest.is_empty() {
             return None;
         }
-        let truncated = Err(ImageError::Malformed("truncated"));
+        let truncated = Err(ImageError::Malformed(UnsupportedImage::Truncated));
         let Some((head, tail)) = rest.split_at_checked(8) else {
             rest = &[];
             return Some(truncated);
@@ -116,14 +116,14 @@ fn describe_png(chunks: &[u8]) -> Result<Header, ImageError> {
     let mut chunks = png_chunks(chunks);
     let first = chunks
         .next()
-        .unwrap_or(Err(ImageError::Malformed("truncated")))?;
+        .unwrap_or(Err(ImageError::Malformed(UnsupportedImage::Truncated)))?;
     if first.kind != b"IHDR" || first.data.len() != 13 {
-        return Err(ImageError::Malformed("the first chunk is not IHDR"));
+        return Err(ImageError::Malformed(UnsupportedImage::PngFirstChunk));
     }
     let width = u32::from_be_bytes([first.data[0], first.data[1], first.data[2], first.data[3]]);
     let height = u32::from_be_bytes([first.data[4], first.data[5], first.data[6], first.data[7]]);
     if width == 0 || height == 0 {
-        return Err(ImageError::Malformed("zero size"));
+        return Err(ImageError::Malformed(UnsupportedImage::ZeroSize));
     }
     // An APNG declares its animation in `acTL`, before the first `IDAT`.
     for chunk in chunks {
@@ -155,7 +155,7 @@ fn webp_chunks(mut rest: &[u8]) -> impl Iterator<Item = Result<Chunk<'_>, ImageE
         if rest.is_empty() {
             return None;
         }
-        let truncated = Err(ImageError::Malformed("truncated"));
+        let truncated = Err(ImageError::Malformed(UnsupportedImage::Truncated));
         let Some((head, tail)) = rest.split_at_checked(8) else {
             rest = &[];
             return Some(truncated);
@@ -182,22 +182,20 @@ fn webp_chunks(mut rest: &[u8]) -> impl Iterator<Item = Result<Chunk<'_>, ImageE
 fn describe_webp(bytes: &[u8]) -> Result<Header, ImageError> {
     let declared = u32::from_le_bytes([bytes[4], bytes[5], bytes[6], bytes[7]]);
     if usize::try_from(declared).ok() != Some(bytes.len() - 8) {
-        return Err(ImageError::Malformed(
-            "the RIFF size does not match the file",
-        ));
+        return Err(ImageError::Malformed(UnsupportedImage::RiffSize));
     }
     let mut chunks = webp_chunks(&bytes[12..]);
     let first = chunks
         .next()
-        .unwrap_or(Err(ImageError::Malformed("truncated")))?;
-    let truncated = ImageError::Malformed("truncated");
+        .unwrap_or(Err(ImageError::Malformed(UnsupportedImage::Truncated)))?;
+    let truncated = ImageError::Malformed(UnsupportedImage::Truncated);
     let (width, height) = match first.kind {
         b"VP8 " => {
             // A frame tag of 3 bytes, the start code, then the size in the
             // low 14 bits of each of two 16-bit numbers.
             let data = first.data.get(..10).ok_or(truncated)?;
             if data[0] & 1 != 0 || data[3..6] != [0x9d, 0x01, 0x2a] {
-                return Err(ImageError::Malformed("the VP8 frame is not a key frame"));
+                return Err(ImageError::Malformed(UnsupportedImage::NotAKeyFrame));
             }
             (le16(&data[6..8]) & 0x3fff, le16(&data[8..10]) & 0x3fff)
         }
@@ -205,7 +203,7 @@ fn describe_webp(bytes: &[u8]) -> Result<Header, ImageError> {
             // The signature, then the size less one in 14 bits each.
             let data = first.data.get(..5).ok_or(truncated)?;
             if data[0] != 0x2f {
-                return Err(ImageError::Malformed("the VP8L signature is missing"));
+                return Err(ImageError::Malformed(UnsupportedImage::NoVp8lSignature));
             }
             let bits = u32::from_le_bytes([data[1], data[2], data[3], data[4]]);
             ((bits & 0x3fff) + 1, ((bits >> 14) & 0x3fff) + 1)
@@ -220,14 +218,10 @@ fn describe_webp(bytes: &[u8]) -> Result<Header, ImageError> {
             }
             size
         }
-        _ => {
-            return Err(ImageError::Malformed(
-                "the first chunk is not VP8, VP8L or VP8X",
-            ))
-        }
+        _ => return Err(ImageError::Malformed(UnsupportedImage::WebpFirstChunk)),
     };
     if width == 0 || height == 0 {
-        return Err(ImageError::Malformed("zero size"));
+        return Err(ImageError::Malformed(UnsupportedImage::ZeroSize));
     }
     for chunk in chunks {
         if matches!(chunk?.kind, b"ANIM" | b"ANMF") {
@@ -248,8 +242,8 @@ fn be16(bytes: &[u8]) -> u32 {
 /// Each is `FF`, maybe after more `FF` of fill, and its code; all but the
 /// restarts and `TEM` carry a segment whose 16-bit length counts itself.
 fn describe_jpeg(mut rest: &[u8]) -> Result<Header, ImageError> {
-    let truncated = ImageError::Malformed("truncated");
-    let no_frame = ImageError::Malformed("no frame header");
+    let truncated = ImageError::Malformed(UnsupportedImage::Truncated);
+    let no_frame = ImageError::Malformed(UnsupportedImage::NoFrameHeader);
     loop {
         let (&first, after) = rest.split_first().ok_or(truncated)?;
         if first != 0xFF {
@@ -278,17 +272,17 @@ fn describe_jpeg(mut rest: &[u8]) -> Result<Header, ImageError> {
                 // The precision, then the height and the width.
                 let header = segment.get(..5).ok_or(truncated)?;
                 if header[0] != 8 {
-                    return Err(ImageError::Malformed("unsupported JPEG"));
+                    return Err(ImageError::Malformed(UnsupportedImage::UnsupportedJpeg));
                 }
                 let (height, width) = (be16(&header[1..3]), be16(&header[3..5]));
                 if width == 0 || height == 0 {
-                    return Err(ImageError::Malformed("zero size"));
+                    return Err(ImageError::Malformed(UnsupportedImage::ZeroSize));
                 }
                 return Ok((ImageKind::Jpeg, width, height, false));
             }
             // Lossless, hierarchical, or with arithmetic codes.
             0xC3 | 0xC5..=0xC7 | 0xC9..=0xCB | 0xCD..=0xCF => {
-                return Err(ImageError::Malformed("unsupported JPEG"));
+                return Err(ImageError::Malformed(UnsupportedImage::UnsupportedJpeg));
             }
             _ => {}
         }
@@ -304,13 +298,14 @@ fn skip_colour_table(rest: &[u8], packed: u8) -> Result<&[u8], ImageError> {
         return Ok(rest);
     }
     let len = 3usize << ((packed & 0x07) + 1);
-    rest.get(len..).ok_or(ImageError::Malformed("truncated"))
+    rest.get(len..)
+        .ok_or(ImageError::Malformed(UnsupportedImage::Truncated))
 }
 
 /// The bytes after a run of sub-blocks: each its length in one byte, then
 /// its data, until one of length 0.
 fn skip_sub_blocks(mut rest: &[u8]) -> Result<&[u8], ImageError> {
-    let truncated = ImageError::Malformed("truncated");
+    let truncated = ImageError::Malformed(UnsupportedImage::Truncated);
     loop {
         let (&len, after) = rest.split_first().ok_or(truncated)?;
         if len == 0 {
@@ -324,12 +319,12 @@ fn skip_sub_blocks(mut rest: &[u8]) -> Result<&[u8], ImageError> {
 /// blocks: extensions (`21`) and images (`2C`), until the trailer (`3B`) or
 /// the end of the bytes.
 fn describe_gif(rest: &[u8]) -> Result<Header, ImageError> {
-    let truncated = ImageError::Malformed("truncated");
+    let truncated = ImageError::Malformed(UnsupportedImage::Truncated);
     // The width, the height, the flags, the background colour and the aspect.
     let (screen, rest) = rest.split_at_checked(7).ok_or(truncated)?;
     let (width, height) = (le16(&screen[0..2]), le16(&screen[2..4]));
     if width == 0 || height == 0 {
-        return Err(ImageError::Malformed("zero size"));
+        return Err(ImageError::Malformed(UnsupportedImage::ZeroSize));
     }
     let mut rest = skip_colour_table(rest, screen[4])?;
     let mut images = 0usize;
@@ -346,7 +341,7 @@ fn describe_gif(rest: &[u8]) -> Result<Header, ImageError> {
                 let after = skip_colour_table(after, descriptor[8])?;
                 skip_sub_blocks(after.get(1..).ok_or(truncated)?)?
             }
-            _ => return Err(ImageError::Malformed("unknown block")),
+            _ => return Err(ImageError::Malformed(UnsupportedImage::UnknownBlock)),
         };
     }
     Ok((ImageKind::Gif, width, height, images > 1))
@@ -405,9 +400,9 @@ fn describe_svg(bytes: &[u8]) -> Result<Header, ImageError> {
         return Err(ImageError::NotAnImage);
     };
     if !in_svg {
-        return Err(ImageError::Malformed("no SVG namespace"));
+        return Err(ImageError::Malformed(UnsupportedImage::NoSvgNamespace));
     }
-    let (width, height) = size.ok_or(ImageError::Malformed("zero size"))?;
+    let (width, height) = size.ok_or(ImageError::Malformed(UnsupportedImage::ZeroSize))?;
     Ok((ImageKind::Svg, width, height, animated))
 }
 
@@ -688,7 +683,7 @@ mod tests {
         let bytes = png_from(&[text, ihdr(3, 2), idat(3, 2), chunk(b"IEND", &[])]);
         assert_eq!(
             describe(&bytes),
-            Err(ImageError::Malformed("the first chunk is not IHDR"))
+            Err(ImageError::Malformed(UnsupportedImage::PngFirstChunk))
         );
     }
 
@@ -697,7 +692,7 @@ mod tests {
         for (width, height) in [(0, 2), (3, 0)] {
             assert_eq!(
                 describe(&png_from(&[ihdr(width, height), chunk(b"IEND", &[])])),
-                Err(ImageError::Malformed("zero size")),
+                Err(ImageError::Malformed(UnsupportedImage::ZeroSize)),
                 "{width}x{height}"
             );
         }
@@ -705,7 +700,7 @@ mod tests {
         for (width, height) in [(0, 2), (3, 0)] {
             assert_eq!(
                 describe(&webp(&[(b"VP8 ", vp8(width, height))])),
-                Err(ImageError::Malformed("zero size")),
+                Err(ImageError::Malformed(UnsupportedImage::ZeroSize)),
                 "webp {width}x{height}"
             );
         }
@@ -727,7 +722,10 @@ mod tests {
         }
         // A PNG cut inside its header is a broken PNG, not another format.
         let cut = &png(3, 2)[..20];
-        assert_eq!(describe(cut), Err(ImageError::Malformed("truncated")));
+        assert_eq!(
+            describe(cut),
+            Err(ImageError::Malformed(UnsupportedImage::Truncated))
+        );
         // So is a WebP whose first chunk holds no image or breaks its header.
         let mut no_key_frame = vp8(3, 2);
         no_key_frame[0] |= 1;
@@ -738,23 +736,32 @@ mod tests {
         for (bytes, reason) in [
             (
                 webp(&[(b"EXIF", vec![0; 10])]),
-                "the first chunk is not VP8, VP8L or VP8X",
+                UnsupportedImage::WebpFirstChunk,
             ),
-            (webp(&[]), "truncated"),
-            (webp(&[(b"VP8 ", vp8(3, 2)[..9].to_vec())]), "truncated"),
-            (webp(&[(b"VP8L", vp8l(3, 2)[..4].to_vec())]), "truncated"),
-            (webp(&[(b"VP8X", vp8x(0, 3, 2)[..9].to_vec())]), "truncated"),
+            (webp(&[]), UnsupportedImage::Truncated),
+            (
+                webp(&[(b"VP8 ", vp8(3, 2)[..9].to_vec())]),
+                UnsupportedImage::Truncated,
+            ),
+            (
+                webp(&[(b"VP8L", vp8l(3, 2)[..4].to_vec())]),
+                UnsupportedImage::Truncated,
+            ),
+            (
+                webp(&[(b"VP8X", vp8x(0, 3, 2)[..9].to_vec())]),
+                UnsupportedImage::Truncated,
+            ),
             (
                 webp(&[(b"VP8 ", no_key_frame)]),
-                "the VP8 frame is not a key frame",
+                UnsupportedImage::NotAKeyFrame,
             ),
             (
                 webp(&[(b"VP8 ", no_start_code)]),
-                "the VP8 frame is not a key frame",
+                UnsupportedImage::NotAKeyFrame,
             ),
             (
                 webp(&[(b"VP8L", no_signature)]),
-                "the VP8L signature is missing",
+                UnsupportedImage::NoVp8lSignature,
             ),
         ] {
             assert_eq!(
@@ -872,9 +879,7 @@ mod tests {
             bytes[4..8].copy_from_slice(&size.to_le_bytes());
             assert_eq!(
                 describe(&bytes),
-                Err(ImageError::Malformed(
-                    "the RIFF size does not match the file"
-                )),
+                Err(ImageError::Malformed(UnsupportedImage::RiffSize)),
                 "{size}"
             );
         }
@@ -883,9 +888,7 @@ mod tests {
         longer.extend_from_slice(b"ANIM\0\0\0\0");
         assert_eq!(
             describe(&longer),
-            Err(ImageError::Malformed(
-                "the RIFF size does not match the file"
-            ))
+            Err(ImageError::Malformed(UnsupportedImage::RiffSize))
         );
     }
 
@@ -916,7 +919,7 @@ mod tests {
         for sof in [0xC3, 0xC5, 0xC6, 0xC7, 0xC9, 0xCA, 0xCB, 0xCD, 0xCE, 0xCF] {
             assert_eq!(
                 describe(&jpeg(sof, 8, 40, 30)),
-                Err(ImageError::Malformed("unsupported JPEG")),
+                Err(ImageError::Malformed(UnsupportedImage::UnsupportedJpeg)),
                 "SOF {sof:#x}"
             );
         }
@@ -924,7 +927,7 @@ mod tests {
         for precision in [12, 16] {
             assert_eq!(
                 describe(&jpeg(0xC0, precision, 40, 30)),
-                Err(ImageError::Malformed("unsupported JPEG")),
+                Err(ImageError::Malformed(UnsupportedImage::UnsupportedJpeg)),
                 "{precision} bits"
             );
         }
@@ -939,7 +942,7 @@ mod tests {
         for len in [2, 3, 4, 10, sof, sof + 1, sof + 3, sof + 8] {
             assert_eq!(
                 describe(&whole[..len]),
-                Err(ImageError::Malformed("truncated")),
+                Err(ImageError::Malformed(UnsupportedImage::Truncated)),
                 "cut at {len}"
             );
         }
@@ -948,7 +951,7 @@ mod tests {
         short.extend(segment(0xC0, &[8, 0, 30]));
         assert_eq!(
             describe(&short),
-            Err(ImageError::Malformed("truncated")),
+            Err(ImageError::Malformed(UnsupportedImage::Truncated)),
             "short SOF"
         );
     }
@@ -966,17 +969,17 @@ mod tests {
         ] {
             assert_eq!(
                 describe(&bytes),
-                Err(ImageError::Malformed("no frame header")),
+                Err(ImageError::Malformed(UnsupportedImage::NoFrameHeader)),
                 "{case}"
             );
         }
         assert_eq!(
             describe(&jpeg(0xC0, 8, 0, 30)),
-            Err(ImageError::Malformed("zero size"))
+            Err(ImageError::Malformed(UnsupportedImage::ZeroSize))
         );
         assert_eq!(
             describe(&jpeg(0xC2, 8, 40, 0)),
-            Err(ImageError::Malformed("zero size"))
+            Err(ImageError::Malformed(UnsupportedImage::ZeroSize))
         );
     }
 
@@ -1046,7 +1049,7 @@ mod tests {
             } else {
                 assert_eq!(
                     describe(cut),
-                    Err(ImageError::Malformed("truncated")),
+                    Err(ImageError::Malformed(UnsupportedImage::Truncated)),
                     "cut at {len}"
                 );
             }
@@ -1055,7 +1058,10 @@ mod tests {
         let mut long = gif(3, 2, 1);
         let comment = long.iter().position(|&b| b == 0xFE).unwrap();
         long[comment + 1] = 0xF0;
-        assert_eq!(describe(&long), Err(ImageError::Malformed("truncated")));
+        assert_eq!(
+            describe(&long),
+            Err(ImageError::Malformed(UnsupportedImage::Truncated))
+        );
     }
 
     #[test]
@@ -1065,12 +1071,12 @@ mod tests {
         unknown.insert(end, 0x00);
         assert_eq!(
             describe(&unknown),
-            Err(ImageError::Malformed("unknown block"))
+            Err(ImageError::Malformed(UnsupportedImage::UnknownBlock))
         );
         for (width, height) in [(0, 2), (3, 0)] {
             assert_eq!(
                 describe(&gif(width, height, 1)),
-                Err(ImageError::Malformed("zero size")),
+                Err(ImageError::Malformed(UnsupportedImage::ZeroSize)),
                 "{width}x{height}"
             );
         }
@@ -1149,7 +1155,7 @@ mod tests {
         ] {
             assert_eq!(
                 describe(&svg(attributes, "")),
-                Err(ImageError::Malformed("zero size")),
+                Err(ImageError::Malformed(UnsupportedImage::ZeroSize)),
                 "{attributes}"
             );
         }
@@ -1165,7 +1171,7 @@ mod tests {
         ] {
             assert_eq!(
                 describe(text.as_bytes()),
-                Err(ImageError::Malformed("no SVG namespace")),
+                Err(ImageError::Malformed(UnsupportedImage::NoSvgNamespace)),
                 "{text}"
             );
         }
