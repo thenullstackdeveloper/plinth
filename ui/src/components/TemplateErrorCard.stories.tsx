@@ -33,6 +33,18 @@ export const Default: Story = {
   },
 };
 
+export const InSpanish: Story = {
+  name: "In Spanish",
+  parameters: { language: "es" },
+  play: async ({ canvas }) => {
+    const alert = canvas.getByRole("alert");
+    await expect(alert).toHaveTextContent("`broken` no se cargó");
+    // The message stays as Rust wrote it.
+    await expect(alert).toHaveTextContent(message);
+    await expect(within(alert).getAllByRole("button").map((b) => b.textContent)).toEqual(["Cerrar"]);
+  },
+};
+
 export const CloseCallsOnClose: Story = {
   tags: ["!dev", "!autodocs"],
   play: async ({ args, canvas, userEvent }) => {

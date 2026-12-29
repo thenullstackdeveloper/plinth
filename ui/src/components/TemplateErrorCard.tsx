@@ -1,8 +1,9 @@
 import type { ComponentDto, TemplateError } from "../adapters/panelApi";
+import { useAsItCame, useTexts } from "../texts";
 import { PanelButton } from "./PageView";
 
 /** Close, as a panel button: it closes as the pointer lifts, as every panel button presses. */
-const CLOSE: ComponentDto = { id: "template_error_close", label: "Close", actionKind: "app", appAction: null, enabled: true, row: 0, col: 0 };
+const CLOSE: ComponentDto = { id: "template_error_close", label: null, actionKind: "app", appAction: null, enabled: true, row: 0, col: 0 };
 
 /** What a `TemplateErrorCard` shows and answers to. */
 export interface TemplateErrorCardProps {
@@ -21,12 +22,14 @@ export interface TemplateErrorCardProps {
  * brings no click.
  */
 export function TemplateErrorCard({ error, onClose }: TemplateErrorCardProps) {
+  const texts = useTexts().panel.templateError;
+  const title = useAsItCame(error, () => texts.title(error.name));
   return (
     <div className="template-error-card" role="alert">
-      <p className="template-error-card__title">`{error.name}` did not load</p>
+      <p className="template-error-card__title">{title}</p>
       <p className="template-error-card__message">{error.message}</p>
       <div className="template-error-card__close">
-        <PanelButton component={CLOSE} label="Close" allowImage={false} onPress={() => onClose()} />
+        <PanelButton component={CLOSE} label={texts.close} allowImage={false} onPress={() => onClose()} />
       </div>
     </div>
   );

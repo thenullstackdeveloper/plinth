@@ -2,11 +2,27 @@ import { useLayoutEffect, useRef, useState } from "react";
 
 import type { Location } from "../adapters/panelApi";
 import { dotsFit, trailText } from "../indicator";
+import { type Texts, useTexts } from "../texts";
 
 /** What a `SidebarIndicator` is drawn from. */
 export interface SidebarIndicatorProps {
   /** Where the view on screen sits: its page and page count, the open folders and the page's name. */
   location: Location;
+}
+
+/** Where the view sits, for a screen reader: the open folders, the page and its name. */
+function placeText({ pageIndex, pageCount, trail, pageName }: Location, where: Texts["panel"]["where"]): string {
+  const page = pageIndex + 1;
+  if (trail.length === 0) {
+    return pageName === null ? where.page(page, pageCount) : where.pageNamed(page, pageCount, pageName);
+  }
+  const path = trail.map((crumb) => crumb.name).join(" › ");
+  if (pageCount > 1) {
+    return pageName === null
+      ? where.folderPage(path, page, pageCount)
+      : where.folderPageNamed(path, page, pageCount, pageName);
+  }
+  return pageName === null ? where.folder(path) : where.folderNamed(path, pageName);
 }
 
 /**
@@ -25,6 +41,7 @@ export interface SidebarIndicatorProps {
  * page's `name` included; what it draws is hidden from them.
  */
 export function SidebarIndicator({ location }: SidebarIndicatorProps) {
+  const { where } = useTexts().panel;
   const strip = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState<number | null>(null);
   const [path, setPath] = useState<string | null>(null);
@@ -61,15 +78,12 @@ export function SidebarIndicator({ location }: SidebarIndicatorProps) {
     probe.remove();
   });
 
-  const suffix = pageName === null ? "" : `: ${pageName}`;
 
   if (names.length > 0) {
-    const pages = pageCount > 1 ? `, page ${pageIndex + 1} of ${pageCount}` : "";
-    const label = `Folder ${names.join(" › ")}${pages}${suffix}`;
     // Until the first measure, the whole path.
     const shown = path ?? trailText(names, counter, () => true);
     return (
-      <div ref={strip} className="sidebar-indicator" role="img" aria-label={label}>
+      <div ref={strip} className="sidebar-indicator" role="img" aria-label={placeText(location, where)}>
         {/* Not even the last folder fits: cut at the end. */}
         <span
           className="sidebar-indicator__path"
@@ -90,7 +104,7 @@ export function SidebarIndicator({ location }: SidebarIndicatorProps) {
       ref={strip}
       className="sidebar-indicator"
       role="img"
-      aria-label={`Page ${pageIndex + 1} of ${pageCount}${suffix}`}
+      aria-label={placeText(location, where)}
     >
       {dots ? (
         <span className="sidebar-indicator__dots" aria-hidden="true">

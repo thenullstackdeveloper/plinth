@@ -52,8 +52,20 @@ export const Locked: Story = {
   name: "Locked",
   args: { locked: true },
   play: async ({ canvas }) => {
-    await expect(canvas.getByRole("button", { name: "Unlock" })).toHaveAttribute("aria-pressed", "true");
+    await expect(canvas.getByRole("button", { name: "Lock" })).toHaveAttribute("aria-pressed", "true");
     await expect(canvas.getByRole("button", { name: "Quit" })).not.toHaveAttribute("aria-pressed");
+  },
+};
+
+export const InSpanish: Story = {
+  name: "In Spanish",
+  parameters: { language: "es" },
+  args: { locked: true },
+  play: async ({ canvas, canvasElement }) => {
+    await expect(canvas.getByRole("complementary", { name: "Barra lateral" })).toBe(asideOf(canvasElement));
+    await expect(canvas.getByRole("img", { name: "Página 2 de 3" })).toBeVisible();
+    // The labels are the template's, whatever language Plinth is in.
+    await expect(canvas.getAllByRole("button").map((b) => b.textContent)).toEqual(["Lock", "Switch side", "Quit"]);
   },
 };
 
@@ -105,7 +117,7 @@ export const PressFails: Story = {
   },
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(canvas.getByRole("button", { name: "Lock" }));
-    await expect(usePanelStore.getState().error).toEqual({ title: '"Lock" did not work', reason: "unknown" });
+    await expect(usePanelStore.getState().error).toEqual({ failed: { what: "press", button: "Lock" }, reason: "unknown" });
   },
 };
 
@@ -225,7 +237,7 @@ export const LockToggledColours: Story = {
   args: { locked: true },
   play: async ({ canvasElement }) => {
     // `color.button.background.toggled` #e0b05c and `color.button.text.toggled` #15161e.
-    await expect(coloursOf(canvasElement, "Unlock")).toEqual({ background: "rgb(224, 176, 92)", text: "rgb(21, 22, 30)" });
+    await expect(coloursOf(canvasElement, "Lock")).toEqual({ background: "rgb(224, 176, 92)", text: "rgb(21, 22, 30)" });
     // A button that is not toggled keeps the resting colours.
     await expect(coloursOf(canvasElement, "Switch side")).toEqual({ background: "rgb(38, 42, 59)", text: "rgb(230, 232, 240)" });
   },
@@ -290,8 +302,8 @@ export const IconOnly: Story = {
     usePanelStore.setState({ images: { t1i0: drawnPng() } });
   },
   play: async ({ canvas }) => {
-    // The lock shows only its icon, and its name still says what it will do.
-    const button = canvas.getByRole("button", { name: "Unlock" });
+    // The lock shows only its icon, and its label is still its name.
+    const button = canvas.getByRole("button", { name: "Lock" });
     await expect(button).toHaveAttribute("aria-pressed", "true");
     const hidden = button.querySelector<HTMLElement>(".plinth-visually-hidden");
     if (!hidden) throw new Error("no .plinth-visually-hidden");
@@ -323,7 +335,7 @@ export const ANamedIconTakesTheToggledTextColour: Story = {
     usePanelStore.setState({ images: { t1i0: NAMED_ICON, t1i1: drawnPng() } });
   },
   play: async ({ canvas }) => {
-    const button = canvas.getByRole("button", { name: "Unlock" });
+    const button = canvas.getByRole("button", { name: "Lock" });
     await expect(button).toHaveAttribute("aria-pressed", "true");
     const mask = button.querySelector<HTMLElement>("span.plinth-button__icon > span.plinth-button__icon--mask");
     if (!mask) throw new Error("no mask");

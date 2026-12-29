@@ -257,12 +257,12 @@ test("icon_with_label_icon_alone_and_hidden_label", async ({ page }) => {
   await expect(browser.locator("img")).toHaveCount(0);
   expect(await clip(browser.getByText("Browser"))).toBe("rect(0px, 0px, 0px, 0px)");
 
-  // The lock in the sidebar, as an icon alone: its hidden name still follows the lock.
+  // The lock in the sidebar, as an icon alone: locked, it keeps its hidden name and shows pressed.
   const lock = page.getByRole("button", { name: "Lock" });
   await expect(lock.locator("img")).toHaveCount(1);
   expect(await clip(lock.getByText("Lock"))).toBe("rect(0px, 0px, 0px, 0px)");
   await lock.click();
-  await expect(page.getByRole("button", { name: "Unlock" })).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByRole("button", { name: "Lock", exact: true })).toHaveAttribute("aria-pressed", "true");
 });
 
 test("icon and label grow with the button", async ({ page }) => {

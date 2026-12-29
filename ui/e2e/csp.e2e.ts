@@ -56,7 +56,7 @@ test("the panel runs under the csp without violations", async ({ page }) => {
   await expect(page.getByRole("button", { name: "Browser" })).toBeVisible();
 
   await page.getByRole("button", { name: "Lock" }).click();
-  await expect(page.getByRole("button", { name: "Unlock" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Lock", exact: true })).toHaveAttribute("aria-pressed", "true");
 
   expect(await violations(page)).toEqual([]);
 });

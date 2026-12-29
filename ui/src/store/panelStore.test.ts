@@ -35,7 +35,7 @@ test("a failed press keeps the view and records the error", async () => {
   await usePanelStore.getState().press("a", "root/p0");
 
   expect(usePanelStore.getState().view).toBe(view);
-  expect(usePanelStore.getState().error).toEqual({ title: '"a" did not work', reason: "unknown" });
+  expect(usePanelStore.getState().error).toEqual({ failed: { what: "press", button: "a" }, reason: "unknown" });
 });
 
 test("press keeps the view the backend returns", async () => {
@@ -75,7 +75,7 @@ test("press sends the gesture only when it is not a tap", async () => {
 
 test("a dropped press keeps the view and the error", async () => {
   const view = viewWith([[component("a")]]);
-  const error = { title: '"a" did not work', reason: "unknown" };
+  const error = { failed: { what: "press" as const, button: "a" }, reason: "unknown" };
   usePanelStore.setState({ view, error });
   invokeMock.mockResolvedValue(null);
 
@@ -302,6 +302,7 @@ const STATE_KEYS = [
   "refresh",
   "refreshStill",
   "releasePress",
+  "retell",
   "showQuestion",
   "showTemplateError",
   "templateErrors",
@@ -370,13 +371,13 @@ test("a failed release keeps the view and records the error", async () => {
   await usePanelStore.getState().releasePress("a");
 
   expect(usePanelStore.getState().view).toBe(view);
-  expect(usePanelStore.getState().error).toEqual({ title: '"a" did not work', reason: "poisoned" });
+  expect(usePanelStore.getState().error).toEqual({ failed: { what: "press", button: "a" }, reason: "poisoned" });
 });
 
 test("refresh keeps the view on screen with its new values, without the images", async () => {
   const before = viewWith([[component("clock", "13:05")]]);
   const after = viewWith([[component("clock", "13:06")]]);
-  const kept = { title: '"a" did not work', reason: "kept" };
+  const kept = { failed: { what: "press" as const, button: "a" }, reason: "kept" };
   usePanelStore.setState({ view: before, images: { t1i0: "data:image/png;base64,AA==" }, error: kept });
   invokeMock.mockResolvedValue(after);
 
@@ -388,6 +389,33 @@ test("refresh keeps the view on screen with its new values, without the images",
   // The images and an error a press left stay.
   expect(usePanelStore.getState().images).toEqual({ t1i0: "data:image/png;base64,AA==" });
   expect(usePanelStore.getState().error).toBe(kept);
+});
+
+test("retell asks again once a page on its way has come, which may be in the language of before", async () => {
+  const [english, spanish] = ["Volume up", "Subir volumen"].map((label) => viewWith([[component("volume_up", label)]]));
+  let answer: (view: RenderView) => void = () => {};
+  usePanelStore.setState({ view: english });
+  invokeMock.mockImplementation((command) =>
+    command === "navigate" ? new Promise((resolve) => (answer = resolve)) : Promise.resolve(spanish),
+  );
+
+  const moving = usePanelStore.getState().navigate({ kind: "nextPage" });
+  const told = usePanelStore.getState().retell();
+  await vi.waitFor(() => expect(usePanelStore.getState().view).toEqual(spanish));
+  answer(english);
+  await Promise.all([moving, told]);
+
+  expect(usePanelStore.getState().view).toEqual(spanish);
+});
+
+test("retell asks once when nothing is on its way, and an error stays", async () => {
+  const error = { failed: { what: "page" as const }, reason: "gone" };
+  const view = viewWith([[component("volume_up", "Volume up")]]);
+  usePanelStore.setState({ view, error });
+  invokeMock.mockResolvedValue(view);
+  await usePanelStore.getState().retell();
+  expect(invokeMock).toHaveBeenCalledTimes(1);
+  expect(usePanelStore.getState().error).toEqual(error);
 });
 
 test("refresh drops a view of another page or template", async () => {
@@ -412,13 +440,16 @@ test("refresh before the first view keeps none", async () => {
   expect(usePanelStore.getState().view).toBeNull();
 });
 
-/** The strip's first line after a press on `id` of `view` that Rust refuses. */
-async function titleAfter(view: RenderView, id: string): Promise<string | undefined> {
+/** What the store says did not work after a press on `id` of `view` that Rust refuses. */
+async function failedAfter(view: RenderView, id: string) {
   usePanelStore.setState({ view, error: null });
   invokeMock.mockRejectedValue("why");
   await usePanelStore.getState().press(id, view.view.key);
-  return usePanelStore.getState().error?.title;
+  return usePanelStore.getState().error?.failed;
 }
+
+/** A press that did not work, on the button called `button`. */
+const pressOn = (button: string) => ({ what: "press", button });
 
 test("the error names the key by the label seen on it, or by the template's name for it", async () => {
   const page = [
@@ -430,16 +461,16 @@ test("the error names the key by the label seen on it, or by the template's name
   const sidebar = [appComponent("lock", "Bloquear", "toggle_lock"), appComponent("side", "Switch side", "switch_sidebar", 1)];
   const view = viewWith([page], { sidebar });
 
-  expect(await titleAfter(view, "music")).toBe('"Música" did not work');
-  expect(await titleAfter(view, "bare")).toBe('"bare" did not work');
-  expect(await titleAfter(view, "blank")).toBe('"blank" did not work');
-  expect(await titleAfter(view, "icon_only")).toBe('"Mute" did not work');
-  expect(await titleAfter(view, "side")).toBe('"Switch side" did not work');
-  // The lock says what the sidebar draws on it, not the template's label.
-  expect(await titleAfter(view, "lock")).toBe('"Lock" did not work');
-  expect(await titleAfter({ ...view, locked: true }, "lock")).toBe('"Unlock" did not work');
+  expect(await failedAfter(view, "music")).toEqual(pressOn("Música"));
+  expect(await failedAfter(view, "bare")).toEqual(pressOn("bare"));
+  expect(await failedAfter(view, "blank")).toEqual(pressOn("blank"));
+  expect(await failedAfter(view, "icon_only")).toEqual(pressOn("Mute"));
+  expect(await failedAfter(view, "side")).toEqual(pressOn("Switch side"));
+  // The lock too, locked or not: its label is the template's.
+  expect(await failedAfter(view, "lock")).toEqual(pressOn("Bloquear"));
+  expect(await failedAfter({ ...view, locked: true }, "lock")).toEqual(pressOn("Bloquear"));
   // Not on the view any more: only its id is left.
-  expect(await titleAfter(view, "gone")).toBe('"gone" did not work');
+  expect(await failedAfter(view, "gone")).toEqual(pressOn("gone"));
 });
 
 test("the error keeps the label the key had when it was pressed", async () => {
@@ -453,7 +484,7 @@ test("the error keeps the label the key had when it was pressed", async () => {
   reject("why");
   await pressed;
 
-  expect(usePanelStore.getState().error?.title).toBe('"13:05" did not work');
+  expect(usePanelStore.getState().error?.failed).toEqual(pressOn("13:05"));
 });
 
 test("a change of page and a load that fail say so", async () => {
@@ -462,14 +493,14 @@ test("a change of page and a load that fail say so", async () => {
   invokeMock.mockRejectedValue("why");
 
   await usePanelStore.getState().navigate({ kind: "nextPage" });
-  expect(usePanelStore.getState().error).toEqual({ title: "The page did not change", reason: "why" });
+  expect(usePanelStore.getState().error).toEqual({ failed: { what: "page" }, reason: "why" });
 
   await usePanelStore.getState().load();
-  expect(usePanelStore.getState().error).toEqual({ title: "The panel did not load", reason: "why" });
+  expect(usePanelStore.getState().error).toEqual({ failed: { what: "load" }, reason: "why" });
 
   usePanelStore.setState({ error: null });
   await usePanelStore.getState().refresh();
-  expect(usePanelStore.getState().error).toEqual({ title: "The panel did not load", reason: "why" });
+  expect(usePanelStore.getState().error).toEqual({ failed: { what: "load" }, reason: "why" });
   expect(usePanelStore.getState().view).toBe(view);
 });
 
@@ -486,7 +517,7 @@ test("lifting off the key that failed keeps the error, and the next press that w
   await usePanelStore.getState().releasePress("zoom");
   await down;
   expect(invokeMock).toHaveBeenCalledWith("release_press", { componentId: "zoom" });
-  expect(usePanelStore.getState().error?.title).toBe('"Zoom" did not work');
+  expect(usePanelStore.getState().error?.failed).toEqual(pressOn("Zoom"));
 
   await usePanelStore.getState().press("b", "root/p0");
   expect(usePanelStore.getState().error).toBeNull();
@@ -494,7 +525,7 @@ test("lifting off the key that failed keeps the error, and the next press that w
 
 test("a change of page that works clears the error, and so does dismissError", async () => {
   const view = viewWith([[component("a")]]);
-  const error = { title: '"a" did not work', reason: "why" };
+  const error = { failed: { what: "press" as const, button: "a" }, reason: "why" };
   invokeMock.mockResolvedValue(view);
 
   usePanelStore.setState({ view, error });

@@ -27,6 +27,7 @@ components/DisplayMap.stories.tsx#AnUnnamedDisplayIsDisabled
 components/DisplayMap.stories.tsx#AnUnnamedMainDisplayTakesTheWindow
 components/DisplayMap.stories.tsx#AnUnnamedMainDisplayIsNotFullScreen
 components/ErrorStrip.stories.tsx#Default
+components/ErrorStrip.stories.tsx#InSpanish
 components/ErrorStrip.stories.tsx#LongTexts
 components/ErrorStrip.stories.tsx#ALiftDismisses
 components/ErrorStrip.stories.tsx#OtherLiftsKeepIt
@@ -47,6 +48,7 @@ components/PageView.stories.tsx#MouseLetIn
 components/PageView.stories.tsx#LabelFallsBackToId
 components/PageView.stories.tsx#Locked
 components/PageView.stories.tsx#Unlocked
+components/PageView.stories.tsx#InSpanish
 components/PageView.stories.tsx#FixedKeysWithSlots
 components/PageView.stories.tsx#GridPlacement
 components/PageView.stories.tsx#TypographyFromTokens
@@ -133,6 +135,7 @@ components/PanelMiniature.stories.tsx#NeverLargerThanThePanel
 components/PanelMiniature.stories.tsx#WithATemplate
 components/PanelMiniature.stories.tsx#OutOfReach
 components/QuitDialog.stories.tsx#Default
+components/QuitDialog.stories.tsx#InSpanish
 components/QuitDialog.stories.tsx#MaxTheme
 components/QuitDialog.stories.tsx#LowWindow
 components/SettingsMenu.stories.tsx#OnThePanel
@@ -175,6 +178,7 @@ components/SettingsView.stories.tsx#WithContrastProblems
 components/SettingsView.stories.tsx#WithoutContrastProblems
 components/Sidebar.stories.tsx#Unlocked
 components/Sidebar.stories.tsx#Locked
+components/Sidebar.stories.tsx#InSpanish
 components/Sidebar.stories.tsx#SwitchSidePresses
 components/Sidebar.stories.tsx#MouseKeptOff
 components/Sidebar.stories.tsx#MouseLetIn
@@ -198,9 +202,11 @@ components/SidebarIndicator.stories.tsx#TenPagesShowACounter
 components/SidebarIndicator.stories.tsx#TheStripIsTwentyFourPixelsHigh
 components/SidebarIndicator.stories.tsx#ARootPageWithANameSaysIt
 components/SidebarIndicator.stories.tsx#InAFolderShowsItsPath
+components/SidebarIndicator.stories.tsx#InSpanish
 components/SidebarIndicator.stories.tsx#AOnePageFolderHasNoCounter
 components/SidebarIndicator.stories.tsx#ALongPathKeepsTheCurrentFolder
 components/SwitchDialog.stories.tsx#Default
+components/SwitchDialog.stories.tsx#InSpanish
 components/SwitchDialog.stories.tsx#AfterAChange
 components/SwitchDialog.stories.tsx#MaxTheme
 components/SwitchDialog.stories.tsx#LongNames
@@ -209,6 +215,7 @@ components/SwitchDialog.stories.tsx#EachButtonAnswers
 components/SwitchDialog.stories.tsx#OutsideKeeps
 components/SwitchDialog.stories.tsx#ALiftFromBeforeAnswersNothing
 components/TemplateErrorCard.stories.tsx#Default
+components/TemplateErrorCard.stories.tsx#InSpanish
 components/TemplateErrorCard.stories.tsx#CloseCallsOnClose
 components/TemplateErrorCard.stories.tsx#AFingerLiftCloses
 components/TemplatePicker.stories.tsx#WithOwnTemplates

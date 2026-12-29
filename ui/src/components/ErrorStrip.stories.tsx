@@ -10,7 +10,7 @@ const meta = {
   tags: ["autodocs"],
   args: {
     error: {
-      title: '"Música" did not work',
+      failed: { what: "press", button: "Música" },
       reason: "chrome could not be opened: The system cannot find the file specified. (0x80070002)",
     },
     onDismiss: fn(),
@@ -37,15 +37,28 @@ export const Default: Story = {
   name: "Default",
   play: async ({ args, canvas }) => {
     const alert = canvas.getByRole("alert");
-    await expect([...alert.children].map((line) => line.textContent)).toEqual([args.error.title, args.error.reason]);
+    await expect([...alert.children].map((line) => line.textContent)).toEqual([
+      '"Música" did not work',
+      args.error.reason,
+    ]);
     // It does not take the focus: the panel never does.
     await expect(alert.contains(document.activeElement)).toBe(false);
   },
 };
 
+export const InSpanish: Story = {
+  name: "In Spanish",
+  parameters: { language: "es" },
+  play: async ({ args, canvas }) => {
+    // Only the first line is Plinth's: the reason stays as Rust wrote it.
+    const lines = [...canvas.getByRole("alert").children].map((line) => line.textContent);
+    await expect(lines).toEqual(["«Música» no funcionó", args.error.reason]);
+  },
+};
+
 export const LongTexts: Story = {
   name: "Long texts",
-  args: { error: { title: `"${"A very long label ".repeat(20)}" did not work`, reason: "A very long reason. ".repeat(40) } },
+  args: { error: { failed: { what: "press", button: "A very long label ".repeat(20) }, reason: "A very long reason. ".repeat(40) } },
   play: async ({ canvas }) => {
     for (const line of canvas.getByRole("alert").children) {
       // One line, with more text than it shows.

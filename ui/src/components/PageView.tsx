@@ -34,6 +34,7 @@ import {
   viewChange,
 } from "../motion";
 import { usePanelStore } from "../store/panelStore";
+import { useTexts } from "../texts";
 import { handleSwipeEnd } from "../swipe";
 import { themeStyle } from "../theme";
 
@@ -510,6 +511,7 @@ export function PageView(props: {
   /** What floats over the page and stays still when it changes, such as the error strip. */
   children?: ReactNode;
 }) {
+  const { panel: texts } = useTexts();
   const pressButton = usePanelStore((s) => s.pressButton);
   const navigate = usePanelStore((s) => s.navigate);
   const sectionRef = useRef<HTMLElement>(null);
@@ -590,7 +592,7 @@ export function PageView(props: {
   );
 
   return (
-    <section className="page" aria-label="Page" ref={sectionRef}>
+    <section className="page" aria-label={texts.page} ref={sectionRef}>
       {kind === "none" ? (
         slide
       ) : (

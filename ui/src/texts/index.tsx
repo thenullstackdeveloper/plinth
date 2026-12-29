@@ -1,4 +1,4 @@
-import { createContext, type ReactNode, useContext } from "react";
+import { createContext, type ReactNode, useContext, useState } from "react";
 
 import { en } from "./en";
 import { es } from "./es";
@@ -20,6 +20,18 @@ export function TextsProvider({ language, children }: { language: UiLanguage; ch
 /** The texts in the language of now: English without a provider. */
 export function useTexts(): Texts {
   return useContext(TextsContext);
+}
+
+/**
+ * What `say` said when `notice` came, until another one comes: what is on screen stays in the language it
+ * came out in.
+ */
+export function useAsItCame<Notice>(notice: Notice, say: () => string): string {
+  const [came, setCame] = useState(() => ({ notice, text: say() }));
+  if (came.notice === notice) return came.text;
+  const text = say();
+  setCame({ notice, text });
+  return text;
 }
 
 /** The language Rust opened the window in, from its address (`?lang=es`): English without one it knows. */

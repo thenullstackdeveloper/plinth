@@ -98,11 +98,11 @@ test("a named icon is drawn in the colour of its button's text", async ({ page }
   expect(resting.colour).toBe("rgb(230, 232, 240)");
   expect(resting.colour).toBe(resting.text);
   await page.getByRole("button", { name: "Lock" }).click();
-  const unlock = page.getByRole("button", { name: "Unlock" });
-  await expect(unlock).toHaveAttribute("aria-pressed", "true");
+  const locked = page.getByRole("button", { name: "Lock", exact: true });
+  await expect(locked).toHaveAttribute("aria-pressed", "true");
   // `color.button.icon.toggled`, #15161e, the colour of the toggled text too.
-  await expect.poll(async () => (await maskOf(unlock)).colour).toBe("rgb(21, 22, 30)");
-  expect((await maskOf(unlock)).text).toBe("rgb(21, 22, 30)");
+  await expect.poll(async () => (await maskOf(locked)).colour).toBe("rgb(21, 22, 30)");
+  expect((await maskOf(locked)).text).toBe("rgb(21, 22, 30)");
 
   expect(await violations(page)).toEqual([]);
 });

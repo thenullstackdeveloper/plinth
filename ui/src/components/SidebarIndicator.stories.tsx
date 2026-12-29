@@ -130,6 +130,19 @@ export const InAFolderShowsItsPath: Story = {
   },
 };
 
+export const InSpanish: Story = {
+  name: "In Spanish",
+  parameters: { language: "es" },
+  args: { location: folder(["Tools", "Marks"], 0, 2, "Party") },
+  play: async ({ canvas, canvasElement }) => {
+    // What is drawn is the template's names and figures, the same in every language.
+    await expect(shownText(canvasElement)).toBe("Tools › Marks · 1/2");
+    await expect(canvas.getByRole("img", { name: "Carpeta Tools › Marks, página 1 de 2: Party" })).toBe(
+      stripOf(canvasElement),
+    );
+  },
+};
+
 export const AOnePageFolderHasNoCounter: Story = {
   tags: ["!dev", "!autodocs"],
   args: { location: folder(["Tools"], 0, 1) },

@@ -1612,8 +1612,8 @@ sidebar:
         assert_eq!(
             hidden,
             [
-                ("back", false),
-                ("lock", false),
+                ("back", true),
+                ("lock", true),
                 ("mouse", true),
                 ("quit", false)
             ]
@@ -2158,8 +2158,8 @@ sidebar:
         if let Err(error) = template.check_fit_keys(PANEL_SIZE, KeySize::Small.px()) {
             panic!("`features.yaml` must fit the window with Small keys: {error}");
         }
-        // Its only images are the icons Plinth brings that the page `icons`
-        // names, one of Lucide and two of game-icons.net.
+        // Its only images are the icons Plinth brings: those the page `icons`
+        // names, one of Lucide and two of game-icons.net, and the sidebar's.
         let images: Vec<String> = template
             .images()
             .iter()
@@ -2170,7 +2170,14 @@ sidebar:
             .collect();
         assert_eq!(
             images,
-            ["lucide:clock", "game:lorc/processor", "game:lorc/ram"]
+            [
+                "lucide:clock",
+                "game:lorc/processor",
+                "game:lorc/ram",
+                "lucide:arrow-left",
+                "lucide:lock",
+                "lucide:mouse-pointer-ban"
+            ]
         );
         assert_eq!(template.metadata().game, "Windows");
         assert_eq!(template.metadata().version, "features");
@@ -2431,8 +2438,8 @@ sidebar:
             ]
         );
 
-        // The sidebar: the way back from the folders, the lock, the mouse
-        // guard and quit.
+        // The sidebar: the way back from the folders, the lock and the mouse
+        // guard, each only its icon, and quit.
         assert_eq!(
             template.sidebar().default_side,
             plinth_domain::SidebarSide::Right
@@ -2440,18 +2447,26 @@ sidebar:
         assert_eq!(
             template.sidebar().components,
             [
-                b("back", (0, 0), "action: \"app.back\"", ("Back", "Atrás")),
-                b(
+                features_icon(
+                    "back",
+                    (0, 0),
+                    r#"action: "app.back", icon: "lucide:arrow-left", hide_label: true"#,
+                    ("Back", "Atrás"),
+                    3,
+                ),
+                features_icon(
                     "lock",
                     (1, 0),
-                    "action: \"app.toggle_lock\"",
-                    ("Lock", "Bloquear")
+                    r#"action: "app.toggle_lock", icon: "lucide:lock", hide_label: true"#,
+                    ("Lock", "Bloquear"),
+                    4,
                 ),
-                b(
+                features_icon(
                     "mouse",
                     (2, 0),
-                    "action: \"app.toggle_mouse_guard\"",
-                    ("Mouse", "Ratón")
+                    r#"action: "app.toggle_mouse_guard", icon: "lucide:mouse-pointer-ban", hide_label: true"#,
+                    ("Mouse", "Ratón"),
+                    5,
                 ),
                 b("quit", (3, 0), "action: \"app.quit\"", ("Quit", "Salir")),
             ]

@@ -1,6 +1,6 @@
 import { create } from "zustand";
 
-import { type ActionError, LOAD_TITLE, NAVIGATION_TITLE, pressTitle } from "../actionError";
+import { type ActionError, buttonName, type Failed } from "../actionError";
 import * as panelApi from "../adapters/panelApi";
 import type {
   ComponentDto,
@@ -44,6 +44,11 @@ type PanelState = {
    * undoes a change of page or of template on its way. A failure keeps the view.
    */
   refresh(): Promise<void>;
+  /**
+   * The view again, in the language Plinth speaks now: `refresh`, once more if a press or a change of
+   * page was on its way, since its answer may be in the language of before. An error stays as it came.
+   */
+  retell(): Promise<void>;
   /**
    * The panel to be looked at and not used, as Plinth settings shows it small: its images and its
    * view, which does not move whatever the user or the template say. If either fails, everything
@@ -136,6 +141,16 @@ function isNewer(turns: { shown: number }, turn: number): boolean {
   return true;
 }
 
+/** What was asked of Rust and has no answer yet, that brings a view: the presses and the changes of page. */
+const asked = new Set<Promise<void>>();
+
+/** Keeps `request` among those with no answer until it has one. */
+async function untilAnswered(request: Promise<void>): Promise<void> {
+  asked.add(request);
+  await request;
+  asked.delete(request);
+}
+
 /** The down press of each button that repeats, while Rust has not answered it: what its release waits for. */
 const downs = new Map<string, Promise<void>>();
 
@@ -153,7 +168,7 @@ export const usePanelStore = create<PanelState>()((set, get) => ({
     try {
       set({ view: await panelApi.renderState(), images, error: null });
     } catch (reason) {
-      set({ error: { title: LOAD_TITLE, reason: String(reason) } });
+      set({ error: { failed: { what: "load" }, reason: String(reason) } });
     }
   },
 
@@ -165,8 +180,16 @@ export const usePanelStore = create<PanelState>()((set, get) => ({
       if (shown === null || view.view.key !== shown.view.key || view.generation !== shown.generation) return;
       set({ view });
     } catch (reason) {
-      set({ error: { title: LOAD_TITLE, reason: String(reason) } });
+      set({ error: { failed: { what: "load" }, reason: String(reason) } });
     }
+  },
+
+  retell: async () => {
+    const before = [...asked];
+    await get().refresh();
+    if (before.length === 0) return;
+    await Promise.all(before);
+    await get().refresh();
   },
 
   // The images and the view each have their turn: a reading that comes in the middle brings a
@@ -197,18 +220,18 @@ export const usePanelStore = create<PanelState>()((set, get) => ({
   // press answers `null` and changes nothing, neither the view nor the error. The error names the
   // button as it was when pressed.
   press: async (componentId, viewKey, touch = false, gesture) => {
-    const title = pressTitle(get().view, componentId);
+    const failed: Failed = { what: "press", button: buttonName(get().view, componentId) };
     const sent = (async () => {
       try {
         const view = await panelApi.press(componentId, viewKey, touch, gesture);
         if (view !== null) set({ view, error: null });
       } catch (reason) {
-        set({ error: { title, reason: String(reason) } });
+        set({ error: { failed, reason: String(reason) } });
       }
     })();
-    if (gesture !== "down") return sent;
+    if (gesture !== "down") return untilAnswered(sent);
     downs.set(componentId, sent);
-    await sent;
+    await untilAnswered(sent);
     if (downs.get(componentId) === sent) downs.delete(componentId);
   },
 
@@ -249,23 +272,26 @@ export const usePanelStore = create<PanelState>()((set, get) => ({
   // A release waits for the down press of the same button that may still be on its way, so
   // Rust never sees it first and leaves the repeat running.
   releasePress: async (componentId) => {
-    const title = pressTitle(get().view, componentId);
+    const failed: Failed = { what: "press", button: buttonName(get().view, componentId) };
     await downs.get(componentId);
     try {
       const view = await panelApi.releasePress(componentId);
       if (view !== null) set({ view });
     } catch (reason) {
-      set({ error: { title, reason: String(reason) } });
+      set({ error: { failed, reason: String(reason) } });
     }
   },
 
-  navigate: async (intent) => {
-    try {
-      set({ view: await panelApi.navigate(intent), error: null });
-    } catch (reason) {
-      set({ error: { title: NAVIGATION_TITLE, reason: String(reason) } });
-    }
-  },
+  navigate: (intent) =>
+    untilAnswered(
+      (async () => {
+        try {
+          set({ view: await panelApi.navigate(intent), error: null });
+        } catch (reason) {
+          set({ error: { failed: { what: "page" }, reason: String(reason) } });
+        }
+      })(),
+    ),
 
   // Only the card changes: the view stays the one of the template on screen.
   queueTemplateErrors: (errors) => set((s) => ({ templateErrors: [...s.templateErrors, ...errors] })),

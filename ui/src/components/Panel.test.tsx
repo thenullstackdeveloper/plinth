@@ -7,6 +7,7 @@ import type { RenderView, TemplateQuestion } from "../adapters/panelApi";
 import { usePanelStore } from "../store/panelStore";
 import sliceTheme from "../testing/fixtures/slice-theme.json";
 import { appComponent, component, viewWith } from "../testing/views";
+import { TextsProvider } from "../texts";
 import { Panel } from "./Panel";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
@@ -43,16 +44,29 @@ test("the sidebar goes after the page on the right", () => {
   expect(page.compareDocumentPosition(aside) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 });
 
-test("the lock button shows Unlock and the panel is marked while locked", () => {
+test("the lock button keeps its label, shows pressed, and the panel is marked while locked", () => {
   const { container } = showing(viewWith([[component("volume_up")]], { sidebar, locked: true }));
-  const lock = screen.getByRole("button", { name: "Unlock" });
+  const lock = screen.getByRole("button", { name: "Lock" });
   expect(lock.getAttribute("aria-pressed")).toBe("true");
   expect(container.querySelector('[data-locked="true"]')).not.toBeNull();
 });
 
-test("the lock button shows Lock while unlocked", () => {
+test("the lock button is not pressed while unlocked", () => {
   showing(viewWith([[component("volume_up")]], { sidebar, locked: false }));
   expect(screen.getByRole("button", { name: "Lock" }).getAttribute("aria-pressed")).toBe("false");
+});
+
+test("in Spanish a screen reader hears the parts of the panel in it, and the template's buttons as they are", () => {
+  usePanelStore.setState({ view: viewWith([[component("volume_up", "Volume up")], []], { sidebar, locked: true }) });
+  render(
+    <TextsProvider language="es">
+      <Panel />
+    </TextsProvider>,
+  );
+  const aside = screen.getByRole("complementary", { name: "Barra lateral" });
+  expect(within(aside).getByRole("img", { name: "Página 1 de 2" })).toBeTruthy();
+  expect(within(aside).getAllByRole("button").map((button) => button.textContent)).toEqual(["Lock", "Switch side"]);
+  expect(within(screen.getByRole("region", { name: "Página" })).getByRole("button", { name: "Volume up" })).toBeTruthy();
 });
 
 test("Switch side presses its component", async () => {

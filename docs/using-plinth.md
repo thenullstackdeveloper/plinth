@@ -49,7 +49,7 @@ Mode → Windowed (Fullscreen)*. It is how Plinth is tested.
 It stays on screen whatever the page. Each template chooses its buttons; Plinth's own have these:
 
 - **Lock** stops what would change the page or close the panel: swipes, folders, `Back`, `Home`,
-  launchers and `Quit`. The other keys keep working. While it is on, the button reads **Unlock**.
+  launchers and `Quit`. The other keys keep working. While it is on, the button is lit.
   A template can change this button by button: lock a key, or leave a page button working.
 - **Mouse** keeps the mouse off the panel or lets it in. It looks pressed while the mouse is kept
   off. It is the same choice as [Keep the mouse off the panel](#keep-the-mouse-off-the-panel):

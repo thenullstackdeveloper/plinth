@@ -4,6 +4,11 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
+use plinth_application::GameKeybindProvider;
+use plinth_domain::Template;
+use plinth_infra::keybinds_static::StaticKeybindProvider;
+use plinth_infra::template_dir::TemplateDir;
+use plinth_infra::template_fs::FsTemplateSource;
 use serde_json::{json, Value};
 
 const LICENSE_ID: &str = "PolyForm-Noncommercial-1.0.0";
@@ -139,6 +144,87 @@ fn the_installer_ships_the_builtin_templates() {
         shipped,
         ["desktop/", "features.yaml", "v-rising/"],
         "everything in bundled-templates is installed"
+    );
+}
+
+/// The sidebar buttons of `template`, each as its id, its label, the icon it
+/// names and whether it shows only that.
+fn sidebar_of(template: &Template) -> Vec<(&str, &str, Option<String>, bool)> {
+    template
+        .sidebar()
+        .components
+        .iter()
+        .map(|button| {
+            (
+                button.id.as_str(),
+                button.visual.label.as_deref().unwrap_or_default(),
+                button
+                    .visual
+                    .icon
+                    .map(|icon| template.images()[icon.0].origin.to_string()),
+                button.visual.hide_label,
+            )
+        })
+        .collect()
+}
+
+/// `back`, `lock`, `mouse` and `home` show only their icon in every template
+/// that is installed, and keep the label a screen reader says; `quit` shows
+/// its text. The fallback exists to need no icon, so it shows all in text.
+#[test]
+fn the_built_in_sidebars_are_icons_but_quit() {
+    let source = FsTemplateSource::new(StaticKeybindProvider::demo().catalog()).unwrap();
+    let icon = |id, label, icon: &str| (id, label, Some(icon.to_string()), true);
+    let text = |id, label| (id, label, None, false);
+    let back = icon("back", "Back", "lucide:arrow-left");
+    let lock = icon("lock", "Lock", "lucide:lock");
+    let mouse = icon("mouse", "Mouse", "lucide:mouse-pointer-ban");
+    let quit = text("quit", "Quit");
+    let expected = [
+        (
+            "desktop/",
+            vec![back.clone(), lock.clone(), mouse.clone(), quit.clone()],
+        ),
+        (
+            "features.yaml",
+            vec![back, lock.clone(), mouse.clone(), quit.clone()],
+        ),
+        (
+            "v-rising/",
+            vec![
+                lock,
+                mouse,
+                icon("back", "Back", "lucide:undo-2"),
+                icon("home", "Home", "game:lorc/castle"),
+                quit.clone(),
+            ],
+        ),
+    ];
+    let shipped = TemplateDir::new(Path::new(env!("CARGO_MANIFEST_DIR")).join("bundled-templates"));
+    let mut names = shipped.list().unwrap();
+    names.sort();
+    assert_eq!(names, expected.each_ref().map(|(name, _)| *name));
+    for (name, sidebar) in expected {
+        let template = match source.load_package(&shipped.read(name).unwrap()) {
+            Ok(template) => template,
+            Err(error) => panic!("`{name}` must load: {}", error.0),
+        };
+        assert_eq!(sidebar_of(&template), sidebar, "`{name}`");
+    }
+
+    let fallback = repo_file("crates/plinth-tauri/templates/desktop-fallback.yaml")
+        .expect("desktop-fallback.yaml exists");
+    let Ok(fallback) = source.load_str(&fallback) else {
+        panic!("the fallback must load");
+    };
+    assert_eq!(
+        sidebar_of(&fallback),
+        [
+            text("back", "Back"),
+            text("lock", "Lock"),
+            text("mouse", "Mouse"),
+            quit
+        ]
     );
 }
 

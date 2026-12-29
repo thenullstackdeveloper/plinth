@@ -98,7 +98,8 @@ test("the lock stops the swipe", async ({ plinth: { page } }) => {
   await settledOn(page, "Page 1 of 2");
 
   await press(page, "Lock");
-  await expect(button(page, "Unlock")).toBeVisible();
+  // Locked, it is still called Lock, and it is pressed.
+  await expect(button(page, "Lock")).toHaveAttribute("aria-pressed", "true");
   await swipeToNext();
   await pause(QUIET_MS);
   await settledOn(page, "Page 1 of 2");
@@ -106,8 +107,8 @@ test("the lock stops the swipe", async ({ plinth: { page } }) => {
   await shot(page, "lock");
 
   // It was the lock: without it the same swipe works again.
-  await press(page, "Unlock");
-  await expect(button(page, "Lock")).toBeVisible();
+  await press(page, "Lock");
+  await expect(button(page, "Lock")).toHaveAttribute("aria-pressed", "false");
   await swipeToNext();
   await settledOn(page, "Page 2 of 2");
 });

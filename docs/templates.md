@@ -607,7 +607,7 @@ A button shows a label, an icon, an image, or a combination:
   has no dark strip: it reads on the picture by the theme's `color.label.shadow`, so with a
   theme that has none, as `default`, a light picture can make it hard to read.
 - **`hide_label` hides, it does not remove.** The label stays the button's accessible name, the
-  one a screen reader reads, even when it changes (`Lock` becomes `Unlock`). Without a `label`,
+  one a screen reader reads. Without a `label`,
   the name is the `id`.
 - The image is cropped to the face inside the border, never stretched; the icon is scaled to fit
   its box, never cropped.

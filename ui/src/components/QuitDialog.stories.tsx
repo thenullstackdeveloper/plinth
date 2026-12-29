@@ -78,6 +78,17 @@ export const Default: Story = {
   },
 };
 
+export const InSpanish: Story = {
+  name: "In Spanish",
+  parameters: { language: "es" },
+  play: async ({ canvas, canvasElement }) => {
+    await atRest(canvasElement);
+    const dialog = canvas.getByRole("alertdialog", { name: "¿Salir de Plinth?" });
+    await expect(dialog).toHaveAccessibleDescription("El panel se cierra y deja de enviar teclas.");
+    await expect(within(dialog).getAllByRole("button").map((b) => b.textContent)).toEqual(["Cancelar", "Salir"]);
+  },
+};
+
 export const MaxTheme: Story = {
   name: "Max theme",
   // The largest type, borders and padding a theme allows.

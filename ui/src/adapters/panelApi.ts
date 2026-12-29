@@ -259,12 +259,15 @@ export function navigate(intent: NavIntent): Promise<RenderView> {
 /** Sent by Rust when the panel changes outside a command (a template picked in the tray). */
 export const PANEL_CHANGED_EVENT = "panel-changed";
 
+/** What it carries when only the language of what is shown changed. Same text in `commands.rs`. */
+export const ONLY_LANGUAGE = "language";
+
 /**
  * Calls `handler` on every panel change, and tells it whether only the language of what is shown changed;
  * resolves to the function that stops listening.
  */
 export function onPanelChanged(handler: (onlyLanguage: boolean) => void): Promise<() => void> {
-  return listen<string | null>(PANEL_CHANGED_EVENT, (event) => handler(event.payload === "language"));
+  return listen<string | null>(PANEL_CHANGED_EVENT, (event) => handler(event.payload === ONLY_LANGUAGE));
 }
 
 /**

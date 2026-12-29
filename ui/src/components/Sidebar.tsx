@@ -1,6 +1,6 @@
-import { sidebarLabel } from "../actionError";
 import type { ComponentDto, Location, ViewKey } from "../adapters/panelApi";
 import { usePanelStore } from "../store/panelStore";
+import { useTexts } from "../texts";
 import { PanelButton, toggledBy } from "./PageView";
 import { SidebarIndicator } from "./SidebarIndicator";
 
@@ -8,7 +8,7 @@ import { SidebarIndicator } from "./SidebarIndicator";
 export interface SidebarProps {
   /** The sidebar's buttons, in order, as the template lists them. */
   components: ComponentDto[];
-  /** Whether the panel is locked: the lock button offers Unlock and shows pressed. */
+  /** Whether the panel is locked: the lock button shows pressed. */
   locked: boolean;
   /** Whether the mouse is kept off the panel, as Rust's `mouseGuard` says. */
   mouseGuard: boolean;
@@ -23,9 +23,8 @@ export interface SidebarProps {
 /**
  * The sidebar: the indicator strip of `location` at the top, when
  * `indicator` says the template can show anything in it, then the
- * buttons, with an icon but never an image. The lock button shows
- * the action it will take, and shows pressed while locked; a mouse button
- * shows pressed while `mouseGuard` keeps the mouse off the panel. A press carries `viewKey`, the view the sidebar was
+ * buttons, with an icon but never an image. Each button
+ * says what the template does: the lock shows pressed while locked, and a mouse button while `mouseGuard` keeps the mouse off the panel. A press carries `viewKey`, the view the sidebar was
  * drawn with: Rust refuses it once that view has gone. A button that is not
  * `enabled`, Quit while locked too, is dimmed by `PanelButton` and still presses;
  * an enabled Quit asks first (`pressButton`). No drag starts here, so a long
@@ -33,9 +32,10 @@ export interface SidebarProps {
  */
 export function Sidebar(props: SidebarProps) {
   const pressButton = usePanelStore((s) => s.pressButton);
+  const { sidebar } = useTexts().panel;
 
   return (
-    <aside className="sidebar" aria-label="Sidebar">
+    <aside className="sidebar" aria-label={sidebar}>
       {props.indicator && <SidebarIndicator location={props.location} />}
       {props.components.map((component) => {
         const isLock = component.appAction === "toggle_lock";
@@ -43,7 +43,7 @@ export function Sidebar(props: SidebarProps) {
           <PanelButton
             key={component.id}
             component={component}
-            label={sidebarLabel(component, props.locked)}
+            label={component.label ?? component.id}
             allowImage={false}
             pressed={isLock ? props.locked : toggledBy(component, props.mouseGuard)}
             onPress={(touch, gesture) => void pressButton(component, props.viewKey, touch, gesture)}

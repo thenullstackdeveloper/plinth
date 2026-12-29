@@ -109,6 +109,18 @@ export const Default: Story = {
   },
 };
 
+export const InSpanish: Story = {
+  name: "In Spanish",
+  parameters: { language: "es" },
+  play: async ({ canvas, canvasElement }) => {
+    await atRest(canvasElement);
+    const dialog = canvas.getByRole("alertdialog", { name: "¿Cambiar a `raid`?" });
+    await expect(dialog).toHaveAccessibleDescription("Enshrouded usa `niebla/`.");
+    await expect(buttonsOf(dialog).map((b) => b.textContent)).toEqual(["Conservar `niebla/`", "Cambiar"]);
+    await expect(cutIn(dialog)).toEqual([]);
+  },
+};
+
 export const AfterAChange: Story = {
   name: "After a change",
   // The panel has not the application's own any more: Keep names the one that is there.

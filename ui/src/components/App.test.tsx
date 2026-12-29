@@ -400,6 +400,24 @@ test("a notice on screen stays as it came out in another language", async () => 
   expect(screen.getByRole("alert").textContent).toBe(said);
 });
 
+test("the next notice after a change of language is in the new one", async () => {
+  let reason = "first";
+  const refuse = () => Promise.reject(reason);
+  backend(viewWith([[volumeUp]]), refuse);
+  render(<App />);
+  const button = await screen.findByRole("button", { name: "Volume up" });
+  await userEvent.click(button);
+  expect((await screen.findByRole("alert")).textContent).toContain('"Volume up" did not work');
+
+  await act(async () => emit("language-changed", "es"));
+  reason = "second";
+  await userEvent.click(button);
+
+  // The strip of before is still there when the new one comes, in its place.
+  const lines = () => [...screen.getByRole("alert").children].map((line) => line.textContent);
+  await waitFor(() => expect(lines()).toEqual(["«Volume up» no funcionó", "second"]));
+});
+
 // Five subscriptions: `panel-changed`, `panel-readings`, `template-error`, `template-question` and `language-changed`.
 test("stops listening on unmount", async () => {
   backend(viewWith([[volumeUp]]));

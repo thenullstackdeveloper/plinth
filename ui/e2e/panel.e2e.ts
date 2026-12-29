@@ -8,6 +8,7 @@ import {
   calls,
   emitInUse,
   emitPanelChanged,
+  emitTemplateError,
   emitTemplatePicked,
   type FakeOptions,
   type FakeTemplate,
@@ -20,6 +21,7 @@ import {
   LOOP_TEMPLATE,
   REPEAT_TEMPLATE,
   spanning,
+  TEN_LANGUAGES,
   viewKey,
 } from "./fakeBackend";
 import { blankPoint, box, swipe } from "./gestures";
@@ -422,7 +424,7 @@ test("the leaving page cannot be pressed during a change", async ({ page }) => {
 test("with the lock on, a swipe does not change page", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("button", { name: "Lock" }).click();
-  await expect(page.getByRole("button", { name: "Unlock" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Lock", exact: true })).toHaveAttribute("aria-pressed", "true");
 
   // Mid-drag, the page does not follow the pointer.
   const from = await blankPoint(page);
@@ -441,12 +443,12 @@ test("a template can let the swipe through the lock", async ({ page }) => {
   await installFakeBackend(page, { swipeWhenLocked: true });
   await page.goto("/");
   await page.getByRole("button", { name: "Lock" }).click();
-  await expect(page.getByRole("button", { name: "Unlock" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Lock", exact: true })).toHaveAttribute("aria-pressed", "true");
 
   await swipe(page, await blankPoint(page), SWIPE_LEFT);
 
   await expect(page.getByRole("button", { name: "Browser" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Unlock" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Lock", exact: true })).toHaveAttribute("aria-pressed", "true");
   expect((await calls(page)).filter((c) => c.cmd === "navigate")).toEqual([
     { cmd: "navigate", args: { intent: { kind: "nextPage" } } },
   ]);
@@ -459,7 +461,7 @@ test("a key the template locks is dimmed while locked", async ({ page }) => {
   const next = page.getByRole("button", { name: "Next" });
   await expect(quiet).not.toHaveAttribute("aria-disabled");
   await page.getByRole("button", { name: "Lock" }).click();
-  await expect(page.getByRole("button", { name: "Unlock" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Lock", exact: true })).toHaveAttribute("aria-pressed", "true");
 
   // Dimmed, it still presses: Rust refuses it and the page stays. That it sends no key is
   // shown in Rust, where the keys go out.
@@ -481,7 +483,7 @@ test("a key the template locks is dimmed while locked", async ({ page }) => {
   await next.click();
   await expect(page.getByRole("button", { name: "Browser" })).toBeVisible();
   expect(await viewKey(page)).toBe("root/gear");
-  await expect(page.getByRole("button", { name: "Unlock" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Lock", exact: true })).toHaveAttribute("aria-pressed", "true");
 });
 
 test("the mouse button shows whether the mouse is kept off, and a tap flips it", async ({ page }) => {
@@ -502,7 +504,7 @@ test("the mouse button shows whether the mouse is kept off, and a tap flips it",
 
   // The lock lets it through.
   await page.getByRole("button", { name: "Lock" }).click();
-  await expect(page.getByRole("button", { name: "Unlock" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Lock", exact: true })).toHaveAttribute("aria-pressed", "true");
   await expect(mouse).not.toHaveAttribute("aria-disabled");
   await mouse.click();
   await expect(mouse).toHaveAttribute("aria-pressed", "true");
@@ -1103,4 +1105,120 @@ test("the mouse button that was down before the question does not answer it", as
   await page.waitForTimeout(300);
   await expect(question(page, "raid")).toBeVisible();
   expect((await sent(page)).filter(({ cmd }) => cmd === "answer_template_question")).toEqual([]);
+});
+
+// --- What the panel says fits in it, in each language ---
+
+/**
+ * The texts under `scope` that are not whole on screen. The box of a `Range` is the one of all its
+ * letters, also those that an ellipsis takes the place of, which `scrollWidth` may not count.
+ */
+function cutTexts(scope: Locator): Promise<string[]> {
+  return scope.evaluate((root) => {
+    const cut: string[] = [];
+    const texts = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    while (texts.nextNode()) {
+      const text = texts.currentNode;
+      if (text.textContent?.trim() === "") continue;
+      const range = document.createRange();
+      range.selectNodeContents(text);
+      const letters = range.getBoundingClientRect();
+      const limits = [new DOMRect(0, 0, window.innerWidth, window.innerHeight)];
+      for (let element = text.parentElement; element !== null; element = element.parentElement) {
+        if (getComputedStyle(element).overflow !== "visible") limits.push(element.getBoundingClientRect());
+      }
+      // Half a pixel of rounding across, and two down: the box of a text is taller than its letters.
+      const whole = limits.every(
+        (limit) =>
+          letters.left >= limit.left - 0.5 &&
+          letters.right <= limit.right + 0.5 &&
+          letters.top >= limit.top - 2 &&
+          letters.bottom <= limit.bottom + 2,
+      );
+      if (!whole) cut.push(text.textContent ?? "");
+    }
+    return cut;
+  });
+}
+
+const REFUSED = "chrome could not be opened: The system cannot find the file specified. (0x80070002)";
+const UNREAD = "components `a` and `b` share a cell on page 0";
+
+/** What Plinth writes on the panel, by its language. The reasons and the names are not its own. */
+const SAID = {
+  en: {
+    language: "English",
+    quit: ["Quit Plinth?", "The panel closes and stops sending keys.", "Cancel", "Quit"],
+    question: ["Change to `raid`?", "Enshrouded uses `niebla/`.", "Keep `niebla/`", "Change"],
+    strip: '"Volume up" did not work',
+    card: ["`broken` did not load", "Close"],
+  },
+  es: {
+    language: "Spanish",
+    quit: ["¿Salir de Plinth?", "El panel se cierra y deja de enviar teclas.", "Cancelar", "Salir"],
+    question: ["¿Cambiar a `raid`?", "Enshrouded usa `niebla/`.", "Conservar `niebla/`", "Cambiar"],
+    strip: "«Volume up» no funcionó",
+    card: ["`broken` no se cargó", "Cerrar"],
+  },
+};
+
+/** The panel of `IN_ENSHROUDED` in the language `tag`, once it hears of what Rust tells it. */
+async function openSpeaking(page: Page, tag: string, options: FakeOptions = {}): Promise<void> {
+  await installFakeBackend(page, { ...IN_ENSHROUDED, language: { offered: TEN_LANGUAGES, chosen: tag }, ...options });
+  await page.goto(`/?lang=${tag}`);
+  await expect(page.getByRole("button", { name: "Volume up" })).toBeVisible();
+  const heard = async () =>
+    (await calls(page)).filter(({ cmd }) => cmd === "plugin:event|listen").map(({ args }) => (args as { event: string }).event);
+  await expect.poll(heard).toEqual(expect.arrayContaining(["template-question", "template-error"]));
+  expect(page.viewportSize()).toEqual({ width: 900, height: 300 });
+}
+
+/** The lines of a dialog are `title`, `text` and its two buttons, and each is whole. */
+async function expectWholeDialog(page: Page, [title, text, ...buttons]: string[]): Promise<void> {
+  const dialog = page.getByRole("alertdialog");
+  await expect(dialog).toHaveAccessibleName(title);
+  await expect(dialog).toHaveAccessibleDescription(text);
+  await expect(dialog.getByRole("button")).toHaveText(buttons);
+  expect(await cutTexts(dialog)).toEqual([]);
+}
+
+for (const [tag, said] of Object.entries(SAID)) {
+  test(`the quit dialog is whole in ${said.language}`, async ({ page }) => {
+    await openSpeaking(page, tag);
+    // The button of the sidebar is the template's.
+    await page.locator(".sidebar").getByRole("button", { name: "Quit", exact: true }).click();
+    await expectWholeDialog(page, said.quit);
+  });
+
+  test(`the question about changing template is whole in ${said.language}`, async ({ page }) => {
+    await openSpeaking(page, tag);
+    await emitTemplatePicked(page, "raid.yaml");
+    await expectWholeDialog(page, said.question);
+  });
+
+  test(`the error strip is whole in ${said.language}`, async ({ page }) => {
+    await openSpeaking(page, tag, { failPress: { componentId: "volume_up", error: REFUSED } });
+    await page.getByRole("button", { name: "Volume up" }).click();
+    const strip = page.getByRole("alert");
+    await expect(strip.locator("p")).toHaveText([said.strip, REFUSED]);
+    expect(await cutTexts(strip)).toEqual([]);
+  });
+
+  test(`the card of a template that did not load is whole in ${said.language}`, async ({ page }) => {
+    await openSpeaking(page, tag);
+    await emitTemplateError(page, { name: "broken", message: UNREAD });
+    const card = page.getByRole("alert");
+    const [title, close] = said.card;
+    await expect(card.locator("p")).toHaveText([title, UNREAD]);
+    await expect(card.getByRole("button")).toHaveText([close]);
+    expect(await cutTexts(card)).toEqual([]);
+  });
+}
+
+test("a text that ends in dots is found", async ({ page }) => {
+  const reason = "A very long reason. ".repeat(40).trim();
+  await openSpeaking(page, "en", { failPress: { componentId: "volume_up", error: reason } });
+  await page.getByRole("button", { name: "Volume up" }).click();
+  await expect(page.getByRole("alert")).toBeVisible();
+  expect(await cutTexts(page.getByRole("alert"))).toEqual([reason]);
 });

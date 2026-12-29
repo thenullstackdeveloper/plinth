@@ -106,7 +106,7 @@ export const Locked: Story = {
   beforeEach: showing({ locked: true }),
   play: async ({ canvas, canvasElement }) => {
     await expect(canvasElement.querySelector(".panel[data-locked]")).toHaveAttribute("data-locked", "true");
-    await expect(canvas.getByRole("button", { name: "Unlock" })).toBeVisible();
+    await expect(canvas.getByRole("button", { name: "Lock" })).toHaveAttribute("aria-pressed", "true");
   },
 };
 

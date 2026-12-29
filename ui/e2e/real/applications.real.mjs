@@ -482,7 +482,7 @@ test("a locked panel keeps its template and its loop, and unlocking it catches u
 
   // The lock comes first: turning it on stops a loop.
   await press(page, "Lock");
-  await expect(button(page, "Unlock")).toBeVisible();
+  await expect(button(page, "Lock")).toHaveAttribute("aria-pressed", "true");
   await press(page, "Loop");
   await expect.poll(text, TYPED).toMatch(/^ff+$/);
 
@@ -497,9 +497,9 @@ test("a locked panel keeps its template and its loop, and unlocking it catches u
   await expectStill(plinth, "notes", from);
   await shot(page, "applications-locked");
 
-  await press(page, "Unlock");
+  await press(page, "Lock");
   await expectShown(plinth, "mine");
-  await expect(button(page, "Lock")).toBeVisible();
+  await expect(button(page, "Lock")).toHaveAttribute("aria-pressed", "false");
   expect(await active(page)).toEqual([]);
 
   // Unlocked, it follows the applications again.
@@ -928,7 +928,7 @@ test("a locked panel greys its templates in the tray and in the settings, and no
     await expectStill(plinth, template, from);
     expect(await checkedInTray(plinth)).toEqual([`${template}/`]);
     await expect(settings.getByRole("alert")).toHaveCount(0);
-    await expect(button(page, "Unlock")).toBeVisible();
+    await expect(button(page, "Lock")).toHaveAttribute("aria-pressed", "true");
   };
   const expectUnlocked = async (template) => {
     await expectShown(plinth, template);
@@ -954,7 +954,7 @@ test("a locked panel greys its templates in the tray and in the settings, and no
       .poll(() => JSON.parse(readFileSync(join(dir, "applications.json"), "utf8")).applications, CHANGED)
       .toEqual([{ program: "notepad.exe", name: "notepad.exe", template: "glyphs/" }]);
     await expectStill(plinth, "notes", from);
-    await pressCovered("Unlock");
+    await pressCovered("Lock");
     await expectUnlocked("glyphs");
   });
 
@@ -967,7 +967,7 @@ test("a locked panel greys its templates in the tray and in the settings, and no
     const from = Date.now();
     await toFront(notepad.hwnd);
     await expectStill(plinth, "mine", from);
-    await pressCovered("Unlock");
+    await pressCovered("Lock");
     await expectUnlocked("glyphs");
   });
   expect(prefsOf(plinth), "what the user chose").toBe(prefs);

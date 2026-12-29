@@ -147,9 +147,14 @@ impl Outputs {
 
 /// Event telling the UI the panel changed outside a command (a template
 /// picked in the tray), so it asks for the view again. It carries
-/// `"language"` when only the language of what it shows did. Same name in
+/// [`ONLY_LANGUAGE`] when only the language of what it shows did. Same name in
 /// `ui/src/adapters/panelApi.ts`.
 pub const PANEL_CHANGED_EVENT: &str = "panel-changed";
+
+/// What [`PANEL_CHANGED_EVENT`] carries when the panel is the same one in
+/// another language, so a notice on it stays. Same text in
+/// `ui/src/adapters/panelApi.ts`.
+pub const ONLY_LANGUAGE: &str = "language";
 
 /// Event telling Plinth settings something it shows changed outside it, so it
 /// reads it again: a press on the panel changed the mouse guard or the
@@ -1007,7 +1012,7 @@ pub async fn set_language(
         // In the turn, so two changes are told in their order.
         let told = app
             .emit(LANGUAGE_CHANGED_EVENT, language_now(&app).tag())
-            .and_then(|()| app.emit(PANEL_CHANGED_EVENT, "language"))
+            .and_then(|()| app.emit(PANEL_CHANGED_EVENT, ONLY_LANGUAGE))
             .and_then(|()| app.emit(SETTINGS_CHANGED_EVENT, ()));
         if let Err(e) = told {
             eprintln!("plinth: could not tell the windows the language: {e}");
@@ -2336,6 +2341,21 @@ sidebar:
                 chosen,
                 "{written}"
             );
+        }
+    }
+
+    /// The names both sides write by hand: the interface listens to what Rust sends.
+    #[test]
+    fn the_interface_has_the_names_of_the_language_events() {
+        let api = include_str!("../../../ui/src/adapters/panelApi.ts");
+        for (constant, text) in [
+            ("PANEL_CHANGED_EVENT", PANEL_CHANGED_EVENT),
+            ("ONLY_LANGUAGE", ONLY_LANGUAGE),
+            ("LANGUAGE_CHANGED_EVENT", LANGUAGE_CHANGED_EVENT),
+            ("SETTINGS_CHANGED_EVENT", SETTINGS_CHANGED_EVENT),
+        ] {
+            let line = format!("export const {constant} = \"{text}\";");
+            assert!(api.contains(&line), "no `{line}` in panelApi.ts");
         }
     }
 

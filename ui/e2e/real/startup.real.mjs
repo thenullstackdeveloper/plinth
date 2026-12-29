@@ -48,7 +48,7 @@ test("a last template that does not load is told at the start", async () => {
 
     // The panel under it works: it is the default template, and its lock locks.
     await page.getByRole("button", { name: "Lock", exact: true }).click();
-    await expect(page.getByRole("button", { name: "Unlock", exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Lock", exact: true })).toHaveAttribute("aria-pressed", "true");
     await expect(page.locator(".panel")).toHaveAttribute("data-locked", "true");
 
     // The choice is still saved, for when the file is mended.

@@ -1,7 +1,8 @@
 import { useState } from "react";
 
-import type { ActionError } from "../actionError";
+import type { ActionError, Failed } from "../actionError";
 import { createPointerPress } from "../pointerPress";
+import { type Texts, useAsItCame, useTexts } from "../texts";
 import { over } from "./PageView";
 
 /** What an `ErrorStrip` shows and answers to. */
@@ -10,6 +11,18 @@ export interface ErrorStripProps {
   error: ActionError;
   /** The strip was tapped: it goes away. */
   onDismiss: () => void;
+}
+
+/** The first line: what did not work, as the user knows it. */
+function titleOf(failed: Failed, texts: Texts["panel"]["failed"]): string {
+  switch (failed.what) {
+    case "press":
+      return texts.press(failed.button);
+    case "page":
+      return texts.page;
+    case "load":
+      return texts.load;
+  }
 }
 
 /**
@@ -23,6 +36,8 @@ export interface ErrorStripProps {
  */
 export function ErrorStrip({ error, onDismiss }: ErrorStripProps) {
   const [pointers] = useState(createPointerPress);
+  const { failed } = useTexts().panel;
+  const title = useAsItCame(error, () => titleOf(error.failed, failed));
   return (
     <div
       className="error-strip"
@@ -38,7 +53,7 @@ export function ErrorStrip({ error, onDismiss }: ErrorStripProps) {
         if (e.pointerType !== "touch") pointers.cancel(e.pointerId);
       }}
     >
-      <p className="error-strip__title">{error.title}</p>
+      <p className="error-strip__title">{title}</p>
       <p className="error-strip__reason">{error.reason}</p>
     </div>
   );

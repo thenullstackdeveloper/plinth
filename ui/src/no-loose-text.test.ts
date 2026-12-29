@@ -15,17 +15,11 @@ const SOURCES = import.meta.glob<string>(["./**/*.{ts,tsx}", "!./**/*.{test,stor
 
 /** Files whose texts are still to be moved to `src/texts/`. */
 const TO_TRANSLATE: string[] = [
-  "actionError.ts",
   "components/ApplicationsView.tsx",
   "components/DisplayMap.tsx",
   "components/ImportView.tsx",
-  "components/PageView.tsx",
   "components/SettingsMenu.tsx",
   "components/SettingsView.tsx",
-  "components/Sidebar.tsx",
-  "components/SidebarIndicator.tsx",
-  "components/SwitchDialog.tsx",
-  "components/TemplateErrorCard.tsx",
   "components/TemplatePicker.tsx",
 ];
 

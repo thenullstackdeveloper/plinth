@@ -118,6 +118,14 @@ export const Unlocked: Story = {
   },
 };
 
+export const InSpanish: Story = {
+  name: "In Spanish",
+  parameters: { language: "es" },
+  play: async ({ canvas, canvasElement }) => {
+    await expect(canvas.getByRole("region", { name: "Página" })).toBe(canvasElement.querySelector(".page"));
+  },
+};
+
 export const FixedKeysWithSlots: Story = {
   tags: ["!dev", "!autodocs"],
   args: { page: pageOf(inRow([volumeUp, browser]), 1, 2) },

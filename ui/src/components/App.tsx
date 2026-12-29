@@ -160,6 +160,7 @@ function PanelApp() {
   const error = usePanelStore((s) => s.error);
   const load = usePanelStore((s) => s.load);
   const refresh = usePanelStore((s) => s.refresh);
+  const retell = usePanelStore((s) => s.retell);
   const dismissError = usePanelStore((s) => s.dismissError);
   const hasView = usePanelStore((s) => s.view !== null);
   const theme = usePanelStore((s) => s.view?.theme);
@@ -176,8 +177,8 @@ function PanelApp() {
   // Redraw when Rust changes the panel on its own (a template picked in the
   // tray). In another language it is the same panel, and a notice on it stays.
   useEffect(
-    () => subscription(onPanelChanged((onlyLanguage) => void (onlyLanguage ? refresh() : load()))),
-    [load, refresh],
+    () => subscription(onPanelChanged((onlyLanguage) => void (onlyLanguage ? retell() : load()))),
+    [load, retell],
   );
 
   // Redraw when a value a button shows changes (a clock that turns a
