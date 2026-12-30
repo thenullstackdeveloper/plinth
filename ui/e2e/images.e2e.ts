@@ -8,10 +8,13 @@ import {
   emitReadings,
   type FakeOptions,
   game,
+  hold,
   installFakeBackend,
+  loopButton,
   readout,
   spanning,
 } from "./fakeBackend";
+import type { MovingPictures } from "../src/adapters/panelApi";
 import { blankPoint, box, swipe } from "./gestures";
 
 /**
@@ -718,4 +721,120 @@ test("a reload never shows it moving", async ({ page }) => {
     expect(await painted(urisOf(name).still), `${name}: the still is painted`).toBeGreaterThan(0);
     expect(await painted(urisOf(name).moving), `${name}: times the moving one was painted`).toBe(0);
   }
+});
+
+// --- How much the pictures move ---
+
+/** `ANIMATED_GIF` with each frame shown for a second, as another image: what a slowed one is to the UI. */
+const BALANCED_GIF = `data:image/gif;base64,${btoa(atob(ANIMATED_GIF.split(",")[1]).replaceAll("\x04\0\x32\0", "\x04\0\x64\0"))}`;
+
+/** Sets how much the pictures move, as the settings window does. Rust tells the panel, which asks for its view again. */
+const setMovingPictures = (page: Page, movingPictures: MovingPictures): Promise<unknown> =>
+  page.evaluate(
+    (args) =>
+      (
+        window as unknown as { __TAURI_INTERNALS__: { invoke: (cmd: string, args: unknown) => Promise<unknown> } }
+      ).__TAURI_INTERNALS__.invoke("set_moving_pictures", args),
+    { movingPictures },
+  );
+
+/** How many times the images were asked for. */
+const imagesAsked = async (page: Page): Promise<number> =>
+  (await calls(page)).filter(({ cmd }) => cmd === "template_images").length;
+
+for (const { place, template, painter } of PLACES) {
+  test(`the pictures change at once, and none is asked for again: ${place}`, async ({ page }) => {
+    expect(BALANCED_GIF).not.toBe(ANIMATED_GIF);
+    const still = await drawnPng(page, 4);
+    await installFakeBackend(page, {
+      ...template("t1i0"),
+      images: { t1i0: ANIMATED_GIF, "t1i0-balanced": BALANCED_GIF, "t1i0-still": still },
+    });
+    await page.goto("/");
+    // As it is drawn, until another thing is chosen.
+    await expect.poll(() => paintedBy(painter(page))).toBe(ANIMATED_GIF);
+    const asked = await imagesAsked(page);
+    const drawn = await painter(page).elementHandle();
+
+    for (const [moving, uri] of [
+      ["balanced", BALANCED_GIF],
+      ["performance", still],
+      ["quality", ANIMATED_GIF],
+    ] as const) {
+      await setMovingPictures(page, moving);
+      await expect.poll(() => paintedBy(painter(page)), moving).toBe(uri);
+      // How the pages move is another choice.
+      await expect(page.locator(".panel")).toHaveAttribute("data-motion", "always");
+      // The template is not loaded again: what painted it is still there.
+      expect(await drawn!.evaluate((element) => element.isConnected), moving).toBe(true);
+    }
+    expect(await imagesAsked(page)).toBe(asked);
+  });
+
+  test(`what cannot be slowed moves with Balanced, and stands still with Performance: ${place}`, async ({ page }) => {
+    await installFakeBackend(page, { ...template("t1i0"), images: svgImages("smil"), movingPictures: "balanced" });
+    await page.goto("/");
+    await expect.poll(() => paintedBy(painter(page))).toBe(urisOf("smil").moving);
+    expect(await standsStill(page, painter(page)), "still with Balanced").toBe(false);
+
+    await setMovingPictures(page, "performance");
+    await expect.poll(() => paintedBy(painter(page))).toBe(urisOf("smil").still);
+    expect(await standsStill(page, painter(page)), "still with Performance").toBe(true);
+  });
+
+  test(`with reduce motion it stands still, whatever is chosen: ${place}`, async ({ page }) => {
+    const still = await drawnPng(page, 4);
+    await installFakeBackend(page, {
+      ...template("t1i0"),
+      images: { t1i0: ANIMATED_GIF, "t1i0-balanced": BALANCED_GIF, "t1i0-still": still },
+      motion: "reduced",
+    });
+    await page.goto("/");
+    for (const moving of ["balanced", "performance", "quality"] as const) {
+      await setMovingPictures(page, moving);
+      await painted(page);
+      expect(await paintedBy(painter(page)), moving).toBe(still);
+    }
+  });
+}
+
+/** Until the page has been painted a few times: what a change brings is on it. */
+const painted = (page: Page): Promise<void> =>
+  page.evaluate(async () => {
+    for (let frame = 0; frame < 4; frame += 1) await new Promise((done) => requestAnimationFrame(done));
+  });
+
+test("a held key and a loop go on when the pictures change, and their light does not begin again", async ({ page }) => {
+  await installFakeBackend(page, {
+    pages: [[hold("run", "Run", 0, 0), loopButton("farm", "Farm", 0, 1), { ...game("map", "Map", 0, 2), imageId: "t1i0" }]],
+    loops: { farm: 1000 },
+    images: { t1i0: ANIMATED_GIF, "t1i0-balanced": BALANCED_GIF, "t1i0-still": await drawnPng(page, 4) },
+  });
+  await page.goto("/");
+  const [run, farm] = [page.getByRole("button", { name: "Run" }), page.getByRole("button", { name: "Farm" })];
+  await run.click();
+  await farm.click();
+  await expect(run).toHaveAttribute("data-active", "hold");
+  await expect(farm).toHaveAttribute("data-active", "loop");
+  /** When each animation of the loop's key began. */
+  const began = () =>
+    farm.evaluate(async (key) => {
+      const pulses = key.getAnimations({ subtree: true }).filter((each) => each instanceof CSSAnimation);
+      await Promise.all(pulses.map((pulse) => pulse.ready));
+      return pulses.map((pulse) => pulse.startTime);
+    });
+  const before = await began();
+  expect(before.length, "the light of the loop moves").toBeGreaterThan(0);
+  const sent = async () => (await calls(page)).filter(({ cmd }) => /press|touch/.test(cmd)).length;
+  const presses = await sent();
+
+  const picture = page.getByRole("button", { name: "Map" }).locator("img");
+  for (const [moving, uri] of [["balanced", BALANCED_GIF], ["quality", ANIMATED_GIF]] as const) {
+    await setMovingPictures(page, moving);
+    await expect(picture).toHaveAttribute("src", uri);
+    await expect(run).toHaveAttribute("data-active", "hold");
+    await expect(farm).toHaveAttribute("data-active", "loop");
+    expect(await began(), moving).toEqual(before);
+  }
+  expect(await sent()).toBe(presses);
 });

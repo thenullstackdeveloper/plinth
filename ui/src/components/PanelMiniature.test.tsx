@@ -98,6 +98,18 @@ test("paints the still copy of what moves, though the panel always animates", as
   expect(panel(container)?.getAttribute("data-motion")).toBe("reduced");
 });
 
+test.each(["quality", "balanced", "performance"] as const)("with %s chosen it stands still all the same", async (movingPictures) => {
+  const uri = (letters: string) => `data:image/webp;base64,${letters}`;
+  backend(
+    viewWith([[withImage(component("fireball", "Fireball"), "t1i0")]], { movingPictures, panelBackgroundId: "t1i0" }),
+    { t1i0: uri("AAAA"), "t1i0-balanced": uri("BBBB"), "t1i0-still": uri("CCCC") },
+  );
+  const { container } = await show();
+
+  expect(container.querySelector(".plinth-button img")?.getAttribute("src")).toBe(uri("CCCC"));
+  expect(panel(container)?.style.backgroundImage).toContain(uri("CCCC"));
+});
+
 test("without an answer there is no panel, and it comes with the next one", async () => {
   backend(new Error("poisoned lock"));
   const { container } = await show();

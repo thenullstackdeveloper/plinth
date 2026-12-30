@@ -48,14 +48,13 @@ export const settings: Texts["settings"] = {
     byTemplate: "Ce modèle impose sa propre taille",
     any: "La taille de toutes les touches",
     notLarge: "Grande ne tient pas ici",
-    notLargeNow: "Grande ne tient pas ici. Reviendra si possible",
+    notLargeNow: "Grande ne tient pas. Revient si possible",
     onlySmall: "Seule Petite tient ici",
     notMediumNow: "Seule Petite tient. Moyenne si possible",
     notLargeNorMediumNow: "Seule Petite tient. Grande si possible",
     fits: (rows, cols) => {
-      const row = plural("fr", rows, { one: "ligne", other: "lignes" });
       const key = plural("fr", cols, { one: "touche", other: "touches" });
-      return `Place pour ${rows} ${row} × ${cols} ${key} au plus`;
+      return `Max. ${rows} × ${cols} ${key}`;
     },
   },
   motion: {
@@ -66,6 +65,15 @@ export const settings: Texts["settings"] = {
     alwaysHint: "Glissements et zooms, même si Windows demande de les réduire",
     systemHint: "Glissements et zooms, sauf si Windows demande de les réduire",
     reducedHint: "Fondus au lieu de glissements et zooms",
+  },
+  movingPictures: {
+    title: "Images animées",
+    quality: "Qualité",
+    balanced: "Équilibré",
+    performance: "Performances",
+    qualityHint: "Telles qu’elles sont dessinées",
+    balancedHint: "10 images par seconde, si possible",
+    performanceHint: "Immobiles",
   },
   language: {
     title: "Langue · Language",

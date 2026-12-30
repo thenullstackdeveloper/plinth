@@ -21,7 +21,7 @@ pub enum ImageError {
     Malformed(UnsupportedImage),
 }
 
-const PNG_SIGNATURE: &[u8] = b"\x89PNG\r\n\x1a\n";
+pub(crate) const PNG_SIGNATURE: &[u8] = b"\x89PNG\r\n\x1a\n";
 
 /// Reads the format, the size and the animation of an image from its header,
 /// and its length from `bytes`.
@@ -77,14 +77,16 @@ pub fn describe(bytes: &[u8]) -> Result<ImageFacts, ImageError> {
 /// The format, the width, the height and whether it is animated.
 type Header = (ImageKind, u32, u32, bool);
 
-/// One PNG chunk: its type and its data, without the length and the CRC.
-struct Chunk<'a> {
-    kind: &'a [u8],
-    data: &'a [u8],
+/// One chunk of a PNG or a WebP: its type and its data, without the length,
+/// the CRC and the padding, and all of it as it is in the file.
+pub(crate) struct Chunk<'a> {
+    pub(crate) kind: &'a [u8],
+    pub(crate) data: &'a [u8],
+    pub(crate) whole: &'a [u8],
 }
 
 /// The chunks after the signature, until the bytes end or one is cut short.
-fn png_chunks(mut rest: &[u8]) -> impl Iterator<Item = Result<Chunk<'_>, ImageError>> {
+pub(crate) fn png_chunks(mut rest: &[u8]) -> impl Iterator<Item = Result<Chunk<'_>, ImageError>> {
     std::iter::from_fn(move || {
         if rest.is_empty() {
             return None;
@@ -104,10 +106,12 @@ fn png_chunks(mut rest: &[u8]) -> impl Iterator<Item = Result<Chunk<'_>, ImageEr
             rest = &[];
             return Some(truncated);
         };
+        let whole = &rest[..rest.len() - after.len()];
         rest = after;
         Some(Ok(Chunk {
             kind: &head[4..8],
             data,
+            whole,
         }))
     })
 }
@@ -140,17 +144,17 @@ fn describe_png(chunks: &[u8]) -> Result<Header, ImageError> {
 /// The `VP8X` flag of an animated file.
 const VP8X_ANIMATION: u8 = 0x02;
 
-fn le16(bytes: &[u8]) -> u32 {
+pub(crate) fn le16(bytes: &[u8]) -> u32 {
     u32::from(u16::from_le_bytes([bytes[0], bytes[1]]))
 }
 
-fn le24(bytes: &[u8]) -> u32 {
+pub(crate) fn le24(bytes: &[u8]) -> u32 {
     u32::from_le_bytes([bytes[0], bytes[1], bytes[2], 0])
 }
 
 /// The chunks of a WebP after `WEBP`, each padded to an even length, until
 /// the bytes end or one is cut short.
-fn webp_chunks(mut rest: &[u8]) -> impl Iterator<Item = Result<Chunk<'_>, ImageError>> {
+pub(crate) fn webp_chunks(mut rest: &[u8]) -> impl Iterator<Item = Result<Chunk<'_>, ImageError>> {
     std::iter::from_fn(move || {
         if rest.is_empty() {
             return None;
@@ -167,16 +171,45 @@ fn webp_chunks(mut rest: &[u8]) -> impl Iterator<Item = Result<Chunk<'_>, ImageE
             return Some(truncated);
         };
         // An odd chunk is followed by one byte of padding.
-        rest = if len % 2 == 1 {
+        let after = if len % 2 == 1 {
             after.get(1..).unwrap_or(&[])
         } else {
             after
         };
+        let whole = &rest[..rest.len() - after.len()];
+        rest = after;
         Some(Ok(Chunk {
             kind: &head[..4],
             data,
+            whole,
         }))
     })
+}
+
+/// The size that the pixels of a WebP declare, in a `VP8 ` or a `VP8L` chunk.
+pub(crate) fn webp_image_size(chunk: &Chunk<'_>) -> Result<(u32, u32), ImageError> {
+    let truncated = ImageError::Malformed(UnsupportedImage::Truncated);
+    match chunk.kind {
+        b"VP8 " => {
+            // A frame tag of 3 bytes, the start code, then the size in the
+            // low 14 bits of each of two 16-bit numbers.
+            let data = chunk.data.get(..10).ok_or(truncated)?;
+            if data[0] & 1 != 0 || data[3..6] != [0x9d, 0x01, 0x2a] {
+                return Err(ImageError::Malformed(UnsupportedImage::NotAKeyFrame));
+            }
+            Ok((le16(&data[6..8]) & 0x3fff, le16(&data[8..10]) & 0x3fff))
+        }
+        b"VP8L" => {
+            // The signature, then the size less one in 14 bits each.
+            let data = chunk.data.get(..5).ok_or(truncated)?;
+            if data[0] != 0x2f {
+                return Err(ImageError::Malformed(UnsupportedImage::NoVp8lSignature));
+            }
+            let bits = u32::from_le_bytes([data[1], data[2], data[3], data[4]]);
+            Ok(((bits & 0x3fff) + 1, ((bits >> 14) & 0x3fff) + 1))
+        }
+        _ => Err(ImageError::Malformed(UnsupportedImage::WebpFirstChunk)),
+    }
 }
 
 fn describe_webp(bytes: &[u8]) -> Result<Header, ImageError> {
@@ -190,24 +223,7 @@ fn describe_webp(bytes: &[u8]) -> Result<Header, ImageError> {
         .unwrap_or(Err(ImageError::Malformed(UnsupportedImage::Truncated)))?;
     let truncated = ImageError::Malformed(UnsupportedImage::Truncated);
     let (width, height) = match first.kind {
-        b"VP8 " => {
-            // A frame tag of 3 bytes, the start code, then the size in the
-            // low 14 bits of each of two 16-bit numbers.
-            let data = first.data.get(..10).ok_or(truncated)?;
-            if data[0] & 1 != 0 || data[3..6] != [0x9d, 0x01, 0x2a] {
-                return Err(ImageError::Malformed(UnsupportedImage::NotAKeyFrame));
-            }
-            (le16(&data[6..8]) & 0x3fff, le16(&data[8..10]) & 0x3fff)
-        }
-        b"VP8L" => {
-            // The signature, then the size less one in 14 bits each.
-            let data = first.data.get(..5).ok_or(truncated)?;
-            if data[0] != 0x2f {
-                return Err(ImageError::Malformed(UnsupportedImage::NoVp8lSignature));
-            }
-            let bits = u32::from_le_bytes([data[1], data[2], data[3], data[4]]);
-            ((bits & 0x3fff) + 1, ((bits >> 14) & 0x3fff) + 1)
-        }
+        b"VP8 " | b"VP8L" => webp_image_size(&first)?,
         b"VP8X" => {
             // The flags, three reserved bytes, then the size less one in 24
             // bits each.
@@ -289,11 +305,11 @@ fn describe_jpeg(mut rest: &[u8]) -> Result<Header, ImageError> {
     }
 }
 
-const GIF_SIGNATURES: [&[u8]; 2] = [b"GIF87a", b"GIF89a"];
+pub(crate) const GIF_SIGNATURES: [&[u8]; 2] = [b"GIF87a", b"GIF89a"];
 
 /// The bytes after a colour table, if `packed` says one follows: its flag in
 /// the top bit, and its size, `2^(n + 1)` colours of 3 bytes, in the low 3.
-fn skip_colour_table(rest: &[u8], packed: u8) -> Result<&[u8], ImageError> {
+pub(crate) fn skip_colour_table(rest: &[u8], packed: u8) -> Result<&[u8], ImageError> {
     if packed & 0x80 == 0 {
         return Ok(rest);
     }
@@ -304,7 +320,7 @@ fn skip_colour_table(rest: &[u8], packed: u8) -> Result<&[u8], ImageError> {
 
 /// The bytes after a run of sub-blocks: each its length in one byte, then
 /// its data, until one of length 0.
-fn skip_sub_blocks(mut rest: &[u8]) -> Result<&[u8], ImageError> {
+pub(crate) fn skip_sub_blocks(mut rest: &[u8]) -> Result<&[u8], ImageError> {
     let truncated = ImageError::Malformed(UnsupportedImage::Truncated);
     loop {
         let (&len, after) = rest.split_first().ok_or(truncated)?;

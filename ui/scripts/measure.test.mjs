@@ -78,6 +78,7 @@ describe("the options", () => {
     expect(parse("--template", "themes/cristal")).toEqual({
       template: join(cwd, "themes", "cristal"),
       motion: "always",
+      pictures: "quality",
       seconds: 60,
       display: undefined,
       exe: undefined,
@@ -90,11 +91,12 @@ describe("the options", () => {
     expect(
       parse(
         ...["--exe", "../build/plinth.exe", "--seconds", "5", "--hidden", "--display", "\\\\.\\DISPLAY2"],
-        ...["--windows-off", "on", "--motion", "reduced", "--template", "panel.yaml"],
+        ...["--windows-off", "on", "--motion", "reduced", "--pictures", "balanced", "--template", "panel.yaml"],
       ),
     ).toEqual({
       template: join(cwd, "panel.yaml"),
       motion: "reduced",
+      pictures: "balanced",
       seconds: 5,
       display: "\\\\.\\DISPLAY2",
       exe: resolve(cwd, "..", "build", "plinth.exe"),
@@ -114,6 +116,7 @@ describe("the options", () => {
       expect(parse(...argv), argv.join(" ")).toEqual({
         template: join(cwd, "cristal"),
         motion: "always",
+        pictures: "quality",
         seconds: 5,
         display: undefined,
         exe: undefined,
@@ -160,7 +163,7 @@ describe("the options", () => {
     expect(() => parse("--template", "cristal", "mosaico")).toThrow(/mosaico/);
   });
 
-  it.each(["--template", "--motion", "--seconds", "--display", "--exe", "--windows-off"])("names %s without its value", (option) => {
+  it.each(["--template", "--motion", "--seconds", "--display", "--exe", "--windows-off", "--pictures"])("names %s without its value", (option) => {
     const others = option === "--template" ? [] : ["--template", "cristal"];
     expect(() => parse(...others, option)).toThrow(option);
     // The next option is not its value.
@@ -173,6 +176,15 @@ describe("the options", () => {
     // `system` would measure whatever Windows says that day.
     for (const motion of ["system", "none", "Always"]) {
       expect(() => parse("--template", "cristal", "--motion", motion), motion).toThrow(/--motion/);
+    }
+  });
+
+  it("takes how much the pictures move, as the settings do", () => {
+    for (const pictures of ["quality", "balanced", "performance"]) {
+      expect(parse("--template", "cristal", "--pictures", pictures).pictures).toBe(pictures);
+    }
+    for (const pictures of ["still", "Balanced", "15"]) {
+      expect(() => parse("--template", "cristal", "--pictures", pictures), pictures).toThrow(/--pictures/);
     }
   });
 
@@ -203,7 +215,7 @@ describe("the settings of the Plinth that is measured", () => {
   });
 
   it("shows the template as the user sees theirs", () => {
-    expect(preferences(users, { motion: "always", template })).toEqual({
+    expect(preferences(users, { motion: "always", pictures: "quality", template })).toEqual({
       sidebar_side: "left",
       last_template: template,
       monitor: "\\\\.\\DISPLAY2",
@@ -211,11 +223,19 @@ describe("the settings of the Plinth that is measured", () => {
       key_size: "large",
       layout: "fixed",
       motion: "always",
+      moving_pictures: "quality",
       // The guard moves the mouse, and measuring never does.
       keep_mouse_off: false,
       // Nor does it move the windows, unless that is what is measured.
       keep_windows_off: false,
     });
+  });
+
+  it("moves the pictures as it is told, whatever the user has", () => {
+    const others = { ...users, moving_pictures: "performance" };
+    for (const pictures of ["quality", "balanced", "performance"]) {
+      expect(preferences(others, { motion: "always", pictures, template }).moving_pictures).toBe(pictures);
+    }
   });
 
   it("without the user's, is the window", () => {

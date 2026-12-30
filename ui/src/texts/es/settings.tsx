@@ -36,7 +36,7 @@ export const settings: Texts["settings"] = {
   },
   windows: {
     title: "Mantener las ventanas fuera del panel",
-    hint: "Con el panel a pantalla completa, van a la pantalla principal",
+    hint: "Con el panel a pantalla completa, van a la principal",
   },
   layout: { title: "Distribución", fill: "Llenar pantalla", fixed: "Teclas fijas" },
   keySize: {
@@ -53,9 +53,8 @@ export const settings: Texts["settings"] = {
     notMediumNow: "Solo cabe Pequeño. Mediano vuelve si cabe",
     notLargeNorMediumNow: "Solo cabe Pequeño. Grande vuelve si cabe",
     fits: (rows, cols) => {
-      const row = plural("es", rows, { one: "fila", other: "filas" });
       const key = plural("es", cols, { one: "tecla", other: "teclas" });
-      return `Máximo: ${rows} ${row} × ${cols} ${key}`;
+      return `Máx.: ${rows} × ${cols} ${key}`;
     },
   },
   motion: {
@@ -66,6 +65,15 @@ export const settings: Texts["settings"] = {
     alwaysHint: "Desliza y amplía aunque Windows pida menos movimiento",
     systemHint: "Desliza y amplía salvo que Windows pida menos movimiento",
     reducedHint: "Funde en vez de deslizar o ampliar",
+  },
+  movingPictures: {
+    title: "Dibujos en movimiento",
+    quality: "Calidad",
+    balanced: "Equilibrado",
+    performance: "Rendimiento",
+    qualityHint: "Como están dibujados",
+    balancedHint: "A 10 imágenes por segundo, donde se puede",
+    performanceHint: "Quietos",
   },
   language: {
     title: "Idioma · Language",

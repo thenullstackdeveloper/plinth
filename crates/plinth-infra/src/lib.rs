@@ -12,6 +12,7 @@ pub mod display_watch;
 pub mod front_app;
 pub mod icon_library;
 pub mod image_check;
+pub mod image_rate;
 pub mod image_still;
 pub mod input_log;
 #[cfg(target_os = "linux")]

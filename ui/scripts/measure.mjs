@@ -35,7 +35,7 @@ export function changedPercent(before, after) {
   return Math.round((changed / (before.length / 4)) * 1000) / 10;
 }
 
-const OPTIONS = ["template", "motion", "seconds", "display", "exe", "windows-off"];
+const OPTIONS = ["template", "motion", "seconds", "display", "exe", "windows-off", "pictures"];
 /** The options without a value: there or not. */
 const SWITCHES = ["hidden"];
 
@@ -58,6 +58,10 @@ export function parseOptions(argv, { cwd }) {
   if (given.template === undefined) throw new Error("--template is missing: a template's folder or .yaml file.");
   const motion = given.motion ?? "always";
   if (!["always", "reduced"].includes(motion)) throw new Error(`--motion is always or reduced, not ${motion}.`);
+  const pictures = given.pictures ?? "quality";
+  if (!["quality", "balanced", "performance"].includes(pictures)) {
+    throw new Error(`--pictures is quality, balanced or performance, not ${pictures}.`);
+  }
   const seconds = given.seconds ?? "60";
   if (!/^\d+$/.test(seconds) || Number(seconds) < 1 || Number(seconds) > 3600) {
     throw new Error(`--seconds is a whole number from 1 to 3600, not ${seconds}.`);
@@ -67,6 +71,7 @@ export function parseOptions(argv, { cwd }) {
   return {
     template: resolve(cwd, given.template),
     motion,
+    pictures,
     seconds: Number(seconds),
     display: given.display,
     exe: given.exe && resolve(cwd, given.exe),
@@ -76,7 +81,7 @@ export function parseOptions(argv, { cwd }) {
 }
 
 /** The `prefs.json` of the Plinth measured: the user's panel, from their own `users`, on this template. */
-export function preferences(users, { display, motion, template, windowsOff = false }) {
+export function preferences(users, { display, motion, pictures, template, windowsOff = false }) {
   return {
     sidebar_side: users?.sidebar_side ?? "right",
     last_template: template,
@@ -85,6 +90,7 @@ export function preferences(users, { display, motion, template, windowsOff = fal
     ...(users?.key_size && { key_size: users.key_size }),
     ...(users?.layout && { layout: users.layout }),
     motion,
+    moving_pictures: pictures,
     // The guard moves the mouse of whoever is using the computer.
     keep_mouse_off: false,
     // Nor are their windows moved, unless what that costs is what is measured.
@@ -146,7 +152,7 @@ export function forgetOldData(all) {
 }
 
 async function measure(options) {
-  const { template, motion, seconds, display, hidden, windowsOff } = options;
+  const { template, motion, pictures, seconds, display, hidden, windowsOff } = options;
   const exe = options.exe ?? join(target, "release", "plinth-tauri.exe");
   if (!existsSync(exe)) {
     console.error(
@@ -171,6 +177,7 @@ async function measure(options) {
   const saved = preferences(usersPreferences(), {
     display,
     motion,
+    pictures,
     template: isFolder ? `${name}/` : name,
     windowsOff,
   });
@@ -214,6 +221,7 @@ async function measure(options) {
     const result = {
       template: name,
       motion,
+      moving_pictures: pictures,
       seconds,
       display: saved.monitor,
       hidden,
@@ -231,6 +239,7 @@ async function measure(options) {
     console.table({
       [name]: {
         motion,
+        "moving pictures": pictures,
         size: `${seen.width}×${seen.height}`,
         "CPU, % of a core": result.cpu,
         "GPU, %": result.gpu ?? "not read",

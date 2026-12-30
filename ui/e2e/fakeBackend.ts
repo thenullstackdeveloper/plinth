@@ -21,6 +21,7 @@ import type {
   LanguageSettings,
   LayoutMode,
   MotionMode,
+  MovingPictures,
   NavIntent,
   NavTransition,
   NotSaved,
@@ -242,6 +243,8 @@ export type FakeOptions = {
   lockRules?: Record<string, boolean>;
   /** How the panel moves, as the user chose it in the settings; `always`, Rust's default, when absent. */
   motion?: MotionMode;
+  /** How much the pictures move, as the user chose it in the settings; `quality`, Rust's default, when absent. */
+  movingPictures?: MovingPictures;
   /**
    * Button id → the launcher it opens. A button's `appAction` is only `launch`, as Rust sends it,
    * so the fake is told which launcher. None when absent.
@@ -712,12 +715,14 @@ export type FakeCall = { cmd: string; args: unknown };
  * as large as the largest (`templateSetsKeys`), the same in both layouts, as Rust's `fits_key` and
  * `template_sets_keys`; and the grid that fits it with that size; every view carries the
  * grid of that size too, unless `options.grid` gives one, and the
- * motion, and whether the mouse is kept off the panel (`mouseGuard`), on at
+ * motion, how much the pictures move, and whether the mouse is kept off the panel (`mouseGuard`), on at
  * first, which a tap on a mouse button (`appAction` `toggle_mouse_guard`) and
  * `set_keep_mouse_off` change, as the side is the view's and the settings'. Whether the windows are
  * kept off it, on at first too, is only of the settings. With the panel off this computer
  * (`set_panel_on_screen`) the application in use is not followed and a pick asks nothing: it is put
  * at once, as the user's own. On again, the template of the application in use comes back.
+ * `set_moving_pictures` does as those, but fires `panel-readings`: with the same images, only the view
+ * is asked for again. `options.movingPictures` is the one at first, and a name Rust does not know is refused.
  * `emitSettingsChanged` changes either and fires `settings-changed`, as a
  * press on the panel does, and `emitDisplaysChanged` changes the displays and
  * fires it too. Every listener is kept
@@ -766,7 +771,7 @@ export async function installFakeBackend(page: Page, options: FakeOptions = {}):
 }
 
 /** What the fake backend starts from: `options` with the defaults filled in, as the page gets them. */
-export type FakeSetup = Pick<FakeOptions, "sidebarSide" | "failPress" | "motion" | "refuse" | "locked" | "asked"> & {
+export type FakeSetup = Pick<FakeOptions, "sidebarSide" | "failPress" | "motion" | "movingPictures" | "refuse" | "locked" | "asked"> & {
   data: TemplateData;
   /** What `default_theme` answers: Plinth's default theme. */
   defaultTheme: ThemeVars;
@@ -804,6 +809,7 @@ export function fakeSetup(options: FakeOptions = {}): FakeSetup {
     asked: options.asked,
     grid: options.grid,
     motion: options.motion ?? "always",
+    movingPictures: options.movingPictures,
     importSummary: options.importSummary ?? DEFAULT_IMPORT_SUMMARY,
     importDone: options.importDone ?? DEFAULT_IMPORT_DONE,
     startupErrors: [...(options.startupErrors ?? [])],
@@ -868,6 +874,7 @@ export function fakeWindow(
     locked: setup.locked ?? false,
     sidebarSide: setup.sidebarSide ?? "right",
     motion: setup.motion ?? "always",
+    movingPictures: setup.movingPictures ?? "quality",
     /** Whether the mouse is kept off the panel, as Rust's `keep_mouse_off`: on before the user chooses. */
     mouseGuard: true,
     /** The ids of the buttons whose key is held down, as Rust's `RuntimeState::active`. */
@@ -986,6 +993,7 @@ export function fakeWindow(
       templateSetsKeys: templateSetsKeys(),
       keepMouseOff: state.mouseGuard,
       keepWindowsOff,
+      movingPictures: state.movingPictures,
       sidebarSide: state.sidebarSide,
       fitRows: fit.rows,
       fitCols: fit.cols,
@@ -1124,6 +1132,7 @@ export function fakeWindow(
     gestures: data.gestures,
     grid: setup.grid ?? { ...capacity(data.theme, keyInUse()), mode: displaySettings.layout },
     motion: state.motion,
+    movingPictures: state.movingPictures,
     mouseGuard: state.mouseGuard,
     // Left out without one, as Rust leaves it out for a template without `panel_background`.
     ...(data.panelBackgroundId !== undefined && { panelBackgroundId: data.panelBackgroundId }),
@@ -1563,6 +1572,20 @@ export function fakeWindow(
           state.motion = (args as { motion: MotionMode }).motion;
           displaySettings = { ...displaySettings, motion: state.motion };
           return changed();
+        case "set_moving_pictures": {
+          // Tauri refuses the call without its argument, and Rust a name it does not know.
+          const { movingPictures } = args as { movingPictures?: MovingPictures };
+          if (movingPictures === undefined) {
+            throw "invalid args `movingPictures` for command `set_moving_pictures`: command set_moving_pictures missing required key movingPictures";
+          }
+          if (!["quality", "balanced", "performance"].includes(movingPictures)) {
+            throw `unknown moving pictures \`${movingPictures}\``;
+          }
+          state.movingPictures = movingPictures;
+          // The template and its images are the same: only the view is asked for again.
+          emit("panel-readings", null);
+          return settingsNow();
+        }
         case "set_keep_mouse_off":
           state.mouseGuard = (args as { on: boolean }).on;
           return changed();

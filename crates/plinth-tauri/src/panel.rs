@@ -9,7 +9,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use plinth_application::ports::KeyStateReader;
-use plinth_application::ports::{DisplayPrefs, KeySize, Layout, Motion};
+use plinth_application::ports::{DisplayPrefs, KeySize, Layout, Motion, MovingPictures};
 use plinth_application::usecases::{
     check_held, image_id, loop_failed, release_repeat, stop_repeats, watches_held_keys,
 };
@@ -22,10 +22,11 @@ use plinth_application::{
 use plinth_domain::template::LoopEffect;
 use plinth_domain::{
     Action, AppAction, Component, ComponentId, Effects, Gesture, GestureTimes, HoldEffect,
-    ImageKind, ImageOrigin, ImageRef, InvalidViewId, LanguageTag, LauncherName, LongPressEffect,
-    NavIntent, NavTransition, PageTransition, PanelSize, PressEffect, Refusal, RuntimeState,
-    SidebarSide, Template, ViewKey,
+    ImageAsset, ImageKind, ImageOrigin, ImageRef, InvalidViewId, LanguageTag, LauncherName,
+    LongPressEffect, NavIntent, NavTransition, PageTransition, PanelSize, PressEffect, Refusal,
+    RuntimeState, SidebarSide, Template, ViewKey,
 };
+use plinth_infra::image_rate::slowed;
 use plinth_infra::image_still::{first_frame_png, first_instant_svg};
 use plinth_infra::key_state::NullKeyState;
 use plinth_infra::launchers::{LaunchersFileError, LAUNCHERS_FILE};
@@ -246,6 +247,10 @@ pub struct RenderView {
     /// `"reduced"`, as [`motion_name`] names it. The UI slides and zooms or
     /// fades as it says, and asks the system only with `"system"`.
     pub motion: &'static str,
+    /// How much the pictures move, as the user chose it: `"quality"`,
+    /// `"balanced"` or `"performance"`, as [`moving_pictures_name`] names it.
+    /// The UI paints each image, its `-balanced` or its `-still` as it says.
+    pub moving_pictures: &'static str,
     /// Whether the mouse is kept off the panel, as last chosen, whether or
     /// not it acts now: the UI shows the mouse button pressed while it is
     /// `true`.
@@ -330,6 +335,16 @@ pub fn motion_name(motion: Motion) -> &'static str {
         Motion::Always => "always",
         Motion::System => "system",
         Motion::Reduced => "reduced",
+    }
+}
+
+/// How the UI names how much the pictures move, in
+/// `RenderView.moving_pictures` and in the settings.
+pub fn moving_pictures_name(moving: MovingPictures) -> &'static str {
+    match moving {
+        MovingPictures::Quality => "quality",
+        MovingPictures::Balanced => "balanced",
+        MovingPictures::Performance => "performance",
     }
 }
 
@@ -640,6 +655,8 @@ where
     layout: Layout,
     /// How the panel moves, as the user chose it.
     motion: Motion,
+    /// How much the pictures move, as the user chose it.
+    moving_pictures: MovingPictures,
     /// Whether the panel is shown on this computer, as the user chose it.
     on_screen: bool,
     /// Whether the mouse is kept off the panel, as the user chose it.
@@ -714,6 +731,10 @@ where
             .map_err(|e| NotShown::DoesNotFit(Box::new(e)))?;
         let layout = saved.as_ref().map(|prefs| prefs.layout).unwrap_or_default();
         let motion = saved.as_ref().map(|prefs| prefs.motion).unwrap_or_default();
+        let moving_pictures = saved
+            .as_ref()
+            .map(|prefs| prefs.moving_pictures)
+            .unwrap_or_default();
         // On at the first launch, before there are prefs to say otherwise.
         let on = |choice: fn(&Prefs) -> bool| saved.as_ref().map(choice).unwrap_or(true);
         let on_screen = on(|prefs| prefs.panel_on_screen);
@@ -765,6 +786,7 @@ where
             key_size,
             layout,
             motion,
+            moving_pictures,
             on_screen,
             keep_mouse_off,
             keep_windows_off,
@@ -1176,6 +1198,18 @@ where
         self.save_prefs();
     }
 
+    /// How much the pictures move, as last chosen.
+    pub fn moving_pictures(&self) -> MovingPictures {
+        self.moving_pictures
+    }
+
+    /// Takes `to` as how much the pictures move and saves it with the other
+    /// preferences.
+    pub fn set_moving_pictures(&mut self, to: MovingPictures) {
+        self.moving_pictures = to;
+        self.save_prefs();
+    }
+
     /// Whether the mouse is kept off the panel, as last chosen.
     pub fn keep_mouse_off(&self) -> bool {
         self.keep_mouse_off
@@ -1559,6 +1593,7 @@ where
             key_size: self.key_size,
             layout: self.layout,
             motion: self.motion,
+            moving_pictures: self.moving_pictures,
             keep_mouse_off: self.keep_mouse_off,
             keep_windows_off: self.keep_windows_off,
             panel_on_screen: self.on_screen,
@@ -1695,6 +1730,7 @@ where
             gestures: state.gestures.into(),
             grid: self.grid(),
             motion: motion_name(self.motion),
+            moving_pictures: moving_pictures_name(self.moving_pictures),
             mouse_guard: self.keep_mouse_off(),
             panel_background_id: state.panel_background_id,
         }
@@ -1817,7 +1853,9 @@ fn shown_with(
 /// An animated one also has a still one, by its id and `-still`: what the UI
 /// paints in its place when the user reduces motion. It is the first frame of
 /// a GIF, an APNG or a WebP, as a PNG, and an SVG held at its first instant.
-/// One whose frames cannot be read has none, and stays animated.
+/// One whose frames cannot be read has none, and stays animated. One that can
+/// be slowed also has a slowed one, by its id and `-balanced`. They are made
+/// for every choice of the user, so another choice loads nothing again.
 fn encode_images(template: &Template, generation: u64) -> BTreeMap<String, String> {
     let mut images = BTreeMap::new();
     for (index, asset) in template.images().iter().enumerate() {
@@ -1834,6 +1872,15 @@ fn encode_images(template: &Template, generation: u64) -> BTreeMap<String, Strin
                 format!("{id}-still"),
                 format!("data:image/{format};base64,{}", data_uri::base64(&still)),
             );
+        }
+        if asset.animated {
+            if let Some(bytes) = slowed(&asset.bytes, asset.kind) {
+                let slow = ImageAsset {
+                    bytes: bytes.into(),
+                    ..asset.clone()
+                };
+                images.insert(format!("{id}-balanced"), data_uri::of(&slow));
+            }
         }
         images.insert(id, data_uri::of(asset));
     }
@@ -2073,6 +2120,7 @@ mod tests {
             key_size: KeySize::Small,
             layout: Layout::default(),
             motion: Motion::default(),
+            moving_pictures: MovingPictures::default(),
             keep_mouse_off: true,
             keep_windows_off: true,
             panel_on_screen: true,
@@ -4020,6 +4068,7 @@ sidebar:
             key_size: KeySize::Small,
             layout: Layout::default(),
             motion: Motion::default(),
+            moving_pictures: MovingPictures::default(),
             keep_mouse_off: true,
             keep_windows_off: true,
             panel_on_screen: true,
@@ -4107,6 +4156,7 @@ sidebar:
                 key_size: KeySize::Small,
                 layout: Layout::default(),
                 motion: Motion::default(),
+                moving_pictures: MovingPictures::default(),
                 keep_mouse_off: true,
                 keep_windows_off: true,
                 panel_on_screen: true,
@@ -4670,6 +4720,100 @@ sidebar:
                 ..before
             }
         );
+    }
+
+    #[test]
+    fn set_moving_pictures_is_saved_with_the_other_prefs() {
+        let before = Prefs {
+            layout: Layout::FixedKeys,
+            motion: Motion::System,
+            ..medium_keys().load().unwrap()
+        };
+        let mut panel = panel_with_config(KEYS_TEMPLATE, InMemoryConfigStore::new(before.clone()));
+        assert_eq!(panel.moving_pictures(), MovingPictures::Quality);
+
+        for to in [
+            MovingPictures::Balanced,
+            MovingPictures::Performance,
+            MovingPictures::Quality,
+        ] {
+            panel.set_moving_pictures(to);
+
+            assert_eq!(panel.moving_pictures(), to);
+            assert_eq!(
+                panel.config().load().unwrap(),
+                Prefs {
+                    moving_pictures: to,
+                    ..before.clone()
+                }
+            );
+        }
+    }
+
+    #[test]
+    fn the_saved_moving_pictures_are_those_of_the_panel_and_another_choice_keeps_them() {
+        let config = InMemoryConfigStore::new(Prefs {
+            moving_pictures: MovingPictures::Performance,
+            ..medium_keys().load().unwrap()
+        });
+        let mut panel = panel_with_config(KEYS_TEMPLATE, config);
+
+        // Another choice saves them all: this one is not lost with it.
+        panel.set_motion(Motion::System);
+
+        let saved = panel.config().load().unwrap();
+        assert_eq!(saved.moving_pictures, MovingPictures::Performance);
+        assert_eq!(panel.moving_pictures(), MovingPictures::Performance);
+    }
+
+    #[test]
+    fn the_view_carries_the_moving_pictures() {
+        let mut panel = panel_with(KEYS_TEMPLATE);
+        let said = |panel: &TestPanel<InMemoryConfigStore>| {
+            serde_json::to_value(panel.render()).unwrap()["movingPictures"].clone()
+        };
+        assert_eq!(said(&panel), "quality");
+
+        panel.set_moving_pictures(MovingPictures::Balanced);
+        assert_eq!(said(&panel), "balanced");
+
+        panel.set_moving_pictures(MovingPictures::Performance);
+        assert_eq!(said(&panel), "performance");
+    }
+
+    #[test]
+    fn other_moving_pictures_stop_nothing_and_load_nothing() {
+        let yaml = HOLD_TEMPLATE.replace(
+            r#"{ id: map, position: { row: 0, col: 1 }, keys: "m", label: "Map" }"#,
+            r#"{ id: farm, position: { row: 0, col: 1 }, loop: { keys: "f", every_ms: 1000 }, label: "Farm" }"#,
+        );
+        let background = Arc::new(RecordingBackground::new());
+        let mut panel = panel_with(&yaml);
+        panel.set_background(Arc::clone(&background) as Arc<dyn Background>);
+        press_here(&mut panel, "run").unwrap();
+        press_here(&mut panel, "farm").unwrap();
+        let down = [KeyEvent::down(SHIFT), KeyEvent::down(W)];
+        assert_eq!(panel.input().recorded(), down);
+        let (generation, images) = (panel.render().generation, panel.template_images());
+
+        for to in [
+            MovingPictures::Balanced,
+            MovingPictures::Performance,
+            MovingPictures::Quality,
+        ] {
+            panel.set_moving_pictures(to);
+
+            assert_eq!(panel.input().recorded(), down, "{to:?}");
+            assert_eq!(background.started().len(), 1, "{to:?}");
+            assert_eq!(background.stopped(), vec![], "{to:?}");
+            for id in ["run", "farm"] {
+                assert_ne!(button_of(&panel, id).get("active"), None, "{id}, {to:?}");
+            }
+            // The same template, with the same pictures: the UI asks for them
+            // again only with another generation.
+            assert_eq!(panel.render().generation, generation, "{to:?}");
+            assert_eq!(panel.template_images(), images, "{to:?}");
+        }
     }
 
     #[test]
@@ -5569,6 +5713,57 @@ sidebar:
             vec![Some("t1i0"), Some("t1i1"), Some("t1i2"), None]
         );
         let _ = std::fs::remove_dir_all(folder);
+    }
+
+    #[test]
+    fn an_animated_image_has_a_balanced_one() {
+        // The tape of Night Shift, of fifteen frames a second.
+        let tape = include_bytes!("../bundled-templates/desktop/images/media.webp").to_vec();
+        // Two that cannot be slowed: a GIF of two slow frames, and an SVG.
+        let gif = include_bytes!("../tests/reference/full/images/fire.gif").to_vec();
+        let svg = br#"<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4"><rect width="4" height="4"><animate attributeName="x" from="0" to="4" dur="1s"/></rect></svg>"#;
+        let folder = image_folder(
+            "balanced-ids",
+            &[
+                ("tape.webp", tape.clone()),
+                ("fire.gif", gif),
+                ("moving.svg", svg.to_vec()),
+                ("plain.png", png_header(2, 2, 1)),
+            ],
+        );
+        let package = folder_package(
+            &folder,
+            image_template(&[
+                ("one", "tape.webp"),
+                ("two", "fire.gif"),
+                ("three", "moving.svg"),
+                ("four", "plain.png"),
+            ]),
+        );
+        let images = panel_of(&package, small_keys()).template_images();
+        let _ = std::fs::remove_dir_all(folder);
+
+        assert_eq!(
+            images.keys().collect::<Vec<_>>(),
+            vec![
+                "t1i0",
+                "t1i0-balanced",
+                "t1i0-still",
+                "t1i1",
+                "t1i1-still",
+                "t1i2",
+                "t1i2-still",
+                "t1i3"
+            ]
+        );
+        let uri = |bytes: &[u8]| format!("data:image/webp;base64,{}", data_uri::base64(bytes));
+        // The original goes as it was.
+        assert!(images["t1i0"] == uri(&tape), "the original changed");
+        let slowed = plinth_infra::image_rate::slowed(&tape, ImageKind::Webp).unwrap();
+        assert!(
+            images["t1i0-balanced"] == uri(&slowed),
+            "not the slowed one"
+        );
     }
 
     #[test]

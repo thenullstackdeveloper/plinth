@@ -44,18 +44,17 @@ export const settings: Texts["settings"] = {
     small: "Mały",
     medium: "Średni",
     large: "Duży",
-    onlyFixed: "Działa tylko z układem „Stały rozmiar”",
+    onlyFixed: "Tylko z układem „Stały rozmiar”",
     byTemplate: "Rozmiar ustala ten szablon",
     any: "Rozmiar wszystkich przycisków",
     notLarge: "Duży się tu nie mieści",
-    notLargeNow: "Duży się tu nie mieści. Wróci, gdy się zmieści",
+    notLargeNow: "Duży się nie mieści. Wróci, gdy się da",
     onlySmall: "Tu mieści się tylko Mały",
-    notMediumNow: "Mieści się tylko Mały. Średni wróci, gdy się zmieści",
-    notLargeNorMediumNow: "Mieści się tylko Mały. Duży wróci, gdy się zmieści",
+    notMediumNow: "Tylko Mały. Średni wróci, gdy się da",
+    notLargeNorMediumNow: "Tylko Mały. Duży wróci, gdy się da",
     fits: (rows, cols) => {
-      const row = plural("pl", rows, { one: "wiersz", few: "wiersze", many: "wierszy", other: "wiersza" });
       const key = plural("pl", cols, { one: "przycisk", few: "przyciski", many: "przycisków", other: "przycisku" });
-      return `Maksymalnie ${rows} ${row} × ${cols} ${key}`;
+      return `Maks. ${rows} × ${cols} ${key}`;
     },
   },
   motion: {
@@ -66,6 +65,15 @@ export const settings: Texts["settings"] = {
     alwaysHint: "Przesuwanie i zoom, nawet gdy Windows prosi o mniej ruchu",
     systemHint: "Przesuwanie i zoom, chyba że Windows prosi o mniej ruchu",
     reducedHint: "Zanikanie zamiast przesuwania i zoomu",
+  },
+  movingPictures: {
+    title: "Ruchome obrazy",
+    quality: "Jakość",
+    balanced: "Równowaga",
+    performance: "Wydajność",
+    qualityHint: "Tak, jak je narysowano",
+    balancedHint: "10 klatek na sekundę, gdzie się da",
+    performanceHint: "Nieruchome",
   },
   language: {
     title: "Język · Language",

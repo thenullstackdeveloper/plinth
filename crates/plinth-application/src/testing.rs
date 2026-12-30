@@ -18,9 +18,10 @@ use crate::app_templates::{Association, Front, OpenApp, Run};
 use crate::ports::{
     ApplicationsStore, Background, Clock, ConfigStore, CursorKeeper, DisplayNames, DisplayPrefs,
     DisplayWatcher, FrontAppReader, GameKeybindProvider, InputError, InputSender, KeyEvent,
-    KeySize, KeyStateReader, LaunchError, Launchers, Layout, LoopJob, Motion, OpenApps,
-    PlacementError, Prefs, ProviderError, ReadError, ResolveError, ScreenNotice, ScreenWatcher,
-    StoreError, SystemReadings, TemplateError, TemplateSource, WatchError, WindowPlacement,
+    KeySize, KeyStateReader, LaunchError, Launchers, Layout, LoopJob, Motion, MovingPictures,
+    OpenApps, PlacementError, Prefs, ProviderError, ReadError, ResolveError, ScreenNotice,
+    ScreenWatcher, StoreError, SystemReadings, TemplateError, TemplateSource, WatchError,
+    WindowPlacement,
 };
 
 /// `SystemReadings` that answer what the test sets, and count how many
@@ -492,6 +493,7 @@ impl Default for InMemoryConfigStore {
             key_size: KeySize::default(),
             layout: Layout::default(),
             motion: Motion::default(),
+            moving_pictures: MovingPictures::default(),
             keep_mouse_off: true,
             keep_windows_off: true,
             panel_on_screen: true,

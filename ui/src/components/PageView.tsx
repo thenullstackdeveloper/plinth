@@ -23,7 +23,7 @@ import type {
 } from "../adapters/panelApi";
 import { createDragGuard } from "../dragGuard";
 import { createGesture } from "../gesture";
-import { safeImageSrc, stillImages } from "../image";
+import { paintedImages, safeImageSrc } from "../image";
 import {
   animationKey,
   isReduced,
@@ -106,14 +106,16 @@ function imageOf(images: TemplateImages, id: string | undefined): string | null 
 /**
  * The store's images as a key paints them: with motion reduced, as
  * `PageView` reads it from the user's `motion` in the view and the system,
- * each animated image standing still. The panel's background takes them
- * the same way.
+ * or with `performance` as how much the pictures move, each animated image
+ * standing still; and with `balanced`, slowed if it can be. The panel's
+ * background takes them the same way.
  */
 export function useKeyImages(): TemplateImages {
   const images = usePanelStore((s) => s.images);
   const motion = usePanelStore((s) => s.view?.motion ?? "system");
+  const moving = usePanelStore((s) => s.view?.movingPictures ?? "quality");
   // The system's `null` before its preference is known: as if not reduced.
-  return stillImages(images, isReduced(motion, useReducedMotion() ?? false));
+  return paintedImages(images, isReduced(motion, useReducedMotion() ?? false), moving);
 }
 
 /**
@@ -533,8 +535,9 @@ export function PageView(props: {
   const kind = props.transition ?? "slide";
   // The system's `null` before its preference is known: as if not reduced.
   const reduced = isReduced(props.motion, useReducedMotion() ?? false);
-  // An animated background stands still with motion reduced.
-  const images = stillImages(usePanelStore((s) => s.images), reduced);
+  // A background moves as the images of the keys do.
+  const moving = usePanelStore((s) => s.view?.movingPictures ?? "quality");
+  const images = paintedImages(usePanelStore((s) => s.images), reduced, moving);
   const move = viewChange(props.change, kind, reduced);
   // Only fixed keys show the cells without a button, on all the keys.
   const slots =

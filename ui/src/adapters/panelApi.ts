@@ -170,6 +170,8 @@ export type RenderView = {
   grid: KeyGrid;
   /** How the panel moves, as the user chose it in the settings: Rust sends it, the UI only follows it. */
   motion: MotionMode;
+  /** How much the pictures of the template move, as the user chose it in the settings. */
+  movingPictures: MovingPictures;
   /** Whether the mouse is kept off the panel, as the user last chose it, whether or not it acts now: a mouse button shows pressed while it is `true`. */
   mouseGuard: boolean;
   /** The one image behind the whole panel, pages and sidebar alike, that stays still when the page changes: a key of the template's images. Absent when the template has none. */
@@ -193,6 +195,12 @@ export type LayoutMode = "fill" | "fixed";
  * `reduced` fades even when the system animates.
  */
 export type MotionMode = "system" | "always" | "reduced";
+
+/**
+ * How much the pictures of a template move, as Rust names it: `quality` as they are drawn, `balanced` at
+ * about ten frames a second where it can be done, and `performance` not at all.
+ */
+export type MovingPictures = "quality" | "balanced" | "performance";
 
 /** The side of the panel the sidebar is on. */
 export type SidebarSide = "left" | "right";
@@ -397,6 +405,7 @@ export type DisplaySettings = {
   templateSetsKeys: boolean;
   layout: LayoutMode;
   motion: MotionMode;
+  movingPictures: MovingPictures;
   keepMouseOff: boolean;
   keepWindowsOff: boolean;
   sidebarSide: SidebarSide;
@@ -436,6 +445,11 @@ export function setLayout(layout: LayoutMode): Promise<DisplaySettings> {
 /** Saves how the panel moves and redraws it at once; resolves to the settings as saved, or rejects with the reason in text. */
 export function setMotion(motion: MotionMode): Promise<DisplaySettings> {
   return invoke<DisplaySettings>("set_motion", { motion });
+}
+
+/** Saves how much the pictures of the template move, and they change at once; resolves to the settings as saved, or rejects with the reason in text. */
+export function setMovingPictures(movingPictures: MovingPictures): Promise<DisplaySettings> {
+  return invoke<DisplaySettings>("set_moving_pictures", { movingPictures });
 }
 
 /** Saves whether the mouse is kept off the panel; resolves to the settings as saved, or rejects with the reason in text. */

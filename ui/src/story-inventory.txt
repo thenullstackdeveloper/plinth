@@ -191,6 +191,7 @@ components/SettingsView.stories.tsx#ChoosingALayoutCallsSet
 components/SettingsView.stories.tsx#AnimationsAlwaysAnimateByDefault
 components/SettingsView.stories.tsx#AnimationsFollowWindows
 components/SettingsView.stories.tsx#AnimationsReduceMotion
+components/SettingsView.stories.tsx#TheMovingPictures
 components/SettingsView.stories.tsx#ALongRefusalIsReadWithoutScrolling
 components/SettingsView.stories.tsx#PickingTheCheckedChoiceDismissesTheRefusal
 components/SettingsView.stories.tsx#WithContrastProblems

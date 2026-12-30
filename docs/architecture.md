@@ -356,6 +356,12 @@ stays: `on_success` is applied with `LockRule::Blocks`.
   and refuses only bytes it cannot describe (in no format Plinth reads, or breaking its format's
   rules). `template_fs` reads each image with the safe read of `TemplateAssets`, describes it and
   asks `ImagePolicy` for every use of it.
+- `image_rate` — `slowed` gives an animated GIF, APNG or WebP at about ten frames a second: its own file
+  without the frames nothing painted after them needs. It walks the container and decodes no pixel, and an
+  image that cannot be slowed, or breaks a rule of its format, gives `None`. The panel sends it with the
+  others as `<id>-balanced`, next to `<id>-still`, whatever the user chose in **Moving pictures**: so
+  `set_moving_pictures` tells the UI with `panel-readings`, which asks for the view and not for the images,
+  and the UI picks which of the three it paints (`paintedImages`).
 - `design_tokens` — embeds `design/tokens.json` and reads its DTCG subset into the
   `ThemeCatalog`; `theme_scalars` parses a template's theme values, one strict format per kind.
 - `cursor` — `WindowsCursorKeeper` → `CursorKeeper` impl, on Windows only. Its own thread,
@@ -529,7 +535,8 @@ boundary and **only sends intent, never keys**.
   tell it then, and shows one card after another; what the tray tries later is told with
   `template-error`) for the panel, and
   `list_displays`, `display_settings`, `set_display_settings`, `set_key_size`, `set_layout`,
-  `set_motion`, `set_keep_mouse_off`, `set_keep_windows_off`, `set_panel_on_screen`, `set_sidebar_side`,
+  `set_motion`, `set_moving_pictures`, `set_keep_mouse_off`, `set_keep_windows_off`, `set_panel_on_screen`,
+  `set_sidebar_side`,
   `list_templates` and
   `set_template` for
   the settings: the only calls the UI can make. `list_templates` gives the groups and the marks of

@@ -83,6 +83,7 @@ function backend(fitRows: number, fitCols: number, patch: Partial<DisplaySetting
     templateSetsKeys: false,
     layout: "fill",
     motion: "always",
+    movingPictures: "quality",
     keepMouseOff: true,
     keepWindowsOff: true,
     sidebarSide: "right",
@@ -110,6 +111,10 @@ function backend(fitRows: number, fitCols: number, patch: Partial<DisplaySetting
     if (command === "set_key_size") {
       const { keySize } = args as Pick<DisplaySettings, "keySize">;
       saved = { ...saved, keySize, keyInUse: inUse(keySize, saved.keysThatFit) };
+      return Promise.resolve(saved);
+    }
+    if (command === "set_moving_pictures") {
+      saved = { ...saved, ...(args as Pick<DisplaySettings, "movingPictures">) };
       return Promise.resolve(saved);
     }
     if (command === "set_keep_mouse_off") {
@@ -179,7 +184,7 @@ beforeEach(() => {
 test("the key size says the grid that fits the panel", async () => {
   backend(3, 8);
   show();
-  const hint = await screen.findByText("Your panel fits up to 3 rows × 8 keys");
+  const hint = await screen.findByText("Up to 3 rows × 8 keys");
   expect(hint.id).toBe("fit-hint");
   expect(screen.getByRole("group", { name: "Key size" }).getAttribute("aria-describedby")).toBe(
     "key-size-hint fit-hint",
@@ -203,9 +208,9 @@ test("with Fill screen the key size is the chosen one, greyed out, and says why"
     ["Medium", false, false],
     ["Large", true, false],
   ]);
-  expect(screen.getByText("Only for Fixed keys: Fill screen sizes keys itself").id).toBe("key-size-hint");
+  expect(screen.getByText("Only for Fixed keys").id).toBe("key-size-hint");
   expect(screen.queryByText("The size of every key")).toBeNull();
-  expect(screen.getByText("Your panel fits up to 4 rows × 10 keys")).toBeTruthy();
+  expect(screen.getByText("Up to 4 rows × 10 keys")).toBeTruthy();
 
   await userEvent.click(radio("Small"));
   await userEvent.click(radio("Large"));
@@ -224,8 +229,8 @@ test.each<[string, Partial<DisplaySettings>]>([
     ["Large", true, false],
   ]);
   expect(keySizeLines()).toEqual([
-    "Only for Fixed keys: Fill screen sizes keys itself",
-    "Your panel fits up to 4 rows × 10 keys",
+    "Only for Fixed keys",
+    "Up to 4 rows × 10 keys",
   ]);
 });
 
@@ -250,10 +255,10 @@ const fixedKeys: [KeySize, KeySize[], KeySize, string][] = [
   ["large", ALL_FIT, "large", "The size of every key"],
   ["small", NOT_LARGE, "small", "Large is too big here"],
   ["medium", NOT_LARGE, "medium", "Large is too big here"],
-  ["large", NOT_LARGE, "medium", "Large is too big here. It returns where it fits"],
+  ["large", NOT_LARGE, "medium", "Large is too big here. It returns if it fits"],
   ["small", ONLY_SMALL, "small", "Only Small fits here"],
-  ["medium", ONLY_SMALL, "small", "Only Small fits here. Medium returns where it fits"],
-  ["large", ONLY_SMALL, "small", "Only Small fits here. Large returns where it fits"],
+  ["medium", ONLY_SMALL, "small", "Only Small fits. Medium returns if it fits"],
+  ["large", ONLY_SMALL, "small", "Only Small fits. Large returns if it fits"],
 ];
 
 test.each(fixedKeys)("with %s chosen and %j that fit, %s is checked: %s", async (keySize, keysThatFit, used, line) => {
@@ -264,7 +269,7 @@ test.each(fixedKeys)("with %s chosen and %j that fit, %s is checked: %s", async 
     ["Medium", used === "medium", keysThatFit.includes("medium")],
     ["Large", used === "large", keysThatFit.includes("large")],
   ]);
-  expect(keySizeLines()).toEqual([line, "Your panel fits up to 4 rows × 10 keys"]);
+  expect(keySizeLines()).toEqual([line, "Up to 4 rows × 10 keys"]);
   // It explains, it does not warn.
   expect(screen.queryByRole("alert")).toBeNull();
 });
@@ -281,7 +286,7 @@ test.each<KeySize>(["small", "medium", "large"])(
     ]);
     expect(keySizeLines()).toEqual([
       "This template sets its own key size",
-      "Your panel fits up to 2 rows × 7 keys",
+      "Up to 2 rows × 7 keys",
     ]);
     expect(screen.queryByRole("alert")).toBeNull();
 
@@ -304,7 +309,7 @@ function spaceOn(input: HTMLInputElement): boolean {
 test("a size that does not fit cannot be picked", async () => {
   backend(4, 10, { keySize: "medium", keyInUse: "small", keysThatFit: ["small"], layout: "fixed" });
   show();
-  await screen.findByText("Only Small fits here. Medium returns where it fits");
+  await screen.findByText("Only Small fits. Medium returns if it fits");
 
   await userEvent.click(radio("Medium"));
   await userEvent.click(radio("Large"));
@@ -316,7 +321,7 @@ test("a size that does not fit cannot be picked", async () => {
 test("another size that fits is picked as always", async () => {
   backend(3, 8, { keySize: "large", keyInUse: "medium", keysThatFit: ["small", "medium"], layout: "fixed" });
   show();
-  await screen.findByText("Large is too big here. It returns where it fits");
+  await screen.findByText("Large is too big here. It returns if it fits");
 
   await userEvent.click(radio("Small"));
 
@@ -339,9 +344,9 @@ const again: [string, (input: HTMLInputElement) => Promise<void>][] = [
 
 // The size chosen, the ones that fit, the one in use, and the line before and after it is kept.
 const kept: [KeySize, KeySize[], KeySize, string, string][] = [
-  ["large", ["small"], "small", "Only Small fits here. Large returns where it fits", "Only Small fits here"],
-  ["medium", ["small"], "small", "Only Small fits here. Medium returns where it fits", "Only Small fits here"],
-  ["large", ["small", "medium"], "medium", "Large is too big here. It returns where it fits", "Large is too big here"],
+  ["large", ["small"], "small", "Only Small fits. Large returns if it fits", "Only Small fits here"],
+  ["medium", ["small"], "small", "Only Small fits. Medium returns if it fits", "Only Small fits here"],
+  ["large", ["small", "medium"], "medium", "Large is too big here. It returns if it fits", "Large is too big here"],
 ];
 
 for (const [how, pickAgain] of again) {
@@ -376,7 +381,7 @@ for (const [how, pickAgain] of again) {
 test("the space bar on the size in use is attended by the view, once", async () => {
   backend(4, 10, { keySize: "large", keyInUse: "small", keysThatFit: ["small"], layout: "fixed" });
   show();
-  await screen.findByText("Only Small fits here. Large returns where it fits");
+  await screen.findByText("Only Small fits. Large returns if it fits");
 
   // No other key does it.
   fireEvent.keyDown(radio("Small"), { key: "Enter", code: "Enter" });
@@ -394,7 +399,7 @@ test("the space bar on the size in use is attended by the view, once", async () 
 test("one row and one key are named in the singular", async () => {
   backend(1, 1);
   show();
-  expect(await screen.findByText("Your panel fits up to 1 row × 1 key")).toBeTruthy();
+  expect(await screen.findByText("Up to 1 row × 1 key")).toBeTruthy();
 });
 
 test("the mouse box shows the saved choice with its line, and sends a change", async () => {
@@ -488,6 +493,38 @@ test("the windows box saved unchecked opens unchecked", async () => {
 
   expect(invokeMock).toHaveBeenCalledWith("set_keep_windows_off", { on: true });
   await waitFor(() => expect(box).toHaveProperty("checked", true));
+});
+
+test.each([
+  ["quality", "Quality"],
+  ["balanced", "Balanced"],
+  ["performance", "Performance"],
+] as const)("the list of the moving pictures shows the saved choice: %s", async (movingPictures, name) => {
+  backend(3, 8, { movingPictures });
+  show();
+  const list = await screen.findByRole<HTMLSelectElement>("combobox", { name: "Moving pictures" });
+  expect([...list.options].map(({ text, value }) => [value, text])).toEqual([
+    ["quality", "Quality"],
+    ["balanced", "Balanced"],
+    ["performance", "Performance"],
+  ]);
+  expect(list.selectedOptions[0].text).toBe(name);
+});
+
+test("the moving pictures are under the animations, and another choice is sent and leaves them", async () => {
+  backend(3, 8, { motion: "system" });
+  const { onError } = show();
+  const list = await screen.findByRole<HTMLSelectElement>("combobox", { name: "Moving pictures" });
+  const animations = screen.getByRole<HTMLSelectElement>("combobox", { name: "Animations" });
+  expect(animations.compareDocumentPosition(list) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+
+  await userEvent.selectOptions(list, "Balanced");
+
+  expect(invokeMock).toHaveBeenCalledWith("set_moving_pictures", { movingPictures: "balanced" });
+  await waitFor(() => expect(list.value).toBe("balanced"));
+  expect(animations.value).toBe("system");
+  expect(invokeMock).not.toHaveBeenCalledWith("set_motion", expect.anything());
+  expect(onError).toHaveBeenLastCalledWith(null);
 });
 
 test("the sidebar side shows the saved side, and sends another", async () => {
@@ -964,10 +1001,10 @@ const speaking = (language: UiLanguage) => (
 );
 
 test.each([
-  [3, 8, "Máximo: 3 filas × 8 teclas"],
-  [1, 8, "Máximo: 1 fila × 8 teclas"],
-  [3, 1, "Máximo: 3 filas × 1 tecla"],
-  [1, 1, "Máximo: 1 fila × 1 tecla"],
+  [3, 8, "Máx.: 3 × 8 teclas"],
+  [1, 8, "Máx.: 1 × 8 teclas"],
+  [3, 1, "Máx.: 3 × 1 tecla"],
+  [1, 1, "Máx.: 1 × 1 tecla"],
 ])("%i by %i keys are counted in Spanish", async (rows, cols, line) => {
   backend(rows, cols);
   render(speaking("es"));
@@ -980,9 +1017,9 @@ test("another language changes what the settings say, and not where the focus is
   await screen.findByText("Window on DISPLAY2");
   const controls = () => [...document.querySelectorAll<HTMLInputElement>("input, select")];
   const before = controls();
-  // Three displays, nine choices, the mouse, the windows, the panel itself, and the list of the animations, which
-  // were three choices more.
-  expect(before).toHaveLength(16);
+  // Three displays, nine choices, the mouse, the windows, the panel itself, the list of the animations, which
+  // were three choices more, and that of the moving pictures.
+  expect(before).toHaveLength(17);
   const state = ({ checked, value }: HTMLInputElement) => [checked, value];
   const chosen = before.map(state);
 
@@ -1006,9 +1043,11 @@ test("another language changes what the settings say, and not where the focus is
   rerender(speaking("en"));
   expect(document.activeElement).toBe(list("Animations"));
   expect(names("Animations")).toEqual(["Always animate", "Follow Windows", "Reduce motion"]);
+  expect(names("Moving pictures")).toEqual(["Quality", "Balanced", "Performance"]);
 
   rerender(speaking("es"));
   expect(screen.getByText("Ventana en DISPLAY2")).toBeTruthy();
+  expect(names("Dibujos en movimiento")).toEqual(["Calidad", "Equilibrado", "Rendimiento"]);
   // The very same controls: none was made again for its new name.
   expect(controls().map((control, index) => control === before[index])).toEqual(before.map(() => true));
   expect(controls().map(state)).toEqual(chosen);

@@ -48,14 +48,13 @@ export const settings: Texts["settings"] = {
     byTemplate: "Diese Vorlage bestimmt die Größe",
     any: "Die Größe aller Buttons",
     notLarge: "„Groß“ passt hier nicht",
-    notLargeNow: "„Groß“ passt hier nicht. Es gilt, wo es passt",
+    notLargeNow: "„Groß“ passt nicht. Es gilt, wo es passt",
     onlySmall: "Hier passt nur „Klein“",
-    notMediumNow: "Hier passt nur „Klein“. „Mittel“ gilt, wo es passt",
-    notLargeNorMediumNow: "Hier passt nur „Klein“. „Groß“ gilt, wo es passt",
+    notMediumNow: "Nur „Klein“ passt. „Mittel“ gilt, wo es passt",
+    notLargeNorMediumNow: "Nur „Klein“ passt. „Groß“ gilt, wo es passt",
     fits: (rows, cols) => {
-      const row = plural("de", rows, { one: "Zeile", other: "Zeilen" });
       const key = plural("de", cols, { one: "Button", other: "Buttons" });
-      return `Platz für bis zu ${rows} ${row} × ${cols} ${key}`;
+      return `Max. ${rows} × ${cols} ${key}`;
     },
   },
   motion: {
@@ -66,6 +65,15 @@ export const settings: Texts["settings"] = {
     alwaysHint: "Gleiten und Zoomen, egal, was Windows vorgibt",
     systemHint: "Gleiten und Zoomen, außer Windows will weniger Bewegung",
     reducedHint: "Überblenden statt Gleiten und Zoomen",
+  },
+  movingPictures: {
+    title: "Bewegte Bilder",
+    quality: "Qualität",
+    balanced: "Ausgewogen",
+    performance: "Leistung",
+    qualityHint: "Wie gezeichnet",
+    balancedHint: "10 Bilder pro Sekunde, wo es geht",
+    performanceHint: "Sie stehen still",
   },
   language: {
     title: "Sprache · Language",

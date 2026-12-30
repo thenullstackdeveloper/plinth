@@ -211,7 +211,7 @@ with a finger; smaller ones let more of them fit.
   line says which are too big. Pick the marked one to keep it for good.
 - **A template whose theme asks for bigger keys keeps them.**
 
-Another line says how many keys fit, such as «Your panel fits up to 3 rows × 8 keys». It counts keys
+Another line says how many keys fit, such as «Up to 3 rows × 8 keys». It counts keys
 of 64 pixels with **Fill screen**, and of the size they have now with **Fixed keys**. Use it as a
 guide to how big a page can be: it is counted with the default theme, and a template whose theme has
 other key, gap or sidebar sizes may fit a different number.
@@ -227,7 +227,17 @@ A list with three ways to move:
   Accessibility → Visual effects*), and fades while they are off.
 - **Reduce motion** fades instead, and a held key keeps its size.
 
-A line under its name says what the choice does.
+### Moving pictures
+
+How much the backgrounds and the keys of any template move. It changes at once, and Plinth remembers it:
+
+- **Quality**, the default, moves them as they are drawn.
+- **Balanced** shows about 10 pictures a second of each, as sharp as before and in the same time, so they
+  cost less to draw.
+- **Performance** leaves them still, on their first picture.
+
+Some move with **Balanced** as they are drawn: an animated SVG, and many GIF and WebP files, whose
+pictures need the ones before them. With **Reduce motion** they all stand still, whatever you choose here.
 
 ### Language
 

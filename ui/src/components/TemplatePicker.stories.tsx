@@ -59,6 +59,7 @@ function backend(list: Partial<TemplateList> = {}, monitor: string | null = null
     templateSetsKeys: false,
     layout: "fill",
     motion: "always",
+    movingPictures: "quality",
     keepMouseOff: true,
     keepWindowsOff: true,
     sidebarSide: "right",

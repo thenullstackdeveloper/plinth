@@ -54,7 +54,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
-use plinth_application::ports::{DisplayPrefs, KeySize, Layout, Motion, StoreError, StoreProblem};
+use plinth_application::ports::{
+    DisplayPrefs, KeySize, Layout, Motion, MovingPictures, StoreError, StoreProblem,
+};
 use plinth_application::testing::{
     FakeClock, FakeInputSender, InMemoryConfigStore, ShowAllLaunchers,
 };
@@ -199,6 +201,7 @@ fn reference_prefs() -> Prefs {
         display: DisplayPrefs::default(),
         layout: Layout::default(),
         motion: Motion::default(),
+        moving_pictures: MovingPictures::default(),
         keep_mouse_off: true,
         keep_windows_off: true,
         panel_on_screen: true,
@@ -216,10 +219,18 @@ fn reference_fixtures() -> Vec<(String, String)> {
         .filter_map(|name| {
             let theme = name.strip_prefix("theme-")?.strip_suffix('/')?.to_string();
             let panel = reference_panel(&name, &reference_package(&dir, &name));
-            let fixture = json!({ "view": panel.render(), "images": panel.template_images() });
+            let fixture = json!({ "view": panel.render(), "images": images_of(&panel) });
             Some(reference_file(&theme, &fixture))
         })
         .collect()
+}
+
+/// The images of `panel` without the slowed one of each that moves, its `-balanced`: it is as heavy
+/// as the picture it comes from, and no story nor test of the interface paints it.
+fn images_of(panel: &ReferencePanel) -> BTreeMap<String, String> {
+    let mut images = panel.template_images();
+    images.retain(|id, _| !id.ends_with("-balanced"));
+    images
 }
 
 /// `niebla/` with its fixture, as `reference_fixtures` gives those of the themes, but for its
@@ -239,7 +250,7 @@ fn without_moving_pictures(name: &str, package: &TemplatePackage, panel: &Refere
         .load_package(package)
         .unwrap_or_else(|e| panic!("{name} does not load: {}", e));
 
-    let mut images = panel.template_images();
+    let mut images = images_of(panel);
     let mut files = BTreeMap::new();
     for (index, image) in template.images().iter().enumerate() {
         let ImageOrigin::File(path) = &image.origin else {

@@ -29,7 +29,7 @@ them a file Plinth loads the first time.
 4. **The languages they want the template in** ([Languages](#languages)). If it is only for them, their own is enough: write each
    text once. If they want more than one, or are going to share it, write each text with its languages
    beside it, `label: { en: "Map", es: "Mapa" }`: English is always one of them. A proper name goes once.
-5. **The line «Your panel fits up to R rows × C keys»**, in Plinth settings (Plinth's icon in
+5. **The line «Up to R rows × C keys»**, in Plinth settings (Plinth's icon in
    the notification area → `Settings…`), under **Key size**. This guide names the menus in English: if
    Plinth is in another language, they can pick **English** in **Language**, in the same window. It is counted for their screen,
    with the smallest keys if their layout is **Fill screen** and with the keys on their panel now
@@ -1710,6 +1710,24 @@ such as an icon that fades in, stands still empty: draw what has to be seen in i
 Some rare ones keep playing, such as an animated image whose frames Plinth cannot read (an APNG
 of 16 bits per channel, for one), and an SVG with `animation` or `animation-play-state` as
 `!important` in the `style` attribute of an element.
+
+**Moving pictures.** The user chooses in **Plinth settings** how much the images of any template
+move: **Quality** plays them as they are, **Performance** leaves them still as **Reduce motion** does, and
+**Balanced** shows about ten frames a second of a GIF, an APNG or a WebP that has more than twelve. Plinth
+leaves out of the file the frames that nothing needs and gives their time to the ones before them. It does
+not compress anything again, so it is as sharp, and the loop lasts the same.
+
+A frame can only be left out if the next one paints over all of it. Most tools save just what changes from
+one frame to the next, and then every frame is needed: with **Balanced** that image plays as it is, and so
+does an SVG. To save a WebP that can be slowed, write a whole frame every third one, with `img2webp`, which
+comes with [libwebp](https://developers.google.com/speed/webp/docs/img2webp):
+
+```sh
+img2webp -loop 0 -kmin 2 -kmax 3 -lossy -q 60 -d 67 frame-*.png -o moving.webp
+```
+
+`-d 67` is 67 ms a frame, 15 a second. The file is larger than without `-kmin` and `-kmax`, so check it is
+within the [limits](#limits).
 
 **A moving background.** An animated image of any of these formats can go behind a page or behind
 the whole [panel](#backgrounds), with any theme, but it is drawn all the time the panel is on screen, not

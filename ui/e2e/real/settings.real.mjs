@@ -119,11 +119,21 @@ test("the settings open whole where they fit, and as large as the display where 
   await shot(settings, "settings");
 });
 
-// The longest texts, with the letters of Windows: a line that wraps takes the room of the last setting.
+/** The two lists of the panel: how it moves, and how much its pictures do. */
+const LISTS = ".settings-window__listed > select";
+
+// With the letters of Windows: a line that wraps takes the room of the last setting.
 for (const [language, tag] of [
   ["ru-RU", "ru"],
   ["de-DE", "de"],
   ["pl-PL", "pl"],
+  ["en-US", "en"],
+  ["es-ES", "es"],
+  ["pt-BR", "pt-BR"],
+  ["fr-FR", "fr"],
+  ["zh-CN", "zh-Hans"],
+  ["ja-JP", "ja"],
+  ["ko-KR", "ko"],
 ]) {
   test(`the_panel_settings_fit_with_the_letters_of_windows in ${tag}`, async () => {
     const before = await resolution();
@@ -140,21 +150,63 @@ for (const [language, tag] of [
       await settings.evaluate(() => document.fonts.ready);
       await shot(settings, `settings-${tag}`);
       expect.soft(await scrolling(settings)).toEqual([]);
-      for (const id of ["mouse-hint", "windows-hint"]) {
+      // As many as with any other letters: that of the mouse is of two in these four.
+      const long = ["en", "es", "pt-BR", "fr"].includes(tag);
+      for (const [id, most] of [["mouse-hint", long ? 2 : 1], ["windows-hint", 1]]) {
         const lines = await settings.locator(`#${id}`).evaluate((hint) => hint.getBoundingClientRect().height / 16);
-        expect.soft(lines, `lines of ${id}`).toBe(1);
+        expect.soft(lines, `lines of ${id}`).toBe(most);
       }
-      const spare = await settings.locator(".settings-window__options").evaluate((options) => {
-        const last = options.lastElementChild.getBoundingClientRect().bottom;
-        return options.getBoundingClientRect().bottom - last;
-      });
-      console.log(`${tag}: ${spare}px to spare under the last setting`);
+      const lists = settings.locator(LISTS);
+      await expect(lists).toHaveCount(2);
+      const spare = [];
+      for (const motion of ["always", "system", "reduced"]) {
+        await lists.nth(0).selectOption(motion);
+        for (const pictures of ["quality", "balanced", "performance"]) {
+          await lists.nth(1).selectOption(pictures);
+          await expect(lists.nth(0)).toHaveValue(motion);
+          await expect(lists.nth(1)).toHaveValue(pictures);
+          expect.soft(await scrolling(settings), `${motion} and ${pictures}`).toEqual([]);
+          spare.push(
+            await settings.locator(".settings-window__options").evaluate((options) => {
+              const last = options.lastElementChild.getBoundingClientRect().bottom;
+              return options.getBoundingClientRect().bottom - last;
+            }),
+          );
+        }
+      }
+      console.log(`${tag}: ${Math.min(...spare)}px to spare at least under the last setting`);
     } finally {
       if (plinth) await plinth.stop();
       await setResolution(before.width, before.height);
     }
   });
 }
+
+test("the moving pictures change on the panel at once, and are still so when Plinth starts again", async ({ plinth }) => {
+  const saved = ({ dir }) => JSON.parse(readFileSync(join(dir, "prefs.json"), "utf8")).moving_pictures;
+  const pictures = ({ settingsPage }) => settingsPage.getByRole("combobox", { name: "Moving pictures", exact: true });
+  const background = ({ page }) => page.locator(".panel").evaluate((panel) => getComputedStyle(panel).backgroundImage);
+  // Night Shift, whose cabin can be slowed.
+  await picker(plinth.settingsPage).selectOption({ label: "desktop/" });
+  await expect.poll(() => background(plinth), DONE).toMatch(/^url\("data:image\/webp/);
+  await expect(pictures(plinth)).toHaveValue("quality");
+  const drawn = await background(plinth);
+
+  await pictures(plinth).selectOption({ label: "Balanced" });
+  await expect.poll(() => background(plinth), DONE).not.toBe(drawn);
+  const slowed = await background(plinth);
+  expect(slowed).toMatch(/^url\("data:image\/webp/);
+  expect(slowed.length).toBeLessThan(drawn.length);
+  expect(saved(plinth)).toBe("balanced");
+
+  await pictures(plinth).selectOption({ label: "Performance" });
+  await expect.poll(() => background(plinth), DONE).toMatch(/^url\("data:image\/png/);
+  expect(saved(plinth)).toBe("performance");
+
+  const again = await plinth.restart();
+  await expect(pictures(again)).toHaveValue("performance");
+  await expect.poll(() => background(again), DONE).toMatch(/^url\("data:image\/png/);
+});
 
 test("the map calls the displays as Windows does", async ({ plinth: { settingsPage: settings } }) => {
   const names = await monitorNames();
@@ -622,7 +674,7 @@ test("a template too wide for the keys chosen opens, and gets them where they fi
     await pick(settings, "Fixed keys");
     await expect.poll(() => keySides(page), DONE).toEqual(["64 × 64"]);
     await expect(radio(settings, "Small")).toBeChecked();
-    await expect(keySizeLine(settings)).toHaveText("Only Small fits here. Large returns where it fits");
+    await expect(keySizeLine(settings)).toHaveText("Only Small fits. Large returns if it fits");
     await expect(radio(settings, "Small")).toBeEnabled();
     await expect(radio(settings, "Medium")).toBeDisabled();
     await expect(radio(settings, "Large")).toBeDisabled();
@@ -644,7 +696,7 @@ test("a template too wide for the keys chosen opens, and gets them where they fi
 
       // Back in the window, the one in use is picked: it is the chosen one from then on.
       await pick(settings, "Window");
-      await expect(keySizeLine(settings)).toHaveText("Only Small fits here. Large returns where it fits", DONE);
+      await expect(keySizeLine(settings)).toHaveText("Only Small fits. Large returns if it fits", DONE);
       await expect(radio(settings, "Small")).toBeChecked();
       await pick(settings, "Small");
       await expect(keySizeLine(settings)).toHaveText("Only Small fits here", DONE);

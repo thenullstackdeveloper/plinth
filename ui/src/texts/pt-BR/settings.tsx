@@ -48,14 +48,13 @@ export const settings: Texts["settings"] = {
     byTemplate: "Este modelo define o tamanho",
     any: "O tamanho de todas as teclas",
     notLarge: "Grande não cabe aqui",
-    notLargeNow: "Grande não cabe aqui. Volta quando couber",
+    notLargeNow: "Grande não cabe aqui. Volta se couber",
     onlySmall: "Aqui só cabe Pequeno",
-    notMediumNow: "Só cabe Pequeno. Médio volta quando couber",
-    notLargeNorMediumNow: "Só cabe Pequeno. Grande volta quando couber",
+    notMediumNow: "Só cabe Pequeno. Médio volta se couber",
+    notLargeNorMediumNow: "Só cabe Pequeno. Grande volta se couber",
     fits: (rows, cols) => {
-      const row = plural("pt-BR", rows, { one: "linha", other: "linhas" });
       const key = plural("pt-BR", cols, { one: "tecla", other: "teclas" });
-      return `Espaço para até ${rows} ${row} × ${cols} ${key}`;
+      return `Máx.: ${rows} × ${cols} ${key}`;
     },
   },
   motion: {
@@ -66,6 +65,15 @@ export const settings: Texts["settings"] = {
     alwaysHint: "Desliza e amplia mesmo se o Windows pedir menos movimento",
     systemHint: "Desliza e amplia, salvo se o Windows pedir menos movimento",
     reducedHint: "Esmaece em vez de deslizar ou ampliar",
+  },
+  movingPictures: {
+    title: "Imagens em movimento",
+    quality: "Qualidade",
+    balanced: "Equilibrado",
+    performance: "Desempenho",
+    qualityHint: "Como foram desenhadas",
+    balancedHint: "A 10 imagens por segundo, onde é possível",
+    performanceHint: "Paradas",
   },
   language: {
     title: "Idioma · Language",

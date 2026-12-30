@@ -1353,16 +1353,30 @@ main:has(> .panel) {
   line-height: 16px;
 }
 
-.settings-window__options-row,
 .settings-window__switch,
 .settings-window__listed > .settings-window__select {
   grid-row: 1 / span 2;
   grid-column: 2;
 }
 
-/* With nothing to explain there is only one row, and both are centred in it. */
-.settings-window__setting:not(:has(> .settings-window__hints)) > .settings-window__options-row {
+/* With nothing to read under the name there is only one row, and all is centred in it. */
+.settings-window__setting:not(:has(> .settings-window__hints)) > .settings-window__switch-label,
+.settings-window__setting:not(:has(> .settings-window__hints)) .settings-window__switch,
+.settings-window__listed:not(:has(> .settings-window__hints)) > .settings-window__select {
   grid-row: 1;
+}
+
+/* What explains a row of choices goes under it, as wide as the setting, one after
+   another while they fit: beside the choices there is only room for a few words. */
+.settings-window__options-row {
+  grid-row: 1;
+}
+
+.settings-window__setting:has(> .settings-window__options-row) > .settings-window__hints {
+  flex-flow: row wrap;
+  grid-row: 2;
+  grid-column: 1 / -1;
+  column-gap: 12px;
 }
 
 /* As wide as its longest choice, and never wider than what the name leaves. */
@@ -1373,13 +1387,14 @@ main:has(> .panel) {
   height: var(--settings-option-height);
 }
 
-/* What is beside it is an odd number of pixels tall: with this one it is centred on a whole one. */
-.settings-window__listed > .settings-window__select {
+/* A name with its line under it is an odd number of pixels tall: with this one it is centred on a whole one. */
+.settings-window__listed:has(> .settings-window__hints) > .settings-window__select {
   margin-top: 1px;
 }
 
 .settings-window__options-row {
   display: flex;
+  grid-column: 2;
   gap: 2px;
   padding: 3px;
   border: 1px solid var(--settings-line);

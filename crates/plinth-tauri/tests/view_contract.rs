@@ -10,7 +10,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use plinth_application::ports::{DisplayPrefs, KeySize, Layout, Motion};
+use plinth_application::ports::{DisplayPrefs, KeySize, Layout, Motion, MovingPictures};
 use plinth_application::testing::{
     FakeClock, FakeInputSender, InMemoryConfigStore, ShowAllLaunchers,
 };
@@ -397,6 +397,7 @@ fn panel(yaml: &str) -> TestPanel {
             display: DisplayPrefs::default(),
             layout: Layout::default(),
             motion: Motion::default(),
+            moving_pictures: MovingPictures::default(),
             keep_mouse_off: true,
             keep_windows_off: true,
             panel_on_screen: true,

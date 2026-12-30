@@ -102,6 +102,7 @@ It opens on the display and with the key size of your settings. To change that:
 
 - `--display` opens it on another display.
 - `--motion reduced` measures it with Reduce motion.
+- `--pictures balanced` or `--pictures performance` measures it with that choice of Moving pictures.
 - `--windows-off on` measures it while it keeps windows off the panel, which moves yours off that display.
 - `--hidden` minimizes it first, to see what it costs while nobody sees it. It takes no pictures.
 

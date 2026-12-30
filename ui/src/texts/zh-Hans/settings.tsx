@@ -43,7 +43,7 @@ export const settings: Texts["settings"] = {
     small: "小",
     medium: "中",
     large: "大",
-    onlyFixed: "仅用于“固定大小”，“填满屏幕”会自动调整大小",
+    onlyFixed: "仅用于“固定大小”",
     byTemplate: "此模板已指定按钮大小",
     any: "所有按钮的大小",
     notLarge: "这里放不下“大”",
@@ -51,7 +51,7 @@ export const settings: Texts["settings"] = {
     onlySmall: "这里只放得下“小”",
     notMediumNow: "这里只放得下“小”，放得下时会恢复“中”",
     notLargeNorMediumNow: "这里只放得下“小”，放得下时会恢复“大”",
-    fits: (rows, cols) => `面板最多可放 ${rows} 行，每行 ${cols} 个按钮`,
+    fits: (rows, cols) => `最多 ${rows} 行 × ${cols} 个按钮`,
   },
   motion: {
     title: "动画",
@@ -61,6 +61,15 @@ export const settings: Texts["settings"] = {
     alwaysHint: "即使 Windows 要求减少动画，也会滑动和缩放",
     systemHint: "滑动和缩放，除非 Windows 要求减少动画",
     reducedHint: "用淡入淡出代替滑动和缩放",
+  },
+  movingPictures: {
+    title: "动态图像",
+    quality: "质量",
+    balanced: "平衡",
+    performance: "性能",
+    qualityHint: "按原样播放",
+    balancedHint: "可行时每秒 10 帧",
+    performanceHint: "静止不动",
   },
   language: {
     title: "语言 · Language",

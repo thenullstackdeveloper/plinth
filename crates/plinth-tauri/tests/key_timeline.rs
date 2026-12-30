@@ -20,7 +20,9 @@ mod stilled;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-use plinth_application::ports::{DisplayPrefs, GameKeybindProvider, KeySize, Layout, Motion};
+use plinth_application::ports::{
+    DisplayPrefs, GameKeybindProvider, KeySize, Layout, Motion, MovingPictures,
+};
 use std::sync::{Arc, OnceLock};
 
 use plinth_application::plan::send_plan;
@@ -81,6 +83,7 @@ fn config() -> InMemoryConfigStore {
         display: DisplayPrefs::default(),
         layout: Layout::default(),
         motion: Motion::default(),
+        moving_pictures: MovingPictures::default(),
         keep_mouse_off: true,
         keep_windows_off: true,
         panel_on_screen: true,

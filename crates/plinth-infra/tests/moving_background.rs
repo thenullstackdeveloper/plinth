@@ -4,14 +4,17 @@
 //! picture it comes from, so the text over it reads the same; and the five of
 //! the built-in `desktop/`, Night Shift. What a file declares (size, frames,
 //! durations, repeats) is read from its RIFF chunks; its pixels are decoded
-//! once for every test.
+//! once for every test, frame by frame, as each is in the file: what a frame
+//! has where it is transparent is lost once it is on the others.
 
 use std::io::Cursor;
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
 use image::codecs::webp::WebPDecoder;
-use image::AnimationDecoder;
+use image::{DynamicImage, RgbaImage};
+use plinth_domain::ImageKind;
+use plinth_infra::image_rate::slowed;
 
 /// The brightest a pixel may be, as WCAG relative luminance: the brightest of
 /// the still example, plus a difference nobody can see.
@@ -31,6 +34,10 @@ const TILE: usize = 48;
 const MAX_TILE_LOOP_STEP: f64 = 2.0;
 /// The change of a square, as the mean of a channel, that is not looked at.
 const TILE_NOISE: f64 = 1.0;
+/// The brightest channel of a pixel that is taken for black.
+const BLACK: u8 = 8;
+/// The brightest channel of a pixel that black beside it would darken.
+const LIT: u8 = 32;
 
 fn bokeh() -> Vec<u8> {
     let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -221,32 +228,118 @@ fn differences(one: &[u8], other: &[u8], width: usize, ignored: u8) -> Vec<u64> 
     tiles
 }
 
+/// A RIFF chunk of `name` with `data`.
+fn chunk(name: &[u8], data: &[u8]) -> Vec<u8> {
+    let mut chunk = name.to_vec();
+    chunk.extend((data.len() as u32).to_le_bytes());
+    chunk.extend(data);
+    if data.len() % 2 == 1 {
+        chunk.push(0);
+    }
+    chunk
+}
+
+/// The picture of a frame alone, with the colours of what is transparent, from
+/// the data of its `ANMF`.
+fn part_of(frame: &[u8]) -> RgbaImage {
+    let has_alpha = chunks(&frame[16..])
+        .iter()
+        .any(|(name, _)| *name == b"ALPH");
+    // The size of a frame is written as that of a file.
+    let header = [&[u8::from(has_alpha) << 4, 0, 0, 0], &frame[6..12]].concat();
+    let body = [b"WEBP", &chunk(b"VP8X", &header)[..], &frame[16..]].concat();
+    let decoder = WebPDecoder::new(Cursor::new(chunk(b"RIFF", &body))).unwrap();
+    DynamicImage::from_decoder(decoder).unwrap().into_rgba8()
+}
+
+/// Decodes `file`, and gives `look` each frame alone and all that is on screen
+/// once it is painted.
+fn each_frame(file: &[u8], mut look: impl FnMut(&RgbaImage, &[u8])) {
+    let Declared { width, height, .. } = declared(file);
+    let mut screen = vec![0; (width * height * 4) as usize];
+    let frames = webp_chunks(file)
+        .into_iter()
+        .filter(|(name, _)| *name == b"ANMF");
+    for (_, frame) in frames {
+        let part = part_of(frame);
+        let (left, top) = (u24(frame) as usize * 2, u24(&frame[3..]) as usize * 2);
+        let blends = frame[15] & 2 == 0;
+        assert!(
+            frame[15] & 1 == 0,
+            "a frame that clears its box is not read"
+        );
+        for (y, row) in part.chunks_exact(part.width() as usize * 4).enumerate() {
+            let at = ((top + y) * width as usize + left) * 4;
+            let under = &mut screen[at..at + row.len()];
+            if !blends || row.iter().skip(3).step_by(4).all(|alpha| *alpha == 255) {
+                under.copy_from_slice(row);
+                continue;
+            }
+            let pixels = row.as_chunks::<4>().0.iter();
+            for (under, pixel) in under.as_chunks_mut::<4>().0.iter_mut().zip(pixels) {
+                match pixel[3] {
+                    0 => {}
+                    255 => *under = *pixel,
+                    alpha => panic!("a pixel of alpha {alpha} is not read"),
+                }
+            }
+        }
+        look(&part, &screen);
+    }
+}
+
+/// The pixels painted beside a transparent one that is black, though they are
+/// not: a lossy WebP mixes it into them, and they are seen darker.
+fn darkened(part: &RgbaImage) -> usize {
+    let width = part.width() as usize;
+    let pixels = part.as_raw().as_chunks::<4>().0;
+    let is_dark = |one: &[u8; 4], other: &[u8; 4]| {
+        // Most have the same on both sides.
+        if (one[3] == 0) == (other[3] == 0) {
+            return false;
+        }
+        let (clear, painted) = if one[3] == 0 {
+            (one, other)
+        } else {
+            (other, one)
+        };
+        let brightest = |pixel: &[u8; 4]| pixel[0].max(pixel[1]).max(pixel[2]);
+        brightest(clear) <= BLACK && brightest(painted) >= LIT
+    };
+    let beside = pixels
+        .chunks_exact(width)
+        .flat_map(|row| row.iter().zip(&row[1..]));
+    let under = pixels.iter().zip(&pixels[width.min(pixels.len())..]);
+    beside
+        .chain(under)
+        .filter(|(one, other)| is_dark(one, other))
+        .count()
+}
+
 /// Decodes `file` and gives how it changes, leaving out the differences up to
-/// `ignored`. Each frame is also given to `look`.
-fn steps(file: &[u8], ignored: u8, mut look: impl FnMut(&[u8])) -> Steps {
+/// `ignored`. Each frame, alone and on the others, is also given to `look`.
+fn steps(file: &[u8], ignored: u8, mut look: impl FnMut(&RgbaImage, &[u8])) -> Steps {
     let width = declared(file).width as usize;
     let mut ordinary = Vec::new();
     let mut most: Vec<u64> = Vec::new();
     let mut first: Option<Vec<u8>> = None;
     let mut last: Option<Vec<u8>> = None;
-    // One frame at a time: all of them together would take over 100 MB.
-    let frames = WebPDecoder::new(Cursor::new(file)).unwrap().into_frames();
     let mean =
         |tiles: &[u64], bytes: usize| tiles.iter().sum::<u64>() as f64 / (bytes / 4 * 3) as f64;
-    for frame in frames {
-        let pixels = frame.unwrap().into_buffer().into_raw();
-        look(&pixels);
+    // One frame at a time: all of them together would take over 100 MB.
+    each_frame(file, |part, pixels| {
+        look(part, pixels);
         if let Some(last) = &last {
-            let tiles = differences(last, &pixels, width, ignored);
+            let tiles = differences(last, pixels, width, ignored);
             ordinary.push(mean(&tiles, pixels.len()));
             most.resize(tiles.len(), 0);
             for (most, now) in most.iter_mut().zip(tiles) {
                 *most = (*most).max(now);
             }
         }
-        first.get_or_insert_with(|| pixels.clone());
-        last = Some(pixels);
-    }
+        first.get_or_insert_with(|| pixels.to_vec());
+        last = Some(pixels.to_vec());
+    });
     assert!(!ordinary.is_empty(), "fewer than two frames");
     let (last, first) = (last.unwrap(), first.unwrap());
     let back = differences(&last, &first, width, ignored);
@@ -282,7 +375,7 @@ fn measure(file: &[u8]) -> Measured {
         })
         .collect();
     let mut brightest = Vec::new();
-    let steps = steps(file, 0, |pixels| {
+    let steps = steps(file, 0, |_, pixels| {
         let mut top = 0.0;
         for pixel in pixels.as_chunks::<4>().0 {
             let light = 0.2126 * linear[usize::from(pixel[0])]
@@ -454,13 +547,46 @@ fn the_night_shift_is_a_light_loop() {
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
 
-/// The only test that decodes them: the others read what the files declare.
+/// What the pixels of a picture of Night Shift say.
+struct Looked {
+    steps: Steps,
+    /// The frames with pixels that a black one darkens, counted from 0, and how
+    /// many there are in each.
+    darkened: Vec<(usize, usize)>,
+}
+
+/// The five of `NIGHT_SHIFT`, in its order, decoded once for every test.
+fn looked() -> &'static [Result<Looked, String>] {
+    static LOOKED: OnceLock<Vec<Result<Looked, String>>> = OnceLock::new();
+    LOOKED.get_or_init(|| {
+        let look = |name: &str| -> Result<Looked, String> {
+            let mut dark = Vec::new();
+            let mut index = 0;
+            let steps = steps(&night_shift_picture(name)?, ENCODED_AGAIN, |part, _| {
+                match darkened(part) {
+                    0 => {}
+                    count => dark.push((index, count)),
+                }
+                index += 1;
+            });
+            Ok(Looked {
+                steps,
+                darkened: dark,
+            })
+        };
+        // Each on a thread of its own: the cabin alone is 180 whole backgrounds.
+        std::thread::scope(|scope| {
+            let looks = NIGHT_SHIFT.map(|moving| scope.spawn(move || look(moving.name)));
+            looks.map(|look| look.join().unwrap()).into()
+        })
+    })
+}
+
 /// Of the two that have two frames it only says that they move, since the step
 /// back to the first is the one there is.
 #[test]
 fn the_night_shift_loops_without_a_jump() {
-    let look = |name: &str| -> Result<(), String> {
-        let steps = steps(&night_shift_picture(name)?, ENCODED_AGAIN, |_| ());
+    let look = |name: &str, steps: &Steps| -> Result<(), String> {
         let mean = steps.mean();
         if mean == 0.0 {
             return Err(format!(
@@ -483,14 +609,14 @@ fn the_night_shift_loops_without_a_jump() {
         }
         Ok(())
     };
-    // Each on a thread of its own: the cabin alone is 180 whole backgrounds.
-    let wrong: Vec<String> = std::thread::scope(|scope| {
-        let looks = NIGHT_SHIFT.map(|moving| scope.spawn(move || look(moving.name)));
-        looks
-            .into_iter()
-            .filter_map(|look| look.join().unwrap().err())
-            .collect()
-    });
+    let wrong: Vec<String> = NIGHT_SHIFT
+        .iter()
+        .zip(looked())
+        .filter_map(|(moving, looked)| match looked {
+            Ok(looked) => look(moving.name, &looked.steps).err(),
+            Err(why) => Some(why.clone()),
+        })
+        .collect();
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
 
@@ -515,6 +641,145 @@ fn the_night_shift_repaints_every_third_frame() {
         }
     }
     assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+/// A lossy WebP mixes the colour of a transparent pixel into the ones painted
+/// beside it. Were it black, two of every three frames would have dark frames
+/// around all that moves, and the third would not: a flicker.
+#[test]
+fn nothing_transparent_darkens_what_the_night_shift_paints() {
+    let mut wrong = Vec::new();
+    for (moving, looked) in NIGHT_SHIFT.iter().zip(looked()) {
+        match looked {
+            Ok(looked) if looked.darkened.is_empty() => {}
+            Ok(looked) => wrong.push(format!(
+                "{}: {} frames, the first of them (frame, pixels) {:?}",
+                moving.name,
+                looked.darkened.len(),
+                &looked.darkened[..looked.darkened.len().min(3)]
+            )),
+            Err(why) => wrong.push(why.clone()),
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+/// Whether each frame of `file` takes the place of what was under it, also with
+/// what it has transparent.
+fn replaces(file: &[u8]) -> Vec<bool> {
+    webp_chunks(file)
+        .into_iter()
+        .filter(|(name, _)| *name == b"ANMF")
+        .map(|(_, data)| data[15] & 2 != 0)
+        .collect()
+}
+
+/// The frames of `file` that are not in `slow`, counted from 0. `slow` has to
+/// have the rest as they are but for their times.
+fn left_out(file: &[u8], slow: &[u8]) -> Result<Vec<usize>, String> {
+    /// A frame without its time.
+    fn frames(file: &[u8]) -> Vec<(&[u8], &[u8])> {
+        webp_chunks(file)
+            .into_iter()
+            .filter(|(name, _)| *name == b"ANMF")
+            .map(|(_, data)| (&data[..12], &data[15..]))
+            .collect()
+    }
+    let mut kept = frames(slow).into_iter().peekable();
+    let left_out = frames(file)
+        .iter()
+        .enumerate()
+        .filter(|(_, frame)| kept.next_if_eq(frame).is_none())
+        .map(|(index, _)| index)
+        .collect();
+    match kept.count() {
+        0 => Ok(left_out),
+        more => Err(format!("{more} frames are not those of the original")),
+    }
+}
+
+/// With Balanced, the pictures of fifteen frames a second go at ten: a third of
+/// their frames are left out, each painted again by the one after it, so what
+/// is seen is the same, in the same time.
+#[test]
+fn the_night_shift_can_be_slowed() {
+    let reference = |path: &str| {
+        let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../plinth-tauri/tests/reference")
+            .join(path);
+        std::fs::read(&path).unwrap_or_else(|e| panic!("{} cannot be read: {e}", path.display()))
+    };
+    let mut wrong = Vec::new();
+    for (name, file, frames, long) in [
+        ("cabin", night_shift_picture("cabin").unwrap(), 120, 12_060),
+        ("scope", night_shift_picture("scope").unwrap(), 120, 12_060),
+        ("media", night_shift_picture("media").unwrap(), 40, 4_020),
+        ("mist", reference("niebla/images/mist.webp"), 120, 12_000),
+        (
+            "bonfire",
+            reference("niebla/images/bonfire.webp"),
+            32,
+            3_200,
+        ),
+        ("bokeh", bokeh(), 80, 8_040),
+    ] {
+        let Some(slow) = slowed(&file, ImageKind::Webp) else {
+            wrong.push(format!("{name} is not slowed"));
+            continue;
+        };
+        let (before, after) = (declared(&file), declared(&slow));
+        let size = |declared: &Declared| (declared.width, declared.height, declared.repeats);
+        if size(&before) != size(&after) {
+            wrong.push(format!(
+                "{name} is {:?}, not {:?}",
+                size(&after),
+                size(&before)
+            ));
+        }
+        let now = (after.durations.len(), after.durations.iter().sum::<u32>());
+        if now != (frames, long) {
+            wrong.push(format!(
+                "{name} has (frames, ms) {now:?}, not {:?}",
+                (frames, long)
+            ));
+        }
+        if declared(&file).durations.iter().sum::<u32>() != long {
+            wrong.push(format!("{name} is not {long} ms long"));
+        }
+        // A frame that is not mixed with what was there leaves none of it either.
+        let covering: Vec<Painted> = painted(&file)
+            .into_iter()
+            .zip(replaces(&file))
+            .map(|(painted, replaces)| Painted {
+                opaque: painted.opaque || replaces,
+                ..painted
+            })
+            .collect();
+        match left_out(&file, &slow) {
+            Ok(left_out) => {
+                let seen: Vec<usize> = left_out
+                    .into_iter()
+                    .filter(|&frame| {
+                        !covering[(frame + 1) % covering.len()].repaints(&covering[frame])
+                    })
+                    .collect();
+                if !seen.is_empty() {
+                    wrong.push(format!("{name}: {seen:?} were left out, and are missed"));
+                }
+            }
+            Err(why) => wrong.push(format!("{name}: {why}")),
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+/// The two that change once a second are slow enough.
+#[test]
+fn the_slow_ones_of_the_night_shift_are_left() {
+    for name in ["games", "windows"] {
+        let file = night_shift_picture(name).unwrap();
+        assert!(slowed(&file, ImageKind::Webp).is_none(), "{name}");
+    }
 }
 
 /// The bytes of every file below `folder`.
@@ -542,15 +807,6 @@ fn the_desktop_folder_is_light() {
 /// An animated WebP of 8×8 frames, each of one grey, to check the reading
 /// above against known values.
 fn animation(greys: &[u8], duration: u32, repeats: u16) -> Vec<u8> {
-    fn chunk(name: &[u8; 4], data: &[u8]) -> Vec<u8> {
-        let mut chunk = name.to_vec();
-        chunk.extend((data.len() as u32).to_le_bytes());
-        chunk.extend(data);
-        if data.len() % 2 == 1 {
-            chunk.push(0);
-        }
-        chunk
-    }
     let mut body = b"WEBP".to_vec();
     // The animation flag, three reserved bytes, and the size minus one.
     body.extend(chunk(b"VP8X", &[2, 0, 0, 0, 7, 0, 0, 7, 0, 0]));
@@ -601,6 +857,27 @@ fn the_measures_read_a_known_animation() {
 }
 
 #[test]
+fn a_black_pixel_beside_a_painted_one_is_found() {
+    use image::Rgba;
+    let painted = Rgba([200, 90, 20, 255]);
+    let count = |clear: [u8; 4], painted: Rgba<u8>| {
+        let mut part = RgbaImage::from_pixel(8, 8, Rgba(clear));
+        for (x, y) in [(3, 3), (4, 3), (3, 4), (4, 4)] {
+            part.put_pixel(x, y, painted);
+        }
+        darkened(&part)
+    };
+    // Two pixels on each of the four sides.
+    assert_eq!(count([0, 0, 0, 0], painted), 8);
+    assert_eq!(count([BLACK, 0, 0, 0], painted), 8);
+    // With a colour of its own, or beside something as dark, nothing is seen.
+    assert_eq!(count([190, 80, 20, 0], painted), 0);
+    assert_eq!(count([0, 0, 0, 0], Rgba([0, 0, LIT - 1, 255])), 0);
+    // A black that is painted is part of the picture.
+    assert_eq!(count([0, 0, 0, 255], painted), 0);
+}
+
+#[test]
 fn a_small_jump_is_seen_in_its_square() {
     let width = TILE * 3;
     let still = vec![100u8; width * TILE * 2 * 4];
@@ -614,7 +891,7 @@ fn a_small_jump_is_seen_in_its_square() {
     assert_eq!(seen(ENCODED_AGAIN), [0, 0, 0, 0, 0, 155 * 3]);
     assert_eq!(seen(ENCODED_AGAIN - 1), [72, 0, 0, 0, 0, 155 * 3]);
 
-    let jumps = |greys: &[u8]| steps(&animation(greys, 67, 0), 0, |_| ()).jumps;
+    let jumps = |greys: &[u8]| steps(&animation(greys, 67, 0), 0, |_, _| ()).jumps;
     assert_eq!(jumps(&[10, 90, 170, 90]), []);
     // Of the square only 8 × 8 pixels are there.
     let of_it = |change: f64| change * 64.0 / (TILE * TILE) as f64;

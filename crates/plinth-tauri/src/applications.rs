@@ -751,7 +751,7 @@ mod tests {
     use crate::panel::{NavIntentDto, PANEL_SIZE};
     use crate::templates::{columns_template, follow_with_app};
     use crate::window::MonitorInfo;
-    use plinth_application::ports::{DisplayPrefs, KeySize, Layout, Motion};
+    use plinth_application::ports::{DisplayPrefs, KeySize, Layout, Motion, MovingPictures};
     use plinth_application::testing::{
         FakeClock, FakeFrontApp, FakeInputSender, InMemoryApplications, InMemoryConfigStore,
         RecordingBackground,
@@ -888,6 +888,7 @@ sidebar:
                     key_size: KeySize::Small,
                     layout: Layout::default(),
                     motion: Motion::default(),
+                    moving_pictures: MovingPictures::default(),
                     keep_mouse_off: true,
                     keep_windows_off: true,
                     panel_on_screen: true,

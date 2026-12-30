@@ -8,6 +8,7 @@ import {
   type LanguageSettings,
   type LayoutMode,
   type MotionMode,
+  type MovingPictures,
   type Reason,
   type SidebarSide,
   displaySettings,
@@ -23,6 +24,7 @@ import {
   setKeepMouseOff,
   setKeepWindowsOff,
   setMotion,
+  setMovingPictures,
   setPanelOnScreen,
   setSidebarSide,
   templateChecks,
@@ -43,6 +45,7 @@ const KEY_SIZES: KeySize[] = ["small", "medium", "large"];
 const LAYOUTS: LayoutMode[] = ["fill", "fixed"];
 const SIDEBAR_SIDES: SidebarSide[] = ["left", "right"];
 const MOTIONS: MotionMode[] = ["always", "system", "reduced"];
+const MOVING_PICTURES: MovingPictures[] = ["quality", "balanced", "performance"];
 
 /**
  * What `Key size` means now, in one line: that `Fill screen` does not count it, that the template
@@ -65,6 +68,11 @@ function keySizeLine(
 /** What the chosen way to move does. */
 function motionLine(motion: MotionMode, texts: Texts["settings"]["motion"]): string {
   return { always: texts.alwaysHint, system: texts.systemHint, reduced: texts.reducedHint }[motion];
+}
+
+/** What the chosen way to move the pictures does. */
+function movingPicturesLine(moving: MovingPictures, texts: Texts["settings"]["movingPictures"]): string {
+  return { quality: texts.qualityHint, balanced: texts.balancedHint, performance: texts.performanceHint }[moving];
 }
 
 /**
@@ -298,11 +306,18 @@ function Setting(props: {
   );
 }
 
+/**
+ * The class of the line that explains a setting. One that is `onlySaid` is not drawn, for the column to have
+ * room for every setting: a screen reader still says it.
+ */
+const hintClass = (onlySaid = false) => (onlySaid ? "plinth-visually-hidden" : "settings-window__hints");
+
 /** A setting whose choices are too long for a row: a list, with the line that explains the one chosen, whose id is `id`. */
 function ListSetting<Choice extends string>(props: {
   id: string;
   title: string;
   hint: string;
+  onlySaid?: boolean;
   value: Choice;
   choices: readonly Choice[];
   nameOf: (choice: Choice) => string;
@@ -327,7 +342,7 @@ function ListSetting<Choice extends string>(props: {
           </option>
         ))}
       </select>
-      <span className="settings-window__hints" id={props.id}>
+      <span className={hintClass(props.onlySaid)} id={props.id}>
         {props.hint}
       </span>
     </div>
@@ -339,6 +354,7 @@ function Switch(props: {
   id: string;
   title: string;
   hint: string;
+  onlySaid?: boolean;
   checked: boolean;
   onChange: (on: boolean) => void;
 }) {
@@ -354,7 +370,7 @@ function Switch(props: {
           onChange={(event) => props.onChange(event.target.checked)}
         />
       </label>
-      <span className="settings-window__hints" id={props.id}>
+      <span className={hintClass(props.onlySaid)} id={props.id}>
         {props.hint}
       </span>
     </div>
@@ -470,6 +486,7 @@ export function SettingsView({ onError }: { onError: (reason: Reason | null) => 
               id="on-screen-hint"
               title={texts.onScreen.title}
               hint={texts.onScreen.hint}
+              onlySaid
               checked={settings.onScreen}
               onChange={(on) => answer(setPanelOnScreen(on))}
             />
@@ -551,10 +568,20 @@ export function SettingsView({ onError }: { onError: (reason: Reason | null) => 
               id="motion-hint"
               title={texts.motion.title}
               hint={motionLine(settings.motion, texts.motion)}
+              onlySaid
               value={settings.motion}
               choices={MOTIONS}
               nameOf={(motion) => texts.motion[motion]}
               onChange={(motion) => answer(setMotion(motion))}
+            />
+            <ListSetting
+              id="moving-pictures-hint"
+              title={texts.movingPictures.title}
+              hint={movingPicturesLine(settings.movingPictures, texts.movingPictures)}
+              value={settings.movingPictures}
+              choices={MOVING_PICTURES}
+              nameOf={(moving) => texts.movingPictures[moving]}
+              onChange={(moving) => answer(setMovingPictures(moving))}
             />
             <LanguageSetting onError={onError} />
           </>

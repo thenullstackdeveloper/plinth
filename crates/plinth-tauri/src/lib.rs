@@ -475,6 +475,7 @@ pub fn run() {
             commands::set_key_size,
             commands::set_layout,
             commands::set_motion,
+            commands::set_moving_pictures,
             commands::set_keep_mouse_off,
             commands::set_keep_windows_off,
             commands::set_panel_on_screen,

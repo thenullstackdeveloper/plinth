@@ -527,6 +527,7 @@ function settingsBackend(refusal: string | Reason = "unexpected") {
         templateSetsKeys: false,
         layout: "fill",
         motion: "always",
+        movingPictures: "quality",
         keepMouseOff: true,
         keepWindowsOff: true,
         sidebarSide: "right",
@@ -818,9 +819,10 @@ test("the settings window says when the templates could not be listed, and keeps
   render(<App />);
   expect((await screen.findByRole("alert")).textContent).toBe("poisoned lock");
   expect(await screen.findByRole("group", { name: "Where the panel goes" })).toBeTruthy();
-  // With no list there is nothing to choose from. The animations are a list too, and theirs is there.
+  // With no list there is nothing to choose from. The animations and the moving pictures are lists too, and theirs are there.
   expect(screen.getAllByRole("combobox").map((list) => (list as HTMLSelectElement).labels[0].textContent)).toEqual([
     "Animations",
+    "Moving pictures",
   ]);
 });
 

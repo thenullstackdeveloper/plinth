@@ -29,7 +29,7 @@ them a file Plinth loads the first time.
 4. **The languages they want the template in** ([Languages](#languages)). If it is only for them, their own is enough: write each
    text once. If they want more than one, or are going to share it, write each text with its languages
    beside it, `label: { en: "Map", es: "Mapa" }`: English is always one of them. A proper name goes once.
-5. **The line «Your panel fits up to R rows × C keys»**, in Plinth settings (Plinth's icon in
+5. **The line «Up to R rows × C keys»**, in Plinth settings (Plinth's icon in
    the notification area → `Settings…`), under **Key size**. This guide names the menus in English: if
    Plinth is in another language, they can pick **English** in **Language**, in the same window. It is counted for their screen,
    with the smallest keys if their layout is **Fill screen** and with the keys on their panel now

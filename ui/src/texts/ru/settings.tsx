@@ -56,7 +56,7 @@ export const settings: Texts["settings"] = {
       // After "до", the genitive.
       const row = plural("ru", rows, { one: "ряда", few: "рядов", many: "рядов", other: "ряда" });
       const key = plural("ru", cols, { one: "кнопки", few: "кнопок", many: "кнопок", other: "кнопки" });
-      return `Помещается до ${rows} ${row} × ${cols} ${key}`;
+      return `До ${rows} ${row} × ${cols} ${key}`;
     },
   },
   motion: {
@@ -67,6 +67,15 @@ export const settings: Texts["settings"] = {
     alwaysHint: "Сдвиг и зум, даже если Windows просит меньше движения",
     systemHint: "Сдвиг и зум, если Windows не просит меньше движения",
     reducedHint: "Затухание вместо сдвига и зума",
+  },
+  movingPictures: {
+    title: "Движущиеся рисунки",
+    quality: "Качество",
+    balanced: "Баланс",
+    performance: "Скорость",
+    qualityHint: "Как нарисованы",
+    balancedHint: "10 кадров в секунду, где возможно",
+    performanceHint: "Неподвижны",
   },
   language: {
     title: "Язык · Language",
